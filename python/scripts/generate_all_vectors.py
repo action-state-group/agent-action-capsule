@@ -120,6 +120,8 @@ GENERATORS = (
     "generate_json_encoding_vectors.py",
     "generate_cbor_nesting_vectors.py",
     "generate_cbor_request_model_vectors.py",
+    # Independent: writes only vectors/salted-digest-commitment/.
+    "generate_salted_digest_commitment_vectors.py",
 )
 
 

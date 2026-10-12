@@ -214,6 +214,12 @@ same-commit files in CI.
   the admission pack, carrier entries that are not read, and ERC-8004 registration files whose
   `registrations[]` do not match the agent;
   `python/scripts/generate_evidence_commitment_carriers_vectors.py` regenerates them.
+- `salted-digest-commitment/`: INFORMATIVE cases for the salted JSON-DIGEST
+  commitment `sha256-jcs-nonce256` described in
+  `docs/salted-digest-commitment.md` (openings that match, five that do not,
+  and the equal-nonce equality case);
+  `python/scripts/generate_salted_digest_commitment_vectors.py` regenerates
+  them.
 
 Reference-derived corpora and checksum manifests can be regenerated with:
 
