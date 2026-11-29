@@ -6,7 +6,7 @@ Build two capsules with the typed builders, seal each (compute its capsule_id),
 then run Class-1 verification on the result — the same path a relying party runs.
 No web server, no framework: just the library. Run it with:
 
-    cd python && pip install -e . && python ../examples/build_and_verify.py
+    pip install agent-action-capsule && python examples/build_and_verify.py
 """
 from agent_action_capsule import (
     AssuranceBlock,
