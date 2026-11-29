@@ -1,0 +1,1 @@
+- Registry: `spec/REGISTRY.md` §11 registers the `citation_purpose` value `checkpoint_equivocation`, a citing record of two checkpoints that one signing key issued for one log and size with different roots (evidencebook#116; its Mesh implementation is Mesh-LLM/capsules-plugin). Added to the three packaged copies as well. No definition, vector or code changes.
