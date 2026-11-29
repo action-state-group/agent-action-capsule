@@ -23,7 +23,7 @@ EXPECTED = {
     "irreversibility_class": {"two_way", "one_way_recoverable", "one_way_consequential", "one_way_terminal"},
     "effect_attestation": {"gate_executed", "runtime_claimed", "host_served_observed"},
     "chain.relation": {"follows", "confirms", "supersedes", "epoch_opens", "duplicates"},
-    "citation_purpose": {"acted_on", "responds_to", "ran_under", "corroborates_source_time", "counterparty_half", "counterparty_inclusion"},
+    "citation_purpose": {"acted_on", "responds_to", "ran_under", "corroborates_source_time", "counterparty_half", "counterparty_inclusion", "checkpoint_equivocation"},
 }
 # Pinned counts (the freeze surface — a dropped value changes the count).
 EXPECTED_COUNTS = {
