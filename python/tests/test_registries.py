@@ -33,7 +33,7 @@ EXPECTED_COUNTS = {
     "irreversibility_class": 4,
     "effect_attestation": 3,
     "chain.relation": 5,
-    "citation_purpose": 6,
+    "citation_purpose": 7,
 }
 
 
