@@ -119,7 +119,10 @@ page's words.
 ### 6.2 The verification banner
 
 The banner is the first thing a page draws after the header chrome, before any
-record. It states exactly one verification state at a time, taken from the rendering
+record, except on a page whose root is a verified Evidence Result: there the page draws
+the Result's aggregate, the page's check counts and the module's headline before the banner,
+and nothing else. A
+refused or failed bundle, and any page with no Result strip, keeps the banner first. The banner states exactly one verification state at a time, taken from the rendering
 runtime's own result and never from the bundle. Its `data-verify` attribute names the state.
 Once the checks have finished, `data-verdict` names the strict verdict of
 `draft-mih-zhang-agent-disclosure-bundle` they reached. The state follows that verdict, so it
