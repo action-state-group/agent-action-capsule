@@ -54,6 +54,7 @@ export const registries = Object.freeze({
     "corroborates_source_time",
     "counterparty_half",
     "counterparty_inclusion",
+    "checkpoint_equivocation",
   ]),
 });
 
