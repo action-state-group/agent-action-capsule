@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/disclosure"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,8 +22,10 @@ import (
 // start from the vectors and re-cite each record by a Capsule ID.
 
 // standInCapsule is a format-4 Capsule committing to payload as its
-// agent_input, standing in for one a log holds; only its Capsule ID is
-// used. seq keeps two stand-ins with equal payloads apart.
+// agent_input at the registered commitment path, standing in for one a log
+// holds; only its Capsule ID is used. seq keeps two stand-ins with equal
+// payloads apart. disclosure.Build confirms payload is a disclosure that
+// verifies against the Capsule, the precondition CheckRecords states.
 func standInCapsule(t *testing.T, seq int, payload interface{}) (map[string]interface{}, string) {
 	t.Helper()
 	committed, err := canonical.JSONDigest(payload)
@@ -31,11 +34,38 @@ func standInCapsule(t *testing.T, seq int, payload interface{}) (map[string]inte
 		"format_version":      "4",
 		"canonicalization_id": canonical.CanonicalizationJCS,
 		"action_id":           fmt.Sprintf("act-%d", seq),
-		"agent_input":         map[string]interface{}{"digest_alg": "SHA-256", "digest": committed},
+		"model_attestation": map[string]interface{}{
+			"compute_attestation": map[string]interface{}{"agent_input_digest": committed},
+		},
 	}
+	_, err = disclosure.Build(capsule, map[string]interface{}{"agent_input": payload})
+	require.NoError(t, err)
 	id, err := canonical.ComputeCapsuleID(capsule)
 	require.NoError(t, err)
 	return capsule, id
+}
+
+// mentions reports whether value holds a string naming one of digests other
+// than self that has no Capsule ID yet.
+func mentions(value interface{}, self string, digests map[string]bool, ids map[string]string) bool {
+	switch v := value.(type) {
+	case map[string]interface{}:
+		for _, item := range v {
+			if mentions(item, self, digests, ids) {
+				return true
+			}
+		}
+	case []interface{}:
+		for _, item := range v {
+			if mentions(item, self, digests, ids) {
+				return true
+			}
+		}
+	case string:
+		_, known := ids[v]
+		return v != self && digests[v] && !known
+	}
+	return false
 }
 
 // recite returns a copy of value with every string equal to a key of ids
@@ -72,19 +102,32 @@ func recite(t *testing.T, value interface{}, ids map[string]string) interface{} 
 func citedByCapsuleID(t *testing.T, name string) (map[string]interface{}, []Record, []string) {
 	t.Helper()
 	doc, records := load(t, name)
-	ids := map[string]string{}
 	digests := make([]string, len(records))
+	supplied := map[string]bool{}
 	for i, record := range records {
 		digest, err := canonical.JSONDigest(record)
 		require.NoError(t, err)
-		_, id := standInCapsule(t, i, record)
-		require.NotEqual(t, digest, id)
-		ids[digest] = id
 		digests[i] = digest
+		supplied[digest] = true
 	}
+	// A record's Capsule ID commits to its payload, link targets included,
+	// so a record is re-cited only after every supplied record it links to.
+	ids := map[string]string{}
 	resolved := make([]Record, len(records))
-	for i, record := range records {
-		resolved[i] = Record{Digest: ids[digests[i]], Payload: recite(t, record, ids)}
+	for len(ids) < len(records) {
+		progressed := false
+		for i, record := range records {
+			if _, done := ids[digests[i]]; done || mentions(record, digests[i], supplied, ids) {
+				continue
+			}
+			payload := recite(t, record, ids)
+			_, id := standInCapsule(t, i, payload)
+			require.NotEqual(t, digests[i], id)
+			ids[digests[i]] = id
+			resolved[i] = Record{Digest: id, Payload: payload}
+			progressed = true
+		}
+		require.True(t, progressed, "%s: the records link to each other in a cycle", name)
 	}
 	return recite(t, doc, ids).(map[string]interface{}), resolved, digests
 }
