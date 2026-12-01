@@ -121,16 +121,17 @@ page's words.
 The banner is the first thing a page draws after the header chrome, before any record, except
 on a page whose root is an Evidence Result whose state is verified or incomplete: there the
 page draws the Result's aggregate, the page's check counts with links to the Result's not met
-rows, and the module's headline before the banner, and nothing else. A refused or failed
-bundle, and any page with no Result strip, keeps the banner first. The banner states exactly
-one verification state at a time, taken from the rendering runtime's own result and never from
-the bundle. Its `data-verify` attribute names the state. Once the checks have finished,
-`data-verdict` names the strict verdict of `draft-mih-zhang-agent-disclosure-bundle` they
-reached. The state follows that verdict, so it covers the bundle's own checks: records,
-signatures, graph closure, the checkpoint, interval coverage, per-record membership and
-disclosures. A countersignature or a top-level witness receipt is not one of them; its line
-appears in the lists of section 6.1 and never changes the state, so a countersignature anyone
-appends cannot turn a verified page into a failed one.
+rows, and the module's headline before the banner, and nothing else. Every other page keeps
+the banner first: while the checks run (checking), a refused, failed or unable-to-verify
+bundle, and any page with no Result strip. The banner states exactly one verification state at
+a time, taken from the rendering runtime's own result and never from the bundle. Its
+`data-verify` attribute names the state. Once the checks have finished, `data-verdict` names
+the strict verdict of `draft-mih-zhang-agent-disclosure-bundle` they reached. The state
+follows that verdict, so it covers the bundle's own checks: records, signatures, graph
+closure, the checkpoint, interval coverage, per-record membership and disclosures. A
+countersignature or a top-level witness receipt is not one of them; its line appears in the
+lists of section 6.1 and never changes the state, so a countersignature anyone appends cannot
+turn a verified page into a failed one.
 
 | State | `data-verify` | `data-verdict` | Records shown |
 |---|---|---|---|
