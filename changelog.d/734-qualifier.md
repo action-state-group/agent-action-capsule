@@ -1,0 +1,1 @@
+- Spec: `spec/verification-display-v0.md` §6.2 lets a Result page draw the Result's aggregate before the verification banner with any notice that qualifies it (for example, that its verdicts are placeholders or that it was imported) (agent-action-capsule#734). Text only; no wire, vector or verifier change.

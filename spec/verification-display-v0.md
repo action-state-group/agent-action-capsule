@@ -120,8 +120,9 @@ page's words.
 
 The banner is the first thing a page draws after the header chrome, before any record, except
 on a page whose root is an Evidence Result (`spec/evidence-result-v0.md`) and whose banner
-state is verified or incomplete: there the page draws the Result's aggregate, the page's check
-counts with links to the Result's claims whose `verdict` is `not_met`, and one line from the
+state is verified or incomplete: there the page draws the Result's aggregate with any notice
+that qualifies it (for example, that its verdicts are placeholders or that it was imported), the
+page's check counts with links to the Result's claims whose `verdict` is `not_met`, and one line from the
 module that states the Result, and nothing else before the banner. Every other page keeps the
 banner first: while the checks run (checking), when the state is failed (including a refusal
 under section 8) or unable to verify, and on any page whose root is not an Evidence Result.
