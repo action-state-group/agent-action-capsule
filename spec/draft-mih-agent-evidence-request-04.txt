@@ -79,7 +79,8 @@ Table of Contents
    1.  Introduction  . . . . . . . . . . . . . . . . . . . . . . . .   3
      1.1.  Two Failure Modes . . . . . . . . . . . . . . . . . . . .   4
      1.2.  Non-Goals . . . . . . . . . . . . . . . . . . . . . . . .   4
-   2.  Conventions and Definitions . . . . . . . . . . . . . . . . .   5
+     1.3.  Related Work  . . . . . . . . . . . . . . . . . . . . . .   5
+   2.  Conventions and Definitions . . . . . . . . . . . . . . . . .   6
    3.  The Request . . . . . . . . . . . . . . . . . . . . . . . . .   7
      3.1.  Subject . . . . . . . . . . . . . . . . . . . . . . . . .   9
        3.1.1.  What a Record Carries . . . . . . . . . . . . . . . .  11
@@ -105,7 +106,6 @@ Table of Contents
    8.  Derivation-Scoped Disclosure  . . . . . . . . . . . . . . . .  28
      8.1.  The History Card  . . . . . . . . . . . . . . . . . . . .  28
        8.1.1.  history_card/1  . . . . . . . . . . . . . . . . . . .  29
-       8.1.2.  history_card/2  . . . . . . . . . . . . . . . . . . .  29
 
 
 
@@ -114,26 +114,27 @@ Mih                        Expires 3 June 2027                  [Page 2]
 Internet-Draft              Evidence Request               November 2026
 
 
+       8.1.2.  history_card/2  . . . . . . . . . . . . . . . . . . .  29
        8.1.3.  Checkpoints Between Listed Entries  . . . . . . . . .  31
    9.  Retention Commitments . . . . . . . . . . . . . . . . . . . .  33
    10. Transport Bindings  . . . . . . . . . . . . . . . . . . . . .  34
      10.1.  Carriage Rules . . . . . . . . . . . . . . . . . . . . .  35
      10.2.  A2A Binding  . . . . . . . . . . . . . . . . . . . . . .  36
      10.3.  MCP Binding  . . . . . . . . . . . . . . . . . . . . . .  38
-   11. Security Considerations . . . . . . . . . . . . . . . . . . .  38
-   12. Privacy Considerations  . . . . . . . . . . . . . . . . . . .  42
-   13. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  44
-   14. References  . . . . . . . . . . . . . . . . . . . . . . . . .  46
-     14.1.  Normative References . . . . . . . . . . . . . . . . . .  46
-     14.2.  Informative References . . . . . . . . . . . . . . . . .  47
-   Appendix A.  Example Deployments  . . . . . . . . . . . . . . . .  48
-   Appendix B.  Reference Blocks and This Interaction  . . . . . . .  50
-   Changes from -03  . . . . . . . . . . . . . . . . . . . . . . . .  51
-   Changes from -02  . . . . . . . . . . . . . . . . . . . . . . . .  51
-   Changes from -01  . . . . . . . . . . . . . . . . . . . . . . . .  52
-   Changes from -00  . . . . . . . . . . . . . . . . . . . . . . . .  52
-   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  53
-   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  54
+   11. Security Considerations . . . . . . . . . . . . . . . . . . .  40
+   12. Privacy Considerations  . . . . . . . . . . . . . . . . . . .  43
+   13. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  45
+   14. References  . . . . . . . . . . . . . . . . . . . . . . . . .  47
+     14.1.  Normative References . . . . . . . . . . . . . . . . . .  47
+     14.2.  Informative References . . . . . . . . . . . . . . . . .  48
+   Appendix A.  Example Deployments  . . . . . . . . . . . . . . . .  49
+   Appendix B.  Reference Blocks and This Interaction  . . . . . . .  51
+   Changes from -03  . . . . . . . . . . . . . . . . . . . . . . . .  52
+   Changes from -02  . . . . . . . . . . . . . . . . . . . . . . . .  53
+   Changes from -01  . . . . . . . . . . . . . . . . . . . . . . . .  54
+   Changes from -00  . . . . . . . . . . . . . . . . . . . . . . . .  54
+   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  55
+   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  55
 
 1.  Introduction
 
@@ -161,7 +162,6 @@ Internet-Draft              Evidence Request               November 2026
    something the requester can record and later cite.  The evidence
    artifact remains opaque to this specification; it is identified by
    digest and verified against the anchor by format-specific means
-   outside this document.  A deployment that already has a format for
 
 
 
@@ -170,6 +170,7 @@ Mih                        Expires 3 June 2027                  [Page 3]
 Internet-Draft              Evidence Request               November 2026
 
 
+   outside this document.  A deployment that already has a format for
    the artifact — for example an Evidence Bundle
    ([I-D.mih-zhang-agent-disclosure-bundle]) — carries it inside the
    artifact response envelope this document defines (Section 4.1);
@@ -220,7 +221,6 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-
 Mih                        Expires 3 June 2027                  [Page 4]
 
 Internet-Draft              Evidence Request               November 2026
@@ -257,6 +257,31 @@ Internet-Draft              Evidence Request               November 2026
       detectable and, where a responder has committed to retention
       (Section 9), attributable.  It never makes evidence available.
 
+1.3.  Related Work
+
+   OpenID for Verifiable Presentations 1.0 [OpenID4VP] defines a
+   protocol "for requesting and delivering Presentations of
+   Credentials", in which a Verifier's request can carry a query in the
+   Digital Credentials Query Language (DCQL) and a Holder's Wallet
+   answers with Presentations; this document instead lets a requester
+   ask a counterparty for signed records of what the counterparty did,
+   answered with an artifact verifiable against a coverage anchor
+   (Section 3.2), a signed refusal, or a recorded absence.
+
+
+
+
+
+
+
+
+
+
+Mih                        Expires 3 June 2027                  [Page 5]
+
+Internet-Draft              Evidence Request               November 2026
+
+
 2.  Conventions and Definitions
 
    The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT",
@@ -272,15 +297,6 @@ Internet-Draft              Evidence Request               November 2026
    *Evidence artifact:* the byte string a responder serves in the
    granting case.  Opaque to this specification; identified by its
    digest.
-
-
-
-
-
-Mih                        Expires 3 June 2027                  [Page 5]
-
-Internet-Draft              Evidence Request               November 2026
-
 
    *Evidence stream:* the append-only body of evidence a responder holds
    and answers from — the ordered records over which its coverage
@@ -314,6 +330,14 @@ Internet-Draft              Evidence Request               November 2026
    *History card:* a derivation answered with commitments only
    (Section 8.1): checkpoints over an evidence stream, their external
    receipts, and consistency proofs between them. history_card/1 lists
+
+
+
+Mih                        Expires 3 June 2027                  [Page 6]
+
+Internet-Draft              Evidence Request               November 2026
+
+
    every checkpoint; history_card/2 lists a sample whose size grows with
    the logarithm of the number of checkpoints.  Neither depends on the
    number of records, and neither discloses record content.
@@ -329,14 +353,6 @@ Internet-Draft              Evidence Request               November 2026
    *Route:* a locator — a resolver, a URL, an endpoint identifier — for
    reaching a responder.  Routes are hints.  They are never subjects and
    never identity.
-
-
-
-
-Mih                        Expires 3 June 2027                  [Page 6]
-
-Internet-Draft              Evidence Request               November 2026
-
 
    *Principal reference:* an opaque value identifying a party —
    requester, responder, or a party named in a retention commitment — in
@@ -367,22 +383,6 @@ Internet-Draft              Evidence Request               November 2026
    A request is a map — CBOR [RFC8949] in bindings that use CBOR, JSON
    in bindings that use JSON, with the same field names — with the
    following fields:
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -2109,6 +2109,83 @@ Internet-Draft              Evidence Request               November 2026
    without such a reply, a protocol error, an unknown tool) is not a
    reply, and is never a refusal, whatever its text says.
 
+   *Wake.* A party whose request or reply octets arrive over a carriage
+   it does not itself listen on, such as a relay mailbox for a responder
+   with no inbound reachability ([NOSTR-MAILBOX]), would otherwise have
+   to poll for them.  An MCP server that holds that carriage on the
+   party's behalf MAY list, under the MCP Events extension
+   (io.modelcontextprotocol/events, [MCP-EVENTS]), an event type named
+   evidence_request.arrived.  Its inputSchema admits no arguments, and
+   its payloadSchema admits exactly the members below.  It is listed for
+   poll or push delivery, or both; webhook delivery needs a callback the
+   party can be reached at, which such a party lacks.  The event's data
+   is a pointer and nothing more:
+
+
+
+
+
+Mih                        Expires 3 June 2027                 [Page 38]
+
+Internet-Draft              Evidence Request               November 2026
+
+
+   *  kind: "request" when a request has arrived for the party as
+      responder, or "reply" when a reply has arrived for it as
+      requester;
+
+   *  request_digest: the request digest, written as the reply envelope
+      or refusal identifies the request (Section 4.1 item 4, Section 4.2
+      item 1);
+
+   *  carriage_id (optional): the identifier the carriage gives the
+      octets, under which they can be fetched, such as a relay event
+      identifier.  Where there is one, the server also uses it as the
+      event's eventId, so that a repeated event is recognized.
+
+   The data MUST NOT carry the request or reply octets, the subject, or
+   any other content of either; event infrastructure is an intermediary
+   (Section 12), and a request digest can confirm a guessed low-entropy
+   request unless the request carries a nonce (Section 3.5).  The event
+   is a message between the MCP server and the party about the carriage,
+   not a message of this interaction, so the carriage rules
+   (Section 10.1) are unchanged.  Receiving the event proves nothing: it
+   is not a request, a reply, a refusal or an absence, and is covered by
+   no signature this document defines.  The party fetches the octets
+   over the carriage and handles them exactly as if no event had been
+   sent; a reply is verified only from its envelope or refusal.  A party
+   never relies on events alone: a forged or replayed event costs a
+   needless fetch, and a suppressed one can delay the party past a
+   deadline, so a requester checks the carriage itself before it records
+   an absence (Section 4.4).  The carriage stays the one that moves the
+   bytes; this event only says when to look.
+
+   An example event occurrence, as it appears in a poll result (the
+   values are illustrative):
+
+   {
+     "eventId": "c-0001",
+     "name": "evidence_request.arrived",
+     "timestamp": "2026-11-30T12:00:00Z",
+     "data": {
+       "kind": "request",
+       "request_digest": "example-request-digest",
+       "carriage_id": "c-0001"
+     }
+   }
+
+
+
+
+
+
+
+
+Mih                        Expires 3 June 2027                 [Page 39]
+
+Internet-Draft              Evidence Request               November 2026
+
+
 11.  Security Considerations
 
    *The coverage anchor is the whole game.* Every checkable property of
@@ -2122,13 +2199,6 @@ Internet-Draft              Evidence Request               November 2026
    receipts [RFC9943], mutually recorded prior exchanges. min_freshness
    responses inherit only whatever independence the responder-selected
    anchor has from its own witnessing or publication.
-
-
-
-Mih                        Expires 3 June 2027                 [Page 38]
-
-Internet-Draft              Evidence Request               November 2026
-
 
    *Split views: per-requester anchor forks defeat invariance.* Caller
    invariance binds the artifact to (subject, anchor), not the anchor to
@@ -2164,6 +2234,14 @@ Internet-Draft              Evidence Request               November 2026
    *Integrity is not coverage.* This protocol can establish that an
    artifact verifies against an anchor, and that it is the same artifact
    for every asker.  It *never proves that the responder's evidence is
+
+
+
+Mih                        Expires 3 June 2027                 [Page 40]
+
+Internet-Draft              Evidence Request               November 2026
+
+
    complete coverage of reality*: a responder that simply never recorded
    an event, or that maintains a second evidence stream it is never
    asked about, produces perfectly verifiable, perfectly caller-
@@ -2178,14 +2256,6 @@ Internet-Draft              Evidence Request               November 2026
    returned for categories (Section 3.9) is the responder's signed
    statement of what it offers in each category.  It is attributable,
    and a counterparty's records can contradict it (Section 6), but it is
-
-
-
-Mih                        Expires 3 June 2027                 [Page 39]
-
-Internet-Draft              Evidence Request               November 2026
-
-
    no more complete than anything else the responder chose to record.  A
    requester SHOULD NOT treat a declared "absent" as proof that nothing
    of that category exists.
@@ -2221,6 +2291,13 @@ Internet-Draft              Evidence Request               November 2026
    discipline: signed refusals make a partitioning pattern demonstrable
    from the accumulated records of the refused.
 
+
+
+Mih                        Expires 3 June 2027                 [Page 41]
+
+Internet-Draft              Evidence Request               November 2026
+
+
    *Signed refusals are commitments.* A responder's refusal is a signed
    statement it may later be confronted with — including a
    no_such_subject refusal for a subject the responder later serves.
@@ -2232,15 +2309,6 @@ Internet-Draft              Evidence Request               November 2026
    breached.  The interaction records the breach; it does not prevent
    it, and deployments SHOULD NOT present a retention commitment as a
    guarantee that the evidence will be there.
-
-
-
-
-
-Mih                        Expires 3 June 2027                 [Page 40]
-
-Internet-Draft              Evidence Request               November 2026
-
 
    *The symmetric ask closes omission, not fabrication.* A
    counterparty's half (Section 6) proves that an exchange existed and
@@ -2278,6 +2346,14 @@ Internet-Draft              Evidence Request               November 2026
    refuse with capacity_exceeded, not policy_declined or not_authorized,
    so that those two remain statements about policy that a requester can
    hold against the policy the responder advertised; the uniform-
+
+
+
+Mih                        Expires 3 June 2027                 [Page 42]
+
+Internet-Draft              Evidence Request               November 2026
+
+
    policy_declined posture of Section 12 does not extend to load
    shedding.  A responder MUST NOT let load-shedding take the form of
    caller-variant artifacts, which would violate Section 5 where refusal
@@ -2288,15 +2364,6 @@ Internet-Draft              Evidence Request               November 2026
    answering capacity_exceeded, and a retention commitment cannot be
    enforced against that refusal.  A requester can only retry and treat
    the requirement's status as unknown (Section 4.6).
-
-
-
-
-
-Mih                        Expires 3 June 2027                 [Page 41]
-
-Internet-Draft              Evidence Request               November 2026
-
 
 12.  Privacy Considerations
 
@@ -2335,6 +2402,14 @@ Internet-Draft              Evidence Request               November 2026
    activity volume is sensitive can extend the uniform-policy_declined
    posture to coverage refusals.
 
+
+
+
+Mih                        Expires 3 June 2027                 [Page 43]
+
+Internet-Draft              Evidence Request               November 2026
+
+
    *History cards leak cadence and volume.* A card (Section 8.1)
    discloses the number and spacing of checkpoints, and thereby an
    approximation of activity over time, without any record content.  A
@@ -2346,14 +2421,6 @@ Internet-Draft              Evidence Request               November 2026
    *A list of the forms answered can leak a size.* A responder that
    stops listing checkpoints (Section 3.1) tells every reader of its
    list that a stream has passed the size it serves in one answer.  A
-
-
-
-Mih                        Expires 3 June 2027                 [Page 42]
-
-Internet-Draft              Evidence Request               November 2026
-
-
    history card's positions state the count more precisely, so the list
    adds nothing for a responder that answers either card.  A responder
    that declines both cards to hide that count can keep listing
@@ -2391,6 +2458,14 @@ Internet-Draft              Evidence Request               November 2026
    persistent identifier versus a fresh one-time key — is a property of
    the host's identity scheme, outside this document's control.
 
+
+
+
+Mih                        Expires 3 June 2027                 [Page 44]
+
+Internet-Draft              Evidence Request               November 2026
+
+
    *An unavailable-window statement discloses operational state.* A
    statement tells every reader that the responder was unavailable,
    when, and in which of four coarse classes.  Only the reason is
@@ -2398,17 +2473,6 @@ Internet-Draft              Evidence Request               November 2026
    statement is not limited by this document, never shown as the reason,
    and disclosed to every reader of the stream the statement is sealed
    in.
-
-
-
-
-
-
-
-Mih                        Expires 3 June 2027                 [Page 43]
-
-Internet-Draft              Evidence Request               November 2026
-
 
 13.  IANA Considerations
 
@@ -2453,15 +2517,7 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-
-
-
-
-
-
-
-
-Mih                        Expires 3 June 2027                 [Page 44]
+Mih                        Expires 3 June 2027                 [Page 45]
 
 Internet-Draft              Evidence Request               November 2026
 
@@ -2517,7 +2573,7 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 45]
+Mih                        Expires 3 June 2027                 [Page 46]
 
 Internet-Draft              Evidence Request               November 2026
 
@@ -2573,7 +2629,7 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 46]
+Mih                        Expires 3 June 2027                 [Page 47]
 
 Internet-Draft              Evidence Request               November 2026
 
@@ -2629,10 +2685,30 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 47]
+Mih                        Expires 3 June 2027                 [Page 48]
 
 Internet-Draft              Evidence Request               November 2026
 
+
+   [MCP-EVENTS]
+              Alexander, P., "SEP-3415: Events Extension", Status:
+              Final, as of commit
+              d0a2822daf2abd9b22c822a1e28af938b1a93320, 5 October 2026,
+              <https://modelcontextprotocol.io/seps/3415-events-
+              extension>.
+
+   [NOSTR-MAILBOX]
+              Action State Group, "Nostr Mailbox Carriage, v0",
+              Experimental, <https://github.com/action-state-group/
+              agent-action-
+              capsule/blob/563dcb8010e5942c07c14453bd22bbc397cca0e3/
+              spec/bindings/nostr-mailbox-v0.md>.
+
+   [OpenID4VP]
+              Terbu, O., Lodderstedt, T., Yasuda, K., Fett, D., and J.
+              Heenan, "OpenID for Verifiable Presentations 1.0", Final,
+              9 July 2025, <https://openid.net/specs/openid-4-
+              verifiable-presentations-1_0.html>.
 
    [RFC9942]  Steele, O., Birkholz, H., Delignat-Lavaud, A., and C.
               Fournet, "CBOR Object Signing and Encryption (COSE)
@@ -2651,6 +2727,24 @@ Appendix A.  Example Deployments
    deployment.  Each is described by capability only, at a length that
    omits implementation detail; none is a conformance requirement, and
    none names a specific product or organization.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Mih                        Expires 3 June 2027                 [Page 49]
+
+Internet-Draft              Evidence Request               November 2026
+
 
    *An enterprise system-of-record* answers audit requests for a
    business unit's transaction history from a counterparty's compliance
@@ -2682,14 +2776,6 @@ Appendix A.  Example Deployments
    request, refuses coverage_unsatisfiable if it has not yet observed
    enough events to satisfy the pin, or refuses no_such_subject if it
    holds nothing under that key at all.  Because a client can run the
-
-
-
-Mih                        Expires 3 June 2027                 [Page 48]
-
-Internet-Draft              Evidence Request               November 2026
-
-
    same request against several nodes and compare artifact digests,
    caller invariance (Section 5) turns "my node says X" into something
    checkable rather than trusted.
@@ -2705,6 +2791,16 @@ Internet-Draft              Evidence Request               November 2026
    whether a promotion step proceeds anyway on absence, rather than
    treating it as a blocked release, is a policy decision this document
    does not make for it.
+
+
+
+
+
+
+Mih                        Expires 3 June 2027                 [Page 50]
+
+Internet-Draft              Evidence Request               November 2026
+
 
    *A worked example: a responder flooded during a dispute window.* A
    node in the inference mesh above holds a retention commitment for an
@@ -2738,14 +2834,6 @@ Internet-Draft              Evidence Request               November 2026
    None of the sketches above is a claim of conformance or of deployed
    practice; retention commitments (Section 9) in particular remain a
    design proposal here, not a description of running code.  The
-
-
-
-Mih                        Expires 3 June 2027                 [Page 49]
-
-Internet-Draft              Evidence Request               November 2026
-
-
    divergences a real deployment of any of these shapes would show —
    different refusal conventions, different freshness expressions, no
    common recording discipline — are precisely the gaps the normative
@@ -2759,6 +2847,16 @@ Appendix B.  Reference Blocks and This Interaction
    resolver's system and the digest is optional.  Read against this
    interaction, the required and optional halves swap, and each member
    maps onto one thing defined here:
+
+
+
+
+
+
+Mih                        Expires 3 June 2027                 [Page 51]
+
+Internet-Draft              Evidence Request               November 2026
+
 
       +================+===================+========================+
       | Reference      | Maps to           | Status under this      |
@@ -2791,17 +2889,6 @@ Appendix B.  Reference Blocks and This Interaction
    shapes lands on the interaction so that the two can cite each other
    without either defining the other.
 
-
-
-
-
-
-
-Mih                        Expires 3 June 2027                 [Page 50]
-
-Internet-Draft              Evidence Request               November 2026
-
-
 Changes from -03
 
    [[RFC Editor: please remove this section before publication.]]
@@ -2817,9 +2904,30 @@ Changes from -03
       keep answering every subject indefinitely; that reading is
       withdrawn.
 
+
+
+
+
+
+Mih                        Expires 3 June 2027                 [Page 52]
+
+Internet-Draft              Evidence Request               November 2026
+
+
    *  Section 9: retention is declared up front in commitments.  A later
       shortening applies only to subjects not covered by an unexpired
       commitment.
+
+   *  Section 10.3: an optional wake.  An MCP server holding a carriage
+      for a party may emit an MCP Events (SEP-3415, Final) event,
+      evidence_request.arrived, whose data is only a pointer (kind,
+      request_digest, optional carriage_id), so the party need not poll.
+      The event proves nothing and moves no bytes; the octets still
+      travel over the carriage, such as a relay mailbox
+      ([NOSTR-MAILBOX]), and verify as before.
+
+   *  Section 1.3: one sentence comparing OpenID for Verifiable
+      Presentations 1.0 and DCQL with this interaction.
 
    *  No change to the request or response format, the registries, or
       the test vectors.
@@ -2850,18 +2958,17 @@ Changes from -02
       a consistency_to_anchor proof binding each answer to the coverage
       anchor, in parts when a gap is long, with its refusal reasons.  A
       history card over a checkpoint_range subject is refused
-
-
-
-Mih                        Expires 3 June 2027                 [Page 51]
-
-Internet-Draft              Evidence Request               November 2026
-
-
       no_such_subject.  The checkpoints form is unchanged and carries no
       content; the range has its own token so that a responder can list
       the ranged form without the full list, which it stops listing once
       the list outgrows one answer (Section 3.1).
+
+
+
+Mih                        Expires 3 June 2027                 [Page 53]
+
+Internet-Draft              Evidence Request               November 2026
+
 
    *  Section 13: a row for history_card/2 in the derivations registry.
 
@@ -2904,20 +3011,20 @@ Changes from -00
 
    [[RFC Editor: please remove this section before publication.]]
 
-
-
-
-
-
-Mih                        Expires 3 June 2027                 [Page 52]
-
-Internet-Draft              Evidence Request               November 2026
-
-
    *  New Section 3.1.1, "What a Record Carries": which members of a
       record carry a correlation identifier or cite an exchange half are
       fixed by the record's evidence format, with the designations for
       Evidence Layer records and Capsules.
+
+
+
+
+
+
+Mih                        Expires 3 June 2027                 [Page 54]
+
+Internet-Draft              Evidence Request               November 2026
+
 
    *  Section 4.1: the artifact response envelope now carries the
       request digest, an issuance time, and a signature covering both,
@@ -2959,23 +3066,21 @@ Acknowledgments
    [[Editor's note: acknowledgment pending; naming pending Steven.
    Remove this note before submission.]]
 
-
-
-
-
-
-
-Mih                        Expires 3 June 2027                 [Page 53]
-
-Internet-Draft              Evidence Request               November 2026
-
-
    The evidence formats this interaction carries, and the transparency
    mechanisms its anchors lean on, are the work of the SCITT and COSE
    communities ([RFC9943], [RFC9942]); this document exists because
    those answers made the shape of the ask the remaining gap.
 
 Author's Address
+
+
+
+
+
+Mih                        Expires 3 June 2027                 [Page 55]
+
+Internet-Draft              Evidence Request               November 2026
+
 
    Steven Mih
    Action State Group, Inc.
@@ -3021,4 +3126,11 @@ Author's Address
 
 
 
-Mih                        Expires 3 June 2027                 [Page 54]
+
+
+
+
+
+
+
+Mih                        Expires 3 June 2027                 [Page 56]
