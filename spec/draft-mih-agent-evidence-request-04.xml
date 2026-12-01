@@ -25,7 +25,7 @@
     <keyword>evidence</keyword>
     <keyword>interaction model</keyword>
     <abstract>
-      <?line 86?>
+      <?line 112?>
 
 <t>Parties increasingly need to request verifiable evidence from a counterparty
 they do not trust — an audit trail, an interaction history, an account of
@@ -49,7 +49,7 @@ no trust policy, no availability guarantee, and no rule about who may ask.</t>
     </abstract>
   </front>
   <middle>
-    <?line 108?>
+    <?line 134?>
 
 <section anchor="introduction">
       <name>Introduction</name>
@@ -153,6 +153,17 @@ and, where a responder has committed to retention (<xref target="retention"/>),
 attributable. It never makes evidence available.</t>
           </li>
         </ul>
+      </section>
+      <section anchor="related">
+        <name>Related Work</name>
+        <t>OpenID for Verifiable Presentations 1.0 <xref target="OpenID4VP"/> defines a protocol
+"for requesting and delivering Presentations of Credentials", in which a
+Verifier's request can carry a query in the Digital Credentials Query
+Language (DCQL) and a Holder's Wallet answers with Presentations; this
+document instead lets a requester ask a counterparty for signed records
+of what the counterparty did, answered with an artifact verifiable
+against a coverage anchor (<xref target="coverage"/>), a signed refusal, or a recorded
+absence.</t>
       </section>
     </section>
     <section anchor="terms">
@@ -1706,6 +1717,64 @@ pending, and a retry <bcp14>MUST</bcp14> carry the same <tt>request</tt> and <tt
 different bytes are a different request. Anything else (a result without
 such a <tt>reply</tt>, a protocol error, an unknown tool) is not a reply, and
 is never a refusal, whatever its text says.</t>
+        <t><strong>Wake.</strong> A party whose request or reply octets arrive over a carriage
+it does not itself listen on, such as a relay mailbox for a responder
+with no inbound reachability (<xref target="NOSTR-MAILBOX"/>), would otherwise have
+to poll for them. An MCP server that holds that carriage on the party's
+behalf <bcp14>MAY</bcp14> list, under the MCP Events extension
+(<tt>io.modelcontextprotocol/events</tt>, <xref target="MCP-EVENTS"/>), an event type named
+<tt>evidence_request.arrived</tt>. Its <tt>inputSchema</tt> admits no arguments, and
+its <tt>payloadSchema</tt> admits exactly the members below. It is listed for
+poll or push delivery, or both; webhook delivery needs a callback the
+party can be reached at, which such a party lacks. The event's <tt>data</tt>
+is a pointer and nothing more:</t>
+        <ul spacing="normal">
+          <li>
+            <t><tt>kind</tt>: <tt>"request"</tt> when a request has arrived for the party as
+responder, or <tt>"reply"</tt> when a reply has arrived for it as requester;</t>
+          </li>
+          <li>
+            <t><tt>request_digest</tt>: the request digest, written as the reply envelope
+or refusal identifies the request (<xref target="artifact"/> item 4, <xref target="refusal"/>
+item 1);</t>
+          </li>
+          <li>
+            <t><tt>carriage_id</tt> (optional): the identifier the carriage gives the
+octets, under which they can be fetched, such as a relay event
+identifier. Where there is one, the server also uses it as the
+event's <tt>eventId</tt>, so that a repeated event is recognized.</t>
+          </li>
+        </ul>
+        <t>The <tt>data</tt> <bcp14>MUST NOT</bcp14> carry the request or reply octets, the subject, or
+any other content of either; event infrastructure is an intermediary
+(<xref target="privacy"/>), and a request digest can confirm a guessed low-entropy
+request unless the request carries a nonce (<xref target="nonce"/>). The event is a
+message between the MCP server and the party about the carriage, not a
+message of this interaction, so the carriage rules (<xref target="carriage"/>) are
+unchanged. Receiving the event proves nothing: it is not a request, a
+reply, a refusal or an absence, and is covered by no signature this
+document defines. The party fetches the octets over the carriage and
+handles them exactly as if no event had been sent; a reply is verified
+only from its envelope or refusal. A party never relies on events
+alone: a forged or replayed event costs a needless fetch, and a
+suppressed one can delay the party past a <tt>deadline</tt>, so a requester
+checks the carriage itself before it records an absence (<xref target="absence"/>).
+The carriage stays the one that moves the bytes; this event only says
+when to look.</t>
+        <t>An example event occurrence, as it appears in a poll result (the values
+are illustrative):</t>
+        <sourcecode type="json"><![CDATA[
+{
+  "eventId": "c-0001",
+  "name": "evidence_request.arrived",
+  "timestamp": "2026-11-30T12:00:00Z",
+  "data": {
+    "kind": "request",
+    "request_digest": "example-request-digest",
+    "carriage_id": "c-0001"
+  }
+}
+]]></sourcecode>
       </section>
     </section>
     <section anchor="security">
@@ -2194,6 +2263,48 @@ action.</t>
             <date year="2026" month="July" day="28"/>
           </front>
         </reference>
+        <reference anchor="MCP-EVENTS" target="https://modelcontextprotocol.io/seps/3415-events-extension">
+          <front>
+            <title>SEP-3415: Events Extension</title>
+            <author initials="P." surname="Alexander" fullname="Peter Alexander">
+              <organization/>
+            </author>
+            <date year="2026" month="October" day="05"/>
+          </front>
+          <refcontent>Status: Final, as of commit d0a2822daf2abd9b22c822a1e28af938b1a93320</refcontent>
+        </reference>
+        <reference anchor="NOSTR-MAILBOX" target="https://github.com/action-state-group/agent-action-capsule/blob/563dcb8010e5942c07c14453bd22bbc397cca0e3/spec/bindings/nostr-mailbox-v0.md">
+          <front>
+            <title>Nostr Mailbox Carriage, v0</title>
+            <author>
+              <organization>Action State Group</organization>
+            </author>
+            <date/>
+          </front>
+          <refcontent>Experimental</refcontent>
+        </reference>
+        <reference anchor="OpenID4VP" target="https://openid.net/specs/openid-4-verifiable-presentations-1_0.html">
+          <front>
+            <title>OpenID for Verifiable Presentations 1.0</title>
+            <author initials="O." surname="Terbu">
+              <organization/>
+            </author>
+            <author initials="T." surname="Lodderstedt">
+              <organization/>
+            </author>
+            <author initials="K." surname="Yasuda">
+              <organization/>
+            </author>
+            <author initials="D." surname="Fett">
+              <organization/>
+            </author>
+            <author initials="J." surname="Heenan">
+              <organization/>
+            </author>
+            <date year="2025" month="July" day="09"/>
+          </front>
+          <refcontent>Final</refcontent>
+        </reference>
         <reference anchor="I-D.mih-zhang-agent-disclosure-bundle">
           <front>
             <title>AAC Evidence Bundle</title>
@@ -2210,7 +2321,7 @@ action.</t>
         </reference>
       </references>
     </references>
-    <?line 1796?>
+    <?line 1888?>
 
 <section anchor="field-evidence">
       <name>Example Deployments</name>
@@ -2368,6 +2479,19 @@ that reading is withdrawn.</t>
           <t><xref target="retention"/>: retention is declared up front in commitments. A later
 shortening applies only to subjects not covered by an unexpired
 commitment.</t>
+        </li>
+        <li>
+          <t><xref target="mcp-binding"/>: an optional wake. An MCP server holding a carriage for
+a party may emit an MCP Events (SEP-3415, Final) event,
+<tt>evidence_request.arrived</tt>, whose data is only a pointer (<tt>kind</tt>,
+<tt>request_digest</tt>, optional <tt>carriage_id</tt>), so the party need not poll.
+The event proves nothing and moves no bytes; the octets still travel
+over the carriage, such as a relay mailbox (<xref target="NOSTR-MAILBOX"/>), and
+verify as before.</t>
+        </li>
+        <li>
+          <t><xref target="related"/>: one sentence comparing OpenID for Verifiable
+Presentations 1.0 and DCQL with this interaction.</t>
         </li>
         <li>
           <t>No change to the request or response format, the registries, or the

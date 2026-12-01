@@ -71,6 +71,32 @@ informative:
     author:
       - org: Model Context Protocol
     date: 2026-07-28
+  MCP-EVENTS:
+    title: "SEP-3415: Events Extension"
+    target: https://modelcontextprotocol.io/seps/3415-events-extension
+    author:
+      - ins: P. Alexander
+        name: Peter Alexander
+    date: 2026-10-05
+    refcontent: "Status: Final, as of commit d0a2822daf2abd9b22c822a1e28af938b1a93320"
+  NOSTR-MAILBOX:
+    title: "Nostr Mailbox Carriage, v0"
+    target: https://github.com/action-state-group/agent-action-capsule/blob/563dcb8010e5942c07c14453bd22bbc397cca0e3/spec/bindings/nostr-mailbox-v0.md
+    author:
+      - org: Action State Group
+    date: false
+    refcontent: Experimental
+  OpenID4VP:
+    title: "OpenID for Verifiable Presentations 1.0"
+    target: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
+    author:
+      - ins: O. Terbu
+      - ins: T. Lodderstedt
+      - ins: K. Yasuda
+      - ins: D. Fett
+      - ins: J. Heenan
+    date: 2025-07-09
+    refcontent: Final
   I-D.mih-zhang-agent-disclosure-bundle:
     title: "AAC Evidence Bundle"
     seriesinfo:
@@ -201,6 +227,17 @@ This document deliberately does not define:
 - **Any availability guarantee.** The interaction makes loss detectable
   and, where a responder has committed to retention ({{retention}}),
   attributable. It never makes evidence available.
+
+## Related Work {#related}
+
+OpenID for Verifiable Presentations 1.0 {{OpenID4VP}} defines a protocol
+"for requesting and delivering Presentations of Credentials", in which a
+Verifier's request can carry a query in the Digital Credentials Query
+Language (DCQL) and a Holder's Wallet answers with Presentations; this
+document instead lets a requester ask a counterparty for signed records
+of what the counterparty did, answered with an artifact verifiable
+against a coverage anchor ({{coverage}}), a signed refusal, or a recorded
+absence.
 
 # Conventions and Definitions {#terms}
 
@@ -1501,6 +1538,61 @@ different bytes are a different request. Anything else (a result without
 such a `reply`, a protocol error, an unknown tool) is not a reply, and
 is never a refusal, whatever its text says.
 
+**Wake.** A party whose request or reply octets arrive over a carriage
+it does not itself listen on, such as a relay mailbox for a responder
+with no inbound reachability ({{NOSTR-MAILBOX}}), would otherwise have
+to poll for them. An MCP server that holds that carriage on the party's
+behalf MAY list, under the MCP Events extension
+(`io.modelcontextprotocol/events`, {{MCP-EVENTS}}), an event type named
+`evidence_request.arrived`. Its `inputSchema` admits no arguments, and
+its `payloadSchema` admits exactly the members below. It is listed for
+poll or push delivery, or both; webhook delivery needs a callback the
+party can be reached at, which such a party lacks. The event's `data`
+is a pointer and nothing more:
+
+- `kind`: `"request"` when a request has arrived for the party as
+  responder, or `"reply"` when a reply has arrived for it as requester;
+- `request_digest`: the request digest, written as the reply envelope
+  or refusal identifies the request ({{artifact}} item 4, {{refusal}}
+  item 1);
+- `carriage_id` (optional): the identifier the carriage gives the
+  octets, under which they can be fetched, such as a relay event
+  identifier. Where there is one, the server also uses it as the
+  event's `eventId`, so that a repeated event is recognized.
+
+The `data` MUST NOT carry the request or reply octets, the subject, or
+any other content of either; event infrastructure is an intermediary
+({{privacy}}), and a request digest can confirm a guessed low-entropy
+request unless the request carries a nonce ({{nonce}}). The event is a
+message between the MCP server and the party about the carriage, not a
+message of this interaction, so the carriage rules ({{carriage}}) are
+unchanged. Receiving the event proves nothing: it is not a request, a
+reply, a refusal or an absence, and is covered by no signature this
+document defines. The party fetches the octets over the carriage and
+handles them exactly as if no event had been sent; a reply is verified
+only from its envelope or refusal. A party never relies on events
+alone: a forged or replayed event costs a needless fetch, and a
+suppressed one can delay the party past a `deadline`, so a requester
+checks the carriage itself before it records an absence ({{absence}}).
+The carriage stays the one that moves the bytes; this event only says
+when to look.
+
+An example event occurrence, as it appears in a poll result (the values
+are illustrative):
+
+~~~ json
+{
+  "eventId": "c-0001",
+  "name": "evidence_request.arrived",
+  "timestamp": "2026-11-30T12:00:00Z",
+  "data": {
+    "kind": "request",
+    "request_digest": "example-request-digest",
+    "carriage_id": "c-0001"
+  }
+}
+~~~
+
 # Security Considerations {#security}
 
 **The coverage anchor is the whole game.** Every checkable property of this
@@ -1901,6 +1993,15 @@ that the two can cite each other without either defining the other.
 - {{retention}}: retention is declared up front in commitments. A later
   shortening applies only to subjects not covered by an unexpired
   commitment.
+- {{mcp-binding}}: an optional wake. An MCP server holding a carriage for
+  a party may emit an MCP Events (SEP-3415, Final) event,
+  `evidence_request.arrived`, whose data is only a pointer (`kind`,
+  `request_digest`, optional `carriage_id`), so the party need not poll.
+  The event proves nothing and moves no bytes; the octets still travel
+  over the carriage, such as a relay mailbox ({{NOSTR-MAILBOX}}), and
+  verify as before.
+- {{related}}: one sentence comparing OpenID for Verifiable
+  Presentations 1.0 and DCQL with this interaction.
 - No change to the request or response format, the registries, or the
   test vectors.
 - Acknowledgments: a placeholder for an acknowledgment, pending a naming
