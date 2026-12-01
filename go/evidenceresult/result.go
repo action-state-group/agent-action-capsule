@@ -210,10 +210,28 @@ type Reconcile struct {
 // summary recompute; every close claim's state is recomputed from the
 // inbound links of the records it cites; and every calibration claim cites
 // exactly one calibration-summary/v1 record and otherwise only
-// human-rating/v1 records. records are the cited records, keyed by their
-// JSON digest; a close or calibration claim citing a record not among them
-// is refused, never skipped.
+// human-rating/v1 records. records are the cited records as a bundle
+// carries them directly, each keyed by its JSON digest (the reference
+// checkers' input); a close or calibration claim citing a record not among
+// them is refused, never skipped. A Result whose claims cite records by
+// another digest, such as a Capsule ID, is checked with CheckRecords.
 func Check(doc map[string]interface{}, records []map[string]interface{}) ([]Claim, error) {
+	return check(doc, func() ([]Record, []string) { return directRecords(records) })
+}
+
+// CheckRecords is Check over records keyed by the digest the Result cites
+// them by, each with the payload it discloses or marked withheld (Record;
+// section 4.1). It lets a caller check a Result whose claims cite Capsules
+// by Capsule ID, or evidence-book records of published Capsules by the
+// carried Capsule's ID. Two entries for one digest that disagree are
+// refused.
+func CheckRecords(doc map[string]interface{}, records []Record) ([]Claim, error) {
+	return check(doc, func() ([]Record, []string) { return records, nil })
+}
+
+// check runs the gate; records is called only when a close or calibration
+// claim needs the cited records, so a Result without one never digests them.
+func check(doc map[string]interface{}, records func() ([]Record, []string)) ([]Claim, error) {
 	schema, err := compiledSchema()
 	if err != nil {
 		return nil, fmt.Errorf("compiling the %s schema: %w", Version, err)
@@ -230,8 +248,10 @@ func Check(doc map[string]interface{}, records []map[string]interface{}) ([]Clai
 	findings = append(findings, coverageFindings(doc)...)
 	for _, claim := range claims {
 		if claim.Type == TypeClose || claim.Type == TypeCalibration {
-			index, digestFindings := indexRecords(records)
-			findings = append(findings, digestFindings...)
+			supplied, recordFindings := records()
+			index, indexFindings := indexRecords(supplied)
+			findings = append(findings, recordFindings...)
+			findings = append(findings, indexFindings...)
 			findings = append(findings, closeFindings(doc, claims, index)...)
 			findings = append(findings, calibrationFindings(claims, index)...)
 			break

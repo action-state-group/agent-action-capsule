@@ -251,28 +251,88 @@ func coverageFindings(doc map[string]interface{}) []string {
 	return out
 }
 
-// recordIndex is the records a Result is checked against, keyed by their
-// JSON digest, with each digest once in the order first supplied.
+// Record is one record a Result's close or calibration claims may cite, as
+// the bundle the Result is verified against discloses it (section 4.1).
+// The caller resolves the identity and the disclosure, which it can prove;
+// the gate applies the rules to what the caller resolved.
+type Record struct {
+	// Digest is the digest the Result cites the record by: the JSON digest
+	// of a record the bundle carries directly, a Capsule's Capsule ID
+	// (canonical.ComputeCapsuleID), or, for an evidence-book record of a
+	// published Capsule, the carried Capsule's Capsule ID.
+	Digest string
+	// Payload is what the record discloses, as decoded JSON: the record
+	// itself when the bundle carries it directly, a Capsule's disclosed
+	// agent_input, or the carried Capsule's disclosed agent_input. Pass the
+	// disclosed value as it is, never the Capsule around it, and only after
+	// the disclosure verified against its commitment. A value that is not a
+	// JSON object is a disclosed record of no kind and no header.
+	Payload interface{}
+	// Withheld marks a record present in the bundle whose payload is
+	// withheld. Section 4.1 checks it only for its presence: it is no
+	// calibration-summary/v1 and no human-rating/v1, so a withheld rating
+	// leaves a calibration claim valid and a withheld summary is not its
+	// one summary; a withheld Close cannot have its state recomputed; and a
+	// withheld record makes no link. Payload is nil when Withheld is set.
+	Withheld bool
+}
+
+// header is a disclosed record read as a JSON object: nil when it is
+// withheld or not an object, so it has no member a rule reads.
+func (r Record) header() map[string]interface{} {
+	object, _ := r.Payload.(map[string]interface{})
+	return object
+}
+
+// recordIndex is the records a Result is checked against, keyed by the
+// digest they are cited by, with each digest once in the order first
+// supplied.
 type recordIndex struct {
-	byDigest map[string]map[string]interface{}
+	byDigest map[string]Record
 	order    []string
 }
 
-// indexRecords digests the records once for the close and calibration
-// rules; a record that cannot be digested is a finding, reported once.
-func indexRecords(records []map[string]interface{}) (recordIndex, []string) {
-	index := recordIndex{byDigest: map[string]map[string]interface{}{}}
-	var out []string
+// directRecords keys each record the bundle carries directly by its JSON
+// digest (section 4.1, the reference checkers' input); a record that cannot
+// be digested is a finding, reported once.
+func directRecords(records []map[string]interface{}) ([]Record, []string) {
+	out := make([]Record, 0, len(records))
+	var findings []string
 	for i, record := range records {
 		digest, err := canonical.JSONDigest(record)
 		if err != nil {
-			out = append(out, fmt.Sprintf("records[%d] cannot be digested: %v", i, err))
+			findings = append(findings, fmt.Sprintf("records[%d] cannot be digested: %v", i, err))
 			continue
 		}
-		if _, seen := index.byDigest[digest]; !seen {
-			index.order = append(index.order, digest)
+		out = append(out, Record{Digest: digest, Payload: record})
+	}
+	return out, findings
+}
+
+// indexRecords indexes the records by the digest they are cited by. A
+// digest supplied twice is one record when both entries agree; entries that
+// disagree (two different payloads, or one withheld and one disclosed) are
+// a finding, never resolved by order, since keeping either could drop a
+// disclosed rebuttal or summary.
+func indexRecords(records []Record) (recordIndex, []string) {
+	index := recordIndex{byDigest: map[string]Record{}}
+	var out []string
+	first := map[string]int{}
+	for i, record := range records {
+		if record.Withheld && record.Payload != nil {
+			out = append(out, fmt.Sprintf("records[%d] (%s...) is marked withheld but carries a payload", i, prefix(record.Digest)))
+			continue
 		}
-		index.byDigest[digest] = record
+		seen, ok := index.byDigest[record.Digest]
+		if !ok {
+			index.byDigest[record.Digest] = record
+			index.order = append(index.order, record.Digest)
+			first[record.Digest] = i
+			continue
+		}
+		if seen.Withheld != record.Withheld || !jsonEqual(seen.Payload, record.Payload) {
+			out = append(out, fmt.Sprintf("records[%d] and records[%d] are both cited as %s... but disagree on its payload", first[record.Digest], i, prefix(record.Digest)))
+		}
 	}
 	return index, out
 }
@@ -314,16 +374,20 @@ func closeFindings(doc map[string]interface{}, claims []Claim, records recordInd
 				out = append(out, fmt.Sprintf("claims[%d].close.%s (%s...) does not resolve inside the claim's evidence[]", claim.Index, ref.field, prefix(ref.digest)))
 			}
 		}
-		closeRecord, ok := byDigest[c.Ref]
+		cited, ok := byDigest[c.Ref]
 		if !ok {
 			out = append(out, fmt.Sprintf("claims[%d].close.close_ref names no record among the records supplied; its state cannot be recomputed", claim.Index))
 			continue
 		}
+		if cited.Withheld {
+			out = append(out, fmt.Sprintf("claims[%d].close.close_ref names a record whose payload is withheld; its state cannot be recomputed", claim.Index))
+			continue
+		}
 
-		closeBook := closeRecord[counterpartyField]
+		closeBook := cited.header()[counterpartyField]
 		linking := map[string]map[string]bool{}
 		for _, digest := range order {
-			record := byDigest[digest]
+			record := byDigest[digest].header()
 			book := record[counterpartyField]
 			counterparty := closeBook != nil && book != nil && !jsonEqual(book, closeBook) && jsonEqual(book, body["peer"])
 			links, _ := record["links"].([]interface{})
@@ -378,8 +442,9 @@ const (
 // calibrationFindings is the Python reference's calibration_findings: every
 // calibration claim's evidence[] cites exactly one calibration-summary/v1
 // record and otherwise only human-rating/v1 records, each read by its
-// record_version. A digest cited twice is one citation. The records are the
-// judge records themselves (section 4.1: what a cited record discloses).
+// record_version. A digest cited twice is one citation. Each record is read
+// by what it discloses (section 4.1); a withheld one is checked only for its
+// presence.
 func calibrationFindings(claims []Claim, records recordIndex) []string {
 	var out []string
 	for _, claim := range claims {
@@ -398,7 +463,10 @@ func calibrationFindings(claims []Claim, records recordIndex) []string {
 				out = append(out, fmt.Sprintf("claims[%d] cites %s..., which names no record among the records supplied; its kind cannot be read", claim.Index, prefix(digest)))
 				continue
 			}
-			switch kind := record["record_version"]; kind {
+			if record.Withheld {
+				continue
+			}
+			switch kind := record.header()["record_version"]; kind {
 			case calibrationSummary:
 				summaries++
 			case humanRating:
