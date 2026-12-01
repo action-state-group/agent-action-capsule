@@ -273,7 +273,9 @@ type Record struct {
 	// calibration-summary/v1 and no human-rating/v1, so a withheld rating
 	// leaves a calibration claim valid and a withheld summary is not its
 	// one summary; a withheld Close cannot have its state recomputed; and a
-	// withheld record makes no link. Payload is nil when Withheld is set.
+	// withheld record makes no link, as a record not supplied makes none
+	// (whether it should hold the state back is spec issue #749). Payload is
+	// nil when Withheld is set.
 	Withheld bool
 }
 

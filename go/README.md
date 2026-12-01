@@ -164,7 +164,9 @@ Capsule around it; a disclosed value that is not a JSON object has no kind and
 no header. A record whose payload is withheld is passed with `Withheld` set and
 no payload, and is checked only for its presence: a withheld rating leaves a
 calibration claim valid, the one summary must be disclosed, a withheld Close
-cannot have its state recomputed, and a withheld record makes no link. Two
+cannot have its state recomputed, and a withheld record makes no link, as a
+record not supplied makes none (whether it should hold the state back is the
+open spec question #749). Two
 entries for one digest that disagree are refused. Formats are annotations, as in the Python
 reference: `generated_at` is held to RFC 3339 by the applicability rule when a
 claim is dated. Schema patterns are read as ECMA-262, JSON Schema's dialect:
