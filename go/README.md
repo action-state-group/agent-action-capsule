@@ -150,7 +150,24 @@ schema cannot express (spec `evidence-result-v0.md` sections 3, 4, 4.1 to 4.3
 and 7.1). It returns the claims, each marked in force or later. `records` are
 the record headers the close claims cite (`DecodeRecords`). A close claim
 whose Close is not among them is refused, since its state is recomputed from
-the records' links, never trusted. A calibration claim's cited records are read as given: pass the unwrapped judge records (`calibration-summary/v1`, `human-rating/v1`), not records wrapped in `agent_input`. Formats are annotations, as in the Python
+the records' links, never trusted. A calibration claim's cited records are read as given: pass the unwrapped judge records (`calibration-summary/v1`, `human-rating/v1`), not records wrapped in `agent_input`. `Check` keys each record by its JSON digest, as the bundle carries it directly.
+
+A Result whose claims cite records by another digest is checked with
+`evidenceresult.CheckRecords(doc, records)`, where each `Record` is keyed by the
+digest the Result cites it by and carries what it discloses (spec section 4.1):
+a Capsule cited by its Capsule ID (`canonical.ComputeCapsuleID`) with its
+disclosed `agent_input`, or an evidence-book record of a published Capsule,
+cited by the carried Capsule's ID, with the carried Capsule's disclosed
+`agent_input`. The caller resolves the identity and verifies the disclosure
+against its commitment first, and passes the disclosed value itself, never the
+Capsule around it; a disclosed value that is not a JSON object has no kind and
+no header. A record whose payload is withheld is passed with `Withheld` set and
+no payload, and is checked only for its presence: a withheld rating leaves a
+calibration claim valid, the one summary must be disclosed, a withheld Close
+cannot have its state recomputed, and a withheld record makes no link, as a
+record not supplied makes none (whether it should hold the state back is the
+open spec question #749). Two
+entries for one digest that disagree are refused. Formats are annotations, as in the Python
 reference: `generated_at` is held to RFC 3339 by the applicability rule when a
 claim is dated. Schema patterns are read as ECMA-262, JSON Schema's dialect:
 `\s` is Unicode whitespace and `$` matches only at the end of the text.
