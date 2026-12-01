@@ -170,9 +170,7 @@ lane_rust() {
     # shellcheck disable=SC2086
     cargo test --locked -p evidence-request $features
   done
-  if cargo tree --locked -p evidence-request --no-default-features -e normal | grep -q checkpointed-local-log; then
-    echo "evidence-request's core depends on checkpointed-local-log" >&2; exit 1
-  fi
+  ../scripts/evidence-request-core-deps.sh
   for features in "--no-default-features --features bundle" "--no-default-features --features strict" "--no-default-features --features settlement" "--no-default-features --features inference-history"; do
     # shellcheck disable=SC2086
     cargo clippy --locked -p agent-action-capsule --all-targets $features -- -D warnings
@@ -268,7 +266,7 @@ lane_misc() {
   "$tmp/schemas/bin/python" schemas/check_contract_report_examples.py
   "$tmp/schemas/bin/python" schemas/check_evidence_contract_examples.py
   "$tmp/index/bin/python" scripts/check_vector_index.py
-  "$tmp/index/bin/python" -m pytest -q scripts/test_check_vector_index.py scripts/test_run_vectors.py
+  "$tmp/index/bin/python" -m pytest -q scripts/test_check_vector_index.py scripts/test_run_vectors.py scripts/test_evidence_request_core_deps.py
   "$tmp/index/bin/python" .github/changelog_fragments.py check
   (cd .github && "$tmp/index/bin/python" -m unittest -v test_changelog_fragments)
   "$tmp/index/bin/python" .github/neutrality_scan.py --self-test
