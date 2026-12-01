@@ -14,6 +14,7 @@ on:
       - "schemas/evidence-plan-ir-v0.json"
       - "scripts/cross-language-interlock.sh"
       - "scripts/evidence-request-interlock.sh"
+      - "scripts/evidence-request-core-deps.sh"
       - "scripts/browser-conformance.mjs"
       - "spec/draft-mih-scitt-agent-action-capsule-05.md"
       - "spec/draft-mih-scitt-agent-action-capsule-06.md"
@@ -32,6 +33,7 @@ on:
       - "schemas/evidence-plan-ir-v0.json"
       - "scripts/cross-language-interlock.sh"
       - "scripts/evidence-request-interlock.sh"
+      - "scripts/evidence-request-core-deps.sh"
       - "scripts/browser-conformance.mjs"
       - "spec/draft-mih-scitt-agent-action-capsule-05.md"
       - "spec/draft-mih-scitt-agent-action-capsule-06.md"
@@ -156,9 +158,7 @@ jobs:
             cargo clippy --locked -p evidence-request --all-targets $features -- -D warnings
             cargo test --locked -p evidence-request $features
           done
-          if cargo tree --locked -p evidence-request --no-default-features -e normal | grep -q checkpointed-local-log; then
-            echo "evidence-request's core depends on checkpointed-local-log" >&2; exit 1
-          fi
+          ../scripts/evidence-request-core-deps.sh
 
       # agent-action-capsule's features must each build and pass alone;
       # `settlement` alone also runs without serde_json's preserve_order.
