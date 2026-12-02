@@ -519,6 +519,18 @@ export interface MissedReasonGroup {
 
 export interface OutcomeReportOptions {
   readonly percentages: boolean;
+  /**
+   * Host-supplied source day of a case, keyed by the id of the case record
+   * (for a case-set Result, the `case_bundle` record) that a conversation's
+   * claims cite as evidence; the value is a UTC `YYYY-MM-DD`. A conversation
+   * whose claims cite exactly one distinct day through this map is dated by
+   * it (`dated.basis` "source", `day`), the way a bundle that carries the
+   * case record is. `judgedDay` is never changed: it stays the day the
+   * reports say. An entry that is not a real `YYYY-MM-DD` day is ignored, as
+   * is a conversation with no entry or with entries that disagree; both keep
+   * the dating they would have without this option. Only own keys count.
+   */
+  readonly caseDays?: Readonly<Record<string, string>>;
   /** Producer's plain-text note, labelled not evidence -- see `OutcomeReportPresentation`. */
   readonly producerNote?: {
     readonly title: string;
@@ -890,6 +902,40 @@ function caseRecord(
   return undefined;
 }
 
+const CASE_DAY = /^(\d{4})-(\d{2})-(\d{2})$/u;
+
+/** True for a real calendar day written `YYYY-MM-DD` (proleptic Gregorian, years 0000 to 9999). */
+function isCalendarDay(day: string): boolean {
+  const m = CASE_DAY.exec(day);
+  if (m === null) return false;
+  const [year, month, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (month < 1 || month > 12 || d < 1) return false;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const last =
+    month === 2 ? (leap ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31;
+  return d <= last;
+}
+
+/**
+ * The day `options.caseDays` gives this conversation: the one distinct valid
+ * day among the entries its claims' evidence cites, or undefined (no entry,
+ * only invalid entries, or entries that name different days).
+ */
+function hostCaseDay(
+  caseDays: OutcomeReportOptions["caseDays"],
+  claims: readonly ResultClaim[],
+): string | undefined {
+  if (caseDays === undefined) return undefined;
+  const days = new Set<string>();
+  for (const claim of claims)
+    for (const ref of claim.evidence) {
+      if (!Object.prototype.hasOwnProperty.call(caseDays, ref.digest)) continue;
+      const day = caseDays[ref.digest];
+      if (typeof day === "string" && isCalendarDay(day)) days.add(day);
+    }
+  return days.size === 1 ? [...days][0] : undefined;
+}
+
 /** See `ConversationDate`. */
 function conversationDate(
   record: CitedRecord | undefined,
@@ -1117,6 +1163,7 @@ export function findTranscript(
 function groupClaims(
   result: ResultRoot,
   terms: OutcomeReportTerms,
+  caseDays?: OutcomeReportOptions["caseDays"],
 ): {
   conversations: Conversation[];
   days: Map<string, Conversation[]>;
@@ -1302,14 +1349,18 @@ function groupClaims(
         caseFrom = "claims";
       }
     }
-    const dated = conversationDate(
-      caseRecord(
-        result,
-        claims,
-        sources.size === 1 ? [...sources][0]! : undefined,
-      ),
-      judgedDay,
-    );
+    const hostDay = hostCaseDay(caseDays, claims);
+    const dated: ConversationDate =
+      hostDay !== undefined
+        ? { basis: "source", date: hostDay }
+        : conversationDate(
+            caseRecord(
+              result,
+              claims,
+              sources.size === 1 ? [...sources][0]! : undefined,
+            ),
+            judgedDay,
+          );
     const date = dated.date;
     const conversation: Conversation = {
       conversationId,
@@ -1924,7 +1975,11 @@ export function buildOutcomeReportModel(
   options: OutcomeReportOptions,
 ): OutcomeReportModel {
   const terms = readOutcomeReportTerms(result);
-  const { conversations, days, notYetInForce } = groupClaims(result, terms);
+  const { conversations, days, notYetInForce } = groupClaims(
+    result,
+    terms,
+    options.caseDays,
+  );
   const dayList: OutcomeReportDay[] = [...days.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, convos]) => ({
