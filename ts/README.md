@@ -105,6 +105,14 @@ condition resolve a WebCrypto-only verification entry; it excludes the
 Node-only Producer Envelope signing and key-creation APIs while retaining
 `verifyProducerEnvelope`.
 
+`buildOutcomeReportModel(result, { percentages, caseDays })` takes an optional
+`caseDays` map from the id of the case record a conversation's claims cite (for
+a case-set Result, its `case_bundle` record) to that case's UTC `YYYY-MM-DD`
+source day. A conversation whose claims cite exactly one distinct valid day
+through it is dated by that day (`dated.basis` `"source"`); `judgedDay` and
+`dating.judgedDays` stay what the reports say. A missing, invalid or
+disagreeing entry, and a call without the option, change nothing.
+
 Digest-dependent APIs are async: await `sha256Hex`, `jsonDigest`,
 `computeCapsuleId`, `verifyClass1`, `verifyStore`,
 `verifyDisclosureEnvelope`, `sealCapsule`, and `parseCapsule`.

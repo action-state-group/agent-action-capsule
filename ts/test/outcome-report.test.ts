@@ -1792,6 +1792,251 @@ describe("conversation dating", () => {
   });
 });
 
+describe("caseDays: host-supplied source day per case", () => {
+  interface Spec {
+    readonly id: string;
+    /** digests cited beside the report, e.g. a case_bundle record id */
+    readonly cites?: readonly string[];
+    readonly later?: boolean;
+    /** the case capsule the reports name (`source_capsule_id`) */
+    readonly source?: string;
+  }
+  function multi(specs: readonly Spec[]): ResultRoot {
+    const records = new Map<string, unknown>();
+    const claims: unknown[] = [];
+    for (const spec of specs)
+      for (const check of FIXTURE_CHECKS)
+        for (const criterion of check.criteria) {
+          const ref = `${check.id}.${criterion.id}`;
+          const report = `r-${spec.id}-${ref}`;
+          records.set(report, {
+            capsuleId: report,
+            agentInput: {
+              state: "disclosed",
+              payload: {
+                verdict: "met",
+                period: "day:2026-09-23",
+                ...(spec.source === undefined
+                  ? {}
+                  : { source_capsule_id: spec.source }),
+              },
+            },
+            agentOutput: { state: "absent" },
+            cites: [],
+          });
+          claims.push({
+            id: `${spec.id}::${ref}`,
+            type: "requirement",
+            recognized: true,
+            contractRef: "airline-support-outcomes@1.4.0",
+            requirementRef: ref,
+            tier: "judged",
+            verdict: "met",
+            support: "supported",
+            failed: false,
+            ...(spec.later === true ? { later: true } : {}),
+            evidence: [
+              { digest: report, resolved: true },
+              ...(spec.cites ?? []).map((digest) => ({
+                digest,
+                resolved: true,
+              })),
+            ],
+          });
+        }
+    return {
+      capsuleId: "result",
+      claims,
+      records,
+      coverage: { excludedNotApplicable: 0 },
+    } as unknown as ResultRoot;
+  }
+  const build = (root: ResultRoot, caseDays?: Record<string, string>) =>
+    buildOutcomeReportModel(root, {
+      percentages: false,
+      ...(caseDays === undefined ? {} : { caseDays }),
+    });
+  const dayOf = (
+    model: ReturnType<typeof buildOutcomeReportModel>,
+    id: string,
+  ) => model.conversations.find((c) => c.conversationId === id)!;
+
+  it("dates two cases by two source days; judgedDay stays what the reports say", () => {
+    const root = multi([
+      { id: "case-a", cites: ["cb-a"] },
+      { id: "case-b", cites: ["cb-b"] },
+    ]);
+    const model = build(root, { "cb-a": "2026-03-01", "cb-b": "2026-03-02" });
+    expect(dayOf(model, "case-a").dated).toEqual({
+      basis: "source",
+      date: "2026-03-01",
+    });
+    expect(dayOf(model, "case-b").day).toBe("2026-03-02");
+    expect(dayOf(model, "case-a").judgedDay).toBe("2026-09-23");
+    expect(model.days.map((d) => [d.date, d.conversations.length])).toEqual([
+      ["2026-03-01", 1],
+      ["2026-03-02", 1],
+    ]);
+    expect(model.days.map((d) => d.judgedDays)).toEqual([
+      ["2026-09-23"],
+      ["2026-09-23"],
+    ]);
+    expect(model.dating).toEqual({
+      basis: "source",
+      counts: { source: 2, record: 0, judged: 0 },
+      judgedDays: ["2026-09-23"],
+      zoneNotStated: 0,
+    });
+  });
+
+  it("the host's UTC day overrides the case record's stated local date on both sides of a UTC-midnight boundary", () => {
+    const SRC = "e".repeat(64);
+    const caseRecord = (timestamp: string) =>
+      ({
+        capsuleId: "cb-a",
+        agentInput: { state: "disclosed", payload: {} },
+        carriedCapsuleId: SRC,
+        carriedInputDigest: "d".repeat(64),
+        agentOutput: { state: "absent" },
+        cites: [],
+        stated: { timestamp },
+      }) as unknown;
+    for (const [timestamp, localDay, utcDay] of [
+      ["2026-03-01T23:30:00-05:00", "2026-03-01", "2026-03-02"],
+      ["2026-03-02T00:30:00+02:00", "2026-03-02", "2026-03-01"],
+    ] as const) {
+      const root = multi([{ id: "case-a", cites: ["cb-a"], source: SRC }]);
+      (root.records as Map<string, unknown>).set("cb-a", caseRecord(timestamp));
+      // without the option the case record's own stated date is drawn
+      expect(dayOf(build(root), "case-a").dated).toMatchObject({
+        basis: "record",
+        date: localDay,
+      });
+      const model = build(root, { "cb-a": utcDay });
+      expect(dayOf(model, "case-a").dated).toEqual({
+        basis: "source",
+        date: utcDay,
+      });
+      expect(dayOf(model, "case-a").judgedDay).toBe("2026-09-23");
+    }
+  });
+
+  it("a case with no entry, and a mix of cited and uncited cases, keep their dating", () => {
+    const root = multi([
+      { id: "case-a", cites: ["cb-a"] },
+      { id: "case-b", cites: ["cb-b"] },
+      { id: "case-c" },
+    ]);
+    const base = build(root);
+    const model = build(root, { "cb-a": "2026-03-01" });
+    expect(dayOf(model, "case-a").dated).toEqual({
+      basis: "source",
+      date: "2026-03-01",
+    });
+    for (const id of ["case-b", "case-c"])
+      expect(dayOf(model, id)).toEqual(dayOf(base, id));
+    expect(dayOf(model, "case-b").dated.basis).toBe("judged");
+    expect(model.dating.basis).toBe("mixed");
+    expect(model.dating.counts).toEqual({ source: 1, record: 0, judged: 2 });
+    expect(model.dating.judgedDays).toEqual(["2026-09-23"]);
+  });
+
+  it("ignores an entry that is not a real YYYY-MM-DD day", () => {
+    const root = multi([{ id: "case-a", cites: ["cb-a"] }]);
+    const base = build(root);
+    for (const bad of [
+      "2026-02-30",
+      "2026-13-01",
+      "2026-3-1",
+      "20260301",
+      "2026-03-01T00:00:00Z",
+      " 2026-03-01",
+      "",
+      "unknown",
+    ])
+      expect(dayOf(build(root, { "cb-a": bad }), "case-a")).toEqual(
+        dayOf(base, "case-a"),
+      );
+    // valid edge days: early years, leap days
+    for (const good of ["0099-03-01", "0000-01-01", "2024-02-29", "2000-02-29"])
+      expect(dayOf(build(root, { "cb-a": good }), "case-a").day).toBe(good);
+    for (const bad of ["2023-02-29", "1900-02-29", "2026-04-31"])
+      expect(dayOf(build(root, { "cb-a": bad }), "case-a")).toEqual(
+        dayOf(base, "case-a"),
+      );
+    expect(
+      dayOf(build(root, { "cb-a": 5 as unknown as string }), "case-a"),
+    ).toEqual(dayOf(base, "case-a"));
+  });
+
+  it("uses one distinct valid day and ignores disagreeing or inherited keys", () => {
+    const both = multi([{ id: "case-a", cites: ["cb-1", "cb-2"] }]);
+    const base = build(both);
+    // two keys, one day: used; one valid beside one invalid: the valid one
+    expect(
+      dayOf(
+        build(both, { "cb-1": "2026-03-01", "cb-2": "2026-03-01" }),
+        "case-a",
+      ).day,
+    ).toBe("2026-03-01");
+    expect(
+      dayOf(
+        build(both, { "cb-1": "2026-03-01", "cb-2": "2026-02-30" }),
+        "case-a",
+      ).day,
+    ).toBe("2026-03-01");
+    // two keys, two days: ambiguous, ignored
+    expect(
+      dayOf(
+        build(both, { "cb-1": "2026-03-01", "cb-2": "2026-03-02" }),
+        "case-a",
+      ),
+    ).toEqual(dayOf(base, "case-a"));
+    // a digest that is only an inherited property name never matches
+    const inherited = multi([
+      { id: "case-a", cites: ["toString", "constructor", "hasOwnProperty"] },
+    ]);
+    expect(dayOf(build(inherited, {}), "case-a").dated.basis).toBe("judged");
+    // an own "__proto__" key does match
+    const proto = multi([{ id: "case-a", cites: ["__proto__"] }]);
+    const caseDays = JSON.parse('{"__proto__":"2026-03-05"}') as Record<
+      string,
+      string
+    >;
+    expect(dayOf(build(proto, caseDays), "case-a").day).toBe("2026-03-05");
+  });
+
+  it("dates an all-later conversation too, without adding it to days or dating", () => {
+    const root = multi([
+      { id: "case-a", cites: ["cb-a"] },
+      { id: "case-b", cites: ["cb-b"], later: true },
+    ]);
+    const model = build(root, { "cb-a": "2026-03-01", "cb-b": "2026-03-02" });
+    const later = model.notYetInForce[0]!;
+    expect(later.conversationId).toBe("case-b");
+    expect(later.day).toBe("2026-03-02");
+    expect(later.dated).toEqual({ basis: "source", date: "2026-03-02" });
+    expect(later.judgedDay).toBe("2026-09-23");
+    expect(model.days.map((d) => d.date)).toEqual(["2026-03-01"]);
+    expect(model.dating.counts).toEqual({ source: 1, record: 0, judged: 0 });
+  });
+
+  it("an empty caseDays leaves the report.sh fixture's model as without the option", async () => {
+    const { bundle } = await sealEvidenceBundle(
+      fixture("outcome-report-bundle.json"),
+    );
+    const result = await buildResultRoot(bundle);
+    const { options: _a, ...without } = buildOutcomeReportModel(result, {
+      percentages: false,
+    });
+    const { options: _b, ...empty } = buildOutcomeReportModel(result, {
+      percentages: false,
+      caseDays: {},
+    });
+    expect(empty).toEqual(without);
+  });
+});
+
 // A check whose criteria all read not_applicable had nothing checked: it is
 // not_evaluable, never a vacuous met. A conversation resolves only when at
 // least one criterion is met and none fails.
