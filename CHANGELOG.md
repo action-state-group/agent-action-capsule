@@ -151,6 +151,25 @@ Not in a `python` tag yet: the entries below come after `python/v0.19.0`, and th
 
 - Registry: the "Deprecated derivations" table in `spec/REGISTRY.md` §16 gains rows for `standard_history/3` and `standard_history/4` (action-state-group/agent-action-capsule#708), and the `standard_history/2` row's "Ask instead", which said no replacement was registered yet, now names `standard_history/5`. All three rows name `standard_history/5` as the derivation to ask instead. Each token stays registered and every card under them still verifies; no definition, vector or code changes.
 
+- Spec: `spec/verification-display-v0.md` §6.2 lets a page whose root is an Evidence Result and whose banner state is verified or incomplete draw the Result's aggregate, the page's check counts with links to the Result's claims whose `verdict` is `not_met`, and one line from the module that states the Result before the verification banner, and nothing else before it. Every other page keeps the banner first: while the checks run (checking), when the state is failed (including a refusal under section 8) or unable to verify, and on any page whose root is not an Evidence Result (capsule-viewer#605). Text only; no wire, vector or verifier change.
+
+- Spec: Evidence Request -04 (`spec/draft-mih-agent-evidence-request-04`) opens from posted -03 and clarifies Caller Invariance (§5): invariance constrains the bytes a responder serves, not how long it serves them, and besides Pending and no answer a signed refusal is the only alternative to identical bytes (`retention_expired` where a retention commitment covered the subject and has lapsed, otherwise the reason that applies, typically `no_such_subject` or `policy_declined`). Retention Commitments (§9) state that retention is declared up front and that a later shortening applies only to subjects not covered by an unexpired commitment. No BCP 14 keyword, wire format, registry or vector changes; `spec/Makefile` now builds -04. Acknowledgments carries a placeholder pending a naming decision. ([#737](https://github.com/action-state-group/agent-action-capsule/issues/737))
+
+- Spec: Evidence Request -04 MCP binding (§10.3) adds an optional wake under the MCP Events extension (SEP-3415, Final, `io.modelcontextprotocol/events`): an event type `evidence_request.arrived` whose `data` is a pointer only (`kind`, `request_digest`, optional `carriage_id`), so a party whose octets arrive over a carriage it does not listen on, such as the Nostr mailbox carriage (`spec/bindings/nostr-mailbox-v0.md`), need not poll. Receiving the event proves nothing; the octets travel and verify as before. A Related Work subsection compares OpenID for Verifiable Presentations 1.0 and DCQL. No wire format change for requests or replies, no registry or vector change.
+
+- Go `evidenceresult.CheckRecords` (#742): checks a Result whose close and calibration claims cite records by another digest than their JSON digest, as `spec/evidence-result-v0.md` §4.1 resolves them: a Capsule cited by its Capsule ID with its disclosed `agent_input`, or an evidence-book record of a published Capsule cited by the carried Capsule's ID with the carried Capsule's disclosed `agent_input`. Each `Record` carries the digest it is cited by and what it discloses, or is marked `Withheld`: a withheld record is checked only for its presence (a withheld rating leaves a calibration claim valid, the one summary must be disclosed, a withheld Close is refused, a withheld record makes no link, as a record not supplied makes none; #749 asks the spec whether it should hold the state back), and two entries for one digest that disagree are refused. `Check` is unchanged. The TypeScript reader does not check calibration claims yet (#747).
+
+- Registry: `spec/REGISTRY.md` §11 registers the `citation_purpose` value `checkpoint_equivocation`, a citing record of two checkpoints whose signatures verify under one signing key, for one log and size, with different roots (evidencebook#116; its Mesh implementation is Mesh-LLM/capsules-plugin). Added to the three packaged copies and to the TypeScript registry set (with the Python and TypeScript tests that mirror it). No definition or vector changes.
+
+## ts 0.17.1 — 2026-12-02
+
+Tag `ts/v0.17.1`. The pull requests that changed `ts/` since `ts/v0.17.0`:
+
+- feat(ts): caseDays option dates case-set conversations by source day (#752) (#753)
+- spec(registry): register citation_purpose checkpoint_equivocation (evidencebook#116) (#732)
+
+- ts: `OutcomeReportOptions.caseDays` (additive) lets a host date each conversation of a case-set Result by the UTC source day of its case, keyed by the case record its claims cite; `buildOutcomeReportModel` then sets the conversation's `day` and `dated` (`basis: "source"`), `days` and `dating.counts`, never `judgedDay`. A conversation with no valid entry, and every call without the option, are unchanged (#752).
+
 ## go 0.26.0 — 2026-11-28
 
 Tag `go/v0.26.0`. The pull requests that changed `go/` since `go/v0.25.0`:
