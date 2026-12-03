@@ -123,7 +123,11 @@ on a page whose root is an Evidence Result (`spec/evidence-result-v0.md`) and wh
 state is verified or incomplete: there the page draws the Result's aggregate with any notice
 that qualifies it (for example, that all its records are backfilled), the page's check counts
 with links to the Result's claims whose `verdict` is `not_met`, and one line from the module
-that states the Result, and nothing else before the banner. Every other page keeps the banner
+that states the Result, and nothing else before the banner. A link to a module's row for one
+requirement counts as a link to the Result's claims on that requirement whose `verdict` is
+`not_met` when it gives the row's label and the number of those claims, never one verdict for the
+row (`spec/evidence-result-v0.md` section 3), and following it opens the row with every one of
+those claims shown in it and focus on the first. Every other page keeps the banner
 first: while the checks run (checking), when the state is failed (including a refusal under
 section 8) or unable to verify, and on any page whose root is not an Evidence Result.
 The banner states exactly one verification state at a time, taken from the rendering runtime's
