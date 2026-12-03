@@ -61,6 +61,7 @@
   "vectors/deal-reconcile-v0/": {"python": ["test_deal_reconcile_v0_vectors.py"]},
   "vectors/profiles/": {"python": ["test_profile_vectors.py"], "ts": ["profile-vectors.test.ts"], "go": ["./canonical"]},
   "vectors/viewer-core-text/": {"ts": ["verification-states.test.ts"]},
+  "vectors/result-root/": {"ts": ["result-root-go-parity.test.ts"], "go": ["./evidenceresult"]},
   "vectors/adapters/x402/": {"python": ["test_adapter_x402_vectors.py"]},
   "vectors/adapters/erc-8183/": {"python": ["test_adapter_erc8183_vectors.py"]},
   "vectors/adapters/ucp/": {"python": ["test_ucp_adapter_vectors.py"]},

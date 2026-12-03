@@ -27,6 +27,12 @@ import {
   type RecordWithId,
   type ResolvedLogCoordinates,
 } from "./evidence-graph.js";
+import {
+  GATE_RESULT_RECORD_TYPE,
+  GATE_RESULT_VERSION,
+  resultRootGate,
+  rootCarriesResult,
+} from "./result-root-gate.js";
 
 /**
  * Evidence Result v0 as the bundle root (spec/evidence-result-v0.md; schema
@@ -34,7 +40,7 @@ import {
  * disclosed member carries the Result document, in one of two forms: the
  * member IS the document (payload form), or the member is an evidence-book
  * record header of `record_type: "evidence_result"` whose `statement` is the
- * document (book form; see `resultDocument`). Headlines -- coverage, buckets,
+ * document (book form; see `resultRootGate` in result-root-gate.ts). Headlines -- coverage, buckets,
  * each claim's sufficiency / verdict / tier / grade -- are read from that
  * document and nowhere else; every drill-down is read from the records the
  * claims cite by digest, resolved against this same bundle.
@@ -67,7 +73,7 @@ import {
  * module does not know renders as `unrecognized`, never dropped).
  */
 
-export const RESULT_VERSION = "evidence-result-v0";
+export const RESULT_VERSION = GATE_RESULT_VERSION;
 
 /**
  * The evidence-book `record_type` under which `capsulectl result build`
@@ -76,7 +82,7 @@ export const RESULT_VERSION = "evidence-result-v0";
  * `disclosures[root].agent_input` is the header and the Result document is
  * its `statement` member, verbatim.
  */
-export const RESULT_RECORD_TYPE = "evidence_result";
+export const RESULT_RECORD_TYPE = GATE_RESULT_RECORD_TYPE;
 
 /**
  * How the root member carries the Result: `payload` when the disclosed
@@ -1429,68 +1435,6 @@ const actedOnReferences = (record: RecordWithId): string[] =>
       )
     : [];
 
-interface CarriedResult {
-  readonly member: DisclosureField;
-  readonly form: ResultRootForm;
-  /**
-   * The Result document as carried. In book form this is the header's
-   * `statement` as written -- possibly absent or malformed; the caller
-   * validates it and names the statement when it fails.
-   */
-  readonly document: unknown;
-}
-
-/**
- * The disclosed member of the root record that carries the Result document,
- * if any, in either of its two forms. `agent_output` is consulted first: a
- * Result is what its producer emitted. A member is the Result in payload
- * form when it names itself one (`result_version`); `agent_input` is the
- * Result in book form when it is a record header of `record_type
- * "evidence_result"` -- the document is then its `statement`, taken as
- * written. Neither member carrying one means the root is not a Result root.
- */
-function resultDocument(
-  context: VerifiedBundleContext,
-  root: RecordWithId,
-): CarriedResult | undefined {
-  return resultCarriers(context, root)[0];
-}
-
-/** Every disclosed member of `record` that carries a Result v0, in `agent_output`, `agent_input` order. */
-function resultCarriers(
-  context: VerifiedBundleContext,
-  record: RecordWithId,
-): CarriedResult[] {
-  const carriers: CarriedResult[] = [];
-  for (const member of ["agent_output", "agent_input"] as const) {
-    const payload = verifiedPayload(context, record.capsule_id, member);
-    if (!isObject(payload)) continue;
-    if (payload.result_version === RESULT_VERSION)
-      carriers.push({ member, form: "payload", document: payload });
-    else if (
-      member === "agent_input" &&
-      payload.record_type === RESULT_RECORD_TYPE
-    )
-      carriers.push({ member, form: "book", document: payload.statement });
-  }
-  return carriers;
-}
-
-/**
- * What the root does carry, for the error that says it is not a Result:
- * a book record header of some other `record_type`, or nothing named.
- */
-function nonResultDescription(
-  context: VerifiedBundleContext,
-  root: RecordWithId,
-): string {
-  const header = verifiedPayload(context, root.capsule_id, "agent_input");
-  const recordType = isObject(header) ? header.record_type : undefined;
-  return typeof recordType === "string"
-    ? `agent_input is a book record header of record_type ${JSON.stringify(recordType)}, not ${JSON.stringify(RESULT_RECORD_TYPE)}`
-    : `no disclosed member carries an ${RESULT_VERSION} document or an ${RESULT_RECORD_TYPE} record header`;
-}
-
 /**
  * True when the bundle's root record discloses a member that names itself
  * an Evidence Result v0, in payload form (`result_version`) or book form
@@ -1527,7 +1471,7 @@ export function carriesResultDocument(context: VerifiedBundleContext): boolean {
     context.root === undefined
       ? undefined
       : context.recordIndex.get(context.root);
-  return record !== undefined && resultDocument(context, record) !== undefined;
+  return record !== undefined && rootCarriesResult(context);
 }
 
 // Both kinds live with the extension interpreter table, so the table and
@@ -1773,54 +1717,20 @@ export async function buildResultRoot(input: unknown): Promise<ResultRoot> {
   )
     throw new EvidenceGraphError("bundle must contain records and disclosures");
   const records = context.records;
-  const rootRecord =
-    context.root === undefined
-      ? undefined
-      : context.recordIndex.get(context.root);
-  if (rootRecord === undefined)
-    throw new EvidenceGraphError(
-      bundle.records.some(
-        (record) => isObject(record) && record.capsule_id === context.root,
-      )
-        ? "root record failed verification"
-        : "root record not supplied",
-    );
-  const rootCarriers = resultCarriers(context, rootRecord);
-  const carried = rootCarriers[0];
-  if (carried === undefined)
-    throw new EvidenceGraphError(
-      `root is not a Result v0: ${nonResultDescription(context, rootRecord)}`,
-    );
-  // One headline document per root (2026-09-28): the root carries exactly
-  // one Result v0, in one member, and no other record in the bundle
-  // carries one. A second candidate anywhere is an error, never a choice.
-  if (rootCarriers.length > 1)
-    throw new EvidenceGraphError(
-      `root ${rootRecord.capsule_id} carries a Result v0 in both agent_output and agent_input; a bundle has exactly one headline document`,
-    );
-  const otherCarriers: string[] = [];
-  for (const record of records)
-    if (record !== rootRecord && resultCarriers(context, record).length > 0)
-      otherCarriers.push(record.capsule_id);
-  if (otherCarriers.length > 0)
-    throw new EvidenceGraphError(
-      `bundle carries ${otherCarriers.length + 1} Result v0 documents: root ${rootRecord.capsule_id} and ${otherCarriers.join(", ")}; a bundle has exactly one headline document`,
-    );
+  const gated = resultRootGate(context);
+  const rootRecord = gated.record;
+  const carried = { member: gated.member, form: gated.form };
   const findings =
     carried.form === "book"
-      ? isObject(carried.document)
-        ? validateEvidenceResult(carried.document).map(
-            (finding) => `agent_input.statement.${finding}`,
-          )
-        : [
-            `agent_input.statement: ${carried.document === undefined ? "absent" : "not an object"} on the ${RESULT_RECORD_TYPE} record header`,
-          ]
-      : validateEvidenceResult(carried.document);
+      ? validateEvidenceResult(gated.document).map(
+          (finding) => `agent_input.statement.${finding}`,
+        )
+      : validateEvidenceResult(gated.document);
   if (findings.length > 0)
     throw new EvidenceGraphError(
       `root is not a Result v0: ${findings.join("; ")}`,
     );
-  const document = carried.document as ObjectValue;
+  const document = gated.document as ObjectValue;
 
   const memberships = context.completeness.memberships;
   const recordsById = context.recordIndex;
