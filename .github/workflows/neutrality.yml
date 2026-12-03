@@ -47,9 +47,11 @@
 #
 # LOG REDACTION: the scan step pins NEUTRALITY_REVEAL to "false" on every
 # event, so a failing run prints one constant verdict and never a matched term,
-# path or line. To see what matched, a maintainer runs
-# `NEUTRALITY_REVEAL=1 NEUTRALITY_TERMS='<term list JSON>' python
-# .github/neutrality_scan.py .` locally; never set it in a workflow.
+# path or line. To see what matched, a maintainer checks out the scanned commit
+# (the PR head for a pull request, the pushed commit otherwise) and runs, from
+# its root, with the term list supplied locally (never set it in a workflow):
+#
+#   NEUTRALITY_REVEAL=1 NEUTRALITY_TERMS='<term list JSON>' python .github/neutrality_scan.py .
 #
 # To make this a required pre-merge gate, enable branch protection on `main`
 # and require the "neutrality" status check (repo Settings → Branches). If the

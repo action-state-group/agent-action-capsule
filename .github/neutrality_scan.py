@@ -398,12 +398,19 @@ def scan(
     return offenders
 
 
+#: A workflow `run:` line that runs this scanner over content: the interpreter
+#: first, then this script, then anything but the self-test flag.
+_SCAN_RUN_RE = re.compile(
+    r"\s*run:\s*python3?\s+\.github/neutrality_scan\.py(?![^#]*--self-test)\b"
+)
+
+
 def _check_workflow_reveal_pin(workflow: Path) -> list[str]:
     """Problems with the reveal pin in *workflow*; empty when it is correct.
 
-    Correct means: ``NEUTRALITY_REVEAL`` appears exactly once in the file, as a
-    key of the block ``env:`` mapping of the step that runs this scanner on the
-    secret's term list, with the literal value ``"false"``. A line scan rather
+    Correct means: ``NEUTRALITY_REVEAL`` appears exactly once in the file, with
+    the literal value ``"false"``, as a key of the block ``env:`` mapping of the
+    one step whose ``run:`` invokes this scanner over content. A line scan rather
     than a YAML parse, since the CI job installs no YAML library; requiring the
     key inside that step's block ``env:`` keeps a pin under another step or an
     inline mapping from passing.
@@ -439,10 +446,14 @@ def _check_workflow_reveal_pin(workflow: Path) -> list[str]:
     step_end = next((j for j in range(env_idx + 1, len(lines)) if lines[j].strip()
                      and not lines[j].lstrip().startswith("#")
                      and len(lines[j]) - len(lines[j].lstrip()) < env_indent), len(lines))
-    step = lines[step_idx:step_end] if step_idx is not None else []
-    if not (step and step[0].lstrip().startswith("- ")
-            and any("neutrality_scan.py" in line and "--self-test" not in line
-                    for line in step)):
+    # The scan is the one `run:` that invokes this scanner on content (not its
+    # self-test); it must sit in the same step as the pin.
+    scan_runs = [j for j, line in enumerate(lines) if _SCAN_RUN_RE.match(line)]
+    if len(scan_runs) != 1:
+        return [(f"workflow-pin check: expected exactly one step whose run: invokes "
+                 f"the scan, found {len(scan_runs)}")]
+    if not (step_idx is not None and lines[step_idx].lstrip().startswith("- ")
+            and step_idx < scan_runs[0] < step_end):
         return [("workflow-pin check: NEUTRALITY_REVEAL is not in the env: of the "
                  "step that runs the scan")]
     return []
@@ -591,6 +602,9 @@ def _run_self_tests() -> None:
     # output (stdout and stderr), not scan()'s return value, because main() is
     # what the log actually sees. It covers both forms without the opt-in: the
     # variable unset, and the literal "false" the workflow sets on every CI run.
+    # The scanner runs as a child process, as in CI, so a write that bypasses
+    # sys.stdout or sys.stderr (to the file descriptor, or from a subprocess)
+    # is caught as well.
     for reveal_env in (None, "false"):
         label = "unset" if reveal_env is None else repr(reveal_env)
         with tempfile.TemporaryDirectory() as td:
@@ -608,43 +622,25 @@ def _run_self_tests() -> None:
                 f"{secret_term}\n{secret_term} and {secret_term}\n",
                 encoding="utf-8",
             )
-            prior = os.environ.get("NEUTRALITY_REVEAL")
-            prior_terms = os.environ.get("NEUTRALITY_TERMS")
-            try:
-                if reveal_env is None:
-                    os.environ.pop("NEUTRALITY_REVEAL", None)
-                else:
-                    os.environ["NEUTRALITY_REVEAL"] = reveal_env
-                os.environ["NEUTRALITY_TERMS"] = json.dumps({"substring": [secret_term]})
-                for tree in (troot, other):
-                    out, err = io.StringIO(), io.StringIO()
-                    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                        rc = main([str(tree)])
-                    if rc != 1:
-                        errors.append(
-                            f"CI-output test (NEUTRALITY_REVEAL {label}, {tree.name}): "
-                            f"expected exit 1, got {rc}"
-                        )
-                    if out.getvalue() != CI_VERDICT + "\n":
-                        errors.append(
-                            f"CI-output test (NEUTRALITY_REVEAL {label}, {tree.name}): "
-                            f"stdout must be exactly the constant verdict, got "
-                            f"{out.getvalue()!r}"
-                        )
-                    if err.getvalue():
-                        errors.append(
-                            f"CI-output test (NEUTRALITY_REVEAL {label}, {tree.name}): "
-                            f"stderr must be empty, got {err.getvalue()!r}"
-                        )
-            finally:
-                if prior is None:
-                    os.environ.pop("NEUTRALITY_REVEAL", None)
-                else:
-                    os.environ["NEUTRALITY_REVEAL"] = prior
-                if prior_terms is None:
-                    os.environ.pop("NEUTRALITY_TERMS", None)
-                else:
-                    os.environ["NEUTRALITY_TERMS"] = prior_terms
+            env = {k: v for k, v in os.environ.items() if k != "NEUTRALITY_REVEAL"}
+            env["NEUTRALITY_TERMS"] = json.dumps({"substring": [secret_term]})
+            if reveal_env is not None:
+                env["NEUTRALITY_REVEAL"] = reveal_env
+            for tree in (troot, other):
+                r = subprocess.run(
+                    [sys.executable, "-I", str(Path(__file__).resolve()), str(tree)],
+                    env=env, capture_output=True, text=True, check=False,
+                )
+                where = f"CI-output test (NEUTRALITY_REVEAL {label}, {tree.name})"
+                if r.returncode != 1:
+                    errors.append(f"{where}: expected exit 1, got {r.returncode}")
+                if r.stdout != CI_VERDICT + "\n":
+                    errors.append(
+                        f"{where}: stdout must be exactly the constant verdict, "
+                        f"got {r.stdout!r}"
+                    )
+                if r.stderr:
+                    errors.append(f"{where}: stderr must be empty, got {r.stderr!r}")
     if secret_term in CI_VERDICT.lower():
         errors.append("CI-output test failed: the verdict itself names the stand-in term")
 
@@ -665,6 +661,13 @@ def _run_self_tests() -> None:
         ("env:\n  NEUTRALITY_REVEAL: \"false\"\n" + good.replace(
             '          NEUTRALITY_REVEAL: "false"\n', '          OTHER: x\n'), False),
         (good + "      - name: Other\n        env:\n          NEUTRALITY_REVEAL: \"1\"\n", False),
+        # The pin on a step that only mentions the scanner, the scan elsewhere.
+        (good.replace('python .github/neutrality_scan.py "$SCAN_ROOT"',
+                      'echo "see python .github/neutrality_scan.py"')
+         + "      - name: Scan\n        run: python .github/neutrality_scan.py .\n", False),
+        # The pin on the self-test step, the scan unpinned.
+        (good.replace('"$SCAN_ROOT"', "--self-test")
+         + "      - name: Scan\n        run: python .github/neutrality_scan.py .\n", False),
     ):
         with tempfile.TemporaryDirectory() as td:
             wf = Path(td) / "neutrality.yml"
