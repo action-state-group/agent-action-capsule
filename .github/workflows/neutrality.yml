@@ -45,6 +45,17 @@
 # ref is deliberate: `main` is independently gated on push, so the merge result
 # adds nothing, and a pinned sha avoids a race with concurrent pushes to main.
 #
+# LOG REDACTION: the scan step pins NEUTRALITY_REVEAL to "false" on every
+# event, so a failing run prints one constant verdict and never a matched term,
+# path or line. To see what matched, a maintainer reproduces the run locally
+# with the term list supplied locally (never set the opt-in in a workflow),
+# using the same layout as CI so a PR's own scanner never sees the list: check
+# out the trusted scanner commit (the PR's base, or the pushed or dispatched
+# commit), put the PR head in ./pr for a pull request, and from the scanner
+# checkout's root run, with ROOT set to ./pr for a pull request and . otherwise:
+#
+#   NEUTRALITY_REVEAL=1 NEUTRALITY_TERMS='<term list JSON>' python .github/neutrality_scan.py "$ROOT"
+#
 # To make this a required pre-merge gate, enable branch protection on `main`
 # and require the "neutrality" status check (repo Settings → Branches). If the
 # whole repo suddenly goes red on this check, an unset or rotated
@@ -115,11 +126,14 @@ jobs:
         env:
           NEUTRALITY_TERMS: ${{ secrets.NEUTRALITY_TERMS }}
           SCAN_ROOT: ${{ github.event_name == 'pull_request' && 'pr' || '.' }}
-          # Print the matched term only when the run is trusted: not a pull_request
-          # from a fork. (A fork has no secret and fails in the first step; this
-          # keeps the scanner's redaction default for any fork run that ever
-          # reached it. The scanner redacts unless this is set.)
-          NEUTRALITY_REVEAL: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          # Never print matched terms in CI: this repository and its Actions logs
+          # are public, and GitHub masks only the whole NEUTRALITY_TERMS value,
+          # not each term the scanner parses out of it. So a hit yields one
+          # constant verdict on every run (push, workflow_dispatch, same-repository
+          # PR). For the detail, run the scanner locally with NEUTRALITY_REVEAL=1
+          # and the term list in NEUTRALITY_TERMS. The scanner's self-test checks
+          # that this stays the literal "false".
+          NEUTRALITY_REVEAL: "false"
         # The scanner enumerates via `git ls-files` with cwd=ROOT, so a separate
         # checkout directory works unmodified. Only base's copy of the script is
         # ever invoked.
