@@ -271,8 +271,8 @@ lane_misc() {
   (cd .github && "$tmp/index/bin/python" -m unittest -v test_changelog_fragments)
   "$tmp/index/bin/python" .github/neutrality_scan.py --self-test
   # neutrality.yml and leak-lint.yml scans, when their secret term lists are
-  # in the environment. Matches stay redacted unless the caller sets
-  # NEUTRALITY_REVEAL or LEAK_LINT_REVEAL, so a failure log names no term.
+  # in the environment. Matches stay redacted unless the caller opts in with a
+  # truthy NEUTRALITY_REVEAL or LEAK_LINT_REVEAL, so a failure log names no term.
   if [ -n "${NEUTRALITY_TERMS:-}" ]; then
     "$tmp/index/bin/python" .github/neutrality_scan.py .
   fi
