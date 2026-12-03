@@ -420,10 +420,14 @@ SELF_TEST_RUN_LINE = "run: python .github/neutrality_scan.py --self-test"
 #: below). A key that starts like a quoted, flow, block, anchor, alias or tag
 #: node is not taken for a key, so such a line counts as scalar text.
 _KEY_LINE_RE = re.compile(
-    r"(\s*(?:-\s+)?)([^\s#\"'\[\]{}|>&*!%@`-][^\n]*?):(?=\s|$)\s*(.*)$"
+    r"(\s*(?:-\s+)?)([^\s#\"'\[\]{}|>&*!%@`?-][^\n]*?):(?=\s|$)\s*(.*)$"
 )
 #: A block-sequence item line: the dash, then the item's inline content.
 _SEQ_ITEM_RE = re.compile(r"\s*-(?:\s+(.*))?$")
+#: Item content this check can judge: none, a comment, a block scalar
+#: indicator or a plain scalar. A quoted, flow, anchor, alias, tag or complex
+#: node is not (a plain key after the dash is a key line instead).
+_PLAIN_ITEM_RE = re.compile(r"\s*-(?:\s+(?:$|#|[|>]|[^\s\"'\[\]{}&*!%@`?|>-]).*)?$")
 
 
 def _indent(line: str) -> int:
@@ -498,6 +502,16 @@ def _check_workflow_reveal_pin(workflow: Path) -> list[str]:
 
     def code(j: int) -> bool:
         return mention(j) and j not in content
+
+    # Fail closed on any YAML this line scan cannot judge: every structural
+    # line, outside scalar text, must be a plain key or a sequence item. A
+    # quoted, flow, anchor, alias, tag or complex key, a directive or a
+    # document marker is refused rather than guessed at, so scalar text can
+    # never pass for a step, an env: pin or a run: key.
+    for j in range(len(lines)):
+        if code(j) and not (_KEY_LINE_RE.match(lines[j]) or _PLAIN_ITEM_RE.match(lines[j])):
+            return [(f"workflow-pin check: line {j + 1} of {workflow.name} is not a "
+                     f"plain key or sequence item; this check accepts no other YAML form")]
 
     def bare(j: int) -> str:
         s = lines[j].strip()
@@ -856,6 +870,15 @@ def _run_self_tests() -> None:
          good.replace(pin, "").replace(
              "        env:\n", '        env:\n          NOTE: x\n            NEUTRALITY_REVEAL: "false"\n'),
          False),
+        ("a whole pinned scan step in a block scalar under a quoted run key",
+         "jobs:\n  neutrality:\n    steps:\n" + self_test
+         + "      - name: Scan\n        \"run\": |\n          cat <<'X'\n"
+         + "".join("      " + ln + "\n" for ln in good.splitlines()[-5:])
+         + "          X\n", False),
+        ("a quoted key under the scan step's env:", good.replace(
+            "          NEUTRALITY_TERMS:", '          "NEUTRALITY_TERMS":'), False),
+        ("a flow mapping step", good + "      - {name: Other, run: echo}\n", False),
+        ("an anchored step", good + "      - &other\n        name: Other\n", False),
         ("a following step after the scan step", good + "      - name: Later\n        run: echo done\n",
          True),
         ("the scan line only printed inside the pinned step's block script",
