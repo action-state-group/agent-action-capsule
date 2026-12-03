@@ -9,6 +9,7 @@ held under BCP 78 and BCP 79, and is neither conferred nor removed by this file.
 | Name | Affiliation | GitHub |
 | --- | --- | --- |
 | Steven Mih | Action State Group, Inc. | [@StevenMih](https://github.com/StevenMih) |
+| Ethan Zhang | Action State Group, Inc. | [@ethanyzhang](https://github.com/ethanyzhang) |
 
 Maintainers review and merge changes, cut releases, and steward the repository.
 **Co-maintainers from other organizations are welcome**: see
