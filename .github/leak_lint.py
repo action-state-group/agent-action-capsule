@@ -199,8 +199,8 @@ def load_terms() -> dict[str, tuple[str, ...]]:
     if not raw:
         print(
             "error: LEAK_LINT_TERMS is empty or unset. leak-lint is fail-closed -- configure "
-            "the repository secret. (On fork PRs a pull_request run gets no secrets; this "
-            "check runs under pull_request_target for that reason.)",
+            "the repository secret. (Fork and Dependabot pull requests get no secrets, so this "
+            "check cannot run on them; re-create the branch in this repository.)",
             file=sys.stderr,
         )
         raise SystemExit(2)
@@ -232,8 +232,8 @@ def load_terms() -> dict[str, tuple[str, ...]]:
 
 
 def reveal_matches() -> bool:
-    """Whether matched lines may be printed. Redaction is the default; the workflow grants the
-    opt-in only on trusted runs (not a fork's pull_request_target). This variable is the whole
+    """Whether matched lines may be printed. Redaction is the default; CI never sets the opt-in
+    (the workflow passes false); run the lint locally with it set for the detail. This variable is the whole
     security boundary for the term list, not a convenience toggle."""
     return os.environ.get("LEAK_LINT_REVEAL", "").strip().lower() in ("1", "true", "yes", "on")
 

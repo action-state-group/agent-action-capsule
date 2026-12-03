@@ -6,66 +6,53 @@
 # matching logic parameterized by that secret, and is fail-closed: a missing
 # secret fails the job rather than passing silently.
 #
-# Steven: set the NEUTRALITY_TERMS repository secret (Settings -> Secrets ->
-# Actions) to the same JSON payload used in the other public repos. Under
-# pull_request_target this gate is LESS forgiving than the old pull_request
-# form: with the secret unset every run fails closed with exit 2 -- fork AND
-# same-repo, not just forks. If the whole repo suddenly goes red on this check,
-# an unset or rotated NEUTRALITY_TERMS is the first thing to look at. The gate
-# is a no-op-that-blocks until the secret is configured.
-#
 # ---------------------------------------------------------------------------
-# WHY pull_request_target — READ BEFORE EDITING THIS FILE
+# WHY pull_request — READ BEFORE EDITING THIS FILE
 # ---------------------------------------------------------------------------
-# GitHub withholds secrets from `pull_request` runs originating in a FORK. This
-# gate is fail-closed on a missing secret, so under `pull_request` every fork
-# PR went red for a reason unrelated to its content, and each one had to be
-# manually re-homed to an internal branch before it could be checked. That tax
-# fell on exactly the outside contributors we most want.
+# This gate used to run on `pull_request_target`. GitHub now refuses that event
+# on public repositories by default (the run ends in startup_failure), and this
+# repository chose not to relax that policy, so the gate runs on `pull_request`.
 #
-# `pull_request_target` runs with the BASE repository's context and therefore
-# DOES receive secrets. That is normally a serious footgun — but only because
-# the usual pattern checks out and EXECUTES the pull request's code (build
-# scripts, dependency installs, test suites), handing an attacker the secret.
+# What that means:
 #
-# This gate never executes anything from the pull request. It is a text
-# scanner. The safety properties are:
+#   1. A same-repository PR receives the NEUTRALITY_TERMS secret and is scanned.
+#   2. A fork PR receives NO secret (GitHub withholds it). The first step then
+#      fails the job with one sentence saying so; it never passes silently. A
+#      maintainer re-creates the branch inside this repository to get it checked.
+#      A Dependabot PR also receives no Actions secrets and is handled the same
+#      way (the sentence names Dependabot).
+#   3. The scanner and its allowlist always come from the BASE commit
+#      (`github.event.pull_request.base.sha`), checked out into the workspace
+#      root. The PR's files are checked out separately into ./pr and are only
+#      ever read as text by that scanner. Nothing from ./pr is run, built or
+#      installed, and no token is left on disk (`persist-credentials: false`).
+#   4. Permissions are `contents: read`.
 #
-#   1. `pull_request_target` always runs the workflow and scripts from the BASE
-#      branch. A PR cannot modify this file or neutrality_scan.py for its own
-#      run.
-#   2. The PR's files are checked out into ./pr as INERT DATA and are only ever
-#      read as text by the trusted scanner.
-#   3. No step runs anything from ./pr — no build, no install, no test, no
-#      script, no action pinned from that tree.
-#   4. `persist-credentials: false` on both checkouts, so no usable token is
-#      left on disk beside untrusted content.
-#   5. `permissions: contents: read` — the job can do nothing else.
+# TRUST MODEL: under `pull_request` the workflow file itself runs from the PR's
+# merge commit, so ANY pull request, a collaborator's or a fork's, can edit this
+# file (or change how it invokes the scanner) and so decide whether its own check
+# goes green or red. A fork still never gets the secret. This repository accepts
+# that: the check guards against accidental leaks by our own contributors, not
+# hostile ones, and every change under .github/workflows/ is visible in review.
+# THE REVIEWER OF A PULL REQUEST THAT CHANGES THIS FILE MUST READ THAT CHANGE.
+# There is no CODEOWNERS file.
 #
-# >>> IF YOU ADD A STEP THAT RUNS, BUILDS, OR INSTALLS ANYTHING FROM ./pr,
-# >>> YOU HAVE HANDED THE NEUTRALITY_TERMS SECRET TO ANY STRANGER WHO OPENS
-# >>> A PULL REQUEST. Do not do it. Add such a step to a separate workflow on
-# >>> `pull_request`, which correctly receives no secrets.
-#
-# The fork checkout carries `allow-unsafe-pr-checkout: true`. actions/checkout
-# began refusing fork checkouts under pull_request_target, which turned this
-# gate red at the checkout step on every fork PR — the exact failure mode
-# PR #23 introduced pull_request_target to remove, arriving from the other
-# direction. The flag names a risk that properties 1-5 above already exclude:
-# nothing from ./pr is ever executed, built, installed, or sourced. If a future
-# step breaks that, remove this flag in the same commit — the flag is only
-# sound for as long as the file's own >>> warning is obeyed.
+# >>> IF YOU ADD A STEP THAT RUNS, BUILDS, OR INSTALLS ANYTHING FROM ./pr, A
+# >>> SAME-REPOSITORY PR CAN RUN CODE WITH THE NEUTRALITY_TERMS SECRET. Keep such
+# >>> steps in a separate workflow on `pull_request`, with no secret.
 #
 # Scanning head.sha (what the contributor actually wrote) rather than the merge
 # ref is deliberate: `main` is independently gated on push, so the merge result
 # adds nothing, and a pinned sha avoids a race with concurrent pushes to main.
 #
 # To make this a required pre-merge gate, enable branch protection on `main`
-# and require the "neutrality" status check (repo Settings → Branches).
+# and require the "neutrality" status check (repo Settings → Branches). If the
+# whole repo suddenly goes red on this check, an unset or rotated
+# NEUTRALITY_TERMS is the first thing to look at.
 name: Neutrality
 
 on:
-  pull_request_target:
+  pull_request:
   push:
     branches: [main]
   workflow_dispatch:
@@ -77,28 +64,42 @@ jobs:
   neutrality:
     runs-on: ubuntu-latest
     steps:
-      # Base repo — TRUSTED. Supplies the scanner. Never the PR's version of it.
+      # First step: fail closed with one sentence when the term list is missing,
+      # before any checkout can fail first and hide the reason.
+      - name: Require the term list (fail closed)
+        env:
+          TERMS: ${{ secrets.NEUTRALITY_TERMS }}
+          EVENT: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          if [ -n "$TERMS" ]; then exit 0; fi
+          if [ "$EVENT" = "pull_request" ] && [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::The neutrality check cannot run on a pull request from a fork without the term list (secrets are withheld from forks); a maintainer must re-create the branch in this repository."
+          elif [ "$ACTOR" = "dependabot[bot]" ]; then
+            echo "::error::The neutrality check cannot run on a Dependabot pull request without the term list (Dependabot gets no Actions secrets); a maintainer must re-create the update on a branch of this repository."
+          else
+            echo "::error::The neutrality check cannot run because the NEUTRALITY_TERMS secret is empty or unset."
+          fi
+          exit 1
+
+      # Base commit — TRUSTED. Supplies the scanner and its allowlist, never the
+      # PR's version of them. On push and workflow_dispatch this is the pushed ref.
       - name: Checkout base (trusted — provides the scanner)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.sha }}
           persist-credentials: false
 
       # PR head — UNTRUSTED, checked out as data only. Never executed.
       - name: Checkout pull request head into ./pr (inert data — never executed)
-        if: github.event_name == 'pull_request_target'
+        if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ github.event.pull_request.head.repo.full_name }}
           ref: ${{ github.event.pull_request.head.sha }}
           path: pr
           persist-credentials: false
-          # actions/checkout refuses this combination by default now, and the
-          # refusal is right for the usual pull_request_target workflow, which
-          # goes on to build or test the code it just fetched. This one does
-          # not: see the five safety properties above, every one of which is
-          # what the default is protecting. The opt-in is the documented way to
-          # say "I have read that and this is the inert-data case".
-          allow-unsafe-pr-checkout: true
 
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
@@ -113,21 +114,12 @@ jobs:
       - name: Reserved-vocabulary neutrality scan (term list from secret)
         env:
           NEUTRALITY_TERMS: ${{ secrets.NEUTRALITY_TERMS }}
-          SCAN_ROOT: ${{ github.event_name == 'pull_request_target' && 'pr' || '.' }}
-          # Print the matched term ONLY when the run is trusted — i.e. not a
-          # pull_request_target run from a fork. The scanner redacts by default;
-          # this is the sole opt-in. On an untrusted run the log carries one
-          # constant verdict, with no term, path, line or count; a maintainer
-          # can re-run on `main` or via workflow_dispatch to see which term
-          # fired.
-          #
-          # Without this, pull_request_target would let any stranger recover the
-          # reserved list one term at a time: open a fork PR carrying a wordlist,
-          # read the terms back out of the public log. That is a worse outcome
-          # than the fork-PR red this workflow exists to fix. Actions' log
-          # masking does not cover it — it masks the whole NEUTRALITY_TERMS JSON,
-          # not the individual terms the scanner parses out and re-emits.
-          NEUTRALITY_REVEAL: ${{ github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository }}
+          SCAN_ROOT: ${{ github.event_name == 'pull_request' && 'pr' || '.' }}
+          # Print the matched term only when the run is trusted: not a pull_request
+          # from a fork. (A fork has no secret and fails in the first step; this
+          # keeps the scanner's redaction default for any fork run that ever
+          # reached it. The scanner redacts unless this is set.)
+          NEUTRALITY_REVEAL: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         # The scanner enumerates via `git ls-files` with cwd=ROOT, so a separate
         # checkout directory works unmodified. Only base's copy of the script is
         # ever invoked.
