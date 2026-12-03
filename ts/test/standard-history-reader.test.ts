@@ -347,3 +347,55 @@ describe("the per-deal rules", () => {
     ).toThrow(StandardHistoryInputError);
   });
 });
+
+describe("review round 1 cases", () => {
+  const v1 = load(resolve(SH, "vectors.json"));
+  const v2 = load(resolve(SH, "vectors-2.json"));
+  const text = JSON.stringify(
+    v1.plain.find((c) => c.id === "person-3-months")!.inputs.card,
+  );
+
+  it("orders decades past 2^53 exactly, as Python's integers do", () => {
+    // Python: card_form PASS, counts_integral FAIL; then FAIL for the swapped order.
+    const big = (first: string, second: string): unknown =>
+      decodeStrictJson(
+        text
+          .replace('"decade":1,', `"decade":${first},`)
+          .replace('"decade":2,', `"decade":${second},`),
+      );
+    const inOrder = checkStandardHistoryCard(
+      big("9007199254740992", "9007199254740993"),
+    );
+    expect([inOrder.card_form, inOrder.counts_integral]).toEqual([
+      "PASS",
+      "FAIL",
+    ]);
+    const swapped = checkStandardHistoryCard(
+      big("9007199254740993", "9007199254740992"),
+    );
+    expect([swapped.card_form, swapped.counts_integral]).toEqual([
+      "FAIL",
+      "FAIL",
+    ]);
+  });
+
+  it("keeps its constants frozen and its own copies", () => {
+    expect(() =>
+      (STANDARD_HISTORY_PROPERTIES as unknown as string[]).pop(),
+    ).toThrow(TypeError);
+    expect(Object.isFrozen(entry.STANDARD_HISTORY_DERIVATIONS)).toBe(true);
+    expect(Object.keys(checkStandardHistoryCard(null))).toHaveLength(6);
+  });
+
+  it("checks a card shown with no request under the token the host accepts", () => {
+    const c = v2.plain.find((x) => x.id === "unpriced-counted")!;
+    const card = c.inputs.card as { derivation: string };
+    const own = checkStandardHistoryCard(card, { derivation: card.derivation });
+    expect([own.card_form, own.counts_integral, own.denominator]).toEqual([
+      "PASS",
+      "PASS",
+      "PASS",
+    ]);
+    expect(checkStandardHistoryCard(card).card_form).toBe("FAIL");
+  });
+});

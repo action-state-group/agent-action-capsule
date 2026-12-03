@@ -154,6 +154,13 @@ describe("hostCaseDay", () => {
     expect(hostCaseDay(days, [claim("report")])).toBeUndefined();
     expect(hostCaseDay(undefined, [claim("cb-a")])).toBeUndefined();
     expect(hostCaseDay(days, [claim("toString")])).toBeUndefined();
+    // An inherited entry with a real day is not the host's: only own keys count.
+    const inherited = Object.create({ "cb-proto": "2026-03-03" }) as CaseDays;
+    expect(hostCaseDay(inherited, [claim("cb-proto")])).toBeUndefined();
+    const own = Object.assign(Object.create({ "cb-proto": "2026-03-03" }), {
+      "cb-proto": "2026-03-04",
+    }) as CaseDays;
+    expect(hostCaseDay(own, [claim("cb-proto")])).toBe("2026-03-04");
   });
 });
 

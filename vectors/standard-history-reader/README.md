@@ -25,8 +25,12 @@ requirement of SH.
   TypeScript test runs this case only on `decodeStrictJson` values.
 
 Each case's `inputs` has the card, as a JSON value in `card` or, for the two nesting cases, as
-JSON text in `card_text` (so the file itself stays within the limit for a strict decoder;
-decode it on its own, and a decoder that refuses it reads no card), the request token `derivation` (always given), and, where
+JSON text in `card_text`, so the file itself stays within the limit for a strict decoder. Hand
+`card_text` to the check so that the check sees the depth: Go passes the text to `CheckAs` as
+the card's octets; Python and TypeScript parse it with a decoder that keeps the nesting
+(`json.loads`, `JSON.parse`). Do not replace a card a strict decoder refuses with `null`: a
+`null` card passes `counts_integral`, while the 129-level card must fail it. Then the request
+token `derivation` (always given), and, where
 the case needs them, `policy`, `as_of` and `deals`, as in `../standard-history-v0/README.md`.
 `expected` is either the six properties with `standard` and the `fails` list, or `error: true`:
 the check refuses the input before reporting (Python `ValueError`; Go an error from decoding

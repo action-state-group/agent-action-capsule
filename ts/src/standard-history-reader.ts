@@ -25,19 +25,21 @@ export const STANDARD_HISTORY_3 = "standard_history/3";
 export const STANDARD_HISTORY_4 = "standard_history/4";
 /** SH §14: /5 is /4 except that it counts every deal in the window, shop purchases included. */
 export const STANDARD_HISTORY_5 = "standard_history/5";
-/** Every token this check reads, in order. */
-export const STANDARD_HISTORY_DERIVATIONS = [
+const DERIVATIONS = [
   STANDARD_HISTORY_1,
   STANDARD_HISTORY_2,
   STANDARD_HISTORY_3,
   STANDARD_HISTORY_4,
   STANDARD_HISTORY_5,
 ] as const;
+/** Every token this check reads, in order (frozen; the check keeps its own copy). */
+export const STANDARD_HISTORY_DERIVATIONS: typeof DERIVATIONS = Object.freeze([
+  ...DERIVATIONS,
+] as const);
 export type StandardHistoryDerivation =
   (typeof STANDARD_HISTORY_DERIVATIONS)[number];
 
-/** SH §6: the card properties, in the order a verifier reports them. */
-export const STANDARD_HISTORY_PROPERTIES = [
+const PROPERTIES = [
   "card_form",
   "counts_integral",
   "denominator",
@@ -45,6 +47,10 @@ export const STANDARD_HISTORY_PROPERTIES = [
   "as_of",
   "counts_recompute",
 ] as const;
+/** SH §6: the card properties, in the order a verifier reports them (frozen; the check keeps its own copy). */
+export const STANDARD_HISTORY_PROPERTIES: typeof PROPERTIES = Object.freeze([
+  ...PROPERTIES,
+] as const);
 export type StandardHistoryProperty =
   (typeof STANDARD_HISTORY_PROPERTIES)[number];
 export type StandardHistoryStatus = "PASS" | "FAIL" | "NOT_CHECKED";
@@ -68,8 +74,12 @@ export class StandardHistoryInputError extends Error {
 /** The material a verifier holds besides the card (SH §6). Each member is optional. */
 export interface StandardHistoryCheckInputs {
   /**
-   * The token the request named, never the card's own claim; standard_history/1
-   * when absent. A card stating another token fails `card_form`.
+   * The token the card is checked under; standard_history/1 when absent. With
+   * a request, the token it named, never the card's own claim: a card stating
+   * another token fails `card_form`. A host shown a card with no request (a
+   * page reading a card on its own) passes the token it accepts the card as,
+   * which may be the card's own `derivation` once the host has checked it is a
+   * token the page draws; omitting it reads every such card under /1.
    */
   readonly derivation?: string;
   /** `{digest, window}` (SH §5.1); without it `window_from_policy` is NOT_CHECKED. */
@@ -264,7 +274,7 @@ const show = (v: unknown): string => {
 };
 
 function token(derivation: unknown): string {
-  if (!oneOf(derivation, STANDARD_HISTORY_DERIVATIONS))
+  if (!oneOf(derivation, DERIVATIONS))
     inputError(`not a standard_history token: ${show(derivation)}`);
   return derivation as string;
 }
@@ -660,15 +670,41 @@ function counts(
   };
 }
 
+/** A band's decade: exact for an integer (a `JsonNumber` past 2^53 too), else its value. */
+type Decade = number | bigint | null;
+
+function decadeKey(v: number | JsonNumber): Decade {
+  return v instanceof JsonNumber && INTEGER_SPELLING.test(v.raw)
+    ? BigInt(v.raw)
+    : numberOf(v);
+}
+
+/** Python's exact order of an int and a float. */
+function compareNumbers(a: number | bigint, b: number | bigint): number {
+  if (typeof a === "bigint" && typeof b === "bigint")
+    return a === b ? 0 : a < b ? -1 : 1;
+  if (typeof a === "number" && typeof b === "number")
+    return a === b ? 0 : a < b ? -1 : 1;
+  const [i, f, sign] =
+    typeof a === "bigint" ? [a, b as number, 1] : [b as bigint, a, -1];
+  if (Number.isInteger(f)) {
+    const g = BigInt(f);
+    return sign * (i === g ? 0 : i < g ? -1 : 1);
+  }
+  // A non-integral or infinite float equals no integer, and every float past
+  // 2^52 is integral, so rounding the integer to a float keeps the order.
+  return sign * (Number(i) < f ? -1 : 1);
+}
+
 /** SH §4: by currency (code point order), then decade, the zero-amount band (decade null) first. */
 function compareBandKeys(
-  a: readonly [string, number | null],
-  b: readonly [string, number | null],
+  a: readonly [string, Decade],
+  b: readonly [string, Decade],
 ): number {
   if (a[0] !== b[0]) return a[0] < b[0] ? -1 : 1;
   if (a[1] === null || b[1] === null)
     return a[1] === b[1] ? 0 : a[1] === null ? -1 : 1;
-  return a[1] === b[1] ? 0 : a[1] < b[1] ? -1 : 1;
+  return compareNumbers(a[1], b[1]);
 }
 
 // ---- the card -----------------------------------------------------------------
@@ -705,7 +741,7 @@ function cardForm(card: unknown, derivation: string): boolean {
   }
   const bands = card.bands;
   if (!Array.isArray(bands)) return false;
-  const keys: [string, number | null][] = [];
+  const keys: [string, Decade][] = [];
   for (const band of bands) {
     if (!isObj(band) || !BAND_KEYS.every((k) => has(band, k))) return false;
     const currency = band.currency;
@@ -716,7 +752,7 @@ function cardForm(card: unknown, derivation: string): boolean {
     for (const k of Object.keys(band))
       if (!BAND_KEYS.includes(k)) setMember(rest, k, band[k]);
     if (!tallyForm(rest, OUTCOMES)) return false;
-    keys.push([currency, dec === null ? null : numberOf(dec)]);
+    keys.push([currency, dec === null ? null : decadeKey(dec)]);
   }
   for (let i = 1; i < keys.length; i++)
     if (compareBandKeys(keys[i - 1]!, keys[i]!) >= 0) return false;
@@ -960,7 +996,7 @@ export function checkStandardHistoryCard(
     );
   }
   const ordered = {} as StandardHistoryProperties;
-  for (const name of STANDARD_HISTORY_PROPERTIES) ordered[name] = p[name];
+  for (const name of PROPERTIES) ordered[name] = p[name];
   return ordered;
 }
 
@@ -969,7 +1005,7 @@ export function isStandardHistoryCard(
   properties: Readonly<Record<string, string>>,
 ): boolean {
   return (
-    STANDARD_HISTORY_PROPERTIES.every(
+    PROPERTIES.every(
       (k) => properties[k] === "PASS" || properties[k] === "NOT_CHECKED",
     ) &&
     (["card_form", "counts_integral", "denominator"] as const).every(
