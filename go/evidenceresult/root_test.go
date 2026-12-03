@@ -144,6 +144,7 @@ func TestRootErrorText(t *testing.T) {
 		{&RootError{Kind: RootFailedVerification, CapsuleID: "r"}, "root record r failed verification"},
 		{&RootError{Kind: RootNotResult, CapsuleID: "r", NotResult: &NotResult{Reason: NothingDisclosed}}, "root r is not a Result v0: the bundle discloses nothing for it"},
 		{&RootError{Kind: RootNotResult, CapsuleID: "r", NotResult: &NotResult{Reason: OtherRecordType, HeaderMember: "agent_input", RecordType: "daily"}}, `root r is not a Result v0: agent_input is a book record header of record_type "daily", not "evidence_result"`},
+		{&RootError{Kind: RootNotResult, CapsuleID: "r", NotResult: &NotResult{Reason: OtherRecordType, HeaderMember: RecordHeaderMember}}, `root r is not a Result v0: evidence_record_header is a book record header with no record_type, not "evidence_result"`},
 		{&RootError{Kind: RootNotResult, CapsuleID: "r", NotResult: &NotResult{Reason: OtherDocument, Member: "agent_output", SpecVersion: "x/1"}}, "root r is not a Result v0: its agent_output is a x/1 document"},
 		{&RootError{Kind: RootNotResult, CapsuleID: "r", NotResult: &NotResult{Reason: NoCarrier}}, "root r is not a Result v0: no disclosed member carries an evidence-result-v0 document or an evidence_result record header"},
 		{&RootError{Kind: RootBothMembers, CapsuleID: "r"}, "root r carries a Result v0 in both agent_output and agent_input; a bundle has exactly one headline document"},

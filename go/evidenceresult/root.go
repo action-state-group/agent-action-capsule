@@ -108,7 +108,8 @@ type NotResult struct {
 	Reason NotResultReason
 	// HeaderMember is RecordHeaderMember or "agent_input" (OtherRecordType).
 	HeaderMember string
-	// RecordType is the header's record_type (OtherRecordType).
+	// RecordType is the header's record_type (OtherRecordType), "" when it
+	// has none or an empty one.
 	RecordType string
 	// Member and SpecVersion name the document (OtherDocument).
 	Member      string
@@ -159,6 +160,10 @@ func (n *NotResult) describe() string {
 	case NothingDisclosed:
 		return "the bundle discloses nothing for it"
 	case OtherRecordType:
+		// An empty or missing record_type reads as none, in both languages.
+		if n.RecordType == "" {
+			return fmt.Sprintf("%s is a book record header with no record_type, not %q", n.HeaderMember, RecordTypeResult)
+		}
 		return fmt.Sprintf("%s is a book record header of record_type %q, not %q", n.HeaderMember, n.RecordType, RecordTypeResult)
 	case OtherDocument:
 		return fmt.Sprintf("its %s is a %s document", n.Member, n.SpecVersion)

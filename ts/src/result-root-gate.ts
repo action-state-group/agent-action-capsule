@@ -116,7 +116,9 @@ export function notResultOf(
     return {
       reason: "other_record_type",
       headerMember: RECORD_HEADER_MEMBER,
-      ...(typeof recordType === "string" ? { recordType } : {}),
+      ...(typeof recordType === "string" && recordType !== ""
+        ? { recordType }
+        : {}),
     };
   }
   const id = root.capsule_id;
@@ -131,7 +133,7 @@ export function notResultOf(
     return {
       reason: "other_record_type",
       headerMember: "agent_input",
-      recordType: input.record_type,
+      ...(input.record_type === "" ? {} : { recordType: input.record_type }),
     };
   for (const member of ["agent_output", "agent_input"] as const) {
     const payload = verifiedPayload(context, id, member);
@@ -145,9 +147,10 @@ export function notResultOf(
   return { reason: "no_carrier" };
 }
 
+/** An empty or missing record_type reads as none, in both languages. */
 function describe(notResult: NotResult): string {
   return notResult.reason === "other_record_type"
-    ? `${notResult.headerMember} is a book record header of record_type ${JSON.stringify(notResult.recordType)}, not ${JSON.stringify(GATE_RESULT_RECORD_TYPE)}`
+    ? `${notResult.headerMember} is a book record header ${notResult.recordType === undefined ? "with no record_type" : `of record_type ${JSON.stringify(notResult.recordType)}`}, not ${JSON.stringify(GATE_RESULT_RECORD_TYPE)}`
     : `no disclosed member carries an ${GATE_RESULT_VERSION} document or an ${GATE_RESULT_RECORD_TYPE} record header`;
 }
 

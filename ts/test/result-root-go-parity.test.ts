@@ -501,6 +501,42 @@ const CASES: readonly Case[] = [
     },
   },
   {
+    name: "inline-header-empty-record-type",
+    description: "an empty record_type reads as none",
+    source: {
+      records: { result: { [RECORD_HEADER_MEMBER]: { record_type: "" } } },
+      disclosures: { result: { agent_input: PLAIN } },
+    },
+    expect: {
+      carries: false,
+      error: {
+        kind: "not_result",
+        capsule_id: "result",
+        not_result: {
+          reason: "other_record_type",
+          header_member: RECORD_HEADER_MEMBER,
+        },
+      },
+    },
+  },
+  {
+    name: "root-header-empty-record-type",
+    description:
+      "an agent_input header with an empty record_type is a header of no type",
+    source: { disclosures: { result: { agent_input: { record_type: "" } } } },
+    expect: {
+      carries: false,
+      error: {
+        kind: "not_result",
+        capsule_id: "result",
+        not_result: {
+          reason: "other_record_type",
+          header_member: "agent_input",
+        },
+      },
+    },
+  },
+  {
     name: "root-absent",
     description: "the bundle names no root",
     source: {},
@@ -812,6 +848,19 @@ describe("the public entry points follow the gate", () => {
     await expect(refusal).rejects.toThrow(
       /root is not a Result v0: evidence_record_header is a book record header of record_type "published_capsule"/u,
     );
+  });
+
+  it("an inline header with no record_type is named as such", async () => {
+    for (const name of [
+      "inline-header-null",
+      "inline-header-empty-record-type",
+    ])
+      await expect(
+        buildResultRoot(corpus.find((entry) => entry.name === name)!.bundle),
+        name,
+      ).rejects.toThrow(
+        /root is not a Result v0: evidence_record_header is a book record header with no record_type, not "evidence_result"/u,
+      );
   });
 
   it("a malformed bundle is refused by the gate", async () => {

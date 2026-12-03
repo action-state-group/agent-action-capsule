@@ -5661,6 +5661,421 @@
       }
     },
     {
+      "name": "inline-header-empty-record-type",
+      "description": "an empty record_type reads as none",
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "completeness": {
+          "closure_depth": 2,
+          "records_mode": "complete",
+          "payloads_mode": "all",
+          "suppressed_fields": [],
+          "missing": []
+        },
+        "root": "46a2ded75d23465975bbc3842ddd0a36aaa9b0321b076cd06d2b53d1591ac92a",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_type": "fyi",
+            "operator": "sealed-fixture",
+            "developer": "sealed-fixture@v1",
+            "timestamp": "2026-09-14T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "action_id": "result",
+            "references": [
+              {
+                "digest_alg": "SHA-256",
+                "type": "agent-action-capsule",
+                "citation_purpose": "acted_on",
+                "digest": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+              },
+              {
+                "digest_alg": "SHA-256",
+                "type": "agent-action-capsule",
+                "citation_purpose": "acted_on",
+                "digest": "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
+              }
+            ],
+            "evidence_record_header": {
+              "record_type": ""
+            },
+            "model_attestation": {
+              "compute_attestation": {
+                "agent_input_digest": "dbe532a6227d96ede6a9c528d62567464aa5bf38fecddfafa958ace7643578f8"
+              }
+            },
+            "capsule_id": "46a2ded75d23465975bbc3842ddd0a36aaa9b0321b076cd06d2b53d1591ac92a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_type": "fyi",
+            "operator": "sealed-fixture",
+            "developer": "sealed-fixture@v1",
+            "timestamp": "2026-09-14T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "action_id": "other-1",
+            "model_attestation": {
+              "compute_attestation": {
+                "agent_input_digest": "227610c6d52c073d7678c1e73ecabac67b63f0d5751a9f5d6d002f777ee74325"
+              }
+            },
+            "capsule_id": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_type": "fyi",
+            "operator": "sealed-fixture",
+            "developer": "sealed-fixture@v1",
+            "timestamp": "2026-09-14T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "action_id": "other-2",
+            "model_attestation": {
+              "compute_attestation": {
+                "agent_input_digest": "f0711389a9e1500c7f7e8b8cef1eac5ec1be1880d3ffcd6596e4caad197ee155"
+              }
+            },
+            "capsule_id": "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
+          }
+        ],
+        "disclosures": {
+          "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2": {
+            "agent_input": {
+              "report": "day 1"
+            }
+          },
+          "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f": {
+            "agent_input": {
+              "report": "day 2"
+            }
+          },
+          "46a2ded75d23465975bbc3842ddd0a36aaa9b0321b076cd06d2b53d1591ac92a": {
+            "agent_input": {
+              "task": "an ordinary input"
+            }
+          }
+        },
+        "completeness_certificate": {
+          "log_id": "sealed-fixture-log",
+          "range_root": "52cfc5139fa6b18acd0d4964e3cddf19063f763c3cabfc4f36cd4264085bc07f",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "46a2ded75d23465975bbc3842ddd0a36aaa9b0321b076cd06d2b53d1591ac92a",
+            "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2",
+            "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "46a2ded75d23465975bbc3842ddd0a36aaa9b0321b076cd06d2b53d1591ac92a": {
+              "log_coordinates": {
+                "log_id": "sealed-fixture-log",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "3dab4f621c5322479247cc131bc4d6baf564c628e5f330f52f3b7659769975d6"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "657824fd8bc27784408edc66cf1df6797ee328c55bd63b30c60a522356048806"
+                ]
+              }
+            },
+            "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2": {
+              "log_coordinates": {
+                "log_id": "sealed-fixture-log",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "36b54cf229bcdcd9bee2bfb8e6a0865bbb203d016e2d33bf0a46aa7b26bb1d2d"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "657824fd8bc27784408edc66cf1df6797ee328c55bd63b30c60a522356048806"
+                ]
+              }
+            },
+            "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f": {
+              "log_coordinates": {
+                "log_id": "sealed-fixture-log",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "8f0004a2ba0a50f20c890c77e1628671232db62a41852691846309067d535efd"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "root": "52cfc5139fa6b18acd0d4964e3cddf19063f763c3cabfc4f36cd4264085bc07f",
+          "mmr_size": 4
+        }
+      },
+      "expect": {
+        "carries": false,
+        "error": {
+          "kind": "not_result",
+          "capsule_id": "46a2ded75d23465975bbc3842ddd0a36aaa9b0321b076cd06d2b53d1591ac92a",
+          "not_result": {
+            "reason": "other_record_type",
+            "header_member": "evidence_record_header"
+          }
+        }
+      }
+    },
+    {
+      "name": "root-header-empty-record-type",
+      "description": "an agent_input header with an empty record_type is a header of no type",
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "completeness": {
+          "closure_depth": 2,
+          "records_mode": "complete",
+          "payloads_mode": "all",
+          "suppressed_fields": [],
+          "missing": []
+        },
+        "root": "ac97adc563405dd185d4e221c86ce20713524510b09ce049643449e36ebfcb5c",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_type": "fyi",
+            "operator": "sealed-fixture",
+            "developer": "sealed-fixture@v1",
+            "timestamp": "2026-09-14T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "action_id": "result",
+            "references": [
+              {
+                "digest_alg": "SHA-256",
+                "type": "agent-action-capsule",
+                "citation_purpose": "acted_on",
+                "digest": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+              },
+              {
+                "digest_alg": "SHA-256",
+                "type": "agent-action-capsule",
+                "citation_purpose": "acted_on",
+                "digest": "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
+              }
+            ],
+            "model_attestation": {
+              "compute_attestation": {
+                "agent_input_digest": "344ef786105c7700ed603421d6e4b8743495c4ae59794d8d2118ca517f5eded7"
+              }
+            },
+            "capsule_id": "ac97adc563405dd185d4e221c86ce20713524510b09ce049643449e36ebfcb5c"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_type": "fyi",
+            "operator": "sealed-fixture",
+            "developer": "sealed-fixture@v1",
+            "timestamp": "2026-09-14T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "action_id": "other-1",
+            "model_attestation": {
+              "compute_attestation": {
+                "agent_input_digest": "227610c6d52c073d7678c1e73ecabac67b63f0d5751a9f5d6d002f777ee74325"
+              }
+            },
+            "capsule_id": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_type": "fyi",
+            "operator": "sealed-fixture",
+            "developer": "sealed-fixture@v1",
+            "timestamp": "2026-09-14T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "action_id": "other-2",
+            "model_attestation": {
+              "compute_attestation": {
+                "agent_input_digest": "f0711389a9e1500c7f7e8b8cef1eac5ec1be1880d3ffcd6596e4caad197ee155"
+              }
+            },
+            "capsule_id": "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
+          }
+        ],
+        "disclosures": {
+          "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2": {
+            "agent_input": {
+              "report": "day 1"
+            }
+          },
+          "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f": {
+            "agent_input": {
+              "report": "day 2"
+            }
+          },
+          "ac97adc563405dd185d4e221c86ce20713524510b09ce049643449e36ebfcb5c": {
+            "agent_input": {
+              "record_type": ""
+            }
+          }
+        },
+        "completeness_certificate": {
+          "log_id": "sealed-fixture-log",
+          "range_root": "f4aaa0e9d58b0a9b848103dcc55344576d5f0471aa2c22a3670ab50c04e9ae3c",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "ac97adc563405dd185d4e221c86ce20713524510b09ce049643449e36ebfcb5c",
+            "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2",
+            "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "ac97adc563405dd185d4e221c86ce20713524510b09ce049643449e36ebfcb5c": {
+              "log_coordinates": {
+                "log_id": "sealed-fixture-log",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "3dab4f621c5322479247cc131bc4d6baf564c628e5f330f52f3b7659769975d6"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "657824fd8bc27784408edc66cf1df6797ee328c55bd63b30c60a522356048806"
+                ]
+              }
+            },
+            "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2": {
+              "log_coordinates": {
+                "log_id": "sealed-fixture-log",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "5df4c38ef537a33a8dad1ad376f6abf1a4d9c4cdfbffd89ac36f7f6759b5c9b7"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "657824fd8bc27784408edc66cf1df6797ee328c55bd63b30c60a522356048806"
+                ]
+              }
+            },
+            "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f": {
+              "log_coordinates": {
+                "log_id": "sealed-fixture-log",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "ab03383ae8c8c8d65f3ae1ad9f9345b07c032e3386a9d12655ef8790498b183f"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "root": "f4aaa0e9d58b0a9b848103dcc55344576d5f0471aa2c22a3670ab50c04e9ae3c",
+          "mmr_size": 4
+        }
+      },
+      "expect": {
+        "carries": false,
+        "error": {
+          "kind": "not_result",
+          "capsule_id": "ac97adc563405dd185d4e221c86ce20713524510b09ce049643449e36ebfcb5c",
+          "not_result": {
+            "reason": "other_record_type",
+            "header_member": "agent_input"
+          }
+        }
+      }
+    },
+    {
       "name": "root-absent",
       "description": "the bundle names no root",
       "bundle": {
