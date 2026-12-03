@@ -2062,7 +2062,35 @@ export async function buildVerifiedBundleContext(
     options.countersigners === undefined
       ? undefined
       : deepFreeze(ownedCopy(options.countersigners)),
+    undefined,
+    await acceptedDuplicates(owned),
   );
+}
+
+/**
+ * For each capsule_id the bundle lists more than once, the instance the
+ * verifier accepted: the first whose own identity verifies under that id, as
+ * `collectRecords` decides. `capsuleResults` keeps one result per id, so it
+ * cannot say which instance that was; without this the context would index
+ * a failed first copy in place of the record that verified (#764).
+ */
+async function acceptedDuplicates(
+  bundle: unknown,
+): Promise<ReadonlyMap<string, unknown>> {
+  const accepted = new Map<string, unknown>();
+  if (!object(bundle) || !Array.isArray(bundle.records)) return accepted;
+  const count = new Map<string, number>();
+  for (const record of bundle.records)
+    if (object(record) && isHex64(record.capsule_id))
+      count.set(record.capsule_id, (count.get(record.capsule_id) ?? 0) + 1);
+  for (const record of bundle.records) {
+    if (!object(record) || !isHex64(record.capsule_id)) continue;
+    const id = record.capsule_id;
+    if ((count.get(id) ?? 0) < 2 || accepted.has(id)) continue;
+    const result = await verifyClass1(record as ParsedJson);
+    if (result.ok && result.capsuleId === id) accepted.set(id, record);
+  }
+  return accepted;
 }
 
 /**
@@ -2099,6 +2127,7 @@ function contextFrom(
   strict: StrictBundleResult | undefined,
   countersigners: CountersignerSource | undefined,
   reuse?: VerifiedBundleContext,
+  accepted: ReadonlyMap<string, unknown> = new Map(),
 ): VerifiedBundleContext {
   let records: readonly RecordWithId[],
     recordIndex: ReadonlyMap<string, RecordWithId>,
@@ -2113,6 +2142,7 @@ function contextFrom(
           object(record) &&
           typeof record.capsule_id === "string" &&
           !index.has(record.capsule_id) &&
+          (accepted.get(record.capsule_id) ?? record) === record &&
           verification.capsuleResults[record.capsule_id]?.ok === true &&
           verification.capsuleResults[record.capsule_id]?.capsuleId ===
             record.capsule_id

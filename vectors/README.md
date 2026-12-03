@@ -255,6 +255,13 @@ same-commit files in CI.
   for each verification state, the refusal, and the check lists' lines),
   which a viewer's words must equal; the TypeScript viewer generates them
   (see its README).
+- `result-root/`: the Result-root gate, which verified member of a bundle's
+  root carries the Evidence Result v0 it is rooted on (the two carriers and
+  the one-headline-document rule of `ts/docs/result-root.md`): sealed
+  bundles, each with what `CarriesResult` and `RootOf` decide.
+  Reference-derived, not a conformance requirement of any profile: Go
+  `go/evidenceresult` and the TypeScript gate run them, and
+  `ts/test/result-root-go-parity.test.ts` generates them.
 - `adapters/ucp/`: the UCP adapter cases of `spec/adapters/ucp-v0.md` §3, a
   checkout carrying `ap2.merchant_authorization`: a positive and a
   native-check-fails case, signed with the RFC 7515 Appendix A.3 example key;

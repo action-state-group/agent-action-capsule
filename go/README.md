@@ -172,6 +172,24 @@ reference: `generated_at` is held to RFC 3339 by the applicability rule when a
 claim is dated. Schema patterns are read as ECMA-262, JSON Schema's dialect:
 `\s` is Unicode whitespace and `$` matches only at the end of the text.
 
+Which Result a bundle is rooted on is `evidenceresult.RootOf(bundle, result)`,
+where `result` is the caller's verification of the same decoded bundle
+(`bundle.VerifyBundle` or `bundle.VerifyBundleForPage`). It reads a member only
+when the record's identity verified and its disclosure matched, and returns the
+root's capsule ID, the member and form (`FormPayload`: the member names itself
+a Result; `FormBook`: an `agent_input` record header of `record_type`
+`evidence_result` whose `statement` is the document) and the document, or a
+`*RootError`: the root is absent, fails verification or carries no Result
+(`NotResult` says what it carries), carries one in both members, another record
+carries one too (`Carriers` names every other carrier), or a book header has no
+statement object. A record that carries its own header in the top-level
+`evidence_record_header` member (the evidencebook library's member, not an AAC
+member) discloses its own `agent_input`, so only the
+payload form applies to it. `RootOf` does not validate the document; `Check`
+does. `evidenceresult.CarriesResult(bundle, result)` is the dispatch test: true
+when the root discloses a Result in either form, whatever its shape. Both run
+`../vectors/result-root/`, which the TypeScript gate runs too.
+
 ## Dataset plans and datasets
 
 `evidenceplan.Run(plan, records)` runs a dataset plan (spec

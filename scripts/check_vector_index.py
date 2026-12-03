@@ -154,6 +154,7 @@ COUNTERS = {
     "vectors/adapters/evidence-commitment-carriers/": lambda: cases(
         "vectors/adapters/evidence-commitment-carriers/vectors.json"),
     "vectors/viewer-core-text/": viewer_count,
+    "vectors/result-root/": lambda: cases("vectors/result-root/cases.json"),
 }
 
 
