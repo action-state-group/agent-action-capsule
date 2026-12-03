@@ -517,6 +517,13 @@ export interface MissedReasonGroup {
   readonly conversations: readonly Conversation[];
 }
 
+/**
+ * A host's source day for each case, keyed by the id of the case record a
+ * conversation's claims cite; each value a UTC `YYYY-MM-DD` (see
+ * `OutcomeReportOptions.caseDays` and {@link hostCaseDay}).
+ */
+export type CaseDays = Readonly<Record<string, string>>;
+
 export interface OutcomeReportOptions {
   readonly percentages: boolean;
   /**
@@ -530,7 +537,7 @@ export interface OutcomeReportOptions {
    * is a conversation with no entry or with entries that disagree; both keep
    * the dating they would have without this option. Only own keys count.
    */
-  readonly caseDays?: Readonly<Record<string, string>>;
+  readonly caseDays?: CaseDays;
   /** Producer's plain-text note, labelled not evidence -- see `OutcomeReportPresentation`. */
   readonly producerNote?: {
     readonly title: string;
@@ -881,7 +888,7 @@ export function withheldReports(
  * capsule checks out: a book record carrying it (`carriedCapsuleId`) or the
  * plain record itself. Only its `stated` times are read.
  */
-function caseRecord(
+export function caseRecord(
   result: ResultRoot,
   claims: readonly ResultClaim[],
   sourceCapsuleId: string | undefined,
@@ -919,10 +926,12 @@ function isCalendarDay(day: string): boolean {
 /**
  * The day `options.caseDays` gives this conversation: the one distinct valid
  * day among the entries its claims' evidence cites, or undefined (no entry,
- * only invalid entries, or entries that name different days).
+ * only invalid entries, or entries that name different days). Any cited
+ * record's id counts, and only own keys; a day is a real calendar day from
+ * 0000-01-01 to 9999-12-31.
  */
-function hostCaseDay(
-  caseDays: OutcomeReportOptions["caseDays"],
+export function hostCaseDay(
+  caseDays: CaseDays | undefined,
   claims: readonly ResultClaim[],
 ): string | undefined {
   if (caseDays === undefined) return undefined;
@@ -936,8 +945,12 @@ function hostCaseDay(
   return days.size === 1 ? [...days][0] : undefined;
 }
 
-/** See `ConversationDate`. */
-function conversationDate(
+/**
+ * How the outcome card dates one conversation from its case record (see
+ * `ConversationDate`): a backfilled record by its source's own time
+ * (`source`), any other by its own timestamp (`record`), else the judged day.
+ */
+export function conversationDate(
   record: CitedRecord | undefined,
   judgedDay: string,
 ): ConversationDate {
@@ -1163,7 +1176,7 @@ export function findTranscript(
 function groupClaims(
   result: ResultRoot,
   terms: OutcomeReportTerms,
-  caseDays?: OutcomeReportOptions["caseDays"],
+  caseDays?: CaseDays,
 ): {
   conversations: Conversation[];
   days: Map<string, Conversation[]>;
@@ -1952,8 +1965,12 @@ function packRef(terms: OutcomeReportTerms): string | undefined {
     : `${terms.pack.id}@${terms.pack.version}`;
 }
 
-function buildDating(
-  conversations: readonly Conversation[],
+/** How a set of dated conversations is dated as a whole: the outcome card's `dating`. */
+export function buildDating(
+  conversations: readonly {
+    readonly dated: ConversationDate;
+    readonly judgedDay: string;
+  }[],
 ): OutcomeReportDating {
   const counts = { source: 0, record: 0, judged: 0 };
   for (const c of conversations) counts[c.dated.basis] += 1;

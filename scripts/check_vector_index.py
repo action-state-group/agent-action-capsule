@@ -137,6 +137,7 @@ COUNTERS = {
                                              + cases("vectors/standard-history-v0/vectors-3.json")
                                              + cases("vectors/standard-history-v0/vectors-4.json")
                                              + cases("vectors/standard-history-v0/vectors-5.json")),
+    "vectors/standard-history-reader/": lambda: cases("vectors/standard-history-reader/vectors.json"),
     "vectors/inference-service-history-v0/": lambda: cases("vectors/inference-service-history-v0/vectors.json"),
     "vectors/inference-service-history-v0-interop-v1/": lambda: cases("vectors/inference-service-history-v0-interop-v1/vectors.json"),
     "vectors/inference-service-history-verdicts-v0/": lambda: cases("vectors/inference-service-history-verdicts-v0/vectors.json"),

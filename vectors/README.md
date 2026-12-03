@@ -209,6 +209,12 @@ same-commit files in CI.
   `shop_preauth`, with negatives that leave them out, drop that dispute or leave them out of
   `shop_preauth`; `python/scripts/generate_standard_history_v0_vectors.py` regenerates
   them.
+- `standard-history-reader/`: how the reference `standard_history` card checks (Python, Go,
+  TypeScript) handle input `spec/standard-history-v0.md` does not describe: unknown request
+  tokens, a card whose own `derivation` is unknown or missing, values that are not cards, the
+  shared 128-level nesting limit, malformed policy windows, as-of times and deal entries, and an
+  `assetScale` written `2.0`. It pins implementation behavior, not an SH requirement;
+  `python/scripts/generate_standard_history_reader_vectors.py` regenerates it.
 - `inference-service-history-v0/`: the Inference-Service History Profile
   `spec/inference-service-history-profile-v0.md`: a served-only Standard History, the period
   negatives, two anchors over the same closed periods, peer confirmation and labels at the

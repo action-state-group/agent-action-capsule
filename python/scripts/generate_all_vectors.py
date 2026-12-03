@@ -96,6 +96,8 @@ GENERATORS = (
     "generate_person_signature_v0_vectors.py",
     "generate_deal_reconcile_v0_vectors.py",
     "generate_standard_history_v0_vectors.py",
+    # Builds on the standard-history-v0 generator's cards.
+    "generate_standard_history_reader_vectors.py",
     "generate_record_push_vectors.py",
     # Reads a card of the standard-history corpus.
     "generate_card_registration_v0_vectors.py",
