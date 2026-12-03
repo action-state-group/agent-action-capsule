@@ -2,7 +2,7 @@
 title: "An Interaction Model for Requesting Verifiable Evidence"
 abbrev: "Evidence Request"
 docname: draft-mih-agent-evidence-request-04
-date: 2026-11-30
+date: 2026-12-03
 category: info
 submissiontype: IETF
 ipr: trust200902
@@ -2004,8 +2004,9 @@ that the two can cite each other without either defining the other.
   Presentations 1.0 and DCQL with this interaction.
 - No change to the request or response format, the registries, or the
   test vectors.
-- Acknowledgments: a placeholder for an acknowledgment, pending a naming
-  decision.
+- Acknowledgments: credit for an independent implementation built from
+  the specification text and published test vectors, and for reporting
+  the caller-invariance gap this revision closes ({{invariance}}).
 
 # Changes from -02 {#changes-02}
 {:numbered="false"}
@@ -2109,8 +2110,9 @@ that the two can cite each other without either defining the other.
 The author thanks the participants in early discussions that helped
 shape this model.
 
-[[Editor's note: acknowledgment pending; naming pending Steven. Remove
-this note before submission.]]
+Beau Gieskens built an independent implementation from the specification
+text and published test vectors, and reported the caller-invariance gap
+that this revision closes.
 
 The evidence formats this interaction carries, and the transparency
 mechanisms its anchors lean on, are the work of the SCITT and COSE

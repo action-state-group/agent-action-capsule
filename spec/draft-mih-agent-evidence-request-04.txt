@@ -4,8 +4,8 @@
 
 Network Working Group                                             S. Mih
 Internet-Draft                                  Action State Group, Inc.
-Intended status: Informational                          30 November 2026
-Expires: 3 June 2027
+Intended status: Informational                           3 December 2026
+Expires: 6 June 2027
 
 
         An Interaction Model for Requesting Verifiable Evidence
@@ -53,12 +53,12 @@ Status of This Memo
 
 
 
-Mih                        Expires 3 June 2027                  [Page 1]
+Mih                        Expires 6 June 2027                  [Page 1]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
-   This Internet-Draft will expire on 3 June 2027.
+   This Internet-Draft will expire on 6 June 2027.
 
 Copyright Notice
 
@@ -109,9 +109,9 @@ Table of Contents
 
 
 
-Mih                        Expires 3 June 2027                  [Page 2]
+Mih                        Expires 6 June 2027                  [Page 2]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
        8.1.2.  history_card/2  . . . . . . . . . . . . . . . . . . .  29
@@ -132,9 +132,9 @@ Internet-Draft              Evidence Request               November 2026
    Changes from -03  . . . . . . . . . . . . . . . . . . . . . . . .  52
    Changes from -02  . . . . . . . . . . . . . . . . . . . . . . . .  53
    Changes from -01  . . . . . . . . . . . . . . . . . . . . . . . .  54
-   Changes from -00  . . . . . . . . . . . . . . . . . . . . . . . .  54
+   Changes from -00  . . . . . . . . . . . . . . . . . . . . . . . .  55
    Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  55
-   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  55
+   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  56
 
 1.  Introduction
 
@@ -165,9 +165,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                  [Page 3]
+Mih                        Expires 6 June 2027                  [Page 3]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    outside this document.  A deployment that already has a format for
@@ -221,9 +221,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                  [Page 4]
+Mih                        Expires 6 June 2027                  [Page 4]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    *  *Any evidence format.* The artifact is an opaque byte string
@@ -277,9 +277,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                  [Page 5]
+Mih                        Expires 6 June 2027                  [Page 5]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
 2.  Conventions and Definitions
@@ -333,9 +333,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                  [Page 6]
+Mih                        Expires 6 June 2027                  [Page 6]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    every checkpoint; history_card/2 lists a sample whose size grows with
@@ -389,9 +389,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                  [Page 7]
+Mih                        Expires 6 June 2027                  [Page 7]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    +============+=============+========================================+
@@ -445,9 +445,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                  [Page 8]
+Mih                        Expires 6 June 2027                  [Page 8]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
 3.1.  Subject
@@ -501,9 +501,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                  [Page 9]
+Mih                        Expires 6 June 2027                  [Page 9]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    The range form presupposes a coverage-anchor mechanism that defines
@@ -557,9 +557,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 10]
+Mih                        Expires 6 June 2027                 [Page 10]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
 3.1.1.  What a Record Carries
@@ -613,9 +613,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 11]
+Mih                        Expires 6 June 2027                 [Page 11]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
       -  Half citation: an entry of references whose citation_purpose is
@@ -669,9 +669,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 12]
+Mih                        Expires 6 June 2027                 [Page 12]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    earlier than this time.  The responder selects a qualifying anchor
@@ -725,9 +725,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 13]
+Mih                        Expires 6 June 2027                 [Page 13]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
 3.4.  Deadline
@@ -781,9 +781,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 14]
+Mih                        Expires 6 June 2027                 [Page 14]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    Two consequences for implementers.  First, a requester or responder
@@ -837,9 +837,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 15]
+Mih                        Expires 6 June 2027                 [Page 15]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
            +========+==========+===============================+
@@ -893,9 +893,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 16]
+Mih                        Expires 6 June 2027                 [Page 16]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    absence is precisely the case in which nothing arrived to be a
@@ -949,9 +949,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 17]
+Mih                        Expires 6 June 2027                 [Page 17]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    Items 4 to 6 MUST be present.  They bind one answer to one instance
@@ -1005,9 +1005,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 18]
+Mih                        Expires 6 June 2027                 [Page 18]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
        the answer, a full replay cache, or a transient fault), whoever
@@ -1061,9 +1061,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 19]
+Mih                        Expires 6 June 2027                 [Page 19]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    Only once the waiting window closes with neither an artifact nor a
@@ -1117,9 +1117,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 20]
+Mih                        Expires 6 June 2027                 [Page 20]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    *  *Refusal is never degraded into absence.* A requester that
@@ -1173,9 +1173,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 21]
+Mih                        Expires 6 June 2027                 [Page 21]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
       +==========================+=================================+
@@ -1229,9 +1229,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 22]
+Mih                        Expires 6 June 2027                 [Page 22]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    A deployment's own vocabulary MAY be coarser or finer than this
@@ -1285,9 +1285,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 23]
+Mih                        Expires 6 June 2027                 [Page 23]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
          +================+=====================================+
@@ -1341,9 +1341,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 24]
+Mih                        Expires 6 June 2027                 [Page 24]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    3.  MUST show the statement's registration time relative to the close
@@ -1397,9 +1397,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 25]
+Mih                        Expires 6 June 2027                 [Page 25]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    comparing artifact digests for the same (subject, anchor) pair,
@@ -1453,9 +1453,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 26]
+Mih                        Expires 6 June 2027                 [Page 26]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    One subject form needs its own statement.  An exchange subject is
@@ -1509,9 +1509,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 27]
+Mih                        Expires 6 June 2027                 [Page 27]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    from its own records, with no authority anywhere in the loop.  A
@@ -1565,9 +1565,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 28]
+Mih                        Expires 6 June 2027                 [Page 28]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    and a responder SHOULD answer history_card/2 to any requester unless
@@ -1621,9 +1621,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 29]
+Mih                        Expires 6 June 2027                 [Page 29]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    *Entries.* Each listed position is one entry, the tuple (position,
@@ -1677,9 +1677,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 30]
+Mih                        Expires 6 June 2027                 [Page 30]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    *Verifying.* A requester checks a history_card/2 as follows, in
@@ -1733,9 +1733,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 31]
+Mih                        Expires 6 June 2027                 [Page 31]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    +=======================+===========================================+
@@ -1789,9 +1789,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 32]
+Mih                        Expires 6 June 2027                 [Page 32]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    *  capacity_exceeded, when the range holds more checkpoints than the
@@ -1845,9 +1845,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 33]
+Mih                        Expires 6 June 2027                 [Page 33]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    failure to honor the commitment, and is not a breach.  A refusal
@@ -1901,9 +1901,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 34]
+Mih                        Expires 6 June 2027                 [Page 34]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    bind the same way, with the request as a named message type and the
@@ -1957,9 +1957,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 35]
+Mih                        Expires 6 June 2027                 [Page 35]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    2.  *One request, one digest.* The same request bytes therefore have
@@ -2013,9 +2013,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 36]
+Mih                        Expires 6 June 2027                 [Page 36]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    *Declaration.* A responder that carries this interaction over A2A
@@ -2069,9 +2069,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 37]
+Mih                        Expires 6 June 2027                 [Page 37]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
 10.3.  MCP Binding
@@ -2125,9 +2125,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 38]
+Mih                        Expires 6 June 2027                 [Page 38]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    *  kind: "request" when a request has arrived for the party as
@@ -2181,9 +2181,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 39]
+Mih                        Expires 6 June 2027                 [Page 39]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
 11.  Security Considerations
@@ -2237,9 +2237,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 40]
+Mih                        Expires 6 June 2027                 [Page 40]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    complete coverage of reality*: a responder that simply never recorded
@@ -2293,9 +2293,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 41]
+Mih                        Expires 6 June 2027                 [Page 41]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    *Signed refusals are commitments.* A responder's refusal is a signed
@@ -2349,9 +2349,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 42]
+Mih                        Expires 6 June 2027                 [Page 42]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    policy_declined posture of Section 12 does not extend to load
@@ -2405,9 +2405,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 43]
+Mih                        Expires 6 June 2027                 [Page 43]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    *History cards leak cadence and volume.* A card (Section 8.1)
@@ -2461,9 +2461,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 44]
+Mih                        Expires 6 June 2027                 [Page 44]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    *An unavailable-window statement discloses operational state.* A
@@ -2517,9 +2517,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 45]
+Mih                        Expires 6 June 2027                 [Page 45]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    +=========================+============================+===========+
@@ -2573,9 +2573,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 46]
+Mih                        Expires 6 June 2027                 [Page 46]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    This document further requests a registry titled "Evidence Request
@@ -2629,9 +2629,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 47]
+Mih                        Expires 6 June 2027                 [Page 47]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    [RFC8785]  Rundgren, A., Jordan, B., and S. Erdtman, "JSON
@@ -2685,9 +2685,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 48]
+Mih                        Expires 6 June 2027                 [Page 48]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    [MCP-EVENTS]
@@ -2741,9 +2741,9 @@ Appendix A.  Example Deployments
 
 
 
-Mih                        Expires 3 June 2027                 [Page 49]
+Mih                        Expires 6 June 2027                 [Page 49]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    *An enterprise system-of-record* answers audit requests for a
@@ -2797,9 +2797,9 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-Mih                        Expires 3 June 2027                 [Page 50]
+Mih                        Expires 6 June 2027                 [Page 50]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    *A worked example: a responder flooded during a dispute window.* A
@@ -2853,9 +2853,9 @@ Appendix B.  Reference Blocks and This Interaction
 
 
 
-Mih                        Expires 3 June 2027                 [Page 51]
+Mih                        Expires 6 June 2027                 [Page 51]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
       +================+===================+========================+
@@ -2909,9 +2909,9 @@ Changes from -03
 
 
 
-Mih                        Expires 3 June 2027                 [Page 52]
+Mih                        Expires 6 June 2027                 [Page 52]
 
-Internet-Draft              Evidence Request               November 2026
+Internet-Draft              Evidence Request               December 2026
 
 
    *  Section 9: retention is declared up front in commitments.  A later
@@ -2932,8 +2932,10 @@ Internet-Draft              Evidence Request               November 2026
    *  No change to the request or response format, the registries, or
       the test vectors.
 
-   *  Acknowledgments: a placeholder for an acknowledgment, pending a
-      naming decision.
+   *  Acknowledgments: credit for an independent implementation built
+      from the specification text and published test vectors, and for
+      reporting the caller-invariance gap this revision closes
+      (Section 5).
 
 Changes from -02
 
@@ -2952,6 +2954,22 @@ Changes from -02
       the number of checkpoints, where history_card/1's grows linearly.
       history_card/1 is unchanged and stays registered (Section 8.1.1).
 
+
+
+
+
+
+
+
+
+
+
+
+Mih                        Expires 6 June 2027                 [Page 53]
+
+Internet-Draft              Evidence Request               December 2026
+
+
    *  New term "checkpoint position" (Section 2).  A seventh subject
       form, checkpoint_range (Section 3.1), names a range of checkpoint
       positions, answered as Section 8.1.3 says: entries a through b and
@@ -2962,13 +2980,6 @@ Changes from -02
       content; the range has its own token so that a responder can list
       the ranged form without the full list, which it stops listing once
       the list outgrows one answer (Section 3.1).
-
-
-
-Mih                        Expires 3 June 2027                 [Page 53]
-
-Internet-Draft              Evidence Request               November 2026
-
 
    *  Section 13: a row for history_card/2 in the derivations registry.
 
@@ -3007,6 +3018,14 @@ Changes from -01
       request_unauthenticated is a property of the request (Section 9).
       Section 4.6 maps both.
 
+
+
+
+Mih                        Expires 6 June 2027                 [Page 54]
+
+Internet-Draft              Evidence Request               December 2026
+
+
 Changes from -00
 
    [[RFC Editor: please remove this section before publication.]]
@@ -3015,16 +3034,6 @@ Changes from -00
       record carry a correlation identifier or cite an exchange half are
       fixed by the record's evidence format, with the designations for
       Evidence Layer records and Capsules.
-
-
-
-
-
-
-Mih                        Expires 3 June 2027                 [Page 54]
-
-Internet-Draft              Evidence Request               November 2026
-
 
    *  Section 4.1: the artifact response envelope now carries the
       request digest, an issuance time, and a signature covering both,
@@ -3063,8 +3072,19 @@ Acknowledgments
    The author thanks the participants in early discussions that helped
    shape this model.
 
-   [[Editor's note: acknowledgment pending; naming pending Steven.
-   Remove this note before submission.]]
+
+
+
+
+
+Mih                        Expires 6 June 2027                 [Page 55]
+
+Internet-Draft              Evidence Request               December 2026
+
+
+   Beau Gieskens built an independent implementation from the
+   specification text and published test vectors, and reported the
+   caller-invariance gap that this revision closes.
 
    The evidence formats this interaction carries, and the transparency
    mechanisms its anchors lean on, are the work of the SCITT and COSE
@@ -3072,15 +3092,6 @@ Acknowledgments
    those answers made the shape of the ask the remaining gap.
 
 Author's Address
-
-
-
-
-
-Mih                        Expires 3 June 2027                 [Page 55]
-
-Internet-Draft              Evidence Request               November 2026
-
 
    Steven Mih
    Action State Group, Inc.
@@ -3122,15 +3133,4 @@ Internet-Draft              Evidence Request               November 2026
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-Mih                        Expires 3 June 2027                 [Page 56]
+Mih                        Expires 6 June 2027                 [Page 56]
