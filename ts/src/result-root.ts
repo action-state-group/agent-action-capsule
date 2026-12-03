@@ -1448,15 +1448,7 @@ export async function isResultRoot(
 ): Promise<boolean>;
 export async function isResultRoot(bundle: unknown): Promise<boolean>;
 export async function isResultRoot(input: unknown): Promise<boolean> {
-  const context = await verifiedBundleContext(input);
-  const bundle = context.bundle;
-  if (
-    !isObject(bundle) ||
-    !Array.isArray(bundle.records) ||
-    !isObject(bundle.disclosures)
-  )
-    return false;
-  return carriesResultDocument(context);
+  return carriesResultDocument(await verifiedBundleContext(input));
 }
 
 /**
@@ -1467,11 +1459,7 @@ export async function isResultRoot(input: unknown): Promise<boolean> {
  * and side-effect free; it does not check that the document is well-formed.
  */
 export function carriesResultDocument(context: VerifiedBundleContext): boolean {
-  const record =
-    context.root === undefined
-      ? undefined
-      : context.recordIndex.get(context.root);
-  return record !== undefined && rootCarriesResult(context);
+  return rootCarriesResult(context);
 }
 
 // Both kinds live with the extension interpreter table, so the table and
@@ -1709,15 +1697,10 @@ export async function buildResultRoot(
 export async function buildResultRoot(bundle: unknown): Promise<ResultRoot>;
 export async function buildResultRoot(input: unknown): Promise<ResultRoot> {
   const context = await verifiedBundleContext(input);
-  const bundle = context.bundle;
-  if (
-    !isObject(bundle) ||
-    !Array.isArray(bundle.records) ||
-    !isObject(bundle.disclosures)
-  )
-    throw new EvidenceGraphError("bundle must contain records and disclosures");
-  const records = context.records;
+  // The gate refuses a bundle without records and disclosures first.
   const gated = resultRootGate(context);
+  const bundle = context.bundle as ObjectValue;
+  const records = context.records;
   const rootRecord = gated.record;
   const carried = { member: gated.member, form: gated.form };
   const findings =

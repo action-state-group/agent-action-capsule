@@ -254,8 +254,9 @@ func (v view) carriers(id string) []Carrier {
 
 // notResult says what a root with no carrier carries.
 func (v view) notResult(id string) *NotResult {
-	header, inline := v.records[id][RecordHeaderMember].(map[string]interface{})
-	if inline {
+	// Presence, not shape, makes a record inline, as in carriers.
+	if raw, inline := v.records[id][RecordHeaderMember]; inline {
+		header, _ := raw.(map[string]interface{})
 		recordType, _ := header["record_type"].(string)
 		return &NotResult{Reason: OtherRecordType, HeaderMember: RecordHeaderMember, RecordType: recordType}
 	}
@@ -316,11 +317,11 @@ func RootOf(value interface{}, result bundle.VerificationResult) (Root, error) {
 	if _, ok := top["disclosures"].(map[string]interface{}); !ok {
 		return Root{}, &RootError{Kind: RootBundleMalformed}
 	}
-	id, _ := top["root"].(string)
+	id, rooted := top["root"].(string)
 	v := newView(top, result)
 	if v.records[id] == nil {
 		for _, raw := range top["records"].([]interface{}) {
-			if record, ok := raw.(map[string]interface{}); ok && id != "" && record["capsule_id"] == id {
+			if record, ok := raw.(map[string]interface{}); ok && rooted && record["capsule_id"] == id {
 				return Root{}, &RootError{Kind: RootFailedVerification, CapsuleID: id}
 			}
 		}

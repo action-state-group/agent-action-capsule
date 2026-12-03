@@ -134,54 +134,6 @@ func TestRootVectorsCoverEveryKind(t *testing.T) {
 	}
 }
 
-func caseBundle(t *testing.T, name string) map[string]interface{} {
-	t.Helper()
-	for _, c := range rootCases(t) {
-		if c.Name == name {
-			value, err := bundle.Decode(c.Bundle)
-			require.NoError(t, err)
-			return value
-		}
-	}
-	t.Fatalf("no case %s", name)
-	return nil
-}
-
-// A forged copy of a record under the same capsule_id is never read, before
-// or after the genuine one: the verifier accepts the instance that verifies
-// on its own, and CapsuleResults, keyed by id, cannot say which one that is.
-// (The TypeScript context reads the first instance: agent-action-capsule#764.)
-func TestRootOfDuplicateRecordReadsTheVerifiedInstance(t *testing.T) {
-	for _, forgedFirst := range []bool{true, false} {
-		value := caseBundle(t, "book-form")
-		records := value["records"].([]interface{})
-		root := value["root"].(string)
-		var genuine map[string]interface{}
-		for _, raw := range records {
-			if record := raw.(map[string]interface{}); record["capsule_id"] == root {
-				genuine = record
-			}
-		}
-		forged := make(map[string]interface{}, len(genuine)+1)
-		for key, member := range genuine {
-			forged[key] = member
-		}
-		// The forgery claims an inline header, which would hide the
-		// genuine book-form carrier.
-		forged[RecordHeaderMember] = map[string]interface{}{"record_type": "published_capsule"}
-		if forgedFirst {
-			value["records"] = append([]interface{}{forged}, records...)
-		} else {
-			value["records"] = append(append([]interface{}{}, records...), forged)
-		}
-		result := bundle.VerifyBundleForPage(value)
-		assert.True(t, CarriesResult(value, result), "forged first: %v", forgedFirst)
-		got, err := RootOf(value, result)
-		require.NoError(t, err, "forged first: %v", forgedFirst)
-		assert.Equal(t, FormBook, got.Form)
-	}
-}
-
 func TestRootErrorText(t *testing.T) {
 	for _, tc := range []struct {
 		err  *RootError

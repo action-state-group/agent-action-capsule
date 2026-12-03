@@ -9,6 +9,8 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { describe, expect, it } from "vitest";
 import { verifiedBundleContext } from "../src/bundle.js";
+import { EvidenceGraphError } from "../src/evidence-graph.js";
+import { buildResultRoot, isResultRoot } from "../src/result-root.js";
 import {
   RECORD_HEADER_MEMBER,
   RootGateError,
@@ -479,7 +481,81 @@ const CASES: readonly Case[] = [
     },
     expect: { carries: false, error: { kind: "bundle_malformed" } },
   },
+  {
+    name: "inline-header-null",
+    description: `presence of ${RECORD_HEADER_MEMBER}, not its shape, makes a record inline; a null header has no record_type`,
+    source: {
+      records: { result: { [RECORD_HEADER_MEMBER]: null } },
+      disclosures: { result: { agent_input: PLAIN } },
+    },
+    expect: {
+      carries: false,
+      error: {
+        kind: "not_result",
+        capsule_id: "result",
+        not_result: {
+          reason: "other_record_type",
+          header_member: RECORD_HEADER_MEMBER,
+        },
+      },
+    },
+  },
+  {
+    name: "root-absent",
+    description: "the bundle names no root",
+    source: {},
+    after: (bundle) => {
+      delete bundle.root;
+    },
+    expect: { carries: false, error: { kind: "root_not_supplied" } },
+  },
+  {
+    name: "root-empty-id",
+    description:
+      "an empty root id names a supplied record whose identity cannot verify",
+    source: {},
+    after: (bundle) => {
+      bundle.root = "";
+      (bundle.records as Obj[]).push({ capsule_id: "" });
+    },
+    expect: { carries: false, error: { kind: "root_failed_verification" } },
+  },
+  ...([true, false] as const).map(
+    (first): Case => ({
+      name: `duplicate-root-forged-${first ? "first" : "last"}`,
+      description: `a copy of the root under its capsule_id that fails verification, listed ${first ? "before" : "after"} the genuine record and claiming an inline header, is never read`,
+      source: { disclosures: { result: { agent_input: BOOK } } },
+      after: (bundle, ids) => forgeInline(bundle, ids.result!, first),
+      expect: {
+        carries: true,
+        root: { member: "agent_input", form: "book", document: DOC },
+      },
+    }),
+  ),
+  {
+    name: "duplicate-other-forged-first",
+    description:
+      "a forged inline copy listed before another record cannot hide that record's book-form Result",
+    source: { disclosures: { "other-2": { agent_input: BOOK } } },
+    after: (bundle, ids) => forgeInline(bundle, ids["other-2"]!, true),
+    expect: {
+      carries: true,
+      error: {
+        kind: "second_carrier",
+        capsule_id: "result",
+        carriers: [carrier("other-2", "agent_input", "book")],
+      },
+    },
+  },
 ];
+
+/** Add a copy of record `id` claiming an inline header (so it fails verification). */
+function forgeInline(bundle: Obj, id: string, first: boolean): void {
+  const records = bundle.records as Obj[];
+  const forged = { ...record(bundle, id), [RECORD_HEADER_MEMBER]: INLINE };
+  if (first) records.unshift(forged);
+  else records.push(forged);
+}
 
 /** Replace aliases with sealed ids in an expectation. */
 function resolve(
@@ -587,16 +663,25 @@ async function decide(bundle: Obj): Promise<Obj> {
   }
 }
 
+// Generated once: the writer, the corpus check and every case below read
+// these same cases.
+const GENERATED = await generate();
+if (process.env.AAC_WRITE_VECTORS === "1") {
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(resolvePath(DIR, "cases.json"), GENERATED);
+  writeFileSync(resolvePath(DIR, "manifest.json"), manifest(GENERATED));
+  writeFileSync(resolvePath(DIR, "SHA256SUMS"), checksums());
+}
+const corpus = (
+  JSON.parse(GENERATED) as {
+    cases: { name: string; bundle: Obj; expect: Obj }[];
+  }
+).cases;
+
 describe("vectors/result-root", () => {
-  it("the committed corpus is exactly what the generator writes", async () => {
-    const cases = await generate();
+  it("the committed corpus is exactly what the generator writes", () => {
+    const cases = GENERATED;
     const files = { "cases.json": cases, "manifest.json": manifest(cases) };
-    if (process.env.AAC_WRITE_VECTORS === "1") {
-      mkdirSync(DIR, { recursive: true });
-      for (const [name, text] of Object.entries(files))
-        writeFileSync(resolvePath(DIR, name), text);
-      writeFileSync(resolvePath(DIR, "SHA256SUMS"), checksums());
-    }
     for (const [name, text] of Object.entries(files))
       expect(readFileSync(resolvePath(DIR, name), "utf8"), name).toBe(text);
     expect(readFileSync(resolvePath(DIR, "SHA256SUMS"), "utf8")).toBe(
@@ -619,17 +704,6 @@ describe("vectors/result-root", () => {
     },
   );
 
-  // Read at collection time; empty before the first AAC_WRITE_VECTORS run.
-  let corpus: { name: string; bundle: Obj; expect: Obj }[] = [];
-  try {
-    corpus = (
-      JSON.parse(readFileSync(resolvePath(DIR, "cases.json"), "utf8")) as {
-        cases: typeof corpus;
-      }
-    ).cases;
-  } catch {
-    /* written by the first test under AAC_WRITE_VECTORS=1 */
-  }
   it.each(corpus.map((c) => [c.name, c] as const))(
     "%s: the TypeScript gate decides as the vector says",
     async (_name, c) => {
@@ -673,5 +747,79 @@ describe("vectors/result-root", () => {
     expect(
       await disclosure("second-carrier-mismatched", 1, "agent_output"),
     ).toBe("disclosure_mismatch");
+  });
+  // A forged copy before the genuine record fails as record_identity_invalid,
+  // one after it as record_duplicate; either way the graph claim fails.
+  it("a forged duplicate fails on its own while the genuine record verifies", async () => {
+    for (const name of [
+      "duplicate-root-forged-first",
+      "duplicate-root-forged-last",
+      "duplicate-other-forged-first",
+    ]) {
+      const c = corpus.find((entry) => entry.name === name)!;
+      const context = await verifiedBundleContext(c.bundle);
+      expect(context.verification.graphClosure.findings, name).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/^record_(duplicate|identity_invalid):/u),
+        ]),
+      );
+      // the context indexes the instance that verified: no inline header
+      for (const record of context.records)
+        expect(Object.hasOwn(record, RECORD_HEADER_MEMBER), name).toBe(false);
+    }
+  });
+});
+
+describe("the public entry points follow the gate", () => {
+  const fixture = (): Obj =>
+    JSON.parse(
+      readFileSync(
+        resolvePath(
+          process.cwd(),
+          "test",
+          "testdata",
+          "result-root-bundle.json",
+        ),
+        "utf8",
+      ),
+    ) as Obj;
+  const rootDisclosure = (source: Obj): Obj =>
+    (source.disclosures as Record<string, Obj>).result!;
+  const withInline = (source: Obj): Obj => {
+    const records = source.records as Obj[];
+    records[0] = { ...records[0], [RECORD_HEADER_MEMBER]: INLINE };
+    return source;
+  };
+
+  it("an inline-header root with a payload-form Result builds", async () => {
+    const { bundle } = await sealEvidenceBundle(withInline(fixture()));
+    expect(await isResultRoot(bundle)).toBe(true);
+    const root = await buildResultRoot(bundle);
+    expect(root.form).toBe("payload");
+  });
+
+  it("an inline-header root whose agent_input looks like an evidence_result header is not a Result", async () => {
+    const source = withInline(fixture());
+    const disclosure = rootDisclosure(source);
+    disclosure.agent_input = {
+      record_type: "evidence_result",
+      statement: disclosure.agent_input,
+    };
+    const { bundle } = await sealEvidenceBundle(source);
+    expect(await isResultRoot(bundle)).toBe(false);
+    const refusal = buildResultRoot(bundle);
+    await expect(refusal).rejects.toThrow(EvidenceGraphError);
+    await expect(refusal).rejects.toThrow(
+      /root is not a Result v0: evidence_record_header is a book record header of record_type "published_capsule"/u,
+    );
+  });
+
+  it("a malformed bundle is refused by the gate", async () => {
+    const { bundle } = await sealEvidenceBundle(fixture());
+    bundle.disclosures = [];
+    expect(await isResultRoot(bundle)).toBe(false);
+    await expect(buildResultRoot(bundle)).rejects.toThrow(
+      /^bundle must contain records and disclosures$/u,
+    );
   });
 });

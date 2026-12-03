@@ -116,7 +116,7 @@ export function notResultOf(
     return {
       reason: "other_record_type",
       headerMember: RECORD_HEADER_MEMBER,
-      recordType: typeof recordType === "string" ? recordType : "",
+      ...(typeof recordType === "string" ? { recordType } : {}),
     };
   }
   const id = root.capsule_id;
@@ -219,7 +219,7 @@ export function resultRootGate(context: VerifiedBundleContext): GateRoot {
   if (others.length > 0) {
     const ids = [...new Set(others.map((carrier) => carrier.capsuleId))];
     throw new RootGateError(
-      `bundle carries ${ids.length + 1} Result v0 documents: root ${root.capsule_id} and ${ids.join(", ")}; a bundle has exactly one headline document`,
+      `bundle carries ${others.length + 1} Result v0 documents: root ${root.capsule_id} and ${ids.join(", ")}; a bundle has exactly one headline document`,
       "second_carrier",
       root.capsule_id,
       undefined,
