@@ -379,6 +379,26 @@ describe("review round 1 cases", () => {
     ]);
   });
 
+  it("orders an integer decade past the float range below an infinite one, as Python does", () => {
+    const big = "1" + "0".repeat(400);
+    const card = (first: string, second: string): unknown =>
+      decodeStrictJson(
+        text
+          .replace('"decade":1,', `"decade":${first},`)
+          .replace('"decade":2,', `"decade":${second},`),
+      );
+    const inOrder = checkStandardHistoryCard(card(big, "1e400"));
+    expect([inOrder.card_form, inOrder.counts_integral]).toEqual([
+      "PASS",
+      "FAIL",
+    ]);
+    const swapped = checkStandardHistoryCard(card("1e400", big));
+    expect([swapped.card_form, swapped.counts_integral]).toEqual([
+      "FAIL",
+      "FAIL",
+    ]);
+  });
+
   it("keeps its constants frozen and its own copies", () => {
     expect(() =>
       (STANDARD_HISTORY_PROPERTIES as unknown as string[]).pop(),

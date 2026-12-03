@@ -679,21 +679,12 @@ function decadeKey(v: number | JsonNumber): Decade {
     : numberOf(v);
 }
 
-/** Python's exact order of an int and a float. */
+/**
+ * Python's exact order of an int and a float: JavaScript compares a bigint
+ * and a number by their mathematical values, infinities included.
+ */
 function compareNumbers(a: number | bigint, b: number | bigint): number {
-  if (typeof a === "bigint" && typeof b === "bigint")
-    return a === b ? 0 : a < b ? -1 : 1;
-  if (typeof a === "number" && typeof b === "number")
-    return a === b ? 0 : a < b ? -1 : 1;
-  const [i, f, sign] =
-    typeof a === "bigint" ? [a, b as number, 1] : [b as bigint, a, -1];
-  if (Number.isInteger(f)) {
-    const g = BigInt(f);
-    return sign * (i === g ? 0 : i < g ? -1 : 1);
-  }
-  // A non-integral or infinite float equals no integer, and every float past
-  // 2^52 is integral, so rounding the integer to a float keeps the order.
-  return sign * (Number(i) < f ? -1 : 1);
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /** SH §4: by currency (code point order), then decade, the zero-amount band (decade null) first. */
