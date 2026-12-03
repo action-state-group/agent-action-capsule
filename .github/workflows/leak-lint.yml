@@ -43,7 +43,7 @@ jobs:
       # before any checkout can fail first and hide the reason.
       - name: Require the term list (fail closed)
         env:
-          TERMS: ${{ secrets.LEAK_LINT_TERMS }}
+          TERMS: ${{ secrets.LEAK_LINT_TERMS_UNSET_TEST }}
           EVENT: ${{ github.event_name }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           ACTOR: ${{ github.actor }}
@@ -83,7 +83,7 @@ jobs:
 
       - name: Internal-leak scan (term list from secret)
         env:
-          LEAK_LINT_TERMS: ${{ secrets.LEAK_LINT_TERMS }}
+          LEAK_LINT_TERMS: ${{ secrets.LEAK_LINT_TERMS_UNSET_TEST }}
           SCAN_ROOT: ${{ github.event_name == 'pull_request' && 'pr' || '.' }}
           # Never print matched lines in CI: this repository and its Actions logs are public, so a
           # term hit yields one constant verdict on every run (push, same-repository PR).

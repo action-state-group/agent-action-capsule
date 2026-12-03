@@ -68,7 +68,7 @@ jobs:
       # before any checkout can fail first and hide the reason.
       - name: Require the term list (fail closed)
         env:
-          TERMS: ${{ secrets.NEUTRALITY_TERMS }}
+          TERMS: ${{ secrets.NEUTRALITY_TERMS_UNSET_TEST }}
           EVENT: ${{ github.event_name }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           ACTOR: ${{ github.actor }}
@@ -113,7 +113,7 @@ jobs:
 
       - name: Reserved-vocabulary neutrality scan (term list from secret)
         env:
-          NEUTRALITY_TERMS: ${{ secrets.NEUTRALITY_TERMS }}
+          NEUTRALITY_TERMS: ${{ secrets.NEUTRALITY_TERMS_UNSET_TEST }}
           SCAN_ROOT: ${{ github.event_name == 'pull_request' && 'pr' || '.' }}
           # Print the matched term only when the run is trusted: not a pull_request
           # from a fork. (A fork has no secret and fails in the first step; this
