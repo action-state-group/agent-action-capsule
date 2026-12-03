@@ -33,7 +33,9 @@ Output redaction: a full scan prints matched terms only when
 verdict: no term, path, line or count. Opt in on a local run only. CI never
 does: the workflow pins it to ``"false"`` on every event, because the Actions
 log is public and GitHub masks only the whole ``NEUTRALITY_TERMS`` value, not
-each term this script parses out of it. For the detail behind a red CI run,
+each term this script parses out of it; under GitHub Actions
+(``GITHUB_ACTIONS=true``) the opt-in is refused outright. For the detail behind
+a red CI run,
 run the scanner locally with ``NEUTRALITY_REVEAL=1`` and the term list in
 ``NEUTRALITY_TERMS``. ``--claims-only`` needs no secret and always prints
 claim locations, since the claim rule is public.
@@ -353,12 +355,20 @@ def _reveal_matches() -> bool:
 
     The same holds for a trusted run: its Actions log is public too, so CI never
     opts in. The workflow pins ``NEUTRALITY_REVEAL`` to ``"false"`` on every
-    event, and the self-test checks that pin. The only intended opt-in is a
-    maintainer's local run, with the term list supplied locally.
+    event, and the self-test checks that pin. Under GitHub Actions
+    (``GITHUB_ACTIONS=true``) the opt-in is refused outright as well: a pull
+    request runs its own copy of the workflow but the base commit's scanner,
+    and the self-test reads the base commit's workflow, so a pull request that
+    changed the pin back would otherwise print terms in its own run. The only
+    intended opt-in is a maintainer's local run, with the term list supplied
+    locally.
 
-    THIS ENVIRONMENT VARIABLE IS THE WHOLE SECURITY BOUNDARY. It reads as a
-    convenience toggle and is not one.
+    This function is the whole output boundary: ``NEUTRALITY_REVEAL`` is the
+    local opt-in, and the ``GITHUB_ACTIONS`` refusal keeps it off in CI. The
+    variable reads as a convenience toggle and is not one.
     """
+    if os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true":
+        return False
     return os.environ.get("NEUTRALITY_REVEAL", "").strip().lower() in (
         "1", "true", "yes", "on",
     )
@@ -398,11 +408,76 @@ def scan(
     return offenders
 
 
-#: A workflow `run:` line that runs this scanner over content: the interpreter
-#: first, then this script, then anything but the self-test flag.
-_SCAN_RUN_RE = re.compile(
-    r"\s*run:\s*python3?\s+\.github/neutrality_scan\.py(?![^#]*--self-test)\b"
+#: The one workflow line that runs the scan: the trusted base checkout's copy of
+#: this scanner (at the workspace root) over the scan root.
+SCAN_RUN_LINE = 'run: python .github/neutrality_scan.py "$SCAN_ROOT"'
+#: The self-test step's line, the only other line allowed to name this scanner.
+SELF_TEST_RUN_LINE = "run: python .github/neutrality_scan.py --self-test"
+
+
+#: A block-mapping key line: optional sequence dash, a plain key, a colon
+#: ending the key, then the inline value (empty when the value is nested
+#: below). A key that starts like a quoted, flow, block, anchor, alias or tag
+#: node is not taken for a key, so such a line counts as scalar text.
+_KEY_LINE_RE = re.compile(
+    r"(\s*(?:-\s+)?)([^\s#\"'\[\]{}|>&*!%@`?-][^\n]*?):(?=\s|$)\s*(.*)$"
 )
+#: A block-sequence item line: the dash, then the item's inline content.
+_SEQ_ITEM_RE = re.compile(r"\s*-(?:\s+(.*))?$")
+#: Item content this check can judge: none, a comment, a block scalar
+#: indicator or a plain scalar. A quoted, flow, anchor, alias, tag or complex
+#: node is not (a plain key after the dash is a key line instead).
+_PLAIN_ITEM_RE = re.compile(r"\s*-(?:\s+(?:$|#|[|>]|[^\s\"'\[\]{}&*!%@`?|>-]).*)?$")
+
+
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip())
+
+
+def _scalar_content_lines(lines: list[str]) -> set[int]:
+    """Indexes of lines that are part of a scalar value, not YAML structure.
+
+    A key with an inline value (``run: |``, ``run: 'cat <<X``, a plain scalar)
+    can own no nested mapping, so every following line indented deeper than
+    that key, blank lines included, belongs to its value: a block script, a
+    heredoc or a quoted or plain continuation. Text there may look like steps,
+    ``env:`` pins or ``run:`` keys, and must never be taken for them.
+    """
+    content: set[int] = set()
+    opener_col: int | None = None
+
+    def code(j: int) -> bool:
+        return bool(lines[j].strip()) and not lines[j].lstrip().startswith("#")
+
+    for j, line in enumerate(lines):
+        if opener_col is not None:
+            if not line.strip() or _indent(line) > opener_col:
+                content.add(j)
+                continue
+            opener_col = None
+        if not code(j):
+            continue
+        m = _KEY_LINE_RE.match(line)
+        if m:
+            value = m.group(3)
+            if value and not value.startswith("#"):
+                opener_col = len(m.group(1))
+                continue
+            # No inline value: the nested node is a mapping or a sequence only
+            # when its first line is a plain key or a `- ` item. Anything else
+            # (`|` or `>` on the next line, a quoted, plain or flow scalar)
+            # is a scalar, and every deeper line belongs to it.
+            nxt = next((k for k in range(j + 1, len(lines)) if code(k)), None)
+            if (nxt is not None and _indent(lines[nxt]) > len(m.group(1))
+                    and not _KEY_LINE_RE.match(lines[nxt])
+                    and not _SEQ_ITEM_RE.match(lines[nxt])):
+                opener_col = len(m.group(1))
+            continue
+        item = _SEQ_ITEM_RE.match(line)
+        if item and item.group(1) and not item.group(1).startswith("#"):
+            # A sequence item that is itself a scalar (`- |`, `- text`).
+            opener_col = _indent(line)
+    return content
 
 
 def _check_workflow_reveal_pin(workflow: Path) -> list[str]:
@@ -419,43 +494,82 @@ def _check_workflow_reveal_pin(workflow: Path) -> list[str]:
         lines = workflow.read_text(encoding="utf-8").splitlines()
     except OSError as exc:
         return [f"workflow-pin check: cannot read {workflow}: {exc}"]
+
+    content = _scalar_content_lines(lines)
+
+    def mention(j: int) -> bool:
+        return bool(lines[j].strip()) and not lines[j].lstrip().startswith("#")
+
+    def code(j: int) -> bool:
+        return mention(j) and j not in content
+
+    # Fail closed on any YAML this line scan cannot judge: every structural
+    # line, outside scalar text, must be a plain key or a sequence item. A
+    # quoted, flow, anchor, alias, tag or complex key, a directive or a
+    # document marker is refused rather than guessed at, so scalar text can
+    # never pass for a step, an env: pin or a run: key.
+    for j in range(len(lines)):
+        if code(j) and not (_KEY_LINE_RE.match(lines[j]) or _PLAIN_ITEM_RE.match(lines[j])):
+            return [(f"workflow-pin check: line {j + 1} of {workflow.name} is not a "
+                     f"plain key or sequence item; this check accepts no other YAML form")]
+
+    def bare(j: int) -> str:
+        s = lines[j].strip()
+        return s[2:].lstrip() if s.startswith("- ") else s
+
     key_lines = [i for i, line in enumerate(lines)
                  if re.match(r"\s*NEUTRALITY_REVEAL\s*:", line)]
     if len(key_lines) != 1:
         return [(f"workflow-pin check: expected NEUTRALITY_REVEAL exactly once in "
                  f"{workflow.name}, found {len(key_lines)}")]
     idx = key_lines[0]
+    if idx in content:
+        return ["workflow-pin check: NEUTRALITY_REVEAL is inside a scalar value, not a mapping key"]
     key_indent = len(lines[idx]) - len(lines[idx].lstrip())
     value = lines[idx].split(":", 1)[1].split(" #", 1)[0].strip()
     if value != '"false"':
         return [(f"workflow-pin check: NEUTRALITY_REVEAL must be the literal "
                  f'"false", found {value!r}')]
     # Walk up to the owning mapping: the nearest shallower line must be the
-    # step's block `env:`, and the nearest line shallower than that must open
-    # the scan step.
-    env_idx = next((j for j in range(idx - 1, -1, -1) if lines[j].strip()
-                    and not lines[j].lstrip().startswith("#")
-                    and len(lines[j]) - len(lines[j].lstrip()) < key_indent), None)
+    # step's block `env:`, and the nearest line above it that is shallower or
+    # opens a sequence item must open the scan step.
+    env_idx = next((j for j in range(idx - 1, -1, -1)
+                    if code(j) and _indent(lines[j]) < key_indent), None)
     if env_idx is None or lines[env_idx].strip() != "env:":
         return ["workflow-pin check: NEUTRALITY_REVEAL is not under a block env: mapping"]
-    env_indent = len(lines[env_idx]) - len(lines[env_idx].lstrip())
-    step_idx = next((j for j in range(env_idx - 1, -1, -1) if lines[j].strip()
-                     and not lines[j].lstrip().startswith("#")
-                     and (len(lines[j]) - len(lines[j].lstrip()) < env_indent
+    env_indent = _indent(lines[env_idx])
+    step_idx = next((j for j in range(env_idx - 1, -1, -1) if code(j)
+                     and (_indent(lines[j]) < env_indent
                           or lines[j].lstrip().startswith("- "))), None)
-    step_end = next((j for j in range(env_idx + 1, len(lines)) if lines[j].strip()
-                     and not lines[j].lstrip().startswith("#")
-                     and len(lines[j]) - len(lines[j].lstrip()) < env_indent), len(lines))
-    # The scan is the one `run:` that invokes this scanner on content (not its
-    # self-test); it must sit in the same step as the pin.
-    scan_runs = [j for j, line in enumerate(lines) if _SCAN_RUN_RE.match(line)]
+    if step_idx is None or not lines[step_idx].lstrip().startswith("- "):
+        return ["workflow-pin check: NEUTRALITY_REVEAL is not in the env: of a step"]
+    step_indent = _indent(lines[step_idx])
+    step_end = next((j for j in range(step_idx + 1, len(lines)) if code(j)
+                     and _indent(lines[j]) <= step_indent), len(lines))
+    # Every non-comment line that names this scanner, other than the exact
+    # self-test line, counts as a scan, wherever it sits (a block `run: |`
+    # script included). There must be exactly one, it must be exactly
+    # SCAN_RUN_LINE, and it must be the pinned step's own `run:` key, at the
+    # same indent as its `env:`, not text inside a scalar value, and with no
+    # continuation line folding more shell into the same value.
+    scan_runs = [j for j in range(len(lines)) if mention(j)
+                 and "neutrality_scan.py" in lines[j]
+                 and bare(j) != SELF_TEST_RUN_LINE]
     if len(scan_runs) != 1:
-        return [(f"workflow-pin check: expected exactly one step whose run: invokes "
-                 f"the scan, found {len(scan_runs)}")]
-    if not (step_idx is not None and lines[step_idx].lstrip().startswith("- ")
-            and step_idx < scan_runs[0] < step_end):
+        return [(f"workflow-pin check: expected exactly one line that runs the "
+                 f"scan, found {len(scan_runs)}")]
+    scan_idx = scan_runs[0]
+    if bare(scan_idx) != SCAN_RUN_LINE:
+        return [(f"workflow-pin check: the scan must be exactly {SCAN_RUN_LINE!r}, "
+                 f"found {bare(scan_idx)!r}")]
+    if not (step_idx < scan_idx < step_end and scan_idx not in content
+            and lines[scan_idx].strip() == SCAN_RUN_LINE
+            and _indent(lines[scan_idx]) == env_indent):
         return [("workflow-pin check: NEUTRALITY_REVEAL is not in the env: of the "
                  "step that runs the scan")]
+    after = next((j for j in range(scan_idx + 1, len(lines)) if mention(j)), None)
+    if after is not None and _indent(lines[after]) > env_indent:
+        return ["workflow-pin check: the scan's run: value continues past its line"]
     return []
 
 
@@ -577,24 +691,32 @@ def _run_self_tests() -> None:
     # Default must be redacted: an unset NEUTRALITY_REVEAL is the untrusted
     # case, and this is the assertion that keeps redaction opt-in rather than
     # opt-out if the env plumbing is ever changed.
-    for value, expected in (("", False), ("0", False), ("no", False),
-                            ("1", True), ("true", True), ("YES", True)):
+    # Under GitHub Actions no value opts in, whatever the workflow sets.
+    for value, actions, expected in (
+        ("", "", False), ("0", "", False), ("no", "", False), ("false", "", False),
+        ("1", "", True), ("true", "", True), ("YES", "", True),
+        ("1", "true", False), ("true", "TRUE", False), ("yes", " TrUe ", False),
+        ("", "true", False), ("1", "false", True),
+    ):
         prior = os.environ.get("NEUTRALITY_REVEAL")
+        prior_actions = os.environ.get("GITHUB_ACTIONS")
         try:
-            if value:
-                os.environ["NEUTRALITY_REVEAL"] = value
-            else:
-                os.environ.pop("NEUTRALITY_REVEAL", None)
+            for name, v in (("NEUTRALITY_REVEAL", value), ("GITHUB_ACTIONS", actions)):
+                if v:
+                    os.environ[name] = v
+                else:
+                    os.environ.pop(name, None)
             if _reveal_matches() is not expected:
                 errors.append(
                     f"reveal-env test failed: NEUTRALITY_REVEAL={value!r} "
-                    f"should be {expected}"
+                    f"GITHUB_ACTIONS={actions!r} should be {expected}"
                 )
         finally:
-            if prior is None:
-                os.environ.pop("NEUTRALITY_REVEAL", None)
-            else:
-                os.environ["NEUTRALITY_REVEAL"] = prior
+            for name, v in (("NEUTRALITY_REVEAL", prior), ("GITHUB_ACTIONS", prior_actions)):
+                if v is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = v
 
     # CI output carries NOTHING that varies with the input. Redacting the term
     # is not enough: path:line describes the scanned content, so one candidate
@@ -604,9 +726,18 @@ def _run_self_tests() -> None:
     # variable unset, and the literal "false" the workflow sets on every CI run.
     # The scanner runs as a child process, as in CI, so a write that bypasses
     # sys.stdout or sys.stderr (to the file descriptor, or from a subprocess)
-    # is caught as well.
-    for reveal_env in (None, "false"):
+    # is caught as well. Under GitHub Actions the same holds even with the
+    # opt-in set, since a pull request's own workflow copy could set it. The
+    # child gets the placeholder term list and neither variable inherited from
+    # the caller's environment.
+    base_env = {k: v for k, v in os.environ.items()
+                if k not in ("NEUTRALITY_REVEAL", "GITHUB_ACTIONS")}
+    base_env["NEUTRALITY_TERMS"] = json.dumps({"substring": [secret_term]})
+    for reveal_env, actions in ((None, None), ("false", None), (None, "true"),
+                                ("false", "true"), ("1", "true")):
         label = "unset" if reveal_env is None else repr(reveal_env)
+        if actions:
+            label += ", GITHUB_ACTIONS=true"
         with tempfile.TemporaryDirectory() as td:
             troot = Path(td) / "first"
             troot.mkdir()
@@ -622,10 +753,11 @@ def _run_self_tests() -> None:
                 f"{secret_term}\n{secret_term} and {secret_term}\n",
                 encoding="utf-8",
             )
-            env = {k: v for k, v in os.environ.items() if k != "NEUTRALITY_REVEAL"}
-            env["NEUTRALITY_TERMS"] = json.dumps({"substring": [secret_term]})
+            env = dict(base_env)
             if reveal_env is not None:
                 env["NEUTRALITY_REVEAL"] = reveal_env
+            if actions is not None:
+                env["GITHUB_ACTIONS"] = actions
             for tree in (troot, other):
                 r = subprocess.run(
                     [sys.executable, "-I", str(Path(__file__).resolve()), str(tree)],
@@ -644,30 +776,115 @@ def _run_self_tests() -> None:
     if secret_term in CI_VERDICT.lower():
         errors.append("CI-output test failed: the verdict itself names the stand-in term")
 
+    # The documented local opt-in (outside Actions) still shows the detail.
+    with tempfile.TemporaryDirectory() as td:
+        (Path(td) / "local.md").write_text(f"clean\n{secret_term}\n", encoding="utf-8")
+        r = subprocess.run(
+            [sys.executable, "-I", str(Path(__file__).resolve()), td],
+            env={**base_env, "NEUTRALITY_REVEAL": "1"},
+            capture_output=True, text=True, check=False,
+        )
+        if r.returncode != 1 or f"local.md:2: '{secret_term}'" not in r.stdout:
+            errors.append(
+                f"local opt-in test failed: expected exit 1 and local.md:2 with the "
+                f"term, got {r.returncode} {r.stdout!r} {r.stderr!r}"
+            )
+
     # The CI decision lives in the workflow: the scan step must pin the opt-in
     # to the literal "false" on every event, never compute it.
     errors.extend(_check_workflow_reveal_pin(WORKFLOW_PATH))
-    good = (
-        "jobs:\n  neutrality:\n    steps:\n"
-        "      - name: Reserved-vocabulary neutrality scan (term list from secret)\n"
-        "        env:\n          NEUTRALITY_REVEAL: \"false\"\n"
-        "        run: python .github/neutrality_scan.py \"$SCAN_ROOT\"\n"
+    scan_run = SCAN_RUN_LINE[len("run: "):]
+    self_test = (
+        "      - name: Neutrality scanner self-test\n"
+        f"        {SELF_TEST_RUN_LINE}\n"
     )
-    for text, should_pass in (
-        (good, True),
-        (good.replace('"false"', "${{ github.event_name != 'pull_request' }}"), False),
-        (good.replace('"false"', '"true"'), False),
-        (good.replace('        env:\n          NEUTRALITY_REVEAL: "false"\n', ""), False),
-        ("env:\n  NEUTRALITY_REVEAL: \"false\"\n" + good.replace(
-            '          NEUTRALITY_REVEAL: "false"\n', '          OTHER: x\n'), False),
-        (good + "      - name: Other\n        env:\n          NEUTRALITY_REVEAL: \"1\"\n", False),
-        # The pin on a step that only mentions the scanner, the scan elsewhere.
-        (good.replace('python .github/neutrality_scan.py "$SCAN_ROOT"',
-                      'echo "see python .github/neutrality_scan.py"')
-         + "      - name: Scan\n        run: python .github/neutrality_scan.py .\n", False),
-        # The pin on the self-test step, the scan unpinned.
-        (good.replace('"$SCAN_ROOT"', "--self-test")
-         + "      - name: Scan\n        run: python .github/neutrality_scan.py .\n", False),
+    pin = '          NEUTRALITY_REVEAL: "false"\n'
+    good = (
+        "jobs:\n  neutrality:\n    steps:\n" + self_test +
+        "      - name: Reserved-vocabulary neutrality scan (term list from secret)\n"
+        "        env:\n          NEUTRALITY_TERMS: ${{ secrets.NEUTRALITY_TERMS }}\n"
+        + pin + f"        run: {scan_run}\n"
+    )
+    scan_step = f"      - name: Scan\n        run: {scan_run}\n"
+    for name, text, should_pass in (
+        ("the pin on the scan step", good, True),
+        ("a computed expression",
+         good.replace('"false"', "${{ github.event_name != 'pull_request' }}"), False),
+        ('"true"', good.replace('"false"', '"true"'), False),
+        ("no pin", good.replace(pin, ""), False),
+        ("a pin only at workflow level",
+         'env:\n  NEUTRALITY_REVEAL: "false"\n' + good.replace(pin, ""), False),
+        ("a pin only at job level", good.replace(pin, "").replace(
+            "    steps:\n", '    env:\n      NEUTRALITY_REVEAL: "false"\n    steps:\n'), False),
+        ("a duplicate on another step",
+         good + '      - name: Other\n        env:\n          NEUTRALITY_REVEAL: "1"\n'
+                "        run: echo other\n", False),
+        ("the pin on a step that only mentions the scanner",
+         good.replace(scan_run, 'echo "see python .github/neutrality_scan.py"')
+         + scan_step, False),
+        ("the pin on the self-test step only",
+         "jobs:\n  neutrality:\n    steps:\n"
+         "      - name: Neutrality scanner self-test\n        env:\n" + pin
+         + f"        {SELF_TEST_RUN_LINE}\n" + scan_step, False),
+        ("a second scan step", good + scan_step, False),
+        ("a block run: for the scan",
+         good.replace(f"        run: {scan_run}\n",
+                      f"        run: |\n          {scan_run}\n"), False),
+        ("an unpinned block-script scan beside the pinned one",
+         good + f"      - name: Extra\n        run: |\n          {scan_run}\n", False),
+        ("an unpinned block-script scan over another root",
+         good + "      - name: Extra\n        run: |\n"
+                "          python .github/neutrality_scan.py pr\n", False),
+        ("an extra block scan whose line ends in a self-test comment",
+         good + f"      - name: Extra\n        run: |\n          {scan_run}  # --self-test\n",
+         False),
+        ("a whole pinned scan step only printed inside a heredoc",
+         "jobs:\n  neutrality:\n    steps:\n" + self_test
+         + "      - name: Scan\n        run: |\n          cat <<'X'\n"
+         + "".join("      " + ln + "\n" for ln in good.splitlines()[-5:])
+         + "          X\n", False),
+        ("a whole pinned scan step inside a quoted multi-line run value",
+         "jobs:\n  neutrality:\n    steps:\n" + self_test
+         + "      - name: Scan\n        run: 'cat <<X\n"
+         + "".join("      " + ln + "\n" for ln in good.splitlines()[-5:])
+         + "          X'\n", False),
+        ("a plain continuation folded into the scan's run value",
+         good + "          || true\n", False),
+        ("a deeper YAML comment after the scan line",
+         good + "          # a note\n", True),
+        ("a whole pinned scan step in a block scalar whose indicator is on the next line",
+         "jobs:\n  neutrality:\n    steps:\n" + self_test
+         + "      - name: Scan\n        run:\n          |\n          cat <<'X'\n"
+         + "".join("      " + ln + "\n" for ln in good.splitlines()[-5:])
+         + "          X\n", False),
+        ("a whole pinned scan step in a quoted scalar that starts on the next line",
+         "jobs:\n  neutrality:\n    steps:\n" + self_test
+         + "      - name: Scan\n        run:\n          'cat <<X\n"
+         + "".join("      " + ln + "\n" for ln in good.splitlines()[-5:])
+         + "          X'\n", False),
+        ("a whole pinned scan step in a block scalar sequence item",
+         "jobs:\n  neutrality:\n    steps:\n" + self_test
+         + "      - name: Scan\n        run: echo\n        notes:\n          - |\n"
+         + "".join("      " + ln + "\n" for ln in good.splitlines()[-5:]), False),
+        ("a pin inside a scalar value only",
+         good.replace(pin, "").replace(
+             "        env:\n", '        env:\n          NOTE: x\n            NEUTRALITY_REVEAL: "false"\n'),
+         False),
+        ("a whole pinned scan step in a block scalar under a quoted run key",
+         "jobs:\n  neutrality:\n    steps:\n" + self_test
+         + "      - name: Scan\n        \"run\": |\n          cat <<'X'\n"
+         + "".join("      " + ln + "\n" for ln in good.splitlines()[-5:])
+         + "          X\n", False),
+        ("a quoted key under the scan step's env:", good.replace(
+            "          NEUTRALITY_TERMS:", '          "NEUTRALITY_TERMS":'), False),
+        ("a flow mapping step", good + "      - {name: Other, run: echo}\n", False),
+        ("an anchored step", good + "      - &other\n        name: Other\n", False),
+        ("a following step after the scan step", good + "      - name: Later\n        run: echo done\n",
+         True),
+        ("the scan line only printed inside the pinned step's block script",
+         good.replace(f"        run: {scan_run}\n",
+                      f"        run: |\n          cat <<'X'\n          run: {scan_run}\n"
+                      "          X\n"), False),
     ):
         with tempfile.TemporaryDirectory() as td:
             wf = Path(td) / "neutrality.yml"
@@ -675,7 +892,7 @@ def _run_self_tests() -> None:
             problems = _check_workflow_reveal_pin(wf)
         if bool(problems) == should_pass:
             errors.append(
-                f"workflow-pin checker test failed for {text!r}: got {problems!r}"
+                f"workflow-pin checker test failed for {name}: got {problems!r}"
             )
 
     # Links are never followed: a link to a file outside the root, a linked
@@ -830,7 +1047,7 @@ def _run_self_tests() -> None:
             print(f"  {e}")
         raise SystemExit(1)
 
-    print("neutrality self-test: OK (span-based allow-phrase exemption; no links followed; every tracked name scanned; redacted by default; reference-project adoption claims caught, disclaimer passes)")
+    print("neutrality self-test: OK (span-based allow-phrase exemption; no links followed; every tracked name scanned; redacted by default; no reveal under GitHub Actions; workflow pins reveal off; reference-project adoption claims caught, disclaimer passes)")
 
 
 def main(argv: list[str] | None = None) -> int:
