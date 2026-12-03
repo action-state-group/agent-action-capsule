@@ -17,6 +17,7 @@ export * from "./presentation.js";
 export * from "./producer-envelope-verification.js";
 export * from "./registries.js";
 export * from "./report-rows.js";
+export * from "./standard-history-reader.js";
 export * from "./result-root.js";
 export * from "./verify.js";
 export * from "./verification-page.js";
