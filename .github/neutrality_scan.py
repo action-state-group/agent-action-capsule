@@ -415,9 +415,15 @@ SCAN_RUN_LINE = 'run: python .github/neutrality_scan.py "$SCAN_ROOT"'
 SELF_TEST_RUN_LINE = "run: python .github/neutrality_scan.py --self-test"
 
 
-#: A block-mapping key line: optional sequence dash, the key, a colon ending
-#: the key, then the inline value (empty when the value is nested below).
-_KEY_LINE_RE = re.compile(r"(\s*(?:-\s+)?)([^\s#][^\n]*?):(?=\s|$)\s*(.*)$")
+#: A block-mapping key line: optional sequence dash, a plain key, a colon
+#: ending the key, then the inline value (empty when the value is nested
+#: below). A key that starts like a quoted, flow, block, anchor, alias or tag
+#: node is not taken for a key, so such a line counts as scalar text.
+_KEY_LINE_RE = re.compile(
+    r"(\s*(?:-\s+)?)([^\s#\"'\[\]{}|>&*!%@`-][^\n]*?):(?=\s|$)\s*(.*)$"
+)
+#: A block-sequence item line: the dash, then the item's inline content.
+_SEQ_ITEM_RE = re.compile(r"\s*-(?:\s+(.*))?$")
 
 
 def _indent(line: str) -> int:
@@ -435,17 +441,38 @@ def _scalar_content_lines(lines: list[str]) -> set[int]:
     """
     content: set[int] = set()
     opener_col: int | None = None
+
+    def code(j: int) -> bool:
+        return bool(lines[j].strip()) and not lines[j].lstrip().startswith("#")
+
     for j, line in enumerate(lines):
         if opener_col is not None:
             if not line.strip() or _indent(line) > opener_col:
                 content.add(j)
                 continue
             opener_col = None
-        if not line.strip() or line.lstrip().startswith("#"):
+        if not code(j):
             continue
         m = _KEY_LINE_RE.match(line)
-        if m and m.group(3) and not m.group(3).startswith("#"):
-            opener_col = len(m.group(1))
+        if m:
+            value = m.group(3)
+            if value and not value.startswith("#"):
+                opener_col = len(m.group(1))
+                continue
+            # No inline value: the nested node is a mapping or a sequence only
+            # when its first line is a plain key or a `- ` item. Anything else
+            # (`|` or `>` on the next line, a quoted, plain or flow scalar)
+            # is a scalar, and every deeper line belongs to it.
+            nxt = next((k for k in range(j + 1, len(lines)) if code(k)), None)
+            if (nxt is not None and _indent(lines[nxt]) > len(m.group(1))
+                    and not _KEY_LINE_RE.match(lines[nxt])
+                    and not _SEQ_ITEM_RE.match(lines[nxt])):
+                opener_col = len(m.group(1))
+            continue
+        item = _SEQ_ITEM_RE.match(line)
+        if item and item.group(1) and not item.group(1).startswith("#"):
+            # A sequence item that is itself a scalar (`- |`, `- text`).
+            opener_col = _indent(line)
     return content
 
 
@@ -526,7 +553,7 @@ def _check_workflow_reveal_pin(workflow: Path) -> list[str]:
             and _indent(lines[scan_idx]) == env_indent):
         return [("workflow-pin check: NEUTRALITY_REVEAL is not in the env: of the "
                  "step that runs the scan")]
-    after = next((j for j in range(scan_idx + 1, len(lines)) if lines[j].strip()), None)
+    after = next((j for j in range(scan_idx + 1, len(lines)) if mention(j)), None)
     if after is not None and _indent(lines[after]) > env_indent:
         return ["workflow-pin check: the scan's run: value continues past its line"]
     return []
@@ -809,6 +836,22 @@ def _run_self_tests() -> None:
          + "          X'\n", False),
         ("a plain continuation folded into the scan's run value",
          good + "          || true\n", False),
+        ("a deeper YAML comment after the scan line",
+         good + "          # a note\n", True),
+        ("a whole pinned scan step in a block scalar whose indicator is on the next line",
+         "jobs:\n  neutrality:\n    steps:\n" + self_test
+         + "      - name: Scan\n        run:\n          |\n          cat <<'X'\n"
+         + "".join("      " + ln + "\n" for ln in good.splitlines()[-5:])
+         + "          X\n", False),
+        ("a whole pinned scan step in a quoted scalar that starts on the next line",
+         "jobs:\n  neutrality:\n    steps:\n" + self_test
+         + "      - name: Scan\n        run:\n          'cat <<X\n"
+         + "".join("      " + ln + "\n" for ln in good.splitlines()[-5:])
+         + "          X'\n", False),
+        ("a whole pinned scan step in a block scalar sequence item",
+         "jobs:\n  neutrality:\n    steps:\n" + self_test
+         + "      - name: Scan\n        run: echo\n        notes:\n          - |\n"
+         + "".join("      " + ln + "\n" for ln in good.splitlines()[-5:]), False),
         ("a pin inside a scalar value only",
          good.replace(pin, "").replace(
              "        env:\n", '        env:\n          NOTE: x\n            NEUTRALITY_REVEAL: "false"\n'),
