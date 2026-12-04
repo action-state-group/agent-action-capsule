@@ -1,0 +1,45 @@
+{
+  "_comment": [
+    "Read by .github/neutrality_scan.py --deps. 'repositories' lists the action-state-group repositories this repository may depend on.",
+    "'packages' maps, per ecosystem, the registry package names that a public registry entry shows belong to an action-state-group repository to that repository; Go entries are module paths. Third-party packages are not listed. 'aliases' maps a local name that a Cargo 'package =' or npm 'npm:' rename gives such a package to the package it renames.",
+    "A dependency counts as an action-state-group dependency when its source URL, Go module path or npm scope names the organization, or its package name is in 'packages'. Any other bare registry name is treated as third-party and passes, so a package of the organization that is missing from 'packages' and is named only by a bare name is not caught.",
+    "A pull request is checked against this file as it is on its base branch as well as in the pull request, so adding a dependency or a name takes a separate pull request that adds it here first, and removing an entry the manifests still use fails."
+  ],
+  "repositories": [
+    "agent-action-capsule",
+    "checkpointed-local-log",
+    "scitt-cose"
+  ],
+  "packages": {
+    "cargo": {
+      "agent-action-capsule": "agent-action-capsule",
+      "capsule-emit": "capsule-emit",
+      "checkpointed-local-log": "checkpointed-local-log",
+      "evidence-request": "agent-action-capsule",
+      "evidencebook": "evidencebook"
+    },
+    "go": {
+      "github.com/action-state-group/agent-action-capsule/go": "agent-action-capsule",
+      "github.com/action-state-group/checkpointed-local-log/go": "checkpointed-local-log"
+    },
+    "npm": {
+      "@action-state-group/agent-action-capsule": "agent-action-capsule",
+      "@action-state-group/capsule-emit": "capsule-emit",
+      "@action-state-group/capsule-viewer": "capsule-viewer",
+      "@action-state-group/cll": "checkpointed-local-log"
+    },
+    "pypi": {
+      "agent-action-capsule": "agent-action-capsule",
+      "capsule-emit": "capsule-emit",
+      "capsule-engine": "capsule-engine",
+      "checkpointed-local-log": "checkpointed-local-log",
+      "scitt-cose": "scitt-cose"
+    }
+  },
+  "aliases": {
+    "cargo": {
+      "cll": "checkpointed-local-log"
+    },
+    "npm": {}
+  }
+}

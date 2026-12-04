@@ -5,7 +5,8 @@
 # schemas.yml, spec.yml, vector-index.yml, adapter-erc8183.yml,
 # evidence-commitment-carriers.yml, nostr-mailbox.yml,
 # changelog-fragments.yml, publish-python.yml's build job, dco.yml (on the
-# commits not yet on origin/main) and neutrality.yml's scanner self-test.
+# commits not yet on origin/main), and neutrality.yml's scanner self-test and
+# dependency allowlist job.
 # The neutrality and leak-lint scans themselves read their term lists from
 # repository secrets; they run here only when NEUTRALITY_TERMS and
 # LEAK_LINT_TERMS are set in the environment. Not run: spec.yml's idnits
@@ -254,7 +255,7 @@ lane_spec() {
 }
 
 # schemas.yml, vector-index.yml, changelog-fragments.yml and neutrality.yml's
-# scanner self-test: read-only checks.
+# scanner self-test and dependency allowlist job: read-only checks.
 lane_misc() {
   (cd vectors/evidence-result && shasum -a 256 -c SHA256SUMS)
   "$tmp/schemas/bin/python" schemas/check_evidence_result_examples.py
@@ -270,6 +271,29 @@ lane_misc() {
   "$tmp/index/bin/python" .github/changelog_fragments.py check
   (cd .github && "$tmp/index/bin/python" -m unittest -v test_changelog_fragments)
   "$tmp/index/bin/python" .github/neutrality_scan.py --self-test
+  # neutrality.yml's dependencies job: this tree against origin/main's
+  # allowlist as the base and its own as the head. Only while origin/main has
+  # no allowlist and a scanner without the check (the pull request that adds
+  # them) is the head its own base.
+  local deps_base
+  deps_base="$(git rev-parse --verify 'origin/main^{commit}')"
+  if git cat-file -e "$deps_base:.github/neutrality-dependencies.json" 2>/dev/null; then
+    git show "$deps_base:.github/neutrality-dependencies.json" > "$tmp/deps-base.json"
+    echo "dependency allowlist: base origin/main $deps_base, head $(git rev-parse HEAD) and working tree"
+    "$tmp/index/bin/python" .github/neutrality_scan.py --deps . --base-allowlist "$tmp/deps-base.json"
+  else
+    local probe=0
+    git grep -q DEPS_ALLOWLIST_REL "$deps_base" -- .github || probe=$?
+    if [ "$probe" -eq 0 ]; then
+      echo "dependency allowlist: origin/main $deps_base has the check but no allowlist; restore it" >&2
+      exit 1
+    elif [ "$probe" -ne 1 ]; then
+      echo "dependency allowlist: cannot search origin/main $deps_base (git grep exit $probe)" >&2
+      exit 1
+    fi
+    echo "dependency allowlist: origin/main $deps_base has none yet; the head is its own base"
+    "$tmp/index/bin/python" .github/neutrality_scan.py --deps .
+  fi
   # neutrality.yml and leak-lint.yml scans, when their secret term lists are
   # in the environment. Matches stay redacted unless the caller opts in with a
   # truthy NEUTRALITY_REVEAL or LEAK_LINT_REVEAL, so a failure log names no term.
