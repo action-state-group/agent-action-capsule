@@ -55,7 +55,7 @@ claim shapes it bans.
 Dependency allowlist (public rule, no secret involved; ``--deps``): the
 dependency declarations of every tracked ``go.mod``, ``Cargo.toml``,
 ``pyproject.toml`` and ``package.json`` may name an action-state-group
-repository only when ``.github/neutrality_dependencies.json`` lists it, with
+repository only when ``.github/neutrality-dependencies.json`` lists it, with
 every package name and alias the manifests use for it. The scanner reads two
 copies of that file: the one next to itself (the base; in CI the trusted base
 checkout) and the one in the scanned tree (the head, read as data). A
@@ -433,8 +433,8 @@ def scan(
 DEPS_ORG = "action-state-group"
 #: The allowlist, relative to a scanned tree (the head) and next to this
 #: scanner (the base; in CI the trusted base checkout).
-DEPS_ALLOWLIST_REL = ".github/neutrality_dependencies.json"
-DEPS_BASE_ALLOWLIST = Path(__file__).resolve().parent / "neutrality_dependencies.json"
+DEPS_ALLOWLIST_REL = ".github/neutrality-dependencies.json"
+DEPS_BASE_ALLOWLIST = Path(__file__).resolve().parent / "neutrality-dependencies.json"
 DEPS_ECOSYSTEMS = ("cargo", "go", "npm", "pypi")
 #: Ecosystems whose manifests can rename a package (Cargo `package =`, npm `npm:`).
 DEPS_ALIAS_ECOSYSTEMS = ("cargo", "npm")
@@ -548,7 +548,7 @@ def _deps_json(text: str, what: str) -> object:
 
 
 class DepsAllowlist:
-    """A parsed ``neutrality_dependencies.json``: names are normalized per ecosystem."""
+    """A parsed ``neutrality-dependencies.json``: names are normalized per ecosystem."""
 
     def __init__(self, repositories: frozenset[str], packages: dict[str, dict[str, str]],
                  aliases: dict[str, dict[str, str]]):

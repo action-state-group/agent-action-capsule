@@ -67,7 +67,7 @@
 # NEUTRALITY_TERMS is the first thing to look at.
 #
 # A second job, `dependencies`, checks the dependency allowlist
-# (.github/neutrality_dependencies.json). It needs no secret; see its comment.
+# (.github/neutrality-dependencies.json). It needs no secret; see its comment.
 name: Neutrality
 
 on:
@@ -147,7 +147,7 @@ jobs:
         # ever invoked.
         run: python .github/neutrality_scan.py "$SCAN_ROOT"
 
-  # Dependency allowlist (.github/neutrality_dependencies.json). The rule is
+  # Dependency allowlist (.github/neutrality-dependencies.json). The rule is
   # public and reads no secret, so this is its own job: it runs on fork and
   # Dependabot pull requests too, where the job above stops for lack of the term
   # list. The same trust layout applies: the scanner and the BASE allowlist come
@@ -181,7 +181,7 @@ jobs:
       # Always runs on push and workflow_dispatch, so a main without the
       # allowlist fails rather than skipping.
       - name: Dependency allowlist (base scanner and allowlist; head read as data)
-        if: github.event_name != 'pull_request' || hashFiles('.github/neutrality_dependencies.json') != ''
+        if: github.event_name != 'pull_request' || hashFiles('.github/neutrality-dependencies.json') != ''
         env:
           SCAN_ROOT: ${{ github.event_name == 'pull_request' && 'pr' || '.' }}
         run: python .github/neutrality_scan.py --deps "$SCAN_ROOT"
@@ -193,12 +193,12 @@ jobs:
       # here exposes nothing. A base whose scanner already has the check but no
       # allowlist is a broken main, not the bootstrap: the first step refuses it.
       - name: Refuse the bootstrap on a base that already has the dependency check
-        if: github.event_name == 'pull_request' && hashFiles('.github/neutrality_dependencies.json') == ''
+        if: github.event_name == 'pull_request' && hashFiles('.github/neutrality-dependencies.json') == ''
         run: |
           status=0
           grep -rq DEPS_ALLOWLIST_REL .github || status=$?
           if [ "$status" -eq 0 ]; then
-            echo "::error::The base commit's scanner has the dependency check but its allowlist file is missing; restore .github/neutrality_dependencies.json on main."
+            echo "::error::The base commit's scanner has the dependency check but its allowlist file is missing; restore .github/neutrality-dependencies.json on main."
             exit 1
           elif [ "$status" -ne 1 ]; then
             echo "::error::Could not read the base commit's .github directory (grep exit $status)."
@@ -206,5 +206,5 @@ jobs:
           fi
 
       - name: Dependency allowlist bootstrap (base has no allowlist yet)
-        if: github.event_name == 'pull_request' && hashFiles('.github/neutrality_dependencies.json') == ''
+        if: github.event_name == 'pull_request' && hashFiles('.github/neutrality-dependencies.json') == ''
         run: python pr/.github/neutrality_scan.py --deps pr

@@ -172,7 +172,7 @@ implementation or raise an erratum.
   `--deps` checks that every dependency on an action-state-group repository,
   in any `go.mod`, `Cargo.toml`, `pyproject.toml`, `package.json` or Python
   script's inline metadata, is allowed by
-  [`.github/neutrality_dependencies.json`](.github/neutrality_dependencies.json):
+  [`.github/neutrality-dependencies.json`](.github/neutrality-dependencies.json):
   its repository is listed, its package name is mapped to that repository, and
   a Cargo or npm rename's alias is mapped to the package. A pull request is
   checked against that file both on its base branch and in the pull request,

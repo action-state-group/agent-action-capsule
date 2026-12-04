@@ -277,8 +277,8 @@ lane_misc() {
   # them) is the head its own base.
   local deps_base
   deps_base="$(git rev-parse --verify 'origin/main^{commit}')"
-  if git cat-file -e "$deps_base:.github/neutrality_dependencies.json" 2>/dev/null; then
-    git show "$deps_base:.github/neutrality_dependencies.json" > "$tmp/deps-base.json"
+  if git cat-file -e "$deps_base:.github/neutrality-dependencies.json" 2>/dev/null; then
+    git show "$deps_base:.github/neutrality-dependencies.json" > "$tmp/deps-base.json"
     echo "dependency allowlist: base origin/main $deps_base, head $(git rev-parse HEAD) and working tree"
     "$tmp/index/bin/python" .github/neutrality_scan.py --deps . --base-allowlist "$tmp/deps-base.json"
   else

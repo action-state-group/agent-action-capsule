@@ -6,6 +6,6 @@
   foundation.
 - CI: the neutrality workflow's new `dependencies` job fails a manifest (`go.mod`, `Cargo.toml`,
   `pyproject.toml`, `package.json`, or a Python script's inline metadata) that depends on an
-  action-state-group repository outside `.github/neutrality_dependencies.json`. A pull request is
+  action-state-group repository outside `.github/neutrality-dependencies.json`. A pull request is
   checked against the allowlist on its base branch as well as its own, so adding such a
   dependency takes a separate allowlist pull request first.
