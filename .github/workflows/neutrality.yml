@@ -15,12 +15,17 @@
 #
 # What that means:
 #
-#   1. A same-repository PR receives the NEUTRALITY_TERMS secret and is scanned.
-#   2. A fork PR receives NO secret (GitHub withholds it). The first step then
-#      fails the job with one sentence saying so; it never passes silently. A
-#      maintainer re-creates the branch inside this repository to get it checked.
-#      A Dependabot PR also receives no Actions secrets and is handled the same
-#      way (the sentence names Dependabot).
+#   1. A same-repository PR that neither Dependabot opened nor Dependabot
+#      triggered receives the NEUTRALITY_TERMS secret and is scanned.
+#   2. The first step references no secret. On a pull request it refuses a fork
+#      (GitHub withholds secrets from it), a pull request whose author is
+#      `dependabot[bot]`, and a run whose `github.actor` is `dependabot[bot]`
+#      (Dependabot runs get no Actions secrets, or a Dependabot secret of the
+#      same name), each with one sentence; it never passes silently. Checking the
+#      author too catches a maintainer's push to a Dependabot branch, where the
+#      actor is the maintainer. Only the next step loads the term list, and it
+#      fails closed when the list is empty. A maintainer re-creates a refused
+#      change on a branch of this repository to get it checked.
 #   3. The scanner and its allowlist always come from the BASE commit
 #      (`github.event.pull_request.base.sha`), checked out into the workspace
 #      root. The PR's files are checked out separately into ./pr and are only
@@ -83,24 +88,39 @@ jobs:
   neutrality:
     runs-on: ubuntu-latest
     steps:
-      # First step: fail closed with one sentence when the term list is missing,
-      # before any checkout can fail first and hide the reason.
+      # First step, with no secret in reach: refuse fork and Dependabot pull
+      # requests with one sentence, before any checkout can fail first and hide
+      # the reason. Dependabot is matched by pull request author as well as by
+      # actor, so a maintainer's push to a Dependabot branch is refused too.
+      # Push and workflow_dispatch runs skip these checks.
+      - name: Refuse fork and Dependabot pull requests (no secret in this step)
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then exit 0; fi
+          if [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::The neutrality check cannot run on a pull request from a fork without the term list (secrets are withheld from forks); a maintainer must re-create the branch in this repository."
+            exit 1
+          fi
+          if [ "$PR_AUTHOR" = "dependabot[bot]" ] || [ "$ACTOR" = "dependabot[bot]" ]; then
+            echo "::error::The neutrality check refuses a pull request that Dependabot opened or whose run Dependabot triggered, whether or not a term list is available; a maintainer must re-create the update on a branch of this repository."
+            exit 1
+          fi
+
+      # The first step to load the term list: fail closed with one sentence when
+      # it is empty or unset, before any checkout can fail first and hide the
+      # reason.
       - name: Require the term list (fail closed)
         env:
           TERMS: ${{ secrets.NEUTRALITY_TERMS }}
-          EVENT: ${{ github.event_name }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          ACTOR: ${{ github.actor }}
         run: |
-          if [ -n "$TERMS" ]; then exit 0; fi
-          if [ "$EVENT" = "pull_request" ] && [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
-            echo "::error::The neutrality check cannot run on a pull request from a fork without the term list (secrets are withheld from forks); a maintainer must re-create the branch in this repository."
-          elif [ "$ACTOR" = "dependabot[bot]" ]; then
-            echo "::error::The neutrality check cannot run on a Dependabot pull request without the term list (Dependabot gets no Actions secrets); a maintainer must re-create the update on a branch of this repository."
-          else
+          if [ -z "${TERMS//[[:space:]]/}" ]; then
             echo "::error::The neutrality check cannot run because the NEUTRALITY_TERMS secret is empty or unset."
+            exit 1
           fi
-          exit 1
 
       # Base commit — TRUSTED. Supplies the scanner and its allowlist, never the
       # PR's version of them. On push and workflow_dispatch this is the pushed ref.
