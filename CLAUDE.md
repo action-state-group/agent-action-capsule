@@ -37,6 +37,7 @@ scripts/cross-language-interlock.sh                 # Python, Go, TypeScript and
 
 ## Rules
 
+- Before adding a new component, page, pack, format or pin, name the existing one it extends. If none fits, say why in the PR; a new kind of thing needs the product owner's approval.
 - PRs that modify `spec/` or `vectors/`, or are used to cut a release tag,
   must receive at least one review before merge. This requirement is
   additional to all existing CI, review and principal approval gates; it
