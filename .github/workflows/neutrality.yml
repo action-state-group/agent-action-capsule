@@ -37,9 +37,10 @@
 # THE REVIEWER OF A PULL REQUEST THAT CHANGES THIS FILE MUST READ THAT CHANGE.
 # There is no CODEOWNERS file.
 #
-# >>> IF YOU ADD A STEP THAT RUNS, BUILDS, OR INSTALLS ANYTHING FROM ./pr, A
-# >>> SAME-REPOSITORY PR CAN RUN CODE WITH THE NEUTRALITY_TERMS SECRET. Keep such
-# >>> steps in a separate workflow on `pull_request`, with no secret.
+# >>> IF YOU ADD A STEP THAT RUNS, BUILDS, OR INSTALLS ANYTHING FROM ./pr TO THE
+# >>> neutrality JOB, A SAME-REPOSITORY PR CAN RUN CODE WITH THE NEUTRALITY_TERMS
+# >>> SECRET. Keep such steps in a job or workflow that references no secret, as
+# >>> the dependencies job below does for its one bootstrap step.
 #
 # Scanning head.sha (what the contributor actually wrote) rather than the merge
 # ref is deliberate: `main` is independently gated on push, so the merge result
@@ -60,6 +61,9 @@
 # and require the "neutrality" status check (repo Settings → Branches). If the
 # whole repo suddenly goes red on this check, an unset or rotated
 # NEUTRALITY_TERMS is the first thing to look at.
+#
+# A second job, `dependencies`, checks the dependency allowlist
+# (.github/neutrality_dependencies.json). It needs no secret; see its comment.
 name: Neutrality
 
 on:
@@ -138,3 +142,52 @@ jobs:
         # checkout directory works unmodified. Only base's copy of the script is
         # ever invoked.
         run: python .github/neutrality_scan.py "$SCAN_ROOT"
+
+  # Dependency allowlist (.github/neutrality_dependencies.json). The rule is
+  # public and reads no secret, so this is its own job: it runs on fork and
+  # Dependabot pull requests too, where the job above stops for lack of the term
+  # list. The same trust layout applies: the scanner and the BASE allowlist come
+  # from the base commit, and the pull request's tree in ./pr is only read as
+  # data, so a pull request cannot pass by changing the allowlist and a manifest
+  # together. The scanner also reads ./pr's allowlist and requires both copies to
+  # allow each dependency, so an allowlist change that drops an entry the
+  # manifests still use fails here too.
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout base (trusted — provides the scanner and the base allowlist)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Checkout pull request head into ./pr (inert data — never executed)
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          persist-credentials: false
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      # Always runs on push and workflow_dispatch, so a main without the
+      # allowlist fails rather than skipping.
+      - name: Dependency allowlist (base scanner and allowlist; head read as data)
+        if: github.event_name != 'pull_request' || hashFiles('.github/neutrality_dependencies.json') != ''
+        env:
+          SCAN_ROOT: ${{ github.event_name == 'pull_request' && 'pr' || '.' }}
+        run: python .github/neutrality_scan.py --deps "$SCAN_ROOT"
+
+      # Bootstrap only: the pull request that introduces the allowlist has a base
+      # with no allowlist and an older scanner without --deps. That one pull
+      # request is checked with its own scanner against its own allowlist (base
+      # and head the same file). This job holds no secret, so running ./pr code
+      # here exposes nothing. Once the allowlist is on main, every later base has
+      # it and this step never runs; a main without it fails the push run above.
+      - name: Dependency allowlist bootstrap (base has no allowlist yet)
+        if: github.event_name == 'pull_request' && hashFiles('.github/neutrality_dependencies.json') == ''
+        run: python pr/.github/neutrality_scan.py --deps pr

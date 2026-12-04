@@ -27,13 +27,18 @@ project is modeled on that practice.
   Any party can implement, run, and anchor — including in their own environment.
 - **Verifiable** — decisions happen in the open: public issues, public pull
   requests, public discussion.
-- **Donate by design** — the profile, the trademark, and the reference services
-  are intended to transfer to a neutral foundation as the ecosystem matures.
+- **Donate by design** — the profile and the trademark are intended to transfer
+  to a neutral foundation as the ecosystem matures.
 
 ## Where it stands today
 
-The project is **stewarded by Action State Group**, which also operates the
-reference services (the public transparency log and the hosted verifier) for now.
+The project is **stewarded by Action State Group**.
+Action State Group runs a public instance of capsule-anchor and hosts the Agent
+Action Capsule website. These are one operator's deployments. They are not part
+of this project's code or specification, carry no service-level commitment, and
+are not required: anyone can run their own, and nothing in the specification
+depends on ours.
+
 This is the honest current state: a single steward, structured to become neutral —
 not yet a multi-party foundation. We state this plainly rather than imply
 neutrality the structure does not yet have.
@@ -83,7 +88,7 @@ Donation is a commitment, not just an intention. The intended sequence:
 | Trigger | What transfers |
 | --- | --- |
 | Independent implementers + a stable profile | governance moves to a multi-organization Technical Steering Committee |
-| A foundation home is selected (with the community) | the `agentactioncapsule.org` domain, the "Agent Action Capsule" trademark, and the reference services transfer to the neutral home |
+| A foundation home is selected (with the community) | the `agentactioncapsule.org` domain and the "Agent Action Capsule" trademark transfer to the neutral home |
 | Spec adoption | change control of the profile follows the IETF process on WG adoption / RFC publication |
 
 Candidate homes are neutral, foundation-style bodies in the open-source and
