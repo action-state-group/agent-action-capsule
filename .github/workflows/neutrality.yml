@@ -15,8 +15,8 @@
 #
 # What that means:
 #
-#   1. A same-repository PR that is not Dependabot's receives the
-#      NEUTRALITY_TERMS secret and is scanned.
+#   1. A same-repository PR that neither Dependabot opened nor Dependabot
+#      triggered receives the NEUTRALITY_TERMS secret and is scanned.
 #   2. The first step references no secret. On a pull request it refuses a fork
 #      (GitHub withholds secrets from it), a pull request whose author is
 #      `dependabot[bot]`, and a run whose `github.actor` is `dependabot[bot]`
@@ -106,7 +106,7 @@ jobs:
             exit 1
           fi
           if [ "$PR_AUTHOR" = "dependabot[bot]" ] || [ "$ACTOR" = "dependabot[bot]" ]; then
-            echo "::error::The neutrality check does not run on a Dependabot pull request (by author or by the actor that triggered the run), which gets no term list; a maintainer must re-create the update on a branch of this repository."
+            echo "::error::The neutrality check refuses a pull request that Dependabot opened or whose run Dependabot triggered, whether or not a term list is available; a maintainer must re-create the update on a branch of this repository."
             exit 1
           fi
 
