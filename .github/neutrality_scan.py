@@ -513,7 +513,7 @@ def _deps_url_repo(url: object) -> str | None:
     host = host.lower()
     if host != "github.com" and not host.endswith(".github.com"):
         return None
-    segs = [seg for seg in path.split("/") if seg]
+    segs = [urllib.parse.unquote(seg) for seg in path.split("/") if seg]
     if segs[:1] == ["repos"]:
         segs = segs[1:]
     if len(segs) < 2 or segs[0].lower() != DEPS_ORG or not _DEPS_REPO_RE.match(segs[1]):
@@ -618,6 +618,9 @@ class _Dep:
             m = _DEPS_GO_RE.match(name)
             self.url_repo = m.group(1).lower() if m else None
         self.in_org_namespace = self.name.startswith(f"@{DEPS_ORG}/")
+        # A [tool.uv.sources] entry: it resolves a name only where some
+        # manifest declares it (a workspace root's sources apply to members).
+        self.source_only = False
 
 
 def _toml_loads(text: str, where: str) -> dict:
@@ -708,8 +711,9 @@ def _deps_pyproject_doc(doc: dict, where: str, deps_label: str = "[project] depe
         reqs.append(("[build-system] requires", req))
     out: list[_Dep] = []
     for label, req in reqs:
-        if isinstance(req, dict):
-            continue  # an {include-group = ...} entry names no package
+        if (label.startswith("[dependency-groups]") and isinstance(req, dict)
+                and set(req) == {"include-group"} and isinstance(req["include-group"], str)):
+            continue  # {include-group = "..."} names another group, not a package
         if not isinstance(req, str):
             raise DepsConfigError(f"{where}: {label}: a requirement must be a string")
         m = _DEPS_PEP508_NAME_RE.match(req)
@@ -718,9 +722,8 @@ def _deps_pyproject_doc(doc: dict, where: str, deps_label: str = "[project] depe
         spec = req[m.end():].split(";", 1)[0]
         url = spec.split("@", 1)[1] if "@" in spec else None
         out.append(_Dep("pypi", where, f"{label} {m.group(1)}", m.group(1), None, _deps_url_repo(url)))
-    declared = {d.name for d in out}
-    # Tables that give a name its source: uv's sources, which apply to the
-    # requirements above (an entry for an undeclared name resolves nothing),
+    # Tables that give a name its source: uv's sources, which apply to a name
+    # declared anywhere in the tree (deps_declarations drops the rest),
     # and Poetry's dependency tables, which declare. A value is a version
     # string, a table with a git or url key, or a list of tables (per marker).
     tool = get(doc, "tool", dict, "[tool]")
@@ -737,13 +740,13 @@ def _deps_pyproject_doc(doc: dict, where: str, deps_label: str = "[project] depe
         for name, spec in table.items():
             if label.startswith("[tool.poetry") and name.lower() == "python":
                 continue  # the interpreter constraint, not a package
-            if sources_only and _deps_norm("pypi", name) not in declared:
-                continue
             for entry in spec if isinstance(spec, list) else [spec]:
                 url = None
                 if isinstance(entry, dict):
                     url = entry.get("git") or entry.get("url")
-                out.append(_Dep("pypi", where, f"{label} {name}", name, None, _deps_url_repo(url)))
+                dep = _Dep("pypi", where, f"{label} {name}", name, None, _deps_url_repo(url))
+                dep.source_only = sources_only
+                out.append(dep)
     return out
 
 
@@ -910,7 +913,8 @@ def deps_declarations(root: Path) -> list[_Dep]:
             out.extend(parse(text, where))
         except (AttributeError, TypeError, ValueError) as exc:
             raise DepsConfigError(f"{where}: a dependency section has an unexpected shape ({exc})") from None
-    return out
+    declared = {d.name for d in out if d.eco == "pypi" and not d.source_only}
+    return [d for d in out if not d.source_only or d.name in declared]
 
 
 def _deps_oneline(text: str) -> str:
@@ -1300,6 +1304,18 @@ def _deps_self_tests(errors: list[str]) -> None:
            needle="'capsule-ledger' is not in 'repositories'")
     expect("a host that only ends in github.com is not the organization", 0,
            edit("python/pyproject.toml", "z = [\"ledger @ https://notgithub.com/action-state-group/capsule-ledger\"]\n"))
+    expect("a workspace root's [tool.uv.sources] applies to a member's requirement", 1,
+           {**good, "pyproject.toml": "[tool.uv.workspace]\nmembers = [\"python\"]\n[tool.uv.sources]\n"
+                                      "cryptography = { git = \"https://github.com/action-state-group/capsule-ledger\" }\n"},
+           needle="pyproject.toml: [tool.uv.sources] cryptography")
+    expect("a percent-encoded organization or repository in a URL", 1,
+           edit("python/pyproject.toml", "z = [\"ledger @ https://github.com/action%2Dstate-group/capsule%2Dledger\"]\n"),
+           needle="'capsule-ledger' is not in 'repositories'")
+    expect("an include-group entry in a dependency group", 0,
+           edit("python/pyproject.toml", "[dependency-groups]\na = [\"pytest\"]\nb = [{ include-group = \"a\" }]\n"))
+    expect("a table in [project] dependencies", 2,
+           {**good, "python/pyproject.toml": "[project]\nname = \"m\"\ndependencies = [{ include-group = \"a\" }]\n"},
+           needle="a requirement must be a string")
     expect("[tool.uv.sources] entry for an undeclared name resolves nothing", 0,
            edit("python/pyproject.toml", "[tool.uv.sources]\nledger = { git = \"https://github.com/action-state-group/capsule-ledger\" }\n"))
     expect("[tool.uv.sources] pointing a declared bare name at an unlisted repository", 1,
