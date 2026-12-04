@@ -51,6 +51,7 @@ Each block starts at the repository root.
 cd python
 python3 -m venv .venv
 . .venv/bin/activate
+python -m pip install --upgrade pip
 pip install -e ".[dev,transparent,anchor]"
 pip install "checkpointed-local-log>=0.9,<0.10"
 python -m ruff check .
@@ -58,8 +59,9 @@ python -m pytest -q
 python -m pytest -q ../.github/test_leak_lint.py ../.github/test_release.py
 ```
 
-Without `checkpointed-local-log` the Evidence Bundle tests that need it are
-skipped, not failed; CI installs it.
+The pip upgrade matters on an older Python: the editable install needs pip
+21.3 or newer. Without `checkpointed-local-log` the Evidence Bundle tests that
+need it are skipped, not failed; CI installs it.
 
 **Go** (`go/`, one module):
 
@@ -90,10 +92,12 @@ cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --all-features
 ```
 
-**Cross-language interlock.** After the Python environment above is active
-(it needs the `checkpointed-local-log` install), from the repository root:
+**Cross-language interlock.** Run the Python, TypeScript and Rust blocks above
+first: it uses the Python environment (with `checkpointed-local-log`) and the
+TypeScript build in `ts/dist`. Then, from the repository root:
 
 ```bash
+. python/.venv/bin/activate
 scripts/cross-language-interlock.sh
 ```
 
@@ -102,10 +106,11 @@ It checks that Python, Go, TypeScript and Rust agree on the same inputs.
 ## Conformance vectors
 
 `vectors/` and `provenance-mode-vectors/` are generated, authoritative and
-shared by every implementation. Regenerate them, with the Python environment
-active and `npm ci` run in `ts/`, from the repository root:
+shared by every implementation. After the Python and TypeScript blocks above,
+regenerate them from the repository root:
 
 ```bash
+. python/.venv/bin/activate
 python python/scripts/generate_all_vectors.py
 git status --porcelain -- vectors provenance-mode-vectors
 ```
@@ -120,15 +125,17 @@ request.
 
 `spec/` holds the drafts as kramdown-rfc Markdown with their built `.xml` and
 `.txt`. CI rebuilds the gating draft (`DRAFT` in `spec/Makefile`) and fails if
-the build differs from the tracked files. Install the toolchain once, then
-build:
+the build differs from the tracked files. The pinned `xml2rfc` and the spec
+checks need Python 3.10 or newer, so the environment is made with uv for 3.12,
+as CI uses. Install the toolchain once, then build:
 
 ```bash
 gem install kramdown-rfc
-python3 -m venv "$HOME/.venvs/x2r"
-"$HOME/.venvs/x2r/bin/pip" install xml2rfc==3.34.1
+uv venv --python 3.12 "$HOME/.venvs/x2r"
+uv pip install --python "$HOME/.venvs/x2r/bin/python" xml2rfc==3.34.1
+. "$HOME/.venvs/x2r/bin/activate"
 cd spec
-make rebuild XML2RFC="$HOME/.venvs/x2r/bin/xml2rfc"
+make rebuild
 make check
 git status --porcelain .
 ```
@@ -152,6 +159,10 @@ implementation or raise an erratum.
   uv run --no-project --python 3.12 python .github/neutrality_scan.py --self-test
   uv run --no-project --python 3.12 python .github/neutrality_scan.py --deps .
   ```
+
+  The `--deps` command above checks the working tree against its own
+  allowlist. CI also checks a pull request against the allowlist on its base
+  branch; `scripts/check.sh` does both, with `origin/main`'s copy as the base.
 
   `--deps` checks that every dependency on an action-state-group repository,
   in any `go.mod`, `Cargo.toml`, `pyproject.toml`, `package.json` or Python

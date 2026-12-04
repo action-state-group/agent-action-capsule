@@ -58,8 +58,12 @@
 #   NEUTRALITY_REVEAL=1 NEUTRALITY_TERMS='<term list JSON>' python .github/neutrality_scan.py "$ROOT"
 #
 # To make this a required pre-merge gate, enable branch protection on `main`
-# and require the "neutrality" status check (repo Settings → Branches). If the
-# whole repo suddenly goes red on this check, an unset or rotated
+# and require both status checks, "neutrality" and "dependencies" (repo
+# Settings → Branches), with branches required to be up to date before merging:
+# the dependency verdict compares a pull request with its base, so two pull
+# requests that each pass against an older base (one dropping an allowlist
+# entry, the other starting to use it) can fail together. If the whole repo
+# suddenly goes red on the neutrality check, an unset or rotated
 # NEUTRALITY_TERMS is the first thing to look at.
 #
 # A second job, `dependencies`, checks the dependency allowlist
@@ -186,8 +190,16 @@ jobs:
       # with no allowlist and an older scanner without --deps. That one pull
       # request is checked with its own scanner against its own allowlist (base
       # and head the same file). This job holds no secret, so running ./pr code
-      # here exposes nothing. Once the allowlist is on main, every later base has
-      # it and this step never runs; a main without it fails the push run above.
+      # here exposes nothing. A base whose scanner already has the check but no
+      # allowlist is a broken main, not the bootstrap: the first step refuses it.
+      - name: Refuse the bootstrap on a base that already has the dependency check
+        if: github.event_name == 'pull_request' && hashFiles('.github/neutrality_dependencies.json') == ''
+        run: |
+          if grep -rqs DEPS_ALLOWLIST_REL .github; then
+            echo "::error::The base commit's scanner has the dependency check but its allowlist file is missing; restore .github/neutrality_dependencies.json on main."
+            exit 1
+          fi
+
       - name: Dependency allowlist bootstrap (base has no allowlist yet)
         if: github.event_name == 'pull_request' && hashFiles('.github/neutrality_dependencies.json') == ''
         run: python pr/.github/neutrality_scan.py --deps pr

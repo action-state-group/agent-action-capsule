@@ -273,13 +273,17 @@ lane_misc() {
   "$tmp/index/bin/python" .github/neutrality_scan.py --self-test
   # neutrality.yml's dependencies job: this tree against origin/main's
   # allowlist as the base and its own as the head. Only while origin/main has
-  # no allowlist yet (the pull request that adds it) is the head its own base.
+  # no allowlist and a scanner without the check (the pull request that adds
+  # them) is the head its own base.
   local deps_base
   deps_base="$(git rev-parse --verify 'origin/main^{commit}')"
   if git cat-file -e "$deps_base:.github/neutrality_dependencies.json" 2>/dev/null; then
     git show "$deps_base:.github/neutrality_dependencies.json" > "$tmp/deps-base.json"
     echo "dependency allowlist: base origin/main $deps_base, head $(git rev-parse HEAD) and working tree"
     "$tmp/index/bin/python" .github/neutrality_scan.py --deps . --base-allowlist "$tmp/deps-base.json"
+  elif git grep -q DEPS_ALLOWLIST_REL "$deps_base" -- .github; then
+    echo "dependency allowlist: origin/main $deps_base has the check but no allowlist; restore it" >&2
+    exit 1
   else
     echo "dependency allowlist: origin/main $deps_base has none yet; the head is its own base"
     "$tmp/index/bin/python" .github/neutrality_scan.py --deps .

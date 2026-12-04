@@ -450,9 +450,12 @@ DEPS_RUN_LINE = 'run: python .github/neutrality_scan.py --deps "$SCAN_ROOT"'
 DEPS_BOOTSTRAP_RUN_LINE = "run: python pr/.github/neutrality_scan.py --deps pr"
 
 _DEPS_REPO_RE = re.compile(r"[A-Za-z0-9._-]+\Z")
-#: A source URL on GitHub under the organization; group 1 is the repository.
+#: A source URL on GitHub (github.com or a subdomain such as codeload or api,
+#: whose archive path starts with /repos/) under the organization; group 1 is
+#: the repository. The lookbehind keeps a host that merely ends in github.com out.
 _DEPS_URL_RE = re.compile(
-    r"github\.com[/:]" + re.escape(DEPS_ORG) + r"/([A-Za-z0-9._-]+)", re.IGNORECASE
+    r"(?<![A-Za-z0-9-])(?:[A-Za-z0-9-]+\.)?github\.com[/:](?:repos/)?"
+    + re.escape(DEPS_ORG) + r"/([A-Za-z0-9._-]+)", re.IGNORECASE
 )
 #: npm's GitHub shorthands: `github:org/repo` and a bare `org/repo`.
 _DEPS_NPM_SHORT_RE = re.compile(
@@ -629,6 +632,8 @@ def _deps_cargo(text: str, where: str) -> list[_Dep]:
     for table, deps in tables:
         for key, spec in deps.items():
             name, alias, url = key, None, None
+            if isinstance(spec, dict) and spec.get("workspace") is True:
+                continue  # inherits [workspace.dependencies], checked where it is declared
             if isinstance(spec, dict):
                 if isinstance(spec.get("package"), str):
                     name, alias = spec["package"], key
@@ -668,6 +673,25 @@ def _deps_pyproject_doc(doc: dict, where: str, deps_label: str = "[project] depe
         spec = req[m.end():].split(";", 1)[0]
         url = spec.split("@", 1)[1] if "@" in spec else None
         out.append(_Dep("pypi", where, f"{label} {m.group(1)}", m.group(1), None, _deps_url_repo(url)))
+    # Tables that give a name its source: uv's sources and Poetry's
+    # dependency tables. A value is a version string, a table with a git or
+    # url key, or a list of such tables (one per platform marker).
+    tool = doc.get("tool") or {}
+    poetry = tool.get("poetry") or {}
+    tables = [("[tool.uv.sources]", (tool.get("uv") or {}).get("sources") or {}),
+              ("[tool.poetry.dependencies]", poetry.get("dependencies") or {}),
+              ("[tool.poetry.dev-dependencies]", poetry.get("dev-dependencies") or {})]
+    for group, spec in (poetry.get("group") or {}).items():
+        tables.append((f"[tool.poetry.group.{group}.dependencies]", spec.get("dependencies") or {}))
+    for label, table in tables:
+        for name, spec in table.items():
+            if name.lower() == "python" and label.startswith("[tool.poetry"):
+                continue  # the interpreter constraint, not a package
+            for entry in spec if isinstance(spec, list) else [spec]:
+                url = None
+                if isinstance(entry, dict):
+                    url = entry.get("git") or entry.get("url")
+                out.append(_Dep("pypi", where, f"{label} {name}", name, None, _deps_url_repo(url)))
     return out
 
 
@@ -704,15 +728,12 @@ def _deps_package_json(text: str, where: str) -> list[_Dep]:
 
     for table in _NPM_DEP_TABLES:
         deps = doc.get(table)
+        if deps is not None and not isinstance(deps, dict):
+            raise DepsConfigError(f"{where}: '{table}' must be an object")
         if isinstance(deps, dict):
             for name, spec in deps.items():
                 add(f"{table} {name}", name, spec, renames=True)
-    for table in ("bundleDependencies", "bundledDependencies"):
-        names = doc.get(table)
-        if isinstance(names, list):
-            for name in names:
-                if isinstance(name, str):
-                    out.append(_Dep("npm", where, f"{table} {name}", name))
+    # bundleDependencies only names keys declared above; it adds no declaration.
 
     def overrides(node: dict, path: str) -> None:
         for key, value in node.items():
@@ -731,6 +752,13 @@ def _deps_package_json(text: str, where: str) -> list[_Dep]:
     if isinstance(doc.get("overrides"), dict):
         overrides(doc["overrides"], "")
     return out
+
+
+def _deps_go_path(token: str) -> str:
+    """A go.mod module path token without its quotes (Go accepts "..." and `...`)."""
+    if len(token) >= 2 and token[0] == token[-1] and token[0] in "\"`":
+        return token[1:-1]
+    return token
 
 
 def _deps_go_mod(text: str, where: str) -> list[_Dep]:
@@ -754,14 +782,15 @@ def _deps_go_mod(text: str, where: str) -> list[_Dep]:
                 continue
             directive, body = parts[0], parts[1]
         if directive == "require":
-            path = body.split()[0]
+            path = _deps_go_path(body.split()[0])
             out.append(_Dep("go", where, f"require {path}", path))
             continue
         # replace OLD [v] => NEW [v]: two module identities, judged apart.
         left, _, right = body.partition("=>")
         for side, word in (("replace", left.split()[:1]), ("replace =>", right.split()[:1])):
-            if word and not word[0].startswith(("./", "../", "/")):  # not a local directory
-                out.append(_Dep("go", where, f"{side} {word[0]}", word[0]))
+            path = _deps_go_path(word[0]) if word else ""
+            if path and not path.startswith(("./", "../", "/")):  # not a local directory
+                out.append(_Dep("go", where, f"{side} {path}", path))
     return out
 
 
@@ -774,14 +803,14 @@ _DEPS_PEP723_RE = re.compile(
 def _deps_pep723(text: str, where: str) -> list[_Dep]:
     """The ``dependencies`` of a Python file's ``# /// script`` block (PEP 723)."""
     out: list[_Dep] = []
-    for m in _DEPS_PEP723_RE.finditer(text):
+    for m in _DEPS_PEP723_RE.finditer(text.replace("\r\n", "\n")):
         if m.group("type") != "script":
             continue
         body = "".join(line[2:] if line.startswith("# ") else line[1:]
                        for line in m.group("content").splitlines(keepends=True))
         doc = _toml_loads(body, where)
         reqs = doc.get("dependencies") or []
-        pyproject = {"project": {"dependencies": reqs}}
+        pyproject = {"project": {"dependencies": reqs}, "tool": doc.get("tool") or {}}
         out.extend(_deps_pyproject_doc(pyproject, where, "[script] dependencies"))
     return out
 
@@ -810,12 +839,21 @@ def deps_declarations(root: Path) -> list[_Dep]:
             continue
         where = path.relative_to(root).as_posix()
         if eco is not None:
-            out.extend(_DEPS_PARSERS[eco](_deps_read(root, path, "manifest"), where))
+            try:
+                out.extend(_DEPS_PARSERS[eco](_deps_read(root, path, "manifest"), where))
+            except (AttributeError, TypeError, ValueError) as exc:
+                raise DepsConfigError(f"{where}: a dependency section has an unexpected shape ({exc})") from None
         elif path.suffix == ".py" and not path.is_symlink() and path.is_file():
             text = _read_regular_file(root, path)
-            if text is not None and "# /// script" in text:
+            if text is not None and "# /// script" in text:  # any line ending
                 out.extend(_deps_pep723(_deps_read(root, path, "script"), where))
     return out
+
+
+def _deps_oneline(text: str) -> str:
+    """*text* with control characters escaped, so a path or key from the scanned
+    tree cannot start a new log line (and with it a GitHub Actions command)."""
+    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in text)
 
 
 def deps_problems(deps: list[_Dep], base: DepsAllowlist, head: DepsAllowlist) -> list[str]:
@@ -853,7 +891,7 @@ def deps_problems(deps: list[_Dep], base: DepsAllowlist, head: DepsAllowlist) ->
                 if repo not in a.repositories:
                     reasons.append(f"repository {repo!r} is not in 'repositories' of the {side} allowlist")
         if reasons:
-            problems.append(f"{dep.where}: {dep.label}: " + "; ".join(reasons))
+            problems.append(_deps_oneline(f"{dep.where}: {dep.label}: " + "; ".join(reasons)))
     return problems
 
 
@@ -870,7 +908,7 @@ def run_deps(root: Path, base_path: Path) -> int:
                                    f"head allowlist {head_path}")
         problems = deps_problems(deps_declarations(root), base, head)
     except DepsConfigError as exc:
-        print(f"dependency allowlist: error: {exc}", file=sys.stderr)
+        print(f"dependency allowlist: error: {_deps_oneline(str(exc))}", file=sys.stderr)
         return 2
     if problems:
         print(f"dependency allowlist: {len(problems)} {DEPS_ORG} "
@@ -1031,6 +1069,12 @@ def _check_workflow_reveal_pin(workflow: Path) -> list[str]:
     scan_runs = [j for j in range(len(lines)) if mention(j)
                  and "neutrality_scan.py" in lines[j]
                  and bare(j) not in (SELF_TEST_RUN_LINE, DEPS_RUN_LINE, DEPS_BOOTSTRAP_RUN_LINE)]
+    for j in range(len(lines)):
+        if mention(j) and bare(j) in (DEPS_RUN_LINE, DEPS_BOOTSTRAP_RUN_LINE):
+            nxt = next((k for k in range(j + 1, len(lines)) if mention(k)), None)
+            if j in content or (nxt is not None and _indent(lines[nxt]) > _indent(lines[j])):
+                return [(f"workflow-pin check: line {j + 1} must be a run: key of its own, "
+                         f"with no continuation: {bare(j)!r}")]
     if len(scan_runs) != 1:
         return [(f"workflow-pin check: expected exactly one line that runs the "
                  f"scan, found {len(scan_runs)}")]
@@ -1168,6 +1212,37 @@ def _deps_self_tests(errors: list[str]) -> None:
     expect("inline script metadata naming an unlisted repository", 1,
            {**good, "examples/job.py": "# /// script\n# dependencies = [\"capsule-engine>=1\"]\n# ///\nprint(1)\n"},
            needle="examples/job.py: [script] dependencies capsule-engine")
+
+    # Quoted Go paths, GitHub archive URLs, other source tables and CRLF scripts.
+    expect("quoted go.mod require of an unlisted repository", 1,
+           edit("go/go.mod", 'require "github.com/action-state-group/capsule-ledger" v1.0.0\n'),
+           needle="'capsule-ledger' is not in 'repositories'")
+    expect("back-quoted go.mod replace by an unlisted repository", 1,
+           edit("go/go.mod", "replace github.com/x/y => `github.com/action-state-group/capsule-ledger` v1.0.0\n"),
+           needle="'capsule-ledger' is not in 'repositories'")
+    expect("GitHub archive API URL of an unlisted repository", 1,
+           edit("python/pyproject.toml", "z = [\"ledger @ https://api.github.com/repos/action-state-group/capsule-ledger/tarball/v1\"]\n"),
+           needle="'capsule-ledger' is not in 'repositories'")
+    expect("a host that only ends in github.com is not the organization", 0,
+           edit("python/pyproject.toml", "z = [\"ledger @ https://notgithub.com/action-state-group/capsule-ledger\"]\n"))
+    expect("[tool.uv.sources] pointing a bare name at an unlisted repository", 1,
+           edit("python/pyproject.toml", "[tool.uv.sources]\nledger = [{ git = \"https://github.com/action-state-group/capsule-ledger\", marker = \"sys_platform == 'linux'\" }]\n"),
+           needle="[tool.uv.sources] ledger")
+    expect("Poetry dependency from an unlisted repository", 1,
+           edit("python/pyproject.toml", "[tool.poetry.group.dev.dependencies]\npython = \"^3.9\"\nledger = { git = \"git@github.com:action-state-group/capsule-ledger.git\" }\n"),
+           needle="[tool.poetry.group.dev.dependencies] ledger")
+    expect("inline script metadata with CRLF line endings", 1,
+           {**good, "examples/job.py": "# /// script\r\n# dependencies = [\"capsule-engine>=1\"]\r\n# ///\r\n"},
+           needle="examples/job.py: [script] dependencies capsule-engine")
+    expect("a member's workspace = true entry is judged where the workspace declares it", 0,
+           edit("rust/Cargo.toml", "capsule-emit = { workspace = true }\n"))
+    expect("a wrongly typed npm dependency table", 2,
+           pkg_json(dependencies=["x"]), needle="'dependencies' must be an object")
+    expect("a wrongly typed Cargo target table", 2,
+           {**good, "rust/Cargo.toml": "target = 1\n"}, needle="unexpected shape")
+    code, text = run(pkg_json(dependencies={"@action-state-group/x\n::error::forged": "1"}), allow, allow)
+    if code != 1 or "\n::error::" in text or "\\n::error::forged" not in text:
+        errors.append(f"deps: a newline in a manifest key must stay escaped on one line, got {code}: {text!r}")
 
     # A known organization bare name whose repository is not allowed fails;
     # third-party bare names pass (the good tree holds serde, cryptography,
@@ -1594,6 +1669,11 @@ def _run_self_tests() -> None:
          good + deps_job, True),
         ("a dependency line folding a second scan into its run value",
          good + deps_job + "          && python .github/neutrality_scan.py pr\n", False),
+        ("a folded continuation after a dependency line",
+         good + deps_job + "          || true\n", False),
+        ("a dependency line inside a block script",
+         good + "  dependencies:\n    steps:\n      - name: D\n        run: |\n"
+         f"          {DEPS_RUN_LINE}\n", False),
         ("an unpinned scan in a block script after a dependency line",
          good + deps_job.replace(f"        {DEPS_RUN_LINE}\n",
                                  f"        run: |\n          {DEPS_RUN_LINE[5:]}\n"
