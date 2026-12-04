@@ -281,10 +281,16 @@ lane_misc() {
     git show "$deps_base:.github/neutrality_dependencies.json" > "$tmp/deps-base.json"
     echo "dependency allowlist: base origin/main $deps_base, head $(git rev-parse HEAD) and working tree"
     "$tmp/index/bin/python" .github/neutrality_scan.py --deps . --base-allowlist "$tmp/deps-base.json"
-  elif git grep -q DEPS_ALLOWLIST_REL "$deps_base" -- .github; then
-    echo "dependency allowlist: origin/main $deps_base has the check but no allowlist; restore it" >&2
-    exit 1
   else
+    local probe=0
+    git grep -q DEPS_ALLOWLIST_REL "$deps_base" -- .github || probe=$?
+    if [ "$probe" -eq 0 ]; then
+      echo "dependency allowlist: origin/main $deps_base has the check but no allowlist; restore it" >&2
+      exit 1
+    elif [ "$probe" -ne 1 ]; then
+      echo "dependency allowlist: cannot search origin/main $deps_base (git grep exit $probe)" >&2
+      exit 1
+    fi
     echo "dependency allowlist: origin/main $deps_base has none yet; the head is its own base"
     "$tmp/index/bin/python" .github/neutrality_scan.py --deps .
   fi

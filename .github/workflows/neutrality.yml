@@ -195,8 +195,13 @@ jobs:
       - name: Refuse the bootstrap on a base that already has the dependency check
         if: github.event_name == 'pull_request' && hashFiles('.github/neutrality_dependencies.json') == ''
         run: |
-          if grep -rqs DEPS_ALLOWLIST_REL .github; then
+          status=0
+          grep -rq DEPS_ALLOWLIST_REL .github || status=$?
+          if [ "$status" -eq 0 ]; then
             echo "::error::The base commit's scanner has the dependency check but its allowlist file is missing; restore .github/neutrality_dependencies.json on main."
+            exit 1
+          elif [ "$status" -ne 1 ]; then
+            echo "::error::Could not read the base commit's .github directory (grep exit $status)."
             exit 1
           fi
 

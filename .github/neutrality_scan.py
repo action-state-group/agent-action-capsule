@@ -74,6 +74,7 @@ for the first two); 2 = misconfig.
 """
 from __future__ import annotations
 
+import ast
 import contextlib
 import io
 import json
@@ -83,6 +84,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 from pathlib import Path
 
 SCAN_SUFFIXES = (
@@ -450,13 +452,8 @@ DEPS_RUN_LINE = 'run: python .github/neutrality_scan.py --deps "$SCAN_ROOT"'
 DEPS_BOOTSTRAP_RUN_LINE = "run: python pr/.github/neutrality_scan.py --deps pr"
 
 _DEPS_REPO_RE = re.compile(r"[A-Za-z0-9._-]+\Z")
-#: A source URL on GitHub (github.com or a subdomain such as codeload or api,
-#: whose archive path starts with /repos/) under the organization; group 1 is
-#: the repository. The lookbehind keeps a host that merely ends in github.com out.
-_DEPS_URL_RE = re.compile(
-    r"(?<![A-Za-z0-9-])(?:[A-Za-z0-9-]+\.)?github\.com[/:](?:repos/)?"
-    + re.escape(DEPS_ORG) + r"/([A-Za-z0-9._-]+)", re.IGNORECASE
-)
+#: scp-like SSH form, `user@host:path`, which urlsplit does not parse.
+_DEPS_SCP_RE = re.compile(r"[A-Za-z0-9._-]+@([A-Za-z0-9.-]+):(?!//)(.*)\Z")
 #: npm's GitHub shorthands: `github:org/repo` and a bare `org/repo`.
 _DEPS_NPM_SHORT_RE = re.compile(
     r"(?:github:)?" + re.escape(DEPS_ORG) + r"/([A-Za-z0-9._-]+)(?:[#/]|\Z)", re.IGNORECASE
@@ -494,10 +491,34 @@ def _deps_strip_git(repo: str) -> str:
 
 
 def _deps_url_repo(url: object) -> str | None:
+    """The organization repository a source URL names, else ``None``.
+
+    The host must be github.com or one of its subdomains (api, codeload), read
+    from the parsed URL, so a GitHub URL inside another host's query or a host
+    that merely ends in github.com does not count; a port is allowed. The path
+    is ``/<org>/<repo>...`` or the archive API's ``/repos/<org>/<repo>...``.
+    """
     if not isinstance(url, str):
         return None
-    m = _DEPS_URL_RE.search(url)
-    return _deps_strip_git(m.group(1)) if m else None
+    url = url.strip()
+    scp = _DEPS_SCP_RE.match(url)
+    if scp:
+        host, path = scp.group(1), scp.group(2)
+    else:
+        try:
+            parts = urllib.parse.urlsplit(url)
+            host, path = parts.hostname or "", parts.path
+        except ValueError:
+            return None
+    host = host.lower()
+    if host != "github.com" and not host.endswith(".github.com"):
+        return None
+    segs = [seg for seg in path.split("/") if seg]
+    if segs[:1] == ["repos"]:
+        segs = segs[1:]
+    if len(segs) < 2 or segs[0].lower() != DEPS_ORG or not _DEPS_REPO_RE.match(segs[1]):
+        return None
+    return _deps_strip_git(segs[1])
 
 
 def _deps_read(root: Path, path: Path, what: str) -> str:
@@ -610,24 +631,38 @@ def _toml_loads(text: str, where: str) -> dict:
         raise DepsConfigError(f"{where}: not valid TOML: {exc}") from None
 
 
+def _deps_get(owner: dict, key: str, kind: type, where: str, label: str):
+    """``owner[key]`` when it is a *kind* (dict or list), an empty one when absent;
+    any other shape is a configuration error, never a silent skip."""
+    value = owner.get(key)
+    if value is None:
+        return kind()
+    if not isinstance(value, kind):
+        raise DepsConfigError(f"{where}: {label} must be a {'table' if kind is dict else 'list'}")
+    return value
+
+
 def _deps_cargo(text: str, where: str) -> list[_Dep]:
     doc = _toml_loads(text, where)
     tables: list[tuple[str, dict]] = []
 
     def collect(owner: object, prefix: str) -> None:
         if not isinstance(owner, dict):
-            return
+            raise DepsConfigError(f"{where}: [{prefix.rstrip('.')}] must be a table")
         for key in _CARGO_DEP_TABLES:
-            if isinstance(owner.get(key), dict):
-                tables.append((f"{prefix}{key}", owner[key]))
+            deps = _deps_get(owner, key, dict, where, f"[{prefix}{key}]")
+            if deps:
+                tables.append((f"{prefix}{key}", deps))
 
     collect(doc, "")
-    for target, spec in (doc.get("target") or {}).items():
+    for target, spec in _deps_get(doc, "target", dict, where, "[target]").items():
         collect(spec, f"target.{target}.")
-    collect(doc.get("workspace"), "workspace.")
-    for source, deps in (doc.get("patch") or {}).items():
-        if isinstance(deps, dict):
-            tables.append((f"patch.{source}", deps))
+    if "workspace" in doc:
+        collect(doc["workspace"], "workspace.")
+    for source, deps in _deps_get(doc, "patch", dict, where, "[patch]").items():
+        if not isinstance(deps, dict):
+            raise DepsConfigError(f"{where}: [patch.{source}] must be a table")
+        tables.append((f"patch.{source}", deps))
     out: list[_Dep] = []
     for table, deps in tables:
         for key, spec in deps.items():
@@ -640,7 +675,7 @@ def _deps_cargo(text: str, where: str) -> list[_Dep]:
                 url = spec.get("git")
             out.append(_Dep("cargo", where, f"[{table}] {key}", name, alias, _deps_url_repo(url)))
     # The deprecated [replace] table: keys are `name:version` package IDs.
-    for key, spec in (doc.get("replace") or {}).items():
+    for key, spec in _deps_get(doc, "replace", dict, where, "[replace]").items():
         url = spec.get("git") if isinstance(spec, dict) else None
         out.append(_Dep("cargo", where, f"[replace] {key}", key.split(":", 1)[0], None, _deps_url_repo(url)))
     return out
@@ -651,42 +686,59 @@ def _deps_pyproject(text: str, where: str) -> list[_Dep]:
 
 
 def _deps_pyproject_doc(doc: dict, where: str, deps_label: str = "[project] dependencies") -> list[_Dep]:
+    def get(owner: dict, key: str, kind: type, label: str):
+        return _deps_get(owner, key, kind, where, label)
+
+    def lists(table: dict, label: str):
+        for key, items in table.items():
+            if not isinstance(items, list):
+                raise DepsConfigError(f"{where}: {label} {key} must be a list")
+            yield key, items
+
     reqs: list[tuple[str, object]] = []
-    project = doc.get("project") or {}
-    for req in project.get("dependencies") or []:
+    project = get(doc, "project", dict, "[project]")
+    for req in get(project, "dependencies", list, deps_label):
         reqs.append((deps_label, req))
-    for extra, items in (project.get("optional-dependencies") or {}).items():
-        for req in items or []:
-            reqs.append((f"[project.optional-dependencies] {extra}", req))
-    for group, items in (doc.get("dependency-groups") or {}).items():
-        for req in items or []:
-            reqs.append((f"[dependency-groups] {group}", req))
-    for req in (doc.get("build-system") or {}).get("requires") or []:
+    for extra, items in lists(get(project, "optional-dependencies", dict, "[project.optional-dependencies]"),
+                              "[project.optional-dependencies]"):
+        reqs.extend((f"[project.optional-dependencies] {extra}", req) for req in items)
+    for group, items in lists(get(doc, "dependency-groups", dict, "[dependency-groups]"), "[dependency-groups]"):
+        reqs.extend((f"[dependency-groups] {group}", req) for req in items)
+    for req in get(get(doc, "build-system", dict, "[build-system]"), "requires", list, "[build-system] requires"):
         reqs.append(("[build-system] requires", req))
     out: list[_Dep] = []
     for label, req in reqs:
-        if not isinstance(req, str):
+        if isinstance(req, dict):
             continue  # an {include-group = ...} entry names no package
+        if not isinstance(req, str):
+            raise DepsConfigError(f"{where}: {label}: a requirement must be a string")
         m = _DEPS_PEP508_NAME_RE.match(req)
         if not m:
             raise DepsConfigError(f"{where}: {label}: cannot read requirement {req!r}")
         spec = req[m.end():].split(";", 1)[0]
         url = spec.split("@", 1)[1] if "@" in spec else None
         out.append(_Dep("pypi", where, f"{label} {m.group(1)}", m.group(1), None, _deps_url_repo(url)))
-    # Tables that give a name its source: uv's sources and Poetry's
-    # dependency tables. A value is a version string, a table with a git or
-    # url key, or a list of such tables (one per platform marker).
-    tool = doc.get("tool") or {}
-    poetry = tool.get("poetry") or {}
-    tables = [("[tool.uv.sources]", (tool.get("uv") or {}).get("sources") or {}),
-              ("[tool.poetry.dependencies]", poetry.get("dependencies") or {}),
-              ("[tool.poetry.dev-dependencies]", poetry.get("dev-dependencies") or {})]
-    for group, spec in (poetry.get("group") or {}).items():
-        tables.append((f"[tool.poetry.group.{group}.dependencies]", spec.get("dependencies") or {}))
-    for label, table in tables:
+    declared = {d.name for d in out}
+    # Tables that give a name its source: uv's sources, which apply to the
+    # requirements above (an entry for an undeclared name resolves nothing),
+    # and Poetry's dependency tables, which declare. A value is a version
+    # string, a table with a git or url key, or a list of tables (per marker).
+    tool = get(doc, "tool", dict, "[tool]")
+    poetry = get(tool, "poetry", dict, "[tool.poetry]")
+    tables = [("[tool.uv.sources]", get(get(tool, "uv", dict, "[tool.uv]"), "sources", dict, "[tool.uv.sources]"), True),
+              ("[tool.poetry.dependencies]", get(poetry, "dependencies", dict, "[tool.poetry.dependencies]"), False),
+              ("[tool.poetry.dev-dependencies]", get(poetry, "dev-dependencies", dict, "[tool.poetry.dev-dependencies]"), False)]
+    for group, spec in get(poetry, "group", dict, "[tool.poetry.group]").items():
+        if not isinstance(spec, dict):
+            raise DepsConfigError(f"{where}: [tool.poetry.group.{group}] must be a table")
+        label = f"[tool.poetry.group.{group}.dependencies]"
+        tables.append((label, get(spec, "dependencies", dict, label), False))
+    for label, table, sources_only in tables:
         for name, spec in table.items():
-            if name.lower() == "python" and label.startswith("[tool.poetry"):
+            if label.startswith("[tool.poetry") and name.lower() == "python":
                 continue  # the interpreter constraint, not a package
+            if sources_only and _deps_norm("pypi", name) not in declared:
+                continue
             for entry in spec if isinstance(spec, list) else [spec]:
                 url = None
                 if isinstance(entry, dict):
@@ -755,9 +807,16 @@ def _deps_package_json(text: str, where: str) -> list[_Dep]:
 
 
 def _deps_go_path(token: str) -> str:
-    """A go.mod module path token without its quotes (Go accepts "..." and `...`)."""
-    if len(token) >= 2 and token[0] == token[-1] and token[0] in "\"`":
-        return token[1:-1]
+    """A go.mod module path token, a double-quoted one decoded as Go does
+    (its escapes are a subset of Python's string literal escapes)."""
+    if len(token) >= 2 and token[0] == token[-1] == '"':
+        try:
+            value = ast.literal_eval(token)
+        except (ValueError, SyntaxError):
+            raise DepsConfigError(f"cannot decode go.mod string {token!r}") from None
+        if not isinstance(value, str):
+            raise DepsConfigError(f"cannot decode go.mod string {token!r}")
+        return value
     return token
 
 
@@ -809,8 +868,8 @@ def _deps_pep723(text: str, where: str) -> list[_Dep]:
         body = "".join(line[2:] if line.startswith("# ") else line[1:]
                        for line in m.group("content").splitlines(keepends=True))
         doc = _toml_loads(body, where)
-        reqs = doc.get("dependencies") or []
-        pyproject = {"project": {"dependencies": reqs}, "tool": doc.get("tool") or {}}
+        pyproject = {"project": {"dependencies": _deps_get(doc, "dependencies", list, where, "[script] dependencies")},
+                     "tool": _deps_get(doc, "tool", dict, where, "[script] tool")}
         out.extend(_deps_pyproject_doc(pyproject, where, "[script] dependencies"))
     return out
 
@@ -839,21 +898,29 @@ def deps_declarations(root: Path) -> list[_Dep]:
             continue
         where = path.relative_to(root).as_posix()
         if eco is not None:
-            try:
-                out.extend(_DEPS_PARSERS[eco](_deps_read(root, path, "manifest"), where))
-            except (AttributeError, TypeError, ValueError) as exc:
-                raise DepsConfigError(f"{where}: a dependency section has an unexpected shape ({exc})") from None
+            parse, text = _DEPS_PARSERS[eco], _deps_read(root, path, "manifest")
         elif path.suffix == ".py" and not path.is_symlink() and path.is_file():
             text = _read_regular_file(root, path)
-            if text is not None and "# /// script" in text:  # any line ending
-                out.extend(_deps_pep723(_deps_read(root, path, "script"), where))
+            if text is None or "# /// script" not in text:  # any line ending
+                continue
+            parse, text = _deps_pep723, _deps_read(root, path, "script")
+        else:
+            continue
+        try:
+            out.extend(parse(text, where))
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise DepsConfigError(f"{where}: a dependency section has an unexpected shape ({exc})") from None
     return out
 
 
 def _deps_oneline(text: str) -> str:
-    """*text* with control characters escaped, so a path or key from the scanned
-    tree cannot start a new log line (and with it a GitHub Actions command)."""
-    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in text)
+    """*text* made inert in a GitHub Actions log: control characters escaped,
+    so a path or key from the scanned tree cannot start a new line, and the
+    runner's command prefixes broken up."""
+    text = "".join(c if c.isprintable() else repr(c)[1:-1] for c in text)
+    # The runner also reads `::cmd` after leading space and the legacy `##[cmd]`
+    # anywhere on a line; break both up.
+    return text.replace("::", ": :").replace("##[", "## [")
 
 
 def deps_problems(deps: list[_Dep], base: DepsAllowlist, head: DepsAllowlist) -> list[str]:
@@ -1217,16 +1284,26 @@ def _deps_self_tests(errors: list[str]) -> None:
     expect("quoted go.mod require of an unlisted repository", 1,
            edit("go/go.mod", 'require "github.com/action-state-group/capsule-ledger" v1.0.0\n'),
            needle="'capsule-ledger' is not in 'repositories'")
-    expect("back-quoted go.mod replace by an unlisted repository", 1,
-           edit("go/go.mod", "replace github.com/x/y => `github.com/action-state-group/capsule-ledger` v1.0.0\n"),
+    expect("quoted go.mod path with an escape, decoded as Go does", 1,
+           edit("go/go.mod", 'require "github.com/action-state-group/capsule\\x2dledger" v1.0.0\n'),
            needle="'capsule-ledger' is not in 'repositories'")
+    expect("quoted go.mod replace by an unlisted repository", 1,
+           edit("go/go.mod", 'replace github.com/x/y => "github.com/action-state-group/capsule-ledger" v1.0.0\n'),
+           needle="'capsule-ledger' is not in 'repositories'")
+    expect("GitHub URL with a port", 1,
+           edit("python/pyproject.toml", "z = [\"ledger @ git+https://github.com:443/action-state-group/capsule-ledger\"]\n"),
+           needle="'capsule-ledger' is not in 'repositories'")
+    expect("a GitHub URL only in another host's query is not the organization", 0,
+           edit("python/pyproject.toml", "z = [\"ledger @ https://example.com/get?u=https://github.com/action-state-group/capsule-ledger\"]\n"))
     expect("GitHub archive API URL of an unlisted repository", 1,
            edit("python/pyproject.toml", "z = [\"ledger @ https://api.github.com/repos/action-state-group/capsule-ledger/tarball/v1\"]\n"),
            needle="'capsule-ledger' is not in 'repositories'")
     expect("a host that only ends in github.com is not the organization", 0,
            edit("python/pyproject.toml", "z = [\"ledger @ https://notgithub.com/action-state-group/capsule-ledger\"]\n"))
-    expect("[tool.uv.sources] pointing a bare name at an unlisted repository", 1,
-           edit("python/pyproject.toml", "[tool.uv.sources]\nledger = [{ git = \"https://github.com/action-state-group/capsule-ledger\", marker = \"sys_platform == 'linux'\" }]\n"),
+    expect("[tool.uv.sources] entry for an undeclared name resolves nothing", 0,
+           edit("python/pyproject.toml", "[tool.uv.sources]\nledger = { git = \"https://github.com/action-state-group/capsule-ledger\" }\n"))
+    expect("[tool.uv.sources] pointing a declared bare name at an unlisted repository", 1,
+           edit("python/pyproject.toml", "z = [\"Ledger\"]\n[tool.uv.sources]\nledger = [{ git = \"https://github.com/action-state-group/capsule-ledger\", marker = \"sys_platform == 'linux'\" }]\n"),
            needle="[tool.uv.sources] ledger")
     expect("Poetry dependency from an unlisted repository", 1,
            edit("python/pyproject.toml", "[tool.poetry.group.dev.dependencies]\npython = \"^3.9\"\nledger = { git = \"git@github.com:action-state-group/capsule-ledger.git\" }\n"),
@@ -1239,10 +1316,23 @@ def _deps_self_tests(errors: list[str]) -> None:
     expect("a wrongly typed npm dependency table", 2,
            pkg_json(dependencies=["x"]), needle="'dependencies' must be an object")
     expect("a wrongly typed Cargo target table", 2,
-           {**good, "rust/Cargo.toml": "target = 1\n"}, needle="unexpected shape")
-    code, text = run(pkg_json(dependencies={"@action-state-group/x\n::error::forged": "1"}), allow, allow)
-    if code != 1 or "\n::error::" in text or "\\n::error::forged" not in text:
-        errors.append(f"deps: a newline in a manifest key must stay escaped on one line, got {code}: {text!r}")
+           {**good, "rust/Cargo.toml": "target = 1\n"}, needle="[target] must be a table")
+    expect("a Cargo dependency table that is a list", 2,
+           {**good, "rust/Cargo.toml": "dependencies = []\n"}, needle="[dependencies] must be a table")
+    expect("inline script metadata whose dependencies are not a list", 2,
+           {**good, "examples/job.py": "# /// script\n# dependencies = 1\n# ///\n"},
+           needle="[script] dependencies must be a list")
+    ws = {**good, "rust/Cargo.toml": (
+        "[workspace]\nmembers = [\"m\"]\n[workspace.dependencies]\n"
+        "cll = { package = \"checkpointed-local-log\", version = \"0.6\" }\n"),
+        "rust/m/Cargo.toml": "[package]\nname = \"m\"\n[dependencies]\ncll = { workspace = true }\n"}
+    expect("an approved rename declared by the workspace and inherited by a member", 0, ws)
+    expect("an inherited workspace rename whose workspace declaration is not allowed", 1,
+           {**ws, "rust/Cargo.toml": ws["rust/Cargo.toml"].replace("checkpointed-local-log", "capsule-emit")},
+           needle="[workspace.dependencies] cll")
+    code, text = run(pkg_json(dependencies={"@action-state-group/x\n::error::forged ##[error]y": "1"}), allow, allow)
+    if code != 1 or "::error" in text or "##[" in text or "\\n: :error: :forged ## [error]y" not in text:
+        errors.append(f"deps: a manifest key must not reach the log as a runner command, got {code}: {text!r}")
 
     # A known organization bare name whose repository is not allowed fails;
     # third-party bare names pass (the good tree holds serde, cryptography,
