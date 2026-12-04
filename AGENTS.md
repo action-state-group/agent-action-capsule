@@ -136,14 +136,19 @@ uv pip install --python "$HOME/.venvs/x2r/bin/python" xml2rfc==3.34.1
 . "$HOME/.venvs/x2r/bin/activate"
 cd spec
 make rebuild
+draft=$(sed -n 's/^DRAFT *= *//p' Makefile)
+sed -i.orig '/<!-- ##markdown-source:/,/-->/d' "$draft.xml" && rm "$draft.xml.orig"
 make check
 git status --porcelain .
 ```
 
 Use `make rebuild`, not a plain `make`: after a clone or checkout, `make` can
 judge the `.xml` newer than the `.md` and skip kramdown-rfc (see
-`spec/Makefile`). The last command prints nothing unless you changed a draft;
-commit the rebuilt `.xml` and `.txt` together with the `.md`. The draft is the
+`spec/Makefile`). The `sed` line removes the compressed copy of the Markdown
+source that kramdown-rfc embeds in the gating draft's `.xml`: the tracked file
+is committed without it, and CI ignores it when comparing. The last command
+prints nothing unless you changed a draft; commit the rebuilt `.xml` and `.txt`
+together with the `.md`. The draft is the
 source of truth: when an implementation and the draft disagree, fix the
 implementation or raise an erratum.
 
