@@ -197,9 +197,10 @@ implementation or raise an erratum.
 
 ## Rules for changes
 
-- Before adding a new component, page, pack, format or pin, name the existing
-  one it extends. If none fits, say why in the pull request; a new kind of
-  thing needs the product owner's approval.
+- Before adding a new component, format or pin, name the existing one it
+  extends. If none fits, open an issue first and say why: a new kind of thing
+  is a significant change and needs the maintainers' agreement
+  ([GOVERNANCE.md](GOVERNANCE.md)).
 - Pull requests that change `spec/` or `vectors/`, or are used to cut a release
   tag, need at least one review before merge, in addition to every other CI,
   review and approval gate; this grants no release or tag authority.
