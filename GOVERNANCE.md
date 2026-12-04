@@ -27,8 +27,8 @@ project is modeled on that practice.
   Any party can implement, run, and anchor — including in their own environment.
 - **Verifiable** — decisions happen in the open: public issues, public pull
   requests, public discussion.
-- **Donate by design** — the profile and the trademark are intended to transfer
-  to a neutral foundation as the ecosystem matures.
+- **Donate by design** — the profile, the trademark and the domain are intended
+  to transfer to a neutral foundation as the ecosystem matures.
 
 ## Where it stands today
 

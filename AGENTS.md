@@ -33,8 +33,8 @@ environments.
 scripts/check.sh
 ```
 
-It runs what CI runs on pull requests and `main`, every workflow whatever its
-paths filter, in parallel lanes (about 5 minutes on an Apple-silicon Mac). It
+It runs what CI runs on pull requests and `main`, every workflow, regardless of
+its paths filter, in parallel lanes (about 5 minutes on an Apple-silicon Mac). It
 regenerates `vectors/`, `provenance-mode-vectors/` and `go/go.mod`/`go.sum`, so
 it refuses to start while those have uncommitted changes. The neutrality and
 leak-lint content scans run only when their term lists are set as
