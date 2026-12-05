@@ -97,15 +97,16 @@ non-normative. It changes neither the ruled text above nor the rule, and the 202
 stays the source of both. The ruling says `not evaluable` "is never used to represent missing or
 insufficient evidence". Read with the rule, that means the verdict never stands in for a
 sufficiency value. When evidence is missing or insufficient, the claim's `sufficiency` says so
-(`GAP`, `INSUFFICIENT` or `UNKNOWN`) and is the only member that carries the reason. The verdict on
-that claim is `not_evaluable` because the ruling makes a judgment "only when sufficiency is
+(`GAP`, `INSUFFICIENT` or `UNKNOWN`): `sufficiency` gives the evidence state, and an optional §4.4
+`reason` token adds the producer's observed cause. The verdict never carries the reason. The
+verdict on that claim is `not_evaluable` because the ruling makes a judgment "only when sufficiency is
 `SATISFIED`", so none was made. `not_evaluable` records that no judgment was made. The ruling calls
 it "a judgment outcome defined by the contract" because the Evidence Contract's closed verdict
 vocabulary defines it, and the contract's own rule (above) fixes when it applies. A reader that
-explains a `not_evaluable` claim takes the reason from that claim's `sufficiency` and never from
-the verdict. No contract in this revision defines a `not_evaluable` outcome reached with
-`SATISFIED` sufficiency, so the rule above refuses that pair. Allowing it would change the ruled
-reading and the wire, and needs a new ruling.
+explains a `not_evaluable` claim takes the reason from that claim's `sufficiency`, and from its
+`reason` (§4.4) when present, and never from the verdict. No contract in this revision defines a
+`not_evaluable` outcome reached with `SATISFIED` sufficiency, so the rule above refuses that pair.
+Allowing it would change the ruled reading and the wire, and needs a new ruling.
 
 Every claim also carries:
 
@@ -262,9 +263,10 @@ in force is in no bucket (§4.3). A single number hides which requirements were 
 versus which were skipped for lack of evidence; the buckets keep that distinction visible at
 the point a sponsor first looks at the Result. `not_evaluable` is not a failure and not a success
 — it is its own bucket, exactly as large as `sufficiency != SATISFIED` makes it (§1), and each
-entry's reason is that claim's `sufficiency`, never the verdict (§1, the note on #358). A Result
-that folds it into either of the other two has silently converted "we could not tell" into an
-answer. `out_of_scope` is likewise its own bucket: never in `met`, and never in a pass figure.
+entry's reason is that claim's `sufficiency`, with its optional `reason` (§4.4), never the verdict
+(§1, the note on #358). A Result that folds it into either of the other two has silently
+converted "we could not tell" into an answer. `out_of_scope` is likewise its own bucket: never in
+`met`, and never in a pass figure.
 
 **Assurance stays attached to each claim.** The ruling's closing sentence — "who says so, and could
 I independently check it?" — is why `tier` and `grade` are per-claim fields (§1, §4), never
