@@ -125,12 +125,38 @@ EXTRA_POSITIVES = {
         ("evaluation-report", "pos-example-org-evaluation-report-out-of-scope"),
         ("evaluation-report", "pos-example-org-evaluation-report-clause-ref"),
     ],
+    "human-rating/v1": [
+        ("human-rating", "pos-example-org-human-rating-stated-qualification"),
+    ],
 }
 
 # Further negatives, each of which the schema must reject:
 # record_version -> [(vectors subdir, name)].
 EXTRA_NEGATIVES = {
     "evaluation-report/v1": [("evaluation-report", "neg-empty-clause-ref")],
+    "human-rating/v1": [
+        ("human-rating", "neg-rater-missing-role"),
+        ("human-rating", "neg-rater-unknown-stated-by"),
+        ("human-rating", "neg-rater-extra-member"),
+        ("human-rating", "neg-unknown-member"),
+    ],
+}
+
+# Released vectors that stay VALID under the current schema, pinned by
+# SHA-256 so a regenerated vectors/SHA256SUMS cannot hide a rewrite:
+# record_version -> [(vectors subdir, file name, pinned SHA-256, why)].
+# pos-example-org-human-rating.json, released since v0.7.0, is the rating
+# sealed before section 5's optional `rater` member: it carries none and
+# must keep validating unchanged (the amendment is additive).
+PINNED_VALID_FIXTURES = {
+    "human-rating/v1": [
+        (
+            "human-rating",
+            "pos-example-org-human-rating.json",
+            "94b7b4963c43100bb407dd82435802e1fa334db9acd5aa68b792d2085f873fe0",
+            "a rating without `rater` stays valid (section 5, additive amendment)",
+        ),
+    ],
 }
 
 # Superseded vectors kept byte-for-byte: record_version -> [(vectors subdir,
@@ -247,6 +273,36 @@ def main() -> int:
         mutant["$defs"]["KOfN"]["additionalProperties"] = True
         return mutant
 
+    # Load-bearing rule for each further negative: (rule stripped, label).
+    # `schema` is an arbitrary JSON Schema document -- justified above
+    # _load_schema/_validator_for.
+    def _strip_rater_required(schema: dict) -> dict:
+        mutant = copy.deepcopy(schema)
+        mutant["$defs"]["RaterStatement"]["required"] = ["qualification", "stated_by"]
+        return mutant
+
+    def _open_stated_by(schema: dict) -> dict:
+        mutant = copy.deepcopy(schema)
+        mutant["$defs"]["RaterStatement"]["properties"]["stated_by"] = {"type": "string"}
+        return mutant
+
+    def _open_rater(schema: dict) -> dict:
+        mutant = copy.deepcopy(schema)
+        mutant["$defs"]["RaterStatement"]["additionalProperties"] = True
+        return mutant
+
+    def _open_human_rating(schema: dict) -> dict:
+        mutant = copy.deepcopy(schema)
+        mutant["$defs"]["HumanRating"]["additionalProperties"] = True
+        return mutant
+
+    EXTRA_NEGATIVE_MUTANTS = {
+        "neg-rater-missing-role": (_strip_rater_required, "RaterStatement.required's 'role' entry"),
+        "neg-rater-unknown-stated-by": (_open_stated_by, "RaterStatement.stated_by's enum"),
+        "neg-rater-extra-member": (_open_rater, "RaterStatement.additionalProperties's closure"),
+        "neg-unknown-member": (_open_human_rating, "HumanRating.additionalProperties's closure"),
+    }
+
     MUTANTS = {
         "contract-compile/v1": (mutant_contract_compile, "ContractCompile.required's 'human_approval' entry"),
         "adjudication/v1": (mutant_adjudication, "Adjudication's contradicted/contradicted_party if/then rule"),
@@ -334,6 +390,9 @@ def main() -> int:
                     _mutant_check(
                         f"{record_version}/{extra_name}", schema, clause_ref_mutant, extra_neg
                     )
+                elif extra_name in EXTRA_NEGATIVE_MUTANTS:
+                    strip, _label = EXTRA_NEGATIVE_MUTANTS[extra_name]
+                    _mutant_check(f"{record_version}/{extra_name}", schema, strip(schema), extra_neg)
             else:
                 findings.append(
                     f"NEGATIVE-DID-NOT-FAIL {record_version}/{extra_name}: validated clean"
@@ -352,6 +411,28 @@ def main() -> int:
 
         mutant_fn, mutant_label = MUTANTS[record_version]
         _mutant_check(f"{record_version}/{neg_name}", schema, mutant_fn(schema), neg_instance)
+
+        # 3b: PINNED VALID -- bytes pinned, and the current schema accepts them.
+        for pinned_subdir, pinned_file, pinned_sha, why in PINNED_VALID_FIXTURES.get(record_version, []):
+            pinned_path = VECTORS_DIR / pinned_subdir / pinned_file
+            if not pinned_path.exists():
+                findings.append(f"MISSING-PINNED {record_version}/{pinned_file}: {pinned_path} not found")
+                continue
+            actual_sha = hashlib.sha256(pinned_path.read_bytes()).hexdigest()
+            if actual_sha != pinned_sha:
+                findings.append(
+                    f"PINNED-BYTES-CHANGED {record_version}/{pinned_file}: sha256 {actual_sha}, "
+                    f"pinned {pinned_sha} -- a released vector is never rewritten"
+                )
+                continue
+            pinned_errors = list(validator.iter_errors(_load_fixture(pinned_path)))
+            if pinned_errors:
+                findings.append(
+                    f"PINNED-REJECTED {record_version}/{pinned_file}: {pinned_errors[0].message} ({why})"
+                )
+                continue
+            print(f"OK  PINNED        {record_version}/{pinned_file} -- bytes pinned, "
+                  f"valid under the current schema ({why})")
 
         # 3a: FROZEN -- bytes pinned, and the current schema rejects them.
         for frozen_subdir, frozen_file, pinned_sha, why in FROZEN_FIXTURES.get(record_version, []):

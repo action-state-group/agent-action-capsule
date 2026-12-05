@@ -4,7 +4,8 @@
  * and `human-rating/v1` (section 5, schemas/judge/human-rating-v1.json).
  *
  * Each reader returns the record only when it matches its schema exactly:
- * every required member present, no other member (each object in both
+ * every required member present, an optional member (human-rating's
+ * `rater`) only in its schema's shape, no other member (each object in both
  * schemas is `additionalProperties: false`), and each value of the type and
  * constant the schema fixes. A record that carries a stored rate, or any
  * other member the schema lacks, does not match and reads as undefined. The
@@ -55,6 +56,18 @@ export interface CalibrationSummaryRecord {
   readonly clauses: readonly CalibrationClauseTally[];
 }
 
+/**
+ * Section 5's optional `rater` statement: the role and qualification of the
+ * rater `raterRef` names, as stated and never verified. `statedBy` says who
+ * stated them; a reader shows them as stated by that party, never as checked.
+ */
+export interface RaterStatement {
+  readonly role: string;
+  readonly qualification: string;
+  /** `rater` (the rater, a person) or `designator` (the person who designated the rater). */
+  readonly statedBy: "rater" | "designator";
+}
+
 /** A `human-rating/v1` record as its schema defines it (`blind` is always true). */
 export interface HumanRatingRecord {
   readonly recordId: string;
@@ -64,6 +77,8 @@ export interface HumanRatingRecord {
   /** `case`, a citation with `citation_purpose: rated_case`. */
   readonly ratedCase: JudgeRecordCitation;
   readonly label: string;
+  /** Absent when the record carries no `rater` (every rating sealed before it was added). */
+  readonly rater?: RaterStatement;
 }
 
 const HEX_DIGEST = /^[0-9a-f]{64}$/u;
@@ -170,20 +185,44 @@ export function readCalibrationSummary(
   return { recordId, computedAt, judgePin, clauses };
 }
 
-/** The record when `value` matches human-rating-v1.json; otherwise undefined. */
-export function readHumanRating(value: unknown): HumanRatingRecord | undefined {
+const HUMAN_RATING_MEMBERS = [
+  "record_version",
+  "record_id",
+  "epistemic_type",
+  "rated_at",
+  "blind",
+  "rater_ref",
+  "case",
+  "label",
+] as const;
+
+const readRaterStatement = (value: unknown): RaterStatement | undefined => {
   if (
     !isObject(value) ||
-    !hasExactly(value, [
-      "record_version",
-      "record_id",
-      "epistemic_type",
-      "rated_at",
-      "blind",
-      "rater_ref",
-      "case",
-      "label",
-    ]) ||
+    !hasExactly(value, ["role", "qualification", "stated_by"])
+  )
+    return undefined;
+  const role = nonEmpty(value.role);
+  const qualification = nonEmpty(value.qualification);
+  const statedBy = value.stated_by;
+  if (
+    role === undefined ||
+    qualification === undefined ||
+    (statedBy !== "rater" && statedBy !== "designator")
+  )
+    return undefined;
+  return { role, qualification, statedBy };
+};
+
+/** The record when `value` matches human-rating-v1.json; otherwise undefined. */
+export function readHumanRating(value: unknown): HumanRatingRecord | undefined {
+  if (!isObject(value)) return undefined;
+  const hasRater = Object.hasOwn(value, "rater");
+  if (
+    !hasExactly(
+      value,
+      hasRater ? [...HUMAN_RATING_MEMBERS, "rater"] : HUMAN_RATING_MEMBERS,
+    ) ||
     value.record_version !== HUMAN_RATING_V1 ||
     value.epistemic_type !== "human_report" ||
     value.blind !== true
@@ -194,13 +233,17 @@ export function readHumanRating(value: unknown): HumanRatingRecord | undefined {
   const raterRef = nonEmpty(value.rater_ref);
   const ratedCase = readCitation(value.case, "rated_case");
   const label = nonEmpty(value.label);
+  const rater = hasRater ? readRaterStatement(value.rater) : undefined;
   if (
     recordId === undefined ||
     ratedAt === undefined ||
     raterRef === undefined ||
     ratedCase === undefined ||
-    label === undefined
+    label === undefined ||
+    (hasRater && rater === undefined)
   )
     return undefined;
-  return { recordId, ratedAt, raterRef, ratedCase, label };
+  return rater === undefined
+    ? { recordId, ratedAt, raterRef, ratedCase, label }
+    : { recordId, ratedAt, raterRef, ratedCase, label, rater };
 }
