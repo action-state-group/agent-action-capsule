@@ -136,6 +136,38 @@ describe("the readers accept exactly what the schemas accept", () => {
     ["blind false", (r) => (r.blind = false)],
   ];
 
+  const stated = (): Obj => ({
+    ...structuredClone(records.ratings[0]!),
+    rater: {
+      role: "airline support lead",
+      qualification: "eight years resolving airline fare and refund disputes",
+      stated_by: "rater",
+    },
+  });
+  const rater = (record: Obj): Obj => record.rater as Obj;
+  const raterMutations: Mutation[] = [
+    ["rater: null", (r) => (r.rater = null)],
+    ["rater: a string", (r) => (r.rater = "airline support lead")],
+    ["a rater without role", (r) => delete rater(r).role],
+    ["a rater without qualification", (r) => delete rater(r).qualification],
+    ["a rater without stated_by", (r) => delete rater(r).stated_by],
+    ["an empty role", (r) => (rater(r).role = "")],
+    ["an empty qualification", (r) => (rater(r).qualification = "")],
+    ["an unknown stated_by", (r) => (rater(r).stated_by = "verifier")],
+    ["a grader id in rater", (r) => (rater(r).id = "licence:example-0001")],
+  ];
+
+  it.each(raterMutations)(
+    "human-rating with %s: the reader agrees with the schema",
+    (_name, mutate) => {
+      const record = stated();
+      mutate(record);
+      const valid = ratingSchema(record);
+      expect(valid).toBe(false);
+      expect(readHumanRating(record) !== undefined).toBe(valid);
+    },
+  );
+
   it.each(summaryMutations)(
     "calibration-summary with %s: the reader agrees with the schema",
     (_name, mutate) => {
@@ -166,4 +198,42 @@ describe("the readers accept exactly what the schemas accept", () => {
       expect(readCalibrationSummary(record)).toBeUndefined();
     }
   });
+});
+
+describe("human-rating/v1's optional rater statement (section 5)", () => {
+  const vector = (name: string): Obj =>
+    json("vectors", "judge", "human-rating", `${name}.json`);
+
+  it("reads the released older rating with no rater member", () => {
+    const record = vector("pos-example-org-human-rating");
+    expect(Object.hasOwn(record, "rater")).toBe(false);
+    const read = readHumanRating(record);
+    expect(read).toBeDefined();
+    expect(read).not.toHaveProperty("rater");
+    expect(read?.raterRef).toBe("principal:example-org-rater-7f3c");
+  });
+
+  it("reads a new rating's role, qualification and who stated them", () => {
+    const read = readHumanRating(
+      vector("pos-example-org-human-rating-stated-qualification"),
+    );
+    expect(read?.rater).toEqual({
+      role: "airline support lead",
+      qualification: "eight years resolving airline fare and refund disputes",
+      statedBy: "designator",
+    });
+    expect(read?.raterRef).toBe("principal:example-org-rater-7f3c");
+  });
+
+  it.each(["rater", "designator"] as const)(
+    "accepts stated_by %s",
+    (statedBy) => {
+      const record = vector(
+        "pos-example-org-human-rating-stated-qualification",
+      );
+      (record.rater as Obj).stated_by = statedBy;
+      expect(ratingSchema(record)).toBe(true);
+      expect(readHumanRating(record)?.rater?.statedBy).toBe(statedBy);
+    },
+  );
 });

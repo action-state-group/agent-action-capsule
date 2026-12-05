@@ -163,7 +163,13 @@ class SampleManifestDoc(TypedDict):
 
 # --- human-rating/v1 -----------------------------------------------------------
 
-class HumanRatingDoc(TypedDict):
+class RaterStatementDoc(TypedDict):
+    role: str
+    qualification: str
+    stated_by: Literal["rater", "designator"]
+
+
+class _HumanRatingRequired(TypedDict):
     record_version: Literal["human-rating/v1"]
     record_id: str
     epistemic_type: Literal["human_report"]
@@ -172,6 +178,10 @@ class HumanRatingDoc(TypedDict):
     rater_ref: str
     case: CitationDoc
     label: str
+
+
+class HumanRatingDoc(_HumanRatingRequired, total=False):
+    rater: RaterStatementDoc
 
 
 # --- calibration-summary/v1 -----------------------------------------------------

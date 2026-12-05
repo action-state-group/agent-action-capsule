@@ -322,6 +322,37 @@ human_rating_neg = copy.deepcopy(human_rating_pos)
 human_rating_neg["blind"] = False
 write("human-rating", "neg-blind-false", human_rating_neg)
 
+# The same rating with the optional `rater` statement (section 5): role and
+# qualification as stated, never verified, and who stated them. The positive
+# above stays byte-identical: it is the released older-rating case (no
+# `rater`), frozen since v0.7.0 and pinned in check_judge_record_examples.py.
+human_rating_stated: HumanRatingDoc = copy.deepcopy(human_rating_pos)
+human_rating_stated["record_id"] = "hr-example-org-2"
+human_rating_stated["rater"] = {
+    "role": "airline support lead",
+    "qualification": "eight years resolving airline fare and refund disputes",
+    "stated_by": "designator",
+}
+write("human-rating", "pos-example-org-human-rating-stated-qualification", human_rating_stated)
+
+human_rating_no_role = copy.deepcopy(human_rating_stated)
+del human_rating_no_role["rater"]["role"]
+write("human-rating", "neg-rater-missing-role", human_rating_no_role)
+
+human_rating_bad_stater = copy.deepcopy(human_rating_stated)
+human_rating_bad_stater["rater"]["stated_by"] = "verifier"
+write("human-rating", "neg-rater-unknown-stated-by", human_rating_bad_stater)
+
+# A grader id was dropped from section 5 (a licence or registration number
+# identifies a person); `rater` stays closed, so an `id` member is refused.
+human_rating_rater_id = copy.deepcopy(human_rating_stated)
+human_rating_rater_id["rater"]["id"] = "licence:example-0001"
+write("human-rating", "neg-rater-extra-member", human_rating_rater_id)
+
+human_rating_ninth = copy.deepcopy(human_rating_pos)
+human_rating_ninth["rater_role"] = "airline support lead"
+write("human-rating", "neg-unknown-member", human_rating_ninth)
+
 
 # ---------------------------------------------------------------------------
 # calibration-summary/v1

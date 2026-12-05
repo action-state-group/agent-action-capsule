@@ -257,6 +257,10 @@ human-rating:
   rater_ref: principal_ref          # opaque; never a name in this schema
   case: citation                    # citation_purpose: rated_case
   label: string
+  rater?:                           # absent by default; stated, never verified
+    role: string
+    qualification: string
+    stated_by: rater | designator
 ```
 
 `blind` is a `const true`, not a boolean a producer can set `false` — a rating that is not blind
@@ -265,6 +269,28 @@ the Evidence Layer's own `principal_ref` convention: an opaque identifier whose 
 host-defined. A rater's real-world identity binding is out of scope here, exactly as the owning
 document states for `principal_ref` generally — this record never carries a display name, email, or
 other directly identifying string.
+
+`rater`, when present, carries the role and the qualification of the rater that `rater_ref` names
+in the same record, for example `role: "airline support lead"` or `qualification: "EU AI Act
+counsel"`. Both are statements: neither the producer, the store nor a reader verifies them, and a
+reader MUST present them as stated, naming who stated them, and MUST NOT present them as verified.
+`stated_by` names who made the statement:
+
+- `rater`: the rater is a person and states their own role and qualification;
+- `designator`: the person who designated the rater states them. When the designated rater is not
+  a person, `stated_by` MUST be `designator`: that person is the human who asserts this
+  `human_report`.
+
+`role` and `qualification` follow the rule above: never a name, email, licence or registration
+number, or other directly identifying string. `rater` carries no identifier of the rater; `rater_ref`
+stays the record's only reference to the rater. `rater` is optional and absent by default: a rating
+without it is valid, and a reader treats its absence as no statement, never as a missing or failed
+qualification. Every rating sealed before `rater` was added stays valid unchanged, so this member
+is an additive amendment of `human-rating/v1`, not a new version.
+
+Reader rollout. A reader that accepts exactly the members above without `rater` reads a rating
+that carries `rater` as not matching the schema. A producer writes `rater` only after the readers
+that read its ratings accept it.
 
 ## 6. Adjudication — `adjudication/v1`
 

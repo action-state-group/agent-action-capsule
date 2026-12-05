@@ -491,6 +491,29 @@ it("reads the cited calibration-summary/v1 record and its human ratings, and the
   expect(JSON.stringify(model.calibration)).not.toMatch(/\d\.\d|%/u);
 });
 
+it("reads a calibration claim citing old ratings and one with a stated rater qualification alike", async () => {
+  const statement = {
+    role: "airline support lead",
+    qualification: "eight years resolving airline fare and refund disputes",
+    stated_by: "designator",
+  };
+  const model = await calibrationModel((records) => {
+    records.ratings[0]!.rater = statement;
+  });
+  const reading = model.calibration[0]!;
+  expect(reading.state).toBe("read");
+  expect(reading.ratingsNotMatching).toBe(0);
+  expect(reading.clauses[0]!.recomputedAgreement).toEqual({ k: 1, n: 3 });
+  expect(reading.clauses[0]!.agreementCheck).toBe("matches");
+  expect(reading.ratings[0]!.rating.rater).toEqual({
+    role: statement.role,
+    qualification: statement.qualification,
+    statedBy: "designator",
+  });
+  expect(reading.ratings[1]!.rating).not.toHaveProperty("rater");
+  expect(reading.ratings[2]!.rating).not.toHaveProperty("rater");
+});
+
 it.each(["not_evaluable", "out_of_scope", "unsure"])(
   "leaves a rating labelled %s out of k and n, and out of held, so it cannot cause a mismatch",
   async (label) => {

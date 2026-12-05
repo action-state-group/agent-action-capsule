@@ -26,6 +26,10 @@ names a company.
 | `close-v1.json` | `pos-example-org-close-linked` | `neg-reconcile-without-peer-close` | a Close with `reconcile` requires `x-evidence-links` with exactly one `cites` link to the peer's Close (sections 0a, 3) |
 | `sample-manifest-v1.json` | `pos-example-org-sample-manifest` | `neg-cases-empty` | `cases` requires `minItems: 1` — a manifest naming zero cases is not a sample |
 | `human-rating-v1.json` | `pos-example-org-human-rating` | `neg-blind-false` | `blind` is fixed `true` (section 5) — a non-blind rating is not this schema |
+| `human-rating-v1.json` | `pos-example-org-human-rating-stated-qualification` | `neg-rater-missing-role` | the optional `rater` statement requires `role`, `qualification` and `stated_by` (section 5); `pos-example-org-human-rating`, released before `rater` existed, carries none and stays valid byte-for-byte (its SHA-256 is pinned in the checker) |
+| `human-rating-v1.json` | (as above) | `neg-rater-unknown-stated-by` | `stated_by` is `rater` or `designator` (section 5) |
+| `human-rating-v1.json` | (as above) | `neg-rater-extra-member` | `rater` is closed: it carries no grader id or other identifier (section 5) |
+| `human-rating-v1.json` | (as above) | `neg-unknown-member` | `HumanRating` stays closed: a member section 5 does not define is refused |
 | `calibration-summary-v1.json` | `pos-example-org-calibration-summary` | `neg-clause-with-rate-field` | `KOfN.additionalProperties: false` — no field in this family is a stored rate (section 8) |
 
 ## Frozen fixtures
