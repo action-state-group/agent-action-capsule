@@ -640,8 +640,9 @@ export interface ResultRoot extends RecordTimes {
   /**
    * `applicability_as_of` (spec section 4.3): the date the producer says
    * "in force" is judged against, present only when the document states
-   * it. Stated by the producer, never verified here. A view that
-   * shows it shows `generatedAt` beside it, each labeled, never one in place
+   * it. Stated by the producer, never verified here, and labeled as stated
+   * by the producer. A view that shows it shows the UTC date of
+   * `generatedAt` (`utcDateOf`) beside it, each labeled, never one in place
    * of the other.
    */
   readonly applicabilityAsOf?: string;
@@ -1053,7 +1054,9 @@ export function validateEvidenceResult(value: unknown): string[] {
           ? "generated_at: not an RFC 3339 date-time with an offset, and applicability_as_of is stated"
           : "generated_at: not an RFC 3339 date-time with an offset, and a claim is dated",
       );
-    if (statesAsOf && !isCalendarDate(value.applicability_as_of))
+    if (statesAsOf && typeof value.applicability_as_of !== "string")
+      findings.push("applicability_as_of: not a string");
+    else if (statesAsOf && !isCalendarDate(value.applicability_as_of))
       findings.push(
         `applicability_as_of: ${JSON.stringify(value.applicability_as_of)} is not a calendar date`,
       );

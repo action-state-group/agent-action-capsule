@@ -148,6 +148,20 @@ describe("Result v0 sections 4.2 and 4.3", () => {
     expect(validateEvidenceResult(vector(name))).toContain(finding);
   });
 
+  it("refuses a non-string applicability_as_of without throwing", () => {
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    for (const stated of [1n, circular, 20260301, null]) {
+      const doc = {
+        ...vector("pos-example-org-applicability-as-of-boundary-result"),
+        applicability_as_of: stated,
+      };
+      expect(validateEvidenceResult(doc)).toContain(
+        "applicability_as_of: not a string",
+      );
+    }
+  });
+
   it("judges in force as of applicability_as_of when it is stated", () => {
     const doc = vector("pos-example-org-applicability-as-of-result");
     expect(asOfDate(doc)).toBe("2026-03-01");

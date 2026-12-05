@@ -164,8 +164,10 @@ later verdict as "(readiness)", and, whenever a claim is dated, "In force as
 of <date>" with the label that the dates and the switch come from the
 contract and are not re-checked here. `ResultClaim.outOfScopeAllowed`,
 `appliesFrom` and `later` carry the copied facts. `ResultRoot.applicabilityAsOf`
-carries the producer's stated as-of date; a view that shows it shows
-`generatedAt` beside it, each labeled, never one in place of the other.
+carries the producer's stated as-of date, which a view labels as stated by the
+producer, never as verified or as copied from the contract. A view that shows
+it shows the UTC date of `generatedAt` (`utcDateOf`) beside it, each labeled,
+never one in place of the other.
 
 **Reason (spec §4.4).** `ResultClaim.reason` carries a claim's `reason` token
 as written, and `reasonKind` its kind from `REASON_KINDS`, the section's
