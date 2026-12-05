@@ -605,6 +605,26 @@ describe("buildResultRoot", () => {
     expect(Object.hasOwn(REASON_KINDS, "toString")).toBe(false);
   });
 
+  it("exposes applicability_as_of beside generated_at, only when stated (spec section 4.3)", async () => {
+    const plainSource = fixture("result-root-bundle.json");
+    const statedSource = fixture("result-root-bundle.json");
+    // No claim is dated, so the as-of date changes no bucket.
+    resultOf(statedSource).applicability_as_of = "2026-03-01";
+    const plain = await buildResultRoot(
+      (await sealEvidenceBundle(plainSource)).bundle,
+    );
+    const stated = await buildResultRoot(
+      (await sealEvidenceBundle(statedSource)).bundle,
+    );
+    expect(Object.hasOwn(plain, "applicabilityAsOf")).toBe(false);
+    expect(stated.applicabilityAsOf).toBe("2026-03-01");
+    expect(stated.generatedAt).toBe(plain.generatedAt);
+    expect(stated.generatedAt).toBe("2026-09-16T00:00:00Z");
+    expect(stated.claims).toEqual(plain.claims);
+    expect(stated.buckets).toEqual(plain.buckets);
+    expect(stated.coverage).toEqual(plain.coverage);
+  });
+
   it("carries subject_bundle and reads it for nothing else (spec section 4.5)", async () => {
     const plainSource = fixture("result-root-bundle.json");
     const namedSource = fixture("result-root-bundle.json");
