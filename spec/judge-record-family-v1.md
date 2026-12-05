@@ -272,8 +272,10 @@ other directly identifying string.
 
 `rater`, when present, carries the role and the qualification of the rater that `rater_ref` names
 in the same record, for example `role: "airline support lead"` or `qualification: "EU AI Act
-counsel"`. Both are statements: neither the producer, the store nor a reader verifies them, and a
-reader MUST present them as stated, naming who stated them, and MUST NOT present them as verified.
+counsel"`. Both are non-empty strings; a producer that cannot give both omits `rater` entirely.
+Both are statements: neither the producer, the store nor a reader verifies them. A reader that
+shows them to a person MUST show them as stated, naming who stated them (as stated by the rater, or
+as stated by the person who designated this rater), and MUST NOT show them as verified.
 `stated_by` names who made the statement:
 
 - `rater`: the rater is a person and states their own role and qualification;
