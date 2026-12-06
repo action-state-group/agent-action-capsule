@@ -13,7 +13,7 @@ use crate::canonical::json_digest;
 use crate::json;
 use crate::verify::{self, is_hex64, VerificationResult};
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
 pub const MATCH: &str = "disclosure_match";
@@ -236,9 +236,10 @@ pub fn parse_policy(policy_text: &str) -> Result<BTreeMap<String, Vec<String>>, 
         };
         let list = entry["disclose"].as_array().ok_or_else(not_a_list)?;
         let mut members: Vec<String> = Vec::with_capacity(list.len());
+        let mut seen: HashSet<&str> = HashSet::with_capacity(list.len());
         for item in list {
             let member = item.as_str().ok_or_else(not_a_list)?;
-            if members.iter().any(|m| m == member) {
+            if !seen.insert(member) {
                 return Err(malformed(format!(
                     "disclose for {recipient:?} repeats a member"
                 )));

@@ -268,3 +268,16 @@ fn unlisted_members_are_withheld_and_inputs_unchanged() {
     assert_eq!(record, record_before);
     assert_eq!(envelope["capsule"], capsule_before);
 }
+
+/// `build` checks members in sorted order whatever order the map holds them
+/// (`serde_json/preserve_order` keeps insertion order, and scripts/check.sh
+/// runs with it), so the first refusal is the same in every build.
+#[test]
+fn build_refuses_the_first_member_in_sorted_order() {
+    let (capsule, _) = fixture();
+    let mut disclosures = Map::new();
+    disclosures.insert("unknown".into(), json!(1));
+    disclosures.insert("agent_input".into(), json!("tampered"));
+    let got = build(capsule, disclosures);
+    assert_eq!(code(got), ("disclosure_mismatch", "agent_input".into()));
+}
