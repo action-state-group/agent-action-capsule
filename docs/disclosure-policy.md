@@ -49,8 +49,7 @@ refusal produces no envelope.
 | Python | `agent_action_capsule.build_disclosure_envelope_from_policy(capsule, record, policy_text, recipient)` |
 | Go | `disclosure.BuildFromPolicy(capsule, record, policyText, recipient)` |
 | TypeScript | `buildDisclosureEnvelopeFromPolicy(capsule, record, policyText, recipient)` |
-
-The Rust crate has no Disclosure Envelope builder yet, so it has no entry point.
+| Rust | `agent_action_capsule::disclosure::build_from_policy(capsule, &record, policy_text, recipient)` |
 
 Refusals carry a stable code before the first colon: `policy_malformed` (which also covers a repeated object name),
 `policy_recipient_required`, `policy_unknown_recipient`,
