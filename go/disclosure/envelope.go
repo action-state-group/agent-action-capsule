@@ -143,23 +143,24 @@ func Build(capsule map[string]interface{}, disclosures map[string]interface{}) (
 		if err != nil || computed != stored {
 			return nil, fmt.Errorf("%s: %s", Mismatch, member)
 		}
-		// TooDeep first: it stops a value that contains itself before Marshal sees it.
+		// JSONDigest above already refused a value that contains itself or nests
+		// past the limit; this is the text a reader would get.
 		wrapped := map[string]interface{}{"disclosures": map[string]interface{}{member: value}}
-		if canonical.TooDeep(wrapped) || !serializesAndReadsBack(wrapped) {
+		if !serializesAndReadsBack(wrapped) {
 			return nil, fmt.Errorf("%s: %s", Mismatch, member)
 		}
 	}
-	if canonical.TooDeep(map[string]interface{}{"capsule": capsule}) || !serializesAndReadsBack(map[string]interface{}{"capsule": capsule}) {
+	// Marshal stops a value that contains itself with an error.
+	if !serializesAndReadsBack(map[string]interface{}{"capsule": capsule}) {
 		return nil, fmt.Errorf("%s: capsule", Mismatch)
 	}
 	return map[string]interface{}{"capsule": capsule, "disclosures": disclosures}, nil
 }
 
 // serializesAndReadsBack reports whether value has a JSON text and the strict
-// reader (nesting limit included) accepts it. Marshalling counts every
-// container encoding/json can emit, not only the generic map and slice types
-// canonical.TooDeep walks, and refuses what it cannot write (an invalid
-// json.Number, say).
+// reader (nesting limit included) accepts it. The judgement is of the text
+// encoding/json writes, so a nil slice (written as null) is not a level and an
+// invalid json.Number is refused.
 func serializesAndReadsBack(value interface{}) bool {
 	text, err := json.Marshal(value)
 	if err != nil {

@@ -124,3 +124,16 @@ func TestAPreimageThatCannotBeSerializedIsRefused(t *testing.T) {
 	_, err := disclosure.Build(capsule, map[string]interface{}{"agent_input": preimage})
 	require.EqualError(t, err, "disclosure_mismatch: agent_input")
 }
+
+func TestANilSliceIsNotALevel(t *testing.T) {
+	// 126 arrays around a nil slice are written as 126 arrays around null.
+	var inner interface{} = []interface{}(nil)
+	capsule := deeperCapsule(t, 1, func(v interface{}) interface{} { return v })
+	for i := 0; i < 126; i++ {
+		inner = []interface{}{inner}
+	}
+	capsule["extra"] = inner // the Capsule sits one level below the envelope: 127 levels in all
+	envelope, err := disclosure.Build(capsule, map[string]interface{}{})
+	require.NoError(t, err)
+	require.NoError(t, readBack(t, envelope))
+}

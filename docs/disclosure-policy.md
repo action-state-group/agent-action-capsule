@@ -71,7 +71,7 @@ members the refusal is for the first member in sorted order, the same in every l
 - **Integers.** A policy holds no integer. One in a recipient's `disclose` list, however
   many digits it has, is read as an integer token and refused as `policy_malformed` only
   when that recipient is reached in sorted order, so an earlier recipient's refusal still
-  comes first in every language. An integer anywhere else (`format_version`, say) refuses
+  comes first in every language. An integer in the top-level structure (`format_version`, say) refuses
   the whole policy before any recipient is checked.
 
 The vectors are in [`vectors/disclosure-policy/`](../vectors/disclosure-policy/).

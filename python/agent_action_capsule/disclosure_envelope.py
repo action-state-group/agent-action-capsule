@@ -17,7 +17,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from .canonical import FloatInDigestError, UnsafeIntegerError, json_digest, too_deep
+from .canonical import FloatInDigestError, UnsafeIntegerError, json_digest, json_text_too_deep, too_deep
 from .registries import DISCLOSURE_ELIGIBLE_FIELDS
 from .verify import VerificationResult, verify
 
@@ -124,14 +124,15 @@ def build_disclosure_envelope(capsule: Mapping[str, Any], disclosures: Mapping[s
             raise ValueError(f"{MISMATCH}: {member}")
         if too_deep({"disclosures": {member: value}}):
             raise ValueError(f"{MISMATCH}: {member}")
-    if too_deep({"capsule": capsule}):
-        raise ValueError(f"{MISMATCH}: capsule")
     try:
-        # A Capsule that cannot be serialized (a Mapping that is not a dict, say)
-        # is not an envelope a reader could read back.
-        json.dumps(capsule)
+        # The Capsule is judged by the text json.dumps writes for it, the text a
+        # reader would get: a Mapping that is not a dict, a NaN or a value that
+        # contains itself cannot be read back.
+        text = json.dumps({"capsule": capsule}, allow_nan=False)
     except (TypeError, ValueError, RecursionError) as err:
         raise ValueError(f"{MISMATCH}: capsule") from err
+    if json_text_too_deep(text):
+        raise ValueError(f"{MISMATCH}: capsule")
     return {"capsule": capsule, "disclosures": dict(disclosures)}
 
 

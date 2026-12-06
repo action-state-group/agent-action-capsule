@@ -125,3 +125,18 @@ def test_a_capsule_that_cannot_be_serialized_is_refused():
     capsule = MappingProxyType(_capsule(agent_input_digest=None))
     with pytest.raises(ValueError, match="^disclosure_mismatch: capsule"):
         build_disclosure_envelope(capsule, {})
+
+
+def test_a_capsule_the_text_of_which_nests_past_the_limit_is_refused_whatever_its_type():
+    class Sneaky(dict):
+        """items() shows a level that values() does not."""
+
+        def values(self):
+            return []
+
+    capsule = Sneaky(_capsule(agent_input_digest=None))
+    capsule["extra"] = _nested(127)
+    with pytest.raises(ValueError, match="^disclosure_mismatch: capsule"):
+        build_disclosure_envelope(capsule, {})
+    with pytest.raises(ValueError, match="^disclosure_mismatch: capsule"):
+        build_disclosure_envelope({**_capsule(agent_input_digest=None), "n": float("nan")}, {})
