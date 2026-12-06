@@ -169,7 +169,9 @@ pub fn verify_envelope(envelope: &Value) -> EnvelopeResult {
 /// a DE-3 digest mismatch with the verifier's codes, for the first failing
 /// member in sorted order. It reads no store, ledger or producer package, and
 /// takes both arguments by value so nothing deeper than the decoder accepts
-/// is ever copied.
+/// is ever copied. A caller-built value nested past 128 levels is dropped
+/// recursively here on a refusal, as it would be in the caller; keep such
+/// values out of this call.
 pub fn build(capsule: Value, disclosures: Map<String, Value>) -> Result<Value, DisclosureError> {
     for member in sorted_members(&disclosures) {
         let code = classify(&capsule, member, &disclosures[member]);
