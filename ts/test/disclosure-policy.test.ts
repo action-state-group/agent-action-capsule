@@ -8,6 +8,7 @@ import {
   verifyDisclosureEnvelope,
   type ParsedJson,
 } from "../src/index.js";
+import { jsonDigest, type JsonNumber } from "../src/json.js";
 
 const root = resolve(
   import.meta.dirname,
@@ -41,7 +42,9 @@ const readInput = (name: string): PolicyInput => {
   // A synthetic case's text would itself nest past the limit, so the member's
   // preimage is built here.
   for (const [member, depth] of Object.entries(input.synthetic_nesting ?? {}))
-    input.record[member] = nestedArrays(depth);
+    input.record[member] = nestedArrays(
+      Number((depth as unknown as JsonNumber).raw),
+    );
   return input;
 };
 
@@ -55,6 +58,16 @@ describe("disclosure policy corpus", () => {
       const expected = JSON.parse(
         readFileSync(resolve(root, item.name, "expected.json"), "utf8"),
       ) as { ok: boolean; error_code: string | null; members: string[] | null };
+      // A synthetic preimage must match its committed digest, or the build would
+      // be refused for the digest and the depth check would go unproven.
+      for (const member of Object.keys(input.synthetic_nesting ?? {})) {
+        const compute = (
+          input.capsule.model_attestation as Record<string, ParsedJson>
+        ).compute_attestation as Record<string, ParsedJson>;
+        expect(await jsonDigest(input.record[member] as ParsedJson)).toBe(
+          compute[`${member}_digest`],
+        );
+      }
       const run = () =>
         buildDisclosureEnvelopeFromPolicy(
           input.capsule,

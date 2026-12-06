@@ -13,3 +13,20 @@ export function resolveDisclosurePath(
   }
   return value;
 }
+
+/**
+ * Order by code point, as Go, Python and Rust order strings, so the first
+ * refusal over several members or recipients is the same in every language
+ * (a plain `<` compares UTF-16 code units, which differs above U+FFFF).
+ */
+export function compareCodePoints(a: string, b: string): number {
+  const left = Array.from(a);
+  const right = Array.from(b);
+  for (let i = 0; i < Math.min(left.length, right.length); i += 1) {
+    const x = left[i] as string;
+    const y = right[i] as string;
+    if (x !== y)
+      return (x.codePointAt(0) as number) - (y.codePointAt(0) as number);
+  }
+  return left.length - right.length;
+}

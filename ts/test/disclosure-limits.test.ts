@@ -146,4 +146,11 @@ describe("disclosure envelope limits", () => {
       buildDisclosureEnvelopeFromPolicy(capsule, {}, alone, "a"),
     ).rejects.toThrow(/^policy_malformed/);
   });
+
+  it("orders refused members by code point, as the other languages do", async () => {
+    const capsule = await capsuleWith({});
+    await expect(
+      buildDisclosureEnvelope(capsule, { "\u{10000}": null, "\ue000": null }),
+    ).rejects.toThrow(/^disclosure_ineligible_field: \ue000$/);
+  });
 });

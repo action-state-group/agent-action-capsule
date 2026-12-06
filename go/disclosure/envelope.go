@@ -143,24 +143,29 @@ func Build(capsule map[string]interface{}, disclosures map[string]interface{}) (
 		if err != nil || computed != stored {
 			return nil, fmt.Errorf("%s: %s", Mismatch, member)
 		}
+		// TooDeep first: it stops a value that contains itself before Marshal sees it.
 		wrapped := map[string]interface{}{"disclosures": map[string]interface{}{member: value}}
-		if canonical.TooDeep(wrapped) {
+		if canonical.TooDeep(wrapped) || !serializesAndReadsBack(wrapped) {
 			return nil, fmt.Errorf("%s: %s", Mismatch, member)
 		}
 	}
-	// Marshalling then reading the text back counts every container encoding/json
-	// can emit, not only the generic map and slice types canonical.TooDeep walks.
-	text, err := json.Marshal(map[string]interface{}{"capsule": capsule})
-	if err != nil || !readsBack(text) {
+	if canonical.TooDeep(map[string]interface{}{"capsule": capsule}) || !serializesAndReadsBack(map[string]interface{}{"capsule": capsule}) {
 		return nil, fmt.Errorf("%s: capsule", Mismatch)
 	}
 	return map[string]interface{}{"capsule": capsule, "disclosures": disclosures}, nil
 }
 
-// readsBack reports whether the strict reader (nesting limit included) accepts
-// the JSON text.
-func readsBack(text []byte) bool {
-	_, err := evidencerequest.DecodeJSON(text)
+// serializesAndReadsBack reports whether value has a JSON text and the strict
+// reader (nesting limit included) accepts it. Marshalling counts every
+// container encoding/json can emit, not only the generic map and slice types
+// canonical.TooDeep walks, and refuses what it cannot write (an invalid
+// json.Number, say).
+func serializesAndReadsBack(value interface{}) bool {
+	text, err := json.Marshal(value)
+	if err != nil {
+		return false
+	}
+	_, err = evidencerequest.DecodeJSON(text)
 	return err == nil
 }
 

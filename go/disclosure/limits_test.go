@@ -116,3 +116,11 @@ func TestLongIntegerInAPolicyDoesNotReorderTheRefusals(t *testing.T) {
 	_, err = disclosure.BuildFromPolicy(limitsCapsule(t, nil), map[string]interface{}{}, alone, "a")
 	require.ErrorContains(t, err, "policy_malformed")
 }
+
+func TestAPreimageThatCannotBeSerializedIsRefused(t *testing.T) {
+	// "01" is not a JSON number; the digest reads the token, Marshal refuses it.
+	preimage := []interface{}{json.Number("01")}
+	capsule := limitsCapsule(t, map[string]interface{}{"agent_input_digest": preimage})
+	_, err := disclosure.Build(capsule, map[string]interface{}{"agent_input": preimage})
+	require.EqualError(t, err, "disclosure_mismatch: agent_input")
+}

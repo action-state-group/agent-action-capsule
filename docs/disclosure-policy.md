@@ -68,9 +68,10 @@ members the refusal is for the first member in sorted order, the same in every l
   digested) and a deeper Capsule as `disclosure_mismatch: capsule`, so every envelope an
   entry point builds is read back by a strict reader at the 128-level limit. The check
   runs after the member's DE-1 to DE-3 checks, in sorted order, and the Capsule's last.
-- **Integers.** A policy holds no integer. One anywhere in the file, however many digits
-  it has, is read as an integer token and refused where a member name is expected
-  (`policy_malformed`) only after the earlier recipients in sorted order are checked, so an
-  earlier recipient's refusal still comes first in every language.
+- **Integers.** A policy holds no integer. One in a recipient's `disclose` list, however
+  many digits it has, is read as an integer token and refused as `policy_malformed` only
+  when that recipient is reached in sorted order, so an earlier recipient's refusal still
+  comes first in every language. An integer anywhere else (`format_version`, say) refuses
+  the whole policy before any recipient is checked.
 
 The vectors are in [`vectors/disclosure-policy/`](../vectors/disclosure-policy/).

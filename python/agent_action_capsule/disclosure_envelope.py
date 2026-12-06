@@ -11,6 +11,7 @@ second hashing path.
 """
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -125,6 +126,12 @@ def build_disclosure_envelope(capsule: Mapping[str, Any], disclosures: Mapping[s
             raise ValueError(f"{MISMATCH}: {member}")
     if too_deep({"capsule": capsule}):
         raise ValueError(f"{MISMATCH}: capsule")
+    try:
+        # A Capsule that cannot be serialized (a Mapping that is not a dict, say)
+        # is not an envelope a reader could read back.
+        json.dumps(capsule)
+    except (TypeError, ValueError, RecursionError) as err:
+        raise ValueError(f"{MISMATCH}: capsule") from err
     return {"capsule": capsule, "disclosures": dict(disclosures)}
 
 

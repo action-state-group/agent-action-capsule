@@ -11,6 +11,18 @@ use std::path::PathBuf;
 
 const POLICY: &str = r#"{"format_version":"1","recipients":{"a":{"disclose":["agent_input"]}}}"#;
 
+/// Takes `value` apart one level at a time (its own `Drop` recurses).
+fn dismantle(value: Value) {
+    let mut stack = vec![value];
+    while let Some(value) = stack.pop() {
+        match value {
+            Value::Array(items) => stack.extend(items),
+            Value::Object(members) => stack.extend(members.into_iter().map(|(_, v)| v)),
+            _ => {}
+        }
+    }
+}
+
 fn nested(depth: usize) -> Value {
     let mut value = Value::Null;
     for _ in 0..depth {
@@ -189,4 +201,23 @@ fn a_refused_too_deep_capsule_is_not_dropped_recursively_by_build_from_policy() 
         let err = build_from_policy(deep(), &Map::new(), POLICY, "a").unwrap_err();
         assert_eq!(err.code, "policy_member_not_in_record");
     });
+}
+
+#[test]
+fn a_too_deep_borrowed_record_member_is_refused_without_being_copied() {
+    // The record is the caller's: the library must not clone a preimage before
+    // its digest matched (cloning a Value recurses once per level).
+    let base = capsule(&[("agent_input_digest", &Value::Null)]);
+    let rec = record("agent_input", nested(DEEP));
+    let rec = std::sync::Arc::new(rec);
+    let held = rec.clone();
+    on_small_stack(move || {
+        let err = build_from_policy(base, &held, POLICY, "a").unwrap_err();
+        assert_eq!(err.to_string(), "disclosure_mismatch: agent_input");
+    });
+    // Taken apart by the test, which owns the value.
+    let rec = std::sync::Arc::try_unwrap(rec).unwrap();
+    for (_, value) in rec {
+        dismantle(value);
+    }
 }

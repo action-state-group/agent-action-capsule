@@ -117,3 +117,11 @@ def test_long_integer_in_a_policy_does_not_reorder_the_refusals():
     alone = '{"format_version":"1","recipients":{"a":{"disclose":[' + digits + "]}}}"
     with pytest.raises(ValueError, match="^policy_malformed"):
         build_disclosure_envelope_from_policy(_capsule(), {}, alone, "a")
+
+
+def test_a_capsule_that_cannot_be_serialized_is_refused():
+    from types import MappingProxyType
+
+    capsule = MappingProxyType(_capsule(agent_input_digest=None))
+    with pytest.raises(ValueError, match="^disclosure_mismatch: capsule"):
+        build_disclosure_envelope(capsule, {})

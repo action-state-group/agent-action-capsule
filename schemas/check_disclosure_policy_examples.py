@@ -24,6 +24,7 @@ readers' vector tests.
 from __future__ import annotations
 
 import copy
+import decimal
 import json
 import sys
 from pathlib import Path
@@ -57,9 +58,9 @@ BUILD_REFUSED = {
 
 
 def _loads(text: str):
-    # An integer stands in as 0: this check only asks which type a value has, and
-    # CPython refuses to convert an integer of more than 4,300 digits.
-    return json.loads(text, parse_int=lambda _digits: 0)
+    # A Decimal keeps integers apart (uniqueItems) and, unlike int, CPython does
+    # not refuse it for having more than 4,300 digits.
+    return json.loads(text, parse_int=decimal.Decimal)
 
 
 def _validator(schema: dict):

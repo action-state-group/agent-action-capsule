@@ -1,5 +1,5 @@
 import { asJsonObject, isHex64, jsonDigest, type ParsedJson } from "./json.js";
-import { resolveDisclosurePath } from "./disclosure-path.js";
+import { compareCodePoints, resolveDisclosurePath } from "./disclosure-path.js";
 import { disclosureEligibleFields } from "./registries.js";
 import { nestedTooDeep } from "./nesting.js";
 import { verifyClass1, type VerificationResult } from "./verify.js";
@@ -33,9 +33,7 @@ export async function buildDisclosureEnvelope(
   // One snapshot, taken before the first await: the members checked below are
   // the members returned, whatever the caller does meanwhile.
   const snapshot: Record<string, ParsedJson> = { ...disclosures };
-  const members = Object.keys(snapshot).sort((a, b) =>
-    a < b ? -1 : a > b ? 1 : 0,
-  );
+  const members = Object.keys(snapshot).sort(compareCodePoints);
   for (const member of members) {
     const value = snapshot[member] as ParsedJson;
     const path = Object.hasOwn(disclosureEligibleFields, member)
