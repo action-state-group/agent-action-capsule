@@ -1,0 +1,10 @@
+{
+  "description": "a preimage nested 126 levels builds: the envelope's own text nests 128 levels, the shared limit",
+  "kind": "positive",
+  "ok": true,
+  "members": [
+    "agent_input"
+  ],
+  "provenance": "spec-derived",
+  "error_code": null
+}

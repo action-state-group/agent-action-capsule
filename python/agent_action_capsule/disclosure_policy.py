@@ -46,6 +46,22 @@ def _reject_constant(name: str) -> Any:
     raise ValueError(f"{name} is not JSON")
 
 
+class _Integer:
+    """An integer token in a policy file.
+
+    A policy holds no integer, so the value is never read. Decoding it as an
+    ``int`` would fail on a text with a very long integer (CPython limits the
+    digits of an ``int`` conversion) before any recipient is checked, and the
+    refusal would no longer be the first in sorted order as in Go, TypeScript
+    and Rust. The token is not a string, so it is still refused where a member
+    name is expected.
+    """
+
+
+def _integer_token(_text: str) -> Any:
+    return _Integer()
+
+
 def _holds_surrogate(value: Any) -> bool:
     stack = [value]
     while stack:
@@ -77,7 +93,9 @@ def parse_disclosure_policy(policy_text: str) -> dict[str, list[str]]:
     if not isinstance(policy_text, str):
         raise _malformed("the policy is not text")
     try:
-        parsed = loads_bounded(policy_text, object_pairs_hook=_no_duplicates, parse_constant=_reject_constant)
+        parsed = loads_bounded(
+            policy_text, object_pairs_hook=_no_duplicates, parse_constant=_reject_constant, parse_int=_integer_token
+        )
     except (ValueError, TypeError, RecursionError) as err:
         raise _malformed(str(err)) from err
     if _holds_surrogate(parsed):
@@ -133,8 +151,6 @@ def build_disclosure_envelope_from_policy(
     for member in members:
         if member not in record:
             raise ValueError(f"{POLICY_MEMBER_NOT_IN_RECORD}: {member}")
-    # One member at a time in sorted order so the first refusal is the same in
-    # every language; the final call builds the envelope.
-    for member in members:
-        build_disclosure_envelope(capsule, {member: record[member]})
+    # The builder checks the members in sorted order, then the Capsule once, so
+    # the first refusal is the same in every language.
     return build_disclosure_envelope(capsule, {member: record[member] for member in members})

@@ -1,0 +1,8 @@
+{
+  "description": "a 4,301-digit integer where a member name is expected refuses the policy as malformed",
+  "kind": "negative",
+  "ok": false,
+  "error_code": "policy_malformed",
+  "provenance": "spec-derived",
+  "members": null
+}

@@ -24,6 +24,7 @@ readers' vector tests.
 from __future__ import annotations
 
 import copy
+import decimal
 import json
 import sys
 from pathlib import Path
@@ -40,6 +41,8 @@ STRUCTURE_REFUSED = {
     "neg-empty-recipients": lambda s: s["properties"]["recipients"].pop("minProperties"),
     "neg-duplicate-member-before-ineligible": lambda s: s["properties"]["recipients"]["additionalProperties"]["properties"]["disclose"].pop("uniqueItems"),
     "neg-first-invalid-recipient-in-sorted-order": lambda s: s["properties"]["recipients"]["additionalProperties"]["properties"]["disclose"].pop("uniqueItems"),
+    "neg-long-integer-in-disclose": lambda s: s["properties"]["recipients"]["additionalProperties"]["properties"]["disclose"].pop("items"),
+    "neg-long-integer-after-ineligible-recipient": lambda s: s["properties"]["recipients"]["additionalProperties"]["properties"]["disclose"].pop("items"),
     "neg-duplicate-member": lambda s: s["properties"]["recipients"]["additionalProperties"]["properties"]["disclose"].pop("uniqueItems"),
 }
 # Refused by the readers for a reason the schema does not express.
@@ -52,6 +55,12 @@ BUILD_REFUSED = {
     "neg-byte-order-mark",
     "neg-lone-surrogate",
 }
+
+
+def _loads(text: str):
+    # A Decimal keeps integers apart (uniqueItems) and, unlike int, CPython does
+    # not refuse it for having more than 4,300 digits.
+    return json.loads(text, parse_int=decimal.Decimal)
 
 
 def _validator(schema: dict):
@@ -73,14 +82,14 @@ def main() -> int:
         policy = json.loads((VECTORS / name / "input.json").read_text(encoding="utf-8"))["policy"]
         if name in BUILD_REFUSED:
             continue
-        valid = validator.is_valid(json.loads(policy))
+        valid = validator.is_valid(_loads(policy))
         if name in STRUCTURE_REFUSED:
             if valid:
                 findings.append(f"{name}: the schema accepts a policy the readers refuse as malformed")
                 continue
             mutant = copy.deepcopy(schema)
             STRUCTURE_REFUSED[name](mutant)
-            if not _validator(mutant).is_valid(json.loads(policy)):
+            if not _validator(mutant).is_valid(_loads(policy)):
                 findings.append(f"{name}: its schema rule is not load-bearing (still rejected without it)")
         elif not valid:
             findings.append(f"{name}: the schema rejects a policy the readers accept structurally")

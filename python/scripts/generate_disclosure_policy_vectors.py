@@ -52,11 +52,31 @@ NULL_INPUT = capsule(agent_input_digest=None)
 RECORD = {"agent_input": AGENT_INPUT, "agent_output": AGENT_OUTPUT}
 
 
+def nested(depth: int):
+    """``depth`` nested arrays around ``null``: ``nested(1)`` is ``[null]``."""
+    value = None
+    for _ in range(depth):
+        value = [value]
+    return value
+
+
+# The envelope adds two levels around a preimage, so 126 is the deepest preimage
+# whose envelope text nests 128 levels.
+AT_LIMIT = nested(126)
+PAST_LIMIT = nested(127)
+AT_LIMIT_CAPSULE = capsule(agent_input_digest=AT_LIMIT)
+PAST_LIMIT_CAPSULE = capsule(agent_input_digest=PAST_LIMIT)
+LONG_INTEGER = "9" * 4301
+
+
 def policy(recipients: dict, **extra) -> str:
     return json.dumps({"format_version": "1", "recipients": recipients, **extra}, indent=2)
 
 
-# (name, description, capsule, record, policy text, recipient, expected)
+# (name, description, capsule, record, policy text, recipient, expected[, synthetic_nesting])
+# synthetic_nesting maps a record member to a depth: the runner replaces that member's
+# preimage with that many nested arrays around null, because the text of such a case
+# would itself nest past the limit every reader enforces.
 # expected: {"members": [...]} for a built envelope, {"error_code": "..."} for a refusal.
 CASES = [
     ("pos-two-recipients-auditor", "one Capsule, the auditor recipient gets both eligible fields",
@@ -116,12 +136,33 @@ CASES = [
     ("neg-first-refusal-in-member-order", "with two failing members the first refusal is the one for agent_input, the first in sorted order",
      INPUT_ONLY, {"agent_input": {"amount": "1.00"}, "agent_output": AGENT_OUTPUT}, POLICY, "auditor",
      {"error_code": "disclosure_mismatch"}),
+    ("neg-long-integer-after-ineligible-recipient",
+     "an earlier recipient in sorted order lists an ineligible member and a later one holds a 4,301-digit integer: the refusal is the earlier recipient's, in every language",
+     BOTH, RECORD,
+     '{"format_version":"1","recipients":{"a":{"disclose":["secret"]},"b":{"disclose":[' + LONG_INTEGER + ']}}}',
+     "a", {"error_code": "disclosure_ineligible_field"}),
+    ("neg-long-integer-in-disclose",
+     "a 4,301-digit integer where a member name is expected refuses the policy as malformed",
+     BOTH, RECORD, '{"format_version":"1","recipients":{"a":{"disclose":[' + LONG_INTEGER + ']}}}', "a",
+     {"error_code": "policy_malformed"}),
+    ("pos-preimage-at-envelope-limit",
+     "a preimage nested 126 levels builds: the envelope's own text nests 128 levels, the shared limit",
+     AT_LIMIT_CAPSULE, {"agent_input": AT_LIMIT}, policy({"auditor": {"disclose": ["agent_input"]}}), "auditor",
+     {"members": ["agent_input"]}),
+    ("neg-preimage-past-envelope-limit",
+     "a preimage nested 127 levels matches its committed digest but the envelope's text would nest 129 levels: refused, no envelope",
+     PAST_LIMIT_CAPSULE, {"agent_input": None}, policy({"auditor": {"disclose": ["agent_input"]}}), "auditor",
+     {"error_code": "disclosure_mismatch"}, {"agent_input": 127}),
     ("neg-byte-order-mark", "a leading byte order mark refuses the policy",
      BOTH, RECORD, "﻿" + POLICY, "auditor", {"error_code": "policy_malformed"}),
     ("neg-lone-surrogate", "a lone surrogate escape in a recipient id refuses the policy",
      BOTH, RECORD, '{"format_version":"1","recipients":{"a\\ud800":{"disclose":[]}}}', "auditor",
      {"error_code": "policy_malformed"}),
 ]
+
+
+def materialize(record, synthetic):
+    return {**record, **{member: nested(depth) for member, depth in (synthetic or {}).items()}}
 
 
 def run(case_capsule, record, text, recipient):
@@ -141,15 +182,25 @@ def main() -> None:
         "count": len(CASES),
         "cases": [],
     }
-    for name, description, case_capsule, record, text, recipient, expected in CASES:
-        got = run(case_capsule, record, text, recipient)
+    for name, description, case_capsule, record, text, recipient, expected, *rest in CASES:
+        synthetic = rest[0] if rest else None
+        got = run(case_capsule, materialize(record, synthetic), text, recipient)
         if got != expected:
             raise SystemExit(f"{name}: reference gave {got}, hand-written expectation is {expected}")
         kind = "positive" if "members" in expected else "negative"
         directory = OUT / name
         directory.mkdir(exist_ok=True)
         (directory / "input.json").write_text(
-            json.dumps({"capsule": case_capsule, "record": record, "policy": text, "recipient": recipient}, indent=2)
+            json.dumps(
+                {
+                    "capsule": case_capsule,
+                    "record": record,
+                    **({"synthetic_nesting": synthetic} if synthetic else {}),
+                    "policy": text,
+                    "recipient": recipient,
+                },
+                indent=None if name == "pos-preimage-at-envelope-limit" else 2,
+            )
             + "\n",
             encoding="utf-8",
         )

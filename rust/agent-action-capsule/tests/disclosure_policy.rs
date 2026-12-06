@@ -239,19 +239,18 @@ fn ineligible_member_is_refused() {
 }
 
 /// Nothing deeper than the decoder accepts is copied: a too-deep Capsule with
-/// no disclosures builds without recursion, and verification refuses it.
+/// no disclosures is refused without recursion (its envelope's text could not be
+/// read back at the 128-level limit), and the refusal drops it iteratively.
 #[test]
-fn too_deep_capsule_builds_without_copying_and_fails_class_one() {
+fn too_deep_capsule_is_refused_without_copying() {
     let mut deep = Value::Null;
     for _ in 0..300 {
         let mut m = Map::new();
         m.insert("a".into(), deep);
         deep = Value::Object(m);
     }
-    let envelope = build(deep, Map::new()).expect("builds");
-    let result = verify_envelope(&envelope);
-    assert!(!result.capsule_result.ok);
-    assert!(result.disclosure_findings.is_empty());
+    let err = build(deep, Map::new()).expect_err("refused");
+    assert_eq!(code(Err(err)), ("disclosure_mismatch", "capsule".into()));
 }
 
 /// Only the members the policy lists are copied, and the inputs are not

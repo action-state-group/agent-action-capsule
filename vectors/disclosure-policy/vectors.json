@@ -1,7 +1,7 @@
 {
   "format_version": "1",
   "tooling": "non-normative: no specification owns the disclosure policy file",
-  "count": 24,
+  "count": 28,
   "cases": [
     {
       "name": "pos-two-recipients-auditor",
@@ -133,6 +133,30 @@
       "name": "neg-first-refusal-in-member-order",
       "kind": "negative",
       "description": "with two failing members the first refusal is the one for agent_input, the first in sorted order",
+      "provenance": "spec-derived"
+    },
+    {
+      "name": "neg-long-integer-after-ineligible-recipient",
+      "kind": "negative",
+      "description": "an earlier recipient in sorted order lists an ineligible member and a later one holds a 4,301-digit integer: the refusal is the earlier recipient's, in every language",
+      "provenance": "spec-derived"
+    },
+    {
+      "name": "neg-long-integer-in-disclose",
+      "kind": "negative",
+      "description": "a 4,301-digit integer where a member name is expected refuses the policy as malformed",
+      "provenance": "spec-derived"
+    },
+    {
+      "name": "pos-preimage-at-envelope-limit",
+      "kind": "positive",
+      "description": "a preimage nested 126 levels builds: the envelope's own text nests 128 levels, the shared limit",
+      "provenance": "spec-derived"
+    },
+    {
+      "name": "neg-preimage-past-envelope-limit",
+      "kind": "negative",
+      "description": "a preimage nested 127 levels matches its committed digest but the envelope's text would nest 129 levels: refused, no envelope",
       "provenance": "spec-derived"
     },
     {

@@ -1,4 +1,5 @@
 import { buildDisclosureEnvelope } from "./disclosure-envelope.js";
+import { compareCodePoints } from "./disclosure-path.js";
 import { asJsonObject, decodeStrictJson, type ParsedJson } from "./json.js";
 import { disclosureEligibleFields } from "./registries.js";
 
@@ -58,18 +59,7 @@ export function parseDisclosurePolicy(
   const result = new Map<string, string[]>();
   // Sorted by code point, as the other languages sort, so the first refusal is
   // the same in every language.
-  const byCodePoint = (a: string, b: string): number => {
-    const left = Array.from(a);
-    const right = Array.from(b);
-    for (let i = 0; i < Math.min(left.length, right.length); i += 1) {
-      const x = left[i] as string;
-      const y = right[i] as string;
-      if (x !== y)
-        return (x.codePointAt(0) as number) - (y.codePointAt(0) as number);
-    }
-    return left.length - right.length;
-  };
-  for (const recipient of Object.keys(recipients).sort(byCodePoint)) {
+  for (const recipient of Object.keys(recipients).sort(compareCodePoints)) {
     const raw = recipients[recipient] as ParsedJson;
     if (recipient === "") throw malformed("a recipient id must not be empty");
     const entry = asJsonObject(raw);
@@ -132,10 +122,6 @@ export async function buildDisclosureEnvelopeFromPolicy(
       throw new Error(`${POLICY_MEMBER_NOT_IN_RECORD}: ${member}`);
     selected[member] = record[member] as ParsedJson;
   }
-  for (const member of members) {
-    await buildDisclosureEnvelope(capsule, {
-      [member]: selected[member] as ParsedJson,
-    });
-  }
+  // The builder checks the members in sorted order, then the Capsule once.
   return buildDisclosureEnvelope(capsule, selected);
 }

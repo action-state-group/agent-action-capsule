@@ -29,6 +29,17 @@ type policyInput struct {
 	Record    map[string]interface{} `json:"record"`
 	Policy    string                 `json:"policy"`
 	Recipient string                 `json:"recipient"`
+	// SyntheticNesting replaces a record member with that many nested arrays
+	// around null: a text of such a case would itself nest past the limit.
+	SyntheticNesting map[string]int `json:"synthetic_nesting"`
+}
+
+func nestedArrays(depth int) interface{} {
+	var value interface{}
+	for i := 0; i < depth; i++ {
+		value = []interface{}{value}
+	}
+	return value
 }
 
 func readPolicyCase(t *testing.T, name string) policyInput {
@@ -39,6 +50,9 @@ func readPolicyCase(t *testing.T, name string) policyInput {
 	decoder.UseNumber()
 	var input policyInput
 	require.NoError(t, decoder.Decode(&input))
+	for member, depth := range input.SyntheticNesting {
+		input.Record[member] = nestedArrays(depth)
+	}
 	return input
 }
 

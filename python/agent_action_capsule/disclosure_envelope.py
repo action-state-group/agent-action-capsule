@@ -11,12 +11,19 @@ second hashing path.
 """
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from .canonical import FloatInDigestError, UnsafeIntegerError, json_digest
+from .canonical import (
+    MAX_NESTING_DEPTH,
+    FloatInDigestError,
+    UnsafeIntegerError,
+    json_digest,
+    json_text_too_deep,
+)
 from .registries import DISCLOSURE_ELIGIBLE_FIELDS
 from .verify import VerificationResult, verify
 
@@ -97,10 +104,18 @@ def build_disclosure_envelope(capsule: Mapping[str, Any], disclosures: Mapping[s
     """Build a disclosure envelope after enforcing DE-1 through DE-3.
 
     Raises :class:`ValueError` whose message starts with the verifier finding
-    code for an ineligible member, missing commitment, or digest mismatch. This
-    pure function neither reads a store or ledger nor depends on emit.
+    code for an ineligible member, missing commitment, or digest mismatch,
+    for the first failing member in sorted order. The envelope's own JSON text
+    nests at most 128 levels (capsule draft, Conventions), and the envelope
+    adds two levels around a preimage (``disclosures`` and the envelope
+    object) and one around the Capsule, so a preimage nested deeper than 126
+    levels, or a Capsule deeper than 127, is refused as ``disclosure_mismatch``
+    (for the Capsule, with the detail ``capsule``): no envelope is built that a
+    strict reader of its text would refuse. This pure function neither reads a
+    store or ledger nor depends on emit.
     """
-    for member, value in disclosures.items():
+    for member in sorted(disclosures):
+        value = disclosures[member]
         path = DISCLOSURE_ELIGIBLE_FIELDS.get(member)
         if path is None:
             raise ValueError(f"{INELIGIBLE}: {member}")
@@ -113,7 +128,51 @@ def build_disclosure_envelope(capsule: Mapping[str, Any], disclosures: Mapping[s
             raise ValueError(f"{MISMATCH}: {member}") from err
         if computed != stored:
             raise ValueError(f"{MISMATCH}: {member}")
+        if _unsafe_nesting({"disclosures": {member: value}}):
+            raise ValueError(f"{MISMATCH}: {member}")
+    if _unsafe_nesting({"capsule": capsule}):
+        # A bounded walk first: it stops a deep, self-containing or non-JSON value
+        # before json.dumps expands it to text.
+        raise ValueError(f"{MISMATCH}: capsule")
+    try:
+        # Then the text json.dumps writes for it, the text a reader would get: a
+        # Mapping that is not a dict, a NaN or a dict whose items() shows a level
+        # its values() hides cannot be read back.
+        text = json.dumps({"capsule": capsule}, allow_nan=False)
+    except (TypeError, ValueError, RecursionError) as err:
+        raise ValueError(f"{MISMATCH}: capsule") from err
+    if json_text_too_deep(text):
+        raise ValueError(f"{MISMATCH}: capsule")
     return {"capsule": capsule, "disclosures": dict(disclosures)}
+
+
+def _unsafe_nesting(value: Any) -> bool:
+    """Whether ``value`` nests more than MAX_NESTING_DEPTH levels or holds anything but
+    what a JSON decoder produces: exactly ``dict`` (with ``str`` keys), ``list``,
+    ``str``, ``int``, ``float``, ``bool`` and ``None``. A subclass, a tuple or any
+    other type is refused by its exact type, because a subclass can show a
+    different view of itself to the serializer than to a walk. One depth-first
+    walk that stops at the first problem, so a value that contains itself or
+    shares a subtree is refused before anything expands it.
+    """
+    stack = [(value, 0)]
+    while stack:
+        node, depth = stack.pop()
+        kind = type(node)
+        if kind is dict:
+            if depth >= MAX_NESTING_DEPTH:
+                return True
+            for key, child in node.items():
+                if type(key) is not str:
+                    return True
+                stack.append((child, depth + 1))
+        elif kind is list:
+            if depth >= MAX_NESTING_DEPTH:
+                return True
+            stack.extend((child, depth + 1) for child in node)
+        elif kind not in (str, int, float, bool, type(None)):
+            return True
+    return False
 
 
 def _committed_digest(capsule: Any, path: str) -> Any:
