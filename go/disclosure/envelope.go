@@ -143,15 +143,15 @@ func Build(capsule map[string]interface{}, disclosures map[string]interface{}) (
 		if err != nil || computed != stored {
 			return nil, fmt.Errorf("%s: %s", Mismatch, member)
 		}
-		// JSONDigest above already refused a value that contains itself or nests
-		// past the limit; this is the text a reader would get.
+		// TooDeep first, as a bounded walk that stops a deep or self-containing
+		// value before it is expanded to text; then the text a reader would get.
 		wrapped := map[string]interface{}{"disclosures": map[string]interface{}{member: value}}
-		if !serializesAndReadsBack(wrapped) {
+		if canonical.TooDeep(wrapped) || !serializesAndReadsBack(wrapped) {
 			return nil, fmt.Errorf("%s: %s", Mismatch, member)
 		}
 	}
-	// Marshal stops a value that contains itself with an error.
-	if !serializesAndReadsBack(map[string]interface{}{"capsule": capsule}) {
+	wrappedCapsule := map[string]interface{}{"capsule": capsule}
+	if canonical.TooDeep(wrappedCapsule) || !serializesAndReadsBack(wrappedCapsule) {
 		return nil, fmt.Errorf("%s: capsule", Mismatch)
 	}
 	return map[string]interface{}{"capsule": capsule, "disclosures": disclosures}, nil
@@ -159,8 +159,10 @@ func Build(capsule map[string]interface{}, disclosures map[string]interface{}) (
 
 // serializesAndReadsBack reports whether value has a JSON text and the strict
 // reader (nesting limit included) accepts it. The judgement is of the text
-// encoding/json writes, so a nil slice (written as null) is not a level and an
-// invalid json.Number is refused.
+// encoding/json writes, so an invalid json.Number is refused and every container
+// encoding/json can emit counts. canonical.TooDeep counts an empty nil slice as
+// a level although it is written as null: at the exact limit that refuses an
+// envelope a reader would accept, which is the safe side for a producer.
 func serializesAndReadsBack(value interface{}) bool {
 	text, err := json.Marshal(value)
 	if err != nil {

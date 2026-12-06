@@ -125,15 +125,14 @@ func TestAPreimageThatCannotBeSerializedIsRefused(t *testing.T) {
 	require.EqualError(t, err, "disclosure_mismatch: agent_input")
 }
 
-func TestANilSliceIsNotALevel(t *testing.T) {
-	// 126 arrays around a nil slice are written as 126 arrays around null.
-	var inner interface{} = []interface{}(nil)
-	capsule := deeperCapsule(t, 1, func(v interface{}) interface{} { return v })
-	for i := 0; i < 126; i++ {
-		inner = []interface{}{inner}
+func TestASharedSubtreeCapsuleIsRefusedWithoutExpandingIt(t *testing.T) {
+	// Every level holds the level below twice: 2^127 paths, 129 levels with the envelope.
+	var shared interface{} = []interface{}{}
+	for i := 0; i < 127; i++ {
+		shared = []interface{}{shared, shared}
 	}
-	capsule["extra"] = inner // the Capsule sits one level below the envelope: 127 levels in all
-	envelope, err := disclosure.Build(capsule, map[string]interface{}{})
-	require.NoError(t, err)
-	require.NoError(t, readBack(t, envelope))
+	capsule := limitsCapsule(t, map[string]interface{}{"agent_input_digest": nil})
+	capsule["extra"] = shared
+	_, err := disclosure.Build(capsule, map[string]interface{}{})
+	require.EqualError(t, err, "disclosure_mismatch: capsule")
 }

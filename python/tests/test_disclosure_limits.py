@@ -140,3 +140,13 @@ def test_a_capsule_the_text_of_which_nests_past_the_limit_is_refused_whatever_it
         build_disclosure_envelope(capsule, {})
     with pytest.raises(ValueError, match="^disclosure_mismatch: capsule"):
         build_disclosure_envelope({**_capsule(agent_input_digest=None), "n": float("nan")}, {})
+
+
+def test_a_shared_subtree_capsule_is_refused_without_expanding_it():
+    shared: list = []
+    for _ in range(127):
+        shared = [shared, shared]
+    capsule = _capsule(agent_input_digest=None)
+    capsule["extra"] = shared
+    with pytest.raises(ValueError, match="^disclosure_mismatch: capsule"):
+        build_disclosure_envelope(capsule, {})

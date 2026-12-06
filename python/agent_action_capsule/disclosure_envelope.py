@@ -124,10 +124,14 @@ def build_disclosure_envelope(capsule: Mapping[str, Any], disclosures: Mapping[s
             raise ValueError(f"{MISMATCH}: {member}")
         if too_deep({"disclosures": {member: value}}):
             raise ValueError(f"{MISMATCH}: {member}")
+    if too_deep({"capsule": capsule}):
+        # A bounded walk first: it stops a deep or self-containing value before
+        # json.dumps expands it to text.
+        raise ValueError(f"{MISMATCH}: capsule")
     try:
-        # The Capsule is judged by the text json.dumps writes for it, the text a
-        # reader would get: a Mapping that is not a dict, a NaN or a value that
-        # contains itself cannot be read back.
+        # Then the text json.dumps writes for it, the text a reader would get: a
+        # Mapping that is not a dict, a NaN or a dict whose items() shows a level
+        # its values() hides cannot be read back.
         text = json.dumps({"capsule": capsule}, allow_nan=False)
     except (TypeError, ValueError, RecursionError) as err:
         raise ValueError(f"{MISMATCH}: capsule") from err
