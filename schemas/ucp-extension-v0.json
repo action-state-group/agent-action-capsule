@@ -4,7 +4,7 @@
   "name": "org.agentactioncapsule.shopping.evidence_link",
   "version": "2026-12-06",
   "title": "Evidence Link Extension",
-  "description": "Links a UCP checkout and its order to the evidence records each side keeps about the purchase: a deal id, the sealed terms, the deal record and one record per order event. Records are Agent Action Capsules referenced by digest. Non-normative; see docs/interop/ucp-extension.md in agent-action-capsule.",
+  "description": "Links a UCP checkout and its order to the evidence records each side keeps about the purchase: a deal id, the sealed terms, the deal record and one record per order event. Records are Agent Action Capsules referenced by digest. Non-normative; see https://github.com/action-state-group/agent-action-capsule/blob/main/docs/interop/ucp-extension.md.",
   "requires": {
     "protocol": { "min": "2026-08-25" }
   },
@@ -45,7 +45,7 @@
     },
     "buyer_card": {
       "title": "Buyer Card Pointer",
-      "description": "Points to the buyer's history card, offered by the buyer. form is one of the business's card_forms; digest is the SHA-256 of the RFC 8785 form of the card; expected_pin is the anchor the business puts in its Evidence Request's coverage; uri is the buyer's Evidence Request endpoint. A card the business cannot fetch, verify or bind to the buyer counts as no card.",
+      "description": "Points to the buyer's history card, offered by the buyer. Never required to complete a checkout. form is one of the business's card_forms; digest is the SHA-256 of the RFC 8785 form of the card; expected_pin is the anchor the business puts in its Evidence Request's coverage; uri is the buyer's Evidence Request endpoint. A card the business cannot fetch, verify or bind to the buyer counts as no card.",
       "type": "object",
       "required": ["form", "digest_alg", "digest", "expected_pin", "uri"],
       "properties": {
@@ -101,7 +101,7 @@
     },
     "checkout_member": {
       "title": "Checkout Evidence Link",
-      "description": "The extension's checkout member. The request carries an optional buyer card pointer. The response carries the deal id and the terms reference once assigned, unchanged for the rest of the session, and echoes the buyer card pointer when the business read it. With AP2 negotiated, merchant_authorization signs this member and the checkout mandate embeds it.",
+      "description": "The extension's checkout member. The request carries an optional buyer card pointer. The response carries the deal id and the terms reference once assigned, unchanged once the checkout is ready for completion, and echoes the buyer card pointer when the business read it. With AP2 negotiated, merchant_authorization signs the response member and the checkout mandate embeds it.",
       "type": "object",
       "properties": {
         "buyer_card": { "$ref": "#/$defs/buyer_card" },
