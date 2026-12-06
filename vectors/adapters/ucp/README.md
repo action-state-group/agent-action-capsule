@@ -49,7 +49,7 @@ Both checkouts validate against UCP's published JSON Schema:
 
 | | |
 |---|---|
-| Schema | `source/schemas/shopping/checkout.json` composed with `source/schemas/common/payment_ap2_mandate.json` (`$defs/dev.ucp.shopping.checkout`), in <https://github.com/Universal-Commerce-Protocol/ucp> at `cd78fb38e819de77d9b527d110476eccb876f1bd` (tag `v2026-08-25`) |
+| Schema | `source/schemas/shopping/checkout.json` composed with `source/schemas/common/payment_ap2_mandate.json` (`$defs/dev.ucp.shopping.checkout`), in <https://github.com/Universal-Commerce-Protocol/ucp> at `cd78fb38e819de77d9b527d110476eccb876f1bd`, the pin the vectors were checked against (release `v2026-08-25`, tag since re-pointed upstream to `87dd4b1fcff9105d68173120897237fa784c74ef`) |
 | Validator | `ucp-schema` 1.4.1, UCP's schema validator (<https://github.com/Universal-Commerce-Protocol/ucp-schema>, tag `v1.4.1`, `6dd2a613d38828c97dca723bdb9ccfc79b2a7e80`), the tool UCP's own CI uses to validate its examples |
 | Direction, operation | response, `complete` |
 
