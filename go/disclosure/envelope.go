@@ -5,6 +5,7 @@ package disclosure
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -146,23 +147,65 @@ func Build(capsule map[string]interface{}, disclosures map[string]interface{}) (
 		// TooDeep first, as a bounded walk that stops a deep or self-containing
 		// value before it is expanded to text; then the text a reader would get.
 		wrapped := map[string]interface{}{"disclosures": map[string]interface{}{member: value}}
-		if canonical.TooDeep(wrapped) || !serializesAndReadsBack(wrapped) {
+		if unsafeNesting(wrapped) || !serializesAndReadsBack(wrapped) {
 			return nil, fmt.Errorf("%s: %s", Mismatch, member)
 		}
 	}
 	wrappedCapsule := map[string]interface{}{"capsule": capsule}
-	if canonical.TooDeep(wrappedCapsule) || !serializesAndReadsBack(wrappedCapsule) {
+	if unsafeNesting(wrappedCapsule) || !serializesAndReadsBack(wrappedCapsule) {
 		return nil, fmt.Errorf("%s: capsule", Mismatch)
 	}
 	return map[string]interface{}{"capsule": capsule, "disclosures": disclosures}, nil
 }
 
+// unsafeNesting reports whether value nests more than canonical.MaxNestingDepth
+// levels or holds a container other than the generic map[string]interface{}
+// and []interface{} a JSON decoder produces (an array, a typed slice or map, a
+// pointer, a struct). It is one depth-first walk that stops at the first of
+// either, so a value that contains itself, or shares a subtree that would
+// expand to an exponential number of paths, is refused before json.Marshal
+// sees it. canonical.TooDeep alone is not enough: it walks only the generic
+// containers. As it does, an empty nil slice counts as a level although json
+// writes null: at the exact limit that refuses an envelope a reader would
+// accept, the safe side for a producer.
+func unsafeNesting(value interface{}) bool {
+	type item struct {
+		node  interface{}
+		depth int
+	}
+	stack := []item{{value, 0}}
+	for len(stack) != 0 {
+		top := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		switch typed := top.node.(type) {
+		case map[string]interface{}:
+			if top.depth >= canonical.MaxNestingDepth {
+				return true
+			}
+			for _, member := range typed {
+				stack = append(stack, item{member, top.depth + 1})
+			}
+		case []interface{}:
+			if top.depth >= canonical.MaxNestingDepth {
+				return true
+			}
+			for _, member := range typed {
+				stack = append(stack, item{member, top.depth + 1})
+			}
+		case nil:
+		default:
+			switch reflect.ValueOf(top.node).Kind() {
+			case reflect.Array, reflect.Slice, reflect.Map, reflect.Pointer, reflect.Struct, reflect.Interface:
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // serializesAndReadsBack reports whether value has a JSON text and the strict
 // reader (nesting limit included) accepts it. The judgement is of the text
-// encoding/json writes, so an invalid json.Number is refused and every container
-// encoding/json can emit counts. canonical.TooDeep counts an empty nil slice as
-// a level although it is written as null: at the exact limit that refuses an
-// envelope a reader would accept, which is the safe side for a producer.
+// encoding/json writes, so an invalid json.Number is refused.
 func serializesAndReadsBack(value interface{}) bool {
 	text, err := json.Marshal(value)
 	if err != nil {

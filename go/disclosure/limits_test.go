@@ -69,18 +69,32 @@ func deeperCapsule(t *testing.T, depth int, wrap func(interface{}) interface{}) 
 }
 
 func TestCapsuleDepthBoundaryIs127(t *testing.T) {
-	slice := func(v interface{}) interface{} { return []interface{}{v} }
-	array := func(v interface{}) interface{} { return [1]interface{}{v} }
-	for name, wrap := range map[string]func(interface{}) interface{}{"slice": slice, "array": array} {
-		t.Run(name, func(t *testing.T) {
-			envelope, err := disclosure.Build(deeperCapsule(t, 127, wrap), map[string]interface{}{})
-			require.NoError(t, err)
-			require.NoError(t, readBack(t, envelope))
-			for _, disclosures := range []map[string]interface{}{{}, {"agent_input": nil}} {
-				_, err = disclosure.Build(deeperCapsule(t, 128, wrap), disclosures)
-				require.EqualError(t, err, "disclosure_mismatch: capsule")
-			}
-		})
+	wrap := func(v interface{}) interface{} { return []interface{}{v} }
+	envelope, err := disclosure.Build(deeperCapsule(t, 127, wrap), map[string]interface{}{})
+	require.NoError(t, err)
+	require.NoError(t, readBack(t, envelope))
+	for _, disclosures := range []map[string]interface{}{{}, {"agent_input": nil}} {
+		_, err = disclosure.Build(deeperCapsule(t, 128, wrap), disclosures)
+		require.EqualError(t, err, "disclosure_mismatch: capsule")
+	}
+}
+
+func TestAContainerOtherThanTheGenericOnesIsRefused(t *testing.T) {
+	// A Go array, and a shared-subtree chain of them that would expand to 2^127 paths.
+	var shared interface{} = [0]interface{}{}
+	for i := 0; i < 127; i++ {
+		shared = [2]interface{}{shared, shared}
+	}
+	// The same chain with generic levels above one exotic leaf.
+	var mixed interface{} = [0]interface{}{}
+	for i := 0; i < 100; i++ {
+		mixed = []interface{}{mixed, mixed}
+	}
+	for _, extra := range []interface{}{[1]interface{}{nil}, []string{"x"}, shared, mixed} {
+		capsule := limitsCapsule(t, map[string]interface{}{"agent_input_digest": nil})
+		capsule["extra"] = extra
+		_, err := disclosure.Build(capsule, map[string]interface{}{})
+		require.EqualError(t, err, "disclosure_mismatch: capsule")
 	}
 }
 

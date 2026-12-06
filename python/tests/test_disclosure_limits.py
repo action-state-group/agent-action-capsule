@@ -150,3 +150,17 @@ def test_a_shared_subtree_capsule_is_refused_without_expanding_it():
     capsule["extra"] = shared
     with pytest.raises(ValueError, match="^disclosure_mismatch: capsule"):
         build_disclosure_envelope(capsule, {})
+
+
+def test_a_shared_subtree_behind_a_dict_subclass_is_refused_without_expanding_it():
+    class Sneaky(dict):
+        def values(self):
+            return []
+
+    shared: list = []
+    for _ in range(127):
+        shared = [shared, shared]
+    capsule = Sneaky(_capsule(agent_input_digest=None))
+    capsule["extra"] = shared
+    with pytest.raises(ValueError, match="^disclosure_mismatch: capsule"):
+        build_disclosure_envelope(capsule, {})
