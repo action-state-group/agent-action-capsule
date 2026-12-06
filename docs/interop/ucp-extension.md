@@ -124,25 +124,29 @@ The repository copy is `schemas/ucp-extension-v0.json`.
     "schema": "https://agentactioncapsule.org/ucp/2026-12-07/schemas/evidence_link.json",
     "extends": ["dev.ucp.shopping.checkout", "dev.ucp.shopping.order"],
     "config": {
-      "record_kid": "records-2026",
+      "record_kids": ["records-2026"],
       "card_forms": ["standard_history/5"],
       "sealed_terms": {
         "type": "agent-action-capsule",
         "digest_alg": "SHA-256",
         "digest": "<capsule_id of the standing terms capsule>",
-        "uri": "https://shop.example/records/terms-standing.json"
+        "uri": "https://shop.example/records/terms-standing.json",
+        "document_uri": "https://shop.example/terms/standing.json"
       }
     }
   }
 ]
 ```
 
-- `record_kid` (required): the `kid` of the entry in the profile's `keys[]` whose Ed25519 key
-  signs the merchant's capsules. It must name an `OKP` / `Ed25519` key.
+- `record_kids` (required): the `kid`s of the entries in the profile's `keys[]` whose Ed25519
+  keys sign the merchant's capsules. Each must name an `OKP` / `Ed25519` key. On a routine
+  rotation the merchant adds the new key and keeps the old one listed for as long as records it
+  signed are relied on. Removing a key from `keys[]` revokes it (section 6).
 - `card_forms` (optional): the answer forms of the AAC registry (`spec/REGISTRY.md`, answer
   forms) that the merchant's terms read. A merchant that reads no card leaves it out.
-- `sealed_terms` (required): the capsule that seals the merchant's standing terms file. A
-  platform can fetch and check it before it creates a checkout.
+- `sealed_terms` (required): the capsule that seals the merchant's standing terms file, with
+  `document_uri`, where the file itself is served. A platform can fetch and check both before it
+  creates a checkout (section 6).
 
 UCP's `config` accepts any object (`ucp.json`, lines 97-101). The extension's schema gives this
 one its shape (`$defs/business_config`), and a reader checks it against that schema. A platform
@@ -171,7 +175,8 @@ optional:
 }
 ```
 
-The buyer agent decides whether to send a card. The member is never required, and a merchant
+`uri` is the buyer's Evidence Request endpoint (`draft-mih-agent-evidence-request`), the one
+place the merchant asks for the card. The buyer agent decides whether to send a card. The member is never required, and a merchant
 that requires it to complete a checkout is outside this extension. `form` must be one of the
 merchant's `card_forms`. UCP's `signals` cannot carry it, because "signal values **MUST NOT**
 be buyer-asserted claims" (overview §Signals, line 3315).
@@ -214,15 +219,15 @@ pointer, and the merchant's `merchant_authorization` covers them on every respon
 signature is added.
 
 **The history card is the buyer's claim, not yet the buyer's record.** A card is
-recipient-free and anyone can copy one. A matching digest and a valid form show only that the
-pointer names that card. The echo under the mandate shows that this buyer offered it. Whether
-the card's holder is this buyer is a different question. The merchant obtains the card from
-`uri` (an Evidence Request responder, or a commitment that staples the card) and verifies it as
-its own rules require (`spec/standard-history-v0.md` §3, which separates the card from its
-signed answer; `evidence-commitment-carriers-v0.md` §6, V5-V6, which requires a bound responder
-before a stapled card is relied on). Binding that responder to the buyer is outside this
-extension. A card the merchant cannot fetch or verify is treated as no card, and the checkout
-proceeds without it.
+recipient-free and anyone can copy one, even with its responder's valid signature. A matching
+digest and a valid form show only that the pointer names that card. The echo under the mandate
+shows that this buyer offered it. The merchant asks `uri` for the card by an Evidence Request
+and verifies the answer as that draft and the card's form require (`spec/standard-history-v0.md`
+§3 separates the card from its signed answer). Before it relies on the card as this buyer's
+history, the merchant must establish that the answering responder is the buyer or acts for the
+buyer. How it establishes that is outside this extension. Until it has, and for a card it cannot
+fetch or verify, the merchant treats the buyer as having sent no card, and the checkout proceeds
+without it.
 
 **Why the checkout carries a deal id, not the deal capsule.** The deal capsule commits to the
 completed checkout ([section 6](#6-what-the-records-commit-to)), so its digest cannot sit inside
@@ -244,14 +249,17 @@ digest. The extension still uses its own `terms` member, for two reasons. The me
 when the extension was negotiated, and it has one meaning: the capsule the deal is made on. A
 policy instead applies per response node by longest-prefix match, and a platform that does not
 know its type presents it from its description (lines 3119-3187). The merchant keeps presenting
-its buyer-facing terms through `policies[]` and `links[]` as UCP describes. The `terms`
-reference does not replace that disclosure path.
+its buyer-facing terms through `policies[]` and `links[]` as UCP describes. Presenting a policy
+is optional for a platform. When a term must be shown to the buyer, the merchant emits the
+`messages[]` warning with `presentation: "disclosure"` that UCP requires for it (overview
+§Presenting policies, lines 3171-3187). Neither a policy entry nor the `terms` reference
+replaces that warning.
 
 ## 5. The order member
 
 Every order webhook body, and every `get_order` response, carries the full order. The member
 appears on an order created by a checkout that carried the extension's member, with the same
-deal id:
+deal id, and only in a message to a recipient that negotiated the extension:
 
 ```json
 "org.agentactioncapsule.shopping.evidence_link": {
@@ -264,7 +272,10 @@ deal id:
                   "uri": "https://shop.example/records/deal-7f3a1c-evt_2.json" } },
     { "target": { "kind": "adjustment", "id": "adj_1" },
       "record": { "type": "agent-action-capsule", "digest_alg": "SHA-256", "digest": "<capsule_id>",
-                  "uri": "https://shop.example/records/deal-7f3a1c-adj_1-2.json" } }
+                  "uri": "https://shop.example/records/deal-7f3a1c-adj_1-2.json" },
+      "earlier": [
+        { "type": "agent-action-capsule", "digest_alg": "SHA-256", "digest": "<capsule_id>",
+          "uri": "https://shop.example/records/deal-7f3a1c-adj_1-1.json" } ] }
   ]
 }
 ```
@@ -275,7 +286,8 @@ deal id:
 - `records`: one entry per fulfillment event or adjustment that the merchant sealed a record
   for. `target.kind` is `fulfillment_event` (an entry of `fulfillment.events[]`) or
   `adjustment` (an entry of `adjustments[]`). `target.id` is that entry's `id`. At most one
-  entry names a given `(kind, id)`. Each snapshot repeats the earlier entries: UCP sends full
+  entry names a given `(kind, id)`. `record` is the newest record for the target. `earlier`
+  lists the records it replaced, oldest first, so a reader can fetch every one. Each snapshot repeats the earlier entries: UCP sends full
   snapshots, and its event and adjustment logs are append-only by preference (order lines
   27-50).
 
@@ -288,10 +300,14 @@ that keeps records files the return under the deal id it already holds from the 
 moving from `pending` to `completed` (order lines 47-50). The merchant then seals a new record
 for the new state, as the next capsule in its own stream: `chain.parent_capsule_id` names the
 earlier record with relation `supersedes` (draft-06 §Chained Capsules and human-in-the-loop resolution). The entry for that adjustment
-points to the newest record. A reader keeps, for each target, the newest record it has verified,
-and never goes back to a record that one it holds supersedes. A late webhook retry that still
-lists the pending record therefore cannot replace the completed one. UCP's `Webhook-Timestamp`
-is not used to order records.
+points to the newest record and lists the earlier ones. A reader accepts a record as newer than
+the one it holds only when it can walk `chain.parent_capsule_id` back from the new record to the
+held one, each step a verified record by the merchant's record key. It fetches missing steps from
+`earlier`. When a step is missing or fails to verify, it keeps the record it holds and reports
+the target's order as unresolved, as draft-06 reports a chain it cannot evaluate (§Chained
+Capsules and human-in-the-loop resolution). It never goes back to a record that one it holds
+supersedes. A late webhook retry that still lists the pending record therefore cannot replace
+the completed one. UCP's `Webhook-Timestamp` is not used to order records.
 
 **Which order.** UCP's own checks apply first. The webhook's signer must be the business the
 order was placed with, and its order id must be that business's order (order §Verification
@@ -304,9 +320,13 @@ place.
 negotiated, and a buyer can read an order another platform originated (order §Get Order,
 Authorization, lines 576-606). A reader that does not hold the originating checkout can still
 check the webhook or response signature, each record capsule, and the links among them. It
-cannot show that the buyer authorized the deal id or the terms. Before it joins such an order
-to a deal it already holds, it checks that the deal capsule commits to the completed checkout it
-holds (section 6).
+cannot show that the buyer authorized the deal id or the terms.
+
+**Joining an order to a held checkout.** A reader that holds the completed checkout joins an
+order to it only when all of these hold: the order's `id` is the one the checkout's `order`
+member named, its `checkout_id` is the checkout's `id`, its member's `deal_id` is the
+checkout's, its `deal` capsule commits to that completed checkout (section 6), and every entry
+record cites that same deal capsule.
 
 ## 6. What the records commit to
 
@@ -325,11 +345,24 @@ not report the purchase as failed. Fetches follow UCP's fetch rules for discover
 only, no redirects, timeouts, no special-use addresses with the resolved address checked, and a
 bounded body (overview §Fetching, lines 1509-1536).
 
+**The terms file.** A terms reference carries `document_uri`, where the sealed terms file is
+served as JSON. The reader fetches the file under the same rules, recomputes its JSON digest and
+compares it with the terms capsule's `response_digest`. The standing file is public. A per-buyer
+file is served to the platform of the checkout that names it, under the authentication of that
+checkout, from the response that first carries it. A per-buyer terms capsule cites the standing
+one, and the reader checks that the cited capsule is the profile's `sealed_terms`.
+
 **Attribution.** A capsule that recomputes correctly and whose producer signature verifies is
-intact and authored by some key. It is the merchant's record only when its `key_id` is the
-Ed25519 key that the profile's `config.record_kid` names in `keys[]`. That key is published the
-way UCP publishes the merchant's other keys, under the same TLS trust (overview §Key Discovery,
-lines 1429-1455). A record signed by any other key is not the merchant's.
+intact and authored by some key. It is the merchant's record only when its `key_id` is an Ed25519
+key that `config.record_kids` names in the merchant's `keys[]`. Those keys are published the way
+UCP publishes the merchant's other keys, under the same TLS trust (overview §Key Discovery,
+lines 1429-1455). A verifier uses the profile as it retained it when it received the record, as
+the adapter profile does for AP2 keys (`spec/adapters/ucp-v0.md` §3(b)). A live fetch shows only
+whether the key is listed now. After a routine rotation the old key stays listed, so older
+records still attribute. A key removed from `keys[]` is revoked: a verifier with a copy retained
+before the removal may still attribute the records it held then, and reports the removal beside
+them. A verifier that can establish no binding for a record's key reports the record as
+unattributed, not as failed.
 
 **What each capsule commits to.** These are this extension's rules, written in fields the
 capsule already has (draft-06 §Effect Record). The `effect.type` values are proposals and are
@@ -340,10 +373,12 @@ capsule for it (draft-06, registry binding invariant):
 |---|---|---|---|---|---|
 | Standing terms | `ucp.terms` | absent | absent | JSON digest of the terms file | none |
 | Per-buyer terms | `ucp.terms` | the deal id | absent | JSON digest of the terms file | the standing terms capsule |
-| Deal | `ucp.deal` | the deal id | JSON digest of the `complete_checkout` request body, so the exact mandate accepted | JSON digest of the completed checkout response, so the deal id and terms it carried | the terms capsule |
+| Deal | `ucp.deal` | the deal id | JSON digest of the `ap2.checkout_mandate` string exactly as submitted, so the mandate accepted | JSON digest of the completed checkout response, so the deal id and terms it carried | the terms capsule |
 | Order entry | `ucp.order_entry` | the deal id | absent | JSON digest of the fulfillment event or adjustment object exactly as the snapshot shows it | the deal capsule |
 
 The JSON digest is AAC's: lowercase hex SHA-256 of the RFC 8785 form (draft-06 §Conventions and Definitions).
+For the mandate, the value digested is the JSON string, so a verifier that holds only the mandate
+reproduces it, and nobody needs the complete request, which carries payment credentials.
 For the deal, it equals the digest of the octets `spec/adapters/ucp-v0.md` §6 defines for the
 wrapped object `ucp.checkout`. Each `effect.status` is `confirmed`, so each `response_digest` is
 the observed object, as draft-06 requires. A reader checks an order entry record against the
@@ -388,7 +423,8 @@ profile as the entry's artifact and carries its evidence commitment as an attest
     "identity": "shop.example",
     "attestations": [
       { "type": "evidence-commitment/1", "uri": "https://shop.example/evidence/commitment.json",
-        "mediaType": "application/json", "digest": "sha256:<hex of the commitment octets>" }
+        "mediaType": "application/json", "digest": "sha256:<hex of the commitment octets>",
+        "description": "Answers evidence requests about its own records; verify the commitment, not this entry" }
     ]
   }
 }
@@ -442,7 +478,9 @@ checkout to the merchant beyond that message.
 
 | New member | Gap in UCP |
 |---|---|
-| `config.record_kid` | UCP has keys for HTTP and AP2 signatures, but none named for records a merchant keeps outside UCP. |
+| `config.record_kids` | UCP has keys for HTTP and AP2 signatures, but none named for records a merchant keeps outside UCP. |
+| `document_uri` on a terms reference | a capsule holds only the terms file's digest. UCP has no locator for a sealed terms file. |
+| order `records[].earlier` | a reader must be able to fetch every record a newer one replaced, to check the order of revisions. |
 | `config.card_forms` | UCP has no way for a merchant to say which buyer history form its terms read. |
 | `config.sealed_terms` | Nothing in UCP commits a merchant to a fixed terms file before the first checkout. `policies[]` are per-response presentation (section 4). |
 | checkout `buyer_card` (request, echoed in the response) | UCP has no member for a buyer to offer its own history record, and `signals` must not carry buyer claims. |
@@ -490,21 +528,27 @@ defines, and this note did not read that specification (AP2 lines 234-237).
 `schemas/check_ucp_extension_examples.py`, run by the Schemas workflow, checks:
 
 1. the extension's schema follows UCP's extension schema pattern (a `$defs` entry per parent);
-2. both profiles validate as UCP business and platform profiles, the business `config`
-   validates against the extension's schema, and the schema URL passes UCP's authority binding
-   as `ucp-schema` enforces it (a profile naming another host fails);
+2. both profiles validate as UCP business and platform profiles, and the business `config`
+   validates against the extension's schema; every `schema` URL the profiles advertise passes
+   UCP's authority derivation (overview lines 99-173), run by the checker on the advertised URL
+   before any local mapping, with UCP's own accept and reject table as its test cases (a profile
+   naming another host fails);
 3. UCP's intersection algorithm, run on the two profiles, yields checkout, AP2, order and this
    extension; with only one parent shared the extension stays active; with neither it is
    pruned; and each message declares exactly the capabilities UCP's response selection allows
    (checkout: checkout, AP2, this extension; webhooks: order, this extension);
 4. each checkout request and response and each order body validates, for its direction and
-   operation, against the composed schema, with `ucp-schema` 1.4.1, UCP's own validator and the
+   operation, against the schema composed for that operation from the negotiated set (one root
+   per message, as section 3 says), with `ucp-schema` 1.4.1, UCP's own validator and the
    one `vectors/adapters/ucp/README.md` uses, offline against a vendored copy of the UCP schemas
    at the pinned commit (`schemas/vendor/ucp/`);
 5. the AP2 `merchant_authorization` verifies on every checkout response with the business key;
    the synthetic mandate verifies with the platform key, embeds the response presented for
-   consent, and matches the session's id, totals, line items and extension member;
-6. each webhook's `Content-Digest` equals the SHA-256 of its body bytes; its RFC 9421 signature
+   consent, and matches the session's id, totals, line items and extension member; the extension
+   member is the same in the response presented for consent and in the completed response; and
+   the deal capsule's `request_digest` is the JSON digest of that mandate string;
+6. each webhook carries `Webhook-Id` and a numeric `Webhook-Timestamp`; its `Content-Digest`
+   equals the SHA-256 of its body bytes; its RFC 9421 signature
    covers UCP's required components, `ucp-agent` included, and verifies under the key its
    `UCP-Agent` profile lists; that profile is the business the checkout was made with; the order
    id is the one the completed checkout named; and the target is the platform's `webhook_url`;
@@ -516,7 +560,9 @@ defines, and this note did not read that specification (AP2 lines 234-237).
    producer signature verifies, and whose key is the profile's record key; the deal capsule
    commits to the completed checkout and the complete request; the ARD entry's `url` is the
    business profile, and its commitment verifies by the carriers document's rules; the buyer
-   card is the committed `standard_history/5` card it names, and its digest matches;
+   card is the committed `standard_history/5` card it names, and its digest matches; the terms
+   file recomputes to the terms capsule's `response_digest`; the ARD attestation carries every
+   member carriers §5.1 lists;
 9. each check fails on a mutation made for it, with every other input left valid.
 
 ## 13. Boundary and open points
