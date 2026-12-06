@@ -193,7 +193,7 @@ pub fn parse(data: &[u8]) -> Result<Key, String> {
 /// The RFC 9679 COSE Key Thumbprint of `key` under `hash`: the hash of the
 /// deterministically encoded map of the key type's required parameters, kty,
 /// crv and x for OKP and kty, alg and pub for AKP (RFC 9964 section 6), in
-/// bytewise order of their encodings: 1, 3, -1, -2.
+/// bytewise order of their encoded labels: OKP 1, -1, -2; AKP 1, 3, -1.
 pub fn thumbprint(key: &Key, hash: ThumbprintHash) -> Option<Vec<u8>> {
     let mut input = vec![0xa3];
     match key.kty {
