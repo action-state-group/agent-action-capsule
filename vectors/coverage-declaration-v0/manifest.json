@@ -5,12 +5,12 @@
   "generator": "python/scripts/generate_coverage_declaration_v0_vectors.py",
   "run": {
     "path": "personal-history-basic-v0/responder-run.json",
-    "sha256": "8cbf6272ab8f42c534e45e0b1f90358cbb88b5e3cf0263bf79bd92d53d606684"
+    "sha256": "c65753e375e77eeaa477590500c03f2f21ac38fa60a55dbdde6be3b81fc975e7"
   },
   "files": [
     {
       "path": "vectors.json",
-      "sha256": "63089c3eecc98adc66bc434c6a35ea6c0d50b6d887df944f6a34d972a044987b",
+      "sha256": "51ea195edb4bc356b0207b0d263ec629a0b093c57a1483a31058347048d9cdeb",
       "count": 13
     }
   ]

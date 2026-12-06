@@ -103,11 +103,11 @@ X402_ALSO = ["payer_trust", "asset_trust"]
 # readings of agent-action-capsule#328 (the §4.3 entry forms and the §8.3 tick paths), regenerated
 # for the CLL 0.9 checkpoint `sub` (agent-action-capsule#622).
 BASIC_RELEASED = {
-    "README.md": "d023657eff3a986ce571090aeeef71bc9faa3ead512cbf5863b8f67c8365cbd3",
-    "manifest.json": "e15cb55a7948e2c93e0cffb116675d3757bbb121d60be592ef545d4949860eef",
+    "README.md": "8f9d40bc4e0bea2de645e1b3ffccfa3a37f24440676d232730c4f63aaaf40ecb",
+    "manifest.json": "847b5e7e50a03402abba2d24694a719c05f4b8cb0ac1d8f2095fed38db872964",
     "producer/main.go": "451cdd37b70884581d95e9e0e0d2a4106d96899a2c79c20a46c34614243634fd",
-    "responder-run.json": "8cbf6272ab8f42c534e45e0b1f90358cbb88b5e3cf0263bf79bd92d53d606684",
-    "vectors.json": "884ca5aaf0751a4beec7c9c2215212f81edbe9c7d3f18c0a4592fdb5896859ad",
+    "responder-run.json": "c65753e375e77eeaa477590500c03f2f21ac38fa60a55dbdde6be3b81fc975e7",
+    "vectors.json": "abc36decf0ceed546d5edceeea9404b6653991983cba85b3898bda9a5b765050",
 }
 HEX64 = re.compile(r"[0-9a-f]{64}")
 
@@ -666,8 +666,8 @@ def test_native_case_uses_released_octets_and_a_final_lookup():
 
 
 def test_basic_vectors_unchanged():
-    """The Basic level's corpus is byte-identical to the pinned regeneration (CLL 0.9 checkpoint
-    `sub`): every file has the digest pinned in BASIC_RELEASED, and no file was added."""
+    """The Basic level's corpus is byte-identical to the pinned regeneration (the sealer's
+    time marker, evidencebook#1336): every file has the digest pinned in BASIC_RELEASED, and no file was added."""
     files = sorted(p.relative_to(BASIC_VECTORS).as_posix() for p in BASIC_VECTORS.rglob("*") if p.is_file())
     assert set(files) - {"SHA256SUMS"} == set(BASIC_RELEASED)
     for name, digest in BASIC_RELEASED.items():
