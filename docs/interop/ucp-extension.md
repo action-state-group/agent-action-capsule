@@ -104,7 +104,7 @@ extension's rule.
 
 **Version and dependencies.** A third-party extension carries its own date version and never
 ties it to `ucp.version` (overview §Third-party extensions, lines 3725-3743). This one is
-`2026-12-07`. Its schema declares only `requires.protocol.min` `2026-08-25` (§Version
+`2026-12-06`. Its schema declares only `requires.protocol.min` `2026-08-25` (§Version
 Requirements, lines 381-440). It declares no `requires.capabilities`. UCP checks those
 constraints after negotiation, against the selected capability versions (lines 427-438). A
 constraint on a parent that was not selected would exclude the extension, which would undo the
@@ -113,7 +113,7 @@ multi-parent rule for a platform that negotiates only checkout or only order. Th
 could not require AP2 in any case. It works without AP2, but then nothing signs its checkout
 member ([section 8](#8-what-each-party-can-check)).
 
-**Schema URL.** `https://agentactioncapsule.org/ucp/2026-12-07/schemas/evidence_link.json`.
+**Schema URL.** `https://agentactioncapsule.org/ucp/2026-12-06/schemas/evidence_link.json`.
 The repository copy is `schemas/ucp-extension-v0.json`.
 
 **Profile entry** (business profile, under `ucp.capabilities`):
@@ -121,9 +121,9 @@ The repository copy is `schemas/ucp-extension-v0.json`.
 ```json
 "org.agentactioncapsule.shopping.evidence_link": [
   {
-    "version": "2026-12-07",
+    "version": "2026-12-06",
     "spec": "https://github.com/action-state-group/agent-action-capsule/blob/main/docs/interop/ucp-extension.md",
-    "schema": "https://agentactioncapsule.org/ucp/2026-12-07/schemas/evidence_link.json",
+    "schema": "https://agentactioncapsule.org/ucp/2026-12-06/schemas/evidence_link.json",
     "extends": ["dev.ucp.shopping.checkout", "dev.ucp.shopping.order"],
     "config": {
       "record_kids": ["records-2026"],

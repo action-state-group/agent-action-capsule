@@ -23,6 +23,14 @@ on:
       - "python/agent_action_capsule/canonical.py"
       - "python/agent_action_capsule/bundle.py"
       - "vectors/bundle/report-single-record.json"
+      - "vectors/ucp-extension/**"
+      - "vectors/standard-history-v0/vectors-5.json"
+      - "python/scripts/generate_*_vectors.py"
+      - "python/scripts/ed25519_forgeries.py"
+      - "python/agent_action_capsule/verify.py"
+      - "python/agent_action_capsule/producer_envelope.py"
+      - "python/agent_action_capsule/registries.py"
+      - "python/agent_action_capsule/_ed25519_strict.py"
       - ".github/workflows/schemas.yml"
   pull_request:
     paths:
@@ -36,6 +44,14 @@ on:
       - "python/agent_action_capsule/canonical.py"
       - "python/agent_action_capsule/bundle.py"
       - "vectors/bundle/report-single-record.json"
+      - "vectors/ucp-extension/**"
+      - "vectors/standard-history-v0/vectors-5.json"
+      - "python/scripts/generate_*_vectors.py"
+      - "python/scripts/ed25519_forgeries.py"
+      - "python/agent_action_capsule/verify.py"
+      - "python/agent_action_capsule/producer_envelope.py"
+      - "python/agent_action_capsule/registries.py"
+      - "python/agent_action_capsule/_ed25519_strict.py"
       - ".github/workflows/schemas.yml"
 
 permissions:
@@ -99,3 +115,31 @@ jobs:
 
       - name: Evidence Contract v0 (engine copy but $id, vector contracts and pins)
         run: python3 schemas/check_evidence_contract_examples.py
+
+  ucp-extension:
+    # docs/interop/ucp-extension.md, section 12: the example is validated with UCP's own
+    # validator (ucp-schema 1.4.1, the one vectors/adapters/ucp/README.md uses), offline against
+    # the UCP schemas vendored at commit 87dd4b1f. Its own job, so the cargo build does not
+    # slow the fixture job.
+    name: UCP extension example (ucp-schema 1.4.1)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install Python reference (with the producer envelope extra) and jsonschema
+        working-directory: python
+        run: |
+          pip install -e ".[envelope]"
+          pip install jsonschema
+
+      - name: Install ucp-schema 1.4.1
+        run: cargo install ucp-schema --version 1.4.1 --locked
+
+      - name: UCP extension example (profiles, composition, AP2, webhooks, records, mutants)
+        env:
+          UCP_SCHEMA_REQUIRED: "1"
+        run: python3 schemas/check_ucp_extension_examples.py
