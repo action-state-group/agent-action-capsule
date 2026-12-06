@@ -101,3 +101,151 @@ def test_producer_envelope_vectors() -> None:
         assert [finding.code for finding in result.findings] == expected["finding_codes"]
         public_key_hex = result.public_key.hex() if result.public_key is not None else None
         assert public_key_hex == expected["public_key_hex"]
+
+
+# -- ML-DSA (-49, -50): candidate keys, thumbprint key_id, bounds, not-checked --
+
+import hashlib  # noqa: E402
+
+import cbor2  # noqa: E402
+
+from agent_action_capsule import cosekey  # noqa: E402
+from agent_action_capsule import producer_envelope as pe  # noqa: E402
+
+needs_mldsa = pytest.mark.skipif(not cosekey.mldsa_available(), reason="needs cryptography>=48 with ML-DSA")
+
+
+def _mldsa_key(alg: int):
+    from cryptography.hazmat.primitives.asymmetric import mldsa
+
+    cls = mldsa.MLDSA65PrivateKey if alg == -49 else mldsa.MLDSA87PrivateKey
+    private = cls.from_seed_bytes(bytes(range(32)) + bytes(0))  # fixed seed, deterministic keys
+    pub = private.public_key().public_bytes_raw()
+    return private, cosekey.Key(cosekey.KTY_AKP, alg, 0, pub)
+
+
+def _cose_key_bytes(key: cosekey.Key, *, wide_kty: bool = False) -> bytes:
+    kty = b"\x18\x07" if wide_kty else b"\x07"
+    return b"\xa3\x01" + kty + b"\x03" + cbor2.dumps(key.alg) + b"\x20" + cbor2.dumps(key.pub)
+
+
+def _signed(alg: int, *, kid_hash: str = "sha256", extra: dict | None = None, record: dict | None = None):
+    private, key = _mldsa_key(alg)
+    kid = cosekey.thumbprint(key, kid_hash)
+    payload = bytes(range(32, 64))
+    protected = {1: alg, 3: CONTENT_TYPE, 4: kid, **(extra or {})}
+    protected_bytes = cbor2.dumps(protected, canonical=True)
+    signature = private.sign(pe._sig_structure(protected_bytes, payload))
+    envelope = cbor2.dumps(cbor2.CBORTag(18, [protected_bytes, {}, payload, signature]))
+    return payload.hex(), envelope, key, kid
+
+
+@needs_mldsa
+@pytest.mark.parametrize("alg,kid_hash", [(-49, "sha256"), (-50, "sha256"), (-50, "sha384")])
+def test_ml_dsa_envelope_verifies_under_candidate(alg: int, kid_hash: str) -> None:
+    capsule_id, envelope, key, kid = _signed(alg, kid_hash=kid_hash)
+    result = verify_producer_envelope(capsule_id, envelope, [key])
+    assert result.ok and result.alg == alg and result.kid == kid and result.public_key == key.pub
+    assert verify_producer_envelope(capsule_id, envelope).findings[0].code == "envelope_key_unresolved"
+
+
+@needs_mldsa
+def test_ml_dsa_wrong_kid_hash_length_for_65_is_kid_invalid() -> None:
+    capsule_id, envelope, key, _ = _signed(-49, kid_hash="sha384")
+    assert [f.code for f in verify_producer_envelope(capsule_id, envelope, [key]).findings] == ["envelope_kid_invalid"]
+
+
+@needs_mldsa
+def test_ml_dsa_bad_signature_and_key_mismatch() -> None:
+    capsule_id, envelope, key, _ = _signed(-49)
+    tampered = bytearray(envelope)
+    tampered[-1] ^= 1
+    codes = [f.code for f in verify_producer_envelope(capsule_id, bytes(tampered), [key]).findings]
+    assert codes == ["envelope_signature_invalid"]
+    wrong_alg = cosekey.Key(cosekey.KTY_AKP, -50, 0, key.pub)  # same pub, other alg: other thumbprint
+    assert [f.code for f in verify_producer_envelope(capsule_id, envelope, [wrong_alg]).findings] == [
+        "envelope_key_unresolved"
+    ]
+
+
+def test_candidate_key_accepts_non_shortest_integer_like_go() -> None:
+    _, key = _mldsa_key(-49) if cosekey.mldsa_available() else (None, cosekey.Key(cosekey.KTY_AKP, -49, 0, bytes(1952)))
+    assert cosekey.parse(_cose_key_bytes(key)) == cosekey.parse(_cose_key_bytes(key, wide_kty=True)) == key
+
+
+@pytest.mark.parametrize(
+    "data",
+    [b"", b"\xa0", b"\xbf\xff", b"\xa1\x01\x07\x00", b"\xa3\x01\x07\x03\x38\x30\x20\x41\x00"],
+)
+def test_cosekey_parse_refuses_invalid_keys(data: bytes) -> None:
+    with pytest.raises(ValueError):
+        cosekey.parse(data)
+
+
+def test_cosekey_parse_refuses_private_material() -> None:
+    okp = b"\xa4\x01\x01\x20\x06\x21\x58\x20" + bytes(32) + b"\x23\x58\x20" + bytes(32)
+    with pytest.raises(ValueError, match="private"):
+        cosekey.parse(okp)
+
+
+@needs_mldsa
+def test_envelope_size_bound_is_8192() -> None:
+    capsule_id, envelope, key, _ = _signed(-49)
+    assert verify_producer_envelope(capsule_id, envelope + bytes(8192 - len(envelope)), [key]).findings[0].code == (
+        "envelope_malformed"
+    )  # at the bound: reaches the decoder (trailing bytes)
+    over = verify_producer_envelope(capsule_id, envelope + bytes(8193 - len(envelope)), [key])
+    assert [f.code for f in over.findings] == ["envelope_too_large"]
+
+
+@needs_mldsa
+def test_nested_container_over_sixteen_elements_is_malformed() -> None:
+    capsule_id, envelope, key, _ = _signed(-49, extra={9: list(range(17))})
+    assert [f.code for f in verify_producer_envelope(capsule_id, envelope, [key]).findings] == ["envelope_malformed"]
+    capsule_id, envelope, key, _ = _signed(-49, extra={9: list(range(16))})
+    assert [f.code for f in verify_producer_envelope(capsule_id, envelope, [key]).findings] == [
+        "envelope_protected_headers_invalid"
+    ]
+
+
+def _record(alg: int, **kw):
+    record = {"canonicalization_id": "jcs", "capsule_version": 4, "action": "demo"}
+    capsule_id = pe._record_capsule_id(record)
+    private, key = _mldsa_key(alg)
+    kid = cosekey.thumbprint(key, kw.get("kid_hash", "sha256"))
+    payload = bytes.fromhex(capsule_id)
+    protected_bytes = cbor2.dumps({1: alg, 3: CONTENT_TYPE, 4: kid}, canonical=True)
+    signature = private.sign(pe._sig_structure(protected_bytes, payload))
+    envelope = cbor2.dumps(cbor2.CBORTag(18, [protected_bytes, {}, payload, signature]))
+    return {**record, "signature": envelope.hex(), "key_id": kid.hex()}, key
+
+
+@needs_mldsa
+@pytest.mark.parametrize("alg", [-49, -50])
+def test_record_with_ml_dsa_signature_is_authored_through_candidates(alg: int) -> None:
+    record, key = _record(alg)
+    assert pe.verify_record_signature(record, [key]) == (pe.AUTHORED, [])
+    # key_id is bound to the thumbprint: another well-formed id is invalid
+    forged = {**record, "key_id": hashlib.sha256(b"other").hexdigest()}
+    assert pe.verify_record_signature(forged, [key])[0] == pe.INVALID
+    # the raw ML-DSA public key is not the key_id
+    assert pe.verify_record_signature({**record, "key_id": key.pub.hex()}, [key])[0] == pe.INVALID
+    # no candidates: unresolved, hence invalid
+    assert pe.verify_record_signature(record)[0] == pe.INVALID
+
+
+@needs_mldsa
+def test_record_unchecked_when_backend_missing_and_key_id_still_bound(monkeypatch: pytest.MonkeyPatch) -> None:
+    record, key = _record(-49)
+
+    def unavailable(*_a, **_k):
+        raise cosekey.BackendUnavailable("no ML-DSA backend")
+
+    monkeypatch.setattr(cosekey, "_mldsa_public_key", unavailable)
+    verdict, messages = pe.verify_record_signature(record, [key])
+    assert verdict == pe.UNCHECKED and "not checked" in messages[0]
+    capsule_id = pe._record_capsule_id(record)
+    result = verify_producer_envelope(capsule_id, bytes.fromhex(record["signature"]), [key])
+    assert (result.ok, result.findings, result.signature_checked) == (False, [], False)
+    forged = {**record, "key_id": hashlib.sha256(b"other").hexdigest()}
+    assert pe.verify_record_signature(forged, [key])[0] == pe.INVALID

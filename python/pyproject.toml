@@ -36,8 +36,11 @@ Draft = "https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule/"
 # §3.2.2) names as its reference RFC 8785 implementation, used only by the
 # TRACE digest-agreement interop test to cross-check AAC's in-repo JCS against
 # an independent implementation. Not a runtime dependency.
-dev = ["pytest>=7.0", "ruff>=0.4,<0.16", "scitt-cose>=0.5.0", "rfc8785==0.1.4", "cryptography>=44"]
-envelope = ["scitt-cose>=0.1.1"]
+dev = ["pytest>=7.0", "ruff>=0.4,<0.16", "scitt-cose>=0.5.0", "rfc8785==0.1.4", "cryptography>=48"]
+# cryptography>=48 verifies the ML-DSA Producer Envelopes (-49, -50): 47.0.0 has the
+# mldsa module but no ML-DSA backend in its standard wheels. Without it those
+# envelopes are reported as not checked, never as failed.
+envelope = ["scitt-cose>=0.1.1", "cryptography>=48"]
 # OPTIONAL two-layer verification: the SCITT/COSE substrate verifier. The
 # payload-only core stays stdlib-only; this extra is needed only for
 # `verify --transparent`. scitt-cose is the public action-state-group/scitt-cose
