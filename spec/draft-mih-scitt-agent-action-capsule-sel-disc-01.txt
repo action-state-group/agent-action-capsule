@@ -4,8 +4,8 @@
 
 SCITT                                                             S. Mih
 Internet-Draft                                  Action State Group, Inc.
-Intended status: Standards Track                         25 October 2026
-Expires: 28 April 2027
+Intended status: Standards Track                         6 December 2026
+Expires: 9 June 2027
 
 
          Selective Disclosure Profile for Agent Action Capsules
@@ -14,22 +14,22 @@ Expires: 28 April 2027
 Abstract
 
    This document normatively profiles the per-field selective-disclosure
-   extension point reserved in draft-mih-scitt-agent-action-capsule-06
-   Section 9.2 (Selective Disclosure).  It defines the salted-hash
-   commitment encoding, decoy-digest construction, disclosure format,
-   producer requirements, and verifier checks for selectively
-   disclosable fields in Agent Action Capsule payloads.  The mechanism
-   follows the SD-JWT selective-disclosure model (RFC 9901) — salted-
-   hash commitments, decoy digests, and disclosed [salt, name, value]
-   triples — using JCS (RFC 8785) canonicalization, which is already the
-   base Capsule profile's canonical form.  SD-JWT (RFC 9901) is the JSON
-   form; SD-CWT (draft-ietf-spice-sd-cwt) is the CBOR/dCBOR sibling.
-   Because the Capsule payload is JSON, this profile uses the SD-JWT
-   (JSON) construction, cited alongside the SPICE WG's SD-CWT work for
-   SCITT-ecosystem consistency.  Verifier checks are deterministic and
-   reproducible from the Capsule bytes plus a provided disclosure set
-   alone; no clock, network access, model invocation, or external lookup
-   beyond the provided disclosures is required.
+   extension point reserved in draft-mih-scitt-agent-action-capsule-06.
+   It defines the salted-hash commitment encoding, decoy-digest
+   construction, disclosure format, producer requirements, and verifier
+   checks for selectively disclosable fields in Agent Action Capsule
+   payloads.  The mechanism follows the SD-JWT selective-disclosure
+   model (RFC 9901) — salted-hash commitments, decoy digests, and
+   disclosed [salt, name, value] triples — using JCS (RFC 8785)
+   canonicalization, which is already the base Capsule profile's
+   canonical form.  SD-JWT (RFC 9901) is the JSON form; SD-CWT (draft-
+   ietf-spice-sd-cwt) is the CBOR/dCBOR sibling.  Because the Capsule
+   payload is JSON, this profile uses the SD-JWT (JSON) construction,
+   cited alongside the SPICE WG's SD-CWT work for SCITT-ecosystem
+   consistency.  Verifier checks are deterministic and reproducible from
+   the Capsule bytes plus a provided disclosure set alone; no clock,
+   network access, model invocation, or external lookup beyond the
+   provided disclosures is required.
 
 Status of This Memo
 
@@ -46,16 +46,16 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 28 April 2027.
+   This Internet-Draft will expire on 9 June 2027.
 
 
 
 
 
 
-Mih                       Expires 28 April 2027                 [Page 1]
+Mih                        Expires 9 June 2027                  [Page 1]
 
-Internet-Draft          AAC Selective Disclosure            October 2026
+Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 Copyright Notice
@@ -77,7 +77,7 @@ Table of Contents
    1.  Introduction  . . . . . . . . . . . . . . . . . . . . . . . .   3
    2.  Conventions and Definitions . . . . . . . . . . . . . . . . .   4
    3.  Design Rationale  . . . . . . . . . . . . . . . . . . . . . .   5
-   4.  Selective Disclosure Structure  . . . . . . . . . . . . . . .   5
+   4.  Selective Disclosure Structure  . . . . . . . . . . . . . . .   6
      4.1.  Algorithm Identifier  . . . . . . . . . . . . . . . . . .   6
      4.2.  Salted-Hash Commitment Construction . . . . . . . . . . .   6
      4.3.  Decoy Digests . . . . . . . . . . . . . . . . . . . . . .   7
@@ -109,31 +109,33 @@ Table of Contents
 
 
 
-Mih                       Expires 28 April 2027                 [Page 2]
+Mih                        Expires 9 June 2027                  [Page 2]
 
-Internet-Draft          AAC Selective Disclosure            October 2026
+Internet-Draft          AAC Selective Disclosure           December 2026
 
 
      7.1.  Example: A Format-4 SD-Capsule  . . . . . . . . . . . . .  16
      7.2.  Example: Concealing a Constraint Record . . . . . . . . .  19
-   8.  Security Considerations . . . . . . . . . . . . . . . . . . .  20
-     8.1.  Commitment Binding  . . . . . . . . . . . . . . . . . . .  20
-     8.2.  Salt Entropy  . . . . . . . . . . . . . . . . . . . . . .  20
-     8.3.  Decoy Digests and Unlinkability . . . . . . . . . . . . .  20
-     8.4.  capsule_id Binding  . . . . . . . . . . . . . . . . . . .  21
-     8.5.  Partial Disclosure and Missing Required Fields  . . . . .  21
-     8.6.  Ineligible Field Concealment  . . . . . . . . . . . . . .  21
-     8.7.  Relationship to the Base Profile Security
-           Considerations  . . . . . . . . . . . . . . . . . . . . .  21
-   9.  IANA Considerations . . . . . . . . . . . . . . . . . . . . .  21
-     9.1.  Capsule Payload Reserved Members  . . . . . . . . . . . .  22
-   10. References  . . . . . . . . . . . . . . . . . . . . . . . . .  22
-     10.1.  Normative References . . . . . . . . . . . . . . . . . .  22
-     10.2.  Informative References . . . . . . . . . . . . . . . . .  23
-   Relationship to SD-JWT and SD-CWT . . . . . . . . . . . . . . . .  24
+   8.  Implementation Status . . . . . . . . . . . . . . . . . . . .  20
+     8.1.  Base-profile verification of the example  . . . . . . . .  20
+   9.  Security Considerations . . . . . . . . . . . . . . . . . . .  21
+     9.1.  Commitment Binding  . . . . . . . . . . . . . . . . . . .  21
+     9.2.  Salt Entropy  . . . . . . . . . . . . . . . . . . . . . .  21
+     9.3.  Decoy Digests and Unlinkability . . . . . . . . . . . . .  21
+     9.4.  capsule_id Binding  . . . . . . . . . . . . . . . . . . .  21
+     9.5.  Partial Disclosure and Missing Required Fields  . . . . .  22
+     9.6.  Ineligible Field Concealment  . . . . . . . . . . . . . .  22
+     9.7.  Relationship to the Base Profile Security
+           Considerations  . . . . . . . . . . . . . . . . . . . . .  22
+   10. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  22
+     10.1.  Capsule Payload Reserved Members . . . . . . . . . . . .  22
+   11. References  . . . . . . . . . . . . . . . . . . . . . . . . .  23
+     11.1.  Normative References . . . . . . . . . . . . . . . . . .  23
+     11.2.  Informative References . . . . . . . . . . . . . . . . .  24
+   Relationship to SD-JWT and SD-CWT . . . . . . . . . . . . . . . .  25
    Change Log  . . . . . . . . . . . . . . . . . . . . . . . . . . .  25
-   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  25
-   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  25
+   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  26
+   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  26
 
 1.  Introduction
 
@@ -160,16 +162,16 @@ Internet-Draft          AAC Selective Disclosure            October 2026
    interprets the structures defined here only if it implements this
    document.  The mechanism follows the SD-JWT selective-disclosure
    model [RFC9901] — salted-hash commitments, decoy digests, and
+
+
+
+Mih                        Expires 9 June 2027                  [Page 3]
+
+Internet-Draft          AAC Selective Disclosure           December 2026
+
+
    disclosed [salt, name, value] triples — applied to the JSON [RFC8259]
    encoding of the Capsule payload.  SD-JWT [RFC9901] is the JSON form
-
-
-
-Mih                       Expires 28 April 2027                 [Page 3]
-
-Internet-Draft          AAC Selective Disclosure            October 2026
-
-
    of this model; SD-CWT [I-D.ietf-spice-sd-cwt] is the CBOR/dCBOR
    sibling developed in the SPICE WG.  Because the Capsule payload is
    JSON, this profile uses the SD-JWT (JSON) construction and is aligned
@@ -214,17 +216,20 @@ Internet-Draft          AAC Selective Disclosure            October 2026
       profile permits to be selectively disclosed.  See Section 4.4.
 
    Reconstructed payload:  The Capsule payload obtained after applying a
+
+
+
+
+
+Mih                        Expires 9 June 2027                  [Page 4]
+
+Internet-Draft          AAC Selective Disclosure           December 2026
+
+
       set of disclosures to an SD-Capsule: concealed members are re-
       inserted, _sd arrays and the _sd_alg member are removed, and
       {"...": digest} array placeholders are replaced with their
       disclosed values.
-
-
-
-Mih                       Expires 28 April 2027                 [Page 4]
-
-Internet-Draft          AAC Selective Disclosure            October 2026
-
 
    BASE64URL:  Base64url encoding without padding, as defined in
       Section 5 of [RFC4648] (the "URL and Filename Safe" alphabet,
@@ -270,17 +275,14 @@ Internet-Draft          AAC Selective Disclosure            October 2026
    algorithms under the same _sd_alg mechanism; SHA-256 is the only
    algorithm defined here.
 
-4.  Selective Disclosure Structure
 
 
-
-
-
-
-Mih                       Expires 28 April 2027                 [Page 5]
+Mih                        Expires 9 June 2027                  [Page 5]
 
-Internet-Draft          AAC Selective Disclosure            October 2026
+Internet-Draft          AAC Selective Disclosure           December 2026
 
+
+4.  Selective Disclosure Structure
 
 4.1.  Algorithm Identifier
 
@@ -331,11 +333,9 @@ Internet-Draft          AAC Selective Disclosure            October 2026
 
 
 
-
-
-Mih                       Expires 28 April 2027                 [Page 6]
+Mih                        Expires 9 June 2027                  [Page 6]
 
-Internet-Draft          AAC Selective Disclosure            October 2026
+Internet-Draft          AAC Selective Disclosure           December 2026
 
 
    The _sd member of a JSON object is a JSON array of base64url strings
@@ -389,9 +389,9 @@ Internet-Draft          AAC Selective Disclosure            October 2026
 
 
 
-Mih                       Expires 28 April 2027                 [Page 7]
+Mih                        Expires 9 June 2027                  [Page 7]
 
-Internet-Draft          AAC Selective Disclosure            October 2026
+Internet-Draft          AAC Selective Disclosure           December 2026
 
 
        +===============+==========================================+
@@ -445,9 +445,9 @@ Internet-Draft          AAC Selective Disclosure            October 2026
 
 
 
-Mih                       Expires 28 April 2027                 [Page 8]
+Mih                        Expires 9 June 2027                  [Page 8]
 
-Internet-Draft          AAC Selective Disclosure            October 2026
+Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 4.4.5.  compliance Sub-Object Members
@@ -501,9 +501,9 @@ Internet-Draft          AAC Selective Disclosure            October 2026
 
 
 
-Mih                       Expires 28 April 2027                 [Page 9]
+Mih                        Expires 9 June 2027                  [Page 9]
 
-Internet-Draft          AAC Selective Disclosure            October 2026
+Internet-Draft          AAC Selective Disclosure           December 2026
 
 
    *  effect.status: the effect state; required for the effect-
@@ -557,9 +557,9 @@ Internet-Draft          AAC Selective Disclosure            October 2026
 
 
 
-Mih                       Expires 28 April 2027                [Page 10]
+Mih                        Expires 9 June 2027                 [Page 10]
 
-Internet-Draft          AAC Selective Disclosure            October 2026
+Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 5.2.  capsule_id Coverage
@@ -613,9 +613,9 @@ Internet-Draft          AAC Selective Disclosure            October 2026
 
 
 
-Mih                       Expires 28 April 2027                [Page 11]
+Mih                        Expires 9 June 2027                 [Page 11]
 
-Internet-Draft          AAC Selective Disclosure            October 2026
+Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 5.4.  Disclosure Delivery
@@ -669,9 +669,9 @@ Internet-Draft          AAC Selective Disclosure            October 2026
 
 
 
-Mih                       Expires 28 April 2027                [Page 12]
+Mih                        Expires 9 June 2027                 [Page 12]
 
-Internet-Draft          AAC Selective Disclosure            October 2026
+Internet-Draft          AAC Selective Disclosure           December 2026
 
 
    For each {"...": v} object in the constraints array: - v MUST be a
@@ -725,9 +725,9 @@ Internet-Draft          AAC Selective Disclosure            October 2026
 
 
 
-Mih                       Expires 28 April 2027                [Page 13]
+Mih                        Expires 9 June 2027                 [Page 13]
 
-Internet-Draft          AAC Selective Disclosure            October 2026
+Internet-Draft          AAC Selective Disclosure           December 2026
 
 
    4.  If computed is found but was already consumed by a prior
@@ -781,9 +781,9 @@ Internet-Draft          AAC Selective Disclosure            October 2026
 
 
 
-Mih                       Expires 28 April 2027                [Page 14]
+Mih                        Expires 9 June 2027                 [Page 14]
 
-Internet-Draft          AAC Selective Disclosure            October 2026
+Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 6.2.  Phase 2: Base Verification on Reconstructed Payload
@@ -837,9 +837,9 @@ Internet-Draft          AAC Selective Disclosure            October 2026
 
 
 
-Mih                       Expires 28 April 2027                [Page 15]
+Mih                        Expires 9 June 2027                 [Page 15]
 
-Internet-Draft          AAC Selective Disclosure            October 2026
+Internet-Draft          AAC Selective Disclosure           December 2026
 
 
    +=================================+=======+========================+
@@ -893,9 +893,9 @@ Internet-Draft          AAC Selective Disclosure            October 2026
 
 
 
-Mih                       Expires 28 April 2027                [Page 16]
+Mih                        Expires 9 June 2027                 [Page 16]
 
-Internet-Draft          AAC Selective Disclosure            October 2026
+Internet-Draft          AAC Selective Disclosure           December 2026
 
 
    Both concealed members are OPTIONAL in the base profile, so no
@@ -915,7 +915,7 @@ Internet-Draft          AAC Selective Disclosure            October 2026
    256(SHA-256(label))).  The labels are sel-disc-01 example salt
    disposition.authority, sel-disc-01 example salt effect.external_ref,
    sel-disc-01 example decoy disposition, and sel-disc-01 example decoy
-   effect.  A real producer draws salts from a CSPRNG (Section 8).
+   effect.  A real producer draws salts from a CSPRNG (Section 9).
 
    The disclosure for disposition.authority is:
 
@@ -949,9 +949,9 @@ Internet-Draft          AAC Selective Disclosure            October 2026
 
 
 
-Mih                       Expires 28 April 2027                [Page 17]
+Mih                        Expires 9 June 2027                 [Page 17]
 
-Internet-Draft          AAC Selective Disclosure            October 2026
+Internet-Draft          AAC Selective Disclosure           December 2026
 
 
    The resulting SD-Capsule follows, shown as a local composite that
@@ -1005,9 +1005,9 @@ Internet-Draft          AAC Selective Disclosure            October 2026
 
 
 
-Mih                       Expires 28 April 2027                [Page 18]
+Mih                        Expires 9 June 2027                 [Page 18]
 
-Internet-Draft          AAC Selective Disclosure            October 2026
+Internet-Draft          AAC Selective Disclosure           December 2026
 
 
        "effect_mode": "confirmed",
@@ -1061,9 +1061,9 @@ Internet-Draft          AAC Selective Disclosure            October 2026
 
 
 
-Mih                       Expires 28 April 2027                [Page 19]
+Mih                        Expires 9 June 2027                 [Page 19]
 
-Internet-Draft          AAC Selective Disclosure            October 2026
+Internet-Draft          AAC Selective Disclosure           December 2026
 
 
    1.  Generates salt: aBcDeFgHiJkLmNoPqRsTuV (illustrative; replace
@@ -1079,16 +1079,66 @@ Internet-Draft          AAC Selective Disclosure            October 2026
    The disclosure string reveals the full Constraint Record to a
    verifier who receives it.
 
-8.  Security Considerations
+8.  Implementation Status
 
-8.1.  Commitment Binding
+   Note to RFC Editor: Please remove this section and the reference to
+   [RFC7942] before publication.
+
+   This section records the status of known implementations of the
+   protocol defined by this specification at the time of posting of this
+   Internet-Draft, and is based on a proposal described in [RFC7942].
+   The description of implementations in this section is intended to
+   assist the IETF in its decision processes in progressing drafts to
+   RFCs.  Please note that the listing of any individual implementation
+   here does not imply endorsement by the IETF.  Furthermore, no effort
+   has been spent to verify the information presented here that was
+   supplied by IETF contributors.  This is not intended as, and must not
+   be construed to be, a catalog of available implementations or their
+   features.  Readers are advised to note that other implementations may
+   exist.
+
+   According to [RFC7942], "this will allow reviewers and working groups
+   to assign due consideration to documents that have the benefit of
+   running code, which may serve as evidence of valuable experimentation
+   and feedback that have made the implemented protocols more mature.
+   It is up to the individual working groups to use this information as
+   they see fit".
+
+8.1.  Base-profile verification of the example
+
+   Organization:  Action State Group, Inc.
+
+   Implementations:  No implementation of the selective-disclosure
+      construction this document defines is listed in this revision.
+      The SD-encoded Capsule in Section 7.1 passes the capsule_id check
+      of the Python Class 1 verifier in the agent-action-capsule source
+      repository (https://github.com/action-state-group/agent-action-
+      capsule/tree/main/python, release 0.19.0), which recomputes
+
+
+
+Mih                        Expires 9 June 2027                 [Page 20]
+
+Internet-Draft          AAC Selective Disclosure           December 2026
+
+
+      capsule_id over the SD-encoded form as Section 5.2 requires.  The
+      same Capsule with one _sd digest changed, or with _sd_alg changed,
+      fails that check.
+
+   Level of maturity:  Test material only.  No producer or verifier in
+      that repository creates disclosures or applies them.
+
+9.  Security Considerations
+
+9.1.  Commitment Binding
 
    The salted-hash commitment is binding under SHA-256's collision
    resistance: a producer cannot find two different disclosures that
    produce the same digest.  Salts are 128 bits; this exceeds the NIST
    guidance for preimage-resistance purposes.
 
-8.2.  Salt Entropy
+9.2.  Salt Entropy
 
    Salts MUST be generated from a cryptographically secure pseudorandom
    number generator (CSPRNG).  A salt generated from a weak source
@@ -1098,7 +1148,7 @@ Internet-Draft          AAC Selective Disclosure            October 2026
    for the same name and value across different Capsules allows
    correlating otherwise unlinkable digests.
 
-8.3.  Decoy Digests and Unlinkability
+9.3.  Decoy Digests and Unlinkability
 
    Decoy digests reduce the precision of the lower bound on the count of
    concealed fields, but they do not hide structural information such as
@@ -1107,22 +1157,7 @@ Internet-Draft          AAC Selective Disclosure            October 2026
    generate decoy digests at every _sd array level, not only at the top
    level.
 
-
-
-
-
-
-
-
-
-
-
-Mih                       Expires 28 April 2027                [Page 20]
-
-Internet-Draft          AAC Selective Disclosure            October 2026
-
-
-8.4.  capsule_id Binding
+9.4.  capsule_id Binding
 
    The capsule_id commits to the SD-encoded form.  A verifier that
    accepts a capsule_id as identifying a Capsule is accepting the SD
@@ -1132,7 +1167,18 @@ Internet-Draft          AAC Selective Disclosure            October 2026
    intentional: capsule_id identifies the event, not the view of the
    event.
 
-8.5.  Partial Disclosure and Missing Required Fields
+
+
+
+
+
+
+Mih                        Expires 9 June 2027                 [Page 21]
+
+Internet-Draft          AAC Selective Disclosure           December 2026
+
+
+9.5.  Partial Disclosure and Missing Required Fields
 
    A verifier that receives disclosures for only a subset of concealed
    REQUIRED fields MUST NOT treat the partial view as a fully verified
@@ -1142,7 +1188,7 @@ Internet-Draft          AAC Selective Disclosure            October 2026
    sd_required_field_not_disclosed is relying on more than the profile
    guarantees.
 
-8.6.  Ineligible Field Concealment
+9.6.  Ineligible Field Concealment
 
    A producer that places a non-eligible field in an _sd array produces
    a non-conforming SD-Capsule.  Verifiers treat this as a structural
@@ -1153,7 +1199,7 @@ Internet-Draft          AAC Selective Disclosure            October 2026
    confirmed-effect binding check non-performable, undermining the may/
    did distinction.
 
-8.7.  Relationship to the Base Profile Security Considerations
+9.7.  Relationship to the Base Profile Security Considerations
 
    The security considerations of [I-D.mih-scitt-agent-action-capsule]
    apply without modification.  Selective disclosure does not change the
@@ -1164,25 +1210,29 @@ Internet-Draft          AAC Selective Disclosure            October 2026
    and receipted; the commitment set is therefore tamper-evident and
    non-repudiable.
 
-9.  IANA Considerations
+10.  IANA Considerations
 
-
-
-
-
-
-
-
-Mih                       Expires 28 April 2027                [Page 21]
-
-Internet-Draft          AAC Selective Disclosure            October 2026
-
-
-9.1.  Capsule Payload Reserved Members
+10.1.  Capsule Payload Reserved Members
 
    This document reserves the following members of the Agent Action
    Capsule payload.  These members MUST NOT be used for any purpose
    other than as defined in this document.
+
+
+
+
+
+
+
+
+
+
+
+
+Mih                        Expires 9 June 2027                 [Page 22]
+
+Internet-Draft          AAC Selective Disclosure           December 2026
+
 
     +=============+==========+==========================+=============+
     | Member name | Type     | Location                 | Defined in  |
@@ -1206,33 +1256,23 @@ Internet-Draft          AAC Selective Disclosure            October 2026
    [I-D.mih-scitt-agent-action-capsule]) is updated to list _sd_alg and
    _sd as reserved members defined by this companion document.
 
-10.  References
+11.  References
 
-10.1.  Normative References
+11.1.  Normative References
 
    [I-D.ietf-spice-sd-cwt]
               Prorock, M., Steele, O., Birkholz, H., and R. Mahy,
               "Selective Disclosure CBOR Web Tokens (SD-CWT)", Work in
-              Progress, Internet-Draft, draft-ietf-spice-sd-cwt-08, 1
-              June 2026, <https://datatracker.ietf.org/doc/html/draft-
-              ietf-spice-sd-cwt-08>.
+              Progress, Internet-Draft, draft-ietf-spice-sd-cwt-09, 30
+              October 2026, <https://datatracker.ietf.org/doc/html/
+              draft-ietf-spice-sd-cwt-09>.
 
    [I-D.mih-scitt-agent-action-capsule]
               Mih, S., "An Agent Action Capsule Profile for SCITT", Work
               in Progress, Internet-Draft, draft-mih-scitt-agent-action-
-              capsule-06, n.d., <https://datatracker.ietf.org/doc/html/
-              draft-mih-scitt-agent-action-capsule-06>.
-
-
-
-
-
-
-
-Mih                       Expires 28 April 2027                [Page 22]
-
-Internet-Draft          AAC Selective Disclosure            October 2026
-
+              capsule-06, 24 November 2026,
+              <https://datatracker.ietf.org/doc/html/draft-mih-scitt-
+              agent-action-capsule-06>.
 
    [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate
               Requirement Levels", BCP 14, RFC 2119,
@@ -1242,6 +1282,13 @@ Internet-Draft          AAC Selective Disclosure            October 2026
    [RFC4648]  Josefsson, S., "The Base16, Base32, and Base64 Data
               Encodings", RFC 4648, DOI 10.17487/RFC4648, October 2006,
               <https://www.rfc-editor.org/rfc/rfc4648>.
+
+
+
+Mih                        Expires 9 June 2027                 [Page 23]
+
+Internet-Draft          AAC Selective Disclosure           December 2026
+
 
    [RFC6234]  Eastlake 3rd, D. and T. Hansen, "US Secure Hash Algorithms
               (SHA and SHA-based HMAC and HKDF)", RFC 6234,
@@ -1267,7 +1314,12 @@ Internet-Draft          AAC Selective Disclosure            October 2026
               DOI 10.17487/RFC9901, November 2025,
               <https://www.rfc-editor.org/rfc/rfc9901>.
 
-10.2.  Informative References
+11.2.  Informative References
+
+   [RFC7942]  Sheffer, Y. and A. Farrel, "Improving Awareness of Running
+              Code: The Implementation Status Section", BCP 205,
+              RFC 7942, DOI 10.17487/RFC7942, July 2016,
+              <https://www.rfc-editor.org/rfc/rfc7942>.
 
    [RFC8792]  Watsen, K., Auerswald, E., Farrel, A., and Q. Wu,
               "Handling Long Lines in Content of Internet-Drafts and
@@ -1279,21 +1331,20 @@ Internet-Draft          AAC Selective Disclosure            October 2026
               DOI 10.17487/RFC8949, December 2020,
               <https://www.rfc-editor.org/rfc/rfc8949>.
 
-
-
-
-
-
-
-Mih                       Expires 28 April 2027                [Page 23]
-
-Internet-Draft          AAC Selective Disclosure            October 2026
-
-
    [RFC9052]  Schaad, J., "CBOR Object Signing and Encryption (COSE):
               Structures and Process", STD 96, RFC 9052,
               DOI 10.17487/RFC9052, August 2022,
               <https://www.rfc-editor.org/rfc/rfc9052>.
+
+
+
+
+
+
+Mih                        Expires 9 June 2027                 [Page 24]
+
+Internet-Draft          AAC Selective Disclosure           December 2026
+
 
    [RFC9943]  Birkholz, H., Delignat-Lavaud, A., Fournet, C., Deshpande,
               Y., and S. Lasker, "An Architecture for Trustworthy and
@@ -1336,19 +1387,20 @@ Relationship to SD-JWT and SD-CWT
    canonicalization layer for each context.  A JCS-encoded disclosure is
    not compatible with a dCBOR-encoded commitment, and vice versa.
 
-
-
-
-
-
-Mih                       Expires 28 April 2027                [Page 24]
-
-Internet-Draft          AAC Selective Disclosure            October 2026
-
-
 Change Log
 
    Since -00:
+
+
+
+
+
+
+
+Mih                        Expires 9 June 2027                 [Page 25]
+
+Internet-Draft          AAC Selective Disclosure           December 2026
+
 
    *  Re-pinned the base profile reference from draft-mih-scitt-agent-
       action-capsule-01 to -06, whose Selective Disclosure section
@@ -1368,6 +1420,14 @@ Change Log
 
    *  Defined terms by reference to the -06 sections; "JSON digest"
       replaces "JSON-DIGEST".
+
+   *  Pinned the base profile reference to the posted -06 (24 November
+      2026) and the SD-CWT reference to draft-ietf-spice-sd-cwt-09, the
+      revisions current at posting.
+
+   *  Added an Implementation Status section (Section 8).
+
+   *  Removed the section number from the Abstract.
 
    -00: initial publication.
 
@@ -1393,8 +1453,4 @@ Author's Address
 
 
 
-
-
-
-
-Mih                       Expires 28 April 2027                [Page 25]
+Mih                        Expires 9 June 2027                 [Page 26]

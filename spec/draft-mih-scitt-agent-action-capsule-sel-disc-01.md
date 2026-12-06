@@ -2,6 +2,7 @@
 title: "Selective Disclosure Profile for Agent Action Capsules"
 abbrev: "AAC Selective Disclosure"
 docname: draft-mih-scitt-agent-action-capsule-sel-disc-01
+date: 2026-12-06
 category: std
 submissiontype: IETF
 ipr: trust200902
@@ -40,8 +41,10 @@ normative:
       - ins: S. Mih
         name: Steven Mih
         organization: Action State Group, Inc.
+    date: 2026-11-24
 
 informative:
+  RFC7942:
   RFC8792:
   RFC9052:
   RFC8949:
@@ -50,8 +53,8 @@ informative:
 --- abstract
 
 This document normatively profiles the per-field selective-disclosure
-extension point reserved in draft-mih-scitt-agent-action-capsule-06
-Section 9.2 (Selective Disclosure).  It defines the salted-hash commitment encoding, decoy-digest
+extension point reserved in draft-mih-scitt-agent-action-capsule-06.
+It defines the salted-hash commitment encoding, decoy-digest
 construction, disclosure format, producer requirements, and verifier
 checks for selectively disclosable fields in Agent Action Capsule
 payloads.  The mechanism follows the SD-JWT selective-disclosure model
@@ -789,6 +792,48 @@ The producer:
 The disclosure string reveals the full Constraint Record to a verifier
 who receives it.
 
+# Implementation Status {#impl-status}
+
+Note to RFC Editor: Please remove this section and the reference to
+{{RFC7942}} before publication.
+
+This section records the status of known implementations of the protocol
+defined by this specification at the time of posting of this
+Internet-Draft, and is based on a proposal described in {{RFC7942}}. The
+description of implementations in this section is intended to assist the
+IETF in its decision processes in progressing drafts to RFCs. Please note
+that the listing of any individual implementation here does not imply
+endorsement by the IETF. Furthermore, no effort has been spent to verify the
+information presented here that was supplied by IETF contributors. This is
+not intended as, and must not be construed to be, a catalog of available
+implementations or their features. Readers are advised to note that other
+implementations may exist.
+
+According to {{RFC7942}}, "this will allow reviewers and working groups to
+assign due consideration to documents that have the benefit of running
+code, which may serve as evidence of valuable experimentation and feedback
+that have made the implemented protocols more mature. It is up to the
+individual working groups to use this information as they see fit".
+
+## Base-profile verification of the example
+
+Organization:
+: Action State Group, Inc.
+
+Implementations:
+: No implementation of the selective-disclosure construction this
+  document defines is listed in this revision.  The SD-encoded Capsule in
+  {{tv-format4}} passes the `capsule_id` check of the Python Class 1
+  verifier in the agent-action-capsule source repository
+  ([](https://github.com/action-state-group/agent-action-capsule/tree/main/python),
+  release 0.19.0), which recomputes `capsule_id` over the SD-encoded form
+  as {{capsule-id-coverage}} requires.  The same Capsule with one `_sd`
+  digest changed, or with `_sd_alg` changed, fails that check.
+
+Level of maturity:
+: Test material only.  No producer or verifier in that repository
+  creates disclosures or applies them.
+
 # Security Considerations {#security}
 
 ## Commitment Binding
@@ -936,6 +981,11 @@ Since -00:
   eligibility rule is unchanged.
 - Defined terms by reference to the -06 sections; "JSON digest" replaces
   "JSON-DIGEST".
+- Pinned the base profile reference to the posted -06 (24 November 2026)
+  and the SD-CWT reference to draft-ietf-spice-sd-cwt-09, the revisions
+  current at posting.
+- Added an Implementation Status section ({{impl-status}}).
+- Removed the section number from the Abstract.
 
 -00:  initial publication.
 
