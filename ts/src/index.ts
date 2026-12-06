@@ -1,5 +1,6 @@
 export * from "./countersignature-stamp.js";
 export * from "./disclosure-envelope.js";
+export * from "./disclosure-policy.js";
 export * from "./bundle.js";
 export * from "./calibration-summary.js";
 export * from "./category-coverage.js";

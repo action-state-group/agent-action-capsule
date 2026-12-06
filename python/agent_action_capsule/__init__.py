@@ -52,6 +52,10 @@ from .disclosure_envelope import (
     build_disclosure_envelope,
     verify_disclosure_envelope,
 )
+from .disclosure_policy import (
+    build_disclosure_envelope_from_policy,
+    parse_disclosure_policy,
+)
 from .parse import Capsule, parse_capsule
 from .registries import REGISTRY_NAMES, load_registries
 from .verify import Finding, VerificationResult, verify, verify_store
@@ -122,6 +126,8 @@ __all__ = [
     "Finding",
     # disclosure envelope
     "build_disclosure_envelope",
+    "build_disclosure_envelope_from_policy",
+    "parse_disclosure_policy",
     "verify_disclosure_envelope",
     "DisclosureEnvelopeResult",
     "DisclosureFinding",

@@ -18,6 +18,7 @@ on:
       - "vectors/evidence-dataset/**"
       - "vectors/judge/**"
       - "vectors/judgment/**"
+      - "vectors/disclosure-policy/**"
       - "vectors/*/vectors.json"
       - "python/agent_action_capsule/canonical.py"
       - "python/agent_action_capsule/bundle.py"
@@ -30,6 +31,7 @@ on:
       - "vectors/evidence-dataset/**"
       - "vectors/judge/**"
       - "vectors/judgment/**"
+      - "vectors/disclosure-policy/**"
       - "vectors/*/vectors.json"
       - "python/agent_action_capsule/canonical.py"
       - "python/agent_action_capsule/bundle.py"
@@ -87,6 +89,13 @@ jobs:
 
       - name: contract-report/v1 fixtures (schema, negatives, mutants, wording keys)
         run: python3 schemas/check_contract_report_examples.py
+
+      - name: Disclosure policy file (schema, negatives, mutants)
+        run: python3 schemas/check_disclosure_policy_examples.py
+
+      - name: Verify committed disclosure policy vector checksums
+        working-directory: vectors/disclosure-policy
+        run: sha256sum --check SHA256SUMS
 
       - name: Evidence Contract v0 (engine copy but $id, vector contracts and pins)
         run: python3 schemas/check_evidence_contract_examples.py
