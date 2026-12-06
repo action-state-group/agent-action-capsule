@@ -276,10 +276,7 @@ deal id, and only in a message to a recipient that negotiated the extension:
                   "uri": "https://shop.example/records/deal-7f3a1c-evt_2.json" } },
     { "target": { "kind": "adjustment", "id": "adj_1" },
       "record": { "type": "agent-action-capsule", "digest_alg": "SHA-256", "digest": "<capsule_id>",
-                  "uri": "https://shop.example/records/deal-7f3a1c-adj_1-2.json" },
-      "earlier": [
-        { "type": "agent-action-capsule", "digest_alg": "SHA-256", "digest": "<capsule_id>",
-          "uri": "https://shop.example/records/deal-7f3a1c-adj_1-1.json" } ] }
+                  "uri": "https://shop.example/records/deal-7f3a1c-adj_1.json" } }
   ]
 }
 ```
@@ -290,8 +287,7 @@ deal id, and only in a message to a recipient that negotiated the extension:
 - `records`: one entry per fulfillment event or adjustment that the merchant sealed a record
   for. `target.kind` is `fulfillment_event` (an entry of `fulfillment.events[]`) or
   `adjustment` (an entry of `adjustments[]`). `target.id` is that entry's `id`. At most one
-  entry names a given `(kind, id)`. `record` is the newest record for the target. `earlier`
-  lists the records it replaced, oldest first, so a reader can fetch every one. Each snapshot repeats the earlier entries: UCP sends full
+  entry names a given `(kind, id)`. `record` is the record for the entry's state in this snapshot. Each snapshot repeats the earlier entries: UCP sends full
   snapshots, and its event and adjustment logs are append-only by preference (order lines
   27-50).
 
@@ -302,18 +298,12 @@ that keeps records files the return under the deal id it already holds from the 
 
 **Updated entries.** UCP lets a business update an adjustment in place, for example a `return`
 moving from `pending` to `completed` (order lines 47-50). The merchant then seals a new record
-for the new state, as the next capsule in its own stream: `chain.parent_capsule_id` names the
-earlier record with relation `supersedes` (draft-06 §Chained Capsules and human-in-the-loop resolution). The entry for that adjustment
-points to the newest record and lists the earlier ones. A reader accepts a record as newer than
-the one it holds only when it can walk `chain.parent_capsule_id` back from the new record to the
-held one, each step a verified record by the merchant's record key whose `chain.relation` is
-`supersedes` and whose `action_id` is the target's entry identity (section 6). A `follows`
-link, or a step about another entry, does not make one record newer than another. It fetches missing steps from
-`earlier`. When a step is missing or fails to verify, it keeps the record it holds and reports
-the target's order as unresolved, as draft-06 reports a chain it cannot evaluate (§Chained
-Capsules and human-in-the-loop resolution). It never goes back to a record that one it holds
-supersedes. A late webhook retry that still lists the pending record therefore cannot replace
-the completed one. UCP's `Webhook-Timestamp` is not used to order records.
+for the new state, and the snapshot's entry points to it. The extension states only the latest
+revision per entry: a reader checks each record against the entry exactly as the same snapshot
+shows it (section 6), so a record for the pending return never matches the completed return.
+Ordering records across snapshots is not part of this extension. A reader that receives an older
+snapshot after a newer one sees an older, self-consistent state, and orders snapshots by its own
+means. UCP's `Webhook-Timestamp` is not used to order records.
 
 **Which order.** UCP's own checks apply first. The webhook's signer must be the business the
 order was placed with, and its order id must be that business's order (order §Verification
@@ -384,14 +374,6 @@ capsule for it (draft-06, registry binding invariant):
 | Per-buyer terms | `ucp.terms` | the deal id | absent | JSON digest of the terms file | the standing terms capsule |
 | Deal | `ucp.deal` | the deal id | JSON digest of the `ap2.checkout_mandate` string exactly as submitted, so the mandate accepted | JSON digest of the completed checkout response, so the deal id and terms it carried | the terms capsule |
 | Order entry | `ucp.order_entry` | the deal id | absent | JSON digest of the fulfillment event or adjustment object exactly as the snapshot shows it | the deal capsule |
-
-**Entry identity.** Every record about one order entry carries the same `action_id`:
-`<deal_id>/<kind>/<id>`, for example `deal-7f3a1c/adjustment/adj_1`. draft-06 already defines
-`action_id` as shared by every capsule that records the same action and distinct for distinct
-actions in one producer's ledger (§Identity and parties, the `action_id` row), and requires a
-superseding capsule to carry its parent's `action_id` (§Chained Capsules and human-in-the-loop
-resolution). Each revision of an entry is one action, so a record fetched from `earlier`, without
-the snapshot it was made for, still names its entry.
 
 The JSON digest is AAC's: lowercase hex SHA-256 of the RFC 8785 form (draft-06 §Conventions and Definitions).
 For the mandate, the value digested is the JSON string, so a verifier that holds only the mandate
@@ -490,7 +472,7 @@ checkout to the merchant beyond that message.
 | `fulfillment.events[].id`, `adjustments[].id`, adjustment `type` `return` | the targets of record references |
 | order webhook RFC 9421 signature, `Content-Digest`, `webhook_url` | integrity and destination of the order member |
 | UCP discovery fetch rules | fetching capsules and cards |
-| AAC typed digest reference, `capsule_id`, `action_id`, JSON digest, Effect Record, `chain` `supersedes` | every record, its entry identity and its updates |
+| AAC typed digest reference, `capsule_id`, JSON digest, Effect Record | every record |
 | AAC answer-form names (`standard_history/5`) | the card forms |
 | AAC ARD carrier (`evidence-commitment-carriers-v0.md` §5.1) | discovery |
 | AAC wrapped type octets `ucp.checkout` (adapter §6) | what the deal capsule's digest is over |
@@ -501,7 +483,6 @@ checkout to the merchant beyond that message.
 |---|---|
 | `config.record_kids` | UCP has keys for HTTP and AP2 signatures, but none named for records a merchant keeps outside UCP. |
 | `document_uri` on a terms reference | a capsule holds only the terms file's digest. UCP has no locator for a sealed terms file. |
-| order `records[].earlier` | a reader must be able to fetch every record a newer one replaced, to check the order of revisions. |
 | `config.card_forms` | UCP has no way for a merchant to say which buyer history form its terms read. |
 | `config.sealed_terms` | Nothing in UCP commits a merchant to a fixed terms file before the first checkout. `policies[]` are per-response presentation (section 4). |
 | checkout `buyer_card` (request, echoed in the response) | UCP has no member for a buyer to offer its own history record, and `signals` must not carry buyer claims. |
@@ -575,11 +556,8 @@ defines, and this note did not read that specification (AP2 lines 234-237).
    id is the one the completed checkout named; and the target is the platform's `webhook_url`;
 7. the delivered and returned bodies carry the checkout's deal id and the same deal capsule;
    each record target names exactly one entry in its snapshot; the delivery is still listed in
-   the returned snapshot; each record commits to its entry as section 6 says; and the reader's
-   revision rule accepts the completed return over the pending one, keeps the completed one
-   against a late snapshot, reports a skipped revision with no `earlier` copy as unresolved, accepts a skipped revision
-   whose `earlier` copy carries the entry's `action_id`, and refuses as a supersession a validly
-   signed `follows` link and a chain that crosses into another adjustment of the same deal;
+   the returned snapshot; and each record commits to its entry as section 6 says, so the pending return's record fails
+   against the completed return;
 8. every capsule reference resolves to a capsule in `vectors/ucp-extension/` whose `capsule_id`,
    recomputed by the Python reference, equals both the carried id and the reference, whose
    producer signature verifies, and whose key is the profile's record key; the deal capsule
@@ -600,6 +578,9 @@ Open points:
 
 - **Member name and response `extends`** (sections 3, 4): UCP states no rule for either. If UCP
   adopts one, the extension follows it in a new version.
+- **Revision order** (section 5): ordering an entry's records across snapshots, so a reader can
+  prove one record replaced another, needs an unambiguous entry identity in the capsule. It is
+  left to a later version.
 - **Card holder binding** (section 4): tying a card's responder to the buyer is outside this
   extension.
 - **Effect types** (section 6): registering `ucp.terms`, `ucp.deal` and `ucp.order_entry` would
