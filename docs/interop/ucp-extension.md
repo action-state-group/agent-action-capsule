@@ -170,13 +170,16 @@ optional:
     "form": "standard_history/5",
     "digest_alg": "SHA-256",
     "digest": "<SHA-256 of the RFC 8785 form of the card>",
+    "expected_pin": "<the anchor the card covers>",
     "uri": "https://buyer.example/evidence"
   }
 }
 ```
 
 `uri` is the buyer's Evidence Request endpoint (`draft-mih-agent-evidence-request`), the one
-place the merchant asks for the card. The buyer agent decides whether to send a card. The member is never required, and a merchant
+place the merchant asks for the card. `expected_pin` is the anchor the merchant puts in that
+request's `coverage` (`spec/standard-history-v0.md` §3). It cannot be derived from the card's
+digest. The buyer agent decides whether to send a card. The member is never required, and a merchant
 that requires it to complete a checkout is outside this extension. `form` must be one of the
 merchant's `card_forms`. UCP's `signals` cannot carry it, because "signal values **MUST NOT**
 be buyer-asserted claims" (overview §Signals, line 3315).
@@ -188,7 +191,8 @@ be buyer-asserted claims" (overview §Signals, line 3315).
   "deal_id": "deal-7f3a1c",
   "terms": {
     "type": "agent-action-capsule", "digest_alg": "SHA-256", "digest": "<capsule_id>",
-    "uri": "https://shop.example/records/terms-standing.json"
+    "uri": "https://shop.example/records/terms-standing.json",
+    "document_uri": "https://shop.example/terms/standing.json"
   },
   "buyer_card": { "...": "echoed from the request, when the merchant read it" }
 }
@@ -302,7 +306,9 @@ for the new state, as the next capsule in its own stream: `chain.parent_capsule_
 earlier record with relation `supersedes` (draft-06 §Chained Capsules and human-in-the-loop resolution). The entry for that adjustment
 points to the newest record and lists the earlier ones. A reader accepts a record as newer than
 the one it holds only when it can walk `chain.parent_capsule_id` back from the new record to the
-held one, each step a verified record by the merchant's record key. It fetches missing steps from
+held one, each step a verified record by the merchant's record key whose `chain.relation` is
+`supersedes` and whose `effect.external_ref` and target are the same deal and entry. A `follows`
+link, or a step about another entry, does not make one record newer than another. It fetches missing steps from
 `earlier`. When a step is missing or fails to verify, it keeps the record it holds and reports
 the target's order as unresolved, as draft-06 reports a chain it cannot evaluate (§Chained
 Capsules and human-in-the-loop resolution). It never goes back to a record that one it holds
@@ -348,8 +354,11 @@ bounded body (overview §Fetching, lines 1509-1536).
 **The terms file.** A terms reference carries `document_uri`, where the sealed terms file is
 served as JSON. The reader fetches the file under the same rules, recomputes its JSON digest and
 compares it with the terms capsule's `response_digest`. The standing file is public. A per-buyer
-file is served to the platform of the checkout that names it, under the authentication of that
-checkout, from the response that first carries it. A per-buyer terms capsule cites the standing
+file and its capsule are served only from the origin of the merchant's checkout endpoint, to the
+platform of the checkout that names them, under that checkout's authentication. A platform never
+sends checkout credentials to any other origin: a per-buyer `uri` or `document_uri` on another
+origin is unresolved. Before an order exists this checkout authorization is the only access
+rule. After it, the order rule below applies as well. A per-buyer terms capsule cites the standing
 one, and the reader checks that the cited capsule is the profile's `sealed_terms`.
 
 **Attribution.** A capsule that recomputes correctly and whose producer signature verifies is
@@ -378,7 +387,8 @@ capsule for it (draft-06, registry binding invariant):
 
 The JSON digest is AAC's: lowercase hex SHA-256 of the RFC 8785 form (draft-06 §Conventions and Definitions).
 For the mandate, the value digested is the JSON string, so a verifier that holds only the mandate
-reproduces it, and nobody needs the complete request, which carries payment credentials.
+reproduces it, and nobody needs the complete request, which carries payment credentials. Without
+AP2 there is no mandate, and the deal capsule has no `request_digest`.
 For the deal, it equals the digest of the octets `spec/adapters/ucp-v0.md` §6 defines for the
 wrapped object `ucp.checkout`. Each `effect.status` is `confirmed`, so each `response_digest` is
 the observed object, as draft-06 requires. A reader checks an order entry record against the
@@ -441,8 +451,10 @@ octets) is ARD's form. It is neither a `capsule_id` nor a UCP digest.
 - **A platform (buyer agent)** checks the authority binding of the extension's schema URL
   before fetching it (UCP's own rule) and the profile `config` against the extension's schema.
   It checks the AP2 signature over each checkout response, which covers the extension's member,
-  and compares the member at consent and completion (section 4). It fetches the terms capsule,
-  recomputes its `capsule_id` and checks that the merchant's record key signed it. It checks
+  and compares the member at consent and completion (section 4). Before it presents the checkout for
+  consent, it fetches the terms capsule, recomputes its `capsule_id`, checks that the merchant's
+  record key signed it, fetches the terms file and checks it against the capsule's
+  `response_digest` (section 6). The platform presents to the buyer the terms file it checked. It checks
   each order webhook's signature, covered components and `Content-Digest`, which cover the order
   member, and then each record as section 6 says.
 - **A merchant** checks the buyer card as section 4 says, if it reads cards.
@@ -554,11 +566,14 @@ defines, and this note did not read that specification (AP2 lines 234-237).
    id is the one the completed checkout named; and the target is the platform's `webhook_url`;
 7. the delivered and returned bodies carry the checkout's deal id and the same deal capsule;
    each record target names exactly one entry in its snapshot; the delivery is still listed in
-   the returned snapshot; and each record commits to its entry as section 6 says;
+   the returned snapshot; each record commits to its entry as section 6 says; and the reader's
+   revision rule accepts the completed return over the pending one, keeps the completed one
+   against a late snapshot, reports a skipped revision with no `earlier` copy as unresolved, and
+   refuses a validly signed `follows` link as a supersession;
 8. every capsule reference resolves to a capsule in `vectors/ucp-extension/` whose `capsule_id`,
    recomputed by the Python reference, equals both the carried id and the reference, whose
    producer signature verifies, and whose key is the profile's record key; the deal capsule
-   commits to the completed checkout and the complete request; the ARD entry's `url` is the
+   commits to the completed checkout and to the mandate string; the ARD entry's `url` is the
    business profile, and its commitment verifies by the carriers document's rules; the buyer
    card is the committed `standard_history/5` card it names, and its digest matches; the terms
    file recomputes to the terms capsule's `response_digest`; the ARD attestation carries every
