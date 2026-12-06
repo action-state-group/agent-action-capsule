@@ -15,8 +15,8 @@ Checks, numbered as the note's section 12 numbers them:
      business config validates against the extension schema, every
      advertised schema URL (capabilities, services, payment handlers) passes
      UCP's authority derivation (run here on the advertised URL, tested
-     against UCP's own accept and reject table and malformed URLs; a U-label
-     host fails closed), and the
+     against UCP's own accept and reject table and malformed URLs; a URL a
+     WHATWG parser could read differently fails closed), and the
      record keys are Ed25519 keys in the business keys[];
   3. UCP's intersection algorithm (highest shared version, then pruning) on
      the two profiles, with one-parent and no-parent variants, and
@@ -37,7 +37,8 @@ Checks, numbered as the note's section 12 numbers them:
   8. capsules (recomputed capsule_id, Class 1 verify, producer signature,
      record key), each capsule's role in the note's section 6 table, the deal
      capsule resolved through the order's reference, citations matched as
-     whole references, the terms chain and per-buyer locator origin, the
+     whole references, the terms chain, per-buyer locators on the checkout
+     endpoint's origin, the
      ARD entry and its commitment, and the buyer card;
   9. every check above fails on a mutation made for it, with the expected
      diagnostic (MUTANTS below), and passes on valid variants (POSITIVES).
@@ -62,7 +63,6 @@ import base64
 import binascii
 import copy
 import hashlib
-import ipaddress
 import json
 import os
 import re
@@ -180,30 +180,38 @@ def jws_es256_findings(label: str, header_b64: str, message: bytes, sig_b64: str
 # ---------------------------------------------------------------------------
 
 
-def authority_ok(name: str, url: str) -> bool:
-    """UCP overview, Authority Binding, Derivation algorithm (lines 99-173 at the pin)."""
+LDH_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?")
+
+
+def https_origin(url: str) -> tuple[str, int] | None:
+    """(host, port) of an https URL whose authority is a plain DNS name and optional port, else None.
+
+    Anything a WHATWG URL parser could read differently fails closed instead of being reinterpreted:
+    a backslash, userinfo, percent-encoding, a non-ASCII (U-label) host, and a host WHATWG parses as
+    IPv4 (its last label a number, such as 127.1 or 0x7f.1) or IPv6. The default port is normalized.
+    """
+    if not url.isascii() or any(c in url for c in "\\ \t\r\n") or not url.startswith("https://"):
+        return None
     try:
         parts = urlsplit(url)
-        host = parts.hostname
-        parts.port  # noqa: B018 - raises ValueError on an invalid port
+        port = parts.port or 443
     except ValueError:
+        return None
+    host = (parts.hostname or "").rstrip(".")
+    if any(c in parts.netloc for c in "@%[]"):
+        return None
+    labels = host.lower().split(".")
+    if len(labels) < 2 or not all(LDH_LABEL.fullmatch(x) for x in labels) or not labels[-1][0].isalpha():
+        return None
+    return ".".join(labels), port
+
+
+def authority_ok(name: str, url: str) -> bool:
+    """UCP overview, Authority Binding, Derivation algorithm (lines 99-173 at the pin)."""
+    parsed = https_origin(url)
+    if parsed is None:
         return False
-    if parts.scheme != "https" or "@" in parts.netloc or not host:
-        return False
-    host = host.rstrip(".")
-    try:
-        ipaddress.ip_address(host.strip("[]"))
-        return False
-    except ValueError:
-        pass
-    # A U-label host fails closed: Python's IDNA 2003 codec maps faß.de to fass.de, where WHATWG URL
-    # parsing (UTS 46 nontransitional) gives xn--fa-hia.de. A-labels (xn--) are compared as written.
-    if not host.isascii():
-        return False
-    host = host.lower()
-    labels = host.split(".")
-    if len(labels) < 2 or not all(labels):
-        return False
+    labels = parsed[0].split(".")
     prefix = ".".join(reversed(labels))
     return name == prefix or name.startswith(prefix + ".")
 
@@ -229,6 +237,11 @@ AUTHORITY_CASES = (
     ("de.xn--fa-hia.pay", "https://faß.de/s.json", False),
     ("de.xn--fa-hia.pay", "https://xn--fa-hia.de/s.json", True),
     ("de.fass.pay", "https://xn--fa-hia.de/s.json", False),
+    ("1.127.pay", "https://127.1/s.json", False),
+    ("1.0x7f.pay", "https://0x7f.1/s.json", False),
+    ("com.example.pay", "https://evil.example\\@example.com/s.json", False),
+    ("com.example.pay", "https://exa%6Dple.com/s.json", False),
+    ("com.example.pay", "https://example.com:443/s.json", True),
 )
 
 
@@ -587,12 +600,8 @@ def capsule_key(digest: str) -> tuple[str, str, str]:
     return ("agent-action-capsule", "SHA-256", digest)
 
 
-def origin(url: str) -> tuple[str, str, int | None] | None:
-    try:
-        parts = urlsplit(url)
-        return (parts.scheme, (parts.hostname or "").lower(), parts.port) if parts.hostname else None
-    except ValueError:
-        return None
+def origin(url: str) -> tuple[str, int] | None:
+    return https_origin(url)
 
 
 def role_findings(label: str, role: str, cap: dict, world: World) -> list[str]:
@@ -677,7 +686,9 @@ def check_8_records(world: World, _v: Validator | None) -> list[str]:
             out.append(f"{label}: capsule is not signed by a record key the business profile names")
         out += role_findings(label, role, cap, world)
         if role == "terms" and cap.get("capsule_id") != config["sealed_terms"]["digest"]:
-            endpoints = {origin(e["endpoint"]) for entries in business["ucp"]["services"].values() for e in entries}
+            # The checkout endpoint: the endpoints of the service that carries the checkout capability.
+            service = business["ucp"]["services"].get(CHECKOUT.rsplit(".", 1)[0], [])
+            endpoints = {origin(e["endpoint"]) for e in service} - {None}
             if origin(ref["uri"]) not in endpoints or origin(ref.get("document_uri", "")) not in endpoints:
                 out.append(f"{label}: per-buyer terms locator is not on the checkout endpoint's origin (unresolved)")
         if role == "terms":
@@ -690,7 +701,7 @@ def check_8_records(world: World, _v: Validator | None) -> list[str]:
     atts = ard.get("trustManifest", {}).get("attestations", [])
     if len(atts) != 1 or set(atts[0]) != {"type", "uri", "mediaType", "digest", "description"} \
             or atts[0].get("description") != CARRIER_DESCRIPTION or atts[0].get("type") != "evidence-commitment/1" \
-            or atts[0].get("mediaType") != "application/json" or (origin(atts[0].get("uri", "")) or ("",))[0] != "https":
+            or atts[0].get("mediaType") != "application/json" or origin(atts[0].get("uri", "")) is None:
         out.append("ARD attestation is not the carrier entry of carriers section 5.1")
     elif (data := served(world, atts[0]["uri"])) is None or \
             atts[0]["digest"] != "sha256:" + hashlib.sha256(data).hexdigest():
@@ -912,18 +923,34 @@ def m_deal_wrong_checkout(w: World) -> None:
     deal_variant(w, "deal-wrong-checkout", response_digest=json_digest({"id": "chk_other"}))
 
 
-def m_per_buyer_other_origin(w: World) -> None:
-    """A valid per-buyer terms capsule citing the sealed terms, served from another origin."""
+def per_buyer_terms(w: World, uri: str, doc_uri: str) -> None:
+    """The checkout names a valid per-buyer terms capsule citing the sealed terms, at the given locators."""
     sealed = vec_json(w, "capsules/terms-standing.json")
     cap = gen.capsule("terms-buyer", gen.COMPLETED_AT,
                       {"type": "ucp.terms", "external_ref": gen.DEAL_ID,
                        "response_digest": json_digest(vec_json(w, "terms-standing.json"))}, [gen.cite(sealed)])
-    doc_uri = "https://terms.example/buyer.json"
     manifest = vec_json(w, "manifest.json")
     manifest["served"][doc_uri] = "terms-standing.json"
     w["vec"]["manifest.json"] = json.dumps(manifest).encode()
-    ref = {**add_capsule(w, "terms-buyer", cap, "https://terms.example/terms-buyer.json"), "document_uri": doc_uri}
+    ref = {**add_capsule(w, "terms-buyer", cap, uri), "document_uri": doc_uri}
     resign_checkouts(w, lambda c: c[EXT].__setitem__("terms", ref))
+
+
+def m_per_buyer_other_origin(w: World) -> None:
+    per_buyer_terms(w, "https://terms.example/terms-buyer.json", "https://terms.example/buyer.json")
+
+
+def m_per_buyer_other_service(w: World) -> None:
+    """The foreign origin is another service the business advertises, not the checkout's."""
+    w["ex"]["business-profile.json"]["ucp"]["services"]["com.example.terms"] = [
+        {"version": "2026-08-25", "transport": "rest", "endpoint": "https://terms.example/api"}]
+    m_per_buyer_other_origin(w)
+
+
+def m_per_buyer_ambiguous_uri(w: World) -> None:
+    """A locator a WHATWG parser reads as evil.example while urlsplit reads shop.example."""
+    per_buyer_terms(w, "https://evil.example\\@shop.example/records/terms-buyer.json",
+                    "https://evil.example\\@shop.example/terms/buyer.json")
 
 
 def m_return_removed(w: World) -> None:
@@ -1014,6 +1041,10 @@ MUTANTS: list[tuple[str, Callable[[World], None], str, str]] = [
     ("return record cites the deal under another type", m_wrong_type_citation, "8 records, ARD, card",
      "cite the deal capsule"),
     ("per-buyer terms on another origin", m_per_buyer_other_origin, "8 records, ARD, card", "origin"),
+    ("per-buyer terms on another advertised service's origin", m_per_buyer_other_service, "8 records, ARD, card",
+     "origin"),
+    ("per-buyer terms locator with backslash and userinfo", m_per_buyer_ambiguous_uri, "8 records, ARD, card",
+     "origin"),
     ("ARD attestation uri without a host", m_ard_uri_hostless, "8 records, ARD, card", "carrier entry"),
     ("checkout terms do not cite the sealed terms", m_terms_not_sealed, "8 records, ARD, card", "sealed terms"),
     ("record capsule tampered", m_capsule_tampered, "8 records, ARD, card", "disagree"),
