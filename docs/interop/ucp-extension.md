@@ -307,7 +307,7 @@ earlier record with relation `supersedes` (draft-06 §Chained Capsules and human
 points to the newest record and lists the earlier ones. A reader accepts a record as newer than
 the one it holds only when it can walk `chain.parent_capsule_id` back from the new record to the
 held one, each step a verified record by the merchant's record key whose `chain.relation` is
-`supersedes` and whose `effect.external_ref` and target are the same deal and entry. A `follows`
+`supersedes` and whose `action_id` is the target's entry identity (section 6). A `follows`
 link, or a step about another entry, does not make one record newer than another. It fetches missing steps from
 `earlier`. When a step is missing or fails to verify, it keeps the record it holds and reports
 the target's order as unresolved, as draft-06 reports a chain it cannot evaluate (§Chained
@@ -385,6 +385,14 @@ capsule for it (draft-06, registry binding invariant):
 | Deal | `ucp.deal` | the deal id | JSON digest of the `ap2.checkout_mandate` string exactly as submitted, so the mandate accepted | JSON digest of the completed checkout response, so the deal id and terms it carried | the terms capsule |
 | Order entry | `ucp.order_entry` | the deal id | absent | JSON digest of the fulfillment event or adjustment object exactly as the snapshot shows it | the deal capsule |
 
+**Entry identity.** Every record about one order entry carries the same `action_id`:
+`<deal_id>/<kind>/<id>`, for example `deal-7f3a1c/adjustment/adj_1`. draft-06 already defines
+`action_id` as shared by every capsule that records the same action and distinct for distinct
+actions in one producer's ledger (§Identity and parties, the `action_id` row), and requires a
+superseding capsule to carry its parent's `action_id` (§Chained Capsules and human-in-the-loop
+resolution). Each revision of an entry is one action, so a record fetched from `earlier`, without
+the snapshot it was made for, still names its entry.
+
 The JSON digest is AAC's: lowercase hex SHA-256 of the RFC 8785 form (draft-06 §Conventions and Definitions).
 For the mandate, the value digested is the JSON string, so a verifier that holds only the mandate
 reproduces it, and nobody needs the complete request, which carries payment credentials. Without
@@ -458,8 +466,9 @@ octets) is ARD's form. It is neither a `capsule_id` nor a UCP digest.
   each order webhook's signature, covered components and `Content-Digest`, which cover the order
   member, and then each record as section 6 says.
 - **A merchant** checks the buyer card as section 4 says, if it reads cards.
-- **A third party** that holds the signed checkouts, the mandate, the webhook requests and the
-  capsules can repeat these checks offline with retained keys. The adapter profile says what
+- **A third party** that holds the signed checkouts, the mandate, the webhook requests, the
+  capsules and the retained terms files can repeat these checks offline with retained keys. When
+  a terms file is not available, it reports the terms check as unresolved. The adapter profile says what
   each UCP object proves on its own (`spec/adapters/ucp-v0.md` §3(d), §4(d)).
 
 The AP2 signature is an object signature. It travels with the checkout and can be checked later.
@@ -481,7 +490,7 @@ checkout to the merchant beyond that message.
 | `fulfillment.events[].id`, `adjustments[].id`, adjustment `type` `return` | the targets of record references |
 | order webhook RFC 9421 signature, `Content-Digest`, `webhook_url` | integrity and destination of the order member |
 | UCP discovery fetch rules | fetching capsules and cards |
-| AAC typed digest reference, `capsule_id`, JSON digest, Effect Record, `chain` `supersedes` | every record and its updates |
+| AAC typed digest reference, `capsule_id`, `action_id`, JSON digest, Effect Record, `chain` `supersedes` | every record, its entry identity and its updates |
 | AAC answer-form names (`standard_history/5`) | the card forms |
 | AAC ARD carrier (`evidence-commitment-carriers-v0.md` §5.1) | discovery |
 | AAC wrapped type octets `ucp.checkout` (adapter §6) | what the deal capsule's digest is over |
@@ -568,8 +577,9 @@ defines, and this note did not read that specification (AP2 lines 234-237).
    each record target names exactly one entry in its snapshot; the delivery is still listed in
    the returned snapshot; each record commits to its entry as section 6 says; and the reader's
    revision rule accepts the completed return over the pending one, keeps the completed one
-   against a late snapshot, reports a skipped revision with no `earlier` copy as unresolved, and
-   refuses a validly signed `follows` link as a supersession;
+   against a late snapshot, reports a skipped revision with no `earlier` copy as unresolved, accepts a skipped revision
+   whose `earlier` copy carries the entry's `action_id`, and refuses as a supersession a validly
+   signed `follows` link and a chain that crosses into another adjustment of the same deal;
 8. every capsule reference resolves to a capsule in `vectors/ucp-extension/` whose `capsule_id`,
    recomputed by the Python reference, equals both the carried id and the reference, whose
    producer signature verifies, and whose key is the profile's record key; the deal capsule
