@@ -106,10 +106,16 @@ pub fn parse(data: &[u8]) -> Result<Key, String> {
     if data.is_empty() || data.len() > MAX_KEY_BYTES {
         return Err("COSE_Key size is invalid".into());
     }
-    let pairs = match decode_all_lenient(data) {
+    let mut item = decode_all_lenient(data)
+        .map_err(|e| format!("COSE_Key is not a map with integer labels: {e}"));
+    // Go's decoder reads through any tags around the key.
+    while let Ok(Item::Tag(_, content)) = item {
+        item = Ok(*content);
+    }
+    let pairs = match item {
         Ok(Item::Map(pairs)) => pairs,
         Ok(_) => return Err("COSE_Key is not a map".into()),
-        Err(e) => return Err(format!("COSE_Key is not a map with integer labels: {e}")),
+        Err(e) => return Err(e),
     };
     let mut fields: Vec<(i128, Item)> = Vec::with_capacity(pairs.len());
     for (label, value) in pairs {

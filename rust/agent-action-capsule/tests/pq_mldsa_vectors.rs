@@ -414,3 +414,31 @@ fn size_bound_and_check_order() {
     let result = verify_with_keys(capsule_id, &short, &[]);
     assert_eq!(result.findings[0].code, "envelope_signature_invalid");
 }
+
+/// Go's cosekey decoder, probed on these inputs: tags around the key or a
+/// field are read through; four levels of arrays and maps are the most; an
+/// unsigned integer past int64 is refused.
+#[test]
+fn key_reading_limits_match_go() {
+    let corpus = corpus();
+    let raw = hex::decode(corpus["cases"][0]["keys"][0].as_str().expect("key")).expect("hex");
+    let want = cosekey::parse(&raw).expect("parse");
+    let with = |extra: &[u8]| {
+        let mut key = raw.clone();
+        key[0] = 0xa4;
+        key.extend_from_slice(extra);
+        cosekey::parse(&key)
+    };
+    let mut tagged_key = vec![0xc6];
+    tagged_key.extend_from_slice(&raw);
+    assert_eq!(cosekey::parse(&tagged_key).expect("tagged key"), want);
+    assert_eq!(
+        with(&[0x05, 0x81, 0x81, 0x81, 0x00]).expect("3 arrays"),
+        want
+    );
+    assert!(with(&[0x05, 0x81, 0x81, 0x81, 0x81, 0x00]).is_err());
+    let big = [0x1b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
+    assert!(with(&[&[0x05][..], &big[..]].concat()).is_err());
+    assert!(with(&[&big[..], &[0x00][..]].concat()).is_err());
+    assert_eq!(with(&[0x05, 0xc6, 0xc6, 0xc6, 0x00]).expect("tags"), want);
+}

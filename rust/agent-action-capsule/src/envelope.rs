@@ -1,10 +1,12 @@
 //! Producer Envelope verification: a COSE_Sign1 over the raw 32-byte Capsule
 //! ID (the draft's Producer Envelope profile). Port of `go/envelope`.
 //!
-//! The profile is exact: tag 18, a protected header holding only `alg` = EdDSA
-//! (-8), content type `application/agent-action-capsule-id` and a raw 32-byte
-//! Ed25519 public key as `kid`, an empty unprotected map, the attached
-//! Capsule ID as payload, and a 64-byte signature. The CBOR reader below
+//! The profile is exact: tag 18, a protected header holding only `alg`
+//! (EdDSA -8, ML-DSA-65 -49 or ML-DSA-87 -50), content type
+//! `application/agent-action-capsule-id` and `kid` (the raw 32-byte Ed25519
+//! public key for -8, the COSE Key Thumbprint of the ML-DSA key otherwise), an
+//! empty unprotected map, the attached Capsule ID as payload, and a signature
+//! of the length the alg fixes. The CBOR reader below
 //! applies the profile's encoding rules: definite lengths, the shortest form
 //! of every argument and float, unique map keys, no trailing bytes, and no tag
 //! but the outer tag 18. It takes every item at its face value: an untagged
@@ -33,6 +35,8 @@ pub const COSE_ALGORITHM_EDDSA: i64 = -8;
 const MAX_ENVELOPE_BYTES: usize = 8192;
 // Decoder bounds, matching go/envelope's CBOR decode options.
 const MAX_NESTED_LEVELS: usize = 8;
+// Go's cosekey decoder: `MaxNestedLevels: 4` counts arrays and maps.
+const LENIENT_MAX_CONTAINERS: usize = 4;
 const MAX_ARRAY_ELEMENTS: u64 = 16;
 const MAX_MAP_PAIRS: u64 = 16;
 
@@ -377,6 +381,7 @@ fn decode_with(data: &[u8], shortest: bool) -> Result<Item, String> {
         data,
         offset: 0,
         shortest,
+        containers: 0,
     };
     let item = reader.item(0)?;
     if reader.offset != data.len() {
@@ -388,8 +393,11 @@ fn decode_with(data: &[u8], shortest: bool) -> Result<Item, String> {
 struct Reader<'a> {
     data: &'a [u8],
     offset: usize,
-    /// Reject arguments and floats not in their shortest form.
+    /// Reject arguments and floats not in their shortest form. The lenient
+    /// reader (a COSE_Key) instead follows Go's cosekey decoder: at most four
+    /// levels of arrays and maps, and no unsigned integer above int64.
     shortest: bool,
+    containers: usize,
 }
 
 impl Reader<'_> {
@@ -454,6 +462,9 @@ impl Reader<'_> {
         let start = self.offset;
         let (major, arg) = self.head()?;
         Ok(match major {
+            0 if !self.shortest && arg > i64::MAX as u64 => {
+                return Err("CBOR integer overflows int64".into())
+            }
             0 => Item::Int(i128::from(arg)),
             1 => Item::Int(-1 - i128::from(arg)),
             2 => Item::Bytes(self.take(arg)?.to_vec()),
@@ -461,17 +472,23 @@ impl Reader<'_> {
                 String::from_utf8(self.take(arg)?.to_vec())
                     .map_err(|_| "CBOR text is not UTF-8".to_string())?,
             ),
+            4 | 5 if !self.shortest && self.containers >= LENIENT_MAX_CONTAINERS => {
+                return Err("CBOR nesting exceeds the limit".into())
+            }
             4 => {
                 if arg > MAX_ARRAY_ELEMENTS {
                     return Err("CBOR array exceeds the element limit".into());
                 }
+                self.containers += 1;
                 let mut items = Vec::new();
                 for _ in 0..arg {
                     items.push(self.item(depth + 1)?);
                 }
+                self.containers -= 1;
                 Item::Array(items)
             }
             5 => {
+                self.containers += 1;
                 if arg > MAX_MAP_PAIRS {
                     return Err("CBOR map exceeds the pair limit".into());
                 }
@@ -484,6 +501,7 @@ impl Reader<'_> {
                     let value = self.item(depth + 1)?;
                     pairs.push((key, value));
                 }
+                self.containers -= 1;
                 Item::Map(pairs)
             }
             // A COSE_Key (lenient reader) may carry a tagged optional field.
