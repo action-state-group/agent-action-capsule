@@ -1,5 +1,5 @@
 {
-  "_comment": "Maps each in-repo VECTORS.md set to the existing conformance tests that run it, per language. A set with no entry for a language is reported SKIP (vectors/judge/ is checked only by schemas/check_judge_record_examples.py) by scripts/run_vectors.py. python/ts entries are test files, go entries are packages, rust entries are crate:test-binary.",
+  "_comment": "Maps each in-repo VECTORS.md set to the existing conformance tests that run it, per language. A set with no entry for a language is reported SKIP (vectors/judge/ is checked only by schemas/check_judge_record_examples.py, vectors/ucp-extension/ only by schemas/check_ucp_extension_examples.py) by scripts/run_vectors.py. python/ts entries are test files, go entries are packages, rust entries are crate:test-binary.",
   "vectors/capsule/": {"python": ["test_vectors.py"], "ts": ["conformance.test.ts"], "go": ["./verify"], "rust": ["agent-action-capsule:capsule_vectors"]},
   "provenance-mode-vectors/": {"python": ["test_provenance_mode_vectors.py"], "ts": ["conformance.test.ts"], "go": ["./verify"], "rust": ["agent-action-capsule:capsule_vectors"]},
   "vectors/producer-envelope/": {"python": ["test_producer_envelope.py"], "ts": ["producer-envelope.test.ts"], "go": ["./envelope"], "rust": ["agent-action-capsule:envelope_vectors"]},
@@ -66,6 +66,7 @@
   "vectors/adapters/x402/": {"python": ["test_adapter_x402_vectors.py"]},
   "vectors/adapters/erc-8183/": {"python": ["test_adapter_erc8183_vectors.py"]},
   "vectors/adapters/ucp/": {"python": ["test_ucp_adapter_vectors.py"]},
+  "vectors/ucp-extension/": {},
   "vectors/adapters/nostr-mailbox/": {"python": ["test_nostr_mailbox_vectors.py"]},
   "vectors/adapters/evidence-commitment-carriers/": {"python": ["test_evidence_commitment_carriers_vectors.py"]}
 }

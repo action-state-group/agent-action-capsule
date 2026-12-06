@@ -159,6 +159,7 @@ its 11 `record_signatures`.
 | `vectors/result-root/` | the Result-root gate for `spec/evidence-result-v0.md` roots, as `ts/docs/result-root.md` states it (two carriers, one headline document) | report | 34 |
 | `vectors/adapters/x402/` | `spec/adapters/x402-v0.md` | verify | 2 |
 | `vectors/adapters/ucp/` | `spec/adapters/ucp-v0.md` §3 | verify | 2 |
+| `vectors/ucp-extension/` | none: non-normative example (the UCP extension design note, `docs/interop/ucp-extension.md` §12) | record, verify | 4 |
 | `vectors/adapters/erc-8183/` | `spec/adapters/erc-8183-v0.md` §10 | verify | 25 |
 | `vectors/adapters/nostr-mailbox/` | `spec/bindings/nostr-mailbox-v0.md` §9 (experimental) | verify | 15 |
 | `vectors/adapters/evidence-commitment-carriers/` | `spec/bindings/evidence-commitment-carriers-v0.md` §10 (experimental) | verify | 36 |

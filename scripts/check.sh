@@ -119,7 +119,7 @@ for py in 3.9 3.12; do
   VIRTUAL_ENV="$tmp/py$py" uv pip install -q "checkpointed-local-log>=0.9,<0.10"
 done
 venv bundle 3.12 -e "python[dev,bundle]"
-venv schemas 3.12 -e python jsonschema
+venv schemas 3.12 -e "python[envelope]" jsonschema
 venv spec 3.12 "xml2rfc==3.34.1"
 venv index 3.12 pytest
 venv drift 3.12 -e "python[dev]" jsonschema
@@ -268,6 +268,9 @@ lane_misc() {
   "$tmp/schemas/bin/python" schemas/check_evidence_contract_examples.py
   "$tmp/schemas/bin/python" schemas/check_disclosure_policy_examples.py
   (cd vectors/disclosure-policy && shasum -a 256 -c SHA256SUMS)
+  # Checks 2 and 4 need ucp-schema 1.4.1 (UCP_SCHEMA or PATH); without it they are reported skipped
+  # here, while schemas.yml's ucp-extension job requires it.
+  "$tmp/schemas/bin/python" schemas/check_ucp_extension_examples.py
   "$tmp/index/bin/python" scripts/check_vector_index.py
   "$tmp/index/bin/python" -m pytest -q scripts/test_check_vector_index.py scripts/test_run_vectors.py scripts/test_evidence_request_core_deps.py
   "$tmp/index/bin/python" .github/changelog_fragments.py check
