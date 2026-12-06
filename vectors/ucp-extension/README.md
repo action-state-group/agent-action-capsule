@@ -6,8 +6,9 @@ These files are the records and evidence that the end-to-end example of
 `schemas/generate_ucp_extension_examples.py` and checked by
 `schemas/check_ucp_extension_examples.py`. This README is hand-written.
 
-Non-normative. Every key is a public test key: the RFC 7515 Appendix A.3 P-256 key, or a key
-derived from a public label in the generator. Never use one for anything else.
+Non-normative. Every key is a public test key: the business's AP2 and webhook key is the
+RFC 7515 Appendix A.3 P-256 key; the platform's P-256 key and the business's Ed25519 record key
+are derived from public labels in the generator. Never use one for anything else.
 
 | File | What it is |
 |---|---|
@@ -17,7 +18,7 @@ derived from a public label in the generator. Never use one for anything else.
 | `capsules/deal-7f3a1c-adj_1.json` | the record of adjustment `adj_1`, a completed return (`ucp.order_entry`) |
 | `terms-standing.json` | the terms file the terms capsule seals |
 | `buyer-card.json` | the buyer's `standard_history/5` card, a copy of `vectors/standard-history-v0/vectors-5.json` case `shop-purchases-counted` |
-| `commitment.json` | the business's `evidence-commitment/1`, the octets of the evidence commitment carriers set's current commitment |
+| `commitment.json` | the business's `evidence-commitment/1` octets, as `spec/bindings/evidence-commitment-carriers-v0.md` serves them |
 | `manifest.json` | which `https://shop.example/...` URI serves which file here |
 | `SHA256SUMS` | `shasum -a 256` of every file here, this README included |
 
