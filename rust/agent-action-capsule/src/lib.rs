@@ -23,6 +23,7 @@
 //! [action-state-group/agent-action-capsule]: https://github.com/action-state-group/agent-action-capsule
 
 pub mod canonical;
+pub mod disclosure;
 pub mod envelope;
 #[cfg(feature = "inference-history")]
 pub mod inference_history;
@@ -33,8 +34,6 @@ pub mod verify;
 
 #[cfg(feature = "bundle")]
 pub mod bundle;
-#[cfg(feature = "bundle")]
-mod disclosure;
 #[cfg(feature = "bundle")]
 mod ed25519_strict;
 #[cfg(feature = "settlement")]

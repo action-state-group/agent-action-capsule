@@ -104,8 +104,11 @@ checks a Standard definition, `period_counts` and `artifact` derive a History at
 period-boundary anchor, and `check_artifact` checks one against the card it
 embeds (the card's checkpoints, signatures and receipts are the caller's).
 
-Not yet in Rust: Disclosure Envelopes, composed bundles, and the emitter and
-presentation layers.
+`disclosure` builds and verifies Disclosure Envelopes (`build`, `verify_envelope`)
+and builds one from the plain disclosure policy file (`build_from_policy`,
+`docs/disclosure-policy.md`).
+
+Not yet in Rust: the emitter and presentation layers.
 
 ## Development
 
