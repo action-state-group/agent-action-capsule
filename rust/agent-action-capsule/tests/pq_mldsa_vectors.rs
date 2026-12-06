@@ -365,3 +365,52 @@ fn thumbprints_match_the_rfc_9964_examples() {
         );
     }
 }
+
+/// A COSE_Key may carry an optional field the profile does not read, tagged:
+/// Go's decoder keeps it and uses kty, alg and pub, so Rust selects the same
+/// candidate. An invalid two-byte simple value is refused by both.
+#[test]
+fn key_with_extra_fields_parses_as_go_does() {
+    let corpus = corpus();
+    let raw = hex::decode(corpus["cases"][0]["keys"][0].as_str().expect("key")).expect("hex");
+    assert_eq!(raw[0], 0xa3);
+    // a4 ..., extra entry {5: 6(0)} appended: key 05, tag 6 around 0.
+    let mut tagged = raw.clone();
+    tagged[0] = 0xa4;
+    tagged.extend_from_slice(&[0x05, 0xc6, 0x00]);
+    assert_eq!(
+        cosekey::parse(&tagged).expect("parse"),
+        cosekey::parse(&raw).expect("parse")
+    );
+    let mut bad_simple = raw.clone();
+    bad_simple[0] = 0xa4;
+    bad_simple.extend_from_slice(&[0x05, 0xf8, 0x10]);
+    assert!(cosekey::parse(&bad_simple).is_err());
+}
+
+/// 8192 bytes are read; 8193 are too large. A wrong signature length is
+/// reported before an unresolved key, as in Go.
+#[test]
+fn size_bound_and_check_order() {
+    let corpus = corpus();
+    let case = &corpus["cases"][0];
+    let capsule_id = case["capsule_id"].as_str().expect("capsule_id");
+    let envelope = hex::decode(case["envelope"].as_str().expect("envelope")).expect("hex");
+    let at_bound = vec![0u8; 8192];
+    assert_eq!(
+        verify(capsule_id, &at_bound).findings[0].code,
+        "envelope_malformed"
+    );
+    let over = vec![0u8; 8193];
+    assert_eq!(
+        verify(capsule_id, &over).findings[0].code,
+        "envelope_too_large"
+    );
+    // The signature is the final byte string, head `59 0c ed` (3309 bytes):
+    // rebuild it one byte short with a matching head.
+    let mut short = envelope[..envelope.len() - 3312].to_vec();
+    short.extend_from_slice(&[0x59, 0x0c, 0xec]);
+    short.extend_from_slice(&envelope[envelope.len() - 3309..envelope.len() - 1]);
+    let result = verify_with_keys(capsule_id, &short, &[]);
+    assert_eq!(result.findings[0].code, "envelope_signature_invalid");
+}

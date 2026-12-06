@@ -422,22 +422,21 @@ impl Reader<'_> {
             .iter()
             .fold(0u64, |arg, byte| arg << 8 | u64::from(*byte));
         if major == 7 {
-            let shortest = !self.shortest
-                || match info {
-                    24 if arg < 32 => {
-                        return Err("CBOR simple value below 32 in the two-byte form".into())
-                    }
-                    26 => {
-                        let value = f64::from(f32::from_bits(arg as u32));
-                        !value.is_nan() && !fits_half(value)
-                    }
-                    27 => {
-                        let value = f64::from_bits(arg);
-                        !value.is_nan() && f64::from(value as f32) != value
-                    }
-                    _ => true,
-                };
-            if !shortest {
+            let shortest = match info {
+                24 if arg < 32 => {
+                    return Err("CBOR simple value below 32 in the two-byte form".into())
+                }
+                26 => {
+                    let value = f64::from(f32::from_bits(arg as u32));
+                    !value.is_nan() && !fits_half(value)
+                }
+                27 => {
+                    let value = f64::from_bits(arg);
+                    !value.is_nan() && f64::from(value as f32) != value
+                }
+                _ => true,
+            };
+            if self.shortest && !shortest {
                 return Err("CBOR float is not in its shortest form".into());
             }
             return Ok((major, 0));
@@ -487,7 +486,10 @@ impl Reader<'_> {
                 }
                 Item::Map(pairs)
             }
-            6 if depth > 0 => return Err("only the outer COSE_Sign1 may carry a CBOR tag".into()),
+            // A COSE_Key (lenient reader) may carry a tagged optional field.
+            6 if depth > 0 && self.shortest => {
+                return Err("only the outer COSE_Sign1 may carry a CBOR tag".into())
+            }
             6 => Item::Tag(arg, Box::new(self.item(depth + 1)?)),
             // Simple values and floats: `head` already consumed their bytes.
             _ => Item::Other(self.data[start..self.offset].to_vec()),
@@ -638,7 +640,7 @@ pub fn verify_record_signature_with_keys(
     (
         INVALID,
         vec![format!(
-            "capsule_id={cid}: self-attested Ed25519 signature does not verify against key_id -- \
+            "capsule_id={cid}: self-attested producer signature does not verify against key_id -- \
              content, signature, or key_id was tampered or forged"
         )],
     )
