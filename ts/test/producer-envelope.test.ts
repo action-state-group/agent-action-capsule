@@ -289,6 +289,16 @@ describe("ML-DSA Producer Envelopes", () => {
         Uint8Array.of(0x00),
       );
     expect(parseCoseKey(tags(4)).pub).toEqual(pub);
+    // A tag number is any 64-bit value (2^60 here), not a length.
+    expect(
+      parseCoseKey(
+        base(
+          Uint8Array.of(0x09, 0xdb),
+          hexToBytes("1000000000000000"),
+          Uint8Array.of(0x00),
+        ),
+      ).pub,
+    ).toEqual(pub);
     expect(() => parseCoseKey(tags(5))).toThrow(TypeError);
     expect(() => parseCoseKey(tags(5000))).toThrow(TypeError);
   });

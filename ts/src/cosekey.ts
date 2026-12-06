@@ -131,6 +131,15 @@ class KeyReader {
         throw new SyntaxError("integer does not fit 64 bits");
       return value;
     }
+    if (major === 6) {
+      // A tag number is any 64-bit value; only lengths and counts must be safe integers.
+      this.argument(add);
+      // Go lets a tag chain run one level deeper than an array or map chain.
+      if (level > MAX_KEY_NESTING + 1)
+        throw new SyntaxError("CBOR nesting exceeds the limit");
+      this.item(level + 1);
+      return undefined;
+    }
     const count = this.count(add);
     if (major === 2 || major === 3) {
       const end = this.offset + count;
@@ -138,13 +147,6 @@ class KeyReader {
       const bytes = this.data.slice(this.offset, end);
       this.offset = end;
       return major === 2 ? bytes : utf8.decode(bytes);
-    }
-    if (major === 6) {
-      // Go lets a tag chain run one level deeper than an array or map chain.
-      if (level > MAX_KEY_NESTING + 1)
-        throw new SyntaxError("CBOR nesting exceeds the limit");
-      this.item(level + 1);
-      return undefined;
     }
     if (level > MAX_KEY_NESTING)
       throw new SyntaxError("CBOR nesting exceeds the limit");

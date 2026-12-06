@@ -201,6 +201,8 @@ def test_cosekey_parse_refuses_what_go_refuses() -> None:
     assert cosekey.parse(tags(4)).pub == pub
     wide = b"\xa4\x01\x07\x03\x38\x30\x20\x59\x07\xa0" + pub + b"\x09\x1b\x10" + bytes(7)
     assert cosekey.parse(wide).pub == pub
+    wide_tag = b"\xa4\x01\x07\x03\x38\x30\x20\x59\x07\xa0" + pub + b"\x09\xdb\x10" + bytes(7) + b"\x00"
+    assert cosekey.parse(wide_tag).pub == pub
 
 
 def test_candidate_with_unsupported_kty_is_skipped_not_fatal() -> None:
