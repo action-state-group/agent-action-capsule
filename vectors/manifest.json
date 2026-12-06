@@ -52,6 +52,7 @@
     "adapter_erc8183": "adapters/erc-8183/manifest.json",
     "json_nesting": "json-nesting/manifest.json",
     "cbor_nesting": "cbor-nesting/manifest.json",
-    "cbor_request_model": "cbor-request-model/manifest.json"
+    "cbor_request_model": "cbor-request-model/manifest.json",
+    "pq_mldsa": "pq-mldsa/manifest.json"
   }
 }

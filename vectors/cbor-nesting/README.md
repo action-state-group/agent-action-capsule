@@ -15,8 +15,10 @@ Not changed:
   16 levels (`spec/interop-profile-v1.md` §6.2.2).
 - The Producer Envelope readers (Go and TypeScript stop at 8) read a
   COSE_Sign1 that nests two levels and refuse any other header or element
-  whatever its depth, in a message of at most 4096 octets, so no input is read
-  by one implementation and refused by another for its depth alone.
+  whatever its depth, so no input is read by one implementation and refused
+  by another for its depth alone. They bound the message size apart from
+  depth: 8192 octets in Go, which reads ML-DSA envelopes
+  (`vectors/pq-mldsa/`), and 4096 in Python, TypeScript and Rust.
 
 Before this limit Go read Evidence Request CBOR to 32 levels and the interop
 profile's decoder to 64, Python to 64, Rust to 512 (its CLL Material reader to
