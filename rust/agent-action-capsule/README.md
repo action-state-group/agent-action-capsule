@@ -11,7 +11,8 @@ Go-, TypeScript- and Rust-sealed capsules in every implementation.
 | `canonical` | RFC 8785 JCS, JSON-DIGEST and `capsule_id` | `go/canonical` |
 | `registries` | the profile registries, from an embedded `spec/REGISTRY.md` | `go/registries` |
 | `verify` | Class 1 verification (checks 1-9) and the store checks | `go/verify` |
-| `envelope` | Producer Envelope (COSE_Sign1 over the Capsule ID), a record's producer signature | `go/envelope` |
+| `envelope` | Producer Envelope (COSE_Sign1 over the Capsule ID) under EdDSA, ML-DSA-65 or ML-DSA-87, a record's producer signature | `go/envelope` |
+| `cosekey` | COSE_Key public keys and RFC 9679 thumbprints | `go/cosekey` |
 | `bundle` (feature `bundle`) | Evidence Bundle v2 codec and verifier; `verify_bundle_strict` and the producer `build_evidence_bundle` with feature `strict` | `go/bundle` |
 | `witness` (feature `strict`) | witness receipts (`cll`, `rekor`, `scrapi`) in `checkpoint.witnesses` | Python `witness` |
 | `inference_history` (feature `inference-history`) | the Standard level of inference-service history: `period_counts`, the artifact, and the checks over one, under `inference-service-history/0`, `/1` or `/2` (`spec/inference-service-history-profile-v0.md`) | none yet |
