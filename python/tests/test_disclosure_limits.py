@@ -75,15 +75,20 @@ def test_capsule_depth_boundary_is_127():
         assert str(err.value) == "disclosure_mismatch: capsule"
 
 
-def test_tuple_levels_count_toward_the_limit():
+def test_only_plain_json_types_are_accepted():
     base = _capsule(agent_input_digest=None)
-    deep = copy.deepcopy(base)
-    value = None
-    for _ in range(127):
-        value = (value,)
-    deep["extra"] = value
-    with pytest.raises(ValueError, match="^disclosure_mismatch: capsule"):
-        build_disclosure_envelope(deep, {})
+
+    class MyDict(dict):
+        pass
+
+    class MyStr(str):
+        pass
+
+    for extra in ((1,), MyDict(a=1), [MyStr("x")], {1: "x"}, {"a": {1, 2}}):
+        capsule = copy.deepcopy(base)
+        capsule["extra"] = extra
+        with pytest.raises(ValueError, match="^disclosure_mismatch: capsule"):
+            build_disclosure_envelope(capsule, {})
 
 
 def test_first_refusal_is_in_sorted_order_whatever_the_argument_order():

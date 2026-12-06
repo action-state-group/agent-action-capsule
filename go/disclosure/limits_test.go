@@ -79,6 +79,27 @@ func TestCapsuleDepthBoundaryIs127(t *testing.T) {
 	}
 }
 
+type countingInt int
+
+var marshalCalls int
+
+func (countingInt) MarshalJSON() ([]byte, error) {
+	marshalCalls++
+	return []byte("1"), nil
+}
+
+type namedString string
+
+func TestANamedTypeIsRefusedAndItsMarshalerIsNeverCalled(t *testing.T) {
+	for _, extra := range []interface{}{countingInt(1), namedString("x"), []interface{}{countingInt(1)}} {
+		capsule := limitsCapsule(t, map[string]interface{}{"agent_input_digest": nil})
+		capsule["extra"] = extra
+		_, err := disclosure.Build(capsule, map[string]interface{}{})
+		require.EqualError(t, err, "disclosure_mismatch: capsule")
+	}
+	require.Zero(t, marshalCalls)
+}
+
 func TestAContainerOtherThanTheGenericOnesIsRefused(t *testing.T) {
 	// A Go array, and a shared-subtree chain of them that would expand to 2^127 paths.
 	var shared interface{} = [0]interface{}{}

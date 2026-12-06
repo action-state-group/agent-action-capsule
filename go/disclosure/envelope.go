@@ -5,7 +5,6 @@ package disclosure
 import (
 	"encoding/json"
 	"fmt"
-	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -159,15 +158,16 @@ func Build(capsule map[string]interface{}, disclosures map[string]interface{}) (
 }
 
 // unsafeNesting reports whether value nests more than canonical.MaxNestingDepth
-// levels or holds a container other than the generic map[string]interface{}
-// and []interface{} a JSON decoder produces (an array, a typed slice or map, a
-// pointer, a struct). It is one depth-first walk that stops at the first of
-// either, so a value that contains itself, or shares a subtree that would
-// expand to an exponential number of paths, is refused before json.Marshal
-// sees it. canonical.TooDeep alone is not enough: it walks only the generic
-// containers. As it does, an empty nil slice counts as a level although json
-// writes null: at the exact limit that refuses an envelope a reader would
-// accept, the safe side for a producer.
+// levels or holds anything but what a JSON decoder produces: nil, bool, string,
+// json.Number, the plain predeclared numeric types, map[string]interface{} and
+// []interface{}. Any other type is refused by its exact type, named types and
+// types with their own MarshalJSON included, because encoding/json would call
+// their methods or expand them in ways this walk cannot bound. It is one
+// depth-first walk that stops at the first problem, so a value that contains
+// itself, or shares a subtree that would expand to an exponential number of
+// paths, is refused before json.Marshal sees it. An empty nil slice counts as
+// a level although json writes null: at the exact limit that refuses an
+// envelope a reader would accept, the safe side for a producer.
 func unsafeNesting(value interface{}) bool {
 	type item struct {
 		node  interface{}
@@ -192,12 +192,10 @@ func unsafeNesting(value interface{}) bool {
 			for _, member := range typed {
 				stack = append(stack, item{member, top.depth + 1})
 			}
-		case nil:
+		case nil, bool, string, json.Number, float64, float32,
+			int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
 		default:
-			switch reflect.ValueOf(top.node).Kind() {
-			case reflect.Array, reflect.Slice, reflect.Map, reflect.Pointer, reflect.Struct, reflect.Interface:
-				return true
-			}
+			return true
 		}
 	}
 	return false

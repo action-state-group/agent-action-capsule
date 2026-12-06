@@ -153,4 +153,47 @@ describe("disclosure envelope limits", () => {
       buildDisclosureEnvelope(capsule, { "\u{10000}": null, "\ue000": null }),
     ).rejects.toThrow(/^disclosure_ineligible_field: \ue000$/);
   });
+
+  it("refuses anything but plain JSON data before it can run or expand", async () => {
+    const base = await capsuleWith({ agent_input_digest: null });
+    let called = 0;
+    class Boxed {
+      toJSON(): string {
+        called += 1;
+        return "x";
+      }
+    }
+    const getter = Object.defineProperty({}, "a", {
+      enumerable: true,
+      get: () => {
+        called += 1;
+        return 1;
+      },
+    });
+    const withToJson = { toJSON: () => "x" };
+    // eslint-disable-next-line no-sparse-arrays
+    const sparse = [1, , 3];
+    let shared: unknown = [];
+    for (let i = 0; i < 127; i += 1) shared = [shared, shared];
+    const cyclic: unknown[] = [];
+    cyclic.push(cyclic);
+    for (const extra of [
+      new Boxed(),
+      getter,
+      withToJson,
+      sparse,
+      shared,
+      cyclic,
+      new Date(0),
+      undefined,
+      () => 1,
+      Object.create({ inherited: 1 }),
+    ]) {
+      const capsule = { ...base, extra } as unknown as Obj;
+      await expect(buildDisclosureEnvelope(capsule, {})).rejects.toThrow(
+        /^disclosure_mismatch: capsule$/,
+      );
+    }
+    expect(called).toBe(0);
+  });
 });

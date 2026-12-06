@@ -1,7 +1,13 @@
-import { asJsonObject, isHex64, jsonDigest, type ParsedJson } from "./json.js";
+import {
+  asJsonObject,
+  isHex64,
+  jsonDigest,
+  JsonNumber,
+  type ParsedJson,
+} from "./json.js";
 import { compareCodePoints, resolveDisclosurePath } from "./disclosure-path.js";
 import { disclosureEligibleFields } from "./registries.js";
-import { nestedTooDeep } from "./nesting.js";
+import { MAX_NESTING_DEPTH } from "./nesting.js";
 import { verifyClass1, type VerificationResult } from "./verify.js";
 
 export const DISCLOSURE_MATCH = "disclosure_match";
@@ -12,6 +18,54 @@ export const DISCLOSURE_NO_COMMITTED_DIGEST = "disclosure_no_committed_digest";
 export interface DisclosureFinding {
   readonly member: string;
   readonly code: string;
+}
+
+/**
+ * Whether `value` nests more than {@link MAX_NESTING_DEPTH} levels or holds
+ * anything but what the strict decoder produces: null, booleans, strings,
+ * numbers, {@link JsonNumber}, plain arrays (no holes, no accessors) and plain
+ * objects (own data properties only). A class instance, a function, a getter
+ * or a `toJSON` method is refused because `JSON.stringify` would run it, and
+ * the walk reads data descriptors only, so it never runs one itself. One
+ * depth-first walk that stops at the first problem, so a value that contains
+ * itself or shares a subtree is refused before anything expands it.
+ */
+function unsafeNesting(value: unknown): boolean {
+  const stack: [unknown, number][] = [[value, 0]];
+  while (stack.length !== 0) {
+    const [node, depth] = stack.pop()!;
+    if (
+      node === null ||
+      typeof node === "boolean" ||
+      typeof node === "string" ||
+      typeof node === "number" ||
+      node instanceof JsonNumber
+    )
+      continue;
+    if (typeof node !== "object") return true;
+    const prototype: unknown = Object.getPrototypeOf(node);
+    const isArray = Array.isArray(node);
+    if (
+      isArray
+        ? prototype !== Array.prototype
+        : prototype !== Object.prototype && prototype !== null
+    )
+      return true;
+    if (depth >= MAX_NESTING_DEPTH) return true;
+    const descriptors = Object.getOwnPropertyDescriptors(node);
+    if (isArray) {
+      // Own properties of an array are its indices (checked for holes) and length.
+      if (Object.keys(descriptors).length !== (node as unknown[]).length + 1)
+        return true;
+    }
+    for (const key of Reflect.ownKeys(descriptors)) {
+      if (key === "length" && isArray) continue;
+      const descriptor = descriptors[key as string] as PropertyDescriptor;
+      if (!("value" in descriptor)) return true;
+      stack.push([descriptor.value, depth + 1]);
+    }
+  }
+  return false;
 }
 
 /**
@@ -57,18 +111,18 @@ export async function buildDisclosureEnvelope(
     if (computed !== committed) {
       throw new Error(`${DISCLOSURE_MISMATCH}: ${member}`);
     }
-    if (nestedTooDeep({ disclosures: { [member]: value } })) {
+    if (unsafeNesting({ disclosures: { [member]: value } })) {
       throw new Error(`${DISCLOSURE_MISMATCH}: ${member}`);
     }
   }
   // The awaits above let a caller change a nested value that was already
   // checked; look at what is returned once more, synchronously.
   for (const member of members) {
-    if (nestedTooDeep({ disclosures: { [member]: snapshot[member] } })) {
+    if (unsafeNesting({ disclosures: { [member]: snapshot[member] } })) {
       throw new Error(`${DISCLOSURE_MISMATCH}: ${member}`);
     }
   }
-  if (nestedTooDeep({ capsule })) {
+  if (unsafeNesting({ capsule })) {
     throw new Error(`${DISCLOSURE_MISMATCH}: capsule`);
   }
   return { capsule, disclosures: snapshot };

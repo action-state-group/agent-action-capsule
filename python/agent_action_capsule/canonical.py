@@ -89,10 +89,8 @@ def too_deep(v: Any) -> bool:
     while stack:
         node, depth = stack.pop()
         if isinstance(node, dict):
-            # items(), as the JCS and JSON serializers read a dict (a subclass may
-            # show a member through items() that values() does not).
-            children: Any = [child for _key, child in node.items()]
-        elif isinstance(node, (list, tuple)):
+            children: Any = node.values()
+        elif isinstance(node, list):
             children = node
         else:
             continue
