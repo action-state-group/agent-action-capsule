@@ -40,10 +40,10 @@ ratings, limits or verdicts.
 | Release | `v2026-08-25` |
 | Commit | `87dd4b1fcff9105d68173120897237fa784c74ef` |
 | Validator | `ucp-schema` 1.4.1, <https://github.com/Universal-Commerce-Protocol/ucp-schema>, `6dd2a613d38828c97dca723bdb9ccfc79b2a7e80` |
-| ARD | v0.91, <https://agenticresourcediscovery.org/spec/>, dated 2026-08-26, read 2026-12-07 |
-| Read on | 2026-12-07 |
+| ARD | v0.91, <https://agenticresourcediscovery.org/spec/>, dated 2026-08-26, read 2026-12-06 (UTC) |
+| Read on | 2026-12-06 (UTC) |
 
-**The tag moved.** On 2026-08-25 upstream re-pointed the tag `v2026-08-25` to include backports
+**The tag moved.** Release `v2026-08-25`, tag since re-pointed upstream to `87dd4b1f`, to include backports
 (annotated tag `1c225995`: "update release tag to include rich media variants and backported
 fixes (#838, #871, #878, #886, #941)"). The tag first named `cd78fb38`, the commit that
 `spec/adapters/ucp-v0.md` and `vectors/adapters/ucp/` cite. UCP allows this: a dated release
@@ -51,8 +51,10 @@ fixes (#838, #871, #878, #886, #941)"). The tag first named `cd78fb38`, the comm
 place" (overview §Component Versioning and Release Snapshots, lines 3696-3706). This note
 therefore pins the commit, not the tag. Every schema it composes with is byte-identical at the
 two commits: `shopping/checkout.json`, `shopping/order.json`, `common/payment_ap2_mandate.json`,
-`profile.json`, `capability.json`, `service.json`, `ucp.json` and the types they reference. The
-diff touches only media types, `cart.json`, the catalog pages and the overview text. The
+`profile.json`, `capability.json`, `service.json`, `ucp.json` and the types they reference, none
+of which is a media type or `cart.json`. The diff touches only the media type schemas,
+`cart.json`, documentation pages (overview, catalog, getting started, schema authoring) and build
+files (`mkdocs.yml`, `main.py`, `package.json`, `package-lock.json`, the spelling list). The
 adapter's citation of the old commit is tracked in agent-action-capsule#802.
 
 Citations give the file, relative to the UCP repository, the section heading and the lines at
