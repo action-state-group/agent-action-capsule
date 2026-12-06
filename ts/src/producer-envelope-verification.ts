@@ -1,3 +1,12 @@
+import {
+  ALG_EDDSA,
+  ALGORITHMS,
+  KTY_AKP,
+  selectKey,
+  SignatureNotChecked,
+  verifyWithKey,
+  type CoseKey,
+} from "./cosekey.js";
 import { jcs, JsonNumber, sha256Hex } from "./json.js";
 import { nestedTooDeep } from "./nesting.js";
 import {
@@ -9,6 +18,13 @@ import {
   producerPublicKeySpki,
 } from "./producer-envelope-wire.js";
 
+export {
+  ALGORITHMS,
+  coseKeyThumbprint,
+  parseCoseKey,
+  type CoseKey,
+} from "./cosekey.js";
+
 export interface EnvelopeFinding {
   readonly code: string;
   readonly detail: string;
@@ -18,8 +34,42 @@ export interface EnvelopeVerificationResult {
   readonly ok: boolean;
   readonly findings: readonly EnvelopeFinding[];
   readonly capsuleId: string;
+  /**
+   * The authenticated key: the raw Ed25519 key for -8, the AKP `pub` of the
+   * selected candidate for -49 and -50.
+   */
   readonly publicKey?: Uint8Array;
+  /** The envelope's verified COSE algorithm (-8, -49 or -50). */
+  readonly alg?: number;
+  /** The protected `kid`, set once the algorithm and `kid` checks passed. */
+  readonly kid?: Uint8Array;
+  /**
+   * Set (to the reason) when every structural check passed but this runtime
+   * cannot check the signature algorithm (no WebCrypto ML-DSA). `ok` is then
+   * false with no finding: the signature was not checked, which is not a
+   * failed signature.
+   */
+  readonly signatureNotChecked?: string;
 }
+
+/** Envelope bytes at most; an ML-DSA-87 envelope is 4746 bytes, 4762 with a SHA-384 kid. */
+export const MAX_ENVELOPE_BYTES = 8192;
+const MAX_CONTAINER = 16;
+
+const KID_RULES = new Map<number, string>([
+  [
+    ALG_EDDSA,
+    "protected kid (label 4) MUST be the raw 32-byte Ed25519 public key",
+  ],
+  [
+    -49,
+    "protected kid (label 4) MUST be the 32-byte SHA-256 COSE Key Thumbprint of the ML-DSA-65 key",
+  ],
+  [
+    -50,
+    "protected kid (label 4) MUST be the 32-byte SHA-256 or 48-byte SHA-384 COSE Key Thumbprint of the ML-DSA-87 key",
+  ],
+]);
 
 class Reader {
   public offset = 0;
@@ -103,6 +153,8 @@ class Reader {
     if (major === 3) return utf8.decode(this.take(length));
     if (major === 6)
       throw new SyntaxError("only the outer COSE_Sign1 may carry a CBOR tag");
+    if (length > MAX_CONTAINER)
+      throw new SyntaxError("CBOR container exceeds the element limit");
     const entries: string[] = [];
     const keys = new Set<string>();
     for (let i = 0; i < length; i += 1) {
@@ -179,10 +231,21 @@ function protectedHeaderMap(data: Uint8Array): Map<bigint, HeaderValue> {
   return headers;
 }
 
-/** Verify an attached AAC Producer Envelope with platform WebCrypto. */
+/**
+ * Verify an attached AAC Producer Envelope with platform WebCrypto, as the Go
+ * verifier `envelope.VerifyWithKeys` does. EdDSA (-8) verifies under the raw
+ * key in `kid`. ML-DSA-65 (-49) and ML-DSA-87 (-50) verify under the `keys`
+ * candidate whose COSE Key Thumbprint equals `kid` (SHA-256 for a 32-byte
+ * `kid`, SHA-384 for a 48-byte one, -50 only); the caller supplies the
+ * candidates out of band, and with none the envelope is
+ * `envelope_key_unresolved`. A runtime without WebCrypto ML-DSA reports an
+ * otherwise valid ML-DSA envelope as `ok: false`, no finding and
+ * `signatureNotChecked`; see `mldsaAvailable`.
+ */
 export async function verifyProducerEnvelope(
   capsuleId: string,
   data: Uint8Array,
+  keys: readonly CoseKey[] = [],
 ): Promise<EnvelopeVerificationResult> {
   const fail = (code: string, detail: string): EnvelopeVerificationResult => ({
     ok: false,
@@ -194,10 +257,10 @@ export async function verifyProducerEnvelope(
       "capsule_id_malformed",
       "capsule_id MUST be 64 lowercase hexadecimal characters",
     );
-  if (data.length > 4096)
+  if (data.length > MAX_ENVELOPE_BYTES)
     return fail(
       "envelope_too_large",
-      `producer envelope is ${data.length} bytes; maximum is 4096`,
+      `producer envelope is ${data.length} bytes; maximum is ${MAX_ENVELOPE_BYTES}`,
     );
   try {
     const reader = new Reader(data);
@@ -214,27 +277,25 @@ export async function verifyProducerEnvelope(
       throw new SyntaxError("trailing CBOR data");
     const protectedHeaders = protectedHeaderMap(protectedBytes);
     // Same order as Go and Python, so one malformed header yields one code.
-    const algorithm = protectedHeaders.get(1n);
-    if (
-      typeof algorithm !== "object" ||
-      !("int" in algorithm) ||
-      algorithm.int !== -8n
-    )
+    const algorithmItem = protectedHeaders.get(1n);
+    const alg =
+      typeof algorithmItem === "object" && "int" in algorithmItem
+        ? Number(algorithmItem.int)
+        : undefined;
+    const algSpec = alg === undefined ? undefined : ALGORITHMS.get(alg);
+    if (alg === undefined || algSpec === undefined)
       return fail(
         "envelope_algorithm_mismatch",
-        "protected alg (label 1) MUST be EdDSA (-8)",
+        "protected alg (label 1) MUST be EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50)",
       );
     if (protectedHeaders.get(3n) !== CONTENT_TYPE)
       return fail(
         "envelope_content_type_mismatch",
         `protected content type MUST be ${CONTENT_TYPE}`,
       );
-    const publicKey = protectedHeaders.get(4n);
-    if (!(publicKey instanceof Uint8Array) || publicKey.length !== 32)
-      return fail(
-        "envelope_kid_invalid",
-        "protected kid (label 4) MUST be the raw 32-byte Ed25519 public key",
-      );
+    const kid = protectedHeaders.get(4n);
+    if (!(kid instanceof Uint8Array) || !algSpec.kidSizes.includes(kid.length))
+      return fail("envelope_kid_invalid", KID_RULES.get(alg)!);
     if (protectedHeaders.size !== 3)
       return fail(
         "envelope_protected_headers_invalid",
@@ -245,35 +306,94 @@ export async function verifyProducerEnvelope(
         "envelope_payload_mismatch",
         "attached payload MUST equal the raw 32-byte Capsule ID",
       );
-    if (signature.length !== 64)
+    if (signature.length !== algSpec.signatureSize)
       return fail(
         "envelope_signature_invalid",
-        "Ed25519 signature MUST be 64 bytes",
+        alg === ALG_EDDSA
+          ? "Ed25519 signature MUST be 64 bytes"
+          : `signature MUST be ${algSpec.signatureSize} bytes for alg ${alg}`,
       );
-    const key = await globalThis.crypto.subtle.importKey(
-      "spki",
-      producerPublicKeySpki(publicKey) as BufferSource,
-      { name: "Ed25519" },
-      false,
-      ["verify"],
-    );
-    if (
-      !(await globalThis.crypto.subtle.verify(
+    if (alg === ALG_EDDSA) {
+      const key = await globalThis.crypto.subtle.importKey(
+        "spki",
+        producerPublicKeySpki(kid) as BufferSource,
         { name: "Ed25519" },
-        key,
-        signature as BufferSource,
-        producerEnvelopeSigningBytes(protectedBytes, payload) as BufferSource,
-      ))
-    )
-      return fail(
-        "envelope_signature_invalid",
-        "Ed25519 signature verification failed",
+        false,
+        ["verify"],
       );
+      if (
+        !(await globalThis.crypto.subtle.verify(
+          { name: "Ed25519" },
+          key,
+          signature as BufferSource,
+          producerEnvelopeSigningBytes(protectedBytes, payload) as BufferSource,
+        ))
+      )
+        return fail(
+          "envelope_signature_invalid",
+          "Ed25519 signature verification failed",
+        );
+      return {
+        ok: true,
+        findings: [],
+        capsuleId,
+        publicKey: Uint8Array.from(kid),
+        alg,
+        kid: Uint8Array.from(kid),
+      };
+    }
+    const selection = await selectKey(kid, keys);
+    const known = { alg, kid: Uint8Array.from(kid) };
+    if (!selection.found) {
+      if (selection.digestUnavailable)
+        return {
+          ok: false,
+          findings: [],
+          capsuleId,
+          ...known,
+          signatureNotChecked: "this runtime has no SHA-384 digest",
+        };
+      return fail(
+        "envelope_key_unresolved",
+        "no candidate key has the COSE Key Thumbprint in kid",
+      );
+    }
+    const selected = selection.key;
+    if (selected.kty !== KTY_AKP || selected.alg !== alg)
+      return fail(
+        "envelope_key_mismatch",
+        `the key kid selects is kty ${selected.kty} alg ${selected.alg}; alg ${alg} needs an AKP key with that alg`,
+      );
+    try {
+      if (
+        !(await verifyWithKey(
+          selected,
+          alg,
+          producerEnvelopeSigningBytes(protectedBytes, payload),
+          signature,
+        ))
+      )
+        return fail(
+          "envelope_signature_invalid",
+          `signature verification failed for alg ${alg}`,
+        );
+    } catch (error) {
+      if (error instanceof SignatureNotChecked)
+        return {
+          ok: false,
+          findings: [],
+          capsuleId,
+          ...known,
+          signatureNotChecked: error.message,
+        };
+      throw error;
+    }
     return {
       ok: true,
       findings: [],
       capsuleId,
-      publicKey: Uint8Array.from(publicKey),
+      publicKey: Uint8Array.from(selected.pub),
+      ...known,
     };
   } catch (error) {
     return fail("envelope_malformed", String(error));
@@ -282,10 +402,15 @@ export async function verifyProducerEnvelope(
 
 /**
  * A record's producer signature: `authored` (its envelope verifies), `unclaimed`
- * (neither `signature` nor `key_id`: an unsigned record, not a forgery) or
- * `invalid`.
+ * (neither `signature` nor `key_id`: an unsigned record, not a forgery),
+ * `invalid`, or `unchecked` (a well-formed ML-DSA envelope naming `key_id`
+ * whose signature this runtime cannot check: neither authored nor forged).
  */
-export type RecordSignatureVerdict = "authored" | "unclaimed" | "invalid";
+export type RecordSignatureVerdict =
+  | "authored"
+  | "unclaimed"
+  | "invalid"
+  | "unchecked";
 
 const plainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null &&
@@ -325,17 +450,23 @@ function digitPairs(value: unknown, member: string): Uint8Array {
 
 /**
  * Grade a record's producer signature. `record.signature` is the hex Producer
- * Envelope and `record.key_id` the hex raw Ed25519 public key; the envelope
- * must verify under `key_id` over the Capsule ID recomputed from the record's
- * own content (`jcs`). The carried `capsule_id` is not
- * read. `messages` is empty unless `invalid`. Never throws.
+ * Envelope and `record.key_id` the hex key identifier: the raw Ed25519 public
+ * key for EdDSA (-8), the envelope `kid` (the COSE Key Thumbprint of the
+ * ML-DSA key) for -49 and -50, whose key the caller supplies in `keys`. The
+ * envelope must verify with `key_id` bound to its key, over the Capsule ID
+ * recomputed from the record's own content (`jcs`). The carried `capsule_id`
+ * is not read. `messages` is empty unless `invalid` or `unchecked`. Never
+ * throws.
  */
-export async function verifyRecordSignature(record: unknown): Promise<{
+export async function verifyRecordSignature(
+  record: unknown,
+  keys: readonly CoseKey[] = [],
+): Promise<{
   readonly verdict: RecordSignatureVerdict;
   readonly messages: readonly string[];
 }> {
   try {
-    return await gradeRecordSignature(record);
+    return await gradeRecordSignature(record, keys);
   } catch (error) {
     // Input this verifier cannot read at all (nested beyond the stack, say)
     // is an invalid claim, never a rejected promise.
@@ -361,7 +492,10 @@ function idText(record: Record<string, unknown>): string {
   return `<${id === null ? "null" : Array.isArray(id) ? "array" : typeof id}>`;
 }
 
-async function gradeRecordSignature(record: unknown): Promise<{
+async function gradeRecordSignature(
+  record: unknown,
+  keys: readonly CoseKey[],
+): Promise<{
   readonly verdict: RecordSignatureVerdict;
   readonly messages: readonly string[];
 }> {
@@ -380,19 +514,26 @@ async function gradeRecordSignature(record: unknown): Promise<{
         `capsule_id=${id}: only one of signature/key_id present -- malformed producer envelope`,
       ],
     };
+  let result: EnvelopeVerificationResult | undefined;
   try {
     const signature = digitPairs(record.signature, "signature"),
       keyId = digitPairs(record.key_id, "key_id");
-    const result = await verifyProducerEnvelope(
+    result = await verifyProducerEnvelope(
       await recordCapsuleId(record),
       signature,
+      keys,
     );
-    if (
-      result.ok &&
-      result.publicKey !== undefined &&
-      equalBytes(result.publicKey, keyId)
-    )
-      return { verdict: "authored", messages: [] };
+    // -8 names its key by the raw key itself; -49 and -50 by the thumbprint in kid.
+    const bound = result.alg === ALG_EDDSA ? result.publicKey : result.kid;
+    const keyMatches = bound !== undefined && equalBytes(bound, keyId);
+    if (result.ok && keyMatches) return { verdict: "authored", messages: [] };
+    if (result.signatureNotChecked !== undefined && keyMatches)
+      return {
+        verdict: "unchecked",
+        messages: [
+          `capsule_id=${id}: signature not checked: ${result.signatureNotChecked}`,
+        ],
+      };
   } catch (error) {
     return {
       verdict: "invalid",
@@ -404,7 +545,7 @@ async function gradeRecordSignature(record: unknown): Promise<{
   return {
     verdict: "invalid",
     messages: [
-      `capsule_id=${id}: self-attested Ed25519 signature does not verify against key_id`,
+      `capsule_id=${id}: self-attested ${result?.alg === -49 || result?.alg === -50 ? "ML-DSA" : "Ed25519"} signature does not verify against key_id`,
     ],
   };
 }
