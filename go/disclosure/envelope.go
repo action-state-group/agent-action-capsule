@@ -3,12 +3,14 @@
 package disclosure
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/action-state-group/agent-action-capsule/go/registries"
 	"github.com/action-state-group/agent-action-capsule/go/verify"
 )
@@ -112,10 +114,23 @@ func Verify(envelope interface{}, regs map[string]map[string]bool) Result {
 
 // Build constructs a Disclosure Envelope from a Capsule and disclosed member
 // preimages. It rejects DE-1-ineligible members, DE-2 missing commitments, and
-// DE-3 digest mismatches using the verifier's finding codes. It does not read
-// stores, ledgers, or producer packages.
+// DE-3 digest mismatches using the verifier's finding codes, for the first
+// failing member in sorted order. The envelope's own JSON text nests at most
+// canonical.MaxNestingDepth levels (capsule draft, Conventions). The envelope
+// adds two levels around a preimage (disclosures and the envelope object) and
+// one around the Capsule, so a preimage nested more than MaxNestingDepth-2
+// levels, or a Capsule more than MaxNestingDepth-1, is refused as Mismatch (for
+// the Capsule with the detail "capsule") and no envelope is built that a
+// strict reader of its text would refuse. It does not read stores, ledgers, or
+// producer packages.
 func Build(capsule map[string]interface{}, disclosures map[string]interface{}) (map[string]interface{}, error) {
-	for member, value := range disclosures {
+	members := make([]string, 0, len(disclosures))
+	for member := range disclosures {
+		members = append(members, member)
+	}
+	sort.Strings(members)
+	for _, member := range members {
+		value := disclosures[member]
 		path, eligible := registries.DisclosureEligibleFields[member]
 		if !eligible {
 			return nil, fmt.Errorf("%s: %s", Ineligible, member)
@@ -128,8 +143,74 @@ func Build(capsule map[string]interface{}, disclosures map[string]interface{}) (
 		if err != nil || computed != stored {
 			return nil, fmt.Errorf("%s: %s", Mismatch, member)
 		}
+		// TooDeep first, as a bounded walk that stops a deep or self-containing
+		// value before it is expanded to text; then the text a reader would get.
+		wrapped := map[string]interface{}{"disclosures": map[string]interface{}{member: value}}
+		if unsafeNesting(wrapped) || !serializesAndReadsBack(wrapped) {
+			return nil, fmt.Errorf("%s: %s", Mismatch, member)
+		}
+	}
+	wrappedCapsule := map[string]interface{}{"capsule": capsule}
+	if unsafeNesting(wrappedCapsule) || !serializesAndReadsBack(wrappedCapsule) {
+		return nil, fmt.Errorf("%s: capsule", Mismatch)
 	}
 	return map[string]interface{}{"capsule": capsule, "disclosures": disclosures}, nil
+}
+
+// unsafeNesting reports whether value nests more than canonical.MaxNestingDepth
+// levels or holds anything but what a JSON decoder produces: nil, bool, string,
+// json.Number, the plain predeclared numeric types, map[string]interface{} and
+// []interface{}. Any other type is refused by its exact type, named types and
+// types with their own MarshalJSON included, because encoding/json would call
+// their methods or expand them in ways this walk cannot bound. It is one
+// depth-first walk that stops at the first problem, so a value that contains
+// itself, or shares a subtree that would expand to an exponential number of
+// paths, is refused before json.Marshal sees it. An empty nil slice counts as
+// a level although json writes null: at the exact limit that refuses an
+// envelope a reader would accept, the safe side for a producer.
+func unsafeNesting(value interface{}) bool {
+	type item struct {
+		node  interface{}
+		depth int
+	}
+	stack := []item{{value, 0}}
+	for len(stack) != 0 {
+		top := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		switch typed := top.node.(type) {
+		case map[string]interface{}:
+			if top.depth >= canonical.MaxNestingDepth {
+				return true
+			}
+			for _, member := range typed {
+				stack = append(stack, item{member, top.depth + 1})
+			}
+		case []interface{}:
+			if top.depth >= canonical.MaxNestingDepth {
+				return true
+			}
+			for _, member := range typed {
+				stack = append(stack, item{member, top.depth + 1})
+			}
+		case nil, bool, string, json.Number, float64, float32,
+			int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
+		default:
+			return true
+		}
+	}
+	return false
+}
+
+// serializesAndReadsBack reports whether value has a JSON text and the strict
+// reader (nesting limit included) accepts it. The judgement is of the text
+// encoding/json writes, so an invalid json.Number is refused.
+func serializesAndReadsBack(value interface{}) bool {
+	text, err := json.Marshal(value)
+	if err != nil {
+		return false
+	}
+	_, err = evidencerequest.DecodeJSON(text)
+	return err == nil
 }
 
 func committedDigest(value interface{}, path string) (string, bool) {

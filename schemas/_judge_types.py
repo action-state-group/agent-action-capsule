@@ -82,11 +82,15 @@ class AdjudicationResponseDoc(TypedDict, total=False):
 
 # --- evaluation-report/v1 ----------------------------------------------------
 
-class CaseDoc(TypedDict):
+class _CaseRequired(TypedDict):
     case_id: str
     verdict: str
     acts: List[CitationDoc]
     method: CitationDoc
+
+
+class CaseDoc(_CaseRequired, total=False):
+    clause_ref: str
 
 
 class EvaluationReportDoc(TypedDict):
@@ -121,8 +125,11 @@ class ReconcileDoc(TypedDict):
 
 
 class EvidenceLinkDoc(TypedDict):
-    # draft-mih-agent-evidence-layer-00 "Typed Links" entry: {type, target}.
-    type: Literal["cites", "adjudicates", "supersedes", "acknowledges", "rebuts", "closes"]
+    # draft-mih-agent-evidence-layer-01 "Typed Links" entry: {type, target}.
+    type: Literal[
+        "cites", "adjudicates", "supersedes", "amends", "acknowledges", "rebuts", "disputes",
+        "resolves", "closes",
+    ]
     target: str
 
 
@@ -156,7 +163,13 @@ class SampleManifestDoc(TypedDict):
 
 # --- human-rating/v1 -----------------------------------------------------------
 
-class HumanRatingDoc(TypedDict):
+class RaterStatementDoc(TypedDict):
+    role: str
+    qualification: str
+    stated_by: Literal["rater", "designator"]
+
+
+class _HumanRatingRequired(TypedDict):
     record_version: Literal["human-rating/v1"]
     record_id: str
     epistemic_type: Literal["human_report"]
@@ -165,6 +178,10 @@ class HumanRatingDoc(TypedDict):
     rater_ref: str
     case: CitationDoc
     label: str
+
+
+class HumanRatingDoc(_HumanRatingRequired, total=False):
+    rater: RaterStatementDoc
 
 
 # --- calibration-summary/v1 -----------------------------------------------------

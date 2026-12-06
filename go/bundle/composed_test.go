@@ -3,10 +3,12 @@ package bundle
 
 import (
 	"encoding/json"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -34,12 +36,12 @@ func composedCases(t *testing.T) map[string]composedCase {
 		Cases []composedCase `json:"cases"`
 	}
 	require.NoError(t, decoder.Decode(&file))
-	require.Equal(t, json.Number("5"), file.Count)
+	require.Equal(t, json.Number("9"), file.Count)
 	cases := map[string]composedCase{}
 	for _, c := range file.Cases {
 		cases[c.ID] = c
 	}
-	require.Len(t, cases, 5)
+	require.Len(t, cases, 9)
 	return cases
 }
 
@@ -70,6 +72,13 @@ func expectShape(result *ComposedResult) map[string]interface{} {
 			}
 		}
 		member := map[string]interface{}{"outcome": m.Outcome, "body": m.Body, "digest": m.Digest, "claims": claims}
+		if m.Bundle != nil && m.Bundle.History != nil {
+			var since interface{}
+			if m.Bundle.History.Since != nil {
+				since = *m.Bundle.History.Since
+			}
+			member["history"] = map[string]interface{}{"state": m.Bundle.History.State, "since": since}
+		}
 		if m.ResponseSignature != "" {
 			binding := func(finding string) string {
 				if slices.Contains(m.Findings, finding) {
@@ -81,6 +90,20 @@ func expectShape(result *ComposedResult) map[string]interface{} {
 				"request_digest":  binding("response_request_digest_mismatch"),
 				"artifact_digest": binding("response_artifact_digest_mismatch"),
 				"signature":       m.ResponseSignature,
+			}
+		}
+		if h := m.History; h != nil {
+			orNil := func(v string) interface{} {
+				if v == "" {
+					return nil
+				}
+				return v
+			}
+			member["history_member"] = map[string]interface{}{
+				"derivation": h.Derivation, "envelope_signature": h.EnvelopeSignature,
+				"artifact_digest": h.ArtifactDigest, "request_digest": h.RequestDigest,
+				"artifact_anchor": h.ArtifactAnchor, "anchor_checkpoint": h.AnchorCheckpoint,
+				"key": orNil(h.Key), "time": orNil(h.Time),
 			}
 		}
 		members[m.ID] = member
@@ -95,9 +118,30 @@ func expectShape(result *ComposedResult) map[string]interface{} {
 		if j.Derived != "" {
 			derived = j.Derived
 		}
-		joins = append(joins, map[string]interface{}{
+		join := map[string]interface{}{
 			"members": stringValues(j.Members[:]), "declared": j.Declared, "derived": derived, "result": j.Result,
-		})
+		}
+		if len(j.Keys) != 0 {
+			keys := []interface{}{}
+			for _, k := range j.Keys {
+				keys = append(keys, map[string]interface{}{"member": k.Member, "key": k.Key})
+			}
+			join["keys"] = keys
+		}
+		if len(j.KeySources) != 0 {
+			sources := []interface{}{}
+			for _, k := range j.KeySources {
+				sources = append(sources, map[string]interface{}{"member": k.Member, "source": k.Source})
+			}
+			join["key_sources"] = sources
+		}
+		if t := j.HistoryTimes; t != nil {
+			join["history_times"] = map[string]interface{}{
+				"history": t.History, "history_time": t.HistoryTime, "record": t.Record,
+				"record_time": t.RecordTime, "relation": t.Relation,
+			}
+		}
+		joins = append(joins, join)
 	}
 	corroboration := []interface{}{}
 	for _, c := range result.Corroboration {
@@ -150,7 +194,7 @@ func TestComposedVectors(t *testing.T) {
 
 			want := map[string]interface{}{}
 			for key, value := range c.Expect {
-				if key != "canonical_preimage" && key != "composed_digest_equals_case" {
+				if key != "canonical_preimage" && key != "composed_digest_equals_case" && key != "strict" && key != "verdict" {
 					want[key] = value
 				}
 			}
@@ -162,6 +206,27 @@ func TestComposedVectors(t *testing.T) {
 					require.Equal(t, memberByID(block, member.ID)["digest"], *member.Bundle.BundleDigest)
 					require.Equal(t, VerifyBundle(raw).GraphClosure, member.Bundle.GraphClosure)
 				}
+			}
+
+			// The strict verdicts of the container and each carried member
+			// Bundle, and the full verdict: VALID only when every strict
+			// verdict is and the block passes.
+			strict := map[string]interface{}{"container": VerifyStrict(c.Container, StrictOptions{}).Verdict}
+			members := map[string]interface{}{}
+			full := strict["container"] == VerdictValid && composed.Status == "pass"
+			for _, member := range composed.Members {
+				if member.Bundle != nil {
+					verdict := VerifyStrict(memberByID(block, member.ID)["bundle"], StrictOptions{}).Verdict
+					members[member.ID] = verdict
+					full = full && verdict == VerdictValid
+				}
+			}
+			strict["members"] = members
+			if want, stated := c.Expect["strict"]; stated {
+				require.Equal(t, want, strict)
+				require.Equal(t, c.Expect["verdict"], map[bool]string{true: VerdictValid, false: VerdictIncomplete}[full])
+			} else {
+				require.False(t, full, "only a case that states its verdict reaches VALID")
 			}
 		})
 	}
@@ -233,6 +298,20 @@ func TestComposedTamperedMemberDigestFails(t *testing.T) {
 	require.Equal(t, "mismatch", result.Members[0].Digest)
 	require.Equal(t, "fail", result.CompositionClosure.Status)
 	require.Equal(t, []string{"member_digest_mismatch:responder-a"}, result.CompositionClosure.Findings)
+}
+
+// A member whose checkpoint is present but tampered leaves the composed block
+// passing (the composed verifier does not inspect checkpoints), yet the member's
+// strict verdict is not VALID, so the full verdict cannot be VALID.
+func TestComposedTamperedMemberCheckpointIsNotValid(t *testing.T) {
+	container, block := cloneCase(t, composedCases(t)["agree-with-checkpoints"])
+	bundle := memberByID(block, "responder-a")["bundle"].(map[string]interface{})
+	checkpoint := bundle["checkpoint"].(map[string]interface{})
+	checkpoint["root"] = strings.Repeat("00", 32)
+	reseal(t, block)
+
+	require.Equal(t, "pass", verifyBlock(t, container, Options{}).Status)
+	require.NotEqual(t, VerdictValid, VerifyStrict(bundle, StrictOptions{}).Verdict)
 }
 
 func TestComposedDeclaredJoinStateWrongFails(t *testing.T) {
@@ -519,4 +598,30 @@ func memberByIDResult(r *ComposedResult, id string) ComposedMemberResult {
 		}
 	}
 	return ComposedMemberResult{}
+}
+
+// The digest input's join order is total: with enough joins that sort.Slice
+// no longer runs an insertion sort, any carried order, including the pair of
+// joins that differ only in pointer absent versus pointer "", gives one
+// preimage.
+func TestComposedDigestIgnoresCarriedJoinOrder(t *testing.T) {
+	_, block := cloneCase(t, composedCases(t)["join-order-pointer-absent-first"])
+	joins := block["joins"].([]interface{})
+	pair := joins[1].(map[string]interface{})["members"]
+	for i := 0; i < 14; i++ {
+		joins = append(joins, map[string]interface{}{
+			"members": pair, "basis": "issued_receipt", "pointer": "/p" + strconv.Itoa(i), "state": "unjoined",
+		})
+	}
+	block["joins"] = joins
+	want, err := ComposedDigestPreimage(block)
+	require.NoError(t, err)
+	for _, seed := range []int64{1, 2, 3, 4, 5} {
+		shuffled := append([]interface{}(nil), joins...)
+		rand.New(rand.NewSource(seed)).Shuffle(len(shuffled), func(i, k int) { shuffled[i], shuffled[k] = shuffled[k], shuffled[i] })
+		block["joins"] = shuffled
+		got, err := ComposedDigestPreimage(block)
+		require.NoError(t, err)
+		require.Equal(t, string(want), string(got), seed)
+	}
 }

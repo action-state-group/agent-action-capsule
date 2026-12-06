@@ -12,7 +12,8 @@
 //! | [`envelope`] | Producer Envelope | `go/envelope` |
 //! | `bundle` (feature `bundle`) | Evidence Bundle v2; strict verification with feature `strict` | `go/bundle` |
 //! | `witness` (feature `strict`) | witness receipts in `checkpoint.witnesses` | (Python `witness`) |
-//! | `settlement` (feature `settlement`) | two-party settlement records (`draft-mih-agent-settlement-records-00`) | (Python `settlement`) |
+//! | `inference_history` (feature `inference-history`) | inference-service history, Standard level (`spec/inference-service-history-profile-v0.md`) | none yet |
+//! | `settlement` (feature `settlement`) | two-party settlement records (`draft-mih-agent-settlement-records-01`) | (Python `settlement`) |
 //!
 //! Decode capsules with [`verify::decode_capsule_json`], not `serde_json`'s
 //! own decoder: it keeps each number's source text (`arbitrary_precision`)
@@ -22,7 +23,10 @@
 //! [action-state-group/agent-action-capsule]: https://github.com/action-state-group/agent-action-capsule
 
 pub mod canonical;
+pub mod disclosure;
 pub mod envelope;
+#[cfg(feature = "inference-history")]
+pub mod inference_history;
 mod json;
 mod references;
 pub mod registries;
@@ -31,7 +35,7 @@ pub mod verify;
 #[cfg(feature = "bundle")]
 pub mod bundle;
 #[cfg(feature = "bundle")]
-mod disclosure;
+mod ed25519_strict;
 #[cfg(feature = "settlement")]
 pub mod settlement;
 #[cfg(feature = "strict")]

@@ -52,7 +52,7 @@ each MUST fail `$defs/EvidenceResult` validation for exactly one documented reas
 rejection is load-bearing (not vacuous) by removing the specific schema rule it depends on in
 memory, confirming that SAME fixture then validates clean, and restoring the rule.
 
-## Claim types — `reconcile` (normative) and `close` (PROPOSED) (the 2026-09-25 ruling)
+## Claim types — `reconcile` and `close`, both normative (the 2026-09-25 ruling)
 
 > close + reconcile as claim types in result v0, so they feed the same result. … A_ONLY / B_ONLY
 > must never render like CONFLICTING, and UNILATERAL never like AGREED. one side missing isn't a
@@ -98,7 +98,10 @@ see across records, so each close fixture ships the record headers its claim cit
 `links[{type, target}]`, `subject_ref`, `statement`). Every digest the claim cites (`close_ref`,
 `peer_close_ref`, `evidence[]`) is `json_digest` of a record in the sidecar, exactly as written.
 `check_evidence_result_examples.py` walks the links for every close positive and fails on mismatch;
-a close positive with no sidecar is a finding, not a skip.
+a close positive with no sidecar is a finding, not a skip. Every `record_type: close` record's
+`statement` is a counts-only `close/v1` body (spec §4.1; its `head` and `counts_by_kind` are
+placeholders), which the checker validates against `schemas/judge/close-v1.json`, and each close
+claim's `period` equals its cited Close's.
 
 | File | Records | Inbound links at `close_ref` | Recomputed |
 |---|---|---|---|
@@ -140,6 +143,26 @@ pins the peer's key:
 The walk also applies the CONTESTED-is-never-met rule to the **recomputed** state (a Close whose links
 read `CONTESTED` with `verdict: met` fails), so relabelling the asserted state cannot rescue `met`; the
 schema half of that rule is `neg-close-contested-verdict-met` above.
+
+## Calibration claims — `type: calibration` (spec section 4.1)
+
+A calibration claim keeps every base field and carries no body. Its `evidence[]` cites exactly one
+`calibration-summary/v1` record and otherwise only `human-rating/v1` records. The schema cannot see
+the cited records, so each calibration fixture ships them as `<name>.records.json`, and the checker
+reads each cited record's `record_version`. The sidecar holds the judge records themselves, keyed by
+`json_digest`; in a bundle a cited record may instead be a Capsule or evidence-book record whose
+disclosed payload is the judge record (spec section 4.1).
+
+| File | Case | Rejected by |
+|---|---|---|
+| `pos-example-org-calibration-result.json` | `claim-1`, `claim-2` and `calibration-1`, which cites one summary and two ratings, each rating the case its judged claim cites | (valid) |
+| `neg-calibration-without-summary.json` | `calibration-1` cites the two ratings only | checker: exactly one summary (mutant `skip_summary_count`) |
+| `neg-calibration-two-summaries.json` | `calibration-1` cites two summaries and one rating | checker: exactly one summary (mutant `skip_summary_count`) |
+| `neg-calibration-cites-other-record.json` | `calibration-1` also cites a record with no judge `record_version` | checker: cited-record kind (mutant `any_record_kind`) |
+| `neg-calibration-with-close-body.json` | the positive's `calibration-1` with a `close` body | schema: type-to-body binding |
+| `neg-out-of-scope-on-calibration-claim.json` | the positive's `calibration-1` with verdict `out_of_scope` | schema: `out_of_scope` is for requirement claims only |
+
+Every judge record in the calibration sidecars validates against its `schemas/judge/` schema.
 
 ## Extension members — `x-` (spec §8a)
 
@@ -237,7 +260,7 @@ on, so no fixture here can show it. Its vector is `aggregate-stronger-than-evide
 | `neg-out-of-scope-listed-in-met.json` | schema-valid; the checker refuses the `out_of_scope` claim listed under `met` (bucket partition) |
 | `neg-switch-disagrees-in-row.json` | schema-valid; two claims of one requirement disagree on the switch (one value per requirement) |
 
-## Applicability, `applies_from` (spec section 4.3)
+## Applicability, `applies_from` and `applicability_as_of` (spec section 4.3)
 
 | File | What it shows |
 |---|---|
@@ -254,6 +277,13 @@ on, so no fixture here can show it. Its vector is `aggregate-stronger-than-evide
 | `neg-not-yet-in-force-without-later.json` | checker: `not_yet_in_force` 0 present though no claim is later |
 | `neg-applies-from-not-a-date.json` | checker: `applies_from` 2027-02-30 |
 | `neg-applies-from-disagrees-in-row.json` | checker: two claims of one requirement disagree on the date |
+| `pos-example-org-applicability-as-of-result.json` | the as-of date: `generated_at` 2026-09-22, `applicability_as_of` 2026-03-01. `claim-1` in force since 2026-01-01; `claim-2` (`not_met`) applies from 2026-06-01, in force on 2026-09-22 but later as of 2026-03-01, so it is in no bucket. Population 2, `not_yet_in_force` 1 |
+| `pos-example-org-applicability-as-of-boundary-result.json` | the boundary positive with `applicability_as_of` 2026-09-23, the UTC date of its `generated_at` (2026-09-22T23:30:00-05:00): allowed, and the claims split as they do without it |
+| `pos-example-org-applicability-as-of-undated-result.json` | the claims positive with `applicability_as_of` 2026-03-01 and no dated claim: allowed, every claim in force |
+| `neg-as-of-ignored.json` | checker: the as-of positive with the claims positive's aggregate, judged as of `generated_at`. Mutant `as_of_generated_at` (the member ignored) accepts it |
+| `neg-as-of-after-generated-at.json` | checker: `applicability_as_of` 2026-09-23 after the UTC date of `generated_at`, 2026-09-22. Mutant `skip_as_of_bound` |
+| `neg-as-of-not-a-date.json` | checker: `applicability_as_of` 2026-02-30. Mutant `skip_date_parse` |
+| `neg-as-of-generated-at-unparseable.json` | checker: no claim is dated, but `applicability_as_of` is stated and `generated_at` is a bare date. Mutant `skip_date_parse` |
 
 Every checker negative validates against the schema and fails `revision_findings`, and its mutant
 (the rule switched off) accepts it.
@@ -269,6 +299,83 @@ Every checker negative validates against the schema and fails `revision_findings
 
 Both checker negatives validate against the schema and fail `revision_findings`, and the mutant
 `skip_covered` accepts them.
+
+## Reason, `reason` (spec section 4.4)
+
+One optional token on a requirement claim, display-only. Both positives are copies of
+`pos-example-org-claims-result.json`; with `reason` removed from every claim each is
+byte-identical to it.
+
+| File | Claims carrying `reason` |
+|---|---|
+| `pos-example-org-reason-result.json` | `claim-1` (met, witnessed) `counterparty_leg_signer_not_trusted`; `claim-2` (not_met, self-attested) `counterparty_leg_signature_did_not_verify`; `claim-3` (GAP) `capsule_signature_did_not_verify` |
+| `pos-example-org-reason-unregistered-result.json` | `claim-2` `later_revision_reason`, a token this table does not list, as a document written under a later revision may carry, which is valid; `claim-3` `capsule_signer_not_trusted` |
+
+Each negative fails the schema for one rule, with a mutant that strips it:
+
+| File | Mutation | Rule violated |
+|---|---|---|
+| `neg-reason-uppercase.json` | `claim-3`'s token starts with an uppercase letter | the token grammar `^[a-z][a-z0-9_]{0,63}$` |
+| `neg-reason-trailing-newline.json` | `claim-3`'s token followed by `\n` | the same grammar read as ECMA-262 (see "Patterns are ECMA-262's") |
+| `neg-reason-list.json` | `claim-3` carries two tokens as a list | one string per claim |
+| `neg-reason-capsule-code-on-satisfied-claim.json` | `capsule_signature_did_not_verify` on `claim-2` (SATISFIED) | the capsule_* row: only where sufficiency is not SATISFIED |
+| `neg-reason-counterparty-code-on-unavailable-claim.json` | `counterparty_leg_signature_did_not_verify` on `claim-3` (GAP) | the counterparty_leg_* row: only on a met or not_met claim below countersigned |
+| `neg-reason-on-countersigned-claim.json` | `claim-1` graded `countersigned`, with an unregistered token | the placement rule: nothing lowered, so no reason |
+| `neg-reason-on-out-of-scope-claim.json` | an unregistered token on the out_of_scope positive's `claim-2` | the placement rule |
+| `neg-reason-on-close-claim.json` | an unregistered token on the unilateral close positive's `close-1` (records sidecar as the positive's) | the placement rule: requirement claims only |
+
+The checker also adds a permitted `reason` to every eligible claim of every fixture here and
+confirms that no schema error and no cross-element finding changes.
+
+## Subject bundle, `subject_bundle` (spec section 4.5)
+
+One optional digest-ref on any claim: the bundle digest of the Evidence Bundle the producer
+names as showing the claim's subject. Display-only. The positive is a copy of
+`pos-example-org-claims-result.json`; with `subject_bundle` removed it is byte-identical to it.
+
+| File | Claims carrying `subject_bundle` |
+|---|---|
+| `pos-example-org-subject-bundle-result.json` | `claim-1` and `claim-2` name the same Bundle (`vectors/bundle/report-single-record.json`, case `pos-single-record-report`); `claim-3` names none |
+
+Each negative fails the schema on `claim-1`'s member, with a mutant that opens the member:
+
+| File | Mutation | Rule violated |
+|---|---|---|
+| `neg-subject-bundle-string.json` | the bare digest instead of a digest-ref | the digest-ref shape |
+| `neg-subject-bundle-uppercase.json` | the digest in uppercase hex | `^[0-9a-f]{64}$` |
+| `neg-subject-bundle-other-alg.json` | `digest_alg` `SHA-512` | `digest_alg` is `SHA-256` |
+| `neg-subject-bundle-extra-member.json` | an added `bundle_kind` | the digest-ref is closed |
+| `neg-subject-bundle-list.json` | two digest-refs in a list | one per claim |
+
+The checker also adds a valid `subject_bundle` to every claim of every fixture here and confirms
+that no schema error and no cross-element finding changes.
+
+`binding/subject-bundle.json` holds the comparison a reader makes. Each case gives a claim's
+`subject_bundle` (or none), the Bundle carried beside the Result exactly as text (`bundle_text`,
+or null when none is carried), that Bundle's bundle digest as Python computes it, and the
+outcome: `matched`, `different`, `not_carried` or `unbound`. The cases cover a re-serialized
+Bundle and an added countersignature (both still `matched`, since the digest is over the JCS
+form without `countersignatures`), a changed disclosure, an added extension and another Bundle
+(each `different`), and a named Bundle that fails its own checks (`matched`: a match is not a
+pass). The Go and TypeScript tests recompute each digest and outcome.
+
+## Patterns are ECMA-262's
+
+JSON Schema 2020-12 reads `pattern` as an ECMA-262 regular expression. Python's `re` reads two
+constructs in this schema's patterns differently: its `$` also matches before a final newline,
+and its `\s` covers U+001C to U+001F and U+0085 but not U+FEFF. So the checker validates with its own `pattern`
+keyword, which reads `$` and `\s` as ECMA-262 does. Each negative below is one field away from its
+positive, and its mutant, `pattern` read by plain Python `re`, accepts it:
+
+| File | Mutation | Pattern |
+|---|---|---|
+| `neg-digest-trailing-newline.json` | `claims[0].evidence[0].digest` of the claims positive followed by `\n` | `HexDigest`, `^[0-9a-f]{64}$` |
+| `neg-applies-from-trailing-newline.json` | `claims[1].applies_from` of the applicability positive followed by `\n` | `applies_from`, `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` |
+| `neg-as-of-trailing-newline.json` | `applicability_as_of` of the as-of positive followed by `\n` | `applicability_as_of`, `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` |
+| `neg-contract-ref-ecma-whitespace.json` | `claims[0].contract_ref` of the claims positive followed by U+FEFF | `ContractRef`, `^[^@\s]+@[^@\s]+$` |
+
+The checker also confirms the converse: a `contract_ref` holding U+001C, which is not ECMA-262
+whitespace, validates.
 
 ## Reproducing the validation run
 

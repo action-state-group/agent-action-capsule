@@ -317,7 +317,7 @@ it("a claim that fails Result-root verification (or is unsupported) never lets i
   expect(conversation.verdict).toBe("not_met");
 });
 
-it("held/added are read only from calibration-summary/v1 samples, never from the claims' own verdicts -- zero when none are cited", async () => {
+it("held/added are read only from cited human-rating/v1 records, never from the claims' own verdicts -- zero when none are cited", async () => {
   const { bundle } = await sealEvidenceBundle(
     fixture("outcome-report-bundle.json"),
   );
@@ -331,13 +331,63 @@ it("held/added are read only from calibration-summary/v1 samples, never from the
   expect(model.addedCount).toBe(0);
 });
 
-it("held/added are recomputed from an injected calibration sample, never from the claims' own verdicts", async () => {
+type CalibrationRecords = { summary: Obj; ratings: Obj[] };
+
+/**
+ * outcome-report-bundle.json plus one `calibration` claim citing the
+ * schema-valid calibration-summary/v1 record and human-rating/v1 records in
+ * test/testdata/calibration-records.json (after `edit`), each disclosed. The
+ * ratings cite three no_invented_policy reports by digest: task-13 (judge
+ * met, rater met), task-11 (judge not_met, rater met) and task-17 (judge met,
+ * rater not_met), so agreement is 1 of 3, one held and one added.
+ * `extraSummary` makes the claim cite a second summary record too;
+ * `citeTwice` makes it cite every record twice. `secondClaimSummary` adds a
+ * second `calibration` claim, after the first, citing that summary and the
+ * same ratings. `editClaims` edits the Result's claims before the
+ * calibration claim is added.
+ */
+async function calibrationModel(
+  edit?: (records: CalibrationRecords) => void,
+  extraSummary?: Obj,
+  citeTwice = false,
+  secondClaimSummary?: Obj,
+  editClaims?: (claims: Obj[]) => void,
+): Promise<ReturnType<typeof buildOutcomeReportModel>> {
   const source = fixture("outcome-report-bundle.json");
+  const records = fixture("calibration-records.json") as CalibrationRecords;
+  edit?.(records);
   const resultDoc = ((source.disclosures as Obj).result as Obj)
     .agent_input as Obj;
   const claims = resultDoc.claims as Obj[];
-  const conversationId = (claims[0]!.id as string).split("::")[0]!;
-  (source.records as Obj[]).push({ capsule_id: "cal-2026-W39" });
+  editClaims?.(claims);
+  const cited: [string, Obj][] = [
+    ["cal-summary-2026-W39", records.summary],
+    ...(extraSummary === undefined
+      ? []
+      : [["cal-summary-extra", extraSummary] as [string, Obj]]),
+    ...records.ratings.map((rating, i): [string, Obj] => [
+      `cal-rating-2026-W39-${i + 1}`,
+      rating,
+    ]),
+  ];
+  const ratingAliases = cited.filter(([alias]) =>
+    alias.startsWith("cal-rating-"),
+  );
+  const secondCited: [string, Obj][] =
+    secondClaimSummary === undefined
+      ? []
+      : [["cal-summary-second", secondClaimSummary], ...ratingAliases];
+  for (const [alias, payload] of [
+    ...cited,
+    ...secondCited.slice(0, secondClaimSummary === undefined ? 0 : 1),
+  ]) {
+    (source.records as Obj[]).push({ capsule_id: alias });
+    (source.disclosures as Obj)[alias] = { agent_input: payload };
+  }
+  const evidence = [...cited, ...(citeTwice ? cited : [])].map(([alias]) => ({
+    digest_alg: "SHA-256",
+    digest: alias,
+  }));
   const calClaim = {
     id: "cal::2026-W39",
     type: "calibration",
@@ -347,55 +397,407 @@ it("held/added are recomputed from an injected calibration sample, never from th
     grade: "self-attested",
     sufficiency: "SATISFIED",
     verdict: "not_met",
-    evidence: [{ digest_alg: "SHA-256", digest: "cal-2026-W39" }],
+    evidence,
     proofs: [],
-    presentation: {
-      kind: "disclosure",
-      status: "SATISFIED",
-      evidence: [{ digest_alg: "SHA-256", digest: "cal-2026-W39" }],
-    },
+    presentation: { kind: "disclosure", status: "SATISFIED", evidence },
   };
-  const allClaims = [...claims, calClaim];
+  const secondEvidence = secondCited.map(([alias]) => ({
+    digest_alg: "SHA-256",
+    digest: alias,
+  }));
+  const allClaims = [
+    ...claims,
+    calClaim,
+    ...(secondClaimSummary === undefined
+      ? []
+      : [
+          {
+            ...calClaim,
+            id: "cal::2026-W39-second",
+            evidence: secondEvidence,
+            presentation: {
+              ...calClaim.presentation,
+              evidence: secondEvidence,
+            },
+          },
+        ]),
+  ];
   (source.disclosures as Obj).result = {
     agent_input: {
       ...resultDoc,
       claims: allClaims,
       aggregate: {
         ...(resultDoc.aggregate as Obj),
-        buckets: rebuildBuckets(allClaims),
+        buckets: {
+          ...rebuildBuckets(
+            allClaims.filter((claim) => claim.verdict !== "out_of_scope"),
+          ),
+          ...(claims.some((claim) => claim.out_of_scope_allowed === true)
+            ? {
+                out_of_scope: allClaims
+                  .filter((claim) => claim.verdict === "out_of_scope")
+                  .map((claim) => claim.id as string),
+              }
+            : {}),
+        },
       },
-    },
-  };
-  (source.disclosures as Obj)["cal-2026-W39"] = {
-    agent_input: {
-      spec_version: "calibration-summary/v1",
-      week: "2026-W39",
-      sample: [
-        {
-          conversation_id: conversationId,
-          ai_verdict: "met",
-          human_verdict: "not_met",
-        },
-        {
-          conversation_id: "unrelated",
-          ai_verdict: "not_met",
-          human_verdict: "met",
-        },
-        {
-          conversation_id: "unrelated-2",
-          ai_verdict: "met",
-          human_verdict: "met",
-        },
-      ],
     },
   };
   const { bundle } = await sealEvidenceBundle(source);
   const result = await buildResultRoot(bundle);
-  const model = buildOutcomeReportModel(result, { percentages: false });
+  return buildOutcomeReportModel(result, { percentages: false });
+}
+
+const CLAUSE = "grounded_communication.no_invented_policy";
+
+it("reads the cited calibration-summary/v1 record and its human ratings, and the recomputed agreement matches the stated one", async () => {
+  const model = await calibrationModel();
   expect(model.calibration).toHaveLength(1);
+  const reading = model.calibration[0]!;
+  expect(reading.state).toBe("read");
+  expect(reading.summary?.recordId).toBe("cal-example-org-2026-W39");
+  expect(reading.summary?.judgePin.digest).toBe(
+    "90b5b2951e3aaf6f864f3dd6d8e13ccef113569ff0c14000f47bce9249c6a935",
+  );
+  expect(reading.clauses).toEqual([
+    {
+      clauseRef: CLAUSE,
+      agreement: { k: 1, n: 3 },
+      drift: { k: 0, n: 3 },
+      recomputedAgreement: { k: 1, n: 3 },
+      agreementCheck: "matches",
+    },
+  ]);
+  expect(reading.ratingsNotMatching).toBe(0);
+  expect(reading.ratingsOutsideClauses).toBe(0);
+  expect(
+    reading.ratings.map((entry) => [
+      entry.rating.label,
+      entry.judged?.verdict,
+      entry.judged?.requirementRef,
+      entry.agrees,
+    ]),
+  ).toEqual([
+    ["met", "met", CLAUSE, true],
+    ["met", "not_met", CLAUSE, false],
+    ["not_met", "met", CLAUSE, false],
+  ]);
+  expect(reading.ratings[0]!.judged?.claimId).toBe(
+    `tau2:airline:task-13:trial-0::${CLAUSE}`,
+  );
+  expect(model.heldCount).toBe(1);
+  expect(model.addedCount).toBe(1);
+  // No reader computes or stores a rate: every figure is an integer k of n.
+  expect(JSON.stringify(model.calibration)).not.toMatch(/\d\.\d|%/u);
+});
+
+it("reads a calibration claim citing old ratings and one with a stated rater qualification alike", async () => {
+  const statement = {
+    role: "airline support lead",
+    qualification: "eight years resolving airline fare and refund disputes",
+    stated_by: "designator",
+  };
+  const model = await calibrationModel((records) => {
+    records.ratings[0]!.rater = statement;
+  });
+  const reading = model.calibration[0]!;
+  expect(reading.state).toBe("read");
+  expect(reading.ratingsNotMatching).toBe(0);
+  expect(reading.clauses[0]!.recomputedAgreement).toEqual({ k: 1, n: 3 });
+  expect(reading.clauses[0]!.agreementCheck).toBe("matches");
+  expect(reading.ratings[0]!.rating.rater).toEqual({
+    role: statement.role,
+    qualification: statement.qualification,
+    statedBy: "designator",
+  });
+  expect(reading.ratings[1]!.rating).not.toHaveProperty("rater");
+  expect(reading.ratings[2]!.rating).not.toHaveProperty("rater");
+});
+
+it.each(["not_evaluable", "out_of_scope", "unsure"])(
+  "leaves a rating labelled %s out of k and n, and out of held, so it cannot cause a mismatch",
+  async (label) => {
+    const model = await calibrationModel((records) => {
+      // task-17: judge met. With the label counted, 1 of 3 would contradict
+      // the stated 1 of 2.
+      records.ratings[2]!.label = label;
+      (records.summary.clauses as Obj[])[0]!.agreement = { k: 1, n: 2 };
+    });
+    const reading = model.calibration[0]!;
+    expect(reading.ratings[2]!.judged?.verdict).toBe("met");
+    expect(reading.ratings[2]!.agrees).toBeUndefined();
+    expect(reading.clauses[0]!.recomputedAgreement).toEqual({ k: 1, n: 2 });
+    expect(reading.clauses[0]!.agreementCheck).toBe("matches");
+    expect(model.heldCount).toBe(0);
+    expect(model.addedCount).toBe(1);
+  },
+);
+
+it.each([
+  [
+    "not_evaluable",
+    (claim: Obj) => {
+      claim.verdict = "not_evaluable";
+      claim.sufficiency = "GAP";
+      (claim.presentation as Obj).status = "INSUFFICIENT";
+    },
+  ],
+  [
+    "out_of_scope",
+    (claim: Obj) => {
+      claim.verdict = "out_of_scope";
+    },
+  ],
+] as const)(
+  "leaves a rating out of k, n, held and added when the judge's verdict is %s",
+  async (verdict, setVerdict) => {
+    const model = await calibrationModel(
+      (records) => {
+        // With the met rating on task-11 counted as a disagreement, 1 of 3
+        // would contradict the stated 1 of 2.
+        (records.summary.clauses as Obj[])[0]!.agreement = { k: 1, n: 2 };
+      },
+      undefined,
+      false,
+      undefined,
+      (claims) => {
+        for (const claim of claims)
+          if (claim.requirement_ref === CLAUSE)
+            claim.out_of_scope_allowed = true;
+        setVerdict(
+          claims.find(
+            (claim) => claim.id === `tau2:airline:task-11:trial-0::${CLAUSE}`,
+          )!,
+        );
+      },
+    );
+    const reading = model.calibration[0]!;
+    expect(reading.ratings[1]!.rating.label).toBe("met");
+    expect(reading.ratings[1]!.judged?.verdict).toBe(verdict);
+    expect(reading.ratings[1]!.agrees).toBeUndefined();
+    expect(reading.clauses[0]!.recomputedAgreement).toEqual({ k: 1, n: 2 });
+    expect(reading.clauses[0]!.agreementCheck).toBe("matches");
+    expect(model.heldCount).toBe(1);
+    expect(model.addedCount).toBe(0);
+  },
+);
+
+it("counts a rating cited by two calibration claims once in held and added", async () => {
+  const records = fixture("calibration-records.json") as CalibrationRecords;
+  const model = await calibrationModel(undefined, undefined, false, {
+    ...records.summary,
+    record_id: "cal-example-org-2026-W39-second",
+  });
+  expect(model.calibration).toHaveLength(2);
+  expect(model.calibration.every((r) => r.ratings.length === 3)).toBe(true);
   expect(model.heldCount).toBe(1);
   expect(model.addedCount).toBe(1);
 });
+
+it("sorts a reading whose summary does not match after the schema-valid ones", async () => {
+  const records = fixture("calibration-records.json") as CalibrationRecords;
+  const model = await calibrationModel(undefined, undefined, false, {
+    ...records.summary,
+    record_id: "cal-example-org-2026-W39-second",
+    corrected_rate: { k: 1, n: 3 },
+  });
+  expect(model.calibration.map((r) => [r.claim.id, r.state])).toEqual([
+    ["cal::2026-W39", "read"],
+    ["cal::2026-W39-second", "not_matching"],
+  ]);
+});
+
+it("reads a claim that cites two calibration summaries as ambiguous, and counts nothing from it", async () => {
+  const records = fixture("calibration-records.json") as CalibrationRecords;
+  const model = await calibrationModel(undefined, {
+    ...records.summary,
+    record_id: "cal-example-org-2026-W39-other",
+  });
+  expect(model.calibration).toHaveLength(1);
+  const reading = model.calibration[0]!;
+  expect(reading.state).toBe("ambiguous");
+  expect(reading.summary).toBeUndefined();
+  expect(reading.clauses).toEqual([]);
+  expect(model.heldCount).toBe(0);
+  expect(model.addedCount).toBe(0);
+});
+
+it("flags a stated agreement the cited ratings contradict, and keeps the stated count; a clause with no bound rating is not recomputable", async () => {
+  const model = await calibrationModel((records) => {
+    const clauses = records.summary.clauses as Obj[];
+    // Claim perfect agreement no matter what the ratings show, and state a
+    // second clause no cited rating is bound to.
+    clauses[0]!.agreement = { k: 3, n: 3 };
+    clauses.push({
+      clause_ref: "task_resolution.done_in_full",
+      agreement: { k: 2, n: 2 },
+      drift: { k: 0, n: 2 },
+    });
+  });
+  const reading = model.calibration[0]!;
+  expect(reading.state).toBe("read");
+  expect(reading.clauses).toEqual([
+    {
+      clauseRef: CLAUSE,
+      agreement: { k: 3, n: 3 },
+      drift: { k: 0, n: 3 },
+      recomputedAgreement: { k: 1, n: 3 },
+      agreementCheck: "mismatch",
+    },
+    {
+      clauseRef: "task_resolution.done_in_full",
+      agreement: { k: 2, n: 2 },
+      drift: { k: 0, n: 2 },
+      agreementCheck: "not_recomputable",
+    },
+  ]);
+});
+
+it.each([
+  ["3 ratings against a stated 40 of 50", { k: 40, n: 50 }, "not_recomputable"],
+  [
+    "3 ratings against a stated 1 of 2 (recomputed n above stated n)",
+    { k: 1, n: 2 },
+    "mismatch",
+  ],
+  [
+    "3 ratings against a stated 0 of 50 (more agreeing than stated k)",
+    { k: 0, n: 50 },
+    "mismatch",
+  ],
+] as const)(
+  "reads the cited ratings as a sample: %s is %s",
+  async (_name, agreement, check) => {
+    const reading = (
+      await calibrationModel((records) => {
+        (records.summary.clauses as Obj[])[0]!.agreement = { ...agreement };
+      })
+    ).calibration[0]!;
+    expect(reading.clauses[0]!.recomputedAgreement).toEqual({ k: 1, n: 3 });
+    expect(reading.clauses[0]!.agreementCheck).toBe(check);
+  },
+);
+
+it("reads a claim that cites only the summary as not recomputable, never a match or a mismatch", async () => {
+  const reading = (
+    await calibrationModel((records) => {
+      records.ratings = [];
+    })
+  ).calibration[0]!;
+  expect(reading.state).toBe("read");
+  expect(reading.ratings).toEqual([]);
+  expect(reading.clauses).toEqual([
+    {
+      clauseRef: CLAUSE,
+      agreement: { k: 1, n: 3 },
+      drift: { k: 0, n: 3 },
+      agreementCheck: "not_recomputable",
+    },
+  ]);
+});
+
+it("reads a summary and ratings each cited twice once: not ambiguous, and each rating counted once", async () => {
+  const model = await calibrationModel(undefined, undefined, true);
+  const reading = model.calibration[0]!;
+  expect(reading.state).toBe("read");
+  expect(reading.ratings).toHaveLength(3);
+  expect(reading.clauses[0]!.recomputedAgreement).toEqual({ k: 1, n: 3 });
+  expect(reading.clauses[0]!.agreementCheck).toBe("matches");
+  expect(model.heldCount).toBe(1);
+  expect(model.addedCount).toBe(1);
+});
+
+it("counts a cited rating bound to no clause of the summary, never dropping it silently", async () => {
+  const reading = (
+    await calibrationModel((records) => {
+      // task-0's policy_compliance.confirmed_before_acting report: a judged
+      // claim, but not one the summary has a clause for.
+      (records.ratings[2]!.case as Obj).digest =
+        "7af7c240b071319cc429a62b25e30ece1990c89704f2783a22f59917f8c62b19";
+    })
+  ).calibration[0]!;
+  expect(reading.ratings).toHaveLength(3);
+  expect(reading.ratings[2]!.judged?.requirementRef).toBe(
+    "policy_compliance.confirmed_before_acting",
+  );
+  expect(reading.ratingsOutsideClauses).toBe(1);
+  expect(reading.clauses[0]!.recomputedAgreement).toEqual({ k: 1, n: 2 });
+  expect(reading.clauses[0]!.agreementCheck).toBe("not_recomputable");
+});
+
+it.each([
+  [
+    "a cited rating that does not match human-rating/v1",
+    (records: CalibrationRecords) => {
+      records.ratings[1]!.blind = false;
+    },
+    2,
+    1,
+  ],
+  [
+    "a cited rating whose case no requirement claim cites",
+    (records: CalibrationRecords) => {
+      (records.ratings[1]!.case as Obj).digest = "e".repeat(64);
+    },
+    3,
+    0,
+  ],
+])(
+  "reads the agreement as not recomputable with %s, never as a match or a mismatch",
+  async (_name, edit, ratings, notMatching) => {
+    const reading = (await calibrationModel(edit)).calibration[0]!;
+    expect(reading.state).toBe("read");
+    expect(reading.ratings).toHaveLength(ratings);
+    expect(reading.ratingsNotMatching).toBe(notMatching);
+    expect(reading.clauses).toEqual([
+      {
+        clauseRef: CLAUSE,
+        agreement: { k: 1, n: 3 },
+        drift: { k: 0, n: 3 },
+        agreementCheck: "not_recomputable",
+      },
+    ]);
+  },
+);
+
+it.each([
+  [
+    "a stored rate member",
+    (records: CalibrationRecords) => {
+      records.summary.corrected_rate = { k: 4, n: 5 };
+    },
+  ],
+  [
+    "agreement k greater than n",
+    (records: CalibrationRecords) => {
+      (records.summary.clauses as Obj[])[0]!.agreement = { k: 4, n: 3 };
+    },
+  ],
+  [
+    "drift k greater than n",
+    (records: CalibrationRecords) => {
+      (records.summary.clauses as Obj[])[0]!.drift = { k: 4, n: 3 };
+    },
+  ],
+  [
+    "the retired week and sample members",
+    (records: CalibrationRecords) => {
+      records.summary.week = "2026-W39";
+      records.summary.sample = [];
+    },
+  ],
+])(
+  "reads a cited calibration-summary/v1 record with %s as not matching, and counts nothing from it",
+  async (_name, edit) => {
+    const model = await calibrationModel(edit);
+    const reading = model.calibration[0]!;
+    expect(reading.state).toBe("not_matching");
+    expect(reading.summary).toBeUndefined();
+    expect(reading.clauses).toEqual([]);
+    expect(model.heldCount).toBe(0);
+    expect(model.addedCount).toBe(0);
+  },
+);
 
 it("attributes a not_evaluable-only miss to the actual not_evaluable criterion, never to an arbitrary met one", async () => {
   const source = fixture("outcome-report-bundle.json");
@@ -436,65 +838,6 @@ it("attributes a not_evaluable-only miss to the actual not_evaluable criterion, 
   )!;
   expect(group).toBeDefined();
   expect(group.key).toBe(targetRef);
-});
-
-it("recomputes calibration k/n from the enumerable sample, never trusting the record's own stated agreement field", async () => {
-  const source = fixture("outcome-report-bundle.json");
-  const resultDoc = ((source.disclosures as Obj).result as Obj)
-    .agent_input as Obj;
-  const claims = resultDoc.claims as Obj[];
-  (source.records as Obj[]).push({ capsule_id: "cal-2026-W39" });
-  const calClaim = {
-    id: "cal::2026-W39",
-    type: "calibration",
-    contract_ref: (claims[0] as Obj).contract_ref,
-    requirement_ref: "human-spot-check",
-    tier: "recomputed",
-    grade: "self-attested",
-    sufficiency: "SATISFIED",
-    verdict: "not_met",
-    evidence: [{ digest_alg: "SHA-256", digest: "cal-2026-W39" }],
-    proofs: [],
-    presentation: {
-      kind: "disclosure",
-      status: "SATISFIED",
-      evidence: [{ digest_alg: "SHA-256", digest: "cal-2026-W39" }],
-    },
-  };
-  const allClaims = [...claims, calClaim];
-  (source.disclosures as Obj).result = {
-    agent_input: {
-      ...resultDoc,
-      claims: allClaims,
-      aggregate: {
-        ...(resultDoc.aggregate as Obj),
-        buckets: rebuildBuckets(allClaims),
-      },
-    },
-  };
-  const sample = [
-    { conversation_id: "a", ai_verdict: "met", human_verdict: "met" },
-    { conversation_id: "b", ai_verdict: "met", human_verdict: "not_met" },
-    { conversation_id: "c", ai_verdict: "not_met", human_verdict: "not_met" },
-  ];
-  const trueK = sample.filter((s) => s.ai_verdict === s.human_verdict).length;
-  (source.disclosures as Obj)["cal-2026-W39"] = {
-    agent_input: {
-      spec_version: "calibration-summary/v1",
-      week: "2026-W39",
-      // Lie in the stated aggregate: claim perfect agreement no matter what
-      // the sample actually shows.
-      agreement: { k: sample.length, n: sample.length },
-      sample,
-    },
-  };
-  const { bundle } = await sealEvidenceBundle(source);
-  const result = await buildResultRoot(bundle);
-  const model = buildOutcomeReportModel(result, { percentages: false });
-  const week = model.calibration.find((w) => w.n === sample.length)!;
-  expect(week).toBeDefined();
-  expect(week.k).toBe(trueK);
-  expect(week.k).not.toBe(sample.length);
 });
 
 it("groups missed conversations by criterion when no claim carries a reason_code (the real pipeline's own shape today)", async () => {
@@ -1267,20 +1610,54 @@ describe("conversation transcript", () => {
     }
   });
 
-  it("with the reports withheld, a model-named conversation matches the model-less case action id the backfill seals", () => {
+  it("with the reports withheld, a model-named conversation matches the model-less case action id when the case's own sealed fields state the model", () => {
     const conversationId =
       "tau2:airline:claude-3-7-sonnet-20250219:task-7:trial-0";
-    const conversation = buildOutcomeReportModel(
-      synthetic({
+    const withheld = (
+      agentModel: string,
+      input: "disclosed" | "withheld" | Record<string, unknown> = "disclosed",
+    ) => {
+      const result = synthetic({
         withholdReports: true,
         conversationId,
-        agentModel: "claude-3-7-sonnet-20250219",
+        agentModel,
         caseActionId: `urn:${CASE}`,
-      }),
-      options,
-    ).conversations[0]!;
-    expect(conversation.caseFrom).toBe("claims");
-    expect(conversation.transcript.state).toBe("cited");
+      });
+      const caseRec = result.records.get("case-rec")!;
+      (result.records as Map<string, unknown>).set("case-rec", {
+        ...caseRec,
+        carriedInput:
+          typeof input === "object"
+            ? input
+            : input === "disclosed"
+              ? {
+                  state: "disclosed",
+                  payload: {
+                    case: {
+                      benchmark: "tau2",
+                      domain: "airline",
+                      task_id: 7,
+                      trial: 0,
+                      agent_model: agentModel,
+                    },
+                  },
+                }
+              : { state: "withheld" },
+      });
+      return buildOutcomeReportModel(result, options).conversations[0]!;
+    };
+    const ok = withheld("claude-3-7-sonnet-20250219");
+    expect(ok.caseFrom).toBe("claims");
+    expect(ok.transcript.state).toBe("cited");
+    // an id that merely looks like the layout, but whose sealed case fields
+    // name another model, or state nothing, is not this conversation's case
+    expect(withheld("gpt-4.1-2025-04-14").sourceCapsuleId).toBeUndefined();
+    expect(withheld("x", "withheld").sourceCapsuleId).toBeUndefined();
+    // a disclosed input that is not an object states nothing, and never throws
+    for (const payload of [null, "text", 7])
+      expect(
+        withheld("x", { state: "disclosed", payload }).sourceCapsuleId,
+      ).toBeUndefined();
   });
 
   it("dates the judging from the report capsule only for a withheld report: a mismatched report, and a disclosed one without a period, stay unknown", () => {
@@ -1435,6 +1812,251 @@ describe("conversation dating", () => {
       });
       expect(model.dating.basis).toBe("judged");
     }
+  });
+});
+
+describe("caseDays: host-supplied source day per case", () => {
+  interface Spec {
+    readonly id: string;
+    /** digests cited beside the report, e.g. a case_bundle record id */
+    readonly cites?: readonly string[];
+    readonly later?: boolean;
+    /** the case capsule the reports name (`source_capsule_id`) */
+    readonly source?: string;
+  }
+  function multi(specs: readonly Spec[]): ResultRoot {
+    const records = new Map<string, unknown>();
+    const claims: unknown[] = [];
+    for (const spec of specs)
+      for (const check of FIXTURE_CHECKS)
+        for (const criterion of check.criteria) {
+          const ref = `${check.id}.${criterion.id}`;
+          const report = `r-${spec.id}-${ref}`;
+          records.set(report, {
+            capsuleId: report,
+            agentInput: {
+              state: "disclosed",
+              payload: {
+                verdict: "met",
+                period: "day:2026-09-23",
+                ...(spec.source === undefined
+                  ? {}
+                  : { source_capsule_id: spec.source }),
+              },
+            },
+            agentOutput: { state: "absent" },
+            cites: [],
+          });
+          claims.push({
+            id: `${spec.id}::${ref}`,
+            type: "requirement",
+            recognized: true,
+            contractRef: "airline-support-outcomes@1.4.0",
+            requirementRef: ref,
+            tier: "judged",
+            verdict: "met",
+            support: "supported",
+            failed: false,
+            ...(spec.later === true ? { later: true } : {}),
+            evidence: [
+              { digest: report, resolved: true },
+              ...(spec.cites ?? []).map((digest) => ({
+                digest,
+                resolved: true,
+              })),
+            ],
+          });
+        }
+    return {
+      capsuleId: "result",
+      claims,
+      records,
+      coverage: { excludedNotApplicable: 0 },
+    } as unknown as ResultRoot;
+  }
+  const build = (root: ResultRoot, caseDays?: Record<string, string>) =>
+    buildOutcomeReportModel(root, {
+      percentages: false,
+      ...(caseDays === undefined ? {} : { caseDays }),
+    });
+  const dayOf = (
+    model: ReturnType<typeof buildOutcomeReportModel>,
+    id: string,
+  ) => model.conversations.find((c) => c.conversationId === id)!;
+
+  it("dates two cases by two source days; judgedDay stays what the reports say", () => {
+    const root = multi([
+      { id: "case-a", cites: ["cb-a"] },
+      { id: "case-b", cites: ["cb-b"] },
+    ]);
+    const model = build(root, { "cb-a": "2026-03-01", "cb-b": "2026-03-02" });
+    expect(dayOf(model, "case-a").dated).toEqual({
+      basis: "source",
+      date: "2026-03-01",
+    });
+    expect(dayOf(model, "case-b").day).toBe("2026-03-02");
+    expect(dayOf(model, "case-a").judgedDay).toBe("2026-09-23");
+    expect(model.days.map((d) => [d.date, d.conversations.length])).toEqual([
+      ["2026-03-01", 1],
+      ["2026-03-02", 1],
+    ]);
+    expect(model.days.map((d) => d.judgedDays)).toEqual([
+      ["2026-09-23"],
+      ["2026-09-23"],
+    ]);
+    expect(model.dating).toEqual({
+      basis: "source",
+      counts: { source: 2, record: 0, judged: 0 },
+      judgedDays: ["2026-09-23"],
+      zoneNotStated: 0,
+    });
+  });
+
+  it("the host's UTC day overrides the case record's stated local date on both sides of a UTC-midnight boundary", () => {
+    const SRC = "e".repeat(64);
+    const caseRecord = (timestamp: string) =>
+      ({
+        capsuleId: "cb-a",
+        agentInput: { state: "disclosed", payload: {} },
+        carriedCapsuleId: SRC,
+        carriedInputDigest: "d".repeat(64),
+        agentOutput: { state: "absent" },
+        cites: [],
+        stated: { timestamp },
+      }) as unknown;
+    for (const [timestamp, localDay, utcDay] of [
+      ["2026-03-01T23:30:00-05:00", "2026-03-01", "2026-03-02"],
+      ["2026-03-02T00:30:00+02:00", "2026-03-02", "2026-03-01"],
+    ] as const) {
+      const root = multi([{ id: "case-a", cites: ["cb-a"], source: SRC }]);
+      (root.records as Map<string, unknown>).set("cb-a", caseRecord(timestamp));
+      // without the option the case record's own stated date is drawn
+      expect(dayOf(build(root), "case-a").dated).toMatchObject({
+        basis: "record",
+        date: localDay,
+      });
+      const model = build(root, { "cb-a": utcDay });
+      expect(dayOf(model, "case-a").dated).toEqual({
+        basis: "source",
+        date: utcDay,
+      });
+      expect(dayOf(model, "case-a").judgedDay).toBe("2026-09-23");
+    }
+  });
+
+  it("a case with no entry, and a mix of cited and uncited cases, keep their dating", () => {
+    const root = multi([
+      { id: "case-a", cites: ["cb-a"] },
+      { id: "case-b", cites: ["cb-b"] },
+      { id: "case-c" },
+    ]);
+    const base = build(root);
+    const model = build(root, { "cb-a": "2026-03-01" });
+    expect(dayOf(model, "case-a").dated).toEqual({
+      basis: "source",
+      date: "2026-03-01",
+    });
+    for (const id of ["case-b", "case-c"])
+      expect(dayOf(model, id)).toEqual(dayOf(base, id));
+    expect(dayOf(model, "case-b").dated.basis).toBe("judged");
+    expect(model.dating.basis).toBe("mixed");
+    expect(model.dating.counts).toEqual({ source: 1, record: 0, judged: 2 });
+    expect(model.dating.judgedDays).toEqual(["2026-09-23"]);
+  });
+
+  it("ignores an entry that is not a real YYYY-MM-DD day", () => {
+    const root = multi([{ id: "case-a", cites: ["cb-a"] }]);
+    const base = build(root);
+    for (const bad of [
+      "2026-02-30",
+      "2026-13-01",
+      "2026-3-1",
+      "20260301",
+      "2026-03-01T00:00:00Z",
+      " 2026-03-01",
+      "",
+      "unknown",
+    ])
+      expect(dayOf(build(root, { "cb-a": bad }), "case-a")).toEqual(
+        dayOf(base, "case-a"),
+      );
+    // valid edge days: early years, leap days
+    for (const good of ["0099-03-01", "0000-01-01", "2024-02-29", "2000-02-29"])
+      expect(dayOf(build(root, { "cb-a": good }), "case-a").day).toBe(good);
+    for (const bad of ["2023-02-29", "1900-02-29", "2026-04-31"])
+      expect(dayOf(build(root, { "cb-a": bad }), "case-a")).toEqual(
+        dayOf(base, "case-a"),
+      );
+    expect(
+      dayOf(build(root, { "cb-a": 5 as unknown as string }), "case-a"),
+    ).toEqual(dayOf(base, "case-a"));
+  });
+
+  it("uses one distinct valid day and ignores disagreeing or inherited keys", () => {
+    const both = multi([{ id: "case-a", cites: ["cb-1", "cb-2"] }]);
+    const base = build(both);
+    // two keys, one day: used; one valid beside one invalid: the valid one
+    expect(
+      dayOf(
+        build(both, { "cb-1": "2026-03-01", "cb-2": "2026-03-01" }),
+        "case-a",
+      ).day,
+    ).toBe("2026-03-01");
+    expect(
+      dayOf(
+        build(both, { "cb-1": "2026-03-01", "cb-2": "2026-02-30" }),
+        "case-a",
+      ).day,
+    ).toBe("2026-03-01");
+    // two keys, two days: ambiguous, ignored
+    expect(
+      dayOf(
+        build(both, { "cb-1": "2026-03-01", "cb-2": "2026-03-02" }),
+        "case-a",
+      ),
+    ).toEqual(dayOf(base, "case-a"));
+    // a digest that is only an inherited property name never matches
+    const inherited = multi([
+      { id: "case-a", cites: ["toString", "constructor", "hasOwnProperty"] },
+    ]);
+    expect(dayOf(build(inherited, {}), "case-a").dated.basis).toBe("judged");
+    // an own "__proto__" key does match
+    const proto = multi([{ id: "case-a", cites: ["__proto__"] }]);
+    const caseDays = JSON.parse('{"__proto__":"2026-03-05"}') as Record<
+      string,
+      string
+    >;
+    expect(dayOf(build(proto, caseDays), "case-a").day).toBe("2026-03-05");
+  });
+
+  it("dates an all-later conversation too, without adding it to days or dating", () => {
+    const root = multi([
+      { id: "case-a", cites: ["cb-a"] },
+      { id: "case-b", cites: ["cb-b"], later: true },
+    ]);
+    const model = build(root, { "cb-a": "2026-03-01", "cb-b": "2026-03-02" });
+    const later = model.notYetInForce[0]!;
+    expect(later.conversationId).toBe("case-b");
+    expect(later.day).toBe("2026-03-02");
+    expect(later.dated).toEqual({ basis: "source", date: "2026-03-02" });
+    expect(later.judgedDay).toBe("2026-09-23");
+    expect(model.days.map((d) => d.date)).toEqual(["2026-03-01"]);
+    expect(model.dating.counts).toEqual({ source: 1, record: 0, judged: 0 });
+  });
+
+  it("an empty caseDays leaves the report.sh fixture's model as without the option", async () => {
+    const { bundle } = await sealEvidenceBundle(
+      fixture("outcome-report-bundle.json"),
+    );
+    const result = await buildResultRoot(bundle);
+    const { options: _a, ...without } = buildOutcomeReportModel(result, {
+      percentages: false,
+    });
+    const { options: _b, ...empty } = buildOutcomeReportModel(result, {
+      percentages: false,
+      caseDays: {},
+    });
+    expect(empty).toEqual(without);
   });
 });
 

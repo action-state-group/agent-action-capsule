@@ -17,7 +17,6 @@ receipt actually verified. A signature with no verified receipt is
 """
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -30,7 +29,36 @@ from scitt_cose import (  # type: ignore
 )
 
 from . import VerificationResult, verify
+from ._ed25519_strict import strict_encoding
+from .canonical import loads_bounded
 from .media_types import CAPSULE_ID_MEDIA_TYPE
+
+#: RFC 9943 Section 6 makes the CWT ``iss`` and ``sub`` claims MUST on a
+#: Receipt, and the ``kid`` header MUST when neither ``x5t`` nor ``x5chain`` is
+#: in the protected header. scitt-cose surfaces them and leaves the MUST to the
+#: profile, so this profile requires them.
+#:
+#: The ``ts.agentactioncapsule.org`` witness issued receipts carrying none of
+#: the three until capsule-anchor#103, and published interop runs cite such
+#: receipts. A receipt whose ``iat`` is before this cutoff and which lacks a
+#: header is therefore reported in ``receipt_findings`` instead of failing.
+#: ``iat`` is in the protected header the log key signs, so only that key's
+#: holder can place a receipt before the cutoff; a receipt without an integer
+#: ``iat`` gets no exception. Any log key's holder can backdate ``iat``, but
+#: the caller already trusts that key for inclusion, and a backdated receipt
+#: still reports the finding.
+#:
+#: The cutoff must not be earlier than the fixed witness's deploy, or
+#: receipts the unfixed witness issued in between fail. It is 2026-11-26T21:30:21Z,
+#: when the deploy record reported revision capsule-witness-00015-cbd
+#: (capsule-anchor e117b23b) serving all traffic, an upper bound on the moment
+#: the unfixed witness stopped issuing receipts (agent-action-capsule#712).
+LEGACY_RECEIPT_IAT_CUTOFF = 1795728621
+
+#: COSE header labels (RFC 9052 Section 3.1, RFC 9360 Section 2).
+_HDR_KID = 4
+_HDR_X5CHAIN = 33
+_HDR_X5T = 34
 
 
 class SubstrateInputError(Exception):
@@ -46,12 +74,69 @@ class TransparentReport:
     content_type: str | None = None
     authenticated_capsule_id: str | None = None
     substrate_errors: list[str] = field(default_factory=list)
+    receipt_findings: list[str] = field(default_factory=list)
     payload: VerificationResult | None = None
     ok: bool = False
 
 
 def _read(path: str) -> bytes:
     return Path(path).read_bytes()
+
+
+def _eddsa_not_strict(cose: bytes, key_pem: bytes) -> bool:
+    """True when ``cose`` is a COSE_Sign1 signed EdDSA (-8) under the Ed25519
+    ``key_pem`` and its signature fails strict Ed25519's conditions on A, R
+    and S. ``scitt_cose`` verifies with ``cryptography``, which accepts a
+    small-order key, and a small-order key verifies a forged signature over
+    any message. Anything this cannot read is left to ``scitt_cose``."""
+    import cbor2
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, load_pem_public_key
+
+    try:
+        key = load_pem_public_key(key_pem)
+        outer = cbor2.loads(cose)
+        value = outer.value if isinstance(outer, cbor2.CBORTag) else outer
+        protected = cbor2.loads(value[0]) if value[0] else {}
+        signature = value[3]
+    except Exception:  # noqa: BLE001 -- scitt_cose has already judged what it could read
+        return False
+    # scitt_cose (checked at 0.5.0) verifies an Ed25519 key only under alg -8
+    # (EdDSA) and raises for any other alg, so -8 is the only case to check.
+    if not isinstance(key, Ed25519PublicKey) or not isinstance(protected, dict) or protected.get(1) != -8:
+        return False
+    raw = key.public_bytes(Encoding.Raw, PublicFormat.Raw)
+    return not (isinstance(signature, bytes) and strict_encoding(raw, signature))
+
+
+def _names_x509_key(ext: dict) -> bool:
+    """A well-formed ``x5t`` ([hash alg, non-empty bstr]) or ``x5chain`` (a
+    non-empty bstr or non-empty array of them), RFC 9360 Section 2."""
+    x5t = ext.get(_HDR_X5T)
+    if (
+        isinstance(x5t, (list, tuple)) and len(x5t) == 2
+        and isinstance(x5t[0], (int, str)) and not isinstance(x5t[0], bool)
+        and isinstance(x5t[1], bytes) and x5t[1]
+    ):
+        return True
+    chain = ext.get(_HDR_X5CHAIN)
+    if isinstance(chain, bytes):
+        return bool(chain)
+    return isinstance(chain, (list, tuple)) and bool(chain) and all(isinstance(c, bytes) and c for c in chain)
+
+
+def _missing_receipt_headers(res) -> list[str]:
+    """The RFC 9943 Section 6 Receipt headers a verified ``res`` lacks."""
+    missing = []
+    if not (isinstance(res.issuer, str) and res.issuer):
+        missing.append("iss")
+    if not (isinstance(res.subject, str) and res.subject):
+        missing.append("sub")
+    ext = res.protected_header_ext or {}
+    kid = ext.get(_HDR_KID)
+    if not (isinstance(kid, bytes) and kid) and not _names_x509_key(ext):
+        missing.append("kid")
+    return missing
 
 
 def verify_transparent(
@@ -73,6 +158,8 @@ def verify_transparent(
     parsed = parse_signed_statement(msg, public_key_pem=issuer_key)  # never raises
     report.signature_verified = parsed.get("signature_verified")
     report.content_type = parsed.get("content_type")
+    if report.signature_verified is True and _eddsa_not_strict(msg, issuer_key):
+        report.signature_verified = False
 
     if report.signature_verified is not True:
         report.attestation_tier = "signature-invalid"
@@ -94,7 +181,24 @@ def verify_transparent(
         verified = False
         for r in receipts:
             res = verify_receipt(r, leaf_entry_hex=leaf_entry_hex, log_public_key_pem=log_key)
+            if res.ok and _eddsa_not_strict(r, log_key):
+                report.substrate_errors.append("receipt EdDSA signature is not strict Ed25519")
+                continue
             if res.ok:
+                missing = _missing_receipt_headers(res)
+                if missing:
+                    text = "receipt lacks " + ", ".join(missing) + " (RFC 9943 Section 6)"
+                    iat = res.iat
+                    pre_fix = (
+                        isinstance(iat, int) and not isinstance(iat, bool)
+                        and iat < LEGACY_RECEIPT_IAT_CUTOFF
+                    )
+                    if not pre_fix:
+                        report.substrate_errors.append(text)
+                        continue
+                    report.receipt_findings.append(
+                        text + f"; accepted as issued before the cutoff (iat {iat})"
+                    )
                 verified = True
                 break
             report.substrate_errors.extend(res.errors)
@@ -137,8 +241,8 @@ def verify_transparent(
         )
         return report
     try:
-        capsule = json.loads(payload_bytes)
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        capsule = loads_bounded(payload_bytes)
+    except ValueError as exc:  # JSONDecodeError, UnicodeDecodeError, NestingTooDeepError
         report.substrate_errors.append(f"authenticated payload is not valid JSON: {exc}")
         report.ok = False
         return report

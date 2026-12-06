@@ -9,7 +9,8 @@
 //!
 //! - [`request`]: parse a request from its JSON or CBOR binding (the CBOR
 //!   binding in core deterministic encoding only) and check it
-//!   against -00 (the six subject forms, exactly one coverage member, the
+//!   against -00 (the six subject forms and -03's `checkpoint_range`,
+//!   exactly one coverage member, the
 //!   optional fields), giving the exact refusal reason when it is not
 //!   well formed.
 //! - [`digest`]: the request digest, SHA-256 over the bytes as received.
@@ -24,6 +25,8 @@
 //!   under the three-state discipline (a refusal is never an absence).
 //! - [`invariance`]: caller invariance of artifacts.
 //! - [`retention`]: retention commitments and the breach table.
+//! - [`unavailable_window`]: -02 §4.7 unavailable-window statements: which
+//!   ones a reader recognizes, and how it shows an absence one covers.
 //!
 //! The conformance vectors of the draft (the repository's `vectors/evidence-request/`) are the
 //! test suite. Where -00 leaves a wire shape open, this crate follows the
@@ -31,7 +34,8 @@
 //! future revision may change are marked in each module.
 //!
 //! - [`envelope`]: the artifact response in the interop profile's form
-//!   (`evidence-interop/0` §6.2): build and sign it ([`envelope::sign`]),
+//!   (`evidence-interop/0`, `/1` and `/2` §6.2): build and sign it ([`envelope::sign`],
+//!   [`envelope::sign_with_profile`]),
 //!   encode it in either binding, read a reply as carried
 //!   ([`envelope::parse_reply`]), and accept it as a responder's answer to a
 //!   request ([`envelope::Envelope::verify_for`]).
@@ -44,22 +48,41 @@
 //! accept an artifact, use [`envelope::Envelope::verify_for`], and then
 //! `cll_material::check_anchor_inclusion` for its material.
 //!
+//! - `acceptance` (feature `acceptance`): the interop profile's acceptance
+//!   records and receipts (§11.1): sign them, read them as both parties
+//!   must, and evaluate the §11.1.7 properties and the §11.1.8 finding.
+//!   This is the profile's, not the request protocol's; it lives here
+//!   beside the profile's envelope.
+//! - `controller_binding` (feature `controller-binding`): Controller
+//!   Binding v0 (`spec/controller-binding-v0.md`), the binding record the
+//!   profile's issuer independence uses (§6.7.4): its properties, a declared
+//!   revocation list, whether it applies to a pair, and the
+//!   `issuer_independence` it gives. Like `acceptance`, it is the profile's,
+//!   and lives here beside the profile's statuses, times and JCS.
+//!
 //! Building an artifact from a store or a log is the responder's business:
 //! a Checkpointed Local Log responder is the `evidencebook` crate.
 //!
 //! Features: `cll` enables `cll_material` and depends on
-//! checkpointed-local-log; `receipt` enables `receipt`. With no features the
+//! checkpointed-local-log; `receipt` enables `receipt`; `acceptance` enables
+//! `acceptance`, with no new dependency; `controller-binding` enables
+//! `controller_binding` and depends on k256 for BIP-340. With no features the
 //! crate is the protocol core above, with no checkpointed-local-log
 //! dependency.
 //!
 //! Out of scope: transport, storage, and any store-and-forward or delivery
 //! guarantee.
 
+#[cfg(feature = "acceptance")]
+pub mod acceptance;
 #[cfg(feature = "cll")]
 pub mod cll_material;
+#[cfg(feature = "controller-binding")]
+pub mod controller_binding;
 mod det_cbor;
 pub mod digest;
 pub mod envelope;
+pub mod history_card;
 pub mod invariance;
 pub mod jcs;
 pub mod outcome;
@@ -70,5 +93,8 @@ pub mod registry;
 pub mod request;
 pub mod resolve;
 pub mod retention;
+pub mod status;
+mod strict_json;
 pub mod time;
+pub mod unavailable_window;
 mod value;

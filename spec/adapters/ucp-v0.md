@@ -20,8 +20,8 @@ check before it reports any property of the object's signature or meaning ([IP] 
 | Item | Value |
 |---|---|
 | Specification | Universal Commerce Protocol, <https://github.com/Universal-Commerce-Protocol/ucp> |
-| Version | `v2026-08-25` (git tag) |
-| Commit | `cd78fb38e819de77d9b527d110476eccb876f1bd` |
+| Version | release `v2026-08-25`, tag since re-pointed upstream to `87dd4b1fcff9105d68173120897237fa784c74ef` |
+| Commit | `cd78fb38e819de77d9b527d110476eccb876f1bd`, the pin this document and the vectors were checked against |
 | Also read, for fixtures and test keys | `Universal-Commerce-Protocol/conformance` at `016ecbc22240affdec4429a60d539bedd04ab51b`; `Universal-Commerce-Protocol/samples` at `b7d7a5496d61650e0780f4d1f87684e10f811562` |
 | Read on | 2026-10-17 |
 

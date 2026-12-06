@@ -121,6 +121,12 @@ func (t TrustPolicy) AcceptsResponder(key any, at any) string {
 	return t.accepts(ok && slices.Contains(t.ResponderKeys, s), s, at)
 }
 
+// AcceptsLogKey is the status of the policy accepting kid as the key of the
+// log identity (iss, sub) at time at (profile §6.2.1 step 9).
+func (t TrustPolicy) AcceptsLogKey(iss, sub any, kid string, at any) string {
+	return t.acceptsLogKey(iss, sub, kid, at)
+}
+
 func (t TrustPolicy) acceptsLogKey(iss, sub any, kid string, at any) string {
 	i, ok1 := iss.(string)
 	s, ok2 := sub.(string)
@@ -149,9 +155,9 @@ type VerificationPolicy struct {
 }
 
 // VerificationPolicyFromPin reads the verification_policy pin; absent lists
-// default to this profile and the three CLL kinds.
+// default to both profile identifiers and the three CLL kinds.
 func VerificationPolicyFromPin(pin map[string]any) VerificationPolicy {
-	v := VerificationPolicy{ProfilesImplemented: []string{ProfileID}, KindsImplemented: slices.Clone(CLLKinds)}
+	v := VerificationPolicy{ProfilesImplemented: slices.Clone(Profiles), KindsImplemented: slices.Clone(CLLKinds)}
 	v.Online, _ = pin["online"].(bool)
 	for name, list := range map[string]*[]string{"profiles_implemented": &v.ProfilesImplemented, "kinds_implemented": &v.KindsImplemented} {
 		raw, present := pin[name].([]any)

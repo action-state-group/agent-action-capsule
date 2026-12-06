@@ -1,10 +1,13 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { verifyBundle } from "../src/bundle.js";
+import { bundleDigest, verifyBundle } from "../src/bundle.js";
 import { EvidenceGraphError } from "../src/evidence-graph.js";
 import {
   buildResultRoot,
+  REASON_KINDS,
+  subjectBundleBinding,
+  type SubjectBundleBinding,
   carriedCapsuleCommitment,
   type CitedRecord,
   CLAIM_REQUIRED,
@@ -327,6 +330,21 @@ describe("buildResultRoot", () => {
     expect(result.claims[1]!.reconcile).toBeUndefined();
   });
 
+  it("recognizes a calibration claim, which carries no body (spec section 4.1)", async () => {
+    const source = fixture("result-root-bundle.json");
+    const claims = resultOf(source).claims as Obj[];
+    claims[2]!.type = "calibration";
+    const result = await buildResultRoot(
+      (await sealEvidenceBundle(source)).bundle,
+    );
+    expect(result.claims[2]).toMatchObject({
+      type: "calibration",
+      recognized: true,
+    });
+    expect(result.claims[2]!.close).toBeUndefined();
+    expect(result.claims[2]!.reconcile).toBeUndefined();
+  });
+
   it("accepts a Result carried in the root's agent_output member", async () => {
     const source = fixture("result-root-bundle.json");
     const disclosures = source.disclosures as Record<string, Obj>;
@@ -501,6 +519,17 @@ describe("buildResultRoot", () => {
     expect(
       validateEvidenceResult(read("neg-judge-producer-unprefixed-result.json")),
     ).toEqual([]);
+    // section 4.4's reason: a claim member, so the mirror accepts both
+    // positives and, open-world below the top level, every reason negative
+    // too. The schema checker rejects the negatives.
+    for (const name of [
+      "pos-example-org-reason-result.json",
+      "pos-example-org-reason-unregistered-result.json",
+      "neg-reason-uppercase.json",
+      "neg-reason-on-countersigned-claim.json",
+    ]) {
+      expect(validateEvidenceResult(read(name))).toEqual([]);
+    }
     // the prefix is case-sensitive, as the schema's ^x- pattern is
     const source = read("pos-example-org-claims-result.json") as Obj;
     expect(validateEvidenceResult({ ...source, "X-note": 1 })).toEqual([
@@ -533,6 +562,158 @@ describe("buildResultRoot", () => {
     expect([...withExtensions.records.keys()]).toEqual([
       ...plain.records.keys(),
     ]);
+  });
+
+  it("carries reason with its kind and reads it for nothing else (spec section 4.4)", async () => {
+    const plainSource = fixture("result-root-bundle.json");
+    const reasonedSource = fixture("result-root-bundle.json");
+    const tokens = [
+      "counterparty_leg_signer_not_trusted",
+      "later_revision_reason",
+      "capsule_signature_did_not_verify",
+    ];
+    (resultOf(reasonedSource).claims as Obj[]).forEach((claim, i) => {
+      claim.reason = tokens[i];
+    });
+    const plain = await buildResultRoot(
+      (await sealEvidenceBundle(plainSource)).bundle,
+    );
+    const reasoned = await buildResultRoot(
+      (await sealEvidenceBundle(reasonedSource)).bundle,
+    );
+    expect(
+      reasoned.claims.map((claim) => [claim.reason, claim.reasonKind]),
+    ).toEqual([
+      ["counterparty_leg_signer_not_trusted", "setting"],
+      ["later_revision_reason", "unregistered"],
+      ["capsule_signature_did_not_verify", "finding"],
+    ]);
+    expect(plain.claims.every((claim) => claim.reason === undefined)).toBe(
+      true,
+    );
+    expect(
+      reasoned.claims.map(({ reason, reasonKind, ...rest }) => rest),
+    ).toEqual(plain.claims);
+    expect(reasoned.coverage).toEqual(plain.coverage);
+    expect(reasoned.buckets).toEqual(plain.buckets);
+    expect(reasoned.bucketCounts).toEqual(plain.bucketCounts);
+    expect(reasoned.countMismatches).toEqual(plain.countMismatches);
+    expect(reasoned.statedCoverage).toEqual(plain.statedCoverage);
+    expect(REASON_KINDS.counterparty_leg_signature_did_not_verify).toBe(
+      "finding",
+    );
+    expect(Object.hasOwn(REASON_KINDS, "toString")).toBe(false);
+  });
+
+  it("exposes applicability_as_of beside generated_at, only when stated (spec section 4.3)", async () => {
+    const plainSource = fixture("result-root-bundle.json");
+    const statedSource = fixture("result-root-bundle.json");
+    // No claim is dated, so the as-of date changes no bucket.
+    resultOf(statedSource).applicability_as_of = "2026-03-01";
+    const plain = await buildResultRoot(
+      (await sealEvidenceBundle(plainSource)).bundle,
+    );
+    const stated = await buildResultRoot(
+      (await sealEvidenceBundle(statedSource)).bundle,
+    );
+    expect(Object.hasOwn(plain, "applicabilityAsOf")).toBe(false);
+    expect(stated.applicabilityAsOf).toBe("2026-03-01");
+    expect(stated.generatedAt).toBe(plain.generatedAt);
+    expect(stated.generatedAt).toBe("2026-09-16T00:00:00Z");
+    expect(stated.claims).toEqual(plain.claims);
+    expect(stated.buckets).toEqual(plain.buckets);
+    expect(stated.coverage).toEqual(plain.coverage);
+  });
+
+  it("carries subject_bundle and reads it for nothing else (spec section 4.5)", async () => {
+    const plainSource = fixture("result-root-bundle.json");
+    const namedSource = fixture("result-root-bundle.json");
+    const digest = "0".repeat(63) + "1";
+    for (const claim of resultOf(namedSource).claims as Obj[])
+      claim.subject_bundle = { digest_alg: "SHA-256", digest };
+    const plain = await buildResultRoot(
+      (await sealEvidenceBundle(plainSource)).bundle,
+    );
+    const named = await buildResultRoot(
+      (await sealEvidenceBundle(namedSource)).bundle,
+    );
+    expect(named.claims.map((claim) => claim.subjectBundle)).toEqual(
+      named.claims.map(() => digest),
+    );
+    expect(
+      plain.claims.every((claim) => claim.subjectBundle === undefined),
+    ).toBe(true);
+    expect(named.claims.map(({ subjectBundle, ...rest }) => rest)).toEqual(
+      plain.claims,
+    );
+    expect(named.coverage).toEqual(plain.coverage);
+    expect(named.buckets).toEqual(plain.buckets);
+    expect(named.bucketCounts).toEqual(plain.bucketCounts);
+    expect(named.countMismatches).toEqual(plain.countMismatches);
+    expect(named.statedCoverage).toEqual(plain.statedCoverage);
+  });
+
+  it("mirrors subject_bundle's digest_alg and digest (spec section 4.5)", () => {
+    const dir = new URL("../../vectors/evidence-result/", import.meta.url);
+    const read = (name: string): unknown =>
+      JSON.parse(readFileSync(new URL(name, dir), "utf8"));
+    expect(
+      validateEvidenceResult(
+        read("pos-example-org-subject-bundle-result.json"),
+      ),
+    ).toEqual([]);
+    // neg-subject-bundle-extra-member is left out: like every digest ref
+    // here, the mirror does not reject an extra member; the schema does.
+    for (const [name, finding] of [
+      ["neg-subject-bundle-string", "claims[0].subject_bundle"],
+      ["neg-subject-bundle-uppercase", "claims[0].subject_bundle.digest"],
+      ["neg-subject-bundle-other-alg", "claims[0].subject_bundle.digest_alg"],
+      ["neg-subject-bundle-list", "claims[0].subject_bundle"],
+    ] as const)
+      expect(validateEvidenceResult(read(`${name}.json`)), name).toContainEqual(
+        expect.stringContaining(finding),
+      );
+  });
+
+  it("compares a carried Bundle with subject_bundle as the shared binding vectors say (spec section 4.5)", async () => {
+    const binding = JSON.parse(
+      readFileSync(
+        new URL(
+          "../../vectors/evidence-result/binding/subject-bundle.json",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    ) as {
+      count: number;
+      cases: {
+        name: string;
+        subject_bundle?: { digest_alg: string; digest: string };
+        bundle_text: string | null;
+        bundle_digest?: string;
+        expect: SubjectBundleBinding;
+      }[];
+    };
+    expect(binding.cases).toHaveLength(binding.count);
+    for (const c of binding.cases) {
+      const carried =
+        c.bundle_text === null ? undefined : (JSON.parse(c.bundle_text) as Obj);
+      if (carried !== undefined)
+        expect(await bundleDigest(carried), c.name).toBe(c.bundle_digest);
+      // A match is not a pass: this named Bundle matches and fails its own
+      // interval check.
+      if (c.name === "matched-bundle-fails-checks")
+        expect((await verifyBundle(carried)).intervalCoverage.status).toBe(
+          "fail",
+        );
+      expect(
+        await subjectBundleBinding(c.subject_bundle?.digest, carried),
+        c.name,
+      ).toBe(c.expect);
+    }
+    expect(new Set(binding.cases.map((c) => c.expect))).toEqual(
+      new Set(["matched", "different", "not_carried", "unbound"]),
+    );
   });
 
   it("rejects a key the schema does not define at the top level, and tolerates one below it", () => {
@@ -584,6 +765,24 @@ describe("buildResultRoot", () => {
       "neg-disclosure-carrier-under-withheld.json",
     ])
       expect(validateEvidenceResult(read(name)), name).not.toEqual([]);
+  });
+
+  it("reads plan_ref and dataset_ref as digest refs present together (spec section 7.3)", () => {
+    const dir = new URL("../../vectors/evidence-result/", import.meta.url);
+    const read = (name: string): Obj =>
+      JSON.parse(readFileSync(new URL(name, dir), "utf8")) as Obj;
+    const source = read("pos-example-org-dataset-result.json");
+    expect(validateEvidenceResult(source)).toEqual([]);
+    expect(
+      validateEvidenceResult(read("neg-dataset-ref-without-plan-ref.json")),
+    ).toEqual(["plan_ref, dataset_ref: one is present without the other"]);
+    const { dataset_ref: _dataset, ...planOnly } = source;
+    expect(validateEvidenceResult(planOnly)).toEqual([
+      "plan_ref, dataset_ref: one is present without the other",
+    ]);
+    expect(
+      validateEvidenceResult(read("neg-plan-ref-inline-plan.json")),
+    ).toEqual(["plan_ref.digest_alg", "plan_ref.digest"]);
   });
 });
 

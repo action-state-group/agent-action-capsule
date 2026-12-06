@@ -27,6 +27,9 @@ use std::collections::BTreeMap;
 pub enum Subject {
     FullHistory,
     Checkpoints,
+    /// The checkpoints at checkpoint positions `a` through `b` inclusive
+    /// (ER -03 §3.1, §8.1.3): the `checkpoint_range` form.
+    CheckpointRange(u64, u64),
     Record(String),
     /// Positions `a` through `b` inclusive, under the coverage anchor's
     /// ordering.
@@ -41,6 +44,7 @@ impl Subject {
         match self {
             Subject::FullHistory => SubjectForm::FullHistory,
             Subject::Checkpoints => SubjectForm::Checkpoints,
+            Subject::CheckpointRange(..) => SubjectForm::CheckpointRange,
             Subject::Record(_) => SubjectForm::Record,
             Subject::Range(..) => SubjectForm::Range,
             Subject::Correlation(_) => SubjectForm::Correlation,
@@ -109,10 +113,12 @@ impl RequestError {
 }
 
 /// Parse and check a request in the JSON binding, from the bytes as
-/// received. Duplicate member names are not detected in this binding.
+/// received. A duplicate member name, an unpaired surrogate escape and
+/// nesting deeper than 128 levels are malformed, as in Go and Python
+/// (`vectors/json-nesting/`); any RFC 8259 number is read.
 pub fn parse_json(bytes: &[u8]) -> Result<Request, RequestError> {
-    let value: serde_json::Value = serde_json::from_slice(bytes)
-        .map_err(|_| RequestError::Malformed("not well-formed JSON"))?;
+    let value = crate::strict_json::decode_json_numbers(bytes)
+        .ok_or(RequestError::Malformed("not well-formed JSON"))?;
     from_val(&Val::from_json(&value))
 }
 
@@ -124,8 +130,8 @@ pub fn parse_json(bytes: &[u8]) -> Result<Request, RequestError> {
 /// integer outside 0 to 2^53 - 1.
 pub fn parse_cbor(bytes: &[u8]) -> Result<Request, RequestError> {
     let mut reader = bytes;
-    let value: ciborium::Value = ciborium::from_reader(&mut reader)
-        .map_err(|_| RequestError::Malformed("not well-formed CBOR"))?;
+    let value = crate::det_cbor::decode_value(&mut reader)
+        .ok_or(RequestError::Malformed("not well-formed CBOR"))?;
     if !reader.is_empty() {
         return Err(RequestError::Malformed("bytes after the request item"));
     }
@@ -197,7 +203,7 @@ fn parse_subject(value: &Val) -> Result<Subject, RequestError> {
         ));
     };
     let form = SubjectForm::from_token(token).ok_or(RequestError::Malformed(
-        "subject form is not one of the six",
+        "subject form is not one of the defined forms",
     ))?;
     let digest = |v: &Val| match v.as_text() {
         Some(d) if is_digest(d) => Ok(d.to_string()),
@@ -206,12 +212,29 @@ fn parse_subject(value: &Val) -> Result<Subject, RequestError> {
         )),
     };
     match form {
-        SubjectForm::FullHistory | SubjectForm::Checkpoints => match content {
-            Val::Null => Ok(if form == SubjectForm::FullHistory {
-                Subject::FullHistory
-            } else {
-                Subject::Checkpoints
-            }),
+        SubjectForm::Checkpoints => match content {
+            Val::Null => Ok(Subject::Checkpoints),
+            _ => Err(RequestError::Malformed(
+                "this subject form carries no content",
+            )),
+        },
+        // ER -03 §3.1: a range of checkpoint positions, as for range.
+        SubjectForm::CheckpointRange => match content {
+            Val::Array(pair) => match pair.as_slice() {
+                [Val::UInt(a), Val::UInt(b)] if a <= b => Ok(Subject::CheckpointRange(*a, *b)),
+                [Val::UInt(_), Val::UInt(_)] => Err(RequestError::Malformed(
+                    "checkpoint_range start is after its end",
+                )),
+                _ => Err(RequestError::Malformed(
+                    "a checkpoint_range is not two unsigned integers",
+                )),
+            },
+            _ => Err(RequestError::Malformed(
+                "a checkpoint_range is not two unsigned integers",
+            )),
+        },
+        SubjectForm::FullHistory => match content {
+            Val::Null => Ok(Subject::FullHistory),
             _ => Err(RequestError::Malformed(
                 "this subject form carries no content",
             )),

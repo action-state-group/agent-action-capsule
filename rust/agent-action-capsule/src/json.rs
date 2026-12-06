@@ -8,7 +8,8 @@
 //! `serde_json` only the text of each number. With `arbitrary_precision`
 //! an integer keeps its exact digits and a float stays a float.
 //!
-//! Duplicate member names keep the last value, as Go and Python do. Input
+//! Duplicate member names keep the last value, as Go and Python do (the
+//! policy file's decode entry refuses them instead). Input
 //! that is not UTF-8, unpaired surrogate escapes, and nesting deeper than 128
 //! are rejected.
 
@@ -62,6 +63,17 @@ impl std::error::Error for DecodeError {}
 
 /// Decodes one JSON value; only whitespace may follow it.
 pub(crate) fn decode(data: &[u8]) -> Result<Value, DecodeError> {
+    decode_with(data, false)
+}
+
+/// Like [`decode`], but a repeated object member name is an error instead of
+/// keeping the last value. The disclosure policy file reads this way: a
+/// recipient named twice is ambiguous (`disclosure::parse_policy`).
+pub(crate) fn decode_no_duplicates(data: &[u8]) -> Result<Value, DecodeError> {
+    decode_with(data, true)
+}
+
+fn decode_with(data: &[u8], reject_duplicates: bool) -> Result<Value, DecodeError> {
     let text = std::str::from_utf8(data).map_err(|e| DecodeError {
         offset: e.valid_up_to(),
         message: "input is not UTF-8",
@@ -70,6 +82,7 @@ pub(crate) fn decode(data: &[u8]) -> Result<Value, DecodeError> {
         text,
         bytes: data,
         pos: 0,
+        reject_duplicates,
     };
     parser.skip_ws();
     let value = parser.value(0)?;
@@ -84,6 +97,7 @@ struct Parser<'a> {
     text: &'a str,
     bytes: &'a [u8],
     pos: usize,
+    reject_duplicates: bool,
 }
 
 impl Parser<'_> {
@@ -151,6 +165,9 @@ impl Parser<'_> {
             self.pos += 1;
             self.skip_ws();
             let value = self.value(depth)?;
+            if self.reject_duplicates && map.contains_key(&key) {
+                return Err(self.error("repeated object member name"));
+            }
             map.insert(key, value);
             self.skip_ws();
             match self.peek() {
@@ -304,6 +321,21 @@ impl Parser<'_> {
     }
 }
 
+/// Drops `value` one level at a time. `serde_json::Value`'s own `Drop` recurses
+/// once per level, so a caller-built value nested deeper than the stack allows
+/// would abort the process when a refusal drops it; the entry points that take
+/// such a value by value call this on every refusal instead.
+pub(crate) fn drop_iteratively(value: Value) {
+    let mut stack = vec![value];
+    while let Some(value) = stack.pop() {
+        match value {
+            Value::Array(items) => stack.extend(items),
+            Value::Object(members) => stack.extend(members.into_iter().map(|(_, v)| v)),
+            _ => {}
+        }
+    }
+}
+
 /// Test support for deeply nested values, built and taken apart without
 /// recursion: `serde_json::Value`'s own `Drop` recurses once per level.
 #[cfg(test)]
@@ -332,14 +364,7 @@ pub(crate) mod deep {
 
     /// Drops `value` one level at a time.
     pub(crate) fn dismantle(value: Value) {
-        let mut stack = vec![value];
-        while let Some(value) = stack.pop() {
-            match value {
-                Value::Array(items) => stack.extend(items),
-                Value::Object(members) => stack.extend(members.into_iter().map(|(_, v)| v)),
-                _ => {}
-            }
-        }
+        super::drop_iteratively(value);
     }
 }
 

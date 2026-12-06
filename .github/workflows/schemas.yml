@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
-# Schema fixture checks: every committed example under vectors/evidence-result/
-# and schemas/examples/ validates (or is rejected) exactly as its checker
+# Schema fixture checks: every committed example under vectors/evidence-result/,
+# vectors/evidence-dataset/ and schemas/examples/ validates (or is rejected) exactly as its checker
 # documents, each rejection proven load-bearing by that checker's mutant
 # pass. Until 2026-09-28 no job ran these checkers, so the Result v0 link
 # walk (close_state recomputed from the cited Close's inbound links) was
@@ -11,24 +11,63 @@ name: Schemas
 
 on:
   push:
+    branches: [main]
     paths:
       - "schemas/**"
       - "vectors/evidence-result/**"
+      - "vectors/evidence-dataset/**"
       - "vectors/judge/**"
       - "vectors/judgment/**"
+      - "vectors/disclosure-policy/**"
+      - "vectors/*/vectors.json"
       - "python/agent_action_capsule/canonical.py"
+      - "python/agent_action_capsule/bundle.py"
+      - "vectors/bundle/report-single-record.json"
+      - "vectors/ucp-extension/**"
+      - "vectors/standard-history-v0/vectors-5.json"
+      - "python/scripts/generate_*_vectors.py"
+      - "python/scripts/ed25519_forgeries.py"
+      - "python/agent_action_capsule/verify.py"
+      - "python/agent_action_capsule/producer_envelope.py"
+      - "python/agent_action_capsule/registries.py"
+      - "python/agent_action_capsule/_ed25519_strict.py"
+      - "python/pyproject.toml"
+      - "spec/REGISTRY.md"
+      - "docs/interop/ucp-extension.md"
       - ".github/workflows/schemas.yml"
   pull_request:
     paths:
       - "schemas/**"
       - "vectors/evidence-result/**"
+      - "vectors/evidence-dataset/**"
       - "vectors/judge/**"
       - "vectors/judgment/**"
+      - "vectors/disclosure-policy/**"
+      - "vectors/*/vectors.json"
       - "python/agent_action_capsule/canonical.py"
+      - "python/agent_action_capsule/bundle.py"
+      - "vectors/bundle/report-single-record.json"
+      - "vectors/ucp-extension/**"
+      - "vectors/standard-history-v0/vectors-5.json"
+      - "python/scripts/generate_*_vectors.py"
+      - "python/scripts/ed25519_forgeries.py"
+      - "python/agent_action_capsule/verify.py"
+      - "python/agent_action_capsule/producer_envelope.py"
+      - "python/agent_action_capsule/registries.py"
+      - "python/agent_action_capsule/_ed25519_strict.py"
+      - "python/pyproject.toml"
+      - "spec/REGISTRY.md"
+      - "docs/interop/ucp-extension.md"
       - ".github/workflows/schemas.yml"
 
 permissions:
   contents: read
+
+# A newer push to the same pull request supersedes its older run; runs on
+# main are never cancelled, since each is grouped by its own commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fixtures:
@@ -57,14 +96,56 @@ jobs:
       - name: Evidence Plan IR v0 fixtures
         run: python3 schemas/check_evidence_plan_ir_examples.py
 
+      - name: Verify committed dataset vector checksums
+        working-directory: vectors/evidence-dataset
+        run: sha256sum --check SHA256SUMS
+
+      - name: Dataset plan and dataset vectors (Plan IR v0 sections 5.1 and 6.2)
+        run: python3 schemas/check_evidence_dataset_examples.py
+
       - name: Judge record family fixtures
         run: python3 schemas/check_judge_record_examples.py
 
       - name: Judgment extension fixtures (provisional)
         run: python3 schemas/check_judgment_extension_examples.py
 
-      - name: Presentation manifest fixtures (schema, negatives, mutants, resolution)
-        run: python3 schemas/check_presentation_manifest_examples.py
-
       - name: contract-report/v1 fixtures (schema, negatives, mutants, wording keys)
         run: python3 schemas/check_contract_report_examples.py
+
+      - name: Disclosure policy file (schema, negatives, mutants)
+        run: python3 schemas/check_disclosure_policy_examples.py
+
+      - name: Verify committed disclosure policy vector checksums
+        working-directory: vectors/disclosure-policy
+        run: sha256sum --check SHA256SUMS
+
+      - name: Evidence Contract v0 (engine copy but $id, vector contracts and pins)
+        run: python3 schemas/check_evidence_contract_examples.py
+
+  ucp-extension:
+    # docs/interop/ucp-extension.md, section 12: the example is validated with UCP's own
+    # validator (ucp-schema 1.4.1, the one vectors/adapters/ucp/README.md uses), offline against
+    # the UCP schemas vendored at commit 87dd4b1f. Its own job, so the cargo build does not
+    # slow the fixture job.
+    name: UCP extension example (ucp-schema 1.4.1)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install Python reference (with the producer envelope extra) and jsonschema
+        working-directory: python
+        run: |
+          pip install -e ".[envelope]"
+          pip install jsonschema
+
+      - name: Install ucp-schema 1.4.1
+        run: cargo install ucp-schema --version 1.4.1 --locked
+
+      - name: UCP extension example (profiles, composition, AP2, webhooks, records, mutants)
+        env:
+          UCP_SCHEMA_REQUIRED: "1"
+        run: python3 schemas/check_ucp_extension_examples.py

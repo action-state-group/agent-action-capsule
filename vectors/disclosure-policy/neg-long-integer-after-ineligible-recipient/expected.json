@@ -1,0 +1,8 @@
+{
+  "description": "an earlier recipient in sorted order lists an ineligible member and a later one holds a 4,301-digit integer: the refusal is the earlier recipient's, in every language",
+  "kind": "negative",
+  "ok": false,
+  "error_code": "disclosure_ineligible_field",
+  "provenance": "spec-derived",
+  "members": null
+}

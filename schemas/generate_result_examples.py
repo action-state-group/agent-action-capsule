@@ -17,7 +17,7 @@ negative fixtures, each a byte-for-byte copy of the positive with exactly one
 field changed, each spec/evidence-result-v0.md rule this document requires
 MUST reject.
 
-Claim types (the 2026-09-25 ruling; reconcile normative, close PROPOSED):
+Claim types (the 2026-09-25 ruling; reconcile and close both normative):
 five more positives --
 one reconcile Result, one AGREED close, one UNILATERAL close (no peer
 named), one UNILATERAL close that names the peer it closed against, one
@@ -80,7 +80,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "python"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from agent_action_capsule.bundle import bundle_digest  # noqa: E402
 from agent_action_capsule.canonical import json_digest  # noqa: E402
+from generate_dataset_examples import DATASET, PLAN  # noqa: E402
 from _result_types import (  # noqa: E402
     AggregateDoc,
     ClaimDoc,
@@ -244,7 +246,7 @@ neg_disclosure_carrier_under_withheld["claims"][2]["presentation"] = {
 }
 
 # ===========================================================================
-# Claim types, reconcile normative and close PROPOSED (the 2026-09-25
+# Claim types, reconcile and close both normative (the 2026-09-25
 # ruling: "close + reconcile as claim types in result v0, so they feed
 # the same result"). Each positive
 # below keeps the untouched requirement claim-1 beside its typed claims, so
@@ -372,8 +374,26 @@ pos_example_org_reconcile_result: EvidenceResultDoc = {
 #     statement) -- and each close fixture ships them beside it as
 #     `<name>.records.json`, a JSON array, so the checker can walk the links
 #     and recompute the state. Every digest a claim cites is json_digest of
-#     the record object exactly as written in the sidecar.
+#     the record object exactly as written in the sidecar. Every
+#     `record_type: close` record's statement is a close/v1 body
+#     (schemas/judge/close-v1.json, spec section 4.1), counts only.
 close_bound_set_content = {"note": "EXAMPLE-ORG 2026-09-01 record set bound by the Close, v0 placeholder"}
+
+
+def _close_v1_body(book_id: str, seq: int, closed_at: str, bound_set_note: str) -> dict:
+    """A counts-only close/v1 body for the 2026-09-01 period. `head` is the
+    last record of the range the Close covers and `counts_by_kind` counts
+    that range (judge-record-family-v1 section 3); both are placeholders here."""
+    return {
+        "record_version": "close/v1",
+        "record_id": f"{book_id}#{seq}",
+        "epistemic_type": "producer_claim",
+        "closed_at": closed_at,
+        "period": DAY_1,
+        "counts_by_kind": {"observation": 3},
+        "head": digest_ref({"note": f"last record of {bound_set_note}, v0 placeholder"}),
+    }
+
 
 own_close_content: RecordDoc = {
     "v": 1,
@@ -385,12 +405,12 @@ own_close_content: RecordDoc = {
     "event_time_claim": "2026-09-02T00:00:00Z",
     "links": [{"type": "closes", "target": json_digest(close_bound_set_content)}],
     "subject_ref": RECONCILE_CONTRACT_REF,
-    "statement": {"period": DAY_1, "note": "EXAMPLE-ORG own Close record for 2026-09-01, v0 placeholder"},
+    "statement": _close_v1_body("example-org", 41, "2026-09-02T00:05:00Z", "the EXAMPLE-ORG 2026-09-01 record set"),
 }
 OWN_CLOSE_DIGEST = json_digest(own_close_content)
 
 
-def _peer_record(seq: int, link_type: str | None, note: str) -> RecordDoc:
+def _peer_record(seq: int, link_type: str | None) -> RecordDoc:
     """The peer's (example-org-sor) record for the same period: acknowledging ours
     (AGREED), rebutting ours (CONTESTED), or carrying no link back at all
     (the peer's own Close we reconciled with, which leaves ours UNILATERAL)."""
@@ -407,24 +427,18 @@ def _peer_record(seq: int, link_type: str | None, note: str) -> RecordDoc:
         "event_time_claim": "2026-09-02T00:00:00Z",
         "links": links,
         "subject_ref": RECONCILE_CONTRACT_REF,
-        "statement": {"period": DAY_1, "note": note},
+        "statement": _close_v1_body("example-org-sor", seq, "2026-09-02T01:00:00Z", "the example-org-sor 2026-09-01 record set"),
     }
 
 
 # The peer's Close that `acknowledges` ours -- AGREED is read from this link.
-peer_close_content = _peer_record(
-    17, "acknowledges", "EXAMPLE-ORG peer (example-org-sor) Close record for 2026-09-01 acknowledging EXAMPLE-ORG's, v0 placeholder"
-)
+peer_close_content = _peer_record(17, "acknowledges")
 # The peer's record that `rebuts` ours -- CONTESTED is read from this link.
-peer_rebuttal_content = _peer_record(
-    18, "rebuts", "EXAMPLE-ORG peer (example-org-sor) record for 2026-09-01 rebutting EXAMPLE-ORG's Close, v0 placeholder"
-)
+peer_rebuttal_content = _peer_record(18, "rebuts")
 # The peer's Close for the period that links to nothing of ours: reconciled
 # with, never answered. Its presence in a bundle changes nothing -- the
 # state is read from links TO our Close, and this record carries none.
-peer_silent_close_content = _peer_record(
-    19, None, "EXAMPLE-ORG peer (example-org-sor) Close record for 2026-09-01, no link back to EXAMPLE-ORG's, v0 placeholder"
-)
+peer_silent_close_content = _peer_record(19, None)
 # A record from EXAMPLE-ORG's OWN book that `acknowledges` EXAMPLE-ORG's own Close
 # (an `acknowledges` link has to come from the counterparty). Same `book_id` as the Close, so the link makes no state:
 # a producer cannot agree with itself. The walk ignores it and reads
@@ -439,7 +453,7 @@ own_ack_content: RecordDoc = {
     "event_time_claim": "2026-09-02T00:00:00Z",
     "links": [{"type": "acknowledges", "target": OWN_CLOSE_DIGEST}],
     "subject_ref": RECONCILE_CONTRACT_REF,
-    "statement": {"period": DAY_1, "note": "EXAMPLE-ORG record from EXAMPLE-ORG's own book acknowledging EXAMPLE-ORG's own Close, v0 placeholder"},
+    "statement": _close_v1_body("example-org", 42, "2026-09-02T00:10:00Z", "the EXAMPLE-ORG 2026-09-01 record set"),
 }
 # A record from a THIRD book -- `example-org-audit`, neither EXAMPLE-ORG's own book nor the
 # named peer `example-org-sor` -- that `acknowledges` EXAMPLE-ORG's Close (a
@@ -456,7 +470,7 @@ third_book_ack_content: RecordDoc = {
     "event_time_claim": "2026-09-02T00:00:00Z",
     "links": [{"type": "acknowledges", "target": OWN_CLOSE_DIGEST}],
     "subject_ref": RECONCILE_CONTRACT_REF,
-    "statement": {"period": DAY_1, "note": "record from a third book (example-org-audit) acknowledging EXAMPLE-ORG's Close, v0 placeholder"},
+    "statement": _close_v1_body("example-org-audit", 7, "2026-09-02T00:20:00Z", "the example-org-audit 2026-09-01 record set"),
 }
 # EXAMPLE-ORG's Close with NO `book_id` at all: a Close that names no
 # book has no counterparty, so no linker -- not even the named peer's --
@@ -467,7 +481,7 @@ bookless_close_content: RecordDoc = {
 }
 BOOKLESS_CLOSE_DIGEST = json_digest(bookless_close_content)
 peer_ack_of_bookless_close_content: RecordDoc = {
-    **_peer_record(20, None, "EXAMPLE-ORG peer (example-org-sor) Close record acknowledging EXAMPLE-ORG's book-less Close, v0 placeholder"),
+    **_peer_record(20, None),
     "links": [
         {"type": "closes", "target": json_digest({"note": "example-org-sor 2026-09-01 record set, v0 placeholder"})},
         {"type": "acknowledges", "target": BOOKLESS_CLOSE_DIGEST},
@@ -1017,6 +1031,25 @@ neg_coverage_declaration_unknown_kind = _mutated(pos_example_org_coverage_declar
 neg_coverage_declaration_unknown_kind["aggregate"]["coverage_declaration"]["kind"] = "complete"
 
 
+# ---------------------------------------------------------------------------
+# Spec section 7.3: plan_ref and dataset_ref -- the claims positive naming the
+# dataset plan and dataset of vectors/evidence-dataset/pos-window-and-exclusion,
+# a Result carrying one of the two, and one inlining the plan.
+# ---------------------------------------------------------------------------
+pos_example_org_dataset_result = _mutated(pos_example_org_claims_result)
+pos_example_org_dataset_result["plan_ref"] = {"digest_alg": "SHA-256", "digest": json_digest(PLAN)}
+pos_example_org_dataset_result["dataset_ref"] = {"digest_alg": "SHA-256", "digest": json_digest(DATASET)}
+
+# --- neg-dataset-ref-without-plan-ref -- one member without the other -------
+#     (schema: EvidenceResult's dependentRequired).
+neg_dataset_ref_without_plan_ref = _mutated(pos_example_org_dataset_result)
+del neg_dataset_ref_without_plan_ref["plan_ref"]
+
+# --- neg-plan-ref-inline-plan -- the plan itself where its digest goes ------
+#     (schema: DigestRef is closed; section 7.3 carries digests only).
+neg_plan_ref_inline_plan = _mutated(pos_example_org_dataset_result)
+neg_plan_ref_inline_plan["plan_ref"] = PLAN
+
 # --- pos-example-org-recorded-absence-result -- a story claim about a -------
 #     recorded absence (spec section 2) cites the absence record itself by
 #     digest. The record is interop-profile-v0 section 10's absence-record
@@ -1236,6 +1269,51 @@ neg_applies_from_disagrees_in_row["aggregate"]["coverage"].update(
 )
 neg_applies_from_disagrees_in_row["aggregate"]["buckets"]["not_met"] = ["reconcile-1"]
 
+# --- spec section 4.3: the as-of date, applicability_as_of ---------------
+#     generated_at is 2026-09-22; the activity evaluated is as of 2026-03-01.
+#     claim-1 applies from 2026-01-01 and is in force; claim-2 (not_met)
+#     applies from 2026-06-01: in force on 2026-09-22, but later as of
+#     2026-03-01, so it is in no bucket. Population 2, not_yet_in_force 1.
+AS_OF = "2026-03-01"
+pos_example_org_applicability_as_of_result = _mutated(pos_example_org_claims_result)
+pos_example_org_applicability_as_of_result["applicability_as_of"] = AS_OF
+_claims = pos_example_org_applicability_as_of_result["claims"]
+_claims[0]["applies_from"] = "2026-01-01"
+_claims[1]["applies_from"] = "2026-06-01"
+pos_example_org_applicability_as_of_result["aggregate"]["coverage"].update(
+    {"evaluated_population": 2, "not_yet_in_force": 1}
+)
+pos_example_org_applicability_as_of_result["aggregate"]["buckets"]["not_met"] = []
+
+#     The bound is the UTC date: generated_at 2026-09-22T23:30:00-05:00 is
+#     2026-09-23 in UTC, so an as-of date of 2026-09-23 is allowed, and the
+#     boundary positive's claims split as they do without it.
+pos_example_org_applicability_as_of_boundary_result = _mutated(pos_example_org_applicability_boundary_result)
+pos_example_org_applicability_as_of_boundary_result["applicability_as_of"] = "2026-09-23"
+
+#     No claim is dated: the member is still allowed, every claim is in
+#     force, and the aggregate is the claims positive's.
+pos_example_org_applicability_as_of_undated_result = _mutated(pos_example_org_claims_result)
+pos_example_org_applicability_as_of_undated_result["applicability_as_of"] = AS_OF
+
+# checker negatives
+#     the aggregate judged as of generated_at, as if the member were absent
+neg_as_of_ignored = _mutated(pos_example_org_applicability_as_of_result)
+neg_as_of_ignored["aggregate"] = json.loads(json.dumps(pos_example_org_claims_result["aggregate"]))
+
+#     an as-of date after the UTC date of generated_at (2026-09-22); no claim
+#     changes side, so the bound is the only rule broken
+neg_as_of_after_generated_at = _mutated(pos_example_org_applicability_in_force_result)
+neg_as_of_after_generated_at["applicability_as_of"] = "2026-09-23"
+
+neg_as_of_not_a_date = _mutated(pos_example_org_applicability_as_of_result)
+neg_as_of_not_a_date["applicability_as_of"] = "2026-02-30"
+
+#     no claim is dated, but the member is compared with generated_at, so
+#     generated_at must parse
+neg_as_of_generated_at_unparseable = _mutated(pos_example_org_applicability_as_of_undated_result)
+neg_as_of_generated_at_unparseable["generated_at"] = "2026-09-22"
+
 # ---------------------------------------------------------------------------
 # Section 3: requirements_covered. The claims positive names the three
 # requirements its claims cite and req-claim-4, the one evaluation it
@@ -1267,6 +1345,359 @@ neg_requirements_covered_duplicate = _mutated(pos_example_org_requirements_cover
 neg_requirements_covered_duplicate["aggregate"]["coverage"]["requirements_covered"] = _covered(
     "req-claim-1", "req-claim-2", "req-claim-3", "req-claim-4", "req-claim-4"
 )
+
+
+# ---------------------------------------------------------------------------
+# type: calibration (spec section 4.1): a claim that reports one judge's
+# calibration for one week. It keeps every base field and carries no body;
+# its evidence[] cites exactly one calibration-summary/v1 record and the
+# human-rating/v1 records of that week, and nothing else. The schema cannot
+# see the cited records, so every calibration fixture ships them as
+# `<name>.records.json` (the judge records themselves, keyed by json_digest)
+# and the checker reads each cited record's `record_version`.
+# ---------------------------------------------------------------------------
+
+CALIBRATION_JUDGE_PIN = {
+    "type": "judge-pin",
+    "digest_alg": "SHA-256",
+    "digest": json_digest({"note": "EXAMPLE-ORG judge pin, v0 placeholder"}),
+    "citation_purpose": "calibrates",
+}
+
+
+def _calibration_summary(record_id: str, agreement_k: int) -> dict:
+    return {
+        "record_version": "calibration-summary/v1",
+        "record_id": record_id,
+        "epistemic_type": "derived_metric",
+        "computed_at": "2026-09-21T00:00:00Z",
+        "judge_pin": CALIBRATION_JUDGE_PIN,
+        "clauses": [
+            {"clause_ref": "req-claim-1", "agreement": {"k": agreement_k, "n": 1}, "drift": {"k": 0, "n": 1}},
+            {"clause_ref": "req-claim-2", "agreement": {"k": 1, "n": 1}, "drift": {"k": 0, "n": 1}},
+        ],
+    }
+
+
+def _human_rating(record_id: str, rated: object, label: str) -> dict:
+    # `case` cites the evidence the judged claim cites, so a reader binds the
+    # rating to that claim's verdict and requirement.
+    return {
+        "record_version": "human-rating/v1",
+        "record_id": record_id,
+        "epistemic_type": "human_report",
+        "rated_at": "2026-09-20T00:00:00Z",
+        "blind": True,
+        "rater_ref": "principal:example-org-rater-1",
+        "case": {"type": "rated-case", **digest_ref(rated), "citation_purpose": "rated_case"},
+        "label": label,
+    }
+
+
+calibration_summary_content = _calibration_summary("cal-example-org-2026-W38", 1)
+second_summary_content = _calibration_summary("cal-example-org-2026-W38-rerun", 0)
+rating_1_content = _human_rating("hr-example-org-1", claim1_evidence_content, "met")
+rating_2_content = _human_rating("hr-example-org-2", claim2_evidence_content, "not_met")
+CALIBRATION_CONTRACT_REF = "ec:example-org-claims-calibration:2026-09-22@1"
+
+
+def _calibration_claim(*cited: object) -> ClaimDoc:
+    evidence = [digest_ref(c) for c in cited]
+    return {
+        "id": "calibration-1",
+        "type": "calibration",
+        "contract_ref": CALIBRATION_CONTRACT_REF,
+        "requirement_ref": "req-human-agreement",
+        "tier": "recomputed",
+        "grade": "self-attested",
+        "sufficiency": "SATISFIED",
+        "verdict": "met",
+        "evidence": evidence,
+        "proofs": [],
+        "presentation": {"kind": "disclosure", "status": "SATISFIED", "evidence": evidence},
+    }
+
+
+def _calibration_result(calibration_claim: ClaimDoc) -> EvidenceResultDoc:
+    return {
+        "result_version": "evidence-result-v0",
+        "generated_at": GENERATED_AT,
+        "claims": [claim_1, claim_2, calibration_claim],
+        "aggregate": {
+            "coverage": {
+                "evaluated_population": 3,
+                "excluded_not_applicable": 0,
+                "unknown_count": 0,
+            },
+            "buckets": {"met": ["claim-1", "calibration-1"], "not_met": ["claim-2"], "not_evaluable": []},
+        },
+        "view": {
+            "spec_version": "presentation/v1",
+            "producer_name": "EXAMPLE-ORG",
+            "title": "EXAMPLE-ORG Calibration -- 2026-W38",
+        },
+    }
+
+
+pos_example_org_calibration_result = _calibration_result(
+    _calibration_claim(calibration_summary_content, rating_1_content, rating_2_content)
+)
+
+# checker negatives: schema-valid, rejected by the calibration evidence rule
+neg_calibration_without_summary = _calibration_result(_calibration_claim(rating_1_content, rating_2_content))
+neg_calibration_two_summaries = _calibration_result(
+    _calibration_claim(calibration_summary_content, second_summary_content, rating_1_content)
+)
+neg_calibration_cites_other_record = _calibration_result(
+    _calibration_claim(calibration_summary_content, rating_1_content, claim1_evidence_content)
+)
+
+# schema negatives: a calibration claim carries no body, and is never out_of_scope
+neg_calibration_with_close_body = _mutated(pos_example_org_calibration_result)
+neg_calibration_with_close_body["claims"][2]["close"] = json.loads(json.dumps(close_unilateral["close"]))
+neg_out_of_scope_on_calibration_claim = _mutated(pos_example_org_calibration_result)
+neg_out_of_scope_on_calibration_claim["claims"][2]["out_of_scope_allowed"] = True
+neg_out_of_scope_on_calibration_claim["claims"][2]["verdict"] = "out_of_scope"
+neg_out_of_scope_on_calibration_claim["aggregate"]["buckets"]["met"] = ["claim-1"]
+neg_out_of_scope_on_calibration_claim["aggregate"]["buckets"]["out_of_scope"] = ["calibration-1"]
+
+CALIBRATION_RECORDS: dict = {
+    "pos-example-org-calibration-result": [calibration_summary_content, rating_1_content, rating_2_content],
+    "neg-calibration-without-summary": [rating_1_content, rating_2_content],
+    "neg-calibration-two-summaries": [calibration_summary_content, second_summary_content, rating_1_content],
+    "neg-calibration-cites-other-record": [calibration_summary_content, rating_1_content, claim1_evidence_content],
+}
+
+
+# --- JSON Schema reads `pattern` as ECMA-262 ----------------------------------
+#     Three schema negatives on which Python's `re` and ECMA-262 disagree. In
+#     ECMA-262 `$` (no m flag) matches only at the end of the text, where
+#     Python's also matches before a final newline; and ECMA-262's `\s`
+#     includes U+FEFF, which Python's does not.
+neg_digest_trailing_newline = _mutated(pos_example_org_claims_result)
+neg_digest_trailing_newline["claims"][0]["evidence"][0]["digest"] += "\n"
+
+neg_applies_from_trailing_newline = _mutated(pos_example_org_applicability_result)
+neg_applies_from_trailing_newline["claims"][1]["applies_from"] += "\n"
+
+neg_as_of_trailing_newline = _mutated(pos_example_org_applicability_as_of_result)
+neg_as_of_trailing_newline["applicability_as_of"] += "\n"
+
+neg_contract_ref_ecma_whitespace = _mutated(pos_example_org_claims_result)
+neg_contract_ref_ecma_whitespace["claims"][0]["contract_ref"] += "\ufeff"
+
+
+
+# --- spec section 4.4: reason ------------------------------------------------
+#     One optional token per requirement claim, display-only. Every fixture
+#     is a copy of a positive with `reason` added (and, where named, one
+#     further field), so stripping `reason` from a positive gives its source
+#     byte for byte.
+#
+#     pos-example-org-reason-result: three registered tokens, each on a claim
+#     its row allows -- claim-1 (met, witnessed) and claim-2 (not_met,
+#     self-attested) carry a counterparty_leg_* token, claim-3 (GAP) a
+#     capsule_* token.
+pos_example_org_reason_result = _untyped(pos_example_org_claims_result)
+pos_example_org_reason_result["claims"][0]["reason"] = "counterparty_leg_signer_not_trusted"
+pos_example_org_reason_result["claims"][1]["reason"] = "counterparty_leg_signature_did_not_verify"
+pos_example_org_reason_result["claims"][2]["reason"] = "capsule_signature_did_not_verify"
+
+#     pos-example-org-reason-unregistered-result: the fourth registered token
+#     on claim-3, and on claim-2 a token the table does not list, as a
+#     document written under a later revision may carry: valid for forward
+#     compatibility (a verifier may report it as not recognised).
+pos_example_org_reason_unregistered_result = _untyped(pos_example_org_claims_result)
+pos_example_org_reason_unregistered_result["claims"][1]["reason"] = "later_revision_reason"
+pos_example_org_reason_unregistered_result["claims"][2]["reason"] = "capsule_signer_not_trusted"
+
+#     Schema negatives, each failing one rule:
+#     neg-reason-uppercase: claim-3's token breaks the grammar.
+neg_reason_uppercase = _untyped(pos_example_org_reason_result)
+neg_reason_uppercase["claims"][2]["reason"] = "Capsule_signature_did_not_verify"
+
+#     neg-reason-trailing-newline: claim-3's token followed by a newline,
+#     which Python's re `$` would accept and ECMA-262's does not.
+neg_reason_trailing_newline = _untyped(pos_example_org_reason_result)
+neg_reason_trailing_newline["claims"][2]["reason"] = "capsule_signature_did_not_verify\n"
+
+#     neg-reason-list: two tokens on claim-3; a claim carries at most one.
+neg_reason_list = _untyped(pos_example_org_reason_result)
+neg_reason_list["claims"][2]["reason"] = ["capsule_signature_did_not_verify", "capsule_signer_not_trusted"]
+
+#     neg-reason-capsule-code-on-satisfied-claim: a capsule_* token on
+#     claim-2 (not_met, self-attested, SATISFIED). The general placement rule
+#     admits a reason there; the capsule_* row does not.
+neg_reason_capsule_code_on_satisfied_claim = _untyped(pos_example_org_claims_result)
+neg_reason_capsule_code_on_satisfied_claim["claims"][1]["reason"] = "capsule_signature_did_not_verify"
+
+#     neg-reason-counterparty-code-on-unavailable-claim: a counterparty_leg_*
+#     token on claim-3 (GAP). The general placement rule admits a reason
+#     there; the counterparty_leg_* row does not (precedence: an unavailable
+#     claim carries the reason for its sufficiency).
+neg_reason_counterparty_code_on_unavailable_claim = _untyped(pos_example_org_claims_result)
+neg_reason_counterparty_code_on_unavailable_claim["claims"][2]["reason"] = "counterparty_leg_signature_did_not_verify"
+
+#     neg-reason-on-countersigned-claim: claim-1 graded countersigned (one
+#     further field) with an unregistered token: a met claim with nothing
+#     lowered carries no reason.
+neg_reason_on_countersigned_claim = _untyped(pos_example_org_claims_result)
+neg_reason_on_countersigned_claim["claims"][0]["grade"] = "countersigned"
+neg_reason_on_countersigned_claim["claims"][0]["reason"] = "example_org_note"
+
+#     neg-reason-on-out-of-scope-claim: an unregistered token on the
+#     out_of_scope positive's claim-2.
+neg_reason_on_out_of_scope_claim = _untyped(pos_example_org_out_of_scope_result)
+neg_reason_on_out_of_scope_claim["claims"][1]["reason"] = "example_org_note"
+
+#     neg-reason-on-close-claim: an unregistered token on the unilateral
+#     close positive's close-1 (met, self-attested): only a requirement
+#     claim carries a reason. Its records are the positive's.
+neg_reason_on_close_claim = _untyped(pos_example_org_close_unilateral_result)
+neg_reason_on_close_claim["claims"][1]["reason"] = "example_org_note"
+CLOSE_RECORDS["neg-reason-on-close-claim"] = CLOSE_RECORDS["pos-example-org-close-unilateral-result"]
+
+REASON_FIXTURES = {
+    "pos-example-org-reason-result": pos_example_org_reason_result,
+    "pos-example-org-reason-unregistered-result": pos_example_org_reason_unregistered_result,
+    "neg-reason-uppercase": neg_reason_uppercase,
+    "neg-reason-trailing-newline": neg_reason_trailing_newline,
+    "neg-reason-list": neg_reason_list,
+    "neg-reason-capsule-code-on-satisfied-claim": neg_reason_capsule_code_on_satisfied_claim,
+    "neg-reason-counterparty-code-on-unavailable-claim": neg_reason_counterparty_code_on_unavailable_claim,
+    "neg-reason-on-countersigned-claim": neg_reason_on_countersigned_claim,
+    "neg-reason-on-out-of-scope-claim": neg_reason_on_out_of_scope_claim,
+    "neg-reason-on-close-claim": neg_reason_on_close_claim,
+}
+
+
+# --- spec section 4.5: subject_bundle ----------------------------------------
+#     One optional digest-ref per claim naming the Evidence Bundle that shows
+#     the claim's subject, by its bundle digest (the Evidence Bundle draft). Display-only.
+#     The Bundles are two cases of vectors/bundle/report-single-record.json,
+#     so their digests are computed here by Python's bundle module and checked
+#     by Go and TypeScript against the same vectors.
+BUNDLE_SOURCE = REPO_ROOT / "vectors" / "bundle" / "report-single-record.json"
+
+
+def _source_bundle(name: str) -> dict:
+    cases = json.loads(BUNDLE_SOURCE.read_text(encoding="utf-8"))["cases"]
+    return json.loads(json.dumps(next(c["bundle"] for c in cases if c["name"] == name)))
+
+
+SUBJECT_BUNDLE = _source_bundle("pos-single-record-report")
+FAILING_BUNDLE = _source_bundle("neg-checkpoint-root-mismatch")
+
+
+def subject_ref(bundle: dict) -> DigestRefDoc:
+    return {"digest_alg": "SHA-256", "digest": bundle_digest(bundle)}
+
+
+#     pos-example-org-subject-bundle-result: claim-1 and claim-2 share one
+#     subject, so they name the same Bundle; claim-3 carries none.
+pos_example_org_subject_bundle_result = _untyped(pos_example_org_claims_result)
+pos_example_org_subject_bundle_result["claims"][0]["subject_bundle"] = subject_ref(SUBJECT_BUNDLE)
+pos_example_org_subject_bundle_result["claims"][1]["subject_bundle"] = subject_ref(SUBJECT_BUNDLE)
+
+#     Schema negatives, each a copy of the positive failing one rule of the
+#     digest-ref shape on claim-1.
+#     neg-subject-bundle-string: the bare digest, not a digest-ref.
+neg_subject_bundle_string = _untyped(pos_example_org_subject_bundle_result)
+neg_subject_bundle_string["claims"][0]["subject_bundle"] = bundle_digest(SUBJECT_BUNDLE)
+
+#     neg-subject-bundle-uppercase: the digest in uppercase hex.
+neg_subject_bundle_uppercase = _untyped(pos_example_org_subject_bundle_result)
+neg_subject_bundle_uppercase["claims"][0]["subject_bundle"]["digest"] = bundle_digest(SUBJECT_BUNDLE).upper()
+
+#     neg-subject-bundle-other-alg: a digest_alg other than SHA-256.
+neg_subject_bundle_other_alg = _untyped(pos_example_org_subject_bundle_result)
+neg_subject_bundle_other_alg["claims"][0]["subject_bundle"]["digest_alg"] = "SHA-512"
+
+#     neg-subject-bundle-extra-member: a member the digest-ref does not define.
+neg_subject_bundle_extra_member = _untyped(pos_example_org_subject_bundle_result)
+neg_subject_bundle_extra_member["claims"][0]["subject_bundle"]["bundle_kind"] = "evidence-bundle/v2"
+
+#     neg-subject-bundle-list: two Bundles; a claim names at most one.
+neg_subject_bundle_list = _untyped(pos_example_org_subject_bundle_result)
+neg_subject_bundle_list["claims"][0]["subject_bundle"] = [subject_ref(SUBJECT_BUNDLE), subject_ref(FAILING_BUNDLE)]
+
+SUBJECT_BUNDLE_FIXTURES = {
+    "pos-example-org-subject-bundle-result": pos_example_org_subject_bundle_result,
+    "neg-subject-bundle-string": neg_subject_bundle_string,
+    "neg-subject-bundle-uppercase": neg_subject_bundle_uppercase,
+    "neg-subject-bundle-other-alg": neg_subject_bundle_other_alg,
+    "neg-subject-bundle-extra-member": neg_subject_bundle_extra_member,
+    "neg-subject-bundle-list": neg_subject_bundle_list,
+}
+
+
+def _reversed_keys(value: object) -> object:
+    if isinstance(value, dict):
+        return {k: _reversed_keys(value[k]) for k in reversed(list(value))}
+    if isinstance(value, list):
+        return [_reversed_keys(v) for v in value]
+    return value
+
+
+def _binding_case(name: str, description: str, ref: object, bundle_text: str | None, expect: str) -> dict:
+    case: dict = {"name": name, "description": description, "expect": expect}
+    if ref is not None:
+        case["subject_bundle"] = ref
+    case["bundle_text"] = bundle_text
+    if bundle_text is not None:
+        case["bundle_digest"] = bundle_digest(json.loads(bundle_text))
+    return case
+
+
+_countersigned = _untyped(SUBJECT_BUNDLE)
+_countersigned["countersignatures"] = [{"type": "cose-sign1", "signature": "AA"}]
+_disclosure_changed = _untyped(SUBJECT_BUNDLE)
+next(iter(_disclosure_changed["disclosures"].values()))["agent_input"]["rows"][1]["result"] = "pass"
+_extension_added = _untyped(SUBJECT_BUNDLE)
+_extension_added["extensions"] = {"x-example-org-note": {"note": "added after the digest was taken"}}
+
+SUBJECT_BUNDLE_BINDING = {
+    "format_version": 1,
+    "spec": "spec/evidence-result-v0.md section 4.5",
+    "description": (
+        "How a reader compares a claim's subject_bundle with a Bundle carried beside the Result. "
+        "`bundle_text` is the Bundle exactly as carried (null: none is carried); `bundle_digest` is its "
+        "bundle digest (draft-mih-zhang-agent-disclosure-bundle, Bundle Digest), computed by Python's "
+        "agent_action_capsule.bundle. `expect` is the binding outcome only: matched, different, "
+        "not_carried or unbound. A matched Bundle is still verified on its own; a match is not a pass. "
+        "Whether a view held a Bundle back by disclosure policy is the view's statement, not the Result's, "
+        "so it is not a case here."
+    ),
+    "bundle_source": "vectors/bundle/report-single-record.json",
+    "cases": [
+        _binding_case("matched", "the carried Bundle is the one named",
+                      subject_ref(SUBJECT_BUNDLE), json.dumps(SUBJECT_BUNDLE, sort_keys=True), "matched"),
+        _binding_case("matched-reserialized",
+                      "the same Bundle with other whitespace and member order: the bundle digest is over JCS",
+                      subject_ref(SUBJECT_BUNDLE), json.dumps(_reversed_keys(SUBJECT_BUNDLE), indent=4), "matched"),
+        _binding_case("matched-countersignature-added",
+                      "a countersignature added after the digest was taken: countersignatures are outside it",
+                      subject_ref(SUBJECT_BUNDLE), json.dumps(_countersigned, sort_keys=True), "matched"),
+        _binding_case("matched-bundle-fails-checks",
+                      "the named Bundle is carried, and it fails its own checks (report-single-record.json "
+                      "neg-checkpoint-root-mismatch): the binding matches, and the reader shows the failure",
+                      subject_ref(FAILING_BUNDLE), json.dumps(FAILING_BUNDLE, sort_keys=True), "matched"),
+        _binding_case("different-disclosure-changed", "one disclosed value changed after the digest was taken",
+                      subject_ref(SUBJECT_BUNDLE), json.dumps(_disclosure_changed, sort_keys=True), "different"),
+        _binding_case("different-extension-added", "an extension added after the digest was taken",
+                      subject_ref(SUBJECT_BUNDLE), json.dumps(_extension_added, sort_keys=True), "different"),
+        _binding_case("different-bundle",
+                      "another Bundle (a different case of report-single-record.json): not the one named",
+                      subject_ref(SUBJECT_BUNDLE), json.dumps(FAILING_BUNDLE, sort_keys=True), "different"),
+        _binding_case("not-carried", "the claim names a Bundle and none is carried with this view",
+                      subject_ref(SUBJECT_BUNDLE), None, "not_carried"),
+        _binding_case("unbound", "the claim names no Bundle: the member binds nothing, whatever is carried",
+                      None, json.dumps(SUBJECT_BUNDLE, sort_keys=True), "unbound"),
+        _binding_case("unbound-nothing-carried", "the claim names no Bundle and none is carried",
+                      None, None, "unbound"),
+    ],
+}
+SUBJECT_BUNDLE_BINDING["count"] = len(SUBJECT_BUNDLE_BINDING["cases"])
 
 
 def main() -> int:
@@ -1338,12 +1769,38 @@ def main() -> int:
     write("neg-generated-at-without-seconds", neg_generated_at_without_seconds)
     write("neg-not-yet-in-force-without-later", neg_not_yet_in_force_without_later)
     write("neg-applies-from-disagrees-in-row", neg_applies_from_disagrees_in_row)
+    write("pos-example-org-applicability-as-of-result", pos_example_org_applicability_as_of_result)
+    write("pos-example-org-applicability-as-of-boundary-result", pos_example_org_applicability_as_of_boundary_result)
+    write("pos-example-org-applicability-as-of-undated-result", pos_example_org_applicability_as_of_undated_result)
+    write("neg-as-of-ignored", neg_as_of_ignored)
+    write("neg-as-of-after-generated-at", neg_as_of_after_generated_at)
+    write("neg-as-of-not-a-date", neg_as_of_not_a_date)
+    write("neg-as-of-generated-at-unparseable", neg_as_of_generated_at_unparseable)
     write("neg-claim-evidence-empty", neg_claim_evidence_empty)
     write("pos-example-org-requirements-covered-result", pos_example_org_requirements_covered_result)
     write("neg-requirements-covered-omits-claimed", neg_requirements_covered_omits_claimed)
     write("neg-requirements-covered-unaccounted", neg_requirements_covered_unaccounted)
     write("neg-requirements-covered-duplicate", neg_requirements_covered_duplicate)
-    for name, records in CLOSE_RECORDS.items():
+    write("neg-digest-trailing-newline", neg_digest_trailing_newline)
+    write("neg-applies-from-trailing-newline", neg_applies_from_trailing_newline)
+    write("neg-as-of-trailing-newline", neg_as_of_trailing_newline)
+    write("neg-contract-ref-ecma-whitespace", neg_contract_ref_ecma_whitespace)
+    write("pos-example-org-dataset-result", pos_example_org_dataset_result)
+    write("neg-dataset-ref-without-plan-ref", neg_dataset_ref_without_plan_ref)
+    write("neg-plan-ref-inline-plan", neg_plan_ref_inline_plan)
+    write("pos-example-org-calibration-result", pos_example_org_calibration_result)
+    write("neg-calibration-without-summary", neg_calibration_without_summary)
+    write("neg-calibration-two-summaries", neg_calibration_two_summaries)
+    write("neg-calibration-cites-other-record", neg_calibration_cites_other_record)
+    write("neg-calibration-with-close-body", neg_calibration_with_close_body)
+    write("neg-out-of-scope-on-calibration-claim", neg_out_of_scope_on_calibration_claim)
+    for name, doc in REASON_FIXTURES.items():
+        write(name, doc)
+    for name, doc in SUBJECT_BUNDLE_FIXTURES.items():
+        write(name, doc)
+    (OUT_DIR / "binding").mkdir(exist_ok=True)
+    write("binding/subject-bundle", SUBJECT_BUNDLE_BINDING)
+    for name, records in {**CLOSE_RECORDS, **CALIBRATION_RECORDS}.items():
         write(f"{name}.records", records)
     return 0
 

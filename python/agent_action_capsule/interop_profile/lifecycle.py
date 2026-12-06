@@ -23,10 +23,11 @@ from ._common import (
     NOT_CHECKED,
     NOT_PRESENT,
     PASS,
-    PROFILE_ID,
+    PROFILE_IDS,
     PropertyReport,
     TrustPolicy,
     ed25519_verify_hex,
+    envelope_signing_input,
     is_digest,
     is_key_id,
     is_profile_time,
@@ -49,8 +50,6 @@ RECORD_KINDS = ("lifecycle_statement", "producer_record", "acceptance_record", "
                 "envelope", "refusal", "absence_record", "other")
 # §11.2.4: kinds an amends or supersedes statement must not target.
 _EXCLUDED = frozenset({"acceptance_record", "acceptance_receipt", "envelope", "refusal", "absence_record"})
-_ENVELOPE_SIGNED = ("profile", "request_digest", "subject", "derivation", "anchor", "artifact_digest",
-                    "verification", "responder", "issued_at")
 
 
 @dataclass(frozen=True)
@@ -191,7 +190,7 @@ def _issuer(kind: str, v: dict | None) -> str | None:
         body = jcs_or_none({k: v.get(k) for k in ("issued_at", "reason", "request_digest")})
         return v.get("key_id") if body is not None and ed25519_verify_hex(v.get("key_id"), v.get("sig"), body) else None
     if kind == "envelope":
-        body = jcs_or_none({k: v[k] for k in _ENVELOPE_SIGNED if k in v})
+        body = envelope_signing_input(v)
         key = v.get("responder")
         return key if body is not None and ed25519_verify_hex(key, v.get("sig"), body) else None
     return None
@@ -202,8 +201,8 @@ def _form_problems(s: Mapping[str, Any]) -> list[str]:
     out = []
     link = s.get("link")
     token = link.get("type") if isinstance(link, dict) else None
-    if s.get("profile") != PROFILE_ID:
-        out.append("profile is not evidence-interop/0")
+    if not member_of(s.get("profile"), PROFILE_IDS):
+        out.append("profile is not evidence-interop/0, /1 or /2")
     if not is_key_id(s.get("issuer")):
         out.append("issuer is not a key identifier")
     if not (isinstance(link, dict) and set(link) == {"type", "target"}):
@@ -249,11 +248,11 @@ def _form_problems(s: Mapping[str, Any]) -> list[str]:
 
 
 def evaluate_lifecycle(records: Sequence[HeldRecord], trust: TrustPolicy, evaluation_time: str,
-                       profiles_implemented: frozenset = frozenset({PROFILE_ID})) -> LifecycleResult:
+                       profiles_implemented: frozenset = PROFILE_IDS) -> LifecycleResult:
     """Report the §11.2.5 properties and finding of every lifecycle statement held."""
     if parse_time(evaluation_time) is None:
         raise ValueError("evaluation_time must be an RFC 3339 time; the verifier never reads the clock")
-    implemented = profiles_implemented & {PROFILE_ID}
+    implemented = profiles_implemented & PROFILE_IDS
     held: dict[str, tuple] = {}
     statements: list[StatementResult] = []
     for rec in records:

@@ -6,15 +6,31 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
-// ProfileID identifies the revision of the Minimum Evidence
-// Interoperability Profile this package implements (profile §3.1).
+// ProfileID identifies the first revision of the Minimum Evidence
+// Interoperability Profile (spec/interop-profile-v0.md §3.1, frozen). A
+// request without a profile asks for it, under every revision (§3.3 step 2).
 const ProfileID = "evidence-interop/0"
 
-// RequestDraft is the Internet-Draft whose request map this package accepts
-// (profile §11.4.2 `drafts`).
+// ProfileIDv1 identifies the revision that pins ER -02 and registers its two
+// refusal reasons (spec/interop-profile-v1.md §3.1, P-65).
+const ProfileIDv1 = "evidence-interop/1"
+
+// ProfileIDv2 identifies the revision that is evidence-interop/1 with a
+// refusal whose signature also covers its policy_digest when present
+// (spec/interop-profile-v2.md §6.3, P-69).
+const ProfileIDv2 = "evidence-interop/2"
+
+// Profiles are the profile identifiers this package implements, each
+// checked under its own rules.
+var Profiles = []string{ProfileID, ProfileIDv1, ProfileIDv2}
+
+// RequestDraft is the Internet-Draft this package implements. Its request map
+// is also a valid -01 map, so a manifest's `drafts` (profile §11.4.2) may list
+// it; the profile now pins -01.
 const RequestDraft = "draft-mih-agent-evidence-request-00"
 
 // Subprotocol is the stream binding's subprotocol identifier (ER §10).
@@ -24,7 +40,8 @@ const Subprotocol = "evidence-request/1"
 // (ER §8.1).
 const DerivationHistoryCard = "history_card/1"
 
-// SubjectKind is one of the request draft's six subject forms (ER §3.1).
+// SubjectKind is one of the request draft's subject forms (ER §3.1): the
+// six of -02 and -03's checkpoint_range.
 type SubjectKind string
 
 const (
@@ -34,13 +51,21 @@ const (
 	SubjectRange       SubjectKind = "range"
 	SubjectCorrelation SubjectKind = "correlation"
 	SubjectExchange    SubjectKind = "exchange"
+	// SubjectCheckpointRange (ER -03 §3.1, §8.1.3) names the checkpoints at
+	// positions Range[0] through Range[1]. It has its own token so that a
+	// responder can list it without checkpoints.
+	SubjectCheckpointRange SubjectKind = "checkpoint_range"
 )
 
-// SubjectForms lists the six forms in code-point order.
+// SubjectForms lists the six forms of -02's §3.1 table in code-point order;
+// SubjectCheckpointRange (-03) is not among them, so a manifest built from
+// this list for a profile that pins -02 (evidence-interop/1) names no token
+// beyond that profile.
 var SubjectForms = []SubjectKind{SubjectCheckpoints, SubjectCorrelation, SubjectExchange, SubjectFullHistory, SubjectRange, SubjectRecord}
 
-// Refusal reason tokens: the request draft's registry, verbatim (ER §13,
-// profile §9.1). No other token is ever emitted.
+// Refusal reason tokens: the request draft's registry, verbatim (ER §13):
+// the eight of -00, which profile §9.1 lists, then the two -02 adds. No
+// other token is ever emitted.
 const (
 	ReasonNotAuthorized         = "not_authorized"
 	ReasonNoSuchSubject         = "no_such_subject"
@@ -50,18 +75,26 @@ const (
 	ReasonDeadlineUnmet         = "deadline_unmet"
 	ReasonRequestMalformed      = "request_malformed"
 	ReasonRetentionExpired      = "retention_expired"
+	// ReasonCapacityExceeded (-02): a limit of the responder's own (load,
+	// size, a transient fault).
+	ReasonCapacityExceeded = "capacity_exceeded"
+	// ReasonRequestUnauthenticated (-02): a requester authentication a
+	// deployment profile defines does not verify.
+	ReasonRequestUnauthenticated = "request_unauthenticated"
 )
 
 // RefusalReasons is the registry, in the draft's order.
 var RefusalReasons = []string{
 	ReasonNotAuthorized, ReasonNoSuchSubject, ReasonCoverageUnsatisfiable, ReasonDerivationUnsupported,
 	ReasonPolicyDeclined, ReasonDeadlineUnmet, ReasonRequestMalformed, ReasonRetentionExpired,
+	ReasonCapacityExceeded, ReasonRequestUnauthenticated,
 }
 
-// Subject names what is asked for, in one of the six forms. Digest serves
+// Subject names what is asked for, in one of the forms. Digest serves
 // record and exchange, Range serves range (two zero-based log positions,
-// a <= b), Correlation serves correlation. On the wire it is a map with
-// exactly one member named by the form (ERV A1).
+// a <= b) and checkpoint_range (two checkpoint positions, a <= b; ER -03
+// §3.1, §8.1.3), Correlation serves correlation. On the wire it is a map
+// with exactly one member named by the form (ERV A1).
 type Subject struct {
 	Kind        SubjectKind
 	Digest      string
@@ -72,11 +105,11 @@ type Subject struct {
 // Value is the subject's wire value (profile §5.2).
 func (s Subject) Value() map[string]any {
 	switch s.Kind {
-	case SubjectFullHistory, SubjectCheckpoints:
+	case SubjectCheckpoints, SubjectFullHistory:
 		return map[string]any{string(s.Kind): nil}
 	case SubjectRecord, SubjectExchange:
 		return map[string]any{string(s.Kind): s.Digest}
-	case SubjectRange:
+	case SubjectRange, SubjectCheckpointRange:
 		return map[string]any{string(s.Kind): []any{s.Range[0], s.Range[1]}}
 	case SubjectCorrelation:
 		return map[string]any{string(s.Kind): s.Correlation}
@@ -84,20 +117,31 @@ func (s Subject) Value() map[string]any {
 	return map[string]any{}
 }
 
-// Valid reports whether s is one of the six forms with conforming content
+// Valid reports whether s is one of the forms with conforming content
 // and nothing another form would carry.
 func (s Subject) Valid() bool {
 	switch s.Kind {
-	case SubjectFullHistory, SubjectCheckpoints:
+	case SubjectCheckpoints, SubjectFullHistory:
 		return s.Digest == "" && s.Correlation == "" && s.Range == [2]uint64{}
 	case SubjectRecord, SubjectExchange:
 		return IsDigest(s.Digest) && s.Correlation == "" && s.Range == [2]uint64{}
-	case SubjectRange:
+	case SubjectRange, SubjectCheckpointRange:
 		return s.Range[0] <= s.Range[1] && s.Range[1] <= MaxSafeInteger && s.Digest == "" && s.Correlation == ""
 	case SubjectCorrelation:
 		return s.Correlation != "" && s.Digest == "" && s.Range == [2]uint64{}
 	}
 	return false
+}
+
+// positionPair reads [a, b]: two unsigned integers with a <= b (ERV A6).
+func positionPair(content any) (uint64, uint64, bool) {
+	pair, ok := content.([]any)
+	if !ok || len(pair) != 2 {
+		return 0, 0, false
+	}
+	a, okA := UintValue(pair[0])
+	b, okB := UintValue(pair[1])
+	return a, b, okA && okB && a <= b
 }
 
 // ParseSubject reads a decoded wire subject: a map with exactly one member,
@@ -110,21 +154,16 @@ func ParseSubject(v any) (Subject, bool) {
 	for name, content := range m {
 		s := Subject{Kind: SubjectKind(name)}
 		switch s.Kind {
-		case SubjectFullHistory, SubjectCheckpoints:
+		case SubjectCheckpoints, SubjectFullHistory:
 			return s, content == nil
 		case SubjectRecord, SubjectExchange:
 			digest, ok := content.(string)
 			s.Digest = digest
 			return s, ok && IsDigest(digest)
-		case SubjectRange:
-			pair, ok := content.([]any)
-			if !ok || len(pair) != 2 {
-				return Subject{}, false
-			}
-			a, okA := UintValue(pair[0])
-			b, okB := UintValue(pair[1])
+		case SubjectRange, SubjectCheckpointRange:
+			a, b, ok := positionPair(content)
 			s.Range = [2]uint64{a, b}
-			return s, okA && okB && a <= b
+			return s, ok
 		case SubjectCorrelation:
 			id, ok := content.(string)
 			s.Correlation = id
@@ -167,7 +206,7 @@ type Request struct {
 // sends one a conforming responder would refuse request_malformed.
 func (r Request) Value() (map[string]any, error) {
 	if !r.Subject.Valid() {
-		return nil, fmt.Errorf("%w: subject is not one of the six forms with conforming content", ErrInvalid)
+		return nil, fmt.Errorf("%w: subject is not one of the defined forms with conforming content", ErrInvalid)
 	}
 	coverage := map[string]any{}
 	if r.Coverage.ExpectedPin != "" {
@@ -248,16 +287,25 @@ type RequestCheck struct {
 }
 
 // ParseRequest validates received request octets in the order of profile
-// §6.1 steps 1 to 5. Members it does not define are ignored (ER §3).
+// §6.1 steps 1 to 5. Members it does not define are ignored (ER §3), but
+// in CBOR they must still hold only the data model (decodeCBORRequest).
 // Member names match exactly: a case variant is an unknown member. A
 // malformed member wins over a coverage carrying both members (ERV A4).
 func ParseRequest(m Message) RequestCheck {
 	malformed := func(why string) RequestCheck {
 		return RequestCheck{Reason: ReasonRequestMalformed, Why: why}
 	}
-	root, err := Decode(m)
-	if err != nil {
-		return malformed("not a well-formed map")
+	var root any
+	if m.MediaType == MediaTypeCBOR {
+		var why string
+		if root, why = decodeCBORRequest(m.Octets); why != "" {
+			return malformed(why)
+		}
+	} else {
+		var err error
+		if root, err = Decode(m); err != nil {
+			return malformed("not a well-formed map")
+		}
 	}
 	fields, ok := root.(map[string]any)
 	if !ok {
@@ -342,7 +390,7 @@ func ParseRequest(m Message) RequestCheck {
 	}
 	// Step 5: a profile this responder does not implement (§3.3 step 4).
 	if out.Request.Profile != "" && !slices.Contains(supportedProfiles, out.Request.Profile) {
-		return RequestCheck{Reason: ReasonRequestMalformed, Why: "profile is not supported", Detail: "profiles supported: " + ProfileID}
+		return RequestCheck{Reason: ReasonRequestMalformed, Why: "profile is not supported", Detail: "profiles supported: " + strings.Join(supportedProfiles, ", ")}
 	}
 	if out.Request.Profile == "" {
 		out.Request.Profile = ProfileID
@@ -350,7 +398,7 @@ func ParseRequest(m Message) RequestCheck {
 	return out
 }
 
-var supportedProfiles = []string{ProfileID}
+var supportedProfiles = Profiles
 
 // floorTime is a time-valued min_freshness as a time.
 func (r Request) floorTime() (time.Time, bool) {
@@ -358,4 +406,50 @@ func (r Request) floorTime() (time.Time, bool) {
 		return ParseRequestTime(f.Time)
 	}
 	return time.Time{}, false
+}
+
+// decodeCBORRequest decodes CBOR request octets (profile §5.2), or reports
+// why they are not read: a request is read only in core deterministic
+// encoding (RFC 8949 §4.2.1) with every item, at every depth and inside
+// members a responder ignores, null, a boolean, a text string, an unsigned
+// integer up to 2^53-1, an array or a map with text keys
+// (vectors/cbor-request-model/, #529). Python and Rust read it the same way.
+func decodeCBORRequest(data []byte) (any, string) {
+	decoded, err := decodeCBORItem(data)
+	switch {
+	case err != nil:
+		return nil, "not a well-formed map"
+	case decoded.duplicateKeys:
+		return nil, "a duplicate map key"
+	case !decoded.deterministic:
+		return nil, "not in core deterministic encoding"
+	case decoded.irregular || decoded.nonTextKeys || !cborInRequestModel(decoded.value):
+		return nil, "a value outside the request data model"
+	}
+	return decoded.value, ""
+}
+
+// cborInRequestModel reports whether a value decodeCBORItem returned holds
+// only the request data model: no byte string, tag, negative integer or
+// integer above 2^53-1 (floats and non-text keys are flagged by the decoder).
+func cborInRequestModel(v any) bool {
+	switch x := v.(type) {
+	case nil, bool, string, uint64:
+		return true
+	case []any:
+		for _, item := range x {
+			if !cborInRequestModel(item) {
+				return false
+			}
+		}
+		return true
+	case map[string]any:
+		for _, item := range x {
+			if !cborInRequestModel(item) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }

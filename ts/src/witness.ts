@@ -11,14 +11,24 @@
 
 import {
   CborMap,
+  CborTag,
+  type CborValue,
+  decodeReceiptItem,
   HDR_CWT_CLAIMS,
   HDR_GRADE,
   spkiKeyType,
   verifyCoseReceipt,
   type ReceiptVerification,
 } from "./cose-receipt.js";
+import { strictEd25519, verifyEd25519Strict } from "./ed25519-strict.js";
 import { decodeStrictJson, JsonNumber, sha256Hex } from "./json.js";
-import { concat, hexToBytes } from "./producer-envelope-wire.js";
+import { nestedTooDeep } from "./nesting.js";
+import {
+  concat,
+  hexToBytes,
+  producerEnvelopeSigningBytes,
+} from "./producer-envelope-wire.js";
+import { sha256 } from "./sha256.js";
 import { directoryKeyCounts } from "./spki.js";
 
 // The generic COSE Receipt verifier (leaf bytes and a public key), for
@@ -529,6 +539,9 @@ export async function verifyRekorReceipt(
         base64Canonical(receipt.body),
       ),
     );
+    // The limit Go, Python and Rust read the body with (vectors/json-nesting/).
+    if (nestedTooDeep(entry))
+      return fail("unreadable receipt: body nested too deeply");
     if (!object(entry) || entry.kind !== "dsse")
       return fail("entry kind is not dsse");
     const spec = entry.spec || {};
@@ -754,5 +767,533 @@ export async function verifyWitnessReceipts(
           : "withheld",
     findings,
     receipts: results,
+  };
+}
+
+/**
+ * The verification-material kind of a witness Receipt over a Checkpointed
+ * Local Log anchor, and the check over it (spec/interop-profile-v1.md
+ * §6.2.2). `anchor_witnessed` is not an envelope property and never enters
+ * the profile's §8 mapping: it says when a witness the relying party accepts
+ * registered the anchor, and nothing about any artifact under it.
+ */
+export const ANCHOR_WITNESS_KIND = "cll-witness-receipt";
+export const ANCHOR_WITNESS_PROPERTY = "anchor_witnessed";
+
+export type AnchorWitnessStatus =
+  | "PASS"
+  | "FAIL"
+  | "NOT_PRESENT"
+  | "NOT_CHECKED";
+
+/**
+ * The relying party's witness list: each witness's name and the hex DER
+ * SubjectPublicKeyInfo keys it signs Receipts under (Ed25519 for EdDSA,
+ * ECDSA P-256 for ES256). An entry of any other shape lists no key.
+ */
+export interface AnchorWitnessPolicy {
+  readonly witnesses: readonly {
+    readonly name: string;
+    readonly keys: readonly string[];
+  }[];
+}
+
+/** One Receipt's status, its witness when it passed, and its registration
+ * time (a NumericDate) when it passed with a protected `iat`. */
+export interface AnchorReceiptReport {
+  readonly status: Exclude<AnchorWitnessStatus, "NOT_PRESENT">;
+  readonly witness: string | null;
+  readonly registration_time: number | null;
+}
+
+/** `anchor_witnessed` over every Receipt for one anchor. `witness` and
+ * `witnessed_time` always come from the same Receipt. */
+export interface AnchorWitnessReport {
+  readonly status: AnchorWitnessStatus;
+  readonly receipts: readonly AnchorReceiptReport[];
+  readonly witness: string | null;
+  readonly witnessed_time: number | null;
+}
+
+const ANCHOR_DIGEST = /^[0-9a-f]{64}$/u;
+const LOWER_HEX = /^(?:[0-9a-f]{2})*$/u;
+const ANCHOR_ED25519_PREFIX = "302a300506032b6570032100";
+const P256_SPKI_PREFIX =
+  "3059301306072a8648ce3d020106082a8648ce3d03010703420004";
+const MAX_ANCHOR_RECEIPT_OCTETS = 10 * 1024 * 1024;
+const MAX_ANCHOR_PROOFS = 16;
+const MAX_ANCHOR_TREE_SIZE = 1n << 62n;
+// Labels below this are private use (RFC 9052 section 16.4).
+const PRIVATE_LABEL = -65536n;
+
+/** A Receipt in the one form of §6.2.2. */
+interface AnchorReceipt {
+  readonly alg: "ed25519" | "p256";
+  readonly proofs: readonly {
+    readonly size: bigint;
+    readonly index: bigint;
+    readonly path: readonly Uint8Array[];
+  }[];
+  readonly time: number | null;
+}
+
+function anchorPathLength(size: bigint, index: bigint): number {
+  let count = 0;
+  while (size > 1n) {
+    let k = 1n;
+    while (k * 2n < size) k *= 2n;
+    if (index < k) size = k;
+    else [size, index] = [size - k, index - k];
+    count += 1;
+  }
+  return count;
+}
+
+/** Step 1 of profile v1 §6.2.2, or null when the octets are not in the form. */
+function parseAnchorReceipt(receipt: Uint8Array): AnchorReceipt | null {
+  try {
+    if (receipt.length === 0 || receipt.length > MAX_ANCHOR_RECEIPT_OCTETS)
+      return null;
+    const outer = decodeReceiptItem(receipt, true);
+    if (
+      !(outer instanceof CborTag) ||
+      outer.tag !== 18n ||
+      !Array.isArray(outer.value) ||
+      outer.value.length !== 4
+    )
+      return null;
+    const [protectedBytes, unprotected, payload, signature] =
+      outer.value as readonly CborValue[];
+    if (
+      !(protectedBytes instanceof Uint8Array) ||
+      protectedBytes.length === 0 ||
+      payload !== null ||
+      !(signature instanceof Uint8Array) ||
+      signature.length !== 64
+    )
+      return null;
+    const headers = decodeReceiptItem(protectedBytes, false);
+    if (!(headers instanceof CborMap)) return null;
+    let time: number | null = null;
+    for (const [label, value] of headers.entries) {
+      if (label === 1n) {
+        if (value !== -8n && value !== -7n) return null;
+      } else if (label === 395n) {
+        if (value !== 1n) return null;
+      } else if (label === 4n) {
+        if (!(value instanceof Uint8Array)) return null;
+      } else if (label === HDR_CWT_CLAIMS) {
+        if (!(value instanceof CborMap)) return null;
+        const iat = value.get(CWT_IAT);
+        if (typeof iat === "bigint" && iat >= 0n && iat <= MAX_IAT)
+          time = Number(iat);
+      } else if (!(typeof label === "bigint" && label < PRIVATE_LABEL))
+        return null;
+    }
+    const alg = headers.get(1n);
+    if (alg === undefined || !headers.has(395n)) return null;
+    if (!(unprotected instanceof CborMap) || unprotected.entries.length !== 1)
+      return null;
+    const vdp = unprotected.get(396n);
+    if (!(vdp instanceof CborMap) || vdp.entries.length !== 1) return null;
+    const raw = vdp.get(-1n);
+    if (
+      !Array.isArray(raw) ||
+      raw.length === 0 ||
+      raw.length > MAX_ANCHOR_PROOFS
+    )
+      return null;
+    const proofs = [];
+    for (const blob of raw as readonly CborValue[]) {
+      if (!(blob instanceof Uint8Array)) return null;
+      const proof = decodeReceiptItem(blob, false);
+      if (!Array.isArray(proof) || proof.length !== 3) return null;
+      const [size, index, path] = proof as readonly CborValue[];
+      if (
+        typeof size !== "bigint" ||
+        typeof index !== "bigint" ||
+        index < 0n ||
+        index >= size ||
+        size > MAX_ANCHOR_TREE_SIZE ||
+        !Array.isArray(path) ||
+        path.length !== anchorPathLength(size, index) ||
+        !(path as readonly CborValue[]).every(
+          (node) => node instanceof Uint8Array && node.length === 32,
+        )
+      )
+        return null;
+      proofs.push({ size, index, path: path as readonly Uint8Array[] });
+    }
+    return { alg: alg === -8n ? "ed25519" : "p256", proofs, time };
+  } catch {
+    return null;
+  }
+}
+
+/** The policy's listed keys in order (§6.2.2 step 2): lowercase hex of one
+ * of two exact SubjectPublicKeyInfo shapes. */
+function anchorPolicyKeys(policy: unknown): {
+  readonly name: string;
+  readonly type: "ed25519" | "p256";
+  readonly spki: Uint8Array;
+}[] {
+  const rows =
+    typeof policy === "object" && policy !== null
+      ? (policy as { witnesses?: unknown }).witnesses
+      : undefined;
+  const out: { name: string; type: "ed25519" | "p256"; spki: Uint8Array }[] =
+    [];
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (typeof row !== "object" || row === null) continue;
+    const { name, keys } = row as { name?: unknown; keys?: unknown };
+    if (typeof name !== "string" || !Array.isArray(keys)) continue;
+    for (const key of keys) {
+      if (typeof key !== "string" || !LOWER_HEX.test(key)) continue;
+      const type =
+        key.length === 88 && key.startsWith(ANCHOR_ED25519_PREFIX)
+          ? "ed25519"
+          : key.length === 182 && key.startsWith(P256_SPKI_PREFIX)
+            ? "p256"
+            : null;
+      if (type !== null) out.push({ name, type, spki: hexToBytes(key) });
+    }
+  }
+  return out;
+}
+
+/**
+ * Steps 1 to 5 of profile v1 §6.2.2 for one Receipt over the anchor whose
+ * digest is `anchorDigest` (64 lowercase hex characters). The signature is
+ * checked by {@link verifyCoseReceipt} with the anchor digest's 32 octets as
+ * the leaf entry. A runtime that cannot verify the Receipt's algorithm
+ * reports it `NOT_CHECKED`. Never throws.
+ */
+export async function checkAnchorReceipt(
+  anchorDigest: string,
+  receipt: Uint8Array,
+  policy: AnchorWitnessPolicy | unknown,
+): Promise<AnchorReceiptReport> {
+  const report = (
+    status: AnchorReceiptReport["status"],
+    witness: string | null = null,
+    time: number | null = null,
+  ): AnchorReceiptReport => ({
+    status,
+    witness,
+    registration_time: time,
+  });
+  if (!ANCHOR_DIGEST.test(anchorDigest)) return report("FAIL");
+  return await receiptOverEntry(hexToBytes(anchorDigest), receipt, policy);
+}
+
+/**
+ * Steps 1 to 5 of profile v1 §6.2.2 for one Receipt whose leaf entry is
+ * `entry` (32 octets): the anchor digest for `anchor_witnessed`, a card
+ * statement's entry for `card_registered` (standard-history-v0 §13.2). The
+ * passing key's name is reported as `witness`. Never throws.
+ */
+async function receiptOverEntry(
+  entry: Uint8Array,
+  receipt: unknown,
+  policy: unknown,
+): Promise<AnchorReceiptReport> {
+  const report = (
+    status: AnchorReceiptReport["status"],
+    witness: string | null = null,
+    time: number | null = null,
+  ): AnchorReceiptReport => ({
+    status,
+    witness,
+    registration_time: time,
+  });
+  if (!(receipt instanceof Uint8Array)) return report("FAIL");
+  const parsed = parseAnchorReceipt(receipt);
+  if (parsed === null) return report("FAIL");
+  const keys = anchorPolicyKeys(policy).filter(
+    ({ type }) => type === parsed.alg,
+  );
+  if (keys.length === 0) return report("NOT_CHECKED");
+  let unavailable = false;
+  for (const { name, spki } of keys) {
+    const result = await verifyCoseReceipt(receipt, entry, spki);
+    if (result.ok) return report("PASS", name, parsed.time);
+    if (result.unavailable) unavailable = true;
+  }
+  return report(unavailable ? "NOT_CHECKED" : "FAIL");
+}
+
+/**
+ * Profile v1 §6.2.2's choice among passing reports: the earliest
+ * registration time, the first received of equal times, and with no timed
+ * one the first passing one.
+ */
+function earliest<T extends { readonly registration_time: number | null }>(
+  passed: readonly T[],
+): T | undefined {
+  let chosen: T | undefined;
+  for (const r of passed) {
+    if (
+      chosen === undefined ||
+      (r.registration_time !== null &&
+        (chosen.registration_time === null ||
+          r.registration_time < chosen.registration_time))
+    )
+      chosen = r;
+  }
+  return chosen;
+}
+
+/**
+ * `anchor_witnessed` over `receipts`, in the order received, for the anchor
+ * `anchorDigest` under the relying party's witness `policy` (profile v1
+ * §6.2.2). The anchor's witnessed time is the earliest registration time of a
+ * passing Receipt, with that Receipt's witness; the first received wins a
+ * tie. With no timed passing Receipt, the first passing one names the
+ * witness. A failing Receipt takes nothing from a passing one. Never throws.
+ */
+export async function checkAnchorWitnessed(
+  anchorDigest: string,
+  receipts: readonly Uint8Array[],
+  policy: AnchorWitnessPolicy | unknown,
+): Promise<AnchorWitnessReport> {
+  const reports: AnchorReceiptReport[] = [];
+  for (const receipt of receipts)
+    reports.push(await checkAnchorReceipt(anchorDigest, receipt, policy));
+  const statuses = new Set(reports.map((r) => r.status));
+  const status: AnchorWitnessStatus =
+    reports.length === 0
+      ? "NOT_PRESENT"
+      : statuses.has("PASS")
+        ? "PASS"
+        : statuses.has("FAIL")
+          ? "FAIL"
+          : "NOT_CHECKED";
+  const chosen = earliest(reports.filter((r) => r.status === "PASS"));
+  return {
+    status,
+    receipts: reports,
+    witness: chosen?.witness ?? null,
+    witnessed_time: chosen?.registration_time ?? null,
+  };
+}
+
+// --- card statements: spec/standard-history-v0.md §13 ----------------------
+
+/**
+ * `card_registered` (standard-history-v0 §13.3): whether a transparency
+ * service the relying party accepts logged the holder's statement of exactly
+ * these card octets, and when. It is not a card property and changes no
+ * envelope property or IP §8 status; it never shows that the counts are
+ * right, that the card is under the anchor, or that it is the holder's only
+ * card.
+ */
+export const CARD_REGISTERED_PROPERTY = "card_registered";
+const CARD_METHOD =
+  "SCITT Transparent Statement over the card digest, RFC 9942 Receipts (standard-history-v0 §13)";
+const RECEIPTS_LABEL = 394n;
+
+/** One card statement's status, and when it passed, its service and its
+ * registration time (a NumericDate, or null when the Receipt has none). */
+export interface CardStatementReport {
+  readonly status: Exclude<AnchorWitnessStatus, "NOT_PRESENT">;
+  readonly service: string | null;
+  readonly registration_time: number | null;
+}
+
+/** `card_registered` over every card statement beside one card. `service`
+ * and `registration_time` always come from the same Receipt. */
+export interface CardRegisteredReport {
+  readonly status: AnchorWitnessStatus;
+  readonly method: string;
+  readonly statements: readonly CardStatementReport[];
+  readonly service: string | null;
+  readonly registration_time: number | null;
+}
+
+interface CardStatement {
+  readonly protectedBytes: Uint8Array;
+  readonly iss: string;
+  readonly sub: string;
+  readonly payload: Uint8Array;
+  readonly signature: Uint8Array;
+  readonly receipts: readonly Uint8Array[];
+}
+
+/** Step 1 of §13.3: a card statement in the one form of §13.1, decoded
+ * under the receipt encoding rule of profile v1 §6.2.2, or null. */
+function parseCardStatement(octets: unknown): CardStatement | null {
+  try {
+    if (
+      !(octets instanceof Uint8Array) ||
+      octets.length === 0 ||
+      octets.length > MAX_ANCHOR_RECEIPT_OCTETS
+    )
+      return null;
+    const outer = decodeReceiptItem(octets, true);
+    if (
+      !(outer instanceof CborTag) ||
+      outer.tag !== 18n ||
+      !Array.isArray(outer.value) ||
+      outer.value.length !== 4
+    )
+      return null;
+    const [protectedBytes, unprotected, payload, signature] =
+      outer.value as readonly CborValue[];
+    if (
+      !(protectedBytes instanceof Uint8Array) ||
+      protectedBytes.length === 0 ||
+      !(payload instanceof Uint8Array) ||
+      payload.length !== 32 ||
+      !(signature instanceof Uint8Array) ||
+      signature.length !== 64
+    )
+      return null;
+    const headers = decodeReceiptItem(protectedBytes, false);
+    if (!(headers instanceof CborMap)) return null;
+    for (const [label, value] of headers.entries) {
+      if (label === 1n) {
+        if (value !== -8n) return null;
+      } else if (label === HDR_CWT_CLAIMS) {
+        if (
+          !(value instanceof CborMap) ||
+          typeof value.get(1n) !== "string" ||
+          typeof value.get(2n) !== "string"
+        )
+          return null;
+      } else if (label === 4n) {
+        if (!(value instanceof Uint8Array)) return null;
+      } else if (label === 3n) {
+        if (typeof value !== "string") return null;
+      } else if (!(typeof label === "bigint" && label < PRIVATE_LABEL))
+        return null;
+    }
+    const claims = headers.get(HDR_CWT_CLAIMS);
+    if (!headers.has(1n) || !(claims instanceof CborMap)) return null;
+    if (
+      !(unprotected instanceof CborMap) ||
+      unprotected.entries.length !== 1 ||
+      unprotected.entries[0]![0] !== RECEIPTS_LABEL
+    )
+      return null;
+    const receipts = unprotected.entries[0]![1];
+    if (
+      !Array.isArray(receipts) ||
+      receipts.length === 0 ||
+      receipts.length > MAX_ANCHOR_PROOFS ||
+      !(receipts as readonly CborValue[]).every((r) => r instanceof Uint8Array)
+    )
+      return null;
+    return {
+      protectedBytes,
+      iss: claims.get(1n) as string,
+      sub: claims.get(2n) as string,
+      payload,
+      signature,
+      receipts: receipts as readonly Uint8Array[],
+    };
+  } catch {
+    return null;
+  }
+}
+
+const bytesEqual = (a: Uint8Array, b: Uint8Array): boolean =>
+  a.length === b.length && a.every((byte, i) => byte === b[i]);
+
+/**
+ * Steps 1 to 5 of standard-history-v0 §13.3 for one card statement beside
+ * `card` (the card octets, hashed and never parsed), under the holder key
+ * identifier `holder` (the envelope's `responder`, 64 lowercase hex), the
+ * anchor `anchor` (the envelope's `anchor.digest`) and the relying party's
+ * transparency `policy` (profile v1 §6.2.2's witness policy form). A runtime
+ * without Ed25519 reports a statement in the form `NOT_CHECKED`. Never throws.
+ */
+export async function checkCardStatement(
+  card: Uint8Array,
+  holder: string,
+  anchor: string,
+  octets: Uint8Array,
+  policy: AnchorWitnessPolicy | unknown,
+): Promise<CardStatementReport> {
+  const report = (
+    status: CardStatementReport["status"],
+    service: string | null = null,
+    time: number | null = null,
+  ): CardStatementReport => ({ status, service, registration_time: time });
+  const statement = parseCardStatement(octets);
+  if (statement === null) return report("FAIL");
+  // Step 2: the statement is about this card, by this key.
+  if (
+    !(card instanceof Uint8Array) ||
+    !bytesEqual(statement.payload, sha256(card))
+  )
+    return report("FAIL");
+  if (statement.iss !== holder || statement.sub !== anchor)
+    return report("FAIL");
+  if (typeof holder !== "string" || !ANCHOR_DIGEST.test(holder))
+    return report("FAIL");
+  // Step 3: strict Ed25519 under the raw holder key.
+  const message = producerEnvelopeSigningBytes(
+    statement.protectedBytes,
+    statement.payload,
+  );
+  const key = hexToBytes(holder);
+  if (!strictEd25519(key, statement.signature)) return report("FAIL");
+  let verified: boolean;
+  try {
+    verified = await verifyEd25519Strict(key, statement.signature, message);
+  } catch {
+    // verifyEd25519Strict throws only when this runtime has no Ed25519.
+    return report("NOT_CHECKED");
+  }
+  if (!verified) return report("FAIL");
+  // Steps 4 and 5: each Receipt over the statement entry E.
+  const entry = sha256(message);
+  const reports: AnchorReceiptReport[] = [];
+  for (const receipt of statement.receipts)
+    reports.push(await receiptOverEntry(entry, receipt, policy));
+  const chosen = earliest(reports.filter((r) => r.status === "PASS"));
+  if (chosen !== undefined)
+    return report("PASS", chosen.witness, chosen.registration_time);
+  return report(
+    reports.some((r) => r.status === "FAIL") ? "FAIL" : "NOT_CHECKED",
+  );
+}
+
+/**
+ * `card_registered` over `statements` (each the octets of one card
+ * statement, in the order received) beside `card`, under the holder key
+ * identifier `holder`, the anchor `anchor` (the envelope's `anchor.digest`)
+ * and the relying party's transparency `policy` (standard-history-v0 §13.3). The card's registration time and service come
+ * from one passing statement, chosen as profile v1 §6.2.2 chooses a witnessed
+ * time. A failing statement takes nothing from a passing one. Never throws.
+ */
+export async function checkCardRegistered(
+  card: Uint8Array,
+  holder: string,
+  anchor: string,
+  statements: readonly Uint8Array[] | null | undefined,
+  policy: AnchorWitnessPolicy | unknown,
+): Promise<CardRegisteredReport> {
+  const reports: CardStatementReport[] = [];
+  for (const octets of statements ?? [])
+    reports.push(
+      await checkCardStatement(card, holder, anchor, octets, policy),
+    );
+  const statuses = new Set(reports.map((r) => r.status));
+  const status: AnchorWitnessStatus =
+    reports.length === 0
+      ? "NOT_PRESENT"
+      : statuses.has("PASS")
+        ? "PASS"
+        : statuses.has("FAIL")
+          ? "FAIL"
+          : "NOT_CHECKED";
+  const chosen = earliest(reports.filter((r) => r.status === "PASS"));
+  return {
+    status,
+    method: CARD_METHOD,
+    statements: reports,
+    service: chosen?.service ?? null,
+    registration_time: chosen?.registration_time ?? null,
   };
 }

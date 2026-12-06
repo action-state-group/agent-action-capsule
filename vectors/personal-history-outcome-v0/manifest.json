@@ -5,7 +5,7 @@
   "generator": "python/scripts/generate_personal_history_outcome_v0_vectors.py",
   "run": {
     "path": "personal-history-basic-v0/responder-run.json",
-    "sha256": "f7d77d56d81ca187cb9a8118f8a15aae5407f5a96aca1c5525a5f5d2e827b848"
+    "sha256": "c65753e375e77eeaa477590500c03f2f21ac38fa60a55dbdde6be3b81fc975e7"
   },
   "native_objects": {
     "corpus": "adapters/x402/cases.json",
@@ -15,8 +15,8 @@
   "files": [
     {
       "path": "vectors.json",
-      "sha256": "780e3ad5ca167ea443a888b352eb6330be56764121afacba97716200a4e87fb4",
-      "count": 25
+      "sha256": "cee3adfc48a35210abdd1c5ff5730a00512fae86ccee7f10b7cca6ac24658654",
+      "count": 29
     }
   ]
 }

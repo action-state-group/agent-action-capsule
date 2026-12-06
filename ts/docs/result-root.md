@@ -39,7 +39,13 @@ discloses headers under `agent_input`): `record_type: "evidence_result"`,
 document verbatim under `statement` (`evidencebook.Book.Bundle` on a jsonl
 profile, which is what `capsulectl result build` followed by
 `bundle --disclose` produces; `test/testdata/result-root-book-bundle.json`).
-A header of any other `record_type` is not a Result root. In book form the
+A header of any other `record_type` is not a Result root. A record that
+carries its own record header in the top-level `evidence_record_header`
+member (the evidencebook library's member for a capsule its caller sealed
+into the book; one implementation's member, not an AAC member) discloses its own
+`agent_input`, not a header, so only the payload form applies to it: an
+`agent_input` there shaped like an `evidence_result` header is not a
+Result. In book form the
 `statement` is validated by the same structural mirror, and a finding is
 rooted at `agent_input.statement` so the error names the statement. The
 model records which form it read (`form: "payload" | "book"`); headlines,
@@ -145,15 +151,44 @@ without `out_of_scope_allowed`, on a typed claim, or with carrier status
 absent with one; two claims of one requirement that disagree on either
 copied fact; and, when a claim is dated, a `generated_at` that is not an RFC
 3339 date-time with an offset or an `applies_from` that is not a calendar
-date. A claim is `later` when `applies_from` is after the UTC date of
-`generated_at` (`laterClaimIds`, `utcDateOf`): it is in no bucket, outside
+date. When the document states `applicability_as_of`, the validator also
+refuses a `generated_at` that does not parse, an `applicability_as_of` that
+is not a calendar date, and one after the UTC date of `generated_at`. A claim
+is `later` when `applies_from` is after the as-of date (`asOfDate`:
+`applicability_as_of` when stated, else the UTC date of `generated_at`;
+`laterClaimIds`, `utcDateOf`): it is in no bucket, outside
 `evaluated_population` and `unknown_count`, and counted as
 `coverage.notYetInForce`. The page draws the fourth bucket only when the
 Result carries it, a "not yet in force" list apart from the buckets, each
 later verdict as "(readiness)", and, whenever a claim is dated, "In force as
 of <date>" with the label that the dates and the switch come from the
 contract and are not re-checked here. `ResultClaim.outOfScopeAllowed`,
-`appliesFrom` and `later` carry the copied facts.
+`appliesFrom` and `later` carry the copied facts. `ResultRoot.applicabilityAsOf`
+carries the producer's stated as-of date, which a view labels as stated by the
+producer, never as verified or as copied from the contract. A view that shows
+it shows the UTC date of `generatedAt` (`utcDateOf`) beside it, each labeled,
+never one in place of the other.
+
+**Reason (spec §4.4).** `ResultClaim.reason` carries a claim's `reason` token
+as written, and `reasonKind` its kind from `REASON_KINDS`, the section's
+registry: `finding` (a check failed; a renderer shows it as a warning),
+`setting` (the producer's trust configuration; shown neutrally) or
+`unregistered` (a token this revision does not list; shown raw and
+neutrally, never as a finding). Nothing in this module reads either: no
+bucket, count or claim axis changes with them. A renderer labels the reason
+as the producer's statement.
+
+**Subject bundle (spec §4.5).** `ResultClaim.subjectBundle` carries a
+claim's `subject_bundle.digest`: the bundle digest of the Evidence Bundle the
+producer names as showing the claim's subject. Nothing in this module reads
+it. `subjectBundleBinding(claim.subjectBundle, carried)` compares a Bundle
+carried beside the Result (or `undefined` for none) by `bundleDigest` and
+returns `matched`, `different`, `not_carried` or `unbound`. A `matched`
+Bundle is still verified on its own, and a failed check stays visible; a
+`different` one is never shown as the claim's. That a view held a Bundle
+back by disclosure policy is the view's own statement, which the caller
+words. `validateEvidenceResult` checks the member's `digest_alg` and `digest`; like every
+digest ref in this mirror, it does not reject an extra member, which the schema does.
 
 **Counts are recomputed from the claims.** Coverage counts evaluations, one
 per claim (`spec/evidence-result-v0.md` §3), so `evaluated_population` and
@@ -189,6 +224,19 @@ naming every carrier (`bundle carries 2 Result v0 documents: root <id> and
 answers true for such a bundle -- the root does carry one -- so the
 dispatch reaches the precise error rather than falling through to another
 root family.
+
+**One gate, two languages.** The carrier test and the one-document rule
+live in `src/result-root-gate.ts` (internal; `buildResultRoot`,
+`isResultRoot` and `carriesResultDocument` are its public faces) and in Go
+as `evidenceresult.RootOf` and `evidenceresult.CarriesResult`. Both read a
+member only when the record's identity verified and its disclosure matched,
+and both run `vectors/result-root/` (generated by
+`test/result-root-go-parity.test.ts`). `CarriesResult` is the dispatch
+test, true whatever the document's shape; `RootOf` returns the member, form
+and document or a typed refusal (`bundle_malformed`, `root_not_supplied`,
+`root_failed_verification`, `not_result`, `both_members`, `second_carrier`,
+`statement_missing`, checked in that order) and leaves validating the
+document to `Check`.
 
 **A close claim's state is read from links, not from the claim.** A claim
 of `type: "close"` with a readable `close` body (`close_state` in

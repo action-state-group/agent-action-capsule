@@ -62,8 +62,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
 3. APACHE-2.0 CODE
-   (code brought in from other Action State Group repositories under its
-   original license; nothing was relicensed)
+   (code brought in under its original license, from other Action State Group
+   repositories or, for schemas/vendor/ucp/, from the Universal Commerce
+   Protocol; nothing was relicensed)
 ================================================================================
 
 The following paths are licensed under the Apache License, Version 2.0 (see
@@ -83,6 +84,9 @@ and by this listing. Any other file carrying that header is Apache-2.0 too.
 - The shared repository tooling .github/release.py, .github/test_release.py,
   .github/leak_lint.py, .github/test_leak_lint.py and
   .github/workflows/leak-lint.yml.
+- schemas/vendor/ucp/: unmodified JSON Schemas of the Universal Commerce
+  Protocol (https://github.com/Universal-Commerce-Protocol/ucp), with UCP's own
+  LICENSE beside them. Their files carry no per-file header.
 
 The conformance vectors those implementations read (vectors/evidence-request/)
 remain BSD-3-Clause under section 2.

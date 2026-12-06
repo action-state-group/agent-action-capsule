@@ -14,7 +14,8 @@ Go-, TypeScript- and Rust-sealed capsules in every implementation.
 | `envelope` | Producer Envelope (COSE_Sign1 over the Capsule ID), a record's producer signature | `go/envelope` |
 | `bundle` (feature `bundle`) | Evidence Bundle v2 codec and verifier; `verify_bundle_strict` and the producer `build_evidence_bundle` with feature `strict` | `go/bundle` |
 | `witness` (feature `strict`) | witness receipts (`cll`, `rekor`, `scrapi`) in `checkpoint.witnesses` | Python `witness` |
-| `settlement` (feature `settlement`) | two-party settlement records (`draft-mih-agent-settlement-records-00`) | Python `settlement` |
+| `inference_history` (feature `inference-history`) | the Standard level of inference-service history: `period_counts`, the artifact, and the checks over one, under `inference-service-history/0`, `/1` or `/2` (`spec/inference-service-history-profile-v0.md`) | none yet |
+| `settlement` (feature `settlement`) | two-party settlement records (`draft-mih-agent-settlement-records-01`) | Python `settlement` |
 
 ```rust
 use agent_action_capsule::verify::{decode_capsule_json, verify};
@@ -46,7 +47,7 @@ checkpoint read only from its signed COSE form, producer-selected Bundles, the
 `checkpoint.witnesses` under a witness directory the caller supplies (none is
 trusted by default). Its result carries a `VALID`, `INCOMPLETE` or `INVALID`
 verdict; the plain `verify_bundle` is unchanged. It adds
-`scitt-cose-receipt`, `coset` and `p256`. `vectors/bundle/strict/README.md`
+`p256`. `vectors/bundle/strict/README.md`
 describes every rule.
 
 ```rust
@@ -98,8 +99,16 @@ let bundle = build_evidence_bundle(&source, &BuildOptions::new(root, Interval::F
 The `settlement` feature adds `settlement::verify_settlements`, which derives
 payment and delivery states from both parties' leg records.
 
-Not yet in Rust: Disclosure Envelopes, composed bundles, and the emitter and
-presentation layers.
+The `inference-history` feature adds `inference_history`: `Definition::from_document`
+checks a Standard definition, `period_counts` and `artifact` derive a History at a
+period-boundary anchor, and `check_artifact` checks one against the card it
+embeds (the card's checkpoints, signatures and receipts are the caller's).
+
+`disclosure` builds and verifies Disclosure Envelopes (`build`, `verify_envelope`)
+and builds one from the plain disclosure policy file (`build_from_policy`,
+`docs/disclosure-policy.md`).
+
+Not yet in Rust: the emitter and presentation layers.
 
 ## Development
 
@@ -112,9 +121,8 @@ cargo test --locked --all-features
 ```
 
 The tests read `../../vectors/`, `../../provenance-mode-vectors/` and
-`../../spec/REGISTRY.md`. `data/REGISTRY.md` and `data/cpb_provisional.json`
-are byte copies of `spec/REGISTRY.md` and
-`python/agent_action_capsule/data/cpb_provisional.json`; the `drift` test
-fails until a changed source is copied over.
+`../../spec/REGISTRY.md`. `data/REGISTRY.md` is a byte copy of
+`spec/REGISTRY.md`; the `drift` test fails until a changed source is copied
+over.
 
 Licensed under BSD-3-Clause.

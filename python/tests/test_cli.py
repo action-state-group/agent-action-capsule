@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """CLI front door + optional two-layer composition.
 
-The payload-only paths run with zero extras. The --transparent tests adapt to the
-environment: the real two-layer path runs only when scitt-cose is installed
-(importorskip); the graceful-missing-dependency path runs only when it is not.
+The payload-only paths run with zero extras. The real two-layer --transparent path
+runs only when scitt-cose is installed; the graceful-missing-dependency path runs
+everywhere, hiding scitt-cose when it is installed.
 """
 import importlib.util
 import json
@@ -56,15 +56,24 @@ def test_malformed_input_is_exit_2_not_traceback(capsys, tmp_path):
 
 
 # ------------------------------------------------------------- transparent path
-@pytest.mark.skipif(_SCITT, reason="scitt-cose installed; missing-dep path not exercised")
-def test_transparent_missing_dependency_is_graceful(capsys, tmp_path):
+def test_transparent_missing_dependency_is_graceful(capsys, tmp_path, monkeypatch):
+    # Simulate a missing [transparent] extra even where scitt-cose is installed (every
+    # CI job installs it): a None entry in sys.modules makes `import scitt_cose` raise
+    # ImportError, and dropping any cached `transparent` module forces the CLI's
+    # `from . import transparent` to re-import it and hit that error.
+    import agent_action_capsule
+
+    monkeypatch.setitem(sys.modules, "scitt_cose", None)
+    monkeypatch.delitem(sys.modules, "agent_action_capsule.transparent", raising=False)
+    monkeypatch.delattr(agent_action_capsule, "transparent", raising=False)
     stmt = tmp_path / "s.cose"
     stmt.write_bytes(b"x")
     key = tmp_path / "k.pem"
     key.write_text("x")
     rc = main(["verify", "--transparent", str(stmt), "--issuer-key", str(key)])
     assert rc == 2
-    assert "transparent" in capsys.readouterr().err.lower()
+    err = capsys.readouterr().err
+    assert "needs the optional substrate verifier" in err and "scitt_cose" in err
 
 
 @pytest.mark.skipif(not _SCITT, reason="needs the optional [transparent] extra")
@@ -107,7 +116,12 @@ def test_transparent_two_layers_self_attested_then_anchored(capsys, tmp_path):
 
     # with a verified receipt -> anchored
     leaf = hashlib.sha256(stmt).hexdigest()
-    receipt = build_receipt(leaf_entry_hex=leaf, leaf_index=0, tree_entries_hex=[leaf], alg="EdDSA", log_private_key_pem=priv)
+    # RFC 9943 Section 6: a Receipt carries iss, sub and kid (and the
+    # verifier requires them on a receipt issued from the cutoff on).
+    receipt = build_receipt(
+        leaf_entry_hex=leaf, leaf_index=0, tree_entries_hex=[leaf], alg="EdDSA", log_private_key_pem=priv,
+        iss="did:web:ts.example", sub="urn:agent-action-capsule:po", kid=b"log-key", iat=1795651200,
+    )
     tf = tmp_path / "transparent.cose"
     tf.write_bytes(attach_receipts(stmt, [receipt]))
     rc = main(["verify", "--transparent", str(tf), "--issuer-key", str(pk), "--log-key", str(pk), "--leaf-entry-hex", leaf])

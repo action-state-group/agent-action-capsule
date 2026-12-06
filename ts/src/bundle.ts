@@ -3,10 +3,7 @@ import {
   leafCount,
   MmrTree,
   rangeProof,
-  rootFromPeaks,
-  verifyHexInclusion,
   verifyRange,
-  type MmrInclusionProof,
   type MmrRangeProof,
 } from "@action-state-group/cll";
 import {
@@ -22,6 +19,20 @@ import {
   sha256Hex,
   type ParsedJson,
 } from "./json.js";
+import { MAX_NESTING_DEPTH, nestedTooDeep } from "./nesting.js";
+import {
+  base64UrlDecode,
+  decodeCose,
+  encodeBase64Url,
+  hex,
+  integer,
+  loadCheckpointMetadata,
+  object,
+  parseProof,
+  signedCheckpointFields,
+  verifyProof,
+  type CheckpointMetadata,
+} from "./cll-checkpoint.js";
 import {
   DISCLOSURE_INELIGIBLE_FIELD,
   DISCLOSURE_MATCH,
@@ -37,12 +48,24 @@ import {
   COMPOSED_KIND,
   verifyComposed,
   type ComposedResult,
+  type SignatureVerifier,
 } from "./composed.js";
 import {
   verifyProducerEnvelope,
   verifyRecordSignature,
   type RecordSignatureVerdict,
 } from "./producer-envelope-verification.js";
+import {
+  categoryCoverageFails,
+  checkCategoryCoverage,
+  type CategoryCoverageInputs,
+  type CategoryCoverageResult,
+} from "./category-coverage.js";
+import {
+  PARENT_LOG_WITNESS_KIND,
+  verifyParentLogWitness,
+  type ParentWitnessResult,
+} from "./parent-witness.js";
 import { disclosureEligibleFields } from "./registries.js";
 import { verifyClass1, type VerificationResult } from "./verify.js";
 import {
@@ -86,6 +109,11 @@ export interface DisclosureResult {
  * the Go reference does, go/bundle/bundle.go `extensions`): `composed`
  * carries that verification. `status` says only whether a viewer module
  * applies the block's meaning; a malformed block is `uninterpreted`.
+ *
+ * In strict mode a `parent-log-witness/v1` block's entry carries that
+ * block's strict result status (`pass`, `withheld` or `fail`,
+ * {@link StrictBundleResult.parentWitness}); plain mode leaves it
+ * `uninterpreted`.
  */
 export type ExtensionResult =
   | {
@@ -102,6 +130,12 @@ export type ExtensionResult =
       readonly integrityCovered: boolean;
       /** composed/v1 only: the block's verification (`composed.ts`). */
       readonly composed?: ComposedResult;
+    }
+  | {
+      readonly kind: typeof PARENT_LOG_WITNESS_KIND;
+      readonly status: ParentWitnessResult["status"];
+      readonly integrityCovered: boolean;
+      readonly composed?: never;
     };
 export type { ExtensionInterpreterId } from "./extension-interpreters.js";
 export type {
@@ -134,10 +168,55 @@ export interface BundleVerificationResult {
   readonly countersignatures: readonly CountersignatureResult[];
   readonly verification?: ProducerSelfReport;
   readonly capsuleResults: Readonly<Record<string, VerificationResult>>;
+  /**
+   * The `category_coverage` member's five properties, in report order
+   * (`category-coverage.ts`), or null when the Bundle carries no such member.
+   * Filled in both modes.
+   */
+  readonly categoryCoverage: CategoryCoverageResult | null;
+  /**
+   * Set only for a well-formed empty-history Bundle (draft -02,
+   * "Empty-History Bundles"): the member shows no history. `since` is the
+   * timestamp of its signed checkpoint, or null when it carries none that
+   * verifies.
+   */
+  readonly history?: { readonly state: "none"; readonly since: string | null };
+  /**
+   * Set for a Bundle of the empty-history shape (an empty `records` list and
+   * no `root`), well formed or not, whose `checkpoint.cose` verifies: the key
+   * that signed it and its timestamp. A `controller_binding` join with such a
+   * member is derived from this side (`composed.ts`).
+   */
+  readonly emptyHistoryCheckpoint?: {
+    readonly keyId: string;
+    readonly timestamp: string;
+  };
   /** Only with `strict`. */
   readonly strict?: StrictBundleResult;
 }
-export interface VerifyBundleOptions {
+/**
+ * `categorySets`, `categoryRequest` and `recordCategories` are the inputs a
+ * Bundle cannot carry for its `category_coverage` member
+ * ({@link CategoryCoverageInputs}). In strict mode a `FAIL` of its form,
+ * signature or consistency makes the verdict `INVALID`.
+ */
+export interface VerifyBundleOptions extends CategoryCoverageInputs {
+  /**
+   * The Controller Binding records and revocation statements delivered beside
+   * the Bundle, from which a `composed/v1` `controller_binding` join is
+   * derived (draft -02, "Controller Binding Records"). Without the record a
+   * join names, it is not derivable.
+   */
+  readonly controllerBindings?: readonly Record<string, unknown>[];
+  readonly bindingRevocations?: readonly Record<string, unknown>[];
+  /**
+   * The deployment's signature profile checks for a `composed/v1` member's
+   * carried refusal and response (draft -03, "Carried Signature Profiles"),
+   * such as `verifyCarriedRefusal` and `verifyCarriedResponse`. Without them
+   * every carried signature is signature-unverified.
+   */
+  readonly refusalSignature?: SignatureVerifier;
+  readonly responseSignature?: SignatureVerifier;
   /**
    * Add the checks a verifier handing a verdict to a person needs
    * (vectors/bundle/strict/README.md): each record's producer signature, the
@@ -183,8 +262,10 @@ export interface StrictWitnessesResult extends ClaimResult {
 }
 export interface StrictBundleResult {
   /**
-   * `VALID` when every claim passed, `INVALID` when one failed or the
-   * witnesses failed, `INCOMPLETE` otherwise.
+   * `VALID` when every claim passed, `INVALID` when one failed, the
+   * witnesses or the parent-log witness failed or a gating
+   * `category_coverage` property failed,
+   * `INCOMPLETE` otherwise.
    */
   readonly verdict: "VALID" | "INCOMPLETE" | "INVALID";
   /** `bundle_kind` is `evidence-bundle/v2` and `bundle_version` is `"2"`. */
@@ -210,6 +291,13 @@ export interface StrictBundleResult {
    * the checkpoint authenticated and there is a record. Reported, never gates.
    */
   readonly signerMatchesCheckpoint: boolean | null;
+  /**
+   * The `parent-log-witness/v1` result when the Bundle carries that
+   * extension, else null (also for a Bundle refused by its kind). Like
+   * `witnesses` it is reported beside the claims: only a `fail` changes the
+   * verdict.
+   */
+  readonly parentWitness: ParentWitnessResult | null;
 }
 export type StrictBundleVerificationResult = BundleVerificationResult & {
   readonly strict: StrictBundleResult;
@@ -226,45 +314,16 @@ export class Ed25519UnavailableError extends Error {
   }
 }
 type Bundle = Record<string, unknown>;
-type Proof = MmrInclusionProof;
 const pass = (): ClaimResult => ({ status: "pass", findings: [] });
 const fail = (...findings: string[]): ClaimResult => ({
   status: "fail",
   findings,
 });
-// A JsonNumber (a decoded number kept with its spelling) is a value, not a
-// Bundle object.
-const object = (value: unknown): value is Bundle =>
-  value !== null &&
-  typeof value === "object" &&
-  !Array.isArray(value) &&
-  !(value instanceof JsonNumber);
-const integer = (value: unknown): value is number =>
-  typeof value === "number" && Number.isSafeInteger(value);
-const hex = (value: string): Uint8Array =>
-  Uint8Array.from(value.match(/../gu)!, (byte) => Number.parseInt(byte, 16));
 
 /** Encode a Bundle as unpadded RFC 4648 base64url over UTF-8 JCS bytes. */
 export function encodeFragment(bundle: unknown): string {
   return encodeBase64Url(jcs(bundle));
 }
-/**
- * Decode unpadded base64url, refusing non-zero trailing bits so each byte
- * string has one spelling, as the Go (strict), Python and Rust decoders do.
- */
-function base64UrlDecode(value: string): Uint8Array {
-  const padded = `${value}${"=".repeat((4 - (value.length % 4)) % 4)}`;
-  const binary = atob(padded.replaceAll("-", "+").replaceAll("_", "/"));
-  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-  if (encodeBase64Url(bytes) !== value)
-    throw new TypeError("non-canonical base64url");
-  return bytes;
-}
-const encodeBase64Url = (bytes: Uint8Array): string =>
-  btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/u, "");
 /**
  * Decode an unpadded Evidence Bundle URL fragment without verifying its claims.
  *
@@ -344,7 +403,13 @@ async function verifyPlainAndStrict(
   strict?: StrictBundleVerificationResult;
 }> {
   try {
-    const plain = await verifyPlain(bundle);
+    // A Bundle nested more than MAX_NESTING_DEPTH levels deep is refused
+    // before any recursive check, as in Go, Python and Rust.
+    if (nestedTooDeep(bundle))
+      throw new RangeError(
+        `Bundle nests more than ${MAX_NESTING_DEPTH} levels`,
+      );
+    const plain = await verifyPlain(bundle, options);
     return options.strict === true
       ? {
           plain,
@@ -356,9 +421,10 @@ async function verifyPlainAndStrict(
         }
       : { plain };
   } catch (error) {
-    // A Bundle nested beyond what this implementation can read overflows
-    // the stack (a RangeError). It is refused, never raised: every claim is
-    // bundle_malformed and, in strict mode, the verdict is INVALID.
+    // A Bundle nested too deeply, or beyond what this implementation can
+    // read (a stack overflow), is a RangeError. It is refused, never raised:
+    // every claim is bundle_malformed and, in strict mode, the verdict is
+    // INVALID.
     if (!(error instanceof RangeError)) throw error;
     const plain = malformedBundle();
     return options.strict === true
@@ -374,6 +440,7 @@ async function verifyPlainAndStrict(
               records: [],
               checkpointAuthenticated: false,
               signerMatchesCheckpoint: null,
+              parentWitness: null,
             },
           },
         }
@@ -391,9 +458,13 @@ function malformedBundle(): BundleVerificationResult {
     extensions: [],
     countersignatures: [],
     capsuleResults: {},
+    categoryCoverage: null,
   };
 }
-async function verifyPlain(bundle: unknown): Promise<BundleVerificationResult> {
+async function verifyPlain(
+  bundle: unknown,
+  options: VerifyBundleOptions,
+): Promise<BundleVerificationResult> {
   if (!object(bundle)) return malformedBundle();
   let digest: string | undefined;
   try {
@@ -402,20 +473,52 @@ async function verifyPlain(bundle: unknown): Promise<BundleVerificationResult> {
     /* claims remain independently reportable */
   }
   const collected = await collectRecords(bundle.records);
-  const [intervalCoverage, perRecordMembership] = await completeness(
-    bundle,
-    collected.records,
-  );
+  let graphClosure: ClaimResult;
+  let intervalCoverage: ClaimResult;
+  let perRecordMembership: ClaimResult;
+  let history: BundleVerificationResult["history"];
+  let emptyHistoryCheckpoint: BundleVerificationResult["emptyHistoryCheckpoint"];
+  if (emptyHistory(bundle)) {
+    graphClosure = emptyHistoryForm(bundle);
+    const noRecords: ClaimResult = {
+      status: "withheld",
+      findings: ["no_records"],
+    };
+    [intervalCoverage, perRecordMembership] = [noRecords, noRecords];
+    const signed = (
+      await strictCheckpoint(
+        object(bundle.checkpoint) ? bundle.checkpoint : {},
+        object(bundle.completeness_certificate)
+          ? bundle.completeness_certificate
+          : {},
+      )
+    ).signed;
+    if (signed !== undefined)
+      emptyHistoryCheckpoint = {
+        keyId: signed.key_id,
+        timestamp: signed.timestamp,
+      };
+    if (graphClosure.status === "pass")
+      history = { state: "none", since: signed?.timestamp ?? null };
+  } else {
+    graphClosure = graph(bundle, collected.records, collected.findings);
+    [intervalCoverage, perRecordMembership] = await completeness(
+      bundle,
+      collected.records,
+    );
+  }
   return {
     ...(digest === undefined ? {} : { bundleDigest: digest }),
-    graphClosure: graph(bundle, collected.records, collected.findings),
+    graphClosure,
     intervalCoverage,
     perRecordMembership,
+    ...(history === undefined ? {} : { history }),
+    ...(emptyHistoryCheckpoint === undefined ? {} : { emptyHistoryCheckpoint }),
     disclosures: await disclosures(
       Object.hasOwn(bundle, "disclosures") ? bundle.disclosures : {},
       collected.records,
     ),
-    extensions: await extensions(bundle, digest !== undefined),
+    extensions: await extensions(bundle, digest !== undefined, options),
     countersignatures: Array.isArray(bundle.countersignatures)
       ? bundle.countersignatures.map((value) => ({
           value,
@@ -431,6 +534,7 @@ async function verifyPlain(bundle: unknown): Promise<BundleVerificationResult> {
         }
       : {}),
     capsuleResults: collected.results,
+    categoryCoverage: await checkCategoryCoverage(bundle, options),
   };
 }
 // The checkpoint fields a signed COSE checkpoint states; in strict mode the
@@ -446,12 +550,18 @@ const SIGNED_CHECKPOINT_FIELDS = [
 ] as const;
 /**
  * `completeness.selection` of a producer-selected Bundle: records the
- * producer picked from its log, with no claim about the records between them.
- * Not defined by the Bundle draft; read only in strict mode.
+ * producer picked from its log, each proven on its own, with no claim about
+ * the records between them (Bundle -02).
  */
 export const SELECTION_PRODUCER_SELECTED = "producer-selected";
 /** The interval coverage finding of a producer-selected Bundle. */
 export const SELECTION_NOT_CHECKABLE = "selection_not_checkable";
+/**
+ * The finding for a `completeness.selection` value naming a certificate mode
+ * this verifier does not implement (Bundle -02): interval coverage and
+ * per-record membership are withheld, never failed.
+ */
+export const CERTIFICATE_MODE_UNSUPPORTED = "certificate_mode_unsupported";
 
 async function strict(
   plain: BundleVerificationResult,
@@ -473,6 +583,7 @@ async function strict(
         records: [],
         checkpointAuthenticated: false,
         signerMatchesCheckpoint: null,
+        parentWitness: null,
       },
     };
   const seqs = membershipSeqs(bundle);
@@ -546,7 +657,24 @@ async function strict(
       status: "withheld",
       findings: [SELECTION_NOT_CHECKABLE],
     };
-    perRecordMembership = await selectedMembership(bundle, checkpoint.signed);
+    if (checkpoint.signed !== undefined)
+      perRecordMembership = await selectedMembership(
+        bundle,
+        checkpoint.signed.root,
+        checkpoint.signed.mmr_size,
+        checkpoint.signed.log_id,
+      );
+    else if (checkpoint.claim.status === "fail")
+      // A signed checkpoint the stated copies contradict anchors nothing
+      // (vectors/bundle/strict neg-producer-selected-*-log-id*).
+      perRecordMembership =
+        object(bundle.completeness_certificate) &&
+        "non_record_leaves" in bundle.completeness_certificate
+          ? fail("completeness_certificate_invalid")
+          : { status: "withheld", findings: ["checkpoint_unverified"] };
+    // Without a signed checkpoint the plain reading stands: each proof
+    // against the stated checkpoint, withheld below unless it failed, as for
+    // a range Bundle.
   }
   if (!authenticated) {
     intervalCoverage = unanchored(intervalCoverage);
@@ -577,12 +705,38 @@ async function strict(
     checkpoint.cose,
     options.witnessDirectory,
   );
+  const parentWitness =
+    object(bundle.extensions) &&
+    Object.hasOwn(bundle.extensions, PARENT_LOG_WITNESS_KIND)
+      ? await verifyParentLogWitness(
+          bundle.extensions[PARENT_LOG_WITNESS_KIND],
+          checkpoint.signed,
+          checkpoint.cose,
+          options.witnessDirectory,
+        )
+      : null;
   const checkpointKey = checkpoint.signed?.key_id;
   const failed =
     claims.some((claim) => claim.status === "fail") ||
-    witnesses.status === "fail";
+    witnesses.status === "fail" ||
+    parentWitness?.status === "fail" ||
+    categoryCoverageFails(plain.categoryCoverage);
   return {
     ...plain,
+    ...(parentWitness === null
+      ? {}
+      : {
+          extensions: plain.extensions.map(
+            (extension): ExtensionResult =>
+              extension.kind === PARENT_LOG_WITNESS_KIND
+                ? {
+                    kind: PARENT_LOG_WITNESS_KIND,
+                    status: parentWitness.status,
+                    integrityCovered: extension.integrityCovered,
+                  }
+                : extension,
+          ),
+        }),
     intervalCoverage,
     perRecordMembership,
     strict: {
@@ -614,8 +768,55 @@ async function strict(
         checkpointKey && records.length
           ? records.every((r) => r.keyId === checkpointKey)
           : null,
+      parentWitness,
     },
   };
+}
+
+/**
+ * Whether a Bundle has the shape of an empty-history Bundle: an empty
+ * `records` list and no `root` member. Whether it is well formed is
+ * {@link emptyHistoryForm}'s question.
+ */
+function emptyHistory(bundle: Bundle): boolean {
+  return (
+    Array.isArray(bundle.records) &&
+    bundle.records.length === 0 &&
+    !Object.hasOwn(bundle, "root")
+  );
+}
+
+/**
+ * Graph closure for an empty-history Bundle: nothing to close, so it passes
+ * when the Bundle is well formed. `records_mode` is `complete`,
+ * `payloads_mode` `none`, and no certificate, disclosures or disclosure record
+ * is carried.
+ */
+function emptyHistoryForm(bundle: Bundle): ClaimResult {
+  const findings: string[] = [];
+  if (
+    bundle.bundle_version !== "2" ||
+    bundle.bundle_kind !== "evidence-bundle/v2"
+  )
+    findings.push("bundle_version_or_kind_invalid");
+  const complete = object(bundle.completeness) ? bundle.completeness : {};
+  const missing = complete.missing;
+  if (
+    !object(bundle.completeness) ||
+    complete.records_mode !== "complete" ||
+    complete.payloads_mode !== "none" ||
+    (Object.hasOwn(complete, "missing") &&
+      (!Array.isArray(missing) || missing.length !== 0))
+  )
+    findings.push("empty_history_completeness_invalid");
+  for (const name of [
+    "completeness_certificate",
+    "disclosures",
+    "disclosure_record",
+  ])
+    if (Object.hasOwn(bundle, name))
+      findings.push(`empty_history_carries:${name}`);
+  return findings.length > 0 ? fail(...findings) : pass();
 }
 
 /** A record's `capsule_id`, or "" when it is not a string. */
@@ -661,31 +862,12 @@ async function strictCheckpoint(
         findings: ["checkpoint_verifier_unavailable"],
       },
     };
-  let cose: Uint8Array;
-  try {
-    if (typeof encoded !== "string" || !/^[A-Za-z0-9_-]*$/u.test(encoded))
-      throw new TypeError("checkpoint.cose is not unpadded base64url");
-    cose = base64UrlDecode(encoded);
-  } catch {
+  const cose = decodeCose(encoded);
+  if (cose === undefined)
     return { claim: fail("checkpoint_signature_malformed") };
-  }
-  let metadata: Awaited<ReturnType<CheckpointMetadata>>;
-  try {
-    metadata = await checkpointMetadata(cose);
-  } catch {
-    metadata = undefined;
-  }
-  if (metadata === undefined)
+  const signed = await signedCheckpointFields(cose, checkpointMetadata);
+  if (signed === undefined)
     return { claim: fail("checkpoint_signature_invalid") };
-  const signed: SignedCheckpointFields = {
-    log_id: metadata.logId,
-    mmr_size: Number(metadata.size),
-    root: metadata.root,
-    key_id: metadata.keyId,
-    timestamp: metadata.timestamp,
-    prev_size: Number(metadata.previousSize),
-    prev_root: metadata.previousRoot,
-  };
   const findings = [
     ...SIGNED_CHECKPOINT_FIELDS.filter(
       (name) =>
@@ -718,25 +900,30 @@ function unanchored(claim: ClaimResult): ClaimResult {
 }
 
 /**
- * Each record's inclusion proof against the signed checkpoint's root and
- * size, for a producer-selected Bundle. With no signed checkpoint nothing is
- * shown (the caller withholds it).
+ * Each record's inclusion proof against `rootHex` and `size`, for a
+ * producer-selected Bundle. A `non_record_leaves` member makes the
+ * certificate invalid: with no range there is no interval for it to cover.
  */
 async function selectedMembership(
   bundle: Bundle,
-  signed: SignedCheckpointFields | undefined,
+  rootHex: unknown,
+  size: unknown,
+  logId: unknown,
 ): Promise<ClaimResult> {
-  if (signed === undefined)
-    return { status: "withheld", findings: ["checkpoint_unverified"] };
   const certificate = bundle.completeness_certificate;
   const members = object(certificate) ? certificate.memberships : undefined;
   if (
     !object(certificate) ||
     !object(members) ||
-    certificate.range_root !== signed.root
+    Object.hasOwn(certificate, "non_record_leaves") ||
+    certificate.range_root !== rootHex ||
+    certificate.log_id !== logId ||
+    typeof logId !== "string" ||
+    !isHex64(rootHex) ||
+    !integer(size)
   )
     return fail("completeness_certificate_invalid");
-  const root = hex(signed.root);
+  const root = hex(rootHex);
   const ids = (Array.isArray(bundle.records) ? bundle.records : [])
     .filter(object)
     .map(capsuleIdOf);
@@ -752,7 +939,7 @@ async function selectedMembership(
     const seq = coordinates.seq,
       index = coordinates.leaf_index;
     if (
-      coordinates.log_id !== signed.log_id ||
+      coordinates.log_id !== logId ||
       !integer(seq) ||
       !integer(index) ||
       seq < 1 ||
@@ -769,7 +956,7 @@ async function selectedMembership(
     if (
       !proof ||
       !isHex64(id) ||
-      proof.size !== signed.mmr_size ||
+      proof.size !== size ||
       proof.leaf_index !== index ||
       !(await verifyProof(root, id, proof, index))
     )
@@ -778,6 +965,68 @@ async function selectedMembership(
   for (const id of Object.keys(members).sort(byCodePoint))
     if (!ids.includes(id)) findings.push(`membership_record_unknown:${id}`);
   return findings.length ? fail(...findings) : pass();
+}
+
+/**
+ * The signed fields of the Bundle's checkpoint when the record `capsuleId` is
+ * carried, its identity holds (its `capsule_id` recomputes from its content)
+ * and its own membership entry proves it under that signed checkpoint: the
+ * entry names the checkpoint's `log_id`, has `leaf_index = seq - 1` and the
+ * checkpoint's `mmr_size`, and its proof verifies against the signed root,
+ * not a stated one. Undefined otherwise, including when the checkpoint does
+ * not verify or no CLL verifier is available.
+ *
+ * It answers for this one record only: a failure elsewhere in the Bundle
+ * does not change it. -03 "Joins" reads a key from it for an unsigned root
+ * record (python `bundle.record_logged_under_checkpoint`).
+ */
+export async function recordLoggedUnderCheckpoint(
+  bundle: Bundle,
+  capsuleId: unknown,
+): Promise<SignedCheckpointFields | undefined> {
+  const stated = bundle.checkpoint;
+  const certificate = bundle.completeness_certificate;
+  if (!object(stated) || !object(certificate)) return undefined;
+  const { claim, signed } = await strictCheckpoint(stated, certificate);
+  if (claim.status !== "pass" || signed === undefined) return undefined;
+  if (!isHex64(capsuleId) || !Array.isArray(bundle.records)) return undefined;
+  const record = bundle.records.find(
+    (r: unknown) => object(r) && r.capsule_id === capsuleId,
+  );
+  if (!object(record)) return undefined;
+  const identity = await verifyClass1(record as ParsedJson);
+  if (!identity.ok || identity.capsuleId !== capsuleId) return undefined;
+  const members = certificate.memberships;
+  const member =
+    object(members) && Object.hasOwn(members, capsuleId)
+      ? members[capsuleId]
+      : undefined;
+  const coordinates = object(member) ? member.log_coordinates : undefined;
+  if (!object(coordinates)) return undefined;
+  const seq = coordinates.seq,
+    index = coordinates.leaf_index;
+  const size = signed.mmr_size,
+    root = signed.root;
+  if (
+    coordinates.log_id !== signed.log_id ||
+    !integer(seq) ||
+    !integer(index) ||
+    seq < 1 ||
+    index !== seq - 1 ||
+    !integer(size) ||
+    !isHex64(root)
+  )
+    return undefined;
+  const proof = parseProof((member as Bundle).inclusion_proof);
+  if (proof === undefined || proof.size !== size || proof.leaf_index !== index)
+    return undefined;
+  try {
+    if (!(await verifyProof(hex(root), capsuleId, proof, index)))
+      return undefined;
+  } catch {
+    return undefined;
+  }
+  return signed;
 }
 
 /** Each record's `seq` as its membership's `log_coordinates` state it. */
@@ -910,8 +1159,22 @@ async function completeness(
     };
     return [absent, absent];
   }
-  const certificate = bundle.completeness_certificate,
-    parsed = parseCertificate(certificate, bundle.checkpoint);
+  const certificate = bundle.completeness_certificate;
+  if (
+    object(bundle.completeness) &&
+    Object.hasOwn(bundle.completeness, "selection")
+  ) {
+    if (bundle.completeness.selection === SELECTION_PRODUCER_SELECTED)
+      return plainSelected(bundle, bundle.checkpoint);
+    // A certificate mode this verifier does not implement: not shown, and
+    // never a failure (Bundle -02).
+    const unsupported: ClaimResult = {
+      status: "withheld",
+      findings: [CERTIFICATE_MODE_UNSUPPORTED],
+    };
+    return [unsupported, unsupported];
+  }
+  const parsed = parseCertificate(certificate, bundle.checkpoint);
   if (!parsed)
     return [
       fail("completeness_certificate_invalid"),
@@ -938,50 +1201,63 @@ async function completeness(
       fail("checkpoint_authentication_invalid"),
       fail("checkpoint_authentication_invalid"),
     ];
-  const findings = await memberships(
+  const { findings, failed } = await memberships(
     parsed.root,
     parsed.logId,
     parsed.firstSeq,
     parsed.lastSeq,
-    certificate.memberships,
+    certificate,
     records,
     bundle.completeness,
     parsed.rangeProof.size,
   );
-  const relative = (): ClaimResult =>
-    checkpointStatus === "verified"
-      ? pass()
-      : { status: "pass", findings: ["checkpoint_unverified"] };
-  return [relative(), findings.length ? fail(...findings) : relative()];
+  const qualifier =
+    checkpointStatus === "verified" ? [] : ["checkpoint_unverified"];
+  const interval: ClaimResult = { status: "pass", findings: qualifier };
+  if (failed) return [interval, fail(...findings)];
+  if (findings.length)
+    return [
+      interval,
+      { status: "withheld", findings: [...findings, ...qualifier] },
+    ];
+  return [interval, { status: "pass", findings: [...qualifier] }];
 }
-// Load cll's COSE checkpoint authenticator through a dynamic import so the
-// browser build (whose cll substrate omits it) resolves to undefined at runtime
-// instead of failing to bundle on a missing named export.
-type CheckpointMetadata = (cose: Uint8Array) => Promise<
-  | {
-      logId: string;
-      size: bigint;
-      root: string;
-      keyId: string;
-      timestamp: string;
-      previousSize: bigint;
-      previousRoot: string;
-    }
-  | undefined
->;
-async function loadCheckpointMetadata(): Promise<
-  CheckpointMetadata | undefined
-> {
-  try {
-    const module = (await import("@action-state-group/cll")) as {
-      checkpointMetadata?: CheckpointMetadata;
-    };
-    return typeof module.checkpointMetadata === "function"
-      ? module.checkpointMetadata
-      : undefined;
-  } catch {
-    return undefined;
-  }
+/**
+ * A producer-selected Bundle without strict mode: no interval to check; each
+ * record's own proof against the stated checkpoint, qualified like a range
+ * Bundle's when the checkpoint's COSE form does not authenticate it.
+ */
+async function plainSelected(
+  bundle: Bundle,
+  checkpoint: Bundle,
+): Promise<[ClaimResult, ClaimResult]> {
+  const interval: ClaimResult = {
+    status: "withheld",
+    findings: ["selection_not_checkable"],
+  };
+  const membership = await selectedMembership(
+    bundle,
+    checkpoint.root,
+    checkpoint.mmr_size,
+    checkpoint.log_id,
+  );
+  if (membership.status !== "pass") return [interval, membership];
+  // selectedMembership passed, so these are a string, 64 hex digits and a
+  // safe integer.
+  const status = await authenticateCheckpoint(
+    checkpoint,
+    checkpoint.log_id as string,
+    hex(checkpoint.root as string),
+    checkpoint.mmr_size as number,
+  );
+  if (status === "invalid")
+    return [interval, fail("checkpoint_authentication_invalid")];
+  return [
+    interval,
+    status === "verified"
+      ? pass()
+      : { status: "pass", findings: ["checkpoint_unverified"] },
+  ];
 }
 async function authenticateCheckpoint(
   checkpoint: Bundle,
@@ -995,11 +1271,10 @@ async function authenticateCheckpoint(
     !/^[A-Za-z0-9_-]*$/u.test(checkpoint.cose)
   )
     return "invalid";
-  // The COSE checkpoint authenticator is node-only (cll keeps checkpoint crypto
-  // out of its browser substrate). When it is unavailable, a present checkpoint
-  // cannot be independently authenticated here, so it degrades to producer
-  // asserted (checkpoint_unverified) rather than invalid; the three completeness
-  // claims are still verified from the MMR. Node retains full authentication.
+  // Without cll's COSE checkpoint authenticator, a present checkpoint cannot be
+  // independently authenticated here, so it degrades to producer asserted
+  // (checkpoint_unverified) rather than invalid; the three completeness claims
+  // are still verified from the MMR.
   const checkpointMetadata = await loadCheckpointMetadata();
   if (!checkpointMetadata) return "unverified";
   try {
@@ -1154,17 +1429,25 @@ async function rangeValid(
     proof.proof,
   );
 }
+/**
+ * Per-record membership over `[first, last]`: every finding in report order,
+ * and whether any of them fails the claim (the others are
+ * `non_record_leaf_type_unsupported`, which withhold it). Every seq of the
+ * interval is a record's membership, a non-record leaf, or
+ * `membership_record_missing`.
+ */
 async function memberships(
   root: Uint8Array,
   logId: string,
   first: number,
   last: number,
-  raw: unknown,
+  certificate: Bundle,
   records: Map<string, Bundle>,
   completeness: unknown,
   checkpointSize: number,
-): Promise<string[]> {
-  if (!object(raw)) return ["memberships_absent"];
+): Promise<{ findings: string[]; failed: boolean }> {
+  const raw = certificate.memberships;
+  if (!object(raw)) return { findings: ["memberships_absent"], failed: true };
   const bySequence = new Set<number>(),
     boundRecords = new Set<string>(),
     findings: string[] = [];
@@ -1208,8 +1491,25 @@ async function memberships(
     )
       findings.push(`membership_proof_invalid:${id}`);
   }
+  let leafSeqs = new Set<number>(),
+    unsupported = 0;
+  if (Object.hasOwn(certificate, "non_record_leaves")) {
+    const leaves = await nonRecordLeaves(
+      certificate.non_record_leaves,
+      first,
+      last,
+      certificate.body_digests,
+      statedSeqs(raw),
+    );
+    findings.push(...leaves.findings);
+    leafSeqs = leaves.accounted;
+    unsupported = leaves.findings.filter((f) =>
+      f.startsWith(UNSUPPORTED_LEAF),
+    ).length;
+  }
   for (let seq = first; seq <= last; seq += 1)
-    if (!bySequence.has(seq)) findings.push(`membership_record_missing:${seq}`);
+    if (!bySequence.has(seq) && !leafSeqs.has(seq))
+      findings.push(`membership_record_missing:${seq}`);
   const declaredMissing =
     object(completeness) && Array.isArray(completeness.missing)
       ? new Set(completeness.missing.filter(isHex64))
@@ -1217,52 +1517,103 @@ async function memberships(
   for (const id of records.keys())
     if (!boundRecords.has(id) && !declaredMissing.has(id))
       findings.push(`membership_record_unbound:${id}`);
-  return findings;
+  return { findings, failed: findings.length > unsupported };
 }
-function parseProof(raw: unknown): Proof | undefined {
-  if (
-    !object(raw) ||
-    raw.v !== 1 ||
-    raw.kind !== "inclusion" ||
-    !integer(raw.size) ||
-    !integer(raw.leaf_index) ||
-    raw.size < 0 ||
-    raw.leaf_index < 0
-  )
-    return undefined;
-  const hashes = (value: unknown): string[] | undefined =>
-    Array.isArray(value) && value.every(isHex64) ? value : undefined;
-  const witness = hashes(raw.witness),
-    left = hashes(raw.peaks_left),
-    right = hashes(raw.peaks_right);
-  return witness && left && right
-    ? {
-        v: 1,
-        kind: "inclusion",
-        size: raw.size,
-        leaf_index: raw.leaf_index,
-        witness,
-        peaks_left: left,
-        peaks_right: right,
-      }
-    : undefined;
+const UNSUPPORTED_LEAF = "non_record_leaf_type_unsupported:";
+// The one non-record leaf type a range can carry (Bundle -02, Evidence Layer
+// padding), and the exact members of its content, sorted: they are compared
+// with the content's sorted names.
+const PADDING = "padding";
+const PADDING_MEMBERS = [
+  "capsule_id",
+  "epistemic_type",
+  "record_type",
+  "store_nonce",
+];
+/**
+ * Every seq a `memberships` entry states in `log_coordinates`, whatever else
+ * is wrong with the entry: a non-record leaf may not claim one.
+ */
+function statedSeqs(members: Bundle): Set<number> {
+  const out = new Set<number>();
+  for (const member of Object.values(members)) {
+    const coordinates = object(member) ? member.log_coordinates : undefined;
+    const seq = object(coordinates) ? coordinates.seq : undefined;
+    if (integer(seq)) out.add(seq);
+  }
+  return out;
 }
-async function verifyProof(
-  root: Uint8Array,
-  identity: string,
-  proof: Proof,
-  leafIndex = proof.leaf_index,
-): Promise<boolean> {
-  const flattened = proof.witness.map(hex);
-  if (proof.peaks_right.length)
-    flattened.push(await rootFromPeaks(proof.peaks_right.map(hex)));
-  flattened.push(...proof.peaks_left.map(hex).toReversed());
-  return verifyHexInclusion(
-    root,
-    BigInt(proof.size),
-    BigInt(leafIndex),
-    identity,
-    flattened,
+/**
+ * Check `completeness_certificate.non_record_leaves` (Bundle -02): the
+ * findings in element order and the seqs the member accounts for. Every
+ * finding fails the claim except `non_record_leaf_type_unsupported:<seq>`. An
+ * element whose `seq` is valid accounts for that seq whatever else it fails,
+ * so the seq is never also reported missing. `bodyDigests` has already been
+ * checked by the range proof.
+ */
+async function nonRecordLeaves(
+  raw: unknown,
+  first: number,
+  last: number,
+  bodyDigests: unknown,
+  recordSeqs: Set<number>,
+): Promise<{ findings: string[]; accounted: Set<number> }> {
+  const accounted = new Set<number>();
+  if (!Array.isArray(raw))
+    return { findings: ["non_record_leaves_malformed"], accounted };
+  const digests = Array.isArray(bodyDigests) ? bodyDigests : [];
+  const findings: string[] = [];
+  for (const [index, element] of raw.entries()) {
+    if (!object(element)) {
+      findings.push(`non_record_leaf_element_invalid:${index}`);
+      continue;
+    }
+    const seq = element.seq;
+    if (
+      !integer(seq) ||
+      seq < first ||
+      seq > last ||
+      recordSeqs.has(seq) ||
+      accounted.has(seq)
+    ) {
+      findings.push(`non_record_leaf_seq_invalid:${index}`);
+      continue;
+    }
+    accounted.add(seq);
+    const content = element.content;
+    const recordType = object(content) ? content.record_type : undefined;
+    if (!object(content) || typeof recordType !== "string") {
+      // Includes an element that carries a digest in place of content.
+      findings.push(`non_record_leaf_malformed:${seq}`);
+      continue;
+    }
+    if (recordType !== PADDING) {
+      findings.push(`${UNSUPPORTED_LEAF}${seq}`);
+      continue;
+    }
+    const names = Object.keys(content).sort();
+    if (
+      names.length !== PADDING_MEMBERS.length ||
+      names.some((name, i) => name !== PADDING_MEMBERS[i]) ||
+      content.epistemic_type !== "producer_claim" ||
+      !isHex64(content.store_nonce) ||
+      !isHex64(content.capsule_id)
+    ) {
+      findings.push(`non_record_leaf_malformed:${seq}`);
+      continue;
+    }
+    const leaf = await paddingLeaf(content);
+    if (leaf !== content.capsule_id || leaf !== digests[seq - first])
+      findings.push(`non_record_leaf_mismatch:${seq}`);
+  }
+  return { findings, accounted };
+}
+/** A padding record's leaf: JSON-DIGEST of its content without `capsule_id`. */
+async function paddingLeaf(content: Bundle): Promise<string> {
+  return jsonDigest(
+    Object.fromEntries(
+      Object.entries(content).filter(([name]) => name !== "capsule_id"),
+    ),
   );
 }
 async function disclosures(
@@ -1332,6 +1683,7 @@ async function disclosures(
 async function extensions(
   bundle: Bundle,
   covered: boolean,
+  options: VerifyBundleOptions,
 ): Promise<ExtensionResult[]> {
   const raw = bundle.extensions;
   if (!object(raw)) return [];
@@ -1342,7 +1694,22 @@ async function extensions(
     // same verifier (go/bundle/bundle.go extensions -> VerifyComposed).
     const composed =
       kind === COMPOSED_KIND
-        ? { composed: await verifyComposed(raw[kind], verifyBundle) }
+        ? {
+            composed: await verifyComposed(
+              raw[kind],
+              (member) => verifyBundle(member, { ...options, strict: false }),
+              {
+                controllerBindings: options.controllerBindings ?? [],
+                bindingRevocations: options.bindingRevocations ?? [],
+                ...(options.refusalSignature === undefined
+                  ? {}
+                  : { refusalSignature: options.refusalSignature }),
+                ...(options.responseSignature === undefined
+                  ? {}
+                  : { responseSignature: options.responseSignature }),
+              },
+            ),
+          }
         : {};
     results.push(
       interpreter === undefined
@@ -1442,6 +1809,13 @@ export interface VerifiedBundleContext {
 
 export interface VerifiedBundleContextOptions {
   readonly countersigners?: CountersignerSource;
+  /**
+   * The witness directory the strict check reads receipts under: those in
+   * `checkpoint.witnesses` and those over a parent log's checkpoint
+   * (`parent-log-witness/v1`). Without one no witness is trusted and every
+   * receipt is `withheld`, so a page never shows a checkpoint as witnessed.
+   */
+  readonly witnessDirectory?: unknown;
 }
 
 const contexts = new WeakSet<object>();
@@ -1601,30 +1975,39 @@ function deepFreeze<T>(value: T): T {
 }
 
 /**
- * The plain result as the viewer reads it. The plain checks do not know a
- * producer-selected Bundle (`completeness.selection`, which the Bundle draft
- * does not define), so they read its selection as an interval and fail per-
- * record membership. When the strict checks read the Bundle as a selection
- * (`interval_coverage` carries `selection_not_checkable`), the viewer reads
+ * The plain result as the viewer reads it. When the strict checks read the
+ * Bundle as a producer selection (`interval_coverage` carries
+ * `selection_not_checkable`) and do not call it INVALID, the viewer reads
  * interval coverage and per-record membership as they do, so the page, its
  * render gate and its check lists agree with the strict verdict (#361).
- * Every other claim is the plain one, and an INVALID selection is read
- * plainly.
+ * Every other claim is the plain one.
+ *
+ * Since Bundle -02 the plain checks also read a selection, each proof against
+ * the stated checkpoint. A page shows a selection only on the strict reading:
+ * one the strict checks call INVALID, or that a page without Ed25519 cannot
+ * check strictly, keeps its plain claims with per-record membership failed,
+ * so the page refuses it as it did before -02.
  */
 function readSelection(
   plain: BundleVerificationResult,
   strict: StrictBundleVerificationResult | undefined,
 ): BundleVerificationResult {
-  // Only for a selection the strict checks did not reject: an INVALID one
-  // keeps the plain reading, which refuses it as it always has, so this
-  // never lets the page show a Bundle it refused before.
-  return strict !== undefined &&
+  if (
+    strict !== undefined &&
     strict.strict.verdict !== "INVALID" &&
     isProducerSelection(strict)
+  )
+    return {
+      ...plain,
+      intervalCoverage: strict.intervalCoverage,
+      perRecordMembership: strict.perRecordMembership,
+    };
+  return isProducerSelection(plain)
     ? {
         ...plain,
-        intervalCoverage: strict.intervalCoverage,
-        perRecordMembership: strict.perRecordMembership,
+        // No findings: the page's gate never reads this failure as records
+        // the certificate left unbound (membershipProvenOrUnbound).
+        perRecordMembership: { status: "fail", findings: [] },
       }
     : plain;
 }
@@ -1668,6 +2051,9 @@ export async function buildVerifiedBundleContext(
   const ed25519 = await probeEd25519();
   const { plain, strict } = await verifyPlainAndStrict(owned, {
     strict: ed25519,
+    ...(options.witnessDirectory === undefined
+      ? {}
+      : { witnessDirectory: deepFreeze(ownedCopy(options.witnessDirectory)) }),
   });
   return contextFrom(
     owned,
@@ -1676,7 +2062,35 @@ export async function buildVerifiedBundleContext(
     options.countersigners === undefined
       ? undefined
       : deepFreeze(ownedCopy(options.countersigners)),
+    undefined,
+    await acceptedDuplicates(owned),
   );
+}
+
+/**
+ * For each capsule_id the bundle lists more than once, the instance the
+ * verifier accepted: the first whose own identity verifies under that id, as
+ * `collectRecords` decides. `capsuleResults` keeps one result per id, so it
+ * cannot say which instance that was; without this the context would index
+ * a failed first copy in place of the record that verified (#764).
+ */
+async function acceptedDuplicates(
+  bundle: unknown,
+): Promise<ReadonlyMap<string, unknown>> {
+  const accepted = new Map<string, unknown>();
+  if (!object(bundle) || !Array.isArray(bundle.records)) return accepted;
+  const count = new Map<string, number>();
+  for (const record of bundle.records)
+    if (object(record) && isHex64(record.capsule_id))
+      count.set(record.capsule_id, (count.get(record.capsule_id) ?? 0) + 1);
+  for (const record of bundle.records) {
+    if (!object(record) || !isHex64(record.capsule_id)) continue;
+    const id = record.capsule_id;
+    if ((count.get(id) ?? 0) < 2 || accepted.has(id)) continue;
+    const result = await verifyClass1(record as ParsedJson);
+    if (result.ok && result.capsuleId === id) accepted.set(id, record);
+  }
+  return accepted;
 }
 
 /**
@@ -1713,6 +2127,7 @@ function contextFrom(
   strict: StrictBundleResult | undefined,
   countersigners: CountersignerSource | undefined,
   reuse?: VerifiedBundleContext,
+  accepted: ReadonlyMap<string, unknown> = new Map(),
 ): VerifiedBundleContext {
   let records: readonly RecordWithId[],
     recordIndex: ReadonlyMap<string, RecordWithId>,
@@ -1727,6 +2142,7 @@ function contextFrom(
           object(record) &&
           typeof record.capsule_id === "string" &&
           !index.has(record.capsule_id) &&
+          (accepted.get(record.capsule_id) ?? record) === record &&
           verification.capsuleResults[record.capsule_id]?.ok === true &&
           verification.capsuleResults[record.capsule_id]?.capsuleId ===
             record.capsule_id
@@ -1929,6 +2345,11 @@ export interface BundleRangeProof {
  * - `inclusionProof(seq)`: the inclusion proof for that leaf at the
  *   checkpoint's size.
  * - `rangeProof(firstSeq)`: the range proof over `[firstSeq, tip]`.
+ *
+ * Optional capability: `leafContent(seq)`, the content of a leaf that is not
+ * a record (a padding record's four members), or `undefined` when the source
+ * does not hold it. {@link buildEvidenceBundle} reads it only with
+ * `carryNonRecordLeaves: true`; a source without it builds exactly as before.
  */
 export interface ProofSource {
   checkpoint(): Promise<Uint8Array>;
@@ -1936,6 +2357,7 @@ export interface ProofSource {
   record(capsuleId: string): Promise<StoredRecord | undefined>;
   inclusionProof(seq: number): Promise<BundleInclusionProof>;
   rangeProof(firstSeq: number): Promise<BundleRangeProof>;
+  leafContent?(seq: number): Promise<unknown>;
 }
 
 /** The CLL backend members {@link proofSourceFromCll} reads. */
@@ -1994,6 +2416,13 @@ export interface BuildEvidenceBundleOptions {
   readonly extensions?: Readonly<Record<string, unknown>>;
   /** The producer's self-report, carried as given. */
   readonly verification?: Readonly<Record<string, unknown>>;
+  /**
+   * Let a range cover a padding leaf: the source's `leafContent(seq)` is
+   * carried in `completeness_certificate.non_record_leaves` (Bundle -02). Off
+   * by default because a verifier that predates -02 reads such a Bundle as
+   * missing those seqs; turn it on only for readers that check the member.
+   */
+  readonly carryNonRecordLeaves?: boolean;
 }
 
 export interface BuildUnprovenBundleOptions {
@@ -2402,10 +2831,10 @@ async function decodeRecord(
  * Build an Evidence Bundle around `options.root` from `source`
  * ({@link BuildEvidenceBundleOptions}).
  *
- * Needs `@action-state-group/cll` and Node, where its COSE checkpoint
- * verifier runs. Rejects with {@link BundleBuildError} on every refusal,
- * including any result strict {@link verifyBundle} calls INVALID; a
- * declared-incomplete closure or an unsigned record is stated, not refused.
+ * Needs `@action-state-group/cll` for its COSE checkpoint verifier. Rejects
+ * with {@link BundleBuildError} on every refusal, including any result strict
+ * {@link verifyBundle} calls INVALID; a declared-incomplete closure or an
+ * unsigned record is stated, not refused.
  */
 export async function buildEvidenceBundle(
   source: ProofSource,
@@ -2414,7 +2843,7 @@ export async function buildEvidenceBundle(
   const checkpointMetadata = await loadCheckpointMetadata();
   if (!checkpointMetadata)
     throw new BundleBuildError(
-      "building a Bundle needs @action-state-group/cll's checkpoint verifier, which runs in Node: install @action-state-group/cll",
+      "building a Bundle needs @action-state-group/cll's checkpoint verifier: install @action-state-group/cll",
     );
   const { root, intervalFrom, producerKey } = options;
   // By index, so a hole (which `every` would skip) is refused too.
@@ -2527,14 +2956,23 @@ export async function buildEvidenceBundle(
           .map(([seq, id]) => `${id} (seq ${seq})`)
           .join(", ")}; lower it or build without a range`,
       );
+    const nonRecord: Record<string, unknown>[] = [];
     for (let seq = intervalFrom; seq <= tip; seq += 1) {
       const capsuleId = toHex(leaves[seq - 1]!);
       if (carried.has(capsuleId)) continue;
       const record = await lookup(capsuleId);
-      if (record === undefined)
-        throw new BundleBuildError(
-          `seq ${seq} in the interval is not a record the source holds; a range cannot cover it: start the interval after it or build without a range`,
-        );
+      if (record === undefined) {
+        const content =
+          options.carryNonRecordLeaves === true
+            ? await paddingContent(source, seq, capsuleId)
+            : undefined;
+        if (content === undefined)
+          throw new BundleBuildError(
+            `seq ${seq} in the interval is not a record the source holds; a range cannot cover it: start the interval after it or build without a range`,
+          );
+        nonRecord.push({ seq, content });
+        continue;
+      }
       carried.set(capsuleId, record);
     }
     certificate.first_seq = intervalFrom;
@@ -2545,6 +2983,7 @@ export async function buildEvidenceBundle(
     certificate.range_proof = rangeProofWire(
       await source.rangeProof(intervalFrom),
     );
+    if (nonRecord.length) certificate.non_record_leaves = nonRecord;
   }
 
   const ordered = [...carried.keys()].sort(
@@ -2603,6 +3042,46 @@ export async function buildEvidenceBundle(
   if (copied.verification !== undefined)
     bundle.verification = copied.verification;
   return selfChecked(bundle);
+}
+
+/**
+ * The source's content for a non-record leaf, when it is a padding record
+ * whose recomputed `capsule_id` is that leaf; undefined when the source has
+ * no `leafContent` or holds nothing for `seq`. Any other content is refused
+ * by name: the producer carries padding only.
+ */
+async function paddingContent(
+  source: ProofSource,
+  seq: number,
+  leafHex: string,
+): Promise<Bundle | undefined> {
+  if (typeof source.leafContent !== "function") return undefined;
+  const stored = await source.leafContent(seq);
+  if (stored === undefined || stored === null) return undefined;
+  if (!object(stored) || stored.record_type !== PADDING)
+    throw new BundleBuildError(
+      `seq ${seq}: the source's leaf content is not a padding record; a range cannot cover it`,
+    );
+  // Local-only producer envelope members are outside the leaf's preimage.
+  const content = Object.fromEntries(
+    Object.entries(stored).filter(
+      ([name]) => name !== "signature" && name !== "key_id",
+    ),
+  );
+  let copied: Bundle;
+  try {
+    copied = plainIntegers(decodeStrictJson(jcs(content))) as Bundle;
+  } catch {
+    throw new BundleBuildError(
+      `seq ${seq}: the padding record has no canonical digest`,
+    );
+  }
+  const leaf = await paddingLeaf(copied);
+  if (leaf !== leafHex || copied.capsule_id !== leafHex)
+    throw new BundleBuildError(
+      `seq ${seq}: the padding record does not hash to the leaf`,
+    );
+  return copied;
 }
 
 async function selfChecked(bundle: Bundle): Promise<Bundle> {

@@ -6,8 +6,8 @@ requirement, what was judged and with what assurance, over an Evidence Contract.
 (result semantics, disclosure policy, aggregate/coverage) carry **the 2026-09-22 ruling, quoted verbatim
 below** — the gate required before this schema could freeze. The gate is
 satisfied; the schema, validator, and fixtures below are encoded to the ruled text and are no
-longer DRAFT. §4.1's `type: reconcile` claim is normative; its `type: close` claim and §7.1's
-`coverage_report` are PROPOSED.
+longer DRAFT. §4.1's `type: reconcile` and `type: close` claims are normative; §7.1's
+`coverage_report` is PROPOSED. §7.3's `plan_ref` and `dataset_ref` are normative.
 
 **Companion schema.** `schemas/evidence-result-v0.json` — a JSON Schema (2020-12) encoding of
 every object model defined below. The schema is descriptive of the semantics fixed here; where
@@ -30,6 +30,8 @@ the aggregate coverage statement and bucket grouping.
   as `contract_ref`; this document uses the identical field name and shape on every claim).
 - The Witness/Countersign definitions' three-value assurance `grade` vocabulary, owned
   elsewhere and never redefined here.
+- The Evidence Plan IR's dataset plan (§5.1) and dataset document (§6.2), which §7.3 names by
+  digest.
 
 A drift between any of the above and this document's mirrored copy is a defect in this document,
 never a second legitimate spelling.
@@ -89,6 +91,22 @@ asserting `not_evaluable`. The companion schema enforces this structurally (§4,
 `if`/`then`). `out_of_scope` is the 2026-10-21 ruling ("a fourth Result verdict where a pack
 switches it on, shown with its own count, never folded into met"); the 2026-09-22 ruling quoted
 above lists the three judgments that existed then, and its rule holds for all four.
+
+**How the ruled text and this rule read together (agent-action-capsule#358).** This note is
+non-normative. It changes neither the ruled text above nor the rule, and the 2026-09-22 ruling
+stays the source of both. The ruling says `not evaluable` "is never used to represent missing or
+insufficient evidence". Read with the rule, that means the verdict never stands in for a
+sufficiency value. When evidence is missing or insufficient, the claim's `sufficiency` says so
+(`GAP`, `INSUFFICIENT` or `UNKNOWN`): `sufficiency` gives the evidence state, and an optional §4.4
+`reason` token adds the producer's observed cause. The verdict never carries the reason. The
+verdict on that claim is `not_evaluable` because the ruling makes a judgment "only when sufficiency is
+`SATISFIED`", so none was made. `not_evaluable` records that no judgment was made. The ruling calls
+it "a judgment outcome defined by the contract" because the Evidence Contract's closed verdict
+vocabulary defines it, and the contract's own rule (above) fixes when it applies. A reader that
+explains a `not_evaluable` claim takes the reason from that claim's `sufficiency`, and from its
+`reason` (§4.4) when present, and never from the verdict. No contract in this revision defines a
+`not_evaluable` outcome reached with `SATISFIED` sufficiency, so the rule above refuses that pair.
+Allowing it would change the ruled reading and the wire, and needs a new ruling.
 
 Every claim also carries:
 
@@ -244,9 +262,11 @@ switches it on (§4.2) — never rolled up into one pass/fail figure or a percen
 in force is in no bucket (§4.3). A single number hides which requirements were actually judged
 versus which were skipped for lack of evidence; the buckets keep that distinction visible at
 the point a sponsor first looks at the Result. `not_evaluable` is not a failure and not a success
-— it is its own bucket, exactly as large as `sufficiency != SATISFIED` makes it (§1), and a Result
-that folds it into either of the other two has silently converted "we could not tell" into an
-answer. `out_of_scope` is likewise its own bucket: never in `met`, and never in a pass figure.
+— it is its own bucket, exactly as large as `sufficiency != SATISFIED` makes it (§1), and each
+entry's reason is that claim's `sufficiency`, with its optional `reason` (§4.4), never the verdict
+(§1, the note on #358). A Result that folds it into either of the other two has silently
+converted "we could not tell" into an answer. `out_of_scope` is likewise its own bucket: never in
+`met`, and never in a pass figure.
 
 **Assurance stays attached to each claim.** The ruling's closing sentence — "who says so, and could
 I independently check it?" — is why `tier` and `grade` are per-claim fields (§1, §4), never
@@ -267,6 +287,8 @@ claim:
   verdict: met | not_met | not_evaluable | out_of_scope   # §1, owned by the Evidence Contract
   out_of_scope_allowed: true          # OPTIONAL — §4.2, copied from the contract
   applies_from: YYYY-MM-DD            # OPTIONAL — §4.3, copied from the contract
+  reason: token                       # OPTIONAL — §4.4, the producer's statement, display-only
+  subject_bundle: digest-ref          # OPTIONAL — §4.5, the Bundle that shows the subject, display-only
   evidence: [digest-ref, ...]         # §5 — by digest only; at least one (§1)
   proofs: [proof-ref, ...]            # §5 — by digest only
   presentation: disclosure-carrier | analysis-carrier | story-carrier   # §2, §6
@@ -279,16 +301,16 @@ are cross-element constraints over the `claims` array plain JSON Schema cannot e
 class of gap `evidence-plan-ir-v0.md` §3.1 documents for node `id` uniqueness and DAG order. A
 conforming verifier MUST check both in addition to schema validation.
 
-### 4.1 Claim types — `reconcile` (normative) and `close` (PROPOSED)
+### 4.1 Claim types — `reconcile`, `close` and `calibration`
 
-**Status: `type: reconcile` is normative; `type: close` stays PROPOSED.** Normative for v0: the
-`type` member and its absent-means-`requirement` default; the `reconcile` body (`join_key`, `peer`,
-`period`, the six tallies, `state_of_record`); the reconcile sufficiency derivation; and, in the
-rendering paragraph, the `A_ONLY` / `B_ONLY` versus `CONFLICTING` rule and the `unrecognized`-row
-rule. Still PROPOSED: the `close` body, everything about `close_state` (its derivation and the three
-further bindings, whose "(normative)" labels give the force they take once `close` is ruled), and
-the `UNILATERAL` / `CONTESTED` rendering rules. Both types were staged against the 2026-09-25
-ruling, quoted verbatim:
+**Status: normative.** `type: reconcile` was made normative first; `type: close` is normative under
+the 2026-10-26 ruling (`type: close` becomes normative in this section, using the `close/v1`
+body). Normative for v0: the `type` member and its absent-means-`requirement` default;
+the `reconcile` body (`join_key`, `peer`, `period`, the six tallies, `state_of_record`) and its
+sufficiency derivation; the `close` body, the Close it cites, `close_state`'s derivation and the
+three further bindings; and every rule in the rendering paragraph. `type: calibration` is normative
+from 2026-11-01, with the rules under "A calibration claim" below. `reconcile` and `close` were
+staged against the 2026-09-25 ruling, quoted verbatim:
 
 > close + reconcile as claim types in result v0, so they feed the same result. the constraint i
 > care about more than the vocabulary: A_ONLY / B_ONLY must never render like CONFLICTING, and
@@ -296,10 +318,11 @@ ruling, quoted verbatim:
 > i want negative fixtures pinning it rather than leaving it to styling. and anything that meets a
 > claim type it doesn't recognize should show 'unrecognized', never drop the row.
 
-Every claim MAY carry `type` (`requirement | reconcile | close`); **absent means `requirement`**,
-the shape above, so a Result that validated before this field existed validates unchanged. A typed
-claim keeps every base field with its §1–§3 semantics — sufficiency, verdict, tier, grade, and its
-place in coverage and buckets — and adds exactly one type-specific body bound to `type`:
+Every claim MAY carry `type` (`requirement | reconcile | close | calibration`); **absent means
+`requirement`**, the shape above, so a Result that validated before this field existed validates
+unchanged. A typed claim keeps every base field with its §1–§3 semantics — sufficiency, verdict,
+tier, grade, and its place in coverage and buckets. A `reconcile` or `close` claim adds exactly one
+type-specific body bound to `type`; a `calibration` claim adds none:
 
 ```
 claim (type: reconcile) adds:
@@ -327,6 +350,18 @@ claim (type: close) adds:
                                       #   peer's Close reconciled with, which does not link back)
 ```
 
+**The Close a close claim cites is a `close/v1` record (normative).** `close_ref` MUST name a record
+of `record_type` `close` whose statement is a `close/v1` body (`spec/judge-record-family-v1.md` §3,
+`schemas/judge/close-v1.json`), and the claim's `period` MUST equal that body's `period`. The body's
+`head` and `counts_by_kind` describe the range of its store's records the Close covers, not the
+period: `head` is the last record of that range and `counts_by_kind` counts the records in it, which
+can begin before `period.start` (that document's §3). A verifier in this revision reads only the
+cited Close's header (`book_id` and the links to it) for the walk below; it neither validates the
+Close's body nor compares periods. A relying party that needs either validates the cited record's
+statement against `close-v1.json` and compares the claim's `period` with the statement's `period`
+itself. Every Close record in the §11 close fixtures carries a `close/v1` body, and the fixture
+checker checks both.
+
 **`close_state` is the Evidence Layer's three-state Close status** (`draft-mih-agent-evidence-layer-00`,
 "Reconcile and Close"), the same three values `schemas/judge/close-v1.json`'s `reconcile.status` carries:
 `AGREED` — this Close is **acknowledged by the named peer's book under a different key**: a record whose
@@ -351,9 +386,9 @@ what `peer_close_ref` cites on a `UNILATERAL` row). That link is an Evidence Lay
 purpose `reconciles_with`, moved off the citation axis on 2026-10-04 (released vector frozen; see
 `judge-record-family-v1.md` §3). The earlier staging that forbade
 both on `UNILATERAL` was stricter than the draft, not required by it, and pinned an open question with a
-MUST-reject — it no longer does (whether a report *should* name the peer on a unilateral row stays open
-for the ruling; the schema no longer decides it). What keeps a unilateral row from *reading* as agreement
-is the rendering rule below, not the schema.
+MUST-reject — it no longer does: v0 neither requires nor forbids naming the peer on a unilateral
+row. What keeps a unilateral row from *reading* as agreement is the rendering rule below, not the
+schema.
 
 **`close_state` is derivable, never asserted (normative; otherwise a contested close relabelled
 'agreed' would validate).** A close claim MUST cite the Close it reports
@@ -366,9 +401,10 @@ verifier MUST recompute the state from the bundle's records and MUST fail the cl
 `close_state` differs — a producer's `AGREED` over a Close a peer has rebutted is a malformed claim, not a
 reporting choice. When the state is `AGREED` or `CONTESTED`, `peer_close_ref` MUST be the digest of a
 record that carries that link, and the verifier checks that too. The ranking is one-directional in v0: a
-standing `rebuts` keeps a Close out of `AGREED` whatever else links to it; whether a later `acknowledges`
-can retire an earlier rebuttal is open (§4.1 will say once ruled). The schema alone cannot see across
-records — `neg-close-agreed-relabelled-contested.json` (§11) is schema-valid and is rejected by the
+standing `rebuts` keeps a Close out of `AGREED` whatever else links to it; whether a later counterparty
+record can withdraw an earlier `rebuts` is not defined by this revision, as the Evidence Layer draft
+leaves it. The schema alone cannot see across records —
+`neg-close-agreed-relabelled-contested.json` (§11) is schema-valid and is rejected by the
 checker's link walk over the fixture's `.records.json`; a renderer that cannot see the cited records
 MUST mark the state it shows as producer-asserted, never bare.
 
@@ -409,6 +445,46 @@ not schema-enforced in v0): `INSUFFICIENT > 0` ⇒ `GAP`; else `UNRESOLVED > 0` 
 `SATISFIED`. `MATCHED / A_ONLY / B_ONLY / CONFLICTING` never move sufficiency; they are what the
 contract clause's verdict is judged over, and that verdict is never a ratio of them.
 
+**A calibration claim (normative).** A claim of `type: calibration` reports one judge's calibration
+as one `calibration-summary/v1` record states it (`spec/judge-record-family-v1.md` §8), with the
+`human-rating/v1` records (§5 of that document) behind it. It adds no member:
+
+```
+claim (type: calibration) adds no body; its evidence[] cites:
+  exactly one calibration-summary/v1 record
+  zero or more human-rating/v1 records
+  nothing else
+```
+
+- `contract_ref` and `requirement_ref` name the contract requirement the calibration reports on.
+  `tier`, `grade`, `sufficiency` and `verdict` are that requirement's, with their §1 meaning, and
+  the claim counts in coverage and buckets like any claim (§3). Whether a stated agreement meets the
+  requirement is the Evidence Contract's rule. This document defines no threshold, and a verdict is
+  never a ratio of the summary's counts.
+- It carries no `period` and no `reconcile` or `close` body; the schema's type-to-body binding
+  refuses either body. The time a calibration covers is its summary's: a producer emits one claim
+  per summary, and a reader orders the claims by the cited summary's `computed_at`.
+- Its `verdict` is never `out_of_scope` (§4.2, schema-enforced).
+- **Its evidence (checker-enforced, since JSON Schema cannot see the cited records).** The judge
+  record a cited digest names is the record itself when the bundle carries the judge record
+  directly, and otherwise the payload the record discloses: a Capsule's disclosed `agent_input`, or,
+  for an evidence-book record of a published Capsule, the carried Capsule's disclosed `agent_input`.
+  Every cited judge record MUST have `record_version` `calibration-summary/v1` or
+  `human-rating/v1`, and exactly one distinct cited digest MUST name a `calibration-summary/v1`. A
+  digest cited twice is one citation. A verifier fails the claim when a cited digest names no record
+  in the bundle the Result is verified against, when a disclosed judge record is of another kind, or
+  when the disclosed judge records include no summary or more than one. A cited record whose
+  payload is withheld has no kind a verifier can read and is checked only for its presence: a
+  withheld rating leaves the claim valid, and the one summary must be disclosed. In this revision a
+  verifier reads only `record_version`. A relying party that needs a judge record's shape validates
+  it against `schemas/judge/calibration-summary-v1.json` or `schemas/judge/human-rating-v1.json`
+  itself. The reference checkers are given the judge records directly, each keyed by the digest of
+  its JCS form (§11).
+
+Which judged claim a cited rating binds to, and whether the cited ratings recompute the summary's
+stated agreement, are questions for a reader, not validity rules: a claim whose ratings rate a case
+no claim of the Result cites is still valid.
+
 **The rendering constraints the ruling names are a renderer's obligation, pinned by negative
 fixtures in `capsule-viewer`, never by styling:** `A_ONLY` / `B_ONLY` are "one side missing" and
 MUST NOT render in the class or wording of `CONFLICTING` ("both sides disagree"); a `UNILATERAL`
@@ -446,7 +522,7 @@ producer that emits a claim for a requirement, typed or not, copies the switch b
 hold:
 
 - A claim whose `verdict` is `out_of_scope` MUST carry `out_of_scope_allowed`, MUST be a requirement
-  claim (`type` absent or `requirement`; never `reconcile` or `close`), and its carrier `status` MUST
+  claim (`type` absent or `requirement`; never `reconcile`, `close` or `calibration`), and its carrier `status` MUST
   NOT be `NOT_APPLICABLE` (schema).
 - `aggregate.buckets.out_of_scope` is REQUIRED when any claim carries `out_of_scope_allowed`, and
   MUST be absent otherwise (schema). A Result whose contract does not switch it on carries the
@@ -462,7 +538,7 @@ the contract's switch (`spec/interop-profile-v0.md` §8.3); checking another par
 its contract is not defined by this revision. A relying party that needs the copy to hold
 re-evaluates the contract.
 
-### 4.3 Applicability — `applies_from`
+### 4.3 Applicability — `applies_from` and `applicability_as_of`
 
 **Status: RULED (2026-10-22).** A claim MAY carry `applies_from`, the date (`YYYY-MM-DD`) its
 requirement applies from, copied from the Evidence Contract requirement's `clause.effective_from`.
@@ -470,9 +546,19 @@ Absent means in force. Presence follows the requirement, not its profile: a nati
 dated `clause` is dated too. Any producer that emits a claim for a dated requirement, typed or not,
 copies the date.
 
-A claim is **later** when `applies_from` is after the UTC calendar date of the Result's
-`generated_at`; on that date or before it, the claim is in force. The status is derived, never
-carried. When any claim carries `applies_from`, `generated_at` MUST be an RFC 3339 `date-time`
+**The as-of date — `applicability_as_of`.** Added under the 2026-10-25 ruling on
+agent-action-capsule#369. The Result document MAY carry `applicability_as_of`, a calendar date
+(`YYYY-MM-DD`): the date "in force" is judged against. A producer that evaluates past activity sets
+it to the date of that activity, so a requirement that took effect after the activity is not
+counted as in force for it. The **as-of date** is `applicability_as_of` when present, and otherwise
+the UTC calendar date of the Result's `generated_at`. A Result without the member reads exactly as
+it did before the member existed. When present, `applicability_as_of` MUST be a calendar date from
+year 0001 on, and MUST NOT be after the UTC calendar date of `generated_at`: a Result cannot judge
+applicability as of a date after it was generated (checker).
+
+A claim is **later** when `applies_from` is after the as-of date; on that date or before it, the
+claim is in force. The status is derived, never carried. When any claim carries `applies_from`, or
+the document carries `applicability_as_of`, `generated_at` MUST be an RFC 3339 `date-time`
 (section 5.6) with an offset (`Z` or `+hh:mm`/`-hh:mm`; `T` and `Z` in either case), naming a real
 date and time whose UTC date falls in years 0001 to 9999: no leap second, hour at most 23,
 offset hours at most 23, ASCII digits only. Every `applies_from` MUST
@@ -487,11 +573,151 @@ the schema's `pattern` checks only the shape.
   later and absent otherwise (checker: the schema cannot compare dates).
 - Every claim of one requirement carries the same `applies_from` (checker).
 
-A reader that shows the split prints the as-of date, the UTC date of `generated_at`, whenever any
-claim carries `applies_from`, including when every dated requirement is already in force, so a
-reader of an evaluation of past activity sees what "in force" is relative to. The date and the
+A reader that shows the split prints the as-of date whenever any claim carries `applies_from`,
+including when every dated requirement is already in force, so a reader of an evaluation of past
+activity sees what "in force" is relative to. When the document carries `applicability_as_of`, a
+reader shows both dates, each labeled: the as-of date and the UTC date of `generated_at`. It shows
+them whether or not any claim is dated, and never shows one in place of the other. The date and the
 switch are copied facts (§4.2's last paragraph applies to both): a reader labels them as copied from
-the contract, never as verified.
+the contract, never as verified. `applicability_as_of` is the producer's statement of which date it
+judged against. The Result alone cannot check it against the activity evaluated, so a reader labels
+it as stated by the producer, never as verified.
+
+### 4.4 Reason — `reason`
+
+**Status: normative.** A requirement claim (`type` absent or `requirement`) MAY carry `reason`: one
+token naming why the claim is unavailable or why its grade stopped short of `countersigned`. It is
+the producer's statement of a check the producer ran, not something a verifier or renderer
+re-checks. A claim carries at most one.
+
+```
+claim:
+  reason: token                       # OPTIONAL — ^[a-z][a-z0-9_]{0,63}$
+```
+
+**Where it may appear (schema).** Only on a requirement claim, and only when either:
+
+- its `sufficiency` is not `SATISFIED` (so its verdict is `not_evaluable`, §1), or
+- its `verdict` is `met` or `not_met` and its `grade` is not `countersigned`.
+
+A `reason` on any other claim fails validation: a `met` or `not_met` claim graded `countersigned`, an
+`out_of_scope` claim, or a `reconcile`, `close` or `calibration` claim. A `not_met` verdict is
+itself the finding, so on a `met` or `not_met` claim `reason` explains only the grade. The two
+conditions never overlap: a claim that is not evaluable carries the reason for its sufficiency,
+never one for its grade.
+
+**Registered tokens.** The table is the registry. Each token has one meaning for every producer,
+stated as what the check observed, never as a judgement of a party. A registered token MUST appear
+only on the claims its row names; on any other claim it fails validation (schema). New tokens are
+added by revising this table.
+
+| Token | Kind | Only on | Meaning |
+|---|---|---|---|
+| `capsule_signature_did_not_verify` | finding | `sufficiency` not `SATISFIED` | A record the claim needed has a signature that did not verify, so the record was not used. |
+| `capsule_signer_not_trusted` | setting | `sufficiency` not `SATISFIED` | A record the claim needed is signed by a key outside the keys the producer trusted for this evaluation, so the record was not used. |
+| `counterparty_leg_signature_did_not_verify` | finding | `verdict` `met` or `not_met`, `grade` not `countersigned` | The counterparty's leg was found, and its signature did not verify, so it does not raise the grade. |
+| `counterparty_leg_signer_not_trusted` | setting | `verdict` `met` or `not_met`, `grade` not `countersigned` | The counterparty's leg was found, signed by a key outside the keys the producer trusted for this evaluation, so it does not raise the grade. |
+
+A `finding` names a check that failed; a `setting` names the trust configuration the producer
+evaluated with, and is not by itself a sign of tampering. It says nothing about the keys a later
+reader of the Result trusts: a reader who trusts that key re-evaluates to learn what it changes.
+
+**Producers.** A producer MUST write only tokens registered in the revision it writes under, and
+MUST NOT write `reason` on a `met` or `not_met` claim unless the reason is why the claim's grade is
+not higher. A code a producer needs that the table does not list stays in its own `x-` member (§8a)
+until a revision registers it.
+
+**Unregistered tokens.** A token that matches the grammar and is not in this table (written under a
+later revision) is valid, for forward compatibility only. It has no meaning this document defines.
+A verifier MUST NOT reject a document because of it, and MAY report it as not recognised.
+
+**Display-only.** `reason` is outside every rule that decides anything:
+
+- A verifier MUST NOT read `reason` to derive or adjust any claim's `sufficiency`, `verdict`,
+  `tier`, `grade` or support, a close claim's state (§4.1), or the aggregate's coverage or buckets
+  (§7). With `reason` removed from every claim, a document's validity and every derived result are
+  unchanged, provided the document was valid with it.
+- `reason` names the outcome of a check on records the claim cites, never their content. It is not
+  evidence, not a presentation carrier, and changes neither the carrier nor its `status`: §2 still
+  governs what the claim shows.
+- A renderer that shows `reason` labels it as the producer's statement, never as something the
+  renderer checked. It SHOULD show a `finding` as a warning and a `setting` neutrally, and MUST show an
+  unregistered token as its raw value, neutrally, never as a finding, and never hide the claim
+  because of it. A later claim's reason (§4.3) shows under the claim's readiness label.
+
+**Relation to `x-` members.** This is the defined equivalent §8a anticipates for reason members a
+producer wrote under an `x-` name. Those members stay valid and are still ignored (§8a). Because a
+claim is closed (§8a), a validator that predates this section rejects a claim carrying `reason`; a
+producer keeps its `x-` member until its readers' validators include this section, and MAY write
+both meanwhile.
+
+### 4.5 Subject bundle — `subject_bundle`
+
+**Status: normative.** A claim MAY carry `subject_bundle`: the producer's statement that one exact
+Evidence Bundle (`draft-mih-zhang-agent-disclosure-bundle`) shows the claim's subject. It lets a
+reader that is handed a Bundle beside the Result confirm that the Bundle is the one the producer
+named for this claim. A claim carries at most one.
+
+```
+claim:
+  subject_bundle: digest-ref          # OPTIONAL — §5 shape; digest is the Bundle's bundle digest
+```
+
+**Value.** `subject_bundle.digest` is the Bundle's bundle digest as the Evidence Bundle draft
+defines it ("Bundle Digest", the same since -02: SHA-256 of the UTF-8 JCS serialization of the Bundle with `countersignatures`
+omitted), as 64 lowercase hexadecimal characters, and `digest_alg` is `SHA-256`. The same digest
+names a member Bundle in that draft's `composed/v1`. Whitespace, member order and an added
+countersignature do not change it; any other change to the Bundle does.
+
+**One exact Bundle.** The member names a Bundle, not a stable identity of the claim's subject. A
+Bundle cut again from the same log (for example after a later settlement, with a newer checkpoint
+or another report) is a different Bundle with a different digest.
+
+**Producers.** A producer writes `subject_bundle` only for a Bundle it holds when it signs or seals
+the Result, and computes the digest over that Bundle before signing or sealing. It never rewrites a
+Result already written because a later Bundle was cut. Claims of one Result that share a subject
+carry the same value. Whether a Bundle is carried to a given reader is decided by whoever builds
+that reader's view under the holder's disclosure policy, not by this member, so a Result MAY name a
+Bundle that some views do not carry. The digest carries none of the Bundle's content, but it does
+say that such a Bundle exists, and anyone who holds that Bundle (including as a `composed/v1`
+member) can link it to this claim. A holder deciding what to share treats naming a Bundle as
+linking it.
+
+**Readers.** A reader that shows Bundles beside a Result's claims computes the bundle digest of a
+Bundle carried for a claim and compares it with `subject_bundle.digest`. It distinguishes these
+cases, and words none of them as a load error:
+
+| Case | What the reader does |
+|---|---|
+| Equal | MAY show the Bundle as the one the producer named for this claim, and then MUST show the Bundle's own verification result as the Evidence Bundle draft states it, whether it passed, is incomplete (a producer-selected Bundle that does not show its log whole) or failed. A match is not a pass. |
+| Different | MUST NOT show the Bundle as this claim's. Says it is a different Bundle from the one this Result names for this claim, never that the Bundle failed to verify or was altered. |
+| Named, and no Bundle is carried with this view | Says the Bundle this Result names is not carried with this view. Not a fault. |
+| Named, and the view says the Bundle is held back by the holder's disclosure policy | Says it is held back. Only the view can say this; the Result is sealed once and does not. |
+| Absent | The member binds nothing; the reader MUST NOT show any Bundle as matched by it. |
+
+**Display-only.** `subject_bundle` is outside every rule that decides anything:
+
+- A verifier MUST NOT read it to derive or adjust any claim's `sufficiency`, `verdict`, `tier`,
+  `grade` or support, a close claim's state (§4.1), or the aggregate's coverage or buckets (§7). With
+  `subject_bundle` removed from every claim, a document's validity and every derived result are
+  unchanged, provided the document was valid with it. A verifier needs no Bundle to check a
+  Result, and MUST NOT reject one because the named Bundle is not supplied.
+- It is not evidence and not a proof. It adds nothing to `evidence`, `proofs` or the presentation
+  carrier, and the Bundle's records are not the claim's evidence. `proofs[].kind: receipt` (§5)
+  names a witness's confirmation over a committed structure and feeds support; a Bundle that shows
+  the subject is neither, so it is not carried there.
+
+**Relation to `x-` members.** A generic reader gives no meaning to a producer's `x-` member (§8a),
+so a binding a producer wrote under an `x-` name binds nothing; this member is the defined one.
+Because a claim is closed (§8a), a validator that predates this section rejects a claim carrying
+`subject_bundle`; a producer writes it only once its readers' validators include this section.
+
+Example: an evaluator judges a node's paid exchanges from the node's own records, so each
+exchange's claims cite those records, while the exchange's receipt is a separate Bundle carrying
+only that exchange's own records. The evaluator fetches each exchange's receipt before it seals the
+Result and writes the receipt's bundle digest as `subject_bundle` on that exchange's claims; a
+report page that carries the receipt beside the Result compares digests before it shows the receipt
+on that exchange's line.
 
 ## 5. Evidence and proofs
 
@@ -732,6 +958,30 @@ It is not `aggregate.coverage` (§3), which counts evaluations, one per claim. I
 evidence never implies completeness (interop profile §6.7). A Result rendering `kind` shows it
 beside the coverage statement and never as a grade.
 
+### 7.3 Plan and dataset — `plan_ref` and `dataset_ref`
+
+**Status: normative (ruled 2026-10-27).** A Result MAY name the selection its numbers were counted
+over:
+
+```
+result:
+  plan_ref: { digest_alg: "SHA-256", digest: <64-hex> }      # OPTIONAL: the dataset plan
+  dataset_ref: { digest_alg: "SHA-256", digest: <64-hex> }   # OPTIONAL: the dataset it selected
+```
+
+`plan_ref` is the digest of a dataset plan (`spec/evidence-plan-ir-v0.md` §5.1) and `dataset_ref`
+the digest of the dataset document that plan selected (§6.2 there), each over `UTF8(JCS(value))`.
+The two appear together or not at all; the schema enforces this (`dependentRequired`). They are
+digests only: a Result never carries the plan or the rows, which §2's disclosure ruling keeps out of
+it. The plan and the dataset are records of their own, which a bundle discloses or withholds like
+any other.
+
+A verifier that holds the plan, the dataset and the population's record headers checks that the
+plan's digest is `plan_ref`, the dataset's digest is `dataset_ref`, the dataset's own `plan_ref` is
+the same digest, and the dataset's rows are the rows the plan selects (§6.2 there). A Result without
+the two members is unchanged and still valid. What a Result counts from the rows, and how a page
+draws them, is the producer's and the reader's, never the plan's.
+
 ## 8. View
 
 Presentation hints only — **never data**. The `presentation/v1` header fields: producer
@@ -761,9 +1011,13 @@ the one exception to it.
 result:
   result_version: "evidence-result-v0"
   generated_at: date-time
+  applicability_as_of: date           # OPTIONAL — §4.3
   claims: [claim, ...]                # §4
   aggregate: aggregate                # §7
   view: view                          # OPTIONAL — §8
+  coverage_report: coverage-report    # PROPOSED — §7.1
+  plan_ref: digest-ref                # OPTIONAL, with dataset_ref — §7.3
+  dataset_ref: digest-ref             # OPTIONAL, with plan_ref — §7.3
   x-<name>: any                       # OPTIONAL, any number — this section
 ```
 
@@ -779,7 +1033,7 @@ result:
   different things. If a later version of this document defines an equivalent member, it does so
   under a name without the `x-` prefix, and the `x-` form stays valid for documents already
   written. This is the same convention as `x-evidence-links` (`spec/judge-record-family-v1.md`
-  §0a).
+  §0a). `reason` (§4.4) is such a member.
 - The slot is additive. A document that was valid before it existed contains no `x-` member, so it
   validates unchanged.
 
@@ -809,7 +1063,7 @@ shape has no counterpart field at all in Result v0 and is not tabulated below.
 | `ReportNode.outcomes[].aggregate` (`pass \| fail \| null`) | *(no direct counterpart)* | Closest analogue is a claim's own `verdict`, but #102's `Outcome.aggregate` is a rollup across cases, and §3 forbids rolling verdicts up into anything narrower than the named buckets. `aggregate.buckets` is the v0 replacement shape, not a per-outcome pass/fail/null field. |
 | `ReportNode.withheldActs` | `presentation` = `analysis` or `story` carrier, `status` gated by §2 | #102 marks an act "withheld" structurally (missing `agentInput`/`agentOutput`) with no further typed distinction. Result v0 requires naming *why* via the eight-value `EvidenceStatus`, and gates which carrier may be used (§2) — a strictly more specific replacement. |
 | `SummaryNode.crossCaseAggregation` / `perAxis` / `counts` / `cohort` | *(no counterpart)* | Free-form cross-case aggregation and cohort fields; out of scope for v0's per-requirement claim model. A future revision MAY add a comparable rollup once a concrete need exists (the same deferral `evidence-plan-ir-v0.md` §3.1 uses for typed-ref alignment). |
-| `CalibrationNode.*` | *(no counterpart)* | Calibration (confusion matrix, agreement, corrected rate) is a derived-metric concept outside the per-requirement claim model; not part of v0. |
+| `CalibrationNode.*` | a `calibration-summary/v1` record (`spec/judge-record-family-v1.md` §8), cited by a `calibration` claim (§4.1) | The derived metric stays a record of its own, stated as k-of-n counts, never a rate; a Result carries it only by citation, never as claim fields. A confusion matrix and a corrected rate have no counterpart. |
 | *(no #102 counterpart)* | `claim.tier` | New in Result v0 — #102 has no recomputed/judged distinction; every judgment there is implicitly the semantic-adjudication kind. |
 | *(no #102 counterpart)* | `claim.grade` | New in Result v0 — #102 has no assurance-ladder concept at all. |
 | *(no #102 counterpart)* | `claim.proofs[]` | New in Result v0 — #102 has no inclusion-proof/receipt concept; its evidence is cited by bare id with no checkability claim. |
@@ -830,7 +1084,7 @@ field, each failing at exactly one documented rule. See that directory's `README
 cases and `schemas/check_evidence_result_examples.py` for the validation run, including the
 mutant/load-bearing proof for each negative.
 
-§4.1's claim types (`reconcile` normative, `close` PROPOSED) add five positives
+§4.1's claim types (`reconcile` and `close`, both normative) add five positives
 (`pos-example-org-reconcile-result.json`,
 `pos-example-org-close-agreed-result.json`, `pos-example-org-close-unilateral-result.json`,
 `pos-example-org-close-unilateral-named-peer-result.json`, `pos-example-org-close-contested-result.json` — each the
@@ -847,8 +1101,20 @@ mutant proof. One further schema negative
 `verdict: met`) and three link-walk negatives, schema-valid and walk-rejected, each with its own mutant:
 `neg-close-agreed-self-acknowledged` (the acknowledging record from the Close's own `book_id`),
 `neg-close-ref-not-in-evidence` and `neg-close-peer-ref-not-in-evidence` (a cited digest missing from
-`evidence[]`). The rendering rules of §4.1 are pinned in `capsule-viewer`'s tests against these same
+`evidence[]`). Every `record_type: close` record in those `.records.json` files carries a `close/v1`
+body, and the checker validates each against `schemas/judge/close-v1.json` and checks that each close
+claim's `period` is its cited Close's. The rendering rules of §4.1 are pinned in `capsule-viewer`'s tests against these same
 fixtures, not here.
+
+§4.1's `calibration` type adds one positive, `pos-example-org-calibration-result.json`: `claim-1`
+and `claim-2` beside `calibration-1`, which cites one `calibration-summary/v1` record and two
+`human-rating/v1` records, each rating the case its judged claim cites. Its `.records.json` holds
+those three records. Three checker negatives validate against the schema and are rejected by the
+evidence rule: `neg-calibration-without-summary` (ratings only), `neg-calibration-two-summaries` and
+`neg-calibration-cites-other-record` (a cited record of no judge kind). Two schema negatives:
+`neg-calibration-with-close-body` and `neg-out-of-scope-on-calibration-claim`. Each negative has its
+own mutant proof, and the checker validates every judge record in those sidecars against its
+`schemas/judge/` schema.
 
 §8a's extension slot adds three fixtures derived from `pos-example-org-claims-result.json`, plus a
 positive and negative pair taken from a real producer. `pos-example-org-extended-result.json` carries `x-judge-pin` on
@@ -898,9 +1164,35 @@ cites and its one exclusion accounts for. It adds one schema negative,
 `neg-requirements-covered-unaccounted` (`excluded_not_applicable` 0, so nothing accounts for
 `req-claim-4`). Each has its own mutant proof.
 
+§7.3's `plan_ref` and `dataset_ref` add one positive, `pos-example-org-dataset-result.json`: the
+claims positive naming the plan and dataset of `vectors/evidence-dataset/pos-window-and-exclusion`.
+With both members removed it is byte-identical to the claims positive. Two schema negatives each
+have their own mutant proof: `neg-dataset-ref-without-plan-ref` (one member without the other) and
+`neg-plan-ref-inline-plan` (the plan in place of its digest). The dataset's own vectors are
+`vectors/evidence-dataset/`.
+
 §4.2's `out_of_scope` adds three positives (`pos-example-org-out-of-scope-result.json`,
 `pos-example-org-out-of-scope-empty-result.json`, `pos-example-org-close-switched-on-result.json`),
 eight schema negatives and two checker negatives; §4.3's applicability adds four positives
 (`pos-example-org-applicability-result.json`, `-boundary-`, `-in-force-` and
 `pos-example-org-reconcile-later-result.json`) and eleven checker negatives. Each negative has its own
 mutant proof; `vectors/evidence-result/README.md` lists them.
+
+§4.4's `reason` adds two positives, `pos-example-org-reason-result.json` (three registered tokens,
+each on a claim its row allows) and `pos-example-org-reason-unregistered-result.json` (the fourth
+registered token and one unregistered token), each byte-identical to the claims positive with
+`reason` removed, and eight schema negatives, each with its own mutant proof: the grammar
+(`neg-reason-uppercase`, `neg-reason-trailing-newline`), one string (`neg-reason-list`), the two
+registry rows (`neg-reason-capsule-code-on-satisfied-claim`,
+`neg-reason-counterparty-code-on-unavailable-claim`) and the placement rule
+(`neg-reason-on-countersigned-claim`, `neg-reason-on-out-of-scope-claim`,
+`neg-reason-on-close-claim`). The checker also adds a permitted `reason` to every eligible claim of
+every fixture and confirms that no schema error and no cross-element finding changes.
+
+§4.5's `subject_bundle` adds one positive, `pos-example-org-subject-bundle-result.json` (two
+claims naming one Bundle, byte-identical to the claims positive with `subject_bundle` removed),
+five schema negatives on the digest-ref shape (`neg-subject-bundle-string`, `-uppercase`,
+`-other-alg`, `-extra-member`, `-list`), each with its own mutant proof, and
+`binding/subject-bundle.json`, the reader's comparison over carried Bundles. The checker also adds
+a valid `subject_bundle` to every claim of every fixture and confirms that no schema error and no
+cross-element finding changes.

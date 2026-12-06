@@ -1,3 +1,4 @@
+import { bundleDigest } from "./bundle.js";
 import { isHex64, jsonDigest, probeEd25519, sha256Hex } from "./json.js";
 import {
   AGENT_INPUT_ORIGINALS_EXTENSION,
@@ -26,6 +27,12 @@ import {
   type RecordWithId,
   type ResolvedLogCoordinates,
 } from "./evidence-graph.js";
+import {
+  GATE_RESULT_RECORD_TYPE,
+  GATE_RESULT_VERSION,
+  resultRootGate,
+  rootCarriesResult,
+} from "./result-root-gate.js";
 
 /**
  * Evidence Result v0 as the bundle root (spec/evidence-result-v0.md; schema
@@ -33,7 +40,7 @@ import {
  * disclosed member carries the Result document, in one of two forms: the
  * member IS the document (payload form), or the member is an evidence-book
  * record header of `record_type: "evidence_result"` whose `statement` is the
- * document (book form; see `resultDocument`). Headlines -- coverage, buckets,
+ * document (book form; see `resultRootGate` in result-root-gate.ts). Headlines -- coverage, buckets,
  * each claim's sufficiency / verdict / tier / grade -- are read from that
  * document and nowhere else; every drill-down is read from the records the
  * claims cite by digest, resolved against this same bundle.
@@ -66,7 +73,7 @@ import {
  * module does not know renders as `unrecognized`, never dropped).
  */
 
-export const RESULT_VERSION = "evidence-result-v0";
+export const RESULT_VERSION = GATE_RESULT_VERSION;
 
 /**
  * The evidence-book `record_type` under which `capsulectl result build`
@@ -75,7 +82,7 @@ export const RESULT_VERSION = "evidence-result-v0";
  * `disclosures[root].agent_input` is the header and the Result document is
  * its `statement` member, verbatim.
  */
-export const RESULT_RECORD_TYPE = "evidence_result";
+export const RESULT_RECORD_TYPE = GATE_RESULT_RECORD_TYPE;
 
 /**
  * How the root member carries the Result: `payload` when the disclosed
@@ -147,10 +154,13 @@ export const EXTENSION_PREFIX = "x-";
 export const RESULT_MEMBERS = Object.freeze([
   "result_version",
   "generated_at",
+  "applicability_as_of",
   "claims",
   "aggregate",
   "view",
   "coverage_report",
+  "plan_ref",
+  "dataset_ref",
 ] as const);
 export const CLAIM_REQUIRED = Object.freeze([
   "id",
@@ -192,6 +202,14 @@ export const CLOSE_CLAIM = "close";
  * them.
  */
 export const RECONCILE_CLAIM = "reconcile";
+/**
+ * The claim type that reports one judge's calibration
+ * (spec/evidence-result-v0.md section 4.1, normative from 2026-11-01). It
+ * adds no body: the row is a requirement row whose evidence[] cites a
+ * `calibration-summary/v1` record, so recognizing it needs nothing beyond
+ * the type.
+ */
+export const CALIBRATION_CLAIM = "calibration";
 /** The six tally keys, keyed as schemas/judge/close-v1.json keys them. */
 export const RECONCILE_TALLY_KEYS = Object.freeze([
   "matched",
@@ -347,6 +365,59 @@ export interface ClaimPresentation {
   readonly evidence?: readonly string[];
 }
 
+/**
+ * spec/evidence-result-v0.md section 4.4's registry: each registered `reason`
+ * token and its kind. A `finding` names a check that failed (a renderer
+ * SHOULD show it as a warning); a `setting` names the trust configuration
+ * the producer evaluated with (shown neutrally).
+ */
+export const REASON_KINDS: Readonly<Record<string, "finding" | "setting">> =
+  Object.freeze({
+    capsule_signature_did_not_verify: "finding",
+    capsule_signer_not_trusted: "setting",
+    counterparty_leg_signature_did_not_verify: "finding",
+    counterparty_leg_signer_not_trusted: "setting",
+  });
+
+/**
+ * A `reason` token's kind: its registry row's, or `unregistered` for a token
+ * this revision does not list (a document written under a later revision),
+ * which a renderer shows raw and neutrally, never as a finding.
+ */
+export type ReasonKind = "finding" | "setting" | "unregistered";
+
+/**
+ * How a Bundle carried beside a Result stands to a claim's `subject_bundle`
+ * (spec section 4.5): `matched` (its bundle digest is the one named),
+ * `different` (another Bundle: never show it as this claim's),
+ * `not_carried` (the claim names a Bundle and none is carried) or
+ * `unbound` (the claim names none: the member binds nothing). A `matched`
+ * Bundle is still verified on its own; a match is not a pass. That a view
+ * held a Bundle back by disclosure policy is the view's statement, which the
+ * caller words; the Result does not carry it.
+ */
+export type SubjectBundleBinding =
+  | "matched"
+  | "different"
+  | "not_carried"
+  | "unbound";
+
+/**
+ * Compare a carried Bundle (or none) with a claim's `subject_bundle` digest
+ * (`ResultClaim.subjectBundle`), by the Bundle's bundle digest
+ * (`bundleDigest`: SHA-256 of its JCS form without `countersignatures`).
+ */
+export async function subjectBundleBinding(
+  subjectBundle: string | undefined,
+  carried: Record<string, unknown> | undefined,
+): Promise<SubjectBundleBinding> {
+  if (subjectBundle === undefined) return "unbound";
+  if (carried === undefined) return "not_carried";
+  return (await bundleDigest(carried)) === subjectBundle
+    ? "matched"
+    : "different";
+}
+
 export interface ResultClaim {
   readonly id: string;
   /**
@@ -370,10 +441,25 @@ export interface ResultClaim {
   readonly outOfScopeAllowed: boolean;
   readonly appliesFrom?: string;
   /**
-   * `appliesFrom` is after the UTC date of `generated_at`: the claim's
+   * `appliesFrom` is after the as-of date (`asOfDate`): the claim's
    * verdict is readiness only, in no bucket and outside the population.
    */
   readonly later: boolean;
+  /**
+   * The producer's statement of why the claim is unavailable or its grade
+   * stopped short of `countersigned` (spec section 4.4), with its kind.
+   * Display-only: nothing in this module reads it. A renderer labels it as
+   * the producer's statement.
+   */
+  readonly reason?: string;
+  readonly reasonKind?: ReasonKind;
+  /**
+   * `subject_bundle.digest` (spec section 4.5): the bundle digest of the
+   * Evidence Bundle the producer names as showing this claim's subject.
+   * Display-only: nothing in this module reads it. Compare a carried Bundle
+   * with `subjectBundleBinding`.
+   */
+  readonly subjectBundle?: string;
   readonly support: ClaimSupport;
   readonly evidence: readonly ClaimEvidenceRef[];
   /** The cited digests no supplied record carries, in citation order. */
@@ -552,6 +638,15 @@ export interface ResultRoot extends RecordTimes {
   readonly form: ResultRootForm;
   readonly generatedAt: string;
   /**
+   * `applicability_as_of` (spec section 4.3): the date the producer says
+   * "in force" is judged against, present only when the document states
+   * it. Stated by the producer, never verified here, and labeled as stated
+   * by the producer. A view that shows it shows the UTC date of
+   * `generatedAt` (`utcDateOf`) beside it, each labeled, never one in place
+   * of the other.
+   */
+  readonly applicabilityAsOf?: string;
+  /**
    * The coverage a view draws: `evaluatedPopulation` and `unknownCount`
    * recomputed from the claims, `excludedNotApplicable` as stated (see
    * `RecomputedCounts`). The producer's own numbers are `statedCoverage`.
@@ -713,11 +808,24 @@ export function utcDateOf(generatedAt: unknown): string | undefined {
 }
 
 /**
- * The ids of the later claims: `applies_from` after the UTC date of
- * `generated_at` (spec section 4.3). Assumes a document whose dates parse.
+ * The as-of date "in force" is judged against (spec section 4.3):
+ * `applicability_as_of` when the document carries it, else the UTC date of
+ * `generated_at`. Undefined when the date it needs does not parse.
+ */
+export function asOfDate(document: ObjectValue): string | undefined {
+  if (Object.hasOwn(document, "applicability_as_of"))
+    return isCalendarDate(document.applicability_as_of)
+      ? document.applicability_as_of
+      : undefined;
+  return utcDateOf(document.generated_at);
+}
+
+/**
+ * The ids of the later claims: `applies_from` after the as-of date
+ * (`asOfDate`, spec section 4.3). Assumes a document whose dates parse.
  */
 export function laterClaimIds(document: ObjectValue): ReadonlySet<string> {
-  const asOf = utcDateOf(document.generated_at);
+  const asOf = asOfDate(document);
   const later = new Set<string>();
   if (asOf === undefined) return later;
   for (const claim of document.claims as ObjectValue[])
@@ -796,6 +904,11 @@ function claimFindings(path: string, value: unknown): string[] {
     value.evidence.forEach((item, index) =>
       findings.push(...digestRefFindings(`${path}.evidence[${index}]`, item)),
     );
+  // Spec section 4.5: at most one digest-ref.
+  if (Object.hasOwn(value, "subject_bundle"))
+    findings.push(
+      ...digestRefFindings(`${path}.subject_bundle`, value.subject_bundle),
+    );
   if (!Array.isArray(value.proofs)) findings.push(`${path}.proofs`);
   else
     value.proofs.forEach((item, index) => {
@@ -822,9 +935,11 @@ function claimFindings(path: string, value: unknown): string[] {
  * every bucket entry names a claim whose verdict is that bucket; and section
  * 3's `requirements_covered` rules, when the member is present: each pair
  * listed once, every claimed requirement listed, and the listed requirements
- * no claim cites at most `excluded_not_applicable`. Below the
+ * no claim cites at most `excluded_not_applicable`; and section 7.3's
+ * `plan_ref` and `dataset_ref`, digest refs present together. Below the
  * top level it is open-world on additional keys. `view` and the PROPOSED
- * `coverage_report` (spec section 7.1) are not checked, and
+ * `coverage_report` (spec section 7.1) are not checked, and a claim's
+ * `subject_bundle` (section 4.5), when present, is checked as one digest ref;
  * `generated_at` is checked as a string, not as a date-time. Empty findings
  * mean the document passed this mirror -- nothing more.
  */
@@ -886,6 +1001,13 @@ export function validateEvidenceResult(value: unknown): string[] {
     findings.push(
       "aggregate.coverage.requirements_covered: not an array of (contract_ref, requirement_ref) pairs",
     );
+  // Spec section 7.3: plan_ref and dataset_ref are digest refs, both or
+  // neither.
+  for (const member of ["plan_ref", "dataset_ref"])
+    if (Object.hasOwn(value, member))
+      findings.push(...digestRefFindings(member, value[member]));
+  if (Object.hasOwn(value, "plan_ref") !== Object.hasOwn(value, "dataset_ref"))
+    findings.push("plan_ref, dataset_ref: one is present without the other");
   const buckets = isObject(aggregate?.buckets) ? aggregate.buckets : undefined;
   if (buckets === undefined) findings.push("aggregate.buckets: not an object");
   else {
@@ -923,10 +1045,28 @@ export function validateEvidenceResult(value: unknown): string[] {
   const dated = claimList.filter((claim) =>
     Object.hasOwn(claim, "applies_from"),
   );
-  if (dated.length > 0) {
-    if (utcDateOf(value.generated_at) === undefined)
+  const statesAsOf = Object.hasOwn(value, "applicability_as_of");
+  if (dated.length > 0 || statesAsOf) {
+    const generated = utcDateOf(value.generated_at);
+    if (generated === undefined)
       findings.push(
-        "generated_at: not an RFC 3339 date-time with an offset, and a claim is dated",
+        statesAsOf
+          ? "generated_at: not an RFC 3339 date-time with an offset, and applicability_as_of is stated"
+          : "generated_at: not an RFC 3339 date-time with an offset, and a claim is dated",
+      );
+    if (statesAsOf && typeof value.applicability_as_of !== "string")
+      findings.push("applicability_as_of: not a string");
+    else if (statesAsOf && !isCalendarDate(value.applicability_as_of))
+      findings.push(
+        `applicability_as_of: ${JSON.stringify(value.applicability_as_of)} is not a calendar date`,
+      );
+    else if (
+      statesAsOf &&
+      generated !== undefined &&
+      (value.applicability_as_of as string) > generated
+    )
+      findings.push(
+        `applicability_as_of: ${String(value.applicability_as_of)} is after the UTC date of generated_at, ${generated}`,
       );
     dated.forEach((claim) => {
       if (!isCalendarDate(claim.applies_from))
@@ -1336,68 +1476,6 @@ const actedOnReferences = (record: RecordWithId): string[] =>
       )
     : [];
 
-interface CarriedResult {
-  readonly member: DisclosureField;
-  readonly form: ResultRootForm;
-  /**
-   * The Result document as carried. In book form this is the header's
-   * `statement` as written -- possibly absent or malformed; the caller
-   * validates it and names the statement when it fails.
-   */
-  readonly document: unknown;
-}
-
-/**
- * The disclosed member of the root record that carries the Result document,
- * if any, in either of its two forms. `agent_output` is consulted first: a
- * Result is what its producer emitted. A member is the Result in payload
- * form when it names itself one (`result_version`); `agent_input` is the
- * Result in book form when it is a record header of `record_type
- * "evidence_result"` -- the document is then its `statement`, taken as
- * written. Neither member carrying one means the root is not a Result root.
- */
-function resultDocument(
-  context: VerifiedBundleContext,
-  root: RecordWithId,
-): CarriedResult | undefined {
-  return resultCarriers(context, root)[0];
-}
-
-/** Every disclosed member of `record` that carries a Result v0, in `agent_output`, `agent_input` order. */
-function resultCarriers(
-  context: VerifiedBundleContext,
-  record: RecordWithId,
-): CarriedResult[] {
-  const carriers: CarriedResult[] = [];
-  for (const member of ["agent_output", "agent_input"] as const) {
-    const payload = verifiedPayload(context, record.capsule_id, member);
-    if (!isObject(payload)) continue;
-    if (payload.result_version === RESULT_VERSION)
-      carriers.push({ member, form: "payload", document: payload });
-    else if (
-      member === "agent_input" &&
-      payload.record_type === RESULT_RECORD_TYPE
-    )
-      carriers.push({ member, form: "book", document: payload.statement });
-  }
-  return carriers;
-}
-
-/**
- * What the root does carry, for the error that says it is not a Result:
- * a book record header of some other `record_type`, or nothing named.
- */
-function nonResultDescription(
-  context: VerifiedBundleContext,
-  root: RecordWithId,
-): string {
-  const header = verifiedPayload(context, root.capsule_id, "agent_input");
-  const recordType = isObject(header) ? header.record_type : undefined;
-  return typeof recordType === "string"
-    ? `agent_input is a book record header of record_type ${JSON.stringify(recordType)}, not ${JSON.stringify(RESULT_RECORD_TYPE)}`
-    : `no disclosed member carries an ${RESULT_VERSION} document or an ${RESULT_RECORD_TYPE} record header`;
-}
-
 /**
  * True when the bundle's root record discloses a member that names itself
  * an Evidence Result v0, in payload form (`result_version`) or book form
@@ -1411,15 +1489,7 @@ export async function isResultRoot(
 ): Promise<boolean>;
 export async function isResultRoot(bundle: unknown): Promise<boolean>;
 export async function isResultRoot(input: unknown): Promise<boolean> {
-  const context = await verifiedBundleContext(input);
-  const bundle = context.bundle;
-  if (
-    !isObject(bundle) ||
-    !Array.isArray(bundle.records) ||
-    !isObject(bundle.disclosures)
-  )
-    return false;
-  return carriesResultDocument(context);
+  return carriesResultDocument(await verifiedBundleContext(input));
 }
 
 /**
@@ -1430,11 +1500,7 @@ export async function isResultRoot(input: unknown): Promise<boolean> {
  * and side-effect free; it does not check that the document is well-formed.
  */
 export function carriesResultDocument(context: VerifiedBundleContext): boolean {
-  const record =
-    context.root === undefined
-      ? undefined
-      : context.recordIndex.get(context.root);
-  return record !== undefined && resultDocument(context, record) !== undefined;
+  return rootCarriesResult(context);
 }
 
 // Both kinds live with the extension interpreter table, so the table and
@@ -1672,62 +1738,23 @@ export async function buildResultRoot(
 export async function buildResultRoot(bundle: unknown): Promise<ResultRoot>;
 export async function buildResultRoot(input: unknown): Promise<ResultRoot> {
   const context = await verifiedBundleContext(input);
-  const bundle = context.bundle;
-  if (
-    !isObject(bundle) ||
-    !Array.isArray(bundle.records) ||
-    !isObject(bundle.disclosures)
-  )
-    throw new EvidenceGraphError("bundle must contain records and disclosures");
+  // The gate refuses a bundle without records and disclosures first.
+  const gated = resultRootGate(context);
+  const bundle = context.bundle as ObjectValue;
   const records = context.records;
-  const rootRecord =
-    context.root === undefined
-      ? undefined
-      : context.recordIndex.get(context.root);
-  if (rootRecord === undefined)
-    throw new EvidenceGraphError(
-      bundle.records.some(
-        (record) => isObject(record) && record.capsule_id === context.root,
-      )
-        ? "root record failed verification"
-        : "root record not supplied",
-    );
-  const rootCarriers = resultCarriers(context, rootRecord);
-  const carried = rootCarriers[0];
-  if (carried === undefined)
-    throw new EvidenceGraphError(
-      `root is not a Result v0: ${nonResultDescription(context, rootRecord)}`,
-    );
-  // One headline document per root (2026-09-28): the root carries exactly
-  // one Result v0, in one member, and no other record in the bundle
-  // carries one. A second candidate anywhere is an error, never a choice.
-  if (rootCarriers.length > 1)
-    throw new EvidenceGraphError(
-      `root ${rootRecord.capsule_id} carries a Result v0 in both agent_output and agent_input; a bundle has exactly one headline document`,
-    );
-  const otherCarriers: string[] = [];
-  for (const record of records)
-    if (record !== rootRecord && resultCarriers(context, record).length > 0)
-      otherCarriers.push(record.capsule_id);
-  if (otherCarriers.length > 0)
-    throw new EvidenceGraphError(
-      `bundle carries ${otherCarriers.length + 1} Result v0 documents: root ${rootRecord.capsule_id} and ${otherCarriers.join(", ")}; a bundle has exactly one headline document`,
-    );
+  const rootRecord = gated.record;
+  const carried = { member: gated.member, form: gated.form };
   const findings =
     carried.form === "book"
-      ? isObject(carried.document)
-        ? validateEvidenceResult(carried.document).map(
-            (finding) => `agent_input.statement.${finding}`,
-          )
-        : [
-            `agent_input.statement: ${carried.document === undefined ? "absent" : "not an object"} on the ${RESULT_RECORD_TYPE} record header`,
-          ]
-      : validateEvidenceResult(carried.document);
+      ? validateEvidenceResult(gated.document).map(
+          (finding) => `agent_input.statement.${finding}`,
+        )
+      : validateEvidenceResult(gated.document);
   if (findings.length > 0)
     throw new EvidenceGraphError(
       `root is not a Result v0: ${findings.join("; ")}`,
     );
-  const document = carried.document as ObjectValue;
+  const document = gated.document as ObjectValue;
 
   const memberships = context.completeness.memberships;
   const recordsById = context.recordIndex;
@@ -1984,6 +2011,7 @@ export async function buildResultRoot(input: unknown): Promise<ResultRoot> {
       type,
       recognized:
         type === REQUIREMENT_CLAIM ||
+        type === CALIBRATION_CLAIM ||
         body !== undefined ||
         reconcile !== undefined,
       contractRef: raw.contract_ref as string,
@@ -1997,6 +2025,18 @@ export async function buildResultRoot(input: unknown): Promise<ResultRoot> {
         ? { appliesFrom: raw.applies_from }
         : {}),
       later: later.has(raw.id as string),
+      ...(typeof raw.reason === "string"
+        ? {
+            reason: raw.reason,
+            reasonKind: Object.hasOwn(REASON_KINDS, raw.reason)
+              ? REASON_KINDS[raw.reason]
+              : ("unregistered" as const),
+          }
+        : {}),
+      ...(isObject(raw.subject_bundle) &&
+      typeof raw.subject_bundle.digest === "string"
+        ? { subjectBundle: raw.subject_bundle.digest }
+        : {}),
       support:
         evidence.length > 0 && missing.length === 0
           ? "supported"
@@ -2045,6 +2085,9 @@ export async function buildResultRoot(input: unknown): Promise<ResultRoot> {
     member: carried.member,
     form: carried.form,
     generatedAt: document.generated_at as string,
+    ...(typeof document.applicability_as_of === "string"
+      ? { applicabilityAsOf: document.applicability_as_of }
+      : {}),
     coverage: counts.coverage,
     statedCoverage: {
       evaluatedPopulation: coverage.evaluated_population as number,

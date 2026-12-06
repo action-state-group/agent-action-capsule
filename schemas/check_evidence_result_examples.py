@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""
+r"""
 check_evidence_result_examples.py
 
 Validates every committed Evidence Result v0 example fixture
@@ -29,7 +29,7 @@ mechanical half):
      above can actually fail, not just report green by construction. The
      rule is then restored in memory (the committed schema file is never
      modified) and re-verified red.
-  4. CLAIM TYPES, reconcile normative, close PROPOSED (the 2026-09-25
+  4. CLAIM TYPES, reconcile and close both normative (the 2026-09-25
      ruling -- "close +
      reconcile as claim types in result v0"): five more positives
      (pos-example-org-reconcile-result, pos-example-org-close-agreed-result,
@@ -200,6 +200,13 @@ mechanical half):
      validate and pass revision_findings; the eight schema negatives MUST
      fail, each with a strip-the-rule mutant; the REVISION_NEGATIVES MUST
      pass the schema and fail revision_findings, each flipped by its mutant.
+     The as-of date (applicability_as_of, section 4.3): three positives (as
+     of a date before generated_at, at the UTC-date bound, and on a Result
+     with no dated claim) MUST pass, and four REVISION_NEGATIVES MUST fail:
+     neg-as-of-ignored (the aggregate judged as of generated_at; mutant
+     `as_of_generated_at`), neg-as-of-after-generated-at (mutant
+     `skip_as_of_bound`), neg-as-of-not-a-date and
+     neg-as-of-generated-at-unparseable (mutant `skip_date_parse`).
   14. Which requirements the run covered (spec section 3):
      pos-example-org-requirements-covered-result (the claims positive listing
      its three claimed requirements and req-claim-4, its one exclusion) MUST
@@ -212,6 +219,88 @@ mechanical half):
          out of the list.
        - neg-requirements-covered-unaccounted: excluded_not_applicable 0, so
          nothing accounts for req-claim-4, which no claim cites.
+  15. Patterns are ECMA-262's (JSON Schema 2020-12, section 6.3.3 of the
+     validation vocabulary): this checker validates with its own `pattern`
+     keyword, which reads `$` and `\s` as ECMA-262 does (`_ecma_regex`), not
+     as Python's `re` does. Four schema negatives MUST fail, each with the
+     mutant that reads `pattern` with plain `re.search` and accepts it:
+       - neg-digest-trailing-newline: claim-1's first evidence digest ends
+         in "\n" (Python's `$` matches before a final newline).
+       - neg-applies-from-trailing-newline: claim-2's applies_from ends in
+         "\n" (same).
+       - neg-as-of-trailing-newline: the document's applicability_as_of
+         ends in "\n" (same).
+       - neg-contract-ref-ecma-whitespace: claim-1's contract_ref ends in
+         U+FEFF (ECMA-262 whitespace; not in Python's `\s`).
+     The converse case, a contract_ref holding U+001C (in Python's `\s`,
+     not ECMA-262's), MUST validate, and plain `re` MUST refuse it.
+  16. The plan and dataset digests (spec section 7.3): one positive,
+     pos-example-org-dataset-result (the claims positive with plan_ref and
+     dataset_ref naming vectors/evidence-dataset/pos-window-and-exclusion),
+     MUST validate, and with both removed MUST equal the claims positive
+     byte for byte. Two schema negatives MUST fail, each with a
+     strip-the-rule mutant:
+       - neg-dataset-ref-without-plan-ref: dataset_ref alone
+         (EvidenceResult's dependentRequired).
+       - neg-plan-ref-inline-plan: the plan itself in place of its digest
+         (plan_ref's closed DigestRef).
+     Whether the dataset is what the plan selects is
+     check_evidence_dataset_examples.py's.
+  17. The fixtures' Closes are close/v1 (spec section 4.1): in every
+     `.records.json` sidecar, each `record_type: close` record's statement
+     MUST validate against schemas/judge/close-v1.json, and each close
+     claim's `period` MUST equal the period of the Close its `close_ref`
+     cites. This checks the fixtures, not a verifier rule: section 4.1's
+     verifier reads only the cited Close's header. Two in-memory mutants
+     prove the check can fail: the AGREED positive's cited Close with
+     `head` removed MUST be reported CLOSE-NOT-V1, and its claim with a
+     different `period` MUST be reported CLOSE-PERIOD.
+
+  18. CALIBRATION CLAIMS (spec section 4.1): pos-example-org-calibration-result
+     (claim-1, claim-2 and calibration-1, which cites one
+     calibration-summary/v1 record and two human-rating/v1 records) MUST
+     validate and pass the calibration evidence check over its
+     `.records.json`. A calibration claim's evidence[] cites exactly one
+     calibration-summary/v1 record and otherwise only human-rating/v1
+     records, read by each cited record's `record_version`; the schema
+     cannot see the records, so three negatives pass the schema and fail
+     this check, each flipped by its mutant:
+       - neg-calibration-without-summary (ratings only) and
+         neg-calibration-two-summaries: mutant `skip_summary_count`.
+       - neg-calibration-cites-other-record (a record with no judge
+         record_version): mutant `any_record_kind`.
+     Two schema negatives MUST fail, each with a strip-the-rule mutant:
+       - neg-calibration-with-close-body: the type <-> body binding.
+       - neg-out-of-scope-on-calibration-claim: the out_of_scope rule.
+     Every judge record in a calibration sidecar MUST validate against its
+     schemas/judge/ schema (a fixture check, not a verifier rule).
+
+  19. REASON (spec section 4.4): pos-example-org-reason-result (three
+     registered tokens) and pos-example-org-reason-unregistered-result (the
+     fourth, plus an unregistered token, which is valid) MUST validate, and
+     each without `reason` MUST be pos-example-org-claims-result byte for
+     byte. Eight schema negatives MUST fail, each with a strip-the-rule
+     mutant: neg-reason-uppercase (the grammar), neg-reason-trailing-newline
+     (the grammar read as ECMA-262, item 15), neg-reason-list (one
+     string), neg-reason-capsule-code-on-satisfied-claim and
+     neg-reason-counterparty-code-on-unavailable-claim (the registry rows),
+     neg-reason-on-countersigned-claim, neg-reason-on-out-of-scope-claim and
+     neg-reason-on-close-claim (the placement rule). Display-only: adding a
+     permitted reason to every eligible claim of every fixture MUST leave
+     its schema errors and every cross-element finding unchanged; a mutant
+     shows the comparison sees a refused reason.
+
+  20. SUBJECT BUNDLE (spec section 4.5): pos-example-org-subject-bundle-result
+     MUST validate, and without `subject_bundle` MUST be
+     pos-example-org-claims-result byte for byte. Five schema negatives MUST
+     fail, each with a mutant that opens the member: neg-subject-bundle-string,
+     -uppercase, -other-alg, -extra-member and -list (the digest-ref shape, one
+     per claim). Display-only: adding a valid subject_bundle to every claim of
+     every fixture MUST leave its schema errors and every cross-element
+     finding unchanged; a mutant shows the comparison sees a malformed one.
+     binding/subject-bundle.json: each case's bundle_digest MUST be the
+     bundle digest of its bundle_text, and its `expect` MUST follow the
+     section's comparison (unbound, not_carried, matched or different).
 
 Usage:
     python3 schemas/check_evidence_result_examples.py       # from repo root
@@ -240,6 +329,7 @@ NOT covered here (explicitly named, not silently skipped):
 from __future__ import annotations
 
 import copy
+import functools
 import json
 import re
 import sys
@@ -257,6 +347,13 @@ SCHEMAS_DIR = (
 )
 VECTORS_DIR = SCHEMAS_DIR.parent / "vectors" / "evidence-result"
 SCHEMA_PATH = SCHEMAS_DIR / "evidence-result-v0.json"
+CLOSE_V1_SCHEMA_PATH = SCHEMAS_DIR / "judge" / "close-v1.json"
+CALIBRATION_SUMMARY = "calibration-summary/v1"
+HUMAN_RATING = "human-rating/v1"
+JUDGE_RECORD_SCHEMA_PATHS = {
+    CALIBRATION_SUMMARY: SCHEMAS_DIR / "judge" / "calibration-summary-v1.json",
+    HUMAN_RATING: SCHEMAS_DIR / "judge" / "human-rating-v1.json",
+}
 
 # The link walk keys the sidecar's records by this repository's own
 # canonicalization (lowercase-hex SHA-256 of UTF8(JCS(record))) -- the same
@@ -311,6 +408,16 @@ WALK_MUTANTS = (
 )
 
 CLOSE_LINK_TYPES = ("acknowledges", "rebuts")
+
+# Negatives that VALIDATE against the schema and are rejected only by the
+# calibration evidence check (item 18), each with the mutant that flips it.
+CALIBRATION_NEGATIVES = [
+    ("neg-calibration-without-summary", "skip_summary_count", "the exactly-one-summary rule"),
+    ("neg-calibration-two-summaries", "skip_summary_count", "the exactly-one-summary rule"),
+    ("neg-calibration-cites-other-record", "any_record_kind", "the cited-record-kind rule"),
+]
+
+CALIBRATION_MUTANTS = ("skip_summary_count", "any_record_kind")
 
 # The record-header field that identifies the store a record was committed
 # in -- the evidence-book HeaderMember's `book_id`, the shape every sidecar
@@ -455,9 +562,51 @@ def close_state_findings(
                 )
     return findings
 
+def calibration_findings(
+    name: str, doc: EvidenceResultDoc, records: list[RecordDoc], mutant: str | None = None
+) -> list[str]:
+    """Spec section 4.1: every calibration claim's evidence[] cites exactly
+    one calibration-summary/v1 record and otherwise only human-rating/v1
+    records, each read by its `record_version` from `records` (keyed by
+    json_digest). A digest cited twice is one citation. Mutants:
+    `skip_summary_count` accepts any number of summaries; `any_record_kind`
+    accepts a cited record of any kind."""
+    if mutant is not None and mutant not in CALIBRATION_MUTANTS:
+        raise ValueError(f"unknown calibration mutant {mutant!r}")
+    findings = []
+    by_digest = {json_digest(record): record for record in records}
+    for index, claim in enumerate(doc.get("claims", [])):
+        if claim.get("type") != "calibration":
+            continue
+        cited = list(dict.fromkeys(ref.get("digest") for ref in claim.get("evidence") or []))
+        summaries = 0
+        for digest in cited:
+            record = by_digest.get(digest)
+            if record is None:
+                findings.append(
+                    f"{name}: claims[{index}] cites {str(digest)[:12]}..., which names no record in "
+                    f"{name}.records.json -- its kind cannot be read"
+                )
+                continue
+            kind = record.get("record_version")
+            if kind == CALIBRATION_SUMMARY:
+                summaries += 1
+            elif kind != HUMAN_RATING and mutant != "any_record_kind":
+                findings.append(
+                    f"{name}: claims[{index}] cites {digest[:12]}..., a record of kind {kind!r}; a "
+                    f"calibration claim cites only {CALIBRATION_SUMMARY} and {HUMAN_RATING} records"
+                )
+        if summaries != 1 and mutant != "skip_summary_count":
+            findings.append(
+                f"{name}: claims[{index}] cites {summaries} {CALIBRATION_SUMMARY} record(s); a "
+                "calibration claim cites exactly one"
+            )
+    return findings
+
+
 POSITIVE_RESULT = "pos-example-org-claims-result"
 
-# Claim types (2026-09-25 ruling; reconcile normative, close PROPOSED):
+# Claim types (2026-09-25 ruling; reconcile and close both normative):
 # every positive keeps the
 # untouched requirement claim-1 beside its typed claims -- one typed claim
 # on each close positive, two on the reconcile positive (reconcile-1
@@ -481,8 +630,16 @@ POSITIVES = [
     "pos-example-org-applicability-result",
     "pos-example-org-applicability-boundary-result",
     "pos-example-org-applicability-in-force-result",
+    "pos-example-org-applicability-as-of-result",
+    "pos-example-org-applicability-as-of-boundary-result",
+    "pos-example-org-applicability-as-of-undated-result",
     "pos-example-org-reconcile-later-result",
     "pos-example-org-requirements-covered-result",
+    "pos-example-org-dataset-result",
+    "pos-example-org-calibration-result",
+    "pos-example-org-reason-result",
+    "pos-example-org-reason-unregistered-result",
+    "pos-example-org-subject-bundle-result",
 ]
 
 # name -> (mutant description, path to the $defs entry whose rule is
@@ -517,7 +674,116 @@ NEGATIVES = [
     "neg-not-applicable-verdict",
     "neg-out-of-scope-on-reconcile-claim",
     "neg-requirements-covered-duplicate",
+    "neg-digest-trailing-newline",
+    "neg-applies-from-trailing-newline",
+    "neg-as-of-trailing-newline",
+    "neg-contract-ref-ecma-whitespace",
+    "neg-dataset-ref-without-plan-ref",
+    "neg-plan-ref-inline-plan",
+    "neg-calibration-with-close-body",
+    "neg-out-of-scope-on-calibration-claim",
+    "neg-reason-uppercase",
+    "neg-reason-trailing-newline",
+    "neg-reason-list",
+    "neg-reason-capsule-code-on-satisfied-claim",
+    "neg-reason-counterparty-code-on-unavailable-claim",
+    "neg-reason-on-countersigned-claim",
+    "neg-reason-on-out-of-scope-claim",
+    "neg-reason-on-close-claim",
+    "neg-subject-bundle-string",
+    "neg-subject-bundle-uppercase",
+    "neg-subject-bundle-other-alg",
+    "neg-subject-bundle-extra-member",
+    "neg-subject-bundle-list",
 ]
+
+# Spec section 4.4: each reason positive and the positive it is a copy of;
+# removing `reason` from every claim MUST give that source byte for byte.
+REASON_SOURCES = {
+    "pos-example-org-reason-result": "pos-example-org-claims-result",
+    "pos-example-org-reason-unregistered-result": "pos-example-org-claims-result",
+}
+# The registered tokens of section 4.4's table, by the claims they may sit on.
+REASON_CAPSULE = ("capsule_signature_did_not_verify", "capsule_signer_not_trusted")
+REASON_COUNTERPARTY = ("counterparty_leg_signature_did_not_verify", "counterparty_leg_signer_not_trusted")
+
+
+def _with_permitted_reasons(doc: object) -> object:
+    """`doc` with a registered `reason` added to every claim section 4.4
+    admits one on, and every other claim untouched: a capsule_* token where
+    sufficiency is not SATISFIED, a counterparty_leg_* token on a met or
+    not_met claim graded below countersigned. Requirement claims only."""
+    doc = copy.deepcopy(doc)
+    claims = doc.get("claims") if isinstance(doc, dict) else None
+    for claim in claims if isinstance(claims, list) else []:
+        if not isinstance(claim, dict) or claim.get("type", "requirement") != "requirement":
+            continue
+        if claim.get("sufficiency") != "SATISFIED":
+            claim["reason"] = REASON_CAPSULE[1]
+        elif claim.get("verdict") in ("met", "not_met") and claim.get("grade") != "countersigned":
+            claim["reason"] = REASON_COUNTERPARTY[1]
+    return doc
+
+
+def _without_reasons(doc: object) -> object:
+    doc = copy.deepcopy(doc)
+    claims = doc.get("claims") if isinstance(doc, dict) else None
+    for claim in claims if isinstance(claims, list) else []:
+        if isinstance(claim, dict):
+            claim.pop("reason", None)
+    return doc
+
+# Spec section 4.5: the subject_bundle positive and the positive it is a copy
+# of; removing `subject_bundle` from every claim MUST give that source.
+SUBJECT_BUNDLE_SOURCES = {
+    "pos-example-org-subject-bundle-result": "pos-example-org-claims-result",
+}
+SUBJECT_BUNDLE_NEGATIVES = (
+    "neg-subject-bundle-string",
+    "neg-subject-bundle-uppercase",
+    "neg-subject-bundle-other-alg",
+    "neg-subject-bundle-extra-member",
+    "neg-subject-bundle-list",
+)
+# Any well-formed digest-ref: section 4.5 admits one on every claim.
+SUBJECT_BUNDLE_SAMPLE = {"digest_alg": "SHA-256", "digest": "0" * 63 + "1"}
+
+
+def _with_subject_bundles(doc: object) -> object:
+    doc = copy.deepcopy(doc)
+    claims = doc.get("claims") if isinstance(doc, dict) else None
+    for claim in claims if isinstance(claims, list) else []:
+        if isinstance(claim, dict):
+            claim["subject_bundle"] = copy.deepcopy(SUBJECT_BUNDLE_SAMPLE)
+    return doc
+
+
+def _without_subject_bundles(doc: object) -> object:
+    doc = copy.deepcopy(doc)
+    claims = doc.get("claims") if isinstance(doc, dict) else None
+    for claim in claims if isinstance(claims, list) else []:
+        if isinstance(claim, dict):
+            claim.pop("subject_bundle", None)
+    return doc
+
+
+def _binding_outcome(case: dict) -> str:
+    """Section 4.5's comparison, from the case's own fields."""
+    ref = case.get("subject_bundle")
+    if ref is None:
+        return "unbound"
+    if case.get("bundle_text") is None:
+        return "not_carried"
+    return "matched" if case.get("bundle_digest") == ref.get("digest") else "different"
+
+# Section 15: the schema negatives Python's `re` would accept.
+PATTERN_NEGATIVES = (
+    "neg-digest-trailing-newline",
+    "neg-applies-from-trailing-newline",
+    "neg-as-of-trailing-newline",
+    "neg-contract-ref-ecma-whitespace",
+    "neg-reason-trailing-newline",
+)
 
 # Spec sections 3, 4.2 and 4.3: cross-element negatives that pass the schema
 # and fail revision_findings, each with the mutant that switches its rule off.
@@ -535,6 +801,10 @@ REVISION_NEGATIVES = [
     ("neg-generated-at-impossible", "skip_date_parse", "the date parse"),
     ("neg-generated-at-without-seconds", "skip_date_parse", "the date parse"),
     ("neg-not-yet-in-force-without-later", "skip_later_count", "the not_yet_in_force count"),
+    ("neg-as-of-ignored", "as_of_generated_at", "judging as of applicability_as_of"),
+    ("neg-as-of-after-generated-at", "skip_as_of_bound", "the as-of bound"),
+    ("neg-as-of-not-a-date", "skip_date_parse", "the date parse"),
+    ("neg-as-of-generated-at-unparseable", "skip_date_parse", "the date parse"),
     ("neg-requirements-covered-omits-claimed", "skip_covered", "the requirements_covered rules"),
     ("neg-requirements-covered-unaccounted", "skip_covered", "the requirements_covered rules"),
 ]
@@ -667,23 +937,35 @@ def revision_findings(doc: EvidenceResultDoc, *, mutant: str | None = None) -> l
     rule to prove a rejection is that rule's: ``trust_buckets``,
     ``skip_rows``, ``population_all_claims`` and ``unknown_all_claims`` (count
     every claim, as before section 4.3), ``skip_later_count``,
-    ``skip_date_parse`` and ``skip_covered`` (section 3's
-    requirements_covered rules)."""
+    ``skip_date_parse``, ``as_of_generated_at`` (ignore applicability_as_of),
+    ``skip_as_of_bound`` (let it follow generated_at's date) and
+    ``skip_covered`` (section 3's requirements_covered rules)."""
     out: list[str] = []
     claims = doc["claims"]
     aggregate = doc["aggregate"]
     coverage = aggregate["coverage"]
     dated = [c for c in claims if "applies_from" in c]
+    stated_as_of = doc.get("applicability_as_of")
+    if mutant == "as_of_generated_at":
+        stated_as_of = None  # the rule switched off: judged as of generated_at, as before section 4.3's as-of date
     later: set[str] = set()
-    if dated and mutant == "skip_date_parse":
+    if (dated or stated_as_of is not None) and mutant == "skip_date_parse":
         # the rule switched off: dates compared as text, nothing parsed
-        as_of_text = doc["generated_at"][:10]
+        as_of_text = stated_as_of if stated_as_of is not None else doc["generated_at"][:10]
         later = {c["id"] for c in dated if c["applies_from"] > as_of_text}
-    elif dated:
+    elif dated or stated_as_of is not None:
         as_of = _utc_date(doc["generated_at"])
         if as_of is None:
             out.append(f"generated_at {doc['generated_at']!r} is not an RFC 3339 date-time with an offset")
             return out
+        if stated_as_of is not None:
+            stated = _calendar_date(stated_as_of)
+            if stated is None:
+                out.append(f"applicability_as_of {stated_as_of!r} is not a calendar date")
+                return out
+            if stated > as_of and mutant != "skip_as_of_bound":
+                out.append(f"applicability_as_of {stated_as_of} is after the UTC date of generated_at, {as_of}")
+            as_of = stated
         for claim in dated:
             applies = _calendar_date(claim["applies_from"])
             if applies is None:
@@ -808,6 +1090,35 @@ def coverage_findings(doc: EvidenceResultDoc, *, mutant: str | None = None) -> l
     return out
 
 
+# Item 17's mutant period: the whole month, not the cited Close's day.
+MONTH_PERIOD_MUTANT = {"start": "2026-09-01T00:00:00Z", "end": "2026-10-01T00:00:00Z"}
+
+
+def close_v1_findings(name: str, instance: EvidenceResultDoc, records: list[RecordDoc], close_v1) -> list[str]:
+    """Item 17: every `record_type: close` record's statement validates
+    against close-v1.json, and every close claim's `period` is the period of
+    the close/v1 Close its `close_ref` cites."""
+    out: list[str] = []
+    closes = {json_digest(r): r for r in records if r.get("record_type") == "close"}
+    for digest, record in closes.items():
+        errors = list(close_v1.iter_errors(record.get("statement")))
+        if errors:
+            out.append(
+                f"CLOSE-NOT-V1 {name}: Close {digest[:12]}... statement fails "
+                f"close-v1.json ({errors[0].message!r})"
+            )
+    for claim in instance.get("claims", []):
+        if claim.get("type") != "close":
+            continue
+        cited = closes.get(claim["close"]["close_ref"]["digest"])
+        if cited is None or cited["statement"].get("period") != claim["close"]["period"]:
+            out.append(
+                f"CLOSE-PERIOD {name}: claim {claim['id']}'s period is not the period "
+                "of a close/v1 Close its close_ref cites"
+            )
+    return out
+
+
 def _load(name: str) -> EvidenceResultDoc:
     path = VECTORS_DIR / f"{name}.json"
     return json.loads(path.read_text(encoding="utf-8"))
@@ -816,13 +1127,69 @@ def _load(name: str) -> EvidenceResultDoc:
 # `schema` is an arbitrary JSON Schema document: the keyword set is open-ended
 # and recursive ($defs/$ref/if/then/...), so a TypedDict here would assert a
 # fixed shape JSON Schema does not have, which is less honest than `dict`.
-def _validator_for(schema: dict):
+def _validator_for(schema: dict, *, python_patterns: bool = False):
     try:
         import jsonschema
     except ImportError as exc:  # pragma: no cover - environment problem, not a finding
         print(f"ERROR: the 'jsonschema' package is required to run this check: {exc}")
         sys.exit(2)
-    return jsonschema.Draft202012Validator(schema)
+    if python_patterns:  # the section 15 mutant: python-jsonschema's own `pattern`
+        return jsonschema.Draft202012Validator(schema)
+    validator_class = jsonschema.validators.extend(
+        jsonschema.Draft202012Validator, {"pattern": _ecma_pattern}
+    )
+    return validator_class(schema)
+
+
+# ECMA-262's \s (WhiteSpace and LineTerminator) as the body of a character
+# class, the set go/evidenceresult's ecmaWhitespace spells for RE2.
+ECMA_WHITESPACE = "\\t\\n\\x0b\\x0c\\r \\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff"
+
+
+@functools.cache
+def _ecma_regex(pattern: str) -> re.Pattern[str]:
+    r"""Compile a schema pattern for `re`, reading it as ECMA-262 does (JSON
+    Schema's dialect), as go/evidenceresult's ecmaRegexp does for RE2. `\s`
+    and `\S` become ECMA-262's whitespace set, where Python's `\s` adds
+    U+001C-U+001F and U+0085 and lacks U+FEFF. `$` becomes `\Z`: without the
+    m flag ECMA-262's `$` matches only at the end of the text, where Python's
+    also matches before a final newline. re.ASCII keeps `\d`, `\w` and `\b`
+    ASCII, as in ECMA-262 without the u flag. The schema's patterns use no
+    other construct whose meaning differs between the two."""
+    out = []
+    in_class = False
+    i = 0
+    while i < len(pattern):
+        c = pattern[i]
+        if c == "\\" and i + 1 < len(pattern):
+            nxt = pattern[i + 1]
+            i += 2
+            if nxt == "s":
+                out.append(ECMA_WHITESPACE if in_class else f"[{ECMA_WHITESPACE}]")
+            elif nxt == "S" and not in_class:
+                out.append(f"[^{ECMA_WHITESPACE}]")
+            elif nxt == "S":
+                raise ValueError(f"pattern {pattern!r}: \\S inside a character class is not supported")
+            else:
+                out.append(c + nxt)
+            continue
+        if c == "[" and not in_class:
+            in_class = True
+        elif c == "]" and in_class:
+            in_class = False
+        elif c == "$" and not in_class:
+            c = "\\Z"
+        out.append(c)
+        i += 1
+    return re.compile("".join(out), re.ASCII)
+
+
+def _ecma_pattern(validator, pattern: str, instance: object, schema: dict):
+    """The `pattern` keyword with the pattern read as ECMA-262."""
+    if validator.is_type(instance, "string") and not _ecma_regex(pattern).search(instance):
+        from jsonschema.exceptions import ValidationError
+
+        yield ValidationError(f"{instance!r} does not match {pattern!r}")
 
 
 # `schema` and the return value are the same open-ended JSON Schema document
@@ -1175,6 +1542,10 @@ def main() -> int:
          "Claim's out_of_scope if/then rule"),
         ("neg-out-of-scope-on-reconcile-claim", _without_claim_rule(out_of_scope_rule),
          "Claim's out_of_scope if/then rule"),
+        ("neg-out-of-scope-on-calibration-claim", _without_claim_rule(out_of_scope_rule),
+         "Claim's out_of_scope if/then rule"),
+        ("neg-calibration-with-close-body", _without_claim_rule("Type <-> body binding"),
+         "Claim's type <-> body binding"),
         ("neg-out-of-scope-with-gap", _without_claim_rule(pairing_rule),
          "Claim's sufficiency/verdict if/then rule"),
         ("neg-satisfied-not-evaluable", _without_claim_rule(pairing_rule),
@@ -1182,6 +1553,153 @@ def main() -> int:
     ):
         if negative_errors_by_name[name]:
             _mutant_check(name, mutant_schema, label)
+    # --- Spec section 4.4: reason ----------------------------------------
+    placement_rule = "`reason` appears only on a requirement claim"
+    capsule_rule = "a capsule_* reason names a record"
+    counterparty_rule = "a counterparty_leg_* reason explains a grade"
+    open_reason = copy.deepcopy(schema)
+    open_reason["$defs"]["Reason"] = {"type": "string"}
+    any_reason = copy.deepcopy(schema)
+    any_reason["$defs"]["Reason"] = {}
+    for name, mutant_schema, label in (
+        ("neg-reason-uppercase", open_reason, "Reason's token grammar"),
+        ("neg-reason-list", any_reason, "Reason's one-string type"),
+        ("neg-reason-capsule-code-on-satisfied-claim", _without_claim_rule(capsule_rule),
+         "Claim's capsule_* reason rule"),
+        ("neg-reason-counterparty-code-on-unavailable-claim", _without_claim_rule(counterparty_rule),
+         "Claim's counterparty_leg_* reason rule"),
+        ("neg-reason-on-countersigned-claim", _without_claim_rule(placement_rule),
+         "Claim's reason placement rule"),
+        ("neg-reason-on-out-of-scope-claim", _without_claim_rule(placement_rule),
+         "Claim's reason placement rule"),
+        ("neg-reason-on-close-claim", _without_claim_rule(placement_rule),
+         "Claim's reason placement rule"),
+    ):
+        if negative_errors_by_name[name]:
+            _mutant_check(name, mutant_schema, label)
+
+    # Display-only (section 4.4): `reason` adds nothing to and removes
+    # nothing from what is checked. Every reason positive minus its reasons
+    # is its source byte for byte; and adding a permitted reason to every
+    # eligible claim of every fixture leaves its schema errors and every
+    # cross-element finding unchanged.
+    for name, source in REASON_SOURCES.items():
+        if _without_reasons(_load(name)) != _load(source):
+            findings.append(f"REASON-NOT-ADDITIVE {name}: without `reason` it is not {source}")
+        else:
+            print(f"OK  REASON        {name} -- without `reason` it is {source}")
+
+    def _all_findings(name: str, doc: object) -> tuple:
+        records = _records_for(name) or []
+
+        def _run(rule, *args):
+            # A schema negative may be malformed past what a rule reads; the
+            # failure itself must then be the same with and without reason.
+            try:
+                return rule(*args)
+            except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                return f"raised {type(exc).__name__}"
+
+        return (
+            sorted(e.message for e in validator.iter_errors(doc)),
+            _run(revision_findings, doc),
+            _run(coverage_findings, doc),
+            _run(close_state_findings, name, doc, records),
+            _run(calibration_findings, name, doc, records),
+        )
+
+    every_fixture = sorted(
+        {p.name.removesuffix(".json") for p in VECTORS_DIR.glob("*.json")}
+        - {p.name.removesuffix(".json") for p in VECTORS_DIR.glob("*.records.json")}
+    )
+    changed = 0
+    for name in every_fixture:
+        doc = _load(name)
+        if not isinstance(doc, dict) or doc.get("result_version") != "evidence-result-v0":
+            continue
+        reasoned = _with_permitted_reasons(_without_reasons(doc))
+        if reasoned == _without_reasons(doc):
+            continue
+        changed += 1
+        if _all_findings(name, reasoned) != _all_findings(name, _without_reasons(doc)):
+            findings.append(f"REASON-NOT-DISPLAY-ONLY {name}: a permitted `reason` changed what is checked")
+    print(f"OK  REASON        a permitted `reason` on every eligible claim of {changed} fixture(s) "
+          "changes no schema error and no cross-element finding")
+    # MUTANT: the comparison above can go red -- a reason the placement rule
+    # refuses does change the schema errors.
+    refused = _load("neg-reason-on-countersigned-claim")
+    if _all_findings("neg-reason-on-countersigned-claim", refused) == _all_findings(
+        "neg-reason-on-countersigned-claim", _without_reasons(refused)
+    ):
+        findings.append("MUTANT-DID-NOT-FLIP neg-reason-on-countersigned-claim: the display-only comparison "
+                        "did not see a refused reason")
+    else:
+        print("OK  MUTANT        neg-reason-on-countersigned-claim -- the display-only comparison sees a refused reason")
+
+    # --- Spec section 4.5: subject_bundle -----------------------------------
+    def _subject_findings(name: str, doc: object) -> tuple:
+        # A schema error on a claim quotes the whole claim, so the added
+        # member alone would change its message; compare where each error is
+        # and which rule raised it instead, plus every cross-element finding.
+        schema_errors = sorted(
+            (tuple(map(str, e.absolute_path)), str(e.validator), tuple(map(str, e.absolute_schema_path)))
+            for e in validator.iter_errors(doc)
+        )
+        return (schema_errors,) + _all_findings(name, doc)[1:]
+
+    open_subject = copy.deepcopy(schema)
+    open_subject["$defs"]["Claim"]["properties"]["subject_bundle"] = {}
+    for name in SUBJECT_BUNDLE_NEGATIVES:
+        if negative_errors_by_name[name]:
+            _mutant_check(name, open_subject, "Claim's subject_bundle digest-ref shape")
+    for name, source in SUBJECT_BUNDLE_SOURCES.items():
+        if _without_subject_bundles(_load(name)) != _load(source):
+            findings.append(f"SUBJECT-BUNDLE-NOT-ADDITIVE {name}: without `subject_bundle` it is not {source}")
+        else:
+            print(f"OK  SUBJECT       {name} -- without `subject_bundle` it is {source}")
+    changed = 0
+    for name in every_fixture:
+        doc = _load(name)
+        if not isinstance(doc, dict) or doc.get("result_version") != "evidence-result-v0":
+            continue
+        bare = _without_subject_bundles(doc)
+        bound = _with_subject_bundles(bare)
+        if bound == bare:
+            continue
+        changed += 1
+        if _subject_findings(name, bound) != _subject_findings(name, bare):
+            findings.append(f"SUBJECT-BUNDLE-NOT-DISPLAY-ONLY {name}: a valid `subject_bundle` changed what is checked")
+    print(f"OK  SUBJECT       a valid `subject_bundle` on every claim of {changed} fixture(s) "
+          "changes no schema error and no cross-element finding")
+    malformed = _load("neg-subject-bundle-string")
+    if _subject_findings("neg-subject-bundle-string", malformed) == _subject_findings(
+        "neg-subject-bundle-string", _without_subject_bundles(malformed)
+    ):
+        findings.append("MUTANT-DID-NOT-FLIP neg-subject-bundle-string: the display-only comparison "
+                        "did not see a malformed subject_bundle")
+    else:
+        print("OK  MUTANT        neg-subject-bundle-string -- the display-only comparison sees a malformed subject_bundle")
+
+    from agent_action_capsule.bundle import bundle_digest
+
+    binding = json.loads((VECTORS_DIR / "binding" / "subject-bundle.json").read_text(encoding="utf-8"))
+    if binding.get("count") != len(binding.get("cases", [])):
+        findings.append("SUBJECT-BUNDLE-BINDING count does not match its cases")
+    outcomes = set()
+    for case in binding.get("cases", []):
+        text = case.get("bundle_text")
+        if text is not None and bundle_digest(json.loads(text)) != case.get("bundle_digest"):
+            findings.append(f"SUBJECT-BUNDLE-BINDING {case['name']}: bundle_digest is not its bundle_text's")
+        if _binding_outcome(case) != case.get("expect"):
+            findings.append(f"SUBJECT-BUNDLE-BINDING {case['name']}: expect {case.get('expect')!r}, "
+                            f"the comparison gives {_binding_outcome(case)!r}")
+        outcomes.add(case.get("expect"))
+    if outcomes != {"matched", "different", "not_carried", "unbound"}:
+        findings.append(f"SUBJECT-BUNDLE-BINDING does not cover every outcome: {sorted(outcomes)}")
+    else:
+        print(f"OK  SUBJECT       binding/subject-bundle.json: {len(binding['cases'])} case(s), every outcome, "
+              "each digest recomputed")
+
     bucket_mutant = copy.deepcopy(schema)
     bucket_mutant["$defs"]["EvidenceResult"]["allOf"] = []
     for name in ("neg-out-of-scope-bucket-absent", "neg-out-of-scope-bucket-without-switch"):
@@ -1202,6 +1720,28 @@ def main() -> int:
             mutant,
             "CoverageKind's closed enum",
         )
+    # Spec section 7.3: plan_ref and dataset_ref come together, each a closed
+    # digest ref, and are additive -- removing both from their positive gives
+    # the claims positive byte for byte.
+    if negative_errors_by_name["neg-dataset-ref-without-plan-ref"]:
+        mutant = copy.deepcopy(schema)
+        del mutant["$defs"]["EvidenceResult"]["dependentRequired"]
+        _mutant_check("neg-dataset-ref-without-plan-ref", mutant, "EvidenceResult's dependentRequired")
+    if negative_errors_by_name["neg-plan-ref-inline-plan"]:
+        mutant = copy.deepcopy(schema)
+        mutant["$defs"]["EvidenceResult"]["properties"]["plan_ref"] = {"type": "object"}
+        _mutant_check("neg-plan-ref-inline-plan", mutant, "plan_ref's DigestRef shape")
+    referenced = _load("pos-example-org-dataset-result")
+    del referenced["plan_ref"], referenced["dataset_ref"]
+    if json.dumps(referenced, indent=2, sort_keys=True) + "\n" != (VECTORS_DIR / f"{POSITIVE_RESULT}.json").read_text(encoding="utf-8"):
+        findings.append(
+            "DATASET-REFS-NOT-ISOLATED pos-example-org-dataset-result: with plan_ref and "
+            f"dataset_ref removed it is not {POSITIVE_RESULT}.json"
+        )
+    else:
+        print("OK  ADDITIVE      pos-example-org-dataset-result.json minus plan_ref and "
+              f"dataset_ref == {POSITIVE_RESULT}.json")
+
     declared = _load("pos-example-org-coverage-declaration-result")
     del declared["aggregate"]["coverage_declaration"]
     if json.dumps(declared, indent=2, sort_keys=True) + "\n" != (VECTORS_DIR / f"{POSITIVE_RESULT}.json").read_text(encoding="utf-8"):
@@ -1406,6 +1946,131 @@ def main() -> int:
         else:
             print(f"OK  MUTANT        {name} -- restored walk re-rejects the same fixture")
 
+    # --- 18. Calibration claims: the cited records' kinds -------------------
+    for name in POSITIVES:
+        instance = _load(name)
+        if not any(claim.get("type") == "calibration" for claim in instance.get("claims", [])):
+            continue
+        records = _records_for(name)
+        if records is None:
+            findings.append(
+                f"CALIBRATION-RECORDS-MISSING {name}: carries a calibration claim but no "
+                f"{name}.records.json to read its cited records from"
+            )
+            continue
+        found = calibration_findings(name, instance, records)
+        if found:
+            findings.extend(f"CALIBRATION-EVIDENCE {line}" for line in found)
+        else:
+            print(f"OK  CALIBRATION   {name}.json -- each calibration claim cites one summary "
+                  f"and only ratings besides, read from {len(records)} record(s)")
+
+    for name, cal_mutant, mutation_label in CALIBRATION_NEGATIVES:
+        instance = _load(name)
+        schema_errors = list(validator.iter_errors(instance))
+        if schema_errors:
+            findings.append(
+                f"CALIBRATION-NEGATIVE-SCHEMA-REJECTED {name}: this fixture exists to show the "
+                f"schema ALONE accepts it; it was rejected by the schema instead "
+                f"({schema_errors[0].message!r})"
+            )
+            continue
+        records = _records_for(name)
+        if records is None:
+            findings.append(f"CALIBRATION-RECORDS-MISSING {name}: no {name}.records.json")
+            continue
+        found = calibration_findings(name, instance, records)
+        if not found:
+            findings.append(f"CALIBRATION-NEGATIVE-DID-NOT-FAIL {name}: the calibration check accepted it")
+            continue
+        print(f"OK  CALIBRATION   {name}.json validates against the schema and is correctly "
+              f"REJECTED ({found[0]!r})")
+        mutated = calibration_findings(name, instance, records, mutant=cal_mutant)
+        if mutated:
+            findings.append(
+                f"MUTANT-DID-NOT-FLIP {name}: with {mutation_label} removed, the fixture still "
+                f"failed ({mutated[0]!r})"
+            )
+        else:
+            print(f"OK  MUTANT        {name} -- with {mutation_label} removed, the fixture "
+                  "PASSES (confirms the rule is load-bearing)")
+
+    judge_validators = {
+        kind: _validator_for(json.loads(path.read_text(encoding="utf-8")))
+        for kind, path in JUDGE_RECORD_SCHEMA_PATHS.items()
+    }
+    for name in [n for n in POSITIVES if n.startswith("pos-example-org-calibration")] + [
+        n for n, _, _ in CALIBRATION_NEGATIVES
+    ]:
+        for record in _records_for(name) or []:
+            judge = judge_validators.get(record.get("record_version"))
+            if judge is None:
+                continue
+            errors = list(judge.iter_errors(record))
+            if errors:
+                findings.append(
+                    f"JUDGE-RECORD-INVALID {name}: {record.get('record_id')} fails its "
+                    f"schemas/judge/ schema ({errors[0].message!r})"
+                )
+
+    # --- 15. Patterns read as ECMA-262 ---------------------------------------
+    python_patterns = _validator_for(schema, python_patterns=True)
+    for name in PATTERN_NEGATIVES:
+        if not negative_errors_by_name[name]:
+            continue
+        if list(python_patterns.iter_errors(_load(name))):
+            findings.append(
+                f"MUTANT-DID-NOT-FLIP {name}: with `pattern` read by Python's re, the "
+                "fixture still failed -- the rejection is not the ECMA-262 reading"
+            )
+        else:
+            print(f"OK  MUTANT        {name} -- with `pattern` read by Python's re, "
+                  "the fixture VALIDATES CLEAN (confirms the ECMA-262 reading is load-bearing)")
+    converse = _load(POSITIVE_RESULT)
+    converse["claims"][0]["contract_ref"] += "\x1c"
+    if list(validator.iter_errors(converse)):
+        findings.append("PATTERN-NOT-ECMA a contract_ref holding U+001C is refused; ECMA-262's \\s excludes it")
+    elif not list(python_patterns.iter_errors(converse)):
+        findings.append("PATTERN-CONVERSE-VACUOUS Python's re accepts a contract_ref holding U+001C")
+    else:
+        print("OK  PATTERN       a contract_ref holding U+001C validates (Python's re would refuse it)")
+
+    # --- 17. The fixtures' Closes are close/v1 (spec section 4.1) ------------
+    close_v1 = _validator_for(json.loads(CLOSE_V1_SCHEMA_PATH.read_text(encoding="utf-8")))
+    for sidecar in sorted(VECTORS_DIR.glob("*.records.json")):
+        name = sidecar.name.removesuffix(".records.json")
+        records = _records_for(name) or []
+        if not any(r.get("record_type") == "close" for r in records) and not any(
+            claim.get("type") == "close" for claim in _load(name).get("claims", [])
+        ):
+            continue  # a calibration sidecar: no Close and no close claim
+        found = close_v1_findings(name, _load(name), records, close_v1)
+        findings.extend(found)
+        closes = [r for r in records if r.get("record_type") == "close"]
+        if not found:
+            print(f"OK  CLOSE-V1      {name}.records.json -- {len(closes)} close/v1 Close record(s), "
+                  "and every close claim's period is its cited Close's")
+    # MUTANTS: a body missing `head`, and a claim period the Close does not
+    # carry, must each be reported -- otherwise item 17 can never go red.
+    name = "pos-example-org-close-agreed-result"
+    instance, records = _load(name), _records_for(name) or []
+    cited = instance["claims"][1]["close"]["close_ref"]["digest"]
+    headless = copy.deepcopy(records)
+    for record in headless:
+        if json_digest(record) == cited:
+            del record["statement"]["head"]
+    # The mutated Close no longer hashes to close_ref, so check its body only.
+    if not any(f.startswith("CLOSE-NOT-V1") for f in close_v1_findings(name, {"claims": []}, headless, close_v1)):
+        findings.append(f"MUTANT-DID-NOT-FLIP {name}: a Close body without `head` was not reported CLOSE-NOT-V1")
+    else:
+        print(f"OK  MUTANT        {name} -- a Close body without `head` is reported CLOSE-NOT-V1")
+    shifted = copy.deepcopy(instance)
+    shifted["claims"][1]["close"]["period"] = MONTH_PERIOD_MUTANT
+    if not any(f.startswith("CLOSE-PERIOD") for f in close_v1_findings(name, shifted, records, close_v1)):
+        findings.append(f"MUTANT-DID-NOT-FLIP {name}: a claim period the cited Close does not carry was not reported CLOSE-PERIOD")
+    else:
+        print(f"OK  MUTANT        {name} -- a claim period the cited Close does not carry is reported CLOSE-PERIOD")
+
     if findings:
         print("\nFAIL — findings:")
         for f in findings:
@@ -1413,7 +2078,8 @@ def main() -> int:
         return 1
 
     print(f"\nOK — {len(POSITIVES)} positive result(s), {len(NEGATIVES)} negative fixture(s), "
-          f"{len(LINK_NEGATIVES)} link-walk negative(s), {len(COVERAGE_NEGATIVES)} coverage "
+          f"{len(LINK_NEGATIVES)} link-walk negative(s), {len(CALIBRATION_NEGATIVES)} calibration "
+          f"negative(s), {len(COVERAGE_NEGATIVES)} coverage "
           f"negative(s), {len(REVISION_NEGATIVES)} revision negative(s), and all mutant checks passed.")
     return 0
 

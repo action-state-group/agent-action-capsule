@@ -2,6 +2,149 @@
 
 ## Unreleased
 
+## 0.8.1 — 2026-11-25
+
+Tag `crates/evidence-request-v0.8.1`.
+
+- `cll_material::check_consistency_proof` (feature `cll`) checks a `cll-consistency-proof` between two checkpoints the reader holds, requiring the proof's own sizes, and `acceptance::form_problems` (feature `acceptance`) is public: the form check `evaluate` already ran, for readers that hold a record before it is complete; `check_history_card_2` now checks each proof through `check_consistency_proof` (agent-action-capsule#692).
+
+## 0.8.0 — 2026-11-21
+
+Tag `crates/evidence-request-v0.8.0`.
+
+- Breaking: `registry::SubjectForm` gains `CheckpointRange`, token `checkpoint_range` (`draft-mih-agent-evidence-request-03` §3.1, AAC#644). `request::Subject::CheckpointRange(a, b)` now reads and writes `{"checkpoint_range": [a, b]}`, its `form()` is `SubjectForm::CheckpointRange`, and `{"checkpoints": [a, b]}` is malformed. `SubjectForm::ALL` stays the six forms of -02's §3.1 table, so a manifest built from it for `evidence-interop/1`, which pins -02, names no token beyond that profile; `from_token` also knows `checkpoint_range`, and a list of the -03 forms adds `SubjectForm::CheckpointRange` to `ALL`.
+
+## 0.7.0 — 2026-11-17
+
+Tag `crates/evidence-request-v0.7.0`.
+
+- `history_card/2` (`draft-mih-agent-evidence-request-03` §8.1.2, AAC#629): the new module
+  `history_card` adds `positions`, `MAX_WINDOW` and `FINDINGS`, `registry` adds
+  `DERIVATION_HISTORY_CARD_2`, and
+  `cll_material::check_history_card_2` (feature `cll`) checks a card in Checkpointed Local Log
+  form. Breaking: `request::Subject` gains the variant `CheckpointRange(a, b)` for a ranged
+  `checkpoints` subject (-03 §3.1). `resolve` refuses a history card over a ranged subject with
+  `no_such_subject`, and a range that ends past the anchor's checkpoint position with
+  `coverage_unsatisfiable`.
+- `cll_material`: a `cll-checkpoint` whose protected header or claims hold a floating-point value
+  is malformed, as the Python and Go readers already treat it (profile §5.2 data model). This also
+  applies to `check_anchor_inclusion`.
+
+## 0.6.0 — 2026-11-17
+
+Tag `crates/evidence-request-v0.6.0`.
+
+- Breaking for consumers of the `cll` feature: `checkpointed-local-log` moves from 0.5.0 to 0.6.0 (CLL -02 checkpoint `sub`; action-state-group/agent-action-capsule#611), so the CLL types in the public API are 0.6.0's. No other API or behavior change.
+
+## 0.5.0 — 2026-11-09
+
+Tag `crates/evidence-request-v0.5.0`.
+
+- `checkpointed-local-log` moves from 0.4.0 to 0.5.0 (feature `cll`). No API or behavior change from it.
+- **`evidence-interop/2`** (`spec/interop-profile-v2.md`, AAC#438): `envelope::PROFILE_V2`, now in
+  `envelope::PROFILES` and `acceptance::PROFILE_IDS`, with `/1`'s envelope, acceptance records,
+  CLL material and ten §9.1 tokens. A refusal MAY carry `policy_digest`, signed under `/2` (v2
+  §6.3, P-69): `refusal::sign_with_profile` takes the identifier the request asked for, an optional
+  `detail` and an optional `policy_digest`, and refuses a `policy_digest` under any other
+  identifier (`SignError::PolicyDigestProfile`) or one that is not 64 lowercase hex
+  (`SignError::PolicyDigest`). `refusal::check_for_profile`, `check_cbor_for_profile`,
+  `verify_for_profile` and `verify_for_profile_cbor` check a refusal under the identifier its
+  request asked for: under `/2` a `policy_digest` present is signed and must be a digest; under
+  `/0` and `/1` it is outside the signature; under an identifier the crate does not implement, the
+  signature passes over either signing input. `refusal::signed_members`, `SIGNED_MEMBERS_V2` and
+  `signing_body_for_profile` give the signing input per identifier. `sign`, `sign_with_detail`,
+  `check`, `check_cbor`, `verify_for` and `verify_for_cbor` keep the A7 signing input.
+  `envelope::parse_reply` keeps a refusal's `policy_digest` and refuses a byte string there.
+  Breaking: `Refusal` gains the public field `policy_digest`, `SignError` two variants, and
+  `envelope::PROFILES` and `acceptance::PROFILE_IDS` become `[&str; 3]`. The tests run
+  `vectors/interop-profile-v2/` (envelopes, acceptance, `anchor_inclusion`, and the
+  `refusal_signature` verdict of its ten refusal cases).
+
+## 0.4.1 — 2026-10-31
+
+Tag `crates/evidence-request-v0.4.1`.
+
+- `checkpointed-local-log` moves from 0.3.1 to 0.4.0 (feature `cll`), so a graph that also uses CLL 0.4.0 carries one copy. No API or behavior change: `cll_material` uses only CLL's MMR hashing (`cll::mmr::Hash` is a plain `[u8; 32]` alias) and already checks checkpoint signatures with `verify_strict`, which refuses small-order keys (evidencebook#254 §7.4, AAC#536).
+
+## 0.4.0 — 2026-10-31
+
+Tag `crates/evidence-request-v0.4.0`.
+
+- Breaking: `jcs::to_string` refuses a value nested more than 128 levels deep with the new
+  `JcsError::TooDeep` instead of recursing. The acceptance record's contract digest now has the
+  same limit (it was 64). The strict decoders' limit is unchanged (128); Go, Python and TypeScript
+  now share it, and the unit tests run the shared `vectors/json-nesting/` (AAC#498).
+- `request::parse_json` and `envelope::parse_reply` (JSON binding) read through the crate's strict
+  decoder instead of `serde_json`, whose default limit refused the 128th level: both now read 128
+  levels and refuse 129, as Go and Python do (`tests/json_nesting.rs`). Breaking for
+  `request::parse_json`: a duplicate member name is now `Malformed("not well-formed JSON")`, as in
+  Go and Python; before, the last duplicate won.
+- **`unavailable_window`**: ER -02 §4.7 unavailable-window statements. `recognize` reads a
+  statement for a responder key and the receipts held for it: a `ReasonClass` from the closed list,
+  `start` <= `end`, the responder key's signature checked in the vectors' signature profile
+  (`verify_strict` Ed25519 over the RFC 8785 form of the present members among `end`,
+  `reason_class` and `start`; -02 §4.7 item 3 leaves the format to the deployment), and at least
+  one accepted `RegistrationReceipt`. It gives the registration time, the earliest accepted
+  receipt's (the first given on a tie), or why the statement is `Ignored` (`malformed`,
+  `not_signed_by_responder`, `not_registered`). `display` shows a recorded absence beside the
+  statements held: covered by closed-interval overlap with the waiting window, shown as `SHOWN_AS`
+  with a `Label` per covering statement (class, stated period, registration time,
+  `stated_afterwards`). Any other state is shown as itself. `tests/vectors.rs` reads
+  `unavailable-window.json` (35 cases).
+- **`controller-binding` feature: Controller Binding v0** (`controller_binding`;
+  `spec/controller-binding-v0.md`), the Rust sibling of Go's `controllerbinding`. `verify` reports
+  a binding record's §6.1 properties (form, signatures, window, revocation, and the credential
+  through a `CredentialVerifier` the caller passes) and what it proves (§7 item 2);
+  `Report::applies_to` says whether it applies to a pair (§6.2), and `pair_independence` gives the
+  `issuer_independence` (§7 item 4, IP §6.7.4). An `ed25519` key verifies with `verify_strict`; a
+  `bip340` (Nostr) key verifies the BIP-340 signature over its NIP-01 signing event (§4.1), with
+  k256 0.13 (new optional dependency). A revocation list a using profile declared complete
+  (§5.1): `Options::revocation_list` carries the declaration's JSON object as received, the
+  list's octets and the evaluation time E, and `Report::revocation_list` reports the declaration
+  as delivered, whether it `counts`, and a diagnostic `reason` when it does not. A malformed
+  declaration does not count, and the list's entries are still received statements, so an
+  applying one is still `FAIL`. With no time T, no declaration counts; `max_age` is compared in
+  whole seconds. Under a declaration that counts, `controller_binding_revocation` is `PASS`.
+  `parse_declaration` checks a declaration's form. Every case of
+  `vectors/controller-binding-v0/` (42) gives its whole expected block.
+
+## 0.3.0
+
+- **`evidence-interop/1`** (`spec/interop-profile-v1.md`, ER -02): `envelope::PROFILE_V1` and
+  `envelope::PROFILES`. `Envelope::verify_for_profile` accepts an envelope that names the identifier
+  the request asked for (`verify_for` is it with /0), and `cll_material::check_anchor_inclusion`
+  reads an envelope under either identifier; `envelope::sign_with_profile` signs under one (`sign` keeps
+  `evidence-interop/0`). `envelope::refusal_reasons` gives each identifier's §9.1 tokens: /0's
+  eight, /1's ten, so `capacity_exceeded` is registered under /1 only. `acceptance` checks records
+  and receipts under either identifier the caller's `profiles_implemented` lists
+  (`acceptance::PROFILE_IDS`). The v1 corpora run beside the v0 ones. **Breaking** for an
+  exhaustive `match` on `SignError` (new `Profile`).
+- `registry::Reason` gains the two -02 refusal reasons, `CapacityExceeded` (`capacity_exceeded`)
+  and `RequestUnauthenticated` (`request_unauthenticated`); `Reason::ALL` has ten.
+  `retention::classify_refusal` reads both as `NoBreach` inside and after `until`
+  (`capacity_exceeded` is never a breach). `tests/vectors.rs` reads `refusal-02.json`. A refusal
+  with either token is now `reason_registered`. **Breaking** for an exhaustive `match` on `Reason`.
+- `acceptance`: §11.1.5 rule 2 is `FAIL` only for an `issued_at` later than a time held for the
+  action; an equal time no longer is (the profile's change; corpus cases
+  `acceptance-equal-time-H` and `acceptance-after-action-by-a-second-I`).
+- **`acceptance` feature: the interop profile's acceptance records** (`acceptance`;
+  `spec/interop-profile-v0.md` §11.1), a port of the profile's Python verifier.
+  `acceptance::evaluate` reports each candidate's and each receipt's §11.1.7 properties and the
+  §11.1.8 finding, for a transaction or a session, with the execution-record reader supplied by
+  the caller (`read_fixture_execution_record` reads the §11.5 fixture format). `sign`,
+  `record_digest` and `parse` build and read records and receipts. `parse` is a strict decoder of
+  its own (not serde_json's, whose `arbitrary_precision` feature reads the member
+  `$serde_json::private::Number` as a number): it refuses duplicate member names, numbers other
+  than digits from 0 to 2^53 − 1, unpaired surrogates and nesting deeper than 128, so both
+  parties compute the same record digest. `TrustPolicy::from_pin` reads a vectors-form
+  `trust_policy` pin. Statuses and findings are the result; `method` and `detail` texts are
+  informative.
+  Every `acceptance-*` case in `vectors/interop-profile-v0/` gives its expected report, and
+  session-scoped cases frozen from the Python verifier give its report. No new dependency.
+- `status::Status`: the §7.1 statuses, now shared by `cll_material` (still re-exported there as
+  `cll_material::Status`) and `acceptance`, with `Status::as_str`.
+- `time::parse_rfc3339` reads any RFC 3339 time (offsets, lower-case `t`/`z`, a leap second), to
+  the microsecond, as the profile's verifier does; ASCII digits only, year 0001 or later.
 - `refusal::sign_with_detail` signs a refusal with the optional `detail` (profile P-6), carried
   outside the signed members as in the Go signer; `Refusal` gains `detail: Option<String>`, which
   `to_json` and `to_cbor` emit when present. `sign` is unchanged, and the signature is the same with

@@ -4,61 +4,59 @@
 [![Conformance](https://github.com/action-state-group/agent-action-capsule/actions/workflows/conformance.yml/badge.svg)](https://github.com/action-state-group/agent-action-capsule/actions/workflows/conformance.yml)
 
 An **open specification** for recording and independently verifying what an
-AI agent actually did. An Agent Action Capsule is a digest-committed JSON record
-with a signer-independent identity. New Capsules declare plain RFC 8785 JCS,
-commit `chain` to `capsule_id`, and use format version 4.
+AI agent did. An Agent Action Capsule is a JSON record of one agent action with a
+content-derived identifier: anyone can check it from the bytes alone, with no keys,
+no network and no clock. Refusals are Capsules too, so a blocked or denied action
+leaves a record as well.
 
-A Capsule is recorded on every verdict. One or more independent COSE_Sign1
-Producer Envelopes may authenticate the raw 32-byte Capsule ID. Signing never
-changes the Capsule or its identity. Refusals are Capsules too, so a blocked or
-denied Capsule is affirmative evidence that a gate worked.
+**Who this is for:** teams running agents whose actions someone else needs to
+check later; auditors and relying parties who verify those records; and
+implementers of the Internet-Draft in any language.
 
-> **Status / standards honesty.** This is an **individual** IETF Internet-Draft,
-> not a Working Group document, and not an RFC. The substrate it builds on is
-> now published: the SCITT architecture is [RFC 9943](https://www.rfc-editor.org/rfc/rfc9943)
-> and COSE Receipts are [RFC 9942](https://www.rfc-editor.org/rfc/rfc9942)
-> (both June 2026). No RFC number is claimed for this profile; no WG adoption
-> is claimed.
+Project site: **[agentactioncapsule.org](https://agentactioncapsule.org)** —
+[quickstart](https://agentactioncapsule.org/docs/quickstart.html),
+[specifications and implementations](https://agentactioncapsule.org/docs/specifications.html).
 
-## The draft
+> **Status.** This is an **individual** IETF Internet-Draft, not a Working Group
+> document, and not an RFC. The substrate it builds on is published: the SCITT
+> architecture is [RFC 9943](https://www.rfc-editor.org/rfc/rfc9943) and COSE
+> Receipts are [RFC 9942](https://www.rfc-editor.org/rfc/rfc9942) (both June 2026).
+> No RFC number is claimed for this profile; no WG adoption is claimed.
 
-- **Datatracker:** https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule/
-- **Editor's source (this repo):** [`spec/draft-mih-scitt-agent-action-capsule-05.md`](spec/draft-mih-scitt-agent-action-capsule-05.md)
-  (kramdown-rfc source).
-- **Registry of record:** [`spec/REGISTRY.md`](spec/REGISTRY.md) — the interim
-  registry for the seven profile vocabularies until IANA registries are
-  established on RFC publication.
-- **Reader's guide:** [`spec/section-map.md`](spec/section-map.md).
-- **Presentation contract:** [`spec/presentation-contract-v0.md`](spec/presentation-contract-v0.md)
-  — how a verified bundle becomes a page: module interface, manifests and their resolution,
-  trust classes, text binding, invariants and depth levels.
+## Install
 
-The authoritative version of the draft is the one on the
-[Datatracker](https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule/);
-`-05` is the current posted revision. The `.md` here is the editor's source
-from which it is built.
-
-## Quickstart — try the reference verifier
-
-Verify a capsule in under a minute. Class-1 verification is reproducible from the
-capsule bytes alone — no keys, no network, no clock.
+Released packages, one per language:
 
 ```bash
-git clone https://github.com/action-state-group/agent-action-capsule
+pip install agent-action-capsule                          # Python (PyPI)
+npm install @action-state-group/agent-action-capsule      # TypeScript (npm)
+cargo add agent-action-capsule                            # Rust (crates.io)
+go get github.com/action-state-group/agent-action-capsule/go@latest   # Go module
+```
+
+## Verify a capsule in one minute
+
+Class-1 verification is reproducible from the capsule bytes alone. The clone is
+only for the conformance vectors, taken at the tag of the released package so the
+two match.
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install agent-action-capsule
+git clone --depth 1 --branch python/v0.19.0 https://github.com/action-state-group/agent-action-capsule
 cd agent-action-capsule
-pip install -e python            # or: pip install agent-action-capsule
 
 # a known-good conformance vector  ->  ok: True (one info finding: chain checks need a store)
 agent-action-capsule verify vectors/capsule/pos-v4-jcs-chain-committed/input.json
 
-# a tampered capsule               ->  ok: False, capsule_id_mismatch
+# a tampered capsule               ->  ok: False, capsule_id_mismatch (exit 1)
 agent-action-capsule verify vectors/capsule/neg-v4-chain-tampered/input.json
 ```
 
 The good capsule recomputes its content-address and passes; the tampered one is
 rejected because the recomputed `capsule_id` no longer matches the carried value.
 Every directory under `vectors/capsule/` is one case — `input.json` is the capsule,
-`expected.json` is the verifier's expected result — so you can check the reference
+`expected.json` is the verifier's expected result — so you can check any
 implementation against the frozen bytes the spec is conformance-tested on.
 
 ```bash
@@ -66,9 +64,61 @@ agent-action-capsule verify --help     # also: verify a store, or a full SCITT S
 agent-action-capsule anchor --help     # submit a capsule_id digest to a SCITT Transparency Service
 ```
 
-For the SCITT receipt + anchor paths: `pip install -e "python[transparent,anchor]"`. Full
-reference-library detail — the producer side, `--transparent` Signed-Statement verification, and
-every option — is in [`python/README.md`](python/README.md).
+For the SCITT receipt + anchor paths: `pip install "agent-action-capsule[transparent,anchor]"`.
+The producer side, `--transparent` Signed-Statement verification and every option
+are in [`python/README.md`](python/README.md). To work against `main` instead of a
+release, clone without `--branch` and run `pip install -e python`.
+
+## What you get
+
+- A Class-1 verifier and CLI (`agent-action-capsule verify`), and typed builders
+  for producing Capsules, in Python, with conforming TypeScript, Go and Rust
+  implementations.
+- Language-agnostic conformance vectors under [`vectors/`](vectors/)
+  ([`VECTORS.md`](VECTORS.md)).
+- Runnable examples in [`examples/`](examples/):
+  [`build_and_verify.py`](examples/build_and_verify.py) (build, seal and verify two
+  capsules) and [`selective_disclosure_quickstart.py`](examples/selective_disclosure_quickstart.py).
+- A plain file saying which recipient gets which disclosed fields:
+  [`docs/disclosure-policy.md`](docs/disclosure-policy.md).
+
+## The draft
+
+- **Datatracker:** https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule/
+  — the authoritative version. **-06** is the current posted revision.
+- **Editor's source (this repo):** [`spec/draft-mih-scitt-agent-action-capsule-06.md`](spec/draft-mih-scitt-agent-action-capsule-06.md)
+  (kramdown-rfc source).
+- **Registry of record:** [`spec/REGISTRY.md`](spec/REGISTRY.md) — the interim
+  registry for the seven profile vocabularies until IANA registries are
+  established on RFC publication.
+- **Reader's guide:** [`spec/section-map.md`](spec/section-map.md).
+- **Verification display:** [`spec/verification-display-v0.md`](spec/verification-display-v0.md):
+  what a page states about verification: the verification gate, the check lists, the
+  banner, the refusal's text, evidentiary words and `sha256-jcs-nonce256`. How a verified
+  bundle becomes a page (the presentation contract) is now capsule-viewer's
+  ([`action-state-group/capsule-viewer`](https://github.com/action-state-group/capsule-viewer));
+  [`spec/presentation-contract-v0.md`](spec/presentation-contract-v0.md) maps each of its old
+  sections to its new home.
+
+New Capsules declare plain RFC 8785 JCS, commit `chain` to `capsule_id`, and use
+format version 4. One or more independent COSE_Sign1 Producer Envelopes may
+authenticate the raw 32-byte Capsule ID; signing never changes the Capsule or its
+identity.
+
+## Other implementations
+
+[`IMPLEMENTATIONS.md`](IMPLEMENTATIONS.md) lists the known implementations of this
+format, this repository's among them, as equal entries; the site's
+[implementations page](https://agentactioncapsule.org/docs/specifications.html)
+also lists related tools. [`INTEROP.md`](INTEROP.md) records cross-implementation
+runs.
+
+## Run the conformance vectors
+
+One offline command per language runs the published vectors and prints pass/fail
+per set with case counts, and a `--break-one-byte` step shows a mutated vector
+fail: [`VECTORS.md`](VECTORS.md#run-the-vectors) lists the Python, TypeScript,
+Go and Rust commands and their one-time setup.
 
 ## Repository layout
 
@@ -76,14 +126,20 @@ every option — is in [`python/README.md`](python/README.md).
 spec/            the Internet-Draft (.md source + built .xml/.txt), REGISTRY.md,
                  section-map.md, Makefile
 python/          normative reference library -> PyPI agent-action-capsule
-go/              conforming Go record-format and verification reference
-ts/              conforming TypeScript record-format and verification reference
+go/              conforming Go implementation -> Go module .../agent-action-capsule/go
+ts/              conforming TypeScript implementation -> npm @action-state-group/agent-action-capsule
+rust/            conforming Rust implementation (Cargo workspace) -> crates.io agent-action-capsule
 vectors/         authoritative language-agnostic conformance and interop vectors
+provenance-mode-vectors/  vectors for the provenance modes
+examples/        runnable producer -> verifier examples
+schemas/         JSON Schemas for the record shapes, with their example checkers
+docs/            supporting notes (interop, crosswalks, profiles)
+scripts/         repository checks (scripts/check.sh runs what CI runs)
 LICENSE          BCP 78/79 for the specification; Revised BSD for code components
 NOTICE           attribution + neutrality intent
 CONTRIBUTING.md  IETF process (BCP 78/79), DCO, scope gates
-RELEASING.md     how the Python and TypeScript packages are released
-CLAUDE.md        guidance for coding agents working in this repository
+GOVERNANCE.md    how the project is run; MAINTAINERS.md lists the maintainers
+RELEASING.md     how the Python, TypeScript, Go and Rust packages are released
 SECURITY.md      private vulnerability reporting
 ```
 
@@ -113,7 +169,7 @@ to the Python reference through the shared `vectors/` tree and cross-language CI
 ## CPB (Canonicalization Declaration)
 
 Agent Action Capsule is one payload profile that uses **CPB**,
-[`draft-mih-sokolov-scitt-payload-binding-05`](https://www.ietf.org/archive/id/draft-mih-sokolov-scitt-payload-binding-05.txt)
+[`draft-mih-sokolov-scitt-payload-binding-06`](https://datatracker.ietf.org/doc/draft-mih-sokolov-scitt-payload-binding/)
 ("Canonicalization Declaration for SCITT Signed Statements"). A Capsule declares
 the canonicalization behind its derived identifier (`jcs`), named in the
 Canonicalization Algorithm Registry that CPB asks IANA to create. CPB keeps no
@@ -169,24 +225,14 @@ Receipt's `vds` header is the Transparency Service's choice.
 RFC 9942 itself registers, and the profile implemented in
 `scitt-cose` (both `build_receipt` and `verify_receipt`).
 
-**CCF (Microsoft Confidential Consortium Framework)** — tested against
-`scitt-ccf-ledger v7.0.6` (2026-06-26): CCF emits receipts with **`vds=2`**
-(`ccf.v1` Merkle format), not `vds=1` (RFC9162_SHA256). Our `scitt-cose`
-`verify_receipt` currently implements **`vds=1` only**; `vds=2` support is
-in progress and tracked in `scitt-cose`. Once landed, `verify_receipt` will
-accept real CCF receipts without any change to the capsule or Signed Statement
-format. See `scitt-cose/tests/test_ccf_interop.py` for the integration test.
-
-Adding support for a new VDS is a new `if vds == N` branch in `scitt-cose`'s
-verifier — the capsule format does not change.
-
-**What we are NOT saying:**
-- We are not claiming the capsule format requires CCF.
-- We are not claiming CCF's VDS is the same as ours — CCF 7.0.6 uses `vds=2`
-  (its own Merkle format); our verifier uses `vds=1` (RFC9162_SHA256). Different
-  proof formats, same statement layer — the expected outcome during standardisation.
-- We are not claiming `capsule-anchor`'s local TS provides the same trust
-  guarantees as CCF. The SCITT protocol is the same; the trust model is not.
+**CCF (Microsoft Confidential Consortium Framework)** emits receipts with
+**`vds=2`** (its `ccf.v1` Merkle format), first tested here against
+`scitt-ccf-ledger v7.0.6` (2026-06-26). `scitt-cose`'s `verify_receipt` reads
+`vds=1` and `vds=2` (see its README). Either way the Capsule and the Signed
+Statement are unchanged: a VDS is a Receipt-layer choice, and the capsule format
+does not require CCF or any other VDS. The protocol is the same across
+Transparency Services; their trust models are not, and a relying party chooses
+which Transparency Services it accepts.
 
 ## Interop & independent implementations
 
@@ -201,8 +247,8 @@ each row links a public artifact (PR, release tag, or datatracker entry) as its
 evidence. "Ran and verified" means the result is on the public record; a link to
 a digest or PR is the evidence, not a name.
 
-**Same-team ports** (the Python reference plus conforming Go and TypeScript
-implementations): all three track the same frozen conformance vectors and are
+**Same-team ports** (the Python reference plus conforming Go, TypeScript and
+Rust implementations): all four track the same frozen conformance vectors and are
 cross-checked in CI; they are not claimed as third-party implementations.
 
 The INTEROP.md table includes additional rows marked `agreed — scheduled` (runs
@@ -215,7 +261,7 @@ counted as completed runs.
 ```bash
 # one-time toolchain
 gem install kramdown-rfc
-python3 -m venv ~/.venvs/x2r && ~/.venvs/x2r/bin/pip install xml2rfc
+python3 -m venv ~/.venvs/x2r && ~/.venvs/x2r/bin/pip install xml2rfc==3.34.1
 
 # build (from spec/)
 cd spec && make            # md -> v2 xml -> v3 xml -> txt
@@ -246,6 +292,8 @@ foundation donation) whenever that moment arrives.
 See [LICENSE](LICENSE): the specification text is governed by BCP 78 and the
 IETF Trust's Legal Provisions; code and reference-implementation material are
 under the Revised BSD License. Contributions follow [CONTRIBUTING.md](CONTRIBUTING.md)
-(DCO sign-off; no CLA).
+(DCO sign-off; no CLA). Governance is in [GOVERNANCE.md](GOVERNANCE.md), the
+maintainers are listed in [MAINTAINERS.md](MAINTAINERS.md), and security reports go
+through [SECURITY.md](SECURITY.md).
 
 **Patent posture:** All six provisional patent applications related to this specification were expressly abandoned on July 6, 2026. No license is required. See [agentactioncapsule.org/ip](https://agentactioncapsule.org/ip) for details.

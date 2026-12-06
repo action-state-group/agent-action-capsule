@@ -1,0 +1,16 @@
+{
+  "contract": "ts/docs/result-root.md (Two carriers of the root; One headline document per root)",
+  "provenance": "reference-derived",
+  "generator": "ts/test/result-root-go-parity.test.ts",
+  "normative_for": [
+    "go/evidenceresult/root.go",
+    "ts/src/result-root-gate.ts"
+  ],
+  "files": [
+    {
+      "path": "cases.json",
+      "sha256": "1b8780de6eeb485f979219e99e48712ee1381e528354b7b74cf3101f3db06245",
+      "count": 34
+    }
+  ]
+}

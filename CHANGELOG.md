@@ -1,6 +1,2434 @@
 # Changelog
 
+This file covers the Go, Python and TypeScript packages. Each package tag has a heading that names
+the package and version (`## go 0.14.0`, `## ts 0.8.0`); an entry that changed several packages is
+listed under each of their tags. An entry that changed no package directory (spec, vectors, README)
+is listed under the first tag of each package cut after it, and under Unreleased for a package with
+no such tag. The Rust crates keep their own changelogs:
+[`rust/agent-action-capsule/CHANGELOG.md`](rust/agent-action-capsule/CHANGELOG.md) and
+[`rust/evidence-request/CHANGELOG.md`](rust/evidence-request/CHANGELOG.md). The headings that name
+only a version (`## 0.12.0` and older) are repository-wide releases from before per-package tags;
+each says which tags it matches.
+
 ## Unreleased
+
+Not in a `python` tag yet: the entries below come after `python/v0.19.0`, and the ones that touched Go or TypeScript also shipped in `go/v0.26.0`, `go/v0.25.0` or `ts/v0.17.0`, under those headings. The Rust crates keep their own Unreleased sections. An entry that touches several packages is listed under each package that shipped it, or has not yet.
+
+- Spec: Person Signature v0 (`spec/person-signature-v0.md`, informational). A person's signature,
+  made with the person's own key, over the digest of a record that another party signed, carried
+  beside the record in `person_signatures`, never inside it. The first key type is `webauthn`: an
+  assertion whose challenge is `person-signature/0:<record_digest>`, checked offline against the
+  person keys, relying party id and origins the using profile supplies. A record without one reads
+  `NOT_PRESENT`, "not signed by the person". Conformance vectors: `vectors/person-signature-v0/`
+  (55 cases) with a Python generator and an independent evaluator test (#627).
+
+- Evidence Bundle -03 `composed/v1`: a History answer can be a member (#537). It is an `artifact` member whose body is `history`: the evidence-interop envelope as received and the anchor checkpoint its `anchor.digest` names, with the envelope's digest as the member digest. A verifier checks the envelope signature, the artifact, request and card-anchor digests and the anchor checkpoint, never the card's counts, and a History that passes has a join view: its responder key and anchor time. A new join basis, `same_key`, ties a party's History to its own half of an exchange: a member Bundle's key is read only from its root record's verified producer signature, never through a pointer, and an agreement is always redundant. `controller_binding` also derives with a History member, two Histories included. For a join between a History and a root record the verifier reports both times and whether the History's is before, equal to or after the record's, as facts with no join state. Python, Go, TypeScript and Rust implement it, and `vectors/bundle/composed-history/` (30 cases) pins it, with an independent Python re-derivation and the cross-language interlock. A verifier from before this change reads a `same_key` join as malformed and a `history` member as carrying no body, so a producer adds either only once -03 is posted.
+
+- Spec, clarifications of verifier output in -06 (AAC#89, AAC#105): a `references` target is
+  identified by its whole typed digest `{type, digest_alg, digest}`, and only an
+  `agent-action-capsule`/`SHA-256` entry can duplicate the chain parent (§xref). Class 1 now says
+  that a fail-closed declaration still reports the other checks and the derived modes, except the
+  format-4-only `references` checks; that a verifier with no store reports the store-level chain
+  checks as not run (info); that a later concurrent supersedes is info; and that only overclaims
+  are reported. §everyverdict states that the every-verdict requirement binds the producer and
+  cannot be checked from the Capsules a verifier holds. The Python, Go, TypeScript and Rust
+  verifiers already behave this way, and no vector expectation changes. The capsule vectors
+  README now lists every member removed for the Capsule ID.
+
+- Python anchor client and transparent verifier (#683). `submit_anchor` checks the service's `entry_hash` under the `entry_hash_scheme` it declares: `sig_structure` (SHA-256 of the statement's RFC 9052 `Sig_structure`, what the `ts.agentactioncapsule.org` witness sends) or `legacy` (SHA-256 of the statement bytes, also assumed when the field is absent); it refuses any other scheme, and it now verifies the returned Receipt for that entry under the log key. Before, it required the legacy digest and raised on every registration at the witness. `verify_transparent` requires a verified Receipt to carry the CWT `iss` and `sub` claims and a `kid` (or `x5t`/`x5chain`) header, as RFC 9943 Section 6 makes them MUST; a Receipt without them is not verified and the statement is not `anchored`. A Receipt whose log-signed `iat` is before 2026-11-26T21:30:21Z (`LEGACY_RECEIPT_IAT_CUTOFF`, when the fixed witness was deployed) and lacks them is reported in the new `TransparentReport.receipt_findings` instead, so receipts the witness issued before it signed the headers keep verifying. The `anchor` and `transparent` extras require `scitt-cose>=0.5.0`.
+
+- Spec: `spec/bilateral-attestation-mapping-v0.md` (informational, pre-Internet-Draft) maps the
+  records two producers seal for a two-party exchange onto
+  `draft-mih-agent-bilateral-attestation-03`: a compute-exchange plugin's settlement legs, its
+  session agreement and its payment lifecycle records, and every record type of both versions of
+  a marketplace plugin's deal record profile (v0 and v1), with the countersign and cadence of the core it builds on.
+  Each row is a `draft-mih-agent-settlement-records-01` leg, an interop-profile acceptance record,
+  plugin-local or not emitted, and names its nearest BA object and what it lacks to be one. Findings: no record
+  either producer seals today is a BA object; countersign and cadence do not fit BA without loss; the cadence chain matches the Evidence
+  Bundle `-03` `parent-log-witness/v1` kind link for link, and the mapping lists every member
+  cadence lacks or adds against it, and bundles already sealed under the cadence name are
+  read by a plugin-side verifier, not re-carried; BA
+  has no slot for intent, and an optional digest reference carries it with no new member; the
+  negotiation trail is plugin-local in both versions, though v1 signs each party's own moves; the
+  agreed terms verify without the trail only as an SR terms leg cited by the other side, which v1
+  carries on an offer with one payment row; the v1 agreement pair is not a BA exchange; and v1 seals
+  no delivered leg, so the core is complete at neither version of the deal profile. It changes no draft and
+  registers nothing.
+
+- Spec: Evidence Bundle -03 states what a clean-room verifier had to infer (AAC#460). A new "Wire
+  Forms" section gives the members of `checkpoint` mapped to the signed COSE claims and the fold of
+  `root`, `range_root` and `prev_root`; a record's log entry (its `capsule_id`) and MMR leaf; the
+  JSON forms of `inclusion_proof` and `range_proof`, with the order of a range proof's `witness`;
+  and a record's local `signature` and `key_id`. "Citation Closure" now says a supplied record the
+  closure does not reach neither passes nor fails graph closure.
+
+- Evidence Bundle -03 `composed/v1` member keys (#663): under `controller_binding` and `same_key`, a member Bundle's key comes from its root record's verified producer signature or, for a root record with neither `signature` nor `key_id`, from the Bundle's checkpoint signer when the record's identity and its own membership under that checkpoint hold, at the checkpoint's time. A present signature that fails never falls back, and a key is never read from a value the record states, so `controller_binding`'s `pointer` is optional and, when present, must select that key. Every such join reports each member's key source (`record_signature`, `log_checkpoint`, `history` or `none`). A block that -02 rules linked through a key its root record merely names becomes `not_derivable`. Python, Go, TypeScript and Rust implement it; `vectors/bundle/composed-key-source/` (18 cases) pins it, and the `controller_binding` and History vectors gain the reported key sources.
+
+- Spec: draft-06 no longer cites a CPB Artifact Type registry, which CPB does not define (#412). It
+  declares one artifact type, `agent-action-capsule` (`digest_alg` `"SHA-256"`, `digest` the cited
+  Capsule ID), and accepts every other `references[].type` only through a declaration a citing
+  profile names by stable normative reference, of which a deployment may accept a subset. The
+  verifiers accept only `agent-action-capsule`: check 8 reports a well-formed `references` entry of
+  any other type as the new informational finding `reference_type_unresolved` (CPB Unresolved, cause
+  `context`). It never rejects, and `ok` does not change. Python, Go and TypeScript report it; the
+  vectors `reference-unknown-type-algorithm`, `reference-same-hex-other-type`,
+  `reference-unregistered-capsule-token` and the two `pos-provenance-mode-witnessed-corroborated`
+  vectors now expect it, the new vector `reference-undeclared-type` pins it, and
+  `reference-undeclared-type-malformed` pins that a malformed reference is reported by check 1 only.
+
+- Removed: the vendored CPB registry snapshots (`cpb_registry.json` and `cpb_provisional.json` in
+  Python, `cpb_provisional.json` in Go and TypeScript), the `vendor_cpb_registry.py` refresh script,
+  the Python `load_cpb_provisional_values` and `find_cpb_provisional` functions, the
+  `AAC_CPB_PROVISIONAL_PATH` override, the Go `registries.ProvisionalValues` function, the Go check-8
+  `registry_snapshot_unavailable` warning and the check-8 `known_provisional_registry_value` finding
+  (#418). CPB does not authorize artifact-type discovery from a registry snapshot. The bundled
+  snapshot listed no capsule field values since #602, so it produced that finding for no input; in
+  Python, a caller-supplied snapshot through `AAC_CPB_PROVISIONAL_PATH` still could, and no longer
+  does.
+
+- Spec, -06 in-tree (AAC#321): the deferral binding rule. A Capsule chained `supersedes` to an
+  open item (`deferred`, `needs_decision`, `hitl_dispatched`, `escalated`, `blocked`) or to an
+  `expired` one carries the parent's `action_id`. An `executed` closure, and any Capsule in that
+  chain that carries an Effect Record, also carries the `effect.type` and, when present, the
+  `request_digest` of the first Effect Record up the chain of open and `expired` parents, so an
+  escalation or expiry in between cannot change the effect a decider was asked to approve. Each Capsule on that chain is
+  resolved by recomputing its `capsule_id`, never by a carried value alone. A violation fails Class 1 check 6;
+  the spec also leaves a violating Capsule out of the open-items predicate and out of the
+  earliest-authoritative choice among concurrent supersedes. When the parent, or an earlier
+  Capsule on that chain, is in the store only as an identifier or does not recompute, the rule is
+  reported as not evaluated (info). `action_id`
+  is now shared by every Capsule that records the same action, and a `planned` effect MAY carry
+  `request_digest` (the request the decider is asked to dispose). Breaking for a store in which a
+  deferral was closed by a Capsule for another action or another effect, which verified before;
+  `spec_version` is unchanged.
+
+- Vectors: `pos-supersedes-chain` and `pos-concurrent-supersedes` now close their parent with its
+  own `action_id` (new `capsule_id`s); twenty-three new store cases in `vectors/capsule/` (five
+  `pos-supersedes-*`, eighteen `neg-supersedes-*`).
+
+- Python, Go, TypeScript: verifying a store (`verify_store`, `VerifyStore`, `verifyStore`, or a
+  single Capsule with a store) enforces the rule: codes `supersedes_action_mismatch`,
+  `supersedes_effect_type_mismatch` and `supersedes_request_digest_mismatch` (check 6, error), and
+  `deferral_binding_not_evaluated` (check 6, info). A violating supersedes is never chosen as the
+  authoritative one, so a later bound closure carries no `concurrent_supersedes` finding. None of
+  the implementations computes the open-items set. TypeScript's `verifyStore` passes the Capsules
+  themselves, not an id `Set`, to `verifyClass1`. Python's `verify` reads a one-shot store iterable
+  once, and `EffectRecord(status="planned")` accepts `request_digest`.
+
+- Spec: `spec/standard-history-v0.md` §10 adds open point SH-19 (agent-action-capsule#505): the
+  outcomes of each role's deals. `/1` to `/4` keep `roles` and `outcomes` as separate tallies; the
+  split is not adopted until a reader of a card needs it, and would be a new token. Not normative; no
+  card member, counting table, pack, vector or wire form changes.
+
+- Evidence Bundle -03 `composed/v1` carried signature profiles (#676): three opt-in profiles in which a verifier checks the signature of a refusal or an artifact response that a member carries. They are `three-member-refusal/v1` (`sig` over `{issued_at, reason, request_digest}`, the evidence-interop/0 and /1 refusal signing input), `whole-refusal/v1` (`signature` over the refusal without `signature`) and `digest-bound-artifact-response/v1` (`sig` over the five response members plus `type` `evidence-artifact-response/v1`). The members a refusal or response carries decide its profile. Each signature is `verified`, `invalid` or `signature_unverified` (nothing to check), with strict Ed25519. They are registered in `REGISTRY.md` §14 and pinned by `vectors/bundle/composed-signature-profiles/` (50 cases). Python, Go, TypeScript and Rust export one verifier per profile and two dispatching verifiers, any of which a caller may pass as the composed refusal or response signature hook. A per-profile verifier reports an object read in another profile, or in none, as `signature_unverified`. Without a hook, behavior is unchanged. TypeScript `ComposedOptions` and `VerifyBundleOptions` gain the `refusalSignature` and `responseSignature` hooks.
+
+- Inference-Service History `inference-service-history/1` (#616, SH-8): `/0` with one more complementary rule. A table's total is withheld `complementary`, even when it is under the floor, where two or more of its cells are withheld `below_floor` and the total less its published cells is their number or that number times (`floor` − 1), the sums that fix each of them; a cell is listed only for a value the period counted, and a node serving `/1` Standard Histories serves no `/0` ones under the same key, nor `/1` ones under a key that has served `/0` ones; `/1` is served under `evidence-interop/1` only. `/0` is frozen: its rules, counting table, wording pack and vectors keep their bytes. New History frame documents for `/1`, and the vector set `vectors/inference-service-history-v1/` (13 cases). Go's `inferencehistory` adds `Profile1` and checks the rule under it.
+
+- Registry: `spec/REGISTRY.md` §16 gains a "Deprecated derivations" table (action-state-group/agent-action-capsule#706). `history_card/1` is deprecated as an asked form: a new request asks `history_card/2`, while `history_card/1` stays the card an Inference-Service History answer embeds and the standalone artifact a requester compares it with (ISH §5.2). `standard_history/2` is deprecated; its replacement revision will be named once registered. Both stay registered and every card under them still verifies; no definition, vector or code changes.
+
+- Standard History `/3` and `/4`: a deal's `agreed_at` MUST NOT be later than its first witnessed time by more than 300 seconds, the first witnessed time being the earliest registration time from a witness its agreement names for any of the holder's own records of the deal, the other side's not read (`spec/standard-history-v0.md` §11.2 "Agreed no later than witnessed", #696). A host refuses a card it cannot fill that way; a verifier that forms the deal entries from the handed-over shelf reports `counts_recompute` `FAIL` for such an entry. A deal with no first witnessed time is not checked. No member, counting rule, document or vector changes, so both tokens stay; a verifier from before this change passes such a card, so a reader that needs the check uses a verifier that applies it.
+
+- Standard History `/3` and `/4`: a deal's `disputes` are read as of `T`, the anchor's time, like its row results (`spec/standard-history-v0.md` §11.1 "One card, one time", evidencebook#1081). A dispute, a withdrawal or a resolution whose record has a time after `T` does not yet exist, by the same test EBL's row rule applies to every record, so a card's dispute tally and its row results read the same records. A verifier that forms the deal entries from the handed-over shelf forms the disputes the same way. No member, counting rule, schema or vector data changes, so both tokens stay; a verifier from before this change passes a card whose dispute tally reads a record from after its anchor.
+
+- Evidence Bundle -04 (new working revision; -03 is posted): the `category_coverage` signature is verified with strict Ed25519, so `category_coverage_signature` is `FAIL` for a signature that fails only a strict condition (#680). The four implementations already verified it this way, so verifier output does not change. `vectors/bundle/category-coverage/` gains `neg-signature-small-order-key` (R = [r]B, failing only the small-order key condition) and `neg-signature-identity-r` (36 cases). A lenient verifier accepts each of them.
+
+- Strict Ed25519 for `evidence-commitment/1` and `countersign/v1` (#677). Evidence Bundle -03 defines strict Ed25519 once, in its Conventions section, in the capsule draft's working-revision words: the key and R canonical and not of small order, S below the group order, and the cofactorless equation. The carried signature profiles and `countersign/v1` verification step 2 cite it. The evidence-commitment carrier binding verifies a commitment's `sig` with that rule, so a failing one is `commitment_signature`. New vectors cover a small-order key (R = [r]B, failing only the key condition) and an identity R, in `vectors/adapters/evidence-commitment-carriers/` (36 cases) and `vectors/bundle/producer-key/` (10 cases). A lenient verifier accepts each of them. The Python checks of both sets now verify strictly; TypeScript's `countersign/v1` check already did.
+
+- Spec: a new derivation token `standard_history/5` (`spec/standard-history-v0.md` §14, #682),
+  beside `standard_history/1` to `/4`, which are unchanged in every member, rule, document and
+  vector. A `/5` card is a `/4` card that counts every deal in the window, whatever its
+  `counterparty_class`: a shop purchase paid up front (`shop_preauth`) is counted like any other
+  deal, in the outcomes, bands, roles, how it happened and its disputes, raised and received. The
+  card's new `shop_preauth` tally says how many counted deals were such purchases, and
+  `in_window.not_counted` is 0. Like `/3` and `/4`, a `/5` deal's row results and disputes are
+  read as of the anchor's time (§11.1 "One card, one time"), a shop purchase's included. SH-20
+  records an open point: a shop that never states on its rows leaves its purchases `undecided`.
+  Its counting table and wording pack are in `spec/history-frame/` (History frame §6.1), its row
+  in `spec/REGISTRY.md` §16, and its 11 vectors in `vectors/standard-history-v0/vectors-5.json`,
+  among them a shop purchase with a dispute the holder raised.
+- Python and Go: `agent_action_capsule.standard_history` and `go/standardhistory` derive and check
+  `standard_history/5` cards (`DERIVATION_5`; `Derivation5`).
+
+- Registry: the "Deprecated derivations" table in `spec/REGISTRY.md` §16 gains rows for `standard_history/3` and `standard_history/4` (action-state-group/agent-action-capsule#708), and the `standard_history/2` row's "Ask instead", which said no replacement was registered yet, now names `standard_history/5`. All three rows name `standard_history/5` as the derivation to ask instead. Each token stays registered and every card under them still verifies; no definition, vector or code changes.
+
+- Spec: `spec/verification-display-v0.md` §6.2 lets a page whose root is an Evidence Result and whose banner state is verified or incomplete draw the Result's aggregate, the page's check counts with links to the Result's claims whose `verdict` is `not_met`, and one line from the module that states the Result before the verification banner, and nothing else before it. Every other page keeps the banner first: while the checks run (checking), when the state is failed (including a refusal under section 8) or unable to verify, and on any page whose root is not an Evidence Result (capsule-viewer#605). Text only; no wire, vector or verifier change.
+
+- Spec: Evidence Request -04 (`spec/draft-mih-agent-evidence-request-04`) opens from posted -03 and clarifies Caller Invariance (§5): invariance constrains the bytes a responder serves, not how long it serves them, and besides Pending and no answer a signed refusal is the only alternative to identical bytes (`retention_expired` where a retention commitment covered the subject and has lapsed, otherwise the reason that applies, typically `no_such_subject` or `policy_declined`). Retention Commitments (§9) state that retention is declared up front and that a later shortening applies only to subjects not covered by an unexpired commitment. No BCP 14 keyword, wire format, registry or vector changes; `spec/Makefile` now builds -04. Acknowledgments carries a placeholder pending a naming decision. ([#737](https://github.com/action-state-group/agent-action-capsule/issues/737))
+
+- Spec: Evidence Request -04 MCP binding (§10.3) adds an optional wake under the MCP Events extension (SEP-3415, Final, `io.modelcontextprotocol/events`): an event type `evidence_request.arrived` whose `data` is a pointer only (`kind`, `request_digest`, optional `carriage_id`), so a party whose octets arrive over a carriage it does not listen on, such as the Nostr mailbox carriage (`spec/bindings/nostr-mailbox-v0.md`), need not poll. Receiving the event proves nothing; the octets travel and verify as before. A Related Work subsection compares OpenID for Verifiable Presentations 1.0 and DCQL. No wire format change for requests or replies, no registry or vector change.
+
+- Go `evidenceresult.CheckRecords` (#742): checks a Result whose close and calibration claims cite records by another digest than their JSON digest, as `spec/evidence-result-v0.md` §4.1 resolves them: a Capsule cited by its Capsule ID with its disclosed `agent_input`, or an evidence-book record of a published Capsule cited by the carried Capsule's ID with the carried Capsule's disclosed `agent_input`. Each `Record` carries the digest it is cited by and what it discloses, or is marked `Withheld`: a withheld record is checked only for its presence (a withheld rating leaves a calibration claim valid, the one summary must be disclosed, a withheld Close is refused, a withheld record makes no link, as a record not supplied makes none; #749 asks the spec whether it should hold the state back), and two entries for one digest that disagree are refused. `Check` is unchanged. The TypeScript reader does not check calibration claims yet (#747).
+
+- Registry: `spec/REGISTRY.md` §11 registers the `citation_purpose` value `checkpoint_equivocation`, a citing record of two checkpoints whose signatures verify under one signing key, for one log and size, with different roots (evidencebook#116; its Mesh implementation is Mesh-LLM/capsules-plugin). Added to the three packaged copies and to the TypeScript registry set (with the Python and TypeScript tests that mirror it). No definition or vector changes.
+
+## ts 0.17.1 — 2026-12-02
+
+Tag `ts/v0.17.1`. The pull requests that changed `ts/` since `ts/v0.17.0`:
+
+- feat(ts): caseDays option dates case-set conversations by source day (#752) (#753)
+- spec(registry): register citation_purpose checkpoint_equivocation (evidencebook#116) (#732)
+
+- ts: `OutcomeReportOptions.caseDays` (additive) lets a host date each conversation of a case-set Result by the UTC source day of its case, keyed by the case record its claims cite; `buildOutcomeReportModel` then sets the conversation's `day` and `dated` (`basis: "source"`), `days` and `dating.counts`, never `judgedDay`. A conversation with no valid entry, and every call without the option, are unchanged (#752).
+
+## go 0.26.0 — 2026-11-28
+
+Tag `go/v0.26.0`. The pull requests that changed `go/` since `go/v0.25.0`:
+
+- feat(spec): standard_history/5 counts every purchase, shop_preauth included (#682) (#691)
+
+- feat(registry): deprecate standard_history/3 and /4 in favour of /5 (#708) (#727)
+
+The changes, from the changelog fragments folded in this release:
+
+- Spec: a new derivation token `standard_history/5` (`spec/standard-history-v0.md` §14, #682),
+  beside `standard_history/1` to `/4`, which are unchanged in every member, rule, document and
+  vector. A `/5` card is a `/4` card that counts every deal in the window, whatever its
+  `counterparty_class`: a shop purchase paid up front (`shop_preauth`) is counted like any other
+  deal, in the outcomes, bands, roles, how it happened and its disputes, raised and received. The
+  card's new `shop_preauth` tally says how many counted deals were such purchases, and
+  `in_window.not_counted` is 0. Like `/3` and `/4`, a `/5` deal's row results and disputes are
+  read as of the anchor's time (§11.1 "One card, one time"), a shop purchase's included. SH-20
+  records an open point: a shop that never states on its rows leaves its purchases `undecided`.
+  Its counting table and wording pack are in `spec/history-frame/` (History frame §6.1), its row
+  in `spec/REGISTRY.md` §16, and its 11 vectors in `vectors/standard-history-v0/vectors-5.json`,
+  among them a shop purchase with a dispute the holder raised.
+- Python and Go: `agent_action_capsule.standard_history` and `go/standardhistory` derive and check
+  `standard_history/5` cards (`DERIVATION_5`; `Derivation5`).
+
+- Registry: the "Deprecated derivations" table in `spec/REGISTRY.md` §16 gains rows for `standard_history/3` and `standard_history/4` (action-state-group/agent-action-capsule#708), and the `standard_history/2` row's "Ask instead", which said no replacement was registered yet, now names `standard_history/5`. All three rows name `standard_history/5` as the derivation to ask instead. Each token stays registered and every card under them still verifies; no definition, vector or code changes.
+
+## ts 0.17.0 — 2026-11-27
+
+Tag `ts/v0.17.0`. The pull requests that changed `ts/` since `ts/v0.16.0`:
+
+- feat(evidence-result): optional display-only claim member subject_bundle (#673) (#674)
+- spec: strict Ed25519 for evidence-commitment/1 and countersign/v1 (#677) (#679)
+- feat(bundle-03): composed/v1 carried signature profiles (#676) (#678)
+- fix(spec): bind a supersedes closure to the action its deferral was about (#321) (#660)
+- fix(spec): declare artifact types per CPB; drop the vendored CPB registry (#650)
+- fix(bundle-03): member keys from verified signatures or the log checkpoint (#663) (#666)
+- feat(bundle-03): composed/v1 History members and the same_key join (#537) (#664)
+
+The changes, from the changelog fragments folded in this release, and the entries that changed no TypeScript package directory:
+
+- Evidence Bundle -03 `composed/v1`: a History answer can be a member (#537). It is an `artifact` member whose body is `history`: the evidence-interop envelope as received and the anchor checkpoint its `anchor.digest` names, with the envelope's digest as the member digest. A verifier checks the envelope signature, the artifact, request and card-anchor digests and the anchor checkpoint, never the card's counts, and a History that passes has a join view: its responder key and anchor time. A new join basis, `same_key`, ties a party's History to its own half of an exchange: a member Bundle's key is read only from its root record's verified producer signature, never through a pointer, and an agreement is always redundant. `controller_binding` also derives with a History member, two Histories included. For a join between a History and a root record the verifier reports both times and whether the History's is before, equal to or after the record's, as facts with no join state. Python, Go, TypeScript and Rust implement it, and `vectors/bundle/composed-history/` (30 cases) pins it, with an independent Python re-derivation and the cross-language interlock. A verifier from before this change reads a `same_key` join as malformed and a `history` member as carrying no body, so a producer adds either only once -03 is posted.
+
+- Spec, clarifications of verifier output in -06 (AAC#89, AAC#105): a `references` target is
+  identified by its whole typed digest `{type, digest_alg, digest}`, and only an
+  `agent-action-capsule`/`SHA-256` entry can duplicate the chain parent (§xref). Class 1 now says
+  that a fail-closed declaration still reports the other checks and the derived modes, except the
+  format-4-only `references` checks; that a verifier with no store reports the store-level chain
+  checks as not run (info); that a later concurrent supersedes is info; and that only overclaims
+  are reported. §everyverdict states that the every-verdict requirement binds the producer and
+  cannot be checked from the Capsules a verifier holds. The Python, Go, TypeScript and Rust
+  verifiers already behave this way, and no vector expectation changes. The capsule vectors
+  README now lists every member removed for the Capsule ID.
+
+- Spec: `spec/bilateral-attestation-mapping-v0.md` (informational, pre-Internet-Draft) maps the
+  records two producers seal for a two-party exchange onto
+  `draft-mih-agent-bilateral-attestation-03`: a compute-exchange plugin's settlement legs, its
+  session agreement and its payment lifecycle records, and every record type of both versions of
+  a marketplace plugin's deal record profile (v0 and v1), with the countersign and cadence of the core it builds on.
+  Each row is a `draft-mih-agent-settlement-records-01` leg, an interop-profile acceptance record,
+  plugin-local or not emitted, and names its nearest BA object and what it lacks to be one. Findings: no record
+  either producer seals today is a BA object; countersign and cadence do not fit BA without loss; the cadence chain matches the Evidence
+  Bundle `-03` `parent-log-witness/v1` kind link for link, and the mapping lists every member
+  cadence lacks or adds against it, and bundles already sealed under the cadence name are
+  read by a plugin-side verifier, not re-carried; BA
+  has no slot for intent, and an optional digest reference carries it with no new member; the
+  negotiation trail is plugin-local in both versions, though v1 signs each party's own moves; the
+  agreed terms verify without the trail only as an SR terms leg cited by the other side, which v1
+  carries on an offer with one payment row; the v1 agreement pair is not a BA exchange; and v1 seals
+  no delivered leg, so the core is complete at neither version of the deal profile. It changes no draft and
+  registers nothing.
+
+- Spec: Evidence Bundle -03 states what a clean-room verifier had to infer (AAC#460). A new "Wire
+  Forms" section gives the members of `checkpoint` mapped to the signed COSE claims and the fold of
+  `root`, `range_root` and `prev_root`; a record's log entry (its `capsule_id`) and MMR leaf; the
+  JSON forms of `inclusion_proof` and `range_proof`, with the order of a range proof's `witness`;
+  and a record's local `signature` and `key_id`. "Citation Closure" now says a supplied record the
+  closure does not reach neither passes nor fails graph closure.
+
+- Evidence Bundle -03 `composed/v1` member keys (#663): under `controller_binding` and `same_key`, a member Bundle's key comes from its root record's verified producer signature or, for a root record with neither `signature` nor `key_id`, from the Bundle's checkpoint signer when the record's identity and its own membership under that checkpoint hold, at the checkpoint's time. A present signature that fails never falls back, and a key is never read from a value the record states, so `controller_binding`'s `pointer` is optional and, when present, must select that key. Every such join reports each member's key source (`record_signature`, `log_checkpoint`, `history` or `none`). A block that -02 rules linked through a key its root record merely names becomes `not_derivable`. Python, Go, TypeScript and Rust implement it; `vectors/bundle/composed-key-source/` (18 cases) pins it, and the `controller_binding` and History vectors gain the reported key sources.
+
+- Spec: draft-06 no longer cites a CPB Artifact Type registry, which CPB does not define (#412). It
+  declares one artifact type, `agent-action-capsule` (`digest_alg` `"SHA-256"`, `digest` the cited
+  Capsule ID), and accepts every other `references[].type` only through a declaration a citing
+  profile names by stable normative reference, of which a deployment may accept a subset. The
+  verifiers accept only `agent-action-capsule`: check 8 reports a well-formed `references` entry of
+  any other type as the new informational finding `reference_type_unresolved` (CPB Unresolved, cause
+  `context`). It never rejects, and `ok` does not change. Python, Go and TypeScript report it; the
+  vectors `reference-unknown-type-algorithm`, `reference-same-hex-other-type`,
+  `reference-unregistered-capsule-token` and the two `pos-provenance-mode-witnessed-corroborated`
+  vectors now expect it, the new vector `reference-undeclared-type` pins it, and
+  `reference-undeclared-type-malformed` pins that a malformed reference is reported by check 1 only.
+
+- Removed: the vendored CPB registry snapshots (`cpb_registry.json` and `cpb_provisional.json` in
+  Python, `cpb_provisional.json` in Go and TypeScript), the `vendor_cpb_registry.py` refresh script,
+  the Python `load_cpb_provisional_values` and `find_cpb_provisional` functions, the
+  `AAC_CPB_PROVISIONAL_PATH` override, the Go `registries.ProvisionalValues` function, the Go check-8
+  `registry_snapshot_unavailable` warning and the check-8 `known_provisional_registry_value` finding
+  (#418). CPB does not authorize artifact-type discovery from a registry snapshot. The bundled
+  snapshot listed no capsule field values since #602, so it produced that finding for no input; in
+  Python, a caller-supplied snapshot through `AAC_CPB_PROVISIONAL_PATH` still could, and no longer
+  does.
+
+- Spec, -06 in-tree (AAC#321): the deferral binding rule. A Capsule chained `supersedes` to an
+  open item (`deferred`, `needs_decision`, `hitl_dispatched`, `escalated`, `blocked`) or to an
+  `expired` one carries the parent's `action_id`. An `executed` closure, and any Capsule in that
+  chain that carries an Effect Record, also carries the `effect.type` and, when present, the
+  `request_digest` of the first Effect Record up the chain of open and `expired` parents, so an
+  escalation or expiry in between cannot change the effect a decider was asked to approve. Each Capsule on that chain is
+  resolved by recomputing its `capsule_id`, never by a carried value alone. A violation fails Class 1 check 6;
+  the spec also leaves a violating Capsule out of the open-items predicate and out of the
+  earliest-authoritative choice among concurrent supersedes. When the parent, or an earlier
+  Capsule on that chain, is in the store only as an identifier or does not recompute, the rule is
+  reported as not evaluated (info). `action_id`
+  is now shared by every Capsule that records the same action, and a `planned` effect MAY carry
+  `request_digest` (the request the decider is asked to dispose). Breaking for a store in which a
+  deferral was closed by a Capsule for another action or another effect, which verified before;
+  `spec_version` is unchanged.
+
+- Vectors: `pos-supersedes-chain` and `pos-concurrent-supersedes` now close their parent with its
+  own `action_id` (new `capsule_id`s); twenty-three new store cases in `vectors/capsule/` (five
+  `pos-supersedes-*`, eighteen `neg-supersedes-*`).
+
+- Python, Go, TypeScript: verifying a store (`verify_store`, `VerifyStore`, `verifyStore`, or a
+  single Capsule with a store) enforces the rule: codes `supersedes_action_mismatch`,
+  `supersedes_effect_type_mismatch` and `supersedes_request_digest_mismatch` (check 6, error), and
+  `deferral_binding_not_evaluated` (check 6, info). A violating supersedes is never chosen as the
+  authoritative one, so a later bound closure carries no `concurrent_supersedes` finding. None of
+  the implementations computes the open-items set. TypeScript's `verifyStore` passes the Capsules
+  themselves, not an id `Set`, to `verifyClass1`. Python's `verify` reads a one-shot store iterable
+  once, and `EffectRecord(status="planned")` accepts `request_digest`.
+
+- Spec: `spec/standard-history-v0.md` §10 adds open point SH-19 (agent-action-capsule#505): the
+  outcomes of each role's deals. `/1` to `/4` keep `roles` and `outcomes` as separate tallies; the
+  split is not adopted until a reader of a card needs it, and would be a new token. Not normative; no
+  card member, counting table, pack, vector or wire form changes.
+
+- Evidence Bundle -03 `composed/v1` carried signature profiles (#676): three opt-in profiles in which a verifier checks the signature of a refusal or an artifact response that a member carries. They are `three-member-refusal/v1` (`sig` over `{issued_at, reason, request_digest}`, the evidence-interop/0 and /1 refusal signing input), `whole-refusal/v1` (`signature` over the refusal without `signature`) and `digest-bound-artifact-response/v1` (`sig` over the five response members plus `type` `evidence-artifact-response/v1`). The members a refusal or response carries decide its profile. Each signature is `verified`, `invalid` or `signature_unverified` (nothing to check), with strict Ed25519. They are registered in `REGISTRY.md` §14 and pinned by `vectors/bundle/composed-signature-profiles/` (50 cases). Python, Go, TypeScript and Rust export one verifier per profile and two dispatching verifiers, any of which a caller may pass as the composed refusal or response signature hook. A per-profile verifier reports an object read in another profile, or in none, as `signature_unverified`. Without a hook, behavior is unchanged. TypeScript `ComposedOptions` and `VerifyBundleOptions` gain the `refusalSignature` and `responseSignature` hooks.
+
+- Standard History `/3` and `/4`: a deal's `agreed_at` MUST NOT be later than its first witnessed time by more than 300 seconds, the first witnessed time being the earliest registration time from a witness its agreement names for any of the holder's own records of the deal, the other side's not read (`spec/standard-history-v0.md` §11.2 "Agreed no later than witnessed", #696). A host refuses a card it cannot fill that way; a verifier that forms the deal entries from the handed-over shelf reports `counts_recompute` `FAIL` for such an entry. A deal with no first witnessed time is not checked. No member, counting rule, document or vector changes, so both tokens stay; a verifier from before this change passes such a card, so a reader that needs the check uses a verifier that applies it.
+
+- Standard History `/3` and `/4`: a deal's `disputes` are read as of `T`, the anchor's time, like its row results (`spec/standard-history-v0.md` §11.1 "One card, one time", evidencebook#1081). A dispute, a withdrawal or a resolution whose record has a time after `T` does not yet exist, by the same test EBL's row rule applies to every record, so a card's dispute tally and its row results read the same records. A verifier that forms the deal entries from the handed-over shelf forms the disputes the same way. No member, counting rule, schema or vector data changes, so both tokens stay; a verifier from before this change passes a card whose dispute tally reads a record from after its anchor.
+
+- Strict Ed25519 for `evidence-commitment/1` and `countersign/v1` (#677). Evidence Bundle -03 defines strict Ed25519 once, in its Conventions section, in the capsule draft's working-revision words: the key and R canonical and not of small order, S below the group order, and the cofactorless equation. The carried signature profiles and `countersign/v1` verification step 2 cite it. The evidence-commitment carrier binding verifies a commitment's `sig` with that rule, so a failing one is `commitment_signature`. New vectors cover a small-order key (R = [r]B, failing only the key condition) and an identity R, in `vectors/adapters/evidence-commitment-carriers/` (36 cases) and `vectors/bundle/producer-key/` (10 cases). A lenient verifier accepts each of them. The Python checks of both sets now verify strictly; TypeScript's `countersign/v1` check already did.
+
+- Evidence Result v0: an optional, display-only claim member `subject_bundle` (`spec/evidence-result-v0.md` §4.5, #673), a digest-ref naming, by its bundle digest (the Evidence Bundle draft's), the one exact Evidence Bundle that shows the claim's subject, such as an exchange's receipt beside the claims that judge the exchange. A reader that shows a carried Bundle as the claim's compares bundle digests: a match is still verified on its own, a different Bundle is never shown as the claim's, a named Bundle that is not carried is said to be not carried, and an absent member binds nothing. A verifier never reads it to decide anything. The schema, its Go copy, Go `evidenceresult.Claim.SubjectBundle`, TypeScript `ResultClaim.subjectBundle` and `subjectBundleBinding` carry it; one positive and five negative vectors plus `vectors/evidence-result/binding/subject-bundle.json` pin it. A validator from before this change rejects a claim carrying `subject_bundle`, so a producer writes it only once its readers update.
+
+## go 0.25.0 — 2026-11-27
+
+Tag `go/v0.25.0`. The pull requests that changed `go/` since `go/v0.24.0`:
+
+- feat(evidence-result): optional display-only claim member subject_bundle (#673) (#674)
+
+- feat(ish): inference-service-history/1 withholds a total that pins withheld models (SH-8) (#671)
+
+- spec(bundle-04): strict Ed25519 for the category_coverage signature (#680) (#703)
+
+- spec(registry): deprecate history_card/1 as an asked form and standard_history/2 (#706) (#710)
+
+- feat(bundle-03): composed/v1 carried signature profiles (#676) (#678)
+
+- fix(spec): bind a supersedes closure to the action its deferral was about (#321) (#660)
+
+- spec: cut Settlement Records -01 and Evidence Layer -01 (I-D cut 2026-11-21) (#661)
+
+- fix(spec): declare artifact types per CPB; drop the vendored CPB registry (#650)
+
+- fix(bundle-03): member keys from verified signatures or the log checkpoint (#663) (#666)
+
+- feat(bundle-03): composed/v1 History members and the same_key join (#537) (#664)
+
+- feat(evidence-result): optional display-only claim member reason (#657) (#658)
+
+- feat(spec): person signature v0, the person's own key beside an approval record (#627) (#656)
+
+The changes, from the changelog fragments folded in this release, and the entries that changed no Go package directory:
+
+- Evidence Result v0: an optional, display-only claim member `reason` (`spec/evidence-result-v0.md` §4.4, #657), one lowercase token naming why a requirement claim is unavailable or why its grade stopped short of `countersigned`. Four registered tokens (`capsule_signature_did_not_verify`, `capsule_signer_not_trusted`, `counterparty_leg_signature_did_not_verify`, `counterparty_leg_signer_not_trusted`), each bound to the claims it may appear on. A producer writes only registered tokens; a reader accepts an unregistered one (from a later revision) and shows it raw. A verifier never reads it to decide anything, and a renderer labels it as the producer's statement. The schema, its Go copy, Go `evidenceresult.Claim.Reason` and TypeScript `ResultClaim.reason` / `reasonKind` (with `REASON_KINDS`) carry it; two positive and eight negative vectors in `vectors/evidence-result/` pin it. A validator from before this change rejects a claim carrying `reason`, so a producer keeps its `x-` reason member until its readers update.
+
+- Spec: Person Signature v0 (`spec/person-signature-v0.md`, informational). A person's signature,
+  made with the person's own key, over the digest of a record that another party signed, carried
+  beside the record in `person_signatures`, never inside it. The first key type is `webauthn`: an
+  assertion whose challenge is `person-signature/0:<record_digest>`, checked offline against the
+  person keys, relying party id and origins the using profile supplies. A record without one reads
+  `NOT_PRESENT`, "not signed by the person". Conformance vectors: `vectors/person-signature-v0/`
+  (55 cases) with a Python generator and an independent evaluator test (#627).
+
+- Evidence Bundle -03 `composed/v1`: a History answer can be a member (#537). It is an `artifact` member whose body is `history`: the evidence-interop envelope as received and the anchor checkpoint its `anchor.digest` names, with the envelope's digest as the member digest. A verifier checks the envelope signature, the artifact, request and card-anchor digests and the anchor checkpoint, never the card's counts, and a History that passes has a join view: its responder key and anchor time. A new join basis, `same_key`, ties a party's History to its own half of an exchange: a member Bundle's key is read only from its root record's verified producer signature, never through a pointer, and an agreement is always redundant. `controller_binding` also derives with a History member, two Histories included. For a join between a History and a root record the verifier reports both times and whether the History's is before, equal to or after the record's, as facts with no join state. Python, Go, TypeScript and Rust implement it, and `vectors/bundle/composed-history/` (30 cases) pins it, with an independent Python re-derivation and the cross-language interlock. A verifier from before this change reads a `same_key` join as malformed and a `history` member as carrying no body, so a producer adds either only once -03 is posted.
+
+- Spec, clarifications of verifier output in -06 (AAC#89, AAC#105): a `references` target is
+  identified by its whole typed digest `{type, digest_alg, digest}`, and only an
+  `agent-action-capsule`/`SHA-256` entry can duplicate the chain parent (§xref). Class 1 now says
+  that a fail-closed declaration still reports the other checks and the derived modes, except the
+  format-4-only `references` checks; that a verifier with no store reports the store-level chain
+  checks as not run (info); that a later concurrent supersedes is info; and that only overclaims
+  are reported. §everyverdict states that the every-verdict requirement binds the producer and
+  cannot be checked from the Capsules a verifier holds. The Python, Go, TypeScript and Rust
+  verifiers already behave this way, and no vector expectation changes. The capsule vectors
+  README now lists every member removed for the Capsule ID.
+
+- Spec: `spec/bilateral-attestation-mapping-v0.md` (informational, pre-Internet-Draft) maps the
+  records two producers seal for a two-party exchange onto
+  `draft-mih-agent-bilateral-attestation-03`: a compute-exchange plugin's settlement legs, its
+  session agreement and its payment lifecycle records, and every record type of both versions of
+  a marketplace plugin's deal record profile (v0 and v1), with the countersign and cadence of the core it builds on.
+  Each row is a `draft-mih-agent-settlement-records-01` leg, an interop-profile acceptance record,
+  plugin-local or not emitted, and names its nearest BA object and what it lacks to be one. Findings: no record
+  either producer seals today is a BA object; countersign and cadence do not fit BA without loss; the cadence chain matches the Evidence
+  Bundle `-03` `parent-log-witness/v1` kind link for link, and the mapping lists every member
+  cadence lacks or adds against it, and bundles already sealed under the cadence name are
+  read by a plugin-side verifier, not re-carried; BA
+  has no slot for intent, and an optional digest reference carries it with no new member; the
+  negotiation trail is plugin-local in both versions, though v1 signs each party's own moves; the
+  agreed terms verify without the trail only as an SR terms leg cited by the other side, which v1
+  carries on an offer with one payment row; the v1 agreement pair is not a BA exchange; and v1 seals
+  no delivered leg, so the core is complete at neither version of the deal profile. It changes no draft and
+  registers nothing.
+
+- Spec: Evidence Bundle -03 states what a clean-room verifier had to infer (AAC#460). A new "Wire
+  Forms" section gives the members of `checkpoint` mapped to the signed COSE claims and the fold of
+  `root`, `range_root` and `prev_root`; a record's log entry (its `capsule_id`) and MMR leaf; the
+  JSON forms of `inclusion_proof` and `range_proof`, with the order of a range proof's `witness`;
+  and a record's local `signature` and `key_id`. "Citation Closure" now says a supplied record the
+  closure does not reach neither passes nor fails graph closure.
+
+- Evidence Bundle -03 `composed/v1` member keys (#663): under `controller_binding` and `same_key`, a member Bundle's key comes from its root record's verified producer signature or, for a root record with neither `signature` nor `key_id`, from the Bundle's checkpoint signer when the record's identity and its own membership under that checkpoint hold, at the checkpoint's time. A present signature that fails never falls back, and a key is never read from a value the record states, so `controller_binding`'s `pointer` is optional and, when present, must select that key. Every such join reports each member's key source (`record_signature`, `log_checkpoint`, `history` or `none`). A block that -02 rules linked through a key its root record merely names becomes `not_derivable`. Python, Go, TypeScript and Rust implement it; `vectors/bundle/composed-key-source/` (18 cases) pins it, and the `controller_binding` and History vectors gain the reported key sources.
+
+- Spec: draft-06 no longer cites a CPB Artifact Type registry, which CPB does not define (#412). It
+  declares one artifact type, `agent-action-capsule` (`digest_alg` `"SHA-256"`, `digest` the cited
+  Capsule ID), and accepts every other `references[].type` only through a declaration a citing
+  profile names by stable normative reference, of which a deployment may accept a subset. The
+  verifiers accept only `agent-action-capsule`: check 8 reports a well-formed `references` entry of
+  any other type as the new informational finding `reference_type_unresolved` (CPB Unresolved, cause
+  `context`). It never rejects, and `ok` does not change. Python, Go and TypeScript report it; the
+  vectors `reference-unknown-type-algorithm`, `reference-same-hex-other-type`,
+  `reference-unregistered-capsule-token` and the two `pos-provenance-mode-witnessed-corroborated`
+  vectors now expect it, the new vector `reference-undeclared-type` pins it, and
+  `reference-undeclared-type-malformed` pins that a malformed reference is reported by check 1 only.
+
+- Removed: the vendored CPB registry snapshots (`cpb_registry.json` and `cpb_provisional.json` in
+  Python, `cpb_provisional.json` in Go and TypeScript), the `vendor_cpb_registry.py` refresh script,
+  the Python `load_cpb_provisional_values` and `find_cpb_provisional` functions, the
+  `AAC_CPB_PROVISIONAL_PATH` override, the Go `registries.ProvisionalValues` function, the Go check-8
+  `registry_snapshot_unavailable` warning and the check-8 `known_provisional_registry_value` finding
+  (#418). CPB does not authorize artifact-type discovery from a registry snapshot. The bundled
+  snapshot listed no capsule field values since #602, so it produced that finding for no input; in
+  Python, a caller-supplied snapshot through `AAC_CPB_PROVISIONAL_PATH` still could, and no longer
+  does.
+
+- Spec, -06 in-tree (AAC#321): the deferral binding rule. A Capsule chained `supersedes` to an
+  open item (`deferred`, `needs_decision`, `hitl_dispatched`, `escalated`, `blocked`) or to an
+  `expired` one carries the parent's `action_id`. An `executed` closure, and any Capsule in that
+  chain that carries an Effect Record, also carries the `effect.type` and, when present, the
+  `request_digest` of the first Effect Record up the chain of open and `expired` parents, so an
+  escalation or expiry in between cannot change the effect a decider was asked to approve. Each Capsule on that chain is
+  resolved by recomputing its `capsule_id`, never by a carried value alone. A violation fails Class 1 check 6;
+  the spec also leaves a violating Capsule out of the open-items predicate and out of the
+  earliest-authoritative choice among concurrent supersedes. When the parent, or an earlier
+  Capsule on that chain, is in the store only as an identifier or does not recompute, the rule is
+  reported as not evaluated (info). `action_id`
+  is now shared by every Capsule that records the same action, and a `planned` effect MAY carry
+  `request_digest` (the request the decider is asked to dispose). Breaking for a store in which a
+  deferral was closed by a Capsule for another action or another effect, which verified before;
+  `spec_version` is unchanged.
+
+- Vectors: `pos-supersedes-chain` and `pos-concurrent-supersedes` now close their parent with its
+  own `action_id` (new `capsule_id`s); twenty-three new store cases in `vectors/capsule/` (five
+  `pos-supersedes-*`, eighteen `neg-supersedes-*`).
+
+- Python, Go, TypeScript: verifying a store (`verify_store`, `VerifyStore`, `verifyStore`, or a
+  single Capsule with a store) enforces the rule: codes `supersedes_action_mismatch`,
+  `supersedes_effect_type_mismatch` and `supersedes_request_digest_mismatch` (check 6, error), and
+  `deferral_binding_not_evaluated` (check 6, info). A violating supersedes is never chosen as the
+  authoritative one, so a later bound closure carries no `concurrent_supersedes` finding. None of
+  the implementations computes the open-items set. TypeScript's `verifyStore` passes the Capsules
+  themselves, not an id `Set`, to `verifyClass1`. Python's `verify` reads a one-shot store iterable
+  once, and `EffectRecord(status="planned")` accepts `request_digest`.
+
+- Spec: `spec/standard-history-v0.md` §10 adds open point SH-19 (agent-action-capsule#505): the
+  outcomes of each role's deals. `/1` to `/4` keep `roles` and `outcomes` as separate tallies; the
+  split is not adopted until a reader of a card needs it, and would be a new token. Not normative; no
+  card member, counting table, pack, vector or wire form changes.
+
+- Evidence Bundle -03 `composed/v1` carried signature profiles (#676): three opt-in profiles in which a verifier checks the signature of a refusal or an artifact response that a member carries. They are `three-member-refusal/v1` (`sig` over `{issued_at, reason, request_digest}`, the evidence-interop/0 and /1 refusal signing input), `whole-refusal/v1` (`signature` over the refusal without `signature`) and `digest-bound-artifact-response/v1` (`sig` over the five response members plus `type` `evidence-artifact-response/v1`). The members a refusal or response carries decide its profile. Each signature is `verified`, `invalid` or `signature_unverified` (nothing to check), with strict Ed25519. They are registered in `REGISTRY.md` §14 and pinned by `vectors/bundle/composed-signature-profiles/` (50 cases). Python, Go, TypeScript and Rust export one verifier per profile and two dispatching verifiers, any of which a caller may pass as the composed refusal or response signature hook. A per-profile verifier reports an object read in another profile, or in none, as `signature_unverified`. Without a hook, behavior is unchanged. TypeScript `ComposedOptions` and `VerifyBundleOptions` gain the `refusalSignature` and `responseSignature` hooks.
+
+- Go: the public package `ed25519strict` exposes the module's strict Ed25519 rule (`ed25519strict.Verify`), so a verifier outside the module applies the same rule rather than a copy.
+
+- Inference-Service History `inference-service-history/1` (#616, SH-8): `/0` with one more complementary rule. A table's total is withheld `complementary`, even when it is under the floor, where two or more of its cells are withheld `below_floor` and the total less its published cells is their number or that number times (`floor` − 1), the sums that fix each of them; a cell is listed only for a value the period counted, and a node serving `/1` Standard Histories serves no `/0` ones under the same key, nor `/1` ones under a key that has served `/0` ones; `/1` is served under `evidence-interop/1` only. `/0` is frozen: its rules, counting table, wording pack and vectors keep their bytes. New History frame documents for `/1`, and the vector set `vectors/inference-service-history-v1/` (13 cases). Go's `inferencehistory` adds `Profile1` and checks the rule under it.
+
+- Registry: `spec/REGISTRY.md` §16 gains a "Deprecated derivations" table (action-state-group/agent-action-capsule#706). `history_card/1` is deprecated as an asked form: a new request asks `history_card/2`, while `history_card/1` stays the card an Inference-Service History answer embeds and the standalone artifact a requester compares it with (ISH §5.2). `standard_history/2` is deprecated; its replacement revision will be named once registered. Both stay registered and every card under them still verifies; no definition, vector or code changes.
+
+- Standard History `/3` and `/4`: a deal's `agreed_at` MUST NOT be later than its first witnessed time by more than 300 seconds, the first witnessed time being the earliest registration time from a witness its agreement names for any of the holder's own records of the deal, the other side's not read (`spec/standard-history-v0.md` §11.2 "Agreed no later than witnessed", #696). A host refuses a card it cannot fill that way; a verifier that forms the deal entries from the handed-over shelf reports `counts_recompute` `FAIL` for such an entry. A deal with no first witnessed time is not checked. No member, counting rule, document or vector changes, so both tokens stay; a verifier from before this change passes such a card, so a reader that needs the check uses a verifier that applies it.
+
+- Standard History `/3` and `/4`: a deal's `disputes` are read as of `T`, the anchor's time, like its row results (`spec/standard-history-v0.md` §11.1 "One card, one time", evidencebook#1081). A dispute, a withdrawal or a resolution whose record has a time after `T` does not yet exist, by the same test EBL's row rule applies to every record, so a card's dispute tally and its row results read the same records. A verifier that forms the deal entries from the handed-over shelf forms the disputes the same way. No member, counting rule, schema or vector data changes, so both tokens stay; a verifier from before this change passes a card whose dispute tally reads a record from after its anchor.
+
+- Evidence Bundle -04 (new working revision; -03 is posted): the `category_coverage` signature is verified with strict Ed25519, so `category_coverage_signature` is `FAIL` for a signature that fails only a strict condition (#680). The four implementations already verified it this way, so verifier output does not change. `vectors/bundle/category-coverage/` gains `neg-signature-small-order-key` (R = [r]B, failing only the small-order key condition) and `neg-signature-identity-r` (36 cases). A lenient verifier accepts each of them.
+
+- Go: `go/ed25519strict` tests run the public `Verify` over the `strict-*` cases of `vectors/bundle/producer-key/` (countersign/v1) and `vectors/adapters/evidence-commitment-carriers/` (evidence-commitment/1). Each is refused, while `crypto/ed25519.Verify` alone accepts it (#677).
+
+- Evidence Result v0: an optional, display-only claim member `subject_bundle` (`spec/evidence-result-v0.md` §4.5, #673), a digest-ref naming, by its bundle digest (the Evidence Bundle draft's), the one exact Evidence Bundle that shows the claim's subject, such as an exchange's receipt beside the claims that judge the exchange. A reader that shows a carried Bundle as the claim's compares bundle digests: a match is still verified on its own, a different Bundle is never shown as the claim's, a named Bundle that is not carried is said to be not carried, and an absent member binds nothing. A verifier never reads it to decide anything. The schema, its Go copy, Go `evidenceresult.Claim.SubjectBundle`, TypeScript `ResultClaim.subjectBundle` and `subjectBundleBinding` carry it; one positive and five negative vectors plus `vectors/evidence-result/binding/subject-bundle.json` pin it. A validator from before this change rejects a claim carrying `subject_bundle`, so a producer writes it only once its readers update.
+
+## ts 0.16.0 — 2026-11-22
+
+Tag `ts/v0.16.0`. The pull requests that changed `ts/` since `ts/v0.15.0`:
+
+- feat(evidence-result): optional display-only claim member reason (#657) (#658)
+
+The changes, from the entries listed under Unreleased since `ts/v0.15.0`: the ones that changed the TypeScript package, and those that changed no package directory (spec, vectors, examples). The Person Signature v0 entry changed the Go and Python packages and stays under Unreleased:
+
+- Evidence Result v0: an optional, display-only claim member `reason` (`spec/evidence-result-v0.md` §4.4, #657), one lowercase token naming why a requirement claim is unavailable or why its grade stopped short of `countersigned`. Four registered tokens (`capsule_signature_did_not_verify`, `capsule_signer_not_trusted`, `counterparty_leg_signature_did_not_verify`, `counterparty_leg_signer_not_trusted`), each bound to the claims it may appear on. A producer writes only registered tokens; a reader accepts an unregistered one (from a later revision) and shows it raw. A verifier never reads it to decide anything, and a renderer labels it as the producer's statement. The schema, its Go copy, Go `evidenceresult.Claim.Reason` and TypeScript `ResultClaim.reason` / `reasonKind` (with `REASON_KINDS`) carry it; two positive and eight negative vectors in `vectors/evidence-result/` pin it. A validator from before this change rejects a claim carrying `reason`, so a producer keeps its `x-` reason member until its readers update.
+
+## python 0.19.0 — 2026-11-21
+
+Tag `python/v0.19.0`. The pull requests that changed `python/` since `python/v0.18.0`:
+
+- feat(spec): register a Standard History card on a SCITT transparency service (#639) (#641)
+- feat(vectors): record push carriage vectors over MCP and A2A (RP-1) (#632)
+- feat(spec): give the ranged checkpoints form its own token, checkpoint_range (#644) (#645)
+- chore: re-vendor the CPB registry snapshots from scitt-payload-binding b4af581 (#642) (#643)
+
+The changes, from the changelog fragments folded in this release, and the entries that changed no Python package directory (the witnessed checkpoint follow-up draft):
+
+- Spec: a holder MAY register a Standard History card on a SCITT transparency service
+  (`spec/standard-history-v0.md` §13, #639). A card statement is a Transparent Statement under the
+  holder key over the SHA-256 of the card octets, with RFC 9942 Receipts in its `receipts` header,
+  carried beside the card; the new check `card_registered` reports `PASS` when a Receipt by a service
+  the relying party lists covers it, with the registration time when the Receipt carries one. It shows
+  that the card existed by that time (a passing Receipt with no time shows only that the service
+  logged the statement) and nothing else: `anchor_inclusion` stays `NOT_CHECKED` (IP P-13 stays open for
+  cards), it does not show that the holder registered no other card (SH-18), and it does not
+  check the counts. Opt-in; no card, token, counting table or wording pack changes. 49 vectors in
+  `vectors/card-registration-v0/`.
+- Python, Go and TypeScript: `check_card_registered` and `check_card_statement` (Go `CheckCardRegistered`, TypeScript `checkCardRegistered`) in the
+  witness modules run those vectors.
+
+- **Breaking** for readers of the unposted Evidence Request -03: the ranged checkpoints subject is now its own subject form, `checkpoint_range` with content `[a, b]` (`spec/draft-mih-agent-evidence-request-03`, §3.1 and §8.1.3), and `checkpoints` is again only the content-free form, exactly as posted in -02. A list of the forms a responder answers names each by its own token, so a responder whose full checkpoint list outgrows one answer stops listing `checkpoints` and still lists `checkpoint_range` and the history cards; the Privacy Considerations note what that tells a reader. `{"checkpoints": [a, b]}` is now `request_malformed`. The released Python 0.17.0 and 0.18.0 and Go 0.22.0 and 0.23.0 readers accept `{"checkpoints": [a, b]}` and reject `{"checkpoint_range": [a, b]}`; upgrade them together. Python adds `SUBJECT_CHECKPOINT_RANGE` and Go adds `SubjectCheckpointRange` (and drops `Subject.Ranged`); `SUBJECT_FORMS` and `SubjectForms` stay the six forms of -02's §3.1 table, so a manifest built from them for `evidence-interop/1`, which pins -02, names no token beyond that profile, and a list of the -03 forms adds the new constant. `vectors/evidence-request/checkpoints-range.json` is rewritten with the new token and two more MUST-reject request cases (`neg-checkpoints-content-range`, `neg-checkpoint-range-null`). ([#644](https://github.com/action-state-group/agent-action-capsule/issues/644))
+
+- Add `vectors/record-push-v0/`, carriage vectors for the record push binding over MCP and A2A (RP-1): the `record_push` tool call and the A2A `Message`, strict base64url members, an error against an answer, how a sender classifies a reply, and the fixed tool definition and extension entry. They pin the carriage only, and no implementation runs them yet.
+
+- The vendored CPB registry snapshots (`cpb_registry.json` in Python, `cpb_provisional.json` in Python, Go, TypeScript and Rust) are re-vendored from `scitt-payload-binding@b4af581`. The `mesh-inference-exchange` `reference` now reads "`action-state-group/capsule-emit-mesh` @ `9be03df`" with no dangling " —", and the `trace-trust-record` `reference` now carries its whole wrapped Reference field instead of its first line. Verifier output does not change. ([#642](https://github.com/action-state-group/agent-action-capsule/issues/642))
+
+- Spec: `spec/witnessed-checkpoint-v0.md` (Informational, pre-Internet-Draft) defines the witnessed checkpoint follow-up between the two sides of a book: a stamp proof of `spec/shelf-forms-v0.md` with the witness receipts the holder holds for its shelf checkpoint (CLL `WitnessRecord`) and a CLL consistency proof from a shelf checkpoint the receiver kept, the receiver's checks and answer, an unauthenticated ask whose answer is always empty, and their carriage over MCP (the tool `witnessed_checkpoint`) and A2A, reusing `spec/bindings/record-push-v0.md`. No vectors yet (open point WC-1).
+
+## ts 0.15.0 — 2026-11-21
+
+Tag `ts/v0.15.0`. The pull requests that changed `ts/` since `ts/v0.14.0`:
+
+- feat(spec): register a Standard History card on a SCITT transparency service (#639) (#641)
+- chore: re-vendor the CPB registry snapshots from scitt-payload-binding b4af581 (#642) (#643)
+- feat(spec): Evidence Request -03, history_card/2 and a checkpoints range (#630)
+- refactor(ts): outcome-report matches the case record from its sealed fields (#343) (#612)
+- feat: adopt checkpointed-local-log 0.9.0 (CLL -02 checkpoint sub) across four languages (#611)
+- chore: drop the stale mesh-inference-exchange capsule_field_values from the CPB snapshots (#602) (#605)
+- chore: re-vendor the CPB registry snapshots; drop the withdrawn jcs-n context (#600) (#601)
+- fix!: verify producer signatures under jcs only; the withdrawn jcs-n is invalid (capsule-emit#447) (#599)
+- feat(ts): verifyRetainedHead for ladder rung 6 (#513) (#592)
+
+The changes, from the entries listed under Unreleased since `ts/v0.14.0`: the ones that changed the TypeScript package, and those that changed no package directory (spec, vectors, examples). Entries that changed only the Go or Python package are under `go` and `python`:
+
+- Spec: Evidence Result v0's `ClaimType` gains `calibration` (`spec/evidence-result-v0.md` §4.1,
+  AAC#548), the claim the outcome-report reader's calibration reading (#488) reads. It keeps every
+  base field and carries no body; its `evidence[]` cites exactly one `calibration-summary/v1`
+  record and otherwise only `human-rating/v1` records, a rule the Python reference checker and Go
+  `evidenceresult.Check` enforce over the cited records. Additive: every Result that validated
+  before still validates. Six vectors in `vectors/evidence-result/`.
+- Spec, experimental: `spec/bindings/nostr-mailbox-v0.md`, a carriage of the `evidence-interop/0`
+  exchange through a Nostr relay for a responder with no inbound reachability, with its adapter
+  declaration `spec/adapters/nostr-mailbox-v0.md`, vectors in `vectors/adapters/nostr-mailbox/` and
+  the drift workflow `nostr-mailbox.yml`. Not part of the profile; it defines no binding token.
+  A reply that arrives after the requester has recorded an absence never rewrites that record: it
+  is kept beside it as its own later fact, citing the request by the digest it signs (§5.3, vector
+  `mailbox-late-reply-after-absence`). Event kinds 4700/4701 stay placeholders until a second,
+  independent implementation exists.
+- Spec, experimental: the Nostr mailbox binding and its adapter declaration re-pin to
+  `evidence-interop/1` and ER `draft-mih-agent-evidence-request-02`, and cite ER -02's own A2A, MCP
+  and carriage rules (ER §10.1 to §10.3). A requester SHOULD limit how many events not attributed to
+  the mailbox it verifies by content for one request; an event beyond the limit is not a reply
+  (§4.2, vector `mailbox-reply-by-content-limit`). The text also says that a failed request event
+  is never refused `request_unauthenticated` (§4.1), and how ER -02's unavailable-window statements
+  meet the mailbox's absence window (§5.3). `vectors/adapters/nostr-mailbox/` is regenerated
+  against the `evidence-interop/1` corpus (15 cases).
+- Spec, normative (AAC#529): `spec/interop-profile-v1.md` §5.2 and P-12 say a CBOR request is read
+  only in core deterministic encoding with every item, ignored members included, in the JSON data
+  model; anything else is `request_malformed`. This is what Rust and Python already enforce. Go:
+  `ParseRequest` now refuses a CBOR request outside deterministic encoding or the data model at any
+  depth, which it used to accept. New vectors `vectors/cbor-request-model/` (18 cases).
+- Spec, experimental: `spec/bindings/evidence-commitment-carriers-v0.md`, one signed evidence
+  commitment over three carriers: an attestation entry in a directory record's trust manifest (ARD,
+  NANDA Index), an A2A Agent Card extension entry, and an addressable Nostr announce
+  event (placeholder kind 34700). The verifier trusts only the commitment's own signature, staples
+  and `issued_at`, binds it to a responder only through that responder's signed answers, and hands
+  the stapled history cards to the asker's admission pack, which judges them; the binding adds no
+  witness label or first-use pin of its own. Names the commitment's Nostr route
+  `ask.nostr` (`mailbox_key`, `relays`), which settles the mailbox carriage's open points N-4 and
+  N-5. Vectors in `vectors/adapters/evidence-commitment-carriers/` and the drift workflow
+  `evidence-commitment-carriers.yml`. Not part of the profile; it defines no binding token.
+
+- Settlement `wrapped_resigned` reads a signature under the leg key with the cofactored equation
+  (AAC#494): the key canonical and not of small order, R a canonical encoding of any point, S below
+  L, and `[8][S]B = [8]R + [8][k]A`, as `spec/draft-mih-agent-settlement-records-01.md` §8 rule 3
+  now states. Before, Go, Python, TypeScript and Rust used strict Ed25519 here (#491), so a sealer
+  that re-signed a wrapped object with its own leg key and an R of small or mixed order escaped the
+  check; only the key's holder can make such a signature. Strict Ed25519 elsewhere is unchanged.
+  New settlement vectors `neg-wrapped-object-resigned-identity-r` and
+  `neg-wrapped-object-resigned-mixed-order-r` (26 cases); existing cases are byte-identical.
+  Security Considerations adds that the absence of `wrapped_resigned` does not clear the sealer.
+  Go adds `filippo.io/edwards25519` v1.2.0.
+
+- `spec/adapters/README.md`: add the `nostr-mailbox-v0` declaration to the worked-examples table with its `{id, digest}` pair, and to the list of declarations in the directory.
+
+
+
+- Spec, experimental: `spec/bindings/evidence-commitment-carriers-v0.md` adds a fourth carrier, §5.4 ERC-8004 (AAC#581): one `services[]` entry `{name: "evidence-commitment", endpoint, version, digest}` in an agent's registration file, read only when the file's `registrations[]` matches the agent it was reached from (`erc8004_registration`), with an `erc8004_entry` form check; no `supportedTrust` value is defined and the list is not read, and nothing uses the Reputation or Validation Registry. ERC-8004 is pinned at `ethereum/ERCs` `503591a6` in §2. `vectors/adapters/evidence-commitment-carriers/` gains fourteen cases, among them `four-carriers-one-commitment`. `examples/erc8004-base-sepolia/` registers an agent with the entry on the Base Sepolia Identity Registry and resolves an `agentId` to a verified commitment, handing its cards to `capsulectl verify --history`.
+
+- Spec: `spec/adapters/erc-8183-v0.md` is a new adapter profile for ERC-8183 Agentic Commerce jobs (AAC#583). The job's `description` starts with the line `<contract_ref> sha256:<contract_digest>`. `deliverable` is the provider capsule's Capsule ID, and the evaluator's `reason` is the Capsule ID of a sealed `evaluation-report/v1` with one case citing that deliverable. `met` maps to `complete` and `not_met` to `reject`. For `not_evaluable` and `out_of_scope` the evaluator makes no call, and the job is refunded after expiry. A verifier reports seven checks as `native_check` results: `is_evaluation`, `reason_binding`, `capsule_verifies`, `contract_binding`, `contract_digest`, `deliverable_cited` and `verdict_call`. ERC-8183 is pinned at `ethereum/ERCs` `a078cab5`. The new `vectors/adapters/erc-8183/` has five passing jobs and twenty MUST-reject ones.
+
+
+- Spec: Evidence Request `-02` ("The History Card") states that a `history_card/1` answers either the `checkpoints` subject or the `full_history` subject (action-state-group/agent-action-capsule#430). It records what the section already implied ("for the named evidence stream") and what the built-in derivation table and the vectors' `supported_derivations` already declare; `capsulectl verify --history` accepts both (action-state-group/capsule-cli#536).
+
+- Spec: `evidence-interop/2` fixes the HTTP location of the evidence manifest at
+  `/.well-known/evidence-manifest` (§11.4.2, P-70), an additive rule that changes no signing input:
+  a `GET` returns the JCS serialization of the same manifest that the A2A `params` and the
+  `evidence_manifest` result carry. `evidence-interop/1` stays frozen. The v2 vector
+  `carriage-invariance` gains the HTTP copy, and `carriage-manifest-http-differs` and
+  `carriage-manifest-http-not-jcs`, `carriage-manifest-http-wrong-media-type` and
+  `carriage-manifest-http-duplicate-member` are new. The IANA well-known registration stays open. Closes #554.
+
+- Spec: `evidence-interop/2` (`spec/interop-profile-v2.md`, AAC#438), written as the difference from
+  `evidence-interop/1`, which is frozen at commit `5c2d42bc`. A refusal MAY carry `policy_digest`,
+  the SHA-256 of the policy its responder declares, and under `evidence-interop/2` the refusal's
+  signature covers it when present (§6.3, P-69). Without one the signing input is the ERV A7
+  bytes. A refusal is checked under the identifier its request asks for, so `evidence-interop/0`
+  and `/1` refusals, and every `/1` verifier, are unchanged: a `policy_digest` beside an A7 refusal
+  binds nothing. 75 vectors in `vectors/interop-profile-v2/` (thirteen new: signed, absent, tampered,
+  stripped, unsigned and malformed `policy_digest`, a `/1` refusal that still verifies, with and
+  without an unsigned `policy_digest`, the v2 signing input answering a `/1` request, and a signed
+  `policy_digest` checked by a `/1`-only verifier, and, under an identifier the verifier does not
+  implement, an unbound, a signed and a malformed signed `policy_digest`) and 2 in
+  `vectors/interop-profile-v2-requirement-facts/`.
+
+- Spec: the Outcome level of the Personal-Agent History Profile
+  (`spec/personal-agent-history-outcome-v0.md`) carries tick paths. Its one-file History (§11) gains
+  the `tick_paths` member, as PH §8.2 defines it, so a History whose anchor tick commits to a stream
+  through an earlier tick has a carriage at this level; a file with any other member, or a
+  `tick_paths` value not of PH §8.3's form, is not a History at this level. As at the Basic level,
+  the tick path check is not a History property and never changes acceptance or a claim (§8.2), and
+  a verifier shows each path's status (§9) (action-state-group/agent-action-capsule#580). Four new
+  cases in `vectors/personal-history-outcome-v0/` (29 in all): `multi-stream-earlier-tick`,
+  `mutant-tick-path-consistency-changed`, and two files that are not a History at this level,
+  `not-a-history-other-member` and `not-a-history-tick-path-other-member`, whose `expected` holds
+  only `"not_a_history": true` and an empty `fails`.
+
+- Spec: Evidence Bundle `-03` working revision (`spec/draft-mih-zhang-agent-disclosure-bundle-03.md`) defines and
+  registers the `parent-log-witness/v1` extension kind (action-state-group/agent-action-capsule#347): a chain from the
+  Bundle's checkpoint, or an earlier checkpoint of the same log with a consistency proof, through a salted leaf of a
+  Merkle tree whose root is an entry of a parent log signed by the same key, to witness receipts over the parent
+  log's checkpoint. The verifier checks every link, names one finding per broken link, and computes the extent
+  (entries witnessed of entries in the log) itself. A receipt over the parent checkpoint is never one over the
+  Bundle's checkpoint. Additive: a Bundle without the block verifies as before. 36 vectors in
+  `vectors/bundle/parent-log-witness/`.
+- Python, Go, TypeScript and Rust: strict Bundle verification checks a `parent-log-witness/v1` block under the
+  caller's witness directory and reports it beside the claims (`parent_witness`, `ParentWitness`, `parentWitness`);
+  only a failure changes the verdict, and the kind's extension result carries its status in strict mode.
+- TypeScript: the verification page model lists a checkpoint witnessed through a parent log with its extent, and no
+  longer calls a checkpoint self-witnessed when a strict witness check passed.
+  `buildVerifiedBundleContext` takes a `witnessDirectory` option, passed to its strict check, so a page can show
+  a witnessed checkpoint at all; without one every receipt stays `withheld`, as before.
+- Bundles already issued with capsulectl's private `x-cadence-witness/v0` block are not read as
+  `parent-log-witness/v1`: the core still shows their checkpoint as self-witnessed until capsulectl writes the
+  registered kind (action-state-group/capsule-cli#356).
+
+- Spec: the Personal-Agent History Profile v0 (`spec/personal-agent-history-profile-v0.md`) settles
+  five readings of its Basic level (action-state-group/agent-action-capsule#328). An anchor tick may
+  commit to a stream through an earlier tick of the same tick log when the History carries that
+  stream's tick path, a new optional `tick_paths` member of the §8.2 file with its own check (§2,
+  §8.3, PA-16); the check is not a History property and never changes acceptance. The host states
+  its correlation rule, which may hold only a deal's steps and need not use `subject_ref`, and a
+  History never borrows a completeness proof built for another set (§3.1, PA-17). PA-6 is the
+  choosing party's obligation, and a holder never selects a deal reference of unknown source (§4.5).
+  Read members are the values sealed in the record's header, never mapped at answer time (§3,
+  PA-18). `artifact_form` now requires an Artifact that is exactly JCS and each entry value in its
+  §4.3 form: IP §5.2 times for `committed_at` and `event_time_claim`, and EL §4.1's vocabulary for
+  `epistemic_type`. The Outcome level applies the same entry forms through its references to PH.
+  Nine new cases in `vectors/personal-history-basic-v0/` (23 in all). `personal_history_basic/1`
+  keeps its name and its counting table and wording pack bytes.
+
+- Spec: `spec/standard-history-v0.md` closes SH-3 (action-state-group/evidencebook#211): how a recipient is handed what `counts_recompute` needs. The carriage is one `evidence-bundle/v2` per log the anchor commits, with no new member, derivation or token; `counts_recompute` is evaluated only when coverage is shown (every leaf of every committed log, none withheld), recomputes over the card's own `window` and no longer needs the policy, and is `NOT_CHECKED` otherwise. A salted or sparse anchor tree cannot show coverage yet (new open point SH-10). Normative; the Python and Go `check` take the window from the card, and `vectors/standard-history-v0/` gains `person-3-months-without-policy` and `window-not-in-policy-counts-match` and changes `window-not-in-policy`.
+
+- Spec: `standard_history/2` counts agreed deals whose amount the holder's records do not give (action-state-group/agent-action-capsule#516). Its card is `standard_history/1`'s with one more tally, `unpriced` (`of`, `held`, `did_not_hold`, `undecided`): such a deal counts in every total and in no value band, so leaving out an amount never hides a deal. `/1` is unchanged and still cannot count one; a host refuses `/1` instead of leaving the deal out. New counting table and wording pack `spec/history-frame/standard-history-2-*.json`, registry row in `spec/REGISTRY.md` §16, and ISH §6.1 item 8 now forbids a `/2` card beside an ISH Standard History as it does `/1`. Vectors: `vectors/standard-history-v0/vectors-2.json` (12 cases); `vectors.json` is unchanged. Python `standard_history.check_card` and `derive_card` take `derivation=`; Go `standardhistory` gains `CheckAs`, `DeriveAs`, `Derivation2` and `Deal.Unpriced`. Additive: existing `/1` callers are unaffected.
+
+- **`examples/erc8004-base-sepolia`.** `resolve` takes `--counterparty-key` and `--checkpoint-key` and passes them to `capsulectl`, and exits with `capsulectl`'s status, or 3 when the cards were not checked. The README explains why a commitment's staple is `NOT_ACCEPTED` (#581).
+
+- Examples: `examples/erc8183-base-sepolia/` runs ERC-8183 jobs under `spec/adapters/erc-8183-v0.md` on Base Sepolia, with the recorded run of one `complete` job and one `not_evaluable` refund job, and a resolver that prints each hop and the seven checks (AAC#583).
+
+- TypeScript: the package and browser entries export `verifyRetainedHead` and the types `LogHead` and `RetainedHeadResult` (AAC#513): checkpoint consistency, meaning whether a log's current head extends a head the reader kept from an earlier look, given a consistency proof. The retained head is a verifier input, not a Bundle member; with none supplied the result is `not_present`, never `pass`. Additive; no spec or Bundle change. Vectors in `vectors/checkpoint-consistency/`.
+
+- **Breaking** for pins: AAC adopts checkpointed-local-log 0.9.0 (CLL -02: the checkpoint CWT `sub` is the bare log id, constant per log; readers still accept the old `<log_id>#<mmr_size>` form). The Go dependency moves to CLL `go/v0.4.0`, the TypeScript dev and peer pin to `@action-state-group/cll` 0.4.0, the Rust crates to `checkpointed-local-log` 0.6.0, and the Python `bundle` extra to `checkpointed-local-log>=0.9.0`; upgrade CLL alongside AAC. The 24 bundle vector files are regenerated with the new subject, and Python, Go, TypeScript and Rust agree on them in the cross-language interlock. The `<0.9` CI cap (#609) is removed.
+
+- The vendored CPB provisional snapshot (`cpb_provisional.json` in Python, Go, TypeScript and Rust) no longer lists the `mesh-inference-exchange` capsule field values `effect.type=inference_completion`, `effect_attestation=host_served_observed` and `chain.relation=follows`. They are registered as of the -05 revision, so check 8 already resolved them as seeded and never consulted the entries; verifier output does not change. `vendor_cpb_registry.py` drops the curated entry. ([#602](https://github.com/action-state-group/agent-action-capsule/issues/602))
+
+- The `examples/erc8004-base-sepolia` README and `resolve` docstring now say a clean commitment staple exits 3 (verdict still `NOT_ACCEPTED`), a failed check or missing evidence exits 1 and the top-level `findings` repeats a staple's findings, as capsule-cli v0.1.0-rc36 or later (capsule-cli#549) reports. The example's minimum capsulectl is now v0.1.0-rc36. ([#591](https://github.com/action-state-group/agent-action-capsule/issues/591))
+
+- `evaluation-report/v1` `Case` gains an optional `clause_ref`: the clause id, in the pinned contract, that the case answers. It is a grouping key only; judge or adjudicator words stay out of the `Case` (they belong in a separate cited record under the share gate). A validator on the earlier v1 schema refuses a report that carries it (`Case` is closed); this lands in place in `evaluation-report/v1`, as `out_of_scope` did (Steven confirmed, 2026-11-16), so producers emit `clause_ref` only to verifiers on the new schema. Adds a positive and a negative vector. ([#512](https://github.com/action-state-group/agent-action-capsule/issues/512))
+
+- Spec: Evidence Request -03 (`spec/draft-mih-agent-evidence-request-03`, #629) registers
+  `history_card/2`, the default first question, beside `history_card/1`, which is unchanged. A
+  `/2` card lists the stream's first checkpoint, checkpoints 1, 2, 4, 8 and so on positions back
+  from the anchor, and the latest W checkpoints (W from 1 to 64, stated in the card), each with its
+  position, receipts and the consistency proof from the entry before it, so its size grows with
+  the logarithm of the number of checkpoints. The `checkpoints` subject takes an optional range of
+  checkpoint positions, so a requester can fetch the checkpoints between two listed entries. The
+  derivation's row is in `spec/REGISTRY.md` §16.
+- Vectors: `vectors/evidence-request/history-card-2.json` (37 cases and 42 position rows: a valid
+  card over 1,100 checkpoints, a broken proof, a missing sample position, and a case for each
+  check) and `vectors/evidence-request/checkpoints-range.json` (9 request and 9 resolution
+  cases), both written from -03.
+- Python, Go and TypeScript check a `history_card/2` card in Checkpointed Local Log form and give
+  its positions: `agent_action_capsule.history_card` (`positions`, `check_history_card_2`);
+  `evidencerequest.HistoryPositions` and `CheckHistoryCard2`; and `historyPositions` and
+  `checkHistoryCard2`. The Python and Go request readers accept a ranged `checkpoints` subject,
+  and a reply envelope signs and reads back the range: Go's `Subject` gains `Ranged`. Go's
+  `Decide` has `history_card/2` built in beside `history_card/1` (`DerivationHistoryCard2`).
+  TypeScript adds `decodeWellFormedItem`, the CBOR reader for a checkpoint's own octets. A history card over a ranged subject is refused
+  `no_such_subject`, and a range that ends past the anchor's checkpoint position is refused
+  `coverage_unsatisfiable`.
+
+- New conformance set `vectors/inference-service-history-verdicts-v0/` (15 cases) for the optional `verdict_counts` member of the inference-service history profile (§4.3, §5.3; SH-14): one positive and fourteen negatives, built on the base set's Standard History, stated by hand and evaluated by an independent Python evaluator and by the Rust `inference_history` module. `check_artifact` now names the History property (`artifact_form`) in the errors it returned unnamed. Go, the Python library and capsule-engine do not read the member yet.
+
+- The inference-service history profile's referee-verdict rules (§5.3) count a verdict about the node's exchange whoever asked the referee, the node or the other party, labelled with whose ask it was. The node counts every qualifying verdict its own log holds, not a list it keeps apart; a verdict held can be named by its digest so an omission can be found; and a verdict count is the count of one kind of check, signed by the checker. Adds open point SH-15.
+
+- `spec/cpb-provisional-registry.md` now opens with a banner marking it historical and non-normative: CPB defines no artifact-type registry, so nothing in the file is registered or usable for verification. The rest of the file is unchanged ([#424](https://github.com/action-state-group/agent-action-capsule/pull/424)).
+
+- **ts:** the outcome-report model no longer parses a benchmark pipeline's conversation-id layout (`benchmark:domain:<model>:task-N:trial-T`). With the reports withheld, a case record matches a conversation when it declares `urn:<conversation id>`, or when its own disclosed input states the case fields (`case.benchmark`, `domain`, `task_id`, `trial`, `agent_model`) that produce the conversation id and the action id it declares. A model-named id whose case input is not disclosed no longer resolves from the id alone (action-state-group/agent-action-capsule#343).
+
+- Test vectors: `vectors/personal-history-basic-v0` is regenerated for the CLL 0.9 checkpoint format, where the checkpoint `sub` is the bare log id (`holder-stream-1`, `holder-tick-log`) instead of `<log id>#<MMR size>`. `producer/main.go` now writes the bare `sub`, moves to evidencebook's `Originals` API, pins `RefusalPolicySpecific` (the new library default is uniform) and gains a `-correlated` mode for evidencebook#453 that is not the corpus run, and the corpus pins evidencebook at `b2605f7f`, the CLL 0.9 adoption head (#622). Every `expected_pin`, anchor, reply signature and tick checkpoint in the corpus changes, as do the two derived corpora that read its `responder-run.json`, `personal-history-outcome-v0` and `coverage-declaration-v0`. Changed released files: `vectors/personal-history-basic-v0/` (all files), `vectors/personal-history-outcome-v0/{manifest.json,vectors.json}`, `vectors/coverage-declaration-v0/{manifest.json,vectors.json}`. Case ids and expected statuses are unchanged.
+
+- Spec: `spec/bindings/record-push-v0.md` (Informational, pre-Internet-Draft) binds the record push of `spec/shelf-forms-v0.md` §6 to MCP (the tool `record_push`) and to A2A (an Agent Card extension and a `data` part): one push object carrying the record and the stamp proof as opaque base64url octets, and one answer object with the members of the evidencebook library's receive vectors. It fills open point SF-1 and leaves SF-2 to SF-9 open.
+
+- Go, Python, TypeScript: producer-signature verification (`envelope.VerifyRecordSignature`, `verify_record_signature`, `verifyRecordSignature`, and strict Bundle verification through them) recomputes a record's Capsule ID under `jcs` only. A record with no `canonicalization_id`, a `null` one, or the withdrawn `jcs-n` is `invalid`; before, all three read it as `jcs-n` (chain dropped, null and empty members removed) and could grade it `authored`. Records signed over a `jcs-n` Capsule ID no longer verify. The spec already withdraws `jcs-n` (`draft-mih-scitt-agent-action-capsule-06`); the pinned vectors `authored-jcs-n` and `authored-jcs-n-declared` in `vectors/bundle/strict/` become `invalid-no-canonicalization` and `invalid-jcs-n-declared`, expecting `invalid`. `normalize` stays as a public helper. Maintainer decision: Ethan, 2026-11-13, "放弃" (give up). ([capsule-emit#447](https://github.com/action-state-group/capsule-emit/issues/447))
+
+- The vendored CPB registry snapshots (`cpb_registry.json`, and `cpb_provisional.json` in Python, Go, TypeScript and Rust) are re-vendored from `scitt-payload-binding@fa57e7c`. The `agent-action-capsule` artifact type now lists only its `jcs` identifier context; the withdrawn `jcs-n` context (withdrawn 2026-08-18) is gone from the snapshot, and the type's status is `provisional` as the owner repository records it. `jcs-n` itself stays in the algorithm table as `withdrawn`. ([#600](https://github.com/action-state-group/agent-action-capsule/issues/600))
+
+- Spec: `spec/shelf-forms-v0.md` (Informational, pre-Internet-Draft) writes down the shelf log forms the evidencebook library uses: the entry documents of a shelf log after its format switch (book fact, journal fact, stamp entry, format-switch marker), the salted commitments and openings a fact carries and which audience may have which opening, the stamp proof with its JSON encoding and the verifier's checks in order, and the record push with its answers. No binding to a protocol yet; open points SF-1 to SF-8.
+
+- Spec: a new derivation token `standard_history/3` (`spec/standard-history-v0.md` §11, #620),
+  beside `standard_history/1` and `/2`, which are unchanged in every member, rule, document and
+  vector. A `/3` card counts the deals of a shelf log of book facts (`spec/shelf-forms-v0.md`) from
+  each deal's term rows as of the anchor's time, in the three outcomes: only rows the holder owed
+  make a deal `did_not_hold`, a ruling the holder did not honour comes first, a final unmet row
+  comes before a dispute, and a row not reached or not yet final makes the deal `undecided` only
+  after `did_not_hold`. It counts,
+  among the deals that did not hold, those the holder remedied (`remedied`, a remedy made without a
+  ruling included) and those where it did not honour a ruling (`not_honoured`), leaves out a deal
+  whose agreement names witnesses with no time from them, tallies the deals not counted by reason,
+  and carries the shelf log's `coverage_start`. Its counting table and wording pack are in `spec/history-frame/`
+  (History frame §6.1), its row in `spec/REGISTRY.md` §16, and its 27 vectors in
+  `vectors/standard-history-v0/vectors-3.json`.
+
+
+- Spec: a new derivation token `standard_history/4` (`spec/standard-history-v0.md` §12, #634),
+  beside `standard_history/1` to `/3`, which are unchanged in every member, rule, document and
+  vector. A `/4` card is a `/3` card that leaves no deal out for want of a witness time: a started
+  deal whose records hold no time from a witness its agreement names, or whose agreement names
+  none, is counted and disclosed in `local_times`, whatever its rows say. Its deal entry has
+  `no_witness_time` in place of `left_out`, and its card no `not_counted` tally, since only shop
+  purchases paid up front are not counted. SH-12 and
+  SH-13 say how `/3` and `/4` differ. Its counting table and wording pack are in
+  `spec/history-frame/` (History frame §6.1), its row in `spec/REGISTRY.md` §16, and its 8 vectors
+  in `vectors/standard-history-v0/vectors-4.json`.
+
+- Spec: a holder MAY register a Standard History card on a SCITT transparency service
+  (`spec/standard-history-v0.md` §13, #639). A card statement is a Transparent Statement under the
+  holder key over the SHA-256 of the card octets, with RFC 9942 Receipts in its `receipts` header,
+  carried beside the card; the new check `card_registered` reports `PASS` when a Receipt by a service
+  the relying party lists covers it, with the registration time when the Receipt carries one. It shows
+  that the card existed by that time (a passing Receipt with no time shows only that the service
+  logged the statement) and nothing else: `anchor_inclusion` stays `NOT_CHECKED` (IP P-13 stays open for
+  cards), it does not show that the holder registered no other card (SH-18), and it does not
+  check the counts. Opt-in; no card, token, counting table or wording pack changes. 49 vectors in
+  `vectors/card-registration-v0/`.
+- Python, Go and TypeScript: `check_card_registered` and `check_card_statement` (Go `CheckCardRegistered`, TypeScript `checkCardRegistered`) in the
+  witness modules run those vectors.
+
+- **Breaking** for readers of the unposted Evidence Request -03: the ranged checkpoints subject is now its own subject form, `checkpoint_range` with content `[a, b]` (`spec/draft-mih-agent-evidence-request-03`, §3.1 and §8.1.3), and `checkpoints` is again only the content-free form, exactly as posted in -02. A list of the forms a responder answers names each by its own token, so a responder whose full checkpoint list outgrows one answer stops listing `checkpoints` and still lists `checkpoint_range` and the history cards; the Privacy Considerations note what that tells a reader. `{"checkpoints": [a, b]}` is now `request_malformed`. The released Python 0.17.0 and 0.18.0 and Go 0.22.0 and 0.23.0 readers accept `{"checkpoints": [a, b]}` and reject `{"checkpoint_range": [a, b]}`; upgrade them together. Python adds `SUBJECT_CHECKPOINT_RANGE` and Go adds `SubjectCheckpointRange` (and drops `Subject.Ranged`); `SUBJECT_FORMS` and `SubjectForms` stay the six forms of -02's §3.1 table, so a manifest built from them for `evidence-interop/1`, which pins -02, names no token beyond that profile, and a list of the -03 forms adds the new constant. `vectors/evidence-request/checkpoints-range.json` is rewritten with the new token and two more MUST-reject request cases (`neg-checkpoints-content-range`, `neg-checkpoint-range-null`). ([#644](https://github.com/action-state-group/agent-action-capsule/issues/644))
+
+- Add `vectors/record-push-v0/`, carriage vectors for the record push binding over MCP and A2A (RP-1): the `record_push` tool call and the A2A `Message`, strict base64url members, an error against an answer, how a sender classifies a reply, and the fixed tool definition and extension entry. They pin the carriage only, and no implementation runs them yet.
+
+- The vendored CPB registry snapshots (`cpb_registry.json` in Python, `cpb_provisional.json` in Python, Go, TypeScript and Rust) are re-vendored from `scitt-payload-binding@b4af581`. The `mesh-inference-exchange` `reference` now reads "`action-state-group/capsule-emit-mesh` @ `9be03df`" with no dangling " —", and the `trace-trust-record` `reference` now carries its whole wrapped Reference field instead of its first line. Verifier output does not change. ([#642](https://github.com/action-state-group/agent-action-capsule/issues/642))
+
+- Spec: `spec/witnessed-checkpoint-v0.md` (Informational, pre-Internet-Draft) defines the witnessed checkpoint follow-up between the two sides of a book: a stamp proof of `spec/shelf-forms-v0.md` with the witness receipts the holder holds for its shelf checkpoint (CLL `WitnessRecord`) and a CLL consistency proof from a shelf checkpoint the receiver kept, the receiver's checks and answer, an unauthenticated ask whose answer is always empty, and their carriage over MCP (the tool `witnessed_checkpoint`) and A2A, reusing `spec/bindings/record-push-v0.md`. No vectors yet (open point WC-1).
+
+## go 0.24.0 — 2026-11-21
+
+Tag `go/v0.24.0`. The pull requests that changed `go/` since `go/v0.23.0`:
+
+- feat(spec): give the ranged checkpoints form its own token, checkpoint_range (#644) (#645)
+- feat(spec): register a Standard History card on a SCITT transparency service (#639) (#641)
+- chore: re-vendor the CPB registry snapshots from scitt-payload-binding b4af581 (#642) (#643)
+
+The changes, from the changelog fragments folded in this release, and the entries that changed no Go package directory (the record push carriage vectors, the witnessed checkpoint follow-up draft):
+
+- Go: `evidencerequest.SubjectCheckpointRange` and `witness.CheckCardRegistered` / `witness.CheckCardStatement` are new; `evidencerequest.Subject.Ranged` is dropped (see the card registration and `checkpoint_range` entries below).
+- Spec: a holder MAY register a Standard History card on a SCITT transparency service
+  (`spec/standard-history-v0.md` §13, #639). A card statement is a Transparent Statement under the
+  holder key over the SHA-256 of the card octets, with RFC 9942 Receipts in its `receipts` header,
+  carried beside the card; the new check `card_registered` reports `PASS` when a Receipt by a service
+  the relying party lists covers it, with the registration time when the Receipt carries one. It shows
+  that the card existed by that time (a passing Receipt with no time shows only that the service
+  logged the statement) and nothing else: `anchor_inclusion` stays `NOT_CHECKED` (IP P-13 stays open for
+  cards), it does not show that the holder registered no other card (SH-18), and it does not
+  check the counts. Opt-in; no card, token, counting table or wording pack changes. 49 vectors in
+  `vectors/card-registration-v0/`.
+- Python, Go and TypeScript: `check_card_registered` and `check_card_statement` (Go `CheckCardRegistered`, TypeScript `checkCardRegistered`) in the
+  witness modules run those vectors.
+
+- **Breaking** for readers of the unposted Evidence Request -03: the ranged checkpoints subject is now its own subject form, `checkpoint_range` with content `[a, b]` (`spec/draft-mih-agent-evidence-request-03`, §3.1 and §8.1.3), and `checkpoints` is again only the content-free form, exactly as posted in -02. A list of the forms a responder answers names each by its own token, so a responder whose full checkpoint list outgrows one answer stops listing `checkpoints` and still lists `checkpoint_range` and the history cards; the Privacy Considerations note what that tells a reader. `{"checkpoints": [a, b]}` is now `request_malformed`. The released Python 0.17.0 and 0.18.0 and Go 0.22.0 and 0.23.0 readers accept `{"checkpoints": [a, b]}` and reject `{"checkpoint_range": [a, b]}`; upgrade them together. Python adds `SUBJECT_CHECKPOINT_RANGE` and Go adds `SubjectCheckpointRange` (and drops `Subject.Ranged`); `SUBJECT_FORMS` and `SubjectForms` stay the six forms of -02's §3.1 table, so a manifest built from them for `evidence-interop/1`, which pins -02, names no token beyond that profile, and a list of the -03 forms adds the new constant. `vectors/evidence-request/checkpoints-range.json` is rewritten with the new token and two more MUST-reject request cases (`neg-checkpoints-content-range`, `neg-checkpoint-range-null`). ([#644](https://github.com/action-state-group/agent-action-capsule/issues/644))
+
+- Add `vectors/record-push-v0/`, carriage vectors for the record push binding over MCP and A2A (RP-1): the `record_push` tool call and the A2A `Message`, strict base64url members, an error against an answer, how a sender classifies a reply, and the fixed tool definition and extension entry. They pin the carriage only, and no implementation runs them yet.
+
+- The vendored CPB registry snapshots (`cpb_registry.json` in Python, `cpb_provisional.json` in Python, Go, TypeScript and Rust) are re-vendored from `scitt-payload-binding@b4af581`. The `mesh-inference-exchange` `reference` now reads "`action-state-group/capsule-emit-mesh` @ `9be03df`" with no dangling " —", and the `trace-trust-record` `reference` now carries its whole wrapped Reference field instead of its first line. Verifier output does not change. ([#642](https://github.com/action-state-group/agent-action-capsule/issues/642))
+
+- Spec: `spec/witnessed-checkpoint-v0.md` (Informational, pre-Internet-Draft) defines the witnessed checkpoint follow-up between the two sides of a book: a stamp proof of `spec/shelf-forms-v0.md` with the witness receipts the holder holds for its shelf checkpoint (CLL `WitnessRecord`) and a CLL consistency proof from a shelf checkpoint the receiver kept, the receiver's checks and answer, an unauthenticated ask whose answer is always empty, and their carriage over MCP (the tool `witnessed_checkpoint`) and A2A, reusing `spec/bindings/record-push-v0.md`. No vectors yet (open point WC-1).
+
+## python 0.18.0 — 2026-11-20
+
+Tag `python/v0.18.0`. The pull requests that changed `python/` since `python/v0.17.0`:
+
+- feat(spec): standard_history/4 counts a deal with no witnessed time (#634) (#636)
+
+The changes, from the changelog fragments folded in this release:
+
+- Spec: a new derivation token `standard_history/4` (`spec/standard-history-v0.md` §12, #634),
+  beside `standard_history/1` to `/3`, which are unchanged in every member, rule, document and
+  vector. A `/4` card is a `/3` card that leaves no deal out for want of a witness time: a started
+  deal whose records hold no time from a witness its agreement names, or whose agreement names
+  none, is counted and disclosed in `local_times`, whatever its rows say. Its deal entry has
+  `no_witness_time` in place of `left_out`, and its card no `not_counted` tally, since only shop
+  purchases paid up front are not counted. SH-12 and
+  SH-13 say how `/3` and `/4` differ. Its counting table and wording pack are in
+  `spec/history-frame/` (History frame §6.1), its row in `spec/REGISTRY.md` §16, and its 8 vectors
+  in `vectors/standard-history-v0/vectors-4.json`.
+- Python and Go: `agent_action_capsule.standard_history` and `go/standardhistory` derive and check
+  `standard_history/4` cards (`DERIVATION_4`; `Derivation4`).
+- **Removed** (Python): the module constant `standard_history.ENTRY_MEMBERS_3`. Use
+  `ENTRY_MEMBERS[DERIVATION_3]`, which holds the same members; `ENTRY_MEMBERS[DERIVATION_4]` holds
+  the `/4` ones.
+
+## go 0.23.0 — 2026-11-20
+
+Tag `go/v0.23.0`. The pull requests that changed `go/` since `go/v0.22.0`:
+
+- feat(spec): standard_history/4 counts a deal with no witnessed time (#634) (#636)
+
+The changes, from the changelog fragments folded in this release:
+
+- Spec: a new derivation token `standard_history/4` (`spec/standard-history-v0.md` §12, #634),
+  beside `standard_history/1` to `/3`, which are unchanged in every member, rule, document and
+  vector. A `/4` card is a `/3` card that leaves no deal out for want of a witness time: a started
+  deal whose records hold no time from a witness its agreement names, or whose agreement names
+  none, is counted and disclosed in `local_times`, whatever its rows say. Its deal entry has
+  `no_witness_time` in place of `left_out`, and its card no `not_counted` tally, since only shop
+  purchases paid up front are not counted. SH-12 and
+  SH-13 say how `/3` and `/4` differ. Its counting table and wording pack are in
+  `spec/history-frame/` (History frame §6.1), its row in `spec/REGISTRY.md` §16, and its 8 vectors
+  in `vectors/standard-history-v0/vectors-4.json`.
+- Python and Go: `agent_action_capsule.standard_history` and `go/standardhistory` derive and check
+  `standard_history/4` cards (`DERIVATION_4`; `Derivation4`).
+
+## python 0.17.0 — 2026-11-17
+
+Tag `python/v0.17.0`. The pull requests that changed `python/` since `python/v0.16.0`:
+
+- feat(spec): Evidence Request -03, history_card/2 and a checkpoints range (#630)
+- feat(spec): standard_history/3, the card counted from a shelf's book facts (#626)
+- test(vectors): regenerate personal-history-basic-v0 for the CLL 0.9 checkpoint sub (#623)
+- test(vectors): conformance vectors for the verdict counts member (SH-14) (#617)
+- feat: adopt checkpointed-local-log 0.9.0 (CLL -02 checkpoint sub) across four languages (#611)
+- fix(python): vendor script reads a hard-wrapped CPB Reference field in full (#606)
+- chore: drop the stale mesh-inference-exchange capsule_field_values from the CPB snapshots (#602) (#605)
+- chore: re-vendor the CPB registry snapshots; drop the withdrawn jcs-n context (#600) (#601)
+- fix!: verify producer signatures under jcs only; the withdrawn jcs-n is invalid (capsule-emit#447) (#599)
+
+The changes, from the changelog fragments folded in this release:
+
+- **Breaking** for pins: AAC adopts checkpointed-local-log 0.9.0 (CLL -02: the checkpoint CWT `sub` is the bare log id, constant per log; readers still accept the old `<log_id>#<mmr_size>` form). The Go dependency moves to CLL `go/v0.4.0`, the TypeScript dev and peer pin to `@action-state-group/cll` 0.4.0, the Rust crates to `checkpointed-local-log` 0.6.0, and the Python `bundle` extra to `checkpointed-local-log>=0.9.0`; upgrade CLL alongside AAC. The 24 bundle vector files are regenerated with the new subject, and Python, Go, TypeScript and Rust agree on them in the cross-language interlock. The `<0.9` CI cap (#609) is removed.
+- The vendored CPB provisional snapshot (`cpb_provisional.json` in Python, Go, TypeScript and Rust) no longer lists the `mesh-inference-exchange` capsule field values `effect.type=inference_completion`, `effect_attestation=host_served_observed` and `chain.relation=follows`. They are registered as of the -05 revision, so check 8 already resolved them as seeded and never consulted the entries; verifier output does not change. `vendor_cpb_registry.py` drops the curated entry. ([#602](https://github.com/action-state-group/agent-action-capsule/issues/602))
+- The `examples/erc8004-base-sepolia` README and `resolve` docstring now say a clean commitment staple exits 3 (verdict still `NOT_ACCEPTED`), a failed check or missing evidence exits 1 and the top-level `findings` repeats a staple's findings, as capsule-cli v0.1.0-rc36 or later (capsule-cli#549) reports. The example's minimum capsulectl is now v0.1.0-rc36. ([#591](https://github.com/action-state-group/agent-action-capsule/issues/591))
+- `evaluation-report/v1` `Case` gains an optional `clause_ref`: the clause id, in the pinned contract, that the case answers. It is a grouping key only; judge or adjudicator words stay out of the `Case` (they belong in a separate cited record under the share gate). A validator on the earlier v1 schema refuses a report that carries it (`Case` is closed); this lands in place in `evaluation-report/v1`, as `out_of_scope` did (Steven confirmed, 2026-11-16), so producers emit `clause_ref` only to verifiers on the new schema. Adds a positive and a negative vector. ([#512](https://github.com/action-state-group/agent-action-capsule/issues/512))
+- Spec: Evidence Request -03 (`spec/draft-mih-agent-evidence-request-03`, #629) registers
+  `history_card/2`, the default first question, beside `history_card/1`, which is unchanged. A
+  `/2` card lists the stream's first checkpoint, checkpoints 1, 2, 4, 8 and so on positions back
+  from the anchor, and the latest W checkpoints (W from 1 to 64, stated in the card), each with its
+  position, receipts and the consistency proof from the entry before it, so its size grows with
+  the logarithm of the number of checkpoints. The `checkpoints` subject takes an optional range of
+  checkpoint positions, so a requester can fetch the checkpoints between two listed entries. The
+  derivation's row is in `spec/REGISTRY.md` §16.
+- Vectors: `vectors/evidence-request/history-card-2.json` (37 cases and 42 position rows: a valid
+  card over 1,100 checkpoints, a broken proof, a missing sample position, and a case for each
+  check) and `vectors/evidence-request/checkpoints-range.json` (9 request and 9 resolution
+  cases), both written from -03.
+- Python, Go and TypeScript check a `history_card/2` card in Checkpointed Local Log form and give
+  its positions: `agent_action_capsule.history_card` (`positions`, `check_history_card_2`);
+  `evidencerequest.HistoryPositions` and `CheckHistoryCard2`; and `historyPositions` and
+  `checkHistoryCard2`. The Python and Go request readers accept a ranged `checkpoints` subject,
+  and a reply envelope signs and reads back the range: Go's `Subject` gains `Ranged`. Go's
+  `Decide` has `history_card/2` built in beside `history_card/1` (`DerivationHistoryCard2`).
+  TypeScript adds `decodeWellFormedItem`, the CBOR reader for a checkpoint's own octets. A history card over a ranged subject is refused
+  `no_such_subject`, and a range that ends past the anchor's checkpoint position is refused
+  `coverage_unsatisfiable`.
+- New conformance set `vectors/inference-service-history-verdicts-v0/` (15 cases) for the optional `verdict_counts` member of the inference-service history profile (§4.3, §5.3; SH-14): one positive and fourteen negatives, built on the base set's Standard History, stated by hand and evaluated by an independent Python evaluator and by the Rust `inference_history` module. `check_artifact` now names the History property (`artifact_form`) in the errors it returned unnamed. Go, the Python library and capsule-engine do not read the member yet.
+- The inference-service history profile's referee-verdict rules (§5.3) count a verdict about the node's exchange whoever asked the referee, the node or the other party, labelled with whose ask it was. The node counts every qualifying verdict its own log holds, not a list it keeps apart; a verdict held can be named by its digest so an omission can be found; and a verdict count is the count of one kind of check, signed by the checker. Adds open point SH-15.
+- `spec/cpb-provisional-registry.md` now opens with a banner marking it historical and non-normative: CPB defines no artifact-type registry, so nothing in the file is registered or usable for verification. The rest of the file is unchanged ([#424](https://github.com/action-state-group/agent-action-capsule/pull/424)).
+- Test vectors: `vectors/personal-history-basic-v0` is regenerated for the CLL 0.9 checkpoint format, where the checkpoint `sub` is the bare log id (`holder-stream-1`, `holder-tick-log`) instead of `<log id>#<MMR size>`. `producer/main.go` now writes the bare `sub`, moves to evidencebook's `Originals` API, pins `RefusalPolicySpecific` (the new library default is uniform) and gains a `-correlated` mode for evidencebook#453 that is not the corpus run, and the corpus pins evidencebook at `b2605f7f`, the CLL 0.9 adoption head (#622). Every `expected_pin`, anchor, reply signature and tick checkpoint in the corpus changes, as do the two derived corpora that read its `responder-run.json`, `personal-history-outcome-v0` and `coverage-declaration-v0`. Changed released files: `vectors/personal-history-basic-v0/` (all files), `vectors/personal-history-outcome-v0/{manifest.json,vectors.json}`, `vectors/coverage-declaration-v0/{manifest.json,vectors.json}`. Case ids and expected statuses are unchanged.
+- Spec: `spec/bindings/record-push-v0.md` (Informational, pre-Internet-Draft) binds the record push of `spec/shelf-forms-v0.md` §6 to MCP (the tool `record_push`) and to A2A (an Agent Card extension and a `data` part): one push object carrying the record and the stamp proof as opaque base64url octets, and one answer object with the members of the evidencebook library's receive vectors. It fills open point SF-1 and leaves SF-2 to SF-9 open.
+- Go, Python, TypeScript: producer-signature verification (`envelope.VerifyRecordSignature`, `verify_record_signature`, `verifyRecordSignature`, and strict Bundle verification through them) recomputes a record's Capsule ID under `jcs` only. A record with no `canonicalization_id`, a `null` one, or the withdrawn `jcs-n` is `invalid`; before, all three read it as `jcs-n` (chain dropped, null and empty members removed) and could grade it `authored`. Records signed over a `jcs-n` Capsule ID no longer verify. The spec already withdraws `jcs-n` (`draft-mih-scitt-agent-action-capsule-06`); the pinned vectors `authored-jcs-n` and `authored-jcs-n-declared` in `vectors/bundle/strict/` become `invalid-no-canonicalization` and `invalid-jcs-n-declared`, expecting `invalid`. `normalize` stays as a public helper. Maintainer decision: Ethan, 2026-11-13, "放弃" (give up). ([capsule-emit#447](https://github.com/action-state-group/capsule-emit/issues/447))
+- The vendored CPB registry snapshots (`cpb_registry.json`, and `cpb_provisional.json` in Python, Go, TypeScript and Rust) are re-vendored from `scitt-payload-binding@fa57e7c`. The `agent-action-capsule` artifact type now lists only its `jcs` identifier context; the withdrawn `jcs-n` context (withdrawn 2026-08-18) is gone from the snapshot, and the type's status is `provisional` as the owner repository records it. `jcs-n` itself stays in the algorithm table as `withdrawn`. ([#600](https://github.com/action-state-group/agent-action-capsule/issues/600))
+- Spec: `spec/shelf-forms-v0.md` (Informational, pre-Internet-Draft) writes down the shelf log forms the evidencebook library uses: the entry documents of a shelf log after its format switch (book fact, journal fact, stamp entry, format-switch marker), the salted commitments and openings a fact carries and which audience may have which opening, the stamp proof with its JSON encoding and the verifier's checks in order, and the record push with its answers. No binding to a protocol yet; open points SF-1 to SF-8.
+- Spec: a new derivation token `standard_history/3` (`spec/standard-history-v0.md` §11, #620),
+  beside `standard_history/1` and `/2`, which are unchanged in every member, rule, document and
+  vector. A `/3` card counts the deals of a shelf log of book facts (`spec/shelf-forms-v0.md`) from
+  each deal's term rows as of the anchor's time, in the three outcomes: only rows the holder owed
+  make a deal `did_not_hold`, a ruling the holder did not honour comes first, a final unmet row
+  comes before a dispute, and a row not reached or not yet final makes the deal `undecided` only
+  after `did_not_hold`. It counts,
+  among the deals that did not hold, those the holder remedied (`remedied`, a remedy made without a
+  ruling included) and those where it did not honour a ruling (`not_honoured`), leaves out a deal
+  whose agreement names witnesses with no time from them, tallies the deals not counted by reason,
+  and carries the shelf log's `coverage_start`. Its counting table and wording pack are in `spec/history-frame/`
+  (History frame §6.1), its row in `spec/REGISTRY.md` §16, and its 27 vectors in
+  `vectors/standard-history-v0/vectors-3.json`.
+- Python and Go: `agent_action_capsule.standard_history` and `go/standardhistory` derive and check
+  `standard_history/3` cards (`DERIVATION_3` and `outcome`; `Derivation3`, `Outcome`, `Deal.Rows`,
+  `Deal.LeftOut` and `AsOf.CoverageStartTime`).
+- `python/scripts/vendor_cpb_registry.py` now reads a hard-wrapped `**Reference:**` field in the CPB provisional registry in full (continuation lines up to the next label, blank line or heading) instead of only its first line, so a wrapped entry no longer vendors a truncated reference. ([scitt-payload-binding#111](https://github.com/action-state-group/scitt-payload-binding/issues/111))
+
+## go 0.22.0 — 2026-11-17
+
+Tag `go/v0.22.0`. The pull requests that changed `go/` since `go/v0.21.0`:
+
+- feat(spec): Evidence Request -03, history_card/2 and a checkpoints range (#630)
+- feat(spec): standard_history/3, the card counted from a shelf's book facts (#626)
+- feat: adopt checkpointed-local-log 0.9.0 (CLL -02 checkpoint sub) across four languages (#611)
+- chore: drop the stale mesh-inference-exchange capsule_field_values from the CPB snapshots (#602) (#605)
+- chore: re-vendor the CPB registry snapshots; drop the withdrawn jcs-n context (#600) (#601)
+- fix!: verify producer signatures under jcs only; the withdrawn jcs-n is invalid (capsule-emit#447) (#599)
+
+The changes, from the changelog fragments folded in this release:
+
+- **Breaking** for pins: AAC adopts checkpointed-local-log 0.9.0 (CLL -02: the checkpoint CWT `sub` is the bare log id, constant per log; readers still accept the old `<log_id>#<mmr_size>` form). The Go dependency moves to CLL `go/v0.4.0`, the TypeScript dev and peer pin to `@action-state-group/cll` 0.4.0, the Rust crates to `checkpointed-local-log` 0.6.0, and the Python `bundle` extra to `checkpointed-local-log>=0.9.0`; upgrade CLL alongside AAC. The 24 bundle vector files are regenerated with the new subject, and Python, Go, TypeScript and Rust agree on them in the cross-language interlock. The `<0.9` CI cap (#609) is removed.
+- The vendored CPB provisional snapshot (`cpb_provisional.json` in Python, Go, TypeScript and Rust) no longer lists the `mesh-inference-exchange` capsule field values `effect.type=inference_completion`, `effect_attestation=host_served_observed` and `chain.relation=follows`. They are registered as of the -05 revision, so check 8 already resolved them as seeded and never consulted the entries; verifier output does not change. `vendor_cpb_registry.py` drops the curated entry. ([#602](https://github.com/action-state-group/agent-action-capsule/issues/602))
+- The `examples/erc8004-base-sepolia` README and `resolve` docstring now say a clean commitment staple exits 3 (verdict still `NOT_ACCEPTED`), a failed check or missing evidence exits 1 and the top-level `findings` repeats a staple's findings, as capsule-cli v0.1.0-rc36 or later (capsule-cli#549) reports. The example's minimum capsulectl is now v0.1.0-rc36. ([#591](https://github.com/action-state-group/agent-action-capsule/issues/591))
+- `evaluation-report/v1` `Case` gains an optional `clause_ref`: the clause id, in the pinned contract, that the case answers. It is a grouping key only; judge or adjudicator words stay out of the `Case` (they belong in a separate cited record under the share gate). A validator on the earlier v1 schema refuses a report that carries it (`Case` is closed); this lands in place in `evaluation-report/v1`, as `out_of_scope` did (Steven confirmed, 2026-11-16), so producers emit `clause_ref` only to verifiers on the new schema. Adds a positive and a negative vector. ([#512](https://github.com/action-state-group/agent-action-capsule/issues/512))
+- Spec: Evidence Request -03 (`spec/draft-mih-agent-evidence-request-03`, #629) registers
+  `history_card/2`, the default first question, beside `history_card/1`, which is unchanged. A
+  `/2` card lists the stream's first checkpoint, checkpoints 1, 2, 4, 8 and so on positions back
+  from the anchor, and the latest W checkpoints (W from 1 to 64, stated in the card), each with its
+  position, receipts and the consistency proof from the entry before it, so its size grows with
+  the logarithm of the number of checkpoints. The `checkpoints` subject takes an optional range of
+  checkpoint positions, so a requester can fetch the checkpoints between two listed entries. The
+  derivation's row is in `spec/REGISTRY.md` §16.
+- Vectors: `vectors/evidence-request/history-card-2.json` (37 cases and 42 position rows: a valid
+  card over 1,100 checkpoints, a broken proof, a missing sample position, and a case for each
+  check) and `vectors/evidence-request/checkpoints-range.json` (9 request and 9 resolution
+  cases), both written from -03.
+- Python, Go and TypeScript check a `history_card/2` card in Checkpointed Local Log form and give
+  its positions: `agent_action_capsule.history_card` (`positions`, `check_history_card_2`);
+  `evidencerequest.HistoryPositions` and `CheckHistoryCard2`; and `historyPositions` and
+  `checkHistoryCard2`. The Python and Go request readers accept a ranged `checkpoints` subject,
+  and a reply envelope signs and reads back the range: Go's `Subject` gains `Ranged`. Go's
+  `Decide` has `history_card/2` built in beside `history_card/1` (`DerivationHistoryCard2`).
+  TypeScript adds `decodeWellFormedItem`, the CBOR reader for a checkpoint's own octets. A history card over a ranged subject is refused
+  `no_such_subject`, and a range that ends past the anchor's checkpoint position is refused
+  `coverage_unsatisfiable`.
+- New conformance set `vectors/inference-service-history-verdicts-v0/` (15 cases) for the optional `verdict_counts` member of the inference-service history profile (§4.3, §5.3; SH-14): one positive and fourteen negatives, built on the base set's Standard History, stated by hand and evaluated by an independent Python evaluator and by the Rust `inference_history` module. `check_artifact` now names the History property (`artifact_form`) in the errors it returned unnamed. Go, the Python library and capsule-engine do not read the member yet.
+- The inference-service history profile's referee-verdict rules (§5.3) count a verdict about the node's exchange whoever asked the referee, the node or the other party, labelled with whose ask it was. The node counts every qualifying verdict its own log holds, not a list it keeps apart; a verdict held can be named by its digest so an omission can be found; and a verdict count is the count of one kind of check, signed by the checker. Adds open point SH-15.
+- `spec/cpb-provisional-registry.md` now opens with a banner marking it historical and non-normative: CPB defines no artifact-type registry, so nothing in the file is registered or usable for verification. The rest of the file is unchanged ([#424](https://github.com/action-state-group/agent-action-capsule/pull/424)).
+- Test vectors: `vectors/personal-history-basic-v0` is regenerated for the CLL 0.9 checkpoint format, where the checkpoint `sub` is the bare log id (`holder-stream-1`, `holder-tick-log`) instead of `<log id>#<MMR size>`. `producer/main.go` now writes the bare `sub`, moves to evidencebook's `Originals` API, pins `RefusalPolicySpecific` (the new library default is uniform) and gains a `-correlated` mode for evidencebook#453 that is not the corpus run, and the corpus pins evidencebook at `b2605f7f`, the CLL 0.9 adoption head (#622). Every `expected_pin`, anchor, reply signature and tick checkpoint in the corpus changes, as do the two derived corpora that read its `responder-run.json`, `personal-history-outcome-v0` and `coverage-declaration-v0`. Changed released files: `vectors/personal-history-basic-v0/` (all files), `vectors/personal-history-outcome-v0/{manifest.json,vectors.json}`, `vectors/coverage-declaration-v0/{manifest.json,vectors.json}`. Case ids and expected statuses are unchanged.
+- Spec: `spec/bindings/record-push-v0.md` (Informational, pre-Internet-Draft) binds the record push of `spec/shelf-forms-v0.md` §6 to MCP (the tool `record_push`) and to A2A (an Agent Card extension and a `data` part): one push object carrying the record and the stamp proof as opaque base64url octets, and one answer object with the members of the evidencebook library's receive vectors. It fills open point SF-1 and leaves SF-2 to SF-9 open.
+- Go, Python, TypeScript: producer-signature verification (`envelope.VerifyRecordSignature`, `verify_record_signature`, `verifyRecordSignature`, and strict Bundle verification through them) recomputes a record's Capsule ID under `jcs` only. A record with no `canonicalization_id`, a `null` one, or the withdrawn `jcs-n` is `invalid`; before, all three read it as `jcs-n` (chain dropped, null and empty members removed) and could grade it `authored`. Records signed over a `jcs-n` Capsule ID no longer verify. The spec already withdraws `jcs-n` (`draft-mih-scitt-agent-action-capsule-06`); the pinned vectors `authored-jcs-n` and `authored-jcs-n-declared` in `vectors/bundle/strict/` become `invalid-no-canonicalization` and `invalid-jcs-n-declared`, expecting `invalid`. `normalize` stays as a public helper. Maintainer decision: Ethan, 2026-11-13, "放弃" (give up). ([capsule-emit#447](https://github.com/action-state-group/capsule-emit/issues/447))
+- The vendored CPB registry snapshots (`cpb_registry.json`, and `cpb_provisional.json` in Python, Go, TypeScript and Rust) are re-vendored from `scitt-payload-binding@fa57e7c`. The `agent-action-capsule` artifact type now lists only its `jcs` identifier context; the withdrawn `jcs-n` context (withdrawn 2026-08-18) is gone from the snapshot, and the type's status is `provisional` as the owner repository records it. `jcs-n` itself stays in the algorithm table as `withdrawn`. ([#600](https://github.com/action-state-group/agent-action-capsule/issues/600))
+- Spec: `spec/shelf-forms-v0.md` (Informational, pre-Internet-Draft) writes down the shelf log forms the evidencebook library uses: the entry documents of a shelf log after its format switch (book fact, journal fact, stamp entry, format-switch marker), the salted commitments and openings a fact carries and which audience may have which opening, the stamp proof with its JSON encoding and the verifier's checks in order, and the record push with its answers. No binding to a protocol yet; open points SF-1 to SF-8.
+- Spec: a new derivation token `standard_history/3` (`spec/standard-history-v0.md` §11, #620),
+  beside `standard_history/1` and `/2`, which are unchanged in every member, rule, document and
+  vector. A `/3` card counts the deals of a shelf log of book facts (`spec/shelf-forms-v0.md`) from
+  each deal's term rows as of the anchor's time, in the three outcomes: only rows the holder owed
+  make a deal `did_not_hold`, a ruling the holder did not honour comes first, a final unmet row
+  comes before a dispute, and a row not reached or not yet final makes the deal `undecided` only
+  after `did_not_hold`. It counts,
+  among the deals that did not hold, those the holder remedied (`remedied`, a remedy made without a
+  ruling included) and those where it did not honour a ruling (`not_honoured`), leaves out a deal
+  whose agreement names witnesses with no time from them, tallies the deals not counted by reason,
+  and carries the shelf log's `coverage_start`. Its counting table and wording pack are in `spec/history-frame/`
+  (History frame §6.1), its row in `spec/REGISTRY.md` §16, and its 27 vectors in
+  `vectors/standard-history-v0/vectors-3.json`.
+- Python and Go: `agent_action_capsule.standard_history` and `go/standardhistory` derive and check
+  `standard_history/3` cards (`DERIVATION_3` and `outcome`; `Derivation3`, `Outcome`, `Deal.Rows`,
+  `Deal.LeftOut` and `AsOf.CoverageStartTime`).
+
+## python 0.16.0 — 2026-11-08
+
+Tag `python/v0.16.0`. The pull requests that changed `python/` since `python/v0.15.0`:
+
+- feat(bundle-02): controller_binding joins in Python, TypeScript and Rust through one binding verifier (#530)
+- fix: read received CBOR to one shared 128-level nesting limit (#504) (#528)
+- spec: strict Ed25519 stated once (aac-06 Conventions), required by IP v1, with shared negative vectors (#502)
+- fix(bundle-02): composed/v1 not_derivable beside a declared-missing member, and a total join order (#535)
+- spec: experimental Nostr mailbox carriage for the evidence exchange (#542)
+- spec(nostr-mailbox): re-pin to evidence-interop/1 and ER -02, limit replies by content (#550)
+- fix: read a CBOR request only in deterministic encoding and the data model (#529) (#551)
+- spec(bundle-03): parent-log-witness/v1, a checkpoint witnessed through a parent log (#347) (#572)
+- spec(standard-history): close SH-3, the carriage for counts_recompute (#574)
+- feat(spec): personal-agent History profile readings O1 to O5 (#328) (#571)
+- spec(interop-profile): evidence-interop/2 signs a refusal's policy_digest (#438) (#570)
+- feat(spec): standard_history/2 counts deals with no recorded amount (#569)
+- spec: experimental evidence commitment carriers (directory, A2A, Nostr) (#546)
+- fix(settlement): read wrapped_resigned under the cofactored equation (#494) (#553)
+- spec(outcome): carry tick_paths in the Outcome one-file History (#580) (#582)
+- spec(carriers): ERC-8004 registration file as a fourth evidence-commitment carrier (#581) (#584)
+- spec(interop-profile): fix /.well-known/evidence-manifest as the HTTP manifest path in evidence-interop/2 (#556)
+- spec(adapters): ERC-8183 adapter profile binding reason to a sealed evaluation-report/v1 (#583) (#585)
+- feat(ts): verifyRetainedHead for ladder rung 6 (#513) (#592)
+
+## go 0.21.0 — 2026-11-08
+
+Tag `go/v0.21.0`. The pull requests that changed `go/` since `go/v0.20.1`:
+
+- spec(bundle-03): parent-log-witness/v1, a checkpoint witnessed through a parent log (#347) (#572)
+- spec(standard-history): close SH-3, the carriage for counts_recompute (#574)
+- feat(spec): personal-agent History profile readings O1 to O5 (#328) (#571)
+- spec(interop-profile): evidence-interop/2 signs a refusal's policy_digest (#438) (#570)
+- feat(spec): standard_history/2 counts deals with no recorded amount (#569)
+- fix(settlement): read wrapped_resigned under the cofactored equation (#494) (#553)
+- spec(outcome): carry tick_paths in the Outcome one-file History (#580) (#582)
+
+## ts 0.14.0 — 2026-11-04
+
+Tag `ts/v0.14.0`. This release carries AAC#572 (`parentWitness`), AAC#577 (`verifyKeyBinding`) and AAC#553 (cofactored `wrapped_resigned`), plus the spec entries merged since `ts/v0.13.1`.
+
+- TypeScript: the package and browser entries export `verifyParentLogWitness`, `PARENT_LOG_WITNESS_KIND`, `PARENT_WITNESS_MAX_PATH` and the types `ParentWitnessExtent` and `ParentWitnessResult` (AAC#572), the strict check of a `parent-log-witness/v1` block. Additive.
+
+- TypeScript: `verifyKeyBinding(keyId, at, records, opts)` (AAC#514, PR #577) is exported from the package and the browser entry: over caller-supplied controller-binding records it reports whether a binding that names the key applies at an instant, for ladder rung 8, with revocation lists run when given and `revocationChecked` reported. `PASS` means both key holders signed the claim; it names no controller. `ts/docs/controller-binding-carriage.md` states the `references[]` carriage rule. Additive.
+
+- Spec, experimental: `spec/bindings/evidence-commitment-carriers-v0.md`, one signed evidence
+  commitment over three carriers: an attestation entry in a directory record's trust manifest (ARD,
+  NANDA Index), an A2A Agent Card extension entry, and an addressable Nostr announce
+  event (placeholder kind 34700). The verifier trusts only the commitment's own signature, staples
+  and `issued_at`, binds it to a responder only through that responder's signed answers, and hands
+  the stapled history cards to the asker's admission pack, which judges them; the binding adds no
+  witness label or first-use pin of its own. Names the commitment's Nostr route
+  `ask.nostr` (`mailbox_key`, `relays`), which settles the mailbox carriage's open points N-4 and
+  N-5. Vectors in `vectors/adapters/evidence-commitment-carriers/` and the drift workflow
+  `evidence-commitment-carriers.yml`. Not part of the profile; it defines no binding token.
+
+- Settlement `wrapped_resigned` reads a signature under the leg key with the cofactored equation
+  (AAC#494): the key canonical and not of small order, R a canonical encoding of any point, S below
+  L, and `[8][S]B = [8]R + [8][k]A`, as `spec/draft-mih-agent-settlement-records-01.md` §8 rule 3
+  now states. Before, Go, Python, TypeScript and Rust used strict Ed25519 here (#491), so a sealer
+  that re-signed a wrapped object with its own leg key and an R of small or mixed order escaped the
+  check; only the key's holder can make such a signature. Strict Ed25519 elsewhere is unchanged.
+  New settlement vectors `neg-wrapped-object-resigned-identity-r` and
+  `neg-wrapped-object-resigned-mixed-order-r` (26 cases); existing cases are byte-identical.
+  Security Considerations adds that the absence of `wrapped_resigned` does not clear the sealer.
+  Go adds `filippo.io/edwards25519` v1.2.0.
+
+- Spec, experimental: `spec/bindings/evidence-commitment-carriers-v0.md` adds a fourth carrier, §5.4 ERC-8004 (AAC#581): one `services[]` entry `{name: "evidence-commitment", endpoint, version, digest}` in an agent's registration file, read only when the file's `registrations[]` matches the agent it was reached from (`erc8004_registration`), with an `erc8004_entry` form check; no `supportedTrust` value is defined and the list is not read, and nothing uses the Reputation or Validation Registry. ERC-8004 is pinned at `ethereum/ERCs` `503591a6` in §2. `vectors/adapters/evidence-commitment-carriers/` gains fourteen cases, among them `four-carriers-one-commitment`. `examples/erc8004-base-sepolia/` registers an agent with the entry on the Base Sepolia Identity Registry and resolves an `agentId` to a verified commitment, handing its cards to `capsulectl verify --history`.
+
+- Spec: `spec/adapters/erc-8183-v0.md` is a new adapter profile for ERC-8183 Agentic Commerce jobs (AAC#583). The job's `description` starts with the line `<contract_ref> sha256:<contract_digest>`. `deliverable` is the provider capsule's Capsule ID, and the evaluator's `reason` is the Capsule ID of a sealed `evaluation-report/v1` with one case citing that deliverable. `met` maps to `complete` and `not_met` to `reject`. For `not_evaluable` and `out_of_scope` the evaluator makes no call, and the job is refunded after expiry. A verifier reports seven checks as `native_check` results: `is_evaluation`, `reason_binding`, `capsule_verifies`, `contract_binding`, `contract_digest`, `deliverable_cited` and `verdict_call`. ERC-8183 is pinned at `ethereum/ERCs` `a078cab5`. The new `vectors/adapters/erc-8183/` has five passing jobs and twenty MUST-reject ones.
+
+- Spec: Evidence Request `-02` ("The History Card") states that a `history_card/1` answers either the `checkpoints` subject or the `full_history` subject (action-state-group/agent-action-capsule#430). It records what the section already implied ("for the named evidence stream") and what the built-in derivation table and the vectors' `supported_derivations` already declare; `capsulectl verify --history` accepts both (action-state-group/capsule-cli#536).
+
+- Spec: `evidence-interop/2` fixes the HTTP location of the evidence manifest at
+  `/.well-known/evidence-manifest` (§11.4.2, P-70), an additive rule that changes no signing input:
+  a `GET` returns the JCS serialization of the same manifest that the A2A `params` and the
+  `evidence_manifest` result carry. `evidence-interop/1` stays frozen. The v2 vector
+  `carriage-invariance` gains the HTTP copy, and `carriage-manifest-http-differs` and
+  `carriage-manifest-http-not-jcs`, `carriage-manifest-http-wrong-media-type` and
+  `carriage-manifest-http-duplicate-member` are new. The IANA well-known registration stays open. Closes #554.
+
+- Spec: `evidence-interop/2` (`spec/interop-profile-v2.md`, AAC#438), written as the difference from
+  `evidence-interop/1`, which is frozen at commit `5c2d42bc`. A refusal MAY carry `policy_digest`,
+  the SHA-256 of the policy its responder declares, and under `evidence-interop/2` the refusal's
+  signature covers it when present (§6.3, P-69). Without one the signing input is the ERV A7
+  bytes. A refusal is checked under the identifier its request asks for, so `evidence-interop/0`
+  and `/1` refusals, and every `/1` verifier, are unchanged: a `policy_digest` beside an A7 refusal
+  binds nothing. 75 vectors in `vectors/interop-profile-v2/` (thirteen new: signed, absent, tampered,
+  stripped, unsigned and malformed `policy_digest`, a `/1` refusal that still verifies, with and
+  without an unsigned `policy_digest`, the v2 signing input answering a `/1` request, and a signed
+  `policy_digest` checked by a `/1`-only verifier, and, under an identifier the verifier does not
+  implement, an unbound, a signed and a malformed signed `policy_digest`) and 2 in
+  `vectors/interop-profile-v2-requirement-facts/`.
+
+- Spec: the Outcome level of the Personal-Agent History Profile
+  (`spec/personal-agent-history-outcome-v0.md`) carries tick paths. Its one-file History (§11) gains
+  the `tick_paths` member, as PH §8.2 defines it, so a History whose anchor tick commits to a stream
+  through an earlier tick has a carriage at this level; a file with any other member, or a
+  `tick_paths` value not of PH §8.3's form, is not a History at this level. As at the Basic level,
+  the tick path check is not a History property and never changes acceptance or a claim (§8.2), and
+  a verifier shows each path's status (§9) (action-state-group/agent-action-capsule#580). Four new
+  cases in `vectors/personal-history-outcome-v0/` (29 in all): `multi-stream-earlier-tick`,
+  `mutant-tick-path-consistency-changed`, and two files that are not a History at this level,
+  `not-a-history-other-member` and `not-a-history-tick-path-other-member`, whose `expected` holds
+  only `"not_a_history": true` and an empty `fails`.
+
+- Spec: Evidence Bundle `-03` working revision (`spec/draft-mih-zhang-agent-disclosure-bundle-03.md`) defines and
+  registers the `parent-log-witness/v1` extension kind (action-state-group/agent-action-capsule#347): a chain from the
+  Bundle's checkpoint, or an earlier checkpoint of the same log with a consistency proof, through a salted leaf of a
+  Merkle tree whose root is an entry of a parent log signed by the same key, to witness receipts over the parent
+  log's checkpoint. The verifier checks every link, names one finding per broken link, and computes the extent
+  (entries witnessed of entries in the log) itself. A receipt over the parent checkpoint is never one over the
+  Bundle's checkpoint. Additive: a Bundle without the block verifies as before. 36 vectors in
+  `vectors/bundle/parent-log-witness/`.
+
+- Python, Go, TypeScript and Rust: strict Bundle verification checks a `parent-log-witness/v1` block under the
+  caller's witness directory and reports it beside the claims (`parent_witness`, `ParentWitness`, `parentWitness`);
+  only a failure changes the verdict, and the kind's extension result carries its status in strict mode.
+
+- TypeScript: the verification page model lists a checkpoint witnessed through a parent log with its extent, and no
+  longer calls a checkpoint self-witnessed when a strict witness check passed.
+  `buildVerifiedBundleContext` takes a `witnessDirectory` option, passed to its strict check, so a page can show
+  a witnessed checkpoint at all; without one every receipt stays `withheld`, as before.
+
+- Bundles already issued with capsulectl's private `x-cadence-witness/v0` block are not read as
+  `parent-log-witness/v1`: the core still shows their checkpoint as self-witnessed until capsulectl writes the
+  registered kind (action-state-group/capsule-cli#356).
+
+- Spec: the Personal-Agent History Profile v0 (`spec/personal-agent-history-profile-v0.md`) settles
+  five readings of its Basic level (action-state-group/agent-action-capsule#328). An anchor tick may
+  commit to a stream through an earlier tick of the same tick log when the History carries that
+  stream's tick path, a new optional `tick_paths` member of the §8.2 file with its own check (§2,
+  §8.3, PA-16); the check is not a History property and never changes acceptance. The host states
+  its correlation rule, which may hold only a deal's steps and need not use `subject_ref`, and a
+  History never borrows a completeness proof built for another set (§3.1, PA-17). PA-6 is the
+  choosing party's obligation, and a holder never selects a deal reference of unknown source (§4.5).
+  Read members are the values sealed in the record's header, never mapped at answer time (§3,
+  PA-18). `artifact_form` now requires an Artifact that is exactly JCS and each entry value in its
+  §4.3 form: IP §5.2 times for `committed_at` and `event_time_claim`, and EL §4.1's vocabulary for
+  `epistemic_type`. The Outcome level applies the same entry forms through its references to PH.
+  Nine new cases in `vectors/personal-history-basic-v0/` (23 in all). `personal_history_basic/1`
+  keeps its name and its counting table and wording pack bytes.
+
+- Spec: `spec/standard-history-v0.md` closes SH-3 (action-state-group/evidencebook#211): how a recipient is handed what `counts_recompute` needs. The carriage is one `evidence-bundle/v2` per log the anchor commits, with no new member, derivation or token; `counts_recompute` is evaluated only when coverage is shown (every leaf of every committed log, none withheld), recomputes over the card's own `window` and no longer needs the policy, and is `NOT_CHECKED` otherwise. A salted or sparse anchor tree cannot show coverage yet (new open point SH-10). Normative; the Python and Go `check` take the window from the card, and `vectors/standard-history-v0/` gains `person-3-months-without-policy` and `window-not-in-policy-counts-match` and changes `window-not-in-policy`.
+
+- Spec: `standard_history/2` counts agreed deals whose amount the holder's records do not give (action-state-group/agent-action-capsule#516). Its card is `standard_history/1`'s with one more tally, `unpriced` (`of`, `held`, `did_not_hold`, `undecided`): such a deal counts in every total and in no value band, so leaving out an amount never hides a deal. `/1` is unchanged and still cannot count one; a host refuses `/1` instead of leaving the deal out. New counting table and wording pack `spec/history-frame/standard-history-2-*.json`, registry row in `spec/REGISTRY.md` §16, and ISH §6.1 item 8 now forbids a `/2` card beside an ISH Standard History as it does `/1`. Vectors: `vectors/standard-history-v0/vectors-2.json` (12 cases); `vectors.json` is unchanged. Python `standard_history.check_card` and `derive_card` take `derivation=`; Go `standardhistory` gains `CheckAs`, `DeriveAs`, `Derivation2` and `Deal.Unpriced`. Additive: existing `/1` callers are unaffected.
+
+## ts 0.13.1 — 2026-11-02
+
+Tag `ts/v0.13.1`.
+
+- Spec: Evidence Result v0's `ClaimType` gains `calibration` (`spec/evidence-result-v0.md` §4.1,
+  AAC#548), the claim the outcome-report reader's calibration reading (#488) reads. It keeps every
+  base field and carries no body; its `evidence[]` cites exactly one `calibration-summary/v1`
+  record and otherwise only `human-rating/v1` records, a rule the Python reference checker and Go
+  `evidenceresult.Check` enforce over the cited records. Additive: every Result that validated
+  before still validates. Six vectors in `vectors/evidence-result/`.
+- Spec, experimental: `spec/bindings/nostr-mailbox-v0.md`, a carriage of the `evidence-interop/0`
+  exchange through a Nostr relay for a responder with no inbound reachability, with its adapter
+  declaration `spec/adapters/nostr-mailbox-v0.md`, vectors in `vectors/adapters/nostr-mailbox/` and
+  the drift workflow `nostr-mailbox.yml`. Not part of the profile; it defines no binding token.
+  A reply that arrives after the requester has recorded an absence never rewrites that record: it
+  is kept beside it as its own later fact, citing the request by the digest it signs (§5.3, vector
+  `mailbox-late-reply-after-absence`). Event kinds 4700/4701 stay placeholders until a second,
+  independent implementation exists.
+- Spec, experimental: the Nostr mailbox binding and its adapter declaration re-pin to
+  `evidence-interop/1` and ER `draft-mih-agent-evidence-request-02`, and cite ER -02's own A2A, MCP
+  and carriage rules (ER §10.1 to §10.3). A requester SHOULD limit how many events not attributed to
+  the mailbox it verifies by content for one request; an event beyond the limit is not a reply
+  (§4.2, vector `mailbox-reply-by-content-limit`). The text also says that a failed request event
+  is never refused `request_unauthenticated` (§4.1), and how ER -02's unavailable-window statements
+  meet the mailbox's absence window (§5.3). `vectors/adapters/nostr-mailbox/` is regenerated
+  against the `evidence-interop/1` corpus (15 cases).
+- `spec/adapters/README.md`: add the `nostr-mailbox-v0` declaration to the worked-examples table with its `{id, digest}` pair, and to the list of declarations in the directory.
+- TypeScript: `buildResultRoot` now reads a `type: calibration` claim as recognized (spec/evidence-result-v0.md section 4.1, normative from 2026-11-01); it was labelled unrecognized because only requirement, close and reconcile were recognized (action-state-group/agent-action-capsule#573). The Go reader already handled it; Python and Rust do not read Result claim types. No wire change.
+
+## go 0.19.0 — 2026-10-31
+
+Tag `go/v0.19.0`.
+
+- Rollout gate: no producer may emit `non_record_leaves` until all four verifiers (Go, Python,
+  TypeScript, Rust), `capsulectl`, the hosted verify page and Evidencebook have released the check.
+  A verifier from this release reads them; a producer's flag for emitting them stays off until each
+  of those has released it.
+- One stated decoding rule for COSE Receipts (AAC#520). `vectors/bundle/strict/README.md` "COSE
+  Receipts" said only that decoding "follows the scitt-cose verifiers", and the four languages
+  decided 37 of 62 single-encoding test receipts differently. The strict Bundle check now decodes
+  the COSE_Sign1, its protected header and each inclusion proof under the receipt encoding rule of
+  `spec/interop-profile-v1.md` §6.2.2, which the anchor check already used: definite lengths,
+  shortest arguments, no repeated key, integer or text keys, valid UTF-8, no float, no simple value
+  but false, true and null, no tag but the outer 18, at most 16 levels. The README also states the
+  10,485,760-octet and 16-proof limits, that a header label the check does not read is ignored
+  whatever its value, provided the receipt meets the encoding rule (only the labels listed there
+  are read for decisions), and the `crit` rule; §6.2.2 adds the UTF-8 words and that no array or map is
+  limited in length below the octet limit. Changed outcomes: a receipt with a float, a tag, a bignum
+  or a non-shortest inclusion proof now fails, so `pos-witness-registration-time-invalid` (a float
+  `iat`) and `pos-witness-registration-time-float-claim-key` are now
+  `neg-witness-registration-time-float-iat` and `neg-witness-registration-time-float-claim-key`,
+  INVALID: RFC 8392 allows a float NumericDate; this profile does not. Go: `VerifyCOSEReceipt` decodes with the shared `strictReceiptItem` (the lenient proof
+  decoding is gone), and Go's decoding no longer stops at 131,072 array items or map pairs, in both
+  checks. TypeScript: `verifyCoseReceipt` decodes with the new `decodeReceiptItem` (the lenient path
+  is gone). Python: the receipt check runs the rule and the `crit` check before scitt-cose, whose
+  reading and understood labels differ by version. 25 new strict vectors (`vectors/bundle/strict/`,
+  now 99 cases).
+
+- The embedded copy of `REGISTRY.md` cites the base draft's -05 section numbers (AAC#501, closes
+  #497).
+- Strict Ed25519 verification is stated once and pinned by shared vectors (AAC#494). The in-tree capsule
+  draft working revision (`spec/draft-mih-scitt-agent-action-capsule-06.md`) defines it in Conventions
+  (A and R canonical and not of small order, S below the group order, the cofactorless equation) for
+  documents that require it; the Producer Envelope check is not changed (#322).
+  `spec/interop-profile-v1.md` §5.2 requires it of every signature the profile checks (P-68), and
+  `vectors/interop-profile-v1/` gains four `FAIL` cases (58 to 62): `envelope-small-order-key`,
+  `envelope-identity-r`, `forged-refusal-small-order-key` and `forged-refusal-identity-r`.
+  `evidence-interop/0` stays frozen. The settlement identity-R case (#494) waits on a ruling on
+  what the `wrapped_resigned` check should count.
+- The capsule draft states the JSON nesting limit (AAC#498): the in-tree working revision
+  `spec/draft-mih-scitt-agent-action-capsule-06.md` (cut from the posted -05, `spec/Makefile` now
+  gates it) says in Conventions that a JSON text or value nests at most 128 levels, a verifier
+  rejects deeper input as malformed before Class 1 check 1 and never rejects input 128 levels deep or
+  less for its depth alone, with `vectors/json-nesting/` as its conformance set.
+  `spec/interop-profile-v1.md` §5.2, `VECTORS.md` and the vector README and manifest cite it.
+  Nothing is posted until the -06 cut; the wire value stays `draft-mih-scitt-agent-action-capsule-05`.
+- The capsule draft states the Producer Envelope CBOR encoding rule (AAC#258): -06's Producer Envelope
+  wire profile says every CBOR data item, protected-header contents included, has a definite length and
+  preferred serialization (RFC 8949 §4.1), every NaN is in half precision, map keys are unique, the
+  outermost tag 18 is the only tag, the unprotected header is a map and the payload and signature are
+  byte strings, and a verifier rejects any violation. Python, Go, TypeScript and Rust already enforced
+  it (AAC#256); `vectors/producer-envelope/` pins it, and its README now cites -06.
+  A Producer Envelope is one CBOR item with no trailing octets after the outer item or the protected
+  header (AAC#527); `vectors/producer-envelope/` adds `outer-trailing-octet` and
+  `protected-trailing-octet`, which the implementations' vector tests run.
+- The settlement draft cites the JSON nesting limit (AAC#518): the in-tree working revision
+  `spec/draft-mih-agent-settlement-records-01.md` (cut from the posted -00, built by `make settlement`)
+  says a leg record is subject to the capsule profile's 128-level limit, which a verifier applies to
+  each leg record before any settlement check, and cites capsule draft -06. The `settlement` member's
+  `version` stays `"0"`; `vectors/settlement/` and the implementations still cite -00. Nothing is
+  posted until capsule -06 is.
+- Go `witness.VerifyCOSEReceipt` refuses a COSE Receipt whose payload is CBOR undefined (`0xf7`)
+  (AAC#519). fxamacker decodes undefined and null alike, so such a receipt was read as detached and
+  accepted, while scitt-cose, Python and TypeScript refuse it; only null (`0xf6`) is detached. The
+  Rust crate had the same gap and is fixed too. New strict vector `neg-witness-cll-undefined-payload`
+  (`vectors/bundle/strict/`, now 74 cases).
+- Evidence Bundle -02 in Go, TypeScript and Rust, as the Python reference reads it: every case of
+  the three -02 vector directories passes in all four languages. Go: `CertificateModeUnsupported`,
+  `CheckCategoryCoverage`, `VerificationResult.CategoryCoverage`, the `Options` inputs
+  `CategorySets`, `CategoryRequest` and `RecordCategories`, and the producer's optional
+  `LeafContentSource` with `BuildOptions.CarryNonRecordLeaves`. TypeScript: `CERTIFICATE_MODE_UNSUPPORTED`,
+  `checkCategoryCoverage` (`category-coverage.ts`), `categoryCoverage` on every result, the
+  `verifyBundle` options `categorySets`, `categoryRequest` and `recordCategories`, and the optional
+  `ProofSource.leafContent` with `carryNonRecordLeaves`. Rust: see its changelog. The `category_coverage` signature
+  verifies under strict Ed25519 in all four (a small-order or non-canonical key or R, or S >= L, is
+  refused; vector `neg-signature-s-not-reduced`). The interlock
+  (`scripts/cross-language-interlock.sh`) adds `padded-whole-log` and `padded-tampered`, built by
+  every language from `vectors/cross-language/bundle-producer-padded-log.json` and read by every
+  strict verifier.
+- Evidence Bundle -02 `category_coverage_request`: an Evidence Request holding an unpaired surrogate
+  escape such as `\ud800` is not read (`NOT_CHECKED`) in Python, Go, TypeScript and Rust (I-JSON,
+  RFC 7493 Section 2.1); Python no longer keeps the surrogate and Go no longer reads it as U+FFFD.
+  Vector `request-lone-surrogate`. How large an integer and how deep a nesting a request may hold
+  is implementation-defined and not pinned.
+- Evidence Bundle -02, `controller_binding` join basis: the draft defines the controller binding
+  record (members, claim types, signing input and binding digest, `dual_signature/0` and
+  `dual_signature_credential/0`, revocation statements, when a binding applies) and the join's
+  derivation in its `composed/v1` section; a `controller_binding` agreement is always redundant,
+  never corroborating. Go: `bundle.Options` gains `ControllerBindings` and `BindingRevocations`,
+  the binding records and revocation statements delivered beside the Bundle; `VerifyComposed`
+  derives the join from them (`not_derivable` when no record with the join's digest was
+  delivered, or none under a method it implements) and reports a derived `agree` as `redundant`
+  with reason `controller_binding`. A block carrying the basis is no longer malformed in Go;
+  TypeScript and Rust still read it as malformed, as -01 does. Binding signatures verify under
+  strict Ed25519. A record whose `key_types` names
+  a key type other than `ed25519` is skipped like one under an unimplemented method. Vectors:
+  `vectors/bundle/composed-controller-binding/` (14 cases,
+  `python/scripts/generate_bundle_composed_cb_vectors.py`), rederived by
+  `python/tests/test_bundle_composed_cb_vectors.py` and run by Go. Spec:
+  `spec/controller-binding-v0.md` §8 and `spec/REGISTRY.md` "composed/v1 join basis values" now
+  record the basis as registered by -02; a producer emits it once -02 is posted.
+- Evidence Bundle -02, page reading (Go `bundle.VerifyBundleForPage`, TypeScript
+  `buildVerifiedBundleContext`): since the plain checks now read a producer selection, a selection
+  the strict checks call INVALID, or that a page without Ed25519 cannot check strictly, keeps its
+  plain claims with per-record membership failed, so the page still refuses it.
+- Evidence Bundle -02, empty-history Bundles (Go and Python): a Bundle with an empty `records`
+  array and no `root` shows that a stream has no history to disclose, whether never started or
+  cleared (a new stream, new `log_id`). When well formed (`records_mode` `complete`,
+  `payloads_mode` `none`, no certificate, disclosures or disclosure record), graph closure passes,
+  interval coverage and per-record membership are withheld with `no_records`, and the result
+  carries `history` (Go `VerificationResult.History`, Python `BundleVerificationResult.history`):
+  no history, since the signed checkpoint's `timestamp` when `checkpoint.cose` verifies. Otherwise
+  the Bundle fails graph closure. Go `bundle.EmptyHistory` and Python
+  `bundle.is_empty_history` test the shape. In `composed/v1` (Go), a join with an empty-history
+  member derives `one_sided`; under `controller_binding` only when the key that signed its
+  checkpoint is bound, `unjoined` when not, and `not_derivable` without a verified checkpoint.
+  Strict mode is unchanged: a standalone empty-history Bundle is still INVALID there
+  (`no_records`). TypeScript and Rust read an empty-history Bundle as malformed (no `root`).
+
+## ts 0.13.0 — 2026-10-31
+
+Tag `ts/v0.13.0`.
+
+- Rollout gate: no producer may emit `non_record_leaves` until all four verifiers (Go, Python,
+  TypeScript, Rust), `capsulectl`, the hosted verify page and Evidencebook have released the check.
+  A verifier from this release reads them; a producer's flag for emitting them stays off until each
+  of those has released it.
+- One stated decoding rule for COSE Receipts (AAC#520). `vectors/bundle/strict/README.md` "COSE
+  Receipts" said only that decoding "follows the scitt-cose verifiers", and the four languages
+  decided 37 of 62 single-encoding test receipts differently. The strict Bundle check now decodes
+  the COSE_Sign1, its protected header and each inclusion proof under the receipt encoding rule of
+  `spec/interop-profile-v1.md` §6.2.2, which the anchor check already used: definite lengths,
+  shortest arguments, no repeated key, integer or text keys, valid UTF-8, no float, no simple value
+  but false, true and null, no tag but the outer 18, at most 16 levels. The README also states the
+  10,485,760-octet and 16-proof limits, that a header label the check does not read is ignored
+  whatever its value, provided the receipt meets the encoding rule (only the labels listed there
+  are read for decisions), and the `crit` rule; §6.2.2 adds the UTF-8 words and that no array or map is
+  limited in length below the octet limit. Changed outcomes: a receipt with a float, a tag, a bignum
+  or a non-shortest inclusion proof now fails, so `pos-witness-registration-time-invalid` (a float
+  `iat`) and `pos-witness-registration-time-float-claim-key` are now
+  `neg-witness-registration-time-float-iat` and `neg-witness-registration-time-float-claim-key`,
+  INVALID: RFC 8392 allows a float NumericDate; this profile does not. Go: `VerifyCOSEReceipt` decodes with the shared `strictReceiptItem` (the lenient proof
+  decoding is gone), and Go's decoding no longer stops at 131,072 array items or map pairs, in both
+  checks. TypeScript: `verifyCoseReceipt` decodes with the new `decodeReceiptItem` (the lenient path
+  is gone). Python: the receipt check runs the rule and the `crit` check before scitt-cose, whose
+  reading and understood labels differ by version. 25 new strict vectors (`vectors/bundle/strict/`,
+  now 99 cases).
+
+- The capsule draft states the JSON nesting limit (AAC#498): the in-tree working revision
+  `spec/draft-mih-scitt-agent-action-capsule-06.md` (cut from the posted -05, `spec/Makefile` now
+  gates it) says in Conventions that a JSON text or value nests at most 128 levels, a verifier
+  rejects deeper input as malformed before Class 1 check 1 and never rejects input 128 levels deep or
+  less for its depth alone, with `vectors/json-nesting/` as its conformance set.
+  `spec/interop-profile-v1.md` §5.2, `VECTORS.md` and the vector README and manifest cite it.
+  Nothing is posted until the -06 cut; the wire value stays `draft-mih-scitt-agent-action-capsule-05`.
+- The capsule draft states the Producer Envelope CBOR encoding rule (AAC#258): -06's Producer Envelope
+  wire profile says every CBOR data item, protected-header contents included, has a definite length and
+  preferred serialization (RFC 8949 §4.1), every NaN is in half precision, map keys are unique, the
+  outermost tag 18 is the only tag, the unprotected header is a map and the payload and signature are
+  byte strings, and a verifier rejects any violation. Python, Go, TypeScript and Rust already enforced
+  it (AAC#256); `vectors/producer-envelope/` pins it, and its README now cites -06.
+  A Producer Envelope is one CBOR item with no trailing octets after the outer item or the protected
+  header (AAC#527); `vectors/producer-envelope/` adds `outer-trailing-octet` and
+  `protected-trailing-octet`, which the implementations' vector tests run.
+- The settlement draft cites the JSON nesting limit (AAC#518): the in-tree working revision
+  `spec/draft-mih-agent-settlement-records-01.md` (cut from the posted -00, built by `make settlement`)
+  says a leg record is subject to the capsule profile's 128-level limit, which a verifier applies to
+  each leg record before any settlement check, and cites capsule draft -06. The `settlement` member's
+  `version` stays `"0"`; `vectors/settlement/` and the implementations still cite -00. Nothing is
+  posted until capsule -06 is.
+- Evidence Bundle -02 in Go, TypeScript and Rust, as the Python reference reads it: every case of
+  the three -02 vector directories passes in all four languages. Go: `CertificateModeUnsupported`,
+  `CheckCategoryCoverage`, `VerificationResult.CategoryCoverage`, the `Options` inputs
+  `CategorySets`, `CategoryRequest` and `RecordCategories`, and the producer's optional
+  `LeafContentSource` with `BuildOptions.CarryNonRecordLeaves`. TypeScript: `CERTIFICATE_MODE_UNSUPPORTED`,
+  `checkCategoryCoverage` (`category-coverage.ts`), `categoryCoverage` on every result, the
+  `verifyBundle` options `categorySets`, `categoryRequest` and `recordCategories`, and the optional
+  `ProofSource.leafContent` with `carryNonRecordLeaves`. Rust: see its changelog. The `category_coverage` signature
+  verifies under strict Ed25519 in all four (a small-order or non-canonical key or R, or S >= L, is
+  refused; vector `neg-signature-s-not-reduced`). The interlock
+  (`scripts/cross-language-interlock.sh`) adds `padded-whole-log` and `padded-tampered`, built by
+  every language from `vectors/cross-language/bundle-producer-padded-log.json` and read by every
+  strict verifier.
+- Evidence Bundle -02 `category_coverage_request`: an Evidence Request holding an unpaired surrogate
+  escape such as `\ud800` is not read (`NOT_CHECKED`) in Python, Go, TypeScript and Rust (I-JSON,
+  RFC 7493 Section 2.1); Python no longer keeps the surrogate and Go no longer reads it as U+FFFD.
+  Vector `request-lone-surrogate`. How large an integer and how deep a nesting a request may hold
+  is implementation-defined and not pinned.
+- Evidence Bundle -02, page reading (Go `bundle.VerifyBundleForPage`, TypeScript
+  `buildVerifiedBundleContext`): since the plain checks now read a producer selection, a selection
+  the strict checks call INVALID, or that a page without Ed25519 cannot check strictly, keeps its
+  plain claims with per-record membership failed, so the page still refuses it.
+
+## python 0.15.0 — 2026-10-31
+
+Tag `python/v0.15.0`.
+
+- Rollout gate: no producer may emit `non_record_leaves` until all four verifiers (Go, Python,
+  TypeScript, Rust), `capsulectl`, the hosted verify page and Evidencebook have released the check.
+  A verifier from this release reads them; a producer's flag for emitting them stays off until each
+  of those has released it.
+- One stated decoding rule for COSE Receipts (AAC#520). `vectors/bundle/strict/README.md` "COSE
+  Receipts" said only that decoding "follows the scitt-cose verifiers", and the four languages
+  decided 37 of 62 single-encoding test receipts differently. The strict Bundle check now decodes
+  the COSE_Sign1, its protected header and each inclusion proof under the receipt encoding rule of
+  `spec/interop-profile-v1.md` §6.2.2, which the anchor check already used: definite lengths,
+  shortest arguments, no repeated key, integer or text keys, valid UTF-8, no float, no simple value
+  but false, true and null, no tag but the outer 18, at most 16 levels. The README also states the
+  10,485,760-octet and 16-proof limits, that a header label the check does not read is ignored
+  whatever its value, provided the receipt meets the encoding rule (only the labels listed there
+  are read for decisions), and the `crit` rule; §6.2.2 adds the UTF-8 words and that no array or map is
+  limited in length below the octet limit. Changed outcomes: a receipt with a float, a tag, a bignum
+  or a non-shortest inclusion proof now fails, so `pos-witness-registration-time-invalid` (a float
+  `iat`) and `pos-witness-registration-time-float-claim-key` are now
+  `neg-witness-registration-time-float-iat` and `neg-witness-registration-time-float-claim-key`,
+  INVALID: RFC 8392 allows a float NumericDate; this profile does not. Go: `VerifyCOSEReceipt` decodes with the shared `strictReceiptItem` (the lenient proof
+  decoding is gone), and Go's decoding no longer stops at 131,072 array items or map pairs, in both
+  checks. TypeScript: `verifyCoseReceipt` decodes with the new `decodeReceiptItem` (the lenient path
+  is gone). Python: the receipt check runs the rule and the `crit` check before scitt-cose, whose
+  reading and understood labels differ by version. 25 new strict vectors (`vectors/bundle/strict/`,
+  now 99 cases).
+
+- The embedded copy of `REGISTRY.md` cites the base draft's -05 section numbers (AAC#501, closes
+  #497).
+- The capsule draft states the JSON nesting limit (AAC#498): the in-tree working revision
+  `spec/draft-mih-scitt-agent-action-capsule-06.md` (cut from the posted -05, `spec/Makefile` now
+  gates it) says in Conventions that a JSON text or value nests at most 128 levels, a verifier
+  rejects deeper input as malformed before Class 1 check 1 and never rejects input 128 levels deep or
+  less for its depth alone, with `vectors/json-nesting/` as its conformance set.
+  `spec/interop-profile-v1.md` §5.2, `VECTORS.md` and the vector README and manifest cite it.
+  Nothing is posted until the -06 cut; the wire value stays `draft-mih-scitt-agent-action-capsule-05`.
+- The capsule draft states the Producer Envelope CBOR encoding rule (AAC#258): -06's Producer Envelope
+  wire profile says every CBOR data item, protected-header contents included, has a definite length and
+  preferred serialization (RFC 8949 §4.1), every NaN is in half precision, map keys are unique, the
+  outermost tag 18 is the only tag, the unprotected header is a map and the payload and signature are
+  byte strings, and a verifier rejects any violation. Python, Go, TypeScript and Rust already enforced
+  it (AAC#256); `vectors/producer-envelope/` pins it, and its README now cites -06.
+  A Producer Envelope is one CBOR item with no trailing octets after the outer item or the protected
+  header (AAC#527); `vectors/producer-envelope/` adds `outer-trailing-octet` and
+  `protected-trailing-octet`, which the implementations' vector tests run.
+- The settlement draft cites the JSON nesting limit (AAC#518): the in-tree working revision
+  `spec/draft-mih-agent-settlement-records-01.md` (cut from the posted -00, built by `make settlement`)
+  says a leg record is subject to the capsule profile's 128-level limit, which a verifier applies to
+  each leg record before any settlement check, and cites capsule draft -06. The `settlement` member's
+  `version` stays `"0"`; `vectors/settlement/` and the implementations still cite -00. Nothing is
+  posted until capsule -06 is.
+- Evidence Bundle -02 (`spec/draft-mih-zhang-agent-disclosure-bundle-02.md`, Python reference).
+  Certificate modes: `verify_bundle` reads
+  `completeness.selection` as the certificate's mode; a producer-selected Bundle is no longer a
+  failure in plain mode, and any other value withholds interval coverage and per-record
+  membership with `certificate_mode_unsupported`, never a failure. Non-record leaves: a range
+  covers padding leaves carried in full in `completeness_certificate.non_record_leaves`; each
+  position of the interval is a record's membership, a recomputed padding leaf, or missing; a leaf
+  of an undefined `record_type` makes the Bundle INCOMPLETE. `build_evidence_bundle` carries them
+  only with `carry_non_record_leaves=True` and a source with the optional `leaf_content`
+  capability; a source without it builds exactly as before. Category coverage: the
+  `category_coverage` member is reported as five properties
+  (`agent_action_capsule.category_coverage`, `BundleVerificationResult.category_coverage`), with
+  `verify_bundle` inputs `category_sets`, `category_request` and `record_categories`; in strict
+  mode a `FAIL` of its form, signature or consistency is INVALID. Vectors:
+  `vectors/bundle/non-record-leaves/`, `vectors/bundle/certificate-mode/` and
+  `vectors/bundle/category-coverage/` (`python/scripts/generate_bundle_02_vectors.py`).
+- Evidence Bundle -02 in Go, TypeScript and Rust, as the Python reference reads it: every case of
+  the three -02 vector directories passes in all four languages. Go: `CertificateModeUnsupported`,
+  `CheckCategoryCoverage`, `VerificationResult.CategoryCoverage`, the `Options` inputs
+  `CategorySets`, `CategoryRequest` and `RecordCategories`, and the producer's optional
+  `LeafContentSource` with `BuildOptions.CarryNonRecordLeaves`. TypeScript: `CERTIFICATE_MODE_UNSUPPORTED`,
+  `checkCategoryCoverage` (`category-coverage.ts`), `categoryCoverage` on every result, the
+  `verifyBundle` options `categorySets`, `categoryRequest` and `recordCategories`, and the optional
+  `ProofSource.leafContent` with `carryNonRecordLeaves`. Rust: see its changelog. The `category_coverage` signature
+  verifies under strict Ed25519 in all four (a small-order or non-canonical key or R, or S >= L, is
+  refused; vector `neg-signature-s-not-reduced`). The interlock
+  (`scripts/cross-language-interlock.sh`) adds `padded-whole-log` and `padded-tampered`, built by
+  every language from `vectors/cross-language/bundle-producer-padded-log.json` and read by every
+  strict verifier.
+- Evidence Bundle -02 `category_coverage_request`: an Evidence Request holding an unpaired surrogate
+  escape such as `\ud800` is not read (`NOT_CHECKED`) in Python, Go, TypeScript and Rust (I-JSON,
+  RFC 7493 Section 2.1); Python no longer keeps the surrogate and Go no longer reads it as U+FFFD.
+  Vector `request-lone-surrogate`. How large an integer and how deep a nesting a request may hold
+  is implementation-defined and not pinned.
+- Python, strict: a producer-selected Bundle whose signed checkpoint is contradicted by a stated
+  copy (#380) keeps per-record membership withheld (`checkpoint_unverified`), as Go, Rust and
+  TypeScript report, unless its certificate carries `non_record_leaves`, which fails it
+  (`completeness_certificate_invalid`, vector `neg-producer-selected-certificate-log-id-non-record-leaves`);
+  the -02 reading against the stated checkpoint applies only when no signed
+  checkpoint is carried.
+- Evidence Bundle -02, empty-history Bundles (Go and Python): a Bundle with an empty `records`
+  array and no `root` shows that a stream has no history to disclose, whether never started or
+  cleared (a new stream, new `log_id`). When well formed (`records_mode` `complete`,
+  `payloads_mode` `none`, no certificate, disclosures or disclosure record), graph closure passes,
+  interval coverage and per-record membership are withheld with `no_records`, and the result
+  carries `history` (Go `VerificationResult.History`, Python `BundleVerificationResult.history`):
+  no history, since the signed checkpoint's `timestamp` when `checkpoint.cose` verifies. Otherwise
+  the Bundle fails graph closure. Go `bundle.EmptyHistory` and Python
+  `bundle.is_empty_history` test the shape. In `composed/v1` (Go), a join with an empty-history
+  member derives `one_sided`; under `controller_binding` only when the key that signed its
+  checkpoint is bound, `unjoined` when not, and `not_derivable` without a verified checkpoint.
+  Strict mode is unchanged: a standalone empty-history Bundle is still INVALID there
+  (`no_records`). TypeScript and Rust read an empty-history Bundle as malformed (no `root`).
+- Python: the Evidence Request octets of `category_coverage` are read under the one JSON nesting
+  limit (`loads_bounded`, #503): octets nested more than 128 levels deep leave the request property
+  NOT_CHECKED.
+
+## go 0.18.0 — 2026-10-31
+
+Tag `go/v0.18.0`.
+
+- One JSON nesting limit, 128 levels, in Go, Python, TypeScript and Rust (AAC#498, AAC#427). `[]`
+  is one level. Before, Go's `evidencerequest.DecodeJSON` (Controller Binding, the history profiles,
+  the request reader) read 33 levels, Go's interop reader 513, Go's canonicalizer and verifiers
+  10,000, TypeScript 1,001, Rust 128 and Python up to its recursion limit, so one document could
+  be read by one verifier and refused by another. Now every strict reader refuses deeper text as
+  malformed, RFC 8785 JCS refuses a deeper value (Python `NestingTooDeepError`, a `ValueError`;
+  Go and TypeScript errors as before), Class 1 verification reports only `verifier_internal_error`
+  for a deeper Capsule, and Bundle verification `bundle_malformed` on every claim, in plain and
+  strict mode. Go `canonical.MaxNestingDepth` is 128 (was 10,000); Go `bundle.DecodeFragment` and
+  `bundle.Decode`, the Rekor entry reader and the settlement wrapped-object reader refuse deeper
+  text too. Python adds `canonical.MAX_NESTING_DEPTH`, `too_deep`, `json_text_too_deep` (one linear
+  pass) and `loads_bounded`; `decode_fragment` raises `ValueError` past the limit, and its JCS,
+  `normalize`, strict readers, fragment decoder and verifiers no longer raise `RecursionError` at
+  any depth on Python 3.9 to 3.14. TypeScript `verifyClass1` returns a result for input nested
+  beyond the stack instead of rejecting with `RangeError`, and the Rekor entry and settlement
+  wrapped-object readers refuse deeper JSON. Go `verify.DecodeCapsuleJSON`, `witness.ParseDirectory`
+  and the `standardhistory` card reader refuse it too; Python `standard_history.check_card` reads a
+  deeper card as no card, and the `capsule` command reads files and ledger lines through
+  `loads_bounded`. A record or settlement leg nested past the limit is `invalid` / `capsule_invalid`
+  alone in all four languages (Python and TypeScript used to grade an unsigned one `unclaimed`).
+  Breaking: a disclosed payload nested 129 to 10,000
+  levels deep, committed by an earlier Go or TypeScript producer, has no JSON-DIGEST any more, so it
+  now reads as `disclosure_mismatch` (as tampered) instead of disclosed; such a Capsule never
+  verified in Rust. New
+  shared vectors `vectors/json-nesting/` (9 cases at and past the limit), regenerated by
+  `python/scripts/generate_json_nesting_vectors.py`. The evidence-interop/1 profile (`spec/interop-profile-v1.md` §5.2) states the limit; the capsule draft does not yet.
+
+- Witness Receipts over an anchor (SH-4, AAC#508). Spec: IP v1 §6.2.2 registers the kind
+  `cll-witness-receipt`, an RFC 9942 COSE Receipt (RFC9162_SHA256) whose leaf entry is the anchor
+  digest and which travels beside an answer, never in `verification`, and the check
+  `anchor_witnessed`, outside the envelope properties and the §8 mapping: a Receipt passes when it
+  verifies over the anchor under a witness key the relying party's policy lists, and the anchor's
+  witnessed time is the earliest protected `iat` of a passing Receipt, always with that Receipt's
+  witness (P-67). SH §6 "The witness line" now lets a verifier say a standard card's snapshot was
+  witnessed, at that time and by that witness, only when `anchor_witnessed` is `PASS`, and never
+  that a witness checked the counts; `anchor_inclusion` stays `NOT_CHECKED` for a card. No card
+  member, counting table, wording pack or envelope check changes. Go `witness.CheckAnchorWitnessed`,
+  Python `witness.check_anchor_witnessed` and TypeScript `checkAnchorWitnessed` (the `witness`
+  entry point) run the new `vectors/anchor-witness-v1/` (69 cases, positive and MUST-reject).
+- Spec: a verifier may draw a `standard_history/1` card's `outcomes` tally as one bar (AAC#507,
+  AAC#506). HF §4.6 gains an opt-in "count bar" that only SH §6 allows: it draws the counts and is not
+  a ratio, carries no figure, scale or marker, is never aligned or ordered across subjects, and is
+  none when `of` is 0; no other proportional graphic is allowed. SH §6 also says what a verifier may
+  say about a witness receipt that came with a card: that one came with it, not checked against it,
+  and never that a witness saw or checked the snapshot until SH-4 is closed. No card member, vector
+  or wire form changes.
+- Evidence Request -02 §4.7 unavailable-window statements are read in Go, Python and Rust (AAC#477).
+  Go `evidencerequest.RecognizeUnavailableWindow` and Python
+  `evidence_request.recognize_unavailable_window` say whether a reader recognizes a statement (a
+  reason class from the closed list, `start` <= `end`, the responder key's signature checked in the
+  vectors' signature profile (strict Ed25519 over the RFC 8785 form of the present members among
+  `end`, `reason_class` and `start`; -02 §4.7 item 3 leaves the format to the deployment), and at
+  least one accepted receipt) and give its registration time, the earliest accepted receipt's (the
+  first given on a tie), or why it is ignored
+  (`malformed`, `not_signed_by_responder`, `not_registered`). `DisplayAbsence` and
+  `display_absence` show a recorded absence beside the statements held: covered by closed-interval
+  overlap with the waiting window, shown as "no answer; holder states unavailability" with each
+  covering statement's class, stated period, registration time and `stated_afterwards`. Refusal,
+  pending and the retention classification are unchanged. Go and Rust now run every case of
+  `vectors/evidence-request/unavailable-window.json` (35), and the Python vector test calls the
+  library reader instead of its own copy. `scripts/evidence-request-interlock.sh` gains a step in
+  which Python, Go and Rust each report exactly the corpus's expectation for all 35 cases. Go's
+  strict Ed25519 check moves from `witness` to `internal/ed25519strict`, and Python's to
+  `agent_action_capsule._ed25519_strict`, so the witness and evidence-request readers share it.
+- Registry predicate table (AAC#496, closes #407): `REGISTRY.md` §19 lists nine predicates
+  (`performed`, `acknowledged`, `settled`, `refunded`, `disputed`, `adjudicated(outcome, judge, pack)`,
+  `controls-domain`, `key-continuous-since`, `answered-within-deadline`), each with its version,
+  allowed sources, unit and work class, and a verifier reports a predicate the table does not list
+  as `NOT_CHECKED`. The section is a table, not a registry. The Go, Python and Rust embedded copies
+  of `REGISTRY.md` are updated byte for byte.
+- One History frame (`spec/history-frame-v0.md`, AAC#452): the rules every History shares, a
+  closed set of fifteen frame parameters, and per instance a counting table and a wording pack
+  pinned by digest (`spec/history-frame/`). Standard History (`standard_history/1`), the
+  Personal-Agent History Basic and Outcome levels (`personal_history_basic/1`,
+  `personal_history_outcome/1`) and Inference-Service History (`inference-service-history/0`) are
+  restated as its instances. The period rules stay Inference-Service History's own. No identifier,
+  definition digest or vector changes; SH §9 gains a "Differencing" note, and SH now states the
+  frame's composition rule (separate subjects compose only by an evidence-backed key link), which
+  it did not state before. New
+  `vectors/history-frame-v0/` (9 cases: the four instances' documents, a mismatched pack digest
+  and four other negatives), and the four instance generators assert that the documents match what
+  they emit.
+
+## ts 0.12.0 — 2026-10-31
+
+Tag `ts/v0.12.0`.
+
+- One JSON nesting limit, 128 levels, in Go, Python, TypeScript and Rust (AAC#498, AAC#427). `[]`
+  is one level. Before, Go's `evidencerequest.DecodeJSON` (Controller Binding, the history profiles,
+  the request reader) read 33 levels, Go's interop reader 513, Go's canonicalizer and verifiers
+  10,000, TypeScript 1,001, Rust 128 and Python up to its recursion limit, so one document could
+  be read by one verifier and refused by another. Now every strict reader refuses deeper text as
+  malformed, RFC 8785 JCS refuses a deeper value (Python `NestingTooDeepError`, a `ValueError`;
+  Go and TypeScript errors as before), Class 1 verification reports only `verifier_internal_error`
+  for a deeper Capsule, and Bundle verification `bundle_malformed` on every claim, in plain and
+  strict mode. Go `canonical.MaxNestingDepth` is 128 (was 10,000); Go `bundle.DecodeFragment` and
+  `bundle.Decode`, the Rekor entry reader and the settlement wrapped-object reader refuse deeper
+  text too. Python adds `canonical.MAX_NESTING_DEPTH`, `too_deep`, `json_text_too_deep` (one linear
+  pass) and `loads_bounded`; `decode_fragment` raises `ValueError` past the limit, and its JCS,
+  `normalize`, strict readers, fragment decoder and verifiers no longer raise `RecursionError` at
+  any depth on Python 3.9 to 3.14. TypeScript `verifyClass1` returns a result for input nested
+  beyond the stack instead of rejecting with `RangeError`, and the Rekor entry and settlement
+  wrapped-object readers refuse deeper JSON. Go `verify.DecodeCapsuleJSON`, `witness.ParseDirectory`
+  and the `standardhistory` card reader refuse it too; Python `standard_history.check_card` reads a
+  deeper card as no card, and the `capsule` command reads files and ledger lines through
+  `loads_bounded`. A record or settlement leg nested past the limit is `invalid` / `capsule_invalid`
+  alone in all four languages (Python and TypeScript used to grade an unsigned one `unclaimed`).
+  Breaking: a disclosed payload nested 129 to 10,000
+  levels deep, committed by an earlier Go or TypeScript producer, has no JSON-DIGEST any more, so it
+  now reads as `disclosure_mismatch` (as tampered) instead of disclosed; such a Capsule never
+  verified in Rust. New
+  shared vectors `vectors/json-nesting/` (9 cases at and past the limit), regenerated by
+  `python/scripts/generate_json_nesting_vectors.py`. The evidence-interop/1 profile (`spec/interop-profile-v1.md` §5.2) states the limit; the capsule draft does not yet.
+
+- Witness Receipts over an anchor (SH-4, AAC#508). Spec: IP v1 §6.2.2 registers the kind
+  `cll-witness-receipt`, an RFC 9942 COSE Receipt (RFC9162_SHA256) whose leaf entry is the anchor
+  digest and which travels beside an answer, never in `verification`, and the check
+  `anchor_witnessed`, outside the envelope properties and the §8 mapping: a Receipt passes when it
+  verifies over the anchor under a witness key the relying party's policy lists, and the anchor's
+  witnessed time is the earliest protected `iat` of a passing Receipt, always with that Receipt's
+  witness (P-67). SH §6 "The witness line" now lets a verifier say a standard card's snapshot was
+  witnessed, at that time and by that witness, only when `anchor_witnessed` is `PASS`, and never
+  that a witness checked the counts; `anchor_inclusion` stays `NOT_CHECKED` for a card. No card
+  member, counting table, wording pack or envelope check changes. Go `witness.CheckAnchorWitnessed`,
+  Python `witness.check_anchor_witnessed` and TypeScript `checkAnchorWitnessed` (the `witness`
+  entry point) run the new `vectors/anchor-witness-v1/` (69 cases, positive and MUST-reject).
+- Spec: a verifier may draw a `standard_history/1` card's `outcomes` tally as one bar (AAC#507,
+  AAC#506). HF §4.6 gains an opt-in "count bar" that only SH §6 allows: it draws the counts and is not
+  a ratio, carries no figure, scale or marker, is never aligned or ordered across subjects, and is
+  none when `of` is 0; no other proportional graphic is allowed. SH §6 also says what a verifier may
+  say about a witness receipt that came with a card: that one came with it, not checked against it,
+  and never that a witness saw or checked the snapshot until SH-4 is closed. No card member, vector
+  or wire form changes.
+- One History frame (`spec/history-frame-v0.md`, AAC#452): the rules every History shares, a
+  closed set of fifteen frame parameters, and per instance a counting table and a wording pack
+  pinned by digest (`spec/history-frame/`). Standard History (`standard_history/1`), the
+  Personal-Agent History Basic and Outcome levels (`personal_history_basic/1`,
+  `personal_history_outcome/1`) and Inference-Service History (`inference-service-history/0`) are
+  restated as its instances. The period rules stay Inference-Service History's own. No identifier,
+  definition digest or vector changes; SH §9 gains a "Differencing" note, and SH now states the
+  frame's composition rule (separate subjects compose only by an evidence-backed key link), which
+  it did not state before. New
+  `vectors/history-frame-v0/` (9 cases: the four instances' documents, a mismatched pack digest
+  and four other negatives), and the four instance generators assert that the documents match what
+  they emit.
+
+## python 0.14.0 — 2026-10-31
+
+Tag `python/v0.14.0`.
+
+- Witness Receipts over an anchor (SH-4, AAC#508). Spec: IP v1 §6.2.2 registers the kind
+  `cll-witness-receipt`, an RFC 9942 COSE Receipt (RFC9162_SHA256) whose leaf entry is the anchor
+  digest and which travels beside an answer, never in `verification`, and the check
+  `anchor_witnessed`, outside the envelope properties and the §8 mapping: a Receipt passes when it
+  verifies over the anchor under a witness key the relying party's policy lists, and the anchor's
+  witnessed time is the earliest protected `iat` of a passing Receipt, always with that Receipt's
+  witness (P-67). SH §6 "The witness line" now lets a verifier say a standard card's snapshot was
+  witnessed, at that time and by that witness, only when `anchor_witnessed` is `PASS`, and never
+  that a witness checked the counts; `anchor_inclusion` stays `NOT_CHECKED` for a card. No card
+  member, counting table, wording pack or envelope check changes. Go `witness.CheckAnchorWitnessed`,
+  Python `witness.check_anchor_witnessed` and TypeScript `checkAnchorWitnessed` (the `witness`
+  entry point) run the new `vectors/anchor-witness-v1/` (69 cases, positive and MUST-reject).
+- Spec: a verifier may draw a `standard_history/1` card's `outcomes` tally as one bar (AAC#507,
+  AAC#506). HF §4.6 gains an opt-in "count bar" that only SH §6 allows: it draws the counts and is not
+  a ratio, carries no figure, scale or marker, is never aligned or ordered across subjects, and is
+  none when `of` is 0; no other proportional graphic is allowed. SH §6 also says what a verifier may
+  say about a witness receipt that came with a card: that one came with it, not checked against it,
+  and never that a witness saw or checked the snapshot until SH-4 is closed. No card member, vector
+  or wire form changes.
+- One JSON nesting limit, 128 levels, in Go, Python, TypeScript and Rust (AAC#498, AAC#427). `[]`
+  is one level. Before, Go's `evidencerequest.DecodeJSON` (Controller Binding, the history profiles,
+  the request reader) read 33 levels, Go's interop reader 513, Go's canonicalizer and verifiers
+  10,000, TypeScript 1,001, Rust 128 and Python up to its recursion limit, so one document could
+  be read by one verifier and refused by another. Now every strict reader refuses deeper text as
+  malformed, RFC 8785 JCS refuses a deeper value (Python `NestingTooDeepError`, a `ValueError`;
+  Go and TypeScript errors as before), Class 1 verification reports only `verifier_internal_error`
+  for a deeper Capsule, and Bundle verification `bundle_malformed` on every claim, in plain and
+  strict mode. Go `canonical.MaxNestingDepth` is 128 (was 10,000); Go `bundle.DecodeFragment` and
+  `bundle.Decode`, the Rekor entry reader and the settlement wrapped-object reader refuse deeper
+  text too. Python adds `canonical.MAX_NESTING_DEPTH`, `too_deep`, `json_text_too_deep` (one linear
+  pass) and `loads_bounded`; `decode_fragment` raises `ValueError` past the limit, and its JCS,
+  `normalize`, strict readers, fragment decoder and verifiers no longer raise `RecursionError` at
+  any depth on Python 3.9 to 3.14. TypeScript `verifyClass1` returns a result for input nested
+  beyond the stack instead of rejecting with `RangeError`, and the Rekor entry and settlement
+  wrapped-object readers refuse deeper JSON. Go `verify.DecodeCapsuleJSON`, `witness.ParseDirectory`
+  and the `standardhistory` card reader refuse it too; Python `standard_history.check_card` reads a
+  deeper card as no card, and the `capsule` command reads files and ledger lines through
+  `loads_bounded`. A record or settlement leg nested past the limit is `invalid` / `capsule_invalid`
+  alone in all four languages (Python and TypeScript used to grade an unsigned one `unclaimed`).
+  Breaking: a disclosed payload nested 129 to 10,000
+  levels deep, committed by an earlier Go or TypeScript producer, has no JSON-DIGEST any more, so it
+  now reads as `disclosure_mismatch` (as tampered) instead of disclosed; such a Capsule never
+  verified in Rust. New
+  shared vectors `vectors/json-nesting/` (9 cases at and past the limit), regenerated by
+  `python/scripts/generate_json_nesting_vectors.py`. The evidence-interop/1 profile (`spec/interop-profile-v1.md` §5.2) states the limit; the capsule draft does not yet.
+
+- Evidence Request -02 §4.7 unavailable-window statements are read in Go, Python and Rust (AAC#477).
+  Go `evidencerequest.RecognizeUnavailableWindow` and Python
+  `evidence_request.recognize_unavailable_window` say whether a reader recognizes a statement (a
+  reason class from the closed list, `start` <= `end`, the responder key's signature checked in the
+  vectors' signature profile (strict Ed25519 over the RFC 8785 form of the present members among
+  `end`, `reason_class` and `start`; -02 §4.7 item 3 leaves the format to the deployment), and at
+  least one accepted receipt) and give its registration time, the earliest accepted receipt's (the
+  first given on a tie), or why it is ignored
+  (`malformed`, `not_signed_by_responder`, `not_registered`). `DisplayAbsence` and
+  `display_absence` show a recorded absence beside the statements held: covered by closed-interval
+  overlap with the waiting window, shown as "no answer; holder states unavailability" with each
+  covering statement's class, stated period, registration time and `stated_afterwards`. Refusal,
+  pending and the retention classification are unchanged. Go and Rust now run every case of
+  `vectors/evidence-request/unavailable-window.json` (35), and the Python vector test calls the
+  library reader instead of its own copy. `scripts/evidence-request-interlock.sh` gains a step in
+  which Python, Go and Rust each report exactly the corpus's expectation for all 35 cases. Go's
+  strict Ed25519 check moves from `witness` to `internal/ed25519strict`, and Python's to
+  `agent_action_capsule._ed25519_strict`, so the witness and evidence-request readers share it.
+- Registry predicate table (AAC#496, closes #407): `REGISTRY.md` §19 lists nine predicates
+  (`performed`, `acknowledged`, `settled`, `refunded`, `disputed`, `adjudicated(outcome, judge, pack)`,
+  `controls-domain`, `key-continuous-since`, `answered-within-deadline`), each with its version,
+  allowed sources, unit and work class, and a verifier reports a predicate the table does not list
+  as `NOT_CHECKED`. The section is a table, not a registry. The Go, Python and Rust embedded copies
+  of `REGISTRY.md` are updated byte for byte.
+- Security, strict Ed25519 on trusted-key paths: each Ed25519 check under a pinned, registered or
+  trusted key now uses the strict rule of #447 (A and R canonical and not of small order, S < L,
+  then the cofactorless check), so a small-order key no longer verifies a forgery over any message,
+  except the record-key paths left for #322 (Go `evidencerequest.VerifySignature` in `reply.go`, and
+  the Go, Rust, TypeScript and Python producer envelopes). Go: the
+  interop profile's envelope, refusal and acceptance signatures, the CLL checkpoint
+  (`anchor_inclusion` step 10), the native JWS check (`CheckJWSEdDSA`), controller-binding and
+  revocation signatures by an `ed25519` key, and the settlement `wrapped_resigned` check; the
+  helper moves from `witness` to `internal/ed25519strict`. Python: `interop_profile` (every
+  signature it checks), `evidence_request` (which already refused a small-order key, and whose
+  `cryptography` verify already refused a non-canonical R and S >= L; a small-order R is now
+  refused too), the settlement `wrapped_resigned` check and `verify --transparent` (the Signed
+  Statement under the issuer key and each receipt under the log key); the helper moves from
+  `witness` to `agent_action_capsule._ed25519_strict`. TypeScript: the settlement
+  `wrapped_resigned` check and countersign/v1 signatures, which no longer depend on whether the
+  runtime's WebCrypto, which varies by version, refuses these; the helper moves from
+  `cose-receipt.ts` to `ed25519-strict.ts`. Honest signatures verify as before. (#448)
+- One History frame (`spec/history-frame-v0.md`, AAC#452): the rules every History shares, a
+  closed set of fifteen frame parameters, and per instance a counting table and a wording pack
+  pinned by digest (`spec/history-frame/`). Standard History (`standard_history/1`), the
+  Personal-Agent History Basic and Outcome levels (`personal_history_basic/1`,
+  `personal_history_outcome/1`) and Inference-Service History (`inference-service-history/0`) are
+  restated as its instances. The period rules stay Inference-Service History's own. No identifier,
+  definition digest or vector changes; SH §9 gains a "Differencing" note, and SH now states the
+  frame's composition rule (separate subjects compose only by an evidence-backed key link), which
+  it did not state before. New
+  `vectors/history-frame-v0/` (9 cases: the four instances' documents, a mismatched pack digest
+  and four other negatives), and the four instance generators assert that the documents match what
+  they emit.
+- Controller Binding v0: a using profile may declare a revocation list complete (AAC#482,
+  `spec/controller-binding-v0.md` §5.1, §6.1, §9.4, §12; CB-1 narrowed). Additive: with no
+  declaration every result is as before.
+  - The list is a JSON array of revocation statements. The declaration beside it names the
+    `profile`, the party that asserts completeness (`asserted_by`), the `binding`, the list's
+    SHA-256 (`list_digest`), `as_of` and the profile's freshness bound `max_age` in seconds.
+  - `controller_binding_revocation` is `PASS` when the declaration counts: it names this binding
+    and these octets, `as_of` is at or after every T and at or before the evaluation time E, and
+    E is at most `max_age` after `as_of`. The `PASS` is reported as the asserting party's statement
+    about that list, never as proof that no statement exists. Otherwise it is `NOT_CHECKED`, never
+    `FAIL`; a statement in the list that applies is `FAIL` whether or not the declaration counts.
+  - A malformed declaration does not count, and the list's entries are still received statements.
+    With no T, no declaration counts. E is the evaluation time, which a using profile may pin.
+    `max_age` is compared in whole seconds. The declaration is unsigned, so a verifier takes it only
+    through the using profile's own channel and reports `asserted_by` as delivered.
+  - `vectors/controller-binding-v0/`: sixteen new cases (`complete-list`,
+    `complete-list-statement-by-other-key`, `complete-list-revoked`, `complete-list-stale`,
+    `complete-list-past-max-age`, `complete-list-as-of-future`, `complete-list-other-binding`,
+    `complete-list-digest-mismatch`, `complete-list-not-an-array`, `complete-list-large-max-age`,
+    `complete-list-extra-member`, `complete-list-max-age-negative`,
+    `complete-list-max-age-fractional`, `complete-list-max-age-too-large`,
+    `complete-list-as-of-malformed`, `complete-list-malformed-revoked`), 42 in all; the first 26
+    are unchanged.
+  - Go: `controllerbinding` gains `Declaration`, `ParseDeclaration`, `RevocationList`
+    (`Options.RevocationList`, carrying the declaration's JSON object as received) and `ListReport`
+    (`Report.RevocationList`, with a diagnostic `reason` when the declaration does not count).
+    `cross_language binding` reads an optional `revocation_list` member (`declaration`, `list`,
+    `evaluated_at`); its exit codes are unchanged, and only a declaration that is not a JSON object
+    is exit 2.
+- Inference-Service History is written against `evidence-interop/1` (AAC#484): a node serves a
+  History under /0 or /1, whichever the request names, and under /1 sheds load with
+  `capacity_exceeded` (`UNKNOWN`) instead of `policy_declined` (`WITHHELD`). Its definitions,
+  Histories and digests do not change. `vectors/inference-service-history-v0/` stays the frozen /0
+  set; new `vectors/inference-service-history-v0-interop-v1/` (28 cases: the 27 under /1 and
+  `refused-capacity-exceeded`), from the same generator with `--profile 1`.
+- Interop profile `evidence-interop/1` (`spec/interop-profile-v1.md`, AAC#479): `evidence-interop/0`
+  with Evidence Request re-pinned from -01 to -02 as posted (2026-10-31, archive SHA-256
+  `ee5e2b90…`). §9.1 lists ten refusal reasons, and §8.1 maps `capacity_exceeded` and
+  `request_unauthenticated` to `UNKNOWN`, never `WITHHELD`. Load shedding is `capacity_exceeded`,
+  so `policy_declined` and `not_authorized` are statements about policy. A refusal's reason is
+  checked against the tokens of the identifier its request asks for. -02 §4.7 (unavailable-window
+  statements) is deferred (P-66); adopting it later most likely takes `evidence-interop/2`.
+  `spec/interop-profile-v0.md` and its corpora are unchanged and frozen at 1456285. New corpora
+  `vectors/interop-profile-v1/` (58 cases) and `vectors/interop-profile-v1-requirement-facts/`
+  (2), from the same generator with `--profile 1`. The six host profiles that cite
+  `evidence-interop/0` each state that they stay on it. Python `interop_profile` and Go
+  `evidencerequest` verify both identifiers (`PROFILE_IDS`, `Profiles`); Python
+  `evidence_request.sign_envelope` and `Envelope.verify_for` take `profile` (default /0; the
+  envelope must name the identifier requested), and Go `ParseRequest` accepts a /1 request and
+  `Refusal.ConformingUnder` and `VerifyForProfile` check a refusal under a given identifier
+  (`Conforming` and `VerifyFor` stay /0's).
+- Evidence Request -02 refusal reasons `capacity_exceeded` (a limit of the responder's own: load, a
+  size limit, a full replay cache, a transient fault) and `request_unauthenticated` (a requester
+  authentication a deployment profile defines does not verify) (AAC#478, Mesh-LLM/capsules-plugin#114).
+  Load shedding refuses `capacity_exceeded`, not `policy_declined`, so `policy_declined` and
+  `not_authorized` are statements about policy; `capacity_exceeded` is never a retention breach and
+  `request_unauthenticated` is a property of the request. New corpus
+  `vectors/evidence-request/refusal-02.json` (11 cases). Go `evidencerequest` and Python
+  `agent_action_capsule.evidence_request` register both tokens (`RefusalReasons`,
+  `REFUSAL_REASONS`) and classify them under a retention commitment; both read the new corpus. The
+  interop profile's `evidence-interop/0` keeps the eight -01 tokens, so Go `Refusal.Conforming`
+  and `VerifyFor` refuse a refusal with either new token, while `CheckRefusal` (the ER-level
+  check) accepts it; `evidence-interop/1` registers both (below).
+- Evidence Request -02 (`spec/draft-mih-agent-evidence-request-02.md`, dated 2026-10-30, not
+  posted), cut from the posted -01; `spec/Makefile` `EVREQ` builds -02. New §4.7 "Unavailable-Window
+  Statements" (AAC#473): a responder MAY seal a signed, registered statement that it was unavailable
+  from `start` to `end`, with one `reason_class` from a closed list (`flood`, `maintenance`,
+  `outage`, `other_declared`), not a registry. A reader that holds an absence and a statement
+  covering it shows "no answer; holder states unavailability" with the class and the stated period,
+  never a refusal and never as if no statement existed; shows the statement as the responder's own
+  word, never as proof of attack; and shows its registration time (its earliest receipt from a
+  transparency service the reader accepts as independent of the responder) relative to the close of
+  the waiting window, labelled "stated afterwards" when later. The absence record and any retention
+  commitment it cites are unchanged. §3 adds the terms, §4.4, §4.5 and §4.6 say the absence is
+  unchanged, Security, Privacy and IANA Considerations cover the statement, and Appendix A has a
+  worked example. Every -01 section number is unchanged. Vectors: new
+  `vectors/evidence-request/unavailable-window.json` (35 cases) naming -02, generated by
+  `python/scripts/generate_evidence_request_vectors.py` and checked by
+  `python/tests/test_evidence_request_vectors.py`. Changed released files:
+  `vectors/evidence-request/manifest.json`, `vectors/evidence-request/SHA256SUMS`,
+  `vectors/evidence-request/README.md`, `vectors/SHA256SUMS` and `vectors/README.md`. No existing
+  case file changed.
+
+- Evidence Request -01 (`spec/draft-mih-agent-evidence-request-01.md`, dated and posted
+  2026-10-29). The source edited in place below is now the -01 file. `spec/draft-mih-agent-evidence-request-00.{md,xml,txt}`
+  are restored to the posted -00 (commit `bab723f`; xml and txt byte-equal to the IETF archive),
+  and `spec/Makefile` `EVREQ` builds -01. New in -01 besides §3.1.1 below: the artifact response
+  envelope carries the request digest, an issuance time and a signature over both, the artifact
+  digest and the resolved anchor (§4.1); the OPTIONAL `categories` request field, a category set
+  identifier and category names, OPTIONAL to implement, an input of the artifact when honored
+  and honored alike for every requester, with `coverage` unchanged (§3.9, §5); carriage rules
+  and A2A and MCP bindings (§10.1-§10.3); RFC 4648 normative. Vectors: new
+  `vectors/evidence-request/categories.json` (14 cases) and `carriage.json` (21 cases), both
+  naming -01; `carries.json` now names -01, its cases unchanged. The -00 corpora are unchanged.
+  `python/tests/test_evidence_request_vectors.py` checks each corpus's cited sections against the
+  revision it names.
+- Evidence Request (source then named `-00.md`, now `spec/draft-mih-agent-evidence-request-01.md`): new §3.1.1 "What
+  a Record Carries" defines which record members carry a `correlation` identifier and what makes
+  a record cite an `exchange` half. The record's format fixes it. For Evidence Layer records that
+  is the header's `subject_ref` and any field a profile adds as an equivalent correlation field
+  (such as a `correlation` map), and a `links` entry of type `cites`. For Capsules it is the
+  correlation fields the Capsule draft names (§3.4 there), and a `references` entry with `citation_purpose` `counterparty_half`
+  (`responds_to` does not cite a half). A requester that does not implement a record's format
+  treats the record as unchecked, never as not carrying. Vectors: new
+  `vectors/evidence-request/carries.json` (5 cases: a positive and a negative per subject form,
+  plus a `counterparty_half` entry naming another half). Changed released files: `vectors/evidence-request/manifest.json`,
+  `vectors/evidence-request/SHA256SUMS` and `vectors/evidence-request/README.md`, plus
+  `vectors/SHA256SUMS` and `vectors/README.md`. No existing case file changed.
+
+- Controller Binding v0: a `bip340` key type, so a key can be bound to a Nostr identity
+  (`spec/controller-binding-v0.md` §3.3, §4.1, §9.3; new open points CB-8 and CB-9). Additive: a
+  record without the new optional `key_types` member binds two `ed25519` keys, as before, and no
+  existing vector changes.
+  - **`key_types`** names each bound key's type, because an Ed25519 key and a BIP-340 x-only key are
+    both 64 hex characters. A token a verifier does not know gives `controller_binding_signatures`
+    `NOT_CHECKED`.
+  - **How a `bip340` key signs** a binding record or a revocation statement: a Nostr event (NIP-01)
+    of kind 3374, with no tags and the content `<version>:<digest>`, so a key holder signs with the
+    tools that already hold a Nostr key. `sig` carries the event's `created_at` and its BIP-340
+    signature.
+  - `spec/REGISTRY.md`: new provisional rows for the two key types and the event kind.
+  - **The nonce** of a record with a `bip340` key is at least 32 hex characters, drawn from 128
+    random bits (§3.1, §9.3): the binding digest does not cover `sigs`, so the nonce alone keeps a
+    publicly listed digest from being matched to a guessed pair of keys.
+  - `vectors/controller-binding-v0/`: eleven new cases (`valid-nostr-key`, `nostr-key-read-as-ed25519`,
+    `nostr-wrong-digest`, `nostr-other-kind`, `nostr-revoked`, `nostr-nonce-short`,
+    `nostr-sig-malformed`, `nostr-created-at-negative`, `nostr-created-at-text`,
+    `key-types-malformed`, `key-types-unknown`), 25 in all. The Python test
+    checks them with a BIP-340 check written from the BIP and run against five of its own test
+    vectors.
+
+- Spec, schemas and vectors: Result v0's `type: close` claim is normative
+  (`spec/evidence-result-v0.md` §4.1, the 2026-10-26 ruling), using the `close/v1` body. A close
+  claim's `close_ref` MUST cite a `close/v1` record and its `period` MUST equal that Close's; a
+  verifier in this revision still reads only the cited Close's header. `close/v1`'s `head` and
+  `counts_by_kind` describe the range of its store's records the Close covers: `head` is that
+  range's last record (for an empty range, the record just before it), not necessarily the store's
+  last record when the Close is appended, and `counts_by_kind` counts the records in it, which can
+  begin before `period.start`; the Close's `closes` links can name a subset of that range
+  (`spec/judge-record-family-v1.md` §3; descriptions only in `schemas/judge/close-v1.json`, so
+  validation is unchanged). The close fixtures' Close records now carry `close/v1` bodies, which
+  changes every close fixture's digests, and the checker validates them. The `ClaimType` description
+  in `schemas/evidence-result-v0.json` and the Go copy say `close` is normative.
+- Vectors: `vectors/controller-binding-v0/` gains `no-half-key-bound`, its 26th case: a valid
+  binding of the third producer key to the `bip340` key, naming neither half's key, so it does not
+  bind the pair (`spec/controller-binding-v0.md` §6.2, §10). It catches a port that decides
+  `binds_pair` by whether the record names both halves' keys alike, which `other-keys` does not,
+  and it is the case where the `cross_language binding` vector test's node key is not named
+  (exit 1). Go: `Binds` documents that it reports membership only; a caller that needs the key's
+  role reads `Claim` and `Delegator` (#468). No behavior change.
+
+## go 0.17.0 — 2026-10-31
+
+Tag `go/v0.17.0`.
+
+- Security, strict Ed25519 on trusted-key paths: each Ed25519 check under a pinned, registered or
+  trusted key now uses the strict rule of #447 (A and R canonical and not of small order, S < L,
+  then the cofactorless check), so a small-order key no longer verifies a forgery over any message,
+  except the record-key paths left for #322 (Go `evidencerequest.VerifySignature` in `reply.go`, and
+  the Go, Rust, TypeScript and Python producer envelopes). Go: the
+  interop profile's envelope, refusal and acceptance signatures, the CLL checkpoint
+  (`anchor_inclusion` step 10), the native JWS check (`CheckJWSEdDSA`), controller-binding and
+  revocation signatures by an `ed25519` key, and the settlement `wrapped_resigned` check; the
+  helper moves from `witness` to `internal/ed25519strict`. Python: `interop_profile` (every
+  signature it checks), `evidence_request` (which already refused a small-order key, and whose
+  `cryptography` verify already refused a non-canonical R and S >= L; a small-order R is now
+  refused too), the settlement `wrapped_resigned` check and `verify --transparent` (the Signed
+  Statement under the issuer key and each receipt under the log key); the helper moves from
+  `witness` to `agent_action_capsule._ed25519_strict`. TypeScript: the settlement
+  `wrapped_resigned` check and countersign/v1 signatures, which no longer depend on whether the
+  runtime's WebCrypto, which varies by version, refuses these; the helper moves from
+  `cose-receipt.ts` to `ed25519-strict.ts`. Honest signatures verify as before. (#448)
+- Go `evidencerequest.ParseRequestTime` refuses a time with more than nine fraction digits instead
+  of truncating it to nanoseconds, as the Python and Rust readers already do (AAC#492).
+- Controller Binding v0: a using profile may declare a revocation list complete (AAC#482,
+  `spec/controller-binding-v0.md` §5.1, §6.1, §9.4, §12; CB-1 narrowed). Additive: with no
+  declaration every result is as before.
+  - The list is a JSON array of revocation statements. The declaration beside it names the
+    `profile`, the party that asserts completeness (`asserted_by`), the `binding`, the list's
+    SHA-256 (`list_digest`), `as_of` and the profile's freshness bound `max_age` in seconds.
+  - `controller_binding_revocation` is `PASS` when the declaration counts: it names this binding
+    and these octets, `as_of` is at or after every T and at or before the evaluation time E, and
+    E is at most `max_age` after `as_of`. The `PASS` is reported as the asserting party's statement
+    about that list, never as proof that no statement exists. Otherwise it is `NOT_CHECKED`, never
+    `FAIL`; a statement in the list that applies is `FAIL` whether or not the declaration counts.
+  - A malformed declaration does not count, and the list's entries are still received statements.
+    With no T, no declaration counts. E is the evaluation time, which a using profile may pin.
+    `max_age` is compared in whole seconds. The declaration is unsigned, so a verifier takes it only
+    through the using profile's own channel and reports `asserted_by` as delivered.
+  - `vectors/controller-binding-v0/`: sixteen new cases (`complete-list`,
+    `complete-list-statement-by-other-key`, `complete-list-revoked`, `complete-list-stale`,
+    `complete-list-past-max-age`, `complete-list-as-of-future`, `complete-list-other-binding`,
+    `complete-list-digest-mismatch`, `complete-list-not-an-array`, `complete-list-large-max-age`,
+    `complete-list-extra-member`, `complete-list-max-age-negative`,
+    `complete-list-max-age-fractional`, `complete-list-max-age-too-large`,
+    `complete-list-as-of-malformed`, `complete-list-malformed-revoked`), 42 in all; the first 26
+    are unchanged.
+  - Go: `controllerbinding` gains `Declaration`, `ParseDeclaration`, `RevocationList`
+    (`Options.RevocationList`, carrying the declaration's JSON object as received) and `ListReport`
+    (`Report.RevocationList`, with a diagnostic `reason` when the declaration does not count).
+    `cross_language binding` reads an optional `revocation_list` member (`declaration`, `list`,
+    `evaluated_at`); its exit codes are unchanged, and only a declaration that is not a JSON object
+    is exit 2.
+- Inference-Service History is written against `evidence-interop/1` (AAC#484): a node serves a
+  History under /0 or /1, whichever the request names, and under /1 sheds load with
+  `capacity_exceeded` (`UNKNOWN`) instead of `policy_declined` (`WITHHELD`). Its definitions,
+  Histories and digests do not change. `vectors/inference-service-history-v0/` stays the frozen /0
+  set; new `vectors/inference-service-history-v0-interop-v1/` (28 cases: the 27 under /1 and
+  `refused-capacity-exceeded`), from the same generator with `--profile 1`.
+- Interop profile `evidence-interop/1` (`spec/interop-profile-v1.md`, AAC#479): `evidence-interop/0`
+  with Evidence Request re-pinned from -01 to -02 as posted (2026-10-31, archive SHA-256
+  `ee5e2b90…`). §9.1 lists ten refusal reasons, and §8.1 maps `capacity_exceeded` and
+  `request_unauthenticated` to `UNKNOWN`, never `WITHHELD`. Load shedding is `capacity_exceeded`,
+  so `policy_declined` and `not_authorized` are statements about policy. A refusal's reason is
+  checked against the tokens of the identifier its request asks for. -02 §4.7 (unavailable-window
+  statements) is deferred (P-66); adopting it later most likely takes `evidence-interop/2`.
+  `spec/interop-profile-v0.md` and its corpora are unchanged and frozen at 1456285. New corpora
+  `vectors/interop-profile-v1/` (58 cases) and `vectors/interop-profile-v1-requirement-facts/`
+  (2), from the same generator with `--profile 1`. The six host profiles that cite
+  `evidence-interop/0` each state that they stay on it. Python `interop_profile` and Go
+  `evidencerequest` verify both identifiers (`PROFILE_IDS`, `Profiles`); Python
+  `evidence_request.sign_envelope` and `Envelope.verify_for` take `profile` (default /0; the
+  envelope must name the identifier requested), and Go `ParseRequest` accepts a /1 request and
+  `Refusal.ConformingUnder` and `VerifyForProfile` check a refusal under a given identifier
+  (`Conforming` and `VerifyFor` stay /0's).
+- Evidence Request -02 refusal reasons `capacity_exceeded` (a limit of the responder's own: load, a
+  size limit, a full replay cache, a transient fault) and `request_unauthenticated` (a requester
+  authentication a deployment profile defines does not verify) (AAC#478, Mesh-LLM/capsules-plugin#114).
+  Load shedding refuses `capacity_exceeded`, not `policy_declined`, so `policy_declined` and
+  `not_authorized` are statements about policy; `capacity_exceeded` is never a retention breach and
+  `request_unauthenticated` is a property of the request. New corpus
+  `vectors/evidence-request/refusal-02.json` (11 cases). Go `evidencerequest` and Python
+  `agent_action_capsule.evidence_request` register both tokens (`RefusalReasons`,
+  `REFUSAL_REASONS`) and classify them under a retention commitment; both read the new corpus. The
+  interop profile's `evidence-interop/0` keeps the eight -01 tokens, so Go `Refusal.Conforming`
+  and `VerifyFor` refuse a refusal with either new token, while `CheckRefusal` (the ER-level
+  check) accepts it; `evidence-interop/1` registers both (below).
+- Evidence Request -02 (`spec/draft-mih-agent-evidence-request-02.md`, dated 2026-10-30, not
+  posted), cut from the posted -01; `spec/Makefile` `EVREQ` builds -02. New §4.7 "Unavailable-Window
+  Statements" (AAC#473): a responder MAY seal a signed, registered statement that it was unavailable
+  from `start` to `end`, with one `reason_class` from a closed list (`flood`, `maintenance`,
+  `outage`, `other_declared`), not a registry. A reader that holds an absence and a statement
+  covering it shows "no answer; holder states unavailability" with the class and the stated period,
+  never a refusal and never as if no statement existed; shows the statement as the responder's own
+  word, never as proof of attack; and shows its registration time (its earliest receipt from a
+  transparency service the reader accepts as independent of the responder) relative to the close of
+  the waiting window, labelled "stated afterwards" when later. The absence record and any retention
+  commitment it cites are unchanged. §3 adds the terms, §4.4, §4.5 and §4.6 say the absence is
+  unchanged, Security, Privacy and IANA Considerations cover the statement, and Appendix A has a
+  worked example. Every -01 section number is unchanged. Vectors: new
+  `vectors/evidence-request/unavailable-window.json` (35 cases) naming -02, generated by
+  `python/scripts/generate_evidence_request_vectors.py` and checked by
+  `python/tests/test_evidence_request_vectors.py`. Changed released files:
+  `vectors/evidence-request/manifest.json`, `vectors/evidence-request/SHA256SUMS`,
+  `vectors/evidence-request/README.md`, `vectors/SHA256SUMS` and `vectors/README.md`. No existing
+  case file changed.
+
+- Evidence Request -01 (`spec/draft-mih-agent-evidence-request-01.md`, dated and posted
+  2026-10-29). The source edited in place below is now the -01 file. `spec/draft-mih-agent-evidence-request-00.{md,xml,txt}`
+  are restored to the posted -00 (commit `bab723f`; xml and txt byte-equal to the IETF archive),
+  and `spec/Makefile` `EVREQ` builds -01. New in -01 besides §3.1.1 below: the artifact response
+  envelope carries the request digest, an issuance time and a signature over both, the artifact
+  digest and the resolved anchor (§4.1); the OPTIONAL `categories` request field, a category set
+  identifier and category names, OPTIONAL to implement, an input of the artifact when honored
+  and honored alike for every requester, with `coverage` unchanged (§3.9, §5); carriage rules
+  and A2A and MCP bindings (§10.1-§10.3); RFC 4648 normative. Vectors: new
+  `vectors/evidence-request/categories.json` (14 cases) and `carriage.json` (21 cases), both
+  naming -01; `carries.json` now names -01, its cases unchanged. The -00 corpora are unchanged.
+  `python/tests/test_evidence_request_vectors.py` checks each corpus's cited sections against the
+  revision it names.
+- Evidence Request (source then named `-00.md`, now `spec/draft-mih-agent-evidence-request-01.md`): new §3.1.1 "What
+  a Record Carries" defines which record members carry a `correlation` identifier and what makes
+  a record cite an `exchange` half. The record's format fixes it. For Evidence Layer records that
+  is the header's `subject_ref` and any field a profile adds as an equivalent correlation field
+  (such as a `correlation` map), and a `links` entry of type `cites`. For Capsules it is the
+  correlation fields the Capsule draft names (§3.4 there), and a `references` entry with `citation_purpose` `counterparty_half`
+  (`responds_to` does not cite a half). A requester that does not implement a record's format
+  treats the record as unchecked, never as not carrying. Vectors: new
+  `vectors/evidence-request/carries.json` (5 cases: a positive and a negative per subject form,
+  plus a `counterparty_half` entry naming another half). Changed released files: `vectors/evidence-request/manifest.json`,
+  `vectors/evidence-request/SHA256SUMS` and `vectors/evidence-request/README.md`, plus
+  `vectors/SHA256SUMS` and `vectors/README.md`. No existing case file changed.
+
+- Spec, schemas and vectors: Result v0's `type: close` claim is normative
+  (`spec/evidence-result-v0.md` §4.1, the 2026-10-26 ruling), using the `close/v1` body. A close
+  claim's `close_ref` MUST cite a `close/v1` record and its `period` MUST equal that Close's; a
+  verifier in this revision still reads only the cited Close's header. `close/v1`'s `head` and
+  `counts_by_kind` describe the range of its store's records the Close covers: `head` is that
+  range's last record (for an empty range, the record just before it), not necessarily the store's
+  last record when the Close is appended, and `counts_by_kind` counts the records in it, which can
+  begin before `period.start`; the Close's `closes` links can name a subset of that range
+  (`spec/judge-record-family-v1.md` §3; descriptions only in `schemas/judge/close-v1.json`, so
+  validation is unchanged). The close fixtures' Close records now carry `close/v1` bodies, which
+  changes every close fixture's digests, and the checker validates them. The `ClaimType` description
+  in `schemas/evidence-result-v0.json` and the Go copy say `close` is normative.
+- Vectors: `vectors/controller-binding-v0/` gains `no-half-key-bound`, its 26th case: a valid
+  binding of the third producer key to the `bip340` key, naming neither half's key, so it does not
+  bind the pair (`spec/controller-binding-v0.md` §6.2, §10). It catches a port that decides
+  `binds_pair` by whether the record names both halves' keys alike, which `other-keys` does not,
+  and it is the case where the `cross_language binding` vector test's node key is not named
+  (exit 1). Go: `Binds` documents that it reports membership only; a caller that needs the key's
+  role reads `Claim` and `Delegator` (#468). No behavior change.
+
+## ts 0.11.0 — 2026-10-31
+
+Tag `ts/v0.11.0`.
+
+- **Breaking**, TypeScript: the two calibration readers read
+  `calibration-summary/v1` as `schemas/judge/calibration-summary-v1.json` defines it, and the cited
+  per-case ratings as `schemas/judge/human-rating-v1.json` does (AAC#446). New module
+  `calibration-summary` (`readCalibrationSummary`, `readHumanRating`) returns a record only when it
+  matches its schema exactly and every count has `k <= n`; a record with a stored rate or any other
+  member the schema lacks reads as not matching. The outcome-report model's `calibration` is now
+  `CalibrationReading[]`: one per `calibration` claim, with the summary it cites, its clauses' stated
+  agreement and drift, and the `human-rating/v1` records it cites (each digest read once). Each
+  clause's agreement is recomputed from those ratings and compared with the stated count
+  (`agreementCheck`: `matches`, `mismatch` only when the ratings contradict the stated count, or
+  `not_recomputable`); the stated count is never replaced, and `ratingsOutsideClauses` counts
+  ratings no clause counts. The recompute rests on reader conventions that neither the schemas nor
+  the judge record family spec state, pending evidencebook-skills#73 and #74: a rating is bound
+  to the requirement claim that cites its rated case, a `clause_ref` is read as that claim's
+  `requirement_ref`, a rating counts in k and n only when both its `label` and the judge's verdict
+  are `met` or `not_met` (agreeing when they are equal; `not_evaluable`, `out_of_scope` and any
+  other value on either side leave it out, as settled with Sherlock2), and the cited ratings are a
+  sample of a clause's cases, not all of them. `heldCount` (judge `met`, rater `not_met`) and
+  `addedCount` (judge `not_met`, rater `met`) are read from the bound ratings, each rating digest
+  counted once across claims.
+  `CalibrationWeek` and `CalibrationSample` are removed. The evidence graph's `calibration` node is
+  `{capsuleId, matchesSchema, summary}`, matched on `record_version`; `CalibrationCount`,
+  `calibrationCount`, `confusion`, `correctedRate` and `periodWindow` are removed. No reader computes
+  or stores a rate or percentage. capsule-viewer#121 adopts the new shapes. New devDependency
+  `ajv` 8.20.0, used only by the test that checks the fixtures against the schemas.
+
+- Security, strict Ed25519 on trusted-key paths: each Ed25519 check under a pinned, registered or
+  trusted key now uses the strict rule of #447 (A and R canonical and not of small order, S < L,
+  then the cofactorless check), so a small-order key no longer verifies a forgery over any message,
+  except the record-key paths left for #322 (Go `evidencerequest.VerifySignature` in `reply.go`, and
+  the Go, Rust, TypeScript and Python producer envelopes). Go: the
+  interop profile's envelope, refusal and acceptance signatures, the CLL checkpoint
+  (`anchor_inclusion` step 10), the native JWS check (`CheckJWSEdDSA`), controller-binding and
+  revocation signatures by an `ed25519` key, and the settlement `wrapped_resigned` check; the
+  helper moves from `witness` to `internal/ed25519strict`. Python: `interop_profile` (every
+  signature it checks), `evidence_request` (which already refused a small-order key, and whose
+  `cryptography` verify already refused a non-canonical R and S >= L; a small-order R is now
+  refused too), the settlement `wrapped_resigned` check and `verify --transparent` (the Signed
+  Statement under the issuer key and each receipt under the log key); the helper moves from
+  `witness` to `agent_action_capsule._ed25519_strict`. TypeScript: the settlement
+  `wrapped_resigned` check and countersign/v1 signatures, which no longer depend on whether the
+  runtime's WebCrypto, which varies by version, refuses these; the helper moves from
+  `cose-receipt.ts` to `ed25519-strict.ts`. Honest signatures verify as before. (#448)
+- Controller Binding v0: a using profile may declare a revocation list complete (AAC#482,
+  `spec/controller-binding-v0.md` §5.1, §6.1, §9.4, §12; CB-1 narrowed). Additive: with no
+  declaration every result is as before.
+  - The list is a JSON array of revocation statements. The declaration beside it names the
+    `profile`, the party that asserts completeness (`asserted_by`), the `binding`, the list's
+    SHA-256 (`list_digest`), `as_of` and the profile's freshness bound `max_age` in seconds.
+  - `controller_binding_revocation` is `PASS` when the declaration counts: it names this binding
+    and these octets, `as_of` is at or after every T and at or before the evaluation time E, and
+    E is at most `max_age` after `as_of`. The `PASS` is reported as the asserting party's statement
+    about that list, never as proof that no statement exists. Otherwise it is `NOT_CHECKED`, never
+    `FAIL`; a statement in the list that applies is `FAIL` whether or not the declaration counts.
+  - A malformed declaration does not count, and the list's entries are still received statements.
+    With no T, no declaration counts. E is the evaluation time, which a using profile may pin.
+    `max_age` is compared in whole seconds. The declaration is unsigned, so a verifier takes it only
+    through the using profile's own channel and reports `asserted_by` as delivered.
+  - `vectors/controller-binding-v0/`: sixteen new cases (`complete-list`,
+    `complete-list-statement-by-other-key`, `complete-list-revoked`, `complete-list-stale`,
+    `complete-list-past-max-age`, `complete-list-as-of-future`, `complete-list-other-binding`,
+    `complete-list-digest-mismatch`, `complete-list-not-an-array`, `complete-list-large-max-age`,
+    `complete-list-extra-member`, `complete-list-max-age-negative`,
+    `complete-list-max-age-fractional`, `complete-list-max-age-too-large`,
+    `complete-list-as-of-malformed`, `complete-list-malformed-revoked`), 42 in all; the first 26
+    are unchanged.
+  - Go: `controllerbinding` gains `Declaration`, `ParseDeclaration`, `RevocationList`
+    (`Options.RevocationList`, carrying the declaration's JSON object as received) and `ListReport`
+    (`Report.RevocationList`, with a diagnostic `reason` when the declaration does not count).
+    `cross_language binding` reads an optional `revocation_list` member (`declaration`, `list`,
+    `evaluated_at`); its exit codes are unchanged, and only a declaration that is not a JSON object
+    is exit 2.
+- Inference-Service History is written against `evidence-interop/1` (AAC#484): a node serves a
+  History under /0 or /1, whichever the request names, and under /1 sheds load with
+  `capacity_exceeded` (`UNKNOWN`) instead of `policy_declined` (`WITHHELD`). Its definitions,
+  Histories and digests do not change. `vectors/inference-service-history-v0/` stays the frozen /0
+  set; new `vectors/inference-service-history-v0-interop-v1/` (28 cases: the 27 under /1 and
+  `refused-capacity-exceeded`), from the same generator with `--profile 1`.
+- Interop profile `evidence-interop/1` (`spec/interop-profile-v1.md`, AAC#479): `evidence-interop/0`
+  with Evidence Request re-pinned from -01 to -02 as posted (2026-10-31, archive SHA-256
+  `ee5e2b90…`). §9.1 lists ten refusal reasons, and §8.1 maps `capacity_exceeded` and
+  `request_unauthenticated` to `UNKNOWN`, never `WITHHELD`. Load shedding is `capacity_exceeded`,
+  so `policy_declined` and `not_authorized` are statements about policy. A refusal's reason is
+  checked against the tokens of the identifier its request asks for. -02 §4.7 (unavailable-window
+  statements) is deferred (P-66); adopting it later most likely takes `evidence-interop/2`.
+  `spec/interop-profile-v0.md` and its corpora are unchanged and frozen at 1456285. New corpora
+  `vectors/interop-profile-v1/` (58 cases) and `vectors/interop-profile-v1-requirement-facts/`
+  (2), from the same generator with `--profile 1`. The six host profiles that cite
+  `evidence-interop/0` each state that they stay on it. Python `interop_profile` and Go
+  `evidencerequest` verify both identifiers (`PROFILE_IDS`, `Profiles`); Python
+  `evidence_request.sign_envelope` and `Envelope.verify_for` take `profile` (default /0; the
+  envelope must name the identifier requested), and Go `ParseRequest` accepts a /1 request and
+  `Refusal.ConformingUnder` and `VerifyForProfile` check a refusal under a given identifier
+  (`Conforming` and `VerifyFor` stay /0's).
+- Evidence Request -02 refusal reasons `capacity_exceeded` (a limit of the responder's own: load, a
+  size limit, a full replay cache, a transient fault) and `request_unauthenticated` (a requester
+  authentication a deployment profile defines does not verify) (AAC#478, Mesh-LLM/capsules-plugin#114).
+  Load shedding refuses `capacity_exceeded`, not `policy_declined`, so `policy_declined` and
+  `not_authorized` are statements about policy; `capacity_exceeded` is never a retention breach and
+  `request_unauthenticated` is a property of the request. New corpus
+  `vectors/evidence-request/refusal-02.json` (11 cases). Go `evidencerequest` and Python
+  `agent_action_capsule.evidence_request` register both tokens (`RefusalReasons`,
+  `REFUSAL_REASONS`) and classify them under a retention commitment; both read the new corpus. The
+  interop profile's `evidence-interop/0` keeps the eight -01 tokens, so Go `Refusal.Conforming`
+  and `VerifyFor` refuse a refusal with either new token, while `CheckRefusal` (the ER-level
+  check) accepts it; `evidence-interop/1` registers both (below).
+- Evidence Request -02 (`spec/draft-mih-agent-evidence-request-02.md`, dated 2026-10-30, not
+  posted), cut from the posted -01; `spec/Makefile` `EVREQ` builds -02. New §4.7 "Unavailable-Window
+  Statements" (AAC#473): a responder MAY seal a signed, registered statement that it was unavailable
+  from `start` to `end`, with one `reason_class` from a closed list (`flood`, `maintenance`,
+  `outage`, `other_declared`), not a registry. A reader that holds an absence and a statement
+  covering it shows "no answer; holder states unavailability" with the class and the stated period,
+  never a refusal and never as if no statement existed; shows the statement as the responder's own
+  word, never as proof of attack; and shows its registration time (its earliest receipt from a
+  transparency service the reader accepts as independent of the responder) relative to the close of
+  the waiting window, labelled "stated afterwards" when later. The absence record and any retention
+  commitment it cites are unchanged. §3 adds the terms, §4.4, §4.5 and §4.6 say the absence is
+  unchanged, Security, Privacy and IANA Considerations cover the statement, and Appendix A has a
+  worked example. Every -01 section number is unchanged. Vectors: new
+  `vectors/evidence-request/unavailable-window.json` (35 cases) naming -02, generated by
+  `python/scripts/generate_evidence_request_vectors.py` and checked by
+  `python/tests/test_evidence_request_vectors.py`. Changed released files:
+  `vectors/evidence-request/manifest.json`, `vectors/evidence-request/SHA256SUMS`,
+  `vectors/evidence-request/README.md`, `vectors/SHA256SUMS` and `vectors/README.md`. No existing
+  case file changed.
+
+- Evidence Request -01 (`spec/draft-mih-agent-evidence-request-01.md`, dated and posted
+  2026-10-29). The source edited in place below is now the -01 file. `spec/draft-mih-agent-evidence-request-00.{md,xml,txt}`
+  are restored to the posted -00 (commit `bab723f`; xml and txt byte-equal to the IETF archive),
+  and `spec/Makefile` `EVREQ` builds -01. New in -01 besides §3.1.1 below: the artifact response
+  envelope carries the request digest, an issuance time and a signature over both, the artifact
+  digest and the resolved anchor (§4.1); the OPTIONAL `categories` request field, a category set
+  identifier and category names, OPTIONAL to implement, an input of the artifact when honored
+  and honored alike for every requester, with `coverage` unchanged (§3.9, §5); carriage rules
+  and A2A and MCP bindings (§10.1-§10.3); RFC 4648 normative. Vectors: new
+  `vectors/evidence-request/categories.json` (14 cases) and `carriage.json` (21 cases), both
+  naming -01; `carries.json` now names -01, its cases unchanged. The -00 corpora are unchanged.
+  `python/tests/test_evidence_request_vectors.py` checks each corpus's cited sections against the
+  revision it names.
+- Evidence Request (source then named `-00.md`, now `spec/draft-mih-agent-evidence-request-01.md`): new §3.1.1 "What
+  a Record Carries" defines which record members carry a `correlation` identifier and what makes
+  a record cite an `exchange` half. The record's format fixes it. For Evidence Layer records that
+  is the header's `subject_ref` and any field a profile adds as an equivalent correlation field
+  (such as a `correlation` map), and a `links` entry of type `cites`. For Capsules it is the
+  correlation fields the Capsule draft names (§3.4 there), and a `references` entry with `citation_purpose` `counterparty_half`
+  (`responds_to` does not cite a half). A requester that does not implement a record's format
+  treats the record as unchecked, never as not carrying. Vectors: new
+  `vectors/evidence-request/carries.json` (5 cases: a positive and a negative per subject form,
+  plus a `counterparty_half` entry naming another half). Changed released files: `vectors/evidence-request/manifest.json`,
+  `vectors/evidence-request/SHA256SUMS` and `vectors/evidence-request/README.md`, plus
+  `vectors/SHA256SUMS` and `vectors/README.md`. No existing case file changed.
+
+- Controller Binding v0: a `bip340` key type, so a key can be bound to a Nostr identity
+  (`spec/controller-binding-v0.md` §3.3, §4.1, §9.3; new open points CB-8 and CB-9). Additive: a
+  record without the new optional `key_types` member binds two `ed25519` keys, as before, and no
+  existing vector changes.
+  - **`key_types`** names each bound key's type, because an Ed25519 key and a BIP-340 x-only key are
+    both 64 hex characters. A token a verifier does not know gives `controller_binding_signatures`
+    `NOT_CHECKED`.
+  - **How a `bip340` key signs** a binding record or a revocation statement: a Nostr event (NIP-01)
+    of kind 3374, with no tags and the content `<version>:<digest>`, so a key holder signs with the
+    tools that already hold a Nostr key. `sig` carries the event's `created_at` and its BIP-340
+    signature.
+  - `spec/REGISTRY.md`: new provisional rows for the two key types and the event kind.
+  - **The nonce** of a record with a `bip340` key is at least 32 hex characters, drawn from 128
+    random bits (§3.1, §9.3): the binding digest does not cover `sigs`, so the nonce alone keeps a
+    publicly listed digest from being matched to a guessed pair of keys.
+  - `vectors/controller-binding-v0/`: eleven new cases (`valid-nostr-key`, `nostr-key-read-as-ed25519`,
+    `nostr-wrong-digest`, `nostr-other-kind`, `nostr-revoked`, `nostr-nonce-short`,
+    `nostr-sig-malformed`, `nostr-created-at-negative`, `nostr-created-at-text`,
+    `key-types-malformed`, `key-types-unknown`), 25 in all. The Python test
+    checks them with a BIP-340 check written from the BIP and run against five of its own test
+    vectors.
+
+- Spec, schemas and vectors: Result v0's `type: close` claim is normative
+  (`spec/evidence-result-v0.md` §4.1, the 2026-10-26 ruling), using the `close/v1` body. A close
+  claim's `close_ref` MUST cite a `close/v1` record and its `period` MUST equal that Close's; a
+  verifier in this revision still reads only the cited Close's header. `close/v1`'s `head` and
+  `counts_by_kind` describe the range of its store's records the Close covers: `head` is that
+  range's last record (for an empty range, the record just before it), not necessarily the store's
+  last record when the Close is appended, and `counts_by_kind` counts the records in it, which can
+  begin before `period.start`; the Close's `closes` links can name a subset of that range
+  (`spec/judge-record-family-v1.md` §3; descriptions only in `schemas/judge/close-v1.json`, so
+  validation is unchanged). The close fixtures' Close records now carry `close/v1` bodies, which
+  changes every close fixture's digests, and the checker validates them. The `ClaimType` description
+  in `schemas/evidence-result-v0.json` and the Go copy say `close` is normative.
+- Vectors: `vectors/controller-binding-v0/` gains `no-half-key-bound`, its 26th case: a valid
+  binding of the third producer key to the `bip340` key, naming neither half's key, so it does not
+  bind the pair (`spec/controller-binding-v0.md` §6.2, §10). It catches a port that decides
+  `binds_pair` by whether the record names both halves' keys alike, which `other-keys` does not,
+  and it is the case where the `cross_language binding` vector test's node key is not named
+  (exit 1). Go: `Binds` documents that it reports membership only; a caller that needs the key's
+  role reads `Claim` and `Delegator` (#468). No behavior change.
+
+- Inference-Service History Profile v0 (`spec/inference-service-history-profile-v0.md`, new open
+  points SH-1 to SH-14), a host profile beside the personal-agent one. A History's subject is a node
+  key; it counts exchanges served and requested apart, checkpoints, witness receipts and referee
+  verdicts; it embeds `history_card/1` unchanged.
+  - Two levels: Standard (the same bytes for every requester; `stream_interval`, with the
+    population `NOT_CHECKED` for counts) and Detailed (recipient-specific; `holder_selected`).
+  - Period counts are REQUIRED to be closed, aligned, non-overlapping and fixed once produced, with
+    a per-cell floor and complementary suppression; any other interval is refused `policy_declined`.
+    A Standard History is answered only at an anchor on a period boundary, and refused
+    `policy_declined` at any other (`period_anchor`).
+  - Labels `self_reported`, `peer_confirmed` (the other party's own signed half, joined by client
+    nonce and citation) and `corroborated` (never derived in v0); a label is never stronger than its
+    evidence.
+  - Session agreements use IP §11.1.3 unchanged. No score, ordering or routing output.
+  - A host definition conforms by its digest when it carries `profile`, `coverage_declaration` and
+    `period_policy` (SH-13).
+- New corpus `vectors/inference-service-history-v0/` (twenty-seven cases), generated by
+  `python/scripts/generate_inference_service_history_v0_vectors.py` and checked by
+  `python/tests/test_inference_service_history_v0_vectors.py`. Its definitions, history card, period
+  counts and halves are fixed for the vectors only (profile §9). Changed released files:
+  `vectors/README.md`, `vectors/manifest.json`, `vectors/SHA256SUMS` and
+  `python/scripts/generate_all_vectors.py`. (#315)
+
+- Spec: `spec/inference-service-history-profile-v0.md`'s Dependency boundary and §12 "No ordering"
+  bullet now say the profile defines no score, rank or ordering of nodes and a verifier outputs none,
+  and that a requester MAY read a History or a history card as input to its own admission policy,
+  which admits or refuses each candidate and never ranks them. The definition frame is unchanged, so
+  no definition digest changes. (#451, #459)
+
+- Spec: `spec/interop-profile-v0.md` §11.1.5 rule 2 (`acceptance_ordering` `FAIL`) now applies only
+  when the accepted record's `issued_at` is later than a time held for the action. An `issued_at`
+  equal to that time after the reduction to the §5.2 form (to the second) no longer reads as an
+  acceptance made after the action; rules 4 and 5 decide, and a receipt at that same time gives
+  `INCONCLUSIVE`. Times are compared as written, so a producer that coarsens committed times (for
+  example to the minute, Evidence Layer -00 §12.1) coarsens `issued_at` and `received_at` the same
+  way. The Python verifier follows, and
+  `vectors/interop-profile-v0/` adds `acceptance-equal-time-H` and
+  `acceptance-after-action-by-a-second-I`, one on each side of the boundary.
+
+- Spec and vectors, Interop Profile re-pinned to Evidence Request -01: `spec/interop-profile-v0.md`
+  now pins `draft-mih-agent-evidence-request-01` as posted (SHA-256 of the `.txt`) instead of -00,
+  still under `evidence-interop/0` (P-64). A responder under the profile ignores ER -01's
+  `categories`, so the artifact stays a function of (subject, resolved anchor, derivation). The
+  text no longer says the profile overrides ER on GET, credits the envelope's request digest,
+  issuance time and signature to ER -01 §4.1 items 4–6, and cites ER -01 §10.1–§10.3 for the A2A
+  and MCP bindings, which match §11.4. The MCP `evidence_request` schema's `request` pattern
+  now admits the empty string (`*`, not `+`), which ER -01 §10.3 refuses `request_malformed`;
+  the Python and Go carriage checks already did. **Vector change for every implementation:** the manifest
+  `drafts` value in `vectors/interop-profile-v0/` is now `draft-mih-agent-evidence-request-01`
+  (four occurrences, in the `carriage-*` cases); no other byte of the vectors and no case count
+  changes. The ER conformance vectors (`vectors/evidence-request/`) and the ER
+  implementations stay on -00. (#453)
+
+## go 0.16.0 — 2026-10-30
+
+Tag `go/v0.16.0`.
+
+- Go: `controllerbinding` verifies the `bip340` key type of Controller Binding v0. It reads
+  `key_types` (absent means both `ed25519`; a token §3.3 does not list gives
+  `controller_binding_signatures` `NOT_CHECKED`), requires a `nonce` of at least 32 lowercase hex
+  characters when a `bip340` key is named, and checks a `bip340` key's signature and revocation statement by
+  rebuilding the kind 3374 Nostr event's id and verifying it under BIP-340, with
+  `github.com/btcsuite/btcd/btcec/v2/schnorr` (new dependency), checked against the five BIP-340
+  test vectors the Python test uses. `cross_language binding` accepts these records unchanged.
+  Both run all 25 cases of `vectors/controller-binding-v0/`. `Applies()` and the CLI's exit codes
+  are unchanged.
+
+- Controller Binding v0: a `bip340` key type, so a key can be bound to a Nostr identity
+  (`spec/controller-binding-v0.md` §3.3, §4.1, §9.3; new open points CB-8 and CB-9). Additive: a
+  record without the new optional `key_types` member binds two `ed25519` keys, as before, and no
+  existing vector changes.
+  - **`key_types`** names each bound key's type, because an Ed25519 key and a BIP-340 x-only key are
+    both 64 hex characters. A token a verifier does not know gives `controller_binding_signatures`
+    `NOT_CHECKED`.
+  - **How a `bip340` key signs** a binding record or a revocation statement: a Nostr event (NIP-01)
+    of kind 3374, with no tags and the content `<version>:<digest>`, so a key holder signs with the
+    tools that already hold a Nostr key. `sig` carries the event's `created_at` and its BIP-340
+    signature.
+  - `spec/REGISTRY.md`: new provisional rows for the two key types and the event kind.
+  - **The nonce** of a record with a `bip340` key is at least 32 hex characters, drawn from 128
+    random bits (§3.1, §9.3): the binding digest does not cover `sigs`, so the nonce alone keeps a
+    publicly listed digest from being matched to a guessed pair of keys.
+  - `vectors/controller-binding-v0/`: eleven new cases (`valid-nostr-key`, `nostr-key-read-as-ed25519`,
+    `nostr-wrong-digest`, `nostr-other-kind`, `nostr-revoked`, `nostr-nonce-short`,
+    `nostr-sig-malformed`, `nostr-created-at-negative`, `nostr-created-at-text`,
+    `key-types-malformed`, `key-types-unknown`), 25 in all. The Python test
+    checks them with a BIP-340 check written from the BIP and run against five of its own test
+    vectors.
+
+## python 0.13.0 — 2026-10-30
+
+Tag `python/v0.13.0`.
+
+- Inference-Service History Profile v0 (`spec/inference-service-history-profile-v0.md`, new open
+  points SH-1 to SH-14), a host profile beside the personal-agent one. A History's subject is a node
+  key; it counts exchanges served and requested apart, checkpoints, witness receipts and referee
+  verdicts; it embeds `history_card/1` unchanged.
+  - Two levels: Standard (the same bytes for every requester; `stream_interval`, with the
+    population `NOT_CHECKED` for counts) and Detailed (recipient-specific; `holder_selected`).
+  - Period counts are REQUIRED to be closed, aligned, non-overlapping and fixed once produced, with
+    a per-cell floor and complementary suppression; any other interval is refused `policy_declined`.
+    A Standard History is answered only at an anchor on a period boundary, and refused
+    `policy_declined` at any other (`period_anchor`).
+  - Labels `self_reported`, `peer_confirmed` (the other party's own signed half, joined by client
+    nonce and citation) and `corroborated` (never derived in v0); a label is never stronger than its
+    evidence.
+  - Session agreements use IP §11.1.3 unchanged. No score, ordering or routing output.
+  - A host definition conforms by its digest when it carries `profile`, `coverage_declaration` and
+    `period_policy` (SH-13).
+- New corpus `vectors/inference-service-history-v0/` (twenty-seven cases), generated by
+  `python/scripts/generate_inference_service_history_v0_vectors.py` and checked by
+  `python/tests/test_inference_service_history_v0_vectors.py`. Its definitions, history card, period
+  counts and halves are fixed for the vectors only (profile §9). Changed released files:
+  `vectors/README.md`, `vectors/manifest.json`, `vectors/SHA256SUMS` and
+  `python/scripts/generate_all_vectors.py`. (#315)
+
+- Spec: `spec/inference-service-history-profile-v0.md`'s Dependency boundary and §12 "No ordering"
+  bullet now say the profile defines no score, rank or ordering of nodes and a verifier outputs none,
+  and that a requester MAY read a History or a history card as input to its own admission policy,
+  which admits or refuses each candidate and never ranks them. The definition frame is unchanged, so
+  no definition digest changes. (#451, #459)
+
+- Spec: `spec/interop-profile-v0.md` §11.1.5 rule 2 (`acceptance_ordering` `FAIL`) now applies only
+  when the accepted record's `issued_at` is later than a time held for the action. An `issued_at`
+  equal to that time after the reduction to the §5.2 form (to the second) no longer reads as an
+  acceptance made after the action; rules 4 and 5 decide, and a receipt at that same time gives
+  `INCONCLUSIVE`. Times are compared as written, so a producer that coarsens committed times (for
+  example to the minute, Evidence Layer -00 §12.1) coarsens `issued_at` and `received_at` the same
+  way. The Python verifier follows, and
+  `vectors/interop-profile-v0/` adds `acceptance-equal-time-H` and
+  `acceptance-after-action-by-a-second-I`, one on each side of the boundary.
+
+- Spec and vectors, Interop Profile re-pinned to Evidence Request -01: `spec/interop-profile-v0.md`
+  now pins `draft-mih-agent-evidence-request-01` as posted (SHA-256 of the `.txt`) instead of -00,
+  still under `evidence-interop/0` (P-64). A responder under the profile ignores ER -01's
+  `categories`, so the artifact stays a function of (subject, resolved anchor, derivation). The
+  text no longer says the profile overrides ER on GET, credits the envelope's request digest,
+  issuance time and signature to ER -01 §4.1 items 4–6, and cites ER -01 §10.1–§10.3 for the A2A
+  and MCP bindings, which match §11.4. The MCP `evidence_request` schema's `request` pattern
+  now admits the empty string (`*`, not `+`), which ER -01 §10.3 refuses `request_malformed`;
+  the Python and Go carriage checks already did. **Vector change for every implementation:** the manifest
+  `drafts` value in `vectors/interop-profile-v0/` is now `draft-mih-agent-evidence-request-01`
+  (four occurrences, in the `carriage-*` cases); no other byte of the vectors and no case count
+  changes. The ER conformance vectors (`vectors/evidence-request/`) and the ER
+  implementations stay on -00. (#453)
+
+- Interop profile verifier (Python): times take ASCII digits only, as RFC 3339's DIGIT is, so a
+  time written in another script's digits is no longer read (`_common.parse_time`,
+  `is_profile_time`); and a §11.5 fixture execution record that JCS cannot represent, for example
+  one holding an unpaired surrogate, is unreadable, as an acceptance record or receipt already was
+  (`acceptance.read_fixture_execution_record`); and `evaluate_acceptance` refuses a contract whose
+  `id` or `version` is not text, or whose `requirements` is not an array (`ValueError`), rather
+  than evaluating it. Found while porting §11.1 to Rust
+  (`rust/evidence-request`, feature `acceptance`).
+
+- Evidence Result v0 `plan_ref` and `dataset_ref` (Go, Python, TypeScript): the optional members,
+  digest refs that must appear together, name the Plan IR and the dataset a Result was computed
+  from (spec section 7.3). TypeScript's `validateEvidenceResult` accepts them and reports a
+  malformed ref or one present without the other; ts 0.9.0 refused a Result that carries either.
+  The Plan IR v0 also gains a dataset plan (population, window, filter) and a dataset document,
+  with Go and Python gates and vectors. (#443, evidencebook#107)
+
+- Spec: `spec/standard-history-v0.md` defines the derivation `standard_history/1`, now a row of
+  the Evidence Request derivation registry (`spec/REGISTRY.md` §16): a recipient-free card, as of
+  one anchor, that counts the holder's deals in the window its policy sets, by outcome, value band,
+  role, how it happened and disputes, every count with its denominator and no ratio. It also
+  defines the deal member `counterparty_class` (`person_agent`, `business_agent`, `shop_preauth`;
+  a `shop_preauth` deal is not counted) and the record kind `receipt_document`. Python:
+  `agent_action_capsule.standard_history` (`derive_card`, `check_card`) is the reference. Go: the
+  new package `standardhistory` (`Derive`, `Check`) is at parity with it. Both run
+  `vectors/standard-history-v0/` (9 positive, 19 negative). (#437, #440)
+
+- Security, strict witness receipts: an EdDSA witness receipt now verifies only under strict
+  Ed25519. The key A and the signature's R must be canonical and not of small order, and S must
+  be less than L, before the cofactorless check. Go's `crypto/ed25519.Verify` and Python's
+  `cryptography` accept a small-order key, and under the identity key the signature R = the
+  identity, S = 0 verifies over any root, so anyone could forge a receipt for a directory row
+  that pins such a key. Go (`witness.VerifyCOSEReceipt`), Python (`agent_action_capsule.witness`)
+  and TypeScript (`verifyCoseReceipt`, which no longer depends on the runtime's WebCrypto for
+  this) refuse it. `vectors/bundle/strict/` gains `neg-witness-cll-small-order-key` and its
+  directory row, and checkpointed-local-log's shared `ed25519-vectors.json` moves from
+  `ts/test/testdata/` to `vectors/cross-language/cll-ed25519-vectors.json`, which the Go, Python,
+  TypeScript and Rust tests all run. (#439, #447)
+
+- Vectors: `vectors/bundle/composed/` gains `agree-with-checkpoints`, the agree composition in
+  which the container and each member Bundle are their party's whole log, with a completeness
+  certificate and a signed COSE checkpoint under that party's published test seed. Every claim
+  passes, so the strict verdict of each Bundle and the full verdict are VALID; the case records
+  `expect.strict` and `expect.verdict`. The five existing cases are byte-identical. The Go, Python
+  and TypeScript vector tests check the strict verdicts and that no other case reaches VALID.
+  (#413)
+
+- Vectors: three Evidence Result v0 schema negatives on which Python's `re` and ECMA-262, the
+  regular-expression dialect of JSON Schema's `pattern`, disagree: a digest and an `applies_from`
+  followed by a newline, and a `contract_ref` holding U+FEFF. The Python reference
+  `schemas/check_evidence_result_examples.py` now reads the schema's patterns as ECMA-262, as the Go
+  gate `evidenceresult` already did, so it refuses all three. The schema is unchanged. (#434, #436)
+
+- Schemas: `schemas/evidence-contract-v0.json`, the Evidence Contract v0 schema, now lives here
+  beside `evidence-result-v0.json` with `$id`
+  `https://agentactioncapsule.org/schemas/evidence-contract-v0.json`. Its bytes are capsule-engine's
+  copy (SHA-256 `6b969610e6f120a9f5b98555aa5045644c62665f14075bb83fb9e78bab21b770`, the interop
+  profile's EC pin) with only the `$id` line changed, which `schemas/check_evidence_contract_examples.py`
+  checks. That checker also validates the contract in every vector corpus that carries one, with
+  its pinned schema digest (`personal-history-basic-v0` still pins capsule-engine's older copy). The
+  interop profile's EC pin is unchanged.
+
+- **Breaking**, spec: the presentation contract moved to capsule-viewer, so this repository no
+  longer states conformance for manifests, registries, resolution or I4; a claim of
+  `presentation-contract-v0` conformance now refers to capsule-viewer's copy. What a page states
+  about verification stays here, in the new `spec/verification-display-v0.md`, with its words
+  unchanged except the edits listed in #400 and the contract's section numbers: the "Verified" gate
+  (§1), the check lists (§6.1), the banner (§6.2), evidentiary words (§7.1), `sha256-jcs-nonce256`
+  (§7.2) and invariants I1 (failure collapses to the refusal) and I3. It defines every term it uses
+  and has its own conformance line; `spec/check-verification-display-terms.py` checks the terms in
+  the Spec workflow. `spec/presentation-contract-v0.md` and `spec/presentation-builder-v0.md` are
+  now informative pointers that map each old section to its new home. `spec/contract-report-v1.md`
+  keeps §1 (the block) and §5 (earlier kinds); its §2 to §4 and example pack moved. The deprecation
+  table of the earlier kinds is now in `spec/REGISTRY.md` §14, its removal column rewritten (ts
+  0.8.0; the Go readers left with `go/presentation`). `spec/deal-reconcile-contract-v0.md` and
+  `spec/personal-agent-history-outcome-v0.md` cite `sha256-jcs-nonce256` there. (#379)
+
+- Vectors and schemas: `vectors/presentation-resolution/`, `schemas/presentation-manifest-v0.json`
+  with its examples and checker, and the contract-report wording-pack check moved to
+  capsule-viewer. The fragment codec vectors moved unchanged from
+  `ts/test/testdata/presentation-fragment-vectors.json` to `vectors/bundle/fragment/`, read by
+  the TypeScript and Go codec tests. `vectors/viewer-core-text/` cites the new document; its
+  bytes change, no case does. (#379)
 
 - Interop profile v0: the "Pins, never redefines" table pins CPB
   (`draft-mih-sokolov-scitt-payload-binding`) -05 and composition
@@ -9,6 +2437,7 @@
   profile takes nothing normative from composition -01. The README says a Capsule is declared
   under CPB, not registered in it: CPB keeps no registry of payload classes or artifact types.
   (#405)
+
 - Evidence Request refusals (Rust, Python): the signers carry the optional `detail` the Go signer
   already does (profile P-6). Rust adds `refusal::sign_with_detail` and a `Refusal.detail` field
   (`sign` is unchanged); Python adds `sign_refusal(..., detail=)` and a `Refusal.detail` field, and
@@ -16,27 +2445,7 @@
   signature and the request digest are the same with or without it. One new vector,
   `pos-detail-outside-signature`, is produced and read by Go, Python and Rust in both bindings.
   (#340)
-- TypeScript: the outcome-report model keeps a claim not yet in force (Evidence Result v0 §4.3,
-  contract-report-v1 §2) instead of dropping it. It sits in `Conversation.notYetInForce`, outside
-  every tally, count and roll-up. A conversation whose every claim is later is in
-  `OutcomeReportModel.notYetInForce` and in no day, count or roll-up, so it no longer reads as
-  "could not decide". A later claim that failed verification is still drawn failed. (#393)
-- Evidence Result v0 §3: `aggregate.coverage.requirements_covered`, OPTIONAL, lists the requirements
-  a run evaluated or excluded as `NOT_APPLICABLE`, as (`contract_ref`, `requirement_ref`) pairs. A
-  requirement outside the list was not run: in no count and no bucket. Absent means every
-  requirement of every cited contract, so existing Results read and digest unchanged. The checker
-  and the TypeScript validator refuse a list that omits a claimed requirement, lists a pair twice,
-  or lists more unclaimed requirements than `excluded_not_applicable`, and `ResultRoot` exposes it
-  as `requirementsCovered`. One positive and three negative vectors in `vectors/evidence-result/`.
-  A reader reads missing evaluations as not applicable only when the exclusions account for all of
-  them, and otherwise as a gap. (#355)
-- **Breaking**, TypeScript (ts 0.8.0): the outcome-report model reads a criterion with no claim as
-  not applicable only when `excluded_not_applicable` accounts for every missing claim; otherwise it
-  is the new verdict `no_claim`, a gap that rolls up as `not_evaluable`, never as passing. This
-  changes how existing Results read, without the member too: such a criterion used to read as not
-  applicable and count as passing. Without the member, the cited contract's `<check>.<criterion>`
-  requirements that no claim cites are criteria too. `OutcomeReportModel` adds `noClaimCount` and
-  `notRun`, the cited contract's requirements outside the covered list. (#355)
+
 - Strict witness receipts (Go, Python, Rust, TypeScript): each receipt result also reports
   `key_id`, the directory key id a passing receipt verified under, and `registration_time`, the
   `iat` (claim 6) the witness signed into a passing COSE Receipt's protected CWT claims (label 15),
@@ -47,27 +2456,7 @@
   siblings, pin it; every existing receipt result gains the three members. Rust's
   `WitnessReceiptResult` and `ReceiptCheck`, and TypeScript's `WitnessReceiptResult` and
   `ReceiptOutcome`, gain members, so code that builds them by hand must add them. (#392)
-- **Breaking**, TypeScript (ts 0.8.0): the page renderers under the `browser` condition are
-  removed: `renderEvidenceGraph`, `mountPresentation`, the outcome-report, compliance and composed
-  card renderers and their styles, the EU compliance card model, and `dist/evidence-graph.iife.js`.
-  capsule-viewer (`@action-state-group/capsule-viewer`) draws the page from AAC's verification
-  model. `browser.ts` now also exports `evidence-graph`, `outcome-report`,
-  `outcome-report-presentation` and `report-rows`, and `UNABLE_TO_VERIFY_LINES` moved to
-  `verification-page.ts` unchanged. (#379)
-- Go presentation gate: `presentation.DescribeBundle` reads a producer-selected Bundle as the
-  TypeScript context does, taking interval coverage and per-record membership from the strict
-  checks when they do not reject it, and `presentation.Verified` exempts its interval coverage as
-  `bundleVerified` does. Go refused the valid selection (`incomplete-producer-selected`) that the
-  TypeScript page renders, so capsule-cli's `presentation list` and `build` resolved a refusal for
-  it; every selection the strict checks call INVALID stays refused. The nine producer-selected
-  strict cases join `vectors/presentation-resolution/descriptors.json`, which both languages run;
-  no existing case changes. (#395)
-- TypeScript: `verificationBanner(context, stamps)` in `verification-page.ts` returns the banner a
-  page draws for a verified bundle context (presentation contract §6.2): its state, fixed line,
-  strict verdict, checkpoint state, details line, uncheckpointed count and, for a refused bundle,
-  the refusal line. The logic moved unchanged from the page renderer, which now draws from it, so a
-  viewer can state AAC's verdict in the core's words without computing one. Additive; the drawn page
-  does not change. (#379, capsule-viewer#79)
+
 - Strict witness receipts (Go, Python, Rust, TypeScript): a `checkpoint.witnesses` entry is
   malformed unless every member is present, `ts_url`, `entry_hash` and `receipt_b64` are non-empty
   strings, and `receipt_b64` is canonical standard base64. An entry with every member and a string
@@ -78,6 +2467,7 @@
   `witness_receipt_malformed:<index>`, with or without a row. Three new strict vectors,
   `neg-witness-malformed-member-no-row`, `neg-witness-malformed-members` and
   `neg-witness-malformed-shapes`, pin it. (capsule-cli#438)
+
 - Class 1 verify (Go, Python, TypeScript) does bounded work on hostile numbers, as Rust does since
   #382. It reports at most 64 `float_in_digest_field` and 64 `unsafe_integer_in_digest_field`
   findings, each quoting at most 256 code points of its path, then `...`, and writes a path only for
@@ -90,6 +2480,7 @@
   reports `capsule_id_uncomputable` where it reported `verifier_internal_error`. A new
   cross-language fixture, `vectors/cross-language/verify-number-findings.json`, pins the findings.
   (#383)
+
 - Strict Bundle verification (Go, Python, Rust, TypeScript): the `checkpoint` claim also holds the
   completeness certificate's `log_id`, when stated, to the signed log identifier, and reports
   `checkpoint_field_mismatch:log_id` when it differs (bundle -01 §Completeness). A producer-selected
@@ -97,6 +2488,487 @@
   `neg-producer-selected-certificate-log-id`, pins it. Go exports the claim on its own as
   `bundle.VerifyCheckpoint`, which also returns the authenticated checkpoint and its COSE bytes.
   (capsule-cli#438)
+
+- Evidence Result v0 §3: `aggregate.coverage.requirements_covered`, OPTIONAL, lists the requirements
+  a run evaluated or excluded as `NOT_APPLICABLE`, as (`contract_ref`, `requirement_ref`) pairs. A
+  requirement outside the list was not run: in no count and no bucket. Absent means every
+  requirement of every cited contract, so existing Results read and digest unchanged. The checker
+  and the TypeScript validator refuse a list that omits a claimed requirement, lists a pair twice,
+  or lists more unclaimed requirements than `excluded_not_applicable`, and `ResultRoot` exposes it
+  as `requirementsCovered`. One positive and three negative vectors in `vectors/evidence-result/`.
+  A reader reads missing evaluations as not applicable only when the exclusions account for all of
+  them, and otherwise as a gap. (#355)
+
+## go 0.15.0 — 2026-10-30
+
+Tag `go/v0.15.0`.
+
+- Inference-Service History Profile v0 (`spec/inference-service-history-profile-v0.md`, new open
+  points SH-1 to SH-14), a host profile beside the personal-agent one. A History's subject is a node
+  key; it counts exchanges served and requested apart, checkpoints, witness receipts and referee
+  verdicts; it embeds `history_card/1` unchanged.
+  - Two levels: Standard (the same bytes for every requester; `stream_interval`, with the
+    population `NOT_CHECKED` for counts) and Detailed (recipient-specific; `holder_selected`).
+  - Period counts are REQUIRED to be closed, aligned, non-overlapping and fixed once produced, with
+    a per-cell floor and complementary suppression; any other interval is refused `policy_declined`.
+    A Standard History is answered only at an anchor on a period boundary, and refused
+    `policy_declined` at any other (`period_anchor`).
+  - Labels `self_reported`, `peer_confirmed` (the other party's own signed half, joined by client
+    nonce and citation) and `corroborated` (never derived in v0); a label is never stronger than its
+    evidence.
+  - Session agreements use IP §11.1.3 unchanged. No score, ordering or routing output.
+  - A host definition conforms by its digest when it carries `profile`, `coverage_declaration` and
+    `period_policy` (SH-13).
+- New corpus `vectors/inference-service-history-v0/` (twenty-seven cases), generated by
+  `python/scripts/generate_inference_service_history_v0_vectors.py` and checked by
+  `python/tests/test_inference_service_history_v0_vectors.py`. Its definitions, history card, period
+  counts and halves are fixed for the vectors only (profile §9). Changed released files:
+  `vectors/README.md`, `vectors/manifest.json`, `vectors/SHA256SUMS` and
+  `python/scripts/generate_all_vectors.py`. (#315)
+
+- Spec: `spec/inference-service-history-profile-v0.md`'s Dependency boundary and §12 "No ordering"
+  bullet now say the profile defines no score, rank or ordering of nodes and a verifier outputs none,
+  and that a requester MAY read a History or a history card as input to its own admission policy,
+  which admits or refuses each candidate and never ranks them. The definition frame is unchanged, so
+  no definition digest changes. (#451, #459)
+
+- Go: `controllerbinding` verifies a Controller Binding v0 record (`spec/controller-binding-v0.md`)
+  as received: form, both signatures, window and received revocation statements. It reports the
+  binding properties, claim type and keys, whether the binding applies to a pair, and the pair's
+  `issuer_independence`. It ships no credential verifier or trust anchors: a credential is
+  `NOT_CHECKED` unless the caller passes a verifier for its method. `cross_language binding` runs it
+  on stdin. Exit 0 means the binding applies and names the given `key`. It is not a trust verdict.
+  Exit 1 means it does not apply because a property is `FAIL` or the key is not named. Exit 3 means
+  it does not apply because its method is not implemented. Exit 2 is bad input. Both run
+  `vectors/controller-binding-v0/` (agent-action-capsule#432).
+
+- Go: `cross_language signature` reads one record on stdin (a Capsule with its local-only
+  `signature` and `key_id`) and prints its producer-signature verdict from
+  `envelope.VerifyRecordSignature`: `authored` (exit 0), `invalid` (exit 1) or `unclaimed`
+  (exit 3); exit 2 is input that is not one JSON value. `authored` means the Producer Envelope
+  verifies under the record's own, self-attested `key_id`; the caller decides whether that is the
+  key it expects. It gives a consumer of the command a producer signature check in a second
+  implementation (agent-action-capsule#431).
+
+- Go: `cross_language seal` and `verify` read stdin with `verify.DecodeCapsuleJSON`, the reader
+  `signature` uses, so invalid UTF-8, a lone surrogate escape, trailing data and a value that is not
+  a JSON object exit 2 instead of being sealed or verified as altered bytes. Valid input behaves as
+  before. (#466, #465)
+
+- Go: `canonical.JCS`, `ComputeCapsuleID` and `verify.Verify` end on a value that contains itself,
+  or is nested deeper than `MaxNestingDepth`, instead of walking it forever or overflowing the stack.
+  `Verify` reports `verifier_internal_error`, as Python does, and `JCS` returns an error. Only a
+  value built in Go can be either; decoded JSON cannot. No spec or vector change. (#411, #388)
+
+- Go: the new package `evidenceresult` is the Go gate for an Evidence Result v0 document, at
+  parity with the Python reference `schemas/check_evidence_result_examples.py`. `Decode` reads
+  one document with its numbers kept, and `Check` validates it against the schema and runs the
+  cross-element rules: claim ids are unique, the bucket partition with `out_of_scope`,
+  `applies_from`, `requirements_covered`, the coverage counts, a `coverage_report`, and each close
+  claim's state recomputed from the records it cites (`DecodeRecords`). It returns the claims. The
+  schema is embedded and a test keeps it byte-equal to `schemas/evidence-result-v0.json`. Every case
+  in `vectors/evidence-result/` (20 positive, 55 negative) gets the Python reference's verdict. New
+  dependency: `github.com/santhosh-tekuri/jsonschema/v6`. capsule-cli's own gate will move to
+  this one. (#428)
+
+- Go: `bundle.Decode` reads an Evidence Bundle from its JSON text, with numbers kept as
+  `json.Number` and invalid UTF-8, unpaired surrogates and trailing data refused (the decoding
+  `DecodeFragment` already used). It checks transport only; `VerifyBundle` applies the Bundle
+  checks. It moves here from capsule-cli (`DecodeBundleJSON`), which will consume it from here.
+  (evidencebook#144)
+
+- Spec: `spec/interop-profile-v0.md` §11.1.5 rule 2 (`acceptance_ordering` `FAIL`) now applies only
+  when the accepted record's `issued_at` is later than a time held for the action. An `issued_at`
+  equal to that time after the reduction to the §5.2 form (to the second) no longer reads as an
+  acceptance made after the action; rules 4 and 5 decide, and a receipt at that same time gives
+  `INCONCLUSIVE`. Times are compared as written, so a producer that coarsens committed times (for
+  example to the minute, Evidence Layer -00 §12.1) coarsens `issued_at` and `received_at` the same
+  way. The Python verifier follows, and
+  `vectors/interop-profile-v0/` adds `acceptance-equal-time-H` and
+  `acceptance-after-action-by-a-second-I`, one on each side of the boundary.
+
+- Spec and vectors, Interop Profile re-pinned to Evidence Request -01: `spec/interop-profile-v0.md`
+  now pins `draft-mih-agent-evidence-request-01` as posted (SHA-256 of the `.txt`) instead of -00,
+  still under `evidence-interop/0` (P-64). A responder under the profile ignores ER -01's
+  `categories`, so the artifact stays a function of (subject, resolved anchor, derivation). The
+  text no longer says the profile overrides ER on GET, credits the envelope's request digest,
+  issuance time and signature to ER -01 §4.1 items 4–6, and cites ER -01 §10.1–§10.3 for the A2A
+  and MCP bindings, which match §11.4. The MCP `evidence_request` schema's `request` pattern
+  now admits the empty string (`*`, not `+`), which ER -01 §10.3 refuses `request_malformed`;
+  the Python and Go carriage checks already did. **Vector change for every implementation:** the manifest
+  `drafts` value in `vectors/interop-profile-v0/` is now `draft-mih-agent-evidence-request-01`
+  (four occurrences, in the `carriage-*` cases); no other byte of the vectors and no case count
+  changes. The ER conformance vectors (`vectors/evidence-request/`) and the ER
+  implementations stay on -00. (#453)
+
+- Evidence Result v0 `plan_ref` and `dataset_ref` (Go, Python, TypeScript): the optional members,
+  digest refs that must appear together, name the Plan IR and the dataset a Result was computed
+  from (spec section 7.3). TypeScript's `validateEvidenceResult` accepts them and reports a
+  malformed ref or one present without the other; ts 0.9.0 refused a Result that carries either.
+  The Plan IR v0 also gains a dataset plan (population, window, filter) and a dataset document,
+  with Go and Python gates and vectors. (#443, evidencebook#107)
+
+- Spec: `spec/standard-history-v0.md` defines the derivation `standard_history/1`, now a row of
+  the Evidence Request derivation registry (`spec/REGISTRY.md` §16): a recipient-free card, as of
+  one anchor, that counts the holder's deals in the window its policy sets, by outcome, value band,
+  role, how it happened and disputes, every count with its denominator and no ratio. It also
+  defines the deal member `counterparty_class` (`person_agent`, `business_agent`, `shop_preauth`;
+  a `shop_preauth` deal is not counted) and the record kind `receipt_document`. Python:
+  `agent_action_capsule.standard_history` (`derive_card`, `check_card`) is the reference. Go: the
+  new package `standardhistory` (`Derive`, `Check`) is at parity with it. Both run
+  `vectors/standard-history-v0/` (9 positive, 19 negative). (#437, #440)
+
+- Security, strict witness receipts: an EdDSA witness receipt now verifies only under strict
+  Ed25519. The key A and the signature's R must be canonical and not of small order, and S must
+  be less than L, before the cofactorless check. Go's `crypto/ed25519.Verify` and Python's
+  `cryptography` accept a small-order key, and under the identity key the signature R = the
+  identity, S = 0 verifies over any root, so anyone could forge a receipt for a directory row
+  that pins such a key. Go (`witness.VerifyCOSEReceipt`), Python (`agent_action_capsule.witness`)
+  and TypeScript (`verifyCoseReceipt`, which no longer depends on the runtime's WebCrypto for
+  this) refuse it. `vectors/bundle/strict/` gains `neg-witness-cll-small-order-key` and its
+  directory row, and checkpointed-local-log's shared `ed25519-vectors.json` moves from
+  `ts/test/testdata/` to `vectors/cross-language/cll-ed25519-vectors.json`, which the Go, Python,
+  TypeScript and Rust tests all run. (#439, #447)
+
+- Vectors: `vectors/bundle/composed/` gains `agree-with-checkpoints`, the agree composition in
+  which the container and each member Bundle are their party's whole log, with a completeness
+  certificate and a signed COSE checkpoint under that party's published test seed. Every claim
+  passes, so the strict verdict of each Bundle and the full verdict are VALID; the case records
+  `expect.strict` and `expect.verdict`. The five existing cases are byte-identical. The Go, Python
+  and TypeScript vector tests check the strict verdicts and that no other case reaches VALID.
+  (#413)
+
+- Vectors: three Evidence Result v0 schema negatives on which Python's `re` and ECMA-262, the
+  regular-expression dialect of JSON Schema's `pattern`, disagree: a digest and an `applies_from`
+  followed by a newline, and a `contract_ref` holding U+FEFF. The Python reference
+  `schemas/check_evidence_result_examples.py` now reads the schema's patterns as ECMA-262, as the Go
+  gate `evidenceresult` already did, so it refuses all three. The schema is unchanged. (#434, #436)
+
+## ts 0.10.0 — 2026-10-29
+
+Tag `ts/v0.10.0`.
+
+- Evidence Result v0 `plan_ref` and `dataset_ref` (Go, Python, TypeScript): the optional members,
+  digest refs that must appear together, name the Plan IR and the dataset a Result was computed
+  from (spec section 7.3). TypeScript's `validateEvidenceResult` accepts them and reports a
+  malformed ref or one present without the other; ts 0.9.0 refused a Result that carries either.
+  The Plan IR v0 also gains a dataset plan (population, window, filter) and a dataset document,
+  with Go and Python gates and vectors. (#443, evidencebook#107)
+
+- Security, strict witness receipts: an EdDSA witness receipt now verifies only under strict
+  Ed25519. The key A and the signature's R must be canonical and not of small order, and S must
+  be less than L, before the cofactorless check. Go's `crypto/ed25519.Verify` and Python's
+  `cryptography` accept a small-order key, and under the identity key the signature R = the
+  identity, S = 0 verifies over any root, so anyone could forge a receipt for a directory row
+  that pins such a key. Go (`witness.VerifyCOSEReceipt`), Python (`agent_action_capsule.witness`)
+  and TypeScript (`verifyCoseReceipt`, which no longer depends on the runtime's WebCrypto for
+  this) refuse it. `vectors/bundle/strict/` gains `neg-witness-cll-small-order-key` and its
+  directory row, and checkpointed-local-log's shared `ed25519-vectors.json` moves from
+  `ts/test/testdata/` to `vectors/cross-language/cll-ed25519-vectors.json`, which the Go, Python,
+  TypeScript and Rust tests all run. (#439, #447)
+
+- Spec: `spec/standard-history-v0.md` defines the derivation `standard_history/1`, now a row of
+  the Evidence Request derivation registry (`spec/REGISTRY.md` §16): a recipient-free card, as of
+  one anchor, that counts the holder's deals in the window its policy sets, by outcome, value band,
+  role, how it happened and disputes, every count with its denominator and no ratio. It also
+  defines the deal member `counterparty_class` (`person_agent`, `business_agent`, `shop_preauth`;
+  a `shop_preauth` deal is not counted) and the record kind `receipt_document`. Python:
+  `agent_action_capsule.standard_history` (`derive_card`, `check_card`) is the reference. Go: the
+  new package `standardhistory` (`Derive`, `Check`) is at parity with it. Both run
+  `vectors/standard-history-v0/` (9 positive, 19 negative). (#437, #440)
+
+## ts 0.9.0 — 2026-10-28
+
+Tag `ts/v0.9.0`.
+
+- **Breaking**, TypeScript (ts 0.9.0): the `@action-state-group/cll` pin, dev and optional peer,
+  is now exactly 0.3.0, so upgrade cll to 0.3.0 alongside this release; any other cll, 0.2.x
+  included, is a peer conflict. Its browser entry
+  exports the COSE checkpoint verifier with strict Ed25519, and a page that bundles the browser
+  entry now checks the checkpoint signature as Node does, with or without WebCrypto. With
+  WebCrypto Ed25519, the strict `checkpoint` claim is no longer withheld as
+  `checkpoint_verifier_unavailable`, so an honest signed Bundle reads valid instead of
+  incomplete; without it there is still no strict verdict, as before, but the checkpoint reads
+  verified. Browser pages now also report the checkpoint failures the library already reported,
+  so a Bundle that read incomplete there can now read failed. Browser tests read a valid, a
+  tampered and a small-order-key forged checkpoint, the forgeries from checkpointed-local-log's
+  Ed25519 vectors. (#435, #442)
+
+- Vectors: `vectors/bundle/composed/` gains `agree-with-checkpoints`, the agree composition in
+  which the container and each member Bundle are their party's whole log, with a completeness
+  certificate and a signed COSE checkpoint under that party's published test seed. Every claim
+  passes, so the strict verdict of each Bundle and the full verdict are VALID; the case records
+  `expect.strict` and `expect.verdict`. The five existing cases are byte-identical. The Go, Python
+  and TypeScript vector tests check the strict verdicts and that no other case reaches VALID.
+  (#413)
+
+- Vectors: three Evidence Result v0 schema negatives on which Python's `re` and ECMA-262, the
+  regular-expression dialect of JSON Schema's `pattern`, disagree: a digest and an `applies_from`
+  followed by a newline, and a `contract_ref` holding U+FEFF. The Python reference
+  `schemas/check_evidence_result_examples.py` now reads the schema's patterns as ECMA-262, as the Go
+  gate `evidenceresult` already did, so it refuses all three. The schema is unchanged. (#434, #436)
+
+## ts 0.8.0 — 2026-10-26
+
+Tag `ts/v0.8.0`.
+
+- **Breaking**, TypeScript (ts 0.8.0): the presentation registry, the built-in manifests and the
+  builder's fragment packaging moved to capsule-viewer (`@action-state-group/capsule-viewer`),
+  which carries them with every public name unchanged. Removed here: `presentation-registry.ts`
+  (`PresentationRegistry`, `resolveModules`, `describeContext`, `manifestMatches`,
+  `manifestsCoMatchable`, `manifestProblems`, the manifest, module, runtime, descriptor,
+  resolution and refusal types, `PresentationAmbiguityError`, `PresentationRegistrationError`,
+  `presentationRefusalRow`, `presentationRefusalLine`, `presentationRefusalReason` and the
+  `PRESENTATION_*` constants), `builtin-manifests.ts` (`BUILTIN_MANIFESTS`,
+  `BUILTIN_SECTION_MANIFESTS` and each `BUILTIN_MANIFEST_*`) and `presentation-fragment.ts`.
+  `bundleVerified`, the verification gate, moved unchanged to `verification-page.ts`. (#379)
+
+- **Breaking**, TypeScript (ts 0.8.0): presentation refusals leave AAC's verification page model.
+  `buildVerificationPageModel(bundle, verified, applied, options)` and
+  `extensionRows(extensions, applied)` drop their `refused` input, so the check-list options
+  move from the fifth argument to the fourth, and `ExtensionRow.refusal`,
+  `PresentationRefusalNotice`, `VerificationPageModel.presentationRefusals` and
+  `presentationRefusalNotices` are removed. capsule-viewer's registry adds its refusal rows and
+  notices on top of this model, taking the integrity words from each row's `integrity`. (#379)
+
+- **Breaking**, TypeScript (ts 0.8.0): the deprecated aliases of `contract-report/v1` lose their
+  readers, as `spec/REGISTRY.md` §14 schedules: `readOutcomeReportPresentation` and
+  `OutcomeReportPresentation` (`outcome-report-presentation.ts`), the internal compliance reader,
+  and their extension interpreters (`outcome-report-card` and `compliance-card` leave
+  `ExtensionInterpreterId`). `verifyBundle` now reports an `outcome-report/v1` or
+  `eu-ai-act-compliance/v1` block as uninterpreted; a producer writes `contract-report/v1`.
+  (#379, #351)
+
+- **Breaking**, spec: the presentation contract moved to capsule-viewer, so this repository no
+  longer states conformance for manifests, registries, resolution or I4; a claim of
+  `presentation-contract-v0` conformance now refers to capsule-viewer's copy. What a page states
+  about verification stays here, in the new `spec/verification-display-v0.md`, with its words
+  unchanged except the edits listed in #400 and the contract's section numbers: the "Verified" gate
+  (§1), the check lists (§6.1), the banner (§6.2), evidentiary words (§7.1), `sha256-jcs-nonce256`
+  (§7.2) and invariants I1 (failure collapses to the refusal) and I3. It defines every term it uses
+  and has its own conformance line; `spec/check-verification-display-terms.py` checks the terms in
+  the Spec workflow. `spec/presentation-contract-v0.md` and `spec/presentation-builder-v0.md` are
+  now informative pointers that map each old section to its new home. `spec/contract-report-v1.md`
+  keeps §1 (the block) and §5 (earlier kinds); its §2 to §4 and example pack moved. The deprecation
+  table of the earlier kinds is now in `spec/REGISTRY.md` §14, its removal column rewritten (ts
+  0.8.0; the Go readers left with `go/presentation`). `spec/deal-reconcile-contract-v0.md` and
+  `spec/personal-agent-history-outcome-v0.md` cite `sha256-jcs-nonce256` there. (#379)
+
+- Vectors and schemas: `vectors/presentation-resolution/`, `schemas/presentation-manifest-v0.json`
+  with its examples and checker, and the contract-report wording-pack check moved to
+  capsule-viewer. The fragment codec vectors moved unchanged from
+  `ts/test/testdata/presentation-fragment-vectors.json` to `vectors/bundle/fragment/`, read by
+  the TypeScript and Go codec tests. `vectors/viewer-core-text/` cites the new document; its
+  bytes change, no case does. (#379)
+
+- Interop profile v0: the "Pins, never redefines" table pins CPB
+  (`draft-mih-sokolov-scitt-payload-binding`) -05 and composition
+  (`draft-mih-sato-agent-accountability-composition`) -01 by the SHA-256 of the posted `.txt`, as
+  CLL and MMR are pinned. The profile's `as-transmitted` citation is now [CPB §4.4] of -05; the
+  profile takes nothing normative from composition -01. The README says a Capsule is declared
+  under CPB, not registered in it: CPB keeps no registry of payload classes or artifact types.
+  (#405)
+
+- TypeScript: the outcome-report model keeps a claim not yet in force (Evidence Result v0 §4.3,
+  contract-report-v1 §2) instead of dropping it. It sits in `Conversation.notYetInForce`, outside
+  every tally, count and roll-up. A conversation whose every claim is later is in
+  `OutcomeReportModel.notYetInForce` and in no day, count or roll-up, so it no longer reads as
+  "could not decide". A later claim that failed verification is still drawn failed. (#393)
+
+- Evidence Result v0 §3: `aggregate.coverage.requirements_covered`, OPTIONAL, lists the requirements
+  a run evaluated or excluded as `NOT_APPLICABLE`, as (`contract_ref`, `requirement_ref`) pairs. A
+  requirement outside the list was not run: in no count and no bucket. Absent means every
+  requirement of every cited contract, so existing Results read and digest unchanged. The checker
+  and the TypeScript validator refuse a list that omits a claimed requirement, lists a pair twice,
+  or lists more unclaimed requirements than `excluded_not_applicable`, and `ResultRoot` exposes it
+  as `requirementsCovered`. One positive and three negative vectors in `vectors/evidence-result/`.
+  A reader reads missing evaluations as not applicable only when the exclusions account for all of
+  them, and otherwise as a gap. (#355)
+
+- **Breaking**, TypeScript (ts 0.8.0): the outcome-report model reads a criterion with no claim as
+  not applicable only when `excluded_not_applicable` accounts for every missing claim; otherwise it
+  is the new verdict `no_claim`, a gap that rolls up as `not_evaluable`, never as passing. This
+  changes how existing Results read, without the member too: such a criterion used to read as not
+  applicable and count as passing. Without the member, the cited contract's `<check>.<criterion>`
+  requirements that no claim cites are criteria too. `OutcomeReportModel` adds `noClaimCount` and
+  `notRun`, the cited contract's requirements outside the covered list. (#355)
+
+- Strict witness receipts (Go, Python, Rust, TypeScript): each receipt result also reports
+  `key_id`, the directory key id a passing receipt verified under, and `registration_time`, the
+  `iat` (claim 6) the witness signed into a passing COSE Receipt's protected CWT claims (label 15),
+  in seconds since the epoch. It is never read from the unprotected header or the checkpoint's own
+  `timestamp`. When there is no time, `registration_time_reason` names why: `receipt_not_passed`,
+  `iat_absent`, `iat_invalid` or `binding_without_iat` (rekor). Existing members and every status
+  and verdict are unchanged. Ten new strict vectors, `pos-witness-registration-time` and its
+  siblings, pin it; every existing receipt result gains the three members. Rust's
+  `WitnessReceiptResult` and `ReceiptCheck`, and TypeScript's `WitnessReceiptResult` and
+  `ReceiptOutcome`, gain members, so code that builds them by hand must add them. (#392)
+
+- **Breaking**, TypeScript (ts 0.8.0): the page renderers under the `browser` condition are removed:
+  `renderEvidenceGraph`, `mountPresentation`, the outcome-report, compliance and composed card
+  renderers and their styles, the EU compliance card model, and `dist/evidence-graph.iife.js`.
+  capsule-viewer (`@action-state-group/capsule-viewer`) draws the page from AAC's verification
+  model. `browser.ts` now also exports `evidence-graph`, `outcome-report`, `report-rows` and
+  `contract-report` (`CONTRACT_REPORT_KIND`, `readContractReport`), and `UNABLE_TO_VERIFY_LINES`
+  moved to `verification-page.ts` unchanged. (#379)
+
+## go 0.14.0 — 2026-10-26
+
+Tag `go/v0.14.0`.
+
+- **Breaking**, Go (the next minor after go v0.13.x): `go/presentation` is removed; it is now
+  `github.com/action-state-group/capsule-viewer/go/presentation`. What a page needs from
+  verification stays in `go/bundle`: `bundle.Verified` (moved unchanged from
+  `presentation.Verified`) and `bundle.VerifyBundleForPage`, the reading
+  `presentation.DescribeBundle` did inline (the plain result, with a producer selection the
+  strict checks do not reject read through `VerifyStrict`). A new test runs the nine
+  producer-selected strict vectors through both. (#379)
+
+- **Breaking**, spec: the presentation contract moved to capsule-viewer, so this repository no
+  longer states conformance for manifests, registries, resolution or I4; a claim of
+  `presentation-contract-v0` conformance now refers to capsule-viewer's copy. What a page states
+  about verification stays here, in the new `spec/verification-display-v0.md`, with its words
+  unchanged except the edits listed in #400 and the contract's section numbers: the "Verified" gate
+  (§1), the check lists (§6.1), the banner (§6.2), evidentiary words (§7.1), `sha256-jcs-nonce256`
+  (§7.2) and invariants I1 (failure collapses to the refusal) and I3. It defines every term it uses
+  and has its own conformance line; `spec/check-verification-display-terms.py` checks the terms in
+  the Spec workflow. `spec/presentation-contract-v0.md` and `spec/presentation-builder-v0.md` are
+  now informative pointers that map each old section to its new home. `spec/contract-report-v1.md`
+  keeps §1 (the block) and §5 (earlier kinds); its §2 to §4 and example pack moved. The deprecation
+  table of the earlier kinds is now in `spec/REGISTRY.md` §14, its removal column rewritten (ts
+  0.8.0; the Go readers left with `go/presentation`). `spec/deal-reconcile-contract-v0.md` and
+  `spec/personal-agent-history-outcome-v0.md` cite `sha256-jcs-nonce256` there. (#379)
+
+- Vectors and schemas: `vectors/presentation-resolution/`, `schemas/presentation-manifest-v0.json`
+  with its examples and checker, and the contract-report wording-pack check moved to
+  capsule-viewer. The fragment codec vectors moved unchanged from
+  `ts/test/testdata/presentation-fragment-vectors.json` to `vectors/bundle/fragment/`, read by
+  the TypeScript and Go codec tests. `vectors/viewer-core-text/` cites the new document; its
+  bytes change, no case does. (#379)
+
+- Interop profile v0: the "Pins, never redefines" table pins CPB
+  (`draft-mih-sokolov-scitt-payload-binding`) -05 and composition
+  (`draft-mih-sato-agent-accountability-composition`) -01 by the SHA-256 of the posted `.txt`, as
+  CLL and MMR are pinned. The profile's `as-transmitted` citation is now [CPB §4.4] of -05; the
+  profile takes nothing normative from composition -01. The README says a Capsule is declared
+  under CPB, not registered in it: CPB keeps no registry of payload classes or artifact types.
+  (#405)
+
+- Evidence Request refusals (Rust, Python): the signers carry the optional `detail` the Go signer
+  already does (profile P-6). Rust adds `refusal::sign_with_detail` and a `Refusal.detail` field
+  (`sign` is unchanged); Python adds `sign_refusal(..., detail=)` and a `Refusal.detail` field, and
+  `parse_reply` now keeps a refusal's `detail`. `detail` stays outside the signed members, so the
+  signature and the request digest are the same with or without it. One new vector,
+  `pos-detail-outside-signature`, is produced and read by Go, Python and Rust in both bindings.
+  (#340)
+
+- Strict witness receipts (Go, Python, Rust, TypeScript): each receipt result also reports
+  `key_id`, the directory key id a passing receipt verified under, and `registration_time`, the
+  `iat` (claim 6) the witness signed into a passing COSE Receipt's protected CWT claims (label 15),
+  in seconds since the epoch. It is never read from the unprotected header or the checkpoint's own
+  `timestamp`. When there is no time, `registration_time_reason` names why: `receipt_not_passed`,
+  `iat_absent`, `iat_invalid` or `binding_without_iat` (rekor). Existing members and every status
+  and verdict are unchanged. Ten new strict vectors, `pos-witness-registration-time` and its
+  siblings, pin it; every existing receipt result gains the three members. Rust's
+  `WitnessReceiptResult` and `ReceiptCheck`, and TypeScript's `WitnessReceiptResult` and
+  `ReceiptOutcome`, gain members, so code that builds them by hand must add them. (#392)
+
+- Go presentation gate: `presentation.DescribeBundle` reads a producer-selected Bundle as the
+  TypeScript context does, taking interval coverage and per-record membership from the strict
+  checks when they do not reject it, and `presentation.Verified` exempts its interval coverage as
+  `bundleVerified` does. Go refused the valid selection (`incomplete-producer-selected`) that the
+  TypeScript page renders, so capsule-cli's `presentation list` and `build` resolved a refusal for
+  it; every selection the strict checks call INVALID stays refused. The nine producer-selected
+  strict cases join `vectors/presentation-resolution/descriptors.json`, which both languages run;
+  no existing case changes. (#395)
+
+## ts 0.7.0 — 2026-10-24
+
+Tag `ts/v0.7.0`.
+
+- TypeScript: `verificationBanner(context, stamps)` in `verification-page.ts` returns the banner a
+  page draws for a verified bundle context (presentation contract §6.2): its state, fixed line,
+  strict verdict, checkpoint state, details line, uncheckpointed count and, for a refused bundle,
+  the refusal line. The logic moved unchanged from the page renderer, which now draws from it, so a
+  viewer can state AAC's verdict in the core's words without computing one. Additive; the drawn page
+  does not change. (#379, capsule-viewer#79)
+
+- Strict witness receipts (Go, Python, Rust, TypeScript): a `checkpoint.witnesses` entry is
+  malformed unless every member is present, `ts_url`, `entry_hash` and `receipt_b64` are non-empty
+  strings, and `receipt_b64` is canonical standard base64. An entry with every member and a string
+  `ts_url` that failed one of these checks was read as a receipt: withheld when no usable key
+  checked it (no directory row, a row without a usable key, or a stub), and passed when only its
+  `entry_hash` was empty or not a string beside a rekor or scrapi receipt that verified, since only
+  the cll binding reads it. The Bundle stayed VALID. It now fails as
+  `witness_receipt_malformed:<index>`, with or without a row. Three new strict vectors,
+  `neg-witness-malformed-member-no-row`, `neg-witness-malformed-members` and
+  `neg-witness-malformed-shapes`, pin it. (capsule-cli#438)
+
+- Class 1 verify (Go, Python, TypeScript) does bounded work on hostile numbers, as Rust does since
+  #382. It reports at most 64 `float_in_digest_field` and 64 `unsafe_integer_in_digest_field`
+  findings, each quoting at most 256 code points of its path, then `...`, and writes a path only for
+  a failing number. Python 0.12.0 needed about 200 MB for a 60 KB record with 2,000 floats under a
+  50 KB key (measured in #383). Python and TypeScript now list object members in code point order,
+  as Go and Rust do, so all four report the same findings. Verdicts don't change, and finding codes
+  change only in the Python case below. What does change, in all three: a record with more than 64
+  failing numbers of one kind lists only the first 64, and a long path is cut. Python and TypeScript
+  also list findings in a different order, and a Python record nested past the recursion limit
+  reports `capsule_id_uncomputable` where it reported `verifier_internal_error`. A new
+  cross-language fixture, `vectors/cross-language/verify-number-findings.json`, pins the findings.
+  (#383)
+
+- Strict Bundle verification (Go, Python, Rust, TypeScript): the `checkpoint` claim also holds the
+  completeness certificate's `log_id`, when stated, to the signed log identifier, and reports
+  `checkpoint_field_mismatch:log_id` when it differs (bundle -01 §Completeness). A producer-selected
+  Bundle whose certificate names another log was INCOMPLETE and is now INVALID; a new strict vector,
+  `neg-producer-selected-certificate-log-id`, pins it. Go exports the claim on its own as
+  `bundle.VerifyCheckpoint`, which also returns the authenticated checkpoint and its COSE bytes.
+  (capsule-cli#438)
+
+## go 0.13.1 — 2026-10-23
+
+Tag `go/v0.13.1`.
+
+- Strict witness receipts (Go, Python, Rust, TypeScript): a `checkpoint.witnesses` entry is
+  malformed unless every member is present, `ts_url`, `entry_hash` and `receipt_b64` are non-empty
+  strings, and `receipt_b64` is canonical standard base64. An entry with every member and a string
+  `ts_url` that failed one of these checks was read as a receipt: withheld when no usable key
+  checked it (no directory row, a row without a usable key, or a stub), and passed when only its
+  `entry_hash` was empty or not a string beside a rekor or scrapi receipt that verified, since only
+  the cll binding reads it. The Bundle stayed VALID. It now fails as
+  `witness_receipt_malformed:<index>`, with or without a row. Three new strict vectors,
+  `neg-witness-malformed-member-no-row`, `neg-witness-malformed-members` and
+  `neg-witness-malformed-shapes`, pin it. (capsule-cli#438)
+
+## go 0.13.0 — 2026-10-23
+
+Tag `go/v0.13.0`.
+
+- Class 1 verify (Go, Python, TypeScript) does bounded work on hostile numbers, as Rust does since
+  #382. It reports at most 64 `float_in_digest_field` and 64 `unsafe_integer_in_digest_field`
+  findings, each quoting at most 256 code points of its path, then `...`, and writes a path only for
+  a failing number. Python 0.12.0 needed about 200 MB for a 60 KB record with 2,000 floats under a
+  50 KB key (measured in #383). Python and TypeScript now list object members in code point order,
+  as Go and Rust do, so all four report the same findings. Verdicts don't change, and finding codes
+  change only in the Python case below. What does change, in all three: a record with more than 64
+  failing numbers of one kind lists only the first 64, and a long path is cut. Python and TypeScript
+  also list findings in a different order, and a Python record nested past the recursion limit
+  reports `capsule_id_uncomputable` where it reported `verifier_internal_error`. A new
+  cross-language fixture, `vectors/cross-language/verify-number-findings.json`, pins the findings.
+  (#383)
+
+- Strict Bundle verification (Go, Python, Rust, TypeScript): the `checkpoint` claim also holds the
+  completeness certificate's `log_id`, when stated, to the signed log identifier, and reports
+  `checkpoint_field_mismatch:log_id` when it differs (bundle -01 §Completeness). A producer-selected
+  Bundle whose certificate names another log was INCOMPLETE and is now INVALID; a new strict vector,
+  `neg-producer-selected-certificate-log-id`, pins it. Go exports the claim on its own as
+  `bundle.VerifyCheckpoint`, which also returns the authenticated checkpoint and its COSE bytes.
+  (capsule-cli#438)
+
+## ts 0.6.1 — 2026-10-23
+
+Tag `ts/v0.6.1`.
+
 - TypeScript: `contract-report/v1` has an extension interpreter, `contract-report` (a new
   `ExtensionInterpreterId` member), so a runtime whose contract-report module drew the page can
   list the block as interpreted (contract-report/v1 §4). Its reader is the descriptor's: a closed
@@ -104,6 +2976,9 @@
   lists it as not interpreted, since the core ships no contract-report module. (capsule-viewer#72)
 
 ## 0.12.0 — 2026-10-22
+
+Tags: `python/v0.12.0`, `ts/v0.6.0`, `go/v0.12.0`; the outcome report model entry also shipped in
+`ts/v0.5.0`.
 
 Python 0.12.0, TypeScript 0.6.0 and Go v0.12.0. The outcome report model entry (#317) already shipped
 in TypeScript 0.5.0.
@@ -289,6 +3164,8 @@ in TypeScript 0.5.0.
   read as supported. Affects TypeScript releases 0.1.0 through 0.5.0. (#192)
 
 ## 0.11.0 — 2026-10-20
+
+Tags: `go/v0.11.0`, `python/v0.11.0`, `ts/v0.4.0`, `crates/agent-action-capsule-v0.4.0`.
 
 - TypeScript: outcome-report and bundle-page fixes. A resolved conversation's summary and
   drill-down count the criteria the pack judged instead of always saying "nine", and the report
@@ -493,6 +3370,8 @@ in TypeScript 0.5.0.
 
 ## 0.10.0 — 2026-10-17
 
+Tags: `go/v0.10.0`, `python/v0.10.0`, `ts/v0.3.0`, `crates/agent-action-capsule-v0.3.0`.
+
 - **Breaking**, Python: `agent_action_capsule.emit` (the module and the root `emit` export) and
   `agent_action_capsule.integrations` (`crewai`, `langchain`) are removed, with the `langchain`
   and `crewai` extras. They were deprecated in 0.9.0 (#287). Use capsule-emit 0.11.0 or later:
@@ -558,6 +3437,8 @@ in TypeScript 0.5.0.
 
 ## 0.9.1 — 2026-10-16
 
+Tags: `go/v0.9.1`, `python/v0.9.1`, `ts/v0.2.1`, `crates/agent-action-capsule-v0.2.1`.
+
 - Settlement, all four languages: the `wrapped_resigned` check reads an SD-JWT as the
   issuer-signed JWS before the first `~`. It stripped only trailing `~`, so an SD-JWT with a
   disclosure (`JWT~disclosure~`) re-signed with the wrapping leg's key was not reported. New
@@ -619,6 +3500,8 @@ in TypeScript 0.5.0.
 
 ## 0.9.0 — 2026-10-16
 
+Tags: `go/v0.9.0`, `python/v0.9.0`, `ts/v0.2.0`, `crates/agent-action-capsule-v0.2.0`.
+
 - Python: `emit()` (`agent_action_capsule.emit.emit`, exported from the root as
   `agent_action_capsule.emit`) and the emit-tier adapters in `agent_action_capsule.integrations`
   (`LangChainCapsuleEmitter`, `CrewAICapsuleEmitter`, `emit_tool`, with the `langchain` and `crewai`
@@ -666,6 +3549,8 @@ in TypeScript 0.5.0.
 
 ## 0.8.1 — 2026-10-15
 
+Tag: `python/v0.8.1`.
+
 - Python: `agent_action_capsule.evidence_request.sign_envelope` builds and signs the artifact
   response in the interop profile's form (`spec/interop-profile-v0.md` §6.2, `PROFILE =
   "evidence-interop/0"`): `Envelope.signing_body()` is JCS over the signed members, and
@@ -709,6 +3594,8 @@ in TypeScript 0.5.0.
   (`2026-10-15T00:00:99Z`); it used to clamp them to 59.
 
 ## 0.8.0 — 2026-10-15
+
+Tags: `go/v0.8.0`, `python/v0.8.0`, `crates/evidence-request-v0.1.0`, `crates/evidence-request-v0.2.0`.
 
 - Evidence Request (`draft-mih-agent-evidence-request-00`): every implementation now lives in
   this repository next to the draft and its vectors, and passes `vectors/evidence-request/`
@@ -839,6 +3726,8 @@ in TypeScript 0.5.0.
   `capsule_id_mismatch`; previously the script stopped at Python's rejection.
 
 ## 0.7.1 — 2026-10-14
+
+Tags: `python/v0.7.1`, `ts/v0.1.1`, `crates/agent-action-capsule-v0.1.0`.
 
 - Release: Python and TypeScript releases are now a merged version bump. Run
   **Release · Prepare** with the package and `patch`, `minor` or `major`; merging the
@@ -1135,6 +4024,8 @@ in TypeScript 0.5.0.
 
 ## 0.7.0 — 2026-10-07
 
+Tags: `v0.7.0`, `go/v0.7.0`.
+
 **Headline: string-typed fields are type-checked in every verifier.** A list, an object or a
 null where the profile requires a string now fails check 1 (`field_not_string`) in Python, Go,
 TypeScript and Rust, and a malformed `references[].retention` declaration (§5.5.5) is rejected
@@ -1266,6 +4157,8 @@ pinning those files by name or hash re-pins.
 
 ## 0.6.0 — 2026-09-27
 
+Tags: `v0.6.0`, `go/v0.6.0`.
+
 **Headline: the -05 wire.** Producers now emit `spec_version`
 `draft-mih-scitt-agent-action-capsule-05`; verifiers accept both `-04` and `-05`. The -05
 registrations are seeded (below). Released vectors are unchanged: every vector case file
@@ -1396,6 +4289,8 @@ shipped in 0.5.0 / `go/v0.5.x` is byte-identical, and the -05 cases are added be
 
 ## 0.5.0 — 2026-09-22
 
+Tags: `v0.5.0`, `go/v0.5.1`.
+
 ### Spec
 - `spec/draft-mih-scitt-agent-action-capsule-05.md` — added `provenance_mode`,
   a MODE on the ordinary Capsule (never a distinct record type; ruled
@@ -1479,6 +4374,8 @@ shipped in 0.5.0 / `go/v0.5.x` is byte-identical, and the -05 cases are added be
 
 ## 0.4.0 — 2026-09-17
 
+Tag: `v0.4.0`.
+
 ### Reference (breaking)
 - **Format-4-only canonical reference.** The Python and Go reference verifiers and
   `capsule_id` computation now accept `format_version: "4"` only; any other value is
@@ -1491,6 +4388,8 @@ shipped in 0.5.0 / `go/v0.5.x` is byte-identical, and the -05 cases are added be
   the single pinned legacy artifact; do not re-tag.
 
 ## 0.3.0 — 2026-09-08 (Python library)
+
+No tag in this repository names it.
 
 ### Python
 - **draft-04 `references[]` — parity with the Go reference implementation.** The
@@ -1529,6 +4428,8 @@ shipped in 0.5.0 / `go/v0.5.x` is byte-identical, and the -05 cases are added be
   `go/verify/references_test.go`.
 
 ## 0.2.0 — 2026-08-28
+
+No tag in this repository names it.
 
 ### Spec
 - `spec/draft-mih-scitt-agent-action-capsule-03.md` §5.3 Assurance — added the
@@ -1606,6 +4507,8 @@ shipped in 0.5.0 / `go/v0.5.x` is byte-identical, and the -05 cases are added be
   future one, at which point the submodule shadow is fully resolved.
 
 ## 0.1.0 — 2026-07-06
+
+Tag: `v0.1.0`.
 
 ### Added
 - `history` module: `list_capsules`, `verify_chain_completeness`, `export_verifiable_bundle`, `ChainReport` — ledger-grade capsule history API

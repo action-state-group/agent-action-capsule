@@ -38,6 +38,112 @@ var statusProjection = map[string]string{
 	"CONTRADICTED": "GAP", "INSUFFICIENT": "INSUFFICIENT", "UNKNOWN": "UNKNOWN",
 }
 
+// profileRefusalReasons are the eight tokens evidence-interop/0 §9.1 lists:
+// the -00 and -01 registry. /0 pins ER -01, so the two -02 additions
+// (capacity_exceeded, request_unauthenticated) are not registered under it.
+// Conforming reads it.
+var profileRefusalReasons = []string{
+	ReasonNotAuthorized, ReasonNoSuchSubject, ReasonCoverageUnsatisfiable, ReasonDerivationUnsupported,
+	ReasonPolicyDeclined, ReasonDeadlineUnmet, ReasonRequestMalformed, ReasonRetentionExpired,
+}
+
+// refusalReasonsByProfile are the §9.1 tokens of each revision: v1 pins ER
+// -02 and lists all ten, and v2 keeps v1's.
+var refusalReasonsByProfile = map[string][]string{
+	ProfileID:   profileRefusalReasons,
+	ProfileIDv1: RefusalReasons,
+	ProfileIDv2: RefusalReasons,
+}
+
+// refusalSigned are the members every revision's refusal signature covers
+// (ERV A7). refusalSignedWhenPresent are those a revision adds, each signed
+// when the refusal carries it: v0 and v1 sign the three whatever else the
+// refusal carries, and v2 also signs policy_digest (v2 §6.3, P-69).
+var (
+	refusalSigned            = []string{"issued_at", "reason", "request_digest"}
+	refusalSignedWhenPresent = map[string][]string{ProfileID: nil, ProfileIDv1: nil, ProfileIDv2: {"policy_digest"}}
+)
+
+// refusalSigningInputs is v2 §6.3: the refusal's signed members under the
+// identifier its request asks for, keyed by that identifier; when
+// implemented does not hold it, under each identifier implemented does, so
+// the signature passes when any of them verifies. Each value is the object
+// JCS is taken of.
+func refusalSigningInputs(ref map[string]any, asked any, implemented []string) map[string]map[string]any {
+	var known []string
+	for _, p := range implemented {
+		if _, ok := refusalSignedWhenPresent[p]; ok && !slices.Contains(known, p) {
+			known = append(known, p)
+		}
+	}
+	rules := known
+	if s, ok := asked.(string); ok && slices.Contains(known, s) {
+		rules = []string{s}
+	} else if len(rules) == 0 {
+		rules = []string{ProfileID}
+	}
+	out := make(map[string]map[string]any, len(rules))
+	for _, p := range rules {
+		members := map[string]any{}
+		for _, k := range append(slices.Clone(refusalSigned), refusalSignedWhenPresent[p]...) {
+			if x, ok := ref[k]; ok {
+				members[k] = x
+			}
+		}
+		out[p] = members
+	}
+	return out
+}
+
+// refusalPolicyDigestMalformed is v2 §6.3: under evidence-interop/2, when
+// implemented holds it, a policy_digest the refusal carries is signed, and
+// one that is not a digest (§5.2) makes the signed member malformed.
+func refusalPolicyDigestMalformed(ref map[string]any, asked any, implemented []string) bool {
+	x, carried := ref["policy_digest"]
+	return asked == ProfileIDv2 && slices.Contains(implemented, ProfileIDv2) && carried && !isDigestValue(x)
+}
+
+// refusalSignatureHolds is v2 §6.3 over the signing inputs of
+// refusalSigningInputs: verified when sig verifies over any of them, and
+// wellFormed when it verifies over one whose identifier's rules the refusal
+// meets, so a policy_digest that input signs is a digest. The second is what
+// refusal_signature reports, under every identifier asked for.
+func refusalSignatureHolds(ref map[string]any, asked any, implemented []string, verifies func(body []byte) bool) (verified, wellFormed bool) {
+	x, carried := ref["policy_digest"]
+	for p, members := range refusalSigningInputs(ref, asked, implemented) {
+		body := jcsOrNil(members)
+		if body == nil || !verifies(body) {
+			continue
+		}
+		verified = true
+		if !carried || !slices.Contains(refusalSignedWhenPresent[p], "policy_digest") || isDigestValue(x) {
+			wellFormed = true
+		}
+	}
+	return verified, wellFormed
+}
+
+// refusalReasonsFor is v1 §6.3: a refusal carries no profile, so its reason
+// is checked against the tokens of the identifier its request asks for, or,
+// when the verifier does not implement that one, against every token of
+// those it does.
+func refusalReasonsFor(asked any, implemented []string) []string {
+	if s, ok := asked.(string); ok && slices.Contains(implemented, s) {
+		if reasons, known := refusalReasonsByProfile[s]; known {
+			return reasons
+		}
+	}
+	var out []string
+	for _, p := range implemented {
+		for _, r := range refusalReasonsByProfile[p] {
+			if !slices.Contains(out, r) {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
+}
+
 // The §8.1 rows, by the label the conformance vectors give them, and the
 // status each contributes.
 var rowStatus = map[string]string{
@@ -47,11 +153,14 @@ var rowStatus = map[string]string{
 	"refusal-coverage_unsatisfiable": "UNKNOWN", "refusal-withheld": "WITHHELD",
 	"refusal-deadline_or_malformed": "UNKNOWN", "refusal-failed": "UNKNOWN", "received-and-failed": "UNKNOWN",
 	"absence": "UNKNOWN",
+	// v1 and v2 only: the reasons ER -02 adds are not registered under evidence-interop/0 (§9.1).
+	"refusal-capacity_exceeded": "UNKNOWN", "refusal-request_unauthenticated": "UNKNOWN",
 }
 
 // The rows a contract's uncertainty.on_missing applies to (§8).
 var missingRows = []string{"envelope-3", "envelope-4", "refusal-no_such_subject", "refusal-retention_expired",
-	"refusal-coverage_unsatisfiable", "refusal-deadline_or_malformed", "absence"}
+	"refusal-coverage_unsatisfiable", "refusal-deadline_or_malformed", "absence",
+	"refusal-capacity_exceeded", "refusal-request_unauthenticated"}
 
 const row7Note = "§8.1 row 7: the contract evaluates the Artifact's content; SATISFIED gives met, not_met or, " +
 	"where the requirement allows it, out_of_scope, and any other sufficiency gives not_evaluable [RES §1]. " +
@@ -202,7 +311,8 @@ type VerifyOptions struct {
 	Content ContentEvaluator
 }
 
-// Verifier checks evidence-interop/0 exchanges (profile §7.3) and maps them
+// Verifier checks evidence-interop/0, /1 and /2 exchanges, each
+// under the identifier it names, (profile §7.3) and maps them
 // to Evidence Result claims (§8). It mirrors the profile's Python reference
 // verifier (agent_action_capsule.interop_profile.InteropVerifier), and the
 // vectors of vectors/interop-profile-v0 and
@@ -293,14 +403,15 @@ func (v *Verifier) envelopeProperties(env map[string]any, received receivedValue
 		asked = request["profile"]
 	}
 	method := "§3.3 step 5: the envelope's profile against the identifier requested"
-	implemented := slices.Contains(v.Policy.ProfilesImplemented, ProfileID)
+	named, _ := env["profile"].(string)
+	implemented := slices.Contains(v.Policy.ProfilesImplemented, named) && slices.Contains(Profiles, named)
 	var pv PropertyReport
 	switch {
 	case !present(env, "profile"):
 		pv = report("profile_version", StatusNotPresent, method, "no profile member: ER alone (§3.3)")
 	case !strictEqual(env["profile"], asked):
 		pv = report("profile_version", StatusFail, method, fmt.Sprintf("requested %v, got %v", asked, env["profile"]))
-	case !implemented || env["profile"] != ProfileID:
+	case !implemented:
 		pv = report("profile_version", StatusNotChecked, method, fmt.Sprintf("%v is not implemented; not checked under any other version", env["profile"]))
 	default:
 		pv = report("profile_version", StatusPass, method, "")
@@ -321,13 +432,7 @@ func (v *Verifier) envelopeProperties(env map[string]any, received receivedValue
 	case !received.wellFormed:
 		props["envelope_signature"] = report("envelope_signature", StatusFail, method, "not well-formed (§5.2): "+received.why)
 	default:
-		signed := map[string]any{}
-		for _, k := range envelopeSigned {
-			if present(env, k) {
-				signed[k] = env[k]
-			}
-		}
-		body := jcsOrNil(signed)
+		body := EnvelopeSigningInput(env)
 		props["envelope_signature"] = report("envelope_signature", passIf(body != nil && verifyHexSignature(responder, env["sig"], body)), method, "")
 	}
 	method = "trust policy: responder keys, as of the envelope's issued_at"
@@ -514,10 +619,25 @@ func required(env map[string]any, props map[string]PropertyReport) map[string]st
 	return out
 }
 
-func (v *Verifier) refusalProperties(ref map[string]any, received receivedValue, requestOctets []byte) map[string]PropertyReport {
+func (v *Verifier) refusalProperties(ref map[string]any, received receivedValue, requestOctets []byte, request map[string]any) map[string]PropertyReport {
 	props := map[string]PropertyReport{}
 	keyID, issuedAt := ref["key_id"], ref["issued_at"]
-	method := "Ed25519 over JCS of {issued_at, reason, request_digest} (§6.3, ERV A7)"
+	asked := any(ProfileID)
+	if present(request, "profile") {
+		asked = request["profile"]
+	}
+	var implemented []string
+	for _, p := range v.Policy.ProfilesImplemented {
+		if slices.Contains(Profiles, p) {
+			implemented = append(implemented, p)
+		}
+	}
+	askedImplemented := false
+	if s, ok := asked.(string); ok {
+		askedImplemented = slices.Contains(implemented, s)
+	}
+	method := "Ed25519 over JCS of {issued_at, reason, request_digest}, and policy_digest when present " +
+		"under evidence-interop/2 (§6.3, ERV A7, P-69)"
 	switch {
 	case !present(ref, "sig") || !present(ref, "key_id"):
 		props["refusal_signature"] = report("refusal_signature", StatusNotPresent, method, "sig or key_id is absent")
@@ -525,9 +645,17 @@ func (v *Verifier) refusalProperties(ref map[string]any, received receivedValue,
 		props["refusal_signature"] = report("refusal_signature", StatusFail, method, "not well-formed (§5.2): "+received.why)
 	case !present(ref, "issued_at") || !present(ref, "reason") || !present(ref, "request_digest"):
 		props["refusal_signature"] = report("refusal_signature", StatusFail, method, "a signed member is absent")
+	case refusalPolicyDigestMalformed(ref, asked, implemented):
+		props["refusal_signature"] = report("refusal_signature", StatusFail, method, "policy_digest is not a digest (§5.2)")
 	default:
-		body := jcsOrNil(map[string]any{"issued_at": ref["issued_at"], "reason": ref["reason"], "request_digest": ref["request_digest"]})
-		props["refusal_signature"] = report("refusal_signature", passIf(body != nil && verifyHexSignature(keyID, ref["sig"], body)), method, "")
+		_, signed := refusalSignatureHolds(ref, asked, implemented, func(body []byte) bool {
+			return verifyHexSignature(keyID, ref["sig"], body)
+		})
+		detail := ""
+		if !askedImplemented {
+			detail = fmt.Sprintf("the request asks for %v; checked under every identifier implemented", asked)
+		}
+		props["refusal_signature"] = report("refusal_signature", passIf(signed), method, detail)
 	}
 	method = "trust policy: responder keys, as of the refusal's issued_at"
 	if !present(ref, "key_id") {
@@ -543,8 +671,13 @@ func (v *Verifier) refusalProperties(ref map[string]any, received receivedValue,
 		props["request_binding"] = report("request_binding", passIf(ref["request_digest"] == Digest(requestOctets)), method, "")
 	}
 	reason, _ := ref["reason"].(string)
-	props["reason_registered"] = report("reason_registered", passIf(isText(ref["reason"]) && slices.Contains(RefusalReasons, reason)),
-		"exactly one token of the ER §13 registry, exact case (§9.1, ERV A13)", "")
+	reasons := refusalReasonsFor(asked, implemented)
+	detail := ""
+	if !askedImplemented {
+		detail = fmt.Sprintf("the request asks for %v; checked against every identifier implemented", asked)
+	}
+	props["reason_registered"] = report("reason_registered", passIf(isText(ref["reason"]) && slices.Contains(reasons, reason)),
+		"exactly one token of the ER §13 registry the requested identifier pins, exact case (§6.3, §9.1, ERV A13)", detail)
 	method = "§5.2 time form"
 	if !present(ref, "issued_at") {
 		props["issued_at_form"] = report("issued_at_form", StatusNotPresent, method, "")
@@ -625,7 +758,7 @@ func (v *Verifier) reply(m Message, requestOctets []byte, request map[string]any
 		return &ReplyResult{MessageType: "envelope", Properties: ordered(props, EnvelopeProperties), Evidence: digestClaim(digest),
 			Proofs: proofs, Detail: detail, Envelope: env, Artifact: artifact, props: props}
 	case hasRef:
-		props := v.refusalProperties(obj, received, requestOctets)
+		props := v.refusalProperties(obj, received, requestOctets, request)
 		return &ReplyResult{MessageType: "refusal", Properties: ordered(props, RefusalProperties), Evidence: digestClaim(Digest(m.Octets)),
 			Reason: obj["reason"], props: props, row: refusalRow(props, obj["reason"])}
 	}

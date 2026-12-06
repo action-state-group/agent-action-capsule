@@ -23,7 +23,7 @@ EXPECTED = {
     "irreversibility_class": {"two_way", "one_way_recoverable", "one_way_consequential", "one_way_terminal"},
     "effect_attestation": {"gate_executed", "runtime_claimed", "host_served_observed"},
     "chain.relation": {"follows", "confirms", "supersedes", "epoch_opens", "duplicates"},
-    "citation_purpose": {"acted_on", "responds_to", "ran_under", "corroborates_source_time", "counterparty_half", "counterparty_inclusion"},
+    "citation_purpose": {"acted_on", "responds_to", "ran_under", "corroborates_source_time", "counterparty_half", "counterparty_inclusion", "checkpoint_equivocation"},
 }
 # Pinned counts (the freeze surface — a dropped value changes the count).
 EXPECTED_COUNTS = {
@@ -33,7 +33,7 @@ EXPECTED_COUNTS = {
     "irreversibility_class": 4,
     "effect_attestation": 3,
     "chain.relation": 5,
-    "citation_purpose": 6,
+    "citation_purpose": 7,
 }
 
 
@@ -122,21 +122,17 @@ def test_parser_handles_multiline_wrapping(tmp_path: Path):
     assert set(regs["chain.relation"]) == {"confirms", "supersedes"}
 
 
-# ---- Vendored CPB provisional registry -------------------------------------
-def test_cpb_provisional_snapshot_resolves_mesh_values():
-    """The vendored CPB provisional snapshot maps the mesh-inference-exchange
-    class's surrounding-capsule field values to that payload class."""
-    from agent_action_capsule.registries import load_cpb_provisional_values
+# ---- No vendored CPB registry snapshot (#418) -------------------------------
+def test_no_cpb_registry_snapshot_or_loader():
+    """CPB does not authorize artifact-type discovery from an unspecified or
+    mutable registry snapshot, so the package data directory holds none, the
+    package-data list names none, and no loader for one is exposed (#418)."""
+    import agent_action_capsule
+    import agent_action_capsule.registries as registries
 
-    vals = load_cpb_provisional_values()
-    assert vals.get("effect.type", {}).get("inference_completion") == "mesh-inference-exchange"
-    assert vals.get("effect_attestation", {}).get("host_served_observed") == "mesh-inference-exchange"
-
-
-def test_cpb_provisional_missing_snapshot_is_empty_not_error(monkeypatch, tmp_path: Path):
-    """Absence of the snapshot yields {} — provisional resolution is optional
-    enrichment, never a hard dependency (the verifier must still run)."""
-    from agent_action_capsule.registries import load_cpb_provisional_values
-
-    monkeypatch.setenv("AAC_CPB_PROVISIONAL_PATH", str(tmp_path / "nope.json"))
-    assert load_cpb_provisional_values() == {}
+    data = Path(agent_action_capsule.__file__).resolve().parent / "data"
+    assert sorted(p.name for p in data.glob("cpb_*.json")) == []
+    pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+    assert "cpb_" not in pyproject
+    assert not hasattr(registries, "load_cpb_provisional_values")
+    assert not hasattr(registries, "find_cpb_provisional")

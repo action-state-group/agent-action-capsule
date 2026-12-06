@@ -38,15 +38,7 @@ pub const KIND_INCLUSION: &str = "cll-inclusion-proof";
 /// proof (P-31).
 pub const KIND_CONSISTENCY: &str = "cll-consistency-proof";
 
-/// A §7.1 verification status.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Status {
-    Pass,
-    Fail,
-    NotChecked,
-    NotPresent,
-    Inconclusive,
-}
+pub use crate::status::Status;
 
 /// The outcome of the check: a status, the method when it was checked, and
 /// a short reason.
@@ -110,8 +102,11 @@ struct Checkpoint {
 /// [`Envelope::verify_for`]'s question, not this one's.
 pub fn check_anchor_inclusion(envelope: &Envelope, policy: &dyn LogKeyPolicy) -> Report {
     // An envelope of another profile is not checked under this one (§7.3).
-    if envelope.profile != crate::envelope::PROFILE {
-        return report(Status::NotChecked, "the envelope is not evidence-interop/0");
+    if !crate::envelope::PROFILES.contains(&envelope.profile.as_str()) {
+        return report(
+            Status::NotChecked,
+            "the envelope is not evidence-interop/0, /1 or /2",
+        );
     }
     // Step 1.
     let record = match &envelope.subject {
@@ -299,7 +294,7 @@ fn sig_structure(protected: &[u8], payload: &[u8]) -> Vec<u8> {
 /// One CBOR item from `bytes`, with nothing after it.
 fn one_item(bytes: &[u8]) -> Result<C, &'static str> {
     let mut reader = bytes;
-    let value: C = ciborium::from_reader(&mut reader).map_err(|_| "not well-formed CBOR")?;
+    let value = crate::det_cbor::decode_value(&mut reader).ok_or("not well-formed CBOR")?;
     if !reader.is_empty() {
         return Err("bytes after the item");
     }
@@ -315,16 +310,10 @@ fn map_entries(value: &C) -> Result<&[(C, C)], &'static str> {
     }
 }
 
-/// The deepest nesting walked for duplicate keys; ciborium's own decoder
-/// stops well before this.
-const MAX_DEPTH: usize = 256;
-
 /// True when no map at any depth of `value` repeats a key. Keys compare by
 /// their encodings, sorted, so a map of n keys costs n log n.
-fn no_duplicate_keys(value: &C, depth: usize) -> bool {
-    if depth > MAX_DEPTH {
-        return false;
-    }
+fn no_duplicate_keys(value: &C) -> bool {
+    // `value` was decoded under det_cbor::MAX_NESTING, so the walk is bounded.
     match value {
         C::Map(entries) => {
             let mut keys: Vec<Vec<u8>> = entries
@@ -337,12 +326,12 @@ fn no_duplicate_keys(value: &C, depth: usize) -> bool {
                 .collect();
             keys.sort_unstable();
             keys.windows(2).all(|w| w[0] != w[1])
-                && entries.iter().all(|(k, v)| {
-                    no_duplicate_keys(k, depth + 1) && no_duplicate_keys(v, depth + 1)
-                })
+                && entries
+                    .iter()
+                    .all(|(k, v)| no_duplicate_keys(k) && no_duplicate_keys(v))
         }
-        C::Array(items) => items.iter().all(|v| no_duplicate_keys(v, depth + 1)),
-        C::Tag(_, inner) => no_duplicate_keys(inner, depth + 1),
+        C::Array(items) => items.iter().all(no_duplicate_keys),
+        C::Tag(_, inner) => no_duplicate_keys(inner),
         _ => true,
     }
 }
@@ -350,10 +339,23 @@ fn no_duplicate_keys(value: &C, depth: usize) -> bool {
 /// One CBOR item with no duplicate map key at any depth.
 fn one_item_unique(bytes: &[u8]) -> Result<C, &'static str> {
     let value = one_item(bytes)?;
-    if no_duplicate_keys(&value, 0) {
-        Ok(value)
-    } else {
+    if !no_duplicate_keys(&value) {
         Err("a map with a duplicate key")
+    } else if has_float(&value) {
+        // Outside the profile's data model (§5.2), as Python and Go read it.
+        Err("a floating-point value")
+    } else {
+        Ok(value)
+    }
+}
+
+fn has_float(value: &C) -> bool {
+    match value {
+        C::Float(_) => true,
+        C::Array(items) => items.iter().any(has_float),
+        C::Map(entries) => entries.iter().any(|(k, v)| has_float(k) || has_float(v)),
+        C::Tag(_, inner) => has_float(inner),
+        _ => false,
     }
 }
 
@@ -734,6 +736,30 @@ fn check_inclusion(peaks: &[Hash], entry: &Hash, octets: &[u8]) -> Result<(), &'
     }
 }
 
+/// Whether `octets`, a `cll-consistency-proof` item (profile §6.2.1 step 13),
+/// proves that the MMR of `to_size` nodes with peaks `to_peaks` extends the
+/// one of `from_size` nodes with peaks `from_peaks`. The proof's own sizes
+/// must be those two; otherwise the check is the one `check_anchor_inclusion`
+/// runs at step 13 (deterministic CBOR, the size and path limits, and the
+/// peaks re-derived). For a reader that holds both checkpoints itself, such
+/// as one checking a chain of checkpoints.
+pub fn check_consistency_proof(
+    from_size: u64,
+    from_peaks: &[Hash],
+    to_size: u64,
+    to_peaks: &[Hash],
+    octets: &[u8],
+) -> Result<(), &'static str> {
+    let parts = proof_parts(octets, 4)?;
+    let (Some(from), Some(to)) = (uint(Some(&parts[0])), uint(Some(&parts[1]))) else {
+        return Err("malformed");
+    };
+    if from != from_size || to != to_size {
+        return Err("the proof is between other sizes");
+    }
+    check_consistency(from_peaks, to_peaks, octets)
+}
+
 /// Step 13: `new_peaks` extends `old_peaks` by the consistency proof.
 fn check_consistency(
     old_peaks: &[Hash],
@@ -781,8 +807,209 @@ fn check_consistency(
     }
 }
 
+/// A lowercase hex text string's octets.
+fn lower_hex(value: &serde_json::Value) -> Option<Vec<u8>> {
+    let text = value.as_str()?;
+    if text.len() % 2 != 0
+        || !text
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+    {
+        return None;
+    }
+    hex::decode(text).ok()
+}
+
+struct CardEntry<'a> {
+    position: u64,
+    checkpoint: Vec<u8>,
+    receipts: &'a [serde_json::Value],
+    proof: Option<Vec<u8>>,
+}
+
+/// The card's window and entries, or `None` when the card or an entry is
+/// not the maps and types of ER -03 §8.1.2. Members a profile adds are
+/// ignored.
+fn read_card(card: &serde_json::Value) -> Option<(u64, Vec<CardEntry<'_>>)> {
+    let uint = |v: Option<&serde_json::Value>| v?.as_u64().filter(|n| *n <= MAX_INTEGER);
+    let map = card.as_object()?;
+    let window = uint(map.get("window"))?;
+    let history = map.get("history")?.as_array()?;
+    let mut entries = Vec::with_capacity(history.len());
+    for raw in history {
+        let e = raw.as_object()?;
+        let proof = match e.get("consistency_from_previous")? {
+            serde_json::Value::Null => None,
+            other => Some(lower_hex(other)?),
+        };
+        entries.push(CardEntry {
+            position: uint(e.get("position"))?,
+            checkpoint: lower_hex(e.get("checkpoint")?)?,
+            receipts: e.get("receipts")?.as_array()?,
+            proof,
+        });
+    }
+    Some((window, entries))
+}
+
+/// Whether `receipt` is a `{checkpoint, witness, sig}` receipt over SHA-256
+/// of `checkpoint`, signed by `witness` over UTF-8 of JCS of `{checkpoint,
+/// witness}`: the form `history-card-2.json` fixes for its vectors.
+fn receipt_covers(receipt: &serde_json::Value, checkpoint: &[u8]) -> bool {
+    use sha2::{Digest, Sha256};
+    let Some(map) = receipt.as_object() else {
+        return false;
+    };
+    if map.len() != 3 {
+        return false;
+    }
+    let (Some(covered), Some(witness), Some(key), Some(sig)) = (
+        map.get("checkpoint").and_then(|v| v.as_str()),
+        map.get("witness").and_then(|v| v.as_str()),
+        map.get("witness").and_then(lower_hex),
+        map.get("sig").and_then(lower_hex),
+    ) else {
+        return false;
+    };
+    if covered != hex::encode(Sha256::digest(checkpoint)) {
+        return false;
+    }
+    let (Ok(key), Ok(sig)) = (
+        <[u8; 32]>::try_from(key.as_slice()),
+        <[u8; 64]>::try_from(sig.as_slice()),
+    ) else {
+        return false;
+    };
+    let Ok(key) = VerifyingKey::from_bytes(&key) else {
+        return false;
+    };
+    let body = serde_json::json!({"checkpoint": covered, "witness": witness});
+    let Ok(text) = crate::jcs::to_string(&body) else {
+        return false;
+    };
+    key.verify_strict(text.as_bytes(), &Signature::from_bytes(&sig))
+        .is_ok()
+}
+
+/// Check `card`, the result map of a `history_card/2` in Checkpointed Local
+/// Log form (hex `cll-checkpoint` statements and `cll-consistency-proof`
+/// octets), against `anchor`, SHA-256 of the octets of the checkpoint the
+/// response resolved, and the log keys the requester accepts for the
+/// stream (lowercase hex). `None` when every check of ER -03 §8.1.2
+/// "Verifying" passes, else the first finding of
+/// [`crate::history_card::FINDINGS`]: `card_malformed`, then checks 1 to 7
+/// in order.
+pub fn check_history_card_2(
+    card: &serde_json::Value,
+    anchor: &str,
+    log_keys: &[String],
+) -> Option<&'static str> {
+    use crate::history_card::{positions, MAX_WINDOW};
+    use sha2::{Digest, Sha256};
+    let Some((window, entries)) = read_card(card) else {
+        return Some("card_malformed");
+    };
+    if !(1..=MAX_WINDOW).contains(&window) {
+        return Some("window_out_of_range");
+    }
+    let listed: Vec<u64> = entries.iter().map(|e| e.position).collect();
+    if listed.first() != Some(&0) || listed.windows(2).any(|w| w[1] <= w[0]) {
+        return Some("positions_not_increasing_from_zero");
+    }
+    let expected = positions(*listed.last()?, window);
+    if expected.iter().any(|p| !listed.contains(p)) {
+        return Some("position_missing");
+    }
+    if listed.len() != expected.len() {
+        return Some("position_unexpected");
+    }
+
+    let mut checkpoints: Vec<Checkpoint> = Vec::with_capacity(entries.len());
+    for e in &entries {
+        let Ok(cp) = read_checkpoint(&e.checkpoint) else {
+            return Some("checkpoint_invalid");
+        };
+        let accepted = cp.alg == -8
+            && !cp.crit
+            && cp.kid.len() == 32
+            && log_keys.contains(&hex::encode(&cp.kid))
+            && match (
+                <[u8; 32]>::try_from(cp.kid.as_slice())
+                    .ok()
+                    .and_then(|k| VerifyingKey::from_bytes(&k).ok()),
+                <[u8; 64]>::try_from(cp.signature.as_slice()),
+            ) {
+                (Some(key), Ok(sig)) => key
+                    .verify_strict(
+                        &sig_structure(&cp.protected, &cp.payload),
+                        &Signature::from_bytes(&sig),
+                    )
+                    .is_ok(),
+                _ => false,
+            };
+        if !accepted {
+            return Some("checkpoint_invalid");
+        }
+        if checkpoints.is_empty() && cp.prev_size != 0 {
+            return Some("first_checkpoint_has_predecessor");
+        }
+        if checkpoints
+            .last()
+            .is_some_and(|prev| cp.log_size < prev.log_size)
+        {
+            return Some("checkpoint_shrinks");
+        }
+        checkpoints.push(cp);
+    }
+
+    for (i, e) in entries.iter().enumerate() {
+        match (i, &e.proof) {
+            (0, None) => continue,
+            (0, Some(_)) | (_, None) => return Some("proof_invalid"),
+            (_, Some(octets)) => {
+                let (prev, cur) = (&checkpoints[i - 1], &checkpoints[i]);
+                if check_consistency_proof(
+                    prev.log_size,
+                    &prev.commitment,
+                    cur.log_size,
+                    &cur.commitment,
+                    octets,
+                )
+                .is_err()
+                {
+                    return Some("proof_invalid");
+                }
+            }
+        }
+    }
+
+    if entries
+        .iter()
+        .any(|e| !e.receipts.iter().all(|r| receipt_covers(r, &e.checkpoint)))
+    {
+        return Some("receipt_invalid");
+    }
+
+    if hex::encode(Sha256::digest(&entries.last()?.checkpoint)) != anchor {
+        return Some("anchor_mismatch");
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn nesting_is_read_to_128_levels() {
+        // Arrays nested n deep around an empty array: n + 1 levels.
+        let nested = |n: usize| [vec![0x81u8; n], vec![0x80]].concat();
+        assert!(one_item_unique(&nested(127)).is_ok());
+        assert_eq!(one_item_unique(&nested(128)), Err("not well-formed CBOR"));
+        assert_eq!(
+            one_item_unique(&nested(10_000)),
+            Err("not well-formed CBOR")
+        );
+    }
+
     use super::*;
 
     #[test]

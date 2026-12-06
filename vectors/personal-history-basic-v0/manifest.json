@@ -6,16 +6,16 @@
   "generator": "python/scripts/generate_personal_history_basic_v0_vectors.py",
   "responder": {
     "repository": "https://github.com/action-state-group/evidencebook",
-    "commit": "43f3cb1b955d647bc92cb4da0d823973d1981cad",
+    "commit": "14049a70ddb19d7010624e740d97b5e62ddad17b",
     "entry_point": "Book.Respond, driven by producer/main.go from the repository's test/interop/ directory",
     "run": "responder-run.json",
-    "run_sha256": "f7d77d56d81ca187cb9a8118f8a15aae5407f5a96aca1c5525a5f5d2e827b848"
+    "run_sha256": "c65753e375e77eeaa477590500c03f2f21ac38fa60a55dbdde6be3b81fc975e7"
   },
   "files": [
     {
       "path": "vectors.json",
-      "sha256": "f1f0e1b95c7dd32f2ddc584d4c55bc9a643a58f550a941651bfd5d3e4c59a4b9",
-      "count": 14
+      "sha256": "abc36decf0ceed546d5edceeea9404b6653991983cba85b3898bda9a5b765050",
+      "count": 23
     }
   ]
 }

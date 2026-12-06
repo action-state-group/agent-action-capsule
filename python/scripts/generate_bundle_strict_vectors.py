@@ -314,6 +314,65 @@ def attached_payload_receipt(leaf: str) -> dict:
     return {**genuine, "receipt_b64": b64(forged)}
 
 
+def undefined_payload_receipt(leaf: str) -> dict:
+    """The genuine ``cll`` receipt with its payload rewritten from CBOR null
+    (``0xf6``) to undefined (``0xf7``). The signature still covers the rebuilt
+    root, so only the detached-payload check refuses it: a payload is detached
+    only when it is null."""
+    import cbor2
+
+    genuine = cll_receipt(leaf)
+    outer = cbor2.loads(base64.b64decode(genuine["receipt_b64"]))
+    protected, unprotected, _, signature = outer.value
+    forged = cbor2.dumps(cbor2.CBORTag(18, [protected, unprotected, cbor2.undefined, signature]))
+    return {**genuine, "receipt_b64": b64(forged)}
+
+
+def _head(major: int, n: int, width: int | None = None) -> bytes:
+    """A CBOR head; ``width`` forces a longer argument than the shortest."""
+    if width is None:
+        width = 0 if n < 24 else 1 if n < 2**8 else 2 if n < 2**16 else 4 if n < 2**32 else 8
+    if width == 0:
+        return bytes([major << 5 | n])
+    return bytes([major << 5 | {1: 24, 2: 25, 4: 26, 8: 27}[width]]) + n.to_bytes(width, "big")
+
+
+def _int(n: int) -> bytes:
+    return _head(0, n) if n >= 0 else _head(1, -1 - n)
+
+
+def _bstr(data: bytes) -> bytes:
+    return _head(2, len(data)) + data
+
+
+def _tstr(text: str) -> bytes:
+    return _head(3, len(text.encode())) + text.encode()
+
+
+def _map(pairs: list[tuple[bytes, bytes]]) -> bytes:
+    return _head(5, len(pairs)) + b"".join(k + v for k, v in pairs)
+
+
+def raw_receipt(
+    leaf: str, *, protected_extra: list[tuple[bytes, bytes]] = (), unprotected_extra: list[tuple[bytes, bytes]] = (),
+    proof: bytes | None = None,
+) -> dict:
+    """A ``cll`` receipt for ``leaf`` written byte by byte, so that one item can
+    take an encoding no CBOR library writes: ``protected_extra`` and
+    ``unprotected_extra`` are raw (label, value) pairs added to the headers,
+    ``proof`` a raw inclusion-proof blob (default ``[1, 0, []]``). Signed by
+    the listed witness key over the right root, with grade mmr-verified."""
+    protected = _map([(_int(1), _int(-8)), (_int(395), _int(1)), (_int(-65537), _tstr("mmr-verified")),
+                      *protected_extra])
+    proof = proof if proof is not None else bytes.fromhex("83010080")
+    unprotected = _map([(_int(396), _map([(_int(-1), _head(4, 1) + _bstr(proof))])), *unprotected_extra])
+    root = hashlib.sha256(b"\x00" + bytes.fromhex(leaf)).digest()  # RFC 9162 leaf hash of a one-leaf tree
+    sig_structure = _head(4, 4) + _tstr("Signature1") + _bstr(protected) + _bstr(b"") + _bstr(root)
+    signature = CLL_WITNESS.sign(sig_structure)
+    receipt = b"\xd2" + _head(4, 4) + _bstr(protected) + unprotected + b"\xf6" + _bstr(signature)
+    return {"ts_url": CLL_URL, "entry_hash": leaf, "receipt_b64": b64(receipt), "leaf_index": 0, "tree_size": 1}
+
+
 def resigned_receipt(leaf: str, protected_overrides: dict[int, Any]) -> dict:
     """A ``cll`` receipt for ``leaf`` signed over the right root by the listed
     key, but with protected-header values the profile refuses (``vds``,
@@ -327,6 +386,23 @@ def resigned_receipt(leaf: str, protected_overrides: dict[int, Any]) -> dict:
     root = hashlib.sha256(b"\x00" + bytes.fromhex(leaf)).digest()  # RFC 9162 leaf hash of a one-leaf tree
     signature = CLL_WITNESS.sign(cbor2.dumps(["Signature1", protected_bstr, b"", root]))
     forged = cbor2.dumps(cbor2.CBORTag(18, [protected_bstr, outer.value[1], None, signature]))
+    return {**genuine, "receipt_b64": b64(forged)}
+
+
+# The identity point: a small-order Ed25519 public key.
+SMALL_ORDER_KEY = bytes([1]) + bytes(31)
+
+
+def small_order_receipt(leaf: str, ts_url: str) -> dict:
+    """A ``cll`` receipt for ``leaf`` whose signature is R = the identity and
+    S = 0. Under the identity key (``SMALL_ORDER_KEY``) the cofactorless
+    equation holds for every message, so anyone can make this receipt without
+    a private key; only a strict Ed25519 check refuses it."""
+    import cbor2
+
+    genuine = cll_receipt(leaf, ts_url=ts_url)
+    outer = cbor2.loads(base64.b64decode(genuine["receipt_b64"]))
+    forged = cbor2.dumps(cbor2.CBORTag(18, [outer.value[0], outer.value[1], None, SMALL_ORDER_KEY + bytes(32)]))
     return {**genuine, "receipt_b64": b64(forged)}
 
 
@@ -407,6 +483,8 @@ DIRECTORY = {
         {"name": "Keyless witness", "endpoint": "https://keyless-witness.example", "since": "2026-01-01", "key_ids": []},
         {"name": "Off-curve witness", "endpoint": "https://off-curve-witness.example", "since": "2026-01-01",
          "key_ids": ["ff" * 32]},
+        {"name": "Small-order witness", "endpoint": "https://small-order-witness.example", "since": "2026-01-01",
+         "key_ids": [SMALL_ORDER_KEY.hex()]},
         {"name": "Null binding witness", "endpoint": "https://null-binding-witness.example", "since": "2026-01-01",
          "binding": None, "key_ids": [raw_public(CLL_WITNESS).hex()]},
         {"name": "P-256 witness", "endpoint": "https://p256-witness.example", "since": "2026-01-01",
@@ -895,6 +973,63 @@ def build_cases() -> list[dict]:
                  witnessed(attached_payload_receipt(leaf)),
                  {"status": "fail", "findings": [f"witness_receipt_invalid:{CLL_URL}"],
                   "receipts": [receipt_expect(CLL_URL, "cll", "fail")]}, verdict="INVALID")
+    witness_case("neg-witness-cll-undefined-payload",
+                 "A receipt over the right root whose payload is CBOR undefined (0xf7), not null: not detached.",
+                 witnessed(undefined_payload_receipt(leaf)),
+                 {"status": "fail", "findings": [f"witness_receipt_invalid:{CLL_URL}"],
+                  "receipts": [receipt_expect(CLL_URL, "cll", "fail")]}, verdict="INVALID")
+    # The receipt encoding rule (README "COSE Receipts", profile v1 §6.2.2):
+    # each receipt below is signed over the right root and differs from a
+    # passing one in one item, under unprotected label 99 unless it says
+    # otherwise. Label 99 sits three levels deep (tag, array, map).
+    label = _int(99)
+    for case_id, description, edit in (
+        ("neg-witness-cll-encoding-tag", "a tag 0 over a date-time text", {"u": [(label, b"\xc0" + _tstr("2013-03-21T20:04:00Z"))]}),
+        ("neg-witness-cll-encoding-bignum", "a bignum (tag 2), 2^64", {"u": [(label, b"\xc2" + _bstr(b"\x01" + bytes(8)))]}),
+        ("neg-witness-cll-encoding-integer-below-int64", "the integer -2^64, below -2^63", {"u": [(label, b"\x3b" + b"\xff" * 8)]}),
+        ("neg-witness-cll-encoding-array-key", "a map keyed by an array", {"u": [(label, _map([(_head(4, 1) + _int(1), _int(1))]))]}),
+        ("neg-witness-cll-encoding-bytes-key", "a map keyed by a byte string", {"u": [(label, _map([(_bstr(b"k"), _int(1))]))]}),
+        ("neg-witness-cll-encoding-float", "the float 1.5 in its shortest (half) form", {"u": [(label, b"\xf9\x3e\x00")]}),
+        ("neg-witness-cll-encoding-nan-keys", "a map with two NaN keys", {"u": [(label, _map([(b"\xf9\x7e\x00", _int(1)), (b"\xf9\x7e\x00", _int(2))]))]}),
+        ("neg-witness-cll-encoding-repeated-key", "a map with a repeated integer key", {"u": [(label, _map([(_int(1), _int(1)), (_int(1), _int(2))]))]}),
+        ("neg-witness-cll-encoding-undefined", "CBOR undefined (0xf7)", {"u": [(label, b"\xf7")]}),
+        ("neg-witness-cll-encoding-simple-value", "the unassigned simple value 0 (0xe0)", {"u": [(label, b"\xe0")]}),
+        ("neg-witness-cll-encoding-indefinite", "an indefinite-length array", {"u": [(label, b"\x9f\x01\xff")]}),
+        ("neg-witness-cll-encoding-too-deep", "14 nested arrays, so an item 17 levels deep", {"u": [(label, b"\x81" * 14 + b"\x00")]}),
+        ("neg-witness-cll-encoding-protected-tag", "a tag 1 under protected label -65538", {"p": [(_int(-65538), b"\xc1" + _int(1))]}),
+        ("neg-witness-cll-encoding-proof-not-shortest", "an inclusion proof [1, 0, []] with one-byte integer heads",
+         {"proof": bytes.fromhex("831801180080")}),
+        ("neg-witness-cll-encoding-proof-indefinite", "an inclusion proof whose path is an indefinite-length array",
+         {"proof": bytes.fromhex("8301009fff")}),
+        ("neg-witness-cll-crit-not-understood", "a protected crit [4] over a kid, a label the check does not process",
+         {"p": [(_int(2), _head(4, 1) + _int(4)), (_int(4), _bstr(b"k"))]}),
+        ("neg-witness-cll-crit-absent", "a protected crit [15] with no CWT_Claims in the protected header",
+         {"p": [(_int(2), _head(4, 1) + _int(15))]}),
+        ("neg-witness-cll-crit-empty", "a protected crit that is an empty array", {"p": [(_int(2), _head(4, 0))]}),
+        ("neg-witness-cll-crit-not-an-array", "a protected crit that is an integer", {"p": [(_int(2), _int(1))]}),
+        ("neg-witness-cll-crit-boolean", "a protected crit [true], a label that is not an integer or text",
+         {"p": [(_int(2), _head(4, 1) + b"\xf5")]}),
+    ):
+        witness_case(case_id, f"A receipt carrying {description}: it fails.",
+                     witnessed(raw_receipt(leaf, protected_extra=edit.get("p", []), unprotected_extra=edit.get("u", []),
+                                           proof=edit.get("proof"))),
+                     {"status": "fail", "findings": [f"witness_receipt_invalid:{CLL_URL}"],
+                      "receipts": [receipt_expect(CLL_URL, "cll", "fail")]}, verdict="INVALID")
+    for case_id, description, edit in (
+        ("pos-witness-cll-encoding-keys-out-of-order", "a map whose text keys are not in canonical order",
+         {"u": [(label, _map([(_tstr("b"), _int(1)), (_tstr("a"), _int(2))]))]}),
+        ("pos-witness-cll-encoding-depth-16", "13 nested arrays, so an item 16 levels deep, the most allowed",
+         {"u": [(label, b"\x81" * 13 + b"\x00")]}),
+        ("pos-witness-cll-unread-kid-integer", "an unprotected kid (4) that is an integer, a label the check does not read",
+         {"u": [(_int(4), _int(1))]}),
+        ("pos-witness-cll-unread-content-type", "a protected content type (3) \"abc\", a label the check does not read",
+         {"p": [(_int(3), _tstr("abc"))]}),
+        ("pos-witness-cll-crit-understood", "a protected crit [15] with an empty CWT_Claims map, a label it processes",
+         {"p": [(_int(2), _head(4, 1) + _int(15)), (_int(15), _map([]))]}),
+    ):
+        witness_case(case_id, f"A receipt carrying {description}: it verifies.",
+                     witnessed(raw_receipt(leaf, protected_extra=edit.get("p", []), unprotected_extra=edit.get("u", []))),
+                     {"status": "pass", "findings": [], "receipts": [receipt_expect(CLL_URL, "cll", "pass", "mmr-verified")]})
     for case_id, description, overrides in (
         ("neg-witness-cll-vds-ccf", "A receipt signed over the right root that declares vds 2 (CCF).", {395: 2}),
         ("neg-witness-cll-alg-unsupported", "A receipt signed over the right root that declares alg -257.",
@@ -918,6 +1053,14 @@ def build_cases() -> list[dict]:
                  witnessed(cll_receipt(leaf, ts_url=off_curve)),
                  {"status": "fail", "findings": [f"witness_receipt_invalid:{off_curve}"],
                   "receipts": [receipt_expect(off_curve, "cll", "fail")]}, verdict="INVALID")
+    small_order = "https://small-order-witness.example"
+    witness_case("neg-witness-cll-small-order-key",
+                 "The row's key is the identity point, a small-order Ed25519 key, and the receipt's signature is "
+                 "R = the identity, S = 0: it satisfies the cofactorless equation for any root, and strict Ed25519 "
+                 "refuses it.",
+                 witnessed(small_order_receipt(leaf, small_order)),
+                 {"status": "fail", "findings": [f"witness_receipt_invalid:{small_order}"],
+                  "receipts": [receipt_expect(small_order, "cll", "fail")]}, verdict="INVALID")
     two_key = "https://two-key-witness.example"
     witness_case("pos-witness-cll-second-key", "The row's first key does not verify the receipt; its second does.",
                  witnessed(cll_receipt(leaf, ts_url=two_key)),
@@ -1044,11 +1187,16 @@ def build_cases() -> list[dict]:
                  "the receipt has no registration time.",
                  witnessed(unprotected_iat_receipt(leaf, TIMESTAMP_SECONDS)),
                  {"status": "pass", "findings": [], "receipts": [receipt_expect(CLL_URL, "cll", "pass", "mmr-verified")]})
-    witness_case("pos-witness-registration-time-invalid",
-                 "A receipt whose signed iat is a float: the receipt verifies, and its iat is no registration time.",
+    witness_case("neg-witness-registration-time-float-iat",
+                 "A receipt whose signed iat is a float: the receipt encoding rule admits no float, so it fails.",
                  witnessed(resigned_receipt(leaf, {15: {6: TIMESTAMP_SECONDS + 0.5}})),
-                 {"status": "pass", "findings": [], "receipts": [
-                     receipt_expect(CLL_URL, "cll", "pass", "mmr-verified", reason="iat_invalid")]})
+                 {"status": "fail", "findings": [f"witness_receipt_invalid:{CLL_URL}"],
+                  "receipts": [receipt_expect(CLL_URL, "cll", "fail")]}, verdict="INVALID")
+    witness_case("neg-witness-registration-time-float-claim-key",
+                 "A receipt whose protected CWT claims key a time by the float 6.0: no float, so it fails.",
+                 witnessed(resigned_receipt(leaf, {15: {6.0: TIMESTAMP_SECONDS}})),
+                 {"status": "fail", "findings": [f"witness_receipt_invalid:{CLL_URL}"],
+                  "receipts": [receipt_expect(CLL_URL, "cll", "fail")]}, verdict="INVALID")
     for case_id, description, claims_value, reason in (
         ("pos-witness-registration-time-claims-not-a-map",
          "A receipt whose protected CWT claims (label 15) are an integer, not a map: no registration time.", 7,
@@ -1056,9 +1204,6 @@ def build_cases() -> list[dict]:
         ("pos-witness-registration-time-out-of-range",
          "A receipt whose signed iat is 2^53, past the largest integer every language reads exactly.", {6: 2**53},
          "iat_invalid"),
-        ("pos-witness-registration-time-float-claim-key",
-         "A receipt whose protected CWT claims key a time by the float 6.0: that is no iat claim.",
-         {6.0: TIMESTAMP_SECONDS}, "iat_absent"),
     ):
         witness_case(case_id, description, witnessed(resigned_receipt(leaf, {15: claims_value})),
                      {"status": "pass", "findings": [], "receipts": [
@@ -1120,6 +1265,8 @@ def record_cases() -> list[dict]:
     declared = signed({**vintage, "canonicalization_id": "jcs-n"},
                       capsule_id=hashlib.sha256(jcs(normalize({**preimage, "canonicalization_id": "jcs-n"}))).hexdigest())
     declared["capsule_id"] = hashlib.sha256(jcs(normalize({**preimage, "canonicalization_id": "jcs-n"}))).hexdigest()
+    null_slot = signed({**vintage, "canonicalization_id": None}, capsule_id=vintage["capsule_id"])
+    number_slot = signed({**vintage, "canonicalization_id": 4}, capsule_id=vintage["capsule_id"])
     half = dict(jcs_record)
     del half["signature"]
     unknown = signed({**capsule("record-other"), "canonicalization_id": "as-transmitted"},
@@ -1131,10 +1278,16 @@ def record_cases() -> list[dict]:
     return [
         {"id": "authored-jcs", "description": "A format-4 record signed by its key_id.", "record": jcs_record,
          "expect": "authored"},
-        {"id": "authored-jcs-n", "description": "A vintage record with no canonicalization_id: jcs-n drops chain and "
-         "null or empty members.", "record": vintage_signed, "expect": "authored"},
-        {"id": "authored-jcs-n-declared", "description": "A vintage record declaring canonicalization_id jcs-n.",
-         "record": declared, "expect": "authored"},
+        {"id": "invalid-no-canonicalization", "description": "A vintage record with no canonicalization_id, signed "
+         "over its jcs-n Capsule ID (chain dropped, null and empty members removed): the withdrawn construction is "
+         "not recomputed.", "record": vintage_signed, "expect": "invalid"},
+        {"id": "invalid-jcs-n-declared", "description": "A vintage record declaring the withdrawn "
+         "canonicalization_id jcs-n, signed over its jcs-n Capsule ID.", "record": declared, "expect": "invalid"},
+        {"id": "invalid-null-canonicalization", "description": "A vintage record whose canonicalization_id is JSON "
+         "null, signed over its jcs-n Capsule ID: null is not read as the absent slot.", "record": null_slot,
+         "expect": "invalid"},
+        {"id": "invalid-non-string-canonicalization", "description": "A vintage record whose canonicalization_id is "
+         "the number 4, signed over its jcs-n Capsule ID.", "record": number_slot, "expect": "invalid"},
         {"id": "unclaimed", "description": "No signature and no key_id.", "record": capsule("record-unsigned"),
          "expect": "unclaimed"},
         {"id": "invalid-half-claim", "description": "key_id without signature.", "record": half, "expect": "invalid"},

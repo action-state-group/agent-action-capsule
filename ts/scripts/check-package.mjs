@@ -106,6 +106,10 @@ try {
       assert.equal(result.bundleDigest, await bundleDigest(testCase.bundle));
     }
     assert.equal(legacy.verifyBundle, verifyBundle);
+    for (const name of ["caseRecord", "conversationDate", "buildDating", "hostCaseDay",
+      "buildDisclosureEnvelopeFromPolicy", "checkStandardHistoryCard", "isStandardHistoryCard", "standardHistoryDealCounted",
+      "standardHistoryDealReadable"])
+      assert.equal(typeof legacy[name], "function", name);
     const strictVectors = JSON.parse(readFileSync(${JSON.stringify(join(root, "..", "vectors", "bundle", "strict", "vectors.json"))}, "utf8"));
     for (const testCase of strictVectors.cases.slice(0, 3)) {
       const result = await verifyBundle(testCase.bundle, { strict: true });
@@ -114,8 +118,25 @@ try {
   `,
   );
   run(process.execPath, [join(temporary, "bundle.mjs")]);
+  // The root's browser entry (dist/browser.js), which browser bundles of a
+  // consumer such as the viewer resolve, exports the same reference API.
+  writeFileSync(
+    join(temporary, "root-browser.mjs"),
+    `
+    import assert from "node:assert/strict";
+    import * as root from "@action-state-group/agent-action-capsule";
+    for (const name of ["caseRecord", "conversationDate", "buildDating", "hostCaseDay",
+      "buildDisclosureEnvelopeFromPolicy", "checkStandardHistoryCard", "isStandardHistoryCard", "standardHistoryDealCounted",
+      "standardHistoryDealReadable"])
+      assert.equal(typeof root[name], "function", name);
+  `,
+  );
+  run(process.execPath, [
+    "--conditions=browser",
+    join(temporary, "root-browser.mjs"),
+  ]);
   console.log(
-    "Packed Bundle (plain and strict) and existing root with explicitly installed CLL PASS",
+    "Packed Bundle (plain and strict) and existing root with explicitly installed CLL, and the root's browser entry, PASS",
   );
 } finally {
   rmSync(temporary, { recursive: true, force: true });

@@ -137,12 +137,57 @@ def test_store_missing_parent_fails():
 def test_store_concurrent_supersedes_is_finding():
     parent = base_blocked()
     pid = parent["capsule_id"]
-    c1 = reseal({**base_executed(), "action_id": "c1", "chain": {"parent_capsule_id": pid, "relation": "supersedes"}})
-    c2 = reseal({**base_executed(), "action_id": "c2", "chain": {"parent_capsule_id": pid, "relation": "supersedes"}})
+    # Both closures carry the parent's action_id (§5.4.4 deferral binding rule);
+    # c2 differs by timestamp so the two are distinct Capsules.
+    c1 = reseal({**base_executed(), "action_id": parent["action_id"],
+                 "chain": {"parent_capsule_id": pid, "relation": "supersedes"}})
+    c2 = reseal({**base_executed(), "action_id": parent["action_id"], "timestamp": "2026-06-13T00:00:01Z",
+                 "chain": {"parent_capsule_id": pid, "relation": "supersedes"}})
     r_parent, r1, r2 = verify_store([parent, c1, c2])
     assert r_parent.ok and r1.ok and r2.ok
     assert "concurrent_supersedes" not in codes(r1)
     assert "concurrent_supersedes" in codes(r2)  # later one flagged
+
+
+def test_single_verify_with_object_store_applies_deferral_binding():
+    # verify() with a store of Capsule objects runs the §5.4.4 binding rule, not
+    # only verify_store(): a closure for another action over a blocked parent fails.
+    parent = base_blocked()
+    child = reseal({**base_executed(), "action_id": "other-action",
+                    "chain": {"parent_capsule_id": parent["capsule_id"], "relation": "supersedes"}})
+    res = verify(child, store=[parent, child])
+    assert not res.ok and [f.code for f in res.findings].count("supersedes_action_mismatch") == 1
+
+
+def test_id_only_store_reports_deferral_binding_not_evaluated():
+    # A store of bare capsule_id strings proves parent existence only: the binding
+    # rule reads the parent's fields, so it is reported as not evaluated (§5.4.4).
+    parent = base_blocked()
+    child = reseal({**base_executed(), "action_id": "other-action",
+                    "chain": {"parent_capsule_id": parent["capsule_id"], "relation": "supersedes"}})
+    res = verify(child, store=[parent["capsule_id"]])
+    assert res.ok and "supersedes_action_mismatch" not in codes(res)
+    assert any(f.code == "deferral_binding_not_evaluated" and f.severity == "info" for f in res.findings)
+
+
+def test_one_shot_store_iterable_applies_deferral_binding():
+    # A generator store is read for parent ids and again for the parent Capsule.
+    parent = base_blocked()
+    child = reseal({**base_executed(), "action_id": "other-action",
+                    "chain": {"parent_capsule_id": parent["capsule_id"], "relation": "supersedes"}})
+    res = verify(child, store=(c for c in [parent, child]))
+    assert not res.ok and "supersedes_action_mismatch" in codes(res)
+
+
+def test_forged_parent_copy_does_not_capture_the_binding():
+    # A copy of the parent that carries its capsule_id but not its bytes is never
+    # the parent (§5.4.4): the closure binds to the Capsule that recomputes.
+    parent = base_blocked()
+    forged = {**parent, "action_id": "other-action"}
+    child = reseal({**base_executed(), "action_id": "other-action",
+                    "chain": {"parent_capsule_id": parent["capsule_id"], "relation": "supersedes"}})
+    res = verify(child, store=[forged, parent, child])
+    assert not res.ok and "supersedes_action_mismatch" in codes(res)
 
 
 # ---- Check 7: Assurance reconciliation -------------------------------------
@@ -193,27 +238,22 @@ def test_unknown_chain_relation_is_informational(executed):
     assert res.ok and "unknown_registry_value" in codes(res)
 
 
-# ---- Check 8: vendored CPB provisional resolution --------------------------
+# ---- Check 8: registered values resolve as seeded --------------------------
 def test_mesh_effect_type_resolves_seeded(executed):
     # effect.type='inference_completion' is registered (REGISTRY.md §3), so
-    # check 8 resolves it as seeded and never consults the vendored CPB
-    # provisional snapshot that still lists it: neither known-provisional nor
-    # unknown for this field.
+    # check 8 resolves it as seeded and reports nothing for it.
     d = dict(executed)
     d["effect"] = dict(d["effect"], type="inference_completion")
     res = verify(reseal(d))
     assert res.ok
-    flagged = [
-        f.detail for f in res.findings
-        if f.code in ("known_provisional_registry_value", "unknown_registry_value")
-    ]
-    assert not any("inference_completion" in det for det in flagged)
+    assert not any(
+        "inference_completion" in f.detail for f in res.findings if f.code == "unknown_registry_value"
+    )
 
 
-def test_provisional_only_value_resolves_known_provisional(executed, monkeypatch, tmp_path):
-    # The provisional-resolution path itself, exercised with a synthetic
-    # snapshot carrying a value no AAC registry seeds: known-provisional, not
-    # unknown, and still never a rejection.
+def test_cpb_snapshot_env_var_is_not_consulted(executed, monkeypatch, tmp_path):
+    # The retired AAC_CPB_PROVISIONAL_PATH snapshot is no longer read (#418): a
+    # value only such a snapshot lists stays unknown, never known-provisional.
     snap = tmp_path / "cpb_provisional.json"
     snap.write_text(json.dumps({"provisional_artifact_types": {"example-class": {
         "status": "provisional",
@@ -224,37 +264,30 @@ def test_provisional_only_value_resolves_known_provisional(executed, monkeypatch
     d["effect"] = dict(d["effect"], type="example_provisional_effect")
     res = verify(reseal(d))
     assert res.ok
-    c = codes(res)
-    assert "known_provisional_registry_value" in c
-    unknown_details = [
-        f.detail for f in res.findings if f.code == "unknown_registry_value"
-    ]
-    assert not any("example_provisional_effect" in det for det in unknown_details)
+    assert "known_provisional_registry_value" not in codes(res)
+    assert any(
+        "example_provisional_effect" in f.detail for f in res.findings if f.code == "unknown_registry_value"
+    )
 
 
 def test_mesh_effect_attestation_resolves_seeded_no_floor(executed):
     # effect_attestation='host_served_observed' is registered (REGISTRY.md §5,
-    # equal in grade to runtime_claimed): seeded, so neither known-provisional
-    # nor unknown, and never graded to the floor (the floor only fires on an
-    # *unknown* effect_attestation).
+    # equal in grade to runtime_claimed): seeded, so not unknown, and never
+    # graded to the floor (the floor only fires on an *unknown* effect_attestation).
     d = dict(executed)
     d["effect"] = dict(d["effect"], effect_attestation="host_served_observed")
     res = verify(reseal(d))
     assert res.ok
     c = codes(res)
-    assert "known_provisional_registry_value" not in c
     assert "unknown_registry_value" not in c
     assert "effect_attestation_graded_floor" not in c
 
 
 def test_genuinely_unknown_value_still_unknown(executed):
-    # A value NOT carried by any vendored provisional class stays unknown —
-    # the provisional consult must not swallow real unknowns.
     d = dict(executed)
     d["effect"] = dict(d["effect"], type="teleport_completion")
     res = verify(reseal(d))
     assert res.ok and "unknown_registry_value" in codes(res)
-    assert "known_provisional_registry_value" not in codes(res)
 
 
 # ---- Never throw -----------------------------------------------------------

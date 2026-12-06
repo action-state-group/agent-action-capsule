@@ -223,14 +223,32 @@ done
 # from one checkpointed log of signed records, and a one-byte change of its
 # whole-log Bundle; every implementation's strict verifier reads all of them.
 # The three built Bundles must also be the same JCS bytes in every language.
+# The same holds for a log whose range covers padding leaves (Bundle -02,
+# non_record_leaves): its whole-log Bundle, and a one-byte change of a carried
+# padding record that the range proof does not cover.
 bundle_fixture="$repo/vectors/cross-language/bundle-producer-log.json"
-bundle_kinds=(whole-log suffix producer-selected tampered)
+padded_fixture="$repo/vectors/cross-language/bundle-producer-padded-log.json"
+bundle_kinds=(whole-log suffix producer-selected tampered padded-whole-log padded-tampered)
+built_kinds=(whole-log suffix producer-selected padded-whole-log)
 expected_verdict() {
   case "$1" in
-    whole-log | suffix) echo VALID ;;
+    whole-log | suffix | padded-whole-log) echo VALID ;;
     producer-selected) echo INCOMPLETE ;;
-    tampered) echo INVALID ;;
+    tampered | padded-tampered) echo INVALID ;;
   esac
+}
+# flip_after <marker> <file>: flip the first hex digit after marker, one byte
+# of the JSON text.
+flip_after() {
+  "$python_bin" -c '
+import sys
+
+marker, path = sys.argv[1].encode(), sys.argv[2]
+text = open(path, "rb").read()
+at = text.index(marker) + len(marker)
+flipped = b"1" if text[at:at + 1] == b"0" else b"0"
+sys.stdout.buffer.write(text[:at] + flipped + text[at + 1:])
+' "$1" "$2"
 }
 for producer in "${languages[@]}"; do
   for kind in whole-log suffix producer-selected; do
@@ -238,19 +256,15 @@ for producer in "${languages[@]}"; do
   done
   # Flip the first hex digit of the first body_digest: one byte of the JSON
   # text, which the range proof no longer covers.
-  "$python_bin" -c '
-import sys
-
-text = open(sys.argv[1], "rb").read()
-marker = b"\"body_digests\":[\""
-at = text.index(marker) + len(marker)
-flipped = b"1" if text[at:at + 1] == b"0" else b"0"
-sys.stdout.buffer.write(text[:at] + flipped + text[at + 1:])
-' "$work/bundle-$producer-whole-log.json" > "$work/bundle-$producer-tampered.json"
+  flip_after '"body_digests":["' "$work/bundle-$producer-whole-log.json" > "$work/bundle-$producer-tampered.json"
+  "produce_bundle_$producer" padded-whole-log < "$padded_fixture" > "$work/bundle-$producer-padded-whole-log.json"
+  # Flip the first hex digit of the first padding record's store_nonce: its
+  # recomputed capsule_id no longer matches (non_record_leaf_mismatch).
+  flip_after '"store_nonce":"' "$work/bundle-$producer-padded-whole-log.json" > "$work/bundle-$producer-padded-tampered.json"
 done
 
 mismatches=()
-for kind in whole-log suffix producer-selected; do
+for kind in "${built_kinds[@]}"; do
   for producer in go ts rust; do
     if cmp -s "$work/bundle-python-$kind.json" "$work/bundle-$producer-$kind.json"; then
       printf '%s-built %s Bundle: JCS byte-identical to python-built\n' "$producer" "$kind"
@@ -274,5 +288,52 @@ for producer in "${languages[@]}"; do
 done
 if test "${#mismatches[@]}" -gt 0; then
   printf '%s\n' "${mismatches[@]}" >&2
+  exit 1
+fi
+
+# Evidence Bundle composed/v1 block: every implementation verifies each case of
+# vectors/bundle/composed, vectors/bundle/composed-controller-binding (each
+# controller_binding record verified through that language's one binding
+# verifier), vectors/bundle/composed-history (-03 History members and
+# same_key joins) and vectors/bundle/composed-key-source (-03 member keys), and
+# prints the same JCS line.
+composed_input() {
+  "$python_bin" -c '
+import json
+import sys
+
+case = next(c for c in json.load(open(sys.argv[1]))["cases"] if c["id"] == sys.argv[2])
+json.dump({k: case[k] for k in ("container", "controller_bindings", "binding_revocations") if k in case}, sys.stdout)
+' "$1" "$2"
+}
+composed_python() { "$python_bin" "$repo/python/scripts/cross_language.py" composed-verify; }
+composed_go() { (cd "$repo/go" && GOWORK=off go run ./cmd/cross_language composed-verify); }
+composed_ts() { node "$repo/ts/dist/cross-language.js" composed-verify; }
+composed_rust() { rust_example composed-verify; }
+composed_mismatches=()
+for set in composed composed-controller-binding composed-history composed-key-source; do
+  composed_cases="$repo/vectors/bundle/$set/vectors.json"
+  composed_ids=$("$python_bin" -c '
+import json
+import sys
+
+for case in json.load(open(sys.argv[1]))["cases"]:
+    print(case["id"])
+' "$composed_cases")
+  for id in $composed_ids; do
+    composed_input "$composed_cases" "$id" > "$work/composed-input.json"
+    composed_python < "$work/composed-input.json" > "$work/composed-python.out"
+    for consumer in go ts rust; do
+      "composed_$consumer" < "$work/composed-input.json" > "$work/composed-$consumer.out"
+      if cmp -s "$work/composed-python.out" "$work/composed-$consumer.out"; then
+        printf 'composed/v1 %s %s: %s agrees with python\n' "$set" "$id" "$consumer"
+      else
+        composed_mismatches+=("composed/v1 $set $id: $consumer differs from python")
+      fi
+    done
+  done
+done
+if test "${#composed_mismatches[@]}" -gt 0; then
+  printf '%s\n' "${composed_mismatches[@]}" >&2
   exit 1
 fi

@@ -6,9 +6,9 @@
 #
 # Toolchain (one-time):
 #   gem install kramdown-rfc
-#   python3 -m venv ~/.venvs/x2r && ~/.venvs/x2r/bin/pip install xml2rfc
+#   python3 -m venv ~/.venvs/x2r && ~/.venvs/x2r/bin/pip install xml2rfc==3.34.1
 
-DRAFT    = draft-mih-scitt-agent-action-capsule-05
+DRAFT    = draft-mih-scitt-agent-action-capsule-06
 # NOTE: this draft is NOT covered by the spec staleness gate, which follows
 # DRAFT above.  It cannot be, yet: a rebuild of -02 today renders
 # I-D.mih-agent-reputation-predicates as "*** BROKEN REFERENCE ***" because
@@ -19,13 +19,14 @@ DRAFT    = draft-mih-scitt-agent-action-capsule-05
 BILATERAL = draft-mih-agent-bilateral-attestation-03
 CPB      = draft-mih-sokolov-scitt-payload-binding-00
 SELDISC  = draft-mih-scitt-agent-action-capsule-sel-disc-01
-BUNDLE   = draft-mih-zhang-agent-disclosure-bundle-01
-EVREQ    = draft-mih-agent-evidence-request-00
-EVIDENCELAYER = draft-mih-agent-evidence-layer-00
+BUNDLE   = draft-mih-zhang-agent-disclosure-bundle-04
+EVREQ    = draft-mih-agent-evidence-request-04
+EVIDENCELAYER = draft-mih-agent-evidence-layer-01
+SETTLEMENT = draft-mih-agent-settlement-records-01
 XML2RFC  ?= $(shell command -v xml2rfc)
 KDRFC    ?= $(shell command -v kramdown-rfc || ruby -e 'puts Gem.bindir + "/kramdown-rfc"')
 
-.PHONY: all bilateral cpb seldisc bundle evreq evidencelayer clean idnits idnits-evreq rebuild refresh-refs check
+.PHONY: all bilateral cpb seldisc bundle evreq evidencelayer settlement clean idnits idnits-evreq rebuild refresh-refs check
 
 all: $(DRAFT).xml $(DRAFT).txt $(BUNDLE).xml $(BUNDLE).txt $(EVREQ).xml $(EVREQ).txt $(EVIDENCELAYER).xml $(EVIDENCELAYER).txt
 
@@ -73,6 +74,8 @@ evreq: $(EVREQ).xml $(EVREQ).txt
 
 evidencelayer: $(EVIDENCELAYER).xml $(EVIDENCELAYER).txt
 
+settlement: $(SETTLEMENT).xml $(SETTLEMENT).txt
+
 # md -> v2 xml -> v3 xml (committed artifact is v3)
 $(DRAFT).xml: $(DRAFT).md
 	$(KDRFC) $(DRAFT).md > .$(DRAFT).v2.xml
@@ -116,6 +119,12 @@ $(EVIDENCELAYER).xml: $(EVIDENCELAYER).md
 	sed '/<!-- ##markdown-source:/,/-->/d' .$(EVIDENCELAYER).v3.xml > $(EVIDENCELAYER).xml
 	@rm -f .$(EVIDENCELAYER).v2.xml .$(EVIDENCELAYER).v3.xml
 
+$(SETTLEMENT).xml: $(SETTLEMENT).md
+	$(KDRFC) $(SETTLEMENT).md > .$(SETTLEMENT).v2.xml
+	$(XML2RFC) --v2v3 .$(SETTLEMENT).v2.xml -o .$(SETTLEMENT).v3.xml
+	sed '/<!-- ##markdown-source:/,/-->/d' .$(SETTLEMENT).v3.xml > $(SETTLEMENT).xml
+	@rm -f .$(SETTLEMENT).v2.xml .$(SETTLEMENT).v3.xml
+
 # v3 xml -> text
 $(DRAFT).txt: $(DRAFT).xml
 	$(XML2RFC) --text --v3 $(DRAFT).xml -o $(DRAFT).txt
@@ -138,6 +147,9 @@ $(EVREQ).txt: $(EVREQ).xml
 $(EVIDENCELAYER).txt: $(EVIDENCELAYER).xml
 	$(XML2RFC) --text --v3 $(EVIDENCELAYER).xml -o $(EVIDENCELAYER).txt
 
+$(SETTLEMENT).txt: $(SETTLEMENT).xml
+	$(XML2RFC) --text --v3 $(SETTLEMENT).xml -o $(SETTLEMENT).txt
+
 idnits: $(DRAFT).txt
 	npx --yes @ietf-tools/idnits $(DRAFT).txt
 
@@ -148,4 +160,4 @@ check:
 	python3 check_verdict_class_refs.py
 
 clean:
-	rm -f .$(DRAFT).v2.xml .$(BILATERAL).v2.xml .$(CPB).v2.xml .$(SELDISC).v2.xml .$(BUNDLE).v2.xml .$(EVREQ).v2.xml .$(EVREQ).v3.xml .$(EVIDENCELAYER).v2.xml .$(EVIDENCELAYER).v3.xml
+	rm -f .$(DRAFT).v2.xml .$(BILATERAL).v2.xml .$(CPB).v2.xml .$(SELDISC).v2.xml .$(BUNDLE).v2.xml .$(EVREQ).v2.xml .$(EVREQ).v3.xml .$(EVIDENCELAYER).v2.xml .$(EVIDENCELAYER).v3.xml .$(SETTLEMENT).v2.xml .$(SETTLEMENT).v3.xml

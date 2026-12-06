@@ -28,13 +28,36 @@
 //! CLL backend and a [`RecordSource`]; [`build_unproven_bundle`] builds the
 //! form with no log proof.
 
+mod category_coverage;
+pub use category_coverage::{
+    category_coverage_signing_input, check_category_coverage, CategoryCoverage, CategoryInputs,
+    CATEGORY_COVERAGE_GATING, CATEGORY_COVERAGE_PROPERTIES, CATEGORY_STATUSES,
+};
+mod carried_signatures;
+pub use carried_signatures::{
+    artifact_response_signing_input, carried_refusal_profile, carried_response_profile,
+    three_member_refusal_signing_input, verify_carried_refusal, verify_carried_response,
+    verify_digest_bound_artifact_response, verify_three_member_refusal, verify_whole_refusal,
+    ARTIFACT_RESPONSE_TYPE, DIGEST_BOUND_ARTIFACT_RESPONSE, THREE_MEMBER_REFUSAL, WHOLE_REFUSAL,
+};
+mod composed;
+pub use composed::{
+    composed_digest, composed_digest_preimage, verify_composed, ComposedDigestResult,
+    ComposedJoinResult, ComposedMemberResult, ComposedOptions, ComposedResult,
+    CompositionClosureResult, CorroborationResult, JoinDifference, JoinValue, SignatureVerifier,
+    COMPOSED_KIND, SIGNATURE_INVALID, SIGNATURE_UNVERIFIED, SIGNATURE_VERIFIED,
+};
+#[cfg(feature = "strict")]
+mod parent_witness;
+#[cfg(feature = "strict")]
+pub use parent_witness::{
+    verify_parent_log_witness, ParentWitnessExtent, ParentWitnessResult, PARENT_LOG_WITNESS_KIND,
+    PARENT_WITNESS_MAX_PATH,
+};
 #[cfg(feature = "strict")]
 mod strict;
 #[cfg(feature = "strict")]
-pub use strict::{
-    verify_bundle_strict, RecordResult, StrictOptions, StrictVerificationResult,
-    SELECTION_PRODUCER_SELECTED,
-};
+pub use strict::{verify_bundle_strict, RecordResult, StrictOptions, StrictVerificationResult};
 #[cfg(feature = "strict")]
 mod producer;
 #[cfg(feature = "strict")]
@@ -54,6 +77,16 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+
+/// `completeness.selection` of a producer-selected Bundle: records the
+/// producer picked from its log, each proven on its own, with no claim about
+/// the records between them (Bundle -02).
+pub const SELECTION_PRODUCER_SELECTED: &str = "producer-selected";
+
+/// The finding for a `completeness.selection` value naming a certificate mode
+/// this verifier does not implement (Bundle -02): interval coverage and
+/// per-record membership are withheld, never failed.
+pub const CERTIFICATE_MODE_UNSUPPORTED: &str = "certificate_mode_unsupported";
 
 // ---- public result types --------------------------------------------------
 
@@ -85,11 +118,14 @@ pub struct DisclosureResult {
     pub status: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct ExtensionResult {
     pub kind: String,
     pub status: String,
     pub integrity_covered: bool,
+    /// The `composed/v1` block's verification, for that kind only. Its
+    /// `status` is this result's `status`.
+    pub composed: Option<ComposedResult>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -104,6 +140,23 @@ pub struct ProducerSelfReport {
     pub status: String,
 }
 
+/// What an empty-history Bundle shows (Bundle -02, "Empty-History Bundles"):
+/// no history. `state` is `none`; `since` is the timestamp of the signed
+/// checkpoint the Bundle carries, when it verifies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistoryResult {
+    pub state: String,
+    pub since: Option<String>,
+}
+
+/// What a Bundle is verified with beyond its own bytes: the inputs for its
+/// `category_coverage` member and for a `composed/v1` block.
+#[derive(Clone, Copy, Default)]
+pub struct BundleOptions<'a> {
+    pub category: CategoryInputs<'a>,
+    pub composed: ComposedOptions<'a>,
+}
+
 #[derive(Debug, Clone)]
 pub struct VerificationResult {
     pub bundle_digest: Option<String>,
@@ -115,6 +168,12 @@ pub struct VerificationResult {
     pub countersignatures: Vec<CountersignatureResult>,
     pub verification: Option<ProducerSelfReport>,
     pub capsule_results: BTreeMap<String, verify::VerificationResult>,
+    /// The `category_coverage` member's five properties, in report order, or
+    /// `None` when the Bundle carries no such member.
+    pub category_coverage: Option<CategoryCoverage>,
+    /// Set only for a well-formed empty-history Bundle: the member shows no
+    /// history.
+    pub history: Option<HistoryResult>,
 }
 
 #[derive(Debug)]
@@ -571,18 +630,23 @@ fn authenticate_checkpoint(
     }
 }
 
+/// Per-record membership over `[first, last]`: every finding in report
+/// order, and whether any of them fails the claim (the others are
+/// `non_record_leaf_type_unsupported`, which withhold it). Every seq of the
+/// interval is a record's membership, a non-record leaf, or
+/// `membership_record_missing`.
 fn verify_memberships(
     root: &[u8; 32],
     log_id: &str,
     first: i64,
     last: i64,
-    raw: Option<&Value>,
+    certificate: &Map<String, Value>,
     records: &BTreeMap<String, Map<String, Value>>,
     completeness: Option<&Value>,
-) -> Vec<String> {
-    let members = match raw.and_then(Value::as_object) {
+) -> (Vec<String>, bool) {
+    let members = match certificate.get("memberships").and_then(Value::as_object) {
         Some(m) => m,
-        None => return vec!["memberships_absent".to_string()],
+        None => return (vec!["memberships_absent".to_string()], true),
     };
     let mut by_seq: BTreeMap<i64, String> = BTreeMap::new();
     let mut bound_records: HashSet<String> = HashSet::new();
@@ -633,8 +697,25 @@ fn verify_memberships(
         }
     }
 
+    let mut leaf_seqs = HashSet::new();
+    let mut unsupported = 0;
+    if let Some(raw_leaves) = certificate.get("non_record_leaves") {
+        let leaf_findings;
+        (leaf_findings, leaf_seqs) = non_record_leaves(
+            raw_leaves,
+            first,
+            last,
+            certificate.get("body_digests"),
+            &stated_seqs(members),
+        );
+        unsupported = leaf_findings
+            .iter()
+            .filter(|f| f.starts_with(UNSUPPORTED_LEAF))
+            .count();
+        findings.extend(leaf_findings);
+    }
     for seq in first..=last {
-        if !by_seq.contains_key(&seq) {
+        if !by_seq.contains_key(&seq) && !leaf_seqs.contains(&seq) {
             findings.push(format!("membership_record_missing:{seq}"));
         }
     }
@@ -654,7 +735,111 @@ fn verify_memberships(
             findings.push(format!("membership_record_unbound:{id}"));
         }
     }
-    findings
+    let failed = findings.len() > unsupported;
+    (findings, failed)
+}
+
+const UNSUPPORTED_LEAF: &str = "non_record_leaf_type_unsupported:";
+
+/// The one non-record leaf type a range can carry (Bundle -02, Evidence Layer
+/// padding), and the exact members of its content.
+const PADDING: &str = "padding";
+const PADDING_MEMBERS: [&str; 4] = ["capsule_id", "epistemic_type", "record_type", "store_nonce"];
+
+/// Every seq a `memberships` entry states in `log_coordinates`, whatever else
+/// is wrong with the entry: a non-record leaf may not claim one.
+fn stated_seqs(members: &Map<String, Value>) -> HashSet<i64> {
+    members
+        .values()
+        .filter_map(|member| {
+            let coordinates = member.get("log_coordinates")?;
+            as_bundle_int(coordinates.get("seq"))
+        })
+        .collect()
+}
+
+/// Checks `completeness_certificate.non_record_leaves` (Bundle -02): the
+/// findings in element order and the seqs the member accounts for. Every
+/// finding fails the claim except `non_record_leaf_type_unsupported:<seq>`.
+/// An element whose `seq` is valid accounts for that seq whatever else it
+/// fails, so the seq is never also reported missing. `body_digests` has
+/// already been checked by the range proof.
+fn non_record_leaves(
+    raw: &Value,
+    first: i64,
+    last: i64,
+    body_digests: Option<&Value>,
+    record_seqs: &HashSet<i64>,
+) -> (Vec<String>, HashSet<i64>) {
+    let mut accounted = HashSet::new();
+    let Some(elements) = raw.as_array() else {
+        return (vec!["non_record_leaves_malformed".to_string()], accounted);
+    };
+    let digests = body_digests.and_then(Value::as_array);
+    let mut findings = Vec::new();
+    for (index, element) in elements.iter().enumerate() {
+        let Some(element) = element.as_object() else {
+            findings.push(format!("non_record_leaf_element_invalid:{index}"));
+            continue;
+        };
+        let seq = match as_bundle_int(element.get("seq")) {
+            Some(seq)
+                if seq >= first
+                    && seq <= last
+                    && !record_seqs.contains(&seq)
+                    && !accounted.contains(&seq) =>
+            {
+                seq
+            }
+            _ => {
+                findings.push(format!("non_record_leaf_seq_invalid:{index}"));
+                continue;
+            }
+        };
+        accounted.insert(seq);
+        let content = element.get("content").and_then(Value::as_object);
+        let Some((content, record_type)) =
+            content.and_then(|c| Some((c, c.get("record_type")?.as_str()?)))
+        else {
+            // Includes an element that carries a digest in place of content.
+            findings.push(format!("non_record_leaf_malformed:{seq}"));
+            continue;
+        };
+        if record_type != PADDING {
+            findings.push(format!("{UNSUPPORTED_LEAF}{seq}"));
+            continue;
+        }
+        let shaped = content.len() == PADDING_MEMBERS.len()
+            && PADDING_MEMBERS
+                .iter()
+                .all(|name| content.contains_key(*name))
+            && is_str(content.get("epistemic_type"), "producer_claim")
+            && content
+                .get("store_nonce")
+                .and_then(Value::as_str)
+                .is_some_and(verify::is_hex64)
+            && content
+                .get("capsule_id")
+                .and_then(Value::as_str)
+                .is_some_and(verify::is_hex64);
+        if !shaped {
+            findings.push(format!("non_record_leaf_malformed:{seq}"));
+            continue;
+        }
+        let body = digests.and_then(|d| d.get((seq - first) as usize));
+        match padding_leaf(content) {
+            Some(leaf) if is_str(content.get("capsule_id"), &leaf) && is_str(body, &leaf) => {}
+            _ => findings.push(format!("non_record_leaf_mismatch:{seq}")),
+        }
+    }
+    (findings, accounted)
+}
+
+/// A padding record's leaf: JSON-DIGEST of its content without `capsule_id`.
+fn padding_leaf(content: &Map<String, Value>) -> Option<String> {
+    let mut preimage = content.clone();
+    preimage.remove("capsule_id");
+    canonical::json_digest(&Value::Object(preimage)).ok()
 }
 
 /// `completeness_certificate` and `checkpoint`, when supplied, support three
@@ -679,6 +864,22 @@ fn completeness(
             return (absent.clone(), absent);
         }
     };
+    if let Some(selection) = bundle
+        .get("completeness")
+        .and_then(Value::as_object)
+        .and_then(|c| c.get("selection"))
+    {
+        if is_str(Some(selection), SELECTION_PRODUCER_SELECTED) {
+            return plain_selected(bundle, checkpoint);
+        }
+        // A certificate mode this verifier does not implement: not shown, and
+        // never a failure (Bundle -02).
+        let unsupported = ClaimResult {
+            status: "withheld".to_string(),
+            findings: vec![CERTIFICATE_MODE_UNSUPPORTED.to_string()],
+        };
+        return (unsupported.clone(), unsupported);
+    }
     let (root, log_id, first, last, proof) = match certificate_data(certificate, checkpoint) {
         Some(data) => data,
         None => {
@@ -695,27 +896,184 @@ fn completeness(
         let failure = ClaimResult::fail(vec!["checkpoint_authentication_invalid".to_string()]);
         return (failure.clone(), failure);
     }
-    let membership_findings = verify_memberships(
+    let (mut findings, failed) = verify_memberships(
         &root,
         &log_id,
         first,
         last,
-        certificate.get("memberships"),
+        certificate,
         records,
         bundle.get("completeness"),
     );
-    let mut interval = ClaimResult::pass();
-    if authentication != "verified" {
-        interval.findings = vec!["checkpoint_unverified".to_string()];
+    let qualifier: Vec<String> = if authentication == "verified" {
+        Vec::new()
+    } else {
+        vec!["checkpoint_unverified".to_string()]
+    };
+    let interval = ClaimResult {
+        status: "pass".to_string(),
+        findings: qualifier.clone(),
+    };
+    if failed {
+        return (interval, ClaimResult::fail(findings));
     }
-    if !membership_findings.is_empty() {
-        return (interval, ClaimResult::fail(membership_findings));
+    if !findings.is_empty() {
+        findings.extend(qualifier);
+        let withheld = ClaimResult {
+            status: "withheld".to_string(),
+            findings,
+        };
+        return (interval, withheld);
     }
-    let mut membership = ClaimResult::pass();
-    if authentication != "verified" {
-        membership.findings = vec!["checkpoint_unverified".to_string()];
+    (interval.clone(), interval)
+}
+
+/// A producer-selected Bundle without strict mode: no interval to check;
+/// each record's own proof against the stated checkpoint, qualified like a
+/// range Bundle's when the checkpoint's COSE form does not authenticate it.
+fn plain_selected(
+    bundle: &Map<String, Value>,
+    checkpoint: &Map<String, Value>,
+) -> (ClaimResult, ClaimResult) {
+    let interval = ClaimResult {
+        status: "withheld".to_string(),
+        findings: vec!["selection_not_checkable".to_string()],
+    };
+    let null = Value::Null;
+    let stated = |name: &str| checkpoint.get(name).unwrap_or(&null);
+    let membership =
+        selected_membership(bundle, stated("root"), stated("mmr_size"), stated("log_id"));
+    if membership.status != "pass" {
+        return (interval, membership);
     }
+    // selected_membership passed, so these are a string, 64 hex digits and a
+    // safe integer.
+    let log_id = stated("log_id").as_str().unwrap_or_default();
+    let root: [u8; 32] = hex::decode(stated("root").as_str().unwrap_or_default())
+        .ok()
+        .and_then(|r| r.try_into().ok())
+        .unwrap_or_default();
+    let size = as_bundle_int(Some(stated("mmr_size"))).unwrap_or_default();
+    let authentication = match u64::try_from(size) {
+        Ok(size) => authenticate_checkpoint(checkpoint, log_id, &root, size),
+        Err(_) if !checkpoint.contains_key("cose") => "unverified",
+        Err(_) => "invalid",
+    };
+    let membership = match authentication {
+        "invalid" => ClaimResult::fail(vec!["checkpoint_authentication_invalid".to_string()]),
+        "verified" => ClaimResult::pass(),
+        _ => ClaimResult {
+            status: "pass".to_string(),
+            findings: vec!["checkpoint_unverified".to_string()],
+        },
+    };
     (interval, membership)
+}
+
+/// Each record's inclusion proof against `root_hex` and `size`, for a
+/// producer-selected Bundle. A `non_record_leaves` member makes the
+/// certificate invalid: with no range there is no interval for it to cover.
+fn selected_membership(
+    bundle: &Map<String, Value>,
+    root_hex: &Value,
+    size: &Value,
+    log_id: &Value,
+) -> ClaimResult {
+    let invalid = || ClaimResult::fail(vec!["completeness_certificate_invalid".to_string()]);
+    let Some(certificate) = bundle
+        .get("completeness_certificate")
+        .and_then(Value::as_object)
+    else {
+        return invalid();
+    };
+    let (Some(members), Some(log_id), Some(root_text), Some(size)) = (
+        certificate.get("memberships").and_then(Value::as_object),
+        log_id.as_str(),
+        root_hex.as_str(),
+        as_bundle_int(Some(size)),
+    ) else {
+        return invalid();
+    };
+    if certificate.contains_key("non_record_leaves")
+        || !is_str(certificate.get("range_root"), root_text)
+        || !is_str(certificate.get("log_id"), log_id)
+        || !verify::is_hex64(root_text)
+    {
+        return invalid();
+    }
+    let root: [u8; 32] = match hex::decode(root_text).ok().and_then(|r| r.try_into().ok()) {
+        Some(r) => r,
+        None => return invalid(),
+    };
+    let ids: Vec<String> = bundle
+        .get("records")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter_map(Value::as_object)
+        .map(|r| {
+            r.get("capsule_id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string()
+        })
+        .collect();
+    let mut findings = Vec::new();
+    let mut seen: HashSet<i64> = HashSet::new();
+    for cid in &ids {
+        let member = members.get(cid).and_then(Value::as_object);
+        let coords = match member
+            .and_then(|m| m.get("log_coordinates"))
+            .and_then(Value::as_object)
+        {
+            Some(c) => c,
+            None => {
+                findings.push(format!("membership_record_unbound:{cid}"));
+                continue;
+            }
+        };
+        let seq = as_bundle_int(coords.get("seq"));
+        let index = as_bundle_int(coords.get("leaf_index"));
+        let (seq, index) = match (seq, index) {
+            (Some(seq), Some(index))
+                if is_str(coords.get("log_id"), log_id)
+                    && seq >= 1
+                    && index == seq - 1
+                    && !seen.contains(&seq) =>
+            {
+                (seq, index)
+            }
+            _ => {
+                findings.push(format!("membership_coordinates_invalid:{cid}"));
+                continue;
+            }
+        };
+        seen.insert(seq);
+        let proof = parse_inclusion_proof(member.and_then(|m| m.get("inclusion_proof")));
+        let leaf: Option<[u8; 32]> = hex::decode(cid).ok().and_then(|b| b.try_into().ok());
+        let proof_ok = match (proof, leaf, u64::try_from(size)) {
+            (Some(proof), Some(leaf), Ok(size)) => {
+                proof.size == size
+                    && mmr::verify_inclusion(&root, size, index as u64, &leaf, &proof)
+            }
+            _ => false,
+        };
+        if !proof_ok {
+            findings.push(format!("membership_proof_invalid:{cid}"));
+        }
+    }
+    let mut unknown: Vec<&String> = members.keys().filter(|cid| !ids.contains(cid)).collect();
+    unknown.sort();
+    findings.extend(
+        unknown
+            .into_iter()
+            .map(|cid| format!("membership_record_unknown:{cid}")),
+    );
+    if findings.is_empty() {
+        ClaimResult::pass()
+    } else {
+        ClaimResult::fail(findings)
+    }
 }
 
 // ---- disclosures --------------------------------------------------------------
@@ -836,7 +1194,7 @@ fn disclosures(
     result
 }
 
-fn extensions(raw: Option<&Value>) -> Vec<ExtensionResult> {
+fn extensions(raw: Option<&Value>, opts: &BundleOptions) -> Vec<ExtensionResult> {
     let values = match raw.and_then(Value::as_object) {
         Some(v) => v,
         None => return Vec::new(),
@@ -845,12 +1203,178 @@ fn extensions(raw: Option<&Value>) -> Vec<ExtensionResult> {
     kinds.sort();
     kinds
         .into_iter()
-        .map(|kind| ExtensionResult {
-            kind: kind.clone(),
-            status: "uninterpreted".to_string(),
-            integrity_covered: true,
+        .map(|kind| {
+            let composed = (kind == COMPOSED_KIND).then(|| verify_composed(&values[kind], opts));
+            ExtensionResult {
+                kind: kind.clone(),
+                status: composed
+                    .as_ref()
+                    .map_or("uninterpreted", |c| c.status.as_str())
+                    .to_string(),
+                integrity_covered: true,
+                composed,
+            }
         })
         .collect()
+}
+
+// ---- signed checkpoint --------------------------------------------------------
+
+/// The checkpoint fields a signed COSE checkpoint states; the Bundle's JSON
+/// copy must match every one it carries.
+const SIGNED_CHECKPOINT_FIELDS: [&str; 7] = [
+    "log_id",
+    "mmr_size",
+    "root",
+    "key_id",
+    "timestamp",
+    "prev_size",
+    "prev_root",
+];
+
+/// JSON equality of a stated checkpoint field with its signed string value.
+fn same_string(stated: &Value, signed: &str) -> bool {
+    matches!(stated, Value::String(s) if s == signed)
+}
+
+/// JSON equality of a stated checkpoint field with its signed integer value:
+/// a JSON integer (never a float or a boolean) of the same value.
+fn same_integer(stated: &Value, signed: u64) -> bool {
+    match stated {
+        Value::Number(n) if !canonical::is_float(n) => {
+            n.to_string().parse::<i128>().ok() == Some(i128::from(signed))
+        }
+        _ => false,
+    }
+}
+
+/// The signed fields of the Bundle's checkpoint when the record `capsule_id`
+/// is carried, its identity holds (its `capsule_id` recomputes from its
+/// content) and its own membership entry proves it under that signed
+/// checkpoint: the entry names the checkpoint's `log_id`, has
+/// `leaf_index = seq - 1` and the checkpoint's `mmr_size`, and its proof
+/// verifies against the signed root, not a stated one. `None` otherwise,
+/// including when the checkpoint does not verify (Python
+/// `record_logged_under_checkpoint`).
+///
+/// It answers for this one record only: a failure elsewhere in the Bundle
+/// (another record, the range proof, a padding leaf) does not change it.
+/// -03 "Joins" reads a key from it for an unsigned root record.
+pub(crate) fn record_logged_under_checkpoint(
+    bundle: &Map<String, Value>,
+    capsule_id: &str,
+) -> Option<cll::checkpoint::DecodedCheckpointCose> {
+    let stated = bundle.get("checkpoint")?.as_object()?;
+    let certificate = bundle.get("completeness_certificate")?.as_object()?;
+    let (claim, signed) = signed_checkpoint(stated, certificate);
+    let (signed, _) = signed?;
+    if claim.status != "pass" {
+        return None;
+    }
+    let record = bundle
+        .get("records")?
+        .as_array()?
+        .iter()
+        .find(|r| r.get("capsule_id").and_then(Value::as_str) == Some(capsule_id))?;
+    let identity = verify::verify(record, None);
+    if !identity.ok || identity.capsule_id.as_deref() != Some(capsule_id) {
+        return None;
+    }
+    let member = certificate
+        .get("memberships")?
+        .as_object()?
+        .get(capsule_id)?
+        .as_object()?;
+    let coords = member.get("log_coordinates")?.as_object()?;
+    let seq = as_bundle_int(coords.get("seq"))?;
+    let index = as_bundle_int(coords.get("leaf_index"))?;
+    let size_safe = i64::try_from(signed.mmr_size).is_ok_and(|n| n <= canonical::MAX_SAFE_INTEGER);
+    if coords.get("log_id").and_then(Value::as_str) != Some(signed.log_id.as_str())
+        || seq < 1
+        || index != seq - 1
+        || !size_safe
+        || !verify::is_hex64(&signed.root)
+    {
+        return None;
+    }
+    let proof = parse_inclusion_proof(member.get("inclusion_proof"))?;
+    let root: [u8; 32] = hex::decode(&signed.root).ok()?.try_into().ok()?;
+    let leaf: [u8; 32] = hex::decode(capsule_id).ok()?.try_into().ok()?;
+    if proof.size != signed.mmr_size
+        || proof.leaf_index != index as u64
+        || !mmr::verify_inclusion(&root, signed.mmr_size, index as u64, &leaf, &proof)
+    {
+        return None;
+    }
+    Some(signed)
+}
+
+/// Verifies `checkpoint.cose` and holds the JSON copy, and the completeness
+/// certificate's `log_id` when stated, to it. Returns the claim and, when it
+/// passed, the signed fields and the COSE bytes.
+fn signed_checkpoint(
+    stated: &Map<String, Value>,
+    certificate: &Map<String, Value>,
+) -> (
+    ClaimResult,
+    Option<(cll::checkpoint::DecodedCheckpointCose, Vec<u8>)>,
+) {
+    let fail = |finding: &str| (ClaimResult::fail(vec![finding.to_string()]), None);
+    let encoded = match stated.get("cose") {
+        None | Some(Value::Null) => {
+            return (
+                ClaimResult {
+                    status: "withheld".to_string(),
+                    findings: vec!["checkpoint_signature_absent".to_string()],
+                },
+                None,
+            )
+        }
+        Some(Value::String(s)) if is_b64url(s) => s,
+        Some(_) => return fail("checkpoint_signature_malformed"),
+    };
+    let cose = match B64.decode(encoded) {
+        Ok(c) => c,
+        Err(_) => return fail("checkpoint_signature_malformed"),
+    };
+    let verified = cll::checkpoint::verify_checkpoint_cose_offline(&cose);
+    let signed = match verified.decoded {
+        Some(decoded) if verified.ok => decoded,
+        _ => return fail("checkpoint_signature_invalid"),
+    };
+    let mut findings: Vec<String> = SIGNED_CHECKPOINT_FIELDS
+        .iter()
+        .filter(|name| {
+            // The certificate's log_id is a second stated copy of the signed
+            // one (bundle -01 §Completeness): either copy differing is one
+            // mismatch.
+            let certificate_differs = **name == "log_id"
+                && certificate
+                    .get("log_id")
+                    .is_some_and(|value| !same_string(value, &signed.log_id));
+            certificate_differs
+                || stated.get(**name).is_some_and(|value| match **name {
+                    "log_id" => !same_string(value, &signed.log_id),
+                    "mmr_size" => !same_integer(value, signed.mmr_size),
+                    "root" => !same_string(value, &signed.root),
+                    "key_id" => !same_string(value, &signed.key_id),
+                    "timestamp" => !same_string(value, &signed.timestamp),
+                    "prev_size" => !same_integer(value, signed.prev_size),
+                    _ => !same_string(value, &signed.prev_root),
+                })
+        })
+        .map(|name| format!("checkpoint_field_mismatch:{name}"))
+        .collect();
+    findings.extend(
+        ["log_id", "mmr_size", "root"]
+            .iter()
+            .filter(|name| !stated.contains_key(**name))
+            .map(|name| format!("checkpoint_field_missing:{name}")),
+    );
+    if !findings.is_empty() {
+        return (ClaimResult::fail(findings), None);
+    }
+    (ClaimResult::pass(), Some((signed, cose)))
 }
 
 // ---- top-level verifier -------------------------------------------------------
@@ -869,6 +1393,8 @@ fn malformed_bundle() -> VerificationResult {
         countersignatures: Vec::new(),
         verification: None,
         capsule_results: BTreeMap::new(),
+        category_coverage: None,
+        history: None,
     }
 }
 
@@ -879,6 +1405,27 @@ fn malformed_bundle() -> VerificationResult {
 /// a caller-built `Value` cannot overflow the stack), is `bundle_malformed`
 /// on every claim.
 pub fn verify_bundle(value: &Value) -> VerificationResult {
+    verify_bundle_with(value, &CategoryInputs::default())
+}
+
+/// [`verify_bundle`] with the inputs a Bundle cannot carry for its
+/// `category_coverage` member ([`CategoryInputs`]).
+pub fn verify_bundle_with(value: &Value, category: &CategoryInputs) -> VerificationResult {
+    verify_bundle_with_options(
+        value,
+        &BundleOptions {
+            category: *category,
+            composed: ComposedOptions::default(),
+        },
+    )
+}
+
+/// [`verify_bundle`] with [`BundleOptions`]: the `category_coverage` inputs
+/// and the signature verifiers and delivered binding records a `composed/v1`
+/// block is checked with. Carried member bundles are verified with the same
+/// options.
+pub fn verify_bundle_with_options(value: &Value, opts: &BundleOptions) -> VerificationResult {
+    let category = &opts.category;
     let bundle = match value.as_object() {
         Some(b) if !crate::json::exceeds_max_depth(value) => b,
         _ => return malformed_bundle(),
@@ -887,14 +1434,42 @@ pub fn verify_bundle(value: &Value) -> VerificationResult {
     let mut capsule_results = BTreeMap::new();
     let bundle_digest_value = bundle_digest(value).ok();
     let (record_map, record_findings) = records(bundle.get("records"), &mut capsule_results);
-    let graph_closure = graph(bundle, &record_map, &record_findings);
-    let (interval_coverage, per_record_membership) = completeness(bundle, &record_map);
+    let mut history = None;
+    let (graph_closure, interval_coverage, per_record_membership) = if is_empty_history(bundle) {
+        let graph_closure = empty_history_form(bundle);
+        let no_records = ClaimResult {
+            status: "withheld".to_string(),
+            findings: vec!["no_records".to_string()],
+        };
+        if graph_closure.status == "pass" {
+            let empty = Map::new();
+            let object = |name: &str| {
+                bundle
+                    .get(name)
+                    .and_then(Value::as_object)
+                    .unwrap_or(&empty)
+            };
+            let (claim, signed) =
+                signed_checkpoint(object("checkpoint"), object("completeness_certificate"));
+            history = Some(HistoryResult {
+                state: "none".to_string(),
+                since: signed
+                    .filter(|_| claim.status == "pass")
+                    .map(|(decoded, _)| decoded.timestamp),
+            });
+        }
+        (graph_closure, no_records.clone(), no_records)
+    } else {
+        let graph_closure = graph(bundle, &record_map, &record_findings);
+        let (interval_coverage, per_record_membership) = completeness(bundle, &record_map);
+        (graph_closure, interval_coverage, per_record_membership)
+    };
     let empty_overlay = Value::Object(Map::new());
     let disclosures_result = match bundle.get("disclosures") {
         Some(v) => disclosures(Some(v), &record_map),
         None => disclosures(Some(&empty_overlay), &record_map),
     };
-    let extensions_result = extensions(bundle.get("extensions"));
+    let extensions_result = extensions(bundle.get("extensions"), opts);
     let countersignatures = match bundle.get("countersignatures").and_then(Value::as_array) {
         Some(list) => list
             .iter()
@@ -920,6 +1495,55 @@ pub fn verify_bundle(value: &Value) -> VerificationResult {
         countersignatures,
         verification,
         capsule_results,
+        category_coverage: check_category_coverage(bundle, category),
+        history,
+    }
+}
+
+/// Whether `bundle` has the shape of an empty-history Bundle: an empty
+/// `records` array and no `root` member. Whether it is well formed is
+/// [`empty_history_form`]'s question.
+fn is_empty_history(bundle: &Map<String, Value>) -> bool {
+    matches!(bundle.get("records"), Some(Value::Array(l)) if l.is_empty())
+        && !bundle.contains_key("root")
+}
+
+/// Graph closure for an empty-history Bundle: nothing to close, so it passes
+/// when the Bundle is well formed. `records_mode` is `complete`,
+/// `payloads_mode` `none`, and no certificate, disclosures or disclosure
+/// record is carried.
+fn empty_history_form(bundle: &Map<String, Value>) -> ClaimResult {
+    let mut findings = Vec::new();
+    if !is_str(bundle.get("bundle_version"), "2")
+        || !is_str(bundle.get("bundle_kind"), "evidence-bundle/v2")
+    {
+        findings.push("bundle_version_or_kind_invalid".to_string());
+    }
+    let complete = bundle.get("completeness").and_then(Value::as_object);
+    let missing_ok = match complete.and_then(|c| c.get("missing")) {
+        None => true,
+        Some(Value::Array(l)) => l.is_empty(),
+        Some(_) => false,
+    };
+    if !complete.is_some_and(|c| {
+        is_str(c.get("records_mode"), "complete") && is_str(c.get("payloads_mode"), "none")
+    }) || !missing_ok
+    {
+        findings.push("empty_history_completeness_invalid".to_string());
+    }
+    for name in [
+        "completeness_certificate",
+        "disclosures",
+        "disclosure_record",
+    ] {
+        if bundle.contains_key(name) {
+            findings.push(format!("empty_history_carries:{name}"));
+        }
+    }
+    if findings.is_empty() {
+        ClaimResult::pass()
+    } else {
+        ClaimResult::fail(findings)
     }
 }
 
@@ -958,23 +1582,26 @@ mod tests {
     #[test]
     fn extensions_reports_every_kind_sorted_and_uninterpreted() {
         let raw = json!({"b/kind": {"x": 1}, "a/kind": {}});
-        let result = extensions(Some(&raw));
+        let result = extensions(Some(&raw), &BundleOptions::default());
+        let shown: Vec<_> = result
+            .iter()
+            .map(|e| {
+                (
+                    e.kind.as_str(),
+                    e.status.as_str(),
+                    e.integrity_covered,
+                    e.composed.is_none(),
+                )
+            })
+            .collect();
         assert_eq!(
-            result,
+            shown,
             vec![
-                ExtensionResult {
-                    kind: "a/kind".to_string(),
-                    status: "uninterpreted".to_string(),
-                    integrity_covered: true,
-                },
-                ExtensionResult {
-                    kind: "b/kind".to_string(),
-                    status: "uninterpreted".to_string(),
-                    integrity_covered: true,
-                },
+                ("a/kind", "uninterpreted", true, true),
+                ("b/kind", "uninterpreted", true, true),
             ]
         );
-        assert_eq!(extensions(None), Vec::new());
-        assert_eq!(extensions(Some(&json!("not-an-object"))), Vec::new());
+        assert!(extensions(None, &BundleOptions::default()).is_empty());
+        assert!(extensions(Some(&json!("not-an-object")), &BundleOptions::default()).is_empty());
     }
 }

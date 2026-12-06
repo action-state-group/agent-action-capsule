@@ -21,7 +21,17 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from .canonical import MAX_SAFE_INTEGER, FloatInDigestError, UnsafeIntegerError, jcs
+from .canonical import (
+    MAX_NESTING_DEPTH,
+    MAX_SAFE_INTEGER,
+    FloatInDigestError,
+    UnsafeIntegerError,
+    jcs,
+    json_digest,
+    json_text_too_deep,
+    loads_bounded,
+    too_deep,
+)
 from .disclosure_envelope import (
     INELIGIBLE,
     MATCH,
@@ -47,6 +57,7 @@ __all__ = [
     "COMPLETENESS_VERIFIER_UNAVAILABLE",
     "RecordResult",
     "SELECTION_PRODUCER_SELECTED",
+    "CERTIFICATE_MODE_UNSUPPORTED",
     "BundleBuildError",
     "ProofSource",
     "StoredRecord",
@@ -63,11 +74,21 @@ __all__ = [
 COMPLETENESS_VERIFIER_UNAVAILABLE = "completeness_verifier_unavailable"
 
 # ``completeness.selection`` of a producer-selected Bundle: records the producer
-# picked from its log, with no claim about the records between them. Not
-# defined by the Bundle draft; read only in strict mode. Deliberately not named
-# ``PRODUCER_SELECTED``: capsule-emit 0.10 and earlier take that name as a sign
-# that the non-strict verifier reads such Bundles, which it does not.
+# picked from its log, each proven on its own, with no claim about the records
+# between them (Bundle -02). Deliberately not named ``PRODUCER_SELECTED``:
+# capsule-emit 0.10 and earlier take that name as a sign that the non-strict
+# verifier reads such Bundles the way it did before -02.
 SELECTION_PRODUCER_SELECTED = "producer-selected"
+
+# Finding for a ``completeness.selection`` value naming a certificate mode this
+# verifier does not implement (Bundle -02): interval coverage and per-record
+# membership are withheld, never failed.
+CERTIFICATE_MODE_UNSUPPORTED = "certificate_mode_unsupported"
+
+# The one non-record leaf type a range can carry (Bundle -02, Evidence Layer
+# padding), and the exact members of its content.
+_PADDING = "padding"
+_PADDING_MEMBERS = frozenset({"capsule_id", "record_type", "epistemic_type", "store_nonce"})
 
 BUNDLE_KIND = "evidence-bundle/v2"
 
@@ -104,6 +125,8 @@ class ExtensionResult:
     kind: str
     status: str = "uninterpreted"
     integrity_covered: bool = True
+    #: The ``composed/v1`` verification, for that kind; ``status`` is its status.
+    composed: Any = None
 
 
 @dataclass(frozen=True)
@@ -167,6 +190,20 @@ class BundleVerificationResult:
     """The signed checkpoint's own fields (from ``checkpoint.cose``) plus the
     Bundle's ``witnesses`` list, when it verified; else empty."""
     signer_matches_checkpoint: bool | None = None
+    parent_witness: Any = None
+    """Strict mode: the ``parent-log-witness/v1`` result
+    (:class:`agent_action_capsule.parent_witness.ParentWitnessResult`) when
+    the Bundle carries that extension, else ``None``. Like ``witnesses`` it
+    is reported beside the claims, and only a failure gates."""
+    category_coverage: dict[str, str] | None = None
+    """The ``category_coverage`` member's five properties, in report order
+    (:mod:`agent_action_capsule.category_coverage`), or ``None`` when the
+    Bundle carries no such member. Filled in both modes."""
+    history: dict[str, Any] | None = None
+    """Set only for a well-formed empty-history Bundle (draft -02,
+    "Empty-History Bundles"): ``{"state": "none", "since": <timestamp>}``.
+    ``since`` is the signed checkpoint's timestamp when ``checkpoint.cose``
+    verifies, else ``None`` (a stream never started has no checkpoint)."""
 
     @property
     def claims(self) -> tuple[tuple[str, ClaimResult], ...]:
@@ -192,10 +229,14 @@ class BundleVerificationResult:
         """Strict mode: nothing failed (``withheld`` is not a failure)."""
         if self.kind_ok is None:
             return None
+        from .category_coverage import GATING
+
         return (
             self.kind_ok
             and all(claim.status != "fail" for _, claim in self.claims)
             and (self.witnesses is None or self.witnesses.status != "fail")
+            and (self.parent_witness is None or self.parent_witness.status != "fail")
+            and not any((self.category_coverage or {}).get(name) == "FAIL" for name in GATING)
         )
 
     @property
@@ -236,8 +277,13 @@ def decode_fragment(fragment: str) -> Any:
         raise ValueError("fragment must be unpadded base64url")
     try:
         raw = _b64url_decode(fragment)
+        text = raw.decode("utf-8")
+        # Checked before json.loads, which recurses per level: refused as
+        # every implementation refuses it (vectors/json-nesting/).
+        if json_text_too_deep(text):
+            raise ValueError(f"fragment is not UTF-8 JSON: nested more than {MAX_NESTING_DEPTH} levels deep")
         value = json.loads(
-            raw.decode("utf-8"),
+            text,
             parse_constant=_reject_constant,
             object_pairs_hook=_checked_object,
         )
@@ -294,6 +340,10 @@ def verify_bundle(
     strict: bool = False,
     require_signature: bool = False,
     witness_directory: Any = None,
+    category_sets: Mapping[str, Sequence[str]] | None = None,
+    category_request: bytes | None = None,
+    record_categories: Mapping[str, str] | None = None,
+    composed_options: Any = None,
 ) -> BundleVerificationResult:
     """Verify an AAC Evidence Bundle using only its supplied evidence.
 
@@ -312,7 +362,11 @@ def verify_bundle(
     * the ``disclosures`` overlay as one claim, when the Bundle carries one;
     * the witness receipts in ``checkpoint.witnesses`` under the keys of
       ``witness_directory`` (:mod:`agent_action_capsule.witness`); ``None``
-      trusts no witness.
+      trusts no witness;
+    * a ``parent-log-witness/v1`` extension (draft -03): the chain to a
+      parent log's checkpoint and the receipts over it, under the same
+      directory (:mod:`agent_action_capsule.parent_witness`), reported as
+      ``parent_witness`` and as that extension's status.
 
     ``completeness_certificate`` uses the portable CLL-shaped form below.  The
     ``range_proof`` is checked with CLL #13's ``verify_range``, which binds
@@ -321,20 +375,44 @@ def verify_bundle(
     ``memberships`` map is keyed by Capsule ID and each value carries
     ``log_coordinates`` (``log_id``, ``seq``, ``leaf_index``) and an
     ``inclusion_proof`` — an independent per-record membership check.
+
+    A ``category_coverage`` member is reported as five properties
+    (:attr:`BundleVerificationResult.category_coverage`). ``category_sets``,
+    ``category_request`` (the Evidence Request octets as received) and
+    ``record_categories`` are the inputs a Bundle cannot carry for itself;
+    see :func:`agent_action_capsule.category_coverage.check_category_coverage`.
+    A ``composed/v1`` extension is verified as :func:`agent_action_capsule.composed.verify_composed`
+    does, with ``composed_options`` (a :class:`~agent_action_capsule.composed.ComposedOptions`:
+    the controller binding records and revocation statements delivered beside the
+    Bundle, and the refusal and response signature profiles).
+    In strict mode a ``FAIL`` of its form, signature or consistency makes the
+    verdict ``INVALID``; no property is ever combined into a score.
     """
-    try:
-        return _verify_bundle(bundle, strict, require_signature, witness_directory)
-    except RecursionError:
-        # Nested deeper than the interpreter reads: refused, never raised.
-        invalid = ClaimResult("fail", ("bundle_malformed",))
-        result = BundleVerificationResult(None, invalid, invalid, invalid)
-        if strict:
-            result.kind_ok = False
-            result.record_identity = invalid
-        return result
+    coverage_inputs = {
+        "category_sets": category_sets,
+        "category_request": category_request,
+        "record_categories": record_categories,
+    }
+    if not too_deep(bundle):
+        return _verify_bundle(bundle, strict, require_signature, witness_directory, coverage_inputs, composed_options)
+    # Nested more than MAX_NESTING_DEPTH levels deep (or containing itself):
+    # refused before any recursive check, never raised, as in Go and Rust.
+    invalid = ClaimResult("fail", ("bundle_malformed",))
+    result = BundleVerificationResult(None, invalid, invalid, invalid)
+    if strict:
+        result.kind_ok = False
+        result.record_identity = invalid
+    return result
 
 
-def _verify_bundle(bundle: Any, strict: bool, require_signature: bool, witness_directory: Any) -> BundleVerificationResult:
+def _verify_bundle(
+    bundle: Any,
+    strict: bool,
+    require_signature: bool,
+    witness_directory: Any,
+    coverage_inputs: Mapping[str, Any],
+    composed_options: Any = None,
+) -> BundleVerificationResult:
     invalid = ClaimResult("fail", ("bundle_malformed",))
     if not isinstance(bundle, Mapping):
         result = BundleVerificationResult(None, invalid, invalid, invalid)
@@ -349,10 +427,20 @@ def _verify_bundle(bundle: Any, strict: bool, require_signature: bool, witness_d
         digest = None
 
     records, capsule_results, record_findings = _records(bundle.get("records"))
-    graph = _verify_graph(bundle, records, record_findings)
-    interval, membership = _verify_completeness(bundle, records)
+    history = None
+    if is_empty_history(bundle):
+        graph = _empty_history_form(bundle)
+        interval = membership = ClaimResult("withheld", ("no_records",))
+        if graph.status == "pass":
+            checkpoint = bundle.get("checkpoint")
+            # The signed fields are empty unless checkpoint.cose verified.
+            _, signed, _ = _strict_checkpoint(checkpoint, {}) if isinstance(checkpoint, Mapping) else (None, {}, None)
+            history = {"state": "none", "since": signed.get("timestamp")}
+    else:
+        graph = _verify_graph(bundle, records, record_findings)
+        interval, membership = _verify_completeness(bundle, records)
     disclosures = _verify_disclosures(bundle["disclosures"] if "disclosures" in bundle else {}, records)
-    extensions = _extensions(bundle.get("extensions"))
+    extensions = _extensions(bundle.get("extensions"), composed_options, coverage_inputs)
     countersignatures = bundle.get("countersignatures")
     result = BundleVerificationResult(
         digest,
@@ -365,12 +453,17 @@ def _verify_bundle(bundle: Any, strict: bool, require_signature: bool, witness_d
         ProducerSelfReport(bundle["verification"]) if "verification" in bundle else None,
         capsule_results,
     )
+    from .category_coverage import check_category_coverage
+
+    result.category_coverage = check_category_coverage(bundle, **coverage_inputs)
+    result.history = history
     if strict:
         _apply_strict(result, bundle, require_signature, witness_directory)
     return result
 
 
 def _apply_strict(result: BundleVerificationResult, bundle: Mapping[str, Any], require_signature: bool, directory: Any) -> None:
+    from .parent_witness import PARENT_LOG_WITNESS_KIND, verify_parent_log_witness
     from .producer_envelope import INVALID, UNCLAIMED, verify_record_signature
     from .witness import verify_witness_receipts
 
@@ -429,7 +522,21 @@ def _apply_strict(result: BundleVerificationResult, bundle: Mapping[str, Any], r
         # The certificate binds the producer's selection, not an interval: the
         # interval proof cannot be read, each record's own proof still can.
         result.interval_coverage = ClaimResult("withheld", ("selection_not_checkable",))
-        result.per_record_membership = _selected_membership(bundle, signed if authenticated else {})
+        if authenticated:
+            result.per_record_membership = _selected_membership(bundle, signed["root"], signed["mmr_size"], signed["log_id"])
+        elif result.checkpoint.status == "fail":
+            # A signed checkpoint that does not verify, or that a stated copy
+            # contradicts, anchors nothing (vectors/bundle/strict
+            # neg-producer-selected-*-log-id*); a certificate carrying
+            # non_record_leaves is invalid on its face all the same.
+            result.per_record_membership = (
+                ClaimResult("fail", ("completeness_certificate_invalid",))
+                if _range_member_without_range(bundle)
+                else ClaimResult("withheld", ("checkpoint_unverified",))
+            )
+        # Without a signed checkpoint the plain reading stands: each proof
+        # against the stated checkpoint, withheld below unless it failed, as
+        # for a range Bundle.
     if not authenticated:
         result.interval_coverage = _unanchored(result.interval_coverage)
         result.per_record_membership = _unanchored(result.per_record_membership)
@@ -447,6 +554,15 @@ def _apply_strict(result: BundleVerificationResult, bundle: Mapping[str, Any], r
     )
     result.witnesses = ClaimResult(status, findings)
     result.witness_receipts = receipts
+    extensions = bundle.get("extensions")
+    if isinstance(extensions, Mapping) and PARENT_LOG_WITNESS_KIND in extensions:
+        result.parent_witness = verify_parent_log_witness(
+            extensions[PARENT_LOG_WITNESS_KIND], signed if authenticated else None, cose if authenticated else None, directory
+        )
+        result.extensions = [
+            ExtensionResult(e.kind, result.parent_witness.status) if e.kind == PARENT_LOG_WITNESS_KIND else e
+            for e in result.extensions
+        ]
     if authenticated:
         result.signed_checkpoint = {**signed, "witnesses": stated.get("witnesses") if isinstance(stated.get("witnesses"), list) else []}
         checkpoint_key = signed.get("key_id")
@@ -511,26 +627,51 @@ def _unanchored(claim: ClaimResult) -> ClaimResult:
     return ClaimResult("withheld", tuple(dict.fromkeys((*claim.findings, "checkpoint_unverified"))))
 
 
-def _producer_selected(bundle: Mapping[str, Any]) -> bool:
+_RANGE = object()
+
+
+def _selection(bundle: Mapping[str, Any]) -> Any:
+    """``completeness.selection``, or ``_RANGE`` when the member is absent (a
+    range certificate). A present ``null`` is a value, not an absence."""
     completeness = bundle.get("completeness")
-    return isinstance(completeness, Mapping) and completeness.get("selection") == SELECTION_PRODUCER_SELECTED
+    if not isinstance(completeness, Mapping) or "selection" not in completeness:
+        return _RANGE
+    return completeness["selection"]
 
 
-def _selected_membership(bundle: Mapping[str, Any], signed: Mapping[str, Any]) -> ClaimResult:
-    """Each record's inclusion proof against the signed checkpoint's root and
-    size, for a producer-selected Bundle. With no signed checkpoint nothing is
-    shown (the caller withholds it)."""
-    if not signed:
-        return ClaimResult("withheld", ("checkpoint_unverified",))
+def _producer_selected(bundle: Mapping[str, Any]) -> bool:
+    return _selection(bundle) == SELECTION_PRODUCER_SELECTED
+
+
+def _range_member_without_range(bundle: Mapping[str, Any]) -> bool:
+    """A producer-selected certificate carrying ``non_record_leaves``: wrong on
+    its face, with or without a signed checkpoint."""
+    certificate = bundle.get("completeness_certificate")
+    return isinstance(certificate, Mapping) and "non_record_leaves" in certificate
+
+
+def _selected_membership(bundle: Mapping[str, Any], root_hex: Any, size: Any, log_id: Any) -> ClaimResult:
+    """Each record's inclusion proof against ``root_hex`` and ``size``, for a
+    producer-selected Bundle. A ``non_record_leaves`` member makes the
+    certificate invalid: with no range there is no interval for it to cover."""
+    certificate = bundle.get("completeness_certificate")
+    members = certificate.get("memberships") if isinstance(certificate, Mapping) else None
+    if (
+        not isinstance(members, Mapping)
+        or _range_member_without_range(bundle)
+        or certificate.get("range_root") != root_hex
+        or certificate.get("log_id") != log_id
+        or not isinstance(log_id, str)
+        or not isinstance(root_hex, str)
+        or not _HEX64.fullmatch(root_hex)
+        or not _safe_int(size)
+    ):
+        return ClaimResult("fail", ("completeness_certificate_invalid",))
     if not _cll_available():
         return ClaimResult("withheld", ("membership_verifier_unavailable",))
     from cll.checkpoint import verify_inclusion
 
-    certificate = bundle.get("completeness_certificate")
-    members = certificate.get("memberships") if isinstance(certificate, Mapping) else None
-    if not isinstance(members, Mapping) or certificate.get("range_root") != signed.get("root"):
-        return ClaimResult("fail", ("completeness_certificate_invalid",))
-    root, size, log_id = bytes.fromhex(signed["root"]), signed["mmr_size"], signed["log_id"]
+    root = bytes.fromhex(root_hex)
     raw_records = bundle.get("records") if isinstance(bundle.get("records"), list) else []
     ids = [r["capsule_id"] if isinstance(r.get("capsule_id"), str) else "" for r in raw_records if isinstance(r, Mapping)]
     findings: list[str] = []
@@ -603,6 +744,55 @@ def _records(raw: Any) -> tuple[dict[str, Mapping[str, Any]], dict[str, Any], li
     return records, results, findings
 
 
+def record_logged_under_checkpoint(bundle: Mapping[str, Any], capsule_id: str) -> dict[str, Any] | None:
+    """The signed fields of the Bundle's checkpoint when the record
+    ``capsule_id`` is carried, its identity holds (its ``capsule_id``
+    recomputes from its content) and its own membership entry proves it under
+    that signed checkpoint: the entry names the checkpoint's ``log_id``, has
+    ``leaf_index = seq - 1`` and the checkpoint's ``mmr_size``, and its proof
+    verifies against the signed root, not a stated one. ``None`` otherwise,
+    including when the checkpoint does not verify or CLL is not installed.
+
+    It answers for this one record only: a failure elsewhere in the Bundle
+    (another record, the range proof, a padding leaf) does not change it.
+    -03 "Joins" reads a key from it for an unsigned root record."""
+    stated = bundle.get("checkpoint")
+    certificate = bundle.get("completeness_certificate")
+    if not isinstance(stated, Mapping) or not isinstance(certificate, Mapping):
+        return None
+    claim, signed, _ = _strict_checkpoint(stated, certificate)
+    if claim.status != "pass" or not signed:
+        return None
+    raw_records = bundle.get("records")
+    record = next((r for r in raw_records if isinstance(r, Mapping) and r.get("capsule_id") == capsule_id), None) \
+        if isinstance(raw_records, list) else None
+    if record is None:
+        return None
+    identity = verify(record)
+    if not identity.ok or identity.capsule_id != capsule_id:
+        return None
+    members = certificate.get("memberships")
+    member = members.get(capsule_id) if isinstance(members, Mapping) else None
+    coords = member.get("log_coordinates") if isinstance(member, Mapping) else None
+    if not isinstance(coords, Mapping):
+        return None
+    seq, index = coords.get("seq"), coords.get("leaf_index")
+    size, root = signed.get("mmr_size"), signed.get("root")
+    if (coords.get("log_id") != signed.get("log_id") or not _safe_int(seq) or not _safe_int(index) or seq < 1
+            or index != seq - 1 or not _safe_int(size) or not isinstance(root, str) or not _HEX64.fullmatch(root)):
+        return None
+    try:
+        from cll.checkpoint import verify_inclusion
+
+        proof = _inclusion_proof(member.get("inclusion_proof"))
+        if (proof.size != size or proof.leaf_index != index
+                or not verify_inclusion(bytes.fromhex(root), size, index, bytes.fromhex(capsule_id), proof)):
+            return None
+    except (ImportError, TypeError, ValueError, KeyError, AttributeError):
+        return None
+    return dict(signed)
+
+
 def _safe_int(value: Any) -> bool:
     """A JSON integer within ±(2**53 - 1), the bound Go, Rust and TS apply.
 
@@ -610,6 +800,37 @@ def _safe_int(value: Any) -> bool:
     verifiers reject (for example a ``closure_depth`` of 2**60) is accepted.
     """
     return isinstance(value, int) and not isinstance(value, bool) and -MAX_SAFE_INTEGER <= value <= MAX_SAFE_INTEGER
+
+
+def is_empty_history(bundle: Mapping[str, Any]) -> bool:
+    """Whether ``bundle`` has the shape of an empty-history Bundle: an empty
+    ``records`` array and no ``root`` member. Whether it is well formed is a
+    separate check."""
+    return isinstance(bundle.get("records"), list) and not bundle["records"] and "root" not in bundle
+
+
+def _empty_history_form(bundle: Mapping[str, Any]) -> ClaimResult:
+    """Graph closure for an empty-history Bundle: nothing to close, so it
+    passes when the Bundle is well formed. ``records_mode`` is ``complete``,
+    ``payloads_mode`` ``none``, and no certificate, disclosures or disclosure
+    record is carried."""
+    findings = []
+    if bundle.get("bundle_version") != "2" or bundle.get("bundle_kind") != "evidence-bundle/v2":
+        findings.append("bundle_version_or_kind_invalid")
+    completeness = bundle.get("completeness")
+    if (
+        not isinstance(completeness, Mapping)
+        or completeness.get("records_mode") != "complete"
+        or completeness.get("payloads_mode") != "none"
+        or ("missing" in completeness and completeness["missing"] != [])
+    ):
+        findings.append("empty_history_completeness_invalid")
+    findings += [
+        f"empty_history_carries:{name}"
+        for name in ("completeness_certificate", "disclosures", "disclosure_record")
+        if name in bundle
+    ]
+    return ClaimResult("fail", tuple(findings)) if findings else ClaimResult("pass")
 
 
 def _verify_graph(bundle: Mapping[str, Any], records: Mapping[str, Mapping[str, Any]], record_findings: list[str]) -> ClaimResult:
@@ -687,6 +908,14 @@ def _verify_completeness(bundle: Mapping[str, Any], records: Mapping[str, Mappin
     if not isinstance(certificate, Mapping) or not isinstance(checkpoint, Mapping):
         absent = ClaimResult("withheld", ("completeness_evidence_absent",))
         return absent, absent
+    selection = _selection(bundle)
+    if selection == SELECTION_PRODUCER_SELECTED:
+        return _plain_selected(bundle, certificate, checkpoint)
+    if selection is not _RANGE:
+        # A certificate mode this verifier does not implement: not shown, and
+        # never a failure (Bundle -02).
+        unsupported = ClaimResult("withheld", (CERTIFICATE_MODE_UNSUPPORTED,))
+        return unsupported, unsupported
     parsed = _certificate(certificate, checkpoint)
     if parsed is None:
         failure = ClaimResult("fail", ("completeness_certificate_invalid",))
@@ -713,17 +942,38 @@ def _verify_completeness(bundle: Mapping[str, Any], records: Mapping[str, Mappin
     # checkpoint authenticator is verified. Preserve the proof result, but
     # never present it as an unqualified completeness claim.
     interval = ClaimResult("pass") if authentication == "verified" else ClaimResult("pass", ("checkpoint_unverified",))
-    membership_findings = _verify_memberships(
+    membership_findings, failed = _verify_memberships(
         root,
         log_id,
         first_seq,
         last_seq,
-        certificate.get("memberships"),
+        certificate,
         records,
         bundle.get("completeness"),
     )
-    membership = ClaimResult("pass") if authentication == "verified" else ClaimResult("pass", ("checkpoint_unverified",))
-    return interval, membership if not membership_findings else ClaimResult("fail", tuple(membership_findings))
+    qualifier = () if authentication == "verified" else ("checkpoint_unverified",)
+    if failed:
+        return interval, ClaimResult("fail", tuple(membership_findings))
+    if membership_findings:
+        return interval, ClaimResult("withheld", (*membership_findings, *qualifier))
+    return interval, ClaimResult("pass", qualifier)
+
+
+def _plain_selected(
+    bundle: Mapping[str, Any], certificate: Mapping[str, Any], checkpoint: Mapping[str, Any]
+) -> tuple[ClaimResult, ClaimResult]:
+    """A producer-selected Bundle without strict mode: no interval to check;
+    each record's own proof against the stated checkpoint, qualified like a
+    range Bundle's when the checkpoint's COSE form does not authenticate it."""
+    interval = ClaimResult("withheld", ("selection_not_checkable",))
+    membership = _selected_membership(bundle, checkpoint.get("root"), checkpoint.get("mmr_size"), checkpoint.get("log_id"))
+    if membership.status != "pass":
+        return interval, membership
+    root_hex = checkpoint["root"]
+    authentication = _authenticate_checkpoint(checkpoint, checkpoint.get("log_id"), bytes.fromhex(root_hex), checkpoint.get("mmr_size"))
+    if authentication == "invalid":
+        return interval, ClaimResult("fail", ("checkpoint_authentication_invalid",))
+    return interval, ClaimResult("pass", () if authentication == "verified" else ("checkpoint_unverified",))
 
 
 def _authenticate_checkpoint(checkpoint: Mapping[str, Any], log_id: str, root: bytes, size: int) -> str:
@@ -830,12 +1080,18 @@ def _verify_memberships(
     log_id: str,
     first_seq: int,
     last_seq: int,
-    raw: Any,
+    certificate: Mapping[str, Any],
     records: Mapping[str, Mapping[str, Any]],
     completeness: Any,
-) -> list[str]:
+) -> tuple[list[str], bool]:
+    """Per-record membership over ``[first_seq, last_seq]``: every finding in
+    report order, and whether any of them fails the claim (the others are
+    ``non_record_leaf_type_unsupported``, which withhold it). Every seq of the
+    interval is a record's membership, a non-record leaf, or
+    ``membership_record_missing``."""
+    raw = certificate.get("memberships")
     if not isinstance(raw, Mapping):
-        return ["memberships_absent"]
+        return ["memberships_absent"], True
     by_seq: dict[int, str] = {}
     bound_records: set[str] = set()
     findings: list[str] = []
@@ -874,15 +1130,87 @@ def _verify_memberships(
                 findings.append(f"membership_proof_invalid:{capsule_id}")
         except (ImportError, TypeError, ValueError, KeyError):
             findings.append(f"membership_proof_invalid:{capsule_id}")
+    leaf_seqs: set[int] = set()
+    unsupported = 0
+    if "non_record_leaves" in certificate:
+        leaf_findings, leaf_seqs = _non_record_leaves(
+            certificate["non_record_leaves"], first_seq, last_seq, certificate.get("body_digests"), _stated_seqs(raw)
+        )
+        findings += leaf_findings
+        unsupported = sum(f.startswith(_UNSUPPORTED_LEAF) for f in leaf_findings)
     for seq in range(first_seq, last_seq + 1):
-        if seq not in by_seq:
+        if seq not in by_seq and seq not in leaf_seqs:
             findings.append(f"membership_record_missing:{seq}")
     raw_missing = completeness.get("missing", []) if isinstance(completeness, Mapping) else []
     declared_missing = {c for c in raw_missing if isinstance(c, str)} if isinstance(raw_missing, list) else set()
     for capsule_id in records:
         if capsule_id not in bound_records and capsule_id not in declared_missing:
             findings.append(f"membership_record_unbound:{capsule_id}")
-    return findings
+    return findings, len(findings) > unsupported
+
+
+_UNSUPPORTED_LEAF = "non_record_leaf_type_unsupported:"
+
+
+def _stated_seqs(memberships: Mapping[str, Any]) -> set[int]:
+    """Every seq a ``memberships`` entry states in ``log_coordinates``, whatever
+    else is wrong with the entry: a non-record leaf may not claim one."""
+    out: set[int] = set()
+    for member in memberships.values():
+        coords = member.get("log_coordinates") if isinstance(member, Mapping) else None
+        seq = coords.get("seq") if isinstance(coords, Mapping) else None
+        if _safe_int(seq):
+            out.add(seq)
+    return out
+
+
+def _non_record_leaves(
+    raw: Any, first_seq: int, last_seq: int, body_digests: Any, record_seqs: set[int]
+) -> tuple[list[str], set[int]]:
+    """Check ``completeness_certificate.non_record_leaves`` (Bundle -02).
+
+    Returns the findings in element order and the seqs the member accounts
+    for. Every finding fails the claim except
+    ``non_record_leaf_type_unsupported:<seq>``. An element whose ``seq`` is
+    valid accounts for that seq whatever else it fails, so the seq is never
+    also reported missing. ``body_digests`` has already been checked by the
+    range proof."""
+    if not isinstance(raw, list):
+        return ["non_record_leaves_malformed"], set()
+    findings: list[str] = []
+    accounted: set[int] = set()
+    for index, element in enumerate(raw):
+        if not isinstance(element, Mapping):
+            findings.append(f"non_record_leaf_element_invalid:{index}")
+            continue
+        seq = element.get("seq")
+        if not _safe_int(seq) or not first_seq <= seq <= last_seq or seq in record_seqs or seq in accounted:
+            findings.append(f"non_record_leaf_seq_invalid:{index}")
+            continue
+        accounted.add(seq)
+        content = element.get("content")
+        record_type = content.get("record_type") if isinstance(content, Mapping) else None
+        if not isinstance(record_type, str):
+            # Includes an element that carries a digest in place of content.
+            findings.append(f"non_record_leaf_malformed:{seq}")
+            continue
+        if record_type != _PADDING:
+            findings.append(f"{_UNSUPPORTED_LEAF}{seq}")
+            continue
+        if (
+            set(content) != _PADDING_MEMBERS
+            or content.get("epistemic_type") != "producer_claim"
+            or not isinstance(content.get("store_nonce"), str)
+            or not _HEX64.fullmatch(content["store_nonce"])
+            or not isinstance(content.get("capsule_id"), str)
+            or not _HEX64.fullmatch(content["capsule_id"])
+        ):
+            findings.append(f"non_record_leaf_malformed:{seq}")
+            continue
+        leaf = json_digest({k: v for k, v in content.items() if k != "capsule_id"})
+        if leaf != content["capsule_id"] or leaf != body_digests[seq - first_seq]:
+            findings.append(f"non_record_leaf_mismatch:{seq}")
+    return findings, accounted
 
 
 def _inclusion_proof(raw: Any) -> Any:
@@ -1002,10 +1330,19 @@ def _verify_disclosures(raw: Any, records: Mapping[str, Mapping[str, Any]]) -> l
     return findings
 
 
-def _extensions(raw: Any) -> list[ExtensionResult]:
+def _extensions(raw: Any, composed_options: Any = None, coverage_inputs: Mapping[str, Any] | None = None) -> list[ExtensionResult]:
     if not isinstance(raw, Mapping):
         return []
-    return [ExtensionResult(kind) for kind in sorted(raw)]
+    from .composed import COMPOSED_KIND, verify_composed
+
+    results = []
+    for kind in sorted(raw):
+        if kind == COMPOSED_KIND:
+            composed = verify_composed(raw[kind], composed_options, coverage_inputs)
+            results.append(ExtensionResult(kind, composed.status, True, composed))
+        else:
+            results.append(ExtensionResult(kind))
+    return results
 
 
 # -- the producer ----------------------------------------------------------------
@@ -1043,6 +1380,12 @@ class ProofSource(Protocol):
       checkpoint's size, in the Bundle's ``inclusion_proof`` wire shape.
     - ``range_proof(first_seq)``: the range proof over ``[first_seq, tip]``, in
       the Bundle's ``range_proof`` wire shape.
+
+    Optional capability: ``leaf_content(seq)``, the content of a leaf that is
+    not a record (a padding record's four members), or ``None`` when the
+    source does not hold it. ``build_evidence_bundle`` reads it only with
+    ``carry_non_record_leaves=True``; a source without it builds exactly as
+    before.
     """
 
     def checkpoint(self) -> bytes: ...
@@ -1275,7 +1618,7 @@ def _decode_record(capsule_id: str, stored: Any) -> dict[str, Any]:
     from .producer_envelope import verify_producer_envelope
 
     try:
-        capsule = json.loads(bytes(stored.capsule), object_pairs_hook=_checked_object)
+        capsule = loads_bounded(bytes(stored.capsule), object_pairs_hook=_checked_object)
     except (AttributeError, TypeError, ValueError) as exc:
         raise BundleBuildError(f"record {capsule_id}: the stored capsule is not a JSON object ({exc})") from exc
     if not isinstance(capsule, dict) or capsule.get("capsule_id") != capsule_id:
@@ -1306,6 +1649,7 @@ def build_evidence_bundle(
     producer_key: bytes | None = None,
     extensions: Mapping[str, Any] | None = None,
     verification: Mapping[str, Any] | None = None,
+    carry_non_record_leaves: bool = False,
 ) -> dict[str, Any]:
     """Build an Evidence Bundle around ``root`` from ``source``.
 
@@ -1321,6 +1665,12 @@ def build_evidence_bundle(
     ``producer_key`` (raw 32-byte Ed25519) adds ``producer-key/v1``;
     ``extensions`` adds blocks of any other kind; ``verification`` carries the
     producer's self-report.
+
+    ``carry_non_record_leaves`` lets a range cover a padding leaf: the source's
+    ``leaf_content(seq)`` is carried in ``completeness_certificate.
+    non_record_leaves`` (Bundle -02). It is off by default because a verifier
+    that predates -02 reads such a Bundle as missing those seqs; turn it on only
+    for readers that check the member.
 
     Requires checkpointed-local-log (the ``bundle`` extra). Raises
     :class:`BundleBuildError` on every refusal, including any result
@@ -1380,16 +1730,21 @@ def build_evidence_bundle(
         if below:
             named = ", ".join(f"{cid} (seq {seq})" for seq, cid in below)
             raise BundleBuildError(f"record(s) below interval_from {interval_from}: {named}; lower it or build without a range")
+        non_record: list[dict[str, Any]] = []
         for seq in range(interval_from, tip + 1):
             capsule_id = leaves[seq - 1].hex()
             if capsule_id in carried:
                 continue
             record = lookup(capsule_id)
             if record is None:
-                raise BundleBuildError(
-                    f"seq {seq} in the interval is not a record the source holds; a range cannot cover it: "
-                    "start the interval after it or build without a range"
-                )
+                content = _padding_content(source, seq, capsule_id) if carry_non_record_leaves else None
+                if content is None:
+                    raise BundleBuildError(
+                        f"seq {seq} in the interval is not a record the source holds; a range cannot cover it: "
+                        "start the interval after it or build without a range"
+                    )
+                non_record.append({"seq": seq, "content": content})
+                continue
             carried[capsule_id] = record
         certificate.update(
             {
@@ -1399,6 +1754,8 @@ def build_evidence_bundle(
                 "range_proof": _range_proof_wire(source.range_proof(interval_from)),
             }
         )
+        if non_record:
+            certificate["non_record_leaves"] = non_record
 
     ordered = sorted(carried, key=lambda cid: seq_of[cid])
     unknown = sorted(set(disclosures) - set(ordered))
@@ -1442,6 +1799,30 @@ def build_evidence_bundle(
     if verification is not None:
         bundle["verification"] = copy.deepcopy(dict(verification))
     return _self_checked(bundle)
+
+
+def _padding_content(source: Any, seq: int, leaf_hex: str) -> dict[str, Any] | None:
+    """The source's content for a non-record leaf, when it is a padding record
+    whose recomputed ``capsule_id`` is that leaf; ``None`` when the source has
+    no ``leaf_content`` or holds nothing for ``seq``. Any other content is
+    refused by name: the producer carries padding only."""
+    reader = getattr(source, "leaf_content", None)
+    if reader is None:
+        return None
+    content = reader(seq)
+    if content is None:
+        return None
+    if not isinstance(content, Mapping) or content.get("record_type") != _PADDING:
+        raise BundleBuildError(f"seq {seq}: the source's leaf content is not a padding record; a range cannot cover it")
+    # Local-only producer envelope members are outside the leaf's preimage.
+    content = {k: v for k, v in content.items() if k not in ("signature", "key_id")}
+    try:
+        leaf = json_digest({k: v for k, v in content.items() if k != "capsule_id"})
+    except (FloatInDigestError, UnsafeIntegerError, TypeError, ValueError) as exc:
+        raise BundleBuildError(f"seq {seq}: the padding record has no canonical digest") from exc
+    if leaf != leaf_hex or content.get("capsule_id") != leaf_hex:
+        raise BundleBuildError(f"seq {seq}: the padding record does not hash to the leaf")
+    return copy.deepcopy(dict(content))
 
 
 def _self_checked(bundle: dict[str, Any]) -> dict[str, Any]:

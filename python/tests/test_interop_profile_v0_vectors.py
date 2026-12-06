@@ -1,5 +1,10 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""The evidence-interop/0 conformance vectors, checked from their inputs alone.
+"""The evidence-interop/0 conformance vectors (``vectors/interop-profile-v0/`` and
+``vectors/interop-profile-v0-requirement-facts/``), checked from their inputs alone.
+
+``test_interop_profile_v1_vectors.py`` and ``test_interop_profile_v2_vectors.py`` run this module
+again with ``_PROFILE_VERSION`` 1 and 2, for the evidence-interop/1 and /2 corpora and their
+profile texts; every version-dependent name below derives from that one value.
 
 Nothing here imports the generator. Every digest, signature and encoding is recomputed from the
 octets each case carries: JSON through this library's RFC 8785 ``jcs``, CBOR through a strict
@@ -29,24 +34,39 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
+from agent_action_capsule._ed25519_strict import strict_encoding
 from agent_action_capsule.canonical import jcs
 
 ROOT = Path(__file__).resolve().parents[2]
-VECTORS = ROOT / "vectors" / "interop-profile-v0"
+VERSION = globals().get("_PROFILE_VERSION", 0)
+V = f"v{VERSION}"
+VECTORS = ROOT / "vectors" / f"interop-profile-{V}"
+SPEC = ROOT / "spec" / f"interop-profile-{V}.md"
+# v2 is v1 with one change (v2 P-69), so v1's text holds the pins and the §10.1 bytes it keeps.
+BASE_SPEC = ROOT / "spec" / "interop-profile-v1.md" if VERSION == 2 else SPEC
 # Each set the generator writes, by its --set name: its directory and its root manifest key.
-SETS = {"interop-profile-v0": (VECTORS, "interop_profile_v0"),
-        "requirement-facts": (ROOT / "vectors" / "interop-profile-v0-requirement-facts",
-                              "interop_profile_v0_requirement_facts")}
+SETS = {"interop-profile-v0": (VECTORS, f"interop_profile_{V}"),
+        "requirement-facts": (ROOT / "vectors" / f"interop-profile-{V}-requirement-facts",
+                              f"interop_profile_{V}_requirement_facts")}
 GENERATOR = ROOT / "python" / "scripts" / "generate_interop_profile_v0_vectors.py"
 HAND_WRITTEN = ("README.md",)
 DATA = json.loads((VECTORS / "vectors.json").read_text(encoding="utf-8"))
 CASES = DATA["cases"]
-PROFILE = "evidence-interop/0"
+PROFILE = f"evidence-interop/{VERSION}"
+# §3.3 step 2: a request with no profile asks for evidence-interop/0, in both revisions.
+DEFAULT_PROFILE = "evidence-interop/0"
 EXT_URI = "https://datatracker.ietf.org/doc/draft-mih-agent-evidence-request/"
 TIME = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 REASONS = {"not_authorized", "no_such_subject", "coverage_unsatisfiable", "derivation_unsupported",
            "policy_declined", "deadline_unmet", "request_malformed", "retention_expired"}
+# §9.1 of each revision: v0 pins ER -01's eight tokens, v1 ER -02's ten.
+REASONS_BY_PROFILE = {"evidence-interop/0": frozenset(REASONS),
+                      "evidence-interop/1": frozenset(REASONS | {"capacity_exceeded", "request_unauthenticated"}),
+                      "evidence-interop/2": frozenset(REASONS | {"capacity_exceeded", "request_unauthenticated"})}
+# §6.3 of each revision: the refusal signs the three ERV A7 members; v2 also policy_digest when present.
+REFUSAL_THREE = ("issued_at", "reason", "request_digest")
+SIGNS_POLICY_DIGEST = frozenset({"evidence-interop/2"})
 KINDS = ("cll-checkpoint", "cll-inclusion-proof", "cll-consistency-proof")
 # The Evidence Contract projection [EC contractResult] and §8.1.
 PROJECTION = {"SATISFIED": "SATISFIED", "NOT_FOUND": "GAP", "NOT_COMMITTED": "GAP", "WITHHELD": "GAP",
@@ -75,7 +95,10 @@ def d64(text: str) -> bytes:
     return base64.b64decode(text, validate=True)
 
 
-def verifies(key_hex: str, sig_hex: str, message: bytes) -> bool:
+def verifies(key_hex: str, sig_hex: str, message: bytes, *, strict: bool = True) -> bool:
+    """Ed25519; at /1 strict (§5.2) unless ``strict`` is False, for a foreign object's own check (§5.1)."""
+    if strict and VERSION >= 1 and not strict_encoding(bytes.fromhex(key_hex), bytes.fromhex(sig_hex)):
+        return False  # §5.2: strict Ed25519, P-68
     try:
         Ed25519PublicKey.from_public_bytes(bytes.fromhex(key_hex)).verify(bytes.fromhex(sig_hex), message)
         return True
@@ -353,7 +376,7 @@ class Verifier:
         others = ("envelope_signature", "responder_trust", "responder_key_current", "issued_at_form",
                   "request_binding", "subject_binding", "artifact_digest", "verification_binding",
                   "anchor_match", "anchor_inclusion")
-        asked = req.get("profile", PROFILE)
+        asked = req.get("profile", DEFAULT_PROFILE)
         if "profile" not in env:
             props["profile_version"] = "NOT_PRESENT"
         elif env["profile"] != asked:
@@ -399,7 +422,8 @@ class Verifier:
         header = strict_json(d64u(h).decode("utf-8"))
         if header.get("alg") != "EdDSA" or header.get("kid") not in self.policy["foreign_keys"]:
             return "FAIL"
-        return "PASS" if verifies(header["kid"], d64u(s).hex(), f"{h}.{p}".encode("ascii")) else "FAIL"
+        ok = verifies(header["kid"], d64u(s).hex(), f"{h}.{p}".encode("ascii"), strict=False)
+        return "PASS" if ok else "FAIL"
 
     def envelope_rows(self, props: dict, invariance_fail: bool, native: str | None) -> dict:
         req = self.required_ok(props)
@@ -424,15 +448,48 @@ class Verifier:
         return rows
 
     # ---- §6.3, §7.3: refusal ----
-    def refusal_props(self, ref: dict, req_octets: bytes) -> dict:
+    def reasons(self, req: dict) -> frozenset:
+        """§6.3, §9.1: a refusal is checked against the tokens of the identifier its request asks
+        for, or of every identifier implemented when that one is not."""
+        implemented = [p for p in self.vpolicy["profiles_implemented"] if p in REASONS_BY_PROFILE]
+        if self.m == "reasons-of-the-latest":
+            return REASONS_BY_PROFILE[max(implemented)]
+        asked = req.get("profile", DEFAULT_PROFILE)
+        if asked in implemented:
+            return REASONS_BY_PROFILE[asked]
+        return frozenset().union(*(REASONS_BY_PROFILE[p] for p in implemented))
+
+    def refusal_signature(self, ref: dict, req: dict) -> bool:
+        """§6.3: the signing input is that of the identifier the request asks for; when the verifier
+        does not implement that one, the signature passes under any identifier it does implement.
+        Under v2 a policy_digest present is signed and has the §5.2 digest form."""
+        implemented = [p for p in self.vpolicy["profiles_implemented"] if p in REASONS_BY_PROFILE]
+        asked = req.get("profile", DEFAULT_PROFILE)
+        rules = [asked] if asked in implemented else implemented
+        if self.m == "policy-digest-signed-under-any":
+            rules = ["evidence-interop/2"]
+        has_policy = "policy_digest" in ref
+        if asked in implemented and asked in SIGNS_POLICY_DIGEST and has_policy \
+                and not HEX64.match(ref["policy_digest"]) and self.m != "policy-digest-form-unchecked":
+            return False
+        for rule in rules:
+            signs = rule in SIGNS_POLICY_DIGEST and has_policy and self.m != "policy-digest-never-signed"
+            members = REFUSAL_THREE + (("policy_digest",) if signs else ())
+            # The rules of the identifier whose input verified apply: v2's makes a signed
+            # policy_digest a digest.
+            meets = not signs or HEX64.match(ref["policy_digest"]) or self.m == "policy-digest-form-unchecked"
+            if verifies(ref["key_id"], ref["sig"], jcs({k: ref[k] for k in members})) and meets:
+                return True
+        return False
+
+    def refusal_props(self, ref: dict, req_octets: bytes, req: dict) -> dict:
         st = lambda ok: "PASS" if ok else "FAIL"  # noqa: E731
-        body = {k: ref[k] for k in ("issued_at", "reason", "request_digest")}
         return {
-            "refusal_signature": st(verifies(ref["key_id"], ref["sig"], jcs(body))),
+            "refusal_signature": st(self.refusal_signature(ref, req)),
             "responder_trust": st(ref["key_id"] in self.policy["responder_keys"] or self.m == "refusal-trust-skipped"),
             "responder_key_current": "NOT_CHECKED",
             "request_binding": st(ref["request_digest"] == shx(req_octets)),
-            "reason_registered": st(ref["reason"] in REASONS),
+            "reason_registered": st(ref["reason"] in self.reasons(req)),
             "issued_at_form": st(isinstance(ref.get("issued_at"), str) and TIME.match(ref["issued_at"])),
         }
 
@@ -460,7 +517,7 @@ class Verifier:
                                            "digest": inc["digest"]}]
             return out
         if "reason" in obj and "artifact_digest" not in obj:
-            props = self.refusal_props(obj, req_octets)
+            props = self.refusal_props(obj, req_octets, req)
             return {"message_type": "refusal", "properties": props,
                     "_row": self.refusal_row(props, obj["reason"]),
                     "claim": {"evidence": [{"digest_alg": "SHA-256", "digest": shx(data)}], "proofs": []}}
@@ -591,7 +648,7 @@ class Verifier:
             relied: list[str] = []
             if arp is None:
                 order = "NOT_PRESENT"
-            elif any(r["issued_at"] >= t for t in action_times):
+            elif any(r["issued_at"] > t for t in action_times):
                 order = "FAIL"
             elif self.policy["require_action_time_from_other_party"]:
                 order = "NOT_PRESENT"
@@ -840,10 +897,31 @@ class Verifier:
         if "manifests" in inp:
             ms = inp["manifests"]
             a2a_m, mcp_m = ms["a2a_extension"]["params"], ms["mcp_evidence_manifest"]["structuredContent"]
+            copies = [a2a_m, mcp_m]
             out["manifest_properties"] = {
                 "a2a_extension": {"manifest_form": self.manifest_form(a2a_m)},
-                "mcp_evidence_manifest": {"manifest_form": self.manifest_form(mcp_m)},
-                "manifest_consistency": "PASS" if jcs(a2a_m) == jcs(mcp_m) else "FAIL"}
+                "mcp_evidence_manifest": {"manifest_form": self.manifest_form(mcp_m)}}
+            if "http_well_known" in ms:
+                h = ms["http_well_known"]
+                body = self.octets(h["body"])
+                try:
+                    http_m = json.loads(body, object_pairs_hook=self.no_duplicates)
+                except ValueError:
+                    http_m = None
+                copies.append(http_m)
+                form = self.manifest_form(http_m) if http_m is not None else "FAIL"
+                if http_m is None or h["media_type"].split(";", 1)[0].strip().lower() != "application/json" or body != jcs(http_m):
+                    form = "FAIL"
+                out["manifest_properties"]["http_well_known"] = {"manifest_form": form}
+            out["manifest_properties"]["manifest_consistency"] = (
+                "PASS" if None not in copies and len({jcs(m) for m in copies}) == 1 else "FAIL")
+        return out
+
+    @staticmethod
+    def no_duplicates(pairs):
+        out = dict(pairs)
+        if len(out) != len(pairs):
+            raise ValueError("duplicate member name")
         return out
 
     # ---- a whole case ----
@@ -914,7 +992,7 @@ def test_expected_statuses_are_derived_from_the_inputs(case):
 
 # Each mutant is a plausible verifier defect; at least one case must expose it.
 MUTANTS = {
-    "version-ignored": "checks an envelope under v0 rules whatever profile it names (§3.3 step 5)",
+    "version-ignored": f"checks an envelope under {V} rules whatever profile it names (§3.3 step 5)",
     "binding-skipped": "never compares request_digest with the retained request octets (§7.2)",
     "invariance-ignored": "does not apply §8.1 row 1 when caller_invariance FAILs",
     "is-check-as-supports": "maps a failed native check under the requirement that IS it to row 6",
@@ -926,6 +1004,14 @@ MUTANTS = {
     "is-error-is-transport": "classifies by MCP isError instead of the reply octets (§11.4.5)",
     "absence-key-id-unsigned": "checks an absence record's sig over the refusal's signing input, key_id left out (§6.4)",
 }
+if VERSION >= 1:
+    MUTANTS["reasons-of-the-latest"] = ("checks every refusal against the newest identifier's tokens, whatever "
+                                        "its request asks for (§6.3, §9.1)")
+if VERSION >= 2:
+    MUTANTS["policy-digest-never-signed"] = "leaves policy_digest out of every signing input (§6.3, P-69)"
+    MUTANTS["policy-digest-signed-under-any"] = ("signs policy_digest whatever identifier the request asks for "
+                                                 "(§6.3, P-69)")
+    MUTANTS["policy-digest-form-unchecked"] = "accepts a signed policy_digest that is not a digest (§5.2, §6.3)"
 
 
 @pytest.mark.parametrize("mutant", sorted(MUTANTS))
@@ -989,6 +1075,8 @@ ROW_TRIPLES = {
     "refusal-no_such_subject": ("NOT_FOUND", "GAP", "not_evaluable"),
     "refusal-withheld": ("WITHHELD", "GAP", "not_evaluable"),
     "refusal-deadline_or_malformed": ("UNKNOWN", "UNKNOWN", "not_evaluable"),
+    "refusal-capacity_exceeded": ("UNKNOWN", "UNKNOWN", "not_evaluable"),  # v1
+    "refusal-request_unauthenticated": ("UNKNOWN", "UNKNOWN", "not_evaluable"),  # v1
     "refusal-failed": ("UNKNOWN", "UNKNOWN", "not_evaluable"),
     "absence": ("UNKNOWN", "UNKNOWN", "not_evaluable"),
 }
@@ -1040,6 +1128,9 @@ def test_invariant_check_catches_its_mutant(mutation):
 
 def test_test_keys_derive_from_their_stated_seeds():
     for name, k in DATA["test_keys"]["keys"].items():
+        if name == "small-order":  # the identity point: a public key with no private key (§5.2)
+            assert k["public"] == "01" + "00" * 31
+            continue
         priv = Ed25519PrivateKey.from_private_bytes(sha(k["seed_label"].encode()))
         assert priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex() == k["public"], name
     assert "TEST-ONLY" in DATA["test_keys"]["note"]
@@ -1054,7 +1145,7 @@ def test_contract_pin_shape():
     assert shx(c["document_jcs"].encode()) == c["contract_digest"]
     assert c["contract_ref"] == f"{c['document']['id']}@{c['document']['version']}"
     assert HEX64.match(c["schema"]["sha256"]) and c["schema"]["name"] == "evidence-contract-v0.json"
-    ec_row = next(line for line in (ROOT / "spec" / "interop-profile-v0.md").read_text(encoding="utf-8")
+    ec_row = next(line for line in BASE_SPEC.read_text(encoding="utf-8")
                   .splitlines() if line.startswith("| EC |"))
     assert c["schema"]["sha256"] in ec_row, "the recorded schema is the one the profile pins as EC"
     for r in c["document"]["requirements"]:
@@ -1077,13 +1168,14 @@ def test_every_case_pins_policy_contract_time_and_cites(case):
 
 
 def test_section_10_1_bytes_are_reused():
-    profile = (ROOT / "spec" / "interop-profile-v0.md").read_text(encoding="utf-8")
+    profile, base = SPEC.read_text(encoding="utf-8"), BASE_SPEC.read_text(encoding="utf-8")
     valid = next(c for c in CASES if c["id"] == "valid-exchange")
     assert valid["inputs"]["request"]["octets_text"] in profile
     env = strict_json(valid["inputs"]["replies"][0]["octets_text"])
     assert env["sig"] in profile
-    assert all(t in profile for t in env["verification_content"])
-    assert DATA["logs"]["log-1"]["checkpoint_hex"] in profile
+    # The log material names no identifier, so v2 keeps v1's printed bytes for it.
+    assert all(t in base for t in env["verification_content"])
+    assert DATA["logs"]["log-1"]["checkpoint_hex"] in base
 
 
 def test_invariance_case_shape():
@@ -1116,7 +1208,8 @@ def test_carriage_moves_one_octet_string():
 def _generate(out: Path, set_name: str) -> None:
     for name in HAND_WRITTEN:
         shutil.copyfile(SETS[set_name][0] / name, out / name)
-    subprocess.run([sys.executable, str(GENERATOR), "--set", set_name, "--out", str(out)], check=True)
+    subprocess.run([sys.executable, str(GENERATOR), "--set", set_name, "--profile", str(VERSION), "--out", str(out)],
+                   check=True)
 
 
 @pytest.mark.parametrize("set_name", sorted(SETS))

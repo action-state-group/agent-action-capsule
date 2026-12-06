@@ -2,6 +2,7 @@ name: Cross-language conformance
 
 on:
   push:
+    branches: [main]
     paths:
       - "go/**"
       - "python/**"
@@ -9,10 +10,14 @@ on:
       - "rust/**"
       - "vectors/**"
       - "provenance-mode-vectors/**"
+      - "schemas/evidence-result-v0.json"
+      - "schemas/evidence-plan-ir-v0.json"
       - "scripts/cross-language-interlock.sh"
       - "scripts/evidence-request-interlock.sh"
+      - "scripts/evidence-request-core-deps.sh"
       - "scripts/browser-conformance.mjs"
       - "spec/draft-mih-scitt-agent-action-capsule-05.md"
+      - "spec/draft-mih-scitt-agent-action-capsule-06.md"
       - "spec/draft-mih-agent-disclosure-envelope-00.md"
       - "spec/REGISTRY.md"
       - ".github/workflows/conformance.yml"
@@ -24,10 +29,14 @@ on:
       - "rust/**"
       - "vectors/**"
       - "provenance-mode-vectors/**"
+      - "schemas/evidence-result-v0.json"
+      - "schemas/evidence-plan-ir-v0.json"
       - "scripts/cross-language-interlock.sh"
       - "scripts/evidence-request-interlock.sh"
+      - "scripts/evidence-request-core-deps.sh"
       - "scripts/browser-conformance.mjs"
       - "spec/draft-mih-scitt-agent-action-capsule-05.md"
+      - "spec/draft-mih-scitt-agent-action-capsule-06.md"
       - "spec/draft-mih-agent-disclosure-envelope-00.md"
       - "spec/REGISTRY.md"
       - ".github/workflows/conformance.yml"
@@ -35,10 +44,16 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request supersedes its older run; runs on
+# main are never cancelled, since each is grouped by its own commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   conformance:
     name: Python reference, Go, TypeScript and Rust interlock
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -114,7 +129,7 @@ jobs:
 
   rust-conformance:
     name: Rust verifier runs the shared corpora
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: rust
@@ -139,19 +154,17 @@ jobs:
       # must each build alone.
       - name: Check evidence-request's feature combinations
         run: |
-          for features in "--no-default-features" "--no-default-features --features receipt" "--no-default-features --features cll"; do
+          for features in "--no-default-features" "--no-default-features --features receipt" "--no-default-features --features cll" "--no-default-features --features acceptance"; do
             cargo clippy --locked -p evidence-request --all-targets $features -- -D warnings
             cargo test --locked -p evidence-request $features
           done
-          if cargo tree --locked -p evidence-request --no-default-features -e normal | grep -q checkpointed-local-log; then
-            echo "evidence-request's core depends on checkpointed-local-log" >&2; exit 1
-          fi
+          ../scripts/evidence-request-core-deps.sh
 
       # agent-action-capsule's features must each build and pass alone;
       # `settlement` alone also runs without serde_json's preserve_order.
       - name: Check agent-action-capsule's feature combinations
         run: |
-          for features in "--no-default-features --features bundle" "--no-default-features --features strict" "--no-default-features --features settlement"; do
+          for features in "--no-default-features --features bundle" "--no-default-features --features strict" "--no-default-features --features settlement" "--no-default-features --features inference-history"; do
             cargo clippy --locked -p agent-action-capsule --all-targets $features -- -D warnings
             cargo test --locked -p agent-action-capsule $features
           done
@@ -175,7 +188,7 @@ jobs:
 
   browser-conformance:
     name: Built browser artifact conformance
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -195,7 +208,7 @@ jobs:
 
   pinned-legacy-format-2-verification:
     name: Pinned legacy verifier verifies July format-2 interop record
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout frozen legacy verifier release
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

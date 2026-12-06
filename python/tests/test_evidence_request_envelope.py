@@ -48,11 +48,22 @@ ISSUED_AT = "2026-10-15T00:00:00Z"
 
 @pytest.mark.parametrize("binding,media_type", [("json", "application/json"), ("cbor", "application/cbor")])
 @pytest.mark.parametrize("material", [MATERIAL, []])
-def test_matches_the_vector_generator_byte_for_byte(gen, binding, media_type, material):
+@pytest.mark.parametrize("profile", ["evidence-interop/0", "evidence-interop/1"])
+def test_matches_the_vector_generator_byte_for_byte(gen, binding, media_type, material, profile):
     env = er.sign_envelope(REQUEST, er.Subject("record", RECORD), ANCHOR, ARTIFACT,
-                           signer=_Signer(gen, "responder"), issued_at=ISSUED_AT, verification=material)
-    want = gen.envelope(REQUEST, RECORD, ANCHOR, ARTIFACT, material, ISSUED_AT, media_type)
+                           signer=_Signer(gen, "responder"), issued_at=ISSUED_AT, verification=material,
+                           profile=profile)
+    want = gen.envelope(REQUEST, RECORD, ANCHOR, ARTIFACT, material, ISSUED_AT, media_type, profile=profile)
     assert env.encode(binding) == want
+
+
+def test_default_profile_and_unknown_profile(gen):
+    signer = _Signer(gen, "responder")
+    assert er.sign_envelope(REQUEST, er.Subject("record", RECORD), ANCHOR, ARTIFACT, signer=signer,
+                            issued_at=ISSUED_AT).profile == er.PROFILE == "evidence-interop/0"
+    with pytest.raises(ValueError, match="profile"):
+        er.sign_envelope(REQUEST, er.Subject("record", RECORD), ANCHOR, ARTIFACT, signer=signer,
+                         issued_at=ISSUED_AT, profile="evidence-interop/9")
 
 
 def test_signature_covers_the_jcs_of_the_signed_members(gen):
@@ -139,3 +150,14 @@ def test_cbor_encoder_is_core_deterministic():
     for bad in (-1, 2**53, 1.5, {1: "x"}, object()):
         with pytest.raises(ValueError):
             _cbor.encode(bad)
+
+
+@pytest.mark.parametrize("binding", ["json", "cbor"])
+def test_a_checkpoint_range_subject_is_signed_and_read_back(gen, binding):
+    """-03 §3.1: the envelope signs the checkpoint_range, and a reader gets the same subject back."""
+    env = er.sign_envelope(REQUEST, er.Subject("checkpoint_range", (2, 5)), ANCHOR, ARTIFACT,
+                           signer=_Signer(gen, "responder"), issued_at=ISSUED_AT)
+    assert env.signed_members()["subject"] == {"checkpoint_range": [2, 5]}
+    back = er.parse_reply(env.encode(binding), binding=binding)
+    assert isinstance(back, er.Envelope) and back.subject == er.Subject("checkpoint_range", (2, 5))
+    back.verify()

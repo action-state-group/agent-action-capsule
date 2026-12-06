@@ -19,6 +19,10 @@ vocabulary defined normatively in the Internet-Draft; it never generates new
 semantics. A registration records a value and its specification — it does not
 amend the format.
 
+**Except §19.** §19 is a table of predicates, not a registry. Its rows and its rule for an
+undeclared predicate are stated there and in no Internet-Draft, and the registration policy and
+the designated-expert guidance do not apply to it.
+
 This record applies only to Capsules conforming to the base profile's format-4
 requirements. A registry entry cannot make a pre-format-4 Capsule or any other
 unsupported canonicalization declaration conforming or verifiable.
@@ -50,7 +54,7 @@ assert a state that only the store can compute.
 
 ## 1. `verdict_class`
 
-Defined in §5.4.1 of the Internet-Draft (the `verdict_class` vocabulary).
+Defined in §5.5.1 of the Internet-Draft (-05) (the `verdict_class` vocabulary).
 Initial contents:
 
 | Value | Semantics |
@@ -66,8 +70,8 @@ Initial contents:
 | `needs_decision` | Evaluation complete, decision required, not yet routed to a decider; open item. |
 | `expired` | TTL policy on the deferral elapsed; terminal unless superseded by escalation. |
 | `escalated` | Expiry or policy routed the item to a higher authority; open item at the new authority. |
-| `resolved` | A terminal decision capsule closed the chain without executing (pairing rule, Internet-Draft §5.4.2). |
-| `epoch_boundary` | An administrative capsule (`action_type: "fyi"`) marking a configuration-epoch transition. REQUIRES `effect_mode: "not_applicable"` — no effect is dispatched by an administrative epoch record. Defined in §5.1 (Configuration epochs) of the Internet-Draft. |
+| `resolved` | A terminal decision capsule closed the chain without executing (pairing rule, Internet-Draft -05 §5.5.2). |
+| `epoch_boundary` | An administrative capsule (`action_type: "fyi"`) marking a configuration-epoch transition. REQUIRES `effect_mode: "not_applicable"` — no effect is dispatched by an administrative epoch record. Defined in §5.2 (Configuration epochs) of the Internet-Draft (-05). |
 
 **`deferred` token ownership.** The `deferred` token's semantics are OWNED by
 the `verdict_class` registry; the `disposition.decision` entry of the same
@@ -75,7 +79,7 @@ spelling (§2) is a cross-reference to it.
 
 ## 2. `disposition.decision`
 
-Defined in §5.4 of the Internet-Draft (Disposition).
+Defined in §5.5 of the Internet-Draft (-05) (Disposition).
 Initial contents: `accept`, `reject`, `needs_input`, `deferred`.
 
 **`deferred` token ownership.** The `deferred` token's semantics are OWNED by
@@ -84,18 +88,18 @@ cross-reference to it.
 
 ## 3. `effect.type`
 
-Defined in §5.2 of the Internet-Draft (Effect Record and the confirmed-effect
+Defined in §5.3 of the Internet-Draft (-05) (Effect Record and the confirmed-effect
 binding). Initial contents:
 
 | Value | Semantics |
 |---|---|
-| `write_order` | Seeded example value of the profile (Internet-Draft §5.2). |
-| `send_payment` | Seeded example value of the profile (Internet-Draft §5.2). |
+| `write_order` | Seeded example value of the profile (Internet-Draft -05 §5.3). |
+| `send_payment` | Seeded example value of the profile (Internet-Draft -05 §5.3). |
 | `inference_completion` | An inference request to a model-serving runtime whose committed effect is producing a completion. `request_digest` is the JSON digest of the request body as received at the serving boundary; `response_digest` is the JSON digest of the completion body as returned. |
 
 ## 4. `irreversibility_class`
 
-Defined in §5.2 of the Internet-Draft (Effect Record). An **ordered**
+Defined in §5.3 of the Internet-Draft (-05) (Effect Record). An **ordered**
 vocabulary by ascending consequence; a registration MUST state its position in
 the consequence order relative to the existing values. Initial contents, in
 order:
@@ -107,7 +111,7 @@ order:
 
 ## 5. `effect_attestation`
 
-Defined in §5.2 of the Internet-Draft (Effect Record; the validity matrix).
+Defined in §5.3 of the Internet-Draft (-05) (Effect Record; the validity matrix).
 
 **Grade-floor rule (registry preamble).** Consumers MUST treat an unregistered
 or unrecognized `effect_attestation` value as **no stronger than
@@ -117,7 +121,7 @@ informational, never a verification failure — but unknown NEVER grades up.
 **Planned carve (registry preamble).** `effect.status = "planned"` asserts no
 execution — `effect_attestation` MUST be absent (nothing to grade; a phantom
 grade would poison grade-based queries); it becomes REQUIRED the moment
-dispatch occurs (Internet-Draft §5.2).
+dispatch occurs (Internet-Draft -05 §5.3).
 
 Initial contents:
 
@@ -148,7 +152,7 @@ Initial contents:
 | `follows` | Non-terminal: a bare next-link — this capsule appends to the producer's stream after the parent and asserts no outcome, observation, or transition over it; the parent's open state is unaffected. The default relation for an ordinary sequential record, including a record whose substance lies in its own fields or its `references[]` citations rather than in any claim about the parent (e.g. a counterparty-half custody record citing a foreign half via `citation_purpose: counterparty_half`, §11). **Verifier consequence:** verifiers and downstream evidence evaluators MUST NOT read a `follows` link as confirming, superseding, or otherwise grading the parent — it is ordering only. |
 | `confirms` | Non-terminal: this capsule observes or records the outcome of the parent — the parent's open state remains. The most common chain link: *attempted → confirmed*. |
 | `supersedes` | Terminal transition over the parent — resolution, expiry, escalation close/replace the parent's open state. |
-| `epoch_opens` | Non-terminal: this capsule opens a new operational configuration epoch. The chain parent MUST be the last capsule produced under the prior epoch. The opening capsule carries the new `epoch_id`. Defined in §5.1 (Configuration epochs, Epoch-boundary Capsules) of the Internet-Draft. |
+| `epoch_opens` | Non-terminal: this capsule opens a new operational configuration epoch. The chain parent MUST be the last capsule produced under the prior epoch. The opening capsule carries the new `epoch_id`. Defined in §5.2.2 (Configuration epochs, Epoch-boundary Capsules) of the Internet-Draft (-05). |
 | `duplicates` | Non-terminal: this capsule is a backfilled import of the same logical event already recorded by the parent, a contemporaneous capsule in this producer's own stream. Defined in the Internet-Draft's Provenance mode section (`-05` and later revisions). A `duplicates`-linked pair is counted once by verifiers and downstream evidence evaluators; the contemporaneous parent's assurance and disposition govern. |
 
 **Designated-expert guidance (this registry).** Seeded with the bare ordering
@@ -183,7 +187,10 @@ never-reject invariant like any unregistered value — an informational finding,
 never a rejection — and MAY report it as the registered value it meant:
 
 - `resolves` → `supersedes`. An approval or denial closing a blocked capsule's
-  open state; terminal. That producer now emits `supersedes` (#276).
+  open state; terminal. That producer now emits `supersedes` (#276). This
+  legacy `chain.relation` spelling is unrelated to the `resolves` link type in
+  the Evidence Layer link type registry (§18); the §18 registration does not
+  make `resolves` a registered `chain.relation` value.
 - `escalates` → `supersedes`. An escalation closing or replacing the parent's
   open state; terminal, as listed under `supersedes` above. Now emitted as
   `supersedes` (#277).
@@ -312,8 +319,8 @@ later revisions). Governs the `citation_purpose` field of a `references[]`
 entry — a Capsule's citation of a record outside its own `chain` scope (a
 different producer or stream). Distinct from, and never a repurposing of,
 CPB's own `purpose` field on a typed digest reference
-(scitt-payload-binding), which selects among an artifact type's registered
-digest contexts.
+(scitt-payload-binding), which selects among the digest contexts that an
+artifact type's declaration defines.
 
 | Value | Semantics |
 |---|---|
@@ -323,6 +330,7 @@ digest contexts.
 | `corroborates_source_time` | The citing Capsule's `references[]` entry cites, by digest, a signed or independently witnessed timestamp supporting a `provenance_mode` block's `source_asserted_at` claim. Defined in the Internet-Draft's Provenance mode section (`-05` and later revisions). The only citation this profile permits to raise `provenance_mode.time_rung` from `self_attested` to `witnessed`. |
 | `counterparty_half` | The cited record is the counterparty's half of a two-party exchange, received and held by the citing node, which cites the counterparty's already-sealed Capsule by digest. How the citing node obtained and checked the cited half is outside this profile; the citation asserts custody of the cited record, not an observation of it. The citing node does NOT re-assert the cited half as its own observation — it records custody of an external half, never an action or outcome of its own. |
 | `counterparty_inclusion` | The citing Capsule cites, by digest, a counterparty's inclusion proof and the checkpoint covering it — and that checkpoint's receipt when it is witnessed — for a counterparty half this node already holds under an earlier `counterparty_half` citation, one `references[]` entry per cited artifact. It exists because `log_coordinates` cannot be added to a Capsule after sealing, so inclusion evidence that arrives later is cited by a later record; the cited artifacts are stored as held artifacts, never entered into this node's chain. The citing Capsule chains to its own head via `follows` and never mutates the earlier `counterparty_half` citation: inclusion evidence is added by a new record, never by amending the custody record. |
+| `checkpoint_equivocation` | The citing Capsule cites, by digest, two checkpoints whose signatures verify under one signing key, for one log and one size, with different roots, both held by the citing node, one `references[]` entry per checkpoint. It exists so that a node that relies on the contradiction holds a record it signed of the two checkpoints, instead of an unsigned local note. The citing Capsule's `model_attestation.compute_attestation` carries a `checkpoint_equivocation` object that names the pair, `held_digest` (the checkpoint the node held first) and `claimed_digest` (the contradicting one that arrived later), so the order of `references[]` does not say which is which, with `key_id`, `log_id` and `mmr_size` (the size at which the roots differ, which on a contradiction found through a checkpoint's link to its predecessor is that link's size, not the claimed checkpoint's own). Its `received_from` is the sender of the claimed checkpoint at first detection (later senders of the same pair are not recorded), a transport sender that is not necessarily the log's signer; its `detected_at` is when the pair was first detected, an RFC 3339 UTC time to the minute (seconds zero). This registration also defines the `checkpoint_equivocation` member of `compute_attestation` and its members; like other members it is producer testimony, and a verifier MUST NOT reject a Capsule for omitting it or for carrying it with unrecognized members. One record per unordered pair. The citing Capsule chains to its own head via `follows`. It states what the holder holds and grades no one. |
 
 **Boundary rule.** A citation to the producer's own same-stream `chain`
 parent is never expressed via `references`/`citation_purpose`; a
@@ -373,7 +381,7 @@ the other. **Optional**; absent implies `mode: "contemporaneous"`.
 
 `provenance_mode.mode` is a closed two-value enum, not itself
 Specification-Required-governed (mirroring `assurance.attestation_mode`'s
-treatment, Internet-Draft §5.3): an unrecognized `mode` value is a
+treatment, Internet-Draft -05 §5.4): an unrecognized `mode` value is a
 structural failure, not an informational finding, because downstream
 evidence-sufficiency logic depends on being able to tell the two modes
 apart.
@@ -410,11 +418,23 @@ registered.
 |---|---|
 | `producer-key/v1` | `{"public_key": "<64 lowercase hex>"}`: the declaring producer's Ed25519 public key, one key per block, defined in the Evidence Bundle draft (`-01` and later), "The producer-key/v1 Extension". Covered by the bundle digest like every extension. A verifier uses it only to classify a countersignature whose `signer.key_id` equals it as not independent (a self-countersignature). It can only downgrade an entry to not independent, never upgrade one, and it is not an identity or authority claim. A malformed block is ignored and does not fail the Bundle. |
 | `composed/v1` | `{"members", "observers", "joins"?, "not_requested"?, "missing"?, "composed_digest"}`: a composition of several responders' Evidence Request outcomes, defined in the Evidence Bundle draft (`-01` and later), "The composed/v1 Extension". Each member records one responder's outcome (`artifact`, `refusal` or `absence`), the observer that produced it and its digest; each observer has a `role` and an opaque `custody_domain`; each join declares a linkage basis and a state (`agree`, `mismatch`, `unjoined` or `one_sided`) that a verifier re-derives. `composed_digest` is SHA-256 over the JCS form of the member, observer, join and `not_requested` declarations (member bodies and `missing` excluded). A verifier reports composition closure (every member present or declared missing) separately from each member Bundle's own three claims, and reports two agreeing members in one custody domain as redundant, not corroborating. Conformance vectors: `vectors/bundle/composed/`. |
-| `contract-report/v1` | `{}`: a closed empty object, defined in `spec/contract-report-v1.md` with the schema `schemas/contract-report-v1.json`. A producer's opt-in to the contract-report view of a verified Evidence Result (`spec/evidence-result-v0.md`): the Result's sealed aggregate first, then one row per (`contract_ref`, `requirement_ref`) with its claims counted by verdict, each claim keeping its tier, grade and carrier status. The block carries no words, data, grouping or flags; the words come from the rendering module's wording pack (`spec/presentation-contract-v0.md` §6, §7.4), never from the bundle. A block that is not an empty object is declined: the kind is not engaged. Earlier unregistered display kinds that it replaces are listed in the deprecation table of `spec/presentation-contract-v0.md` §4.2. |
+| `parent-log-witness/v1` | `{"log_id", "size", "salt", "index", "path", "earlier"?, "parent"}`: a chain from the Bundle's checkpoint, or an earlier checkpoint of the same log (`earlier`, with a consistency proof), through a salted leaf of a Merkle tree whose root is an entry of a parent log signed by the same key (`parent`: its checkpoint, the entry's index and inclusion proof, and the witness receipts over the parent checkpoint), defined in the Evidence Bundle draft (`-03` and later), "The parent-log-witness/v1 Extension". A verifier checks every link, reports one finding per broken link, and computes the extent (entries witnessed of entries in the log) itself; a receipt over the parent checkpoint is never reported as one over the Bundle's checkpoint. Only a failure gates. Conformance vectors: `vectors/bundle/parent-log-witness/`. |
+| `contract-report/v1` | `{}`: a closed empty object, defined in `spec/contract-report-v1.md` with the schema `schemas/contract-report-v1.json`. A producer's opt-in to the contract-report view of a verified Evidence Result (`spec/evidence-result-v0.md`): the Result's sealed aggregate first, then one row per (`contract_ref`, `requirement_ref`) with its claims counted by verdict, each claim keeping its tier, grade and carrier status. The block carries no words, data, grouping or flags; the words come from the rendering module's wording pack, never from the bundle. A block that is not an empty object is declined: the kind is not engaged. Earlier unregistered display kinds that it replaces are listed in the deprecation table below. |
 
 A company-specific row model such as `report/v1` is an extension only when
 its independently available specification is registered; this registry does
 not define that row model.
+
+### Deprecated: earlier display kinds
+
+**Deprecation table.** These kinds are deprecated aliases of `contract-report/v1`. This
+repository's TypeScript readers of them and their extension interpreters are removed in ts
+0.8.0; it carries no built-in card or manifest for them. A producer SHOULD NOT write them.
+
+| Kind | Deprecated in | Removed in |
+|---|---|---|
+| `outcome-report/v1` | ts 0.6.0, go v0.12.0 | ts 0.8.0, which removes its TypeScript reader (`outcome-report-presentation.ts`) and its extension interpreter. Its Go reader and built-in manifest left this repository with `go/presentation` and are not removed by a Go release here. |
+| `eu-ai-act-compliance/v1` | ts 0.6.0, go v0.12.0 | ts 0.8.0, which removes its TypeScript reader (`compliance-presentation.ts`) and its extension interpreter. The removal waited for a Result revision that carries applicability; Results now do (`spec/evidence-result-v0.md` §4.3). Its Go reader and built-in manifest left this repository with `go/presentation` and are not removed by a Go release here. |
 
 ### Provisional: minimum-necessary extension kinds
 
@@ -446,22 +466,85 @@ below). Example, with the producer's reverse-DNS prefix:
 `n/a` when no decision applied. `blocking: true` records that the action would
 not have run had the check failed.
 
-### Provisional: composed/v1 join basis values
+### composed/v1 join basis values
 
-**Held for ratification; not yet registered.** The Evidence Bundle draft
-(`-01`), "Joins", defines the `composed/v1` join basis as a closed list:
-`pre_agreed_identifier` and `shared_artifact_digest`, each with a derivation, and
-`issued_receipt` and `same_interval`, reserved for a later specification. The value
-below is proposed for a later Bundle revision. It is not part of `-01`. A `-01`
-verifier reads a block that carries it as malformed, so a producer MUST NOT put it
-in a `composed/v1` block until a posted Bundle revision lists it. Until then, the
-binding is used beside the composition, under issuer independence
+Defined in the Evidence Bundle draft, "Joins": the `composed/v1` join basis is a
+closed list. `-01` lists `pre_agreed_identifier` and `shared_artifact_digest`, each
+with a derivation, and `issued_receipt` and `same_interval`, reserved for a later
+specification. **`-02` registers `controller_binding`** with its derivation, and
+defines the controller binding record it rests on ("Controller Binding Records").
+A `-01` verifier reads a block that carries it as malformed, so a producer MUST NOT
+put it in a `composed/v1` block until `-02` is posted; from then on it MAY. Until
+then, the binding is used beside the composition, under issuer independence
 (`spec/interop-profile-v0.md` §6.7.4). Conformance vectors:
+`vectors/bundle/composed-controller-binding/` (the join) and
+`vectors/controller-binding-v0/` (the binding record under issuer independence).
+**`-03` registers `same_key`** with its derivation, and defines the History
+member ("History Members"), which `controller_binding` and `same_key` also
+derive with. A `-02` verifier reads a block that carries `same_key` as
+malformed, and a `history` member as one that carries no body (a
+composition-closure failure), so a producer MUST NOT put either in a
+`composed/v1` block until `-03` is posted; from then on it MAY. Conformance
+vectors: `vectors/bundle/composed-history/`.
+
+| Value | Defined by | Semantics |
+|---|---|---|
+| `pre_agreed_identifier` | `-01` | `pointer` selects a string in each root record; linked when SHA-256 of its UTF-8 octets equals `identifier_digest` on both sides. |
+| `shared_artifact_digest` | `-01` | `pointer` selects a digest string in each root record; linked when the two values are identical. |
+| `issued_receipt` | `-01`, reserved | No derivation: a verifier reports the join `not_derivable`. |
+| `same_interval` | `-01`, reserved | No derivation: a verifier reports the join `not_derivable`. |
+| `controller_binding` | `-02` | `identifier_digest` is the binding digest of a controller binding record delivered beside the block (SHA-256 of the UTF-8 JCS of the record without `sigs`). The two members are linked when a delivered record with that digest applies to the two members' keys: it is well formed, both keys signed it under a method the verifier implements, each member's T is in its window, and no received revocation statement applies at or before either. Under `-02`, `pointer` selects a key identifier in each member root record and T is that record's `timestamp`. From `-03` each member's key and T come from its "Member keys" (a History's join view, an empty-history Bundle's checkpoint signer, a root record's verified producer signature, or for an unsigned root record the checkpoint signer when the record's identity and own membership hold, at the checkpoint's time); a key is never read from a value the record states, `pointer` is optional and, when present, must select that key, and every join reports each member's key source. No record with that digest, only well-formed ones under a method the verifier does not implement, a join without `identifier_digest`, or a member with no key is `not_derivable`; any other record with that digest that does not apply (malformed, not signed by both keys, other keys, outside its window, revoked) leaves them `unjoined`. A `controller_binding` join that derives `agree` is redundant, never corroborating. The binding proves control of both keys at its ceremony, never who holds them. |
+| `same_key` | `-03` | No `pointer`, `identifier_digest` or `compare`. Each member's key is its "Member keys" key (a History member's envelope `responder` once its envelope and anchor checkpoint verify; a member Bundle's root record's verified producer signature key; for an unsigned root record, the Bundle's checkpoint signer when the record's identity and own membership hold; an empty-history Bundle's checkpoint signer), never a value the record states; the members are linked when the two keys are equal, and every join reports each member's key source. A member without a key is `not_derivable`, except a refusal or absence, which the state rules decide. Against an empty-history Bundle, linked is `one_sided`. A `same_key` join that derives `agree` is redundant, never corroborating. It states that one key signed, logged or answered for both members, never that a History counts the other member's record. |
+
+### composed/v1 carried signature profiles
+
+Defined in the Evidence Bundle draft `-03`, "Carried Signature Profiles". These
+are opt-in profiles in which a verifier checks the signature of a refusal or an
+artifact response that a `composed/v1` member carries. The carried object does
+not name its profile; which members it carries decides. A verifier that reports
+which profile it checked a signature under names the profile by its identifier.
+A verifier that implements none of these profiles reports every carried
+signature as `signature_unverified`. Each identifier is versioned, and a change
+to a signing input is a new identifier. Conformance vectors:
+`vectors/bundle/composed-signature-profiles/`.
+
+| Identifier | Name | Signature and signing input (UTF-8 of RFC 8785 JCS) |
+|---|---|---|
+| `three-member-refusal/v1` | three-member refusal signature | A refusal that carries `sig`, no `signature` and no `policy_digest`. `sig` under `key_id` over `{issued_at, reason, request_digest}`, the evidence-interop/0 and /1 refusal signing input of the Minimum Evidence Interoperability Profile (`spec/interop-profile-v2.md`), Section 6.3, the document the draft cites as EVIDENCE-INTEROP. A refusal that carries `sig`, no `signature` and `policy_digest` (an evidence-interop/2 refusal can sign it) is in none of these profiles and is `signature_unverified`. |
+| `whole-refusal/v1` | whole-refusal signature | A refusal that carries `signature`, or does not carry `sig`. `signature` under `key_id` over the refusal without `signature`. |
+| `digest-bound-artifact-response/v1` | digest-bound artifact response signature | A response that carries no `responder`. `sig` under `key_id` over the five members `request_digest`, `anchor`, `artifact_kind`, `artifact_digest` and `issued_at`, plus `type` `evidence-artifact-response/v1`, which the verifier supplies. |
+
+### Provisional: controller binding key types and signing event kind
+
+**Held for ratification; not yet registered.** `spec/controller-binding-v0.md`
+(an informational document, not an Internet-Draft) names the type of each key a
+binding record binds (§3.3) and how each type signs (§4.1). A record without
+`key_types` binds two `ed25519` keys. A verifier that meets a token it does not
+know reports the record's signatures `NOT_CHECKED` and does not use it. The
+Nostr event kind is chosen from the kinds no NIP lists and is not registered
+with the NIPs (that document's CB-8). Conformance vectors:
 `vectors/controller-binding-v0/`.
 
 | Value | Semantics |
 |---|---|
-| `controller_binding` | `identifier_digest` is the digest of a controller binding record (`spec/controller-binding-v0.md` §4) delivered beside the block, and `pointer` selects each member root record's `key_id`. `identifier_digest` is SHA-256 of the record's signing input (the record without `sigs`). The two members are linked when the delivered record's digest equals `identifier_digest`, the two selected values are its two keys, and it applies to them (§6.2 of that document): it is well formed, both keys signed it under a method the verifier implements, it is in its window at each root record's time, and no received revocation applies. A `controller_binding` join that derives `agree` is redundant, not corroborating. The binding proves control of both keys at its ceremony, never who holds them. |
+| `ed25519` | Key type. The key identifier is a raw Ed25519 public key (RFC 8032); the key signs with Ed25519 over the signed octets. |
+| `bip340` | Key type. The key identifier is a BIP-340 x-only secp256k1 public key, as a Nostr identity is; the key signs a Nostr event (NIP-01) of kind 3374, with no tags, whose `content` is the signed object's version and the SHA-256 of its signed octets (`<version>:<digest>`); `sig` carries the event's `created_at` and its BIP-340 signature. |
+| `3374` | Nostr event kind of the `bip340` signing event. Its events are signatures over one binding record or revocation statement, and are not published. |
+
+### Provisional: person signature key types
+
+**Held for ratification; not yet registered.** `spec/person-signature-v0.md`
+(an informational document, not an Internet-Draft) names the kind of key that
+made a person signature in `key_type` (§3.2). A verifier that meets a token it
+does not know reports that person signature `NOT_CHECKED`, and it never reads
+as signed by the person. A key type is added only by a revision of that
+document, and only for a key that the person holds and that the agent's
+runtime cannot use without the person present. Conformance vectors:
+`vectors/person-signature-v0/`.
+
+| Value | Semantics |
+|---|---|
+| `webauthn` | Key type. The key is a WebAuthn credential's public key, as `{alg, spki}` with COSE algorithm -7 (ES256) or -8 (EdDSA); it signs by a WebAuthn assertion whose challenge is the UTF-8 octets of `person-signature/0:<record_digest>`. |
 
 ## 15. Evidence Bundle countersignature type
 
@@ -487,6 +570,28 @@ refuses rather than truncating the result.
 | Token | Description | Declared fields |
 |---|---|---|
 | `history_card/1` | Checkpoints, receipts, and consistency proofs for a stream. | None (no record content). |
+| `history_card/2` | The stream's first checkpoint, checkpoints 1, 2, 4, 8 and so on positions back from the anchor, and the latest window, each with its receipts and the consistency proof from the one listed before it. | None (no record content). |
+| `standard_history/1` | Counts of the holder's counted deals in the window its policy sets, as of one anchor: by outcome, value band, role, how it happened, and disputes. Recipient-free. Defined in `spec/standard-history-v0.md`. | The card members of `spec/standard-history-v0.md` §4: counts and their denominators only, no record content. |
+| `standard_history/2` | As `standard_history/1`, and also counts the counted deals whose agreed amount the holder's records do not give, in no value band. Recipient-free. Defined in `spec/standard-history-v0.md`. | The `/2` card members of `spec/standard-history-v0.md` §4: counts and their denominators only, no record content. |
+| `standard_history/3` | Counts of the holder's counted deals in the window its policy sets, as of one checkpoint of its shelf log of book facts, each deal counted from its term rows as of the anchor's time: held, did not hold or undecided, with how many that did not hold were remedied and how many did not honour a ruling, by value band, role, how it happened, and disputes, the deals not counted by reason, and the shelf log's coverage start. Recipient-free. Defined in `spec/standard-history-v0.md` §11. | The card members of `spec/standard-history-v0.md` §11.6: counts and their denominators only, and the year and month of the coverage start; no record content. |
+| `standard_history/4` | As `standard_history/3`, except that no deal is left out for want of a witness time: a started deal whose records hold no time from a witness its agreement names, or whose agreement names none, is counted and disclosed in `local_times`; the only deals not counted are shop purchases paid up front, so the card has no tally of the deals not counted by reason. Recipient-free. Defined in `spec/standard-history-v0.md` §12. | The card members of `spec/standard-history-v0.md` §12: counts and their denominators only, and the year and month of the coverage start; no record content. |
+| `standard_history/5` | As `standard_history/4`, except that every deal in the window is counted, whatever its `counterparty_class`: a shop purchase paid up front is counted like any other deal, in every tally, its disputes included, and the card's `shop_preauth` tally says how many counted deals were such purchases. Recipient-free. Defined in `spec/standard-history-v0.md` §14. | The card members of `spec/standard-history-v0.md` §14: counts and their denominators only, and the year and month of the coverage start; no record content. |
+
+### Deprecated derivations
+
+**Deprecation table.** Deprecation is a status of a registry entry, recorded here. It
+changes no definition: each token below stays registered, its row above stands, its defining
+specification still says how a card is built and verified, and a card under it still verifies.
+A deprecated derivation is kept for the cards that exist and the readers that check them; a
+requester choosing a derivation for a new request uses the one in "Ask instead" once the row
+names one, except for a use the row says still asks for the deprecated derivation.
+
+| Token | Deprecated | Ask instead | What still holds |
+|---|---|---|---|
+| `history_card/1` | 2026-11, as an asked form | `history_card/2` [ER "The History Card"] | A responder may still answer it. It stays the history card an Inference-Service History answer embeds (`spec/inference-service-history-profile-v0.md` §5.2, `embeds` `history_card/1`), byte-identical to the `history_card/1` artifact, and a requester comparing that embedded card with the standalone artifact still asks for `history_card/1` at the same anchor (§5.2). |
+| `standard_history/2` | 2026-11 | `standard_history/5` | A responder may still answer it, and a `/2` card still verifies under `spec/standard-history-v0.md` §4. ISH §6.1 item 8 still forbids a `/2` card beside an ISH Standard History. |
+| `standard_history/3` | 2026-11 | `standard_history/5` | A responder may still answer it, and a `/3` card still verifies under `spec/standard-history-v0.md` §11. |
+| `standard_history/4` | 2026-11 | `standard_history/5` | A `/4` card still verifies under `spec/standard-history-v0.md` §12. |
 
 ### Provisional: minimum-necessary report
 
@@ -532,16 +637,124 @@ evidence-store record to another, identified by the target's digest, and
 never mutates its target. This registry is distinct from `chain.relation`
 (§6) and `citation_purpose` (§11), which govern fields inside a Capsule; the
 token `supersedes` is registered in both this registry and §6, and neither
-registration defines the other.
+registration defines the other. `amends` and `resolves` (added by
+`draft-mih-agent-evidence-layer-01`) are likewise not `chain.relation` values:
+§6 anticipates `amends` as a possible future `chain.relation` registration,
+which would be a separate registration, and lists `resolves` only as a legacy
+spelling. Contradiction is carried as `rebuts`; there is no `contradicts` link
+type.
 
 | Token | Semantics |
 |---|---|
 | `cites` | The carrying record depends on the target's committed content. |
 | `adjudicates` | The carrying record renders a judgment about the target's claim. Its `epistemic_type` is `adjudication`. |
 | `supersedes` | The carrying record replaces the target's content for current use, without mutating it. |
+| `amends` | The carrying record changes part of the target's content for current use, without mutating it; the rest stands. Added in `-01`. |
 | `acknowledges` | The carrying record states its author has seen and holds the target: receipt, not agreement. |
 | `rebuts` | The carrying record disputes the target's claim. |
+| `disputes` | The carrying record submits the target's claim, for decision, to a resolving process it names. Not `rebuts`; does not change a Close's status. Added in `-01`. |
+| `resolves` | The carrying record is a resolving process's decision on one record carrying `disputes`, naming the same process. Added in `-01`. |
 | `closes` | The carrying record binds a range or set of records as reconciled. |
+
+## 19. Predicate
+
+A predicate is what a verifier reports across record families: that an action was performed, a
+payment settled, a record disputed. A record of one family and a record of another can support
+the same predicate, each as its source. This section is a table, not a registry (see the
+document header): it has no registration policy, and it becomes a specification when a second
+implementation asks for one. It defines no statement schema per `record_type`. Each row names
+its sources by the section that defines them, and a verifier reads each source by that section's
+own rules.
+
+The columns are:
+
+- **Predicate** and **Version**: a predicate is named by the pair. A change to a row's sources,
+  unit or work class, a revision named below included, is a new version of the predicate, and
+  the earlier row stays.
+- **Allowed sources**: the records the predicate may rest on.
+- **Unit**: what one instance of the predicate is about.
+- **Work class**: how its result is reached, as one of the two `tier` values of
+  `spec/evidence-plan-ir-v0.md` §4.2: `recomputed` (mechanically, from the cited records) or
+  `judged` (by a model or human judge applying judgment to them).
+
+Sources are cited at these revisions, each the file of that name in `spec/`: ID,
+`draft-mih-scitt-agent-action-capsule-05`; BA, `draft-mih-agent-bilateral-attestation-03`; EL,
+`draft-mih-agent-evidence-layer-00`; ER, `draft-mih-agent-evidence-request-02`; SR,
+`draft-mih-agent-settlement-records-00`. Other tags: IP, `spec/interop-profile-v1.md`; SH,
+`spec/standard-history-v0.md`; JF, `spec/judge-record-family-v1.md`; AD,
+`spec/adapters/README.md`. A section number without a tag is a section of this document.
+
+**An undeclared predicate is not checked.** A verifier reports a predicate that this table does
+not list at the version asked about as `NOT_CHECKED` (IP §7.1): never `PASS`, and never `FAIL`
+for that reason alone.
+
+| Predicate | Version | Allowed sources | Unit | Work class |
+|---|---|---|---|---|
+| `performed` | `1` | A Capsule whose `verdict_class` is `executed` (ID §5.5.1) and whose derived `effect_mode` is `confirmed`, reported with its `effect_attestation` grade (ID §5.3). `dispatched_unconfirmed`, the mode of a `failed` or `reverted` effect included, does not support it: the effect was dispatched, not confirmed (ID §5.3, §5.5.2). The Capsule may be the counterparty's half, held under `citation_purpose` `counterparty_half` (§11), which records custody of it, not an observation by the holder | one action: one Capsule | `recomputed` |
+| `acknowledged` | `1` | A BA acknowledgment (BA "Conventions and Definitions"; "The Bilateral Exchange", move 4). An EL record carrying an `acknowledges` link (EL "Typed Links"; §18). An IP acceptance receipt (IP §11.1.4). Each records receipt only, never agreement or acceptance (IP §11.1.6) | one record, the one acknowledged, named by its digest | `recomputed` |
+| `settled` | `1` | A payer-observed and a payee-observed SR leg citing one terms leg, in payment state `agreed` with the agreed `status` `settled` (SR "Payment State", "Status Values and ISO 20022"). A one-sided state (`payer_stated`, `payee_stated`) is a stated claim, never `agreed` (SR "Payment State"). A settlement predicate that an accepted adapter declaration lists (AD §1 item (d), §3) | one payment: one terms leg, or the object the declaration covers. Amounts are SR amount triples (SR "Amounts") | `recomputed` |
+| `refunded` | `1` | A payer-observed and a payee-observed SR leg citing one terms leg, joined as for `settled`, whose agreed `status` is `reversed`: a payment that had settled, reported as returned or reversed (SR "Status Values and ISO 20022"). SR does not call this a refund | one payment, as for `settled` | `recomputed` |
+| `disputed` | `1` | An IP `disputes` lifecycle statement whose finding is `lifecycle_effective` and whose target is the disputed record (IP §11.2.1, §11.2.2, §11.2.4). It holds whether the dispute is open or resolved, and the verifier shows the dispute's status with it (IP §11.2.6). A `rebuts` statement is not a dispute (IP §11.2.1) | one `disputes` statement, about one target record | `recomputed` |
+| `adjudicated(outcome, judge, pack)` | `1` | A JF `adjudication/v1` record (JF §6), or one case of a JF `evaluation-report/v1` record (JF §2). `outcome` is the record's or the case's `verdict`; `judge` is its judge pin (`basis` in `adjudication/v1`, `judge_pin` in `evaluation-report/v1`). No source gives `pack` (open points) | one adjudicated matter: one adjudication record or one case | `judged` |
+| `controls-domain` | `1` | A supported predicate of an accepted adapter declaration (AD §1 item (d), §3) that names a key and an origin: the checkout predicate of `spec/adapters/ucp-v0.md` §3 (d), a key in the key set served at the business origin's `/.well-known/ucp`, fetched live or as of when it was retained; or X4 of `spec/adapters/x402-v0.md` §8, a key authorized for the service at `resourceUrl` as of the receipt's `issuedAt`, by the approach the relying party's policy picks (`spec/adapters/x402-v0.md` §5.3), with the checks X4 requires `PASS`. It holds only what that predicate states, never that the origin is the party the relying party means (`spec/adapters/ucp-v0.md` §3 (d)) | one key and one origin, as of the time the predicate states: when the key set was read for the ucp-v0 predicate, `issuedAt` for X4 | `recomputed` |
+| `key-continuous-since` | `1` | The checkpoints and consistency proofs of an evidence stream from its first checkpoint (ER "The History Card", `history_card/1`; §16), each checkpoint checked for its log identity (IP §6.2.1). The `since` member of a `standard_history/1` or `standard_history/2` card, only when its `as_of` property is `PASS` (SH §4, §6) | one evidence stream, named by its log identity (`iss`, `sub`; IP §6.2.1), and the time from which it is continuous | `recomputed` |
+| `answered-within-deadline` | `1` | An ER request that carries a `deadline` (ER "Deadline"; IP §6.1), with the envelope (IP §6.2) or signed refusal (IP §6.3) that answers it, compared by `issued_at`. The requester's absence record, whose `window` closes at the deadline, shows only that no answer was received in that window, never that none was sent (IP §6.4; ER "Recorded Absence") | one evidence request, named by its request digest | `recomputed` |
+
+**Open points.** Where no AAC document defines a value, the row states only what it needs:
+
+- **Work class.** No AAC document defines a work class. The column uses the Plan IR `tier`. A
+  finer class, such as the native requirement's `backward_verdict` values (IP §11.3.4), is open.
+- **Unit.** No AAC document defines one unit across record families. SH counts deals (SH §5.2),
+  and one deal joins records of several rows. How a row's unit maps to a deal is open.
+- **A source the row does not list.** Whether a predicate read from such a source is
+  `NOT_CHECKED`, as an undeclared predicate is, is open.
+- **`performed`.** A BA action attestation is not a source. Its disposition `executed` (BA "The
+  Bilateral Exchange", move 3) carries no effect state, so it cannot show a confirmed effect, and
+  BA fixes no wire encoding for it, so a verifier has no defined bytes to recompute it from.
+  Whether a later BA revision that carries both makes it a source is open.
+- **`refunded`.** SR puts refunds and partial payments out of scope (SR "Terms", "Open Issues"),
+  and defines no citation from a refund, recorded as a separate settlement with the roles
+  reversed, to the payment it returns. How a refund is identified is open. Until then the row
+  rests only on `reversed`.
+- **`adjudicated`.** No AAC document binds a JF record to a pack. `spec/judgment-extension-v1.md`
+  §4, which is provisional and unratified, joins a judgment Capsule that carries `x-judgment-v1`
+  to a pack's judge declaration. It does not apply to a JF record. The outcome vocabularies also
+  differ: `adjudication/v1` (`corroborated`, `inconclusive`, `contradicted`),
+  `evaluation-report/v1` (`met`, `not_met`, `not_evaluable`, `out_of_scope`) and the IP
+  `resolves` statement (`upheld`, `dismissed`; IP §11.2.2). Where `pack` comes from, which
+  vocabulary `outcome` takes, and whether a `resolves` statement or a judgment Capsule is a
+  source, are open.
+- **`controls-domain`.** No AAC document defines a record that a key holder controls a domain.
+  The row rests only on adapter predicates that name a key and an origin. A source format of its
+  own, such as a DNS record, is open.
+- **`key-continuous-since`.** No AAC document binds a key to a stream. A checkpoint is signed by
+  the key its `kid` names, which the relying party's policy accepts for the log identity, and that
+  key need not be the responder's (IP §6.2.1). Which key the predicate names, and how that key is
+  bound to the stream, are open. SH `since` is a year and month only.
+- **`answered-within-deadline`.** `issued_at` is the responder's own signed statement of when it
+  issued the answer (IP §6.2, §6.3). AAC defines ordering evidence for an acceptance (IP §11.1.5),
+  not for an answer. Whether a signed refusal before the deadline, such as `deadline_unmet` (ER
+  "Deadline"), counts as an answer is open.
+- **`delivered`.** `delivered` is undeclared until its row is added.
+
+## 20. Evidence Layer retention state
+
+Defined in `draft-mih-agent-evidence-layer-01`, "Retention States" and IANA
+Considerations ("Evidence Layer Retention States"). This is a
+**Specification Required** registry. A token is uppercase ASCII,
+underscore-separated. It states whether, and how, a record's payload can
+currently be resolved to bytes. `UNDISCLOSED` requires `policy_uri`, a URI
+(not a relative reference) naming the policy under which the state is not
+disclosed; an `UNDISCLOSED` state without one is malformed.
+
+| Token | Semantics |
+|---|---|
+| `AVAILABLE` | The payload can be resolved under current policy. |
+| `PARTIAL` | Only some fields or preimages of the payload remain. |
+| `WITHHELD` | The payload may exist but the requester is not authorized. A policy refusal, not a claim the payload is gone. |
+| `DELETED` | The payload was intentionally destroyed or has expired. |
+| `LEGAL_HOLD` | Deletion of the payload is suspended by policy or legal requirement. |
+| `UNDISCLOSED` | The store does not state the payload's retention state, under the policy `policy_uri` names. Neither a claim that the payload exists nor that it does not. Requires `policy_uri`. Added in `-01`. |
 
 ## No registry
 

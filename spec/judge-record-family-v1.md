@@ -136,7 +136,18 @@ evaluation-report:
       verdict: met | not_met | not_evaluable | out_of_scope   # owned by the Evidence Contract
       acts: [citation, ...]         # citation_purpose: grounds, >=1
       method: citation              # citation_purpose: method — REQUIRED
+      clause_ref?: string           # the clause id, in the pinned contract_ref, this case answers
 ```
+
+**`clause_ref` (optional).** A grouping key: the id of the clause, within the Evidence Contract
+`contract_ref` pins, that the case answers. It is a non-empty string, never free text, and never carries the
+judge's or an adjudicator's words: words can quote conversation content, so any such record is a
+separate cited record under the share gate, not a member of the `Case`. Absent, the case names no
+clause. A verifier on a schema that predates this member refuses a report that carries it, since
+`Case` is closed to unknown members. **Normative, not schema-enforced in v1:** that the id exists
+in the pinned contract needs the contract, which JSON Schema cannot see; a conforming verifier that holds the contract MUST
+reject a report whose `clause_ref` is not a clause of it, in addition to schema validation. A
+verifier without the contract cannot check it and MUST NOT treat the value as verified.
 
 **`out_of_scope` (Result v0 §4.2).** A case is `out_of_scope` when the judge found that the situation
 its criterion describes did not arise. A judge answers it only for a requirement whose contract
@@ -160,8 +171,8 @@ parties `basis` judges (a rubric citation via `method`, vs. one or two `parties`
 
 `epistemic_type: producer_claim` — a store's own statement about its own history. Direct schema
 encoding of the Evidence Layer's reconcile model (`draft-mih-agent-evidence-layer-00.md`, section
-"Reconcile and Close"): period, counts by kind, and the head digest at close time, with an optional
-reconcile block.
+"Reconcile and Close"): period, counts by kind, and the head digest of the range it covers, with an
+optional reconcile block. Result v0's `type: close` claim cites a Close of this shape (Result v0 §4.1).
 
 ```
 close:
@@ -170,8 +181,8 @@ close:
   epistemic_type: "producer_claim"
   closed_at: date-time
   period: { start: date-time, end: date-time }
-  counts_by_kind: { <record_type>: integer, ... }
-  head: digest-ref
+  counts_by_kind: { <record_type>: integer, ... }   # over the range the Close covers
+  head: digest-ref                                  # the last record of that range
   reconcile?:
     tallies: { matched, a_only, b_only, conflicting, insufficient, unresolved: integer }
     status: AGREED | UNILATERAL | CONTESTED
@@ -179,6 +190,20 @@ close:
                                                  #   exactly one `cites` link: target = the
                                                  #   peer's Close for the same period
 ```
+
+**`head` and `counts_by_kind` describe the range the Close covers**, not the period and not the
+store. The range a Close covers is a contiguous run of its own store's records, in the store's
+append order, ending at the record `head` names. Its `closes` links name the records in that range
+it binds as reconciled, which can be all of them or a subset; the Evidence Layer's "range or set of
+records it binds" is that link's target, not the covered range. `head` is the digest of the last
+record in the covered range, which is not necessarily the store's last record when the Close is
+appended: a store can append records after the covered ones and before the Close. When the covered
+range is empty, `head` is the digest of the record immediately before it; a store with no record
+before that empty range, such as an empty store, has nothing for `head` to name and seals no such
+Close. `counts_by_kind` counts every record in the covered range by `record_type`, and never the
+Close itself. `period` is the period the Close is for, which is how Closes of the same period are
+matched across stores; the covered range can begin before `period.start`, for example when a store
+covers every record since its previous Close, and the counts include those records.
 
 **One schema serves both the single-store period Close and capsule-emit-mesh's two-party Close** —
 no mesh-specific record kind exists for the latter; mesh's own repo has no formal schema for it
@@ -232,6 +257,10 @@ human-rating:
   rater_ref: principal_ref          # opaque; never a name in this schema
   case: citation                    # citation_purpose: rated_case
   label: string
+  rater?:                           # absent by default; stated, never verified
+    role: string
+    qualification: string
+    stated_by: rater | designator
 ```
 
 `blind` is a `const true`, not a boolean a producer can set `false` — a rating that is not blind
@@ -240,6 +269,30 @@ the Evidence Layer's own `principal_ref` convention: an opaque identifier whose 
 host-defined. A rater's real-world identity binding is out of scope here, exactly as the owning
 document states for `principal_ref` generally — this record never carries a display name, email, or
 other directly identifying string.
+
+`rater`, when present, carries the role and the qualification of the rater that `rater_ref` names
+in the same record, for example `role: "airline support lead"` or `qualification: "EU AI Act
+counsel"`. Both are non-empty strings; a producer that cannot give both omits `rater` entirely.
+Both are statements: neither the producer, the store nor a reader verifies them. A reader that
+shows them to a person MUST show them as stated, naming who stated them (as stated by the rater, or
+as stated by the person who designated this rater), and MUST NOT show them as verified.
+`stated_by` names who made the statement:
+
+- `rater`: the rater is a person and states their own role and qualification;
+- `designator`: the person who designated the rater states them. When the designated rater is not
+  a person, `stated_by` MUST be `designator`: that person is the human who asserts this
+  `human_report`.
+
+`role` and `qualification` follow the rule above: never a name, email, licence or registration
+number, or other directly identifying string. `rater` carries no identifier of the rater; `rater_ref`
+stays the record's only reference to the rater. `rater` is optional and absent by default: a rating
+without it is valid, and a reader treats its absence as no statement, never as a missing or failed
+qualification. Every rating sealed before `rater` was added stays valid unchanged, so this member
+is an additive amendment of `human-rating/v1`, not a new version.
+
+Reader rollout. A reader that accepts exactly the members above without `rater` reads a rating
+that carries `rater` as not matching the schema. A producer writes `rater` only after the readers
+that read its ratings accept it.
 
 ## 6. Adjudication — `adjudication/v1`
 

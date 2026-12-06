@@ -123,8 +123,8 @@ mean the certificate is invalid.
 calls a Bundle VALID, and sets `result.verdict` to `VALID`, `INCOMPLETE` or
 `INVALID`:
 
-- each record's producer signature (`signatures`), including vintage `jcs-n`
-  records; an unsigned record is not shown unless you pass
+- each record's producer signature (`signatures`); a record with no
+  `canonicalization_id`, or the withdrawn `jcs-n`, is `invalid`; an unsigned record is not shown unless you pass
   `require_signature=True`;
 - the checkpoint, read only from its signed COSE form (`checkpoint`); without
   one, interval coverage and membership are not shown, so the Bundle is never
@@ -163,7 +163,7 @@ Capsules that belong to no log. `build_evidence_bundle` needs the `bundle` and
 
 `agent_action_capsule.settlement.verify_settlements(capsules, key_policy=...,
 wrapped_objects=...)` derives the payment and delivery states of
-`draft-mih-agent-settlement-records-00` from both parties' leg records. It
+`draft-mih-agent-settlement-records-01` from both parties' leg records. It
 passes every case in [`vectors/settlement/`](../vectors/settlement/). It needs
 the `envelope` extra.
 

@@ -8,7 +8,7 @@ nothing arrived (a recorded absence). This module implements what both sides
 must agree on, and the responder's decision logic:
 
 * :func:`parse_request`: the request map in its JSON or CBOR binding, checked
-  against -00 (the six subject forms, exactly one coverage member, the
+  against -00 (the six subject forms and -03's ``checkpoint_range``, exactly one coverage member, the
   optional fields), raising :class:`RequestError` with the exact refusal
   reason when it is not well formed.
 * :func:`request_digest`: SHA-256 over the request bytes as received.
@@ -32,6 +32,9 @@ must agree on, and the responder's decision logic:
   :func:`classify_refusal`, :func:`classify_absence` and
   :func:`commitment_well_formed`: the three-state discipline, caller
   invariance and retention commitments, as a requester or auditor applies them.
+* :func:`recognize_unavailable_window` and :func:`display_absence`: -02 §4.7
+  unavailable-window statements, which ones a reader recognizes and how it
+  shows an absence one covers.
 
 **Wire shapes.** -00 leaves several shapes open; this module follows the
 readings the conformance vectors in ``vectors/evidence-request/`` document
@@ -40,6 +43,7 @@ readings the conformance vectors in ``vectors/evidence-request/`` document
 * A subject is a map with exactly one member, named by the form token:
   ``{"full_history": null}``, ``{"checkpoints": null}``, ``{"record":
   <digest>}``, ``{"range": [a, b]}`` (unsigned, ``a <= b``),
+  ``{"checkpoint_range": [a, b]}`` (-03; checkpoint positions, likewise),
   ``{"correlation": "<id>"}``, ``{"exchange": <digest>}`` (A1, A6).
 * A digest is SHA-256 as 64 lowercase hex characters, as text in both
   bindings (A2). Nothing is ever matched by prefix or with case folding.
@@ -90,7 +94,9 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any, Protocol
 
-from .canonical import jcs
+from . import _ed25519_strict
+from ._ed25519_strict import verify_strict
+from .canonical import MAX_NESTING_DEPTH, jcs, json_text_too_deep
 from .interop_profile import _cbor
 from .interop_profile import cll as _cll
 from .interop_profile._common import (
@@ -108,6 +114,8 @@ __all__ = [
     "DRAFT",
     "SUBPROTOCOL",
     "DERIVATION_HISTORY_CARD",
+    "DERIVATION_HISTORY_CARD_2",
+    "SUBJECT_CHECKPOINT_RANGE",
     "SUBJECT_FORMS",
     "COVERAGE_MEMBERS",
     "REASON_NOT_AUTHORIZED",
@@ -118,10 +126,13 @@ __all__ = [
     "REASON_DEADLINE_UNMET",
     "REASON_REQUEST_MALFORMED",
     "REASON_RETENTION_EXPIRED",
+    "REASON_CAPACITY_EXCEEDED",
+    "REASON_REQUEST_UNAUTHENTICATED",
     "REFUSAL_REASONS",
     "OUTCOMES",
     "REQUEST_STATES",
     "SIGNED_MEMBERS",
+    "refusal_signed_members",
     "RequestError",
     "Decline",
     "Subject",
@@ -133,6 +144,8 @@ __all__ = [
     "Signer",
     "Artifact",
     "PROFILE",
+    "PROFILES",
+    "PROFILE_V2",
     "Envelope",
     "sign_envelope",
     "VerificationError",
@@ -159,6 +172,15 @@ __all__ = [
     "classify_refusal",
     "classify_absence",
     "commitment_well_formed",
+    "UNAVAILABLE_REASON_CLASSES",
+    "UNAVAILABLE_SHOWN_AS",
+    "UNAVAILABLE_SIGNED_MEMBERS",
+    "RegistrationReceipt",
+    "StatementReading",
+    "StatementLabel",
+    "AbsenceDisplay",
+    "recognize_unavailable_window",
+    "display_absence",
 ]
 
 DRAFT = "draft-mih-agent-evidence-request-00"
@@ -167,15 +189,35 @@ DRAFT = "draft-mih-agent-evidence-request-00"
 SUBPROTOCOL = "evidence-request/1"
 
 #: The interoperability profile whose artifact envelope :class:`Envelope`
-#: implements (``spec/interop-profile-v0.md`` §6.2). -00 says what an artifact
+#: implements (``spec/interop-profile-v0.md`` §6.2), and the one
+#: :func:`sign_envelope` signs under by default. -00 says what an artifact
 #: response carries but fixes no wire members (§4.1); the profile does.
 PROFILE = "evidence-interop/0"
 
+#: The interoperability profile revision whose refusal also signs
+#: ``policy_digest`` when present (``spec/interop-profile-v2.md`` §6.3, P-69).
+PROFILE_V2 = "evidence-interop/2"
+
+#: Every profile identifier whose envelope :class:`Envelope` reads:
+#: ``evidence-interop/0``, ``evidence-interop/1``
+#: (``spec/interop-profile-v1.md``) and ``evidence-interop/2``
+#: (``spec/interop-profile-v2.md``), which share the envelope and differ in
+#: the refusal reasons they register and the refusal members they sign.
+PROFILES = frozenset({"evidence-interop/0", "evidence-interop/1", PROFILE_V2})
+
 #: The one derivation -00 registers (§8.1, §13).
 DERIVATION_HISTORY_CARD = "history_card/1"
+#: -03 §8.1.2; checked by :mod:`agent_action_capsule.history_card`.
+DERIVATION_HISTORY_CARD_2 = "history_card/2"
 
-#: The six subject forms (§3.1), in the draft's order.
+#: The six subject forms of -02's §3.1 table, in the draft's order. ``checkpoint_range``
+#: (-03) is not among them, so a list built from this one for a profile that pins -02
+#: (``evidence-interop/1``) names no token beyond that profile.
 SUBJECT_FORMS = ("full_history", "checkpoints", "record", "range", "correlation", "exchange")
+#: -03 §3.1 adds a seventh form: the checkpoints at positions a through b. It has its
+#: own token so that a responder can list it without ``checkpoints``.
+SUBJECT_CHECKPOINT_RANGE = "checkpoint_range"
+_REQUEST_FORMS = SUBJECT_FORMS + (SUBJECT_CHECKPOINT_RANGE,)
 
 #: The two coverage members (§3.2).
 COVERAGE_MEMBERS = ("expected_pin", "min_freshness")
@@ -188,9 +230,14 @@ REASON_POLICY_DECLINED = "policy_declined"
 REASON_DEADLINE_UNMET = "deadline_unmet"
 REASON_REQUEST_MALFORMED = "request_malformed"
 REASON_RETENTION_EXPIRED = "retention_expired"
+#: -02: a limit of the responder's own (load, size, a transient fault).
+REASON_CAPACITY_EXCEEDED = "capacity_exceeded"
+#: -02: a requester authentication a deployment profile defines does not verify.
+REASON_REQUEST_UNAUTHENTICATED = "request_unauthenticated"
 
-#: The eight registered refusal reasons (§4.2, §13). Matching is exact: a
-#: different case, or a token such as ``no_such_record``, is not registered.
+#: The registered refusal reasons (§4.2, §13): the eight of -00 and the two
+#: -02 adds. Matching is exact: a different case, or a token such as
+#: ``no_such_record``, is not registered.
 REFUSAL_REASONS = frozenset(
     {
         REASON_NOT_AUTHORIZED,
@@ -201,6 +248,8 @@ REFUSAL_REASONS = frozenset(
         REASON_DEADLINE_UNMET,
         REASON_REQUEST_MALFORMED,
         REASON_RETENTION_EXPIRED,
+        REASON_CAPACITY_EXCEEDED,
+        REASON_REQUEST_UNAUTHENTICATED,
     }
 )
 
@@ -209,8 +258,19 @@ REFUSAL_REASONS = frozenset(
 OUTCOMES = ("artifact", "refusal", "recorded_absence")
 REQUEST_STATES = ("pending",)
 
-#: The refusal members the signature covers (A7).
+#: The refusal members the signature covers (A7). Under
+#: ``evidence-interop/2`` the signature also covers ``policy_digest`` when the
+#: refusal carries it (:func:`refusal_signed_members`).
 SIGNED_MEMBERS = ("issued_at", "reason", "request_digest")
+
+
+def refusal_signed_members(profile: str | None = None) -> tuple[str, ...]:
+    """The members a refusal's signature covers when its request asked for
+    ``profile`` (``None`` for ER alone, read as A7): :data:`SIGNED_MEMBERS`,
+    plus ``policy_digest`` under :data:`PROFILE_V2` (v2 §6.3). Each is signed
+    when present. Under every other identifier a ``policy_digest`` the
+    refusal carries is outside the signature and binds nothing."""
+    return SIGNED_MEMBERS + (("policy_digest",) if profile == PROFILE_V2 else ())
 
 _MAX_UINT = (1 << 53) - 1
 _HEX64 = re.compile(r"[0-9a-f]{64}\Z")
@@ -304,14 +364,17 @@ def _reject_constant(text: str) -> Any:
 
 def _decode_json(data: bytes) -> Any:
     try:
+        text = data.decode("utf-8")
+        if json_text_too_deep(text):
+            raise ValueError(f"nested more than {MAX_NESTING_DEPTH} levels deep")
         return json.loads(
-            data.decode("utf-8"),
+            text,
             object_pairs_hook=_json_object,
             parse_int=_json_int,
             parse_float=_json_float,
             parse_constant=_reject_constant,
         )
-    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
+    except (UnicodeDecodeError, ValueError) as exc:
         raise RequestError(REASON_REQUEST_MALFORMED, f"not well-formed JSON: {exc}") from exc
 
 
@@ -366,7 +429,9 @@ def _malformed(message: str) -> RequestError:
 class Subject:
     """What a request asks about (§3.1). ``content`` is ``None`` for
     ``full_history`` and ``checkpoints``, a digest for ``record`` and
-    ``exchange``, ``(a, b)`` for ``range``, the identifier for ``correlation``."""
+    ``exchange``, ``(a, b)`` for ``range`` and for ``checkpoint_range``
+    (-03 §3.1, checkpoint positions), the identifier for
+    ``correlation``."""
 
     form: str
     content: None | str | tuple[int, int] = None
@@ -403,8 +468,15 @@ def _parse_subject(value: Any) -> Subject:
     if len(value) != 1:
         raise _malformed("subject must have exactly one member")
     ((form, content),) = value.items()
-    if form not in SUBJECT_FORMS:
-        raise _malformed("subject form is not one of the six")
+    if form not in _REQUEST_FORMS:
+        raise _malformed("subject form is not one of the defined forms")
+    if form == SUBJECT_CHECKPOINT_RANGE:
+        # -03 §3.1: a range of checkpoint positions, as for range.
+        if not (isinstance(content, list) and len(content) == 2 and all(_is_uint(v) for v in content)):
+            raise _malformed("a checkpoint_range is not two unsigned integers")
+        if content[0] > content[1]:
+            raise _malformed("checkpoint_range start is after its end")
+        return Subject(form, (content[0], content[1]))
     if form in ("full_history", "checkpoints"):
         if content is not None:
             raise _malformed("this subject form carries no content")
@@ -524,7 +596,8 @@ class Resolution:
 
 class Decline(Exception):
     """Raised by :meth:`EvidenceStore.artifact` to refuse instead of serving,
-    for example ``policy_declined`` for a subject larger than the node serves.
+    for example ``capacity_exceeded`` for a subject larger than the node serves
+    (-02 §11: a size limit is the responder's own, not policy).
     ``reason`` must be a registered token; :func:`answer` signs the refusal."""
 
     def __init__(self, reason: str, message: str = ""):
@@ -566,7 +639,9 @@ class EvidenceStore(Protocol):
         ...
 
     def anchors(self) -> Sequence[Anchor]:
-        """The coverage anchors held."""
+        """The coverage anchors held. For a ``checkpoint_range`` subject (-03 §8.1.3) they
+        are the stream's checkpoints in the order issued, so an anchor's index is its
+        checkpoint position."""
         ...
 
     def derivation_forms(self, derivation: str) -> Collection[str] | None:
@@ -632,6 +707,10 @@ def resolve(request: Request, store: EvidenceStore, *, uniform_policy_declined: 
             return Resolution(REASON_DERIVATION_UNSUPPORTED)
         if subject.form not in forms:
             return not_held
+        # -03 §8.1: a history card never answers checkpoint_range.
+        if request.derivation in (DERIVATION_HISTORY_CARD, DERIVATION_HISTORY_CARD_2) and \
+                subject.form == SUBJECT_CHECKPOINT_RANGE:
+            return not_held
 
     if subject.form == "record":
         held = store.holds_record(subject.content)
@@ -643,7 +722,7 @@ def resolve(request: Request, store: EvidenceStore, *, uniform_policy_declined: 
         if not store.positional_ordering():
             return Resolution(REASON_COVERAGE_UNSATISFIABLE)
         held = True
-    else:  # full_history, checkpoints
+    else:  # full_history, checkpoints, checkpoint_range
         held = True
     if not held:
         return not_held
@@ -659,6 +738,11 @@ def resolve(request: Request, store: EvidenceStore, *, uniform_policy_declined: 
         return Resolution(REASON_COVERAGE_UNSATISFIABLE)
     if subject.form == "range" and subject.content[1] >= anchor.size:
         return Resolution(REASON_COVERAGE_UNSATISFIABLE)
+    if subject.form == SUBJECT_CHECKPOINT_RANGE:
+        # -03 §8.1.3: b must not be past the anchor's checkpoint position.
+        position = [a.digest for a in store.anchors()].index(anchor.digest)
+        if subject.content[1] > position:
+            return Resolution(REASON_COVERAGE_UNSATISFIABLE)
     return Resolution(anchor=anchor)
 
 
@@ -797,14 +881,18 @@ class Envelope:
             if hashlib.sha256(octets).hexdigest() != entry["digest"]:
                 raise VerificationError(f"verification item {i} does not hash to its signed digest")
 
-    def verify_for(self, request_bytes: bytes, responder: str) -> None:
-        """:meth:`verify`, and that the envelope is this profile's
-        (:data:`PROFILE`), is signed by ``responder`` (the key you pinned for
-        the responder, as lowercase hex) and answers the request whose octets
-        you sent were ``request_bytes`` (§6.2 ``request_digest``). Raises
-        :class:`VerificationError`."""
-        if self.profile != PROFILE:
-            raise VerificationError(f"profile is {self.profile!r}, not {PROFILE}")
+    def verify_for(self, request_bytes: bytes, responder: str, *, profile: str = PROFILE) -> None:
+        """:meth:`verify`, and that the envelope names ``profile``, the
+        identifier your request asked for (:data:`PROFILE` when it named
+        none, profile §3.3 steps 2 and 5), is signed by ``responder`` (the key
+        you pinned for the responder, as lowercase hex) and answers the
+        request whose octets you sent were ``request_bytes`` (§6.2
+        ``request_digest``). Raises :class:`VerificationError`, and
+        :class:`ValueError` for a ``profile`` not in :data:`PROFILES`."""
+        if profile not in PROFILES:
+            raise ValueError(f"profile must be one of {sorted(PROFILES)}")
+        if self.profile != profile:
+            raise VerificationError(f"profile is {self.profile!r}, not the {profile!r} requested")
         if self.responder != responder:
             raise VerificationError("the envelope is signed by another key than the responder's")
         if self.request_digest != request_digest(request_bytes):
@@ -823,6 +911,7 @@ def sign_envelope(
     derivation: str | None = None,
     freshness: int | str | None = None,
     verification: Iterable[tuple[str, bytes]] = (),
+    profile: str = PROFILE,
 ) -> Envelope:
     """Build and sign the profile envelope (§6.2) for an artifact served under
     ``anchor_digest`` in answer to the request whose octets as received are
@@ -831,7 +920,11 @@ def sign_envelope(
     anything is signed, for an envelope the profile does not allow: a subject
     or derivation a request could not carry, an ``anchor_digest`` that is not
     a digest, an empty ``artifact`` (§6.2), an ``issued_at`` not in the §5.2
-    time form, or a ``freshness`` that is neither a size nor a §5.2 time."""
+    time form, a ``freshness`` that is neither a size nor a §5.2 time, or a
+    ``profile`` not in :data:`PROFILES`. Sign under the identifier the
+    request asked for (profile §3.3)."""
+    if profile not in PROFILES:
+        raise ValueError(f"profile must be one of {sorted(PROFILES)}")
     try:
         _parse_subject(subject.to_wire())
         if derivation is not None:
@@ -856,6 +949,7 @@ def sign_envelope(
         derivation=derivation,
         freshness=freshness,
         verification=tuple((kind, bytes(octets)) for kind, octets in verification),
+        profile=profile,
     )
     sig, key_id = signer.sign(stub.signing_body())
     if key_id != stub.responder:
@@ -1046,7 +1140,10 @@ def parse_reply(octets: bytes, binding: str = "json") -> Envelope | Refusal:
     if is_envelope and is_refusal:
         raise VerificationError("reply carries both artifact_digest and reason")
     if is_refusal:
-        text = _text_members(fields, ("request_digest", "reason", "issued_at", "key_id", "sig"), ("detail",))
+        # policy_digest is read as carried text: whether it is signed, and so must be a digest,
+        # depends on the request (v2 §6.3), so check_refusal and verify_refusal_offline judge it.
+        text = _text_members(fields, ("request_digest", "reason", "issued_at", "key_id", "sig"),
+                             ("detail", "policy_digest"))
         return Refusal(**text)
     if is_envelope:
         return _read_envelope(fields, binding)
@@ -1112,9 +1209,9 @@ def check_cll_material(envelope: Envelope, trust: TrustPolicy) -> PropertyReport
     whose material is never checked, or one of another profile) or
     ``INCONCLUSIVE``. This decides anchor inclusion only; authenticate the
     envelope with :meth:`Envelope.verify_for` as well."""
-    if envelope.profile != PROFILE:
+    if envelope.profile not in PROFILES:
         return PropertyReport("anchor_inclusion", NOT_CHECKED, "§6.2.1 Checkpointed Local Log procedure",
-                              f"the envelope is not {PROFILE}, so this profile's kinds do not apply")
+                              f"the envelope is not one of {sorted(PROFILES)}, so this profile's kinds do not apply")
     try:
         envelope.verify()
         bound = PASS
@@ -1188,8 +1285,22 @@ def answer(
 # --- the signed refusal -----------------------------------------------------------
 
 
-def _signing_body(members: Mapping[str, Any]) -> bytes:
-    return jcs({k: members[k] for k in SIGNED_MEMBERS if k in members})
+def _signing_body(members: Mapping[str, Any], profile: str | None = None) -> bytes:
+    return jcs({k: members[k] for k in refusal_signed_members(profile) if k in members})
+
+
+def _signature_holds(members: Mapping[str, Any], profile: str | None) -> tuple[bool, bool]:
+    """v2 §6.3: whether the signature verifies over the signing input of ``profile`` (for an
+    identifier not in :data:`PROFILES`, of any identifier implemented), and whether it verifies
+    over one whose rules the refusal meets, so a ``policy_digest`` that input signs is a digest."""
+    rules = [profile] if profile is None or profile in PROFILES else [None, PROFILE_V2]
+    verified = well_formed = False
+    for p in rules:
+        if _ed25519_verifies(members.get("key_id"), members.get("sig"), _signing_body(members, p)):
+            verified = True
+            well_formed = well_formed or "policy_digest" not in refusal_signed_members(p) \
+                or "policy_digest" not in members or is_digest(members["policy_digest"])
+    return verified, well_formed
 
 
 @dataclass(frozen=True)
@@ -1197,7 +1308,11 @@ class Refusal:
     """A signed refusal (§4.2) in the vectors' profile (A7). ``detail`` is
     optional human-readable text outside the signature (profile P-6): it is
     not authenticated, and the token, not the prose, is the answer. ``None``
-    and ``""`` are both absent on the wire."""
+    and ``""`` are both absent on the wire. ``policy_digest`` is the SHA-256
+    of the responder's signed disclosure policy, signed only when the request
+    asked for :data:`PROFILE_V2` (v2 §6.3); ``None`` is absent. A refusal
+    carries no profile member, so which members are signed is a property of
+    the request it answers, and every method that needs it takes ``profile``."""
 
     request_digest: str
     reason: str
@@ -1205,13 +1320,15 @@ class Refusal:
     key_id: str
     sig: str
     detail: str | None = None
+    policy_digest: str | None = None
 
-    def signing_body(self) -> bytes:
+    def signing_body(self, profile: str | None = None) -> bytes:
         """The bytes the signature covers: RFC 8785 of ``issued_at``,
-        ``reason`` and ``request_digest``. For text members that are ASCII, as
-        every conforming refusal's are, this is the same bytes as sorted,
-        compact JSON."""
-        return _signing_body(self.to_dict())
+        ``reason`` and ``request_digest``, and of ``policy_digest`` when
+        present and ``profile`` is :data:`PROFILE_V2`. For text members that
+        are ASCII, as every conforming refusal's are, this is the same bytes
+        as sorted, compact JSON."""
+        return _signing_body(self.to_dict(), profile)
 
     def to_dict(self) -> dict:
         """The refusal object in the JSON binding."""
@@ -1224,6 +1341,8 @@ class Refusal:
         }
         if self.detail:
             out["detail"] = self.detail
+        if self.policy_digest is not None:
+            out["policy_digest"] = self.policy_digest
         return out
 
     def to_cbor(self) -> bytes:
@@ -1239,62 +1358,54 @@ class Refusal:
 
 
 def sign_refusal(
-    request_digest: str, reason: str, *, signer: Signer, issued_at: str, detail: str | None = None
+    request_digest: str, reason: str, *, signer: Signer, issued_at: str, detail: str | None = None,
+    policy_digest: str | None = None, profile: str | None = None,
 ) -> Refusal:
     """Build and sign one :class:`Refusal`. Raises :class:`ValueError` unless
     ``reason`` is a registered token, ``request_digest`` a digest and
     ``issued_at`` an RFC 3339 UTC time: a responder never signs a
     non-conforming refusal. ``detail`` rides outside the signed members: the
-    signature is the same with or without it."""
+    signature is the same with or without it.
+
+    ``profile`` is the identifier the refused request asked for. A
+    ``policy_digest`` is signed with the rest, so it needs ``profile``
+    :data:`PROFILE_V2` (v2 §6.3) and must be a digest; under any other
+    identifier it would ride unsigned, so this raises :class:`ValueError`
+    instead of building that refusal."""
     if reason not in REFUSAL_REASONS:
         raise ValueError(f"{reason!r} is not a registered refusal reason")
     if not is_digest(request_digest):
         raise ValueError("request_digest must be 64 lowercase hex")
     if parse_utc(issued_at) is None:
         raise ValueError("issued_at must be an RFC 3339 UTC time")
-    stub = Refusal(request_digest=request_digest, reason=reason, issued_at=issued_at, key_id="", sig="")
-    sig, key_id = signer.sign(stub.signing_body())
+    if policy_digest is not None:
+        if profile != PROFILE_V2:
+            raise ValueError(f"policy_digest is signed only under {PROFILE_V2}; the request asked for {profile!r}")
+        if not is_digest(policy_digest):
+            raise ValueError("policy_digest must be 64 lowercase hex")
+    stub = Refusal(request_digest=request_digest, reason=reason, issued_at=issued_at, key_id="", sig="",
+                   policy_digest=policy_digest)
+    sig, key_id = signer.sign(stub.signing_body(profile))
     return Refusal(
         request_digest=request_digest, reason=reason, issued_at=issued_at, key_id=key_id, sig=sig,
-        detail=detail or None,
+        detail=detail or None, policy_digest=policy_digest,
     )
 
 
-# The y coordinates (mod p) of the eight small-order points of edwards25519:
-# the identity (1), order 2 (p - 1), order 4 (0) and order 8 (Y8, p - Y8).
-# Either sign of x gives the same set.
-_P25519 = (1 << 255) - 19
-_Y8 = int.from_bytes(bytes.fromhex("c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a"), "little")
-_SMALL_ORDER_Y = frozenset({0, 1, _P25519 - 1, _Y8, _P25519 - _Y8})
-
-
-def _small_order(key: bytes) -> bool:
-    """True for a public key encoding a small-order point, canonically or not.
-    Such a key "verifies" signatures over any message, so it is refused, as
-    strict verification (RFC 8032 with a small-order check) does."""
-    y = int.from_bytes(key, "little") & ((1 << 255) - 1)
-    return y % _P25519 in _SMALL_ORDER_Y
-
-
 def _ed25519_verifies(key_hex: Any, sig_hex: Any, body: bytes) -> bool:
+    """Strict Ed25519 (:mod:`._ed25519_strict`): a small-order or
+    non-canonical key or R, or S >= L, never verifies."""
     if not _is_hex_of_len(key_hex, 32) or not _is_hex_of_len(sig_hex, 64):
         return False
-    if _small_order(bytes.fromhex(key_hex)):
-        return False
-    from cryptography.exceptions import InvalidSignature
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-
-    try:
-        Ed25519PublicKey.from_public_bytes(bytes.fromhex(key_hex)).verify(bytes.fromhex(sig_hex), body)
-    except (InvalidSignature, ValueError):
-        return False
-    return True
+    return verify_strict(bytes.fromhex(key_hex), body, bytes.fromhex(sig_hex))
 
 
-def verify_refusal_offline(refusal: Refusal) -> bool:
+def verify_refusal_offline(refusal: Refusal, *, profile: str | None = None) -> bool:
     """True when ``refusal.sig`` is an Ed25519 signature by the key whose raw
-    public bytes are ``refusal.key_id`` over the refusal's signing body.
-    Malformed input is a verification failure, never an exception.
+    public bytes are ``refusal.key_id`` over the refusal's signing body under
+    ``profile``, the identifier the refused request asked for
+    (:meth:`Refusal.signing_body`). Malformed input is a verification
+    failure, never an exception.
 
     This is the signature alone, under the key the refusal names. To accept a
     refusal as a responder's answer to your request, also require that
@@ -1304,7 +1415,7 @@ def verify_refusal_offline(refusal: Refusal) -> bool:
     :class:`ImportError` rather than report a refusal as unsigned.
     """
     try:
-        return _ed25519_verifies(refusal.key_id, refusal.sig, refusal.signing_body())
+        return _signature_holds(refusal.to_dict(), profile)[1]
     except (TypeError, ValueError, RecursionError):  # members that have no RFC 8785 form
         return False
 
@@ -1323,28 +1434,33 @@ class RefusalCheck:
     conformant: bool
 
 
-def check_refusal(obj: Any) -> RefusalCheck:
+def check_refusal(obj: Any, *, profile: str | None = None) -> RefusalCheck:
     """Check a refusal object in the JSON binding (a decoded map): its shape
-    and self-consistency, not who signed it (see :func:`verify_refusal_offline`)."""
+    and self-consistency, not who signed it (see :func:`verify_refusal_offline`).
+    ``profile`` is the identifier the refused request asked for: under
+    :data:`PROFILE_V2` a ``policy_digest`` the refusal carries is signed and
+    must be a digest (v2 §6.3); under ``evidence-interop/0`` and ``/1`` it is
+    outside the signature; under an identifier not in :data:`PROFILES` the
+    signature passes over the signing input of any identifier implemented."""
     if not isinstance(obj, Mapping):
         return RefusalCheck(False, False, False)
     try:
-        signature_valid = _ed25519_verifies(obj.get("key_id"), obj.get("sig"), _signing_body(obj))
+        signature_valid, signed_well_formed = _signature_holds(obj, profile)
     except (TypeError, ValueError, RecursionError):
-        signature_valid = False
+        signature_valid = signed_well_formed = False
     reason = obj.get("reason")
     reason_registered = isinstance(reason, str) and reason in REFUSAL_REASONS
     well_formed = is_digest(obj.get("request_digest")) and parse_utc(obj.get("issued_at")) is not None
-    return RefusalCheck(signature_valid, reason_registered, signature_valid and reason_registered and well_formed)
+    return RefusalCheck(signature_valid, reason_registered, signed_well_formed and reason_registered and well_formed)
 
 
-def check_refusal_cbor(frame: bytes) -> RefusalCheck:
+def check_refusal_cbor(frame: bytes, *, profile: str | None = None) -> RefusalCheck:
     """:func:`check_refusal` for a refusal frame in the CBOR binding."""
     try:
         obj = _decode_cbor(frame, request=False)
     except RequestError:
         return RefusalCheck(False, False, False)
-    return check_refusal(obj)
+    return check_refusal(obj, profile=profile)
 
 
 # --- outcomes, invariance, retention -------------------------------------------------
@@ -1388,8 +1504,15 @@ def compare_observations(observations: Iterable[tuple[str, bytes]]) -> str:
     return "holds" if len({bytes(artifact) for _, artifact in pairs}) <= 1 else "violated"
 
 
-_ABOUT_THE_REQUEST = frozenset(
-    {REASON_NOT_AUTHORIZED, REASON_COVERAGE_UNSATISFIABLE, REASON_DERIVATION_UNSUPPORTED, REASON_REQUEST_MALFORMED}
+_KEEPS_THE_PROMISE = frozenset(
+    {
+        REASON_NOT_AUTHORIZED,
+        REASON_COVERAGE_UNSATISFIABLE,
+        REASON_DERIVATION_UNSUPPORTED,
+        REASON_REQUEST_MALFORMED,
+        REASON_REQUEST_UNAUTHENTICATED,
+        REASON_CAPACITY_EXCEEDED,
+    }
 )
 
 
@@ -1397,8 +1520,9 @@ def classify_refusal(commitment: str, reason: str) -> str:
     """How a refusal with ``reason`` stands against a retention commitment (§9)
     that is ``"in_force"``, ``"lapsed"`` or ``"none"``.
 
-    Inside ``until`` only the four reasons about the request or the
-    responder's capability keep the promise (``"no_breach"``); any other is a
+    Inside ``until`` only the reasons about the request or the responder's
+    capability keep the promise (``"no_breach"``), and ``capacity_exceeded``
+    is never a breach (-02: flooding must not manufacture one); any other is a
     ``"breach"`` (A9). After it, ``retention_expired`` is ``"correct"``,
     ``no_such_subject`` the ``"wrong_token"`` (a lapsed promise must not read
     as never held), and the rest ``"no_breach"`` (A10).
@@ -1406,7 +1530,7 @@ def classify_refusal(commitment: str, reason: str) -> str:
     if commitment == "none":
         return "no_commitment"
     if commitment == "in_force":
-        return "no_breach" if reason in _ABOUT_THE_REQUEST else "breach"
+        return "no_breach" if reason in _KEEPS_THE_PROMISE else "breach"
     if commitment == "lapsed":
         if reason == REASON_RETENTION_EXPIRED:
             return "correct"
@@ -1436,3 +1560,146 @@ def commitment_well_formed(commitment: Any) -> bool:
     except RequestError:
         return False
     return subject.form in ("record", "exchange", "range")
+
+
+# --- unavailable-window statements (-02 §4.7) ------------------------------------------
+
+#: The closed list of reason classes (-02 §4.7). Not a registry: it changes
+#: only with a revision of the draft.
+UNAVAILABLE_REASON_CLASSES = ("flood", "maintenance", "outage", "other_declared")
+
+#: How a reader shows an absence a statement covers (-02 §4.7 item 1).
+UNAVAILABLE_SHOWN_AS = "no answer; holder states unavailability"
+
+#: The statement members the signature covers, in the vectors' profile: those
+#: of these present, in RFC 8785 form (-02 §4.7 item 3 leaves the format to
+#: the deployment; ``unavailable-window.json`` ``signature_profile``).
+UNAVAILABLE_SIGNED_MEMBERS = ("end", "reason_class", "start")
+
+
+@dataclass(frozen=True)
+class RegistrationReceipt:
+    """One receipt on a checkpoint whose coverage includes a statement: the
+    time it attests, and whether it comes from a transparency service the
+    reader accepts as independent of the responder. Which services a reader
+    accepts is reader policy; a service the responder operates or controls is
+    never one (-02 §4.7)."""
+
+    time: str
+    accepted: bool
+
+
+@dataclass(frozen=True)
+class StatementReading:
+    """Whether a reader recognizes an unavailable-window statement. When it
+    does, ``why`` is ``None`` and ``registration_time`` is the earliest time an
+    accepted receipt attests, as that receipt spells it (the first given, when
+    several attest that instant). When not, ``why`` is
+    ``"malformed"``, ``"not_signed_by_responder"`` or ``"not_registered"``, and
+    the reader treats the statement as if it did not exist."""
+
+    recognized: bool
+    why: str | None = None
+    registration_time: str | None = None
+
+
+def recognize_unavailable_window(statement: Any, receipts: Iterable[RegistrationReceipt],
+                                 responder_key: str) -> StatementReading:
+    """Read one unavailable-window statement (-02 §4.7) as a reader holding
+    ``receipts`` for it, for the responder whose key is ``responder_key``
+    (lowercase hex of the raw Ed25519 key a response would be authenticated
+    by).
+
+    It is malformed unless ``reason_class`` is one of
+    :data:`UNAVAILABLE_REASON_CLASSES` exactly and ``start`` and ``end`` are
+    RFC 3339 UTC times with ``end`` not earlier than ``start``. It is signed
+    by the responder when ``key_id`` is ``responder_key`` and ``sig`` is a
+    strict Ed25519 signature under it over :data:`UNAVAILABLE_SIGNED_MEMBERS`.
+    It is registered when at least one accepted receipt attests a time. Other
+    members are ignored and are never the reason. Needs the ``cryptography``
+    package (the ``envelope`` extra)."""
+    if not isinstance(statement, Mapping):
+        return StatementReading(False, "malformed")
+    start, end = parse_utc(statement.get("start")), parse_utc(statement.get("end"))
+    reason_class = statement.get("reason_class")
+    if (not isinstance(reason_class, str) or reason_class not in UNAVAILABLE_REASON_CLASSES or start is None
+            or end is None or end < start):
+        return StatementReading(False, "malformed")
+    key_id, sig = statement.get("key_id"), statement.get("sig")
+    if key_id != responder_key or not _is_hex_of_len(key_id, 32) or not _is_hex_of_len(sig, 64):
+        return StatementReading(False, "not_signed_by_responder")
+    body = jcs({k: statement[k] for k in UNAVAILABLE_SIGNED_MEMBERS if k in statement})
+    if not _ed25519_strict.verify_strict(bytes.fromhex(key_id), body, bytes.fromhex(sig)):
+        return StatementReading(False, "not_signed_by_responder")
+    attested = [(parse_utc(r.time), r.time) for r in receipts if r.accepted]
+    attested = [(instant, text) for instant, text in attested if instant is not None]
+    if not attested:
+        return StatementReading(False, "not_registered")
+    # On a tie the first receipt given wins, as in the Go and Rust readers.
+    return StatementReading(True, registration_time=min(attested, key=lambda a: a[0])[1])
+
+
+@dataclass(frozen=True)
+class StatementLabel:
+    """What a reader shows for one statement covering an absence (-02 §4.7
+    items 1 to 3): its reason class, its stated period from ``start`` to
+    ``end``, its registration time, and whether that time is later than the
+    close of the absence's waiting window ("stated afterwards"). It is the
+    responder's own statement, never proof that it was attacked or flooded."""
+
+    reason_class: str
+    registration_time: str
+    stated_afterwards: bool
+    stated_period: tuple[str, str]
+
+
+@dataclass(frozen=True)
+class AbsenceDisplay:
+    """How a reader shows a recorded state beside the statements it holds.
+    ``covered_by`` lists the ids of the covering statements in the order
+    given, and ``labels`` maps each to its :class:`StatementLabel`."""
+
+    state: str
+    shown_as: str
+    covered_by: tuple[str, ...]
+    labels: Mapping[str, StatementLabel]
+
+
+def display_absence(state: str, statements: Iterable[tuple[str, Any, Iterable[RegistrationReceipt]]], *,
+                    responder_key: str, sent_at: str | None = None,
+                    closed_at: str | None = None) -> AbsenceDisplay:
+    """How a reader shows the request recorded as ``state`` (a
+    :func:`record_outcome` state) beside ``statements``, each an ``(id,
+    statement, receipts)`` triple with distinct ids (-02 §4.7).
+
+    Only a ``"recorded_absence"`` can be covered: any other state, a refusal
+    or a pending request among them, is shown as itself and no statement
+    covers it. For an absence, ``sent_at`` and ``closed_at`` are its waiting
+    window, RFC 3339 UTC times (:class:`ValueError` otherwise). A statement
+    covers it when :func:`recognize_unavailable_window` recognizes it for
+    ``responder_key`` and its period, both ends included, shares an instant
+    with the window, both ends included. A covered absence is shown as
+    :data:`UNAVAILABLE_SHOWN_AS` with a label per covering statement; one with
+    no covering statement as ``"recorded_absence"``. The absence record and
+    its retention classification (:func:`classify_absence`) are unchanged."""
+    if state != "recorded_absence":
+        return AbsenceDisplay(state, state, (), {})
+    opened, closed = parse_utc(sent_at), parse_utc(closed_at)
+    if opened is None or closed is None:
+        raise ValueError("a recorded absence needs sent_at and closed_at as RFC 3339 UTC times")
+    covered_by, labels = [], {}
+    for statement_id, statement, receipts in statements:
+        reading = recognize_unavailable_window(statement, receipts, responder_key)
+        if not reading.recognized:
+            continue
+        if parse_utc(statement["start"]) > closed or parse_utc(statement["end"]) < opened:
+            continue
+        covered_by.append(statement_id)
+        labels[statement_id] = StatementLabel(
+            reason_class=statement["reason_class"],
+            registration_time=reading.registration_time,
+            stated_afterwards=parse_utc(reading.registration_time) > closed,
+            stated_period=(statement["start"], statement["end"]),
+        )
+    shown_as = UNAVAILABLE_SHOWN_AS if covered_by else "recorded_absence"
+    return AbsenceDisplay(state, shown_as, tuple(covered_by), labels)

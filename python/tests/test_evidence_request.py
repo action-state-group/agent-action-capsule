@@ -59,6 +59,60 @@ def _cases(name: str) -> list[dict]:
     return _load(f"{name}.json")["cases"]
 
 
+def test_a_policy_digest_is_signed_only_under_evidence_interop_2():
+    """v2 §6.3 (P-69): under evidence-interop/2 a policy_digest is inside the signing input, and a
+    refusal is checked under the identifier its request asked for."""
+    digest, policy, v2 = "a" * 64, "b" * 64, er.PROFILE_V2
+    signed = sign_refusal(digest, "no_such_subject", signer=PRIMARY, issued_at="2026-09-28T00:00:00Z",
+                          policy_digest=policy, profile=v2)
+    assert er.refusal_signed_members(v2) == (*er.SIGNED_MEMBERS, "policy_digest")
+    assert er.refusal_signed_members("evidence-interop/1") == er.SIGNED_MEMBERS
+    assert json.loads(signed.signing_body(v2))["policy_digest"] == policy
+    assert verify_refusal_offline(signed, profile=v2) and check_refusal(signed.to_dict(), profile=v2).conformant
+    assert check_refusal_cbor(signed.to_cbor(), profile=v2).conformant
+    # Read as evidence-interop/1, the signing input is the three A7 members: the signature does not cover them.
+    assert not verify_refusal_offline(signed) and not check_refusal(signed.to_dict()).signature_valid
+    tampered = {**signed.to_dict(), "policy_digest": "c" * 64}
+    assert not check_refusal(tampered, profile=v2).signature_valid
+    stripped = {k: v for k, v in signed.to_dict().items() if k != "policy_digest"}
+    assert not check_refusal(stripped, profile=v2).signature_valid
+    for binding, octets in (("json", json.dumps(signed.to_dict()).encode()), ("cbor", signed.to_cbor())):
+        assert er.parse_reply(octets, binding) == signed
+    # An A7 refusal with an unsigned policy_digest still verifies under evidence-interop/1, and fails under /2.
+    plain = sign_refusal(digest, "no_such_subject", signer=PRIMARY, issued_at="2026-09-28T00:00:00Z")
+    beside = {**plain.to_dict(), "policy_digest": policy}
+    assert check_refusal(beside, profile="evidence-interop/1").conformant
+    assert not check_refusal(beside, profile=v2).signature_valid
+    # Without policy_digest the two identifiers sign the same bytes.
+    assert plain.signing_body(v2) == plain.signing_body() and check_refusal(plain.to_dict(), profile=v2).conformant
+    # A signed policy_digest that is not a digest is not conforming.
+    upper = sign_refusal(digest, "no_such_subject", signer=PRIMARY, issued_at="2026-09-28T00:00:00Z",
+                         policy_digest=policy, profile=v2)
+    bad = {**upper.to_dict(), "policy_digest": "B" * 64}
+    stub = Refusal(**{**bad, "sig": "", "key_id": ""})
+    bad["sig"] = PRIMARY.sign(stub.signing_body(v2))[0]
+    check = check_refusal(bad, profile=v2)
+    assert check.signature_valid and not check.conformant
+    assert not verify_refusal_offline(Refusal(**bad), profile=v2)
+    # Under an identifier not implemented, the v2 input that verified brings the v2 digest rule.
+    check = check_refusal(bad, profile="evidence-interop/9")
+    assert check.signature_valid and not check.conformant
+    # A policy_digest that is not text has no Refusal form, in either binding.
+    for value in (7, None):
+        with pytest.raises(er.VerificationError):
+            er.parse_reply(json.dumps({**signed.to_dict(), "policy_digest": value}).encode(), "json")
+    # An identifier not implemented: either signing input verifies (v2 §6.3).
+    assert check_refusal(signed.to_dict(), profile="evidence-interop/9").signature_valid
+    assert verify_refusal_offline(plain, profile="evidence-interop/9")
+    assert not check_refusal(tampered, profile="evidence-interop/9").signature_valid
+    with pytest.raises(ValueError):
+        sign_refusal(digest, "no_such_subject", signer=PRIMARY, issued_at="2026-09-28T00:00:00Z",
+                     policy_digest=policy, profile="evidence-interop/1")
+    with pytest.raises(ValueError):
+        sign_refusal(digest, "no_such_subject", signer=PRIMARY, issued_at="2026-09-28T00:00:00Z",
+                     policy_digest="B" * 64, profile=v2)
+
+
 def _params(name: str):
     cases = _cases(name)
     return pytest.mark.parametrize("case", cases, ids=[c["id"] for c in cases])
@@ -136,8 +190,10 @@ def test_registry_strings_are_the_modules():
     assert er.DRAFT == REGISTRY["draft"]
     assert er.SUBJECT_FORMS == tuple(REGISTRY["subject_forms"])
     assert er.COVERAGE_MEMBERS == tuple(REGISTRY["coverage_members"])
-    assert er.REFUSAL_REASONS == frozenset(REGISTRY["refusal_reasons"])
-    assert len(REGISTRY["refusal_reasons"]) == 8
+    # registry.json is the -00 registry; -02 adds two (refusal-02.json).
+    reasons_02 = json.loads((VECTORS / "refusal-02.json").read_text(encoding="utf-8"))["refusal_reasons"]
+    assert reasons_02[:8] == REGISTRY["refusal_reasons"] and len(REGISTRY["refusal_reasons"]) == 8
+    assert er.REFUSAL_REASONS == frozenset(reasons_02)
     assert er.OUTCOMES == tuple(REGISTRY["outcomes"])
     assert er.REQUEST_STATES == tuple(REGISTRY["request_states"])
     assert er.SUBPROTOCOL == REGISTRY["subprotocol"]
@@ -320,6 +376,28 @@ def test_invariance_vector(case):
     assert er.compare_observations(observations) == case["expect"]["invariance"]
 
 
+# --- refusal-02.json ---------------------------------------------------------------------------
+
+
+@_params("refusal-02")
+def test_refusal_02_vector(case):
+    """The -02 reasons as this module checks and classifies them; the load-shedding and mapping
+    cases state requirements no function here decides."""
+    expect, facts = case["expect"], case.get("facts", {})
+    if "refusal" in case:
+        check = er.check_refusal(case["refusal"])
+        assert (check.signature_valid, check.reason_registered, check.conformant) == (
+            expect["signature"] == "valid", expect["reason_registered"], expect["conformant"])
+    elif "commitment" in facts:
+        assert er.classify_refusal(facts["commitment"], facts["refusal_reason"]) == expect["classification"]
+
+
+def test_refusal_02_cases_are_all_read():
+    # The parametrized test above checks the cases it recognizes; a renamed key would skip one.
+    cases = _cases("refusal-02")
+    assert sum("refusal" in c or "commitment" in c.get("facts", {}) for c in cases) == 7
+
+
 # --- retention.json -----------------------------------------------------------------------------
 
 
@@ -336,6 +414,54 @@ def test_retention_vector(case):
         assert er.classify_absence(facts["commitment"]) == expect["classification"]
         state = er.record_outcome(facts["received"], window_open=facts["window"] == "open")
         assert state == expect["state"]
+
+
+# --- checkpoints-range.json (-03 §3.1, §8.1.3) -------------------------------------------------
+
+RANGE_CORPUS = _load("checkpoints-range.json")
+
+
+def _range_store() -> _Store:
+    return _Store(json.loads(json.dumps(RANGE_CORPUS["responder"])))
+
+
+def test_checkpoints_range_corpus_header():
+    assert RANGE_CORPUS["draft"] == "draft-mih-agent-evidence-request-03"
+    assert set(RANGE_CORPUS["derivations"]) == {er.DERIVATION_HISTORY_CARD, er.DERIVATION_HISTORY_CARD_2}
+    # the store's anchors() order is the checkpoint order the corpus states
+    order = [a["digest"] for a in RANGE_CORPUS["responder"]["anchors"]]
+    assert {d: order.index(d) for d in order} == RANGE_CORPUS["checkpoint_positions"]
+
+
+@pytest.mark.parametrize("case", RANGE_CORPUS["request_cases"], ids=[c["id"] for c in RANGE_CORPUS["request_cases"]])
+def test_checkpoints_range_request_vector(case):
+    bindings = _request_bytes(case)
+    assert {b for b, _, _ in bindings} == {"json", "cbor"}
+    parsed = []
+    for binding, data, pinned in bindings:
+        assert request_digest(data) == pinned
+        if case["expect"]["well_formed"]:
+            parsed.append(parse_request(data, binding=binding))
+        else:
+            with pytest.raises(RequestError) as exc:
+                parse_request(data, binding=binding)
+            assert exc.value.reason == case["expect"]["reason"], binding
+    if parsed:
+        assert parsed[0] == parsed[1]
+        assert parsed[0].subject.to_wire() == json.loads(case["request_json"])["subject"]
+
+
+@pytest.mark.parametrize("case", RANGE_CORPUS["cases"], ids=[c["id"] for c in RANGE_CORPUS["cases"]])
+def test_checkpoints_range_resolution_vector(case):
+    for binding, data, pinned in _request_bytes(case):
+        result = answer(data, store=_range_store(), signer=PRIMARY, binding=binding, now=NOW)
+        if case["expect"]["answer"] == "artifact":
+            assert isinstance(result, Artifact), (binding, result)
+            assert result.body["subject"] == parse_request(data, binding=binding).subject
+        else:
+            assert isinstance(result, Refusal), (binding, result)
+            assert result.reason == case["expect"]["reason"], binding
+            assert result.request_digest == pinned
 
 
 def test_every_vector_case_is_parametrized():
@@ -568,7 +694,26 @@ def test_a_small_order_key_never_verifies():
                "key_id": key, "sig": "01" + "00" * 63}
         assert check_refusal(obj) == er.RefusalCheck(False, True, False), key
         assert not verify_refusal_offline(Refusal(**obj))
-    assert not er._small_order(bytes.fromhex(PRIMARY.key_id))
+    honest = sign_refusal("ab" * 32, REASON_NO_SUCH_SUBJECT, signer=PRIMARY, issued_at=NOW)
+    assert verify_refusal_offline(honest)
+
+
+def test_a_small_order_r_never_verifies():
+    """The responder's own key signs with R the identity (the "identity R"
+    case of cll-ed25519-vectors.json, over this refusal): ``cryptography``
+    accepts it, and strict Ed25519 refuses it."""
+    from _ed25519_forgeries import identity_r, lenient
+
+    stub = sign_refusal("ab" * 32, REASON_NO_SUCH_SUBJECT, signer=PRIMARY, issued_at=NOW)
+    body = stub.signing_body()
+    sig = identity_r(PRIMARY._key, body)
+    assert lenient(bytes.fromhex(PRIMARY.key_id), sig, body)
+    forged = Refusal(request_digest=stub.request_digest, reason=stub.reason, issued_at=stub.issued_at,
+                     key_id=stub.key_id, sig=sig.hex())
+    assert not verify_refusal_offline(forged)
+    obj = {"request_digest": forged.request_digest, "reason": forged.reason, "issued_at": forged.issued_at,
+           "key_id": forged.key_id, "sig": forged.sig}
+    assert not check_refusal(obj).signature_valid
 
 
 def test_a_refusal_member_with_no_canonical_form_is_unsigned_not_a_crash():
@@ -589,3 +734,83 @@ def test_a_refusal_frame_may_carry_any_integer_in_an_unknown_member():
 def test_issued_at_is_whole_second_utc():
     now = er._now_iso()
     assert er.parse_utc(now) is not None and "." not in now
+
+
+# --- unavailable-window statements (-02 §4.7) ---------------------------------------
+
+
+def _statement(signer: _Signer = PRIMARY, **members) -> dict:
+    body = {"start": "2026-10-29T10:00:00Z", "end": "2026-10-29T10:40:00Z", "reason_class": "flood"}
+    body.update(members)
+    body = {k: v for k, v in body.items() if v is not None}
+    sig, key_id = signer.sign(er.jcs({k: body[k] for k in er.UNAVAILABLE_SIGNED_MEMBERS if k in body}))
+    return {**body, "key_id": key_id, "sig": sig}
+
+
+def _accepted(*times: str) -> list:
+    return [er.RegistrationReceipt(t, True) for t in times]
+
+
+def test_an_unavailable_window_ending_before_it_starts_is_malformed():
+    st = _statement(start="2026-10-29T10:40:00Z", end="2026-10-29T10:39:59Z")
+    reading = er.recognize_unavailable_window(st, _accepted("2026-10-29T10:06:00Z"), PRIMARY.key_id)
+    assert reading == er.StatementReading(False, "malformed")
+    # A fraction is the deadline representation too, and orders as an instant.
+    st = _statement(start="2026-10-29T10:00:00.5Z", end="2026-10-29T10:00:00.25Z")
+    assert er.recognize_unavailable_window(st, _accepted(NOW), PRIMARY.key_id).why == "malformed"
+
+
+def test_an_unavailable_window_reason_outside_the_closed_list_is_malformed():
+    for reason in ("ddos", "Outage", "", None, 7):
+        st = _statement(reason_class=reason)
+        reading = er.recognize_unavailable_window(st, _accepted("2026-10-29T10:06:00Z"), PRIMARY.key_id)
+        assert reading.why == "malformed", reason
+    assert er.recognize_unavailable_window(["not", "a", "map"], [], PRIMARY.key_id).why == "malformed"
+
+
+def test_only_an_accepted_receipt_that_attests_a_time_registers_a_statement():
+    st = _statement()
+    for receipts in ([], [er.RegistrationReceipt("2026-10-29T10:06:00Z", False)],
+                     [er.RegistrationReceipt("not a time", True)]):
+        assert er.recognize_unavailable_window(st, receipts, PRIMARY.key_id).why == "not_registered"
+    receipts = [er.RegistrationReceipt("2026-10-29T09:00:00Z", False),
+                *_accepted("2026-10-29T10:30:00Z", "2026-10-29T10:06:00Z")]
+    assert er.recognize_unavailable_window(st, receipts, PRIMARY.key_id) == er.StatementReading(
+        True, None, "2026-10-29T10:06:00Z")
+
+
+def test_receipts_at_the_same_instant_give_the_first_ones_registration_time():
+    st = _statement()
+    for first, second in (("2026-10-29T10:06:00Z", "2026-10-29T10:06:00.0Z"),
+                          ("2026-10-29T10:06:00.0Z", "2026-10-29T10:06:00Z")):
+        reading = er.recognize_unavailable_window(st, _accepted(first, second), PRIMARY.key_id)
+        assert reading.registration_time == first
+
+
+def test_an_unavailable_window_under_a_small_order_key_is_not_the_responders():
+    identity = "01" + "00" * 31
+    st = {"start": "2026-10-29T10:00:00Z", "end": "2026-10-29T10:40:00Z", "reason_class": "flood",
+          "key_id": identity, "sig": identity + "00" * 32}
+    assert er.recognize_unavailable_window(st, _accepted(NOW), identity).why == "not_signed_by_responder"
+
+
+def test_a_statement_registered_after_the_window_closes_is_stated_afterwards():
+    statements = [("late", _statement(), _accepted("2026-10-29T10:20:01Z")),
+                  ("at-close", _statement(reason_class="outage"), _accepted("2026-10-29T10:20:00Z"))]
+    shown = er.display_absence("recorded_absence", statements, responder_key=PRIMARY.key_id,
+                               sent_at="2026-10-29T10:10:00Z", closed_at="2026-10-29T10:20:00Z")
+    assert shown.shown_as == er.UNAVAILABLE_SHOWN_AS
+    assert shown.covered_by == ("late", "at-close")
+    assert shown.labels["late"].stated_afterwards and not shown.labels["at-close"].stated_afterwards
+    assert shown.labels["late"].stated_period == ("2026-10-29T10:00:00Z", "2026-10-29T10:40:00Z")
+
+
+def test_only_a_recorded_absence_is_covered():
+    statements = [("s1", _statement(), _accepted("2026-10-29T10:06:00Z"))]
+    for state in ("pending", "refusal", "refusal_nonconformant", "artifact_verified"):
+        shown = er.display_absence(state, statements, responder_key=PRIMARY.key_id,
+                                   sent_at="2026-10-29T10:10:00Z", closed_at="2026-10-29T10:20:00Z")
+        assert shown == er.AbsenceDisplay(state, state, (), {}), state
+    with pytest.raises(ValueError):
+        er.display_absence("recorded_absence", statements, responder_key=PRIMARY.key_id,
+                           sent_at="2026-10-29T10:10:00Z", closed_at=None)

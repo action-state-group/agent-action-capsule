@@ -15,6 +15,13 @@ deal commitment, and to the first deal the outcome and consent records the case 
 re-signs each reply with the holder test key. The responder never produced these octets, and
 every case's `source` says so.
 
+The two tick path cases (§11, PH §8.3) first move each deal to a stream of its own and ask it at
+the Basic level's anchor tick, which commits to the third deal's stream only through its earlier
+tick, as that level's `multi-stream-earlier-tick` case does. They carry that stream's tick path,
+with the Basic level's tick log keys in the trust policy. The two `not-a-history-*` cases change
+one of those files so that it is not a History at this level (§11); their `expected` holds
+only `"not_a_history": true` and an empty `fails`, and a verifier evaluates nothing in them.
+
 The added records' digests are label digests, not record identifiers. That changes nothing a
 verifier checks: `anchor_inclusion` is `NOT_CHECKED` at this level as at the Basic level.
 
@@ -46,8 +53,8 @@ alone:
 - it compares all of that with each case's whole `expected` block, and checks that each case's
   `fails` are exactly the properties that are `FAIL`;
 - it runs sixteen defective evaluators, each of which must disagree with at least one case;
-- it checks that every file of the Basic level corpus has the digest it had when this level was
-  cut, and that no file was added;
+- it checks that every file of the Basic level corpus has the digest pinned in the test (the
+  corpus as regenerated for the CLL 0.9 checkpoint `sub`), and that no file was added;
 - it regenerates the directory twice and requires both runs to be byte-identical to the committed
   files.
 

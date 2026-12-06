@@ -1,6 +1,6 @@
 [package]
 name = "agent-action-capsule"
-version = "0.4.1"
+version = "0.15.0"
 edition = "2021"
 rust-version = "1.88"
 license = "BSD-3-Clause"
@@ -13,7 +13,7 @@ categories = ["cryptography"]
 # The library, its interlock example and the registry snapshots it embeds.
 # The tests read the shared conformance vectors from the repository root,
 # which does not ship.
-include = ["src/**/*.rs", "examples/**/*.rs", "data/REGISTRY.md", "data/cpb_provisional.json", "Cargo.toml", "README.md", "CHANGELOG.md", "LICENSE"]
+include = ["src/**/*.rs", "examples/**/*.rs", "data/REGISTRY.md", "Cargo.toml", "README.md", "CHANGELOG.md", "LICENSE"]
 
 [lib]
 name = "agent_action_capsule"
@@ -23,12 +23,16 @@ path = "src/lib.rs"
 default = []
 # Evidence Bundle v2. Off by default: checkpointed-local-log also carries an
 # HTTP witness client, which record verification does not need.
-bundle = ["dep:cll", "dep:base64", "dep:serde"]
+bundle = ["dep:cll", "dep:base64", "dep:serde", "dep:evidence-request"]
 # Strict Evidence Bundle verification (`bundle::verify_bundle_strict`) and
 # the witness receipt checks (`witness`).
-strict = ["bundle", "dep:scitt-cose-receipt", "dep:coset", "dep:p256"]
+strict = ["bundle", "dep:p256"]
 # The two-party settlement verifier (`settlement`).
-settlement = ["dep:base64"]
+settlement = ["dep:base64", "dep:curve25519-dalek"]
+# The inference-service history profile's Standard level
+# (`inference_history`): derivation and checks. Reads checkpoint times with
+# the evidence-request crate's RFC 3339 reader.
+inference-history = ["dep:evidence-request"]
 
 [dependencies]
 # arbitrary_precision keeps each number's source text, so float and
@@ -38,19 +42,31 @@ serde = { version = "1", optional = true }
 sha2 = "0.10"
 hex = "0.4"
 ed25519-dalek = "2"
-cll = { package = "checkpointed-local-log", version = "0.3.1", optional = true }
+# The settlement re-signing test's cofactored equation (`settlement`). Version 4
+# is the one ed25519-dalek 2 builds on, so the tree keeps one copy.
+curve25519-dalek = { version = "4", optional = true }
+cll = { package = "checkpointed-local-log", version = "0.6.0", optional = true }
 base64 = { version = "0.22", optional = true }
-# Witness receipts (`strict`): RFC 9162 COSE Receipts, the receipt shape
-# check, and the ECDSA P-256 Signed Entry Timestamp of a Rekor entry.
-scitt-cose-receipt = { version = "0.1.1", optional = true }
-coset = { version = "0.4", optional = true }
+# The one Controller Binding v0 record verifier (`bundle`: the composed/v1
+# controller_binding join reads a binding record only through it).
+evidence-request = { version = ">=0.4.0, <0.9.0", path = "../evidence-request", default-features = false, features = ["controller-binding"], optional = true }
+# Witness receipts (`strict`): the ECDSA P-256 keys and signatures of COSE
+# Receipts and of a Rekor entry's Signed Entry Timestamp. Receipts are decoded
+# by the crate's own strict CBOR reader.
 p256 = { version = "0.13", features = ["ecdsa", "pkcs8"], optional = true }
 
 [dev-dependencies]
+base64 = "0.22"
 serde = { version = "1", features = ["derive"] }
+# Test receipts and statements are built with coset.
+coset = "0.4"
 
 [[test]]
 name = "bundle_vectors"
+required-features = ["bundle"]
+
+[[test]]
+name = "bundle_composed_signature_profiles"
 required-features = ["bundle"]
 
 [[test]]
@@ -58,7 +74,23 @@ name = "bundle_strict_vectors"
 required-features = ["strict"]
 
 [[test]]
+name = "bundle_parent_witness_vectors"
+required-features = ["strict"]
+
+[[test]]
+name = "anchor_witness_vectors"
+required-features = ["strict"]
+
+[[test]]
+name = "card_registration_vectors"
+required-features = ["strict"]
+
+[[test]]
 name = "bundle_producer"
+required-features = ["strict"]
+
+[[test]]
+name = "bundle_02_vectors"
 required-features = ["strict"]
 
 [[test]]
@@ -68,3 +100,31 @@ required-features = ["settlement"]
 [[example]]
 name = "cross_language"
 required-features = ["strict"]
+
+[[test]]
+name = "bundle_composed_vectors"
+required-features = ["strict"]
+
+[[test]]
+name = "inference_history_vectors"
+required-features = ["inference-history"]
+
+[[test]]
+name = "inference_history_derive"
+required-features = ["inference-history"]
+
+[[test]]
+name = "inference_history_verdicts"
+required-features = ["inference-history"]
+
+[[test]]
+name = "inference_history_verdicts_vectors"
+required-features = ["inference-history"]
+
+[[test]]
+name = "inference_history_v1"
+required-features = ["inference-history"]
+
+[[test]]
+name = "inference_history_v2"
+required-features = ["inference-history"]

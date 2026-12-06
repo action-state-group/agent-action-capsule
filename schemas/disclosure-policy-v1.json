@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentactioncapsule.org/schemas/disclosure-policy-v1.json",
+  "title": "Disclosure policy file v1",
+  "description": "A plain file saying which recipient gets which Disclosure Envelope members. Non-normative tooling: no specification owns it, and it adds no member or vocabulary to the Disclosure Envelope profile. A recipient id is a label the producer chooses, not an identity: the file binds no id to a key or an organization, and no id vocabulary is defined. A member not listed for a recipient is withheld. Each listed name must be a disclosure-eligible member in spec/REGISTRY.md (today agent_input and agent_output); readers check the names against that registry when they load the file, so adding an eligible member there needs no new format_version, and this schema does not freeze the list. This schema checks structure only: a reader also refuses a repeated object name anywhere in the text (a recipient id named twice is ambiguous), which no JSON Schema can express, a recipient it was not asked for, and a listed member the record does not hold.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format_version", "recipients"],
+  "properties": {
+    "format_version": { "const": "1" },
+    "recipients": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "minLength": 1 },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["disclose"],
+        "properties": {
+          "disclose": {
+            "description": "The members this recipient receives; an empty list means the Capsule alone.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    }
+  }
+}

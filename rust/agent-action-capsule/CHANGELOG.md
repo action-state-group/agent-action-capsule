@@ -2,6 +2,170 @@
 
 ## Unreleased
 
+## 0.15.0 — 2026-11-27
+
+Tag `crates/agent-action-capsule-v0.15.0`. Consumer: Mesh-LLM/capsules-plugin#335 (`inference-service-history/1`).
+
+- `bundle::composed`: Evidence Bundle -03 member keys under `controller_binding` and `same_key` (agent-action-capsule#663), at parity with Python, Go and TypeScript on `vectors/bundle/composed-key-source/`.
+
+- Check 8 reports a well-formed `references` entry whose `type` is not `agent-action-capsule` as
+  the informational finding `reference_type_unresolved` (CPB Unresolved, cause `context`; never a
+  rejection), matching draft-06 and the other verifiers (#412).
+- Removed: the embedded `data/cpb_provisional.json`, `registries::provisional_values`,
+  `registries::ProvisionalValues`, the check-8 `registry_snapshot_unavailable` warning and the
+  check-8 `known_provisional_registry_value` finding (#418).
+  The embedded snapshot listed no capsule field values, so no input produced that finding.
+
+- `verify_store` and `verify` with a store enforce the deferral binding rule of the -06 in-tree
+  draft (AAC#321). A `supersedes` over an open or `expired` parent carries the parent's
+  `action_id`. An `executed` closure, and any Capsule in that chain that carries an Effect Record,
+  carries the `effect.type` and `request_digest` of the first Effect Record up the chain of open
+  and `expired` parents. Each Capsule on that chain is found by recomputed `capsule_id`. Codes `supersedes_action_mismatch`,
+  `supersedes_effect_type_mismatch`, `supersedes_request_digest_mismatch` (check 6, error) and
+  `deferral_binding_not_evaluated` (check 6, info); a violating closure is never the authoritative
+  supersedes. Passes the new `vectors/capsule/` store cases.
+
+- `bundle`: the Evidence Bundle -03 `composed/v1` carried signature profiles (agent-action-capsule#676): `verify_carried_refusal` and `verify_carried_response` for `ComposedOptions`, plus one function per profile, at parity with Python, Go and TypeScript on `vectors/bundle/composed-signature-profiles/`.
+
+- `inference_history`: `inference-service-history/1` (agent-action-capsule#616). `Definition` accepts a definition naming `PROFILE_0` or `PROFILE_1` and reports it with `profile()`. Under `/1` the derived `period_counts` and verdict tables withhold a total that pins two or more models withheld under the floor as `complementary`, even when it is under the floor too, and `check_artifact` refuses a published one, a published total short of one per withheld model or past `floor` − 1 per model where every withheld one is under the floor, a model withheld under a floor of 1, and a total withheld `complementary` beside fewer than two models under the floor. `/0` derivation and checks are unchanged.
+
+- The embedded `data/REGISTRY.md` follows the spec registry. It gains the Evidence Bundle -03 `controller_binding` and `same_key` join bases (#663, #666) and the composed/v1 carried signature profiles (#676, #678). It gains the Evidence Layer -01 link types `amends`, `disputes` and `resolves` and §20 "Evidence Layer retention state" (#661). Its §16 gains "Deprecated derivations" (agent-action-capsule#706, #710): `history_card/1` as an asked form, and `standard_history/2`.
+
+## 0.14.0 — 2026-11-22
+
+Tag `crates/agent-action-capsule-v0.14.0`.
+
+- `bundle::composed`: Evidence Bundle -03 History members and the `same_key` join basis (agent-action-capsule#537, #664), at parity with Python, Go and TypeScript on `vectors/bundle/composed-history/`. Consumer: Mesh-LLM/capsules-plugin#331.
+
+## 0.13.0 — 2026-11-21
+
+Tag `crates/agent-action-capsule-v0.13.0`.
+
+- The optional `evidence-request` dependency accepts `>=0.4.0, <0.9.0`, so the workspace builds against `evidence-request` 0.8.0 (`checkpoint_range`, AAC#645).
+- Registry data only, no code change: the embedded `cpb_provisional.json` is re-vendored from `scitt-payload-binding@b4af581` (#643), and the embedded `data/REGISTRY.md` gains the `standard_history/4` row (#636).
+- `witness::check_card_registered` and `witness::check_card_statement` (feature `strict`): the
+  `card_registered` check of `spec/standard-history-v0.md` §13 (#639) over card statements beside a
+  Standard History card, passing `vectors/card-registration-v0/`.
+
+## 0.12.0 — 2026-11-17
+
+Tag `crates/agent-action-capsule-v0.12.0`.
+
+- The optional `evidence-request` dependency accepts `>=0.4.0, <0.8.0`, so the workspace builds against `evidence-request` 0.7.0 (history_card/2, action-state-group/agent-action-capsule#630). No code change. The vendored `data/REGISTRY.md` gains the `history_card/2` row (§16).
+
+## 0.11.0 — 2026-11-17
+
+Tag `crates/agent-action-capsule-v0.11.0`.
+
+- Breaking for consumers of the `bundle` feature (and `strict`, which turns it on): `checkpointed-local-log` moves from 0.5.0 to 0.6.0 (CLL -02: the checkpoint CWT `sub` is the bare log id; readers still accept the old `<log_id>#<mmr_size>` form; action-state-group/agent-action-capsule#611), so the CLL types in the public API are 0.6.0's. Upgrade `checkpointed-local-log` alongside this crate.
+- The optional `evidence-request` dependency accepts `>=0.4.0, <0.7.0` (it was `0.4.0`), so the workspace builds against `evidence-request` 0.5.0 and 0.6.0 (first widened to `<0.6.0` in commit c46c174b, to `<0.7.0` in action-state-group/agent-action-capsule#618). No code change.
+- `inference_history` derives and checks the optional `verdict_counts` member of a Standard definition (ISH §4.3, §5.3): `Definition::has_verdict_counts`, `verdict_counts`, `artifact_with_verdicts` and `VERDICT_RESULTS`, with `Counts::verdicts` and the checks `period_alignment` and `period_floor` over each result's table. `artifact` refuses a definition that carries the member. A definition without it, and its artifacts, are unchanged. `Counts` gains a field. Cross-language vectors for verdict counts follow the spec text (action-state-group/agent-action-capsule#615; spec #614).
+- `inference_history::check_artifact` names the History property (`artifact_form`) in the errors it returned unnamed (action-state-group/agent-action-capsule#617).
+- Registry data only, no code change: the embedded `cpb_provisional.json` is re-vendored, dropping the withdrawn `jcs-n` context and the `mesh-inference-exchange` field values it no longer needs (action-state-group/agent-action-capsule#601, #605).
+- `envelope::verify_record_signature` recomputes a record's Capsule ID under `jcs` only. A record with no `canonicalization_id`, a `null` one, or the withdrawn `jcs-n` is `invalid`; before, all three were read as `jcs-n` and could be `authored`. Breaking for records signed over a `jcs-n` Capsule ID. `canonical::normalize` stays as a public helper. The shared strict-Bundle vectors change as the root changelog says. ([capsule-emit#447](https://github.com/action-state-group/capsule-emit/issues/447))
+
+## 0.10.0 — 2026-11-06
+
+Tag `crates/agent-action-capsule-v0.10.0`.
+
+- New in strict Bundle verification (action-state-group/agent-action-capsule#347, #572): a `parent-log-witness/v1` extension block is checked under the caller's witness directory and reported beside the claims as `parent_witness`; only a failure changes the verdict. A Bundle without the block verifies as before. Breaking at source level: `StrictVerificationResult` gains the public field `parent_witness`, so struct literals and exhaustive patterns must change. For a Bundle with the block, that kind's entry in `base.extensions` now carries the block's status (`pass`, `withheld` or `fail`) instead of `uninterpreted`. New exports in `bundle` (feature `strict`): `verify_parent_log_witness`, `ParentWitnessResult`, `ParentWitnessExtent`, `PARENT_LOG_WITNESS_KIND`, `PARENT_WITNESS_MAX_PATH`.
+- `data/REGISTRY.md` lists `standard_history/2`, which counts deals with no recorded amount (action-state-group/agent-action-capsule#569). Registry data only, no code change.
+- `settlement`: `wrapped_resigned` reads a signature under the leg key with the cofactored equation, any canonical R, a key not of small order and S below L, as settlement -01 §8 rule 3 states (AAC#494, #553). Before, it used `verify_strict`, so a sealer that re-signed with its own key and an R of small or mixed order escaped the check. The `settlement` feature now depends on `curve25519-dalek` 4, the version `ed25519-dalek` 2 already builds on. Two new settlement vectors (26 cases).
+- Breaking for consumers of the `bundle` feature (and `strict`, which turns it on): `checkpointed-local-log` moves from 0.4.0 to 0.5.0 (action-state-group/agent-action-capsule#594), so the CLL types in the public API are 0.5.0's (the `cll::log::EntrySource` and `CheckpointStateStore` backend that `bundle::proof_source_from_cll` takes, and `cll::checkpoint::DecodedCheckpointCose`), and a CLL 0.4.0 backend no longer compiles against it. This bump needs no code change in this crate and no wire or normative change.
+
+## 0.9.0 — 2026-11-02
+
+Tag `crates/agent-action-capsule-v0.9.0`.
+
+- New `inference-history` feature and `inference_history` module (action-state-group/agent-action-capsule#558): derives and checks the Standard level of `inference-service-history/0` (`spec/inference-service-history-profile-v0.md`) under any Standard definition: `Definition::from_document` (ISH §8.3 `definition_form`), `period_counts`, `artifact` and `check_artifact` (`definition_binding`, `period_alignment`, `period_anchor`, `period_floor`, the coverage declaration, `history_card_digest`). Passes the Standard cases of `vectors/inference-service-history-v0` and `-interop-v1`. No wire or normative change; additive.
+
+## 0.8.0 — 2026-10-31
+
+Tag `crates/agent-action-capsule-v0.8.0`.
+
+- Breaking for consumers of the `bundle` and `strict` features: `checkpointed-local-log` moves from 0.3.1 to 0.4.0, so the CLL types in the public API are 0.4.0's (the `cll::log::EntrySource` and `CheckpointStateStore` backend that `bundle::producer::proof_source_from_cll` takes, and `cll::checkpoint::DecodedCheckpointCose`), and a CLL 0.3.1 backend no longer compiles against it. CLL 0.4.0 also refuses Ed25519 signatures by small-order keys, which 0.3.1 accepted (checkpointed-local-log#108); `verify_bundle`, the strict path and the producer verify checkpoints through it, so a checkpoint forged that way no longer verifies. No wire or normative change (evidencebook#254 §7.4, AAC#536).
+
+## 0.7.0 — 2026-10-31
+
+Tag `crates/agent-action-capsule-v0.7.0`.
+
+- Rollout gate: no producer may emit `non_record_leaves` until all four verifiers (Go, Python,
+  TypeScript, Rust), `capsulectl`, the hosted verify page and Evidencebook have released the check.
+  A verifier from this release reads them; a producer's flag for emitting them stays off until each
+  of those has released it.
+- One stated decoding rule for COSE Receipts (AAC#520): the strict receipt check decodes under the
+  receipt encoding rule of `spec/interop-profile-v1.md` §6.2.2 with the crate's own strict reader,
+  and verifies the inclusion proof and signature itself. Neither `coset` nor `scitt-cose-receipt` is
+  on the path any more: `scitt-cose-receipt` is no longer a dependency, and `coset` only a
+  dev-dependency. Changed outcomes: indefinite
+  lengths, repeated keys, non-shortest arguments, floats, tags and bignums are refused, as in the other
+  languages; a `kid` that is not a byte string, or a content type that is not `type/subtype`, is
+  ignored like any unread label instead of refused; a receipt over 10,485,760 octets is refused. The
+  reader's repeated-key check is no longer quadratic, which also bounds the anchor check on a large map.
+  Passes the 25 new strict vectors and the two renamed float vectors.
+- The embedded copy of `REGISTRY.md` cites the base draft's -05 section numbers (AAC#501, closes
+  #497).
+- Evidence Bundle -02, as the Python reference reads it. Certificate modes:
+  `completeness.selection` names the certificate's mode; a producer-selected
+  Bundle is no longer a failure in plain mode, and any other value withholds
+  interval coverage and per-record membership with
+  `bundle::CERTIFICATE_MODE_UNSUPPORTED`. Non-record leaves: a range covers
+  padding leaves carried in `completeness_certificate.non_record_leaves`.
+  Category coverage: `bundle::check_category_coverage`,
+  `bundle::verify_bundle_with` and `CategoryInputs`; the five properties are
+  `VerificationResult::category_coverage`, and in strict mode
+  (`StrictOptions::category`) a `FAIL` of the form, signature or consistency
+  is INVALID. Producer: the optional `ProofSource::leaf_content` (default
+  `None`) with `BuildOptions::carry_non_record_leaves`. Breaking: new public struct
+  fields (`VerificationResult::category_coverage`, `StrictOptions::category`,
+  `BuildOptions::carry_non_record_leaves`): a struct literal needs them, or
+  `..Default::default()` where the type has one.
+  `bundle::SELECTION_PRODUCER_SELECTED` is now defined with feature `bundle`.
+  The `category_coverage` signature verifies under strict Ed25519, the same
+  check as the witness receipts (now shared with feature `bundle`).
+- The strict receipt check refuses a COSE Receipt whose payload is CBOR undefined (`0xf7`)
+  (AAC#519): `coset` reads it as an absent payload, so it was taken as detached. Only null
+  (`0xf6`) is detached, as scitt-cose's Python verifier has it. Passes the new strict vector
+  `neg-witness-cll-undefined-payload`.
+
+## 0.6.0 — 2026-10-31
+
+Tag `crates/agent-action-capsule-v0.6.0`.
+
+- Witness Receipts over an anchor (feature `strict`, AAC#508):
+  `witness::check_anchor_witnessed` runs `anchor_witnessed` of
+  `spec/interop-profile-v1.md` §6.2.2 over `cll-witness-receipt` Receipts
+  (RFC 9942, RFC9162_SHA256, leaf entry the anchor digest) under a witness
+  policy, and passes `vectors/anchor-witness-v1/`.
+- Breaking: `canonical::jcs` (and `json_digest`, `compute_capsule_id`) refuses a value nested more
+  than 128 levels deep with the new `CanonicalError::TooDeep` instead of recursing, and
+  `verify::verify` reports only `verifier_internal_error` for such a Capsule, as Go, Python and
+  TypeScript now do. The decoder's limit is unchanged (128); the four implementations now share it
+  and `tests/json_nesting.rs` runs the shared `vectors/json-nesting/` (AAC#498).
+- Registry predicate table (AAC#496, closes #407): `REGISTRY.md` §19 lists nine predicates
+  (`performed`, `acknowledged`, `settled`, `refunded`, `disputed`, `adjudicated(outcome, judge, pack)`,
+  `controls-domain`, `key-continuous-since`, `answered-within-deadline`), each with its version,
+  allowed sources, unit and work class, and a verifier reports a predicate the table does not list
+  as `NOT_CHECKED`. The section is a table, not a registry. The Go, Python and Rust embedded copies
+  of `REGISTRY.md` are updated byte for byte.
+- Security, settlement: the `wrapped_resigned` check verifies a wrapped JWS
+  under the leg key with dalek's `verify_strict`, not `verify`, so a
+  small-order key (such as the identity key's forgery, R the identity and
+  S = 0) or a small-order R no longer counts as a signature by that key, as
+  in Go, Python and TypeScript. dalek's `verify` already refused a
+  non-canonical R (#448).
+
+## 0.5.0 — 2026-10-30
+
+Tag `crates/agent-action-capsule-v0.5.0`.
+
+- Security, strict witness receipts (feature `strict`): an EdDSA witness
+  receipt now verifies only under strict Ed25519. scitt-cose-receipt 0.1.1
+  verifies with dalek's `verify`, which accepts a small-order key, so a
+  receipt under a directory row pinning such a key could be forged by
+  anyone. The key A and the signature's R must now be canonical and not of
+  small order, and S less than L, before that check; the strict vector
+  `neg-witness-cll-small-order-key` pins it (#439).
 - **Breaking**, strict witness receipts: `WitnessReceiptResult` gains `key_id`,
   `registration_time` and `registration_time_reason`, and `ReceiptCheck`
   gains `registration_time` and `registration_time_reason`, so a struct

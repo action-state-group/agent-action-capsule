@@ -10,20 +10,27 @@ of its §6.4 (open point PA-11). Every case cites the sections its expected valu
 **The positive run comes from an IP responder.** `responder-run.json` holds every request and
 reply of the run as the octets carried. The responder is evidencebook's `Book.Respond`, unmodified,
 from <https://github.com/action-state-group/evidencebook> at commit
-`43f3cb1b955d647bc92cb4da0d823973d1981cad`. `producer/main.go` drives it. It seeds a holder stream
+`14049a70ddb19d7010624e740d97b5e62ddad17b`. `producer/main.go` drives it. It seeds a holder stream
 of four deals, registers the Basic level definition for one recipient, and asks for each deal as
 that recipient. It uses a fixed clock and test keys, so every run gives the same bytes. To
 reproduce the file, set up that repository as its `docs/THIRD-PARTY-VERIFIER.md` §2 describes,
 then run:
 
 ```bash
-git checkout 43f3cb1b955d647bc92cb4da0d823973d1981cad
+git checkout 14049a70ddb19d7010624e740d97b5e62ddad17b
 mkdir -p test/interop/personal-history
 cp <this directory>/producer/main.go test/interop/personal-history/main.go
 go run ./test/interop/personal-history > responder-run.json
 ```
 
 The output's SHA-256 is `run_sha256` in `manifest.json`.
+
+**Regenerated for the sealer's time marker (evidencebook#1336).** The responder's book now seals
+the signed Capsule member `evidence_time_marker` (`{"rule":1}`) on every record, so every record id,
+checkpoint and signature in the run changed. The previous `run_sha256`,
+`8cbf6272ab8f42c534e45e0b1f90358cbb88b5e3cf0263bf79bd92d53d606684` (evidencebook
+`b2605f7f243c295d21a6ef1376f09bf4fbe5b87e`), is gone; the current one is in `manifest.json`. The
+Basic level, the cases and their expected statuses are unchanged; only the octets they quote moved.
 
 That page's own test responder (`test/interop/answer`) seeds seven `observation` records and
 registers no derivation, so it refuses a Basic level request. `producer/main.go` calls the same
@@ -46,11 +53,16 @@ alone:
   and applies §6.1 to the result.
 - It derives the seven History properties of §6.2 and the deal states of §5 with its own
   evaluator, written from the profile.
-- It compares both with the case's whole `expected` block.
+- It runs the §8.3 tick path check over each tick path, with the IP reference verifier's checkpoint
+  and consistency-proof steps.
+- It compares all three with the case's whole `expected` block.
 - It checks that each row of the §6.4 mutant table has a case that fails the property the row
   names.
-- It runs ten defective History evaluators, each of which must disagree with at least one case,
-  and one evaluator that counts envelopes §6.1 rejected, which must also disagree.
+- It runs twelve defective History evaluators, each of which must disagree with at least one
+  case, and one evaluator that counts envelopes §6.1 rejected, which must also disagree.
+- It runs two defective tick path checks: one that skips the consistency proof must disagree with
+  `mutant-tick-path-consistency-changed`, and one that skips step 1 must pass a path the correct
+  check fails, at another anchor or for a stream no accepted Artifact names.
 - It regenerates the directory twice and requires both runs to be byte-identical to the committed
   files.
 
@@ -88,6 +100,15 @@ second checkpoint.
 | `mutant-definition-reads-widened` | a definition whose `reads` adds `statement` and `counterparty_ref` | responder | `definition_form` |
 | `multi-stream-one-tick` | (§2: the positive deals, each in its own stream, at one witnessed checkpoint tick) | derived | nothing: every History property `PASS`, every envelope accepted, each requirement row `envelope-4` |
 | `mutant-multi-stream-mixed-anchor` | (§2: the same, one deal at its own stream's checkpoint) | derived | `single_anchor` |
+| `mutant-artifact-not-jcs` | an Artifact that is not exactly JCS (a space added), re-signed by the holder key | derived | `artifact_form` (and `record_kinds`) |
+| `mutant-entry-digest-not-digest` | an entry `digest` that is not a digest, re-signed by the holder key | derived | `artifact_form` |
+| `mutant-entry-leaf-index-text` | an entry `leaf_index` given as text, re-signed by the holder key | derived | `artifact_form` |
+| `mutant-read-member-object` | a read member holding an object, re-signed by the holder key | derived | `artifact_form` |
+| `mutant-committed-at-fraction` | a `committed_at` with fractional seconds, re-signed by the holder key | derived | `artifact_form` |
+| `mutant-event-time-claim-offset` | an `event_time_claim` with a UTC offset in place of `Z`, re-signed by the holder key | derived | `artifact_form` |
+| `mutant-epistemic-type-outside-el` | an `epistemic_type` outside EL §4.1, re-signed by the holder key | derived | `artifact_form` |
+| `multi-stream-earlier-tick` | (§2, §8.3: three streams at one anchor tick, one committed through an earlier tick, with its tick path) | derived | nothing: every History property `PASS`, the tick path check `PASS` |
+| `mutant-tick-path-consistency-changed` | (§8.3: the same, with the tick path's consistency proof changed) | derived | nothing: every History property `PASS`, the tick path check `FAIL`, still accepted |
 | `refused-other-requester` | a request under the definition from another requester | responder | refused `not_authorized`: refusal properties `PASS`, row `refusal-withheld` |
 
 ## Reading the expected values
@@ -97,6 +118,8 @@ second checkpoint.
 - `history_properties` gives the seven §6.2 statuses. `accepted` is true when every envelope is
   accepted and every History property is `PASS`. `deal_states` (accepted Histories only) gives the
   number of selected deals and each deal's §5 state.
+- `tick_paths` (the two tick path cases only) gives each tick path's §8.3 check status, beside the
+  History properties and never among them: it does not change `accepted` (§6.2).
 - `fails` names the property the §6.4 table names. A case may fail other properties too. Each of
   those is a consequence that the case states and the test derives.
 - Every accepted envelope has `anchor_inclusion` `NOT_CHECKED`, `verification_binding`
@@ -127,6 +150,15 @@ The profile leaves some readings open. This corpus fixes them as follows:
   request. The tick and the one stream's checkpoint in `mutant-multi-stream-mixed-anchor` are label
   digests, not real checkpoints: at the Basic level a verifier checks only that every envelope
   names the same anchor (§2, PA-14). The definition, and so the derivation, is the positive run's.
+- **The tick log is real; the ticks' trees are not.** In the two tick path cases the earlier tick and
+  the anchor tick are checkpoints of one tick log (`holder-tick-log`), in IP §6.2.1's one form,
+  signed by the holder log key, and the consistency proof between them is real. Each entry of the
+  tick log is a label digest standing for a tick's root: how a tick commits to each stream's
+  checkpoint is not checked at the Basic level (PA-14). Each checkpoint's `sub` is the bare log id, as CLL 0.9 writes it (the same for
+  every checkpoint of the log).
+- **An Artifact that is not exactly JCS has no records to read**, so `mutant-artifact-not-jcs`
+  fails `record_kinds` as well as `artifact_form`. The other entry-form mutants keep a readable
+  Artifact and fail `artifact_form` only.
 - **A definition with one more deal still has a valid form.** In `mutant-deal-added-to-definition`
   the selection stays sorted and free of duplicates, so `definition_form` passes. Only the binding
   and the coverage fail.

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Generate the draft-mih-agent-evidence-request-00 conformance vectors.
+"""Generate the draft-mih-agent-evidence-request conformance vectors.
 
 Every expected result below is written by hand from the text of
-``spec/draft-mih-agent-evidence-request-00.md`` and cites the section it comes
+``spec/draft-mih-agent-evidence-request-00.md``, or of the later revision a
+corpus names in its ``draft`` member, and cites the section it comes
 from. Nothing here imports or runs an implementation of the interaction: the
 script only encodes the literal inputs (JSON per RFC 8785, CBOR per RFC 8949
 section 4.2.1), hashes them, and signs the refusal cases with a fixed Ed25519
@@ -20,6 +21,7 @@ Dependencies: the standard library and ``cryptography`` (Ed25519 only).
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 from pathlib import Path
@@ -31,6 +33,10 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "vectors" / "evidence-request"
 DRAFT = "draft-mih-agent-evidence-request-00"
+# Corpora written from text that first appears in -01 name that revision. The
+# -00 corpora keep DRAFT, which also seeds the refusal keys.
+DRAFT_01 = "draft-mih-agent-evidence-request-01"
+DRAFT_02 = "draft-mih-agent-evidence-request-02"
 
 # ---------------------------------------------------------------------------
 # Encodings
@@ -198,6 +204,7 @@ R3 = label_digest("record 3")
 R_UNKNOWN = label_digest("record never written")
 HALF = label_digest("requester's own exchange half")
 HALF_UNKNOWN = label_digest("an exchange half nobody cites")
+HALF_OTHER = label_digest("another exchange's half")
 ANCHOR_40 = label_digest("checkpoint at size 40")
 ANCHOR_42 = label_digest("checkpoint at size 42")
 ANCHOR_UNKNOWN = label_digest("a checkpoint this responder never issued")
@@ -314,6 +321,7 @@ S_DEADLINE = "§3.4 Deadline"
 S_NONCE = "§3.5 Nonce"
 S_ROUTE = "§3.6 Route"
 S_RECREQ = "§3.8 Recording the Request"
+S_CAT = "§3.9 Categories"
 S_OUT = "§4 Interaction Outcomes"
 S_ART = "§4.1 The Artifact Response"
 S_REF = "§4.2 The Signed Refusal"
@@ -324,6 +332,9 @@ S_INV = "§5 Caller Invariance"
 S_HC = "§8.1 The History Card"
 S_RET = "§9 Retention Commitments"
 S_BIND = "§10 Transport Bindings"
+S_CARRY = "§10.1 Carriage Rules"
+S_A2A = "§10.2 A2A Binding"
+S_MCP = "§10.3 MCP Binding"
 S_PRIV = "§12 Privacy Considerations"
 S_IANA = "§13 IANA Considerations"
 
@@ -563,6 +574,61 @@ def resolution_cases() -> list[dict]:
           "no_such_subject.",
           _req({"record": R_UNKNOWN}, PIN_42, nonce="n-0119"), ref("policy_declined"),
           overrides={"uniform_policy_declined": True}),
+    ]
+
+
+# ---------------------------------------------------------------------------
+# carries.json: which record members carry a correlation id or cite a half
+# ---------------------------------------------------------------------------
+
+S_CARRIES = "§3.1.1 What a Record Carries"
+
+
+def _layer_record(**header: Any) -> dict:
+    """An Evidence Layer record header: seq, record_id, record_type, epistemic_type and links, plus ``header``."""
+    return {"seq": 7, "record_id": R1, "record_type": "observation",
+            "epistemic_type": "observed_event", "links": [], **header}
+
+
+def _capsule_reference(citation_purpose: str, digest: str = HALF) -> dict:
+    """A Capsule's ``references`` member holding one entry (by default, the half's digest)."""
+    return {"references": [{"type": "agent-action-capsule", "digest_alg": "SHA-256",
+                            "digest": digest, "citation_purpose": citation_purpose}]}
+
+
+def carries_cases() -> list[dict]:
+    def c(case_id: str, description: str, record_format: str, record: dict, subject: dict,
+          expect: dict) -> dict:
+        return {"id": case_id, "section": [S_CARRIES], "description": description,
+                "record_format": record_format, "record": record, "subject": subject,
+                "expect": expect}
+
+    return [
+        c("carries-correlation-subject-ref",
+          "the identifier is the whole value of the header's subject_ref: the record carries it.",
+          "evidence-layer", _layer_record(subject_ref=CORRELATION),
+          {"correlation": CORRELATION}, {"carries": True}),
+        c("carries-correlation-undesignated-member",
+          "the identifier is the whole value of principal_ref, which the format defines as a party "
+          "reference and not a correlation field, while subject_ref holds another identifier: the "
+          "record does not carry it.",
+          "evidence-layer", _layer_record(subject_ref="c-0b44f2e1", principal_ref=CORRELATION),
+          {"correlation": CORRELATION}, {"carries": False}),
+        c("cites-exchange-counterparty-half",
+          "a references entry with citation_purpose counterparty_half whose digest is the half's: "
+          "the record cites the half.",
+          "capsule", _capsule_reference("counterparty_half"),
+          {"exchange": HALF}, {"cites": True}),
+        c("cites-exchange-responds-to",
+          "a references entry whose digest is the half's, with citation_purpose responds_to: the "
+          "record does not cite the half.",
+          "capsule", _capsule_reference("responds_to"),
+          {"exchange": HALF}, {"cites": False}),
+        c("cites-exchange-counterparty-half-other-digest",
+          "a references entry with citation_purpose counterparty_half whose digest is another "
+          "half's: the record does not cite this half.",
+          "capsule", _capsule_reference("counterparty_half", HALF_OTHER),
+          {"exchange": HALF}, {"cites": False}),
     ]
 
 
@@ -879,6 +945,217 @@ def invariance_cases() -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
+# categories.json: the OPTIONAL categories request field (-01)
+# ---------------------------------------------------------------------------
+
+# An x- set: well-formedness does not depend on a set being registered, and
+# no category-set registry exists yet (§3.9 leaves it to a companion document).
+CAT_SET = "x-example-set"
+CATS = {"set": CAT_SET, "names": ["alpha", "beta"]}
+CATEGORIES_NOTES = {
+    "B1": "§3.9: the request cases apply to a responder that implements categories. A responder that "
+    "does not implement it ignores the field, malformed or not, and answers as if it were absent.",
+    "B2": "§3.9 leaves open whether the order of names carries meaning. No case compares two requests "
+    "whose names differ only in order.",
+    "B3": "§3.9 does not say whether a member other than set and names is malformed. No case has one.",
+}
+
+
+def categories_cases() -> list[dict]:
+    def c(case_id: str, description: str, categories: Any, expect: dict,
+          section: list[str] | None = None) -> dict:
+        case = request_case(case_id, section or [S_CAT], description,
+                            _req({"record": R1}, PIN_42, categories=categories), expect)
+        case["kind"] = "request"
+        return case
+
+    content = {"anchor": ANCHOR_42, "category_declaration": {"set": CAT_SET, "alpha": "available",
+                                                              "beta": "withheld"}, "records": [R1]}
+    declared = jcs(content).encode()
+    declared_alpha = jcs({"anchor": ANCHOR_42, "category_declaration": {"set": CAT_SET, "alpha": "available"},
+                          "records": [R1]}).encode()
+
+    def obs(requester: str, request: dict, art: bytes) -> dict:
+        return {"requester": requester, "request": request, "resolved_anchor": ANCHOR_42,
+                "artifact_hex": art.hex(), "artifact_digest": sha256_hex(art)}
+
+    def inv(case_id: str, description: str, observations: list[dict], verdict: str) -> dict:
+        return {"id": case_id, "kind": "invariance", "section": [S_INV, S_CAT],
+                "description": description, "observations": observations,
+                "expect": {"invariance": verdict}}
+
+    subj = {"record": R1}
+    return [
+        c("cat-two-names", "A set identifier and two distinct names: well formed.", CATS, WELL_FORMED),
+        c("cat-one-name", "One name is enough: names is non-empty.", {"set": CAT_SET, "names": ["alpha"]},
+          WELL_FORMED),
+        c("cat-names-any-order", "Names in descending order: well formed. §3.9 leaves open whether the order "
+          "carries meaning, and does not make it a well-formedness rule.",
+          {"set": CAT_SET, "names": ["beta", "alpha"]}, WELL_FORMED),
+        c("neg-cat-not-a-map", "categories is a text string, not a map.", "alpha",
+          MALFORMED("request_malformed")),
+        c("neg-cat-missing-set", "categories lacks set.", {"names": ["alpha"]},
+          MALFORMED("request_malformed")),
+        c("neg-cat-missing-names", "categories lacks names.", {"set": CAT_SET},
+          MALFORMED("request_malformed")),
+        c("neg-cat-names-empty", "names is an empty array.", {"set": CAT_SET, "names": []},
+          MALFORMED("request_malformed")),
+        c("neg-cat-names-duplicate", "names repeats a name.", {"set": CAT_SET, "names": ["alpha", "alpha"]},
+          MALFORMED("request_malformed")),
+        c("neg-cat-names-not-array", "names is a text string, not an array.", {"set": CAT_SET, "names": "alpha"},
+          MALFORMED("request_malformed")),
+        c("neg-cat-set-not-text", "set is an integer, not a text string.", {"set": 7, "names": ["alpha"]},
+          MALFORMED("request_malformed")),
+        c("neg-cat-name-not-text", "A name is an integer, not a text string.", {"set": CAT_SET, "names": [1]},
+          MALFORMED("request_malformed")),
+        inv("cat-inv-same-categories",
+            "Same subject, pin and categories from two requesters: the same bytes, declaration included.",
+            [obs("requester-a", _req(subj, PIN_42, nonce="n-0901", categories=CATS), declared),
+             obs("requester-b", _req(subj, PIN_42, nonce="n-0902", categories=CATS), declared)],
+            "holds"),
+        inv("cat-inv-different-categories-not-comparable",
+            "Same subject and pin, different categories: categories is an input of the artifact when "
+            "honored (§5), so different bytes are expected and no invariance claim applies.",
+            [obs("requester-a", _req(subj, PIN_42, nonce="n-0903", categories=CATS), declared),
+             obs("requester-b", _req(subj, PIN_42, nonce="n-0904",
+                                     categories={"set": CAT_SET, "names": ["alpha"]}), declared_alpha)],
+            "not_comparable"),
+        inv("neg-cat-inv-same-categories-divergent",
+            "Same subject, pin and categories, different declarations for different requesters: a violation.",
+            [obs("requester-a", _req(subj, PIN_42, nonce="n-0905", categories=CATS), declared),
+             obs("requester-b", _req(subj, PIN_42, nonce="n-0906", categories=CATS), declared_alpha)],
+            "violated"),
+    ]
+
+
+# ---------------------------------------------------------------------------
+# carriage.json: A2A and MCP carriage and the envelope's request digest (-01)
+# ---------------------------------------------------------------------------
+
+
+def _b64(raw: bytes) -> str:
+    return base64.b64encode(raw).decode("ascii")
+
+
+def _b64url(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def _carriage_request() -> tuple[dict, bytes]:
+    """A request whose CBOR needs padding and holds '+' or '/' in base64, so the
+    A2A text and the MCP text differ and a decoder for the wrong one fails."""
+    for i in range(1, 64):
+        value = _req({"record": R1}, PIN_42, nonce="n-carriage-" + "~" * i)
+        raw = cbor(value)
+        text = _b64(raw)
+        if len(raw) % 3 and ("+" in text or "/" in text):
+            return value, raw
+    raise SystemExit("no carriage request found")
+
+
+def carriage_cases() -> list[dict]:
+    value, raw = _carriage_request()
+    digest = sha256_hex(raw)
+    other_raw = cbor(_req({"record": R1}, PIN_42, nonce="n-carriage-other"))
+    a2a_text, mcp_text = _b64(raw), _b64url(raw)
+    assert a2a_text != mcp_text and a2a_text.endswith("=")
+
+    def dig(case_id: str, section: list[str], description: str, carriage: str, text: str,
+            digest_over: str, candidate: str, matches: bool) -> dict:
+        return {"id": case_id, "kind": "digest", "section": section, "description": description,
+                "carriage": carriage, "carried_text": text, "digest_over": digest_over,
+                "candidate_digest": candidate, "expect": {"is_request_digest": matches}}
+
+    def bind(case_id: str, description: str, envelope_digest: str, answers: bool) -> dict:
+        return {"id": case_id, "kind": "binding", "section": [S_ART], "description": description,
+                "retained_request_hex": raw.hex(), "envelope_request_digest": envelope_digest,
+                "expect": {"answers": answers}}
+
+    def media(case_id: str, media_type: str, ok: bool, description: str) -> dict:
+        return {"id": case_id, "kind": "media_type", "section": [S_CARRY], "description": description,
+                "media_type": media_type, "expect": {"accepted": ok}}
+
+    def raw_part(media_type: str = "application/cbor") -> dict:
+        return {"kind": "raw", "media_type": media_type}
+
+    def a2a(task_state: str, parts: list[dict] | None) -> dict:
+        return {"carriage": "a2a", "request_media_type": "application/cbor", "task_state": task_state,
+                "reply_artifact": None if parts is None else {"parts": parts}}
+
+    def mcp(is_error: bool, structured: dict | None) -> dict:
+        return {"carriage": "mcp", "request_media_type": "application/cbor", "is_error": is_error,
+                "structured_content": structured}
+
+    def cls(case_id: str, section: list[str], description: str, received: dict, state: str) -> dict:
+        expect: dict[str, Any] = {"classified_as": state}
+        if state != "reply":
+            expect["must_not_classify_as"] = ["refusal"]
+        return {"id": case_id, "kind": "classify", "section": section, "description": description,
+                "received": received, "expect": expect}
+
+    return [
+        dig("carry-a2a-raw-part", [S_CARRY, S_A2A],
+            "A2A JSON writes the raw part as base64 with padding. The digest is over the decoded octets.",
+            "a2a", a2a_text, "decoded", digest, True),
+        dig("carry-mcp-request-argument", [S_CARRY, S_MCP],
+            "MCP writes the request argument as base64url without padding. The digest is over the decoded "
+            "octets, and equals the A2A one.", "mcp", mcp_text, "decoded", digest, True),
+        dig("neg-carry-digest-over-text", [S_CARRY],
+            "A digest over the base64 text instead of the decoded octets is not the request digest.",
+            "a2a", a2a_text, "text", sha256_hex(a2a_text.encode("ascii")), False),
+        dig("neg-carry-digest-over-reencoding", [S_CARRY],
+            "A digest over a JSON re-encoding of the decoded request is not the request digest.",
+            "mcp", mcp_text, "reencoded_json", sha256_hex(jcs(value).encode("utf-8")), False),
+        bind("bind-envelope-answers-own-request",
+             "The envelope's request digest is the digest of the requester's retained bytes: it answers.",
+             digest, True),
+        bind("neg-bind-envelope-other-request",
+             "The envelope's request digest is that of another request (a different nonce): it does not "
+             "answer this one, however well it verifies otherwise.", sha256_hex(other_raw), False),
+        media("media-cbor", "application/cbor", True, "Deterministic CBOR."),
+        media("media-json", "application/json", True, "JCS."),
+        media("neg-media-parameter", "application/cbor; charset=binary", False,
+              "Compared as an exact string with no parameters."),
+        media("neg-media-case", "Application/CBOR", False, "Compared as an exact string."),
+        cls("classify-a2a-completed-with-reply", [S_A2A],
+            "A completed task with one reply Artifact carrying one raw part of the request's media type.",
+            a2a("TASK_STATE_COMPLETED", [raw_part()]), "reply"),
+        cls("neg-classify-a2a-reply-two-parts", [S_A2A],
+            "A reply Artifact with two parts is not of the reply's form: not a reply.",
+            a2a("TASK_STATE_COMPLETED", [raw_part(), raw_part()]), "no_reply"),
+        cls("neg-classify-a2a-reply-other-media-type", [S_A2A, S_CARRY],
+            "A reply Artifact whose raw part has a media type other than the request's: not a reply.",
+            a2a("TASK_STATE_COMPLETED", [raw_part("application/json")]), "no_reply"),
+        cls("neg-classify-a2a-reply-text-part", [S_A2A],
+            "A reply Artifact whose one part is text, not raw: not a reply.",
+            a2a("TASK_STATE_COMPLETED", [{"kind": "text", "media_type": "text/plain"}]), "no_reply"),
+        cls("neg-classify-a2a-rejected-no-reply", [S_A2A, S_CARRY],
+            "A rejected task with no reply Artifact is the responder sending no reply, never a refusal. "
+            "The request stays pending until the window closes, then is a recorded absence.",
+            a2a("TASK_STATE_REJECTED", None), "no_reply"),
+        cls("classify-a2a-working-no-reply", [S_A2A, S_PEND],
+            "A working task with no reply Artifact yet: pending.",
+            a2a("TASK_STATE_WORKING", None), "pending"),
+        cls("classify-a2a-unspecified-no-reply", [S_A2A, S_PEND],
+            "A task in an unspecified state with no reply Artifact: pending.",
+            a2a("TASK_STATE_UNSPECIFIED", None), "pending"),
+        cls("classify-mcp-error-flag-with-reply", [S_MCP, S_CARRY],
+            "The error flag is set but structuredContent carries a reply with the request's media type: "
+            "it is the reply.", mcp(True, {"reply": "AA", "media_type": "application/cbor"}), "reply"),
+        cls("neg-classify-mcp-reply-other-media-type", [S_MCP],
+            "structuredContent carries a reply labeled with a media type other than the request's: not a "
+            "reply.", mcp(False, {"reply": "AA", "media_type": "application/json"}), "no_reply"),
+        cls("neg-classify-mcp-reply-not-base64url", [S_MCP],
+            "structuredContent.reply is padded base64, not base64url without padding: not a reply.",
+            mcp(False, {"reply": "AA==", "media_type": "application/cbor"}), "no_reply"),
+        cls("neg-classify-mcp-error-text-no-reply", [S_MCP, S_CARRY],
+            "The error flag is set, no structuredContent, text saying the caller is not authorized: "
+            "not a reply, and never a refusal. The request stays pending until the window closes.",
+            mcp(True, None), "no_reply"),
+    ]
+
+
+# ---------------------------------------------------------------------------
 # retention.json
 # ---------------------------------------------------------------------------
 
@@ -951,6 +1228,307 @@ def retention_cases() -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
+# unavailable-window.json: unavailable-window statements and how a reader
+# shows an absence they cover (-02)
+# ---------------------------------------------------------------------------
+
+S_UW = "§4.7 Unavailable-Window Statements"
+S_MAP = "§4.6 Mapping to a Requirement-Satisfaction Status"
+UW_CLASSES = ["flood", "maintenance", "outage", "other_declared"]
+UW_SHOWN = "no answer; holder states unavailability"
+UW_SIGNED_MEMBERS = ("end", "reason_class", "start")
+UW_SIGNATURE_PROFILE = {
+    "note": (
+        "-02 section 4.7 item 3 leaves the signature format to the deployment. These vectors use the "
+        "refusal.json profile: Ed25519 over the RFC 8785 serialization of the JSON object with "
+        "exactly the members of the statement present among end, reason_class and start, signed "
+        "with the primary key of refusal.json."
+    ),
+    "algorithm": "Ed25519",
+    "signed_members": list(UW_SIGNED_MEMBERS),
+    "signing_body": "RFC 8785 (JCS) of the signed members",
+    "key_id": "raw Ed25519 public key, lowercase hex",
+    "sig": "Ed25519 signature, lowercase hex",
+}
+UW_NOTES = (
+    "Times are RFC 3339 UTC strings and compare chronologically. A statement's receipts are those "
+    "on checkpoints covering it that attest a time; accepted is true when the receipt comes from a "
+    "transparency service the reader accepts as independent of the responder. Only accepted "
+    "receipts register a statement and give its registration time. An absence's waiting window runs from sent_at, when the requester sent the request, to closed_at, both included. "
+    "A statement case expects whether a reader recognizes it (well formed, signed by the key named, "
+    "registered) and its registration time. A display case expects which statements cover the "
+    "absence, how the reader shows it, and per covering statement the reason class and whether it "
+    "is labelled stated afterwards."
+)
+
+
+def uw_statement(start: Any, end: Any, reason_class: Any = "flood", *,
+                 private: Ed25519PrivateKey = PRIMARY, public: str = PRIMARY_PUB,
+                 tamper: bool = False, **extra: Any) -> dict:
+    body = {k: v for k, v in (("start", start), ("end", end), ("reason_class", reason_class))
+            if v is not None}
+    sig = sign_body(body, private)
+    if tamper:
+        sig = ("0" if sig[0] != "0" else "1") + sig[1:]
+    return {**body, **extra, "key_id": public, "sig": sig}
+
+
+def unavailable_window_cases() -> list[dict]:
+    cases: list[dict] = []
+
+    def receipts_of(times: list) -> list[dict]:
+        return [t if isinstance(t, dict) else {"time": t, "accepted": True} for t in times]
+
+    def stmt_case(case_id: str, description: str, statement: dict, receipts: list,
+                  recognized: bool, *, registration_time: str | None = None,
+                  why: str | None = None, shown_reason: str | None = None) -> None:
+        expect: dict[str, Any] = {"recognized": recognized}
+        if recognized:
+            expect["registration_time"] = registration_time
+            expect["shown_reason"] = shown_reason or statement["reason_class"]
+        else:
+            expect["why"] = why
+        cases.append({"id": case_id, "kind": "statement", "section": [S_UW], "description": description,
+                      "responder_key": PRIMARY_PUB, "statement": statement,
+                      "receipts": receipts_of(receipts), "expect": expect})
+
+    for cls in UW_CLASSES:
+        stmt_case(f"uw-class-{cls}", f"A registered statement with reason_class {cls}.",
+                  uw_statement("2026-10-29T10:00:00Z", "2026-10-29T10:40:00Z", cls),
+                  ["2026-10-29T10:06:00Z"], True, registration_time="2026-10-29T10:06:00Z")
+    stmt_case("uw-neg-class-unlisted", "A reason_class outside the closed list: malformed.",
+              uw_statement("2026-10-29T10:00:00Z", "2026-10-29T10:40:00Z", "ddos"),
+              ["2026-10-29T10:06:00Z"], False, why="malformed")
+    stmt_case("uw-neg-class-free-text", "A reason_class that is free text: malformed.",
+              uw_statement("2026-10-29T10:00:00Z", "2026-10-29T10:40:00Z", "flooded by a botnet"),
+              ["2026-10-29T10:06:00Z"], False, why="malformed")
+    stmt_case("uw-neg-class-wrong-case", "A reason_class differing from a listed token only in case: "
+              "malformed (exact token comparison).",
+              uw_statement("2026-10-29T10:00:00Z", "2026-10-29T10:40:00Z", "Flood"),
+              ["2026-10-29T10:06:00Z"], False, why="malformed")
+    stmt_case("uw-neg-class-missing", "A statement with no reason_class: malformed.",
+              uw_statement("2026-10-29T10:00:00Z", "2026-10-29T10:40:00Z", None),
+              ["2026-10-29T10:06:00Z"], False, why="malformed")
+    stmt_case("uw-extra-member-not-the-reason", "An extra prose member beside a listed class: the "
+              "statement is recognized, and the reader shows only the class as the reason.",
+              uw_statement("2026-10-29T10:00:00Z", "2026-10-29T10:40:00Z", "flood",
+                           detail="a botnet hit us"),
+              ["2026-10-29T10:06:00Z"], True, registration_time="2026-10-29T10:06:00Z",
+              shown_reason="flood")
+    stmt_case("uw-neg-start-missing", "A statement with no start: malformed.",
+              uw_statement(None, "2026-10-29T10:40:00Z"), ["2026-10-29T10:06:00Z"], False, why="malformed")
+    stmt_case("uw-neg-end-missing", "A statement with no end is malformed, not open-ended.",
+              uw_statement("2026-10-29T10:00:00Z", None), ["2026-10-29T10:06:00Z"], False, why="malformed")
+    stmt_case("uw-neg-time-unparseable", "An end that is not a time in the deployment's representation: "
+              "malformed.",
+              uw_statement("2026-10-29T10:00:00Z", "later today"), ["2026-10-29T10:06:00Z"], False,
+              why="malformed")
+    stmt_case("uw-neg-end-before-start", "end earlier than start: malformed.",
+              uw_statement("2026-10-29T10:40:00Z", "2026-10-29T10:00:00Z"),
+              ["2026-10-29T10:06:00Z"], False, why="malformed")
+    stmt_case("uw-end-equals-start", "end equal to start: well formed (end MUST NOT be earlier).",
+              uw_statement("2026-10-29T10:00:00Z", "2026-10-29T10:00:00Z"),
+              ["2026-10-29T10:06:00Z"], True, registration_time="2026-10-29T10:06:00Z")
+    stmt_case("uw-neg-bad-signature", "A statement whose signature does not verify is not the "
+              "responder's statement.",
+              uw_statement("2026-10-29T10:00:00Z", "2026-10-29T10:40:00Z", tamper=True),
+              ["2026-10-29T10:06:00Z"], False, why="not_signed_by_responder")
+    stmt_case("uw-neg-other-key", "A statement validly signed by a key other than the responder's.",
+              uw_statement("2026-10-29T10:00:00Z", "2026-10-29T10:40:00Z", private=OTHER, public=OTHER_PUB),
+              ["2026-10-29T10:06:00Z"], False, why="not_signed_by_responder")
+    stmt_case("uw-neg-unregistered", "A statement no receipt covers is not registered.",
+              uw_statement("2026-10-29T10:00:00Z", "2026-10-29T10:40:00Z"), [], False,
+              why="not_registered")
+    stmt_case("uw-neg-receipt-not-accepted", "The only receipt comes from a transparency service the "
+              "responder operates: not accepted, so the statement is not registered.",
+              uw_statement("2026-10-29T10:00:00Z", "2026-10-29T10:40:00Z"),
+              [{"time": "2026-10-29T10:06:00Z", "accepted": False}], False, why="not_registered")
+    stmt_case("uw-registration-earliest-receipt", "Two receipts: the registration time is the earliest.",
+              uw_statement("2026-10-29T10:00:00Z", "2026-10-29T10:40:00Z"),
+              ["2026-10-29T10:30:00Z", "2026-10-29T10:06:00Z"], True,
+              registration_time="2026-10-29T10:06:00Z")
+
+    flood = uw_statement("2026-10-29T10:00:00Z", "2026-10-29T10:40:00Z", "flood")
+    outage = uw_statement("2026-10-29T09:30:00Z", "2026-10-29T09:58:00Z", "outage")
+    never = ["refusal", "proof_of_attack", "absence_without_statement"]
+
+    def disp(case_id: str, description: str, absence: dict, statements: list[dict],
+             covered_by: list[str], labels: dict[str, dict], *, section: list[str] | None = None,
+             state: str = "recorded_absence", shown_as: str | None = None) -> None:
+        if shown_as is None:
+            shown_as = UW_SHOWN if covered_by else "recorded_absence"
+        # §4.7 item 1: the reader shows each covering statement's stated period too.
+        by_id = {entry["id"]: entry["statement"] for entry in statements}
+        labels = {sid: {**label, "stated_period": [by_id[sid]["start"], by_id[sid]["end"]]}
+                  for sid, label in labels.items()}
+        expect: dict[str, Any] = {"state": state, "covered_by": covered_by, "shown_as": shown_as,
+                                  "labels": labels}
+        expect["must_not_show_as"] = never if covered_by else ["refusal", "proof_of_attack"]
+        cases.append({"id": case_id, "kind": "display", "section": section or [S_UW, S_ABS],
+                      "description": description, "responder_key": PRIMARY_PUB, "absence": absence,
+                      "statements": statements, "expect": expect})
+
+    def st(sid: str, statement: dict, receipts: list[str]) -> dict:
+        return {"id": sid, "statement": statement, "receipts": receipts_of(receipts)}
+
+    def lab(cls: str, afterwards: bool, registered: str) -> dict:
+        return {"reason_class": cls, "registration_time": registered, "stated_afterwards": afterwards}
+
+    a_window = {"sent_at": "2026-10-29T10:10:00Z", "closed_at": "2026-10-29T10:20:00Z",
+                "received": "nothing"}
+    b_window = {"sent_at": "2026-10-29T09:40:00Z", "closed_at": "2026-10-29T09:55:00Z",
+                "received": "nothing"}
+    disp("uw-show-stated-before-close", "The worked example's requester A: a flood statement "
+         "registered at 10:06 covers an absence whose window closed at 10:20.",
+         a_window, [st("s1", flood, ["2026-10-29T10:06:00Z"])], ["s1"],
+         {"s1": lab("flood", False, "2026-10-29T10:06:00Z")},
+         section=[S_UW, S_ABS, S_DISC])
+    disp("uw-show-stated-afterwards", "The worked example's requester B: an outage statement "
+         "registered at 11:31 covers an absence whose window closed at 09:55, so it is stated "
+         "afterwards.",
+         b_window, [st("s1", flood, ["2026-10-29T10:06:00Z"]),
+                    st("s2", outage, ["2026-10-29T11:31:00Z"])], ["s2"],
+         {"s2": lab("outage", True, "2026-10-29T11:31:00Z")},
+         section=[S_UW, S_ABS, S_DISC])
+    disp("uw-backdated-receipt-not-accepted", "Requester B again, but the outage statement also carries "
+         "a receipt dated 09:50 from a service the responder runs. Only the accepted 11:31 receipt "
+         "counts, so the statement is still stated afterwards.",
+         b_window, [st("s2", outage, [{"time": "2026-10-29T09:50:00Z", "accepted": False},
+                                      {"time": "2026-10-29T11:31:00Z", "accepted": True}])], ["s2"],
+         {"s2": lab("outage", True, "2026-10-29T11:31:00Z")})
+    disp("uw-registered-at-close", "Registration time equal to the window's close is not later than "
+         "it: not stated afterwards.",
+         a_window, [st("s1", flood, ["2026-10-29T10:20:00Z"])], ["s1"],
+         {"s1": lab("flood", False, "2026-10-29T10:20:00Z")})
+    disp("uw-registered-after-close-by-a-second", "Registration one second after the close: stated "
+         "afterwards.",
+         a_window, [st("s1", flood, ["2026-10-29T10:20:01Z"])], ["s1"],
+         {"s1": lab("flood", True, "2026-10-29T10:20:01Z")})
+    disp("uw-long-period-shown", "A flood statement stating a year-long period: the reader shows that "
+         "period, so it does not read like a 40-minute window.",
+         a_window, [st("s1", uw_statement("2026-01-01T00:00:00Z", "2026-12-31T23:59:59Z", "flood"),
+                       ["2026-10-29T10:06:00Z"])], ["s1"],
+         {"s1": lab("flood", False, "2026-10-29T10:06:00Z")})
+    disp("uw-partial-overlap", "A statement that ends inside the waiting window still covers it.",
+         a_window, [st("s1", uw_statement("2026-10-29T09:00:00Z", "2026-10-29T10:12:00Z", "maintenance"),
+                       ["2026-10-29T08:55:00Z"])], ["s1"],
+         {"s1": lab("maintenance", False, "2026-10-29T08:55:00Z")})
+    disp("uw-touching-boundary", "A statement whose end equals the time the request was sent shares one "
+         "instant with the window: it covers.",
+         a_window, [st("s1", uw_statement("2026-10-29T09:00:00Z", "2026-10-29T10:10:00Z", "outage"),
+                       ["2026-10-29T10:11:00Z"])], ["s1"],
+         {"s1": lab("outage", False, "2026-10-29T10:11:00Z")})
+    disp("uw-no-overlap", "A statement that ends before the request was sent does not cover the "
+         "absence: the reader shows the absence as it is.",
+         a_window, [st("s1", uw_statement("2026-10-29T09:00:00Z", "2026-10-29T10:09:59Z", "outage"),
+                       ["2026-10-29T10:11:00Z"])], [], {})
+    disp("uw-other-key-does-not-cover", "A statement signed by another key does not cover an absence "
+         "from this responder.",
+         a_window, [st("s1", uw_statement("2026-10-29T10:00:00Z", "2026-10-29T10:40:00Z",
+                                          private=OTHER, public=OTHER_PUB), ["2026-10-29T10:06:00Z"])],
+         [], {})
+    disp("uw-unregistered-does-not-cover", "An unregistered statement does not cover.",
+         a_window, [st("s1", flood, [])], [], {})
+    disp("uw-malformed-does-not-cover", "A statement with an unlisted class does not cover.",
+         a_window, [st("s1", uw_statement("2026-10-29T10:00:00Z", "2026-10-29T10:40:00Z", "ddos"),
+                       ["2026-10-29T10:06:00Z"])], [], {})
+    disp("uw-two-statements-cover", "Two statements cover one absence: the reader labels each.",
+         a_window, [st("s1", flood, ["2026-10-29T10:06:00Z"]),
+                    st("s2", uw_statement("2026-10-29T10:15:00Z", "2026-10-29T11:00:00Z", "maintenance"),
+                       ["2026-10-29T12:00:00Z"])], ["s1", "s2"],
+         {"s1": lab("flood", False, "2026-10-29T10:06:00Z"),
+          "s2": lab("maintenance", True, "2026-10-29T12:00:00Z")})
+    disp("uw-commitment-unchanged", "An absence citing a retention commitment and covered by a "
+         "statement still cites the commitment and is still attributable to the responder.",
+         {**a_window, "retention_commitment": "in_force"},
+         [st("s1", flood, ["2026-10-29T10:06:00Z"])], ["s1"],
+         {"s1": lab("flood", False, "2026-10-29T10:06:00Z")}, section=[S_UW, S_ABS, S_RET])
+    cases[-1]["expect"]["retention_classification"] = "attributable_absence"
+    disp("uw-refusal-not-affected", "A request that received a signed refusal has no absence: a "
+         "statement over the same period changes nothing.",
+         {**a_window, "received": "refusal", "refusal_reason": "policy_declined"},
+         [st("s1", flood, ["2026-10-29T10:06:00Z"])], [], {}, section=[S_UW, S_DISC],
+         state="refusal", shown_as="refusal")
+    cases[-1]["expect"]["must_not_show_as"] = ["recorded_absence", UW_SHOWN]
+    disp("uw-pending-not-absence", "A request still inside its window is pending; a statement does not "
+         "make it an absence.",
+         {"sent_at": "2026-10-29T10:10:00Z", "closed_at": None, "received": "nothing"},
+         [st("s1", flood, ["2026-10-29T10:06:00Z"])], [], {}, section=[S_UW, S_PEND, S_DISC],
+         state="pending", shown_as="pending")
+    cases[-1]["expect"]["must_not_show_as"] = ["recorded_absence", "refusal", UW_SHOWN]
+    for c in cases:
+        if c["kind"] == "display" and c["expect"]["covered_by"]:
+            c["section"] = list(dict.fromkeys(c["section"] + [S_MAP]))
+    return cases
+
+
+# ---------------------------------------------------------------------------
+# refusal-02.json: the two refusal reasons -02 adds
+# ---------------------------------------------------------------------------
+
+S_SEC = "§11 Security Considerations"
+REASONS_02_ADDED = ["capacity_exceeded", "request_unauthenticated"]
+REASONS_02 = REASONS + REASONS_02_ADDED
+REFUSAL_02_NOTES = (
+    "-02 adds capacity_exceeded (a limit of the responder's own: load, a size limit, a full replay "
+    "cache, a transient fault) and request_unauthenticated (a requester authentication a deployment "
+    "profile defines does not verify). registry.json and refusal.json stay as -00 fixes them; under "
+    "-00 and -01 both tokens are unregistered. Signatures use the profile in refusal.json."
+)
+
+
+def refusal_02_cases(requests: list[dict]) -> list[dict]:
+    digest = {c["id"]: c for c in requests}["pos-subject-record"]["request_json_digest"]
+    cases: list[dict] = []
+    for reason in REASONS_02_ADDED:
+        obj = refusal(digest, reason)
+        cases.append({
+            "id": f"r02-reason-{reason}", "section": [S_REF, S_IANA],
+            "description": f"A signed refusal of request pos-subject-record (JSON binding) with reason {reason}, "
+            "registered by -02.",
+            "refusal": obj, "request_case": "pos-subject-record",
+            "signing_body": jcs({k: obj[k] for k in ("issued_at", "reason", "request_digest")}),
+            "expect": {"signature": "valid", "reason_registered": True, "conformant": True}})
+    obj = refusal(digest, "rate_limited")
+    cases.append({
+        "id": "r02-neg-unregistered-rate_limited", "section": [S_REF, S_IANA],
+        "description": "Correctly signed, but rate_limited is not registered: a limit of the responder's own is "
+        "capacity_exceeded.",
+        "refusal": obj, "request_case": "pos-subject-record",
+        "expect": {"signature": "valid", "reason_registered": False, "conformant": False}})
+    for reason in REASONS_02_ADDED:
+        for commitment, side in (("in_force", "inside"), ("lapsed", "after")):
+            cases.append({
+                "id": f"r02-ret-{side}-{reason}", "section": [S_RET],
+                "description": f"A refusal with reason {reason} {side} until: never a breach"
+                + (" (flooding a responder cannot manufacture broken commitments)."
+                   if reason == "capacity_exceeded" else " (a property of the request)."),
+                "facts": {"commitment": commitment, "refusal_reason": reason},
+                "expect": {"classification": "no_breach"}})
+    cases.append({
+        "id": "r02-load-shedding-is-capacity_exceeded", "section": [S_SEC, S_REF],
+        "description": "A responder declines for its own load. It refuses capacity_exceeded; policy_declined and "
+        "not_authorized are statements about policy and are not used for load shedding.",
+        "facts": {"cause": "responder_load"},
+        "expect": {"reason": "capacity_exceeded", "not_reason": ["policy_declined", "not_authorized"]}})
+    cases.append({
+        "id": "r02-deadline-missed-under-load", "section": [S_DEADLINE, S_SEC],
+        "description": "A responder cannot answer by the deadline only because of its own load. It refuses "
+        "capacity_exceeded, not deadline_unmet, which states that the deadline itself cannot be met.",
+        "facts": {"cause": "responder_load", "deadline": "would_be_missed"},
+        "expect": {"reason": "capacity_exceeded", "not_reason": ["deadline_unmet"]}})
+    for reason in REASONS_02_ADDED:
+        cases.append({
+            "id": f"r02-map-{reason}", "section": [S_MAP],
+            "description": f"The illustrative status mapping of a refusal with reason {reason}: the requirement's "
+            "status stays unknown; never withheld by policy, never evidence of non-satisfaction.",
+            "facts": {"refusal_reason": reason},
+            "expect": {"status_unknown": True, "withheld_by_policy": False,
+                       "evidence_of_non_satisfaction": False}})
+    return cases
+
+
+# ---------------------------------------------------------------------------
 # registry.json: the exact strings -00 fixes
 # ---------------------------------------------------------------------------
 
@@ -978,6 +1556,448 @@ def registry() -> dict:
 
 
 # ---------------------------------------------------------------------------
+# history-card-2.json: history_card/2 (-03 §8.1.2) in Checkpointed Local Log form
+# ---------------------------------------------------------------------------
+#
+# The stream is a CLL: checkpoint p covers entries 0..p, so it is the MMR of p + 1 leaves, and its
+# log_size is that MMR's node count, as the consistency proofs count it. Checkpoints are the
+# profile's COSE_Sign1 cll-checkpoint statements (interop profile §6.2.1 step 7) and proofs are
+# cll-consistency-proof octets (MMR -02 §7.1), both as lowercase hex. Receipts use a form fixed for
+# these vectors only (HC2_NOTES).
+
+DRAFT_03 = "draft-mih-agent-evidence-request-03"
+S_HC2 = "§8.1.2 history_card/2"
+S_HCR = "§8.1.3 Checkpoints Between Listed Entries"
+HC2_MAX_WINDOW = 64
+HC2_CHECKPOINTS = 1100  # positions 0..1099: more than 1024 checkpoints
+HC2_WINDOW = 8
+HC2_START = 1793491200  # 2026-11-01T00:00:00Z; checkpoint p is issued 300 s after p - 1
+
+
+def _hc2_key(label: str) -> tuple[Ed25519PrivateKey, str]:
+    return _key(hashlib.sha256(f"{DRAFT_03} history_card/2 vectors: {label}".encode()).digest())
+
+
+HC2_LOG, HC2_LOG_PUB = _hc2_key("log key")
+HC2_OTHER_LOG, HC2_OTHER_LOG_PUB = _hc2_key("a log key the requester does not accept")
+HC2_WITNESS, HC2_WITNESS_PUB = _hc2_key("witness key")
+
+
+def hc2_positions(n: int, window: int) -> list[int]:
+    """P(n, W) of -03 §8.1.2, written from the text: {0}, n - 2^k for every 2^k <= n, and
+    max(0, n - W + 1) .. n, ascending, each once."""
+    out = {0}
+    k = 0
+    while (1 << k) <= n:
+        out.add(n - (1 << k))
+        k += 1
+    out.update(range(max(0, n - window + 1), n + 1))
+    return sorted(out)
+
+
+def _mmr_all_ones(pos: int) -> bool:
+    return pos != 0 and pos & (pos + 1) == 0
+
+
+def _mmr_height(i: int) -> int:
+    pos = i + 1
+    while not _mmr_all_ones(pos):
+        pos = pos - (1 << (pos.bit_length() - 1)) + 1
+    return pos.bit_length() - 1
+
+
+def _mmr_pair(pos: int, a: bytes, b: bytes) -> bytes:
+    return hashlib.sha256(pos.to_bytes(8, "big") + a + b).digest()
+
+
+def _mmr_peaks(i: int) -> list[int]:
+    out, peak, size = [], 0, i + 1
+    while size:
+        highest = (1 << ((size + 1).bit_length() - 1)) - 1
+        peak += highest
+        out.append(peak - 1)
+        size -= highest
+    return out
+
+
+def _mmr_path(i: int, last: int) -> list[int]:
+    path, g = [], _mmr_height(i)
+    while True:
+        off = 2 << g
+        if _mmr_height(i + 1) > g:
+            sib = i - off + 1
+            i += 1
+        else:
+            sib = i + off - 1
+            i += off
+        if sib > last:
+            return path
+        path.append(sib)
+        g += 1
+
+
+def _mmr_root(i: int, node: bytes, proof: list[bytes]) -> bytes:
+    root, g = node, _mmr_height(i)
+    for sib in proof:
+        if _mmr_height(i + 1) > g:
+            i += 1
+            root = _mmr_pair(i + 1, sib, root)
+        else:
+            i += 2 << g
+            root = _mmr_pair(i + 1, root, sib)
+        g += 1
+    return root
+
+
+class _Hc2Log:
+    """The MMR over HC2_CHECKPOINTS entries, with the node count after each leaf."""
+
+    def __init__(self, leaves: int) -> None:
+        self.db: list[bytes] = []
+        self.sizes: list[int] = []
+        for n in range(leaves):
+            entry = hashlib.sha256(f"{DRAFT_03} history_card/2 vectors: entry {n}".encode()).digest()
+            self.db.append(hashlib.sha256(b"\x00" + entry).digest())
+            g = 0
+            while _mmr_height(len(self.db)) > g:
+                i = len(self.db)
+                self.db.append(_mmr_pair(i + 1, self.db[i - (2 << g)], self.db[i - 1]))
+                g += 1
+            self.sizes.append(len(self.db))
+
+    def peaks(self, size: int) -> list[bytes]:
+        return [self.db[p] for p in _mmr_peaks(size - 1)]
+
+    def consistency(self, old: int, new: int) -> bytes:
+        paths, roots = [], []
+        for p in _mmr_peaks(old - 1):
+            path = [self.db[j] for j in _mmr_path(p, new - 1)]
+            paths.append(path)
+            root = _mmr_root(p, self.db[p], path)
+            if not roots or roots[-1] != root:
+                roots.append(root)
+        new_peaks = self.peaks(new)
+        assert new_peaks[:len(roots)] == roots
+        return cbor([old, new, paths, new_peaks[len(roots):]])
+
+
+HC2_STREAM = _Hc2Log(HC2_CHECKPOINTS)
+
+
+def _hc2_time(position: int) -> str:
+    from datetime import datetime, timezone
+    return datetime.fromtimestamp(HC2_START + 300 * position, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def hc2_checkpoint(position: int, key: Ed25519PrivateKey = HC2_LOG, pub: str = HC2_LOG_PUB,
+                   issued_at: str | None = None, extra_claim: bytes = b"") -> bytes:
+    """The cll-checkpoint statement at ``position``: COSE_Sign1 (tag 18) over the claims, with
+    prev_size the node count of the checkpoint before it (0 for the first)."""
+    size = HC2_STREAM.sizes[position]
+    prev = HC2_STREAM.sizes[position - 1] if position else 0
+    protected = cbor({1: -8, 4: bytes.fromhex(pub), 15: {1: "https://log.example", 2: "stream-a"}})
+    payload = cbor({
+        "kind": "cll-checkpoint", "log_size": size, "prev_size": prev,
+        "issued_at": issued_at if issued_at is not None else _hc2_time(position),
+        "commitment": cbor(HC2_STREAM.peaks(size)),
+        "prev_commitment": cbor(HC2_STREAM.peaks(prev)) if prev else b"",
+    })
+    if extra_claim:
+        # one more claim, written raw (these vectors' cbor() has no floats): bump the map's count
+        assert 0xa0 <= payload[0] < 0xb7
+        payload = bytes([payload[0] + 1]) + payload[1:] + extra_claim
+    signature = key.sign(cbor(["Signature1", protected, b"", payload]))
+    return b"\xd2" + cbor([protected, {}, payload, signature])
+
+
+def hc2_receipt(checkpoint: bytes, key: Ed25519PrivateKey = HC2_WITNESS, pub: str = HC2_WITNESS_PUB) -> dict:
+    body = {"checkpoint": sha256_hex(checkpoint), "witness": pub}
+    return {**body, "sig": key.sign(jcs(body).encode("utf-8")).hex()}
+
+
+def hc2_entry(position: int, previous: int | None, *, receipt: bool = True) -> dict:
+    checkpoint = hc2_checkpoint(position)
+    proof = None
+    if previous is not None:
+        proof = HC2_STREAM.consistency(HC2_STREAM.sizes[previous], HC2_STREAM.sizes[position]).hex()
+    return {"position": position, "checkpoint": checkpoint.hex(),
+            "receipts": [hc2_receipt(checkpoint)] if receipt else [], "consistency_from_previous": proof}
+
+
+def hc2_history(positions: list[int]) -> list[dict]:
+    """Entries at ``positions`` in order, each with the proof from the one listed before it."""
+    return [hc2_entry(p, positions[i - 1] if i else None) for i, p in enumerate(positions)]
+
+
+def hc2_card(n: int, window: int) -> dict:
+    return {"window": window, "history": hc2_history(hc2_positions(n, window))}
+
+
+def hc2_anchor(position: int) -> str:
+    return sha256_hex(hc2_checkpoint(position))
+
+
+HC2_FINDINGS = [
+    "card_malformed", "window_out_of_range", "positions_not_increasing_from_zero", "position_missing",
+    "position_unexpected", "checkpoint_invalid", "first_checkpoint_has_predecessor", "checkpoint_shrinks",
+    "proof_invalid",
+    "receipt_invalid", "anchor_mismatch",
+]
+
+HC2_NOTES = {
+    "inputs": "Each case gives a card (the result map of §8.1.2), the anchor the response resolved (SHA-256 "
+              "of the anchor checkpoint's octets, 64 lowercase hex) and the log keys the requester accepts "
+              "for the stream (log_keys at the top of the file).",
+    "result": "expect.valid is true when every check of §8.1.2 'Verifying' passes. Otherwise expect.finding "
+              "is the first check that fails, in the order of HC2_FINDINGS: card_malformed (the result or an "
+              "entry is not the maps and types of §8.1.2), then checks 1 to 7. These finding names are fixed "
+              "for these vectors only.",
+    "checks": "card_malformed: the card is not a map; window is not an unsigned integer; history is not a "
+              "list; an entry is not a map with position (unsigned integer), checkpoint (hex text), receipts "
+              "(a list) and consistency_from_previous (hex text or null). Members a profile adds are "
+              "ignored. 1 window_out_of_range: window outside 1..64. 2 "
+              "positions_not_increasing_from_zero: history is empty, the first position is not 0, or the "
+              "positions do not strictly increase. 3 position_missing / position_unexpected: with n the last "
+              "position, a position of P(n, window) is not listed (missing is checked first) or a listed "
+              "position is not in P(n, window). 4 checkpoint_invalid: a checkpoint is not a well-formed "
+              "cll-checkpoint (interop profile §6.2.1 step 7), its kid is not in log_keys, or its COSE_Sign1 "
+              "signature does not verify; first_checkpoint_has_predecessor: the checkpoint at position 0 "
+              "has a prev_size other than 0; checkpoint_shrinks: its log_size is smaller than the previous "
+              "entry's. Entries are checked in order, each fully, before the next. 5 proof_invalid: the first entry carries a proof, a later entry carries none, the "
+              "proof is not cll-consistency-proof octets whose tree sizes are the two checkpoints' log_size "
+              "values, or it does not prove the entry's commitment extends the previous entry's (MMR -02 "
+              "§7.1). 6 receipt_invalid: a receipt is not {checkpoint, witness, sig}, its checkpoint is not "
+              "SHA-256 of its own entry's checkpoint octets, or sig is not an Ed25519 signature by witness "
+              "over UTF-8 of JCS of {checkpoint, witness}. 7 anchor_mismatch: SHA-256 of the last "
+              "checkpoint's octets is not the anchor.",
+    "log_size": "log_size counts MMR nodes, as the consistency proofs' tree sizes do and as known "
+                "implementations write it (interop profile v1 open point on the unit of log_size).",
+    "receipts": "The receipt form {checkpoint, witness, sig} is fixed for these vectors only and is not "
+                "registered; -03 leaves receipt encodings to the evidence mechanism. Which witnesses count "
+                "is requester policy; these vectors only check that each receipt covers its checkpoint.",
+}
+
+
+def _hc2_case(case_id: str, description: str, card: Any, anchor: str, expect_finding: str | None,
+              section: list[str] | None = None) -> dict:
+    return {"id": case_id, "section": section or [S_HC2], "description": description, "card": card,
+            "anchor": anchor,
+            "expect": {"valid": True, "finding": None} if expect_finding is None
+            else {"valid": False, "finding": expect_finding}}
+
+
+def hc2_position_cases() -> list[dict]:
+    out = []
+    for n in (0, 1, 2, 3, 7, 8, 9, 63, 64, 65, 1023, 1024, 1099, 1000000):
+        for window in (1, 8, 64):
+            out.append({"n": n, "window": window, "positions": hc2_positions(n, window)})
+    return out
+
+
+def hc2_cases() -> list[dict]:
+    n, w = HC2_CHECKPOINTS - 1, HC2_WINDOW
+    anchor = hc2_anchor(n)
+    good = hc2_card(n, w)
+    listed = [e["position"] for e in good["history"]]
+    cases = [
+        _hc2_case("valid-1100-checkpoints", f"A card over {HC2_CHECKPOINTS} checkpoints (anchor position {n}), "
+                  f"window {w}: {len(listed)} entries.", good, anchor, None),
+        _hc2_case("valid-single-checkpoint", "A stream of one checkpoint: the card lists position 0 only.",
+                  hc2_card(0, 1), hc2_anchor(0), None),
+        _hc2_case("valid-window-covers-stream", "Window 64 over a stream of six checkpoints: every position "
+                  "is listed.", hc2_card(5, 64), hc2_anchor(5), None),
+        _hc2_case("valid-window-cap", "Window 64, the cap, over 1100 checkpoints.", hc2_card(n, 64), anchor,
+                  None),
+        _hc2_case("valid-no-receipts", "Entries with no receipts verify: receipts may be empty.",
+                  {"window": w, "history": [{**e, "receipts": []} for e in good["history"]]}, anchor, None),
+        _hc2_case("valid-profile-members", "Members a deployment profile adds to the result are ignored.",
+                  {**good, "anchor": anchor, "evidence_stream": "stream-a"}, anchor, None),
+    ]
+
+    def neg(case_id: str, description: str, card: Any, finding: str, the_anchor: str = anchor) -> None:
+        cases.append(_hc2_case(case_id, description, card, the_anchor, finding))
+
+    def at(position: int) -> int:
+        return listed.index(position)
+
+    def replaced(index: int, **members: Any) -> dict:
+        history = [dict(e) for e in good["history"]]
+        history[index] = {**history[index], **members}
+        return {"window": w, "history": history}
+
+    neg("malformed-card-not-a-map", "The result is a list, not a map.", good["history"], "card_malformed")
+    neg("malformed-entry-missing-receipts", "An entry without receipts.",
+        {"window": w, "history": [{k: v for k, v in e.items() if k != "receipts"} if i == 3 else e
+                                  for i, e in enumerate(good["history"])]}, "card_malformed")
+    neg("malformed-position-text", "A position given as text.", replaced(2, position=str(listed[2])),
+        "card_malformed")
+    neg("window-zero", "Window 0 is outside 1 to 64.", {**good, "window": 0}, "window_out_of_range")
+    neg("window-over-cap", "Window 65 is over the cap, even with the positions P(n, 65) gives.",
+        {"window": 65, "history": hc2_history(hc2_positions(n, 65))}, "window_out_of_range")
+    neg("history-empty", "No entries.", {"window": w, "history": []}, "positions_not_increasing_from_zero")
+    first_dropped = hc2_history(listed[1:])
+    neg("first-checkpoint-missing", "The card starts at position 1, not 0.",
+        {"window": w, "history": first_dropped}, "positions_not_increasing_from_zero")
+    neg("positions-repeat", "A position listed twice.",
+        {"window": w, "history": good["history"][:5] + [good["history"][4]] + good["history"][5:]},
+        "positions_not_increasing_from_zero")
+    sample = n - 512
+    missing = [p for p in listed if p != sample]
+    neg("sample-position-missing", f"The sample at position {sample} (512 back from the anchor) is left out; "
+        "the proofs still chain.", {"window": w, "history": hc2_history(missing)}, "position_missing")
+    window_gap = [p for p in listed if p != n - 3]
+    neg("window-position-missing", f"Position {n - 3} inside the window is left out; the proofs still chain.",
+        {"window": w, "history": hc2_history(window_gap)}, "position_missing")
+    extra = sorted(listed + [500])
+    neg("extra-position", "Position 500, not in P(n, W), is listed; the proofs still chain.",
+        {"window": w, "history": hc2_history(extra)}, "position_unexpected")
+    neg("window-mismatch", "The positions are P(n, 8) but the card states window 4.", {**good, "window": 4},
+        "position_unexpected")
+    other_key = hc2_checkpoint(listed[5], HC2_OTHER_LOG, HC2_OTHER_LOG_PUB)
+    neg("checkpoint-unaccepted-key", "One checkpoint is signed by a log key the requester does not accept.",
+        replaced(5, checkpoint=other_key.hex()), "checkpoint_invalid")
+    good_cp = bytearray(bytes.fromhex(good["history"][5]["checkpoint"]))
+    good_cp[-1] ^= 0x01
+    neg("checkpoint-bad-signature", "One checkpoint's COSE_Sign1 signature does not verify.",
+        replaced(5, checkpoint=bytes(good_cp).hex()), "checkpoint_invalid")
+    neg("checkpoint-not-cose", "One checkpoint is not a cll-checkpoint statement.",
+        replaced(5, checkpoint="a0"), "checkpoint_invalid")
+    neg("checkpoint-shrinks", f"The entry at position {listed[6]} carries the checkpoint of position "
+        f"{listed[4]}, which covers fewer entries than the one before it.",
+        replaced(6, checkpoint=hc2_checkpoint(listed[4]).hex()), "checkpoint_shrinks")
+    broken = HC2_STREAM.consistency(HC2_STREAM.sizes[listed[3]], HC2_STREAM.sizes[listed[5]]).hex()
+    neg("proof-broken", f"The proof into position {listed[5]} is a valid proof from position {listed[3]}, not "
+        f"from {listed[4]}, the entry before it.", replaced(5, consistency_from_previous=broken),
+        "proof_invalid")
+    tampered = bytearray(bytes.fromhex(good["history"][7]["consistency_from_previous"]))
+    tampered[-1] ^= 0x01
+    neg("proof-tampered", "One proof's last peak has a flipped bit.",
+        replaced(7, consistency_from_previous=bytes(tampered).hex()), "proof_invalid")
+    neg("proof-absent", "A later entry carries no proof.", replaced(4, consistency_from_previous=None),
+        "proof_invalid")
+    neg("first-entry-has-proof", "The first entry carries a proof.",
+        replaced(0, consistency_from_previous=good["history"][1]["consistency_from_previous"]), "proof_invalid")
+    other_receipt = hc2_receipt(hc2_checkpoint(listed[3]))
+    neg("receipt-other-checkpoint", "A receipt covers another entry's checkpoint.",
+        replaced(4, receipts=[other_receipt]), "receipt_invalid")
+    bad_sig = dict(good["history"][4]["receipts"][0])
+    bad_sig["sig"] = ("0" if bad_sig["sig"][0] != "0" else "1") + bad_sig["sig"][1:]
+    neg("receipt-bad-signature", "A receipt's signature does not verify.", replaced(4, receipts=[bad_sig]),
+        "receipt_invalid")
+    hex_space = replaced(2, checkpoint="  " + good["history"][2]["checkpoint"])
+    neg("hex-with-spaces", "A checkpoint's hex text with two leading spaces.", hex_space, "card_malformed")
+    neg("hex-uppercase", "A checkpoint's hex text in upper case.",
+        replaced(2, checkpoint=good["history"][2]["checkpoint"].upper()), "card_malformed")
+    late = hc2_checkpoint(5)
+    neg("first-checkpoint-has-predecessor", "A one-entry card whose position 0 carries the checkpoint of stream "
+        "position 5, which commits to an earlier checkpoint (prev_size not 0).",
+        {"window": 1, "history": [{"position": 0, "checkpoint": late.hex(), "receipts": [],
+                                   "consistency_from_previous": None}]}, "first_checkpoint_has_predecessor",
+        sha256_hex(late))
+    for case_id, description, issued, finding in (
+        ("issued-at-lowercase", "The first checkpoint's issued_at in lower-case t and z, an RFC 3339 form.",
+         "2026-11-01t00:00:00z", None),
+        ("issued-at-offset", "The first checkpoint's issued_at with a numeric offset.",
+         "2026-10-31T19:00:00-05:00", None),
+        ("issued-at-not-a-date", "The first checkpoint's issued_at names 30 February.",
+         "2026-02-30T00:00:00Z", "checkpoint_invalid"),
+    ):
+        cp = hc2_checkpoint(0, issued_at=issued)
+        card = {"window": 1, "history": [{"position": 0, "checkpoint": cp.hex(), "receipts": [],
+                                          "consistency_from_previous": None}]}
+        cases.append(_hc2_case(case_id, description, card, sha256_hex(cp), finding))
+    float_cp = hc2_checkpoint(0, extra_claim=b"\x61x\xf9\x3e\x00")
+    cases.append(_hc2_case("checkpoint-claim-float", "The first checkpoint's claims carry one more member, x, "
+                           "whose value is the half-precision float 1.5 (f9 3e 00), signed: outside the "
+                           "profile's data model, so not a well-formed cll-checkpoint.",
+                           {"window": 1, "history": [{"position": 0, "checkpoint": float_cp.hex(), "receipts": [],
+                                                      "consistency_from_previous": None}]},
+                           sha256_hex(float_cp), "checkpoint_invalid"))
+    long_tag = b"\xd8\x12" + hc2_checkpoint(0)[1:]
+    cases.append(_hc2_case("checkpoint-tag-long-form", "The first checkpoint's tag 18 written in two octets "
+                           "(d8 12), not one: still a well-formed cll-checkpoint, whose signature covers only "
+                           "the protected header and payload.",
+                           {"window": 1, "history": [{"position": 0, "checkpoint": long_tag.hex(), "receipts": [],
+                                                      "consistency_from_previous": None}]},
+                           sha256_hex(long_tag), None))
+    neg("anchor-mismatch", f"The card ends at position {n}, but the response resolved the checkpoint at "
+        f"position {n - 1}.", good, "anchor_mismatch", hc2_anchor(n - 1))
+    return cases
+
+
+# ---------------------------------------------------------------------------
+# checkpoints-range.json: the checkpoint_range subject (-03 §3.1, §8.1.3)
+# ---------------------------------------------------------------------------
+
+# The -03 responder: RESPONDER's state, whose two anchors are its two checkpoints, at checkpoint
+# positions 0 (size 40) and 1 (size 42) in the order listed, and which also supports history_card/2.
+RESPONDER_03 = {**RESPONDER, "supported_derivations": {
+    "history_card/1": ["full_history", "checkpoints"], "history_card/2": ["full_history", "checkpoints"]}}
+PIN_40 = {"expected_pin": ANCHOR_40}
+
+
+def checkpoints_range_request_cases() -> list[dict]:
+    c = request_case
+    return [
+        c("pos-checkpoint-range", [S_SUBJ], "checkpoint_range at positions 0 through 1.",
+          _req({"checkpoint_range": [0, 1]}, PIN_42, nonce="n-0301"), WELL_FORMED),
+        c("pos-checkpoint-range-one", [S_SUBJ], "a range of one checkpoint, a = b.",
+          _req({"checkpoint_range": [1, 1]}, PIN_42, nonce="n-0302"), WELL_FORMED),
+        c("pos-checkpoints-unranged", [S_SUBJ], "checkpoints with null content, as in -02 and unchanged.",
+          _req({"checkpoints": None}, PIN_42, nonce="n-0303"), WELL_FORMED),
+        c("neg-checkpoint-range-reversed", [S_SUBJ], "a exceeds b.",
+          _req({"checkpoint_range": [1, 0]}, PIN_42, nonce="n-0304"), MALFORMED("request_malformed")),
+        c("neg-checkpoint-range-negative", [S_SUBJ], "a negative bound.",
+          _req({"checkpoint_range": [-1, 1]}, PIN_42, nonce="n-0305"), MALFORMED("request_malformed")),
+        c("neg-checkpoint-range-text", [S_SUBJ], "a bound given as text.",
+          _req({"checkpoint_range": ["0", 1]}, PIN_42, nonce="n-0306"), MALFORMED("request_malformed")),
+        c("neg-checkpoint-range-one-bound", [S_SUBJ], "one bound only.",
+          _req({"checkpoint_range": [0]}, PIN_42, nonce="n-0307"), MALFORMED("request_malformed")),
+        c("neg-checkpoint-range-three-bounds", [S_SUBJ], "three bounds.",
+          _req({"checkpoint_range": [0, 1, 2]}, PIN_42, nonce="n-0308"), MALFORMED("request_malformed")),
+        c("neg-checkpoints-content-text", [S_SUBJ], "checkpoints content that is not null.",
+          _req({"checkpoints": "all"}, PIN_42, nonce="n-0309"), MALFORMED("request_malformed")),
+        c("neg-checkpoints-content-range", [S_SUBJ], "checkpoints carrying two bounds: the range has its "
+          "own form, checkpoint_range, and checkpoints carries no content.",
+          _req({"checkpoints": [0, 1]}, PIN_42, nonce="n-0320"), MALFORMED("request_malformed")),
+        c("neg-checkpoint-range-null", [S_SUBJ], "checkpoint_range with no bounds: its content is two "
+          "unsigned integers.",
+          _req({"checkpoint_range": None}, PIN_42, nonce="n-0321"), MALFORMED("request_malformed")),
+    ]
+
+
+def checkpoints_range_resolution_cases() -> list[dict]:
+    art = {"answer": "artifact"}
+
+    def ref(reason: str) -> dict:
+        return {"answer": "refusal", "reason": reason}
+
+    c = request_case
+    return [
+        c("res-checkpoint-range-served", [S_SUBJ, S_HCR], "positions 0 through 1 under the anchor at "
+          "position 1: served.", _req({"checkpoint_range": [0, 1]}, PIN_42, nonce="n-0311"), art),
+        c("res-checkpoint-range-past-anchor", [S_HCR], "position 1 is past the anchor at position 0.",
+          _req({"checkpoint_range": [0, 1]}, PIN_40, nonce="n-0312"), ref("coverage_unsatisfiable")),
+        c("res-checkpoint-range-at-anchor", [S_HCR], "position 0 under the anchor at position 0: served.",
+          _req({"checkpoint_range": [0, 0]}, PIN_40, nonce="n-0313"), art),
+        c("res-checkpoint-range-beyond-stream", [S_HCR], "position 2: no checkpoint there yet, past every "
+          "anchor.", _req({"checkpoint_range": [0, 2]}, PIN_42, nonce="n-0314"), ref("coverage_unsatisfiable")),
+        c("res-history-card-2", [S_DER, S_HC2], "history_card/2 over checkpoints: served.",
+          _req({"checkpoints": None}, PIN_42, derivation="history_card/2", nonce="n-0315"), art),
+        c("res-history-card-2-full-history", [S_DER, S_HC2], "history_card/2 over full_history: served.",
+          _req({"full_history": None}, PIN_42, derivation="history_card/2", nonce="n-0316"), art),
+        c("res-history-card-2-record", [S_DER, S_HC2], "history_card/2 is not defined for a record.",
+          _req({"record": R1}, PIN_42, derivation="history_card/2", nonce="n-0317"), ref("no_such_subject")),
+        c("res-history-card-2-checkpoint-range", [S_HCR], "history_card/2 over a checkpoint_range subject.",
+          _req({"checkpoint_range": [0, 1]}, PIN_42, derivation="history_card/2", nonce="n-0318"),
+          ref("no_such_subject")),
+        c("res-history-card-1-checkpoint-range", [S_HCR], "history_card/1 over a checkpoint_range subject.",
+          _req({"checkpoint_range": [0, 1]}, PIN_42, derivation="history_card/1", nonce="n-0319"),
+          ref("no_such_subject")),
+    ]
+
+
+# ---------------------------------------------------------------------------
 # Writing
 # ---------------------------------------------------------------------------
 
@@ -986,9 +2006,9 @@ def _dump(value: Any) -> bytes:
     return (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
-def _corpus(name: str, description: str, cases: list[dict], **extra: Any) -> dict:
+def _corpus(name: str, description: str, cases: list[dict], *, draft: str = DRAFT, **extra: Any) -> dict:
     out: dict[str, Any] = {
-        "draft": DRAFT,
+        "draft": draft,
         "provenance": "spec-derived",
         "corpus": name,
         "description": description,
@@ -1008,6 +2028,19 @@ def build() -> dict[str, bytes]:
         "resolution.json": _dump(_corpus(
             "resolution", "Exact-match subject resolution and the most specific refusal reason, against "
             "one declared responder state.", resolution_cases(), responder=RESPONDER)),
+        "carries.json": _dump(_corpus(
+            "carries", "Which record members carry a correlation identifier or cite an exchange half, "
+            "per record format. Each record is reduced to the members the designation reads.",
+            carries_cases(), draft=DRAFT_01)),
+        "categories.json": _dump(_corpus(
+            "categories", "The OPTIONAL categories request field, for a responder that implements it "
+            "(one that does not ignores the field, §3.9): well formed or request_malformed, and "
+            "categories as an input of the artifact for caller invariance.", categories_cases(),
+            draft=DRAFT_01, notes=CATEGORIES_NOTES)),
+        "carriage.json": _dump(_corpus(
+            "carriage", "A2A and MCP carriage: the request digest over decoded octets, the envelope's "
+            "request digest, media types, and classification by the reply alone.", carriage_cases(),
+            draft=DRAFT_01)),
         "digest.json": _dump(_corpus(
             "digest", "The request digest: SHA-256 over the request bytes as received.", digest_cases())),
         "refusal.json": _dump(_corpus(
@@ -1024,6 +2057,27 @@ def build() -> dict[str, bytes]:
         "retention.json": _dump(_corpus(
             "retention", "Retention commitments: the breach table and commitment subject forms.",
             retention_cases())),
+        "refusal-02.json": _dump(_corpus(
+            "refusal-02", "The two refusal reasons -02 adds: signed refusals, the retention breach table and "
+            "the status mapping.", refusal_02_cases(requests), draft=DRAFT_02, notes=REFUSAL_02_NOTES,
+            refusal_reasons=REASONS_02, signature_profile=SIGNATURE_PROFILE)),
+        "unavailable-window.json": _dump(_corpus(
+            "unavailable-window", "Unavailable-window statements: which a reader recognizes, which "
+            "cover an absence, and how the reader shows a covered absence.", unavailable_window_cases(),
+            draft=DRAFT_02, notes=UW_NOTES, reason_classes=UW_CLASSES, shown_as=UW_SHOWN,
+            signature_profile=UW_SIGNATURE_PROFILE)),
+        "history-card-2.json": _dump(_corpus(
+            "history-card-2", "history_card/2 in Checkpointed Local Log form: the positions P(n, W), and "
+            "whether a card verifies or the first check it fails.", hc2_cases(), draft=DRAFT_03,
+            notes=HC2_NOTES, findings=HC2_FINDINGS, max_window=HC2_MAX_WINDOW, log_keys=[HC2_LOG_PUB],
+            positions=hc2_position_cases())),
+        "checkpoints-range.json": _dump(_corpus(
+            "checkpoints-range", "The checkpoint_range subject and history_card/2 resolution: request "
+            "validation (request_cases) and the most specific refusal reason against the -03 responder "
+            "(cases).", checkpoints_range_resolution_cases(), draft=DRAFT_03, responder=RESPONDER_03,
+            checkpoint_positions={ANCHOR_40: 0, ANCHOR_42: 1},
+            derivations={"history_card/1": {"declared_fields": []}, "history_card/2": {"declared_fields": []}},
+            request_cases=checkpoints_range_request_cases())),
     }
     if sha256_hex(files["refusal-imported.json"]) != IMPORTED_REFUSAL_SHA256:
         raise SystemExit("imported refusal vector bytes drifted")

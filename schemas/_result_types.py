@@ -76,9 +76,12 @@ class CloseClaimDoc(TypedDict, total=False):
 
 
 class LinkDoc(TypedDict):
-    # draft-mih-agent-evidence-layer-00 "Typed Links": a typed, directed
+    # draft-mih-agent-evidence-layer-01 "Typed Links": a typed, directed
     # reference to a target record by digest.
-    type: Literal["cites", "adjudicates", "supersedes", "acknowledges", "rebuts", "closes"]
+    type: Literal[
+        "cites", "adjudicates", "supersedes", "amends", "acknowledges", "rebuts", "disputes",
+        "resolves", "closes",
+    ]
     target: str
 
 
@@ -99,9 +102,9 @@ class RecordDoc(TypedDict, total=False):
 
 
 class _ClaimTypedBodyDoc(TypedDict, total=False):
-    # PROPOSED (2026-09-25 ruling): absent `type` means `requirement`; the
-    # body key present must match `type` (schema's type<->body binding).
-    type: Literal["requirement", "reconcile", "close"]
+    # Absent `type` means `requirement`; the body key present must match
+    # `type` (schema's type<->body binding). A calibration claim has no body.
+    type: Literal["requirement", "reconcile", "close", "calibration"]
     reconcile: ReconcileClaimDoc
     close: CloseClaimDoc
     # Copied from the contract requirement (spec sections 4.2, 4.3).
@@ -233,6 +236,7 @@ class CoverageReportDoc(TypedDict):
 class EvidenceResultDoc(TypedDict, total=False):
     result_version: Literal["evidence-result-v0"]
     generated_at: str
+    applicability_as_of: str  # spec section 4.3: the stated as-of date; absent means generated_at's UTC date
     claims: List[ClaimDoc]
     aggregate: AggregateDoc
     view: ViewDoc

@@ -30,15 +30,51 @@ selection and requirement sets (§10).
 | ER | `draft-mih-agent-evidence-request` | what a record carries for a `correlation` subject, and what makes it cite an `exchange` half [ER §3.1.1, -01 text] |
 | AD | `spec/adapters/` (`x402-v0.md`, `ucp-v0.md`, `acp-v0.md`) | each adapter's five declarations: native object, issuer, native method, the exact predicate (d) and per-property results (e) |
 | JR | `spec/judge-record-family-v1.md` | `evaluation-report/v1`, its `cases[].verdict` and `acts` |
-| PC | `spec/presentation-contract-v0.md` | the commitment construction `sha256-jcs-nonce256` (§7.2) |
+| VD | `spec/verification-display-v0.md` | the commitment construction `sha256-jcs-nonce256` (§7.2) |
 | RES | `spec/evidence-result-v0.md` | sufficiency and verdict |
+| HF | `spec/history-frame-v0.md` | the History frame: its rules (§4), its parameters (§3), and this level's counting table and wording pack (§5, §6.1) |
 
 ER §3.1.1 is in the -01 text of the Evidence Request source, which has not been posted yet. This
 level cites it by section and needs nothing from it beyond what §5.2 states.
 
+**Interop profile revision.** This profile stays on `evidence-interop/0`: IP is
+`spec/interop-profile-v0.md` as of commit `1456285979bd759b7828fd3ccc4a24296074e552`, which is
+frozen, not `spec/interop-profile-v1.md` (`evidence-interop/1`). It is built on the Basic level
+(PH), which stays on `evidence-interop/0`, and the requests and envelopes of its vectors name that
+identifier. Re-pinning to `evidence-interop/1` is a revision of this profile.
+
 **Does not define:** any record format of another party, any adapter, any judge, any trust policy,
 who may receive a History, or what a recipient should conclude. It defines no figure that combines
 claims, sources, deals, holders or counterparties, and no ordering of any of them.
+
+## Instance of the History frame
+
+The Outcome level, `personal_history_outcome/1`, is an instance of the History frame (HF). This
+section names its values; it changes no member, value, identifier, digest or vector of this level.
+
+- **Parameters** (HF §3; the PO column of HF §6.1): as the Basic level's (PH "Instance of the
+  History frame"), except `coverage_kind`: any IP §6.7.1 kind, with a `stream_interval` rule of
+  `all_records`, carried in the definition's `coverage_declaration` (§3); and `claims`
+  `requirement_results` (§8.4), the one instance whose requirements can be `SATISFIED`
+  (HF §4.13).
+- **Counting table:** `spec/history-frame/personal-history-outcome-1-table.json`, digest
+  `a332d408c5ea2566b8f650769f92044c1b075c028cfcd64b112b626fc7b7e97c`: the definition's members
+  and fixed values (§3), the record kinds and what each carries (§4), the sources and their
+  members (§5), the predicate table `outcome_predicates/1` by its digest (§6.1), the deal
+  bindings (§5), the units, the History properties (§8.2), none of which may be `NOT_CHECKED`,
+  and the claim properties (§8.3), of which `issuer_independence` may be `NOT_CHECKED`. The
+  predicate table stays pinned by `predicates` in the definition, as §6.1 says.
+- **Wording pack:** `spec/history-frame/personal-history-outcome-1-pack.json`, digest
+  `00dce14b0bfdda0187b274727dd34d7b6a8bd5d5bf3884b934f6840604fc6d47`: "not established" for a
+  predicate with no claim (§9), "committed and not opened" (§7), and that outcomes are shown per
+  source and never combined (§9). Source labels are claim members that `outcome_form` checks, so
+  they are counting-table strings, not pack strings (HF §5.3).
+- **Pinning.** The definition's `name`, `personal_history_outcome/1`, pins both documents' bytes
+  (HF §5.4): any change to either is `personal_history_outcome/2`. Where a document and this
+  text disagree, HF §6.3 applies.
+- **Frame rules.** As at the Basic level, and acceptance with claims (HF §4.5): a claim counts
+  under §8.3's rule, which is HF §4.5's with `issuer_independence` as the property that may be
+  `NOT_CHECKED`.
 
 ## 1. Conventions
 
@@ -310,7 +346,7 @@ disclosed by an answer:
 
 - At most one record of the deal carries `commit_alg` `"sha256-jcs-nonce256"` and
   `deal_commitment`, the lowercase-hex SHA-256 of UTF-8 of JCS of `{"nonce": N, "text": T}`
-  [PC §7.2]. `N` is 32 bytes from a cryptographically secure random source, fresh for each deal,
+  [VD §7.2]. `N` is 32 bytes from a cryptographically secure random source, fresh for each deal,
   as 64 lowercase hex characters.
 - The artifact reveals `deal_commitment`, never `T`. Without the opening, the commitment shows
   only that the record committed to some text.
@@ -352,6 +388,9 @@ Each is reported in the IP §7.1 vocabulary [PO-3]:
 | `selection_coverage`, `single_signer`, `single_anchor` | as PH §6.2 |
 | `artifact_form` | as PH §6.2, with this level's `reads` |
 | `record_kinds` | every record's kind is in §4's list, `outcome` and `consent` are on exactly the records §4 names, and a deal carries at most one deal commitment, with both of its members |
+
+The tick path check (PH §8.3) is not a History property at this level either, as PH §6.2 says.
+Its result never changes whether a History is accepted or whether a claim counts.
 
 ### 8.3 Claim properties
 
@@ -409,11 +448,13 @@ A verifier showing an accepted History at this level shows, in this order:
 3. per deal, one row per outcome claim: its predicate, its source label, whether it counts, its
    deal binding, and its properties that are not `PASS`. For a half, `issuer_independence` and what
    it means (IP §6.7.4). For a judge, the judge, the question and the records cited;
-4. per deal, the deal commitment's state (§7) and any disputes held (§6.4);
+4. per deal, the deal commitment's state (§7), any disputes held (§6.4), and, for a deal whose
+   stream has a tick path, that path's status or that it was not checked, as PH §6.3 item 3 says;
 5. per requirement and deal, the result of §8.4. A predicate with no claim is "not established",
    never "failed";
-6. which checks ran and which did not, including `anchor_inclusion` `NOT_CHECKED`, and the limits
-   of PH §4.5, PH §9 and §13 here.
+6. which checks ran and which did not, including `anchor_inclusion` `NOT_CHECKED` and each tick
+   path's status (PH §8.3) or that it was not checked, and the limits of PH §4.5, PH §9 and §13
+   here.
 
 ## 10. Selection and requirement sets
 
@@ -440,10 +481,14 @@ As PH §8, with these changes to the one-file container (PH §8.2) [PO-7]:
 | `definition`, `exchanges` | as PH §8.2 |
 | `evidence` | the objects the claims cite: an array of `{"media_type", "octets_text"}` or `{"media_type", "octets_hex"}`, the octets exactly as held. A verifier finds each by its SHA-256 |
 | `openings` | an object whose members are deal references and whose values are `{"nonce", "text"}` (§7). A deal with no opening is left out |
+| `tick_paths` | as PH §8.2: present exactly when the History relies on a commitment through an earlier tick (PH §2), the PH §8.3 value |
 
-When a History is asked for (PH §8.1), the evidence and the openings reach the recipient by any
-channel beside the answers, or in an Evidence Bundle. They are never added to an envelope or an
-artifact.
+A file with any other member, or with a `tick_paths` value not of PH §8.3's form, is not a History
+at this level.
+
+When a History is asked for (PH §8.1), the evidence, the openings and the tick paths reach the
+recipient by any channel beside the answers, or in an Evidence Bundle. They are never added to an
+envelope or an artifact.
 
 ## 12. Vectors
 
@@ -493,6 +538,9 @@ here would depend on bytes that revision changes.
 | `native-object-not-held` | `outcome_evidence` `NOT_PRESENT`, `native_check` `NOT_CHECKED`: `r-paid` `INSUFFICIENT` |
 | `disputed-as-outcome-claim` | a claim of `disputed`: `outcome_form` `FAIL` (§6.4) |
 | `predicates-digest-altered`, `outcome-on-a-step-record`, `coverage-rule-not-all-records` | `predicate_binding`, `record_kinds` and `coverage_declaration_form` `FAIL`: the History is not accepted and no claim is evaluated |
+| `multi-stream-earlier-tick` | the holder's record of `completed`, with the three deals in three streams at an anchor tick that commits to the third deal's stream through an earlier tick, carrying that stream's tick path (PH §8.3): the tick path check `PASS`, and the claims and requirements as in `holder-record` |
+| `mutant-tick-path-consistency-changed` | the same, with one octet of the tick path's consistency proof changed: the tick path check `FAIL`, and the History still accepted with the same claims (§8.2) |
+| `not-a-history-other-member`, `not-a-history-tick-path-other-member` | a file with a member outside §11's table, and one whose tick path carries a member outside PH §8.3's: not a History at this level (§11). Their `expected` holds only `"not_a_history": true` and an empty `fails`: a verifier rejects the file and evaluates nothing |
 
 The Basic level's vectors are unchanged.
 
@@ -511,12 +559,12 @@ The Basic level's vectors are unchanged.
 - **A judge concludes only from what it cites.** `judge_grounds` bounds the verdict to the deal's
   records. Consent before judging is the holder's record, and what the judge retains afterwards is
   the judge's commitment, not something this level shows.
-- **Commitments.** A commitment without its opening reveals nothing a guess can test (PC §7.2).
+- **Commitments.** A commitment without its opening reveals nothing a guess can test (VD §7.2).
   An opening, once released, is the text: release it only to the recipient.
 - **Linkage.** Evidence digests are stable across Histories, as deal references and record digests
   are (PH §4.5). Two recipients holding the same half can tell they hold the same deal.
-- **No ordering.** This level defines no figure that orders or grades deals, holders,
-  counterparties, judges or sources.
+- **No ordering.** As HF §4.6: this level defines no figure that orders or grades deals,
+  holders, counterparties, judges or sources.
 
 ## 14. Open points
 

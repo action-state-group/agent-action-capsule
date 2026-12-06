@@ -2,6 +2,7 @@
 package bundle
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"math/big"
 	"sort"
@@ -9,15 +10,20 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
+	"github.com/action-state-group/agent-action-capsule/go/verify"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 )
 
 // SelectionProducerSelected is completeness.selection of a producer-selected
-// Bundle: records the producer picked from its log, with no claim about the
-// records between them. It is not defined by the Bundle draft and is read
-// only by VerifyStrict.
+// Bundle: records the producer picked from its log, each proven on its own,
+// with no claim about the records between them (Bundle -02).
 const SelectionProducerSelected = "producer-selected"
+
+// CertificateModeUnsupported is the finding for a completeness.selection value
+// naming a certificate mode this verifier does not implement (Bundle -02):
+// interval coverage and per-record membership are withheld, never failed.
+const CertificateModeUnsupported = "certificate_mode_unsupported"
 
 // Strict-mode verdicts.
 const (
@@ -74,7 +80,12 @@ type StrictResult struct {
 	// nil when the kind check failed.
 	Witnesses       *ClaimResult
 	WitnessReceipts []witness.ReceiptResult
-	Records         []RecordResult
+	// ParentWitness is the parent-log-witness/v1 extension's result (Bundle
+	// -03), reported beside the claims; nil when the Bundle's extensions do
+	// not carry that kind. Its status is also that extension's Status in
+	// Extensions, and a fail makes the verdict INVALID.
+	ParentWitness *ParentWitnessResult
+	Records       []RecordResult
 	// SignedCheckpoint is the checkpoint as its COSE statement states it,
 	// when the checkpoint claim passed (the checkpoint is authenticated).
 	SignedCheckpoint *witness.SignedCheckpoint
@@ -82,8 +93,9 @@ type StrictResult struct {
 	// least one record, whether every record's key_id is the checkpoint's
 	// key_id. It is reported and never gates.
 	SignerMatchesCheckpoint *bool
-	// Verdict is VALID when every claim passed, INVALID when a claim or the
-	// witnesses failed, and INCOMPLETE otherwise.
+	// Verdict is VALID when every claim passed, INVALID when a claim, the
+	// witnesses, the parent witness or a gating category_coverage property failed, and
+	// INCOMPLETE otherwise.
 	Verdict string
 }
 
@@ -107,16 +119,19 @@ func (r StrictResult) Claim(name string) *ClaimResult {
 //     or the completeness certificate's log_id, differs from it. Without a
 //     signed checkpoint the interval and membership claims are not shown, so
 //     the Bundle is never VALID;
-//   - a producer-selected Bundle (completeness.selection producer-selected,
-//     outside the Bundle draft): interval coverage is withheld and each
-//     record's own inclusion proof is checked against the signed checkpoint;
+//   - a producer-selected Bundle (completeness.selection producer-selected):
+//     interval coverage is withheld and each record's own inclusion proof is
+//     checked against the signed checkpoint;
+//   - a category_coverage member: a FAIL of its form, signature or
+//     consistency makes the verdict INVALID;
 //   - the disclosures overlay as one claim, when the Bundle carries one;
 //   - the witness receipts in checkpoint.witnesses under the keys of
-//     WitnessDirectory.
+//     WitnessDirectory;
+//   - a parent-log-witness/v1 extension (VerifyParentLogWitness), whose
+//     fail makes the verdict INVALID.
 func VerifyStrict(value interface{}, opts StrictOptions) StrictResult {
-	// A value nested deeper than any JSON text decodes to (only a value built
-	// in Go can be) is refused before any recursive check can exhaust the
-	// stack: bundle_malformed on every claim, as the plain verifier reports a
+	// A value nested more than canonical.MaxNestingDepth levels deep is
+	// refused before any recursive check runs: bundle_malformed on every claim, as the plain verifier reports a
 	// value that is not a Bundle.
 	if canonical.TooDeep(value) {
 		malformed := ClaimResult{Status: "fail", Findings: []string{"bundle_malformed"}}
@@ -207,11 +222,22 @@ func VerifyStrict(value interface{}, opts StrictOptions) StrictResult {
 		// The certificate binds the producer's selection, not an interval: the
 		// interval proof cannot be read, each record's own proof still can.
 		result.IntervalCoverage = ClaimResult{Status: "withheld", Findings: []string{"selection_not_checkable"}}
-		var anchor *witness.SignedCheckpoint
-		if authenticated {
-			anchor = signed
+		switch {
+		case authenticated:
+			result.PerRecordMembership = selectedMembership(bundle, signed.Root, signed.MMRSize, signed.LogID)
+		case checkpointClaim.Status == "fail":
+			// A signed checkpoint the stated copies contradict anchors nothing
+			// (vectors/bundle/strict neg-producer-selected-*-log-id*).
+			certificate, _ := bundle["completeness_certificate"].(map[string]interface{})
+			if _, carriesLeaves := certificate["non_record_leaves"]; carriesLeaves {
+				result.PerRecordMembership = ClaimResult{Status: "fail", Findings: []string{"completeness_certificate_invalid"}}
+			} else {
+				result.PerRecordMembership = ClaimResult{Status: "withheld", Findings: []string{"checkpoint_unverified"}}
+			}
 		}
-		result.PerRecordMembership = selectedMembership(bundle, anchor)
+		// Without a signed checkpoint the plain reading stands: each proof
+		// against the stated checkpoint, withheld below unless it failed, as
+		// for a range Bundle.
 	}
 	if !authenticated {
 		result.IntervalCoverage = unanchored(result.IntervalCoverage)
@@ -252,6 +278,17 @@ func VerifyStrict(value interface{}, opts StrictOptions) StrictResult {
 	status, findings, receipts := witness.VerifyReceipts(stated["witnesses"], anchor, cose, directory)
 	result.Witnesses = &ClaimResult{Status: status, Findings: findings}
 	result.WitnessReceipts = receipts
+	if extensionValues, isObject := bundle["extensions"].(map[string]interface{}); isObject {
+		if block, present := extensionValues[ParentLogWitnessKind]; present {
+			parentWitness := VerifyParentLogWitness(block, anchor, cose, directory)
+			result.ParentWitness = &parentWitness
+			for i := range result.Extensions {
+				if result.Extensions[i].Kind == ParentLogWitnessKind {
+					result.Extensions[i].Status = parentWitness.Status
+				}
+			}
+		}
+	}
 
 	if authenticated {
 		result.SignedCheckpoint = signed
@@ -266,6 +303,9 @@ func VerifyStrict(value interface{}, opts StrictOptions) StrictResult {
 		}
 	}
 	result.Verdict = strictVerdict(result.Claims, *result.Witnesses)
+	if coverageFails(result.CategoryCoverage) || (result.ParentWitness != nil && result.ParentWitness.Status == witness.StatusFail) {
+		result.Verdict = VerdictInvalid
+	}
 	return result
 }
 
@@ -396,22 +436,23 @@ func unanchored(claim ClaimResult) ClaimResult {
 	return ClaimResult{Status: "withheld", Findings: findings}
 }
 
-// selectedMembership checks each record's inclusion proof against the signed
-// checkpoint's root and size, for a producer-selected Bundle. With no signed
-// checkpoint nothing is shown.
-func selectedMembership(bundle map[string]interface{}, signed *witness.SignedCheckpoint) ClaimResult {
-	if signed == nil {
-		return ClaimResult{Status: "withheld", Findings: []string{"checkpoint_unverified"}}
-	}
+// selectedMembership checks each record's inclusion proof against rootHex
+// and size, for a producer-selected Bundle. A non_record_leaves member makes
+// the certificate invalid: with no range there is no interval for it to
+// cover.
+func selectedMembership(bundle map[string]interface{}, rootHex, sizeValue, logID interface{}) ClaimResult {
+	invalid := ClaimResult{Status: "fail", Findings: []string{"completeness_certificate_invalid"}}
 	certificate, _ := bundle["completeness_certificate"].(map[string]interface{})
 	members, isObject := certificate["memberships"].(map[string]interface{})
-	if !isObject || certificate["range_root"] != signed.Root {
-		return ClaimResult{Status: "fail", Findings: []string{"completeness_certificate_invalid"}}
+	_, carriesLeaves := certificate["non_record_leaves"]
+	rootText, rootOK := rootHex.(string)
+	logText, logOK := logID.(string)
+	size, sizeOK := integer(sizeValue)
+	if !isObject || carriesLeaves || !logOK || !rootOK || certificate["range_root"] != rootText ||
+		certificate["log_id"] != logText || !hex64RE.MatchString(rootText) || !sizeOK {
+		return invalid
 	}
-	root, err := hashes([]interface{}{signed.Root})
-	if err != nil {
-		return ClaimResult{Status: "fail", Findings: []string{"completeness_certificate_invalid"}}
-	}
+	root, _ := hex.DecodeString(rootText)
 	rawRecords, _ := bundle["records"].([]interface{})
 	var ids []string
 	inBundle := map[string]bool{}
@@ -433,13 +474,13 @@ func selectedMembership(bundle map[string]interface{}, signed *witness.SignedChe
 		}
 		seq, seqOK := integer(coordinates["seq"])
 		index, indexOK := integer(coordinates["leaf_index"])
-		if coordinates["log_id"] != signed.LogID || !seqOK || !indexOK || seq < 1 || index != seq-1 || seen[seq] {
+		if coordinates["log_id"] != logText || !seqOK || !indexOK || seq < 1 || index != seq-1 || seen[seq] {
 			findings = append(findings, "membership_coordinates_invalid:"+id)
 			continue
 		}
 		seen[seq] = true
 		proof, err := parseInclusionProof(member["inclusion_proof"])
-		if err != nil || proof.Size != signed.MMRSize || !mmr.VerifyHexInclusion(root[0], signed.MMRSize, uint64(index), id, proof) {
+		if err != nil || size < 0 || proof.Size != uint64(size) || !mmr.VerifyHexInclusion(root, proof.Size, uint64(index), id, proof) {
 			findings = append(findings, "membership_proof_invalid:"+id)
 		}
 	}
@@ -472,4 +513,58 @@ func membershipSeqs(bundle map[string]interface{}) map[string]int64 {
 		}
 	}
 	return out
+}
+
+// RecordLoggedUnderCheckpoint returns the Bundle's signed checkpoint when the
+// record capsuleID is carried, its identity holds (its capsule_id recomputes
+// from its content) and its own membership entry proves it under that signed
+// checkpoint: the entry names the checkpoint's log_id, has leaf_index = seq-1
+// and the checkpoint's mmr_size, and its proof verifies against the signed
+// root, not a stated one. It answers for this one record only: a failure
+// elsewhere in the Bundle does not change it (bundle -03 "Joins", Member
+// keys, for an unsigned root record).
+func RecordLoggedUnderCheckpoint(bundle map[string]interface{}, capsuleID string) *witness.SignedCheckpoint {
+	certificate, ok := bundle["completeness_certificate"].(map[string]interface{})
+	if !ok {
+		return nil
+	}
+	claim, signed, _ := VerifyCheckpoint(bundle)
+	if claim.Status != "pass" || signed == nil {
+		return nil
+	}
+	var record map[string]interface{}
+	rawRecords, _ := bundle["records"].([]interface{})
+	for _, raw := range rawRecords {
+		if r, isObject := raw.(map[string]interface{}); isObject && r["capsule_id"] == capsuleID {
+			record = r
+			break
+		}
+	}
+	if record == nil {
+		return nil
+	}
+	identity := verify.Verify(record, nil, nil)
+	if !identity.OK || identity.CapsuleID == nil || *identity.CapsuleID != capsuleID {
+		return nil
+	}
+	members, _ := certificate["memberships"].(map[string]interface{})
+	member, _ := members[capsuleID].(map[string]interface{})
+	coordinates, ok := member["log_coordinates"].(map[string]interface{})
+	if !ok {
+		return nil
+	}
+	seq, seqOK := integer(coordinates["seq"])
+	leaf, leafOK := integer(coordinates["leaf_index"])
+	if coordinates["log_id"] != signed.LogID || !seqOK || !leafOK || seq < 1 || leaf != seq-1 {
+		return nil
+	}
+	root, err := hex.DecodeString(signed.Root)
+	if err != nil || !hex64RE.MatchString(signed.Root) {
+		return nil
+	}
+	proof, err := parseInclusionProof(member["inclusion_proof"])
+	if err != nil || proof.Size != signed.MMRSize || proof.LeafIndex != uint64(leaf) || !mmr.VerifyHexInclusion(root, signed.MMRSize, uint64(leaf), capsuleID, proof) {
+		return nil
+	}
+	return signed
 }
