@@ -93,10 +93,21 @@ RECORD_KID = "records-2026"
 DEAL_ID = "deal-7f3a1c"
 CHECKOUT_ID = "chk_7f3a1c"
 ORDER_ID = "ord_7f3a1c"
-TIMESTAMP = "2026-12-01T10:00:00Z"
+TERMS_SEALED = "2026-11-01T00:00:00Z"
+COMPLETED_AT = "2026-12-01T10:00:00Z"
+DELIVERED_AT = "2026-12-03T15:00:00Z"
+RETURNED_AT = "2026-12-05T09:00:00Z"
+HANDLER = "com.example.test_tokenizer"
+HANDLER_ID = "test_tokenizer"
 
 RECORD_SEED = hashlib.sha256(b"ucp-extension example: record key").digest()
 PLATFORM_SCALAR = int.from_bytes(hashlib.sha256(b"ucp-extension example: platform key").digest(), "big") % (adapter.N - 1) + 1
+
+
+def unix(rfc3339: str) -> int:
+    from datetime import datetime
+
+    return int(datetime.fromisoformat(rfc3339.replace("Z", "+00:00")).timestamp())
 
 
 def b64u(data: bytes) -> str:
@@ -137,17 +148,17 @@ def record_uri(name: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def capsule(action_id: str, effect: dict, references: list[dict] | None = None) -> dict:
+def capsule(action_id: str, timestamp: str, effect: dict, references: list[dict] | None = None) -> dict:
     """A format-4 Capsule recording one confirmed effect, signed with the record key."""
     record: dict[str, Any] = {
-        "spec_version": "draft-mih-scitt-agent-action-capsule-06",
+        "spec_version": "draft-mih-scitt-agent-action-capsule-05",  # draft-06 producers emit -05
         "format_version": "4",
         "canonicalization_id": "jcs",
         "action_id": action_id,
         "action_type": "fyi",
         "operator": "shop.example",
         "developer": "shop.example/orders@1",
-        "timestamp": TIMESTAMP,
+        "timestamp": timestamp,
         "assurance": {"effect_mode": "confirmed", "attestation_mode": "self_attested", "ledger_mode": "standalone"},
         "disposition": {"verdict_class": "executed", "decision": "accept", "approver": "policy", "human_disposed": False},
         "effect": {"status": "confirmed", "effect_attestation": "runtime_claimed", **effect},
@@ -236,7 +247,7 @@ def business_profile(terms_capsule: dict) -> dict:
                 AP2: [ucp_entry(AP2, CHECKOUT)],
                 EXT: [ext_entry([CHECKOUT, ORDER], config)],
             },
-            "payment_handlers": {},
+            "payment_handlers": payment_handlers(),
         },
         "keys": business_keys(),
     }
@@ -253,7 +264,7 @@ def platform_profile() -> dict:
                 AP2: [ucp_entry(AP2, CHECKOUT)],
                 EXT: [ext_entry([CHECKOUT, ORDER])],
             },
-            "payment_handlers": {},
+            "payment_handlers": payment_handlers(),
         },
         "keys": [platform_jwk()],
     }
@@ -269,6 +280,14 @@ def card_pointer(card: dict) -> dict:
             "expected_pin": card["anchor"], "uri": BUYER_EVIDENCE}
 
 
+def payment_handlers() -> dict:
+    """One test payment handler, declared by both profiles and named by the completion's instrument."""
+    return {HANDLER: [{"id": HANDLER_ID, "version": "2026-08-25",
+                       "spec": "https://example.com/ucp/test-tokenizer",
+                       "schema": "https://example.com/ucp/test_tokenizer.json",
+                       "available_instruments": [{"type": "card"}]}]}
+
+
 def checkout_capabilities() -> dict:
     return {CHECKOUT: [ucp_entry(CHECKOUT)], AP2: [ucp_entry(AP2, CHECKOUT)], EXT: [ext_entry(CHECKOUT)]}
 
@@ -279,7 +298,7 @@ LINE_ITEM_ID = "li_1"
 def checkout_response(status: str, member: dict, *, order: bool) -> dict:
     body: dict[str, Any] = {
         "ucp": {"version": UCP_VERSION, "status": "success", "capabilities": checkout_capabilities(),
-                "payment_handlers": {}},
+                "payment_handlers": payment_handlers()},
         "id": CHECKOUT_ID,
         "status": status,
         "currency": "USD",
@@ -309,7 +328,7 @@ def sign_mandate(presented: dict) -> str:
 
 
 def order_body(member: dict, *, returned: bool) -> dict:
-    delivered = {"id": "evt_2", "occurred_at": "2026-12-03T15:00:00Z", "type": "delivered",
+    delivered = {"id": "evt_2", "occurred_at": DELIVERED_AT, "type": "delivered",
                  "line_items": [{"id": LINE_ITEM_ID, "quantity": 2}]}
     body: dict[str, Any] = {
         "ucp": {"version": UCP_VERSION, "capabilities": {ORDER: [ucp_entry(ORDER)], EXT: [ext_entry(ORDER)]}},
@@ -317,7 +336,7 @@ def order_body(member: dict, *, returned: bool) -> dict:
         "checkout_id": CHECKOUT_ID,
         "permalink_url": f"{SHOP}/orders/{ORDER_ID}",
         "line_items": [{"id": LINE_ITEM_ID, "item": {"id": "item_123", "title": "Widget", "price": 2500},
-                        "quantity": {"original": 2, "total": 1 if returned else 2, "fulfilled": 2},
+                        "quantity": {"original": 2, "total": 1 if returned else 2, "fulfilled": 1 if returned else 2},
                         "totals": [{"type": "subtotal", "amount": 5000}, {"type": "total", "amount": 5000}],
                         "status": "fulfilled"}],
         "fulfillment": {"events": [delivered]},
@@ -327,13 +346,13 @@ def order_body(member: dict, *, returned: bool) -> dict:
         EXT: member,
     }
     if returned:
-        body["adjustments"] = [{"id": "adj_1", "type": "return", "occurred_at": "2026-12-05T09:00:00Z",
+        body["adjustments"] = [{"id": "adj_1", "type": "return", "occurred_at": RETURNED_AT,
                                 "status": "completed", "line_items": [{"id": LINE_ITEM_ID, "quantity": 1}],
                                 "totals": [{"type": "total", "amount": -2700}]}]
     return body
 
 
-def webhook(body: dict, webhook_id: str, timestamp: int) -> dict:
+def webhook(body: dict, webhook_id: str, timestamp: int, components: list[str] | None = None) -> dict:
     """An order webhook request signed per UCP's REST binding (RFC 9421, RFC 9530)."""
     raw = json.dumps(body, separators=(",", ":"), sort_keys=True)
     digest = "sha-256=:" + base64.b64encode(hashlib.sha256(raw.encode("utf-8")).digest()).decode() + ":"
@@ -344,7 +363,8 @@ def webhook(body: dict, webhook_id: str, timestamp: int) -> dict:
         "Webhook-Timestamp": str(timestamp),
         "Content-Digest": digest,
     }
-    components = ["@method", "@authority", "@path", "ucp-agent", "content-digest", "content-type"]
+    if components is None:
+        components = ["@method", "@authority", "@path", "ucp-agent", "content-digest", "content-type"]
     params = "(" + " ".join(f'"{c}"' for c in components) + f');keyid="{BUSINESS_KID}"'
     headers["Signature-Input"] = f"sig1={params}"
     base = signature_base("POST", WEBHOOK_URL, headers, components, params)
@@ -402,7 +422,7 @@ def ard_entry(commitment_octets: bytes) -> dict:
 def build() -> tuple[dict[str, Any], dict[str, Any]]:
     """Returns (examples, vectors): file name -> JSON value, or bytes for raw files."""
     terms = terms_file()
-    terms_cap = capsule("terms-standing", {"type": "ucp.terms", "response_digest": json_digest(terms)})
+    terms_cap = capsule("terms-standing", TERMS_SEALED, {"type": "ucp.terms", "response_digest": json_digest(terms)})
     terms_ref = {**ref(terms_cap, record_uri("terms-standing")), "document_uri": f"{SHOP}/terms/standing.json"}
     card = buyer_card()
     pointer = card_pointer(card)
@@ -419,7 +439,7 @@ def build() -> tuple[dict[str, Any], dict[str, Any]]:
     # digests it (the deal capsule commits to the mandate string only, note section 6).
     complete_request = {
         "payment": {"instruments": [{
-            "id": "instr_1", "handler_id": "example_handler", "type": "card", "selected": True,
+            "id": "instr_1", "handler_id": HANDLER_ID, "type": "card", "selected": True,
             "display": {"description": "Visa **** 1234"},
             "credential": {"type": "PAYMENT_GATEWAY", "token": "example-payment-token"},
         }]},
@@ -427,14 +447,14 @@ def build() -> tuple[dict[str, Any], dict[str, Any]]:
     }
     completed = checkout_response("completed", member, order=True)
 
-    deal_cap = capsule(DEAL_ID, {"type": "ucp.deal", "external_ref": DEAL_ID,
+    deal_cap = capsule(DEAL_ID, COMPLETED_AT, {"type": "ucp.deal", "external_ref": DEAL_ID,
                                  "request_digest": json_digest(mandate), "response_digest": json_digest(completed)},
                        [cite(terms_cap)])
     deal_ref = ref(deal_cap, record_uri(DEAL_ID))
 
     delivered_snapshot = order_body({"deal_id": DEAL_ID, "deal": deal_ref, "records": []}, returned=False)
     delivered_event = delivered_snapshot["fulfillment"]["events"][0]
-    evt_cap = capsule(f"{DEAL_ID}-evt_2", {"type": "ucp.order_entry", "external_ref": DEAL_ID,
+    evt_cap = capsule(f"{DEAL_ID}-evt_2", "2026-12-03T15:00:05Z", {"type": "ucp.order_entry", "external_ref": DEAL_ID,
                                            "response_digest": json_digest(delivered_event)}, [cite(deal_cap)])
     evt_record = {"target": {"kind": "fulfillment_event", "id": "evt_2"},
                   "record": ref(evt_cap, record_uri(f"{DEAL_ID}-evt_2"))}
@@ -442,7 +462,7 @@ def build() -> tuple[dict[str, Any], dict[str, Any]]:
 
     returned_snapshot = order_body({"deal_id": DEAL_ID, "deal": deal_ref, "records": []}, returned=True)
     adjustment = returned_snapshot["adjustments"][0]
-    adj_cap = capsule(f"{DEAL_ID}-adj_1", {"type": "ucp.order_entry", "external_ref": DEAL_ID,
+    adj_cap = capsule(f"{DEAL_ID}-adj_1", "2026-12-05T09:00:05Z", {"type": "ucp.order_entry", "external_ref": DEAL_ID,
                                            "response_digest": json_digest(adjustment)}, [cite(deal_cap)])
     adj_record = {"target": {"kind": "adjustment", "id": "adj_1"},
                   "record": ref(adj_cap, record_uri(f"{DEAL_ID}-adj_1"))}
@@ -459,8 +479,8 @@ def build() -> tuple[dict[str, Any], dict[str, Any]]:
         "02-checkout-presented-response.json": presented,
         "03-complete-checkout-request.json": complete_request,
         "04-complete-checkout-response.json": completed,
-        "05-webhook-delivered.json": webhook(delivered, "whk_0001", 1796292000),
-        "06-webhook-returned.json": webhook(returned, "whk_0002", 1796461200),
+        "05-webhook-delivered.json": webhook(delivered, "whk_0001", unix(DELIVERED_AT)),
+        "06-webhook-returned.json": webhook(returned, "whk_0002", unix(RETURNED_AT)),
     }
     capsules = {"terms-standing": terms_cap, DEAL_ID: deal_cap, f"{DEAL_ID}-evt_2": evt_cap,
                 f"{DEAL_ID}-adj_1": adj_cap}

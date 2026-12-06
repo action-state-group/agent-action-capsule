@@ -50,7 +50,21 @@
         }
       ]
     },
-    "payment_handlers": {}
+    "payment_handlers": {
+      "com.example.test_tokenizer": [
+        {
+          "id": "test_tokenizer",
+          "version": "2026-08-25",
+          "spec": "https://example.com/ucp/test-tokenizer",
+          "schema": "https://example.com/ucp/test_tokenizer.json",
+          "available_instruments": [
+            {
+              "type": "card"
+            }
+          ]
+        }
+      ]
+    }
   },
   "keys": [
     {

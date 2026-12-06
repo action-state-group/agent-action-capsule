@@ -54,7 +54,7 @@
             "sealed_terms": {
               "type": "agent-action-capsule",
               "digest_alg": "SHA-256",
-              "digest": "d86571017e041abd7ebcd633ba68f7c96c4b6b12911e1cf49e9e12069f8ea55a",
+              "digest": "db5a737d502e71cf496a838d824c1774b0bfa9eaa7b56a377bb3b1e63b74ee5d",
               "uri": "https://shop.example/records/terms-standing.json",
               "document_uri": "https://shop.example/terms/standing.json"
             }
@@ -62,7 +62,21 @@
         }
       ]
     },
-    "payment_handlers": {}
+    "payment_handlers": {
+      "com.example.test_tokenizer": [
+        {
+          "id": "test_tokenizer",
+          "version": "2026-08-25",
+          "spec": "https://example.com/ucp/test-tokenizer",
+          "schema": "https://example.com/ucp/test_tokenizer.json",
+          "available_instruments": [
+            {
+              "type": "card"
+            }
+          ]
+        }
+      ]
+    }
   },
   "keys": [
     {

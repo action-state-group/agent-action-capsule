@@ -12,34 +12,40 @@ Checks, numbered as the note's section 12 numbers them:
 
   1. the extension schema follows UCP's extension schema pattern;
   2. both profiles validate as UCP business and platform profiles, the
-     business config validates against the extension schema, every schema
-     URL passes UCP's authority derivation (run here on the advertised URL,
-     with UCP's own accept and reject table as its test cases), and the
+     business config validates against the extension schema, every
+     advertised schema URL (capabilities, services, payment handlers) passes
+     UCP's authority derivation (run here on the advertised URL, tested
+     against UCP's own accept and reject table and malformed URLs), and the
      record keys are Ed25519 keys in the business keys[];
-  3. UCP's intersection algorithm on the two profiles, including one-parent
-     and no-parent variants, and per-message capability selection;
+  3. UCP's intersection algorithm (highest shared version, then pruning) on
+     the two profiles, with one-parent and no-parent variants, and
+     per-message capability and version selection;
   4. each message validates for its direction and operation against the
      schema composed for that operation, with ucp-schema 1.4.1;
-  5. AP2: merchant_authorization, the synthetic mandate, the session match,
-     the extension member unchanged from consent to completion, and the deal
-     capsule's request_digest;
-  6. webhooks: required headers, Content-Digest, covered components, the
-     RFC 9421 signature under the key of the profile UCP-Agent names, the
-     order and checkout ids, and the webhook_url;
-  7. the order member: deal id and deal reference, record targets, and each
-     record's commitment to its entry;
+  5. AP2: merchant_authorization and the synthetic mandate (alg ES256), the
+     session match, the extension member unchanged from consent to
+     completion, and the payment instrument's handler;
+  6. webhooks: required headers, Content-Digest, strictly parsed
+     Signature-Input and Signature, covered components, the RFC 9421
+     signature under the key of the profile UCP-Agent names, the order and
+     checkout ids, and the webhook_url;
+  7. the order member: deal id and deal reference, one record per entry, and
+     each record's commitment to its entry as the same snapshot shows it;
   8. capsules (recomputed capsule_id, Class 1 verify, producer signature,
-     record key), the deal and terms commitments, the ARD entry and its
-     commitment, and the buyer card;
-  9. every check above fails on a mutation made for it (MUTANTS below).
+     record key), each capsule's role in the note's section 6 table, the deal
+     capsule resolved through the order's reference, the terms chain, the
+     ARD entry and its commitment, and the buyer card;
+  9. every check above fails on a mutation made for it, with the expected
+     diagnostic (MUTANTS below).
 
 It also checks vectors/ucp-extension/SHA256SUMS and
-schemas/vendor/ucp/SHA256SUMS, and reruns the generator into a temporary
-directory to confirm the committed files are its exact output.
+schemas/vendor/ucp/SHA256SUMS against the files present, and reruns the
+generator into a temporary directory to confirm the committed files are its
+exact output.
 
-Check 4 needs the ucp-schema binary (UCP_SCHEMA, or ucp-schema on PATH). When
-it is absent the check is reported as skipped, unless UCP_SCHEMA_REQUIRED=1
-(set in CI), which makes its absence a failure.
+Checks 2 (profile validation) and 4 need the ucp-schema binary (UCP_SCHEMA, or
+ucp-schema on PATH). When it is absent they are reported as skipped, unless
+UCP_SCHEMA_REQUIRED=1 (set in CI), which makes its absence a failure.
 
 Usage:
     python3 schemas/check_ucp_extension_examples.py
@@ -51,8 +57,10 @@ from __future__ import annotations
 import base64
 import copy
 import hashlib
+import ipaddress
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -87,14 +95,17 @@ SCHEMA = ROOT / "schemas" / "ucp-extension-v0.json"
 VENDOR = ROOT / "schemas" / "vendor" / "ucp"
 EXT, CHECKOUT, ORDER, AP2 = gen.EXT, gen.CHECKOUT, gen.ORDER, gen.AP2
 UCP_REMOTE = gen.UCP_BASE
+WIRE_VERSION = "draft-mih-scitt-agent-action-capsule-05"  # draft-06: producers emit -05
 REQUIRED_WEBHOOK_COMPONENTS = ("@method", "@authority", "@path", "ucp-agent", "content-digest", "content-type")
 CARRIER_DESCRIPTION = "Answers evidence requests about its own records; verify the commitment, not this entry"
+WEBHOOKS = ("05-webhook-delivered.json", "06-webhook-returned.json")
+CHECKOUTS = ("02-checkout-presented-response.json", "04-complete-checkout-response.json")
 
 World = dict[str, Any]
 
 
 # ---------------------------------------------------------------------------
-# Loading
+# Loading and helpers
 # ---------------------------------------------------------------------------
 
 
@@ -113,7 +124,18 @@ def served(world: World, uri: str) -> bytes | None:
     return None if name is None else world["vec"].get(name)
 
 
+def served_json(world: World, uri: str) -> Any:
+    data = served(world, uri)
+    return None if data is None else json.loads(data)
+
+
+def body(world: World, name: str) -> dict:
+    return json.loads(world["ex"][name]["body"])
+
+
 def b64u_decode(text: str) -> bytes:
+    if not re.fullmatch(r"[A-Za-z0-9_-]*", text):
+        raise ValueError("not base64url")
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 
@@ -134,6 +156,20 @@ def key_by_kid(keys: list[dict], kid: str) -> dict | None:
     return next((k for k in keys if k.get("kid") == kid), None)
 
 
+def jws_es256_findings(label: str, header_b64: str, message: bytes, sig_b64: str, keys: list[dict]) -> list[str]:
+    try:
+        header = json.loads(b64u_decode(header_b64))
+        signature = b64u_decode(sig_b64)
+    except ValueError:
+        return [f"{label}: header or signature is not base64url JSON"]
+    if header.get("alg") != "ES256":
+        return [f"{label}: protected header alg is {header.get('alg')!r}, not ES256"]
+    key = key_by_kid(keys, header.get("kid", ""))
+    if not key or not es256_ok(key, message, signature):
+        return [f"{label}: signature does not verify under the key its kid names"]
+    return []
+
+
 # ---------------------------------------------------------------------------
 # UCP rules reimplemented for the check
 # ---------------------------------------------------------------------------
@@ -144,29 +180,45 @@ def authority_ok(name: str, url: str) -> bool:
     try:
         parts = urlsplit(url)
         host = parts.hostname
+        parts.port  # noqa: B018 - raises ValueError on an invalid port
     except ValueError:
         return False
-    if parts.scheme != "https" or parts.username is not None or parts.password is not None or not host:
+    if parts.scheme != "https" or "@" in parts.netloc or not host:
         return False
-    host = host.lower().rstrip(".")
+    host = host.rstrip(".")
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        return False
+    except ValueError:
+        pass
+    try:
+        host = host.encode("idna").decode("ascii").lower()
+    except UnicodeError:
+        return False
     labels = host.split(".")
-    if len(labels) < 2 or all(label.isdigit() for label in labels) or ":" in host:
+    if len(labels) < 2 or not all(labels):
         return False
     prefix = ".".join(reversed(labels))
     return name == prefix or name.startswith(prefix + ".")
 
 
-# UCP's own table (overview lines 140-150): (name, host, accepted).
-AUTHORITY_TABLE = (
-    ("dev.ucp.shopping.checkout", "ucp.dev", True),
-    ("dev.ucp.shopping.checkout", "shopping.ucp.dev", True),
-    ("com.example.payments.installments", "example.com", True),
-    ("com.example.pay", "pay.example.com", True),
-    ("com.example.pay", "example.com", True),
-    ("com.example.pay", "evil.example", False),
-    ("dev.ucp.shopping.checkout", "evil.example", False),
-    ("com.examplecorp.pay", "example.com", False),
-    ("com.example.pay", "cdn.example.com", False),
+# UCP's own table (overview lines 140-150), then malformed URLs the algorithm's steps 1-3 reject.
+AUTHORITY_CASES = (
+    ("dev.ucp.shopping.checkout", "https://ucp.dev/s.json", True),
+    ("dev.ucp.shopping.checkout", "https://shopping.ucp.dev/s.json", True),
+    ("com.example.payments.installments", "https://example.com/s.json", True),
+    ("com.example.pay", "https://pay.example.com/s.json", True),
+    ("com.example.pay", "https://example.com/s.json", True),
+    ("com.example.pay", "https://evil.example/s.json", False),
+    ("dev.ucp.shopping.checkout", "https://evil.example/s.json", False),
+    ("com.examplecorp.pay", "https://example.com/s.json", False),
+    ("com.example.pay", "https://cdn.example.com/s.json", False),
+    ("dev.ucp.shopping.checkout", "https://ucp.dev@evil.example/s.json", False),
+    ("dev.ucp.shopping.checkout", "https://ucp.dev:bogus/s.json", False),
+    ("dev.ucp.shopping.checkout", "http://ucp.dev/s.json", False),
+    ("com.example.pay", "https://203.0.113.10/s.json", False),
+    ("com.example.pay", "https://localhost/s.json", False),
+    ("dev.ucp.shopping.checkout", "https://UCP.dev./s.json", True),
 )
 
 
@@ -178,15 +230,14 @@ def parents(entry: dict) -> list[str]:
 
 
 def intersect(business: dict, platform: dict) -> dict[str, dict]:
-    """UCP overview, Intersection Algorithm (lines 1030-1060): shared names and versions, then prune
-    extensions with no parent left, repeated until stable."""
+    """UCP overview, Intersection Algorithm (lines 1030-1060): for each name both declare, the highest
+    shared version; then prune extensions with no parent left, repeated until stable."""
     b, p = business["ucp"]["capabilities"], platform["ucp"]["capabilities"]
     shared: dict[str, dict] = {}
     for name, entries in b.items():
-        versions = {e["version"] for e in p.get(name, [])}
-        match = [e for e in entries if e["version"] in versions]
-        if match:
-            shared[name] = match[0]
+        common = sorted({e["version"] for e in entries} & {e["version"] for e in p.get(name, [])})
+        if common:
+            shared[name] = next(e for e in entries if e["version"] == common[-1])
     while True:
         pruned = {n: e for n, e in shared.items() if not parents(e) or any(x in shared for x in parents(e))}
         if pruned == shared:
@@ -247,27 +298,33 @@ def check_1_schema(world: World, _v: Validator | None) -> list[str]:
     if "capabilities" in req:
         out.append("requires.capabilities present (the note, section 3, declares none)")
     for parent, base in ((CHECKOUT, "schemas/shopping/checkout.json"), (ORDER, "schemas/shopping/order.json")):
-        d = s.get("$defs", {}).get(parent)
-        refs = [x.get("$ref") for x in (d or {}).get("allOf", [])]
-        if f"{UCP_REMOTE}/{base}" not in refs:
+        d = s.get("$defs", {}).get(parent) or {}
+        if f"{UCP_REMOTE}/{base}" not in [x.get("$ref") for x in d.get("allOf", [])]:
             out.append(f"$defs[{parent}] does not compose {base} with allOf")
-        members = [x.get("properties", {}) for x in (d or {}).get("allOf", [])]
-        if not any(EXT in m for m in members):
+        if not any(EXT in x.get("properties", {}) for x in d.get("allOf", [])):
             out.append(f"$defs[{parent}] adds no {EXT} member")
+    return out
+
+
+def advertised_schemas(profile: dict) -> list[tuple[str, str]]:
+    ucp = profile["ucp"]
+    out = []
+    for group in ("capabilities", "services", "payment_handlers"):
+        for name, entries in ucp.get(group, {}).items():
+            out += [(name, e["schema"]) for e in entries if "schema" in e]
     return out
 
 
 def check_2_profiles(world: World, v: Validator | None) -> list[str]:
     out = []
-    for name, host, accepted in AUTHORITY_TABLE:
-        if authority_ok(name, f"https://{host}/schema.json") != accepted:
-            out.append(f"authority derivation disagrees with UCP's table on {name} at {host}")
+    for name, url, accepted in AUTHORITY_CASES:
+        if authority_ok(name, url) != accepted:
+            out.append(f"authority derivation disagrees with UCP on {name} at {url}")
     business, platform = world["ex"]["business-profile.json"], world["ex"]["platform-profile.json"]
     for label, profile in (("business", business), ("platform", platform)):
-        for cap, entries in profile["ucp"]["capabilities"].items():
-            for e in entries:
-                if not authority_ok(cap, e.get("schema", "")):
-                    out.append(f"{label} profile: {cap} schema URL {e.get('schema')} fails authority binding")
+        for name, url in advertised_schemas(profile):
+            if not authority_ok(name, url):
+                out.append(f"{label} profile: {name} schema URL {url} fails authority binding")
         if v is not None:
             code, msg = v.run(profile, "--schema", str(v.tree / "schemas" / "profile.json"),
                               "--def", f"{label}_schema", "--op", "read")
@@ -287,38 +344,49 @@ def check_2_profiles(world: World, v: Validator | None) -> list[str]:
     return out
 
 
-def selected(message: dict) -> dict[str, list[str]]:
-    return {n: parents(e[0]) for n, e in message["ucp"]["capabilities"].items()}
+def selected(message: dict) -> dict[str, tuple[int, str, list[str]]]:
+    return {n: (len(e), e[0]["version"], parents(e[0])) for n, e in message["ucp"]["capabilities"].items()}
 
 
 def check_3_negotiation(world: World, _v: Validator | None) -> list[str]:
     out = []
     business, platform = world["ex"]["business-profile.json"], world["ex"]["platform-profile.json"]
-    if set(intersect(business, platform)) != {CHECKOUT, ORDER, AP2, EXT}:
-        out.append(f"intersection is {sorted(intersect(business, platform))}")
+    for label, profile in (("business", business), ("platform", platform)):
+        declared = [parents(e) for e in profile["ucp"]["capabilities"].get(EXT, [])]
+        if not declared or any(sorted(d) != sorted([CHECKOUT, ORDER]) for d in declared):
+            out.append(f"{label} profile: the extension does not declare both parents")
+    negotiated = intersect(business, platform)
+    if set(negotiated) != {CHECKOUT, ORDER, AP2, EXT}:
+        out.append(f"intersection is {sorted(negotiated)}")
+        return out
     for keep, expect in (({CHECKOUT, AP2, EXT}, True), ({ORDER, EXT}, True), ({EXT}, False)):
         p = copy.deepcopy(platform)
         p["ucp"]["capabilities"] = {n: e for n, e in p["ucp"]["capabilities"].items() if n in keep}
         if (EXT in intersect(business, p)) != expect:
-            out.append(f"with only {sorted(keep - {EXT})} shared the extension is "
-                       f"{'pruned' if expect else 'kept'}")
-    want_checkout = {CHECKOUT: [], AP2: [CHECKOUT], EXT: [CHECKOUT]}
-    for name in ("02-checkout-presented-response.json", "04-complete-checkout-response.json"):
-        if selected(world["ex"][name]) != want_checkout:
-            out.append(f"{name} declares {selected(world['ex'][name])}")
-    for name in ("05-webhook-delivered.json", "06-webhook-returned.json"):
-        body = json.loads(world["ex"][name]["body"])
-        if selected(body) != {ORDER: [], EXT: [ORDER]}:
-            out.append(f"{name} body declares {selected(body)}")
+            out.append(f"with only {sorted(keep - {EXT})} shared the extension is {'pruned' if expect else 'kept'}")
+
+    def want(names: dict[str, list[str]]) -> dict[str, tuple[int, str, list[str]]]:
+        return {n: (1, negotiated[n]["version"], ps) for n, ps in names.items()}
+
+    for name in CHECKOUTS:
+        got = selected(world["ex"][name])
+        if got != want({CHECKOUT: [], AP2: [CHECKOUT], EXT: [CHECKOUT]}):
+            out.append(f"{name} declares {got}")
+    for name in WEBHOOKS:
+        got = selected(body(world, name))
+        if got != want({ORDER: [], EXT: [ORDER]}):
+            out.append(f"{name} body declares {got}")
     return out
 
 
 def op_local_profile(world: World) -> dict:
-    """The platform profile restricted to the negotiated set of the checkout root (note, section 3)."""
+    """The platform profile restricted to the negotiated capabilities and versions of the checkout
+    root (note, section 3)."""
     business, platform = world["ex"]["business-profile.json"], world["ex"]["platform-profile.json"]
     negotiated = intersect(business, platform)
     p = copy.deepcopy(platform)
-    caps = {n: e for n, e in p["ucp"]["capabilities"].items() if n in negotiated and n != ORDER}
+    caps = {n: [e for e in entries if e["version"] == negotiated[n]["version"]]
+            for n, entries in p["ucp"]["capabilities"].items() if n in negotiated and n != ORDER}
     for entries in caps.values():
         for e in entries:
             if "extends" in e:
@@ -336,11 +404,10 @@ def check_4_composed(world: World, v: Validator | None) -> list[str]:
     runs = [
         ("01-create-checkout-request.json", ex["01-create-checkout-request.json"], ("--request", "--op", "create"), profile),
         ("03-complete-checkout-request.json", ex["03-complete-checkout-request.json"], ("--request", "--op", "complete"), profile),
-        ("02-checkout-presented-response.json", ex["02-checkout-presented-response.json"], ("--response", "--op", "update"), None),
+        ("02-checkout-presented-response.json", ex["02-checkout-presented-response.json"], ("--response", "--op", "create"), None),
         ("04-complete-checkout-response.json", ex["04-complete-checkout-response.json"], ("--response", "--op", "complete"), None),
     ]
-    for name in ("05-webhook-delivered.json", "06-webhook-returned.json"):
-        runs.append((name, json.loads(ex[name]["body"]), ("--response", "--op", "read"), None))
+    runs += [(name, body(world, name), ("--response", "--op", "read"), None) for name in WEBHOOKS]
     for name, payload, args, prof in runs:
         code, msg = v.run(payload, *args, profile=prof)
         if code != 0:
@@ -351,155 +418,197 @@ def check_4_composed(world: World, v: Validator | None) -> list[str]:
 def check_5_ap2(world: World, _v: Validator | None) -> list[str]:
     out, ex = [], world["ex"]
     business, platform = ex["business-profile.json"], ex["platform-profile.json"]
-    presented, completed = ex["02-checkout-presented-response.json"], ex["04-complete-checkout-response.json"]
-    for name, signed in (("02", presented), ("04", completed)):
-        header_b64, empty, sig_b64 = signed["ap2"]["merchant_authorization"].split(".")
-        header = json.loads(b64u_decode(header_b64))
-        key = key_by_kid(business["keys"], header.get("kid", ""))
-        body = {k: val for k, val in signed.items() if k != "ap2"}
-        message = f"{header_b64}.{gen.b64u(jcs(body))}".encode("ascii")
-        if empty or not key or not es256_ok(key, message, b64u_decode(sig_b64)):
-            out.append(f"{name}: merchant_authorization does not verify with the business key")
+    presented, completed = ex[CHECKOUTS[0]], ex[CHECKOUTS[1]]
+    for name, signed in ((CHECKOUTS[0], presented), (CHECKOUTS[1], completed)):
+        parts = signed.get("ap2", {}).get("merchant_authorization", "").split(".")
+        if len(parts) != 3 or parts[1]:
+            out.append(f"{name}: merchant_authorization is not a detached JWS")
+            continue
+        payload = {k: val for k, val in signed.items() if k != "ap2"}
+        message = f"{parts[0]}.{gen.b64u(jcs(payload))}".encode("ascii")
+        out += jws_es256_findings(f"{name} merchant_authorization", parts[0], message, parts[2], business["keys"])
     mandate = ex["03-complete-checkout-request.json"]["ap2"]["checkout_mandate"]
-    try:
-        h, p, s = mandate.split(".")
-        header = json.loads(b64u_decode(h))
-        embedded = json.loads(b64u_decode(p))
-    except ValueError:
+    parts = mandate.split(".")
+    if len(parts) != 3:
         return out + ["checkout mandate is not a compact JWS"]
-    key = key_by_kid(platform["keys"], header.get("kid", ""))
-    if not key or not es256_ok(key, f"{h}.{p}".encode("ascii"), b64u_decode(s)):
-        out.append("checkout mandate does not verify with the platform key")
-    if b64u_decode(p) != jcs(presented):
+    out += jws_es256_findings("checkout mandate", parts[0], f"{parts[0]}.{parts[1]}".encode("ascii"), parts[2],
+                              platform["keys"])
+    try:
+        embedded_bytes = b64u_decode(parts[1])
+        embedded = json.loads(embedded_bytes)
+    except ValueError:
+        return out + ["checkout mandate payload is not base64url JSON"]
+    if embedded_bytes != jcs(presented):
         out.append("checkout mandate does not embed the response presented for consent")
     for field in ("id", "totals", "line_items", EXT):
         if embedded.get(field) != completed.get(field):
             out.append(f"mandate's embedded checkout differs from the session in {field}")
     if presented.get(EXT) != completed.get(EXT):
         out.append("extension member changed between consent and completion")
-    deal = vec_json(world, f"capsules/{gen.DEAL_ID}.json")
-    if deal.get("effect", {}).get("request_digest") != json_digest(mandate):
-        out.append("deal capsule request_digest is not the JSON digest of the mandate string")
+    handlers = {h["id"] for entries in completed["ucp"].get("payment_handlers", {}).values() for h in entries}
+    for instrument in ex["03-complete-checkout-request.json"].get("payment", {}).get("instruments", []):
+        if instrument.get("handler_id") not in handlers:
+            out.append(f"payment instrument names handler {instrument.get('handler_id')!r}, not one the checkout offers")
     return out
 
 
-def signature_base(request: dict, components: list[str], params: str) -> str:
-    return gen.signature_base(request["method"], request["target_uri"], request["headers"], components, params)
+SIG_INPUT = re.compile(r'^sig1=(\(((?:"[a-z0-9@-]+")(?: "[a-z0-9@-]+")*)\)((?:;[a-z]+=(?:"[^"\\]*"|[0-9]+))*))$')
+SIG = re.compile(r"^sig1=:([A-Za-z0-9+/]+={0,2}):$")
 
 
 def check_6_webhooks(world: World, _v: Validator | None) -> list[str]:
     out, ex = [], world["ex"]
     business_url = ex["ard-entry.json"]["url"]
     business = ex["business-profile.json"]
-    completed = ex["04-complete-checkout-response.json"]
+    completed = ex[CHECKOUTS[1]]
     webhook_url = ex["platform-profile.json"]["ucp"]["capabilities"][ORDER][0]["config"]["webhook_url"]
-    for name in ("05-webhook-delivered.json", "06-webhook-returned.json"):
+    for name in WEBHOOKS:
         req = ex[name]
         h = {k.lower(): val for k, val in req["headers"].items()}
         if not h.get("webhook-id"):
             out.append(f"{name}: Webhook-Id missing")
-        if not str(h.get("webhook-timestamp", "")).isdigit():
+        if not re.fullmatch(r"[0-9]+", str(h.get("webhook-timestamp", ""))):
             out.append(f"{name}: Webhook-Timestamp missing or not a unix time")
         digest = "sha-256=:" + base64.b64encode(hashlib.sha256(req["body"].encode("utf-8")).digest()).decode() + ":"
         if h.get("content-digest") != digest:
             out.append(f"{name}: Content-Digest does not match the body bytes")
-        sig_input = h.get("signature-input", "")
-        if not sig_input.startswith("sig1=("):
-            out.append(f"{name}: Signature-Input is not one sig1 entry")
-            continue
-        params = sig_input[len("sig1="):]
-        components = [c.strip('"') for c in params[1:params.index(")")].split()]
-        missing = [c for c in REQUIRED_WEBHOOK_COMPONENTS if c not in components]
-        if missing:
-            out.append(f"{name}: signature does not cover {missing}")
-        kid = params.split('keyid="', 1)[1].split('"', 1)[0] if 'keyid="' in params else ""
         if h.get("ucp-agent") != f'profile="{business_url}"':
             out.append(f"{name}: UCP-Agent does not name the business the checkout was made with")
-        key = key_by_kid(business["keys"], kid)
-        sig = h.get("signature", "")
-        raw = base64.b64decode(sig[len("sig1=:"):-1]) if sig.startswith("sig1=:") and sig.endswith(":") else b""
-        if not key or not es256_ok(key, signature_base(req, components, params).encode("utf-8"), raw):
-            out.append(f"{name}: RFC 9421 signature does not verify under the business key")
-        body = json.loads(req["body"])
-        if body.get("id") != completed.get("order", {}).get("id"):
+        m, sm = SIG_INPUT.fullmatch(h.get("signature-input", "")), SIG.fullmatch(h.get("signature", ""))
+        if not m or not sm:
+            out.append(f"{name}: Signature-Input or Signature is not one well-formed sig1 member")
+        else:
+            params, components = m.group(1), [c.strip('"') for c in m.group(2).split(" ")]
+            required = list(REQUIRED_WEBHOOK_COMPONENTS) + (["@query"] if urlsplit(req["target_uri"]).query else [])
+            missing = [c for c in required if c not in components]
+            if missing:
+                out.append(f"{name}: signature does not cover {missing}")
+            kid = re.search(r';keyid="([^"]*)"', m.group(3))
+            key = key_by_kid(business["keys"], kid.group(1)) if kid else None
+            raw = base64.b64decode(sm.group(1), validate=True)
+            base = gen.signature_base(req["method"], req["target_uri"], req["headers"], components, params)
+            if not key or not es256_ok(key, base.encode("utf-8"), raw):
+                out.append(f"{name}: RFC 9421 signature does not verify under the business key")
+        b = json.loads(req["body"])
+        if b.get("id") != completed.get("order", {}).get("id"):
             out.append(f"{name}: order id is not the one the completed checkout named")
-        if body.get("checkout_id") != completed.get("id"):
+        if b.get("checkout_id") != completed.get("id"):
             out.append(f"{name}: checkout_id is not the checkout's id")
         if req["target_uri"] != webhook_url:
             out.append(f"{name}: sent to {req['target_uri']}, not the platform's webhook_url")
     return out
 
 
-def entry_of(body: dict, target: dict) -> list[dict]:
-    pool = body.get("fulfillment", {}).get("events", []) if target["kind"] == "fulfillment_event" \
-        else body.get("adjustments", [])
+def entry_of(b: dict, target: dict) -> list[dict]:
+    pool = b.get("fulfillment", {}).get("events", []) if target["kind"] == "fulfillment_event" \
+        else b.get("adjustments", [])
     return [e for e in pool if e.get("id") == target["id"]]
 
 
 def check_7_order(world: World, _v: Validator | None) -> list[str]:
-    out, ex = [], world["ex"]
-    member = ex["04-complete-checkout-response.json"][EXT]
-    delivered = json.loads(ex["05-webhook-delivered.json"]["body"])
-    returned = json.loads(ex["06-webhook-returned.json"]["body"])
+    out = []
+    member = world["ex"][CHECKOUTS[1]][EXT]
     deals = set()
-    for name, body in (("delivered", delivered), ("returned", returned)):
-        m = body.get(EXT, {})
+    for name in WEBHOOKS:
+        b = body(world, name)
+        m = b.get(EXT, {})
         if m.get("deal_id") != member.get("deal_id"):
             out.append(f"{name}: deal id differs from the checkout's")
         deals.add(json.dumps(m.get("deal"), sort_keys=True))
-        targets = [json.dumps(r["target"], sort_keys=True) for r in m.get("records", [])]
+        records = m.get("records", [])
+        targets = [json.dumps(r["target"], sort_keys=True) for r in records]
         if len(targets) != len(set(targets)):
             out.append(f"{name}: two records name one target")
-        for r in m.get("records", []):
-            found = entry_of(body, r["target"])
+        # The example seals every entry it shows: each event and adjustment has its record.
+        entries = [("fulfillment_event", e["id"]) for e in b.get("fulfillment", {}).get("events", [])]
+        entries += [("adjustment", e["id"]) for e in b.get("adjustments", [])]
+        for kind, eid in entries:
+            if not any(r["target"] == {"kind": kind, "id": eid} for r in records):
+                out.append(f"{name}: {kind} {eid} has no record")
+        for r in records:
+            found = entry_of(b, r["target"])
             if len(found) != 1:
                 out.append(f"{name}: record target {r['target']} names {len(found)} entries")
                 continue
-            data = served(world, r["record"]["uri"])
-            cap = json.loads(data) if data else {}
-            eff = cap.get("effect", {})
-            if eff.get("response_digest") != json_digest(found[0]):
+            cap = served_json(world, r["record"]["uri"]) or {}
+            if cap.get("effect", {}).get("response_digest") != json_digest(found[0]):
                 out.append(f"{name}: record for {r['target']['id']} does not commit to the entry as shown")
-            if eff.get("external_ref") != member.get("deal_id"):
-                out.append(f"{name}: record for {r['target']['id']} names another deal")
-            cited = [x.get("digest") for x in cap.get("references", [])]
-            if m.get("deal", {}).get("digest") not in cited:
-                out.append(f"{name}: record for {r['target']['id']} does not cite the deal capsule")
     if len(deals) != 1:
         out.append("delivered and returned carry different deal capsules")
-    if not entry_of(returned, {"kind": "fulfillment_event", "id": "evt_2"}):
+    if not entry_of(body(world, WEBHOOKS[1]), {"kind": "fulfillment_event", "id": "evt_2"}):
         out.append("the delivery is not listed in the returned snapshot")
     return out
 
 
-def capsule_refs(world: World) -> list[tuple[str, dict]]:
+def capsule_refs(world: World) -> list[tuple[str, str, dict]]:
+    """(label, role, reference) for every capsule reference the example carries."""
     ex = world["ex"]
-    refs = [("sealed_terms", ex["business-profile.json"]["ucp"]["capabilities"][EXT][0]["config"]["sealed_terms"])]
-    for name in ("02-checkout-presented-response.json", "04-complete-checkout-response.json"):
-        refs.append((f"{name} terms", ex[name][EXT]["terms"]))
-    for name in ("05-webhook-delivered.json", "06-webhook-returned.json"):
-        m = json.loads(ex[name]["body"])[EXT]
-        refs.append((f"{name} deal", m["deal"]))
-        refs += [(f"{name} record {r['target']['id']}", r["record"]) for r in m["records"]]
+    refs = [("sealed_terms", "terms", ex["business-profile.json"]["ucp"]["capabilities"][EXT][0]["config"]["sealed_terms"])]
+    refs += [(f"{name} terms", "terms", ex[name][EXT]["terms"]) for name in CHECKOUTS]
+    for name in WEBHOOKS:
+        m = body(world, name)[EXT]
+        refs.append((f"{name} deal", "deal", m["deal"]))
+        refs += [(f"{name} record {r['target']['id']}", "entry", r["record"]) for r in m["records"]]
     return refs
 
 
+def role_findings(label: str, role: str, cap: dict, world: World) -> list[str]:
+    """The note's section 6 table: what each capsule commits to."""
+    out, eff = [], cap.get("effect", {})
+    completed = world["ex"][CHECKOUTS[1]]
+    deal_id = completed[EXT]["deal_id"]
+    sealed = world["ex"]["business-profile.json"]["ucp"]["capabilities"][EXT][0]["config"]["sealed_terms"]["digest"]
+    cited = [r.get("digest") for r in cap.get("references", [])]
+    if cap.get("spec_version") != WIRE_VERSION:
+        out.append(f"{label}: spec_version is not {WIRE_VERSION}")
+    if eff.get("status") != "confirmed" or "response_digest" not in eff:
+        out.append(f"{label}: effect is not a confirmed effect with a response_digest")
+    want_type = {"terms": "ucp.terms", "deal": "ucp.deal", "entry": "ucp.order_entry"}[role]
+    if eff.get("type") != want_type:
+        out.append(f"{label}: effect.type is {eff.get('type')!r}, not {want_type}")
+    if role == "terms":
+        standing = cap.get("capsule_id") == sealed
+        if standing and ("external_ref" in eff or cited):
+            out.append(f"{label}: the standing terms capsule names a deal or cites a record")
+        if not standing and (eff.get("external_ref") != deal_id or cited != [sealed]):
+            out.append(f"{label}: per-buyer terms capsule does not name the deal and cite the sealed terms")
+        if "request_digest" in eff:
+            out.append(f"{label}: terms capsule carries a request_digest")
+    elif role == "deal":
+        mandate = world["ex"]["03-complete-checkout-request.json"]["ap2"]["checkout_mandate"]
+        if eff.get("external_ref") != deal_id:
+            out.append(f"{label}: deal capsule names another deal")
+        if eff.get("request_digest") != json_digest(mandate):
+            out.append(f"{label}: deal capsule request_digest is not the JSON digest of the mandate string")
+        if eff.get("response_digest") != json_digest(completed):
+            out.append(f"{label}: deal capsule does not commit to the completed checkout")
+        if completed[EXT]["terms"]["digest"] not in cited:
+            out.append(f"{label}: deal capsule does not cite the checkout's terms capsule")
+    else:
+        deal = body(world, WEBHOOKS[0])[EXT]["deal"]["digest"]
+        if eff.get("external_ref") != deal_id or "request_digest" in eff or deal not in cited:
+            out.append(f"{label}: order entry record does not name the deal and cite the deal capsule")
+    return out
+
+
 def verify_commitment(data: bytes) -> str | None:
-    """evidence-commitment-carriers-v0 section 6, the checks a carrier-only reader runs (V2-V3)."""
+    """evidence-commitment-carriers-v0 section 3 form and section 6 V2-V3, the checks a carrier-only reader runs."""
     c = json.loads(data)
     if c.get("profile") != "evidence-commitment/1" or not isinstance(c.get("sig"), dict):
         return "not an evidence-commitment/1"
-    key = load_der_public_key(base64.b64decode(c["spki"]))
+    if c["sig"].get("alg") != "Ed25519" or c["sig"].get("canon") != "jcs":
+        return "sig alg or canon is not Ed25519 / jcs"
+    key = load_der_public_key(base64.b64decode(c["spki"], validate=True))
     if not isinstance(key, Ed25519PublicKey):
         return "spki is not Ed25519"
     raw = key.public_bytes(Encoding.Raw, PublicFormat.Raw)
     if raw.hex() != c.get("key_id"):
         return "key_id is not the spki's key"
-    body = {k: val for k, val in c.items() if k != "sig"}
-    if c["sig"].get("alg") != "Ed25519" or not verify_strict(raw, jcs(body), b64u_decode(c["sig"]["value"])):
+    unsigned = {k: val for k, val in c.items() if k != "sig"}
+    if not verify_strict(raw, jcs(unsigned), b64u_decode(c["sig"]["value"])):
         return "commitment signature does not verify"
     for staple in [c["checkpoint"], *c["history_cards"]]:
-        if hashlib.sha256(base64.b64decode(staple["bytes"])).hexdigest() != staple["sha256"]:
+        if hashlib.sha256(base64.b64decode(staple["bytes"], validate=True)).hexdigest() != staple["sha256"]:
             return "a stapled digest does not match its bytes"
     return None
 
@@ -510,14 +619,12 @@ def check_8_records(world: World, _v: Validator | None) -> list[str]:
     config = business["ucp"]["capabilities"][EXT][0]["config"]
     record_keys = {b64u_decode(k["x"]).hex() for kid in config["record_kids"]
                    if (k := key_by_kid(business["keys"], kid)) and k.get("kty") == "OKP"}
-    for label, ref in capsule_refs(world):
-        data = served(world, ref["uri"])
-        if data is None:
+    for label, role, ref in capsule_refs(world):
+        cap = served_json(world, ref["uri"])
+        if cap is None:
             out.append(f"{label}: {ref['uri']} resolves to no committed capsule")
             continue
-        cap = json.loads(data)
-        cid = compute_capsule_id(cap)
-        if not (cid == cap.get("capsule_id") == ref["digest"]):
+        if not (compute_capsule_id(cap) == cap.get("capsule_id") == ref["digest"]):
             out.append(f"{label}: capsule_id, carried id and reference disagree")
         if not verify(cap).ok:
             out.append(f"{label}: capsule fails Class 1 verification")
@@ -525,27 +632,18 @@ def check_8_records(world: World, _v: Validator | None) -> list[str]:
             out.append(f"{label}: producer signature does not verify")
         if cap.get("key_id") not in record_keys:
             out.append(f"{label}: capsule is not signed by a record key the business profile names")
-    for label, ref in capsule_refs(world):
-        if "document_uri" in ref:
-            terms_cap, doc = served(world, ref["uri"]), served(world, ref["document_uri"])
-            if terms_cap is None or doc is None or \
-                    json.loads(terms_cap)["effect"]["response_digest"] != json_digest(json.loads(doc)):
+        out += role_findings(label, role, cap, world)
+        if role == "terms":
+            doc = served_json(world, ref.get("document_uri", ""))
+            if doc is None or cap.get("effect", {}).get("response_digest") != json_digest(doc):
                 out.append(f"{label}: terms file does not match the terms capsule")
-    completed = ex["04-complete-checkout-response.json"]
-    deal = vec_json(world, f"capsules/{gen.DEAL_ID}.json")
-    if deal["effect"].get("response_digest") != json_digest(completed):
-        out.append("deal capsule does not commit to the completed checkout")
-    if deal["effect"].get("external_ref") != completed[EXT]["deal_id"]:
-        out.append("deal capsule names another deal")
-    if completed[EXT]["terms"]["digest"] not in [r.get("digest") for r in deal.get("references", [])]:
-        out.append("deal capsule does not cite the terms capsule")
     ard = ex["ard-entry.json"]
     if ard.get("url") != gen.BUSINESS_PROFILE_URL or ard.get("type") != "application/json":
         out.append("ARD entry's artifact is not the business profile")
     atts = ard.get("trustManifest", {}).get("attestations", [])
     if len(atts) != 1 or set(atts[0]) != {"type", "uri", "mediaType", "digest", "description"} \
             or atts[0].get("description") != CARRIER_DESCRIPTION or atts[0].get("type") != "evidence-commitment/1" \
-            or atts[0].get("mediaType") != "application/json":
+            or atts[0].get("mediaType") != "application/json" or not atts[0].get("uri", "").startswith("https://"):
         out.append("ARD attestation is not the carrier entry of carriers section 5.1")
     elif (data := served(world, atts[0]["uri"])) is None or \
             atts[0]["digest"] != "sha256:" + hashlib.sha256(data).hexdigest():
@@ -559,7 +657,7 @@ def check_8_records(world: World, _v: Validator | None) -> list[str]:
     if pointer["digest"] != hashlib.sha256(jcs(card)).hexdigest() or pointer["expected_pin"] != card.get("anchor") \
             or pointer["form"] not in config.get("card_forms", []) or pointer["form"] != card.get("derivation"):
         out.append("buyer card pointer does not name the committed card")
-    if completed[EXT].get("buyer_card") != pointer:
+    if ex[CHECKOUTS[1]][EXT].get("buyer_card") != pointer:
         out.append("the completed checkout does not echo the buyer card pointer")
     return out
 
@@ -577,14 +675,38 @@ CHECKS: list[tuple[str, Callable[[World, Validator | None], list[str]]]] = [
 
 
 # ---------------------------------------------------------------------------
-# Mutants (check 9): each breaks one thing; the named check must then fail.
+# Mutants (check 9). Each breaks one property, re-signing whatever it must so that only that property
+# is broken; the named check must then report a finding containing the expected text.
 # ---------------------------------------------------------------------------
 
 
-def set_body(world: World, name: str, edit: Callable[[dict], None]) -> None:
-    body = json.loads(world["ex"][name]["body"])
-    edit(body)
-    world["ex"][name]["body"] = json.dumps(body, separators=(",", ":"), sort_keys=True)
+def resign_webhook(w: World, name: str, edit: Callable[[dict], None] | None = None,
+                   components: list[str] | None = None) -> None:
+    b = body(w, name)
+    if edit:
+        edit(b)
+    h = w["ex"][name]["headers"]
+    w["ex"][name] = gen.webhook(b, h["Webhook-Id"], int(h["Webhook-Timestamp"]), components)
+
+
+def resign_checkouts(w: World, edit: Callable[[dict], None]) -> None:
+    """Edit both checkout responses, re-sign them, and re-sign the mandate over the new presented one."""
+    from generate_ucp_adapter_vectors import _private_scalar, sign_checkout
+
+    for name in CHECKOUTS:
+        payload = {k: val for k, val in w["ex"][name].items() if k != "ap2"}
+        edit(payload)
+        w["ex"][name] = sign_checkout(payload, _private_scalar())
+    w["ex"]["03-complete-checkout-request.json"]["ap2"]["checkout_mandate"] = gen.sign_mandate(w["ex"][CHECKOUTS[0]])
+
+
+def add_capsule(w: World, name: str, cap: dict) -> dict:
+    uri = gen.record_uri(name)
+    w["vec"][f"capsules/{name}.json"] = json.dumps(cap).encode()
+    manifest = vec_json(w, "manifest.json")
+    manifest["served"][uri] = f"capsules/{name}.json"
+    w["vec"]["manifest.json"] = json.dumps(manifest).encode()
+    return gen.ref(cap, uri)
 
 
 def m_requires_caps(w: World) -> None:
@@ -596,16 +718,24 @@ def m_wrong_host(w: World) -> None:
         "https://evil.example/ucp/2026-12-06/schemas/evidence_link.json"
 
 
+def m_service_host(w: World) -> None:
+    w["ex"]["business-profile.json"]["ucp"]["services"]["dev.ucp.shopping"][0]["schema"] = "https://evil.example/x.json"
+
+
 def m_no_record_kids(w: World) -> None:
     del w["ex"]["business-profile.json"]["ucp"]["capabilities"][EXT][0]["config"]["record_kids"]
 
 
 def m_response_both_parents(w: World) -> None:
-    w["ex"]["04-complete-checkout-response.json"]["ucp"]["capabilities"][EXT][0]["extends"] = [CHECKOUT, ORDER]
+    w["ex"][CHECKOUTS[1]]["ucp"]["capabilities"][EXT][0]["extends"] = [CHECKOUT, ORDER]
+
+
+def m_platform_one_parent(w: World) -> None:
+    w["ex"]["platform-profile.json"]["ucp"]["capabilities"][EXT][0]["extends"] = CHECKOUT
 
 
 def m_member_type(w: World) -> None:
-    w["ex"]["04-complete-checkout-response.json"][EXT]["deal_id"] = 7
+    w["ex"][CHECKOUTS[1]][EXT]["deal_id"] = 7
 
 
 def m_request_deal_id(w: World) -> None:
@@ -616,43 +746,94 @@ def m_terms_changed(w: World) -> None:
     """A terms-only change after consent, re-signed by the business: only the mandate match catches it."""
     from generate_ucp_adapter_vectors import _private_scalar, sign_checkout
 
-    completed = w["ex"]["04-complete-checkout-response.json"]
-    body = {k: val for k, val in completed.items() if k != "ap2"}
-    body[EXT]["terms"]["digest"] = "0" * 64
-    w["ex"]["04-complete-checkout-response.json"] = sign_checkout(body, _private_scalar())
+    payload = {k: val for k, val in w["ex"][CHECKOUTS[1]].items() if k != "ap2"}
+    payload[EXT]["terms"]["digest"] = "0" * 64
+    w["ex"][CHECKOUTS[1]] = sign_checkout(payload, _private_scalar())
 
 
 def m_other_mandate(w: World) -> None:
-    other = copy.deepcopy(w["ex"]["02-checkout-presented-response.json"])
+    other = copy.deepcopy(w["ex"][CHECKOUTS[0]])
     other["id"] = "chk_other"
     w["ex"]["03-complete-checkout-request.json"]["ap2"]["checkout_mandate"] = gen.sign_mandate(other)
 
 
+def m_alg_none(w: World) -> None:
+    """merchant_authorization signed with ES256 under a header that declares another algorithm."""
+    from generate_ucp_adapter_vectors import KID, _private_scalar, sign_es256
+
+    signed = w["ex"][CHECKOUTS[1]]
+    header = gen.b64u(json.dumps({"alg": "none", "kid": KID}, separators=(",", ":")).encode("ascii"))
+    payload = {k: val for k, val in signed.items() if k != "ap2"}
+    r, s = sign_es256(_private_scalar(), f"{header}.{gen.b64u(jcs(payload))}".encode("ascii"))
+    signed["ap2"]["merchant_authorization"] = f"{header}..{gen.b64u(r.to_bytes(32, 'big') + s.to_bytes(32, 'big'))}"
+
+
+def m_unknown_handler(w: World) -> None:
+    w["ex"]["03-complete-checkout-request.json"]["payment"]["instruments"][0]["handler_id"] = "other_handler"
+
+
 def m_body_byte(w: World) -> None:
-    w["ex"]["05-webhook-delivered.json"]["body"] = w["ex"]["05-webhook-delivered.json"]["body"].replace(
-        '"currency":"USD"', '"currency":"EUR"')
+    w["ex"][WEBHOOKS[0]]["body"] = w["ex"][WEBHOOKS[0]]["body"].replace('"currency":"USD"', '"currency":"EUR"')
 
 
 def m_no_webhook_id(w: World) -> None:
-    del w["ex"]["06-webhook-returned.json"]["headers"]["Webhook-Id"]
+    del w["ex"][WEBHOOKS[1]]["headers"]["Webhook-Id"]
 
 
 def m_uncovered_agent(w: World) -> None:
-    h = w["ex"]["05-webhook-delivered.json"]["headers"]
-    h["Signature-Input"] = h["Signature-Input"].replace(' "ucp-agent"', "")
+    resign_webhook(w, WEBHOOKS[0], components=["@method", "@authority", "@path", "content-digest", "content-type"])
+
+
+def m_signature_garbage(w: World) -> None:
+    h = w["ex"][WEBHOOKS[0]]["headers"]
+    h["Signature"] = h["Signature"][:10] + "!" + h["Signature"][10:]
 
 
 def m_deal_id_changed(w: World) -> None:
-    set_body(w, "06-webhook-returned.json", lambda b: b[EXT].__setitem__("deal_id", "deal-other"))
+    resign_webhook(w, WEBHOOKS[1], lambda b: b[EXT].__setitem__("deal_id", "deal-other"))
 
 
-def m_pending_return(w: World) -> None:
-    set_body(w, "06-webhook-returned.json", lambda b: b["adjustments"][0].__setitem__("status", "pending"))
+def m_records_removed(w: World) -> None:
+    resign_webhook(w, WEBHOOKS[1], lambda b: b[EXT].__setitem__("records", []))
+
+
+def m_pending_record(w: World) -> None:
+    """A valid, signed record of the return while pending, listed against the completed return."""
+    pending = copy.deepcopy(body(w, WEBHOOKS[1])["adjustments"][0])
+    pending["status"] = "pending"
+    cap = gen.capsule(f"{gen.DEAL_ID}-adj_1-pending", "2026-12-05T09:00:01Z",
+                      {"type": "ucp.order_entry", "external_ref": gen.DEAL_ID, "response_digest": json_digest(pending)},
+                      [gen.cite(vec_json(w, f"capsules/{gen.DEAL_ID}.json"))])
+    ref = add_capsule(w, f"{gen.DEAL_ID}-adj_1-pending", cap)
+
+    def edit(b: dict) -> None:
+        for r in b[EXT]["records"]:
+            if r["target"]["id"] == "adj_1":
+                r["record"] = ref
+
+    resign_webhook(w, WEBHOOKS[1], edit)
+
+
+def m_deal_is_terms(w: World) -> None:
+    """Both webhooks point their deal reference at the (valid, signed) standing terms capsule."""
+    terms = w["ex"]["business-profile.json"]["ucp"]["capabilities"][EXT][0]["config"]["sealed_terms"]
+    ref = {k: terms[k] for k in ("type", "digest_alg", "digest", "uri")}
+    for name in WEBHOOKS:
+        resign_webhook(w, name, lambda b: b[EXT].__setitem__("deal", ref))
+
+
+def m_terms_not_sealed(w: World) -> None:
+    """The checkout names a valid per-buyer terms capsule that does not cite the sealed terms."""
+    terms_doc = vec_json(w, "terms-standing.json")
+    cap = gen.capsule("terms-unlinked", gen.COMPLETED_AT,
+                      {"type": "ucp.terms", "external_ref": gen.DEAL_ID, "response_digest": json_digest(terms_doc)})
+    ref = {**add_capsule(w, "terms-unlinked", cap), "document_uri": f"{gen.SHOP}/terms/standing.json"}
+    resign_checkouts(w, lambda c: c[EXT].__setitem__("terms", ref))
 
 
 def m_capsule_tampered(w: World) -> None:
-    cap = json.loads(w["vec"][f"capsules/{gen.DEAL_ID}-adj_1.json"])
-    cap["timestamp"] = "2026-12-02T10:00:00Z"
+    cap = vec_json(w, f"capsules/{gen.DEAL_ID}-adj_1.json")
+    cap["timestamp"] = "2026-12-06T10:00:00Z"
     w["vec"][f"capsules/{gen.DEAL_ID}-adj_1.json"] = json.dumps(cap).encode()
 
 
@@ -664,35 +845,54 @@ def m_ard_description(w: World) -> None:
     del w["ex"]["ard-entry.json"]["trustManifest"]["attestations"][0]["description"]
 
 
+def m_commitment_canon(w: World) -> None:
+    """A commitment declaring another canonicalization, its carrier digest updated to match."""
+    c = vec_json(w, "commitment.json")
+    c["sig"]["canon"] = "other"
+    data = jcs(c)
+    w["vec"]["commitment.json"] = data
+    w["ex"]["ard-entry.json"]["trustManifest"]["attestations"][0]["digest"] = "sha256:" + hashlib.sha256(data).hexdigest()
+
+
 def m_card_digest(w: World) -> None:
     w["ex"]["01-create-checkout-request.json"][EXT]["buyer_card"]["digest"] = "1" * 64
 
 
 def m_terms_file(w: World) -> None:
-    terms = json.loads(w["vec"]["terms-standing.json"])
+    terms = vec_json(w, "terms-standing.json")
     terms["returns"]["window_days"] = 14
     w["vec"]["terms-standing.json"] = json.dumps(terms).encode()
 
 
-MUTANTS: list[tuple[str, Callable[[World], None], str]] = [
-    ("requires.capabilities declared", m_requires_caps, "1 schema pattern"),
-    ("schema URL on another host", m_wrong_host, "2 profiles and authority"),
-    ("config without record_kids", m_no_record_kids, "2 profiles and authority"),
-    ("response names both parents", m_response_both_parents, "3 negotiation and selection"),
-    ("member deal_id not a string", m_member_type, "4 composed validation"),
-    ("deal_id in a create request", m_request_deal_id, "4 composed validation"),
-    ("terms changed after consent, re-signed", m_terms_changed, "5 AP2"),
-    ("mandate of another checkout", m_other_mandate, "5 AP2"),
-    ("webhook body byte changed", m_body_byte, "6 webhooks"),
-    ("Webhook-Id missing", m_no_webhook_id, "6 webhooks"),
-    ("ucp-agent not covered", m_uncovered_agent, "6 webhooks"),
-    ("returned deal id changed", m_deal_id_changed, "7 order member"),
-    ("pending return against a completed record", m_pending_return, "7 order member"),
-    ("record capsule tampered", m_capsule_tampered, "8 records, ARD, card"),
-    ("record key not the signer", m_other_key, "8 records, ARD, card"),
-    ("ARD attestation without description", m_ard_description, "8 records, ARD, card"),
-    ("buyer card digest changed", m_card_digest, "8 records, ARD, card"),
-    ("terms file changed", m_terms_file, "8 records, ARD, card"),
+MUTANTS: list[tuple[str, Callable[[World], None], str, str]] = [
+    ("requires.capabilities declared", m_requires_caps, "1 schema pattern", "requires.capabilities"),
+    ("extension schema URL on another host", m_wrong_host, "2 profiles and authority", "fails authority binding"),
+    ("service schema URL on another host", m_service_host, "2 profiles and authority", "fails authority binding"),
+    ("config without record_kids", m_no_record_kids, "2 profiles and authority", "business_config"),
+    ("response names both parents", m_response_both_parents, "3 negotiation and selection", "declares"),
+    ("platform declares one parent", m_platform_one_parent, "3 negotiation and selection", "both parents"),
+    ("member deal_id not a string", m_member_type, "4 composed validation", "not of type"),
+    ("deal_id in a create request", m_request_deal_id, "4 composed validation", "deal_id"),
+    ("terms changed after consent, re-signed", m_terms_changed, "5 AP2", "consent and completion"),
+    ("mandate of another checkout", m_other_mandate, "5 AP2", "does not embed"),
+    ("merchant_authorization declares alg none", m_alg_none, "5 AP2", "not ES256"),
+    ("instrument names an unknown handler", m_unknown_handler, "5 AP2", "handler"),
+    ("webhook body byte changed", m_body_byte, "6 webhooks", "Content-Digest"),
+    ("Webhook-Id missing", m_no_webhook_id, "6 webhooks", "Webhook-Id"),
+    ("ucp-agent not covered, re-signed", m_uncovered_agent, "6 webhooks", "does not cover"),
+    ("Signature byte sequence malformed", m_signature_garbage, "6 webhooks", "well-formed"),
+    ("returned deal id changed, re-signed", m_deal_id_changed, "7 order member", "deal id differs"),
+    ("returned records removed, re-signed", m_records_removed, "7 order member", "has no record"),
+    ("pending-return record against the completed return", m_pending_record, "7 order member",
+     "does not commit to the entry"),
+    ("deal reference points at the terms capsule", m_deal_is_terms, "8 records, ARD, card", "effect.type"),
+    ("checkout terms do not cite the sealed terms", m_terms_not_sealed, "8 records, ARD, card", "sealed terms"),
+    ("record capsule tampered", m_capsule_tampered, "8 records, ARD, card", "disagree"),
+    ("record key not the signer", m_other_key, "8 records, ARD, card", "record key"),
+    ("ARD attestation without description", m_ard_description, "8 records, ARD, card", "carrier entry"),
+    ("commitment canon not jcs, digest updated", m_commitment_canon, "8 records, ARD, card", "canon"),
+    ("buyer card digest changed", m_card_digest, "8 records, ARD, card", "buyer card pointer"),
+    ("terms file changed", m_terms_file, "8 records, ARD, card", "terms file"),
 ]
 
 
@@ -701,22 +901,41 @@ MUTANTS: list[tuple[str, Callable[[World], None], str]] = [
 # ---------------------------------------------------------------------------
 
 
-def check_sums(directory: Path) -> list[str]:
-    out = []
+def check_sums(directory: Path, own: frozenset[str] = frozenset()) -> list[str]:
+    """SHA256SUMS lists every file in the directory but itself and the files named in own, once, with its digest."""
+    out, listed = [], []
+    label = directory.relative_to(ROOT) if directory.is_relative_to(ROOT) else directory
     for line in (directory / "SHA256SUMS").read_text().splitlines():
-        digest, name = line.split("  ", 1)
+        digest, sep, name = line.partition("  ")
+        if not sep or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            out.append(f"{label}/SHA256SUMS: malformed line {line!r}")
+            continue
+        listed.append(name)
         path = directory / name
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
-            out.append(f"{directory.relative_to(ROOT)}/SHA256SUMS: {name} does not match")
+            out.append(f"{label}/SHA256SUMS: {name} does not match")
+    present = sorted(p.relative_to(directory).as_posix() for p in directory.rglob("*")
+                     if p.is_file() and p.name != "SHA256SUMS" and p.relative_to(directory).as_posix() not in own)
+    if sorted(listed) != present:
+        out.append(f"{label}/SHA256SUMS does not list exactly the files present")
     return out
+
+
+def sums_self_test() -> list[str]:
+    """The SHA256SUMS check fails when a row is removed (check 9)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        copy_dir = Path(tmp) / "v"
+        shutil.copytree(VECTORS, copy_dir)
+        sums = copy_dir / "SHA256SUMS"
+        sums.write_text("".join(sums.read_text().splitlines(keepends=True)[1:]))
+        return [] if check_sums(copy_dir) else ["mutant SHA256SUMS row removed: check still passes"]
 
 
 def check_drift() -> list[str]:
     with tempfile.TemporaryDirectory() as tmp:
         ex_dir, vec_dir = Path(tmp) / "ex", Path(tmp) / "vec"
-        if (VECTORS / "README.md").is_file():
-            vec_dir.mkdir()
-            shutil.copy(VECTORS / "README.md", vec_dir / "README.md")
+        vec_dir.mkdir()
+        shutil.copy(VECTORS / "README.md", vec_dir / "README.md")
         gen.write(ex_dir, vec_dir)
         out = []
         for fresh_dir, committed_dir in ((ex_dir, EXAMPLES), (vec_dir, VECTORS)):
@@ -731,19 +950,19 @@ def check_drift() -> list[str]:
 
 def main() -> int:
     findings: list[str] = []
-    findings += check_sums(VENDOR)
+    findings += check_sums(VENDOR, frozenset({"README.md"}))  # README.md is this repository's, not upstream's
     findings += check_sums(VECTORS)
+    findings += sums_self_test()
     findings += check_drift()
     binary = ucp_schema_binary()
-    required = os.environ.get("UCP_SCHEMA_REQUIRED") == "1"
     validator = None
     if binary is None:
-        if required:
+        if os.environ.get("UCP_SCHEMA_REQUIRED") == "1":
             findings.append("ucp-schema not found and UCP_SCHEMA_REQUIRED=1")
         else:
             print("SKIP: ucp-schema not found; checks 2 (profile validation) and 4 skipped")
     else:
-        validator = Validator(binary, load_world()["schema"])
+        validator = Validator(binary, json.loads(SCHEMA.read_text()))
     try:
         world = load_world()
         for name, fn in CHECKS:
@@ -751,17 +970,17 @@ def main() -> int:
             findings += [f"check {name}: {f}" for f in got]
             if not got:
                 print(f"ok    check {name}")
-        for label, mutate, target in MUTANTS:
+        for label, mutate, target, expect in MUTANTS:
             if validator is None and target == "4 composed validation":
                 print(f"SKIP  mutant {label} (needs ucp-schema)")
                 continue
             w = copy.deepcopy(world)
             mutate(w)
-            fn = dict(CHECKS)[target]
-            if fn(w, validator):
+            got = dict(CHECKS)[target](w, validator)
+            if any(expect in f for f in got):
                 print(f"ok    mutant {label} fails check {target}")
             else:
-                findings.append(f"mutant {label}: check {target} still passes")
+                findings.append(f"mutant {label}: check {target} did not report {expect!r} (got {got})")
     finally:
         if validator is not None:
             validator.close()

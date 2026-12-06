@@ -27,7 +27,21 @@
         }
       ]
     },
-    "payment_handlers": {}
+    "payment_handlers": {
+      "com.example.test_tokenizer": [
+        {
+          "id": "test_tokenizer",
+          "version": "2026-08-25",
+          "spec": "https://example.com/ucp/test-tokenizer",
+          "schema": "https://example.com/ucp/test_tokenizer.json",
+          "available_instruments": [
+            {
+              "type": "card"
+            }
+          ]
+        }
+      ]
+    }
   },
   "id": "chk_7f3a1c",
   "status": "ready_for_complete",
@@ -78,7 +92,7 @@
     "terms": {
       "type": "agent-action-capsule",
       "digest_alg": "SHA-256",
-      "digest": "d86571017e041abd7ebcd633ba68f7c96c4b6b12911e1cf49e9e12069f8ea55a",
+      "digest": "db5a737d502e71cf496a838d824c1774b0bfa9eaa7b56a377bb3b1e63b74ee5d",
       "uri": "https://shop.example/records/terms-standing.json",
       "document_uri": "https://shop.example/terms/standing.json"
     },
@@ -91,6 +105,6 @@
     }
   },
   "ap2": {
-    "merchant_authorization": "eyJhbGciOiJFUzI1NiIsImtpZCI6InJmYzc1MTUtYXBwZW5kaXgtYTMifQ.._-Lzmj4kZ8bcb6b5q1yfi_8ULNpAMRS-dI0k-zdDpkwbD818xeeNiwYQ9b644FO91I1_pgh-8NBzEpfRY0V_dw"
+    "merchant_authorization": "eyJhbGciOiJFUzI1NiIsImtpZCI6InJmYzc1MTUtYXBwZW5kaXgtYTMifQ..alqvt9yKGfemKtMcVVae9YEfi5FGMLHI9gfQ9hWEZudEUBIJI_0glERwI8ESCbjouHYcAco0HBZw3uFK1pF9tg"
   }
 }

@@ -1,12 +1,12 @@
 {
-  "spec_version": "draft-mih-scitt-agent-action-capsule-06",
+  "spec_version": "draft-mih-scitt-agent-action-capsule-05",
   "format_version": "4",
   "canonicalization_id": "jcs",
   "action_id": "deal-7f3a1c-adj_1",
   "action_type": "fyi",
   "operator": "shop.example",
   "developer": "shop.example/orders@1",
-  "timestamp": "2026-12-01T10:00:00Z",
+  "timestamp": "2026-12-05T09:00:05Z",
   "assurance": {
     "effect_mode": "confirmed",
     "attestation_mode": "self_attested",
@@ -29,11 +29,11 @@
     {
       "type": "agent-action-capsule",
       "digest_alg": "SHA-256",
-      "digest": "4e435f01c894332da27d27a3b993059c2cd65a051478c28b7b05c4630d1904a5",
+      "digest": "a84145416a5cbf6d093a29cef4a01edf549d0953ba646042f51f3e4906643db8",
       "citation_purpose": "acted_on"
     }
   ],
-  "capsule_id": "4a97bbab92cdd3dece66d195784ded2f6ebeea03f7d18b8d19b91728fb990985",
-  "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458200f39db546354f256c992c7ca54b72073893b8153f9635aa8b2c4a39075fa567e0127a058204a97bbab92cdd3dece66d195784ded2f6ebeea03f7d18b8d19b91728fb99098558402fc2328371b0dcad4fa0a7fc8878920ecd65a6bff0ca5939e1d3750ff2b070589699136749327e98264f2573da93fec9e30e645f71f44ad623aac95e3d6b2204",
+  "capsule_id": "be5f17709e2b482fb4899682e4281837463105c4668681ac93aecbb3d2a348d1",
+  "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458200f39db546354f256c992c7ca54b72073893b8153f9635aa8b2c4a39075fa567e0127a05820be5f17709e2b482fb4899682e4281837463105c4668681ac93aecbb3d2a348d15840f15caf0a4b49dc904fb37cf27f2a86a4359eefb8a430c4bd8e9ce2461d730a09926310c3e74eb1ba5d4f209b8dc8b8f1b77bd1eb596656fd09757b4f877e3a05",
   "key_id": "0f39db546354f256c992c7ca54b72073893b8153f9635aa8b2c4a39075fa567e"
 }
