@@ -1,6 +1,7 @@
 import { asJsonObject, isHex64, jsonDigest, type ParsedJson } from "./json.js";
 import { resolveDisclosurePath } from "./disclosure-path.js";
 import { disclosureEligibleFields } from "./registries.js";
+import { nestedTooDeep } from "./nesting.js";
 import { verifyClass1, type VerificationResult } from "./verify.js";
 
 export const DISCLOSURE_MATCH = "disclosure_match";
@@ -13,7 +14,15 @@ export interface DisclosureFinding {
   readonly code: string;
 }
 
-/** Build a Disclosure Envelope after enforcing DE-1 through DE-3. */
+/**
+ * Build a Disclosure Envelope after enforcing DE-1 through DE-3, for the first
+ * failing member in sorted order. The envelope's own JSON text nests at most
+ * 128 levels (capsule draft, Conventions) and the envelope adds two levels
+ * around a preimage and one around the Capsule, so a preimage nested more
+ * than 126 levels, or a Capsule more than 127, is refused as
+ * `disclosure_mismatch` (for the Capsule with the detail `capsule`): no
+ * envelope is built that a strict reader of its text would refuse.
+ */
 export async function buildDisclosureEnvelope(
   capsule: Record<string, ParsedJson>,
   disclosures: Record<string, ParsedJson>,
@@ -21,9 +30,19 @@ export async function buildDisclosureEnvelope(
   capsule: Record<string, ParsedJson>;
   disclosures: Record<string, ParsedJson>;
 }> {
-  for (const [member, value] of Object.entries(disclosures)) {
-    const path =
-      disclosureEligibleFields[member as keyof typeof disclosureEligibleFields];
+  // One snapshot, taken before the first await: the members checked below are
+  // the members returned, whatever the caller does meanwhile.
+  const snapshot: Record<string, ParsedJson> = { ...disclosures };
+  const members = Object.keys(snapshot).sort((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  for (const member of members) {
+    const value = snapshot[member] as ParsedJson;
+    const path = Object.hasOwn(disclosureEligibleFields, member)
+      ? disclosureEligibleFields[
+          member as keyof typeof disclosureEligibleFields
+        ]
+      : undefined;
     if (path === undefined) {
       throw new Error(`${DISCLOSURE_INELIGIBLE_FIELD}: ${member}`);
     }
@@ -40,8 +59,21 @@ export async function buildDisclosureEnvelope(
     if (computed !== committed) {
       throw new Error(`${DISCLOSURE_MISMATCH}: ${member}`);
     }
+    if (nestedTooDeep({ disclosures: { [member]: value } })) {
+      throw new Error(`${DISCLOSURE_MISMATCH}: ${member}`);
+    }
   }
-  return { capsule, disclosures: { ...disclosures } };
+  // The awaits above let a caller change a nested value that was already
+  // checked; look at what is returned once more, synchronously.
+  for (const member of members) {
+    if (nestedTooDeep({ disclosures: { [member]: snapshot[member] } })) {
+      throw new Error(`${DISCLOSURE_MISMATCH}: ${member}`);
+    }
+  }
+  if (nestedTooDeep({ capsule })) {
+    throw new Error(`${DISCLOSURE_MISMATCH}: capsule`);
+  }
+  return { capsule, disclosures: snapshot };
 }
 
 export interface DisclosureEnvelopeResult {

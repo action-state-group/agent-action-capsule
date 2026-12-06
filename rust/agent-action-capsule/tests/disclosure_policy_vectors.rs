@@ -15,6 +15,15 @@ fn read(path: PathBuf) -> Value {
     decode_capsule_json(&std::fs::read(&path).expect("read")).expect("json")
 }
 
+/// `depth` nested arrays around `null`, built without recursion.
+fn nested(depth: usize) -> Value {
+    let mut value = Value::Null;
+    for _ in 0..depth {
+        value = Value::Array(vec![value]);
+    }
+    value
+}
+
 #[test]
 fn disclosure_policy_corpus() {
     let manifest = read(root().join("vectors.json"));
@@ -25,7 +34,15 @@ fn disclosure_policy_corpus() {
         let dir = root().join(name);
         let input = read(dir.join("input.json"));
         let expected = read(dir.join("expected.json"));
-        let record = input["record"].as_object().expect("record");
+        let mut record = input["record"].as_object().expect("record").clone();
+        // A synthetic case's text would itself nest past the limit, so the
+        // member's preimage is built here.
+        if let Some(synthetic) = input["synthetic_nesting"].as_object() {
+            for (member, depth) in synthetic {
+                record.insert(member.clone(), nested(depth.as_u64().unwrap() as usize));
+            }
+        }
+        let record = &record;
         let policy = input["policy"].as_str().expect("policy");
         let recipient = input["recipient"].as_str().expect("recipient");
 

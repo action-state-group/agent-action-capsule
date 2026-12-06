@@ -22,6 +22,11 @@ def test_vector(name):
     case = VECTORS / name
     inp = json.loads((case / "input.json").read_text())
     exp = json.loads((case / "expected.json").read_text())
+    for member, depth in inp.get("synthetic_nesting", {}).items():
+        value = None
+        for _ in range(depth):
+            value = [value]
+        inp["record"][member] = value
     if exp["ok"]:
         envelope = build_disclosure_envelope_from_policy(inp["capsule"], inp["record"], inp["policy"], inp["recipient"])
         assert envelope["capsule"] == inp["capsule"]

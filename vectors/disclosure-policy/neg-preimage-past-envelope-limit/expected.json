@@ -1,0 +1,8 @@
+{
+  "description": "a preimage nested 127 levels matches its committed digest but the envelope's text would nest 129 levels: refused, no envelope",
+  "kind": "negative",
+  "ok": false,
+  "error_code": "disclosure_mismatch",
+  "provenance": "spec-derived",
+  "members": null
+}

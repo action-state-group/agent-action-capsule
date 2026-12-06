@@ -90,7 +90,7 @@ def too_deep(v: Any) -> bool:
         node, depth = stack.pop()
         if isinstance(node, dict):
             children: Any = node.values()
-        elif isinstance(node, list):
+        elif isinstance(node, (list, tuple)):
             children = node
         else:
             continue

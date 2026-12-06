@@ -321,6 +321,21 @@ impl Parser<'_> {
     }
 }
 
+/// Drops `value` one level at a time. `serde_json::Value`'s own `Drop` recurses
+/// once per level, so a caller-built value nested deeper than the stack allows
+/// would abort the process when a refusal drops it; the entry points that take
+/// such a value by value call this on every refusal instead.
+pub(crate) fn drop_iteratively(value: Value) {
+    let mut stack = vec![value];
+    while let Some(value) = stack.pop() {
+        match value {
+            Value::Array(items) => stack.extend(items),
+            Value::Object(members) => stack.extend(members.into_iter().map(|(_, v)| v)),
+            _ => {}
+        }
+    }
+}
+
 /// Test support for deeply nested values, built and taken apart without
 /// recursion: `serde_json::Value`'s own `Drop` recurses once per level.
 #[cfg(test)]
@@ -349,14 +364,7 @@ pub(crate) mod deep {
 
     /// Drops `value` one level at a time.
     pub(crate) fn dismantle(value: Value) {
-        let mut stack = vec![value];
-        while let Some(value) = stack.pop() {
-            match value {
-                Value::Array(items) => stack.extend(items),
-                Value::Object(members) => stack.extend(members.into_iter().map(|(_, v)| v)),
-                _ => {}
-            }
-        }
+        super::drop_iteratively(value);
     }
 }
 

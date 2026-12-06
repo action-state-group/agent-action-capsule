@@ -57,4 +57,20 @@ Refusals carry a stable code before the first colon: `policy_malformed` (which a
 `disclosure_no_committed_digest` and `disclosure_mismatch`. With several failing
 members the refusal is for the first member in sorted order, the same in every language.
 
+### Limits
+
+- **Nesting.** The envelope's own JSON text nests at most 128 levels, the limit the
+  capsule draft sets for any JSON text a producer emits
+  (`spec/draft-mih-scitt-agent-action-capsule-06.md`, Conventions). The envelope object and
+  `disclosures` add two levels around a preimage, so a preimage may nest at most 126
+  levels; the Capsule gets one level less than the limit, at most 127. A deeper preimage
+  is refused as `disclosure_mismatch: <member>` (the code for a preimage that cannot be
+  digested) and a deeper Capsule as `disclosure_mismatch: capsule`, so every envelope an
+  entry point builds is read back by a strict reader at the 128-level limit. The check
+  runs after the member's DE-1 to DE-3 checks, in sorted order, and the Capsule's last.
+- **Integers.** A policy holds no integer. One anywhere in the file, however many digits
+  it has, is read as an integer token and refused where a member name is expected
+  (`policy_malformed`) only after the earlier recipients in sorted order are checked, so an
+  earlier recipient's refusal still comes first in every language.
+
 The vectors are in [`vectors/disclosure-policy/`](../vectors/disclosure-policy/).

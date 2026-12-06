@@ -164,22 +164,63 @@ pub fn verify_envelope(envelope: &Value) -> EnvelopeResult {
     result
 }
 
+/// The deepest preimage whose envelope still nests at most 128 levels (the
+/// capsule draft's Conventions limit on a JSON text a producer emits): the
+/// envelope object and `disclosures` add two levels around it.
+const MAX_PREIMAGE_DEPTH: usize = json::MAX_DEPTH - 2;
+/// The deepest Capsule: the envelope object adds one level around it.
+const MAX_CAPSULE_DEPTH: usize = json::MAX_DEPTH - 1;
+
+/// DE-1 through DE-3 for one member as `build` runs them, then the nesting
+/// the envelope text would have: `MATCH`, or the refusal code. A preimage the
+/// envelope's text could not carry within 128 levels is refused as `MISMATCH`,
+/// like one that cannot be digested.
+fn classify_for_build(capsule: &Value, member: &str, preimage: &Value) -> &'static str {
+    match classify(capsule, member, preimage) {
+        MATCH if json::exceeds_depth(preimage, MAX_PREIMAGE_DEPTH) => MISMATCH,
+        code => code,
+    }
+}
+
+/// The first refusal for `members` (sorted) over `capsule`, or `None`.
+fn first_refusal<'a>(
+    capsule: &Value,
+    members: impl Iterator<Item = (&'a String, &'a Value)>,
+) -> Option<DisclosureError> {
+    for (member, preimage) in members {
+        let code = classify_for_build(capsule, member, preimage);
+        if code != MATCH {
+            return Some(refuse(code, member.clone()));
+        }
+    }
+    // The Capsule's own nesting is checked once, after every member.
+    json::exceeds_depth(capsule, MAX_CAPSULE_DEPTH).then(|| refuse(MISMATCH, "capsule"))
+}
+
 /// Builds a Disclosure Envelope from a Capsule and disclosed member
 /// preimages. Refuses a DE-1-ineligible member, a DE-2 missing commitment and
 /// a DE-3 digest mismatch with the verifier's codes, for the first failing
-/// member in sorted order. It reads no store, ledger or producer package, and
-/// takes both arguments by value so nothing deeper than the decoder accepts
-/// is ever copied. A caller-built value nested past 128 levels is dropped
-/// recursively here on a refusal, as it would be in the caller; keep such
-/// values out of this call.
+/// member in sorted order. The envelope's own JSON text nests at most 128
+/// levels, and the envelope adds two levels around a preimage and one around
+/// the Capsule, so a preimage nested past 126 levels, or a Capsule past 127,
+/// is refused as `disclosure_mismatch` (for the Capsule with the detail
+/// `capsule`): no envelope is built that a strict reader of its text would
+/// refuse. It reads no store, ledger or producer package, and takes both
+/// arguments by value so nothing deeper than the decoder accepts is ever
+/// copied. Every refusal drops the arguments iteratively, so a caller-built
+/// value nested deeper than the stack allows returns `Err` instead of
+/// overflowing the stack inside this call.
 pub fn build(capsule: Value, disclosures: Map<String, Value>) -> Result<Value, DisclosureError> {
-    for member in sorted_members(&disclosures) {
-        let code = classify(&capsule, member, &disclosures[member]);
-        if code != MATCH {
-            return Err(refuse(code, member.clone()));
+    let members = sorted_members(&disclosures);
+    let refusal = first_refusal(&capsule, members.into_iter().map(|m| (m, &disclosures[m])));
+    match refusal {
+        None => Ok(envelope(capsule, disclosures)),
+        Some(err) => {
+            json::drop_iteratively(capsule);
+            json::drop_iteratively(Value::Object(disclosures));
+            Err(err)
         }
     }
-    Ok(envelope(capsule, disclosures))
 }
 
 fn envelope(capsule: Value, disclosures: Map<String, Value>) -> Value {
@@ -269,13 +310,31 @@ pub fn parse_policy(policy_text: &str) -> Result<BTreeMap<String, Vec<String>>, 
 /// members, so the first refusal is the same as in the other languages: the
 /// whole policy, then every member's presence in the record (sorted), then
 /// each member's commitment and digest (sorted). A preimage is copied only
-/// after its digest matched, which bounds its nesting.
+/// after its digest matched, which bounds its nesting. The nesting limits and
+/// the iterative drop of the owned Capsule on a refusal are `build`'s.
 pub fn build_from_policy(
     capsule: Value,
     record: &Map<String, Value>,
     policy_text: &str,
     recipient: &str,
 ) -> Result<Value, DisclosureError> {
+    match select_for_policy(&capsule, record, policy_text, recipient) {
+        Ok(selected) => Ok(envelope(capsule, selected)),
+        Err(err) => {
+            // The record is the caller's; only the owned Capsule is dropped here.
+            json::drop_iteratively(capsule);
+            Err(err)
+        }
+    }
+}
+
+/// Every check `build_from_policy` makes; the members to copy, or the first refusal.
+fn select_for_policy(
+    capsule: &Value,
+    record: &Map<String, Value>,
+    policy_text: &str,
+    recipient: &str,
+) -> Result<Map<String, Value>, DisclosureError> {
     let policy = parse_policy(policy_text)?;
     if recipient.is_empty() {
         return Err(refuse(POLICY_RECIPIENT_REQUIRED, "name one recipient"));
@@ -290,18 +349,15 @@ pub fn build_from_policy(
             return Err(refuse(POLICY_MEMBER_NOT_IN_RECORD, member.clone()));
         }
     }
-    for member in &members {
-        let code = classify(&capsule, member, &record[member]);
-        if code != MATCH {
-            return Err(refuse(code, member.clone()));
-        }
+    let held = members.iter().map(|m| (m, &record[m]));
+    if let Some(err) = first_refusal(capsule, held) {
+        return Err(err);
     }
-    let selected: Map<String, Value> = members
+    Ok(members
         .into_iter()
         .map(|m| {
             let value = record[&m].clone();
             (m, value)
         })
-        .collect();
-    Ok(envelope(capsule, selected))
+        .collect())
 }

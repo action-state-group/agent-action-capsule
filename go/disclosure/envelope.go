@@ -3,12 +3,14 @@
 package disclosure
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/action-state-group/agent-action-capsule/go/registries"
 	"github.com/action-state-group/agent-action-capsule/go/verify"
 )
@@ -112,10 +114,23 @@ func Verify(envelope interface{}, regs map[string]map[string]bool) Result {
 
 // Build constructs a Disclosure Envelope from a Capsule and disclosed member
 // preimages. It rejects DE-1-ineligible members, DE-2 missing commitments, and
-// DE-3 digest mismatches using the verifier's finding codes. It does not read
-// stores, ledgers, or producer packages.
+// DE-3 digest mismatches using the verifier's finding codes, for the first
+// failing member in sorted order. The envelope's own JSON text nests at most
+// canonical.MaxNestingDepth levels (capsule draft, Conventions). The envelope
+// adds two levels around a preimage (disclosures and the envelope object) and
+// one around the Capsule, so a preimage nested more than MaxNestingDepth-2
+// levels, or a Capsule more than MaxNestingDepth-1, is refused as Mismatch (for
+// the Capsule with the detail "capsule") and no envelope is built that a
+// strict reader of its text would refuse. It does not read stores, ledgers, or
+// producer packages.
 func Build(capsule map[string]interface{}, disclosures map[string]interface{}) (map[string]interface{}, error) {
-	for member, value := range disclosures {
+	members := make([]string, 0, len(disclosures))
+	for member := range disclosures {
+		members = append(members, member)
+	}
+	sort.Strings(members)
+	for _, member := range members {
+		value := disclosures[member]
 		path, eligible := registries.DisclosureEligibleFields[member]
 		if !eligible {
 			return nil, fmt.Errorf("%s: %s", Ineligible, member)
@@ -128,8 +143,25 @@ func Build(capsule map[string]interface{}, disclosures map[string]interface{}) (
 		if err != nil || computed != stored {
 			return nil, fmt.Errorf("%s: %s", Mismatch, member)
 		}
+		wrapped := map[string]interface{}{"disclosures": map[string]interface{}{member: value}}
+		if canonical.TooDeep(wrapped) {
+			return nil, fmt.Errorf("%s: %s", Mismatch, member)
+		}
+	}
+	// Marshalling then reading the text back counts every container encoding/json
+	// can emit, not only the generic map and slice types canonical.TooDeep walks.
+	text, err := json.Marshal(map[string]interface{}{"capsule": capsule})
+	if err != nil || !readsBack(text) {
+		return nil, fmt.Errorf("%s: capsule", Mismatch)
 	}
 	return map[string]interface{}{"capsule": capsule, "disclosures": disclosures}, nil
+}
+
+// readsBack reports whether the strict reader (nesting limit included) accepts
+// the JSON text.
+func readsBack(text []byte) bool {
+	_, err := evidencerequest.DecodeJSON(text)
+	return err == nil
 }
 
 func committedDigest(value interface{}, path string) (string, bool) {

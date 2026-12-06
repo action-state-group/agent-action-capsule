@@ -25,12 +25,25 @@ interface PolicyInput {
   record: Record<string, ParsedJson>;
   policy: string;
   recipient: string;
+  synthetic_nesting?: Record<string, number>;
 }
 
-const readInput = (name: string): PolicyInput =>
-  decodeStrictJson(
+const nestedArrays = (depth: number): ParsedJson => {
+  let value: ParsedJson = null;
+  for (let i = 0; i < depth; i += 1) value = [value];
+  return value;
+};
+
+const readInput = (name: string): PolicyInput => {
+  const input = decodeStrictJson(
     readFileSync(resolve(root, name, "input.json")),
   ) as unknown as PolicyInput;
+  // A synthetic case's text would itself nest past the limit, so the member's
+  // preimage is built here.
+  for (const [member, depth] of Object.entries(input.synthetic_nesting ?? {}))
+    input.record[member] = nestedArrays(depth);
+  return input;
+};
 
 describe("disclosure policy corpus", () => {
   it("counts every case", () => {

@@ -132,10 +132,6 @@ export async function buildDisclosureEnvelopeFromPolicy(
       throw new Error(`${POLICY_MEMBER_NOT_IN_RECORD}: ${member}`);
     selected[member] = record[member] as ParsedJson;
   }
-  for (const member of members) {
-    await buildDisclosureEnvelope(capsule, {
-      [member]: selected[member] as ParsedJson,
-    });
-  }
+  // The builder checks the members in sorted order, then the Capsule once.
   return buildDisclosureEnvelope(capsule, selected);
 }

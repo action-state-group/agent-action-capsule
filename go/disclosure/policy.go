@@ -125,12 +125,7 @@ func BuildFromPolicy(capsule map[string]interface{}, record map[string]interface
 		}
 		selected[member] = value
 	}
-	// One member at a time in sorted order so the first refusal is the same in
-	// every language; the final call builds the envelope.
-	for _, member := range members {
-		if _, err := Build(capsule, map[string]interface{}{member: selected[member]}); err != nil {
-			return nil, err
-		}
-	}
+	// Build checks the members in sorted order, then the Capsule once, so the
+	// first refusal is the same in every language.
 	return Build(capsule, selected)
 }

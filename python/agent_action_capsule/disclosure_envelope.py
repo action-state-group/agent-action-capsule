@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from .canonical import FloatInDigestError, UnsafeIntegerError, json_digest
+from .canonical import FloatInDigestError, UnsafeIntegerError, json_digest, too_deep
 from .registries import DISCLOSURE_ELIGIBLE_FIELDS
 from .verify import VerificationResult, verify
 
@@ -97,10 +97,18 @@ def build_disclosure_envelope(capsule: Mapping[str, Any], disclosures: Mapping[s
     """Build a disclosure envelope after enforcing DE-1 through DE-3.
 
     Raises :class:`ValueError` whose message starts with the verifier finding
-    code for an ineligible member, missing commitment, or digest mismatch. This
-    pure function neither reads a store or ledger nor depends on emit.
+    code for an ineligible member, missing commitment, or digest mismatch,
+    for the first failing member in sorted order. The envelope's own JSON text
+    nests at most 128 levels (capsule draft, Conventions), and the envelope
+    adds two levels around a preimage (``disclosures`` and the envelope
+    object) and one around the Capsule, so a preimage nested deeper than 126
+    levels, or a Capsule deeper than 127, is refused as ``disclosure_mismatch``
+    (for the Capsule, with the detail ``capsule``): no envelope is built that a
+    strict reader of its text would refuse. This pure function neither reads a
+    store or ledger nor depends on emit.
     """
-    for member, value in disclosures.items():
+    for member in sorted(disclosures):
+        value = disclosures[member]
         path = DISCLOSURE_ELIGIBLE_FIELDS.get(member)
         if path is None:
             raise ValueError(f"{INELIGIBLE}: {member}")
@@ -113,6 +121,10 @@ def build_disclosure_envelope(capsule: Mapping[str, Any], disclosures: Mapping[s
             raise ValueError(f"{MISMATCH}: {member}") from err
         if computed != stored:
             raise ValueError(f"{MISMATCH}: {member}")
+        if too_deep({"disclosures": {member: value}}):
+            raise ValueError(f"{MISMATCH}: {member}")
+    if too_deep({"capsule": capsule}):
+        raise ValueError(f"{MISMATCH}: capsule")
     return {"capsule": capsule, "disclosures": dict(disclosures)}
 
 
