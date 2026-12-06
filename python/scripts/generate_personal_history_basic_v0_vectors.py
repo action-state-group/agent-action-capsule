@@ -75,7 +75,7 @@ J = "application/json"
 # The responder that produced responder-run.json, and the commit it ran at.
 RESPONDER = {
     "repository": "https://github.com/action-state-group/evidencebook",
-    "commit": "b2605f7f243c295d21a6ef1376f09bf4fbe5b87e",
+    "commit": "14049a70ddb19d7010624e740d97b5e62ddad17b",
     "entry_point": "Book.Respond, driven by producer/main.go from the repository's test/interop/ directory",
 }
 
