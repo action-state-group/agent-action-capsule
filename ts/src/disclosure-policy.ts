@@ -13,7 +13,6 @@ import { disclosureEligibleFields } from "./registries.js";
 export const POLICY_FORMAT_VERSION = "1";
 
 export const POLICY_MALFORMED = "policy_malformed";
-export const POLICY_AMBIGUOUS = "policy_ambiguous";
 export const POLICY_RECIPIENT_REQUIRED = "policy_recipient_required";
 export const POLICY_UNKNOWN_RECIPIENT = "policy_unknown_recipient";
 export const POLICY_MEMBER_NOT_IN_RECORD = "policy_member_not_in_record";
@@ -37,10 +36,9 @@ export function parseDisclosurePolicy(
   try {
     value = decodeStrictJson(policyText);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (message.includes("duplicate object name"))
-      throw new Error(`${POLICY_AMBIGUOUS}: ${message}`);
-    throw malformed(message);
+    // A repeated object name (a recipient named twice is ambiguous) is refused
+    // here with the other syntax errors.
+    throw malformed(error instanceof Error ? error.message : String(error));
   }
   const top = asJsonObject(value);
   if (
@@ -58,7 +56,21 @@ export function parseDisclosurePolicy(
   if (recipients === undefined || Object.keys(recipients).length === 0)
     throw malformed("recipients must be a non-empty object");
   const result = new Map<string, string[]>();
-  for (const [recipient, raw] of Object.entries(recipients)) {
+  // Sorted by code point, as the other languages sort, so the first refusal is
+  // the same in every language.
+  const byCodePoint = (a: string, b: string): number => {
+    const left = Array.from(a);
+    const right = Array.from(b);
+    for (let i = 0; i < Math.min(left.length, right.length); i += 1) {
+      const x = left[i] as string;
+      const y = right[i] as string;
+      if (x !== y)
+        return (x.codePointAt(0) as number) - (y.codePointAt(0) as number);
+    }
+    return left.length - right.length;
+  };
+  for (const recipient of Object.keys(recipients).sort(byCodePoint)) {
+    const raw = recipients[recipient] as ParsedJson;
     if (recipient === "") throw malformed("a recipient id must not be empty");
     const entry = asJsonObject(raw);
     if (
@@ -111,8 +123,8 @@ export async function buildDisclosureEnvelopeFromPolicy(
   const listed = policy.get(recipient);
   if (listed === undefined)
     throw new Error(`${POLICY_UNKNOWN_RECIPIENT}: ${recipient}`);
-  // Sorted by code unit, as the other languages sort, so the first refusal is
-  // the same everywhere.
+  // Sorted by code unit (member names are ASCII), so the first refusal is the
+  // same everywhere.
   const members = [...listed].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const selected: Record<string, ParsedJson> = {};
   for (const member of members) {

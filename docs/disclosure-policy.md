@@ -52,8 +52,8 @@ refusal produces no envelope.
 
 The Rust crate has no Disclosure Envelope builder yet, so it has no entry point.
 
-Refusals carry a stable code before the first colon: `policy_malformed`,
-`policy_ambiguous`, `policy_recipient_required`, `policy_unknown_recipient`,
+Refusals carry a stable code before the first colon: `policy_malformed` (which also covers a repeated object name),
+`policy_recipient_required`, `policy_unknown_recipient`,
 `policy_member_not_in_record`, and the existing `disclosure_ineligible_field`,
 `disclosure_no_committed_digest` and `disclosure_mismatch`. With several failing
 members the refusal is for the first member in sorted order, the same in every language.

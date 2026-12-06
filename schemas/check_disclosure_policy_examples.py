@@ -38,11 +38,14 @@ STRUCTURE_REFUSED = {
     "neg-unknown-recipient-key": lambda s: s["properties"]["recipients"]["additionalProperties"].pop("additionalProperties"),
     "neg-bad-format-version": lambda s: s["properties"].__setitem__("format_version", {}),
     "neg-empty-recipients": lambda s: s["properties"]["recipients"].pop("minProperties"),
+    "neg-duplicate-member-before-ineligible": lambda s: s["properties"]["recipients"]["additionalProperties"]["properties"]["disclose"].pop("uniqueItems"),
+    "neg-first-invalid-recipient-in-sorted-order": lambda s: s["properties"]["recipients"]["additionalProperties"]["properties"]["disclose"].pop("uniqueItems"),
     "neg-duplicate-member": lambda s: s["properties"]["recipients"]["additionalProperties"]["properties"]["disclose"].pop("uniqueItems"),
 }
 # Refused by the readers for a reason the schema does not express.
 BUILD_REFUSED = {
     "neg-malformed-json",
+    "neg-duplicate-then-syntax-error",
     "neg-duplicate-recipient-key",
     "neg-duplicate-root-key",
     "neg-ineligible-member",

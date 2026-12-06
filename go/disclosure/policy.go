@@ -4,7 +4,6 @@ package disclosure
 import (
 	"fmt"
 	"sort"
-	"strings"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/action-state-group/agent-action-capsule/go/registries"
@@ -16,10 +15,9 @@ import (
 // disclosure-eligible members. A recipient id is a label the producer chooses,
 // not an identity; the file binds no id to a key or an organization.
 const (
-	// PolicyMalformed: the policy text is not a valid policy file.
+	// PolicyMalformed: the policy text is not a valid policy file. A repeated
+	// object name (a recipient named twice is ambiguous) is refused with it.
 	PolicyMalformed = "policy_malformed"
-	// PolicyAmbiguous: an object name is repeated in the policy text.
-	PolicyAmbiguous = "policy_ambiguous"
 	// PolicyRecipientRequired: no recipient was named.
 	PolicyRecipientRequired = "policy_recipient_required"
 	// PolicyUnknownRecipient: the recipient is not named exactly by the policy.
@@ -40,9 +38,6 @@ const PolicyFormatVersion = "1"
 func ParsePolicy(policyText string) (map[string][]string, error) {
 	value, err := evidencerequest.DecodeJSON([]byte(policyText))
 	if err != nil {
-		if strings.Contains(err.Error(), "duplicate member") {
-			return nil, fmt.Errorf("%s: %v", PolicyAmbiguous, err)
-		}
 		return nil, fmt.Errorf("%s: %v", PolicyMalformed, err)
 	}
 	top, ok := value.(map[string]any)
@@ -57,7 +52,14 @@ func ParsePolicy(policyText string) (map[string][]string, error) {
 		return nil, malformed("recipients must be a non-empty object")
 	}
 	result := make(map[string][]string, len(recipients))
-	for recipient, raw := range recipients {
+	// Sorted, so the first refusal is the same in every language.
+	names := make([]string, 0, len(recipients))
+	for recipient := range recipients {
+		names = append(names, recipient)
+	}
+	sort.Strings(names)
+	for _, recipient := range names {
+		raw := recipients[recipient]
 		if recipient == "" {
 			return nil, malformed("a recipient id must not be empty")
 		}
@@ -80,10 +82,12 @@ func ParsePolicy(policyText string) (map[string][]string, error) {
 				return nil, malformed(fmt.Sprintf("disclose for %q repeats a member", recipient))
 			}
 			seen[member] = true
+			members = append(members, member)
+		}
+		for _, member := range members {
 			if _, eligible := registries.DisclosureEligibleFields[member]; !eligible {
 				return nil, fmt.Errorf("%s: %s", Ineligible, member)
 			}
-			members = append(members, member)
 		}
 		result[recipient] = members
 	}

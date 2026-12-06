@@ -26,7 +26,6 @@ from .registries import DISCLOSURE_ELIGIBLE_FIELDS
 POLICY_FORMAT_VERSION = "1"
 
 POLICY_MALFORMED = "policy_malformed"
-POLICY_AMBIGUOUS = "policy_ambiguous"
 POLICY_RECIPIENT_REQUIRED = "policy_recipient_required"
 POLICY_UNKNOWN_RECIPIENT = "policy_unknown_recipient"
 POLICY_MEMBER_NOT_IN_RECORD = "policy_member_not_in_record"
@@ -34,15 +33,11 @@ POLICY_MEMBER_NOT_IN_RECORD = "policy_member_not_in_record"
 _SURROGATE = re.compile("[\ud800-\udfff]")
 
 
-class _DuplicateMember(ValueError):
-    pass
-
-
 def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, value in pairs:
         if key in out:
-            raise _DuplicateMember(key)
+            raise ValueError(f"repeated object name {key!r}")
         out[key] = value
     return out
 
@@ -74,16 +69,15 @@ def parse_disclosure_policy(policy_text: str) -> dict[str, list[str]]:
     """Validate a policy file's text; return its recipients' member lists.
 
     The text is one UTF-8 string. A byte order mark, a lone surrogate, a
-    repeated object name, over-deep nesting, an unknown key, an unsupported
-    ``format_version``, a repeated or non-eligible member name all refuse the
-    whole policy, so a policy is never read partially.
+    repeated object name (a recipient named twice is ambiguous), over-deep
+    nesting, an unknown key, an unsupported ``format_version``, a repeated or
+    non-eligible member name all refuse the whole policy, so a policy is never
+    read partially.
     """
     if not isinstance(policy_text, str):
         raise _malformed("the policy is not text")
     try:
         parsed = loads_bounded(policy_text, object_pairs_hook=_no_duplicates, parse_constant=_reject_constant)
-    except _DuplicateMember as err:
-        raise ValueError(f"{POLICY_AMBIGUOUS}: repeated object name {err.args[0]!r}") from err
     except (ValueError, TypeError, RecursionError) as err:
         raise _malformed(str(err)) from err
     if _holds_surrogate(parsed):
@@ -96,7 +90,9 @@ def parse_disclosure_policy(policy_text: str) -> dict[str, list[str]]:
     if not isinstance(recipients, dict) or not recipients:
         raise _malformed("recipients must be a non-empty object")
     result: dict[str, list[str]] = {}
-    for recipient, entry in recipients.items():
+    # Sorted, so the first refusal is the same in every language.
+    for recipient in sorted(recipients):
+        entry = recipients[recipient]
         if recipient == "":
             raise _malformed("a recipient id must not be empty")
         if not isinstance(entry, dict) or set(entry) != {"disclose"}:

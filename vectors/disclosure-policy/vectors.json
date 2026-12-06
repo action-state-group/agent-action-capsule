@@ -1,7 +1,7 @@
 {
   "format_version": "1",
   "tooling": "non-normative: no specification owns the disclosure policy file",
-  "count": 21,
+  "count": 24,
   "cases": [
     {
       "name": "pos-two-recipients-auditor",
@@ -42,13 +42,13 @@
     {
       "name": "neg-duplicate-recipient-key",
       "kind": "negative",
-      "description": "a recipient id repeated as an object name is ambiguous",
+      "description": "a recipient id repeated as an object name is ambiguous and refuses the policy",
       "provenance": "spec-derived"
     },
     {
       "name": "neg-duplicate-root-key",
       "kind": "negative",
-      "description": "a repeated object name at the top level is ambiguous",
+      "description": "a repeated object name at the top level refuses the policy",
       "provenance": "spec-derived"
     },
     {
@@ -97,6 +97,24 @@
       "name": "neg-duplicate-member",
       "kind": "negative",
       "description": "a member repeated in one disclose list refuses the policy",
+      "provenance": "spec-derived"
+    },
+    {
+      "name": "neg-duplicate-member-before-ineligible",
+      "kind": "negative",
+      "description": "a member repeated in a list is refused as malformed even when the name is also outside the registry",
+      "provenance": "spec-derived"
+    },
+    {
+      "name": "neg-first-invalid-recipient-in-sorted-order",
+      "kind": "negative",
+      "description": "with two invalid recipients the refusal is the first by recipient id in sorted order",
+      "provenance": "spec-derived"
+    },
+    {
+      "name": "neg-duplicate-then-syntax-error",
+      "kind": "negative",
+      "description": "a repeated object name followed by a syntax error is refused as malformed",
       "provenance": "spec-derived"
     },
     {

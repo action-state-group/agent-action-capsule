@@ -106,7 +106,7 @@ func TestParsePolicyRefusalsAreNotPartialReads(t *testing.T) {
 	_, err := disclosure.ParsePolicy(`{"format_version":"1","recipients":{"a":{"disclose":[]}},"x":1}`)
 	require.ErrorContains(t, err, disclosure.PolicyMalformed)
 	_, err = disclosure.ParsePolicy(`{"format_version":"1","recipients":{"a":{"disclose":[]},"a":{"disclose":[]}}}`)
-	require.ErrorContains(t, err, disclosure.PolicyAmbiguous)
+	require.ErrorContains(t, err, disclosure.PolicyMalformed)
 	_, err = disclosure.ParsePolicy(`{"format_version":"1","recipients":` + strings.Repeat("[", 200) + strings.Repeat("]", 200) + `}`)
 	require.ErrorContains(t, err, disclosure.PolicyMalformed)
 	_, err = disclosure.ParsePolicy("\xef\xbb\xbf" + `{"format_version":"1","recipients":{"a":{"disclose":[]}}}`)
