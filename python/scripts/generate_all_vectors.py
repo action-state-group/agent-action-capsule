@@ -130,6 +130,8 @@ GENERATORS = (
     "generate_evidence_commitment_carriers_vectors.py",
     # Reads the x402 adapter corpus, so it runs after it.
     "generate_personal_history_outcome_v0_vectors.py",
+    # Independent: writes only vectors/disclosure-policy/.
+    "generate_disclosure_policy_vectors.py",
     # Append to the capsule, disclosure-envelope and producer-envelope manifests.
     "generate_parity_hardening_vectors.py",
     "generate_envelope_encoding_vectors.py",
@@ -152,6 +154,7 @@ def main() -> None:
         VECTORS / "capsule",
         VECTORS / "producer-envelope",
         VECTORS / "disclosure-envelope",
+        VECTORS / "disclosure-policy",
         VECTORS / "interop" / "composition",
         VECTORS / "interop" / "ran_under",
     ):

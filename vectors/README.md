@@ -14,6 +14,8 @@ same-commit files in CI.
   `python/scripts/generate_v05_vectors.py` regenerates them.
 - `producer-envelope/`: binary COSE Producer Envelope cases.
 - `disclosure-envelope/`: Disclosure Envelope DE-1 through DE-3 cases.
+- `disclosure-policy/`: the plain disclosure policy file, which recipient gets which
+  Disclosure Envelope members. Non-normative tooling: no specification owns it.
 - `cross-language/`: format-4 inputs used by the all-producer/all-consumer
   interlock: the released `-04` `seal-input.json` and its `-05` twin
   `seal-input-v05.json`, `bundle-producer-log.json`, one checkpointed log

@@ -1,0 +1,123 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  buildDisclosureEnvelopeFromPolicy,
+  decodeStrictJson,
+  parseDisclosurePolicy,
+  verifyDisclosureEnvelope,
+  type ParsedJson,
+} from "../src/index.js";
+
+const root = resolve(
+  import.meta.dirname,
+  "..",
+  "..",
+  "vectors",
+  "disclosure-policy",
+);
+const manifest = JSON.parse(
+  readFileSync(resolve(root, "vectors.json"), "utf8"),
+) as { count: number; cases: Array<{ name: string }> };
+
+interface PolicyInput {
+  capsule: Record<string, ParsedJson>;
+  record: Record<string, ParsedJson>;
+  policy: string;
+  recipient: string;
+}
+
+const readInput = (name: string): PolicyInput =>
+  decodeStrictJson(
+    readFileSync(resolve(root, name, "input.json")),
+  ) as unknown as PolicyInput;
+
+describe("disclosure policy corpus", () => {
+  it("counts every case", () => {
+    expect(manifest.count).toBe(manifest.cases.length);
+  });
+  for (const item of manifest.cases) {
+    it(item.name, async () => {
+      const input = readInput(item.name);
+      const expected = JSON.parse(
+        readFileSync(resolve(root, item.name, "expected.json"), "utf8"),
+      ) as { ok: boolean; error_code: string | null; members: string[] | null };
+      const run = () =>
+        buildDisclosureEnvelopeFromPolicy(
+          input.capsule,
+          input.record,
+          input.policy,
+          input.recipient,
+        );
+      if (!expected.ok) {
+        const error = await run().then(
+          () => undefined,
+          (e: Error) => e,
+        );
+        expect(error).toBeInstanceOf(Error);
+        expect((error as Error).message.split(":")[0]).toBe(
+          expected.error_code,
+        );
+        return;
+      }
+      const envelope = await run();
+      expect(Object.keys(envelope.disclosures).sort()).toEqual(
+        expected.members,
+      );
+      for (const [member, value] of Object.entries(envelope.disclosures))
+        expect(value).toEqual(input.record[member]);
+      expect((await verifyDisclosureEnvelope(envelope)).ok).toBe(true);
+    });
+  }
+});
+
+describe("disclosure policy parsing", () => {
+  it("holds back unlisted members", async () => {
+    const input = readInput("pos-two-recipients-customer");
+    const envelope = await buildDisclosureEnvelopeFromPolicy(
+      input.capsule,
+      input.record,
+      input.policy,
+      "customer",
+    );
+    expect(Object.keys(envelope.disclosures)).toEqual(["agent_output"]);
+  });
+  it("matches recipient ids as own properties only", async () => {
+    const input = readInput("pos-two-recipients-customer");
+    for (const name of ["constructor", "__proto__", "toString"]) {
+      await expect(
+        buildDisclosureEnvelopeFromPolicy(
+          input.capsule,
+          input.record,
+          input.policy,
+          name,
+        ),
+      ).rejects.toThrow(/^policy_unknown_recipient/);
+    }
+  });
+  it("rejects ineligible names that exist on Object.prototype", () => {
+    expect(() =>
+      parseDisclosurePolicy(
+        '{"format_version":"1","recipients":{"a":{"disclose":["constructor"]}}}',
+      ),
+    ).toThrow(/^disclosure_ineligible_field/);
+  });
+  it("accepts a recipient named __proto__ as an ordinary label", () => {
+    const policy = parseDisclosurePolicy(
+      '{"format_version":"1","recipients":{"__proto__":{"disclose":["agent_output"]}}}',
+    );
+    expect(policy.get("__proto__")).toEqual(["agent_output"]);
+  });
+  it("refuses deep nesting and a byte order mark", () => {
+    expect(() =>
+      parseDisclosurePolicy(
+        `{"format_version":"1","recipients":${"[".repeat(200)}${"]".repeat(200)}}`,
+      ),
+    ).toThrow(/^policy_malformed/);
+    expect(() =>
+      parseDisclosurePolicy(
+        '﻿{"format_version":"1","recipients":{"a":{"disclose":[]}}}',
+      ),
+    ).toThrow(/^policy_malformed/);
+  });
+});

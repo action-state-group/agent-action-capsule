@@ -86,6 +86,7 @@ COUNTERS = {
     "provenance-mode-vectors/": lambda: cases("provenance-mode-vectors/vectors.json"),
     "vectors/producer-envelope/": lambda: cases("vectors/producer-envelope/vectors.json"),
     "vectors/disclosure-envelope/": lambda: cases("vectors/disclosure-envelope/vectors.json"),
+    "vectors/disclosure-policy/": lambda: cases("vectors/disclosure-policy/vectors.json"),
     "vectors/cross-language/": cross_language_count,
     "vectors/bundle/vectors.json": lambda: cases("vectors/bundle/vectors.json"),
     "vectors/bundle/composed/": lambda: cases("vectors/bundle/composed/vectors.json"),

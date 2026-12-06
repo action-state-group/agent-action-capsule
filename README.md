@@ -79,6 +79,8 @@ release, clone without `--branch` and run `pip install -e python`.
 - Runnable examples in [`examples/`](examples/):
   [`build_and_verify.py`](examples/build_and_verify.py) (build, seal and verify two
   capsules) and [`selective_disclosure_quickstart.py`](examples/selective_disclosure_quickstart.py).
+- A plain file saying which recipient gets which disclosed fields:
+  [`docs/disclosure-policy.md`](docs/disclosure-policy.md).
 
 ## The draft
 

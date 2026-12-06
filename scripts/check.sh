@@ -266,6 +266,8 @@ lane_misc() {
   "$tmp/schemas/bin/python" schemas/check_judgment_extension_examples.py
   "$tmp/schemas/bin/python" schemas/check_contract_report_examples.py
   "$tmp/schemas/bin/python" schemas/check_evidence_contract_examples.py
+  "$tmp/schemas/bin/python" schemas/check_disclosure_policy_examples.py
+  (cd vectors/disclosure-policy && shasum -a 256 -c SHA256SUMS)
   "$tmp/index/bin/python" scripts/check_vector_index.py
   "$tmp/index/bin/python" -m pytest -q scripts/test_check_vector_index.py scripts/test_run_vectors.py scripts/test_evidence_request_core_deps.py
   "$tmp/index/bin/python" .github/changelog_fragments.py check
