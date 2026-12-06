@@ -74,4 +74,10 @@ members the refusal is for the first member in sorted order, the same in every l
   comes first in every language. An integer in the top-level structure (`format_version`, say) refuses
   the whole policy before any recipient is checked.
 
+- **Inputs.** The Capsule and the record's preimages are plain decoded JSON values (in
+  Go, Python and TypeScript, the types a JSON decoder produces; in Rust, a
+  `serde_json::Value`). The builders refuse a type outside that set where that is cheap,
+  but an object that runs its own code when it is read or serialized, supplied by code in
+  the caller's own process, is outside the guarantee: that code is trusted, not a boundary.
+
 The vectors are in [`vectors/disclosure-policy/`](../vectors/disclosure-policy/).
