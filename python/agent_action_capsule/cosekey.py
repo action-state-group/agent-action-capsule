@@ -119,7 +119,10 @@ def _decode_item(data: bytes, offset: int, level: int) -> tuple[object, int]:
             return raw.decode("utf-8"), offset + argument  # UnicodeDecodeError is a ValueError
         return raw, offset + argument
     if major == 6:
-        _, offset = _decode_item(data, offset, level)
+        # Go lets a tag chain run one level deeper than an array or map chain.
+        if level > _MAX_KEY_NESTING + 1:
+            raise ValueError("CBOR nesting exceeds the limit")
+        _, offset = _decode_item(data, offset, level + 1)
         return _OTHER, offset
     if major == 7:
         return _OTHER, offset  # simple value or float: any payload was consumed with the head
@@ -162,7 +165,7 @@ def parse(data: bytes) -> Key:
             raise ValueError("trailing CBOR data")
         if not isinstance(raw, dict) or any(type(label) is not int for label in raw):
             raise ValueError("not a map with integer labels")
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise ValueError(f"COSE_Key is not a map with integer labels: {exc}") from exc
     if not _is_int(raw.get(_LABEL_KTY)):
         raise ValueError("COSE_Key kty (1) is missing or not an integer")

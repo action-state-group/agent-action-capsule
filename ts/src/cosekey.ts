@@ -73,8 +73,8 @@ class KeyReader {
     if (value === undefined) throw new SyntaxError("truncated CBOR");
     return value;
   }
-  private argument(add: number): number {
-    if (add < 24) return add;
+  private argument(add: number): bigint {
+    if (add < 24) return BigInt(add);
     const width =
       add === 24 ? 1 : add === 25 ? 2 : add === 26 ? 4 : add === 27 ? 8 : 0;
     if (width === 0)
@@ -84,8 +84,13 @@ class KeyReader {
     let value = 0n;
     for (let i = 0; i < width; i += 1)
       value = (value << 8n) | BigInt(this.byte());
+    return value;
+  }
+  /** A length or count: an argument that fits a safe integer. */
+  private count(add: number): number {
+    const value = this.argument(add);
     if (value > BigInt(Number.MAX_SAFE_INTEGER))
-      throw new SyntaxError("CBOR argument is too large");
+      throw new SyntaxError("CBOR length is too large");
     return Number(value);
   }
   private skip(length: number): void {
@@ -96,7 +101,7 @@ class KeyReader {
   public mapPairs(): number {
     const first = this.byte();
     if (first >>> 5 !== 5) throw new SyntaxError("not a map");
-    const pairs = this.argument(first & 31);
+    const pairs = this.count(first & 31);
     if (pairs > MAX_CONTAINER)
       throw new SyntaxError("CBOR map exceeds the pair limit");
     return pairs;
@@ -107,7 +112,7 @@ class KeyReader {
    * value as `undefined`. Containers nest at most four levels and hold at most
    * sixteen entries, and no map repeats a key at any depth.
    */
-  public item(level: number): number | Uint8Array | string | undefined {
+  public item(level: number): bigint | Uint8Array | string | undefined {
     const first = this.byte(),
       major = first >>> 5;
     if (major === 7) {
@@ -118,34 +123,43 @@ class KeyReader {
       );
       return undefined;
     }
-    const argument = this.argument(first & 31);
-    if (major === 0) return argument;
-    if (major === 1) return -1 - argument;
+    const add = first & 31;
+    if (major === 0 || major === 1) {
+      const argument = this.argument(add);
+      const value = major === 0 ? argument : -1n - argument;
+      if (value < -(2n ** 63n) || value >= 2n ** 63n)
+        throw new SyntaxError("integer does not fit 64 bits");
+      return value;
+    }
+    const count = this.count(add);
     if (major === 2 || major === 3) {
-      const end = this.offset + argument;
+      const end = this.offset + count;
       if (end > this.data.length) throw new SyntaxError("truncated CBOR");
       const bytes = this.data.slice(this.offset, end);
       this.offset = end;
       return major === 2 ? bytes : utf8.decode(bytes);
     }
     if (major === 6) {
-      this.item(level);
+      // Go lets a tag chain run one level deeper than an array or map chain.
+      if (level > MAX_KEY_NESTING + 1)
+        throw new SyntaxError("CBOR nesting exceeds the limit");
+      this.item(level + 1);
       return undefined;
     }
     if (level > MAX_KEY_NESTING)
       throw new SyntaxError("CBOR nesting exceeds the limit");
-    if (argument > MAX_CONTAINER)
+    if (count > MAX_CONTAINER)
       throw new SyntaxError("CBOR container exceeds the limit");
     if (major === 4) {
-      for (let i = 0; i < argument; i += 1) this.item(level + 1);
+      for (let i = 0; i < count; i += 1) this.item(level + 1);
       return undefined;
     }
     const seen = new Set<string>();
-    for (let i = 0; i < argument; i += 1) {
+    for (let i = 0; i < count; i += 1) {
       const start = this.offset;
       const key = this.item(level + 1);
       const identity =
-        typeof key === "number"
+        typeof key === "bigint"
           ? `i${key}`
           : typeof key === "string"
             ? `t${key}`
@@ -171,13 +185,13 @@ export function parseCoseKey(data: Uint8Array): CoseKey {
     data.length > MAX_KEY_BYTES
   )
     throw new TypeError("COSE_Key size is invalid");
-  const labels = new Map<number, number | Uint8Array | string | undefined>();
+  const labels = new Map<bigint, bigint | Uint8Array | string | undefined>();
   try {
     const reader = new KeyReader(data);
     const count = reader.mapPairs();
     for (let i = 0; i < count; i += 1) {
       const label = reader.item(2);
-      if (typeof label !== "number")
+      if (typeof label !== "bigint")
         throw new SyntaxError("label is not an integer");
       if (labels.has(label)) throw new SyntaxError("duplicate map key");
       labels.set(label, reader.item(2));
@@ -189,42 +203,44 @@ export function parseCoseKey(data: Uint8Array): CoseKey {
       `COSE_Key is not a map with integer labels: ${String(error)}`,
     );
   }
-  const kty = labels.get(1);
-  if (typeof kty !== "number")
+  // Integers of the key's own parameters are small; a 64-bit extension value
+  // is only ever compared, never read.
+  const kty = labels.get(1n);
+  if (typeof kty !== "bigint")
     throw new TypeError("COSE_Key kty (1) is missing or not an integer");
-  let alg = 0;
-  if (labels.has(3)) {
-    const value = labels.get(3);
-    if (typeof value !== "number")
+  let alg = 0n;
+  if (labels.has(3n)) {
+    const value = labels.get(3n);
+    if (typeof value !== "bigint")
       throw new TypeError("COSE_Key alg (3) is not an integer");
     alg = value;
   }
-  if (kty === KTY_OKP) {
-    if (labels.has(-4))
+  if (kty === BigInt(KTY_OKP)) {
+    if (labels.has(-4n))
       throw new TypeError("COSE_Key carries private key material (d)");
-    if (labels.get(-1) !== CRV_ED25519)
+    if (labels.get(-1n) !== BigInt(CRV_ED25519))
       throw new TypeError("OKP COSE_Key crv (-1) is not Ed25519 (6)");
-    const x = labels.get(-2);
+    const x = labels.get(-2n);
     if (!(x instanceof Uint8Array) || x.length !== 32)
       throw new TypeError("OKP COSE_Key x (-2) is not 32 bytes");
-    if (alg !== 0 && alg !== ALG_EDDSA)
+    if (alg !== 0n && alg !== BigInt(ALG_EDDSA))
       throw new TypeError("OKP COSE_Key alg is not EdDSA (-8)");
-    return { kty, alg, crv: CRV_ED25519, pub: x };
+    return { kty: KTY_OKP, alg: Number(alg), crv: CRV_ED25519, pub: x };
   }
-  if (kty === KTY_AKP) {
-    if (labels.has(-2))
+  if (kty === BigInt(KTY_AKP)) {
+    if (labels.has(-2n))
       throw new TypeError("COSE_Key carries private key material (priv)");
-    const algSpec = ALGORITHMS.get(alg);
+    const algSpec = ALGORITHMS.get(Number(alg));
     if (algSpec === undefined || algSpec.kty !== KTY_AKP)
       throw new TypeError(
         "AKP COSE_Key alg (3) is not ML-DSA-65 (-49) or ML-DSA-87 (-50)",
       );
-    const pub = labels.get(-1);
+    const pub = labels.get(-1n);
     if (!(pub instanceof Uint8Array) || pub.length !== algSpec.publicKeySize)
       throw new TypeError(
         `AKP COSE_Key pub (-1) is not ${algSpec.publicKeySize} bytes`,
       );
-    return { kty, alg, crv: 0, pub };
+    return { kty: KTY_AKP, alg: Number(alg), crv: 0, pub };
   }
   throw new TypeError(`COSE_Key kty ${kty} is not OKP (1) or AKP (7)`);
 }

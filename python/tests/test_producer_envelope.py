@@ -191,9 +191,16 @@ def test_cosekey_parse_refuses_what_go_refuses() -> None:
     seventeen = b"\xa4\x01\x07\x03\x38\x30\x20\x59\x07\xa0" + pub + b"\x09\x91" + bytes(17)
     deep = b"\xa4\x01\x07\x03\x38\x30\x20\x59\x07\xa0" + pub + b"\x09" + b"\x81" * 5 + b"\x00"
     huge = b"\xa4\x01\x07\x03\x38\x30\x20\x59\x07\xa0" + pub + b"\x09\x1b" + b"\xff" * 8
-    for bad in (dup_label, nested_dup, seventeen, deep, huge):
+    def tags(n: int) -> bytes:
+        return b"\xa4\x01\x07\x03\x38\x30\x20\x59\x07\xa0" + pub + b"\x09" + b"\xc6" * n + b"\x00"
+
+    for bad in (dup_label, nested_dup, seventeen, deep, huge, tags(5), tags(5000)):
         with pytest.raises(ValueError):
             cosekey.parse(bad)
+    # Go's limits: a tag chain of four and a 2**60 integer are accepted.
+    assert cosekey.parse(tags(4)).pub == pub
+    wide = b"\xa4\x01\x07\x03\x38\x30\x20\x59\x07\xa0" + pub + b"\x09\x1b\x10" + bytes(7)
+    assert cosekey.parse(wide).pub == pub
 
 
 def test_candidate_with_unsupported_kty_is_skipped_not_fatal() -> None:

@@ -364,13 +364,22 @@ export async function verifyProducerEnvelope(
     });
     const selection = await selectKey(kid, keys);
     if (!selection.found) {
-      // With no digest at all nothing could be compared, so nothing was
-      // checked: the honest result is "not checked", and a record naming this
-      // kid grades `unchecked`, never `authored`.
-      if (selection.digestUnavailable !== undefined)
+      // With no digest for this kid length nothing could be compared, so
+      // nothing was checked: the honest result is "not checked", and a record
+      // naming this kid grades `unchecked`, never `authored`. Only a runtime
+      // with no SubtleCrypto lands here, and it can check no ML-DSA. A set of
+      // candidates none of which is an AKP key of this alg cannot match
+      // whatever the digest, so that stays unresolved.
+      if (selection.digestUnavailable !== undefined) {
+        if (!keys.some((k) => k.kty === KTY_AKP && k.alg === alg))
+          return failAfterKid(
+            "envelope_key_unresolved",
+            "no candidate key has the COSE Key Thumbprint in kid",
+          );
         return notChecked(
           `this runtime has no ${selection.digestUnavailable} digest`,
         );
+      }
       return failAfterKid(
         "envelope_key_unresolved",
         "no candidate key has the COSE Key Thumbprint in kid",

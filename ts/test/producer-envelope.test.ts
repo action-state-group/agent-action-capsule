@@ -256,6 +256,42 @@ describe("ML-DSA Producer Envelopes", () => {
     ];
     for (const key of bad) expect(() => parseCoseKey(key)).toThrow(TypeError);
   });
+  it("reads 64-bit integers in an extension like Go, and tag chains to Go's depth", () => {
+    const pub = bytes1952();
+    const base = (...extra: Uint8Array[]) =>
+      concat(
+        Uint8Array.of(
+          0xa4,
+          0x01,
+          0x07,
+          0x03,
+          0x38,
+          0x30,
+          0x20,
+          0x59,
+          0x07,
+          0xa0,
+        ),
+        pub,
+        ...extra,
+      );
+    const u64 = (hexDigits: string) =>
+      concat(Uint8Array.of(0x09, 0x1b), hexToBytes(hexDigits));
+    // 2^60 fits a signed 64-bit integer; 2^63 does not.
+    expect(parseCoseKey(base(u64("1000000000000000"))).pub).toEqual(pub);
+    expect(() => parseCoseKey(base(u64("8000000000000000")))).toThrow(
+      TypeError,
+    );
+    const tags = (n: number) =>
+      base(
+        Uint8Array.of(0x09),
+        Uint8Array.from({ length: n }, () => 0xc6),
+        Uint8Array.of(0x00),
+      );
+    expect(parseCoseKey(tags(4)).pub).toEqual(pub);
+    expect(() => parseCoseKey(tags(5))).toThrow(TypeError);
+    expect(() => parseCoseKey(tags(5000))).toThrow(TypeError);
+  });
   it("skips a candidate whose key type has no thumbprint instead of stopping", async () => {
     const odd: CoseKey = { kty: 99, alg: -49, crv: 0, pub: new Uint8Array() };
     const { selectKey } = await import("../src/cosekey.js");
@@ -347,6 +383,55 @@ describe("ML-DSA verification holds the bytes it checked", () => {
       const result = await verifyProducerEnvelope(id, bad, [s.key]);
       expect(result.alg).toBeUndefined();
       expect(result.publicKey).toBeUndefined();
+    },
+  );
+});
+
+describe("a runtime with no SubtleCrypto", () => {
+  mldsa(
+    "an alg -50 record with a SHA-384 kid is unchecked only if an alg -50 AKP candidate exists",
+    async () => {
+      const s = signer(-50);
+      const other = signer(-49);
+      const body = {
+        canonicalization_id: "jcs",
+        capsule_version: 4,
+        action: "demo",
+      };
+      const capsuleId = await sha256Hex(jcs(body));
+      const { envelope, kid } = await envelopeFor(s, capsuleId, {
+        hash: "SHA-384",
+      });
+      const rec = {
+        ...body,
+        signature: Buffer.from(envelope).toString("hex"),
+        key_id: Buffer.from(kid).toString("hex"),
+      };
+      vi.stubGlobal("crypto", { subtle: undefined });
+      try {
+        const withCandidate = await verifyProducerEnvelope(
+          capsuleId,
+          envelope,
+          [s.key],
+        );
+        expect(withCandidate.ok).toBe(false);
+        expect(withCandidate.findings).toEqual([]);
+        expect(withCandidate.signatureNotChecked).toMatch(/no SHA-384 digest/);
+        expect((await verifyRecordSignature(rec, [s.key])).verdict).toBe(
+          "unchecked",
+        );
+        // Only a -49 candidate: nothing could match whatever the digest.
+        expect(
+          (
+            await verifyProducerEnvelope(capsuleId, envelope, [other.key])
+          ).findings.map((f) => f.code),
+        ).toEqual(["envelope_key_unresolved"]);
+        expect((await verifyRecordSignature(rec, [other.key])).verdict).toBe(
+          "invalid",
+        );
+      } finally {
+        vi.unstubAllGlobals();
+      }
     },
   );
 });
