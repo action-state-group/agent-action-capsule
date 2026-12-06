@@ -65,19 +65,18 @@ members the refusal is for the first member in sorted order, the same in every l
   `disclosures` add two levels around a preimage, so a preimage may nest at most 126
   levels; the Capsule gets one level less than the limit, at most 127. A deeper preimage
   is refused as `disclosure_mismatch: <member>` (the code for a preimage that cannot be
-  digested) and a deeper Capsule as `disclosure_mismatch: capsule`, so every envelope an
-  entry point builds is read back by a strict reader at the 128-level limit. The check
+  digested) and a deeper Capsule as `disclosure_mismatch: capsule`, so every envelope a
+  builder makes can be read back by a strict reader at the 128-level limit. The check
   runs after the member's DE-1 to DE-3 checks, in sorted order, and the Capsule's last.
-- **Integers.** A policy holds no integer. One in a recipient's `disclose` list, however
-  many digits it has, is read as an integer token and refused as `policy_malformed` only
+- **Integers.** No member of a policy is an integer. One in a recipient's `disclose` list, however
+  many digits it has, is read as an integer and refused as `policy_malformed` only
   when that recipient is reached in sorted order, so an earlier recipient's refusal still
   comes first in every language. An integer in the top-level structure (`format_version`, say) refuses
   the whole policy before any recipient is checked.
-
-- **Inputs.** The Capsule and the record's preimages are plain decoded JSON values (in
-  Go, Python and TypeScript, the types a JSON decoder produces; in Rust, a
-  `serde_json::Value`). The builders refuse a type outside that set where that is cheap,
-  but an object that runs its own code when it is read or serialized, supplied by code in
-  the caller's own process, is outside the guarantee: that code is trusted, not a boundary.
+- **Inputs.** The Capsule and the record's preimages must be plain decoded JSON values
+  (in Go, Python and TypeScript, the types a JSON decoder produces; in Rust, a
+  `serde_json::Value`). The builders refuse other types where that is cheap. A value that
+  runs its own code when it is read or serialized is the caller's own code, running with
+  the caller's own rights, so the builders do not guard against it.
 
 The vectors are in [`vectors/disclosure-policy/`](../vectors/disclosure-policy/).
