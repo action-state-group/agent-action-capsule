@@ -101,9 +101,13 @@ class KeyReader {
       throw new SyntaxError("CBOR map exceeds the pair limit");
     return pairs;
   }
-  public item(depth = 0): number | Uint8Array | undefined {
-    if (depth > MAX_KEY_NESTING)
-      throw new SyntaxError("CBOR nesting exceeds the limit");
+  /**
+   * One data item at nesting `level` (the top-level map is level 1, its
+   * entries level 2). Integers, byte strings and text are returned, any other
+   * value as `undefined`. Containers nest at most four levels and hold at most
+   * sixteen entries, and no map repeats a key at any depth.
+   */
+  public item(level: number): number | Uint8Array | string | undefined {
     const first = this.byte(),
       major = first >>> 5;
     if (major === 7) {
@@ -122,19 +126,42 @@ class KeyReader {
       if (end > this.data.length) throw new SyntaxError("truncated CBOR");
       const bytes = this.data.slice(this.offset, end);
       this.offset = end;
-      return major === 2 ? bytes : undefined;
+      return major === 2 ? bytes : utf8.decode(bytes);
     }
     if (major === 6) {
-      this.item(depth + 1);
+      this.item(level);
       return undefined;
     }
+    if (level > MAX_KEY_NESTING)
+      throw new SyntaxError("CBOR nesting exceeds the limit");
     if (argument > MAX_CONTAINER)
       throw new SyntaxError("CBOR container exceeds the limit");
-    for (let i = 0; i < argument * (major === 5 ? 2 : 1); i += 1)
-      this.item(depth + 1);
+    if (major === 4) {
+      for (let i = 0; i < argument; i += 1) this.item(level + 1);
+      return undefined;
+    }
+    const seen = new Set<string>();
+    for (let i = 0; i < argument; i += 1) {
+      const start = this.offset;
+      const key = this.item(level + 1);
+      const identity =
+        typeof key === "number"
+          ? `i${key}`
+          : typeof key === "string"
+            ? `t${key}`
+            : key instanceof Uint8Array
+              ? `b${key.join()}`
+              : `o${this.data.subarray(start, this.offset).join()}`;
+      if (seen.has(identity)) throw new SyntaxError("duplicate CBOR map key");
+      seen.add(identity);
+      this.item(level + 1);
+    }
     return undefined;
   }
 }
+
+// ignoreBOM: a leading U+FEFF is part of the text, not a marker to drop.
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /** Decode one public COSE_Key; throws `TypeError` when it is not acceptable. */
 export function parseCoseKey(data: Uint8Array): CoseKey {
@@ -144,16 +171,16 @@ export function parseCoseKey(data: Uint8Array): CoseKey {
     data.length > MAX_KEY_BYTES
   )
     throw new TypeError("COSE_Key size is invalid");
-  const labels = new Map<number, number | Uint8Array | undefined>();
+  const labels = new Map<number, number | Uint8Array | string | undefined>();
   try {
     const reader = new KeyReader(data);
     const count = reader.mapPairs();
     for (let i = 0; i < count; i += 1) {
-      const label = reader.item(1);
+      const label = reader.item(2);
       if (typeof label !== "number")
         throw new SyntaxError("label is not an integer");
       if (labels.has(label)) throw new SyntaxError("duplicate map key");
-      labels.set(label, reader.item(1));
+      labels.set(label, reader.item(2));
     }
     if (reader.offset !== data.length)
       throw new SyntaxError("trailing CBOR data");
@@ -259,12 +286,19 @@ export async function coseKeyThumbprint(
 
 export type KeySelection =
   | { readonly found: true; readonly key: CoseKey }
-  | { readonly found: false; readonly digestUnavailable: boolean };
+  | {
+      readonly found: false;
+      /** The hash this runtime could not compute, when that is why nothing was selected. */
+      readonly digestUnavailable?: "SHA-256" | "SHA-384";
+    };
 
 /**
  * The candidate whose thumbprint, under the hash the `kid` length selects,
- * equals `kid`. Not found when none matches or the length selects no hash;
- * `digestUnavailable` says the runtime could not compute that hash at all.
+ * equals `kid`. Not found when none matches or the length selects no hash. A
+ * candidate of a key type with no thumbprint is skipped, as in Go;
+ * `digestUnavailable` names the hash the runtime could not compute at all.
+ * The key returned is a snapshot taken before hashing, so the key that was
+ * matched is the key that gets verified even if the caller mutates theirs.
  */
 export async function selectKey(
   kid: Uint8Array,
@@ -272,14 +306,19 @@ export async function selectKey(
 ): Promise<KeySelection> {
   const hash =
     kid.length === 32 ? "SHA-256" : kid.length === 48 ? "SHA-384" : undefined;
-  if (hash === undefined) return { found: false, digestUnavailable: false };
-  for (const candidate of candidates) {
+  if (hash === undefined) return { found: false };
+  for (const original of candidates) {
+    if (original.kty !== KTY_OKP && original.kty !== KTY_AKP) continue;
+    const candidate: CoseKey = {
+      ...original,
+      pub: Uint8Array.from(original.pub),
+    };
     const print = await coseKeyThumbprint(candidate, hash);
-    if (print === undefined) return { found: false, digestUnavailable: true };
+    if (print === undefined) return { found: false, digestUnavailable: hash };
     if (print.length === kid.length && print.every((b, i) => b === kid[i]))
       return { found: true, key: candidate };
   }
-  return { found: false, digestUnavailable: false };
+  return { found: false };
 }
 
 /** A signature check that could not run: this runtime has no verifier for the algorithm. */

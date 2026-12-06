@@ -262,6 +262,9 @@ export async function verifyProducerEnvelope(
       "envelope_too_large",
       `producer envelope is ${data.length} bytes; maximum is ${MAX_ENVELOPE_BYTES}`,
     );
+  // Own the bytes: a Node Buffer's slice is a view, and the signed bytes are
+  // read after awaits, so the caller reusing the buffer must not change them.
+  data = Uint8Array.from(data);
   try {
     const reader = new Reader(data);
     if (reader.byte() !== 0xd2 || reader.length(4) !== 4)
@@ -342,25 +345,40 @@ export async function verifyProducerEnvelope(
         kid: Uint8Array.from(kid),
       };
     }
+    // `alg` is the verified algorithm, as Go's result: set on success or when
+    // the signature was well formed but unchecked. `kid` is set once the
+    // algorithm and kid checks passed, so a failure after key selection still
+    // says it was an ML-DSA envelope.
+    const kidCopy = Uint8Array.from(kid);
+    const failAfterKid = (code: string, detail: string) => ({
+      ...fail(code, detail),
+      kid: kidCopy,
+    });
+    const notChecked = (reason: string): EnvelopeVerificationResult => ({
+      ok: false,
+      findings: [],
+      capsuleId,
+      alg,
+      kid: kidCopy,
+      signatureNotChecked: reason,
+    });
     const selection = await selectKey(kid, keys);
-    const known = { alg, kid: Uint8Array.from(kid) };
     if (!selection.found) {
-      if (selection.digestUnavailable)
-        return {
-          ok: false,
-          findings: [],
-          capsuleId,
-          ...known,
-          signatureNotChecked: "this runtime has no SHA-384 digest",
-        };
-      return fail(
+      // With no digest at all nothing could be compared, so nothing was
+      // checked: the honest result is "not checked", and a record naming this
+      // kid grades `unchecked`, never `authored`.
+      if (selection.digestUnavailable !== undefined)
+        return notChecked(
+          `this runtime has no ${selection.digestUnavailable} digest`,
+        );
+      return failAfterKid(
         "envelope_key_unresolved",
         "no candidate key has the COSE Key Thumbprint in kid",
       );
     }
     const selected = selection.key;
     if (selected.kty !== KTY_AKP || selected.alg !== alg)
-      return fail(
+      return failAfterKid(
         "envelope_key_mismatch",
         `the key kid selects is kty ${selected.kty} alg ${selected.alg}; alg ${alg} needs an AKP key with that alg`,
       );
@@ -373,19 +391,13 @@ export async function verifyProducerEnvelope(
           signature,
         ))
       )
-        return fail(
+        return failAfterKid(
           "envelope_signature_invalid",
           `signature verification failed for alg ${alg}`,
         );
     } catch (error) {
       if (error instanceof SignatureNotChecked)
-        return {
-          ok: false,
-          findings: [],
-          capsuleId,
-          ...known,
-          signatureNotChecked: error.message,
-        };
+        return notChecked(error.message);
       throw error;
     }
     return {
@@ -393,7 +405,8 @@ export async function verifyProducerEnvelope(
       findings: [],
       capsuleId,
       publicKey: Uint8Array.from(selected.pub),
-      ...known,
+      alg,
+      kid: kidCopy,
     };
   } catch (error) {
     return fail("envelope_malformed", String(error));
@@ -542,10 +555,26 @@ async function gradeRecordSignature(
       ],
     };
   }
+  const first = result?.findings[0];
+  if (
+    first?.code === "envelope_key_unresolved" ||
+    first?.code === "envelope_key_mismatch"
+  )
+    return {
+      verdict: "invalid",
+      messages: [
+        `capsule_id=${id}: producer envelope key not resolved (${first.code}): ${first.detail}`,
+      ],
+    };
+  // An ML-DSA envelope that got as far as key selection names its kid.
+  const kind =
+    result?.kid !== undefined && result.alg !== ALG_EDDSA
+      ? "ML-DSA"
+      : "Ed25519";
   return {
     verdict: "invalid",
     messages: [
-      `capsule_id=${id}: self-attested ${result?.alg === -49 || result?.alg === -50 ? "ML-DSA" : "Ed25519"} signature does not verify against key_id`,
+      `capsule_id=${id}: self-attested ${kind} signature does not verify against key_id`,
     ],
   };
 }

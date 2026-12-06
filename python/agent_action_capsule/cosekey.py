@@ -18,8 +18,6 @@ import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-import cbor2
-
 KTY_OKP = 1
 KTY_AKP = 7
 CRV_ED25519 = 6
@@ -77,27 +75,73 @@ def _is_int(value: object) -> bool:
     return type(value) is int
 
 
-def _check_heads(data: bytes) -> None:
-    """Refuse an indefinite length or trailing bytes in well-formed ``data``."""
-    offset, pending = 0, 1
-    while pending:
-        pending -= 1
-        major, info = data[offset] >> 5, data[offset] & 31
-        if info == 31:
-            raise ValueError("indefinite-length CBOR is not allowed")
-        width = {24: 1, 25: 2, 26: 4, 27: 8}.get(info, 0)
-        argument = int.from_bytes(data[offset + 1 : offset + 1 + width], "big") if width else info
-        offset += 1 + width
-        if major in (2, 3):
-            offset += argument
-        elif major == 4:
-            pending += argument
-        elif major == 5:
-            pending += 2 * argument
-        elif major == 6:
-            pending += 1
-    if offset != len(data):
-        raise ValueError("trailing CBOR data")
+_MAX_KEY_NESTING = 4
+_MAX_CONTAINER = 16
+_OTHER = object()  # a decoded value the key parser does not read (float, simple value)
+
+
+def _decode_item(data: bytes, offset: int, level: int) -> tuple[object, int]:
+    """Decode one data item under the Go parser's acceptance rules.
+
+    Definite lengths only; an argument need not be in its shortest form;
+    integers fit a signed 64-bit value; text is UTF-8; containers hold at most
+    16 entries and nest at most 4 levels; no map repeats a key at any depth.
+    Returns the value (integers, byte strings, text, lists, dicts; ``_OTHER``
+    for the rest) and the offset after it.
+    """
+    if offset >= len(data):
+        raise ValueError("truncated CBOR")
+    first = data[offset]
+    major, info = first >> 5, first & 31
+    offset += 1
+    if info < 24:
+        argument = info
+    elif info < 28:
+        width = 1 << (info - 24)
+        if offset + width > len(data):
+            raise ValueError("truncated CBOR")
+        argument = int.from_bytes(data[offset : offset + width], "big")
+        offset += width
+    elif info == 31:
+        raise ValueError("indefinite-length CBOR is not allowed")
+    else:
+        raise ValueError("reserved CBOR additional information")
+    if major == 0 or major == 1:
+        value = argument if major == 0 else -1 - argument
+        if not -(2**63) <= value < 2**63:
+            raise ValueError("integer does not fit 64 bits")
+        return value, offset
+    if major in (2, 3):
+        if offset + argument > len(data):
+            raise ValueError("truncated CBOR")
+        raw = data[offset : offset + argument]
+        if major == 3:
+            return raw.decode("utf-8"), offset + argument  # UnicodeDecodeError is a ValueError
+        return raw, offset + argument
+    if major == 6:
+        _, offset = _decode_item(data, offset, level)
+        return _OTHER, offset
+    if major == 7:
+        return _OTHER, offset  # simple value or float: any payload was consumed with the head
+    if level > _MAX_KEY_NESTING:
+        raise ValueError("CBOR nesting exceeds the limit")
+    if argument > _MAX_CONTAINER:
+        raise ValueError("CBOR container exceeds the limit")
+    if major == 4:
+        items = []
+        for _ in range(argument):
+            item, offset = _decode_item(data, offset, level + 1)
+            items.append(item)
+        return items, offset
+    entries: dict[object, object] = {}
+    for _ in range(argument):
+        start = offset
+        key, offset = _decode_item(data, offset, level + 1)
+        identity = key if isinstance(key, (int, bytes, str)) else ("other", data[start:offset])
+        if identity in entries:
+            raise ValueError("duplicate CBOR map key")
+        entries[identity], offset = _decode_item(data, offset, level + 1)
+    return entries, offset
 
 
 def parse(data: bytes) -> Key:
@@ -105,21 +149,21 @@ def parse(data: bytes) -> Key:
 
     A CBOR map with integer labels and definite lengths, kty OKP (crv Ed25519,
     a 32-byte x) or AKP (alg -49 or -50, pub of the length the alg fixes). Like
-    the Go parser it does not require the shortest form of an argument. A key
-    carrying private material is refused.
+    the Go parser it does not require the shortest form of an argument, repeats
+    no map key and bounds nesting and container size. A key carrying private
+    material is refused.
     """
     if not isinstance(data, (bytes, bytearray)) or not data or len(data) > MAX_KEY_BYTES:
         raise ValueError("COSE_Key size is invalid")
     data = bytes(data)
     try:
-        if data[0] >> 5 != 5:
-            raise ValueError("not a map")
-        raw = cbor2.loads(data)
-        _check_heads(data)
-    except Exception as exc:  # noqa: BLE001 - any decode problem is one error
+        raw, end = _decode_item(data, 0, 1)
+        if end != len(data):
+            raise ValueError("trailing CBOR data")
+        if not isinstance(raw, dict) or any(type(label) is not int for label in raw):
+            raise ValueError("not a map with integer labels")
+    except ValueError as exc:
         raise ValueError(f"COSE_Key is not a map with integer labels: {exc}") from exc
-    if not isinstance(raw, dict) or len(raw) > 16 or any(not _is_int(label) for label in raw):
-        raise ValueError("COSE_Key is not a map with integer labels")
     if not _is_int(raw.get(_LABEL_KTY)):
         raise ValueError("COSE_Key kty (1) is missing or not an integer")
     kty = raw[_LABEL_KTY]

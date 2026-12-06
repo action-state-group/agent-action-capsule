@@ -104,19 +104,22 @@ describe("pq-mldsa envelope vectors", () => {
         keysOf(item),
       );
       const codes = result.findings.map((finding) => finding.code);
-      if (result.signatureNotChecked !== undefined) {
-        // Not checked: only where this runtime has no ML-DSA, and only for a
-        // case that reaches the signature check and would not fail earlier.
-        expect(capable).toBe(false);
+      // Exactly the cases that reach the ML-DSA signature check are "not
+      // checked" where the runtime has no ML-DSA: the three ML-DSA positives
+      // and the same-length bad signature. A truncated signature, a key
+      // mismatch and every other negative fail before any crypto runs.
+      const reachesCrypto =
+        item.name.startsWith("mldsa") &&
+        (item.expected.ok || item.name === "mldsa65-bad-signature");
+      if (!capable && reachesCrypto) {
+        expect(result.signatureNotChecked).toMatch(/no ML-DSA/);
         expect(strict).toBe(false);
-        expect([[], ["envelope_signature_invalid"]]).toContainEqual(
-          item.expected.finding_codes,
-        );
         expect(result.ok).toBe(false);
         expect(codes).toEqual([]);
         expect(result.publicKey).toBeUndefined();
         return;
       }
+      expect(result.signatureNotChecked).toBeUndefined();
       expect(result.ok).toBe(item.expected.ok);
       expect(codes).toEqual(item.expected.finding_codes);
       if (item.expected.ok) {
@@ -124,7 +127,11 @@ describe("pq-mldsa envelope vectors", () => {
         expect(Buffer.from(result.publicKey!).toString("hex")).toBe(
           item.expected.public_key_hex,
         );
-      } else expect(result.publicKey).toBeUndefined();
+      } else {
+        // As Go: no authenticated key and no verified algorithm on a failure.
+        expect(result.publicKey).toBeUndefined();
+        expect(result.alg).toBeUndefined();
+      }
     });
 });
 

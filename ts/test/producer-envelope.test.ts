@@ -142,6 +142,7 @@ async function envelopeFor(
   };
 }
 const id = "11".repeat(32);
+const bytes1952 = () => new Uint8Array(1952);
 
 describe("ML-DSA Producer Envelopes", () => {
   for (const [alg, hash] of [
@@ -210,6 +211,58 @@ describe("ML-DSA Producer Envelopes", () => {
       );
     },
   );
+  it("refuses what Go refuses in a COSE_Key: repeated keys, deep or wide containers, 64-bit overflow", () => {
+    const pub = bytes1952();
+    const base = (...extra: Uint8Array[]) =>
+      concat(
+        Uint8Array.of(
+          0xa4,
+          0x01,
+          0x07,
+          0x03,
+          0x38,
+          0x30,
+          0x20,
+          0x59,
+          0x07,
+          0xa0,
+        ),
+        pub,
+        ...extra,
+      );
+    expect(parseCoseKey(base(Uint8Array.of(0x09, 0x01))).pub).toEqual(pub);
+    const dupLabel = concat(
+      Uint8Array.of(
+        0xa4,
+        0x01,
+        0x01,
+        0x01,
+        0x07,
+        0x03,
+        0x38,
+        0x30,
+        0x20,
+        0x59,
+        0x07,
+        0xa0,
+      ),
+      pub,
+    );
+    const bad = [
+      dupLabel,
+      base(Uint8Array.of(0x09, 0xa2, 0x01, 0x01, 0x01, 0x02)),
+      base(Uint8Array.of(0x09, 0x91), new Uint8Array(17)),
+      base(Uint8Array.of(0x09, 0x81, 0x81, 0x81, 0x81, 0x81, 0x00)),
+    ];
+    for (const key of bad) expect(() => parseCoseKey(key)).toThrow(TypeError);
+  });
+  it("skips a candidate whose key type has no thumbprint instead of stopping", async () => {
+    const odd: CoseKey = { kty: 99, alg: -49, crv: 0, pub: new Uint8Array() };
+    const { selectKey } = await import("../src/cosekey.js");
+    expect(await selectKey(new Uint8Array(32), [odd])).toEqual({
+      found: false,
+    });
+  });
   it("refuses unreadable and private COSE_Keys", () => {
     const x = new Uint8Array(32);
     for (const bad of [
@@ -268,6 +321,36 @@ describe("ML-DSA Producer Envelopes", () => {
   );
 });
 
+describe("ML-DSA verification holds the bytes it checked", () => {
+  mldsa(
+    "mutating the candidate or the Buffer during verification does not change what is verified",
+    async () => {
+      const s = signer(-49);
+      const { envelope } = await envelopeFor(s, id);
+      const candidate: CoseKey = { ...s.key, pub: Uint8Array.from(s.key.pub) };
+      const input = Buffer.from(envelope);
+      const pending = verifyProducerEnvelope(id, input, [candidate]);
+      candidate.pub.fill(0); // after the call started, before it can finish
+      input.fill(0);
+      const result = await pending;
+      expect(result.ok).toBe(true);
+      expect(result.publicKey).toEqual(s.key.pub);
+    },
+  );
+  mldsa(
+    "a failed verification reports no algorithm and no key, as Go",
+    async () => {
+      const s = signer(-49);
+      const { envelope } = await envelopeFor(s, id);
+      const bad = Uint8Array.from(envelope);
+      bad[bad.length - 1]! ^= 1;
+      const result = await verifyProducerEnvelope(id, bad, [s.key]);
+      expect(result.alg).toBeUndefined();
+      expect(result.publicKey).toBeUndefined();
+    },
+  );
+});
+
 describe("record-level ML-DSA signatures", () => {
   async function record(s: Signer, hash: "SHA-256" | "SHA-384" = "SHA-256") {
     const body = {
@@ -308,7 +391,17 @@ describe("record-level ML-DSA signatures", () => {
             )
           ).verdict,
         ).toBe("invalid");
-        expect((await verifyRecordSignature(rec)).verdict).toBe("invalid");
+        const unresolved = await verifyRecordSignature(rec);
+        expect(unresolved.verdict).toBe("invalid");
+        expect(unresolved.messages[0]).toMatch(/envelope_key_unresolved/);
+        expect(unresolved.messages[0]).not.toMatch(/Ed25519/);
+        const tampered = {
+          ...rec,
+          signature: `${rec.signature.slice(0, -2)}00`,
+        };
+        expect(
+          (await verifyRecordSignature(tampered, [s.key])).messages[0],
+        ).toMatch(/ML-DSA signature does not verify/);
       },
     );
   mldsa(

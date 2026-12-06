@@ -61,8 +61,11 @@ class VerificationResult:
     # The authenticated key: the raw Ed25519 key for -8, the AKP ``pub`` of the
     # selected candidate for -49 and -50.
     public_key: bytes | None = None
-    # The envelope's COSE algorithm and protected ``kid``, set once both have
-    # passed their checks (0 and None before that).
+    # ``alg`` is the verified COSE algorithm (0 unless the signature verified or,
+    # for ``signature_checked`` False, was well formed but unchecked), as the
+    # Go result's ``Alg``. ``kid`` is the protected ``kid`` of an ML-DSA
+    # envelope once its algorithm and ``kid`` checks passed, and of any
+    # verified envelope; None otherwise.
     alg: int = 0
     kid: bytes | None = None
     # False when every structural check passed but this runtime cannot check
@@ -240,6 +243,7 @@ def verify_producer_envelope(
         result.kid = kid
         return result
 
+    result.kid = kid
     selected = cosekey.select(kid, keys)
     if selected is None:
         return _failed(result, "envelope_key_unresolved", "no candidate key has the COSE Key Thumbprint in kid")
@@ -250,17 +254,17 @@ def verify_producer_envelope(
             f"the key kid selects is kty {selected.kty} alg {selected.alg}; "
             f"alg {algorithm} needs an AKP key with that alg",
         )
-    result.alg = algorithm
-    result.kid = kid
     try:
         verified = cosekey.verify(selected, algorithm, _sig_structure(protected_bytes, payload_value), signature_value)
     except cosekey.BackendUnavailable as exc:
+        result.alg = algorithm
         result.signature_checked = False
         result.detail = f"signature not checked: {exc}"
         return result
     if not verified:
         return _failed(result, "envelope_signature_invalid", f"signature verification failed for alg {algorithm}")
     result.ok = True
+    result.alg = algorithm
     result.public_key = selected.pub
     return result
 
@@ -363,7 +367,11 @@ def verify_record_signature(record: object, keys: Sequence[cosekey.Key] | None =
         return AUTHORED, []
     if unchecked:
         return UNCHECKED, [f"capsule_id={cid}: {result.detail}"]
-    kind = "ML-DSA" if result.alg in (COSE_ALGORITHM_MLDSA65, COSE_ALGORITHM_MLDSA87) else "Ed25519"
+    code = result.findings[0].code if result.findings else ""
+    if code in ("envelope_key_unresolved", "envelope_key_mismatch"):
+        return INVALID, [f"capsule_id={cid}: producer envelope key not resolved ({code}): {result.findings[0].detail}"]
+    # An ML-DSA envelope that got as far as key selection names its kid.
+    kind = "ML-DSA" if result.kid is not None and result.alg != COSE_ALGORITHM_EDDSA else "Ed25519"
     return INVALID, [
         f"capsule_id={cid}: self-attested {kind} signature does not verify against key_id -- "
         "content, signature, or key_id was tampered or forged"

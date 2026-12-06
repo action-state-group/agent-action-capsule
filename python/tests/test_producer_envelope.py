@@ -182,6 +182,26 @@ def test_cosekey_parse_refuses_invalid_keys(data: bytes) -> None:
         cosekey.parse(data)
 
 
+def test_cosekey_parse_refuses_what_go_refuses() -> None:
+    pub = bytes(1952)
+    # AKP -49 with pub (-1) of 1952 bytes parses; each variant below adds one defect.
+    assert cosekey.parse(b"\xa3\x01\x07\x03\x38\x30\x20\x59\x07\xa0" + pub).pub == pub
+    dup_label = b"\xa4\x01\x01\x01\x07\x03\x38\x30\x20\x59\x07\xa0" + pub
+    nested_dup = b"\xa4\x01\x07\x03\x38\x30\x20\x59\x07\xa0" + pub + b"\x09\xa2\x01\x01\x01\x02"
+    seventeen = b"\xa4\x01\x07\x03\x38\x30\x20\x59\x07\xa0" + pub + b"\x09\x91" + bytes(17)
+    deep = b"\xa4\x01\x07\x03\x38\x30\x20\x59\x07\xa0" + pub + b"\x09" + b"\x81" * 5 + b"\x00"
+    huge = b"\xa4\x01\x07\x03\x38\x30\x20\x59\x07\xa0" + pub + b"\x09\x1b" + b"\xff" * 8
+    for bad in (dup_label, nested_dup, seventeen, deep, huge):
+        with pytest.raises(ValueError):
+            cosekey.parse(bad)
+
+
+def test_candidate_with_unsupported_kty_is_skipped_not_fatal() -> None:
+    odd = cosekey.Key(99, -49, 0, b"")
+    assert cosekey.select(bytes(32), [odd]) is None
+    assert cosekey.thumbprint(odd, "sha256") is None
+
+
 def test_cosekey_parse_refuses_private_material() -> None:
     okp = b"\xa4\x01\x01\x20\x06\x21\x58\x20" + bytes(32) + b"\x23\x58\x20" + bytes(32)
     with pytest.raises(ValueError, match="private"):
@@ -231,7 +251,11 @@ def test_record_with_ml_dsa_signature_is_authored_through_candidates(alg: int) -
     # the raw ML-DSA public key is not the key_id
     assert pe.verify_record_signature({**record, "key_id": key.pub.hex()}, [key])[0] == pe.INVALID
     # no candidates: unresolved, hence invalid
-    assert pe.verify_record_signature(record)[0] == pe.INVALID
+    verdict, messages = pe.verify_record_signature(record)
+    assert verdict == pe.INVALID and "envelope_key_unresolved" in messages[0] and "Ed25519" not in messages[0]
+    assert "ML-DSA signature does not verify" in pe.verify_record_signature(
+        {**record, "signature": record["signature"][:-2] + "00"}, [key]
+    )[1][0]
 
 
 @needs_mldsa

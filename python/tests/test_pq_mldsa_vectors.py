@@ -20,9 +20,12 @@ CORPUS = json.loads(
 )
 CASES = {case["name"]: case for case in CORPUS["cases"]}
 
-pytestmark = pytest.mark.skipif(
-    not cosekey.mldsa_available(), reason="cryptography>=48 with an ML-DSA backend is required"
-)
+
+
+def test_ml_dsa_backend_is_available() -> None:
+    # The dev extra pins cryptography>=48. A supported test environment without
+    # an ML-DSA backend must fail here, not skip the vectors that need one.
+    assert cosekey.mldsa_available(), "cryptography>=48 with an ML-DSA backend is required"
 
 
 def _keys(case: dict) -> list[cosekey.Key]:
@@ -45,7 +48,9 @@ def test_pq_envelope_vector(name: str) -> None:
         assert result.alg == expected["alg"]
         assert result.public_key is not None and result.public_key.hex() == expected["public_key_hex"]
     else:
+        # As Go: no verified algorithm and no authenticated key on a failure.
         assert result.public_key is None
+        assert result.alg == 0
 
 
 @pytest.mark.parametrize("name", ["mldsa65-valid", "mldsa87-cnsa-valid"])
