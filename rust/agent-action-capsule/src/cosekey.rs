@@ -102,6 +102,15 @@ impl ThumbprintHash {
 /// Parses one public COSE_Key: a CBOR map with integer labels, kty OKP (crv
 /// Ed25519, a 32-byte x) or AKP (alg -49 or -50, pub of the length the alg
 /// fixes). A key carrying private material is refused. Never panics.
+///
+/// The reader follows Go's decoder for the encodings a key can take (any
+/// definite-length integer form, tags around the key or an unread field, at
+/// most four array and map levels, no unsigned integer above int64). It is
+/// not a copy of that decoder: tag content rules (tag 0 over text, tag 55799
+/// around a read field) and stacked-tag budgets differ for exotic encodings.
+/// Both only affect whether a key parses, never the verdict for a key both
+/// accept; a key published as a plain deterministic COSE_Key parses the same
+/// in both.
 pub fn parse(data: &[u8]) -> Result<Key, String> {
     if data.is_empty() || data.len() > MAX_KEY_BYTES {
         return Err("COSE_Key size is invalid".into());
