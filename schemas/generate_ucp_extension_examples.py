@@ -352,7 +352,8 @@ def order_body(member: dict, *, returned: bool) -> dict:
     return body
 
 
-def webhook(body: dict, webhook_id: str, timestamp: int, components: list[str] | None = None) -> dict:
+def webhook(body: dict, webhook_id: str, timestamp: int, components: list[str] | None = None,
+            target_uri: str = WEBHOOK_URL) -> dict:
     """An order webhook request signed per UCP's REST binding (RFC 9421, RFC 9530)."""
     raw = json.dumps(body, separators=(",", ":"), sort_keys=True)
     digest = "sha-256=:" + base64.b64encode(hashlib.sha256(raw.encode("utf-8")).digest()).decode() + ":"
@@ -367,10 +368,10 @@ def webhook(body: dict, webhook_id: str, timestamp: int, components: list[str] |
         components = ["@method", "@authority", "@path", "ucp-agent", "content-digest", "content-type"]
     params = "(" + " ".join(f'"{c}"' for c in components) + f');keyid="{BUSINESS_KID}"'
     headers["Signature-Input"] = f"sig1={params}"
-    base = signature_base("POST", WEBHOOK_URL, headers, components, params)
+    base = signature_base("POST", target_uri, headers, components, params)
     r, s = adapter.sign_es256(adapter._private_scalar(), base.encode("utf-8"))
     headers["Signature"] = "sig1=:" + base64.b64encode(r.to_bytes(32, "big") + s.to_bytes(32, "big")).decode() + ":"
-    return {"method": "POST", "target_uri": WEBHOOK_URL, "headers": headers, "body": raw}
+    return {"method": "POST", "target_uri": target_uri, "headers": headers, "body": raw}
 
 
 def signature_base(method: str, target_uri: str, headers: dict, components: list[str], params: str) -> str:
@@ -387,6 +388,8 @@ def signature_base(method: str, target_uri: str, headers: dict, components: list
             value = url.netloc.lower()
         elif c == "@path":
             value = url.path
+        elif c == "@query":
+            value = "?" + url.query  # RFC 9421 section 2.2.7: "?" alone when there is no query
         else:
             value = lower[c]
         lines.append(f'"{c}": {value}')
