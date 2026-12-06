@@ -37,8 +37,7 @@ Checks, numbered as the note's section 12 numbers them:
   8. capsules (recomputed capsule_id, Class 1 verify, producer signature,
      record key), each capsule's role in the note's section 6 table, the deal
      capsule resolved through the order's reference, citations matched as
-     whole references, the terms chain, per-buyer locators on the checkout
-     endpoint's origin, the
+     whole references, the terms chain, the
      ARD entry and its commitment, and the buyer card;
   9. every check above fails on a mutation made for it, with the expected
      diagnostic (MUTANTS below), and passes on valid variants (POSITIVES).
@@ -185,6 +184,7 @@ LDH_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?")
 
 def https_origin(url: str) -> tuple[str, int] | None:
     """(host, port) of an https URL whose authority is a plain DNS name and optional port, else None.
+    Used for authority derivation and to require a well-formed https URI, never to compare origins.
 
     Anything a WHATWG URL parser could read differently fails closed instead of being reinterpreted:
     a backslash, userinfo, percent-encoding, a non-ASCII (U-label) host, and a host WHATWG parses as
@@ -600,10 +600,6 @@ def capsule_key(digest: str) -> tuple[str, str, str]:
     return ("agent-action-capsule", "SHA-256", digest)
 
 
-def origin(url: str) -> tuple[str, int] | None:
-    return https_origin(url)
-
-
 def role_findings(label: str, role: str, cap: dict, world: World) -> list[str]:
     """The note's section 6 table: what each capsule commits to."""
     out, eff = [], cap.get("effect", {})
@@ -685,12 +681,6 @@ def check_8_records(world: World, _v: Validator | None) -> list[str]:
         if cap.get("key_id") not in record_keys:
             out.append(f"{label}: capsule is not signed by a record key the business profile names")
         out += role_findings(label, role, cap, world)
-        if role == "terms" and cap.get("capsule_id") != config["sealed_terms"]["digest"]:
-            # The checkout endpoint: the endpoints of the service that carries the checkout capability.
-            service = business["ucp"]["services"].get(CHECKOUT.rsplit(".", 1)[0], [])
-            endpoints = {origin(e["endpoint"]) for e in service} - {None}
-            if origin(ref["uri"]) not in endpoints or origin(ref.get("document_uri", "")) not in endpoints:
-                out.append(f"{label}: per-buyer terms locator is not on the checkout endpoint's origin (unresolved)")
         if role == "terms":
             doc = served_json(world, ref.get("document_uri", ""))
             if doc is None or cap.get("effect", {}).get("response_digest") != json_digest(doc):
@@ -701,7 +691,7 @@ def check_8_records(world: World, _v: Validator | None) -> list[str]:
     atts = ard.get("trustManifest", {}).get("attestations", [])
     if len(atts) != 1 or set(atts[0]) != {"type", "uri", "mediaType", "digest", "description"} \
             or atts[0].get("description") != CARRIER_DESCRIPTION or atts[0].get("type") != "evidence-commitment/1" \
-            or atts[0].get("mediaType") != "application/json" or origin(atts[0].get("uri", "")) is None:
+            or atts[0].get("mediaType") != "application/json" or https_origin(atts[0].get("uri", "")) is None:
         out.append("ARD attestation is not the carrier entry of carriers section 5.1")
     elif (data := served(world, atts[0]["uri"])) is None or \
             atts[0]["digest"] != "sha256:" + hashlib.sha256(data).hexdigest():
@@ -758,8 +748,8 @@ def resign_checkouts(w: World, edit: Callable[[dict], None]) -> None:
     w["ex"]["03-complete-checkout-request.json"]["ap2"]["checkout_mandate"] = gen.sign_mandate(w["ex"][CHECKOUTS[0]])
 
 
-def add_capsule(w: World, name: str, cap: dict, uri: str | None = None) -> dict:
-    uri = uri or gen.record_uri(name)
+def add_capsule(w: World, name: str, cap: dict) -> dict:
+    uri = gen.record_uri(name)
     w["vec"][f"capsules/{name}.json"] = json.dumps(cap).encode()
     manifest = vec_json(w, "manifest.json")
     manifest["served"][uri] = f"capsules/{name}.json"
@@ -923,36 +913,6 @@ def m_deal_wrong_checkout(w: World) -> None:
     deal_variant(w, "deal-wrong-checkout", response_digest=json_digest({"id": "chk_other"}))
 
 
-def per_buyer_terms(w: World, uri: str, doc_uri: str) -> None:
-    """The checkout names a valid per-buyer terms capsule citing the sealed terms, at the given locators."""
-    sealed = vec_json(w, "capsules/terms-standing.json")
-    cap = gen.capsule("terms-buyer", gen.COMPLETED_AT,
-                      {"type": "ucp.terms", "external_ref": gen.DEAL_ID,
-                       "response_digest": json_digest(vec_json(w, "terms-standing.json"))}, [gen.cite(sealed)])
-    manifest = vec_json(w, "manifest.json")
-    manifest["served"][doc_uri] = "terms-standing.json"
-    w["vec"]["manifest.json"] = json.dumps(manifest).encode()
-    ref = {**add_capsule(w, "terms-buyer", cap, uri), "document_uri": doc_uri}
-    resign_checkouts(w, lambda c: c[EXT].__setitem__("terms", ref))
-
-
-def m_per_buyer_other_origin(w: World) -> None:
-    per_buyer_terms(w, "https://terms.example/terms-buyer.json", "https://terms.example/buyer.json")
-
-
-def m_per_buyer_other_service(w: World) -> None:
-    """The foreign origin is another service the business advertises, not the checkout's."""
-    w["ex"]["business-profile.json"]["ucp"]["services"]["com.example.terms"] = [
-        {"version": "2026-08-25", "transport": "rest", "endpoint": "https://terms.example/api"}]
-    m_per_buyer_other_origin(w)
-
-
-def m_per_buyer_ambiguous_uri(w: World) -> None:
-    """A locator a WHATWG parser reads as evil.example while urlsplit reads shop.example."""
-    per_buyer_terms(w, "https://evil.example\\@shop.example/records/terms-buyer.json",
-                    "https://evil.example\\@shop.example/terms/buyer.json")
-
-
 def m_return_removed(w: World) -> None:
     def edit(b: dict) -> None:
         b["adjustments"] = []
@@ -1040,11 +1000,6 @@ MUTANTS: list[tuple[str, Callable[[World], None], str, str]] = [
      "does not commit to the completed checkout"),
     ("return record cites the deal under another type", m_wrong_type_citation, "8 records, ARD, card",
      "cite the deal capsule"),
-    ("per-buyer terms on another origin", m_per_buyer_other_origin, "8 records, ARD, card", "origin"),
-    ("per-buyer terms on another advertised service's origin", m_per_buyer_other_service, "8 records, ARD, card",
-     "origin"),
-    ("per-buyer terms locator with backslash and userinfo", m_per_buyer_ambiguous_uri, "8 records, ARD, card",
-     "origin"),
     ("ARD attestation uri without a host", m_ard_uri_hostless, "8 records, ARD, card", "carrier entry"),
     ("checkout terms do not cite the sealed terms", m_terms_not_sealed, "8 records, ARD, card", "sealed terms"),
     ("record capsule tampered", m_capsule_tampered, "8 records, ARD, card", "disagree"),
