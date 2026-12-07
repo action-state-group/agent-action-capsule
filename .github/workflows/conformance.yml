@@ -188,6 +188,28 @@ jobs:
       - name: Publish dry run, evidence-request (no upload)
         run: cargo publish --locked --dry-run -p evidence-request
 
+  typescript-mldsa:
+    name: TypeScript ML-DSA verifiers on a Node with WebCrypto ML-DSA
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Node 24.7 added ML-DSA to WebCrypto. The Node 22 job above keeps the
+      # not-checked path covered; this job runs the ML-DSA positives and fails
+      # (AAC_REQUIRE_MLDSA=1) if the runtime cannot verify ML-DSA.
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: ts/package-lock.json
+      - name: Run the ML-DSA Producer Envelope tests
+        working-directory: ts
+        env:
+          AAC_REQUIRE_MLDSA: "1"
+        run: |
+          npm ci
+          npx vitest run test/pq-mldsa-vectors.test.ts test/producer-envelope.test.ts
+
   browser-conformance:
     name: Built browser artifact conformance
     runs-on: ubuntu-24.04
