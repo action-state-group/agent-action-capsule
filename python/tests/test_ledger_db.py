@@ -8,12 +8,11 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+from test_cli_store_inputs import BACKFILL, DISCLOSURE, PADDING, STAMP, _capsule, _ledger_store, _line
 
 from agent_action_capsule import ledger_db
 from agent_action_capsule.cli import main
 from agent_action_capsule.ledger_db import storage_checksum
-
-from test_cli_store_inputs import BACKFILL, DISCLOSURE, PADDING, STAMP, _capsule, _ledger_store, _line
 
 SCHEMA = """
 CREATE TABLE cll_entries (log_id TEXT NOT NULL, seq INTEGER NOT NULL, value BLOB NOT NULL,
