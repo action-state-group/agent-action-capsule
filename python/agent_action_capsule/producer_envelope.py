@@ -147,7 +147,8 @@ def verify_producer_envelope(
     Capsule's operator or developer is a caller policy.
 
     A runtime without an ML-DSA backend reports a structurally valid ML-DSA
-    envelope as ``ok=False``, no finding and ``signature_checked=False``.
+    envelope as ``ok=False``, no finding and ``signature_checked=False``. ``ok=False`` with ``signature_checked=False`` is
+    not a failed signature: check it before treating ``ok=False`` as invalid.
     """
     result = VerificationResult(capsule_id=capsule_id)
     if not isinstance(capsule_id, str) or _CAPSULE_ID_RE.fullmatch(capsule_id) is None:

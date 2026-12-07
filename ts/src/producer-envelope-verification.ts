@@ -240,7 +240,9 @@ function protectedHeaderMap(data: Uint8Array): Map<bigint, HeaderValue> {
  * candidates out of band, and with none the envelope is
  * `envelope_key_unresolved`. A runtime without WebCrypto ML-DSA reports an
  * otherwise valid ML-DSA envelope as `ok: false`, no finding and
- * `signatureNotChecked`; see `mldsaAvailable`.
+ * `signatureNotChecked`; see `mldsaAvailable`. `ok: false` with
+ * `signatureNotChecked` set is not a failed signature: check it before
+ * treating `ok: false` as invalid.
  */
 export async function verifyProducerEnvelope(
   capsuleId: string,
