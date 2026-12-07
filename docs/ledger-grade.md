@@ -136,13 +136,14 @@ A directory that holds `ledger.db` is read from that file, even when an older
 ledger store's `manifest.json` is beside it. The file is opened read only.
 
 The run is an error, and nothing is verified, when the file cannot be read as a
-whole ledger: an unknown `format_version`, a gap in the log, or an entry with no
-body. A single entry is refused and listed as a problem, and the rest are still
+whole ledger: it cannot be opened, its `format_version` is unknown, the log has a
+gap, an entry has no body, or `emit_leaves` has a row that is no log entry. A single entry is refused and listed as a problem, and the rest are still
 verified, when its body is not one line of JSON with unique member names, names
 another `capsule_id` than its log leaf, or its stored record does not match its
 checksums.
 
-`verify --store` does not check signatures, in any ledger form, and does not
-check the entry log's checkpoints or witness receipts. An `ok` result says the
+`verify --store` does not check signatures, in any ledger form, including the
+Producer Envelopes of a `ledger.db`'s stored records, and does not check the entry
+log's checkpoints or witness receipts. An `ok` result says the
 Capsules are well formed and consistent, not who signed them,
 or whether anyone did.
