@@ -83,6 +83,8 @@ def select(root, files):
     for path in files:
         parts = path.split("/")
         exists = (root / path).is_file()
+        if parts[0] in ("python", "go", "ts", "rust") and parts[-1] in ("README.md", "CHANGELOG.md"):
+            continue  # no test reads a tree's prose
         if parts[0] == "python":
             if re.fullmatch(r"python/tests/test_[^/]*\.py", path) and exists:
                 sel["python"].add(path[len("python/"):])
@@ -109,6 +111,12 @@ def select(root, files):
                     sel["go"].update(tests.get("go", []))
                     sel["ts"].update("test/" + t for t in tests.get("ts", []))
                     sel["rust_tests"].update(tests.get("rust", []))
+            # The map is the conformance runner's, not every reader: add the
+            # tests that name the file or its directory.
+            if len(parts) > 2:
+                named.append(parts[-2])
+            if parts[-1] not in GENERIC_NAMES:
+                named.append(parts[-1])
         elif parts[-1] not in GENERIC_NAMES:
             named.append(parts[-1])
     if named:
@@ -177,13 +185,17 @@ def plan(root, files, base, base_allowlist):
             step(["go", "test", "-count=1", "-race", *packages], "go"),
         ]
 
-    if sel["ts_all"] or sel["ts"]:
+    if sel["ts_all"] or sel["ts"] or under("ts/"):
+        # Prettier also reads ts/'s Markdown.
         steps += [
             step(["npm", "ci"], "ts"),
             step(["npm", "run", "format:check"], "ts"),
             step(["npm", "run", "typecheck"], "ts"),
-            step(["npm", "test"] if sel["ts_all"] else ["npx", "vitest", "related", "--run", *sorted(sel["ts"])], "ts"),
         ]
+        if sel["ts_all"]:
+            steps.append(step(["npm", "test"], "ts"))
+        elif sel["ts"]:
+            steps.append(step(["npx", "vitest", "related", "--run", *sorted(sel["ts"])], "ts"))
 
     if sel["rust_all"] or sel["rust"] or sel["rust_tests"]:
         steps.append(step(["cargo", "fmt", "--check"], "rust"))

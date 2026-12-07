@@ -53,9 +53,10 @@ jobs:
         run: python -m pytest -q .github/test_release.py
 
       # neutrality.yml runs the base commit's scanner, so a change to the
-      # scanner itself is tested here, in a job that holds no secret: this
-      # head's self-test, and its dependency check against both allowlists.
-      - name: neutrality scanner, this head's code
+      # scanner itself is tested here, in a job that holds no secret: the pull
+      # request's code as merged, its self-test and its dependency check against
+      # both allowlists.
+      - name: neutrality scanner, the pull request's code
         if: matrix.python-version == '3.12'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}

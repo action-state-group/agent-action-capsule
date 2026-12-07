@@ -57,3 +57,18 @@ def test_plain_documentation_runs_only_the_repository_checks():
     run = commands(["README.md"])
     assert len(run) == 3
     assert any("--base-allowlist ALLOW" in c for c, _ in run)
+
+
+def test_a_vector_file_selects_readers_the_runner_map_omits():
+    sel = ct.select(ROOT, ["vectors/evidence-request/history-card-2.json"])
+    assert "test/history-card-2-vectors.test.ts" in sel["ts"]
+    assert "evidence-request:history_card_2_vectors" in sel["rust_tests"]
+    sel = ct.select(ROOT, ["vectors/bundle/certificate-mode/vectors.json"])
+    assert "./bundle" in sel["go"]
+    assert "test/bundle-02.test.ts" in sel["ts"]
+
+
+def test_prose_in_a_code_tree_runs_no_tests():
+    run = commands(["go/README.md", "python/README.md", "ts/README.md"])
+    assert not any("go test" in c or "pytest" in c or "vitest" in c or c == "npm test" for c, _ in run)
+    assert ("npm run format:check", "ts") in run
