@@ -1,0 +1,188 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""Read a ``ledger.db`` ledger directory for ``verify --store``.
+
+The layout is capsule-emit's ``docs/ledger-db.md`` (format version 1): a CLL
+SQLite log, an artifact store and the ``emit_*`` tables in one file. This is a
+reader of that document with the standard library only; capsule-emit is not a
+dependency. It checks that each body belongs to its leaf and that an artifact
+record matches its checksums. It does not verify Producer Envelopes.
+"""
+from __future__ import annotations
+
+import base64
+import contextlib
+import hashlib
+import json
+import os
+import sqlite3
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+from .canonical import loads_bounded
+
+DB_FILENAME = "ledger.db"
+FORMAT_VERSION = "1"
+#: The CLL ``log_id`` and the artifact store ``namespace`` of a ledger.db.
+LEDGER_ID = "ledger"
+
+
+class LedgerDbError(ValueError):
+    """The ``ledger.db`` cannot be read as a whole ledger: nothing is verified."""
+
+
+@dataclass(frozen=True)
+class Leaf:
+    """One leaf in log order: its body parsed, or why the body is refused."""
+
+    seq: int
+    item: Any = None
+    problem: str | None = None
+
+
+def _connect(db: Path, *, immutable: bool) -> sqlite3.Connection:
+    uri = f"file:{quote(str(db))}?mode=ro" + ("&immutable=1" if immutable else "")
+    conn = sqlite3.connect(uri, uri=True, isolation_level=None)
+    try:
+        conn.execute("BEGIN")
+        # The first read starts the transaction and opens the WAL.
+        conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchall()
+    except BaseException:
+        conn.close()
+        raise
+    return conn
+
+
+def _unique(pairs: list) -> dict:
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate member")
+    return obj
+
+
+@contextlib.contextmanager
+def _read_transaction(db: Path) -> Iterator[sqlite3.Connection]:
+    """One read transaction. ``immutable=1`` turns off locking and change
+    detection, so it is only for a directory that cannot be written (read-only
+    media) and has no ``-wal`` file: with one it would skip committed records."""
+    try:
+        conn = _connect(db, immutable=False)
+    except sqlite3.OperationalError:
+        if os.access(db.parent, os.W_OK) or db.with_name(db.name + "-wal").exists():
+            raise
+        conn = _connect(db, immutable=True)
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+def read_leaves(root: str | os.PathLike) -> list[Leaf]:
+    """Every leaf of ``root/ledger.db``, in order, from one read transaction."""
+    path = Path(root) / DB_FILENAME
+    if not path.is_file():
+        raise LedgerDbError(f"{path} is not a file")
+    try:
+        with _read_transaction(Path(os.path.realpath(path))) as conn:
+            return _leaves(conn, path)
+    except sqlite3.Error as exc:
+        raise LedgerDbError(f"{path}: cannot read: {exc}") from exc
+
+
+def _leaves(conn: sqlite3.Connection, db: Path) -> list[Leaf]:
+    version = conn.execute("SELECT value FROM emit_meta WHERE key='format_version'").fetchone()
+    if version is None or version[0] != FORMAT_VERSION:
+        found = "none" if version is None else repr(version[0])
+        raise LedgerDbError(f"{db}: format_version {found} is not one this verifier reads ({FORMAT_VERSION!r})")
+
+    bodies = dict(conn.execute("SELECT seq,line FROM emit_leaves"))
+    entries = conn.execute("SELECT seq,value FROM cll_entries WHERE log_id=? ORDER BY seq", (LEDGER_ID,)).fetchall()
+
+    leaves: list[Leaf] = []
+    for expected, (seq, value) in enumerate(entries, start=1):
+        if seq != expected or not isinstance(value, bytes) or len(value) != 32:
+            raise LedgerDbError(f"{db}: the log's entries are not dense 32-byte leaves at seq {expected}")
+        capsule_id = value.hex()
+        if seq not in bodies:
+            raise LedgerDbError(f"{db}: leaf seq {seq} ({capsule_id}) has no body: no emit_leaves row")
+        line = bodies.pop(seq)
+        if line is None:
+            body, problem = _record_body(conn, db, seq, capsule_id)
+        elif isinstance(line, bytes) and b"\n" not in line:
+            body, problem = line, None
+        else:
+            body, problem = None, "emit_leaves.line is not one line of bytes"
+        if problem is None:
+            try:
+                item = loads_bounded(body.decode("utf-8"), object_pairs_hook=_unique)
+            except ValueError:
+                problem = "the body is not UTF-8 JSON with unique member names"
+            else:
+                if not isinstance(item, dict) or item.get("capsule_id") != capsule_id:
+                    problem = f"the body's capsule_id is not the leaf's {capsule_id}"
+        leaves.append(Leaf(seq, problem=problem) if problem else Leaf(seq, item))
+    if bodies:
+        raise LedgerDbError(f"{db}: emit_leaves holds seq {min(bodies)}, which is no leaf of the log")
+    return leaves
+
+
+def _record_body(conn: sqlite3.Connection, db: Path, seq: int, capsule_id: str) -> tuple[bytes | None, str | None]:
+    """The Capsule bytes of the leaf's artifact record, or why it is refused.
+    A missing record is a missing leaf body, so it raises."""
+    row = conn.execute(
+        "SELECT capsule_bytes,producer_envelope,record_sha256 FROM capsule_store_capsules "
+        "WHERE namespace=? AND capsule_id=?",
+        (LEDGER_ID, capsule_id),
+    ).fetchone()
+    if row is None:
+        raise LedgerDbError(f"{db}: leaf seq {seq} ({capsule_id}) has no body: no artifact record")
+    capsule, envelope, checksum = row
+    artifacts = conn.execute(
+        "SELECT name,digest_field,content_bytes,content_sha256,retention_state FROM capsule_store_artifacts "
+        "WHERE namespace=? AND capsule_id=?",
+        (LEDGER_ID, capsule_id),
+    ).fetchall()
+    if not isinstance(capsule, bytes) or not isinstance(envelope, bytes):
+        return None, "the artifact record's capsule or envelope is not bytes"
+    if not all(isinstance(v, str) for a in artifacts for v in (a[0], a[1], a[3], a[4])):
+        return None, "the artifact record's inventory is not text"
+    if storage_checksum(capsule_id, capsule, envelope, artifacts) != checksum:
+        return None, f"the artifact record {capsule_id} does not match its storage checksum"
+    # The storage checksum omits the content and reads purged as present, so
+    # each artifact's state and content are checked on their own.
+    for name, _, content, content_sha256, state in artifacts:
+        if state == "present":
+            ok = isinstance(content, bytes) and hashlib.sha256(content).hexdigest() == content_sha256
+        else:
+            ok = state in ("purged", "never_retained") and content is None
+        if not ok:
+            return None, f"the artifact {name!r} of record {capsule_id} does not match its state and content_sha256"
+    return capsule, None
+
+
+def storage_checksum(capsule_id: str, capsule: bytes, envelope: bytes, artifacts: list) -> str:
+    """The artifact store contract's storage checksum. ``artifacts`` are rows of
+    (name, binding, content, content_sha256, state); content is not committed,
+    and a purged artifact counts as present."""
+    inventory = []
+    for name, binding, _, content_sha256, state in sorted(artifacts, key=lambda a: a[0].encode("utf-8")):
+        item = {"name": name}
+        if binding:
+            item["binding"] = binding
+        item["state"] = "present" if state == "purged" else state
+        if content_sha256:
+            item["content_sha256"] = content_sha256
+        inventory.append(item)
+    text = json.dumps(
+        {
+            "capsule_id": capsule_id,
+            "capsule": base64.b64encode(capsule).decode("ascii"),
+            "producer_envelope": base64.b64encode(envelope).decode("ascii"),
+            "artifacts": inventory,
+        },
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()

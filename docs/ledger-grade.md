@@ -113,3 +113,35 @@ produce an identical `ChainReport`, including `rung`. The bundle also carries
 Rung-transition vectors — one case per rung plus the never-grades-up guard
 cases — live in `python/tests/vectors/rung/` and run via
 `python/tests/test_history.py::test_rung_vectors`.
+
+## Checking a ledger on disk: `verify --store`
+
+`agent-action-capsule verify --store <ledger>` checks the Capsules a ledger
+holds, in all three forms: a JSONL ledger file, a ledger store directory, and a
+`ledger.db` directory. Each Capsule gets the same Class 1 payload verification
+and chain checks. Bookkeeping entries (checkpoint stamps, disclosure records,
+witness backfills) are counted by kind and not verified.
+
+A `ledger.db` directory holds one SQLite file. Its formats are defined by
+others, and this repository only reads them:
+
+- the layout, with `emit_leaves` and `emit_meta`:
+  [capsule-emit, `docs/ledger-db.md`](https://github.com/action-state-group/capsule-emit/blob/claude/emit-635-ledgerdb-reader/docs/ledger-db.md);
+- the signed records:
+  [the artifact store contract](https://github.com/action-state-group/capsule-emit/blob/main/docs/artifact-store.md);
+- the entry log:
+  [checkpointed-local-log, "Relational schema"](https://github.com/action-state-group/checkpointed-local-log/blob/main/docs/backend-contract.md#relational-schema).
+
+A directory that holds `ledger.db` is read from that file, even when an older
+ledger store's `manifest.json` is beside it. The file is opened read only.
+
+The run is an error, and nothing is verified, when the file cannot be read as a
+whole ledger: an unknown `format_version`, a gap in the log, or an entry with no
+body. A single entry is refused, listed as a problem, and the rest are verified
+when its body is not one line of JSON with unique member names, its body names
+another `capsule_id` than its log leaf, or its stored record does not match its
+checksums.
+
+`verify --store` does not check signatures, in any ledger form, and does not
+check the entry log's checkpoints or witness receipts. An `ok` result says the
+Capsules are well formed and consistent, not who signed them.

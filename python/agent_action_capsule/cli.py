@@ -12,7 +12,8 @@ Thin wrapper over the library: argument parsing -> ``verify`` / ``verify_store``
     agent-action-capsule verify --store <dir-or-file> [<capsule.json>]
         Store-level chain checks (supersedes / concurrent-supersedes /
         open-items) over a set of capsules: a directory of ``*.json`` files, a
-        ledger store directory, a JSONL ledger, or one JSON document. A
+        ledger store directory, a ``ledger.db`` ledger directory, a JSONL
+        ledger, or one JSON document. A
         ledger's bookkeeping lines are counted, not verified; see
         ``_load_store``.
 
@@ -37,13 +38,14 @@ import argparse
 import dataclasses
 import hashlib
 import json
+import os
 import re
 import sys
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from . import verify, verify_store
+from . import ledger_db, verify, verify_store
 from .canonical import json_digest, loads_bounded
 
 EXIT_OK = 0
@@ -241,12 +243,30 @@ def _load_ledger_store(root: Path) -> _Store:
     return store
 
 
+def _load_ledger_db(root: Path) -> _Store:
+    """A ``ledger.db`` ledger directory (see ``ledger_db``): each leaf's body
+    is sorted as a ledger line; a body that does not belong to its leaf, or a
+    damaged artifact record, is a problem and is not verified."""
+    store = _Store()
+    for leaf in ledger_db.read_leaves(root):
+        where = f"{ledger_db.DB_FILENAME} seq {leaf.seq}"
+        if leaf.problem:
+            store.problems.append(f"{where}: {leaf.problem}")
+        else:
+            _add(store, leaf.item, where)
+    return store
+
+
 def _load_store(path: str) -> _Store:
-    """A store is a directory of ``*.json`` capsules, a ledger store directory
+    """A store is a directory of ``*.json`` capsules, a ``ledger.db`` ledger
+    directory (read from that file whatever else it holds), a ledger store directory
     (one holding ``manifest.json``), a single JSON document (a JSON array, a
     ``{"ledger": [...]}`` object or one capsule), or a JSONL ledger."""
     p = Path(path)
     if p.is_dir():
+        # Any ledger.db entry, even a broken one: never fall back to old segments.
+        if os.path.lexists(p / ledger_db.DB_FILENAME):
+            return _load_ledger_db(p)
         if (p / "manifest.json").is_file():
             return _load_ledger_store(p)
         store = _Store()
