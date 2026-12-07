@@ -46,10 +46,9 @@ def test_the_base_record_verifies():
     assert verify(_record(("action_id",), "closed-set-base")).ok
 
 
-CONTAINERS = pytest.mark.parametrize(
-    "value", [[], {}, ["human"], {"human": 1}, 7, True, None],
-    ids=["list", "object", "list-of-member", "object-keyed-by-member", "number", "boolean", "null"],
-)
+CONTAINER_VALUES = [[], {}, ["human"], {"human": 1}, 7, True, None]
+CONTAINER_IDS = ["list", "object", "list-of-member", "object-keyed-by-member", "number", "boolean", "null"]
+CONTAINERS = pytest.mark.parametrize("value", CONTAINER_VALUES, ids=CONTAINER_IDS)
 
 
 @CONTAINERS
@@ -180,7 +179,7 @@ def test_a_non_string_provenance_field_fails_check_1(member, value):
     [
         pytest.param(member, value, id=f"{member}-{value_id}")
         for member in ["declarant", "retained_until", "not_retained_after"]
-        for value, value_id in zip(CONTAINERS.args[1], CONTAINERS.kwargs["ids"])
+        for value, value_id in zip(CONTAINER_VALUES, CONTAINER_IDS)
         if not (member == "declarant" and value is None)
     ],
 )
