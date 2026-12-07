@@ -372,6 +372,59 @@ export function ed25519Available(): boolean {
   return subtle !== undefined && ed25519Probes.get(subtle) !== false;
 }
 
+const mldsaProbes = new WeakMap<SubtleCrypto, boolean>();
+
+/**
+ * Whether this runtime can check an ML-DSA-65 and an ML-DSA-87 signature,
+ * which a Producer Envelope with alg -49 or -50 needs: SubtleCrypto accepts a
+ * raw ML-DSA public key (Node from 24.7; most browsers have no ML-DSA yet).
+ * The answer is cached per SubtleCrypto. There is no pure-JS fallback, so a
+ * signature this runtime cannot check is reported as not checked
+ * (`signatureNotChecked` on the envelope result, the `unchecked` record
+ * verdict), never as a failed signature.
+ */
+export async function probeMlDsa(): Promise<boolean> {
+  const subtle = webCrypto();
+  if (subtle === undefined) return false;
+  let supported = mldsaProbes.get(subtle);
+  if (supported === undefined) {
+    supported = true;
+    for (const [name, size] of [
+      ["ML-DSA-65", 1952],
+      ["ML-DSA-87", 2592],
+    ] as const) {
+      try {
+        await subtle.importKey(
+          // The DOM typings do not list the "raw-public" format yet.
+          "raw-public" as unknown as "raw",
+          new Uint8Array(size) as BufferSource,
+          { name },
+          false,
+          ["verify"],
+        );
+      } catch (error) {
+        // A DataError means ML-DSA is there and rejected the all-zero key;
+        // a TypeError (Node 22: no raw-public format) or a NotSupportedError
+        // means it is not.
+        if ((error as { name?: unknown } | null)?.name !== "DataError")
+          supported = false;
+      }
+    }
+    mldsaProbes.set(subtle, supported);
+  }
+  return supported;
+}
+
+/**
+ * The synchronous reading of {@link probeMlDsa}, as {@link ed25519Available}
+ * reads its probe: false without SubtleCrypto or once a probe found no
+ * ML-DSA, true otherwise (including before the first probe).
+ */
+export function mldsaAvailable(): boolean {
+  const subtle = webCrypto();
+  return subtle !== undefined && mldsaProbes.get(subtle) !== false;
+}
+
 /**
  * SHA-256 with the platform WebCrypto implementation, or the plain one
  * where the page has no SubtleCrypto. Throws {@link Sha256UnavailableError}

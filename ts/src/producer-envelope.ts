@@ -16,8 +16,14 @@ import {
 import type { SigningIdentity } from "./types.js";
 
 export {
+  ALGORITHMS,
+  coseKeyThumbprint,
+  MAX_ENVELOPE_BYTES,
+  parseCoseKey,
   verifyProducerEnvelope,
   verifyRecordSignature,
+  type CoseKey,
+  type EnvelopeVerificationResult,
   type RecordSignatureVerdict,
 } from "./producer-envelope-verification.js";
 
