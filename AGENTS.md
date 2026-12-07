@@ -62,7 +62,9 @@ One exception: the checks that use UCP's own validator need inputs
 `ucp-schema` 1.4.1 (`UCP_SCHEMA` or `PATH`), and the validator cases in
 `python/tests/test_ucp_adapter_vectors.py` skip without `ucp-schema` on `PATH`
 and `UCP_SCHEMAS` set to UCP's `source/schemas` at the `ucp_commit` in
-`vectors/adapters/ucp/cases.json` (see that directory's README).
+`vectors/adapters/ucp/cases.json` (see that directory's README). Supply those
+inputs to run them here; CI's `UCP_SCHEMA_REQUIRED=1` makes the extension
+checker fail instead of skip.
 
 ## Build and test one tree
 

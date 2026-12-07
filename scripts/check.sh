@@ -11,7 +11,7 @@
 # The neutrality and leak-lint scans themselves read their term lists from
 # repository secrets; they run here only when NEUTRALITY_TERMS and
 # LEAK_LINT_TERMS are set in the environment. Not run: spec.yml's idnits
-# (non-gating in CI), and the ucp-schema validator cases AGENTS.md names.
+# (non-gating in CI), and, unless you supply their inputs, the ucp-schema checks AGENTS.md names.
 # Needs uv (Python 3.9 and
 # 3.12), Go, npm (Node 22 comes through npx), the current stable Rust with
 # rustfmt and clippy, as CI installs (`rustup update stable` if older), and
