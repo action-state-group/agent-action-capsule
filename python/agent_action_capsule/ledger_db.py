@@ -70,26 +70,35 @@ def _unique(pairs: list) -> dict:
 
 
 _MOUNTINFO = "/proc/self/mountinfo"
+_FDINFO = "/proc/self/fdinfo"
 
 
 def _on_read_only_filesystem(db: Path) -> bool:
-    """Whether ``db`` is on a read-only filesystem, where nothing can write it.
-    Permission bits do not show that."""
-    if not hasattr(os, "statvfs") or not os.statvfs(db.parent).f_flag & os.ST_RDONLY:
+    """Whether the ``db`` file is on a read-only filesystem, where nothing can
+    write it. Permission bits do not show that, and the file itself is asked,
+    not its directory: one file can be mounted from a writable filesystem."""
+    if not hasattr(os, "statvfs") or not os.statvfs(db).f_flag & os.ST_RDONLY:
         return False
-    return not sys.platform.startswith("linux") or _superblock_read_only(db.parent.stat().st_dev)
+    return not sys.platform.startswith("linux") or _superblock_read_only(db)
 
 
-def _superblock_read_only(device: int) -> bool:
+def _superblock_read_only(db: Path) -> bool:
     """Linux sets ``ST_RDONLY`` on a read-only bind mount too, whose files are
     still written through the other mount, so the filesystem's superblock
-    options decide. False when they cannot be read."""
-    key = f"{os.major(device)}:{os.minor(device)}"
+    options decide. The mount is found by the open file's ``mnt_id``, since a
+    device number does not match it on every filesystem (Btrfs subvolumes).
+    False when it cannot be told."""
     try:
+        fd = os.open(db, os.O_RDONLY)
+        try:
+            with open(f"{_FDINFO}/{fd}", encoding="ascii") as fh:
+                mounts = [line.split()[1] for line in fh if line.startswith("mnt_id:")]
+        finally:
+            os.close(fd)
         with open(_MOUNTINFO, encoding="utf-8", errors="replace") as fh:
             for line in fh:
                 fields = line.split()
-                if len(fields) > 3 and fields[2] == key:
+                if fields and fields[:1] == mounts:
                     return "ro" in fields[-1].split(",")  # superblock options come last
     except OSError:
         return False
@@ -163,6 +172,9 @@ def _leaves(conn: sqlite3.Connection, db: Path) -> list[Leaf]:
             else:
                 if not isinstance(item, dict) or item.get("capsule_id") != capsule_id:
                     problem = f"the body's capsule_id is not the leaf's {capsule_id}"
+                elif line is None and ("signature" in item or "key_id" in item):
+                    # The envelope is stored beside the Capsule, never in it.
+                    problem = f"the artifact record {capsule_id} has a signature or key_id member"
         leaves.append(Leaf(seq, problem=problem) if problem else Leaf(seq, item))
     if bodies:
         raise LedgerDbError(f"{db}: emit_leaves holds seq {min(bodies)}, which is no leaf of the log")

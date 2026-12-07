@@ -205,6 +205,8 @@ def test_a_stored_record_whose_body_names_another_capsule_is_refused(tmp_path, c
     ("body", "rows", "message"),
     [
         (_line(_capsule())[:-2] + b"\n}", _artifact_rows(), "not one line"),
+        (_line(_capsule() | {"signature": "00"})[:-1], _artifact_rows(), "signature or key_id member"),
+        (_line(_capsule() | {"key_id": "11" * 32})[:-1], _artifact_rows(), "signature or key_id member"),
         (_line(_capsule())[:-1], [("payload", "", None, "g" * 64, "purged")], "state and content"),
         (_line(_capsule())[:-1], [("payload", "", None, "0" * 64, "never_retained")], "state and content"),
         (_line(_capsule())[:-1], [("payload", "", None, "", "other")], "state and content"),
@@ -269,15 +271,34 @@ def test_immutable_is_only_for_a_read_only_filesystem(tmp_path, monkeypatch, rea
     assert asked == opened
 
 
+@pytest.mark.skipif(not hasattr(os, "statvfs"), reason="no statvfs")
+def test_the_read_only_check_asks_the_file_not_its_directory(tmp_path, monkeypatch):
+    asked = []
+    real = os.statvfs
+    monkeypatch.setattr(os, "statvfs", lambda path: asked.append(path) or real(path))
+    db = _ledger_db(tmp_path / "l", [(_capsule(), False)]) / "ledger.db"
+    assert ledger_db._on_read_only_filesystem(db) is False
+    assert asked == [db]
+
+
 @pytest.mark.parametrize(("superblock", "expected"), [("ro,errors=continue", True), ("rw", False), (None, False)])
 def test_a_read_only_bind_mount_is_not_a_read_only_filesystem(tmp_path, monkeypatch, superblock, expected):
-    device = os.stat(tmp_path).st_dev
+    """The mount is read-only in each case; the superblock decides. Its device
+    number differs from the file's, as on a Btrfs subvolume."""
+
+    (tmp_path / "db").write_bytes(b"")
+    (tmp_path / "fdinfo").mkdir()
+    for fd in range(256):
+        (tmp_path / "fdinfo" / str(fd)).write_text("pos:\t0\nmnt_id:\t36\n")
     mountinfo = tmp_path / "mountinfo"
     if superblock:
-        key = f"{os.major(device)}:{os.minor(device)}"
-        mountinfo.write_text(f"36 35 {key} / /mnt ro,noatime - ext4 /dev/x {superblock}\n")
+        mountinfo.write_text(
+            "35 1 0:1 / / rw - ext4 /dev/r ro\n"
+            f"36 35 0:99 / /mnt ro,noatime - btrfs /dev/x {superblock}\n"
+        )
+    monkeypatch.setattr(ledger_db, "_FDINFO", str(tmp_path / "fdinfo"))
     monkeypatch.setattr(ledger_db, "_MOUNTINFO", str(mountinfo))
-    assert ledger_db._superblock_read_only(device) is expected
+    assert ledger_db._superblock_read_only(tmp_path / "db") is expected
 
 
 
