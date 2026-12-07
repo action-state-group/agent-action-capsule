@@ -53,6 +53,7 @@
     "json_nesting": "json-nesting/manifest.json",
     "cbor_nesting": "cbor-nesting/manifest.json",
     "cbor_request_model": "cbor-request-model/manifest.json",
-    "pq_mldsa": "pq-mldsa/manifest.json"
+    "pq_mldsa": "pq-mldsa/manifest.json",
+    "cnsa_sha384": "cnsa-sha384/manifest.json"
   }
 }

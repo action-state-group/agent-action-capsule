@@ -11,10 +11,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The committed vectors/pq-mldsa/ is exactly what the generator writes.
+// The committed vectors/pq-mldsa/ and vectors/cnsa-sha384/ are exactly what
+// the generator writes.
 func TestCommittedVectorsRegenerate(t *testing.T) {
-	dir := filepath.Join("..", "..", "..", "vectors", "pq-mldsa")
-	files := Generate()
+	t.Run("pq-mldsa", func(t *testing.T) { committedEqual(t, "pq-mldsa", Generate()) })
+	t.Run("cnsa-sha384", func(t *testing.T) { committedEqual(t, "cnsa-sha384", GenerateCNSA()) })
+}
+
+func committedEqual(t *testing.T, set string, files map[string][]byte) {
+	dir := filepath.Join("..", "..", "..", "vectors", set)
 	committed := 0
 	err := filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Canonicalization and JSON-DIGEST (draft-mih-scitt-agent-action-capsule, §2, §5.1).
 //
-// JSON-DIGEST := HEX(SHA-256(JCS(v))) using plain RFC 8785 JCS.
+// JSON-DIGEST := HEX(SHA-256(JCS(v))) using plain RFC 8785 JCS, or SHA-384 for
+// a Capsule that declares digest_alg "SHA-384" (the CNSA 2.0 profile).
 //
 // JCS here is the Agent Action Capsule profile of RFC 8785, not a general
 // RFC 8785 serializer: numbers are integers only. Where RFC 8785 would
@@ -17,6 +18,7 @@ package canonical
 
 import (
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -32,6 +34,63 @@ const MaxSafeInteger = int64(1<<53 - 1) // 9007199254740991
 
 // CanonicalizationJCS selects plain RFC 8785 JCS for new Capsule IDs.
 const CanonicalizationJCS = "jcs"
+
+// Digest algorithms a Capsule or Re-anchor Statement may declare in
+// digest_alg. SHA-256 is the default and is never declared; SHA-384 is the
+// CNSA 2.0 profile (draft-mih-scitt-agent-action-capsule-07, Signature
+// algorithms).
+const (
+	DigestAlgSHA256 = "SHA-256"
+	DigestAlgSHA384 = "SHA-384"
+)
+
+// DigestAlgError is returned when digest_alg is present but is not exactly
+// "SHA-384".
+type DigestAlgError struct{ Value interface{} }
+
+func (e *DigestAlgError) Error() string {
+	return fmt.Sprintf("digest_alg %v is not supported: absent means SHA-256, and the one declared value is \"SHA-384\"", e.Value)
+}
+
+// DigestAlg reads the digest_alg declaration of a Capsule or Re-anchor
+// Statement: SHA-256 when absent, SHA-384 when exactly "SHA-384", and a
+// *DigestAlgError for any other value, an explicit "SHA-256" included.
+func DigestAlg(object map[string]interface{}) (string, error) {
+	declared, present := object["digest_alg"]
+	if !present {
+		return DigestAlgSHA256, nil
+	}
+	if declared != DigestAlgSHA384 {
+		return "", &DigestAlgError{Value: declared}
+	}
+	return DigestAlgSHA384, nil
+}
+
+// HexLength is the length of a lowercase-hex digest under alg, or zero.
+func HexLength(alg string) int {
+	switch alg {
+	case DigestAlgSHA256:
+		return 2 * sha256.Size
+	case DigestAlgSHA384:
+		return 2 * sha512.Size384
+	}
+	return 0
+}
+
+// IsHexDigest reports whether v is a lowercase-hex digest of the length alg
+// fixes.
+func IsHexDigest(v interface{}, alg string) bool {
+	s, ok := v.(string)
+	if !ok || len(s) != HexLength(alg) || len(s) == 0 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if !('0' <= s[i] && s[i] <= '9' || 'a' <= s[i] && s[i] <= 'f') {
+			return false
+		}
+	}
+	return true
+}
 
 // LocalOnlyFields are producer-envelope bookkeeping fields that are NEVER part
 // of any capsule_id preimage, under ANY format. The COSE_Sign1 producer envelope
@@ -219,21 +278,30 @@ func JCS(v interface{}) ([]byte, error) {
 
 // JSONDigest computes JSON-DIGEST (§2): lowercase-hex SHA-256 of plain RFC 8785 JCS.
 func JSONDigest(v interface{}) (string, error) {
-	return digestJCS(v)
+	return JSONDigestUnder(v, DigestAlgSHA256)
 }
 
-func digestJCS(v interface{}) (string, error) {
+// JSONDigestUnder computes JSON-DIGEST under alg, SHA-256 or SHA-384.
+func JSONDigestUnder(v interface{}, alg string) (string, error) {
 	b, err := JCS(v)
 	if err != nil {
 		return "", err
 	}
-	h := sha256.Sum256(b)
-	return hex.EncodeToString(h[:]), nil
+	switch alg {
+	case DigestAlgSHA256:
+		h := sha256.Sum256(b)
+		return hex.EncodeToString(h[:]), nil
+	case DigestAlgSHA384:
+		h := sha512.Sum384(b)
+		return hex.EncodeToString(h[:]), nil
+	}
+	return "", &DigestAlgError{Value: alg}
 }
 
-// ComputeCapsuleID recomputes a format-4 Capsule ID with plain RFC 8785 JCS.
-// It excludes capsule_id and the local-only producer-envelope fields; chain,
-// references, and canonicalization_id all participate in the preimage.
+// ComputeCapsuleID recomputes a format-4 Capsule ID with plain RFC 8785 JCS,
+// under the digest algorithm the Capsule declares (DigestAlg). It excludes
+// capsule_id and the local-only producer-envelope fields; chain, references,
+// canonicalization_id, and digest_alg all participate in the preimage.
 func ComputeCapsuleID(capsule map[string]interface{}) (string, error) {
 	if capsule["format_version"] != "4" {
 		return "", fmt.Errorf("format_version must be \"4\"")
@@ -250,6 +318,10 @@ func ComputeCapsuleID(capsule map[string]interface{}) (string, error) {
 	if algorithm != CanonicalizationJCS {
 		return "", fmt.Errorf("unsupported canonicalization_id %q", algorithm)
 	}
+	digestAlg, err := DigestAlg(capsule)
+	if err != nil {
+		return "", err
+	}
 	canonical := make(map[string]interface{})
 	for k, v := range capsule {
 		if k == "capsule_id" || LocalOnlyFields[k] {
@@ -257,7 +329,7 @@ func ComputeCapsuleID(capsule map[string]interface{}) (string, error) {
 		}
 		canonical[k] = v
 	}
-	return digestJCS(canonical)
+	return JSONDigestUnder(canonical, digestAlg)
 }
 
 // CheckJSONText rejects JSON text whose strings encoding/json would silently

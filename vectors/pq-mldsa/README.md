@@ -61,15 +61,17 @@ refused. At the Capsule the chain recomputes the Capsule ID and verifies its
 receipt; the Class 1 checks of the Capsule itself are not part of these
 vectors.
 
-The positive chains have one statement. The draft lets a statement
-re-anchor an earlier statement but registers no `type` value naming one, so
-no positive two-statement chain is pinned; the one two-statement case is a
-negative, a subject that names a statement under the Capsule's type.
+The positive chains here have one statement; the one two-statement case is a
+negative, a subject that names a statement under the Capsule's type. A
+statement is named by type `agent-action-capsule-reanchor`, and the
+positive two-statement chain is in `vectors/cnsa-sha384/reanchor`.
 
 ## Not covered here
 
-Python, TypeScript and Rust do not yet read these vectors, and their envelope
-verifiers do not yet conform to -07: they refuse -49 and -50 as
-`envelope_algorithm_mismatch` and bound an envelope at 4096 bytes. The existing
+The Python and TypeScript envelope verifiers read `envelope/vectors.json`
+(`python/tests/test_pq_mldsa_vectors.py`, `ts/test/pq-mldsa-vectors.test.ts`);
+`reanchor/vectors.json` is verified in Go only. The Rust envelope verifier does
+not yet conform to -07: it refuses -49 and -50 as
+`envelope_algorithm_mismatch` and bounds an envelope at 4096 bytes. The existing
 `vectors/producer-envelope` corpus is unchanged and every case in it keeps its
 result in all four.
