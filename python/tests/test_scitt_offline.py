@@ -200,7 +200,7 @@ def test_anchor_verify_offline(ts_stub, tmp_path):
     standalone = verify_receipt(
         result.receipt,
         leaf_entry_hex=result.entry_hash,
-        log_public_key_pem=ts_stub.log_pubkey_pem,
+        log_public_key_pem=result.log_pubkey_pem,
     )
     assert standalone.ok, standalone.errors
 
@@ -210,7 +210,7 @@ def test_anchor_verify_offline(ts_stub, tmp_path):
     issuer_key_path = tmp_path / "issuer.pem"
     issuer_key_path.write_bytes(result.issuer_pubkey_pem)
     log_key_path = tmp_path / "log.pem"
-    log_key_path.write_bytes(ts_stub.log_pubkey_pem)
+    log_key_path.write_bytes(result.log_pubkey_pem)
 
     report = verify_transparent(
         statement_path=str(stmt_path),
@@ -633,18 +633,23 @@ def test_async_anchor_returns_before_submission_completes(ts_stub, monkeypatch):
     release = threading.Event()
     called = threading.Event()
     received: list[object] = []
-    post = anchor._post_statement
+    request_threads: list[threading.Thread] = []
 
-    def _held_post(*args: Any) -> dict:
-        # Bounded, so a blocking async_anchor fails the test instead of hanging it.
-        release.wait(timeout=10.0)
-        return post(*args)
+    def _held(request: Any) -> Any:
+        def _call(*args: Any) -> Any:
+            request_threads.append(threading.current_thread())
+            # Bounded, so a blocking async_anchor fails the test instead of hanging it.
+            release.wait(timeout=10.0)
+            return request(*args)
+
+        return _call
 
     def _on_result(result: object) -> None:
         received.append(result)
         called.set()
 
-    monkeypatch.setattr(anchor, "_post_statement", _held_post)
+    for name in ("_fetch_log_pubkey_pem", "_post_statement"):
+        monkeypatch.setattr(anchor, name, _held(getattr(anchor, name)))
     capsule_id = hashlib.sha256(b"aac-async-test").hexdigest()
     try:
         future = anchor.async_anchor(capsule_id, ts_url=ts_stub.url, on_result=_on_result)
@@ -657,6 +662,9 @@ def test_async_anchor_returns_before_submission_completes(ts_stub, monkeypatch):
     # The callback runs after the future resolves, so it has its own wait.
     assert called.wait(timeout=10.0)
     assert received == [result]
+    # Neither the key fetch nor the registration ran on the caller's thread.
+    assert len(request_threads) == 2
+    assert threading.current_thread() not in request_threads
 
 
 def test_anchor_url_env_var_redirects(ts_stub, monkeypatch):

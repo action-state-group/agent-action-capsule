@@ -34,6 +34,8 @@ on:
       - "python/pyproject.toml"
       - "spec/REGISTRY.md"
       - "docs/interop/ucp-extension.md"
+      - "vectors/adapters/ucp/**"
+      - "python/tests/test_ucp_adapter_vectors.py"
       - ".github/workflows/schemas.yml"
   # No paths filter: the pre-push check is only the touched tests, so every pull
   # request runs the full suite.
@@ -129,12 +131,19 @@ jobs:
           UCP_SCHEMA_REQUIRED: "1"
         run: python3 schemas/check_ucp_extension_examples.py
 
-      # The UCP adapter vectors were checked against this UCP commit
-      # (vectors/adapters/ucp/cases.json, ucp_commit), not the vendored one above.
+      # The UCP adapter vectors name the UCP commit they were checked against,
+      # which is not the vendored one above.
+      - name: read the UCP adapter vectors' pin
+        id: ucp-adapter
+        run: |
+          ref=$(python3 -c 'import json; print(json.load(open("vectors/adapters/ucp/cases.json"))["ucp_commit"])')
+          [[ "$ref" =~ ^[0-9a-f]{40}$ ]]
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Universal-Commerce-Protocol/ucp
-          ref: cd78fb38e819de77d9b527d110476eccb876f1bd
+          ref: ${{ steps.ucp-adapter.outputs.ref }}
           path: ucp-adapter-pin
           persist-credentials: false
 
