@@ -40,6 +40,10 @@ inference-history = ["dep:evidence-request"]
 serde_json = { version = "1", features = ["arbitrary_precision"] }
 serde = { version = "1", optional = true }
 sha2 = "0.10"
+# ML-DSA-65 and ML-DSA-87 verification (COSE algorithms -49 and -50, FIPS 204)
+# for Producer Envelopes. Pure Rust, RustCrypto; verification only, so no RNG
+# or PKCS#8 features.
+ml-dsa = { version = "0.1.2", default-features = false }
 hex = "0.4"
 ed25519-dalek = "2"
 # The settlement re-signing test's cofactored equation (`settlement`). Version 4
@@ -60,6 +64,8 @@ base64 = "0.22"
 serde = { version = "1", features = ["derive"] }
 # Test receipts and statements are built with coset.
 coset = "0.4"
+# Seeded signing keys for the ML-DSA record tests.
+ml-dsa = { version = "0.1.2", default-features = false }
 
 [[test]]
 name = "bundle_vectors"

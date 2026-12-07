@@ -1,10 +1,12 @@
 //! Producer Envelope verification: a COSE_Sign1 over the raw 32-byte Capsule
 //! ID (the draft's Producer Envelope profile). Port of `go/envelope`.
 //!
-//! The profile is exact: tag 18, a protected header holding only `alg` = EdDSA
-//! (-8), content type `application/agent-action-capsule-id` and a raw 32-byte
-//! Ed25519 public key as `kid`, an empty unprotected map, the attached
-//! Capsule ID as payload, and a 64-byte signature. The CBOR reader below
+//! The profile is exact: tag 18, a protected header holding only `alg`
+//! (EdDSA -8, ML-DSA-65 -49 or ML-DSA-87 -50), content type
+//! `application/agent-action-capsule-id` and `kid` (the raw 32-byte Ed25519
+//! public key for -8, the COSE Key Thumbprint of the ML-DSA key otherwise), an
+//! empty unprotected map, the attached Capsule ID as payload, and a signature
+//! of the length the alg fixes. The CBOR reader below
 //! applies the profile's encoding rules: definite lengths, the shortest form
 //! of every argument and float, unique map keys, no trailing bytes, and no tag
 //! but the outer tag 18. It takes every item at its face value: an untagged
@@ -20,17 +22,21 @@
 //! invalid, as the strict Evidence Bundle verifier reads it.
 
 use crate::canonical::{is_local_only_field, json_digest};
+use crate::cosekey;
 use crate::verify::is_hex64;
-use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use serde_json::{Map, Value};
 
 /// Media type of the envelope's raw 32-byte payload.
 pub const CONTENT_TYPE: &str = "application/agent-action-capsule-id";
 /// COSE algorithm code point for EdDSA.
 pub const COSE_ALGORITHM_EDDSA: i64 = -8;
-const MAX_ENVELOPE_BYTES: usize = 4096;
+// An ML-DSA-87 envelope is 4746 bytes, 4762 with a SHA-384 kid
+// (vectors/pq-mldsa/envelope).
+const MAX_ENVELOPE_BYTES: usize = 8192;
 // Decoder bounds, matching go/envelope's CBOR decode options.
 const MAX_NESTED_LEVELS: usize = 8;
+// Go's cosekey decoder: `MaxNestedLevels: 4` counts arrays and maps.
+const LENIENT_MAX_CONTAINERS: usize = 4;
 const MAX_ARRAY_ELEMENTS: u64 = 16;
 const MAX_MAP_PAIRS: u64 = 16;
 
@@ -47,14 +53,33 @@ pub struct VerificationResult {
     pub ok: bool,
     pub findings: Vec<Finding>,
     pub capsule_id: String,
-    /// The authenticated raw Ed25519 public key; empty unless `ok`.
+    /// The envelope's verified COSE algorithm; zero unless `ok`.
+    pub alg: i64,
+    /// The authenticated key; empty unless `ok`: the raw Ed25519 key for -8,
+    /// the AKP `pub` of the selected candidate for -49 and -50.
     pub public_key: Vec<u8>,
 }
 
 /// Authenticates one producer envelope against a carried lowercase-hex Capsule
-/// ID, verifying the Ed25519 signature under the key carried in the protected
-/// `kid` header.
+/// ID: an EdDSA envelope under the raw Ed25519 public key in its protected
+/// `kid` header. An ML-DSA envelope names its key by thumbprint and needs
+/// candidate keys: this reports it `envelope_key_unresolved`; use
+/// [`verify_with_keys`].
 pub fn verify(capsule_id: &str, data: &[u8]) -> VerificationResult {
+    verify_with_keys(capsule_id, data, &[])
+}
+
+/// [`verify`] for every algorithm of the Producer Envelope profile
+/// (draft-mih-scitt-agent-action-capsule-07, Signature algorithms): EdDSA
+/// (-8) under the raw key in `kid`, and ML-DSA-65 (-49) and ML-DSA-87 (-50)
+/// under the candidate whose COSE Key Thumbprint equals `kid`: SHA-256 for a
+/// 32-byte `kid`, SHA-384 (the CNSA 2.0 profile, -50 only) for a 48-byte one.
+/// The caller supplies the candidates out of band.
+pub fn verify_with_keys(
+    capsule_id: &str,
+    data: &[u8],
+    candidates: &[cosekey::Key],
+) -> VerificationResult {
     let result = VerificationResult {
         capsule_id: capsule_id.to_string(),
         ..Default::default()
@@ -97,24 +122,21 @@ pub fn verify(capsule_id: &str, data: &[u8]) -> VerificationResult {
             .map(|(_, value)| value)
     };
 
-    if !matches!(header(1), Some(Item::Int(alg)) if *alg == i128::from(COSE_ALGORITHM_EDDSA)) {
+    let Some(alg) = envelope_algorithm(header(1)) else {
         return fail(
             "envelope_algorithm_mismatch",
-            "protected alg (label 1) MUST be EdDSA (-8)".into(),
+            "protected alg (label 1) MUST be EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50)".into(),
         );
-    }
+    };
     if !matches!(header(3), Some(Item::Text(ct)) if ct == CONTENT_TYPE) {
         return fail(
             "envelope_content_type_mismatch",
             format!("protected content type (label 3) MUST be {CONTENT_TYPE:?}"),
         );
     }
-    let public_key: [u8; 32] = match header(4) {
-        Some(Item::Bytes(kid)) => match kid.as_slice().try_into() {
-            Ok(key) => key,
-            Err(_) => return fail("envelope_kid_invalid", KID_DETAIL.into()),
-        },
-        _ => return fail("envelope_kid_invalid", KID_DETAIL.into()),
+    let kid: &[u8] = match header(4) {
+        Some(Item::Bytes(kid)) if kid_length_valid(alg, kid.len()) => kid,
+        _ => return fail("envelope_kid_invalid", kid_rule(alg).into()),
     };
     if envelope.protected.len() != 3 {
         return fail(
@@ -128,38 +150,87 @@ pub fn verify(capsule_id: &str, data: &[u8]) -> VerificationResult {
             "attached payload MUST equal the raw 32-byte Capsule ID".into(),
         );
     }
-    let signature: [u8; 64] = match envelope.signature.as_slice().try_into() {
-        Ok(signature) => signature,
-        Err(_) => {
-            return fail(
-                "envelope_signature_invalid",
-                "Ed25519 signature MUST be 64 bytes".into(),
-            )
-        }
-    };
-
-    let to_be_signed = sig_structure(&envelope.protected_raw, &envelope.payload);
-    let verified = VerifyingKey::from_bytes(&public_key)
-        .map(|key| {
-            // RFC 8032 cofactorless verification, as Go's ed25519.Verify.
-            key.verify(&to_be_signed, &Signature::from_bytes(&signature))
-                .is_ok()
-        })
-        .unwrap_or(false);
-    if !verified {
+    let signature_size = cosekey::algorithm(alg).map_or(0, |a| a.signature_size);
+    if envelope.signature.len() != signature_size {
         return fail(
             "envelope_signature_invalid",
-            "Ed25519 signature verification failed".into(),
+            format!("signature MUST be {signature_size} bytes for alg {alg}"),
+        );
+    }
+
+    let key = if alg == COSE_ALGORITHM_EDDSA {
+        cosekey::Key {
+            kty: cosekey::KTY_OKP,
+            alg: 0,
+            crv: cosekey::CRV_ED25519,
+            public: kid.to_vec(),
+        }
+    } else {
+        let Some(selected) = cosekey::select(kid, candidates) else {
+            return fail(
+                "envelope_key_unresolved",
+                "no candidate key has the COSE Key Thumbprint in kid".into(),
+            );
+        };
+        if selected.kty != cosekey::KTY_AKP || selected.alg != alg {
+            return fail(
+                "envelope_key_mismatch",
+                format!(
+                    "the key kid selects is kty {} alg {}; alg {alg} needs an AKP key with that alg",
+                    selected.kty, selected.alg
+                ),
+            );
+        }
+        selected.clone()
+    };
+    let to_be_signed = sig_structure(&envelope.protected_raw, &envelope.payload);
+    if !cosekey::verify(&key, alg, &to_be_signed, &envelope.signature) {
+        return fail(
+            "envelope_signature_invalid",
+            format!("signature verification failed for alg {alg}"),
         );
     }
     VerificationResult {
         ok: true,
-        public_key: public_key.to_vec(),
+        alg,
+        public_key: key.public,
         ..result
     }
 }
 
-const KID_DETAIL: &str = "protected kid (label 4) MUST be the raw 32-byte Ed25519 public key";
+/// The profile algorithm an `alg` header item names.
+fn envelope_algorithm(header: Option<&Item>) -> Option<i64> {
+    match header {
+        Some(Item::Int(alg)) => cosekey::ALGORITHMS
+            .iter()
+            .map(|a| a.alg)
+            .find(|a| i128::from(*a) == *alg),
+        _ => None,
+    }
+}
+
+/// Holds `kid` to the length `alg` fixes: the raw 32-byte key for EdDSA, a
+/// 32-byte SHA-256 thumbprint for ML-DSA-65, and a 32-byte SHA-256 or 48-byte
+/// SHA-384 (CNSA 2.0 profile) thumbprint for ML-DSA-87.
+fn kid_length_valid(alg: i64, length: usize) -> bool {
+    match alg {
+        COSE_ALGORITHM_EDDSA | cosekey::ALG_MLDSA65 => length == 32,
+        cosekey::ALG_MLDSA87 => length == 32 || length == 48,
+        _ => false,
+    }
+}
+
+fn kid_rule(alg: i64) -> &'static str {
+    match alg {
+        cosekey::ALG_MLDSA65 => {
+            "protected kid (label 4) MUST be the 32-byte SHA-256 COSE Key Thumbprint of the ML-DSA-65 key"
+        }
+        cosekey::ALG_MLDSA87 => {
+            "protected kid (label 4) MUST be the 32-byte SHA-256 or 48-byte SHA-384 COSE Key Thumbprint of the ML-DSA-87 key"
+        }
+        _ => "protected kid (label 4) MUST be the raw 32-byte Ed25519 public key",
+    }
+}
 
 /// The RFC 9052 `Sig_structure` for COSE_Sign1 with empty external AAD, in
 /// deterministic encoding.
@@ -264,7 +335,7 @@ pub(crate) fn is_tagged_sign1_with_empty_unprotected(data: &[u8]) -> bool {
 /// are only ever wrong here, so they collapse into `Other`, which keeps the
 /// encoded bytes for map-key equality.
 #[derive(Debug)]
-enum Item {
+pub(crate) enum Item {
     Int(i128),
     Bytes(Vec<u8>),
     Text(String),
@@ -294,7 +365,24 @@ impl PartialEq for Item {
 }
 
 fn decode_all(data: &[u8]) -> Result<Item, String> {
-    let mut reader = Reader { data, offset: 0 };
+    decode_with(data, true)
+}
+
+/// Reads one item without requiring shortest-form arguments or floats, as a
+/// COSE_Key is read: Go's decoder takes any definite-length encoding of a key
+/// and the thumbprint is computed from the parsed fields, so an equivalent
+/// encoding of the same key must select the same candidate.
+pub(crate) fn decode_all_lenient(data: &[u8]) -> Result<Item, String> {
+    decode_with(data, false)
+}
+
+fn decode_with(data: &[u8], shortest: bool) -> Result<Item, String> {
+    let mut reader = Reader {
+        data,
+        offset: 0,
+        shortest,
+        containers: 0,
+    };
     let item = reader.item(0)?;
     if reader.offset != data.len() {
         return Err("trailing CBOR data".into());
@@ -305,6 +393,11 @@ fn decode_all(data: &[u8]) -> Result<Item, String> {
 struct Reader<'a> {
     data: &'a [u8],
     offset: usize,
+    /// Reject arguments and floats not in their shortest form. The lenient
+    /// reader (a COSE_Key) instead follows Go's cosekey decoder: at most four
+    /// levels of arrays and maps, and no unsigned integer above int64.
+    shortest: bool,
+    containers: usize,
 }
 
 impl Reader<'_> {
@@ -351,12 +444,12 @@ impl Reader<'_> {
                 }
                 _ => true,
             };
-            if !shortest {
+            if self.shortest && !shortest {
                 return Err("CBOR float is not in its shortest form".into());
             }
             return Ok((major, 0));
         }
-        if arg < [24, 1 << 8, 1 << 16, 1 << 32][usize::from(info - 24)] {
+        if self.shortest && arg < [24, 1 << 8, 1 << 16, 1 << 32][usize::from(info - 24)] {
             return Err("CBOR argument is not in its shortest form".into());
         }
         Ok((major, arg))
@@ -369,6 +462,9 @@ impl Reader<'_> {
         let start = self.offset;
         let (major, arg) = self.head()?;
         Ok(match major {
+            0 if !self.shortest && arg > i64::MAX as u64 => {
+                return Err("CBOR integer overflows int64".into())
+            }
             0 => Item::Int(i128::from(arg)),
             1 => Item::Int(-1 - i128::from(arg)),
             2 => Item::Bytes(self.take(arg)?.to_vec()),
@@ -376,17 +472,23 @@ impl Reader<'_> {
                 String::from_utf8(self.take(arg)?.to_vec())
                     .map_err(|_| "CBOR text is not UTF-8".to_string())?,
             ),
+            4 | 5 if !self.shortest && self.containers >= LENIENT_MAX_CONTAINERS => {
+                return Err("CBOR nesting exceeds the limit".into())
+            }
             4 => {
                 if arg > MAX_ARRAY_ELEMENTS {
                     return Err("CBOR array exceeds the element limit".into());
                 }
+                self.containers += 1;
                 let mut items = Vec::new();
                 for _ in 0..arg {
                     items.push(self.item(depth + 1)?);
                 }
+                self.containers -= 1;
                 Item::Array(items)
             }
             5 => {
+                self.containers += 1;
                 if arg > MAX_MAP_PAIRS {
                     return Err("CBOR map exceeds the pair limit".into());
                 }
@@ -399,9 +501,13 @@ impl Reader<'_> {
                     let value = self.item(depth + 1)?;
                     pairs.push((key, value));
                 }
+                self.containers -= 1;
                 Item::Map(pairs)
             }
-            6 if depth > 0 => return Err("only the outer COSE_Sign1 may carry a CBOR tag".into()),
+            // A COSE_Key (lenient reader) may carry a tagged optional field.
+            6 if depth > 0 && self.shortest => {
+                return Err("only the outer COSE_Sign1 may carry a CBOR tag".into())
+            }
             6 => Item::Tag(arg, Box::new(self.item(depth + 1)?)),
             // Simple values and floats: `head` already consumed their bytes.
             _ => Item::Other(self.data[start..self.offset].to_vec()),
@@ -486,6 +592,18 @@ fn record_capsule_id(record: &Map<String, Value>) -> Result<String, String> {
 /// is not part of any contract. A record that nests arrays and objects
 /// deeper than 128 levels is invalid. Never panics.
 pub fn verify_record_signature(record: &Value) -> (&'static str, Vec<String>) {
+    verify_record_signature_with_keys(record, &[])
+}
+
+/// [`verify_record_signature`] with caller-supplied candidate keys for an
+/// ML-DSA envelope. `key_id` is the hex of the key the envelope names: the raw
+/// Ed25519 public key for -8, and for -49 and -50 the RFC 9679 COSE Key
+/// Thumbprint of the verified AKP key, 32 bytes (SHA-256) or, for -50, 48
+/// bytes (SHA-384, the CNSA 2.0 profile).
+pub fn verify_record_signature_with_keys(
+    record: &Value,
+    candidates: &[cosekey::Key],
+) -> (&'static str, Vec<String>) {
     // Before any recursive work (clone, JCS) on caller input.
     if crate::json::exceeds_max_depth(record) {
         return (
@@ -533,17 +651,39 @@ pub fn verify_record_signature(record: &Value) -> (&'static str, Vec<String>) {
         Ok(id) => id,
         Err(e) => return malformed(&e),
     };
-    let result = verify(&capsule_id, &envelope);
-    if result.ok && key == result.public_key {
+    let result = verify_with_keys(&capsule_id, &envelope, candidates);
+    if result.ok && key_id_binds(&key, &result) {
         return (AUTHORED, Vec::new());
     }
     (
         INVALID,
         vec![format!(
-            "capsule_id={cid}: self-attested Ed25519 signature does not verify against key_id -- \
+            "capsule_id={cid}: self-attested producer signature does not verify against key_id -- \
              content, signature, or key_id was tampered or forged"
         )],
     )
+}
+
+/// Whether `key_id` names the key a verified envelope was checked under: the
+/// raw key for -8, the AKP thumbprint, in the hash `key_id`'s length selects
+/// (SHA-384 for -50 only), for -49 and -50.
+fn key_id_binds(key_id: &[u8], result: &VerificationResult) -> bool {
+    if result.alg == COSE_ALGORITHM_EDDSA {
+        return key_id == result.public_key;
+    }
+    let Some(hash) = cosekey::ThumbprintHash::for_kid_length(key_id.len()) else {
+        return false;
+    };
+    if hash == cosekey::ThumbprintHash::Sha384 && result.alg != cosekey::ALG_MLDSA87 {
+        return false;
+    }
+    let akp = cosekey::Key {
+        kty: cosekey::KTY_AKP,
+        alg: result.alg,
+        crv: 0,
+        public: result.public_key.clone(),
+    };
+    cosekey::thumbprint(&akp, hash).is_some_and(|t| t == key_id)
 }
 
 #[cfg(test)]
@@ -665,7 +805,7 @@ mod tests {
         assert_eq!(verify("ABC", &[]).findings[0].code, "capsule_id_malformed");
         assert_eq!(verify(&id, &[0xd2]).findings[0].code, "envelope_malformed");
         assert_eq!(
-            verify(&id, &vec![0; 5000]).findings[0].code,
+            verify(&id, &vec![0; 9000]).findings[0].code,
             "envelope_too_large"
         );
         let mut deep = vec![0x81; 20];

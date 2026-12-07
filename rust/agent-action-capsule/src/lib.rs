@@ -9,7 +9,8 @@
 //! | [`canonical`] | JCS, JSON-DIGEST and `capsule_id` (§2, §5.1) | `go/canonical` |
 //! | [`registries`] | profile registries (§12) | `go/registries` |
 //! | [`verify`] | Class 1 verification, checks 1-9 and the store checks (§6) | `go/verify` |
-//! | [`envelope`] | Producer Envelope | `go/envelope` |
+//! | [`envelope`] | Producer Envelope: EdDSA, ML-DSA-65, ML-DSA-87 | `go/envelope` |
+//! | [`cosekey`] | COSE_Key public keys and RFC 9679 thumbprints | `go/cosekey` |
 //! | `bundle` (feature `bundle`) | Evidence Bundle v2; strict verification with feature `strict` | `go/bundle` |
 //! | `witness` (feature `strict`) | witness receipts in `checkpoint.witnesses` | (Python `witness`) |
 //! | `inference_history` (feature `inference-history`) | inference-service history, Standard level (`spec/inference-service-history-profile-v0.md`) | none yet |
@@ -23,6 +24,7 @@
 //! [action-state-group/agent-action-capsule]: https://github.com/action-state-group/agent-action-capsule
 
 pub mod canonical;
+pub mod cosekey;
 pub mod disclosure;
 pub mod envelope;
 #[cfg(feature = "inference-history")]
