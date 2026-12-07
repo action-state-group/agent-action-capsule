@@ -118,7 +118,7 @@ jobs:
       - name: Install Python reference (with the producer envelope extra) and jsonschema
         working-directory: python
         run: |
-          pip install -e ".[envelope]"
+          pip install -e ".[dev,envelope]"
           pip install jsonschema
 
       - name: Install ucp-schema 1.4.1
@@ -128,3 +128,19 @@ jobs:
         env:
           UCP_SCHEMA_REQUIRED: "1"
         run: python3 schemas/check_ucp_extension_examples.py
+
+      # The UCP adapter vectors were checked against this UCP commit
+      # (vectors/adapters/ucp/cases.json, ucp_commit), not the vendored one above.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Universal-Commerce-Protocol/ucp
+          ref: cd78fb38e819de77d9b527d110476eccb876f1bd
+          path: ucp-adapter-pin
+          persist-credentials: false
+
+      - name: UCP adapter checkouts validate with ucp-schema
+        working-directory: python
+        env:
+          UCP_SCHEMA_REQUIRED: "1"
+          UCP_SCHEMAS: ${{ github.workspace }}/ucp-adapter-pin/source/schemas
+        run: python -m pytest -v -rs tests/test_ucp_adapter_vectors.py -k ucp_schema

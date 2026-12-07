@@ -225,7 +225,8 @@ def test_failing_case_maps_by_profile_rows_5_and_6():
 
 
 @pytest.mark.skipif(
-    not (shutil.which("ucp-schema") and os.environ.get("UCP_SCHEMAS")),
+    not os.environ.get("UCP_SCHEMA_REQUIRED")
+    and not (shutil.which("ucp-schema") and os.environ.get("UCP_SCHEMAS")),
     reason="needs ucp-schema on PATH and UCP_SCHEMAS set to UCP's source/schemas at the pinned commit",
 )
 @pytest.mark.parametrize("name", sorted(CASES))

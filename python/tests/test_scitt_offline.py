@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import http.server
+import importlib
 import json
 import socketserver
 import threading
@@ -186,10 +187,22 @@ def test_anchor_verify_offline(ts_stub, tmp_path):
     assert result.entry_hash != hashlib.sha256(result.signed_statement).hexdigest()
 
     outer = cbor2.loads(result.signed_statement)
+    # Digest-only: the payload is the capsule_id bytes, never capsule content.
+    assert outer.value[2] == bytes.fromhex(capsule_id)
     protected = cbor2.loads(outer.value[0])
     assert protected[3] == "application/agent-action-capsule-id"
     assert protected[15][1] == "urn:agent-action-capsule:core:free-anchor"
     assert protected[15][2] == capsule_id
+
+    # scitt-cose verifies the receipt standalone (no transparent.py).
+    from scitt_cose.receipt import verify_receipt  # type: ignore
+
+    standalone = verify_receipt(
+        result.receipt,
+        leaf_entry_hex=result.entry_hash,
+        log_public_key_pem=ts_stub.log_pubkey_pem,
+    )
+    assert standalone.ok, standalone.errors
 
     # Write artefacts to tmp files for verify_transparent
     stmt_path = tmp_path / "statement.cose"
@@ -610,3 +623,46 @@ def test_kid_or_x509_header_satisfies_key_identification(ext, missing):
 
     res = SimpleNamespace(issuer="did:web:ts.example", subject="s", protected_header_ext=ext)
     assert _missing_receipt_headers(res) == missing
+
+
+def test_async_anchor_returns_before_submission_completes(ts_stub, monkeypatch):
+    """async_anchor never blocks the caller; on_result receives the result."""
+    # The package re-exports a function named ``anchor``, so import the module by name.
+    anchor = importlib.import_module("agent_action_capsule.anchor")
+
+    release = threading.Event()
+    called = threading.Event()
+    received: list[object] = []
+    post = anchor._post_statement
+
+    def _held_post(*args: Any) -> dict:
+        # Bounded, so a blocking async_anchor fails the test instead of hanging it.
+        release.wait(timeout=10.0)
+        return post(*args)
+
+    def _on_result(result: object) -> None:
+        received.append(result)
+        called.set()
+
+    monkeypatch.setattr(anchor, "_post_statement", _held_post)
+    capsule_id = hashlib.sha256(b"aac-async-test").hexdigest()
+    try:
+        future = anchor.async_anchor(capsule_id, ts_url=ts_stub.url, on_result=_on_result)
+        assert not future.done()
+    finally:
+        release.set()
+
+    result = future.result(timeout=10.0)
+    assert isinstance(result, anchor.AnchorResult), result
+    # The callback runs after the future resolves, so it has its own wait.
+    assert called.wait(timeout=10.0)
+    assert received == [result]
+
+
+def test_anchor_url_env_var_redirects(ts_stub, monkeypatch):
+    """AAC_ANCHOR_URL redirects the submission when no ts_url is passed."""
+    from agent_action_capsule.anchor import submit_anchor
+
+    monkeypatch.setenv("AAC_ANCHOR_URL", ts_stub.url)
+    result = submit_anchor(hashlib.sha256(b"aac-env-test").hexdigest())
+    assert result.ts_url == ts_stub.url
