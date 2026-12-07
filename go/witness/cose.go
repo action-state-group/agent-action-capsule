@@ -4,7 +4,8 @@ package witness
 // The COSE Receipt check is vectors/bundle/strict/README.md ("COSE
 // Receipts"): a receipt decoded under the encoding rule of profile v1 §6.2.2
 // (strictReceiptItem), a detached payload, vds 1 (RFC9162_SHA256) and alg
-// EdDSA or ES256. Header labels it does not read are ignored.
+// EdDSA or ES256; VerifyCOSEReceiptUnder admits EdDSA and ML-DSA for a
+// Re-anchor chain instead. Header labels it does not read are ignored.
 
 import (
 	"crypto"
@@ -18,6 +19,7 @@ import (
 	"math"
 	"math/big"
 
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/internal/ed25519strict"
 	"github.com/fxamacker/cbor/v2"
 )
@@ -26,6 +28,7 @@ import (
 const (
 	labelAlg        = 1
 	labelCrit       = 2
+	labelKid        = 4
 	labelCWTClaims  = 15
 	labelVDS        = 395
 	labelVDP        = 396
@@ -84,6 +87,86 @@ type COSEReceipt struct {
 // and EdDSA only under an Ed25519 key.
 // Protected-header claims are reported only after the signature verified.
 func VerifyCOSEReceipt(receipt, leaf []byte, key crypto.PublicKey) (COSEReceipt, error) {
+	return verifyCOSEReceipt(receipt, leaf, receiptSigner{
+		admits:  func(alg int64) bool { return alg == algEdDSA || alg == algES256 },
+		algRule: "receipt alg is not EdDSA (-8) or ES256 (-7)",
+		check:   func(alg int64) error { return checkKeyType(alg, key) },
+		verify:  func(alg int64, message, signature []byte) bool { return verifySignature(alg, key, message, signature) },
+	})
+}
+
+// VerifyCOSEReceiptUnder is VerifyCOSEReceipt for a receipt in a Re-anchor
+// chain (draft-mih-scitt-agent-action-capsule-07, Cross-algorithm
+// re-anchoring): its alg is EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50),
+// and key is a COSE_Key whose type the alg fixes, an OKP Ed25519 key for -8
+// (verified strictly) or an AKP key of that alg for ML-DSA. Selecting key
+// from the receipt's kid is the caller's step; see ReceiptHeader.
+func VerifyCOSEReceiptUnder(receipt, leaf []byte, key cosekey.Key) (COSEReceipt, error) {
+	return verifyCOSEReceipt(receipt, leaf, receiptSigner{
+		admits: func(alg int64) bool {
+			return alg == algEdDSA || alg == cosekey.AlgMLDSA65 || alg == cosekey.AlgMLDSA87
+		},
+		algRule: "receipt alg is not EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50)",
+		check: func(alg int64) error {
+			okp := key.Kty == cosekey.KtyOKP && key.Crv == cosekey.CrvEd25519 && len(key.Pub) == ed25519.PublicKeySize
+			if alg == algEdDSA && !okp || alg != algEdDSA && (key.Kty != cosekey.KtyAKP || key.Alg != alg) {
+				return fmt.Errorf("receipt alg %d does not fit a key of kty %d alg %d", alg, key.Kty, key.Alg)
+			}
+			return nil
+		},
+		verify: func(alg int64, message, signature []byte) bool {
+			if alg == algEdDSA {
+				return ed25519strict.Verify(ed25519.PublicKey(key.Pub), message, signature)
+			}
+			return cosekey.Verify(key, alg, message, signature)
+		},
+	})
+}
+
+// ReceiptHeader reads a receipt's protected alg, which must be present, and
+// its kid, nil when absent,
+// for selecting the key to verify it under. Neither is authenticated until
+// the receipt verifies.
+func ReceiptHeader(receipt []byte) (alg int64, kid []byte, err error) {
+	if len(receipt) == 0 || len(receipt) > maxReceiptBytes {
+		return 0, nil, errors.New("receipt size is invalid")
+	}
+	decoded, ok := strictReceiptItem(receipt, true)
+	tag, isTag := decoded.(cbor.Tag)
+	parts, isArray := tag.Content.([]interface{})
+	if !ok || !isTag || tag.Number != 18 || !isArray || len(parts) != 4 {
+		return 0, nil, errors.New("receipt is not a COSE_Sign1 message")
+	}
+	protectedBytes, isBytes := parts[0].([]byte)
+	if !isBytes {
+		return 0, nil, errors.New("receipt is not a COSE_Sign1 message")
+	}
+	value, ok := strictReceiptItem(protectedBytes, false)
+	protected, isMap := value.(map[interface{}]interface{})
+	if !ok || !isMap {
+		return 0, nil, errors.New("protected header is not a map")
+	}
+	alg, isInt := protected[uint64(labelAlg)].(int64)
+	if !isInt {
+		return 0, nil, errors.New("protected alg (label 1) is missing or not a negative integer")
+	}
+	if raw, present := protected[uint64(labelKid)]; present {
+		if kid, isBytes = raw.([]byte); !isBytes {
+			return 0, nil, errors.New("protected kid (label 4) is not a byte string")
+		}
+	}
+	return alg, kid, nil
+}
+
+// receiptSigner is what one receipt entry point admits and verifies with.
+type receiptSigner struct {
+	admits  func(alg int64) bool
+	algRule string
+	check   func(alg int64) error
+	verify  func(alg int64, message, signature []byte) bool
+}
+
+func verifyCOSEReceipt(receipt, leaf []byte, signer receiptSigner) (COSEReceipt, error) {
 	if len(receipt) == 0 || len(receipt) > maxReceiptBytes {
 		return COSEReceipt{}, errors.New("receipt size is invalid")
 	}
@@ -122,10 +205,10 @@ func VerifyCOSEReceipt(receipt, leaf []byte, key crypto.PublicKey) (COSEReceipt,
 		return COSEReceipt{}, errors.New("receipt vds is not RFC9162_SHA256 (1)")
 	}
 	alg, _ := protected[uint64(labelAlg)].(int64)
-	if alg != algEdDSA && alg != algES256 {
-		return COSEReceipt{}, errors.New("receipt alg is not EdDSA (-8) or ES256 (-7)")
+	if !signer.admits(alg) {
+		return COSEReceipt{}, errors.New(signer.algRule)
 	}
-	if err := checkKeyType(alg, key); err != nil {
+	if err := signer.check(alg); err != nil {
 		return COSEReceipt{}, err
 	}
 	if err := checkCritical(protected); err != nil {
@@ -166,7 +249,7 @@ func VerifyCOSEReceipt(receipt, leaf []byte, key crypto.PublicKey) (COSEReceipt,
 	}
 	for _, proof := range candidates {
 		root, ok := rootFromInclusionProof(leaf, proof.index, proof.size, proof.path)
-		if !ok || !verifySignature(alg, key, sigStructure(protectedBytes, root), signature) {
+		if !ok || !signer.verify(alg, sigStructure(protectedBytes, root), signature) {
 			continue
 		}
 		result := COSEReceipt{TreeSize: proof.size, LeafIndex: proof.index, Root: root}

@@ -6,6 +6,7 @@ package envelope
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/sha512"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
@@ -13,6 +14,8 @@ import (
 	"math"
 	"regexp"
 	"unicode/utf8"
+
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 )
 
 const (
@@ -20,8 +23,14 @@ const (
 	ContentType = "application/agent-action-capsule-id"
 	// COSEAlgorithmEdDSA is the COSE algorithm code point for EdDSA.
 	COSEAlgorithmEdDSA = int64(-8)
+	// COSEAlgorithmMLDSA65 and COSEAlgorithmMLDSA87 are the COSE algorithm
+	// code points for ML-DSA-65 and ML-DSA-87 (RFC 9964).
+	COSEAlgorithmMLDSA65 = int64(-49)
+	COSEAlgorithmMLDSA87 = int64(-50)
 
-	maxEnvelopeBytes = 4096
+	// An ML-DSA-87 envelope is 4746 bytes, 4762 with a SHA-384 kid
+	// (vectors/pq-mldsa/envelope).
+	maxEnvelopeBytes = 8192
 	// Decoder bounds. A conforming envelope nests two levels deep and its
 	// largest container has four elements, so these only cap the work spent
 	// on input that is invalid anyway.
@@ -43,6 +52,10 @@ type VerificationResult struct {
 	OK        bool
 	Findings  []Finding
 	CapsuleID string
+	// Alg is the envelope's verified COSE algorithm.
+	Alg int64
+	// PublicKey is the authenticated key: the raw Ed25519 key for -8, the
+	// AKP pub of the selected candidate for -49 and -50.
 	PublicKey []byte
 }
 
@@ -51,7 +64,19 @@ type VerificationResult struct {
 // rules, and verifies the Ed25519 signature under the raw public key carried in
 // the protected kid header.
 // Authorization of that key for an operator or developer is a separate policy.
+// An ML-DSA envelope names its key by thumbprint and needs candidate keys:
+// Verify reports it envelope_key_unresolved; use VerifyWithKeys.
 func Verify(capsuleID string, data []byte) VerificationResult {
+	return VerifyWithKeys(capsuleID, data, nil)
+}
+
+// VerifyWithKeys is Verify for every algorithm of the Producer Envelope
+// profile (draft-mih-scitt-agent-action-capsule-07, Signature algorithms):
+// EdDSA (-8) under the raw key in kid, and ML-DSA-65 (-49) and ML-DSA-87
+// (-50) under the candidate whose COSE Key Thumbprint equals kid, SHA-256
+// for a 32-byte kid and SHA-384 (the CNSA 2.0 profile, -50 only) for a
+// 48-byte one. The caller supplies the candidates out of band.
+func VerifyWithKeys(capsuleID string, data []byte, candidates []cosekey.Key) VerificationResult {
 	result := VerificationResult{CapsuleID: capsuleID}
 	payload, err := decodeCapsuleID(capsuleID)
 	if err != nil {
@@ -66,15 +91,16 @@ func Verify(capsuleID string, data []byte) VerificationResult {
 		return failed(result, "envelope_malformed", err.Error())
 	}
 
-	if !protected.get(1).isInt(COSEAlgorithmEdDSA) {
-		return failed(result, "envelope_algorithm_mismatch", "protected alg (label 1) MUST be EdDSA (-8)")
+	alg, known := envelopeAlgorithm(protected.get(1))
+	if !known {
+		return failed(result, "envelope_algorithm_mismatch", "protected alg (label 1) MUST be EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50)")
 	}
 	if protected.get(3).kind != kindText || string(protected.get(3).bytes) != ContentType {
 		return failed(result, "envelope_content_type_mismatch", fmt.Sprintf("protected content type (label 3) MUST be %q", ContentType))
 	}
-	publicKey := protected.get(4).bytes
-	if protected.get(4).kind != kindBytes || len(publicKey) != ed25519.PublicKeySize {
-		return failed(result, "envelope_kid_invalid", "protected kid (label 4) MUST be the raw 32-byte Ed25519 public key")
+	kid := protected.get(4).bytes
+	if protected.get(4).kind != kindBytes || !kidLengthValid(alg, len(kid)) {
+		return failed(result, "envelope_kid_invalid", kidRule(alg))
 	}
 	if len(protected.pairs) != 3 {
 		return failed(result, "envelope_protected_headers_invalid", "protected header MUST contain exactly alg, content type, and kid")
@@ -82,17 +108,64 @@ func Verify(capsuleID string, data []byte) VerificationResult {
 	if len(carriedPayload) != len(payload) || !equalBytes(carriedPayload, payload) {
 		return failed(result, "envelope_payload_mismatch", "attached payload MUST equal the raw 32-byte Capsule ID")
 	}
-	if len(signature) != ed25519.SignatureSize {
-		return failed(result, "envelope_signature_invalid", "Ed25519 signature MUST be 64 bytes")
+	if len(signature) != cosekey.SignatureSize(alg) {
+		return failed(result, "envelope_signature_invalid", fmt.Sprintf("signature MUST be %d bytes for alg %d", cosekey.SignatureSize(alg), alg))
 	}
 
-	if !ed25519.Verify(ed25519.PublicKey(publicKey), sigStructure(protected.raw, carriedPayload), signature) {
-		return failed(result, "envelope_signature_invalid", "Ed25519 signature verification failed")
+	key := cosekey.Key{Kty: cosekey.KtyOKP, Crv: cosekey.CrvEd25519, Pub: kid}
+	if alg != COSEAlgorithmEdDSA {
+		selected, found := cosekey.Select(kid, candidates)
+		if !found {
+			return failed(result, "envelope_key_unresolved", "no candidate key has the COSE Key Thumbprint in kid")
+		}
+		if selected.Kty != cosekey.KtyAKP || selected.Alg != alg {
+			return failed(result, "envelope_key_mismatch", fmt.Sprintf("the key kid selects is kty %d alg %d; alg %d needs an AKP key with that alg", selected.Kty, selected.Alg, alg))
+		}
+		key = selected
+	}
+	if !cosekey.Verify(key, alg, sigStructure(protected.raw, carriedPayload), signature) {
+		return failed(result, "envelope_signature_invalid", fmt.Sprintf("signature verification failed for alg %d", alg))
 	}
 
 	result.OK = true
-	result.PublicKey = append([]byte(nil), publicKey...)
+	result.Alg = alg
+	result.PublicKey = append([]byte(nil), key.Pub...)
 	return result
+}
+
+// envelopeAlgorithm reports the profile algorithm an alg header item names.
+func envelopeAlgorithm(header item) (int64, bool) {
+	for _, alg := range []int64{COSEAlgorithmEdDSA, COSEAlgorithmMLDSA65, COSEAlgorithmMLDSA87} {
+		if header.isInt(alg) {
+			return alg, true
+		}
+	}
+	return 0, false
+}
+
+// kidLengthValid holds kid to the length alg fixes: the raw 32-byte key for
+// EdDSA, a 32-byte SHA-256 thumbprint for ML-DSA-65, and a 32-byte SHA-256
+// or 48-byte SHA-384 (CNSA 2.0 profile) thumbprint for ML-DSA-87.
+func kidLengthValid(alg int64, length int) bool {
+	switch alg {
+	case COSEAlgorithmEdDSA:
+		return length == ed25519.PublicKeySize
+	case COSEAlgorithmMLDSA65:
+		return length == 32
+	case COSEAlgorithmMLDSA87:
+		return length == 32 || length == sha512.Size384
+	}
+	return false
+}
+
+func kidRule(alg int64) string {
+	switch alg {
+	case COSEAlgorithmMLDSA65:
+		return "protected kid (label 4) MUST be the 32-byte SHA-256 COSE Key Thumbprint of the ML-DSA-65 key"
+	case COSEAlgorithmMLDSA87:
+		return "protected kid (label 4) MUST be the 32-byte SHA-256 or 48-byte SHA-384 COSE Key Thumbprint of the ML-DSA-87 key"
+	}
+	return "protected kid (label 4) MUST be the raw 32-byte Ed25519 public key"
 }
 
 // item is one decoded CBOR data item, typed only as far as the profile checks
