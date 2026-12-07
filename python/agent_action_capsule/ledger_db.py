@@ -16,6 +16,7 @@ import json
 import os
 import re
 import sqlite3
+import sys
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -68,18 +69,45 @@ def _unique(pairs: list) -> dict:
     return obj
 
 
+_MOUNTINFO = "/proc/self/mountinfo"
+
+
+def _on_read_only_filesystem(db: Path) -> bool:
+    """Whether ``db`` is on a read-only filesystem, where nothing can write it.
+    Permission bits do not show that."""
+    if not hasattr(os, "statvfs") or not os.statvfs(db.parent).f_flag & os.ST_RDONLY:
+        return False
+    return not sys.platform.startswith("linux") or _superblock_read_only(db.parent.stat().st_dev)
+
+
+def _superblock_read_only(device: int) -> bool:
+    """Linux sets ``ST_RDONLY`` on a read-only bind mount too, whose files are
+    still written through the other mount, so the filesystem's superblock
+    options decide. False when they cannot be read."""
+    key = f"{os.major(device)}:{os.minor(device)}"
+    try:
+        with open(_MOUNTINFO, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                fields = line.split()
+                if len(fields) > 3 and fields[2] == key:
+                    return "ro" in fields[-1].split(",")  # superblock options come last
+    except OSError:
+        return False
+    return False
+
+
 @contextlib.contextmanager
 def _read_transaction(db: Path) -> Iterator[sqlite3.Connection]:
     """One read transaction. ``immutable=1`` turns off locking and change
-    detection, so it is only for a directory that cannot be written (read-only
-    media) and has no ``-wal`` file (with one it would skip committed records),
-    and never to get past another connection's lock."""
+    detection, so it is only for a read-only filesystem and no ``-wal`` file
+    (with one it would skip committed records), and never to get past another
+    connection's lock."""
     try:
         conn = _connect(db, immutable=False)
     except sqlite3.OperationalError as exc:
         message = str(exc).lower()
         contended = "locked" in message or "busy" in message
-        if contended or os.access(db.parent, os.W_OK) or db.with_name(db.name + "-wal").exists():
+        if contended or db.with_name(db.name + "-wal").exists() or not _on_read_only_filesystem(db):
             raise
         conn = _connect(db, immutable=True)
     try:

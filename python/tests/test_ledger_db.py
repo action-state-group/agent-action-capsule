@@ -4,6 +4,7 @@ built here from the documented layout (capsule-emit ``docs/ledger-db.md``, the
 artifact store contract and CLL's relational schema); no capsule-emit."""
 import hashlib
 import json
+import os
 import sqlite3
 from pathlib import Path
 
@@ -233,11 +234,8 @@ def test_contention_on_read_only_media_is_not_opened_immutable(tmp_path, monkeyp
         raise sqlite3.OperationalError(error)
 
     monkeypatch.setattr(ledger_db, "_connect", connect)
-    root.chmod(0o500)
-    try:
-        assert main(["verify", "--store", str(root)]) == 2
-    finally:
-        root.chmod(0o700)
+    monkeypatch.setattr(ledger_db, "_on_read_only_filesystem", lambda db: True)
+    assert main(["verify", "--store", str(root)]) == 2
     assert asked == [False]
 
 
@@ -247,15 +245,39 @@ def test_a_purged_original_keeps_the_checksum(tmp_path):
     assert main(["verify", "--store", str(root)]) == 0
 
 
-def test_the_ledger_db_is_not_written_and_reads_without_write_access(tmp_path):
+def test_the_ledger_db_is_not_written(tmp_path):
     root = _ledger_db(tmp_path / "l", _entries())
     before = (root / "ledger.db").read_bytes()
-    root.chmod(0o500)
-    try:
-        assert main(["verify", "--store", str(root)]) == 0
-    finally:
-        root.chmod(0o700)
+    assert main(["verify", "--store", str(root)]) == 0
     assert (root / "ledger.db").read_bytes() == before
+
+
+@pytest.mark.parametrize(("read_only_filesystem", "code", "opened"), [(True, 0, [False, True]), (False, 2, [False])])
+def test_immutable_is_only_for_a_read_only_filesystem(tmp_path, monkeypatch, read_only_filesystem, code, opened):
+    root = _ledger_db(tmp_path / "l", [(_capsule(), False)])
+    real, asked = ledger_db._connect, []
+
+    def connect(db, *, immutable):
+        asked.append(immutable)
+        if not immutable:
+            raise sqlite3.OperationalError("unable to open database file")
+        return real(db, immutable=immutable)
+
+    monkeypatch.setattr(ledger_db, "_connect", connect)
+    monkeypatch.setattr(ledger_db, "_on_read_only_filesystem", lambda db: read_only_filesystem)
+    assert main(["verify", "--store", str(root)]) == code
+    assert asked == opened
+
+
+@pytest.mark.parametrize(("superblock", "expected"), [("ro,errors=continue", True), ("rw", False), (None, False)])
+def test_a_read_only_bind_mount_is_not_a_read_only_filesystem(tmp_path, monkeypatch, superblock, expected):
+    device = os.stat(tmp_path).st_dev
+    mountinfo = tmp_path / "mountinfo"
+    if superblock:
+        key = f"{os.major(device)}:{os.minor(device)}"
+        mountinfo.write_text(f"36 35 {key} / /mnt ro,noatime - ext4 /dev/x {superblock}\n")
+    monkeypatch.setattr(ledger_db, "_MOUNTINFO", str(mountinfo))
+    assert ledger_db._superblock_read_only(device) is expected
 
 
 
@@ -283,19 +305,6 @@ def test_records_still_in_the_wal_are_read(tmp_path, capsys):
     finally:
         writer.close()
     assert "Store-level verification of 2 capsule(s)" in capsys.readouterr().out
-
-
-def test_a_writable_directory_is_never_opened_immutable(tmp_path, monkeypatch):
-    root = _ledger_db(tmp_path / "l", [(_capsule(), False)])
-    asked = []
-
-    def connect(db, *, immutable):
-        asked.append(immutable)
-        raise sqlite3.OperationalError("unable to open database file")
-
-    monkeypatch.setattr(ledger_db, "_connect", connect)
-    assert main(["verify", "--store", str(root)]) == 2
-    assert asked == [False]
 
 
 @pytest.mark.parametrize(
