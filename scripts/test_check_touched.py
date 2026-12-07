@@ -78,3 +78,11 @@ def test_a_nested_vector_directory_does_not_select_unrelated_tests():
     sel = ct.select(ROOT, ["vectors/pq-mldsa/envelope/vectors.json"])
     assert "tests/test_settlement_library.py" not in sel["python"]
     assert "./envelope" in sel["go"]
+
+
+def test_python_runs_install_and_require_jsonschema():
+    # Without it the schema tests are skipped, not failed.
+    for path in ("python/tests/test_canonical.py", "python/agent_action_capsule/canonical.py"):
+        run = [c for c, cwd in commands([path]) if cwd == "python"]
+        assert any("pytest" in c for c in run) and any(c.endswith("jsonschema") for c in run)
+        assert all("--with jsonschema" in c for c in run)

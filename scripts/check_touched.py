@@ -27,9 +27,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PYTHON = "3.12"
-# The extras python.yml installs, with the CLL reference the bundle tests need:
-# without it they are skipped, not failed.
-PY_ENV = ["--with-editable", "python[dev,transparent,anchor]", "--with", "checkpointed-local-log>=0.9,<0.10"]
+# The extras python.yml installs, with the CLL reference the bundle tests need
+# and jsonschema for the schema tests: without either they are skipped, not failed.
+PY_ENV = ["--with-editable", "python[dev,transparent,anchor]", "--with", "checkpointed-local-log>=0.9,<0.10",
+          "--with", "jsonschema"]
 SCHEMA_ENV = ["--with-editable", "python[envelope]", "--with", "jsonschema"]
 SPEC_CHECKS = [
     ["check_verdict_class_refs.py"],
@@ -169,10 +170,10 @@ def plan(root, files, base, base_allowlist):
 
     python_all, python_tests = sel["python_all"], sorted(sel["python"])
     if python_all or python_tests:
-        # ruff reads the whole tree; the import fails loudly when CLL is missing.
+        # ruff reads the whole tree; the import fails loudly when CLL or jsonschema is missing.
         env = ["--with-editable", ".[dev,transparent,anchor]", *PY_ENV[2:]]
         steps += [
-            step(uv(env, "python", "-c", "import cll.checkpoint, cll.checkpoint.index"), "python"),
+            step(uv(env, "python", "-c", "import cll.checkpoint, cll.checkpoint.index, jsonschema"), "python"),
             step(uv(env, "python", "-m", "ruff", "check", "."), "python"),
             step(uv(env, "python", "-m", "pytest", "-q", "-p", "no:cacheprovider",
                     *([] if python_all else python_tests)), "python"),

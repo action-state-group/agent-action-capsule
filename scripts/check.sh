@@ -11,7 +11,8 @@
 # The neutrality and leak-lint scans themselves read their term lists from
 # repository secrets; they run here only when NEUTRALITY_TERMS and
 # LEAK_LINT_TERMS are set in the environment. Not run: spec.yml's idnits
-# (non-gating in CI). Needs uv (Python 3.9 and
+# (non-gating in CI), and the ucp-schema validator cases AGENTS.md names.
+# Needs uv (Python 3.9 and
 # 3.12), Go, npm (Node 22 comes through npx), the current stable Rust with
 # rustfmt and clippy, as CI installs (`rustup update stable` if older), and
 # Ruby's gem (kramdown-rfc is installed into a temporary directory).
@@ -117,9 +118,9 @@ lanes() { # lanes <name>...: run lane_<name> functions in parallel
 # Setup, serial.
 for py in 3.9 3.12; do
   venv "py$py" "$py" -e "python[dev,transparent,anchor]"
-  VIRTUAL_ENV="$tmp/py$py" uv pip install -q "checkpointed-local-log>=0.9,<0.10"
+  VIRTUAL_ENV="$tmp/py$py" uv pip install -q "checkpointed-local-log>=0.9,<0.10" jsonschema
 done
-venv bundle 3.12 -e "python[dev,bundle]"
+venv bundle 3.12 -e "python[dev,bundle]" jsonschema
 venv schemas 3.12 -e "python[envelope]" jsonschema
 venv spec 3.12 "xml2rfc==3.34.1"
 venv index 3.12 pytest
@@ -131,7 +132,7 @@ gem install --no-document --silent --install-dir "$tmp/gems" kramdown-rfc
 # python.yml, on Python 3.9 and 3.12.
 lane_python() { # lane_python <version>
   local py="$tmp/py$1/bin/python"
-  "$py" -c "import cll.checkpoint, cll.checkpoint.index"
+  "$py" -c "import cll.checkpoint, cll.checkpoint.index, jsonschema"
   (cd python && "$py" -m ruff check . && "$py" -m pytest -q)
   "$py" -m pytest -q .github/test_leak_lint.py
   "$py" -m pytest -q .github/test_release.py
@@ -141,6 +142,7 @@ lane_py312() { lane_python 3.12; }
 
 # conformance.yml conformance: the Python reference with the bundle extra.
 lane_bundle() {
+  "$tmp/bundle/bin/python" -c "import jsonschema"
   (cd python && "$tmp/bundle/bin/python" -m ruff check . && "$tmp/bundle/bin/python" -m pytest -q)
 }
 
