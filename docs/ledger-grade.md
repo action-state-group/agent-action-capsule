@@ -141,7 +141,7 @@ a gap, an entry has no body, or `emit_leaves` has a row that is no log entry. A
 single entry is refused and listed as a problem, and the rest are still
 verified, when its body is not one line of JSON with unique member names, names
 another `capsule_id` than its log leaf, or its stored record does not match its
-checksums or holds a `signature` or `key_id` inside the Capsule.
+checksums or its stored Capsule has a top-level `signature` or `key_id` member.
 
 `verify --store` does not check signatures, in any ledger form, including the
 Producer Envelopes of a `ledger.db`'s stored records, and does not check the

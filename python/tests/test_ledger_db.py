@@ -288,8 +288,14 @@ def test_a_read_only_bind_mount_is_not_a_read_only_filesystem(tmp_path, monkeypa
 
     (tmp_path / "db").write_bytes(b"")
     (tmp_path / "fdinfo").mkdir()
-    for fd in range(256):
+    real_open = os.open
+
+    def open_with_fdinfo(path, flags):
+        fd = real_open(path, flags)
         (tmp_path / "fdinfo" / str(fd)).write_text("pos:\t0\nmnt_id:\t36\n")
+        return fd
+
+    monkeypatch.setattr(os, "open", open_with_fdinfo)
     mountinfo = tmp_path / "mountinfo"
     if superblock:
         mountinfo.write_text(
