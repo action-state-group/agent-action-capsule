@@ -37,12 +37,18 @@ jobs:
         # rest of the suite; here cll MUST be present, so a broken/empty install fails the
         # job instead of silently skipping every real-CLL bundle-vector assertion.
         run: python -c "import cll.checkpoint, cll.checkpoint.index"
+      # The judgment and deal-reconcile schema tests importorskip jsonschema; as
+      # with cll, a missing install must fail the job rather than skip them.
+      - name: install and require jsonschema
+        run: |
+          pip install jsonschema
+          python -c "import jsonschema"
       - name: ruff
         working-directory: python
         run: python -m ruff check .
       - name: pytest
         working-directory: python
-        run: python -m pytest -q
+        run: python -m pytest -q -rs
 
       # The leak-lint tests live next to the lint in .github/, outside the test paths. They use
       # synthetic terms only, so this pull_request job needs no secret.
