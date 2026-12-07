@@ -23,23 +23,38 @@ follow [RELEASING.md](RELEASING.md).
 | `spec/` | Ruby's `gem`, Python 3 | Ruby 3.3, Python 3.12 |
 
 CI uses the current stable Rust, so run `rustup update stable` first if yours is
-older. [`scripts/check.sh`](scripts/check.sh) also needs
-[uv](https://docs.astral.sh/uv/) to create its Python 3.9 and 3.12
-environments.
+older. [`scripts/check_touched.py`](scripts/check_touched.py) and
+[`scripts/check.sh`](scripts/check.sh) also need
+[uv](https://docs.astral.sh/uv/) to create their Python environments.
 
 ## Before every push
+
+```bash
+python3 scripts/check_touched.py
+```
+
+It runs lint, vet, format and the tests your change touches, taking the change
+to be every commit since the merge base with `origin/main`: the DCO, changelog
+fragment and dependency allowlist checks always; Go tests, also under `-race`,
+for the touched packages; the Python suite when library code changes, else the
+touched test files; the related TypeScript tests; the touched Rust crates; and
+the tests that read a changed vector set, schema or document. `--list` prints
+the commands without running them. `.asg-local-check` names this command.
+
+The full suite runs on the pull request's CI, whose workflows run on every pull
+request whatever files it changes. Merge only when it is green. To run all of it
+locally instead:
 
 ```bash
 scripts/check.sh
 ```
 
-It runs what CI runs on pull requests and `main`, every workflow, regardless of
-its paths filter, in parallel lanes (about 5 minutes on an Apple-silicon Mac). It
-regenerates `vectors/`, `provenance-mode-vectors/` and `go/go.mod`/`go.sum`, so
-it refuses to start while those have uncommitted changes. The neutrality and
-leak-lint content scans run only when their term lists are set as
-`NEUTRALITY_TERMS` and `LEAK_LINT_TERMS`; without them it says so and CI runs
-them.
+It runs every workflow in parallel lanes (about 5 minutes on an Apple-silicon
+Mac). It regenerates `vectors/`, `provenance-mode-vectors/` and
+`go/go.mod`/`go.sum`, so it refuses to start while those have uncommitted
+changes. The neutrality and leak-lint content scans run only when their term
+lists are set as `NEUTRALITY_TERMS` and `LEAK_LINT_TERMS`; without them it says
+so and CI runs them.
 
 ## Build and test one tree
 
@@ -156,8 +171,8 @@ implementation or raise an erratum.
 
 - **Neutrality** (`.github/neutrality_scan.py`, `neutrality.yml`). The content
   scan reads a term list that is a repository secret, so you cannot run it
-  locally without that list; CI runs it. Two parts need no secret and run in
-  `scripts/check.sh`. They need Python 3.11 or newer, so these commands use uv
+  locally without that list; CI runs it. Two parts need no secret; `scripts/check.sh`
+  runs both. They need Python 3.11 or newer, so these commands use uv
   to get 3.12, the version CI uses:
 
   ```bash

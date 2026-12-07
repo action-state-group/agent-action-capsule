@@ -35,30 +35,9 @@ on:
       - "spec/REGISTRY.md"
       - "docs/interop/ucp-extension.md"
       - ".github/workflows/schemas.yml"
+  # No paths filter: the pre-push check is only the touched tests, so every pull
+  # request runs the full suite.
   pull_request:
-    paths:
-      - "schemas/**"
-      - "vectors/evidence-result/**"
-      - "vectors/evidence-dataset/**"
-      - "vectors/judge/**"
-      - "vectors/judgment/**"
-      - "vectors/disclosure-policy/**"
-      - "vectors/*/vectors.json"
-      - "python/agent_action_capsule/canonical.py"
-      - "python/agent_action_capsule/bundle.py"
-      - "vectors/bundle/report-single-record.json"
-      - "vectors/ucp-extension/**"
-      - "vectors/standard-history-v0/vectors-5.json"
-      - "python/scripts/generate_*_vectors.py"
-      - "python/scripts/ed25519_forgeries.py"
-      - "python/agent_action_capsule/verify.py"
-      - "python/agent_action_capsule/producer_envelope.py"
-      - "python/agent_action_capsule/registries.py"
-      - "python/agent_action_capsule/_ed25519_strict.py"
-      - "python/pyproject.toml"
-      - "spec/REGISTRY.md"
-      - "docs/interop/ucp-extension.md"
-      - ".github/workflows/schemas.yml"
 
 permissions:
   contents: read

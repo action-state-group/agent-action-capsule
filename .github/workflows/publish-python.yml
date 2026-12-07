@@ -12,14 +12,15 @@ on:
   # tag-release.yml dispatches this on the python/v<version> tag it creates.
   # Dispatched on a branch, it builds and stops: a dry run.
   workflow_dispatch: {}
-  # Path-scoped so every PR touching the package exercises the same build +
+  # Every PR (and a push to main touching the package) exercises the same build +
   # twine check the release will run — catches packaging regressions before
   # a tag exists. `publish` below needs a python/v tag, so this never uploads.
   push:
     branches: [main]
     paths: ["python/**"]
+  # No paths filter: the pre-push check is only the touched tests, so every pull
+  # request runs the full suite.
   pull_request:
-    paths: ["python/**"]
 
 permissions:
   contents: read

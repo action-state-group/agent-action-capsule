@@ -3,8 +3,9 @@ on:
   push:
     branches: [main]
     paths: ["python/**", "spec/REGISTRY.md", "vectors/interop/ran_under/**", "vectors/bundle/**", "vectors/evidence-request/**", "vectors/cll-material/**", "vectors/anchor-witness-v1/**", "vectors/card-registration-v0/**", "vectors/minimum-necessary/**", ".github/**"]
+  # No paths filter: the pre-push check is only the touched tests, so every pull
+  # request runs the full suite.
   pull_request:
-    paths: ["python/**", "spec/REGISTRY.md", "vectors/interop/ran_under/**", "vectors/bundle/**", "vectors/evidence-request/**", "vectors/cll-material/**", "vectors/anchor-witness-v1/**", "vectors/card-registration-v0/**", "vectors/minimum-necessary/**", ".github/**"]
 
 # A newer push to the same pull request supersedes its older run; runs on
 # main are never cancelled, since each is grouped by its own commit.
@@ -50,3 +51,20 @@ jobs:
 
       - name: release helper tests
         run: python -m pytest -q .github/test_release.py
+
+      # neutrality.yml runs the base commit's scanner, so a change to the
+      # scanner itself is tested here, in a job that holds no secret: this
+      # head's self-test, and its dependency check against both allowlists.
+      - name: neutrality scanner, this head's code
+        if: matrix.python-version == '3.12'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python .github/neutrality_scan.py --self-test
+          if [ -z "$BASE_SHA" ]; then
+            python .github/neutrality_scan.py --deps .
+            exit 0
+          fi
+          git fetch --quiet --no-tags --depth=1 origin "$BASE_SHA"
+          git show "$BASE_SHA:.github/neutrality-dependencies.json" > "$RUNNER_TEMP/deps-base.json"
+          python .github/neutrality_scan.py --deps . --base-allowlist "$RUNNER_TEMP/deps-base.json"

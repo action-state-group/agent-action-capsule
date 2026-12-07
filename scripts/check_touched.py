@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""The check to run before a push: lint, vet, format and the tests a change touches.
+
+    python3 scripts/check_touched.py [--list] [base]
+
+The change is every file that differs between `base` and HEAD; `base` defaults
+to the merge base of origin/main and HEAD, so every commit of the branch counts.
+`--list` prints the commands and runs none of them.
+
+The full suite runs on the pull request's CI; scripts/check.sh runs all of it
+locally. What this leaves to CI: dependents of a touched Go package or Rust
+crate, Python 3.9, Rust feature combinations, the cross-language interlocks,
+vector regeneration and drift checks, browser conformance, the spec rebuild,
+packaging, the pinned legacy verifier and the secret-term scans.
+
+Needs git, uv, and for the trees a change touches, Go, npm or Rust.
+"""
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PYTHON = "3.12"
+# The extras python.yml installs, with the CLL reference the bundle tests need:
+# without it they are skipped, not failed.
+PY_ENV = ["--with-editable", "python[dev,transparent,anchor]", "--with", "checkpointed-local-log>=0.9,<0.10"]
+SCHEMA_ENV = ["--with-editable", "python[envelope]", "--with", "jsonschema"]
+SPEC_CHECKS = [
+    ["check_verdict_class_refs.py"],
+    ["check-verification-display-terms.py", "--self-test"],
+    ["check-verification-display-terms.py"],
+]
+# Names too common to say which test reads a changed file.
+GENERIC_NAMES = {"README.md", "CHANGELOG.md", "SHA256SUMS", "vectors.json", "manifest.json"}
+
+
+def uv(env, *args):
+    return ["uv", "run", "-q", "--no-project", "--python", PYTHON, *env, *args]
+
+
+def step(argv, cwd="."):
+    return (list(argv), cwd)
+
+
+def test_sources(root):
+    """Each language's test files, as (language, path relative to root)."""
+    for lang, pattern in (
+        ("python", "python/tests/test_*.py"),
+        ("go", "go/**/*_test.go"),
+        ("ts", "ts/test/**/*.test.ts"),
+        ("rust", "rust/*/tests/*.rs"),
+    ):
+        for path in sorted(root.glob(pattern)):
+            yield lang, path.relative_to(root).as_posix()
+
+
+def go_package(root, path):
+    """The package of a file under go/, as ./dir, or ./... when none holds it."""
+    directory = (root / path).parent
+    while directory != root / "go" and root / "go" in directory.parents:
+        # testdata belongs to the package above it.
+        if "testdata" not in directory.relative_to(root).parts and any(directory.glob("*.go")):
+            return "./" + directory.relative_to(root / "go").as_posix()
+        directory = directory.parent
+    return "./..."
+
+
+def select(root, files):
+    """What each language must run for the changed files."""
+    sel = {
+        "python_all": False, "python": set(), "go": set(), "ts_all": False, "ts": set(),
+        "rust_all": False, "rust": set(), "rust_tests": set(),
+    }
+    named = []  # changed files outside the code trees, matched against test sources by name
+    vector_sets = json.loads((root / "scripts" / "vector_sets.json").read_text())
+    vector_sets.pop("_comment", None)
+    for path in files:
+        parts = path.split("/")
+        exists = (root / path).is_file()
+        if parts[0] == "python":
+            if re.fullmatch(r"python/tests/test_[^/]*\.py", path) and exists:
+                sel["python"].add(path[len("python/"):])
+            else:
+                # Tests reach library code through re-exports, so there is no
+                # reliable file-to-test map; the whole suite is short.
+                sel["python_all"] = True
+        elif parts[0] == "go":
+            sel["go"].add("./..." if path in ("go/go.mod", "go/go.sum") else go_package(root, path))
+        elif parts[0] == "ts":
+            if exists and re.fullmatch(r"ts/(src|test)/.*\.tsx?", path) and "testdata" not in parts:
+                sel["ts"].add(path[len("ts/"):])
+            else:
+                sel["ts_all"] = True
+        elif parts[0] == "rust":
+            if len(parts) > 2 and (root / "rust" / parts[1] / "Cargo.toml").is_file():
+                sel["rust"].add(parts[1])
+            else:
+                sel["rust_all"] = True
+        elif parts[0] in ("vectors", "provenance-mode-vectors"):
+            for prefix, tests in vector_sets.items():
+                if path.startswith(prefix):
+                    sel["python"].update("tests/" + t for t in tests.get("python", []))
+                    sel["go"].update(tests.get("go", []))
+                    sel["ts"].update("test/" + t for t in tests.get("ts", []))
+                    sel["rust_tests"].update(tests.get("rust", []))
+        elif parts[-1] not in GENERIC_NAMES:
+            named.append(parts[-1])
+    if named:
+        for lang, source in test_sources(root):
+            text = (root / source).read_text(errors="replace")
+            if not any(name in text for name in named):
+                continue
+            if lang == "python":
+                sel["python"].add(source[len("python/"):])
+            elif lang == "go":
+                sel["go"].add(go_package(root, source))
+            elif lang == "ts":
+                sel["ts"].add(source[len("ts/"):])
+            else:
+                _, crate, _, test = source.split("/")
+                sel["rust_tests"].add(crate + ":" + test[: -len(".rs")])
+    return sel
+
+
+def plan(root, files, base, base_allowlist):
+    """The commands for a change, as (argv, directory relative to root)."""
+    under = lambda *prefixes: any(f.startswith(prefixes) for f in files)
+    sel = select(root, files)
+    steps = [
+        step([".github/scripts/check_dco.sh", base, "HEAD"]),
+        step(["python3", ".github/changelog_fragments.py", "check"]),
+        step(uv([], "python", ".github/neutrality_scan.py", "--deps", ".", "--base-allowlist", base_allowlist)),
+    ]
+    steps += [step(["bash", "-n", f]) for f in files if f.endswith(".sh") and (root / f).is_file()]
+
+    if under(".github/"):
+        steps += [
+            step(uv([], "python", ".github/neutrality_scan.py", "--self-test")),
+            step(uv(PY_ENV, "python", "-m", "pytest", "-q", ".github/test_leak_lint.py", ".github/test_release.py")),
+            step(["python3", "-m", "unittest", "-v", "test_changelog_fragments"], ".github"),
+        ]
+    if under("scripts/"):
+        steps.append(step(uv(["--with", "pytest"], "python", "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                             *sorted(p.relative_to(root).as_posix() for p in root.glob("scripts/test_*.py")))))
+    if under("vectors/", "provenance-mode-vectors/", "VECTORS.md", "scripts/"):
+        steps.append(step(["python3", "scripts/check_vector_index.py"]))
+    if under("schemas/", "vectors/", "docs/interop/ucp-extension"):
+        steps += [step(uv(SCHEMA_ENV, "python", p.relative_to(root).as_posix()))
+                  for p in sorted(root.glob("schemas/check_*_examples.py"))]
+    if under("spec/"):
+        steps += [step(["python3", *check], "spec") for check in SPEC_CHECKS]
+
+    python_all, python_tests = sel["python_all"], sorted(sel["python"])
+    if python_all or python_tests:
+        # ruff reads the whole tree; the import fails loudly when CLL is missing.
+        env = ["--with-editable", ".[dev,transparent,anchor]", *PY_ENV[2:]]
+        steps += [
+            step(uv(env, "python", "-c", "import cll.checkpoint, cll.checkpoint.index"), "python"),
+            step(uv(env, "python", "-m", "ruff", "check", "."), "python"),
+            step(uv(env, "python", "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                    *([] if python_all else python_tests)), "python"),
+        ]
+
+    if sel["go"]:
+        packages = ["./..."] if "./..." in sel["go"] else sorted(sel["go"])
+        steps += [
+            # gofmt exits 0 when it lists files, so both are checked.
+            step(["bash", "-c", 'out="$(gofmt -l .)" || exit 1; [ -z "$out" ] || { echo "$out"; exit 1; }'], "go"),
+            step(["go", "vet", "./..."], "go"),
+            step(["go", "test", "-count=1", *packages], "go"),
+            step(["go", "test", "-count=1", "-race", *packages], "go"),
+        ]
+
+    if sel["ts_all"] or sel["ts"]:
+        steps += [
+            step(["npm", "ci"], "ts"),
+            step(["npm", "run", "format:check"], "ts"),
+            step(["npm", "run", "typecheck"], "ts"),
+            step(["npm", "test"] if sel["ts_all"] else ["npx", "vitest", "related", "--run", *sorted(sel["ts"])], "ts"),
+        ]
+
+    if sel["rust_all"] or sel["rust"] or sel["rust_tests"]:
+        steps.append(step(["cargo", "fmt", "--check"], "rust"))
+        packages = [["--workspace"]] if sel["rust_all"] else [["-p", crate] for crate in sorted(sel["rust"])]
+        for package in packages:
+            steps += [
+                step(["cargo", "clippy", "--locked", *package, "--all-targets", "--all-features", "--", "-D", "warnings"], "rust"),
+                step(["cargo", "test", "--locked", *package, "--all-features"], "rust"),
+            ]
+        for selector in sorted(sel["rust_tests"]):
+            crate, test = selector.split(":")
+            if not sel["rust_all"] and crate not in sel["rust"]:
+                steps.append(step(["cargo", "test", "--locked", "-p", crate, "--all-features", "--test", test], "rust"))
+    return steps
+
+
+def git(root, *args):
+    return subprocess.run(["git", *args], cwd=root, check=True, stdout=subprocess.PIPE).stdout
+
+
+def changed_files(root, base):
+    out = git(root, "diff", "--name-only", "--no-renames", "-z", base, "HEAD", "--")
+    return [os.fsdecode(name) for name in out.split(b"\0") if name]
+
+
+def main(argv):
+    listing = "--list" in argv
+    args = [a for a in argv if a != "--list"]
+    if len(args) > 1 or any(a.startswith("-") for a in args):
+        print("usage: check_touched.py [--list] [base]", file=sys.stderr)
+        return 2
+    base = args[0] if args else git(ROOT, "merge-base", "origin/main", "HEAD").decode().strip()
+    # The dependency allowlist is compared with the base branch's copy, as CI does.
+    allowlist = git(ROOT, "show", (args[0] if args else "origin/main") + ":.github/neutrality-dependencies.json")
+    files = changed_files(ROOT, base)
+    env = dict(os.environ, GOWORK="off")
+    env.pop("AAC_WRITE_VECTORS", None)  # set, tests rewrite committed vectors
+    with tempfile.TemporaryDirectory() as tmp:
+        allowlist_path = os.path.join(tmp, "neutrality-dependencies.json")
+        Path(allowlist_path).write_bytes(allowlist)
+        steps = plan(ROOT, files, base, allowlist_path)
+        print("check_touched: %d changed files since %s" % (len(files), base), flush=True)
+        for command, cwd in steps:
+            print("+ (%s) %s" % (cwd, " ".join(shlex.quote(a) for a in command)), flush=True)
+            if not listing:
+                status = subprocess.run(command, cwd=ROOT / cwd, env=env, stdin=subprocess.DEVNULL).returncode
+                if status != 0:
+                    print("check_touched: FAILED (exit %d): %s" % (status, " ".join(command)), file=sys.stderr)
+                    return 1
+    if not listing:
+        print("check_touched: passed; the full suite runs on the pull request's CI")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

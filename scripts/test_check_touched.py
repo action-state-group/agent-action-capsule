@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Selection rules of check_touched.py, against this repository's tree."""
+import check_touched as ct
+
+ROOT = ct.ROOT
+
+
+def commands(files):
+    return [(" ".join(argv), cwd) for argv, cwd in ct.plan(ROOT, files, "BASE", "ALLOW")]
+
+
+def test_a_python_test_file_runs_alone():
+    sel = ct.select(ROOT, ["python/tests/test_canonical.py"])
+    assert sel["python"] == {"tests/test_canonical.py"} and not sel["python_all"]
+
+
+def test_python_library_code_runs_the_whole_suite():
+    assert ct.select(ROOT, ["python/agent_action_capsule/canonical.py"])["python_all"]
+
+
+def test_go_file_selects_its_package_and_module_files_select_all():
+    assert ct.select(ROOT, ["go/bundle/bundle.go"])["go"] == {"./bundle"}
+    assert ct.select(ROOT, ["go/go.mod"])["go"] == {"./..."}
+    assert ct.select(ROOT, ["go/removed_package/x.go"])["go"] == {"./..."}
+
+
+def test_go_race_runs_on_the_touched_package():
+    assert ("go test -count=1 -race ./bundle", "go") in commands(["go/bundle/bundle.go"])
+
+
+def test_a_vector_set_selects_every_language_that_runs_it():
+    sel = ct.select(ROOT, ["vectors/settlement/vectors.json"])
+    assert "tests/test_settlement_vectors.py" in sel["python"]
+    assert "./settlement" in sel["go"]
+    assert "test/settlement-vectors.test.ts" in sel["ts"]
+    assert "agent-action-capsule:settlement_vectors" in sel["rust_tests"]
+    assert ct.select(ROOT, ["provenance-mode-vectors/x.json"])["go"] == {"./verify"}
+
+
+def test_a_schema_selects_the_tests_that_read_it():
+    sel = ct.select(ROOT, ["schemas/evidence-result-v0.json"])
+    assert "./evidenceresult" in sel["go"]
+    assert "test/result-root.test.ts" in sel["ts"]
+
+
+def test_a_document_input_selects_the_test_that_reads_it():
+    sel = ct.select(ROOT, ["docs/interop/aac-aep-scitt-digest-binding-vector.json"])
+    assert "tests/test_interop_digest_binding.py" in sel["python"]
+
+
+def test_rust_crate_and_workspace_changes():
+    assert ct.select(ROOT, ["rust/evidence-request/src/lib.rs"])["rust"] == {"evidence-request"}
+    assert ct.select(ROOT, ["rust/Cargo.lock"])["rust_all"]
+
+
+def test_plain_documentation_runs_only_the_repository_checks():
+    run = commands(["README.md"])
+    assert len(run) == 3
+    assert any("--base-allowlist ALLOW" in c for c, _ in run)
