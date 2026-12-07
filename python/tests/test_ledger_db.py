@@ -154,6 +154,7 @@ def test_a_broken_ledger_db_is_an_error_not_verified(tmp_path, capsys, statement
     assert message in captured.err and "Store-level" not in captured.out
 
 
+_NAN_STAMP = _line(STAMP | {"capsule_id": _capsule()["capsule_id"], "checkpoint": float("nan")})[:-1]
 _DUPLICATE_ID = b'{"capsule_id":"' + b"0" * 64 + b'",' + _line(_capsule())[1:-1]
 
 
@@ -167,7 +168,9 @@ _DUPLICATE_ID = b'{"capsule_id":"' + b"0" * 64 + b'",' + _line(_capsule())[1:-1]
         (False, "UPDATE emit_leaves SET line=? WHERE seq=1", (_DUPLICATE_ID,), "unique member names"),
         (False, "UPDATE emit_leaves SET line=? WHERE seq=1", (b"[" * 5000,), "not UTF-8 JSON"),
         (False, "UPDATE emit_leaves SET line=? WHERE seq=1", (_line(_capsule())[:-2] + b"\n}",), "not one line"),
-        (False, "UPDATE emit_leaves SET line=? WHERE seq=1", ("text",), "not one line of bytes"),
+        (False, "UPDATE emit_leaves SET line=? WHERE seq=1", (b"[" * 200 + b"]" * 200,), "not UTF-8 JSON"),
+        (False, "UPDATE emit_leaves SET line=? WHERE seq=1", (_NAN_STAMP,), "not UTF-8 JSON"),
+        (False, "UPDATE emit_leaves SET line=? WHERE seq=1", ("text",), "not bytes"),
         (True, "UPDATE capsule_store_capsules SET record_sha256=?", ("0" * 64,), "storage checksum"),
         (True, "UPDATE capsule_store_capsules SET producer_envelope=?", (b"x",), "storage checksum"),
         (True, "UPDATE capsule_store_artifacts SET content_bytes=?", (b"x",), "content_sha256"),
@@ -196,6 +199,47 @@ def test_a_stored_record_whose_body_names_another_capsule_is_refused(tmp_path, c
     _sql(root, "UPDATE capsule_store_capsules SET capsule_bytes=?, record_sha256=?", body, checksum)
     assert main(["verify", "--store", str(root)]) == 1
     assert "capsule_id is not the leaf's" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("body", "rows", "message"),
+    [
+        (_line(_capsule())[:-2] + b"\n}", _artifact_rows(), "not one line"),
+        (_line(_capsule())[:-1], [("payload", "", None, "g" * 64, "purged")], "state and content"),
+        (_line(_capsule())[:-1], [("payload", "", None, "0" * 64, "never_retained")], "state and content"),
+        (_line(_capsule())[:-1], [("payload", "", None, "", "other")], "state and content"),
+    ],
+)
+def test_a_stored_record_with_a_matching_checksum_is_still_checked(tmp_path, capsys, body, rows, message):
+    root = _ledger_db(tmp_path / "l", [(_capsule(), True)])
+    name, binding, content, sha, state = rows[0]
+    checksum = storage_checksum(_capsule()["capsule_id"], body, ENVELOPE, rows)
+    _sql(root, "UPDATE capsule_store_capsules SET capsule_bytes=?, record_sha256=?", body, checksum)
+    _sql(
+        root,
+        "UPDATE capsule_store_artifacts SET content_bytes=?, content_sha256=?, retention_state=?",
+        content, sha, state,
+    )
+    assert main(["verify", "--store", str(root)]) == 1
+    assert message in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("error", ["database is locked", "database is busy"])
+def test_contention_on_read_only_media_is_not_opened_immutable(tmp_path, monkeypatch, error):
+    root = _ledger_db(tmp_path / "l", [(_capsule(), False)])
+    asked = []
+
+    def connect(db, *, immutable):
+        asked.append(immutable)
+        raise sqlite3.OperationalError(error)
+
+    monkeypatch.setattr(ledger_db, "_connect", connect)
+    root.chmod(0o500)
+    try:
+        assert main(["verify", "--store", str(root)]) == 2
+    finally:
+        root.chmod(0o700)
+    assert asked == [False]
 
 
 def test_a_purged_original_keeps_the_checksum(tmp_path):

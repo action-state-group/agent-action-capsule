@@ -532,7 +532,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     v = sub.add_parser("verify", help="verify a capsule, a store, or a Signed Statement")
     v.add_argument("capsule", nargs="?", help="path to a capsule JSON (or a Signed Statement with --transparent)")
-    v.add_argument("--store", help="verify store-level chain checks over a dir-of-capsules, a ledger store directory or a ledger file")
+    v.add_argument("--store", help="verify store-level chain checks over a dir-of-capsules, a ledger store directory, a ledger.db directory or a ledger file")
     v.add_argument("--transparent", action="store_true", help="input is a SCITT Signed Statement; verify substrate + payload")
     v.add_argument("--issuer-key", dest="issuer_key", help="PEM public key of the statement issuer (required with --transparent)")
     v.add_argument("--log-key", dest="log_key", help="PEM public key of the transparency log (to verify a receipt)")

@@ -14,6 +14,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import sqlite3
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -27,6 +28,7 @@ DB_FILENAME = "ledger.db"
 FORMAT_VERSION = "1"
 #: The CLL ``log_id`` and the artifact store ``namespace`` of a ledger.db.
 LEDGER_ID = "ledger"
+_HEX64 = re.compile(r"[0-9a-f]{64}")
 
 
 class LedgerDbError(ValueError):
@@ -55,6 +57,10 @@ def _connect(db: Path, *, immutable: bool) -> sqlite3.Connection:
     return conn
 
 
+def _reject_constant(token: str) -> None:
+    raise ValueError(f"{token} is not JSON")
+
+
 def _unique(pairs: list) -> dict:
     obj = dict(pairs)
     if len(obj) != len(pairs):
@@ -66,11 +72,14 @@ def _unique(pairs: list) -> dict:
 def _read_transaction(db: Path) -> Iterator[sqlite3.Connection]:
     """One read transaction. ``immutable=1`` turns off locking and change
     detection, so it is only for a directory that cannot be written (read-only
-    media) and has no ``-wal`` file: with one it would skip committed records."""
+    media) and has no ``-wal`` file (with one it would skip committed records),
+    and never to get past another connection's lock."""
     try:
         conn = _connect(db, immutable=False)
-    except sqlite3.OperationalError:
-        if os.access(db.parent, os.W_OK) or db.with_name(db.name + "-wal").exists():
+    except sqlite3.OperationalError as exc:
+        message = str(exc).lower()
+        contended = "locked" in message or "busy" in message
+        if contended or os.access(db.parent, os.W_OK) or db.with_name(db.name + "-wal").exists():
             raise
         conn = _connect(db, immutable=True)
     try:
@@ -110,13 +119,17 @@ def _leaves(conn: sqlite3.Connection, db: Path) -> list[Leaf]:
         line = bodies.pop(seq)
         if line is None:
             body, problem = _record_body(conn, db, seq, capsule_id)
-        elif isinstance(line, bytes) and b"\n" not in line:
+        elif isinstance(line, bytes):
             body, problem = line, None
         else:
-            body, problem = None, "emit_leaves.line is not one line of bytes"
+            body, problem = None, "emit_leaves.line is not bytes"
+        if problem is None and b"\n" in body:
+            problem = "the body is not one line"
         if problem is None:
             try:
-                item = loads_bounded(body.decode("utf-8"), object_pairs_hook=_unique)
+                item = loads_bounded(
+                    body.decode("utf-8"), object_pairs_hook=_unique, parse_constant=_reject_constant
+                )
             except ValueError:
                 problem = "the body is not UTF-8 JSON with unique member names"
             else:
@@ -155,8 +168,10 @@ def _record_body(conn: sqlite3.Connection, db: Path, seq: int, capsule_id: str) 
     for name, _, content, content_sha256, state in artifacts:
         if state == "present":
             ok = isinstance(content, bytes) and hashlib.sha256(content).hexdigest() == content_sha256
+        elif state == "purged":
+            ok = content is None and _HEX64.fullmatch(content_sha256) is not None
         else:
-            ok = state in ("purged", "never_retained") and content is None
+            ok = state == "never_retained" and content is None and content_sha256 == ""
         if not ok:
             return None, f"the artifact {name!r} of record {capsule_id} does not match its state and content_sha256"
     return capsule, None
