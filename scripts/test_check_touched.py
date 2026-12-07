@@ -72,3 +72,9 @@ def test_prose_in_a_code_tree_runs_no_tests():
     run = commands(["go/README.md", "python/README.md", "ts/README.md"])
     assert not any("go test" in c or "pytest" in c or "vitest" in c or c == "npm test" for c, _ in run)
     assert ("npm run format:check", "ts") in run
+
+
+def test_a_nested_vector_directory_does_not_select_unrelated_tests():
+    sel = ct.select(ROOT, ["vectors/pq-mldsa/envelope/vectors.json"])
+    assert "tests/test_settlement_library.py" not in sel["python"]
+    assert "./envelope" in sel["go"]

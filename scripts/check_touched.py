@@ -37,7 +37,7 @@ SPEC_CHECKS = [
     ["check-verification-display-terms.py"],
 ]
 # Names too common to say which test reads a changed file.
-GENERIC_NAMES = {"README.md", "CHANGELOG.md", "SHA256SUMS", "vectors.json", "manifest.json"}
+GENERIC_NAMES = {"README.md", "CHANGELOG.md", "SHA256SUMS", "vectors.json", "manifest.json", "input.json", "expected.json"}
 
 
 def uv(env, *args):
@@ -77,7 +77,9 @@ def select(root, files):
         "python_all": False, "python": set(), "go": set(), "ts_all": False, "ts": set(),
         "rust_all": False, "rust": set(), "rust_tests": set(),
     }
-    named = []  # changed files outside the code trees, matched against test sources by name
+    # Changed files outside the code trees, matched against test sources: a
+    # source reads one when it holds every string of an entry.
+    named = set()
     vector_sets = json.loads((root / "scripts" / "vector_sets.json").read_text())
     vector_sets.pop("_comment", None)
     for path in files:
@@ -112,17 +114,18 @@ def select(root, files):
                     sel["ts"].update("test/" + t for t in tests.get("ts", []))
                     sel["rust_tests"].update(tests.get("rust", []))
             # The map is the conformance runner's, not every reader: add the
-            # tests that name the file or its directory.
+            # tests that name the file, or every directory down to it (one name
+            # such as "envelope" alone matches far too much).
             if len(parts) > 2:
-                named.append(parts[-2])
+                named.add(tuple(parts[1:-1]))
             if parts[-1] not in GENERIC_NAMES:
-                named.append(parts[-1])
+                named.add((parts[-1],))
         elif parts[-1] not in GENERIC_NAMES:
-            named.append(parts[-1])
+            named.add((parts[-1],))
     if named:
         for lang, source in test_sources(root):
             text = (root / source).read_text(errors="replace")
-            if not any(name in text for name in named):
+            if not any(all(name in text for name in names) for names in named):
                 continue
             if lang == "python":
                 sel["python"].add(source[len("python/"):])
