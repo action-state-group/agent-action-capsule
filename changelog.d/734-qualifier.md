@@ -1,1 +1,0 @@
-- Spec: `spec/verification-display-v0.md` §6.2 lets a Result page draw the Result's aggregate before the verification banner with any notice that qualifies it (for example, that all its records are backfilled) (agent-action-capsule#734). Text only; no wire, vector or verifier change.

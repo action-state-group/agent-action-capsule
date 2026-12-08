@@ -1,1 +1,0 @@
-- Docs: IMPLEMENTATIONS.md discloses that an Action State Group engineer wrote the capsules-plugin and that an editor of this draft is listed as a Mesh-LLM maintainer, and states which DPS interop cases its CI replays. Text only.
