@@ -18,6 +18,9 @@ Tag `crates/agent-action-capsule-v0.16.0`.
 
 - `envelope`: the Producer Envelope verifier accepts ML-DSA-65 (-49) and ML-DSA-87 (-50) as well as EdDSA (-8), at parity with Go on `vectors/pq-mldsa/envelope/` (agent-action-capsule#808). `verify_with_keys` takes caller-supplied candidate COSE_Keys and selects the one whose RFC 9679 COSE Key Thumbprint equals `kid` (under SHA-256, or under SHA-384 when `kid` is 48 bytes, the CNSA 2.0 profile, -50 only), with the shared codes `envelope_key_unresolved` and `envelope_key_mismatch`; the envelope size bound is now 8192 bytes, so an envelope of 4097 to 8192 bytes no longer gets `envelope_too_large`. `verify` still verifies -8 as before; given a -49 or -50 envelope it reports the first failing check, `envelope_key_unresolved` when the envelope is otherwise well formed. `VerificationResult` gains `alg`. `verify_record_signature_with_keys` binds a record's `key_id` to that thumbprint for -49 and -50. New `cosekey` module (COSE_Key parsing, thumbprints), and a dependency on RustCrypto `ml-dsa` 0.1.2.
 
+- `disclosure`: the builders refuse an envelope whose own JSON text would nest past the shared 128-level limit, check members in sorted order, and `build` and `build_from_policy` no longer overflow the stack when they refuse a too-deep input (agent-action-capsule#797, agent-action-capsule#799).
+- The embedded registry adds the derivation `standard_history/5` (agent-action-capsule#682), marks `standard_history/3` and `/4` deprecated in favour of it (agent-action-capsule#708), and registers the `citation_purpose` value `checkpoint_equivocation` (agent-action-capsule#732).
+
 ## 0.15.0 — 2026-11-27
 
 Tag `crates/agent-action-capsule-v0.15.0`. Consumer: Mesh-LLM/capsules-plugin#335 (`inference-service-history/1`).
