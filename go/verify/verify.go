@@ -17,7 +17,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,11 +25,13 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/registries"
 )
 
-var hex64RE = regexp.MustCompile(`^[0-9a-f]{64}$`)
-
-func isHex64(v interface{}) bool {
-	s, ok := v.(string)
-	return ok && hex64RE.MatchString(s)
+// otherDigestAlg is the digest algorithm a Capsule under alg must not mix
+// with: a well-formed digest of it is a mixed chain, not a malformed one.
+func otherDigestAlg(alg string) string {
+	if alg == canonical.DigestAlgSHA384 {
+		return canonical.DigestAlgSHA256
+	}
+	return canonical.DigestAlgSHA384
 }
 
 // requiredFields is the fixed-order list of top-level REQUIRED string fields (§5.1).
@@ -167,7 +168,7 @@ type VerificationResult struct {
 }
 
 // deriveEffectMode derives assurance.effect_mode from the Effect Record (§5.2).
-func deriveEffectMode(effect map[string]interface{}) string {
+func deriveEffectMode(effect map[string]interface{}, digestAlg string) string {
 	if effect == nil {
 		return "not_applicable"
 	}
@@ -176,7 +177,7 @@ func deriveEffectMode(effect map[string]interface{}) string {
 		return "not_applicable"
 	}
 	if status == "confirmed" {
-		if isHex64(effect["response_digest"]) {
+		if canonical.IsHexDigest(effect["response_digest"], digestAlg) {
 			return "confirmed"
 		}
 		return "dispatched_unconfirmed"
@@ -189,13 +190,13 @@ func deriveEffectMode(effect map[string]interface{}) string {
 // structural check over the block's own bytes, never a dereference of the
 // digests it cites. Returns "" (with ok=false) when crossParty is nil, i.e.
 // the capsule carries no cross-party evidence block at all.
-func deriveCrossPartyRung(crossParty map[string]interface{}) (string, bool) {
+func deriveCrossPartyRung(crossParty map[string]interface{}, digestAlg string) (string, bool) {
 	if crossParty == nil {
 		return "", false
 	}
 	counterpartyRef := crossParty["counterparty_ref"]
 	correlator, hasCorrelator := crossParty["correlator"].(string)
-	if !isHex64(counterpartyRef) || !hasCorrelator || correlator == "" {
+	if !canonical.IsHexDigest(counterpartyRef, digestAlg) || !hasCorrelator || correlator == "" {
 		return "unilateral_fallback", true
 	}
 	if substantive, ok := crossParty["substantive"].(bool); ok && substantive {
@@ -527,6 +528,14 @@ func verify(capsule interface{}, store []interface{}, regs map[string]map[string
 		return VerificationResult{OK: false, Findings: findings, Assurance: map[string]string{}}
 	}
 
+	// The Capsule's digest algorithm types every digest it carries (§5.1
+	// digest_alg). An unsupported declaration is reported at check 1 and
+	// stops the identity recomputation; the remaining checks read digests
+	// as SHA-256 so their findings stay defined.
+	digestAlg, digestAlgErr := canonical.DigestAlg(capsuleMap)
+	if digestAlgErr != nil {
+		digestAlg = canonical.DigestAlgSHA256
+	}
 	effect := asMap(capsuleMap["effect"])
 	disposition := asMap(capsuleMap["disposition"])
 	chain := asMap(capsuleMap["chain"])
@@ -534,7 +543,7 @@ func verify(capsule interface{}, store []interface{}, regs map[string]map[string
 	// References contribute to checks 1, 6 and 8; keep their findings in
 	// the same check order as the rest of the verifier.
 	referenceChecks := make(map[int][]Finding)
-	for _, finding := range referenceFindings(capsuleMap, regs) {
+	for _, finding := range referenceFindings(capsuleMap, regs, digestAlg) {
 		if finding.Check != nil {
 			referenceChecks[*finding.Check] = append(referenceChecks[*finding.Check], finding)
 		}
@@ -561,10 +570,10 @@ func verify(capsule interface{}, store []interface{}, regs map[string]map[string
 
 	// capsule_id format.
 	cid, cidPresent := capsuleMap["capsule_id"].(string)
-	if cidPresent && !hex64RE.MatchString(cid) {
+	if cidPresent && digestAlgErr == nil && !canonical.IsHexDigest(cid, digestAlg) {
 		findings = append(findings, Finding{
 			Code:     "capsule_id_malformed",
-			Detail:   "capsule_id MUST be 64 lowercase hex (§5.1)",
+			Detail:   fmt.Sprintf("capsule_id MUST be %d lowercase hex for digest_alg %s (§5.1)", canonical.HexLength(digestAlg), digestAlg),
 			Severity: "error", Check: mkCheck(1),
 		})
 		cidPresent = false // treat as absent for recompute below
@@ -594,6 +603,8 @@ func verify(capsule interface{}, store []interface{}, regs map[string]map[string
 				findings = append(findings, Finding{Code: "canonicalization_id_not_string", Detail: "canonicalization_id MUST be a string (§5.1)", Severity: "error", Check: mkCheck(1)})
 			} else if algorithm != canonical.CanonicalizationJCS {
 				findings = append(findings, Finding{Code: "canonicalization_profile_mismatch", Detail: "format_version \"4\" REQUIRES canonicalization_id=\"jcs\" (§5.1)", Severity: "error", Check: mkCheck(1)})
+			} else if digestAlgErr != nil {
+				findings = append(findings, Finding{Code: "digest_alg_unsupported", Detail: digestAlgErr.Error() + " (§5.1, CNSA 2.0 profile)", Severity: "error", Check: mkCheck(1)})
 			} else {
 				identityProfileValid = true
 			}
@@ -772,16 +783,16 @@ func verify(capsule interface{}, store []interface{}, regs map[string]map[string
 	// ---- Check 3: Confirmed-effect binding ----------------------------------
 	if effect != nil {
 		status, _ := effect["status"].(string)
-		if status == "confirmed" && !isHex64(effect["response_digest"]) {
+		if status == "confirmed" && !canonical.IsHexDigest(effect["response_digest"], digestAlg) {
 			findings = append(findings, Finding{
 				Code:     "confirmed_without_response",
-				Detail:   "effect.status 'confirmed' requires a 64-hex response_digest (§5.2)",
+				Detail:   fmt.Sprintf("effect.status 'confirmed' requires a %d-hex %s response_digest (§5.2)", canonical.HexLength(digestAlg), digestAlg),
 				Severity: "error", Check: mkCheck(3),
 			})
 		}
 	}
 
-	effectMode := deriveEffectMode(effect)
+	effectMode := deriveEffectMode(effect, digestAlg)
 
 	// ---- Check 4: Verdict/effect orthogonality ------------------------------
 	var verdictClass string
@@ -825,12 +836,20 @@ func verify(capsule interface{}, store []interface{}, regs map[string]map[string
 	// ---- Check 6: Chain semantics -------------------------------------------
 	if chain != nil {
 		parent := chain["parent_capsule_id"]
-		if !isHex64(parent) {
-			findings = append(findings, Finding{
-				Code:     "chain_parent_malformed",
-				Detail:   "chain.parent_capsule_id MUST be a 64-hex capsule_id (§5.4.4)",
-				Severity: "error", Check: mkCheck(6),
-			})
+		if !canonical.IsHexDigest(parent, digestAlg) {
+			if canonical.IsHexDigest(parent, otherDigestAlg(digestAlg)) {
+				findings = append(findings, Finding{
+					Code:     "chain_digest_alg_mixed",
+					Detail:   fmt.Sprintf("chain.parent_capsule_id is a %s Capsule ID under a %s Capsule; a chain never mixes digest algorithms (§5.4.4)", otherDigestAlg(digestAlg), digestAlg),
+					Severity: "error", Check: mkCheck(6),
+				})
+			} else {
+				findings = append(findings, Finding{
+					Code:     "chain_parent_malformed",
+					Detail:   fmt.Sprintf("chain.parent_capsule_id MUST be a %d-hex capsule_id (§5.4.4)", canonical.HexLength(digestAlg)),
+					Severity: "error", Check: mkCheck(6),
+				})
+			}
 		}
 		if _, ok := chain["relation"]; !ok {
 			findings = append(findings, Finding{
@@ -885,7 +904,7 @@ func verify(capsule interface{}, store []interface{}, regs map[string]map[string
 		"attestation_mode": "self_attested",
 		"ledger_mode":      ledgerMode,
 	}
-	derivedCrossPartyRung, hasCrossPartyRung := deriveCrossPartyRung(crossParty)
+	derivedCrossPartyRung, hasCrossPartyRung := deriveCrossPartyRung(crossParty, digestAlg)
 	if crossParty != nil {
 		derived["cross_party_rung"] = derivedCrossPartyRung
 	}

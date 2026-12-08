@@ -79,33 +79,33 @@ Table of Contents
    3.  Producer Envelopes and SCITT registration . . . . . . . . . .   6
      3.1.  Producer Envelope wire profile  . . . . . . . . . . . . .   6
        3.1.1.  Signature algorithms  . . . . . . . . . . . . . . . .   8
-     3.2.  Issuer Binding  . . . . . . . . . . . . . . . . . . . . .  10
-     3.3.  Registration and Receipts . . . . . . . . . . . . . . . .  10
-     3.4.  Outcomes  . . . . . . . . . . . . . . . . . . . . . . . .  11
-   4.  Registries of this profile (summary)  . . . . . . . . . . . .  11
-   5.  The Agent Action Capsule  . . . . . . . . . . . . . . . . . .  11
-     5.1.  Identity and parties  . . . . . . . . . . . . . . . . . .  11
-     5.2.  Configuration epochs  . . . . . . . . . . . . . . . . . .  14
-       5.2.1.  The epoch_id field  . . . . . . . . . . . . . . . . .  15
-       5.2.2.  Epoch-boundary Capsules . . . . . . . . . . . . . . .  15
-       5.2.3.  Epoch-scoped verification . . . . . . . . . . . . . .  16
-     5.3.  Effect Record and the confirmed-effect binding  . . . . .  16
-     5.4.  Assurance . . . . . . . . . . . . . . . . . . . . . . . .  20
-       5.4.1.  Cross-party assurance . . . . . . . . . . . . . . . .  21
-       5.4.2.  Cross-algorithm re-anchoring  . . . . . . . . . . . .  23
-       5.4.3.  Provenance mode and backfilled records  . . . . . . .  26
-     5.5.  Disposition and the verdict reason-class  . . . . . . . .  29
-       5.5.1.  The verdict_class vocabulary  . . . . . . . . . . . .  31
-       5.5.2.  Orthogonality with effect_mode  . . . . . . . . . . .  33
-       5.5.3.  A Capsule on every verdict  . . . . . . . . . . . . .  33
-       5.5.4.  Chained Capsules and human-in-the-loop resolution . .  34
-       5.5.5.  Cross-record references . . . . . . . . . . . . . . .  37
-       5.5.6.  Retention declarations  . . . . . . . . . . . . . . .  39
-   6.  Class 1 verification  . . . . . . . . . . . . . . . . . . . .  45
-   7.  Conformance: two verifier classes . . . . . . . . . . . . . .  48
-   8.  Manifest-dependent material . . . . . . . . . . . . . . . . .  49
-     8.1.  Constraint Records  . . . . . . . . . . . . . . . . . . .  49
-     8.2.  Class 2 verification  . . . . . . . . . . . . . . . . . .  49
+     3.2.  Issuer Binding  . . . . . . . . . . . . . . . . . . . . .  11
+     3.3.  Registration and Receipts . . . . . . . . . . . . . . . .  12
+     3.4.  Outcomes  . . . . . . . . . . . . . . . . . . . . . . . .  12
+   4.  Registries of this profile (summary)  . . . . . . . . . . . .  13
+   5.  The Agent Action Capsule  . . . . . . . . . . . . . . . . . .  13
+     5.1.  Identity and parties  . . . . . . . . . . . . . . . . . .  13
+     5.2.  Configuration epochs  . . . . . . . . . . . . . . . . . .  16
+       5.2.1.  The epoch_id field  . . . . . . . . . . . . . . . . .  17
+       5.2.2.  Epoch-boundary Capsules . . . . . . . . . . . . . . .  17
+       5.2.3.  Epoch-scoped verification . . . . . . . . . . . . . .  18
+     5.3.  Effect Record and the confirmed-effect binding  . . . . .  18
+     5.4.  Assurance . . . . . . . . . . . . . . . . . . . . . . . .  22
+       5.4.1.  Cross-party assurance . . . . . . . . . . . . . . . .  23
+       5.4.2.  Cross-algorithm re-anchoring  . . . . . . . . . . . .  25
+       5.4.3.  Provenance mode and backfilled records  . . . . . . .  28
+     5.5.  Disposition and the verdict reason-class  . . . . . . . .  32
+       5.5.1.  The verdict_class vocabulary  . . . . . . . . . . . .  33
+       5.5.2.  Orthogonality with effect_mode  . . . . . . . . . . .  35
+       5.5.3.  A Capsule on every verdict  . . . . . . . . . . . . .  35
+       5.5.4.  Chained Capsules and human-in-the-loop resolution . .  36
+       5.5.5.  Cross-record references . . . . . . . . . . . . . . .  39
+       5.5.6.  Retention declarations  . . . . . . . . . . . . . . .  41
+   6.  Class 1 verification  . . . . . . . . . . . . . . . . . . . .  47
+   7.  Conformance: two verifier classes . . . . . . . . . . . . . .  50
+   8.  Manifest-dependent material . . . . . . . . . . . . . . . . .  51
+     8.1.  Constraint Records  . . . . . . . . . . . . . . . . . . .  51
+     8.2.  Class 2 verification  . . . . . . . . . . . . . . . . . .  51
 
 
 
@@ -114,36 +114,36 @@ Mih                        Expires 28 May 2027                  [Page 2]
 Internet-Draft            Agent Action Capsules            November 2026
 
 
-   9.  Extensibility . . . . . . . . . . . . . . . . . . . . . . . .  50
-     9.1.  Namespacing convention  . . . . . . . . . . . . . . . . .  50
-     9.2.  Selective Disclosure  . . . . . . . . . . . . . . . . . .  50
-   10. Related Work  . . . . . . . . . . . . . . . . . . . . . . . .  51
-   11. Future Work . . . . . . . . . . . . . . . . . . . . . . . . .  53
-   12. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  53
-     12.1.  New registries . . . . . . . . . . . . . . . . . . . . .  53
-     12.2.  No new registry  . . . . . . . . . . . . . . . . . . . .  56
-     12.3.  Media Type Registrations . . . . . . . . . . . . . . . .  57
-   13. Implementation Status . . . . . . . . . . . . . . . . . . . .  59
-     13.1.  Agent Action Capsule reference implementations . . . . .  59
-     13.2.  scitt-cose . . . . . . . . . . . . . . . . . . . . . . .  60
-     13.3.  capsule-anchor . . . . . . . . . . . . . . . . . . . . .  61
-     13.4.  checkpointed-local-log . . . . . . . . . . . . . . . . .  61
-     13.5.  cose-deterministic-encodings . . . . . . . . . . . . . .  62
-   14. Security Considerations . . . . . . . . . . . . . . . . . . .  62
-   15. Privacy Considerations  . . . . . . . . . . . . . . . . . . .  64
-     15.1.  Data-Admission Tiers . . . . . . . . . . . . . . . . . .  64
-     15.2.  Adapter Allow-List Pattern . . . . . . . . . . . . . . .  65
-   16. References  . . . . . . . . . . . . . . . . . . . . . . . . .  65
-     16.1.  Normative References . . . . . . . . . . . . . . . . . .  65
-     16.2.  Informative References . . . . . . . . . . . . . . . . .  67
+   9.  Extensibility . . . . . . . . . . . . . . . . . . . . . . . .  52
+     9.1.  Namespacing convention  . . . . . . . . . . . . . . . . .  52
+     9.2.  Selective Disclosure  . . . . . . . . . . . . . . . . . .  52
+   10. Related Work  . . . . . . . . . . . . . . . . . . . . . . . .  53
+   11. Future Work . . . . . . . . . . . . . . . . . . . . . . . . .  55
+   12. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  55
+     12.1.  New registries . . . . . . . . . . . . . . . . . . . . .  55
+     12.2.  No new registry  . . . . . . . . . . . . . . . . . . . .  58
+     12.3.  Media Type Registrations . . . . . . . . . . . . . . . .  59
+   13. Implementation Status . . . . . . . . . . . . . . . . . . . .  62
+     13.1.  Agent Action Capsule reference implementations . . . . .  62
+     13.2.  scitt-cose . . . . . . . . . . . . . . . . . . . . . . .  63
+     13.3.  capsule-anchor . . . . . . . . . . . . . . . . . . . . .  64
+     13.4.  checkpointed-local-log . . . . . . . . . . . . . . . . .  64
+     13.5.  cose-deterministic-encodings . . . . . . . . . . . . . .  65
+   14. Security Considerations . . . . . . . . . . . . . . . . . . .  65
+   15. Privacy Considerations  . . . . . . . . . . . . . . . . . . .  67
+     15.1.  Data-Admission Tiers . . . . . . . . . . . . . . . . . .  67
+     15.2.  Adapter Allow-List Pattern . . . . . . . . . . . . . . .  68
+   16. References  . . . . . . . . . . . . . . . . . . . . . . . . .  68
+     16.1.  Normative References . . . . . . . . . . . . . . . . . .  68
+     16.2.  Informative References . . . . . . . . . . . . . . . . .  70
    Appendix A.  Changes from
-           draft-mih-scitt-agent-action-capsule-06 . . . . . . . . .  71
+           draft-mih-scitt-agent-action-capsule-06 . . . . . . . . .  74
    Appendix B.  Changes from
-           draft-mih-scitt-agent-action-capsule-05 . . . . . . . . .  71
+           draft-mih-scitt-agent-action-capsule-05 . . . . . . . . .  75
    Appendix C.  Changes from
-           draft-mih-scitt-agent-action-capsule-04 . . . . . . . . .  73
-   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  74
-   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  74
+           draft-mih-scitt-agent-action-capsule-04 . . . . . . . . .  76
+   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  78
+   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  78
 
 1.  Introduction
 
@@ -226,9 +226,9 @@ Mih                        Expires 28 May 2027                  [Page 4]
 Internet-Draft            Agent Action Capsules            November 2026
 
 
-      raw 32-byte Capsule ID.  It authenticates one signing key's
-      commitment to that identity without changing the Capsule or its
-      capsule_id.
+      raw Capsule ID: 32 bytes, or 48 under the CNSA 2.0 profile
+      (Section 3.1.1).  It authenticates one signing key's commitment to
+      that identity without changing the Capsule or its capsule_id.
 
    Verifier:  Any party that validates a Capsule from its bytes, without
       trusting the Producer.  Verifier conformance is split into two
@@ -289,12 +289,15 @@ Internet-Draft            Agent Action Capsules            November 2026
 
    A committed payload digest, including agent_input_digest,
    agent_output_digest, response_digest, and evidence_digest, is the
-   lowercase-hex SHA-256 digest of UTF8(JCS(value)) for the entire JSON
-   value being committed.  JCS property sorting applies recursively to
-   every object in that value.  A producer or verifier MUST NOT apply an
-   object-member allow-list, replacer array, or other key-filtering
-   operation at any depth before JCS; all members of every nested object
-   participate in the digest.
+   lowercase-hex digest of UTF8(JCS(value)) for the entire JSON value
+   being committed, under the Capsule's digest algorithm: SHA-256 (64
+   hexadecimal characters), or SHA-384 (96) when the Capsule declares
+   digest_alg: "SHA-384" (Section 5.1, Section 3.1.1).  Every JSON
+   digest this document defines follows that declaration.  JCS property
+   sorting applies recursively to every object in that value.  A
+   producer or verifier MUST NOT apply an object-member allow-list,
+   replacer array, or other key-filtering operation at any depth before
+   JCS; all members of every nested object participate in the digest.
 
    Any other format_version, or an absent, null, non-string, empty,
    unknown, or "jcs-n" canonicalization_id, MUST fail closed for
@@ -308,15 +311,12 @@ Internet-Draft            Agent Action Capsules            November 2026
 
    A Producer Envelope is a tagged COSE_Sign1 [RFC9052] object (CBOR tag
    18, [RFC8949]).  It signs the Capsule's stable identity, not the
-   Capsule JSON.  Its attached payload MUST be the raw 32 bytes obtained
-   by decoding the Capsule's 64-character lowercase hexadecimal
-   capsule_id.  The payload MUST NOT be hexadecimal text or a JSON
-   serialization.
+   Capsule JSON.  Its attached payload MUST be the raw bytes obtained by
+   decoding the Capsule's lowercase hexadecimal capsule_id: 32 bytes for
+   a SHA-256 Capsule ID, 48 for a SHA-384 one (Section 3.1.1).  The
+   payload MUST NOT be hexadecimal text or a JSON serialization.
 
    The protected header map MUST contain exactly these three entries:
-
-
-
 
 
 
@@ -338,24 +338,30 @@ Mih                        Expires 28 May 2027                  [Page 6]
 Internet-Draft            Agent Action Capsules            November 2026
 
 
-   +==========+=========================+=============================+
-   | COSE     | Value                   | Meaning                     |
-   | label    |                         |                             |
-   +==========+=========================+=============================+
-   | 1 (alg)  | -8, -49, or -50         | The signature algorithm, a  |
-   |          | (Section 3.1.1)         | value of the IANA "COSE     |
-   |          |                         | Algorithms" registry.       |
-   +----------+-------------------------+-----------------------------+
-   | 3        | application/agent-      | The attached raw Capsule-ID |
-   | (content | action-capsule-id       | payload.                    |
-   | type)    |                         |                             |
-   +----------+-------------------------+-----------------------------+
-   | 4 (kid)  | the key identifier alg  | Identifies the verification |
-   |          | fixes (Section 3.1.1)   | key; a self-attested signer |
-   |          |                         | identifier.                 |
-   +----------+-------------------------+-----------------------------+
+   +==========+================================+=======================+
+   | COSE     | Value                          | Meaning               |
+   | label    |                                |                       |
+   +==========+================================+=======================+
+   | 1 (alg)  | -8, -49, or -50                | The signature         |
+   |          | (Section 3.1.1)                | algorithm, a          |
+   |          |                                | value of the IANA     |
+   |          |                                | "COSE Algorithms"     |
+   |          |                                | registry.             |
+   +----------+--------------------------------+-----------------------+
+   | 3        | application/agent-action-      | The attached raw      |
+   | (content | capsule-id for a SHA-256       | Capsule-ID            |
+   | type)    | Capsule ID; application/agent- | payload, typed by     |
+   |          | action-capsule-id-sha384 for a | its digest            |
+   |          | SHA-384 one                    | algorithm.            |
+   +----------+--------------------------------+-----------------------+
+   | 4 (kid)  | the key identifier alg fixes   | Identifies the        |
+   |          | (Section 3.1.1)                | verification key;     |
+   |          |                                | a self-attested       |
+   |          |                                | signer                |
+   |          |                                | identifier.           |
+   +----------+--------------------------------+-----------------------+
 
-                                 Table 1
+                                  Table 1
 
    The unprotected header map MUST be empty in a bare Producer Envelope.
    The signature MUST be a signature under alg, of exactly the length
@@ -380,12 +386,6 @@ Internet-Draft            Agent Action Capsules            November 2026
    verifier MUST reject an envelope that violates this paragraph, so a
    given protected-header byte string, payload, and signature have
    exactly one acceptable encoding.
-
-
-
-
-
-
 
 
 
@@ -480,24 +480,24 @@ Internet-Draft            Agent Action Capsules            November 2026
 
    CNSA 2.0 profile: a deployment that follows the Commercial National
    Security Algorithm Suite 2.0 [CNSA2], which specifies ML-DSA-87 for
-   signatures and SHA-384 for hashing, signs with -50 and computes kid
-   as the SHA-384 COSE Key Thumbprint.  The profile governs the hashes
-   this section defines, which is the thumbprint.  It does not change
-   the Capsule ID, the committed payload digests, or the typed digests
-   of Section 5.5.5, which are SHA-256 by their own definitions.  A
-   verifier needs no configuration to accept a profile envelope: the kid
-   length selects the thumbprint hash.
+   signatures and SHA-384 or SHA-512 for hashing, signs with -50,
+   computes kid as the SHA-384 COSE Key Thumbprint, and computes every
+   digest this document defines with SHA-384.  A Capsule under the
+   profile declares digest_alg: "SHA-384" (Section 5.1); SHA-256 stays
+   the default, and a Capsule without the declaration is a SHA-256
+   Capsule.  The declaration is what types a Capsule's digests: a
+   verifier tells a SHA-384 Capsule ID from a SHA-256 one by the
+   declaration, by the content type of an envelope or registration
+   statement, or by the digest_alg of a typed digest reference, never by
+   length alone.  Each digest site is decided as follows:
 
-   A conformance vector set for these algorithms, including the CNSA 2.0
-   profile, an unresolved kid, a key of the wrong type or alg, and a
-   truncated signature, is maintained at vectors/pq-mldsa/ in this
-   document's source repository, beside a re-anchor chain from an
-   Ed25519 receipt to an ML-DSA one (Section 5.4.2).
-
-
-
-
-
+   +=================================+===============+=================+
+   | Digest                          | Default       | Under the       |
+   |                                 |               | profile         |
+   +=================================+===============+=================+
+   | capsule_id (Section 5.1)        | SHA-256, 64   | SHA-384, 96     |
+   |                                 | hex           | hex characters  |
+   |                                 | characters    |                 |
 
 
 
@@ -505,6 +505,101 @@ Mih                        Expires 28 May 2027                  [Page 9]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
+
+   +---------------------------------+---------------+-----------------+
+   | Producer Envelope and           | raw 32 bytes, | raw 48 bytes,   |
+   | registration statement payload  | content type  | content type    |
+   | (Section 3.1, Section 3.3)      | application/  | application/    |
+   |                                 | agent-action- | agent-action-   |
+   |                                 | capsule-id    | capsule-id-     |
+   |                                 |               | sha384          |
+   +---------------------------------+---------------+-----------------+
+   | Producer Envelope alg and kid   | any row of    | -50 with a      |
+   | (this section)                  | the table     | 48-byte         |
+   |                                 | above         | SHA-384         |
+   |                                 |               | thumbprint kid  |
+   +---------------------------------+---------------+-----------------+
+   | JSON digests: committed payload | SHA-256       | SHA-384         |
+   | digests, request_digest,        |               |                 |
+   | response_digest, reason_digest, |               |                 |
+   | evidence_digest,                |               |                 |
+   | counterparty_ref (Section 2)    |               |                 |
+   +---------------------------------+---------------+-----------------+
+   | chain.parent_capsule_id         | the parent's  | the parent's    |
+   | (Section 5.5.4)                 | SHA-256       | SHA-384         |
+   |                                 | Capsule ID    | Capsule ID; a   |
+   |                                 |               | chain never     |
+   |                                 |               | mixes the two   |
+   +---------------------------------+---------------+-----------------+
+   | references entry of type agent- | the cited     | unchanged: the  |
+   | action-capsule (Section 5.5.5)  | Capsule's own | cited           |
+   |                                 | digest        | Capsule's own   |
+   |                                 | algorithm     | digest          |
+   |                                 |               | algorithm,      |
+   |                                 |               | named by        |
+   |                                 |               | digest_alg      |
+   +---------------------------------+---------------+-----------------+
+   | Any other typed digest          | the cited     | unchanged; the  |
+   | reference: Effect Record        | artifact      | triple names    |
+   | authorizations (Section 5.3),   | type's        | its own         |
+   | provenance_mode.source_ref      | declaration   | algorithm       |
+   | (Section 5.4.3), other          |               |                 |
+   | references types                |               |                 |
+   +---------------------------------+---------------+-----------------+
+   | Re-anchor Statement digest and  | SHA-256       | SHA-384 for a   |
+   | subject (Section 5.4.2)         |               | statement that  |
+   |                                 |               | declares it;    |
+   |                                 |               | subject names   |
+   |                                 |               | the older       |
+   |                                 |               | artifact's own  |
+   |                                 |               | algorithm       |
+   +---------------------------------+---------------+-----------------+
+
+
+
+Mih                        Expires 28 May 2027                 [Page 10]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
+   | Re-anchor Statement receipt kid | 32-byte       | 48-byte         |
+   | (Section 5.4.2)                 | SHA-256       | SHA-384         |
+   |                                 | thumbprint    | thumbprint      |
+   |                                 |               | with -50        |
+   +---------------------------------+---------------+-----------------+
+   | Receipt Merkle tree hash and    | the receipt   | not defined by  |
+   | leaf (Section 3.3)              | profile's     | this document;  |
+   |                                 |               | the receipt     |
+   |                                 |               | profile's       |
+   +---------------------------------+---------------+-----------------+
+
+              Table 3: Digest sites under the CNSA 2.0 profile
+
+   An envelope over a SHA-384 Capsule ID MUST use -50 with a 48-byte
+   kid, and a verifier MUST reject any other alg or kid length over one.
+   The converse does not hold: -50 with a 48-byte kid over a SHA-256
+   Capsule ID is valid, as it was before this revision.  A verifier
+   needs no configuration to accept a profile envelope: the kid length
+   selects the thumbprint hash and the content type the Capsule ID's.
+
+   A verifier MAY implement the profile.  A verifier that does not MUST
+   reject a Capsule declaring digest_alg at check 1 of Section 6 as an
+   unsupported digest algorithm, without recomputing the Capsule ID,
+   exactly as it rejects an unknown canonicalization_id; and it MUST
+   reject an envelope with the SHA-384 content type as a content-type
+   mismatch.  A verifier conforming to an earlier revision rejects the
+   same Capsule at check 1, since its capsule_id is not 64 hexadecimal
+   characters.  No verifier, with or without the profile, reads a
+   SHA-384 Capsule as a SHA-256 one.  The profile changes nothing for a
+   Capsule without the declaration: every SHA-256 Capsule, envelope, and
+   receipt valid under an earlier revision verifies unchanged, with the
+   same Capsule ID.
+
+   A conformance vector set for these algorithms, including the CNSA 2.0
+   profile, an unresolved kid, a key of the wrong type or alg, and a
+   truncated signature, is maintained at vectors/pq-mldsa/ in this
+   document's source repository, beside a re-anchor chain from an
+   Ed25519 receipt to an ML-DSA one (Section 5.4.2).
 
 3.2.  Issuer Binding
 
@@ -515,6 +610,14 @@ Internet-Draft            Agent Action Capsules            November 2026
    Key authorization is caller policy and is deliberately separate from
    the cryptographic verdict.  A verifier MUST return the authenticated
    public key so the caller can apply an allow-list, certificate, DID,
+
+
+
+Mih                        Expires 28 May 2027                 [Page 11]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
    SPIFFE, or other authorization policy without changing this wire
    profile.
 
@@ -528,13 +631,14 @@ Internet-Draft            Agent Action Capsules            November 2026
    Envelope as an RFC 9943 Signed Statement.
 
    To make a Capsule ID transparent, a registrar creates a distinct RFC
-   9943 Signed Statement whose attached payload is the same raw 32-byte
-   Capsule ID and whose content type is application/agent-action-
-   capsule-id.  That registration statement MUST satisfy every RFC 9943
-   protected-header requirement, including CWT iss and sub.  The
-   returned Receipt binds the registration statement to the service's
-   append-only log.  It does not replace or modify any Producer Envelope
-   and does not by itself authorize a Producer Envelope key.
+   9943 Signed Statement whose attached payload is the same raw Capsule
+   ID and whose content type is the one a Producer Envelope over that
+   Capsule ID carries (Section 3.1).  That registration statement MUST
+   satisfy every RFC 9943 protected-header requirement, including CWT
+   iss and sub.  The returned Receipt binds the registration statement
+   to the service's append-only log.  It does not replace or modify any
+   Producer Envelope and does not by itself authorize a Producer
+   Envelope key.
 
    Receipt format, Merkle-tree proof construction, and proof
    verification are SCITT substrate concerns defined by reference to
@@ -547,21 +651,6 @@ Internet-Draft            Agent Action Capsules            November 2026
    attestation_mode: "anchored" unless all applicable registration-
    statement and Receipt checks succeed.
 
-
-
-
-
-
-
-
-
-
-
-Mih                        Expires 28 May 2027                 [Page 10]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
-
 3.4.  Outcomes
 
    An asynchronously observed consequence, such as a reversal, dispute,
@@ -571,6 +660,19 @@ Internet-Draft            Agent Action Capsules            November 2026
    external_ref, and chain; it does not mutate the original Capsule.
    The log remains append-only and the original identity remains
    immutable.
+
+
+
+
+
+
+
+
+
+Mih                        Expires 28 May 2027                 [Page 12]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
 
 4.  Registries of this profile (summary)
 
@@ -600,128 +702,26 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 5.1.  Identity and parties
 
-   +=====================+===========+==========+======================+
-   | Field               | Type      | Req      | Meaning              |
-   +=====================+===========+==========+======================+
-   | spec_version        | string    | REQUIRED | The profile prose    |
-   |                     |           |          | version the Capsule  |
-   |                     |           |          | conforms to.  The    |
-   |                     |           |          | value defined by     |
-   |                     |           |          | this profile         |
-   |                     |           |          | version is "draft-   |
-   |                     |           |          | mih-scitt-agent-     |
-
-
-
-Mih                        Expires 28 May 2027                 [Page 11]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
-
-   |                     |           |          | action-capsule-05".  |
-   |                     |           |          | Verifiers also       |
-   |                     |           |          | accept "draft-mih-   |
-   |                     |           |          | scitt-agent-action-  |
-   |                     |           |          | capsule-04"          |
-   |                     |           |          | (below).             |
-   +---------------------+-----------+----------+----------------------+
-   | format_version      | string    | REQUIRED | The serialization-   |
-   |                     |           |          | suite version.  The  |
-   |                     |           |          | value MUST be        |
-   |                     |           |          | exactly "4".         |
-   +---------------------+-----------+----------+----------------------+
-   | canonicalization_id | string    | REQUIRED | The value MUST be    |
-   |                     |           |          | exactly "jcs".       |
-   |                     |           |          | Absent, null, non-   |
-   |                     |           |          | string, empty,       |
-   |                     |           |          | unknown, and "jcs-   |
-   |                     |           |          | n" declarations are  |
-   |                     |           |          | invalid.             |
-   +---------------------+-----------+----------+----------------------+
-   | capsule_id          | string    | REQUIRED | The derived          |
-   |                     | (64       |          | identifier.  Remove  |
-   |                     | lowercase |          | local-only           |
-   |                     | hex)      |          | signature and        |
-   |                     |           |          | key_id envelope      |
-   |                     |           |          | fields, if present   |
-   |                     |           |          | in a local           |
-   |                     |           |          | composite            |
-   |                     |           |          | representation,      |
-   |                     |           |          | then compute         |
-   |                     |           |          | SHA-256 over plain   |
-   |                     |           |          | JCS of the Capsule   |
-   |                     |           |          | after removing only  |
-   |                     |           |          | capsule_id.  The     |
-   |                     |           |          | canonicalization_id  |
-   |                     |           |          | declaration, chain   |
-   |                     |           |          | block, and           |
-   |                     |           |          | references array     |
-   |                     |           |          | participate.         |
-   |                     |           |          | Verifiers MUST       |
-   |                     |           |          | recompute; carried   |
-   |                     |           |          | values MUST NOT be   |
-   |                     |           |          | trusted.             |
-   +---------------------+-----------+----------+----------------------+
-   | action_id           | string    | REQUIRED | Stable identifier    |
-   |                     |           |          | of the action,       |
-   |                     |           |          | shared by every      |
-   |                     |           |          | Capsule that         |
-
-
-
-Mih                        Expires 28 May 2027                 [Page 12]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
-
-   |                     |           |          | records the same     |
-   |                     |           |          | action (for          |
-   |                     |           |          | example, a deferral  |
-   |                     |           |          | and the Capsule      |
-   |                     |           |          | that closes it,      |
-   |                     |           |          | Section 5.5.4);      |
-   |                     |           |          | distinct actions in  |
-   |                     |           |          | one producer ledger  |
-   |                     |           |          | carry distinct       |
-   |                     |           |          | values.              |
-   +---------------------+-----------+----------+----------------------+
-   | action_type         | string    | REQUIRED | "fyi"                |
-   |                     |           |          | (informational) or   |
-   |                     |           |          | "decide" (a          |
-   |                     |           |          | disposition was      |
-   |                     |           |          | required).           |
-   +---------------------+-----------+----------+----------------------+
-   | operator            | string    | REQUIRED | The accountable      |
-   |                     |           |          | tenant the action    |
-   |                     |           |          | was performed for.   |
-   +---------------------+-----------+----------+----------------------+
-   | developer           | string    | REQUIRED | The agent identity   |
-   |                     |           |          | and version that     |
-   |                     |           |          | performed the        |
-   |                     |           |          | action.              |
-   +---------------------+-----------+----------+----------------------+
-   | timestamp           | string    | REQUIRED | [RFC3339] UTC with   |
-   |                     |           |          | "Z" suffix.          |
-   +---------------------+-----------+----------+----------------------+
-   | epoch_id            | string    | OPTIONAL | An operator-         |
-   |                     |           |          | assigned epoch       |
-   |                     |           |          | identifier, stable   |
-   |                     |           |          | within one           |
-   |                     |           |          | operational          |
-   |                     |           |          | configuration of     |
-   |                     |           |          | the agent system.    |
-   |                     |           |          | Producers SHOULD     |
-   |                     |           |          | populate this field  |
-   |                     |           |          | and rotate its       |
-   |                     |           |          | value — together     |
-   |                     |           |          | with an epoch-       |
-   |                     |           |          | boundary Capsule     |
-   |                     |           |          | (Section 5.2) —      |
-   |                     |           |          | when a               |
-   |                     |           |          | configuration        |
-   |                     |           |          | change that          |
-   |                     |           |          | materially alters    |
-   |                     |           |          | agent behavior       |
+   +=====================+===========+========+========================+
+   | Field               |Type       |Req     | Meaning                |
+   +=====================+===========+========+========================+
+   | spec_version        |string     |REQUIRED| The profile prose      |
+   |                     |           |        | version the Capsule    |
+   |                     |           |        | conforms to.  The      |
+   |                     |           |        | value defined by this  |
+   |                     |           |        | profile version is     |
+   |                     |           |        | "draft-mih-scitt-      |
+   |                     |           |        | agent-action-capsule-  |
+   |                     |           |        | 05".  Verifiers also   |
+   |                     |           |        | accept "draft-mih-     |
+   |                     |           |        | scitt-agent-action-    |
+   |                     |           |        | capsule-04" (below).   |
+   +---------------------+-----------+--------+------------------------+
+   | format_version      |string     |REQUIRED| The serialization-     |
+   |                     |           |        | suite version.  The    |
+   |                     |           |        | value MUST be exactly  |
+   |                     |           |        | "4".                   |
+   +---------------------+-----------+--------+------------------------+
 
 
 
@@ -730,33 +730,145 @@ Mih                        Expires 28 May 2027                 [Page 13]
 Internet-Draft            Agent Action Capsules            November 2026
 
 
-   |                     |           |          | occurs (for          |
-   |                     |           |          | example, a model-    |
-   |                     |           |          | version swap, a      |
-   |                     |           |          | policy-manifest      |
-   |                     |           |          | revision, or a       |
-   |                     |           |          | significant          |
-   |                     |           |          | constraint-schema    |
-   |                     |           |          | change).  A          |
-   |                     |           |          | verifier or ledger   |
-   |                     |           |          | consumer scopes a    |
-   |                     |           |          | history window to a  |
-   |                     |           |          | specific             |
-   |                     |           |          | operational          |
-   |                     |           |          | configuration by     |
-   |                     |           |          | filtering on         |
-   |                     |           |          | operator and         |
-   |                     |           |          | epoch_id.  Absent    |
-   |                     |           |          | epoch_id implies a   |
-   |                     |           |          | single, unnamed      |
-   |                     |           |          | epoch; a producer    |
-   |                     |           |          | MUST NOT back-fill   |
-   |                     |           |          | epoch_id on          |
-   |                     |           |          | Capsules already     |
-   |                     |           |          | sealed.              |
-   +---------------------+-----------+----------+----------------------+
+   | canonicalization_id |string     |REQUIRED| The value MUST be      |
+   |                     |           |        | exactly "jcs".         |
+   |                     |           |        | Absent, null, non-     |
+   |                     |           |        | string, empty,         |
+   |                     |           |        | unknown, and "jcs-n"   |
+   |                     |           |        | declarations are       |
+   |                     |           |        | invalid.               |
+   +---------------------+-----------+--------+------------------------+
+   | capsule_id          |string (64 |REQUIRED| The derived            |
+   |                     |lowercase  |        | identifier.  Remove    |
+   |                     |hex; 96    |        | local-only signature   |
+   |                     |under      |        | and key_id envelope    |
+   |                     |digest_alg:|        | fields, if present in  |
+   |                     |"SHA-384") |        | a local composite      |
+   |                     |           |        | representation, then   |
+   |                     |           |        | compute the Capsule's  |
+   |                     |           |        | digest algorithm       |
+   |                     |           |        | (digest_alg, below)    |
+   |                     |           |        | over plain JCS of the  |
+   |                     |           |        | Capsule after          |
+   |                     |           |        | removing only          |
+   |                     |           |        | capsule_id.  The       |
+   |                     |           |        | canonicalization_id    |
+   |                     |           |        | declaration, chain     |
+   |                     |           |        | block, and references  |
+   |                     |           |        | array participate.     |
+   |                     |           |        | Verifiers MUST         |
+   |                     |           |        | recompute; carried     |
+   |                     |           |        | values MUST NOT be     |
+   |                     |           |        | trusted.               |
+   +---------------------+-----------+--------+------------------------+
+   | digest_alg          |string     |OPTIONAL| The Capsule's digest   |
+   |                     |           |        | algorithm.  Absent     |
+   |                     |           |        | means SHA-256.  When   |
+   |                     |           |        | present the value      |
+   |                     |           |        | MUST be exactly "SHA-  |
+   |                     |           |        | 384", the CNSA 2.0     |
+   |                     |           |        | profile                |
+   |                     |           |        | (Section 3.1.1); a     |
+   |                     |           |        | producer of a SHA-256  |
+   |                     |           |        | Capsule omits the      |
+   |                     |           |        | member, so each        |
+   |                     |           |        | Capsule ID has one     |
+   |                     |           |        | form.  It              |
+   |                     |           |        | participates in        |
+   |                     |           |        | capsule_id and         |
+   |                     |           |        | governs every JSON     |
+   |                     |           |        | digest of the Capsule  |
 
-                                  Table 3
+
+
+Mih                        Expires 28 May 2027                 [Page 14]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
+   |                     |           |        | (Section 2).  A        |
+   |                     |           |        | producer or verifier   |
+   |                     |           |        | MUST check it, with    |
+   |                     |           |        | canonicalization_id,   |
+   |                     |           |        | before computing any   |
+   |                     |           |        | digest.                |
+   +---------------------+-----------+--------+------------------------+
+   | action_id           |string     |REQUIRED| Stable identifier of   |
+   |                     |           |        | the action, shared by  |
+   |                     |           |        | every Capsule that     |
+   |                     |           |        | records the same       |
+   |                     |           |        | action (for example,   |
+   |                     |           |        | a deferral and the     |
+   |                     |           |        | Capsule that closes    |
+   |                     |           |        | it, Section 5.5.4);    |
+   |                     |           |        | distinct actions in    |
+   |                     |           |        | one producer ledger    |
+   |                     |           |        | carry distinct         |
+   |                     |           |        | values.                |
+   +---------------------+-----------+--------+------------------------+
+   | action_type         |string     |REQUIRED| "fyi" (informational)  |
+   |                     |           |        | or "decide" (a         |
+   |                     |           |        | disposition was        |
+   |                     |           |        | required).             |
+   +---------------------+-----------+--------+------------------------+
+   | operator            |string     |REQUIRED| The accountable        |
+   |                     |           |        | tenant the action was  |
+   |                     |           |        | performed for.         |
+   +---------------------+-----------+--------+------------------------+
+   | developer           |string     |REQUIRED| The agent identity     |
+   |                     |           |        | and version that       |
+   |                     |           |        | performed the action.  |
+   +---------------------+-----------+--------+------------------------+
+   | timestamp           |string     |REQUIRED| [RFC3339] UTC with     |
+   |                     |           |        | "Z" suffix.            |
+   +---------------------+-----------+--------+------------------------+
+   | epoch_id            |string     |OPTIONAL| An operator-assigned   |
+   |                     |           |        | epoch identifier,      |
+   |                     |           |        | stable within one      |
+   |                     |           |        | operational            |
+   |                     |           |        | configuration of the   |
+   |                     |           |        | agent system.          |
+   |                     |           |        | Producers SHOULD       |
+   |                     |           |        | populate this field    |
+   |                     |           |        | and rotate its value   |
+   |                     |           |        | — together with an     |
+   |                     |           |        | epoch-boundary         |
+   |                     |           |        | Capsule (Section 5.2)  |
+
+
+
+Mih                        Expires 28 May 2027                 [Page 15]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
+   |                     |           |        | — when a               |
+   |                     |           |        | configuration change   |
+   |                     |           |        | that materially        |
+   |                     |           |        | alters agent behavior  |
+   |                     |           |        | occurs (for example,   |
+   |                     |           |        | a model-version swap,  |
+   |                     |           |        | a policy-manifest      |
+   |                     |           |        | revision, or a         |
+   |                     |           |        | significant            |
+   |                     |           |        | constraint-schema      |
+   |                     |           |        | change).  A verifier   |
+   |                     |           |        | or ledger consumer     |
+   |                     |           |        | scopes a history       |
+   |                     |           |        | window to a specific   |
+   |                     |           |        | operational            |
+   |                     |           |        | configuration by       |
+   |                     |           |        | filtering on operator  |
+   |                     |           |        | and epoch_id.  Absent  |
+   |                     |           |        | epoch_id implies a     |
+   |                     |           |        | single, unnamed        |
+   |                     |           |        | epoch; a producer      |
+   |                     |           |        | MUST NOT back-fill     |
+   |                     |           |        | epoch_id on Capsules   |
+   |                     |           |        | already sealed.        |
+   +---------------------+-----------+--------+------------------------+
+
+                                  Table 4
 
    A producer conforming to this revision MUST emit "draft-mih-scitt-
    agent-action-capsule-05".  A verifier MUST accept the values "draft-
@@ -781,7 +893,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 14]
+Mih                        Expires 28 May 2027                 [Page 16]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -837,7 +949,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 15]
+Mih                        Expires 28 May 2027                 [Page 17]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -893,7 +1005,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 16]
+Mih                        Expires 28 May 2027                 [Page 18]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -927,7 +1039,7 @@ Internet-Draft            Agent Action Capsules            November 2026
      |            | undone.        |                                 |
      +------------+----------------+---------------------------------+
 
-                                  Table 4
+                                  Table 5
 
    The confirmed-effect invariant: a producer MUST NOT emit status:
    "confirmed" without a response_digest over the actually observed
@@ -949,7 +1061,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 17]
+Mih                        Expires 28 May 2027                 [Page 19]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -988,7 +1100,7 @@ Internet-Draft            Agent Action Capsules            November 2026
     |                      | report, not the effect boundary itself. |
     +----------------------+-----------------------------------------+
 
-                                 Table 5
+                                 Table 6
 
    gate_executed is the stronger grade. runtime_claimed and
    host_served_observed are equal in grade: each records a runtime's
@@ -1005,7 +1117,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 18]
+Mih                        Expires 28 May 2027                 [Page 20]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -1021,7 +1133,7 @@ Internet-Draft            Agent Action Capsules            November 2026
       |                        | there is no claim to grade         |
       +------------------------+------------------------------------+
 
-                                  Table 6
+                                  Table 7
 
    The planned carve: effect.status: "planned" asserts no execution, so
    effect_attestation MUST be absent — there is nothing to grade, and a
@@ -1061,7 +1173,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 19]
+Mih                        Expires 28 May 2027                 [Page 21]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -1117,7 +1229,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 20]
+Mih                        Expires 28 May 2027                 [Page 22]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -1173,7 +1285,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 21]
+Mih                        Expires 28 May 2027                 [Page 23]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -1201,7 +1313,7 @@ Internet-Draft            Agent Action Capsules            November 2026
     |                      | exchange.                               |
     +----------------------+-----------------------------------------+
 
-                                 Table 7
+                                 Table 8
 
    cross_party_rung is REQUIRED when a cross_party evidence block
    (below) is present, and both are OPTIONAL on a Capsule with no cross-
@@ -1229,7 +1341,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 22]
+Mih                        Expires 28 May 2027                 [Page 24]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -1285,7 +1397,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 23]
+Mih                        Expires 28 May 2027                 [Page 25]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -1311,9 +1423,11 @@ Internet-Draft            Agent Action Capsules            November 2026
    *  subject: a CPB typed digest reference
       [I-D.mih-sokolov-scitt-payload-binding] identifying the material
       being re-anchored — an anchored Capsule's capsule_id together with
-      its original registration receipt, or a prior Re-anchor Statement,
+      its original registration receipt (type agent-action-capsule), or
+      a prior Re-anchor Statement (type agent-action-capsule-reanchor),
       so a subject MAY itself be re-anchored again at the next boundary
-      crossing.
+      crossing.  Its digest_alg is the subject's own digest algorithm
+      (Section 5.5.5).
 
    *  issuer: a producer-defined identifier naming the party performing
       this re-anchoring, under the same declared-party discipline
@@ -1321,6 +1435,28 @@ Internet-Draft            Agent Action Capsules            November 2026
       by a named party, not a fact this format attests.
 
    *  issued_at: [RFC3339] UTC timestamp of this re-anchoring.
+
+   *  digest_alg (OPTIONAL): absent means SHA-256; when present it MUST
+      be exactly "SHA-384", the CNSA 2.0 profile (Section 3.1.1).
+
+   A Re-anchor Statement's digest is the lowercase-hex digest of
+   UTF8(JCS(statement)) under its digest_alg.  That digest, as raw bytes
+   (32, or 48 under SHA-384), is what its registration registers and
+   what a newer statement's subject names.  A statement MAY declare a
+   digest algorithm other than its subject's: re-anchoring exists to
+   cross algorithm boundaries, and each typed subject names the
+   algorithm of the one artifact it cites.  A Capsule's chain never
+   mixes digest algorithms (Section 5.5.4); a re-anchor chain may, hop
+   by hop.
+
+
+
+
+
+Mih                        Expires 28 May 2027                 [Page 26]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
 
    No new registry, header, or claim type is requested for the
    statement's own transport: it is registered and receipted using the
@@ -1339,16 +1475,11 @@ Internet-Draft            Agent Action Capsules            November 2026
        receipt under whatever algorithm that receipt declares — the only
        algorithm this step's present-day trust needs to extend to.
 
-
-
-Mih                        Expires 28 May 2027                 [Page 24]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
-
    2.  Recompute the digest of the artifact subject names and confirm it
-       matches subject's carried {digest_alg, digest} — a structural,
-       algorithm-agnostic bytes-in-hand check, the same discipline
+       matches subject's carried {type, digest_alg, digest}: the type
+       names a Capsule or a statement as that artifact is, and
+       digest_alg is that artifact's own declared digest algorithm — a
+       structural, bytes-in-hand check, the same discipline
        Section 5.5.5 already gives any typed digest reference.
 
    3.  If subject names another Re-anchor Statement, recurse to step 1
@@ -1375,6 +1506,14 @@ Internet-Draft            Agent Action Capsules            November 2026
    created after the algorithm it restates has already been broken
    proves only that its issuer could still forge that broken algorithm,
    not that the original evidence is sound.  A re-anchoring is only as
+
+
+
+Mih                        Expires 28 May 2027                 [Page 27]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
    good as its timing relative to the algorithm it extends.  Deciding a
    re-anchoring cadence and operating it, across a fleet of roots, for
    decades, is a service — out of this document's scope by design, so
@@ -1394,14 +1533,6 @@ Internet-Draft            Agent Action Capsules            November 2026
    SHA-384 when alg is -50.  A verifier selects the receipt key by that
    thumbprint from the Transparency Service keys it trusts, rejects the
    receipt when kid is missing or of another length, or when the
-
-
-
-Mih                        Expires 28 May 2027                 [Page 25]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
-
    selected key's type or alg does not match the receipt's alg, and
    treats a receipt whose kid matches no trusted key as unverifiable at
    that hop (step 5 above).  The original receipt a chain terminates at
@@ -1431,6 +1562,14 @@ Internet-Draft            Agent Action Capsules            November 2026
    |                    |           |present     | provenance_mode     |
    |                    |           |            | block is OPTIONAL   |
    |                    |           |            | and its absence     |
+
+
+
+Mih                        Expires 28 May 2027                 [Page 28]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
    |                    |           |            | implies             |
    |                    |           |            | "contemporaneous";  |
    |                    |           |            | a producer          |
@@ -1450,14 +1589,6 @@ Internet-Draft            Agent Action Capsules            November 2026
    |                    |           |            | historical record   |
    |                    |           |            | or artifact this    |
    |                    |           |            | Capsule was         |
-
-
-
-Mih                        Expires 28 May 2027                 [Page 26]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
-
    |                    |           |            | imported from.      |
    +--------------------+-----------+------------+---------------------+
    | source_asserted_at |string     |REQUIRED    | When the source     |
@@ -1487,6 +1618,14 @@ Internet-Draft            Agent Action Capsules            November 2026
    +--------------------+-----------+------------+---------------------+
    | time_rung          |string     |OPTIONAL;   | "self_attested" or  |
    |                    |           |MUST be     | "witnessed",        |
+
+
+
+Mih                        Expires 28 May 2027                 [Page 29]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
    |                    |           |absent      | ordered             |
    |                    |           |unless mode | self_attested <     |
    |                    |           |is          | witnessed for       |
@@ -1504,15 +1643,7 @@ Internet-Draft            Agent Action Capsules            November 2026
    |                    |           |            | "self_attested".    |
    +--------------------+-----------+------------+---------------------+
 
-                                  Table 8
-
-
-
-
-Mih                        Expires 28 May 2027                 [Page 27]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
+                                  Table 9
 
    provenance_mode is a distinct field from the pre-existing top-level
    provenance member (a scalar dedup-rank signal — "gate" / "runtime" /
@@ -1543,6 +1674,14 @@ Internet-Draft            Agent Action Capsules            November 2026
    "self_attested") unless a witnessed reference under
    corroborates_source_time is present and well-formed — and even then,
    corroboration of the source's claim is a distinct fact from this
+
+
+
+Mih                        Expires 28 May 2027                 [Page 30]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
    record's own custody assurance (Section 5.4) and NEVER upgrades
    attestation_mode or ledger_mode, which continue to be derived exactly
    as Section 5.4 already specifies. ledger_mode and attestation_mode
@@ -1562,14 +1701,6 @@ Internet-Draft            Agent Action Capsules            November 2026
    time, regardless of any other assurance value the record carries.  A
    verifier MUST always report provenance_mode.mode and the derived
    time_rung cap in its structured result when the block is present, so
-
-
-
-Mih                        Expires 28 May 2027                 [Page 28]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
-
    a downstream evidence-sufficiency evaluation (out of scope of this
    profile) can apply that cap correctly rather than inferring it from
    ledger_mode or attestation_mode alone.
@@ -1599,6 +1730,14 @@ Internet-Draft            Agent Action Capsules            November 2026
    source_asserted_at implies would change the identity of every
    already-sealed Capsule whose chain it is spliced into (capsule_id
    commits chain, Section 5.1), which is impossible without invalidating
+
+
+
+Mih                        Expires 28 May 2027                 [Page 31]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
    existing Producer Envelopes over those Capsule IDs — so this is a
    structural guarantee, not only a policy one.  (Informative, non-
    normative: this is the same convention independently documented for
@@ -1612,19 +1751,6 @@ Internet-Draft            Agent Action Capsules            November 2026
 
    *  decision (REQUIRED): "accept", "reject", "needs_input", or
       "deferred" (registry-governed, Section 12).
-
-
-
-
-
-
-
-
-
-Mih                        Expires 28 May 2027                 [Page 29]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
 
    *  approver (REQUIRED): a closed enum, exactly "human", "policy", or
       "counterparty".  The value domain is fixed by this specification
@@ -1660,6 +1786,14 @@ Internet-Draft            Agent Action Capsules            November 2026
    *  expiry_policy (OPTIONAL; deferral dispositions only): a digested
       {ttl_seconds, on_expiry} object — ttl_seconds is an integer count
       of seconds, never a duration string, and on_expiry is "expired" or
+
+
+
+Mih                        Expires 28 May 2027                 [Page 32]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
       "escalated". ttl_seconds is evaluated against the deferral
       Capsule's registration time — the timestamp field inside the
       digest commitment — not the Transparency Service receipt time, and
@@ -1669,18 +1803,6 @@ Internet-Draft            Agent Action Capsules            November 2026
       record's own bytes.  The deferral's frozen summary is a digest-
       committed, content-side layer written once at deferral time; it
       MUST NOT be regenerated.
-
-
-
-
-
-
-
-
-Mih                        Expires 28 May 2027                 [Page 30]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
 
    *  approver: "counterparty" (see Section 5.4.1) records that a
       counterparty to a cross-party exchange, rather than this
@@ -1723,17 +1845,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-
-
-
-
-
-
-
-
-
-
-Mih                        Expires 28 May 2027                 [Page 31]
+Mih                        Expires 28 May 2027                 [Page 33]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -1777,7 +1889,7 @@ Internet-Draft            Agent Action Capsules            November 2026
     |                 | only (see the pairing rule, Section 5.5.2).   |
     +-----------------+-----------------------------------------------+
 
-                                  Table 9
+                                  Table 10
 
    hitl_dispatched and deferred are sequential states, not synonyms:
    hitl_dispatched means sent to a decider and awaiting response;
@@ -1789,7 +1901,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 32]
+Mih                        Expires 28 May 2027                 [Page 34]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -1845,7 +1957,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 33]
+Mih                        Expires 28 May 2027                 [Page 35]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -1901,7 +2013,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 34]
+Mih                        Expires 28 May 2027                 [Page 36]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -1938,29 +2050,33 @@ Internet-Draft            Agent Action Capsules            November 2026
     |             | is the parent.                                    |
     +-------------+---------------------------------------------------+
 
-                                  Table 10
+                                  Table 11
 
    Single-parent is intentional: a Capsule chains to exactly one parent.
+
+   A chain never mixes digest algorithms. chain.parent_capsule_id is the
+   parent's Capsule ID under the citing Capsule's own digest_alg
+   (Section 5.1), so a SHA-384 Capsule chains only to a SHA-384 parent
+   and a SHA-256 Capsule only to a SHA-256 one.  A stream that adopts
+   the CNSA 2.0 profile (Section 3.1.1) starts a new chain; its first
+   SHA-384 Capsule MAY cite the last SHA-256 Capsule of the old one by a
+   references entry (Section 5.5.5), whose typed digest names SHA-256.
 
    Human-in-the-loop resolution is the supersedes relation: a
    hitl_dispatched Capsule is sealed at dispatch time and is never
    mutated.  When the decision is later resolved, that resolution is a
    second, linked Capsule carrying its own disposition and chaining to
-   the dispatch Capsule with relation: "supersedes".  The dispatch
-   Capsule stays hitl_dispatched forever; resolution state lives only on
-   the resolution Capsule, preserving the append-only model.
 
 
 
-
-
-
-
-
-Mih                        Expires 28 May 2027                 [Page 35]
+Mih                        Expires 28 May 2027                 [Page 37]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
+
+   the dispatch Capsule with relation: "supersedes".  The dispatch
+   Capsule stays hitl_dispatched forever; resolution state lives only on
+   the resolution Capsule, preserving the append-only model.
 
    Concurrent-supersedes rule: the ledger is append-only and totally
    ordered; the earliest capsule in ledger order with
@@ -2007,17 +2123,16 @@ Internet-Draft            Agent Action Capsules            November 2026
    Capsules after it.  A chain with no Effect Record commits to no
    effect type or request, and only the action_id binding applies.
 
-   A verifier resolves each Capsule on the bound path by recomputing its
-   capsule_id (Section 5.1) and never by a carried value alone.  When
-   the parent, or an earlier Capsule the bound path reaches, is in the
 
 
-
-Mih                        Expires 28 May 2027                 [Page 36]
+Mih                        Expires 28 May 2027                 [Page 38]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
 
+   A verifier resolves each Capsule on the bound path by recomputing its
+   capsule_id (Section 5.1) and never by a carried value alone.  When
+   the parent, or an earlier Capsule the bound path reaches, is in the
    store only as an identifier or no Capsule in the store recomputes to
    it, the part of the rule that depends on it cannot be evaluated: a
    verifier reports that as an informational finding, not as a pass.  A
@@ -2046,36 +2161,43 @@ Internet-Draft            Agent Action Capsules            November 2026
    entry MUST NOT name the same target as chain.parent_capsule_id — a
    producer citing its own same-stream parent states that once, in
    chain, never redundantly in references.  An entry names that target
-   exactly when its type is agent-action-capsule, its digest_alg is SHA-
-   256, and its digest equals chain.parent_capsule_id; an entry of any
-   other type or digest_alg over the same hex names a different target
-   (Digest as identity, below) and is not a duplicate.
+   exactly when its type is agent-action-capsule, its digest_alg is the
+   citing Capsule's own digest algorithm (Section 5.1), and its digest
+   equals chain.parent_capsule_id; an entry of any other type or
+   digest_alg over the same hex names a different target (Digest as
+   identity, below) and is not a duplicate.
 
    *Shape.* Each references entry's identity is a CPB typed digest
    reference [I-D.mih-sokolov-scitt-payload-binding]: {type, digest_alg,
    digest}, the same mechanism this profile already uses for the
    external-authorization references of the Effect Record (Section 5.3).
    type is an artifact-type identifier.  CPB defines no artifact-type
-   registry, and this document creates none.  This document declares one
-   artifact type, agent-action-capsule, with one digest context and no
-   purpose label: digest_alg is exactly "SHA-256" and digest is the
-   cited Capsule's capsule_id (Section 5.1), 64 lowercase hexadecimal
-   characters.  Every other type is accepted only through an artifact-
-   type declaration that a citing profile identifies by stable normative
-   reference, of which a deployment MAY accept a subset, as CPB's Cross-
-   Profile Comparability subsection requires; a verifier MUST NOT
-   discover a type from an unspecified or mutable registry snapshot.  A
-   well-formed references entry whose type matches no accepted
+   registry, and this document creates none.  This document declares two
+   artifact types, each with no purpose label.  For agent-action-
+   capsule, digest is the cited Capsule's capsule_id (Section 5.1) and
+   digest_alg is the cited Capsule's own digest algorithm: exactly "SHA-
+   256" with 64 lowercase hexadecimal characters, or exactly "SHA-384"
+   with 96 for a Capsule that declares it.  Under either value, a digest
 
 
 
-Mih                        Expires 28 May 2027                 [Page 37]
+Mih                        Expires 28 May 2027                 [Page 39]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
 
-   declaration is Unresolved (cause: context) in CPB's terms, which
-   check 8 of Section 6 reports as informational and never as a
+   of another length makes the entry malformed; under any other
+   digest_alg the entry names no Capsule this document defines.  For
+   agent-action-capsule-reanchor, digest is the digest of a Re-anchor
+   Statement (Section 5.4.2) under the statement's own digest algorithm,
+   named the same way.  Every other type is accepted only through an
+   artifact-type declaration that a citing profile identifies by stable
+   normative reference, of which a deployment MAY accept a subset, as
+   CPB's Cross-Profile Comparability subsection requires; a verifier
+   MUST NOT discover a type from an unspecified or mutable registry
+   snapshot.  A well-formed references entry whose type matches no
+   accepted declaration is Unresolved (cause: context) in CPB's terms,
+   which check 8 of Section 6 reports as informational and never as a
    rejection.  This document defines the references entry shape, not an
    exhaustive list of what may be cited.
 
@@ -2112,6 +2234,14 @@ Internet-Draft            Agent Action Capsules            November 2026
    artifact be identified by content rather than by name originates
    here.
 
+
+
+
+Mih                        Expires 28 May 2027                 [Page 40]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
    *Identity references, never policy references.* Every references
    entry, as defined above, is an IDENTITY reference: its typed digest
    {type, digest_alg, digest} pins the exact bytes of one target, the
@@ -2122,14 +2252,6 @@ Internet-Draft            Agent Action Capsules            November 2026
    "this issuer, this subject, at least this version," which
    deliberately pins no historical bytes and instead names an evolving
    relationship a runtime is willing to accept.  A policy reference
-
-
-
-Mih                        Expires 28 May 2027                 [Page 38]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
-
    belongs to whatever layer states runtime acceptance criteria — for
    example, a pack version constraint in capsule-registry's Pack Schema
    & pack_id Namespace — and MUST NOT be expressed as a references
@@ -2171,17 +2293,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-
-
-
-
-
-
-
-
-
-
-Mih                        Expires 28 May 2027                 [Page 39]
+Mih                        Expires 28 May 2027                 [Page 41]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -2226,7 +2338,7 @@ Internet-Draft            Agent Action Capsules            November 2026
    |                    |             |          | commitment).       |
    +--------------------+-------------+----------+--------------------+
 
-                                 Table 11
+                                 Table 12
 
    At least one of retained_until and not_retained_after MUST be present
    when retention is present; a retention object carrying neither is
@@ -2237,7 +2349,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 40]
+Mih                        Expires 28 May 2027                 [Page 42]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -2293,7 +2405,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 41]
+Mih                        Expires 28 May 2027                 [Page 43]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -2349,7 +2461,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 42]
+Mih                        Expires 28 May 2027                 [Page 44]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -2405,7 +2517,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 43]
+Mih                        Expires 28 May 2027                 [Page 45]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -2413,7 +2525,7 @@ Internet-Draft            Agent Action Capsules            November 2026
    |                        | never by amending the custody record.   |
    +------------------------+-----------------------------------------+
 
-                                 Table 12
+                                 Table 13
 
    Designated-expert guidance: acted_on, responds_to, and ran_under name
    a cross-stream citation intent that chain.relation cannot express
@@ -2461,7 +2573,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 44]
+Mih                        Expires 28 May 2027                 [Page 46]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -2497,8 +2609,10 @@ Internet-Draft            Agent Action Capsules            November 2026
    1.  validate the exact tag, protected map, empty unprotected map,
        attached payload, and signature sizes in Section 3.1;
 
-   2.  require the attached payload to equal the raw 32 bytes of the
-       Capsule ID;
+   2.  require the content type to be the one the Capsule's digest_alg
+       fixes and the attached payload to equal the raw bytes of the
+       Capsule ID (32, or 48 under SHA-384), and, for a SHA-384 Capsule
+       ID, require -50 with a 48-byte kid (Section 3.1.1);
 
    3.  for an ML-DSA alg, select the verification key from the caller's
        candidate keys by its thumbprint, and reject a key whose kty or
@@ -2515,9 +2629,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-
-
-Mih                        Expires 28 May 2027                 [Page 45]
+Mih                        Expires 28 May 2027                 [Page 47]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -2539,22 +2651,24 @@ Internet-Draft            Agent Action Capsules            November 2026
 
    1.  Structural: REQUIRED fields present and typed; format_version is
        exactly the string "4"; canonicalization_id is exactly the string
-       "jcs"; and no floating-point values occur in digest-bearing
-       fields.  Any other format or canonicalization declaration fails
-       closed: ok is false and no Capsule ID is recomputed at check 2.
-       The verifier still runs the remaining checks and reports their
-       findings and the derived modes, except the references checks
-       (Section 5.5.5), which run only when format_version is "4"; like
-       every field ok gates, these results carry no trust.  A member of
-       the wrong JSON type (for example, an array or an object where a
-       string is defined) fails this check; the never-reject rule for
-       unregistered values (check 8, Section 12) applies only to well-
-       typed values.
+       "jcs"; digest_alg is absent or a value this verifier implements
+       (Section 5.1, Section 3.1.1); and no floating-point values occur
+       in digest-bearing fields.  Any other format, canonicalization, or
+       digest algorithm declaration fails closed: ok is false and no
+       Capsule ID is recomputed at check 2.  The verifier still runs the
+       remaining checks and reports their findings and the derived
+       modes, except the references checks (Section 5.5.5), which run
+       only when format_version is "4"; like every field ok gates, these
+       results carry no trust.  A member of the wrong JSON type (for
+       example, an array or an object where a string is defined) fails
+       this check; the never-reject rule for unregistered values (check
+       8, Section 12) applies only to well-typed values.
 
    2.  Identity: remove local-only signature and key_id envelope fields,
        if present in a local composite representation, and remove only
-       capsule_id from the Capsule.  Compute SHA-256 over plain JCS and
-       compare the result with the carried capsule_id.
+       capsule_id from the Capsule.  Compute the Capsule's digest
+       algorithm (SHA-256, or SHA-384 under digest_alg) over plain JCS
+       and compare the result with the carried capsule_id.
 
    3.  Confirmed-effect binding: effect.status: "confirmed" without a
        well-formed response_digest is a failure (Section 5.3).
@@ -2571,9 +2685,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-
-
-Mih                        Expires 28 May 2027                 [Page 46]
+Mih                        Expires 28 May 2027                 [Page 48]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -2629,7 +2741,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 47]
+Mih                        Expires 28 May 2027                 [Page 49]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -2685,7 +2797,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 48]
+Mih                        Expires 28 May 2027                 [Page 50]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -2741,7 +2853,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 49]
+Mih                        Expires 28 May 2027                 [Page 51]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -2797,7 +2909,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 50]
+Mih                        Expires 28 May 2027                 [Page 52]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -2853,7 +2965,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 51]
+Mih                        Expires 28 May 2027                 [Page 53]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -2909,7 +3021,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 52]
+Mih                        Expires 28 May 2027                 [Page 54]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -2965,7 +3077,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 53]
+Mih                        Expires 28 May 2027                 [Page 55]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -3021,7 +3133,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 54]
+Mih                        Expires 28 May 2027                 [Page 56]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -3077,7 +3189,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 55]
+Mih                        Expires 28 May 2027                 [Page 57]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -3133,7 +3245,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 56]
+Mih                        Expires 28 May 2027                 [Page 58]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -3144,11 +3256,14 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 12.3.  Media Type Registrations
 
-   IANA is requested to register the Capsule JSON media type and the raw
-   Capsule-ID payload media type in the "Media Types" registry per the
-   templates below ([RFC6838]).  The JSON representation uses the +json
-   structured-syntax suffix of [RFC8259].  The raw identity payload has
-   no structured-syntax suffix.
+   IANA is requested to register the Capsule JSON media type and the two
+   raw Capsule-ID payload media types, SHA-256 and SHA-384, in the
+   "Media Types" registry per the templates below ([RFC6838]).  The JSON
+   representation uses the +json structured-syntax suffix of [RFC8259].
+   The raw identity payloads have no structured-syntax suffix.  The
+   SHA-384 payload has its own subtype, not a parameter of the SHA-256
+   one, because a COSE text content type is a bare type/subtype
+   (Section 3.1 of [RFC9052]).
 
    Agent Action Capsule media type:
 
@@ -3183,16 +3298,17 @@ Internet-Draft            Agent Action Capsules            November 2026
    *  Person & email address to contact for further information: the
       author of this document.
 
-   *  Intended usage: COMMON
-
-   *  Restrictions on usage: N/A
 
 
 
-Mih                        Expires 28 May 2027                 [Page 57]
+Mih                        Expires 28 May 2027                 [Page 59]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
+
+   *  Intended usage: COMMON
+
+   *  Restrictions on usage: N/A
 
    *  Author: see the Authors' Addresses section of this document.
 
@@ -3238,17 +3354,72 @@ Internet-Draft            Agent Action Capsules            November 2026
 
    *  Restrictions on usage: N/A
 
+
+
+
+Mih                        Expires 28 May 2027                 [Page 60]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
    *  Author: see the Authors' Addresses section of this document.
 
    *  Change controller: Action State Group, Inc. (interim); the IETF on
       publication.
 
+   *  Provisional registration: yes (pending publication of this
+      document).
+
+   Agent Action Capsule ID, SHA-384, media type:
+
+   *  Type name: application
+
+   *  Subtype name: agent-action-capsule-id-sha384
+
+   *  Required parameters: N/A
+
+   *  Optional parameters: N/A
+
+   *  Encoding considerations: binary; exactly 48 octets containing the
+      raw SHA-384 Capsule ID of a Capsule that declares digest_alg:
+      "SHA-384" (the CNSA 2.0 profile, Section 3.1.1), represented in
+      Capsule JSON as 96 lowercase hexadecimal characters.
+
+   *  Security considerations: see Section 14 of this document.
+
+   *  Interoperability considerations: see this document.
+
+   *  Published specification: this document (and its successors).
+
+   *  Applications that use this media type: COSE Producer Envelopes and
+      SCITT Transparency Services registering Capsule identities under
+      the CNSA 2.0 profile.
+
+   *  Fragment identifier considerations: N/A.
+
+   *  Additional information: Deprecated alias names: N/A.  Magic
+      number(s): N/A.  File extension(s): N/A.  Macintosh file type
+      code(s): N/A.
+
+   *  Person & email address to contact for further information: the
+      author of this document.
+
+   *  Intended usage: COMMON
+
+   *  Restrictions on usage: N/A
+
+   *  Author: see the Authors' Addresses section of this document.
 
 
-Mih                        Expires 28 May 2027                 [Page 58]
+
+
+Mih                        Expires 28 May 2027                 [Page 61]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
+
+   *  Change controller: Action State Group, Inc. (interim); the IETF on
+      publication.
 
    *  Provisional registration: yes (pending publication of this
       document).
@@ -3294,18 +3465,19 @@ Internet-Draft            Agent Action Capsules            November 2026
       capsule/tree/main/rust/agent-action-capsule, release 0.14.0).
 
    Description:  All four are Class 1 verifiers (Section 7) and verify
-      Producer Envelopes (Section 3).  The Python implementation also
-      records (seals) Capsules.  None implements Class 2 verification.
-
-   Level of maturity:  Pre-1.0 releases.  The test suite of each
 
 
 
-Mih                        Expires 28 May 2027                 [Page 59]
+
+Mih                        Expires 28 May 2027                 [Page 62]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
 
+      Producer Envelopes (Section 3).  The Python implementation also
+      records (seals) Capsules.  None implements Class 2 verification.
+
+   Level of maturity:  Pre-1.0 releases.  The test suite of each
       implementation runs the conformance vectors below, and a cross-
       language check runs the same inputs through every implementation.
 
@@ -3351,16 +3523,15 @@ Internet-Draft            Agent Action Capsules            November 2026
 
    Contact:  https://github.com/action-state-group/scitt-cose/issues
 
-   Test vectors:  https://github.com/action-state-group/scitt-
-      cose/tree/main/test-vectors
 
 
-
-
-Mih                        Expires 28 May 2027                 [Page 60]
+Mih                        Expires 28 May 2027                 [Page 63]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
+
+   Test vectors:  https://github.com/action-state-group/scitt-
+      cose/tree/main/test-vectors
 
 13.3.  capsule-anchor
 
@@ -3404,19 +3575,21 @@ Internet-Draft            Agent Action Capsules            November 2026
       log/issues
 
    Test vectors:  https://github.com/action-state-group/checkpointed-
+
+
+
+
+
+
+Mih                        Expires 28 May 2027                 [Page 64]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
       local-log/tree/main/mmr-conformance-vectors, https://github.com/
       action-state-group/checkpointed-local-log/tree/main/checkpoint-
       conformance-vectors and https://github.com/action-state-group/
       checkpointed-local-log/tree/main/commitment-conformance-vectors.
-
-
-
-
-
-Mih                        Expires 28 May 2027                 [Page 61]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
 
 13.5.  cose-deterministic-encodings
 
@@ -3461,18 +3634,18 @@ Internet-Draft            Agent Action Capsules            November 2026
    attacker who substitutes or forges the response — a false success
    delivered on-path — induces an honest confirmed Capsule for an effect
    that did not land; this profile does not mitigate upstream spoofing
+
+
+
+Mih                        Expires 28 May 2027                 [Page 65]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
    of the response itself, which is bounded by the same trust assumption
    as runtime honesty above.  Later, independently sourced outcome
    statements (Section 3.4) are the mechanism by which such a spoofed
    confirmation is contradicted over time.
-
-
-
-
-Mih                        Expires 28 May 2027                 [Page 62]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
 
    Self-attested versus anchored tiers differ in evidentiary weight.  A
    self-attested Capsule is verifiable against its own bytes and signer;
@@ -3517,18 +3690,19 @@ Internet-Draft            Agent Action Capsules            November 2026
    producer's claim about upstream systems it cannot observe.  This
    profile partially addresses the grounding dimension via the
    value_grounded constraint (Section 8.1), which checks that a quoted
+
+
+
+Mih                        Expires 28 May 2027                 [Page 66]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
    value matches its cited source, and via model_attestation
    (Section 5.1), which constrains the emitter identity.  The remaining
    input-integrity surface is out of scope for this profile and is
    addressed by composing a dedicated input-integrity mechanism
    upstream.
-
-
-
-Mih                        Expires 28 May 2027                 [Page 63]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
 
    Capsule identity is stable across signing-key rotation.  The operator
    and developer fields in the Capsule payload (Section 5.1) are plain
@@ -3575,13 +3749,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-
-
-
-
-
-
-Mih                        Expires 28 May 2027                 [Page 64]
+Mih                        Expires 28 May 2027                 [Page 67]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -3637,7 +3805,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 65]
+Mih                        Expires 28 May 2027                 [Page 68]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -3693,7 +3861,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 66]
+Mih                        Expires 28 May 2027                 [Page 69]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -3749,7 +3917,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 67]
+Mih                        Expires 28 May 2027                 [Page 70]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -3805,7 +3973,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 68]
+Mih                        Expires 28 May 2027                 [Page 71]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -3861,7 +4029,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 69]
+Mih                        Expires 28 May 2027                 [Page 72]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -3917,7 +4085,7 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 70]
+Mih                        Expires 28 May 2027                 [Page 73]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
@@ -3962,21 +4130,41 @@ Appendix A.  Changes from draft-mih-scitt-agent-action-capsule-06
       protected thumbprint kid, closing the receipt key-identification
       gap -06 left open (Section 5.4.2).
 
-   *  Wire compatibility: every envelope valid under -06 is valid under
-      this revision.  Capsule bytes, Capsule ID, and spec_version are
-      unchanged.
+
+
+
+
+
+
+
+
+
+
+
+Mih                        Expires 28 May 2027                 [Page 74]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
+   *  CNSA 2.0 digests: under the profile a Capsule declares digest_alg:
+      "SHA-384", and its Capsule ID and every JSON digest it carries are
+      SHA-384; envelopes over it are -50 with a 48-byte kid and a
+      48-byte payload under the new media type application/agent-action-
+      capsule-id-sha384; a chain never mixes digest algorithms; a Re-
+      anchor Statement may declare SHA-384, and a statement subject is
+      typed agent-action-capsule-reanchor.  Each digest site is decided
+      in a table (Section 3.1.1, Section 5.1, Section 5.5.4,
+      Section 5.5.5, Section 5.4.2).
+
+   *  Wire compatibility: every Capsule, envelope, and receipt valid
+      under -06 is valid under this revision, with the same Capsule ID;
+      spec_version is unchanged.  A verifier without the CNSA 2.0
+      profile rejects a SHA-384 Capsule at check 1 (Section 6).
 
 Appendix B.  Changes from draft-mih-scitt-agent-action-capsule-05
 
    This appendix is non-normative.  RFC Editor: please remove this
    appendix before publication.
-
-
-
-Mih                        Expires 28 May 2027                 [Page 71]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
 
    *  Implementation Status: added (Section 13), following RFC 7942.
 
@@ -4006,6 +4194,14 @@ Internet-Draft            Agent Action Capsules            November 2026
    *  Producer Envelope encoding: every CBOR data item of a Producer
       Envelope, including those inside the protected-header byte string,
       has a definite length and preferred serialization, map keys are
+
+
+
+Mih                        Expires 28 May 2027                 [Page 75]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
       unique, the outermost tag 18 is the only tag, the unprotected
       header is a map, the payload and signature are byte strings, and
       no octet follows the envelope or the protected map inside its byte
@@ -4027,13 +4223,6 @@ Internet-Draft            Agent Action Capsules            November 2026
       is not checkable from held Capsules; a blocked Capsule cannot
       carry an attested observer of the gate (Section 5.5.3).
 
-
-
-Mih                        Expires 28 May 2027                 [Page 72]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
-
    *  Deferral binding: a Capsule chained supersedes to an open item, or
       to an expired one, carries the parent's action_id; an executing
       closure, and any Capsule in the chain that carries an Effect
@@ -4054,6 +4243,20 @@ Appendix C.  Changes from draft-mih-scitt-agent-action-capsule-04
 
    This appendix is non-normative.  RFC Editor: please remove this
    appendix before publication.
+
+
+
+
+
+
+
+
+
+
+Mih                        Expires 28 May 2027                 [Page 76]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
 
    *  Wire version: the spec_version value defined by this revision is
       "draft-mih-scitt-agent-action-capsule-05".  A producer conforming
@@ -4083,13 +4286,6 @@ Appendix C.  Changes from draft-mih-scitt-agent-action-capsule-04
       chain.relation, the corroborates_source_time citation_purpose, and
       Class 1 check 9 (Section 5.4.3, Section 6).
 
-
-
-Mih                        Expires 28 May 2027                 [Page 73]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
-
    *  New registrations: chain.relation follows, the bare next-link
       (Section 5.5.4); citation_purpose ran_under, with its grade non-
       propagation rule, and counterparty_half and counterparty_inclusion
@@ -4110,6 +4306,13 @@ Internet-Draft            Agent Action Capsules            November 2026
       effect_mode dispatched_unconfirmed; chained derives from the
       Capsule's own chain block, and parent resolution never downgrades
       ledger_mode (Section 5.3, Section 5.4).
+
+
+
+Mih                        Expires 28 May 2027                 [Page 77]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
 
    *  Class-1 approver check now defers to the Disposition section's
       closed set (Section 5.5), which the check had restated without
@@ -4138,14 +4341,6 @@ Author's Address
 
    Steven Mih
    Action State Group, Inc.
-
-
-
-Mih                        Expires 28 May 2027                 [Page 74]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
-
    Email: spec@actionstate.ai
 
 
@@ -4170,31 +4365,4 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Mih                        Expires 28 May 2027                 [Page 75]
+Mih                        Expires 28 May 2027                 [Page 78]

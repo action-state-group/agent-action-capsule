@@ -121,7 +121,8 @@ Producer Envelopes over a Capsule ID.</t>
         </dd>
         <dt>Producer Envelope:</dt>
         <dd>
-          <t>A COSE_Sign1 object whose attached payload is the raw 32-byte Capsule ID.
+          <t>A COSE_Sign1 object whose attached payload is the raw Capsule ID: 32
+bytes, or 48 under the CNSA 2.0 profile (<xref target="envelope-algs"/>).
 It authenticates one signing key's commitment to that identity without
 changing the Capsule or its <tt>capsule_id</tt>.</t>
         </dd>
@@ -172,8 +173,11 @@ signature in this document strict: the Producer Envelope check
 strictness says so where it names the signature.</t>
       <t>A committed payload digest, including <tt>agent_input_digest</tt>,
 <tt>agent_output_digest</tt>, <tt>response_digest</tt>, and <tt>evidence_digest</tt>, is the
-lowercase-hex SHA-256 digest of <tt>UTF8(JCS(value))</tt> for the entire JSON value
-being committed. JCS property sorting applies recursively to every object in
+lowercase-hex digest of <tt>UTF8(JCS(value))</tt> for the entire JSON value
+being committed, under the Capsule's digest algorithm: SHA-256 (64
+hexadecimal characters), or SHA-384 (96) when the Capsule declares
+<tt>digest_alg: "SHA-384"</tt> (<xref target="identity"/>, <xref target="envelope-algs"/>). Every JSON digest
+this document defines follows that declaration. JCS property sorting applies recursively to every object in
 that value. A producer or verifier MUST NOT apply an object-member allow-list,
 replacer array, or other key-filtering operation at any depth before JCS; all
 members of every nested object participate in the digest.</t>
@@ -189,8 +193,9 @@ and are not verifiable under it.</t>
         <name>Producer Envelope wire profile</name>
         <t>A Producer Envelope is a tagged COSE_Sign1 <xref target="RFC9052"/> object (CBOR tag 18,
 <xref target="RFC8949"/>). It signs the Capsule's stable identity, not the Capsule JSON.
-Its attached payload MUST be the raw 32 bytes obtained by decoding the
-Capsule's 64-character lowercase hexadecimal <tt>capsule_id</tt>. The payload MUST
+Its attached payload MUST be the raw bytes obtained by decoding the
+Capsule's lowercase hexadecimal <tt>capsule_id</tt>: 32 bytes for a SHA-256 Capsule
+ID, 48 for a SHA-384 one (<xref target="envelope-algs"/>). The payload MUST
 NOT be hexadecimal text or a JSON serialization.</t>
         <t>The protected header map MUST contain exactly these three entries:</t>
         <table>
@@ -210,8 +215,8 @@ NOT be hexadecimal text or a JSON serialization.</t>
             <tr>
               <td align="left">3 (<tt>content type</tt>)</td>
               <td align="left">
-                <tt>application/agent-action-capsule-id</tt></td>
-              <td align="left">The attached raw Capsule-ID payload.</td>
+                <tt>application/agent-action-capsule-id</tt> for a SHA-256 Capsule ID; <tt>application/agent-action-capsule-id-sha384</tt> for a SHA-384 one</td>
+              <td align="left">The attached raw Capsule-ID payload, typed by its digest algorithm.</td>
             </tr>
             <tr>
               <td align="left">4 (<tt>kid</tt>)</td>
@@ -315,13 +320,97 @@ such a key.</t>
 form of ML-DSA signs the Sig_structure directly; HashML-DSA is not used.</t>
           <t>CNSA 2.0 profile: a deployment that follows the Commercial National
 Security Algorithm Suite 2.0 <xref target="CNSA2"/>, which specifies ML-DSA-87 for
-signatures and SHA-384 for hashing, signs with -50 and computes <tt>kid</tt> as
-the SHA-384 COSE Key Thumbprint. The profile governs the hashes this
-section defines, which is the thumbprint. It does not change the
-Capsule ID, the committed payload digests, or the typed digests of
-<xref target="xref"/>, which are SHA-256 by their own definitions. A verifier needs no
+signatures and SHA-384 or SHA-512 for hashing, signs with -50, computes <tt>kid</tt> as
+the SHA-384 COSE Key Thumbprint, and computes every digest this document
+defines with SHA-384. A Capsule under the profile declares
+<tt>digest_alg: "SHA-384"</tt> (<xref target="identity"/>); SHA-256 stays the default, and a
+Capsule without the declaration is a SHA-256 Capsule. The declaration is
+what types a Capsule's digests: a verifier tells a SHA-384 Capsule ID from
+a SHA-256 one by the declaration, by the content type of an envelope or
+registration statement, or by the <tt>digest_alg</tt> of a typed digest
+reference, never by length alone. Each digest site is decided as follows:</t>
+          <table>
+            <name>Digest sites under the CNSA 2.0 profile</name>
+            <thead>
+              <tr>
+                <th align="left">Digest</th>
+                <th align="left">Default</th>
+                <th align="left">Under the profile</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td align="left">
+                  <tt>capsule_id</tt> (<xref target="identity"/>)</td>
+                <td align="left">SHA-256, 64 hex characters</td>
+                <td align="left">SHA-384, 96 hex characters</td>
+              </tr>
+              <tr>
+                <td align="left">Producer Envelope and registration statement payload (<xref target="envelope"/>, <xref target="registration"/>)</td>
+                <td align="left">raw 32 bytes, content type <tt>application/agent-action-capsule-id</tt></td>
+                <td align="left">raw 48 bytes, content type <tt>application/agent-action-capsule-id-sha384</tt></td>
+              </tr>
+              <tr>
+                <td align="left">Producer Envelope <tt>alg</tt> and <tt>kid</tt> (this section)</td>
+                <td align="left">any row of the table above</td>
+                <td align="left">-50 with a 48-byte SHA-384 thumbprint <tt>kid</tt></td>
+              </tr>
+              <tr>
+                <td align="left">JSON digests: committed payload digests, <tt>request_digest</tt>, <tt>response_digest</tt>, <tt>reason_digest</tt>, <tt>evidence_digest</tt>, <tt>counterparty_ref</tt> (<xref target="conventions"/>)</td>
+                <td align="left">SHA-256</td>
+                <td align="left">SHA-384</td>
+              </tr>
+              <tr>
+                <td align="left">
+                  <tt>chain.parent_capsule_id</tt> (<xref target="hitl"/>)</td>
+                <td align="left">the parent's SHA-256 Capsule ID</td>
+                <td align="left">the parent's SHA-384 Capsule ID; a chain never mixes the two</td>
+              </tr>
+              <tr>
+                <td align="left">
+                  <tt>references</tt> entry of type <tt>agent-action-capsule</tt> (<xref target="xref"/>)</td>
+                <td align="left">the cited Capsule's own digest algorithm</td>
+                <td align="left">unchanged: the cited Capsule's own digest algorithm, named by <tt>digest_alg</tt></td>
+              </tr>
+              <tr>
+                <td align="left">Any other typed digest reference: Effect Record authorizations (<xref target="effect"/>), <tt>provenance_mode.source_ref</tt> (<xref target="provenancemode"/>), other <tt>references</tt> types</td>
+                <td align="left">the cited artifact type's declaration</td>
+                <td align="left">unchanged; the triple names its own algorithm</td>
+              </tr>
+              <tr>
+                <td align="left">Re-anchor Statement digest and <tt>subject</tt> (<xref target="reanchoring"/>)</td>
+                <td align="left">SHA-256</td>
+                <td align="left">SHA-384 for a statement that declares it; <tt>subject</tt> names the older artifact's own algorithm</td>
+              </tr>
+              <tr>
+                <td align="left">Re-anchor Statement receipt <tt>kid</tt> (<xref target="reanchoring"/>)</td>
+                <td align="left">32-byte SHA-256 thumbprint</td>
+                <td align="left">48-byte SHA-384 thumbprint with -50</td>
+              </tr>
+              <tr>
+                <td align="left">Receipt Merkle tree hash and leaf (<xref target="registration"/>)</td>
+                <td align="left">the receipt profile's</td>
+                <td align="left">not defined by this document; the receipt profile's</td>
+              </tr>
+            </tbody>
+          </table>
+          <t>An envelope over a SHA-384 Capsule ID MUST use -50 with a 48-byte <tt>kid</tt>,
+and a verifier MUST reject any other <tt>alg</tt> or <tt>kid</tt> length over one. The
+converse does not hold: -50 with a 48-byte <tt>kid</tt> over a SHA-256 Capsule ID
+is valid, as it was before this revision. A verifier needs no
 configuration to accept a profile envelope: the <tt>kid</tt> length selects the
-thumbprint hash.</t>
+thumbprint hash and the content type the Capsule ID's.</t>
+          <t>A verifier MAY implement the profile. A verifier that does not MUST
+reject a Capsule declaring <tt>digest_alg</tt> at check 1 of <xref target="verification"/>
+as an unsupported digest algorithm, without recomputing the Capsule ID,
+exactly as it rejects an unknown <tt>canonicalization_id</tt>; and it MUST reject
+an envelope with the SHA-384 content type as a content-type mismatch. A verifier conforming to an earlier revision rejects the same
+Capsule at check 1, since its <tt>capsule_id</tt> is not 64 hexadecimal
+characters. No verifier, with or without the profile, reads a SHA-384
+Capsule as a SHA-256 one. The profile changes nothing for a Capsule
+without the declaration: every SHA-256 Capsule, envelope, and receipt
+valid under an earlier revision verifies unchanged, with the same
+Capsule ID.</t>
           <t>A conformance vector set for these algorithms, including the CNSA 2.0
 profile, an unresolved <tt>kid</tt>, a key of the wrong type or <tt>alg</tt>, and a
 truncated signature, is maintained at <tt>vectors/pq-mldsa/</tt> in this
@@ -348,8 +437,9 @@ RFC 9943 Signed Statement additionally requires protected CWT <xref target="RFC8
 and <tt>sub</tt> claims. A conforming Transparency Service therefore MUST NOT treat a bare
 Producer Envelope as an RFC 9943 Signed Statement.</t>
         <t>To make a Capsule ID transparent, a registrar creates a distinct RFC 9943
-Signed Statement whose attached payload is the same raw 32-byte Capsule ID and
-whose content type is <tt>application/agent-action-capsule-id</tt>. That registration
+Signed Statement whose attached payload is the same raw Capsule ID and
+whose content type is the one a Producer Envelope over that Capsule ID
+carries (<xref target="envelope"/>). That registration
 statement MUST satisfy every RFC 9943 protected-header requirement, including
 CWT <tt>iss</tt> and <tt>sub</tt>. The returned Receipt binds the registration statement to
 the service's append-only log. It does not replace or modify any Producer
@@ -429,9 +519,15 @@ detail is specified in <xref target="constraints"/>.</t>
             </tr>
             <tr>
               <td align="left">capsule_id</td>
-              <td align="left">string (64 lowercase hex)</td>
+              <td align="left">string (64 lowercase hex; 96 under <tt>digest_alg: "SHA-384"</tt>)</td>
               <td align="left">REQUIRED</td>
-              <td align="left">The derived identifier. Remove local-only <tt>signature</tt> and <tt>key_id</tt> envelope fields, if present in a local composite representation, then compute SHA-256 over plain JCS of the Capsule after removing only <tt>capsule_id</tt>. The <tt>canonicalization_id</tt> declaration, <tt>chain</tt> block, and <tt>references</tt> array participate. Verifiers MUST recompute; carried values MUST NOT be trusted.</td>
+              <td align="left">The derived identifier. Remove local-only <tt>signature</tt> and <tt>key_id</tt> envelope fields, if present in a local composite representation, then compute the Capsule's digest algorithm (<tt>digest_alg</tt>, below) over plain JCS of the Capsule after removing only <tt>capsule_id</tt>. The <tt>canonicalization_id</tt> declaration, <tt>chain</tt> block, and <tt>references</tt> array participate. Verifiers MUST recompute; carried values MUST NOT be trusted.</td>
+            </tr>
+            <tr>
+              <td align="left">digest_alg</td>
+              <td align="left">string</td>
+              <td align="left">OPTIONAL</td>
+              <td align="left">The Capsule's digest algorithm. Absent means SHA-256. When present the value MUST be exactly "SHA-384", the CNSA 2.0 profile (<xref target="envelope-algs"/>); a producer of a SHA-256 Capsule omits the member, so each Capsule ID has one form. It participates in <tt>capsule_id</tt> and governs every JSON digest of the Capsule (<xref target="conventions"/>). A producer or verifier MUST check it, with <tt>canonicalization_id</tt>, before computing any digest.</td>
             </tr>
             <tr>
               <td align="left">action_id</td>
@@ -880,9 +976,11 @@ uses, which MAY differ from the algorithm being extended. It carries:</t>
             <li>
               <t><tt>subject</tt>: a CPB typed digest reference <xref target="I-D.mih-sokolov-scitt-payload-binding"/>
 identifying the material being re-anchored — an anchored Capsule's
-<tt>capsule_id</tt> together with its original registration receipt, or a
-prior Re-anchor Statement, so a subject MAY itself be re-anchored
-again at the next boundary crossing.</t>
+<tt>capsule_id</tt> together with its original registration receipt (type
+<tt>agent-action-capsule</tt>), or a prior Re-anchor Statement (type
+<tt>agent-action-capsule-reanchor</tt>), so a subject MAY itself be re-anchored
+again at the next boundary crossing. Its <tt>digest_alg</tt> is the subject's
+own digest algorithm (<xref target="xref"/>).</t>
             </li>
             <li>
               <t><tt>issuer</tt>: a producer-defined identifier naming the party performing
@@ -893,7 +991,19 @@ claim by a named party, not a fact this format attests.</t>
             <li>
               <t><tt>issued_at</tt>: <xref target="RFC3339"/> UTC timestamp of this re-anchoring.</t>
             </li>
+            <li>
+              <t><tt>digest_alg</tt> (OPTIONAL): absent means SHA-256; when present it MUST be
+exactly <tt>"SHA-384"</tt>, the CNSA 2.0 profile (<xref target="envelope-algs"/>).</t>
+            </li>
           </ul>
+          <t>A Re-anchor Statement's digest is the lowercase-hex digest of
+<tt>UTF8(JCS(statement))</tt> under its <tt>digest_alg</tt>. That digest, as raw bytes
+(32, or 48 under SHA-384), is what its registration registers and what a
+newer statement's <tt>subject</tt> names. A statement MAY declare a digest
+algorithm other than its subject's: re-anchoring exists to cross
+algorithm boundaries, and each typed <tt>subject</tt> names the algorithm of the
+one artifact it cites. A Capsule's chain never mixes digest algorithms
+(<xref target="hitl"/>); a re-anchor chain may, hop by hop.</t>
           <t>No new registry, header, or claim type is requested for the
 statement's own transport: it is registered and receipted using the
 same SCITT registration this profile already defines (<xref target="registration"/>),
@@ -911,8 +1021,10 @@ algorithm this step's present-day trust needs to extend to.</t>
             </li>
             <li>
               <t>Recompute the digest of the artifact <tt>subject</tt> names and confirm it
-matches <tt>subject</tt>'s carried <tt>{digest_alg, digest}</tt> — a structural,
-algorithm-agnostic bytes-in-hand check, the same discipline
+matches <tt>subject</tt>'s carried <tt>{type, digest_alg, digest}</tt>: the <tt>type</tt>
+names a Capsule or a statement as that artifact is, and <tt>digest_alg</tt>
+is that artifact's own declared digest algorithm — a structural,
+bytes-in-hand check, the same discipline
 <xref target="xref"/> already gives any typed digest reference.</t>
             </li>
             <li>
@@ -1340,6 +1452,13 @@ values below; the additional <tt>duplicates</tt> relation is defined in
             </tbody>
           </table>
           <t>Single-parent is intentional: a Capsule chains to exactly one parent.</t>
+          <t>A chain never mixes digest algorithms. <tt>chain.parent_capsule_id</tt> is the
+parent's Capsule ID under the citing Capsule's own <tt>digest_alg</tt>
+(<xref target="identity"/>), so a SHA-384 Capsule chains only to a SHA-384 parent and a
+SHA-256 Capsule only to a SHA-256 one. A stream that adopts the CNSA 2.0
+profile (<xref target="envelope-algs"/>) starts a new chain; its first SHA-384 Capsule
+MAY cite the last SHA-256 Capsule of the old one by a <tt>references</tt> entry
+(<xref target="xref"/>), whose typed digest names SHA-256.</t>
           <t>Human-in-the-loop resolution is the <tt>supersedes</tt> relation: a
 <tt>hitl_dispatched</tt> Capsule is sealed at dispatch time and is never
 mutated. When the decision is later resolved, that resolution is a
@@ -1421,7 +1540,8 @@ entry MUST NOT name the same target as <tt>chain.parent_capsule_id</tt> — a
 producer citing its own same-stream parent states that once, in
 <tt>chain</tt>, never redundantly in <tt>references</tt>. An entry names that target
 exactly when its <tt>type</tt> is <tt>agent-action-capsule</tt>, its <tt>digest_alg</tt> is
-<tt>SHA-256</tt>, and its <tt>digest</tt> equals <tt>chain.parent_capsule_id</tt>; an entry
+the citing Capsule's own digest algorithm (<xref target="identity"/>), and its <tt>digest</tt>
+equals <tt>chain.parent_capsule_id</tt>; an entry
 of any other <tt>type</tt> or <tt>digest_alg</tt> over the same hex names a different
 target (Digest as identity, below) and is not a duplicate.</t>
           <t><strong>Shape.</strong> Each <tt>references</tt> entry's identity is a CPB typed digest
@@ -1429,11 +1549,17 @@ reference <xref target="I-D.mih-sokolov-scitt-payload-binding"/>: <tt>{type, dig
 digest}</tt>, the same mechanism this profile already uses for the
 external-authorization references of the Effect Record (<xref target="effect"/>).
 <tt>type</tt> is an artifact-type identifier. CPB defines no artifact-type
-registry, and this document creates none. This document declares one
-artifact type, <tt>agent-action-capsule</tt>, with one digest context and no
-purpose label: <tt>digest_alg</tt> is exactly <tt>"SHA-256"</tt> and <tt>digest</tt> is the
-cited Capsule's <tt>capsule_id</tt> (<xref target="identity"/>), 64 lowercase hexadecimal
-characters. Every other <tt>type</tt> is accepted only through an artifact-type
+registry, and this document creates none. This document declares two
+artifact types, each with no purpose label. For <tt>agent-action-capsule</tt>,
+<tt>digest</tt> is the cited Capsule's <tt>capsule_id</tt> (<xref target="identity"/>) and
+<tt>digest_alg</tt> is the cited Capsule's own digest algorithm: exactly
+<tt>"SHA-256"</tt> with 64 lowercase hexadecimal characters, or exactly
+<tt>"SHA-384"</tt> with 96 for a Capsule that declares it. Under either value, a
+<tt>digest</tt> of another length makes the entry malformed; under any other
+<tt>digest_alg</tt> the entry names no Capsule this document defines.
+For <tt>agent-action-capsule-reanchor</tt>, <tt>digest</tt> is the digest of a
+Re-anchor Statement (<xref target="reanchoring"/>) under the statement's own digest
+algorithm, named the same way. Every other <tt>type</tt> is accepted only through an artifact-type
 declaration that a citing profile identifies by stable normative
 reference, of which a deployment MAY accept a subset, as CPB's
 Cross-Profile Comparability subsection requires; a verifier MUST NOT
@@ -1703,7 +1829,10 @@ number of envelopes against a Capsule ID without changing the Capsule result.</t
 payload, and signature sizes in <xref target="envelope"/>;</t>
         </li>
         <li>
-          <t>require the attached payload to equal the raw 32 bytes of the Capsule ID;</t>
+          <t>require the content type to be the one the Capsule's <tt>digest_alg</tt> fixes
+and the attached payload to equal the raw bytes of the Capsule ID (32,
+or 48 under SHA-384), and, for a SHA-384 Capsule ID, require -50 with a
+48-byte <tt>kid</tt> (<xref target="envelope-algs"/>);</t>
         </li>
         <li>
           <t>for an ML-DSA <tt>alg</tt>, select the verification key from the caller's
@@ -1735,9 +1864,11 @@ deeper than the bound in <xref target="conventions"/> is rejected before check 1
 its result is not <tt>ok</tt>.</t>
       <ol spacing="normal" type="1"><li>
           <t>Structural: REQUIRED fields present and typed; <tt>format_version</tt> is exactly
-the string <tt>"4"</tt>; <tt>canonicalization_id</tt> is exactly the string <tt>"jcs"</tt>; and
-no floating-point values occur in digest-bearing fields. Any other format
-or canonicalization declaration fails closed: <tt>ok</tt> is false and no
+the string <tt>"4"</tt>; <tt>canonicalization_id</tt> is exactly the string <tt>"jcs"</tt>;
+<tt>digest_alg</tt> is absent or a value this verifier implements
+(<xref target="identity"/>, <xref target="envelope-algs"/>); and
+no floating-point values occur in digest-bearing fields. Any other format,
+canonicalization, or digest algorithm declaration fails closed: <tt>ok</tt> is false and no
 Capsule ID is recomputed at check 2. The verifier still runs the
 remaining checks and reports their findings and the derived modes,
 except the <tt>references</tt> checks (<xref target="xref"/>), which run only when
@@ -1750,7 +1881,8 @@ values (check 8, <xref target="iana"/>) applies only to well-typed values.</t>
         <li>
           <t>Identity: remove local-only <tt>signature</tt> and <tt>key_id</tt> envelope fields, if
 present in a local composite representation, and remove only <tt>capsule_id</tt>
-from the Capsule. Compute SHA-256 over plain JCS and compare the result with
+from the Capsule. Compute the Capsule's digest algorithm (SHA-256, or
+SHA-384 under <tt>digest_alg</tt>) over plain JCS and compare the result with
 the carried <tt>capsule_id</tt>.</t>
         </li>
         <li>
@@ -2244,11 +2376,13 @@ type, and <tt>kid</tt>. This document requests no new COSE header or CWT claim.<
       </section>
       <section anchor="media-types">
         <name>Media Type Registrations</name>
-        <t>IANA is requested to register the Capsule JSON media type and the raw
-Capsule-ID payload media type in the "Media Types" registry per the templates
-below (<xref target="RFC6838"/>). The JSON representation uses the <tt>+json</tt>
-structured-syntax suffix of <xref target="RFC8259"/>. The raw identity payload has no
-structured-syntax suffix.</t>
+        <t>IANA is requested to register the Capsule JSON media type and the two raw
+Capsule-ID payload media types, SHA-256 and SHA-384, in the "Media Types"
+registry per the templates below (<xref target="RFC6838"/>). The JSON representation uses
+the <tt>+json</tt> structured-syntax suffix of <xref target="RFC8259"/>. The raw identity
+payloads have no structured-syntax suffix. The SHA-384 payload has its own
+subtype, not a parameter of the SHA-256 one, because a COSE text content
+type is a bare <tt>type/subtype</tt> (<xref section="3.1" sectionFormat="of" target="RFC9052"/>).</t>
         <t>Agent Action Capsule media type:</t>
         <ul spacing="normal">
           <li>
@@ -2340,6 +2474,68 @@ characters.</t>
           <li>
             <t>Applications that use this media type: COSE Producer Envelopes and SCITT
 Transparency Services registering Capsule identities.</t>
+          </li>
+          <li>
+            <t>Fragment identifier considerations: N/A.</t>
+          </li>
+          <li>
+            <t>Additional information: Deprecated alias names: N/A. Magic number(s):
+N/A. File extension(s): N/A. Macintosh file type code(s): N/A.</t>
+          </li>
+          <li>
+            <t>Person &amp; email address to contact for further information: the author of
+this document.</t>
+          </li>
+          <li>
+            <t>Intended usage: COMMON</t>
+          </li>
+          <li>
+            <t>Restrictions on usage: N/A</t>
+          </li>
+          <li>
+            <t>Author: see the Authors' Addresses section of this document.</t>
+          </li>
+          <li>
+            <t>Change controller: Action State Group, Inc. (interim); the IETF on
+publication.</t>
+          </li>
+          <li>
+            <t>Provisional registration: yes (pending publication of this document).</t>
+          </li>
+        </ul>
+        <t>Agent Action Capsule ID, SHA-384, media type:</t>
+        <ul spacing="normal">
+          <li>
+            <t>Type name: application</t>
+          </li>
+          <li>
+            <t>Subtype name: agent-action-capsule-id-sha384</t>
+          </li>
+          <li>
+            <t>Required parameters: N/A</t>
+          </li>
+          <li>
+            <t>Optional parameters: N/A</t>
+          </li>
+          <li>
+            <t>Encoding considerations: binary; exactly 48 octets containing the raw
+SHA-384 Capsule ID of a Capsule that declares <tt>digest_alg: "SHA-384"</tt>
+(the CNSA 2.0 profile, <xref target="envelope-algs"/>), represented in Capsule JSON as
+96 lowercase hexadecimal characters.</t>
+          </li>
+          <li>
+            <t>Security considerations: see <xref target="security"/> of this document.</t>
+          </li>
+          <li>
+            <t>Interoperability considerations: see this document.</t>
+          </li>
+          <li>
+            <t>Published specification: this document (and its successors).</t>
+          </li>
+          <li>
+            <t>Applications that use this media type: COSE Producer Envelopes and SCITT
+Transparency Services registering Capsule identities under the CNSA 2.0
+profile.</t>
           </li>
           <li>
             <t>Fragment identifier considerations: N/A.</t>
@@ -3528,7 +3724,7 @@ disclosure of JSON Web Token (JWT) claims.</t>
         </reference>
       </references>
     </references>
-    <?line 2372?>
+    <?line 2480?>
 
 <section anchor="changes-from-06">
       <name>Changes from draft-mih-scitt-agent-action-capsule-06</name>
@@ -3561,8 +3757,21 @@ closing the receipt key-identification gap -06 left open
 (<xref target="reanchoring"/>).</t>
         </li>
         <li>
-          <t>Wire compatibility: every envelope valid under -06 is valid under this
-revision. Capsule bytes, Capsule ID, and <tt>spec_version</tt> are unchanged.</t>
+          <t>CNSA 2.0 digests: under the profile a Capsule declares
+<tt>digest_alg: "SHA-384"</tt>, and its Capsule ID and every JSON digest it
+carries are SHA-384; envelopes over it are -50 with a 48-byte <tt>kid</tt> and a
+48-byte payload under the new media type
+<tt>application/agent-action-capsule-id-sha384</tt>; a chain never mixes digest
+algorithms; a Re-anchor Statement may declare SHA-384, and a statement
+<tt>subject</tt> is typed <tt>agent-action-capsule-reanchor</tt>. Each digest site is
+decided in a table (<xref target="envelope-algs"/>, <xref target="identity"/>, <xref target="hitl"/>, <xref target="xref"/>,
+<xref target="reanchoring"/>).</t>
+        </li>
+        <li>
+          <t>Wire compatibility: every Capsule, envelope, and receipt valid under -06
+is valid under this revision, with the same Capsule ID; <tt>spec_version</tt> is
+unchanged. A verifier without the CNSA 2.0 profile rejects a SHA-384
+Capsule at check 1 (<xref target="verification"/>).</t>
         </li>
       </ul>
     </section>

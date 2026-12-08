@@ -5,9 +5,10 @@
 // across an algorithm boundary, each with its own registration receipt
 // (draft-mih-scitt-agent-action-capsule-07, Cross-algorithm re-anchoring).
 //
-// A receipt's leaf entry is the 32 octets of the digest registered: the raw
-// Capsule ID for the Capsule, the SHA-256 of the statement's JCS bytes for a
-// Re-anchor Statement. That is the convention of the vectors in
+// A receipt's leaf entry is the raw octets of the digest registered: the raw
+// Capsule ID for the Capsule, the digest of the statement's JCS bytes for a
+// Re-anchor Statement, each under the artifact's own digest_alg (32 octets
+// for SHA-256, 48 for SHA-384, the CNSA 2.0 profile). That is the convention of the vectors in
 // vectors/pq-mldsa/reanchor; how a Transparency Service forms its leaf is a
 // substrate concern the draft leaves to the receipt profile.
 package reanchor
@@ -36,8 +37,12 @@ const (
 	CodeSubjectDigestMismatch = "subject_digest_mismatch"
 )
 
-// CapsuleType is the typed-digest-reference type naming a Capsule.
-const CapsuleType = "agent-action-capsule"
+// CapsuleType and StatementType are the typed-digest-reference types naming
+// a Capsule and a Re-anchor Statement.
+const (
+	CapsuleType   = "agent-action-capsule"
+	StatementType = "agent-action-capsule-reanchor"
+)
 
 // Statement is one Re-anchor Statement, its JSON text, and its registration
 // receipt.
@@ -57,11 +62,13 @@ type Chain struct {
 }
 
 // Hop is one verified receipt: Kind is "reanchor_statement" or "capsule",
-// Digest the lowercase-hex digest its receipt covers, Alg the receipt's alg.
+// Digest the lowercase-hex digest its receipt covers under DigestAlg, the
+// artifact's declared digest algorithm, and Alg the receipt's alg.
 type Hop struct {
-	Kind   string
-	Digest string
-	Alg    int64
+	Kind      string
+	Digest    string
+	DigestAlg string
+	Alg       int64
 }
 
 // Finding is the break that truncated the chain, at hop Hop (0 is the newest
@@ -92,7 +99,7 @@ type Result struct {
 func Verify(chain Chain) Result {
 	var result Result
 	for index, statement := range chain.Statements {
-		digest, subject, err := readStatement(statement.JSON)
+		digest, digestAlg, subject, err := readStatement(statement.JSON)
 		if err != nil {
 			return broken(result, CodeStatementMalformed, index, err.Error())
 		}
@@ -100,31 +107,29 @@ func Verify(chain Chain) Result {
 		if code != "" {
 			return broken(result, code, index, detail)
 		}
-		result.Hops = append(result.Hops, Hop{Kind: "reanchor_statement", Digest: hex.EncodeToString(digest), Alg: alg})
+		result.Hops = append(result.Hops, Hop{Kind: "reanchor_statement", Digest: hex.EncodeToString(digest), DigestAlg: digestAlg, Alg: alg})
 
-		next, kind, err := olderDigest(chain, index+1)
+		older, err := olderArtifact(chain, index+1)
 		if err != nil {
-			return broken(result, CodeCapsuleMalformed, index+1, err.Error())
+			return broken(result, older.malformed, index+1, err.Error())
 		}
-		// No type is registered yet for a subject naming a statement, so
-		// only the Capsule type is checked, and a statement subject may not
-		// claim it.
-		if subject.DigestAlg != "SHA-256" || subject.Digest != hex.EncodeToString(next) ||
-			(kind == "capsule") != (subject.Type == CapsuleType) {
+		// The subject names the older artifact by its type and its own
+		// declared digest algorithm, which may differ from this statement's.
+		if subject.Type != older.typ || subject.DigestAlg != older.digestAlg || subject.Digest != hex.EncodeToString(older.digest) {
 			return broken(result, CodeSubjectDigestMismatch, index,
-				fmt.Sprintf("subject {%s, %s, %s} does not name the next older %s", subject.Type, subject.DigestAlg, subject.Digest, kind))
+				fmt.Sprintf("subject {%s, %s, %s} does not name the next older %s {%s, %s, %x}", subject.Type, subject.DigestAlg, subject.Digest, older.kind, older.typ, older.digestAlg, older.digest))
 		}
 	}
 	capsuleHop := len(chain.Statements)
-	id, _, err := olderDigest(chain, capsuleHop)
+	capsule, err := olderArtifact(chain, capsuleHop)
 	if err != nil {
 		return broken(result, CodeCapsuleMalformed, capsuleHop, err.Error())
 	}
-	alg, code, detail := verifyReceipt(chain.CapsuleReceipt, id, chain.Trusted, false)
+	alg, code, detail := verifyReceipt(chain.CapsuleReceipt, capsule.digest, chain.Trusted, false)
 	if code != "" {
 		return broken(result, code, capsuleHop, detail)
 	}
-	result.Hops = append(result.Hops, Hop{Kind: "capsule", Digest: hex.EncodeToString(id), Alg: alg})
+	result.Hops = append(result.Hops, Hop{Kind: "capsule", Digest: hex.EncodeToString(capsule.digest), DigestAlg: capsule.digestAlg, Alg: alg})
 	result.OK = true
 	return result
 }
@@ -135,16 +140,17 @@ type typedDigest struct {
 	Digest    string `json:"digest"`
 }
 
-// readStatement checks a Re-anchor Statement's three members and returns
-// the SHA-256 of its JCS bytes and its subject.
-func readStatement(text []byte) ([]byte, typedDigest, error) {
+// readStatement checks a Re-anchor Statement's members and returns the
+// digest of its JCS bytes under its declared digest_alg, that algorithm, and
+// its subject.
+func readStatement(text []byte) ([]byte, string, typedDigest, error) {
 	value, err := parseJSON(text)
 	if err != nil {
-		return nil, typedDigest{}, err
+		return nil, "", typedDigest{}, err
 	}
 	object, isObject := value.(map[string]interface{})
 	if !isObject {
-		return nil, typedDigest{}, fmt.Errorf("a Re-anchor Statement is a JSON object")
+		return nil, "", typedDigest{}, fmt.Errorf("a Re-anchor Statement is a JSON object")
 	}
 	var subject typedDigest
 	raw, isSubject := object["subject"].(map[string]interface{})
@@ -154,50 +160,63 @@ func readStatement(text []byte) ([]byte, typedDigest, error) {
 		subject.Digest, _ = raw["digest"].(string)
 	}
 	if !isSubject || subject.Type == "" || subject.DigestAlg == "" || subject.Digest == "" {
-		return nil, typedDigest{}, fmt.Errorf("subject must be a typed digest reference {type, digest_alg, digest}")
+		return nil, "", typedDigest{}, fmt.Errorf("subject must be a typed digest reference {type, digest_alg, digest}")
 	}
 	for _, member := range []string{"issuer", "issued_at"} {
 		if text, isText := object[member].(string); !isText || text == "" {
-			return nil, typedDigest{}, fmt.Errorf("%s must be a non-empty string", member)
+			return nil, "", typedDigest{}, fmt.Errorf("%s must be a non-empty string", member)
 		}
 	}
-	digest, err := canonical.JSONDigest(value)
+	digestAlg, err := canonical.DigestAlg(object)
 	if err != nil {
-		return nil, typedDigest{}, err
+		return nil, "", typedDigest{}, err
 	}
-	raw32, _ := hex.DecodeString(digest)
-	return raw32, subject, nil
+	digest, err := canonical.JSONDigestUnder(value, digestAlg)
+	if err != nil {
+		return nil, "", typedDigest{}, err
+	}
+	octets, _ := hex.DecodeString(digest)
+	return octets, digestAlg, subject, nil
 }
 
-// olderDigest is the digest of the artifact at hop index: a statement's JCS
-// SHA-256, or, past the last statement, the recomputed Capsule ID.
-func olderDigest(chain Chain, index int) ([]byte, string, error) {
+// artifact is the typed digest of the artifact at one hop, and the finding
+// code its malformation is reported under.
+type artifact struct {
+	kind      string
+	typ       string
+	digestAlg string
+	digest    []byte
+	malformed string
+}
+
+// olderArtifact is the artifact at hop index: a Re-anchor Statement named by
+// the digest of its JCS bytes, or, past the last statement, the Capsule
+// named by its recomputed Capsule ID, each under its own digest_alg.
+func olderArtifact(chain Chain, index int) (artifact, error) {
 	if index < len(chain.Statements) {
-		value, err := parseJSON(chain.Statements[index].JSON)
-		if err != nil {
-			return nil, "reanchor_statement", err
-		}
-		digest, err := canonical.JSONDigest(value)
-		if err != nil {
-			return nil, "reanchor_statement", err
-		}
-		raw, _ := hex.DecodeString(digest)
-		return raw, "reanchor_statement", nil
+		older := artifact{kind: "reanchor_statement", typ: StatementType, malformed: CodeStatementMalformed}
+		var err error
+		older.digest, older.digestAlg, _, err = readStatement(chain.Statements[index].JSON)
+		return older, err
 	}
+	older := artifact{kind: "capsule", typ: CapsuleType, malformed: CodeCapsuleMalformed}
 	value, err := parseJSON(chain.Capsule)
 	capsule, isObject := value.(map[string]interface{})
 	if err != nil || !isObject {
-		return nil, "capsule", fmt.Errorf("the Capsule is not a JSON object")
+		return older, fmt.Errorf("the Capsule is not a JSON object")
+	}
+	if older.digestAlg, err = canonical.DigestAlg(capsule); err != nil {
+		return older, err
 	}
 	id, err := canonical.ComputeCapsuleID(capsule)
 	if err != nil {
-		return nil, "capsule", err
+		return older, err
 	}
 	if carried, present := capsule["capsule_id"]; present && carried != id {
-		return nil, "capsule", fmt.Errorf("carried capsule_id does not match the recomputed %s", id)
+		return older, fmt.Errorf("carried capsule_id does not match the recomputed %s", id)
 	}
-	raw, _ := hex.DecodeString(id)
-	return raw, "capsule", nil
+	older.digest, _ = hex.DecodeString(id)
+	return older, nil
 }
 
 // verifyReceipt selects the receipt's key and verifies it over leaf. It
