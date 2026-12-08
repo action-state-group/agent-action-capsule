@@ -1044,7 +1044,8 @@ fn normalised_range_proof(first_seq: u64, proof: &RangeProof) -> Result<Value, B
 
 /// Refuses a Bundle whose digest cannot be computed (a float or an unsafe
 /// integer anywhere, for example in `extensions`), and one
-/// [`verify_bundle_strict`](super::verify_bundle_strict) calls INVALID. A declared-
+/// [`verify_bundle_strict_with_keys`](super::verify_bundle_strict_with_keys)
+/// calls INVALID. A declared-
 /// incomplete closure or an unsigned record is a legitimate outcome to
 /// state: the bar is INVALID, not "not VALID".
 fn self_checked(bundle: Value, keys: &[cosekey::Key]) -> Result<Value, BuildError> {
