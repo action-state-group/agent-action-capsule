@@ -1,6 +1,8 @@
 import {
   ALG_EDDSA,
+  ALG_MLDSA87,
   ALGORITHMS,
+  coseKeyThumbprint,
   KTY_AKP,
   selectKey,
   SignatureNotChecked,
@@ -232,6 +234,16 @@ function protectedHeaderMap(data: Uint8Array): Map<bigint, HeaderValue> {
 }
 
 /**
+ * For an ML-DSA result whose signature was not checked, snapshots of the keys
+ * `kid` may name: the selected one, or every eligible candidate when this
+ * runtime lacks the digest to select one.
+ */
+const uncheckedKeys = new WeakMap<
+  EnvelopeVerificationResult,
+  readonly CoseKey[]
+>();
+
+/**
  * Verify an attached AAC Producer Envelope with platform WebCrypto, as the Go
  * verifier `envelope.VerifyWithKeys` does. EdDSA (-8) verifies under the raw
  * key in `kid`. ML-DSA-65 (-49) and ML-DSA-87 (-50) verify under the `keys`
@@ -356,14 +368,30 @@ export async function verifyProducerEnvelope(
       ...fail(code, detail),
       kid: kidCopy,
     });
-    const notChecked = (reason: string): EnvelopeVerificationResult => ({
-      ok: false,
-      findings: [],
-      capsuleId,
-      alg,
-      kid: kidCopy,
-      signatureNotChecked: reason,
-    });
+    const notChecked = (
+      reason: string,
+      named: readonly CoseKey[],
+    ): EnvelopeVerificationResult => {
+      const result: EnvelopeVerificationResult = {
+        ok: false,
+        findings: [],
+        capsuleId,
+        alg,
+        kid: kidCopy,
+        signatureNotChecked: reason,
+      };
+      uncheckedKeys.set(result, named);
+      return result;
+    };
+    // Copied before the first await, as selectKey's own snapshot is.
+    const eligible = keys
+      .filter(
+        (k) =>
+          k.kty === KTY_AKP &&
+          k.alg === alg &&
+          k.pub.length === algSpec.publicKeySize,
+      )
+      .map((k) => ({ ...k, pub: Uint8Array.from(k.pub) }));
     const selection = await selectKey(kid, keys);
     if (!selection.found) {
       // With no digest for this kid length nothing could be compared, so
@@ -380,6 +408,7 @@ export async function verifyProducerEnvelope(
           );
         return notChecked(
           `this runtime has no ${selection.digestUnavailable} digest`,
+          eligible,
         );
       }
       return failAfterKid(
@@ -408,7 +437,7 @@ export async function verifyProducerEnvelope(
         );
     } catch (error) {
       if (error instanceof SignatureNotChecked)
-        return notChecked(error.message);
+        return notChecked(error.message, [selected]);
       throw error;
     }
     return {
@@ -473,10 +502,41 @@ function digitPairs(value: unknown, member: string): Uint8Array {
 }
 
 /**
+ * Whether an ML-DSA record's `keyId` names the key of its envelope: it is
+ * `kid`, or the thumbprint, under the hash its own length selects (SHA-384 for
+ * -50 only), of one of `keys`, the keys `kid` may name. Undefined when this
+ * runtime lacks the digest to tell.
+ */
+async function namesKey(
+  keyId: Uint8Array,
+  kid: Uint8Array,
+  alg: number,
+  keys: readonly CoseKey[],
+): Promise<boolean | undefined> {
+  if (equalBytes(keyId, kid)) return true;
+  // Two thumbprints of one key under one hash are equal.
+  if (keyId.length === kid.length) return false;
+  const hash =
+    keyId.length === 32
+      ? "SHA-256"
+      : keyId.length === 48 && alg === ALG_MLDSA87
+        ? "SHA-384"
+        : undefined;
+  if (hash === undefined) return false;
+  for (const key of keys) {
+    const print = await coseKeyThumbprint(key, hash);
+    if (print === undefined) return undefined;
+    if (equalBytes(print, keyId)) return true;
+  }
+  return false;
+}
+
+/**
  * Grade a record's producer signature. `record.signature` is the hex Producer
  * Envelope and `record.key_id` the hex key identifier: the raw Ed25519 public
- * key for EdDSA (-8), the envelope `kid` (the COSE Key Thumbprint of the
- * ML-DSA key) for -49 and -50, whose key the caller supplies in `keys`. The
+ * key for EdDSA (-8), a COSE Key Thumbprint of the ML-DSA key for -49 and -50
+ * (SHA-256, or SHA-384 for -50, whichever hash `kid` uses), whose key the
+ * caller supplies in `keys`. The
  * envelope must verify with `key_id` bound to its key, over the Capsule ID
  * recomputed from the record's own content (`jcs`). The carried `capsule_id`
  * is not read. `messages` is empty unless `invalid` or `unchecked`. Never
@@ -547,11 +607,23 @@ async function gradeRecordSignature(
       signature,
       keys,
     );
-    // -8 names its key by the raw key itself; -49 and -50 by the thumbprint in kid.
-    const bound = result.alg === ALG_EDDSA ? result.publicKey : result.kid;
-    const keyMatches = bound !== undefined && equalBytes(bound, keyId);
-    if (result.ok && keyMatches) return { verdict: "authored", messages: [] };
-    if (result.signatureNotChecked !== undefined && keyMatches)
+    // -8 names its key by the raw key itself; -49 and -50 by a thumbprint of it.
+    const { alg, kid, publicKey } = result;
+    let keyMatches: boolean | undefined = false;
+    if (alg === ALG_EDDSA)
+      keyMatches = publicKey !== undefined && equalBytes(publicKey, keyId);
+    else if (alg !== undefined && kid !== undefined)
+      keyMatches = await namesKey(
+        keyId,
+        kid,
+        alg,
+        publicKey === undefined
+          ? (uncheckedKeys.get(result) ?? [])
+          : [{ kty: KTY_AKP, alg, crv: 0, pub: publicKey }],
+      );
+    if (result.ok && keyMatches === true)
+      return { verdict: "authored", messages: [] };
+    if (result.signatureNotChecked !== undefined && keyMatches !== false)
       return {
         verdict: "unchecked",
         messages: [

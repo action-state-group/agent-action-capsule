@@ -532,3 +532,102 @@ describe("record-level ML-DSA signatures", () => {
     },
   );
 });
+
+describe("an ML-DSA record whose key_id and kid use different thumbprint hashes", () => {
+  const body = {
+    canonicalization_id: "jcs",
+    capsule_version: 4,
+    action: "demo",
+  };
+  const hexOf = (b: Uint8Array) => Buffer.from(b).toString("hex");
+  type Hash = "SHA-256" | "SHA-384";
+  async function mixed(kidHash: Hash, keyIdHash: Hash, alg: -49 | -50 = -50) {
+    const s = signer(alg);
+    const other = signer(alg);
+    const { envelope } = await envelopeFor(s, await sha256Hex(jcs(body)), {
+      hash: kidHash,
+    });
+    const record = {
+      ...body,
+      signature: hexOf(envelope),
+      key_id: hexOf((await coseKeyThumbprint(s.key, keyIdHash))!),
+    };
+    const forged = {
+      ...record,
+      key_id: hexOf((await coseKeyThumbprint(other.key, keyIdHash))!),
+    };
+    return { s, other, record, forged, keys: [other.key, s.key] };
+  }
+  const grade = async (record: unknown, keys: CoseKey[]) =>
+    (await verifyRecordSignature(record, keys)).verdict;
+  /** importKey of an ML-DSA key fails as on Node 22, after running `during`. */
+  const noMlDsa = (during: () => void = () => {}) =>
+    vi.spyOn(globalThis.crypto.subtle, "importKey").mockImplementation(() => {
+      during();
+      return Promise.reject(
+        Object.assign(new Error("Unrecognized algorithm name"), {
+          name: "NotSupportedError",
+        }),
+      );
+    });
+
+  for (const [kidHash, keyIdHash] of [
+    ["SHA-256", "SHA-384"],
+    ["SHA-384", "SHA-256"],
+  ] as const) {
+    const name = `${kidHash} kid, ${keyIdHash} key_id`;
+    mldsa(`${name}: authored, another key's thumbprint invalid`, async () => {
+      const { record, forged, keys } = await mixed(kidHash, keyIdHash);
+      expect(await grade(record, keys)).toBe("authored");
+      expect(await grade(forged, keys)).toBe("invalid");
+    });
+    mldsa(`${name}: unchecked without WebCrypto ML-DSA`, async () => {
+      const { record, forged, keys } = await mixed(kidHash, keyIdHash);
+      noMlDsa();
+      expect(await grade(record, keys)).toBe("unchecked");
+      expect(await grade(forged, keys)).toBe("invalid");
+    });
+    mldsa(`${name}: unchecked with no SubtleCrypto`, async () => {
+      const { s, record, keys } = await mixed(kidHash, keyIdHash);
+      vi.stubGlobal("crypto", { subtle: undefined });
+      try {
+        expect(await grade(record, keys)).toBe("unchecked");
+        // A candidate that cannot be the signing key rules nothing in.
+        const empty: CoseKey = { ...s.key, pub: new Uint8Array() };
+        expect(await grade(record, [empty])).toBe("invalid");
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+  }
+  mldsa(
+    "with no SubtleCrypto a SHA-256 key_id naming no eligible candidate is invalid",
+    async () => {
+      const { s, forged } = await mixed("SHA-384", "SHA-256");
+      const empty: CoseKey = { ...s.key, pub: new Uint8Array() };
+      const namesEmpty = {
+        ...forged,
+        key_id: hexOf((await coseKeyThumbprint(empty, "SHA-256"))!),
+      };
+      vi.stubGlobal("crypto", { subtle: undefined });
+      try {
+        expect(await grade(forged, [s.key])).toBe("invalid");
+        expect(await grade(namesEmpty, [empty, s.key])).toBe("invalid");
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+  mldsa(
+    "emptying the candidate list during verification keeps the selected key",
+    async () => {
+      const { record, keys } = await mixed("SHA-256", "SHA-384");
+      noMlDsa(() => keys.splice(0));
+      expect(await grade(record, keys)).toBe("unchecked");
+    },
+  );
+  mldsa("a -49 record refuses a SHA-384 key_id", async () => {
+    const { record, keys } = await mixed("SHA-256", "SHA-384", -49);
+    expect(await grade(record, keys)).toBe("invalid");
+  });
+});
