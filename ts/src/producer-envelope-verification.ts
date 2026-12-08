@@ -9,7 +9,7 @@ import {
   verifyWithKey,
   type CoseKey,
 } from "./cosekey.js";
-import { jcs, JsonNumber, sha256Hex } from "./json.js";
+import { digestCapability, jcs, JsonNumber, sha256Hex } from "./json.js";
 import { nestedTooDeep } from "./nesting.js";
 import {
   CONTENT_TYPE,
@@ -383,15 +383,19 @@ export async function verifyProducerEnvelope(
       uncheckedKeys.set(result, named);
       return result;
     };
-    // Copied before the first await, as selectKey's own snapshot is.
-    const eligible = keys
-      .filter(
-        (k) =>
-          k.kty === KTY_AKP &&
-          k.alg === alg &&
-          k.pub.length === algSpec.publicKeySize,
-      )
-      .map((k) => ({ ...k, pub: Uint8Array.from(k.pub) }));
+    // Only where no candidate can be selected (a SHA-384 kid and no
+    // SubtleCrypto) are all eligible ones needed, copied before the first await.
+    const eligible =
+      kid.length === 48 && digestCapability() !== "webcrypto"
+        ? keys
+            .filter(
+              (k) =>
+                k.kty === KTY_AKP &&
+                k.alg === alg &&
+                k.pub.length === algSpec.publicKeySize,
+            )
+            .map((k) => ({ ...k, pub: Uint8Array.from(k.pub) }))
+        : [];
     const selection = await selectKey(kid, keys);
     if (!selection.found) {
       // With no digest for this kid length nothing could be compared, so
