@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-//! Runs `vectors/pq-mldsa/envelope/`, as `go/envelope/pq_vectors_test.go`
-//! does, and checks the record-level entry point under ML-DSA.
+//! Runs `vectors/pq-mldsa/envelope/` and `record/`, as
+//! `go/envelope/pq_vectors_test.go` does, and checks the record-level entry point under ML-DSA.
 
 use agent_action_capsule::cosekey::{self, Key, ThumbprintHash};
 use agent_action_capsule::envelope::{
@@ -64,6 +64,27 @@ fn pq_envelope_corpus() {
             assert!(result.public_key.is_empty(), "{name}");
             assert_eq!(result.alg, 0, "{name}");
         }
+    }
+}
+
+/// `record/`: the record-level verdict of every kid hash and key_id hash.
+#[test]
+fn pq_record_corpus() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../vectors/pq-mldsa/record/vectors.json");
+    let corpus: Value = serde_json::from_slice(&std::fs::read(path).expect("read")).expect("json");
+    let cases = corpus["cases"].as_array().expect("cases");
+    assert_eq!(corpus["count"].as_u64(), Some(cases.len() as u64));
+    assert_eq!(cases.len(), 16);
+    for case in cases {
+        let (verdict, messages) =
+            verify_record_signature_with_keys(&case["record"], &keys_of(case));
+        assert_eq!(
+            Some(verdict),
+            case["expected"]["verdict"].as_str(),
+            "{}: {messages:?}",
+            case["name"]
+        );
     }
 }
 
