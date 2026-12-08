@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+## 0.16.0 — 2026-12-08
+
+Tag `crates/agent-action-capsule-v0.16.0`.
+
+- `bundle`: `verify_bundle_strict_with_keys` takes caller-supplied candidate COSE_Keys, so an ML-DSA-65 (-49) or ML-DSA-87 (-50) record in a strict Evidence Bundle verifies with a key the caller supplied (agent-action-capsule#809). `verify_bundle_strict` is unchanged and, having no keys, still reports such a record's signature invalid.
+
+- `bundle`: `verify_bundle_with_keys`, `verify_composed_with_keys`, `build_evidence_bundle_with_keys` and `build_unproven_bundle_with_keys` take caller-supplied candidate keys for ML-DSA-65 (-49) and ML-DSA-87 (-50) records, and `verify_bundle_strict_with_keys` now also uses them in a `composed/v1` block. For such a record read from a store, `build_evidence_bundle_with_keys` writes `key_id` as the thumbprint its envelope's `kid` carries. A `same_key` join compares the key that verified, so the SHA-256 and SHA-384 thumbprints of one ML-DSA-87 key join, as bundle -04 states (#832). The existing entries and Ed25519 records are unchanged. ([#829](https://github.com/action-state-group/agent-action-capsule/issues/829))
+
+- `bundle`: a `composed/v1` agreement between two members whose producer signatures verify under one public key is `redundant` (reason `same_key`), whatever `key_id` each states. ([#836](https://github.com/action-state-group/agent-action-capsule/issues/836))
+
+- `disclosure`: the Disclosure Envelope builder and verifier and the plain disclosure policy file's entry point (agent-action-capsule#794), at parity with Go, Python and TypeScript on `vectors/disclosure-envelope/` and `vectors/disclosure-policy/`. `build` and `verify_envelope` apply DE-1 through DE-3 with the shared finding codes; `parse_policy` validates the whole policy file, and `build_from_policy` selects exactly one recipient and refuses an unknown, empty or ambiguous recipient, a malformed policy or a member the record lacks with the shared `policy_*` code and no envelope. The module is now public and no longer needs the `bundle` feature.
+
+- `inference_history`: `inference-service-history/2` (agent-action-capsule#672). `Definition` accepts `PROFILE_2`. Under `/2`, a derived table also withholds its total as `complementary` where one model is withheld under the floor beside its partner and the bounds on the two leave one value for it. `check_artifact` refuses a published total in that shape that leaves one value or none, and a withheld `complementary` total beside one model under the floor without its partner. `/0` and `/1` derivation and checks are unchanged.
+
+- `envelope`: the Producer Envelope verifier accepts ML-DSA-65 (-49) and ML-DSA-87 (-50) as well as EdDSA (-8), at parity with Go on `vectors/pq-mldsa/envelope/` (agent-action-capsule#808). `verify_with_keys` takes caller-supplied candidate COSE_Keys and selects the one whose RFC 9679 COSE Key Thumbprint equals `kid` (under SHA-256, or under SHA-384 when `kid` is 48 bytes, the CNSA 2.0 profile, -50 only), with the shared codes `envelope_key_unresolved` and `envelope_key_mismatch`; the envelope size bound is now 8192 bytes, so an envelope of 4097 to 8192 bytes no longer gets `envelope_too_large`. `verify` still verifies -8 as before; given a -49 or -50 envelope it reports the first failing check, `envelope_key_unresolved` when the envelope is otherwise well formed. `VerificationResult` gains `alg`. `verify_record_signature_with_keys` binds a record's `key_id` to that thumbprint for -49 and -50. New `cosekey` module (COSE_Key parsing, thumbprints), and a dependency on RustCrypto `ml-dsa` 0.1.2.
+
+- `disclosure`: the builders refuse an envelope whose own JSON text would nest past the shared 128-level limit, check members in sorted order, and `build` and `build_from_policy` no longer overflow the stack when they refuse a too-deep input (agent-action-capsule#797, agent-action-capsule#799).
+
+- The embedded registry adds the derivation `standard_history/5` (agent-action-capsule#682), marks `standard_history/3` and `/4` deprecated in favour of it (agent-action-capsule#708), and registers the `citation_purpose` value `checkpoint_equivocation` (agent-action-capsule#732).
+
 ## 0.15.0 — 2026-11-27
 
 Tag `crates/agent-action-capsule-v0.15.0`. Consumer: Mesh-LLM/capsules-plugin#335 (`inference-service-history/1`).

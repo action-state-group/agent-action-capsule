@@ -12,7 +12,158 @@ each says which tags it matches.
 
 ## Unreleased
 
-Not in a `python` tag yet: the entries below come after `python/v0.19.0`, and the ones that touched Go or TypeScript also shipped in `go/v0.26.0`, `go/v0.25.0` or `ts/v0.17.0`, under those headings. The Rust crates keep their own Unreleased sections. An entry that touches several packages is listed under each package that shipped it, or has not yet.
+Not in a `ts` tag yet: the entries below come after `ts/v0.17.1`. The ones that touched Python or Go also ship in `python/v0.20.0` or `go/v0.27.0`, under those headings. The Rust crates keep their own Unreleased sections. An entry that touches several packages is listed under each package that shipped it, or has not yet.
+
+- Spec: `spec/verification-display-v0.md` §6.2 lets a Result page draw the Result's aggregate before the verification banner with any notice that qualifies it (for example, that all its records are backfilled) (agent-action-capsule#734). Text only; no wire, vector or verifier change.
+
+- New vector set `vectors/result-root/` (34 cases) for the Result-root gate, run by the Go tests and the TypeScript gate alike (#755).
+
+- ts: a record that carries its own record header in `evidence_record_header` (the evidencebook library's member, not an AAC member) discloses its own `agent_input`, so an `agent_input` shaped like an `evidence_result` header there is no longer read as a book-form Result (`isResultRoot`, `carriesResultDocument`, `buildResultRoot`); a payload-form Result in it still is (#755).
+
+- ts: `buildVerifiedBundleContext` indexes, for a `capsule_id` the bundle lists more than once, the instance whose own identity verifies, as the verifier does; it used to index the first instance even when that one failed and a later one passed, so every reader of `context.records` and `context.recordIndex` read the failed copy (#764).
+
+- Spec: `spec/verification-display-v0.md` §6.2 says a link to a module's row for one requirement counts as a link to the Result's `not_met` claims on that requirement when it gives the row's label and the number of those claims, never one verdict for the row, and following it opens the row with every one of them shown in it and focus on the first (agent-action-capsule#765). Text only; no wire, vector or verifier change.
+
+- Plain disclosure policy file (non-normative tooling, no `spec/` change): one JSON file says which recipient gets which Disclosure Envelope members (`schemas/disclosure-policy-v1.json`, `docs/disclosure-policy.md`). New entry points build the one envelope the policy allows a named recipient, default deny, refusing with no envelope for an unknown, empty or ambiguous recipient, a malformed policy, or a member the record lacks, while DE-1 through DE-3 still run: Python `build_disclosure_envelope_from_policy`, Go `disclosure.BuildFromPolicy`, TypeScript `buildDisclosureEnvelopeFromPolicy`. 24 vectors in `vectors/disclosure-policy/`. The Rust crate's builder and entry point are listed in its own changelog, under 0.16.0 (agent-action-capsule#779).
+
+- Spec: `human-rating/v1` (`spec/judge-record-family-v1.md` §5) gains an optional `rater` member: the rater's `role` and `qualification`, as stated and never verified, and `stated_by` (`rater`, or `designator` for the person who designated the rater, the only value when the rater is not a person). It carries no grader identifier. Additive: every rating without `rater` stays valid, and the released vector `vectors/judge/human-rating/pos-example-org-human-rating.json` is unchanged. Schema, generator, checker (the older vector's bytes pinned as valid), five new vectors, and the TypeScript reader (`readHumanRating` returns `rater` when present) follow. A producer writes `rater` only after the readers of its ratings accept it (agent-action-capsule#786).
+
+- Python and TypeScript: `verify_bundle` / `verifyBundle` and the `composed/v1` options take caller-supplied candidate COSE_Keys (`candidate_keys` / `candidateKeys`), so records signed with ML-DSA-65 (-49) or ML-DSA-87 (-50) verify through them. A `same_key` join compares the key that verified, two members signed by one key are `redundant`, and strict mode never counts an `unchecked` signature as a pass. Ed25519 records verify as before. ([#814](https://github.com/action-state-group/agent-action-capsule/issues/814))
+
+- Python and TypeScript record verification now accept an ML-DSA-87 (-50) `key_id` that is the
+  key's thumbprint under the other hash than the envelope `kid` (SHA-256 or SHA-384), as Rust and Go do.
+
+- TypeScript: on a runtime with no SHA-384 digest, a candidate key of the wrong size no longer makes
+  an ML-DSA record `unchecked`; it is unresolved, so the record is `invalid`.
+
+- Conformance vectors: `vectors/pq-mldsa/record/` pins the record-level ML-DSA verdict for every
+  `kid` and `key_id` thumbprint hash, and Python, Go, TypeScript and Rust check it.
+
+- Docs: the README leads with who the project is for, one released install line per language
+  (PyPI, npm, crates.io, Go module) and a quickstart that verifies the conformance vectors with
+  the released Python package; it states -06 as the posted revision, links CPB -06 and
+  agentactioncapsule.org, and lists every top-level directory. IMPLEMENTATIONS.md gains a table
+  of known implementations, this repository's among them, as equal entries; INTEROP.md marks
+  examples PR #4 as open; `examples/build_and_verify.py` installs from PyPI; MAINTAINERS.md is added.
+
+- Docs: AGENTS.md is the guide for coding agents and new contributors: each tree's prerequisites
+  and test commands, the conformance vectors, the spec build, and the neutrality, leak-lint, DCO
+  and changelog checks. CLAUDE.md now points to it. GOVERNANCE.md describes the capsule-anchor
+  instance and the website that Action State Group runs as one operator's deployments, outside
+  the project's code and specification, and no longer lists them among what transfers to a
+  foundation.
+
+- CI: the neutrality workflow's new `dependencies` job fails a manifest (`go.mod`, `Cargo.toml`,
+  `pyproject.toml`, `package.json`, or a Python script's inline metadata) that depends on an
+  action-state-group repository outside `.github/neutrality-dependencies.json`. A pull request is
+  checked against the allowlist on its base branch as well as its own, so adding such a
+  dependency takes a separate allowlist pull request first.
+
+- Disclosure Envelope builders (Go, Python, TypeScript, Rust) refuse an envelope whose own JSON text would nest past the shared 128-level limit: a preimage deeper than 126 levels or a Capsule deeper than 127 is refused as `disclosure_mismatch`, and the builders check members in sorted order. A policy file with a very long integer now gets the same refusal in every language (Python used to fail earlier, with its own integer-size error). Rust `disclosure::build` and `build_from_policy` no longer overflow the stack when they refuse a too-deep input (agent-action-capsule#797, agent-action-capsule#799). Vectors in `vectors/disclosure-policy/`; limits stated in `docs/disclosure-policy.md`.
+
+### Added
+
+- `spec/host-log-witness-v0.md` (informational): a host that runs many holders' shelves has one checkpoint of its own witnessed per tick, and each holder gets a host chain from its shelf checkpoint to the witnessed host checkpoint. Each member has a fixed slot per tick, the tick's salt and tree depth are committed in the host log's entry, and a receiver reports a host-chain stamp as one through a host log, never as fork detection. `spec/witnessed-checkpoint-v0.md`'s follow-up carries the chain as `host_chain`, in place of `receipts`, and the answer to a follow-up with a chain gains a `host_chain` outcome; the answer to a follow-up with `receipts` is unchanged (evidencebook#1085).
+
+- Docs: IMPLEMENTATIONS.md discloses that an Action State Group engineer wrote the capsules-plugin and that an editor of this draft is listed as a Mesh-LLM maintainer, and states which DPS interop cases its CI replays. Text only.
+
+- Docs: MAINTAINERS.md adds Ethan Zhang (Action State Group) as a repository maintainer. Draft authorship is unchanged.
+
+- Python and TypeScript: the Producer Envelope verifiers (agent-action-capsule#807) verify ML-DSA-65 (-49) and ML-DSA-87 (-50) as well as EdDSA (-8) where the runtime has an ML-DSA backend (otherwise they report not checked, below), with the same results as Go's `envelope.VerifyWithKeys` on `vectors/pq-mldsa/envelope/` (11 cases) and the same finding codes in the same order, including `envelope_key_unresolved` and `envelope_key_mismatch`. One algorithm table fixes each algorithm's signature length and `kid` rule; an ML-DSA `kid` is the COSE Key Thumbprint (RFC 9679) of the AKP key, SHA-256 or, for -50 under the CNSA 2.0 profile, SHA-384, and the key is selected from caller-supplied candidates whose `kty` and `alg` must match. The envelope size bound rises from 4096 to 8192 bytes because ML-DSA signatures are larger, so an envelope of 4097 to 8192 bytes now gets its first failing check, not `envelope_too_large`, and the candidate-key and envelope decoders accept at most 16 elements in any one array or map, as Go does. `verify_producer_envelope` and `verifyProducerEnvelope` take the candidate keys as an optional last argument; without them a -8 envelope verifies as before and a -49 or -50 envelope is `envelope_key_unresolved`, as Go's `Verify`. Their results gain `alg` and `kid`.
+
+- Python and TypeScript: the record-level entry points `verify_record_signature` and `verifyRecordSignature` take the candidate keys and, for -49 and -50, bind the record's `key_id` to a COSE Key Thumbprint of the key that verified (under the hash `key_id`'s own length selects, whichever the envelope `kid` uses; SHA-384 for -50 only), where -8 still binds it to the raw key. A well-formed ML-DSA envelope whose signature the runtime cannot check, with a matching `key_id`, grades the new verdict `unchecked`, never `invalid`; `unchecked` is not `authored`, and it is a library verdict, not a specification verdict (Go never returns it).
+
+- TypeScript: ML-DSA is verified with WebCrypto where the runtime has it (Node from 24.7) and there is no new runtime dependency. Where it does not, `verifyProducerEnvelope` returns `ok: false`, no finding and `signatureNotChecked`, which is not a failed signature: check it before treating `ok` false as invalid; `probeMlDsa` and `mldsaAvailable` (beside `probeEd25519` and `ed25519Available`) say whether the runtime can check ML-DSA. New `parseCoseKey`, `coseKeyThumbprint` and `ALGORITHMS` exports.
+
+- Spec: Evidence Result v0 gains an optional document member, `applicability_as_of`
+  (`spec/evidence-result-v0.md` §4.3, AAC#369, the 2026-10-25 ruling): the calendar date "in
+  force" is judged against, for an evaluation of past activity. Absent means the UTC date of
+  `generated_at`, as before, so every Result that validated before validates and reads unchanged.
+  It MUST be a calendar date no later than the UTC date of `generated_at`, and a reader shows both
+  dates. The schema, the Python reference checker, Go `evidenceresult.Check` and the TypeScript
+  reader (`asOfDate`, `ResultRoot.applicabilityAsOf`) enforce and expose it. Eight vectors in
+  `vectors/evidence-result/`.
+
+- Spec: §1 gains a non-normative note on how the 2026-09-22 ruled text and the binding rule on
+  `not_evaluable` read together (AAC#358). The ruled text and the rule are unchanged:
+  `not_evaluable` records that no judgment was made, and the claim's `sufficiency` carries the
+  reason.
+
+- TypeScript: the outcome card's dating rule is public API (#757): `caseRecord`, `conversationDate`, `buildDating` (which now takes any `{dated, judgedDay}` list) and `hostCaseDay`, with the `CaseDays` type of `OutcomeReportOptions.caseDays`. No behavior change.
+
+- TypeScript: a `standard_history` card check (#758), `checkStandardHistoryCard` and `isStandardHistoryCard`, for `standard_history/1` to `/5` giving the results of Python's `check_card` and Go's `CheckAs` on every shared vector (SH §6), and the two per-deal rules a holder's page applies, `standardHistoryDealCounted` and `standardHistoryDealReadable`. It runs every case of `vectors/standard-history-v0/`. Both are exported from the Node and the browser entry.
+
+- New vector set `vectors/standard-history-reader/` (26 cases), run by Python, Go and TypeScript: how the reference card checks handle input SH does not describe (unknown request tokens, values that are not cards, the 128-level nesting limit, malformed policy windows, as-of times and deal entries, an `assetScale` written `2.0`). It records implementation behavior, not an SH requirement.
+
+- Interop: `docs/interop/ucp-extension.md` is a non-normative design note for a UCP extension, `org.agentactioncapsule.shopping.evidence_link`. The extension links a UCP checkout and its order to the evidence records each side keeps: a deal id, the sealed terms, the deal record (which commits to the AP2 mandate) and one record per order event, returns included (agent-action-capsule#801). The extension schema is at `schemas/ucp-extension-v0.json`. An end-to-end example is at `schemas/examples/ucp-extension/`, with its capsules in `vectors/ucp-extension/`, checked by `schemas/check_ucp_extension_examples.py` with `ucp-schema` 1.4.1 against UCP `v2026-08-25` at commit `87dd4b1f`, vendored in `schemas/vendor/ucp/` (Apache-2.0). No specification, wire or verifier change. The extension is not published or proposed to UCP.
+
+## python 0.20.0 — 2026-12-08
+
+- Spec: `spec/verification-display-v0.md` §6.2 lets a Result page draw the Result's aggregate before the verification banner with any notice that qualifies it (for example, that all its records are backfilled) (agent-action-capsule#734). Text only; no wire, vector or verifier change.
+
+- Spec: `spec/verification-display-v0.md` §6.2 says a link to a module's row for one requirement counts as a link to the Result's `not_met` claims on that requirement when it gives the row's label and the number of those claims, never one verdict for the row, and following it opens the row with every one of them shown in it and focus on the first (agent-action-capsule#765). Text only; no wire, vector or verifier change.
+
+- Plain disclosure policy file (non-normative tooling, no `spec/` change): one JSON file says which recipient gets which Disclosure Envelope members (`schemas/disclosure-policy-v1.json`, `docs/disclosure-policy.md`). New entry points build the one envelope the policy allows a named recipient, default deny, refusing with no envelope for an unknown, empty or ambiguous recipient, a malformed policy, or a member the record lacks, while DE-1 through DE-3 still run: Python `build_disclosure_envelope_from_policy`, Go `disclosure.BuildFromPolicy`, TypeScript `buildDisclosureEnvelopeFromPolicy`. 24 vectors in `vectors/disclosure-policy/`. The Rust crate's builder and entry point are listed in its own changelog, under 0.16.0 (agent-action-capsule#779).
+
+- Python and TypeScript: `verify_bundle` / `verifyBundle` and the `composed/v1` options take caller-supplied candidate COSE_Keys (`candidate_keys` / `candidateKeys`), so records signed with ML-DSA-65 (-49) or ML-DSA-87 (-50) verify through them. A `same_key` join compares the key that verified, two members signed by one key are `redundant`, and strict mode never counts an `unchecked` signature as a pass. Ed25519 records verify as before. ([#814](https://github.com/action-state-group/agent-action-capsule/issues/814))
+
+- Python and TypeScript record verification now accept an ML-DSA-87 (-50) `key_id` that is the
+  key's thumbprint under the other hash than the envelope `kid` (SHA-256 or SHA-384), as Rust and Go do.
+
+- Conformance vectors: `vectors/pq-mldsa/record/` pins the record-level ML-DSA verdict for every
+  `kid` and `key_id` thumbprint hash, and Python, Go, TypeScript and Rust check it.
+
+- Docs: the README leads with who the project is for, one released install line per language
+  (PyPI, npm, crates.io, Go module) and a quickstart that verifies the conformance vectors with
+  the released Python package; it states -06 as the posted revision, links CPB -06 and
+  agentactioncapsule.org, and lists every top-level directory. IMPLEMENTATIONS.md gains a table
+  of known implementations, this repository's among them, as equal entries; INTEROP.md marks
+  examples PR #4 as open; `examples/build_and_verify.py` installs from PyPI; MAINTAINERS.md is added.
+
+- Docs: AGENTS.md is the guide for coding agents and new contributors: each tree's prerequisites
+  and test commands, the conformance vectors, the spec build, and the neutrality, leak-lint, DCO
+  and changelog checks. CLAUDE.md now points to it. GOVERNANCE.md describes the capsule-anchor
+  instance and the website that Action State Group runs as one operator's deployments, outside
+  the project's code and specification, and no longer lists them among what transfers to a
+  foundation.
+
+- CI: the neutrality workflow's new `dependencies` job fails a manifest (`go.mod`, `Cargo.toml`,
+  `pyproject.toml`, `package.json`, or a Python script's inline metadata) that depends on an
+  action-state-group repository outside `.github/neutrality-dependencies.json`. A pull request is
+  checked against the allowlist on its base branch as well as its own, so adding such a
+  dependency takes a separate allowlist pull request first.
+
+- Disclosure Envelope builders (Go, Python, TypeScript, Rust) refuse an envelope whose own JSON text would nest past the shared 128-level limit: a preimage deeper than 126 levels or a Capsule deeper than 127 is refused as `disclosure_mismatch`, and the builders check members in sorted order. A policy file with a very long integer now gets the same refusal in every language (Python used to fail earlier, with its own integer-size error). Rust `disclosure::build` and `build_from_policy` no longer overflow the stack when they refuse a too-deep input (agent-action-capsule#797, agent-action-capsule#799). Vectors in `vectors/disclosure-policy/`; limits stated in `docs/disclosure-policy.md`.
+
+### Added
+
+- `spec/host-log-witness-v0.md` (informational): a host that runs many holders' shelves has one checkpoint of its own witnessed per tick, and each holder gets a host chain from its shelf checkpoint to the witnessed host checkpoint. Each member has a fixed slot per tick, the tick's salt and tree depth are committed in the host log's entry, and a receiver reports a host-chain stamp as one through a host log, never as fork detection. `spec/witnessed-checkpoint-v0.md`'s follow-up carries the chain as `host_chain`, in place of `receipts`, and the answer to a follow-up with a chain gains a `host_chain` outcome; the answer to a follow-up with `receipts` is unchanged (evidencebook#1085).
+
+- Docs: IMPLEMENTATIONS.md discloses that an Action State Group engineer wrote the capsules-plugin and that an editor of this draft is listed as a Mesh-LLM maintainer, and states which DPS interop cases its CI replays. Text only.
+
+- Inference-Service History `inference-service-history/2` (#672, SH-8): `/1` with one more complementary rule (§6.2 item 6). Take a table where one cell is withheld `below_floor` beside its `complementary` partner. When the bounds the two cells must keep (1 to `floor` − 1, at least `floor`, at most the smallest published cell) leave one value for the withheld cell, the total is withheld `complementary` too. A checker refuses a published total in that shape that leaves one value or none, and no longer sums a total with no dimension cell beside it, which `/1` requires to be 0. It accepts a withheld `complementary` total beside one cell under the floor only with its partner. A node serving `/2` Standard Histories serves no `/0` or `/1` ones under the same key, nor `/2` ones under a key that has served either (§6.1 item 10). `/2` is served under `evidence-interop/1` only. §12 states the floor's promise per table, with its two exceptions (a floor of 2, and a table with no cell left published), and corrects how `/1`'s text explained the models 3, 5, 5 example. `/0` and `/1` are frozen. New History frame documents for `/2`, the vector set `vectors/inference-service-history-v2/` (28 cases), and `vectors/inference-service-history-v2-base/` (the 28 `evidence-interop/1` base cases under `/2`). Go's `inferencehistory` adds `Profile2` and checks the rule under it.
+
+- Docs: MAINTAINERS.md adds Ethan Zhang (Action State Group) as a repository maintainer. Draft authorship is unchanged.
+
+- Test vectors: `vectors/personal-history-basic-v0` is regenerated from evidencebook `14049a70ddb19d7010624e740d97b5e62ddad17b`, whose book sealer now writes the signed Capsule member `evidence_time_marker` (`{"rule":1}`) on every record it seals (evidencebook#1336), so every record id, checkpoint and signature in `responder-run.json` changed. The previous `run_sha256` (`8cbf6272ab8f42c534e45e0b1f90358cbb88b5e3cf0263bf79bd92d53d606684`) is gone; the new one is `c65753e375e77eeaa477590500c03f2f21ac38fa60a55dbdde6be3b81fc975e7`. `vectors/personal-history-outcome-v0` and `vectors/coverage-declaration-v0`, which pin that run's digest, are regenerated with it. The cases, their expected statuses and every `spec/` file are unchanged.
+
+- Python and TypeScript: the Producer Envelope verifiers (agent-action-capsule#807) verify ML-DSA-65 (-49) and ML-DSA-87 (-50) as well as EdDSA (-8) where the runtime has an ML-DSA backend (otherwise they report not checked, below), with the same results as Go's `envelope.VerifyWithKeys` on `vectors/pq-mldsa/envelope/` (11 cases) and the same finding codes in the same order, including `envelope_key_unresolved` and `envelope_key_mismatch`. One algorithm table fixes each algorithm's signature length and `kid` rule; an ML-DSA `kid` is the COSE Key Thumbprint (RFC 9679) of the AKP key, SHA-256 or, for -50 under the CNSA 2.0 profile, SHA-384, and the key is selected from caller-supplied candidates whose `kty` and `alg` must match. The envelope size bound rises from 4096 to 8192 bytes because ML-DSA signatures are larger, so an envelope of 4097 to 8192 bytes now gets its first failing check, not `envelope_too_large`, and the candidate-key and envelope decoders accept at most 16 elements in any one array or map, as Go does. `verify_producer_envelope` and `verifyProducerEnvelope` take the candidate keys as an optional last argument; without them a -8 envelope verifies as before and a -49 or -50 envelope is `envelope_key_unresolved`, as Go's `Verify`. Their results gain `alg` and `kid`.
+
+- Python and TypeScript: the record-level entry points `verify_record_signature` and `verifyRecordSignature` take the candidate keys and, for -49 and -50, bind the record's `key_id` to a COSE Key Thumbprint of the key that verified (under the hash `key_id`'s own length selects, whichever the envelope `kid` uses; SHA-384 for -50 only), where -8 still binds it to the raw key. A well-formed ML-DSA envelope whose signature the runtime cannot check, with a matching `key_id`, grades the new verdict `unchecked`, never `invalid`; `unchecked` is not `authored`, and it is a library verdict, not a specification verdict (Go never returns it).
+
+- Python: ML-DSA verification uses `cryptography.hazmat.primitives.asymmetric.mldsa`, so the `envelope` and `dev` extras now require `cryptography>=48` (47.0.0 has the module but its standard wheels carry no ML-DSA backend). A runtime without a backend reports the envelope as not checked (`signature_checked` false, no finding), not as a failed signature: `ok` false with `signature_checked` false is not a failed signature, so check it before treating `ok` false as invalid. New `agent_action_capsule.cosekey` parses COSE_Keys and computes thumbprints.
+
+- TypeScript: ML-DSA is verified with WebCrypto where the runtime has it (Node from 24.7) and there is no new runtime dependency. Where it does not, `verifyProducerEnvelope` returns `ok: false`, no finding and `signatureNotChecked`, which is not a failed signature: check it before treating `ok` false as invalid; `probeMlDsa` and `mldsaAvailable` (beside `probeEd25519` and `ed25519Available`) say whether the runtime can check ML-DSA. New `parseCoseKey`, `coseKeyThumbprint` and `ALGORITHMS` exports.
+
+- New vector set `vectors/standard-history-reader/` (26 cases), run by Python, Go and TypeScript: how the reference card checks handle input SH does not describe (unknown request tokens, values that are not cards, the 128-level nesting limit, malformed policy windows, as-of times and deal entries, an `assetScale` written `2.0`). It records implementation behavior, not an SH requirement.
+
+- Interop: `docs/interop/ucp-extension.md` is a non-normative design note for a UCP extension, `org.agentactioncapsule.shopping.evidence_link`. The extension links a UCP checkout and its order to the evidence records each side keeps: a deal id, the sealed terms, the deal record (which commits to the AP2 mandate) and one record per order event, returns included (agent-action-capsule#801). The extension schema is at `schemas/ucp-extension-v0.json`. An end-to-end example is at `schemas/examples/ucp-extension/`, with its capsules in `vectors/ucp-extension/`, checked by `schemas/check_ucp_extension_examples.py` with `ucp-schema` 1.4.1 against UCP `v2026-08-25` at commit `87dd4b1f`, vendored in `schemas/vendor/ucp/` (Apache-2.0). No specification, wire or verifier change. The extension is not published or proposed to UCP.
+
+- Python CLI: `verify --store` reads a directory holding `ledger.db` through a ledger loader, a
+  callable registered under the entry point group `agent_action_capsule.ledger_loaders` by the
+  package that writes the ledger (contract in `docs/ledger-grade.md`). Such a directory is never
+  read from an older `manifest.json`. Signatures are not checked, as for the other ledger forms. Records a loader gives as
+  `unsigned_capsule` or `entry` are counted apart, never as verified evidence; their results say `checks_ok`, not `ok`.
 
 - Spec: Person Signature v0 (`spec/person-signature-v0.md`, informational). A person's signature,
   made with the person's own key, over the digest of a record that another party signed, carried
@@ -146,6 +297,7 @@ Not in a `python` tag yet: the entries below come after `python/v0.19.0`, and th
   Its counting table and wording pack are in `spec/history-frame/` (History frame §6.1), its row
   in `spec/REGISTRY.md` §16, and its 11 vectors in `vectors/standard-history-v0/vectors-5.json`,
   among them a shop purchase with a dispute the holder raised.
+
 - Python and Go: `agent_action_capsule.standard_history` and `go/standardhistory` derive and check
   `standard_history/5` cards (`DERIVATION_5`; `Derivation5`).
 
@@ -157,9 +309,94 @@ Not in a `python` tag yet: the entries below come after `python/v0.19.0`, and th
 
 - Spec: Evidence Request -04 MCP binding (§10.3) adds an optional wake under the MCP Events extension (SEP-3415, Final, `io.modelcontextprotocol/events`): an event type `evidence_request.arrived` whose `data` is a pointer only (`kind`, `request_digest`, optional `carriage_id`), so a party whose octets arrive over a carriage it does not listen on, such as the Nostr mailbox carriage (`spec/bindings/nostr-mailbox-v0.md`), need not poll. Receiving the event proves nothing; the octets travel and verify as before. A Related Work subsection compares OpenID for Verifiable Presentations 1.0 and DCQL. No wire format change for requests or replies, no registry or vector change.
 
+- Registry: `spec/REGISTRY.md` §11 registers the `citation_purpose` value `checkpoint_equivocation`, a citing record of two checkpoints whose signatures verify under one signing key, for one log and size, with different roots (evidencebook#116; its Mesh implementation is Mesh-LLM/capsules-plugin). Added to the three packaged copies and to the TypeScript registry set (with the Python and TypeScript tests that mirror it). No definition or vector changes.
+
+## go 0.27.0 — 2026-12-08
+
 - Go `evidenceresult.CheckRecords` (#742): checks a Result whose close and calibration claims cite records by another digest than their JSON digest, as `spec/evidence-result-v0.md` §4.1 resolves them: a Capsule cited by its Capsule ID with its disclosed `agent_input`, or an evidence-book record of a published Capsule cited by the carried Capsule's ID with the carried Capsule's disclosed `agent_input`. Each `Record` carries the digest it is cited by and what it discloses, or is marked `Withheld`: a withheld record is checked only for its presence (a withheld rating leaves a calibration claim valid, the one summary must be disclosed, a withheld Close is refused, a withheld record makes no link, as a record not supplied makes none; #749 asks the spec whether it should hold the state back), and two entries for one digest that disagree are refused. `Check` is unchanged. The TypeScript reader does not check calibration claims yet (#747).
 
 - Registry: `spec/REGISTRY.md` §11 registers the `citation_purpose` value `checkpoint_equivocation`, a citing record of two checkpoints whose signatures verify under one signing key, for one log and size, with different roots (evidencebook#116; its Mesh implementation is Mesh-LLM/capsules-plugin). Added to the three packaged copies and to the TypeScript registry set (with the Python and TypeScript tests that mirror it). No definition or vector changes.
+
+- Spec: `spec/verification-display-v0.md` §6.2 lets a page whose root is an Evidence Result and whose banner state is verified or incomplete draw the Result's aggregate, the page's check counts with links to the Result's claims whose `verdict` is `not_met`, and one line from the module that states the Result before the verification banner, and nothing else before it. Every other page keeps the banner first: while the checks run (checking), when the state is failed (including a refusal under section 8) or unable to verify, and on any page whose root is not an Evidence Result (capsule-viewer#605). Text only; no wire, vector or verifier change.
+
+- Spec: Evidence Request -04 (`spec/draft-mih-agent-evidence-request-04`) opens from posted -03 and clarifies Caller Invariance (§5): invariance constrains the bytes a responder serves, not how long it serves them, and besides Pending and no answer a signed refusal is the only alternative to identical bytes (`retention_expired` where a retention commitment covered the subject and has lapsed, otherwise the reason that applies, typically `no_such_subject` or `policy_declined`). Retention Commitments (§9) state that retention is declared up front and that a later shortening applies only to subjects not covered by an unexpired commitment. No BCP 14 keyword, wire format, registry or vector changes; `spec/Makefile` now builds -04. Acknowledgments carries a placeholder pending a naming decision. ([#737](https://github.com/action-state-group/agent-action-capsule/issues/737))
+
+- Spec: Evidence Request -04 MCP binding (§10.3) adds an optional wake under the MCP Events extension (SEP-3415, Final, `io.modelcontextprotocol/events`): an event type `evidence_request.arrived` whose `data` is a pointer only (`kind`, `request_digest`, optional `carriage_id`), so a party whose octets arrive over a carriage it does not listen on, such as the Nostr mailbox carriage (`spec/bindings/nostr-mailbox-v0.md`), need not poll. Receiving the event proves nothing; the octets travel and verify as before. A Related Work subsection compares OpenID for Verifiable Presentations 1.0 and DCQL. No wire format change for requests or replies, no registry or vector change.
+
+- Spec: `spec/verification-display-v0.md` §6.2 lets a Result page draw the Result's aggregate before the verification banner with any notice that qualifies it (for example, that all its records are backfilled) (agent-action-capsule#734). Text only; no wire, vector or verifier change.
+
+- Go `evidenceresult.RootOf` and `evidenceresult.CarriesResult` (#755): the Result-root gate in Go, so hosts stop keeping their own copies. `CarriesResult` is the dispatch test (the verified root discloses a Result in payload or book form, whatever the document's shape); `RootOf` returns the root's capsule id, member, form and document, or a `*RootError` whose `Kind` and data (`NotResult`, `Carriers`) let a caller word its own refusal. Both read only records whose identity verified and members whose disclosure matched. The new `vectors/result-root/` (34 cases) is run by the Go tests and the TypeScript gate alike.
+
+- Spec: `spec/verification-display-v0.md` §6.2 says a link to a module's row for one requirement counts as a link to the Result's `not_met` claims on that requirement when it gives the row's label and the number of those claims, never one verdict for the row, and following it opens the row with every one of them shown in it and focus on the first (agent-action-capsule#765). Text only; no wire, vector or verifier change.
+
+- Plain disclosure policy file (non-normative tooling, no `spec/` change): one JSON file says which recipient gets which Disclosure Envelope members (`schemas/disclosure-policy-v1.json`, `docs/disclosure-policy.md`). New entry points build the one envelope the policy allows a named recipient, default deny, refusing with no envelope for an unknown, empty or ambiguous recipient, a malformed policy, or a member the record lacks, while DE-1 through DE-3 still run: Python `build_disclosure_envelope_from_policy`, Go `disclosure.BuildFromPolicy`, TypeScript `buildDisclosureEnvelopeFromPolicy`. 24 vectors in `vectors/disclosure-policy/`. The Rust crate's builder and entry point are listed in its own changelog, under 0.16.0 (agent-action-capsule#779).
+
+- Go: `envelope.VerifyRecordSignatureWithKeys` grades a record signed with ML-DSA-65 (-49) or ML-DSA-87 (-50) under caller-supplied candidate keys, binding the record's `key_id` to the RFC 9679 COSE Key Thumbprint of the verified key (SHA-256, or SHA-384 for -50), as Rust's `verify_record_signature_with_keys` does. `VerifyRecordSignature` grades -8 records as before; an ML-DSA record given to it is `invalid`, now naming `envelope_key_unresolved` when the envelope is otherwise well formed. ([#811](https://github.com/action-state-group/agent-action-capsule/issues/811))
+
+- Go: `bundle.Options`, `BuildOptions` and `UnprovenOptions` gain `CandidateKeys`, so strict and composed Bundle verification and both Bundle producers handle records signed with ML-DSA-65 (-49) or ML-DSA-87 (-50) under caller-supplied keys. For such a record read from a store, `BuildEvidenceBundle` writes `key_id` as the thumbprint its envelope's `kid` carries. A `same_key` join compares the key that verified, so the SHA-256 and SHA-384 thumbprints of one ML-DSA-87 key join, as bundle -04 states (#832). `envelope.RecordSigner` and `envelope.ProtectedKID` are new. `VerifyBundleForPage` stays Ed25519-only, and Ed25519 records are unchanged. ([#829](https://github.com/action-state-group/agent-action-capsule/issues/829))
+
+- Evidence Bundle draft -04, `composed/v1` `same_key`: two members have the same key when their keys are one public key. An ML-DSA `record_signature` key, which a root record names by its SHA-256 or SHA-384 COSE Key Thumbprint (RFC 9679), is compared as the SHA-256 thumbprint of the key that verified, so both thumbprints of one ML-DSA-87 key join; a reported key stays the record's `key_id`. -04 now cites the Agent Action Capsule profile at -07. Two members whose producer signatures verify under one public key are `redundant`, whatever `key_id` each states. A record's `key_id` names the key its envelope verifies under, in the hash its own length selects, which need not be the `kid`'s. New vectors `vectors/pq-mldsa/same-key/` (6 cases, written by `go/cmd/pq_vectors`), run by all four implementations. ([#832](https://github.com/action-state-group/agent-action-capsule/issues/832))
+
+- Conformance vectors: `vectors/pq-mldsa/record/` pins the record-level ML-DSA verdict for every
+  `kid` and `key_id` thumbprint hash, and Python, Go, TypeScript and Rust check it.
+
+- Go and Rust `composed/v1`: an agreement between two members whose producer signatures verify under one public key is now `redundant` (reason `same_key`) even when their `key_id` strings differ, as with both thumbprints of one ML-DSA-87 key or one Ed25519 key in two hex cases (bundle draft -04). `vectors/pq-mldsa/same-key/` gains two cases. ([#836](https://github.com/action-state-group/agent-action-capsule/issues/836))
+
+- Docs: the README leads with who the project is for, one released install line per language
+  (PyPI, npm, crates.io, Go module) and a quickstart that verifies the conformance vectors with
+  the released Python package; it states -06 as the posted revision, links CPB -06 and
+  agentactioncapsule.org, and lists every top-level directory. IMPLEMENTATIONS.md gains a table
+  of known implementations, this repository's among them, as equal entries; INTEROP.md marks
+  examples PR #4 as open; `examples/build_and_verify.py` installs from PyPI; MAINTAINERS.md is added.
+
+- Docs: AGENTS.md is the guide for coding agents and new contributors: each tree's prerequisites
+  and test commands, the conformance vectors, the spec build, and the neutrality, leak-lint, DCO
+  and changelog checks. CLAUDE.md now points to it. GOVERNANCE.md describes the capsule-anchor
+  instance and the website that Action State Group runs as one operator's deployments, outside
+  the project's code and specification, and no longer lists them among what transfers to a
+  foundation.
+
+- CI: the neutrality workflow's new `dependencies` job fails a manifest (`go.mod`, `Cargo.toml`,
+  `pyproject.toml`, `package.json`, or a Python script's inline metadata) that depends on an
+  action-state-group repository outside `.github/neutrality-dependencies.json`. A pull request is
+  checked against the allowlist on its base branch as well as its own, so adding such a
+  dependency takes a separate allowlist pull request first.
+
+- Disclosure Envelope builders (Go, Python, TypeScript, Rust) refuse an envelope whose own JSON text would nest past the shared 128-level limit: a preimage deeper than 126 levels or a Capsule deeper than 127 is refused as `disclosure_mismatch`, and the builders check members in sorted order. A policy file with a very long integer now gets the same refusal in every language (Python used to fail earlier, with its own integer-size error). Rust `disclosure::build` and `build_from_policy` no longer overflow the stack when they refuse a too-deep input (agent-action-capsule#797, agent-action-capsule#799). Vectors in `vectors/disclosure-policy/`; limits stated in `docs/disclosure-policy.md`.
+
+### Added
+
+- `spec/host-log-witness-v0.md` (informational): a host that runs many holders' shelves has one checkpoint of its own witnessed per tick, and each holder gets a host chain from its shelf checkpoint to the witnessed host checkpoint. Each member has a fixed slot per tick, the tick's salt and tree depth are committed in the host log's entry, and a receiver reports a host-chain stamp as one through a host log, never as fork detection. `spec/witnessed-checkpoint-v0.md`'s follow-up carries the chain as `host_chain`, in place of `receipts`, and the answer to a follow-up with a chain gains a `host_chain` outcome; the answer to a follow-up with `receipts` is unchanged (evidencebook#1085).
+
+- Docs: IMPLEMENTATIONS.md discloses that an Action State Group engineer wrote the capsules-plugin and that an editor of this draft is listed as a Mesh-LLM maintainer, and states which DPS interop cases its CI replays. Text only.
+
+- Inference-Service History `inference-service-history/2` (#672, SH-8): `/1` with one more complementary rule (§6.2 item 6). Take a table where one cell is withheld `below_floor` beside its `complementary` partner. When the bounds the two cells must keep (1 to `floor` − 1, at least `floor`, at most the smallest published cell) leave one value for the withheld cell, the total is withheld `complementary` too. A checker refuses a published total in that shape that leaves one value or none, and no longer sums a total with no dimension cell beside it, which `/1` requires to be 0. It accepts a withheld `complementary` total beside one cell under the floor only with its partner. A node serving `/2` Standard Histories serves no `/0` or `/1` ones under the same key, nor `/2` ones under a key that has served either (§6.1 item 10). `/2` is served under `evidence-interop/1` only. §12 states the floor's promise per table, with its two exceptions (a floor of 2, and a table with no cell left published), and corrects how `/1`'s text explained the models 3, 5, 5 example. `/0` and `/1` are frozen. New History frame documents for `/2`, the vector set `vectors/inference-service-history-v2/` (28 cases), and `vectors/inference-service-history-v2-base/` (the 28 `evidence-interop/1` base cases under `/2`). Go's `inferencehistory` adds `Profile2` and checks the rule under it.
+
+- Docs: MAINTAINERS.md adds Ethan Zhang (Action State Group) as a repository maintainer. Draft authorship is unchanged.
+
+- Spec: `draft-mih-scitt-agent-action-capsule-07` opens in tree. A Producer Envelope's `alg` is EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50) (RFC 9964), all three of which a verifier implements; signers default to -49. An ML-DSA `kid` is the COSE Key Thumbprint (RFC 9679) of the AKP key, selected from caller-supplied candidates, and the CNSA 2.0 profile is -50 with a SHA-384 thumbprint. Re-anchoring names the post-quantum boundary (re-anchor before the end of 2030, NIST IR 8547), and a Re-anchor Statement's receipt carries a protected thumbprint `kid`. An envelope valid under -06 is valid under -07.
+
+- Go: `envelope.VerifyWithKeys` verifies -49 and -50 envelopes, with the new findings `envelope_key_unresolved` and `envelope_key_mismatch`. `envelope.Verify` verifies -8 as before; given a -49 or -50 envelope, which it used to refuse as `envelope_algorithm_mismatch`, it now reports the first failing check, `envelope_key_unresolved` when the envelope is otherwise well formed. The envelope size bound rises from 4096 to 8192 bytes for ML-DSA-87, so an envelope of 4097 to 8192 bytes gets its first failing check, not `envelope_too_large`. The settlement verifier calls `Verify` and passes no candidate keys, so an ML-DSA envelope stays unresolved there; the Bundle verifiers take candidate keys (#829). The new `cosekey` package parses OKP and AKP COSE_Keys and computes their thumbprints, `witness.VerifyCOSEReceiptUnder` verifies EdDSA and ML-DSA receipts (`VerifyCOSEReceipt` is unchanged), and the new `reanchor` package verifies a re-anchor chain's receipts and digest links.
+
+- Vectors: `vectors/pq-mldsa/` (11 envelope, 12 re-anchor chain cases), written by `go/cmd/pq_vectors` with Go 1.27 `crypto/mldsa` and checked byte for byte by its test.
+
+- Spec: Evidence Result v0 gains an optional document member, `applicability_as_of`
+  (`spec/evidence-result-v0.md` §4.3, AAC#369, the 2026-10-25 ruling): the calendar date "in
+  force" is judged against, for an evaluation of past activity. Absent means the UTC date of
+  `generated_at`, as before, so every Result that validated before validates and reads unchanged.
+  It MUST be a calendar date no later than the UTC date of `generated_at`, and a reader shows both
+  dates. The schema, the Python reference checker, Go `evidenceresult.Check` and the TypeScript
+  reader (`asOfDate`, `ResultRoot.applicabilityAsOf`) enforce and expose it. Eight vectors in
+  `vectors/evidence-result/`.
+
+- Spec: §1 gains a non-normative note on how the 2026-09-22 ruled text and the binding rule on
+  `not_evaluable` read together (AAC#358). The ruled text and the rule are unchanged:
+  `not_evaluable` records that no judgment was made, and the claim's `sufficiency` carries the
+  reason.
+
+- New vector set `vectors/standard-history-reader/` (26 cases), run by Python, Go and TypeScript: how the reference card checks handle input SH does not describe (unknown request tokens, values that are not cards, the 128-level nesting limit, malformed policy windows, as-of times and deal entries, an `assetScale` written `2.0`). It records implementation behavior, not an SH requirement.
+
+- Interop: `docs/interop/ucp-extension.md` is a non-normative design note for a UCP extension, `org.agentactioncapsule.shopping.evidence_link`. The extension links a UCP checkout and its order to the evidence records each side keeps: a deal id, the sealed terms, the deal record (which commits to the AP2 mandate) and one record per order event, returns included (agent-action-capsule#801). The extension schema is at `schemas/ucp-extension-v0.json`. An end-to-end example is at `schemas/examples/ucp-extension/`, with its capsules in `vectors/ucp-extension/`, checked by `schemas/check_ucp_extension_examples.py` with `ucp-schema` 1.4.1 against UCP `v2026-08-25` at commit `87dd4b1f`, vendored in `schemas/vendor/ucp/` (Apache-2.0). No specification, wire or verifier change. The extension is not published or proposed to UCP.
 
 ## ts 0.17.1 — 2026-12-02
 
@@ -169,6 +406,12 @@ Tag `ts/v0.17.1`. The pull requests that changed `ts/` since `ts/v0.17.0`:
 - spec(registry): register citation_purpose checkpoint_equivocation (evidencebook#116) (#732)
 
 - ts: `OutcomeReportOptions.caseDays` (additive) lets a host date each conversation of a case-set Result by the UTC source day of its case, keyed by the case record its claims cite; `buildOutcomeReportModel` then sets the conversation's `day` and `dated` (`basis: "source"`), `days` and `dating.counts`, never `judgedDay`. A conversation with no valid entry, and every call without the option, are unchanged (#752).
+
+- Spec: `spec/verification-display-v0.md` §6.2 lets a page whose root is an Evidence Result and whose banner state is verified or incomplete draw the Result's aggregate, the page's check counts with links to the Result's claims whose `verdict` is `not_met`, and one line from the module that states the Result before the verification banner, and nothing else before it. Every other page keeps the banner first: while the checks run (checking), when the state is failed (including a refusal under section 8) or unable to verify, and on any page whose root is not an Evidence Result (capsule-viewer#605). Text only; no wire, vector or verifier change.
+
+- Spec: Evidence Request -04 (`spec/draft-mih-agent-evidence-request-04`) opens from posted -03 and clarifies Caller Invariance (§5): invariance constrains the bytes a responder serves, not how long it serves them, and besides Pending and no answer a signed refusal is the only alternative to identical bytes (`retention_expired` where a retention commitment covered the subject and has lapsed, otherwise the reason that applies, typically `no_such_subject` or `policy_declined`). Retention Commitments (§9) state that retention is declared up front and that a later shortening applies only to subjects not covered by an unexpired commitment. No BCP 14 keyword, wire format, registry or vector changes; `spec/Makefile` now builds -04. Acknowledgments carries a placeholder pending a naming decision. ([#737](https://github.com/action-state-group/agent-action-capsule/issues/737))
+
+- Spec: Evidence Request -04 MCP binding (§10.3) adds an optional wake under the MCP Events extension (SEP-3415, Final, `io.modelcontextprotocol/events`): an event type `evidence_request.arrived` whose `data` is a pointer only (`kind`, `request_digest`, optional `carriage_id`), so a party whose octets arrive over a carriage it does not listen on, such as the Nostr mailbox carriage (`spec/bindings/nostr-mailbox-v0.md`), need not poll. Receiving the event proves nothing; the octets travel and verify as before. A Related Work subsection compares OpenID for Verifiable Presentations 1.0 and DCQL. No wire format change for requests or replies, no registry or vector change.
 
 ## go 0.26.0 — 2026-11-28
 
