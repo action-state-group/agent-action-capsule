@@ -16,6 +16,8 @@ Not in a `ts` tag yet: the entries below come after `ts/v0.17.1`. The ones that 
 
 - Spec: `spec/verification-display-v0.md` §6.2 lets a Result page draw the Result's aggregate before the verification banner with any notice that qualifies it (for example, that all its records are backfilled) (agent-action-capsule#734). Text only; no wire, vector or verifier change.
 
+- New vector set `vectors/result-root/` (34 cases) for the Result-root gate, run by the Go tests and the TypeScript gate alike (#755).
+
 - ts: a record that carries its own record header in `evidence_record_header` (the evidencebook library's member, not an AAC member) discloses its own `agent_input`, so an `agent_input` shaped like an `evidence_result` header there is no longer read as a book-form Result (`isResultRoot`, `carriesResultDocument`, `buildResultRoot`); a payload-form Result in it still is (#755).
 
 - ts: `buildVerifiedBundleContext` indexes, for a `capsule_id` the bundle lists more than once, the instance whose own identity verifies, as the verifier does; it used to index the first instance even when that one failed and a later one passed, so every reader of `context.records` and `context.recordIndex` read the failed copy (#764).
