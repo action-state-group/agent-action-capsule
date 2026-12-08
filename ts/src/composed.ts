@@ -22,6 +22,7 @@ import { verifyEd25519Strict } from "./ed25519-strict.js";
 import { isHex64, jcs, jsonDigest, sha256Hex } from "./json.js";
 import { recordLoggedUnderCheckpoint } from "./bundle.js";
 import { verifyRecordSignature } from "./producer-envelope-verification.js";
+import { coseKeyThumbprint, KTY_AKP, type CoseKey } from "./cosekey.js";
 
 /**
  * The `composed/v1` Evidence Bundle extension, verified
@@ -70,6 +71,14 @@ export interface ComposedMemberClaims {
  * derivable.
  */
 export interface ComposedOptions {
+  /**
+   * The caller's COSE_Key public keys for root records signed with ML-DSA-65
+   * (-49) or ML-DSA-87 (-50). Without its key, such a record's producer
+   * signature does not verify.
+   * A signature that verifies shows a key the caller supplied, not that the
+   * key belongs to any named signer.
+   */
+  readonly candidateKeys?: readonly CoseKey[];
   readonly controllerBindings?: readonly Record<string, unknown>[];
   readonly bindingRevocations?: readonly Record<string, unknown>[];
   /**
@@ -745,6 +754,8 @@ const isEmptyHistory = (body: Obj): boolean =>
 /** One member's side of a controller_binding join. */
 interface BindingSide {
   readonly key: string | undefined;
+  /** The verified ML-DSA key's SHA-256 thumbprint, when `key` names one. */
+  readonly signer?: string;
   readonly at: Instant | undefined;
 }
 
@@ -945,16 +956,53 @@ type Derived = {
   keys?: { member: string; key: string }[];
 };
 
+const bytesToHex = (bytes: Uint8Array): string =>
+  Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+
+/**
+ * The public key under which a record's producer signature verifies: an
+ * ML-DSA key by its SHA-256 COSE Key Thumbprint, whichever thumbprint
+ * `key_id` states, an Ed25519 key by its raw bytes. Undefined for a record
+ * that is unsigned or does not verify here.
+ */
+async function verifiedSigner(
+  record: Obj,
+  keys: readonly CoseKey[],
+): Promise<{ kind: "akp" | "ed25519"; id: string } | undefined> {
+  const { verdict } = await verifyRecordSignature(record, keys);
+  if (verdict !== "authored" || !isString(record.key_id)) return undefined;
+  // An authored record's key_id names the key that verified.
+  const keyId = record.key_id.toLowerCase();
+  const hash = keyId.length === 96 ? "SHA-384" : "SHA-256";
+  for (const key of keys) {
+    if (key.kty !== KTY_AKP) continue;
+    const print = await coseKeyThumbprint(key, hash);
+    if (print === undefined || bytesToHex(print) !== keyId) continue;
+    const sha256 = await coseKeyThumbprint(key, "SHA-256");
+    if (sha256 === undefined) return undefined;
+    return { kind: "akp", id: bytesToHex(sha256) };
+  }
+  return { kind: "ed25519", id: keyId };
+}
+
 /**
  * A root record's same_key side: its `key_id` when its producer signature
  * verifies under that key, never a key it merely names; undefined for a
- * record that is unsigned or whose signature does not verify.
+ * record that is unsigned or whose signature does not verify. An ML-DSA side
+ * compares as the key that verified (-04 "Joins").
  */
-async function signerSide(record: Obj): Promise<BindingSide | undefined> {
-  const { verdict } = await verifyRecordSignature(record);
+async function signerSide(
+  record: Obj,
+  keys: readonly CoseKey[],
+): Promise<BindingSide | undefined> {
+  const signer = await verifiedSigner(record, keys);
   const key = record.key_id;
-  if (verdict !== "authored" || !isString(key)) return undefined;
-  return { key, at: parseRecordTime(record.timestamp) };
+  if (signer === undefined || !isString(key)) return undefined;
+  return {
+    key,
+    ...(signer.kind === "akp" ? { signer: signer.id } : {}),
+    at: parseRecordTime(record.timestamp),
+  };
 }
 
 /**
@@ -968,10 +1016,11 @@ async function keySides(
   members: readonly Member[],
   views: ReadonlyMap<string, HistoryView>,
   checkpoints: ReadonlyMap<string, EmptyCheckpoint>,
+  keys: readonly CoseKey[],
 ): Promise<BindingSide[] | undefined> {
   const sides: BindingSide[] = [];
   for (const m of members) {
-    const found = await memberKey(m, views, checkpoints);
+    const found = await memberKey(m, views, checkpoints, keys);
     if (found === undefined) return undefined;
     if (
       j.basis === "controller_binding" &&
@@ -1011,6 +1060,7 @@ async function memberKey(
   m: Member,
   views: ReadonlyMap<string, HistoryView>,
   checkpoints: ReadonlyMap<string, EmptyCheckpoint>,
+  keys: readonly CoseKey[],
 ): Promise<{ side: BindingSide; source: KeySource } | undefined> {
   if (m.body === undefined) return undefined;
   if (m.history === true) {
@@ -1034,7 +1084,7 @@ async function memberKey(
   const record = rootRecord(m);
   if (record === undefined) return undefined;
   if (Object.hasOwn(record, "signature") || Object.hasOwn(record, "key_id")) {
-    const side = await signerSide(record);
+    const side = await signerSide(record, keys);
     return side === undefined
       ? undefined
       : { side, source: "record_signature" };
@@ -1057,6 +1107,7 @@ async function keySources(
   byId: ReadonlyMap<string, Member>,
   views: ReadonlyMap<string, HistoryView>,
   checkpoints: ReadonlyMap<string, EmptyCheckpoint>,
+  keys: readonly CoseKey[],
 ): Promise<{ member: string; source: KeySource }[] | undefined> {
   if (!HISTORY_BASES.has(j.basis)) return undefined;
   const out: { member: string; source: KeySource }[] = [];
@@ -1064,7 +1115,7 @@ async function keySources(
     const m = byId.get(id)!;
     const found =
       m.outcome === "artifact"
-        ? await memberKey(m, views, checkpoints)
+        ? await memberKey(m, views, checkpoints, keys)
         : undefined;
     out.push({ member: id, source: found?.source ?? "none" });
   }
@@ -1096,7 +1147,10 @@ async function keyedLink(
 ): Promise<{ linked: boolean; derivable: boolean }> {
   if (j.basis === "same_key")
     return {
-      linked: a.key !== undefined && b.key !== undefined && a.key === b.key,
+      linked:
+        a.key !== undefined &&
+        b.key !== undefined &&
+        (a.signer ?? a.key) === (b.signer ?? b.key),
       derivable: true,
     };
   return controllerBindingLink(j, a, b, options);
@@ -1154,6 +1208,7 @@ async function derivedState(
       [withRecords[0]!, empty[0]!],
       views,
       checkpoints,
+      options.candidateKeys ?? [],
     );
     if (sides === undefined) return { differences: [] };
     const { linked, derivable } = await keyedLink(
@@ -1171,7 +1226,13 @@ async function derivedState(
     };
   }
   if (keyed) {
-    const sides = await keySides(j, [a, b], views, checkpoints);
+    const sides = await keySides(
+      j,
+      [a, b],
+      views,
+      checkpoints,
+      options.candidateKeys ?? [],
+    );
     if (sides === undefined) return { differences: [] };
     const { linked, derivable } = await keyedLink(
       j,
@@ -1278,12 +1339,13 @@ function historyTimes(
 }
 
 // go/bundle/composed.go:418-445
-function corroboration(
+async function corroboration(
   j: Join,
   derived: JoinState | undefined,
   byId: ReadonlyMap<string, Member>,
   observers: ReadonlyMap<string, ObserverDeclaration>,
-): CorroborationResult {
+  keys: readonly CoseKey[],
+): Promise<CorroborationResult> {
   if (derived !== "agree")
     return { members: j.members, result: "not_applicable" };
   const a = byId.get(j.members[0])!;
@@ -1304,6 +1366,15 @@ function corroboration(
   if (j.basis === "controller_binding") reasons.push("controller_binding");
   // A same_key agreement is one key signing or answering for both members.
   if (j.basis === "same_key") reasons.push("same_key");
+  // One public key signed both root records, named by key_id strings that
+  // differ (-04 "Observers").
+  if (reasons.length === 0) {
+    const [x, y] = await Promise.all(
+      [a, b].map((m) => verifiedSigner(rootRecord(m) ?? {}, keys)),
+    );
+    if (x !== undefined && x.kind === y?.kind && x.id === y.id)
+      reasons.push("same_key");
+  }
   if (reasons.length > 0)
     return {
       members: j.members,
@@ -1727,7 +1798,13 @@ export async function verifyComposed(
       options,
     );
     const times = historyTimes(j, byId, views);
-    const sources = await keySources(j, byId, views, checkpoints);
+    const sources = await keySources(
+      j,
+      byId,
+      views,
+      checkpoints,
+      options.candidateKeys ?? [],
+    );
     const result: ComposedJoinResult["result"] =
       derived === undefined
         ? "not_derivable"
@@ -1750,7 +1827,15 @@ export async function verifyComposed(
       failed.push(`join_state_mismatch:${pair}`);
     else if (result === "not_derivable")
       withheld.push(`join_not_derivable:${pair}`);
-    corroborations.push(corroboration(j, derived, byId, observers));
+    corroborations.push(
+      await corroboration(
+        j,
+        derived,
+        byId,
+        observers,
+        options.candidateKeys ?? [],
+      ),
+    );
   }
 
   const status: ComposedStatus =

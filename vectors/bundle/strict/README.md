@@ -61,14 +61,18 @@ least one record and every record's identity holds. Otherwise it fails with
 `seq` is the record's `log_coordinates.seq` from its membership, or `null`.
 
 **`signatures`.** A record's producer signature is its local-only `signature`
-(the hex Producer Envelope) and `key_id` (hex raw Ed25519 key):
+(the hex Producer Envelope) and `key_id` (hex raw Ed25519 key; for ML-DSA-65
+and ML-DSA-87, the hex COSE Key Thumbprint of a key the caller supplies):
 
 - `unclaimed`: neither member is present. A member present as JSON `null`
   is present (`invalid-null-members`).
 - `invalid`: only one of them is present, either is not a string of hex digit
   pairs (upper or lower case, no whitespace), or the envelope does not verify
   under `key_id` over the Capsule ID recomputed from the record's own content.
-- `authored`: otherwise.
+- `unchecked`: the envelope is ML-DSA, `key_id` names a supplied key and this
+  runtime cannot check the signature.
+- `authored`: otherwise. For ML-DSA it means verified with a key the caller
+  supplied, not that the key belongs to any named signer.
 
 The Capsule ID is recomputed as the record's `canonicalization_id` declares.
 Under `jcs`, every member except `capsule_id`, `signature` and `key_id` is
@@ -76,10 +80,10 @@ committed. Any other value, the withdrawn `jcs-n` and an absent or `null`
 member included, is `invalid`. The carried `capsule_id` is not read.
 
 The claim's findings are `producer_signature_invalid:<id>` for each invalid
-record, then `producer_signature_unclaimed:<id>` for each unclaimed one. The
-claim fails when a record is invalid, when there are no records, or when a
-record is unclaimed and the caller passed `require_signature`. It is
-`withheld` when a record is unclaimed, and `pass` otherwise.
+record, then `producer_signature_unchecked:<id>` for each unchecked one, then
+`producer_signature_unclaimed:<id>` for each unclaimed one. The claim fails when a record is invalid, when there are no records, or when a
+record is unclaimed or unchecked and the caller passed `require_signature`. It
+is `withheld` when a record is unclaimed or unchecked, and `pass` otherwise.
 
 **`checkpoint`.**
 

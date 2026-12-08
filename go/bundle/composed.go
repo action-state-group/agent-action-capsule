@@ -67,7 +67,7 @@ type Options struct {
 	// a composed/v1 join reads. An Ed25519 (-8) record is unaffected. A
 	// record that verifies with one of them matches a key the caller
 	// supplied, which does not show whose key it is. Where verifiers should
-	// get them is open (agent-action-capsule#814).
+	// get them is open (agent-action-capsule#842).
 	CandidateKeys []cosekey.Key
 }
 

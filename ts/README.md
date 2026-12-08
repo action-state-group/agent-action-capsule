@@ -34,6 +34,15 @@ verdict (`result.strict.verdict`: `VALID`, `INCOMPLETE` or `INVALID`). Pass
 is trusted without it. CLL's COSE checkpoint verifier verifies the signed
 checkpoint in Node and in a browser alike.
 
+A record signed with ML-DSA (-49, -50) names its key only by thumbprint:
+`verifyBundle(bundle, { strict: true, candidateKeys })` takes the candidate
+COSE_Key public keys (`parseCoseKey`) from the caller, as does the
+`candidateKeys` option of `verifyComposed`. For such a record, `authored` means
+verified with a key the caller supplied: the signature matches that key, not that
+the key belongs to any named signer. A signature this runtime cannot check is
+`unchecked`, never a pass. The Bundle carries no ML-DSA public keys today;
+whether it should is open (agent-action-capsule#842).
+
 `verificationBanner(context, stamps)` states that verdict as the banner of a
 page, one of the states of
 [`spec/verification-display-v0.md`](../spec/verification-display-v0.md) section

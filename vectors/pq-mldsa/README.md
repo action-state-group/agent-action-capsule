@@ -115,7 +115,5 @@ members whose producer signatures verify under one public key are redundant):
 ## Who runs these
 
 `envelope/` and `record/` are run by Go, Python, TypeScript and Rust;
-`reanchor/` by Go (`go/reanchor`); `same-key/` by Go (`go/bundle`) and Rust,
-whose composed verifiers take candidate keys. The Python and TypeScript
-composed verifiers take no candidate keys yet
-(agent-action-capsule#814).
+`reanchor/` by Go (`go/reanchor`); `same-key/` by Go (`go/bundle`), Python,
+TypeScript and Rust.
