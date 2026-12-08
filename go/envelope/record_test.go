@@ -3,6 +3,7 @@ package envelope
 
 import (
 	"crypto"
+	"crypto/ed25519"
 	"crypto/mldsa"
 	"encoding/hex"
 	"encoding/json"
@@ -122,7 +123,7 @@ func TestVerifyRecordSignatureWithKeysMLDSA(t *testing.T) {
 		"-49 with a SHA-384 key_id": {mldsaRecord(t, private65, COSEAlgorithmMLDSA65, key65, crypto.SHA256, crypto.SHA384), keys, "ML-DSA signature"},
 		"raw public key as key_id":  {changed(record, "key_id", hex.EncodeToString(key65.Pub)), keys, "ML-DSA signature"},
 		"another key's thumbprint": {changed(record, "key_id", hex.EncodeToString(cosekey.Thumbprint(other, crypto.SHA256))),
-			keys, "ML-DSA signature"},
+			append([]cosekey.Key{other}, keys...), "ML-DSA signature"},
 		"key_id not hex":     {changed(record, "key_id", "zz"), keys, "malformed"},
 		"tampered content":   {changed(record, "action_type", "other"), keys, "ML-DSA signature"},
 		"tampered signature": {changed(record, "signature", flipLast(t, record["signature"].(string))), keys, "ML-DSA signature"},
@@ -140,4 +141,33 @@ func TestVerifyRecordSignatureWithKeysMLDSA(t *testing.T) {
 
 	verdict, _ := VerifyRecordSignature(record)
 	assert.Equal(t, Invalid, verdict)
+}
+
+// The failure wording for an EdDSA record is the one it had before ML-DSA.
+func TestVerifyRecordSignatureEdDSAMessage(t *testing.T) {
+	private := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+	public := private.Public().(ed25519.PublicKey)
+	record := map[string]interface{}{"canonicalization_id": "jcs", "action_type": "ed25519-test"}
+	capsuleID, err := recordCapsuleID(record)
+	require.NoError(t, err)
+	payload, err := hex.DecodeString(capsuleID)
+	require.NoError(t, err)
+	mode, err := cbor.CanonicalEncOptions().EncMode()
+	require.NoError(t, err)
+	protected, err := mode.Marshal(map[int64]interface{}{1: COSEAlgorithmEdDSA, 3: ContentType, 4: []byte(public)})
+	require.NoError(t, err)
+	signature := ed25519.Sign(private, sigStructure(protected, payload))
+	data, err := mode.Marshal(cbor.Tag{Number: 18, Content: []interface{}{protected, map[int64]interface{}{}, payload, signature}})
+	require.NoError(t, err)
+	record["capsule_id"] = capsuleID
+	record["signature"] = hex.EncodeToString(data)
+	record["key_id"] = hex.EncodeToString(public)
+
+	verdict, messages := VerifyRecordSignature(record)
+	require.Equal(t, Authored, verdict, messages)
+
+	verdict, messages = VerifyRecordSignature(changed(record, "action_type", "other"))
+	require.Equal(t, Invalid, verdict)
+	require.Equal(t, []string{"capsule_id=" + capsuleID + ": self-attested Ed25519 signature does not verify against key_id -- " +
+		"content, signature, or key_id was tampered or forged"}, messages)
 }

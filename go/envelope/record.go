@@ -98,7 +98,7 @@ func VerifyRecordSignatureWithKeys(value interface{}, candidates []cosekey.Key) 
 	if len(result.Findings) > 0 {
 		switch finding := result.Findings[0]; finding.Code {
 		case "envelope_key_unresolved", "envelope_key_mismatch":
-			return Invalid, []string{fmt.Sprintf("capsule_id=%s: producer envelope key not resolved (%s): %s", carried, finding.Code, finding.Detail)}
+			return Invalid, []string{fmt.Sprintf("capsule_id=%s: producer envelope key error (%s): %s", carried, finding.Code, finding.Detail)}
 		}
 	}
 	kind := "Ed25519"
