@@ -1,0 +1,186 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""``verify --store`` over a ledger read by an installed ledger loader. The
+loader here is in-test: agent-action-capsule reads no ledger tables."""
+import json
+from pathlib import Path
+
+import pytest
+from test_cli_store_inputs import BACKFILL, DISCLOSURE, PADDING, STAMP, _capsule, _ledger_store, _line
+
+from agent_action_capsule import cli
+from agent_action_capsule.cli import main
+
+
+def _position(number: int, obj: dict, record_class: str) -> dict:
+    return {"position": number, "id": obj["capsule_id"], "class": record_class, "line": _line(obj)[:-1]}
+
+
+def _entries() -> list:
+    return [
+        (_capsule() | {"signature": "00", "key_id": "11" * 32}, "capsule"),
+        (_capsule("pos-blocked"), "unsigned_capsule"),
+        (PADDING["pos-padding-a"]["record"], "capsule"),
+        (STAMP, "entry"),
+        (DISCLOSURE, "entry"),
+        (BACKFILL, "entry"),
+    ]
+
+
+def _records() -> list:
+    return [_position(n, obj, cls) for n, (obj, cls) in enumerate(_entries(), start=1)]
+
+
+class _EntryPoint:
+    def __init__(self, loader, value="provider:load"):
+        self.value, self._loader = value, loader
+
+    def load(self):
+        return self._loader
+
+
+def _install(monkeypatch, *loaders) -> None:
+    monkeypatch.setattr(cli, "_ledger_loaders", lambda: list(loaders))
+
+
+def _ledger(root: Path) -> Path:
+    """A directory holding ledger.db; only the loader gives it meaning."""
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "ledger.db").write_bytes(b"not opened by this package")
+    return root
+
+
+def _serve(monkeypatch, records: list) -> list:
+    asked = []
+    _install(monkeypatch, _EntryPoint(lambda directory: asked.append(directory) or iter(records)))
+    return asked
+
+
+def _build(kind: str, monkeypatch, root: Path) -> Path:
+    if kind == "loader":
+        _serve(monkeypatch, _records())
+        return _ledger(root)
+    return _ledger_store(root, [b"".join(_line(obj) for obj, _ in _entries())])
+
+
+@pytest.mark.parametrize("kind", ["ledger_store", "loader"])
+def test_same_verification_over_both_ledger_forms(tmp_path, capsys, monkeypatch, kind):
+    assert main(["verify", "--store", str(_build(kind, monkeypatch, tmp_path / "l"))]) == 0
+    out = capsys.readouterr().out
+    assert "Store-level verification of 2 capsule(s)" in out
+    assert "3 bookkeeping entries not checked (1 checkpoint stamp, 1 witness backfill, 1 disclosure record)" in out
+    assert "1 padding record checked" in out
+
+
+@pytest.mark.parametrize("kind", ["ledger_store", "loader"])
+def test_focus_capsule_against_both_ledger_forms(tmp_path, capsys, monkeypatch, kind):
+    capsule = tmp_path / "c.json"
+    capsule.write_text(json.dumps(_capsule()))
+    assert main(["verify", "--store", str(_build(kind, monkeypatch, tmp_path / "l")), str(capsule), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["ok"] is True
+
+
+def test_the_loader_gets_the_directory_and_old_segments_are_not_read(tmp_path, capsys, monkeypatch):
+    root = _ledger(_ledger_store(tmp_path / "l", [_line(_capsule()) + _line(_capsule("pos-blocked"))]))
+    asked = _serve(monkeypatch, _records()[:1])
+    assert main(["verify", "--store", str(root)]) == 0
+    assert asked == [str(root)]
+    assert "Store-level verification of 1 capsule(s)" in capsys.readouterr().out
+
+
+def test_a_tampered_capsule_is_not_ok(tmp_path, monkeypatch):
+    _serve(monkeypatch, [_position(1, _capsule() | {"operator": "someone else"}, "capsule")])
+    assert main(["verify", "--store", str(_ledger(tmp_path / "l"))]) == 1
+
+
+def _bad(line: bytes) -> dict:
+    return {"position": 1, "id": _capsule()["capsule_id"], "class": "entry", "line": line}
+
+
+_TEXT = _line(_capsule())[:-1]
+
+
+@pytest.mark.parametrize(
+    ("record", "message"),
+    [
+        ({"position": 1, "id": "cc" * 32, "refusal": "record is corrupt"}, "position 1: record is corrupt"),
+        (_bad(_line(_capsule("pos-blocked"))[:-1]), "capsule_id is not the position's"),
+        (_bad(b"[1]"), "capsule_id is not the position's"),
+        (_bad(b"{"), "not one line of UTF-8 JSON"),
+        (_bad(b"\xff"), "not one line of UTF-8 JSON"),
+        (_bad(_TEXT + b"\n"), "not one line of UTF-8 JSON"),
+        (_bad(b'{"capsule_id":"' + b"0" * 64 + b'",' + _TEXT[1:]), "unique member names"),
+        (_bad(b'{"x":NaN,' + _TEXT[1:]), "not one line of UTF-8 JSON"),
+        (_bad(b"[" * 200 + b"]" * 200), "not one line of UTF-8 JSON"),
+    ],
+)
+def test_one_bad_position_is_refused_and_the_rest_verified(tmp_path, capsys, monkeypatch, record, message):
+    _serve(monkeypatch, [record, _position(2, _capsule("pos-blocked"), "unsigned_capsule")])
+    root = str(_ledger(tmp_path / "l"))
+    assert main(["verify", "--store", root]) == 1
+    out = capsys.readouterr().out
+    assert "problem: position 1:" in out and message in out
+    assert "Store-level verification of 1 capsule(s)" in out
+    _serve(monkeypatch, [record, _position(2, _capsule("pos-blocked"), "unsigned_capsule")])
+    assert main(["verify", "--store", root, "--json"]) == 1
+    captured = capsys.readouterr()
+    assert len(json.loads(captured.out)) == 1 and message in captured.err
+
+
+def _raises_midway(directory):
+    yield _records()[0]
+    raise OSError("connection lost")
+
+
+def _raises_at_once(directory):
+    raise RuntimeError("cannot open")
+
+
+def _good() -> dict:
+    return _records()[0]
+
+
+@pytest.mark.parametrize(
+    ("loader", "message"),
+    [
+        (_raises_midway, "OSError: connection lost"),
+        (_raises_at_once, "RuntimeError: cannot open"),
+        (lambda d: None, "TypeError"),
+        (lambda d: [_good(), _good()], "position 2: not a mapping for that position"),
+        (lambda d: [_good() | {"position": True}], "not a mapping for that position"),
+        (lambda d: [b"line"], "not a mapping for that position"),
+        (lambda d: [_good() | {"id": "AA" * 32}], "id is not 64 lowercase hex"),
+        (lambda d: [_good() | {"class": "other"}], "needs a known class"),
+        (lambda d: [_good() | {"line": "text"}], "the line as bytes"),
+        (lambda d: [_good() | {"refusal": "both"}], "a refusal is text and has no line"),
+    ],
+)
+def test_a_ledger_the_loader_cannot_give_whole_verifies_nothing(tmp_path, capsys, monkeypatch, loader, message):
+    _install(monkeypatch, _EntryPoint(loader))
+    assert main(["verify", "--store", str(_ledger(tmp_path / "l"))]) == 2
+    captured = capsys.readouterr()
+    assert message in captured.err and captured.out == ""
+
+
+@pytest.mark.parametrize(
+    "loaders", [[], [_EntryPoint(None, "a:load"), _EntryPoint(None, "b:load")]], ids=["none", "two"]
+)
+def test_exactly_one_loader_is_needed_and_segments_are_never_a_fallback(tmp_path, capsys, monkeypatch, loaders):
+    root = _ledger(_ledger_store(tmp_path / "l", [_line(_capsule())]))
+    _install(monkeypatch, *loaders)
+    assert main(["verify", "--store", str(root)]) == 2
+    captured = capsys.readouterr()
+    assert "needs exactly one installed ledger loader" in captured.err and captured.out == ""
+
+
+def test_an_installed_entry_point_is_found_and_run(tmp_path, capsys, monkeypatch):
+    """Through the real importlib.metadata lookup, from a dist-info on sys.path."""
+    site = tmp_path / "site"
+    info = site / "provider-1.0.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: provider\nVersion: 1.0\n")
+    (info / "entry_points.txt").write_text(f"[{cli.LEDGER_LOADER_GROUP}]\nledger = aac_test_provider:load\n")
+    record = _position(1, _capsule(), "capsule")
+    (site / "aac_test_provider.py").write_text(f"def load(directory):\n    return [{record!r}]\n")
+    monkeypatch.syspath_prepend(str(site))
+    assert main(["verify", "--store", str(_ledger(tmp_path / "l"))]) == 0
+    assert "Store-level verification of 1 capsule(s)" in capsys.readouterr().out

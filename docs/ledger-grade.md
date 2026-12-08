@@ -117,33 +117,42 @@ cases — live in `python/tests/vectors/rung/` and run via
 ## Checking a ledger on disk: `verify --store`
 
 `agent-action-capsule verify --store <ledger>` checks the Capsules a ledger
-holds, in all three forms: a JSONL ledger file, a ledger store directory, and a
-`ledger.db` directory. Each Capsule gets the same Class 1 payload verification
-and chain checks. Bookkeeping entries (checkpoint stamps, disclosure records,
-witness backfills) are counted by kind and not verified.
+holds: a JSONL ledger file, a ledger store directory, or a directory holding
+`ledger.db`. Each Capsule gets the same Class 1 payload verification and chain
+checks. Bookkeeping entries (checkpoint stamps, disclosure records, witness
+backfills) are counted by kind and not verified.
 
-A `ledger.db` directory holds one SQLite file. Its formats are defined by
-others, and this repository only reads them:
+### Ledger loaders
 
-- the layout, with `emit_leaves` and `emit_meta`:
-  [capsule-emit, `docs/ledger-db.md`](https://github.com/action-state-group/capsule-emit/blob/claude/emit-635-ledgerdb-reader/docs/ledger-db.md);
-- the signed records:
-  [the artifact store contract](https://github.com/action-state-group/capsule-emit/blob/main/docs/artifact-store.md);
-- the entry log:
-  [checkpointed-local-log, "Relational schema"](https://github.com/action-state-group/checkpointed-local-log/blob/main/docs/backend-contract.md#relational-schema).
+This package does not read `ledger.db` itself and opens no ledger tables. A
+directory that holds `ledger.db` is read by a **ledger loader**, even when an
+older ledger store's `manifest.json` is beside it. A loader is registered by the
+package that writes the ledger, under the Python entry point group
+`agent_action_capsule.ledger_loaders`. Exactly one must be installed.
 
-A directory that holds `ledger.db` is read from that file, even when an older
-ledger store's `manifest.json` is beside it. The file is opened read only.
+The entry point names a callable that takes the directory path as a string and
+returns an iterable with one mapping per ledger position, in order:
 
-The run is an error, and nothing is verified, when the file cannot be read as a
-whole ledger: it cannot be opened, its `format_version` is unknown, the log has
-a gap, an entry has no body, or `emit_leaves` has a row that is no log entry. A
-single entry is refused and listed as a problem, and the rest are still
-verified, when its body is not one line of JSON with unique member names, names
-another `capsule_id` than its log leaf, or its stored record does not match its
-checksums or its stored Capsule has a top-level `signature` or `key_id` member.
+| Key | Value |
+|---|---|
+| `position` | 1, 2, 3 and so on |
+| `id` | the position's 32-byte id as 64 lowercase hex characters |
+| `class` | `capsule`, `unsigned_capsule` or `entry` |
+| `line` | the record as one line of bytes, without a newline. For a signed record it includes `signature` and `key_id` |
 
-`verify --store` does not check signatures, in any ledger form, including the
-Producer Envelopes of a `ledger.db`'s stored records, and does not check the
-entry log's checkpoints or witness receipts. An `ok` result says the Capsules
-are well formed and consistent, not who signed them, or whether anyone did.
+When the loader cannot give one record, it yields `position`, `id` and a
+`refusal` string in place of `class` and `line`, and goes on. When it cannot
+read the ledger, it raises.
+
+A single position is listed as a problem, and the rest are still verified, when
+the loader refuses it, its line is not one line of UTF-8 JSON with unique member
+names, or the line's `capsule_id` is not the position's id.
+
+The run is an error, and nothing is verified, when no loader or more than one is
+installed, the loader raises at any point, or what it yields does not have the
+shape above.
+
+`class` does not change how a record is checked. `verify --store` does not check
+signatures, in any ledger form, and does not check the ledger's checkpoints or
+witness receipts. An `ok` result says the Capsules are well formed and
+consistent, not who signed them, or whether anyone did.

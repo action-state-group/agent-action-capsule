@@ -12,8 +12,8 @@ Thin wrapper over the library: argument parsing -> ``verify`` / ``verify_store``
     agent-action-capsule verify --store <dir-or-file> [<capsule.json>]
         Store-level chain checks (supersedes / concurrent-supersedes /
         open-items) over a set of capsules: a directory of ``*.json`` files, a
-        ledger store directory, a ``ledger.db`` ledger directory, a JSONL
-        ledger, or one JSON document. A
+        ledger store directory, a ``ledger.db`` directory (through an installed
+        ledger loader), a JSONL ledger, or one JSON document. A
         ledger's bookkeeping lines are counted, not verified; see
         ``_load_store``.
 
@@ -42,10 +42,12 @@ import os
 import re
 import sys
 from collections import Counter
+from collections.abc import Mapping
+from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
 
-from . import ledger_db, verify, verify_store
+from . import verify, verify_store
 from .canonical import json_digest, loads_bounded
 
 EXIT_OK = 0
@@ -243,30 +245,96 @@ def _load_ledger_store(root: Path) -> _Store:
     return store
 
 
-def _load_ledger_db(root: Path) -> _Store:
-    """A ``ledger.db`` ledger directory (see ``ledger_db``): each leaf's body
-    is sorted as a ledger line; a body that does not belong to its leaf, or a
-    damaged artifact record, is a problem and is not verified."""
+#: The entry point group a package registers to read a ledger this module does
+#: not read itself (a directory holding ``ledger.db``). docs/ledger-grade.md
+#: states the contract.
+LEDGER_LOADER_GROUP = "agent_action_capsule.ledger_loaders"
+_RECORD_CLASSES = ("capsule", "unsigned_capsule", "entry")
+
+
+def _ledger_loaders() -> list:
+    found = entry_points()
+    if hasattr(found, "select"):
+        group = found.select(group=LEDGER_LOADER_GROUP)
+    else:  # Python 3.9
+        group = found.get(LEDGER_LOADER_GROUP, [])
+    # One distribution seen twice on sys.path is one loader.
+    return list({ep.value: ep for ep in group}.values())
+
+
+def _reject_constant(token: str) -> None:
+    raise ValueError(f"{token} is not JSON")
+
+
+def _unique_members(pairs: list) -> dict:
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate member")
+    return obj
+
+
+def _add_position(store: _Store, record: Any, number: int) -> None:
+    """Add what a ledger loader yielded for position ``number``. A shape outside
+    the contract raises: the ledger was not read. A refused or unreadable record
+    is a problem at its position."""
+    if not isinstance(record, Mapping) or type(record.get("position")) is not int or record["position"] != number:
+        raise ValueError(f"position {number}: not a mapping for that position")
+    capsule_id = record.get("id")
+    if not isinstance(capsule_id, str) or not _HEX64.fullmatch(capsule_id):
+        raise ValueError(f"position {number}: id is not 64 lowercase hex")
+    where = f"position {number}"
+    if "refusal" in record:
+        if "line" in record or not isinstance(record["refusal"], str):
+            raise ValueError(f"{where}: a refusal is text and has no line")
+        store.problems.append(f"{where}: {record['refusal']}")
+        return
+    line = record.get("line")
+    if record.get("class") not in _RECORD_CLASSES or not isinstance(line, bytes):
+        raise ValueError(f"{where}: needs a known class and the line as bytes")
+    try:
+        if b"\n" in line:
+            raise ValueError("more than one line")
+        item = loads_bounded(
+            line.decode("utf-8"), object_pairs_hook=_unique_members, parse_constant=_reject_constant
+        )
+    except ValueError:
+        store.problems.append(f"{where}: not one line of UTF-8 JSON with unique member names")
+        return
+    if not isinstance(item, dict) or item.get("capsule_id") != capsule_id:
+        store.problems.append(f"{where}: the record's capsule_id is not the position's {capsule_id}")
+        return
+    _add(store, item, where)
+
+
+def _load_through_loader(root: Path) -> _Store:
+    """A ledger read by the installed ledger loader. The whole ledger is read
+    before anything is verified, so a read that fails verifies nothing."""
+    loaders = _ledger_loaders()
+    if len(loaders) != 1:
+        names = ", ".join(sorted(ep.value for ep in loaders)) or "none"
+        raise _StoreUnreadable(
+            f"{root} holds a ledger.db, which needs exactly one installed ledger loader "
+            f"(entry point group {LEDGER_LOADER_GROUP}); installed: {names}"
+        )
     store = _Store()
-    for leaf in ledger_db.read_leaves(root):
-        where = f"{ledger_db.DB_FILENAME} seq {leaf.seq}"
-        if leaf.problem:
-            store.problems.append(f"{where}: {leaf.problem}")
-        else:
-            _add(store, leaf.item, where)
+    try:
+        for number, record in enumerate(loaders[0].load()(str(root)), start=1):
+            _add_position(store, record, number)
+    except Exception as exc:  # a loader is third-party code: any failure is an unread ledger
+        raise _StoreUnreadable(f"ledger loader {loaders[0].value}: {type(exc).__name__}: {exc}") from exc
     return store
 
 
 def _load_store(path: str) -> _Store:
-    """A store is a directory of ``*.json`` capsules, a ``ledger.db`` ledger
-    directory (read from that file whatever else it holds), a ledger store directory
+    """A store is a directory of ``*.json`` capsules, a directory holding
+    ``ledger.db`` (read by a ledger loader whatever else it holds), a ledger store directory
     (one holding ``manifest.json``), a single JSON document (a JSON array, a
     ``{"ledger": [...]}`` object or one capsule), or a JSONL ledger."""
     p = Path(path)
     if p.is_dir():
         # Any ledger.db entry, even a broken one: never fall back to old segments.
-        if os.path.lexists(p / ledger_db.DB_FILENAME):
-            return _load_ledger_db(p)
+        if os.path.lexists(p / "ledger.db"):
+            return _load_through_loader(p)
         if (p / "manifest.json").is_file():
             return _load_ledger_store(p)
         store = _Store()
