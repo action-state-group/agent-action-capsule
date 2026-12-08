@@ -326,13 +326,35 @@ def _record_capsule_id(record: dict) -> str:
     return hashlib.sha256(jcs(canonical)).hexdigest()
 
 
+def _key_id_binds(key_id: bytes, result: VerificationResult, keys: Sequence[cosekey.Key] | None) -> bool:
+    """Whether ``key_id`` names the key of a verified or unchecked envelope.
+
+    -8 names it by the raw key. -49 and -50 name it by a COSE Key Thumbprint
+    under the hash ``key_id``'s length selects (SHA-384 for -50 only), which
+    need not be the hash ``kid`` uses.
+    """
+    if result.alg == COSE_ALGORITHM_EDDSA:
+        return result.public_key == key_id
+    if not result.ok and result.signature_checked:
+        return False
+    algorithm = cosekey.thumbprint_hash(key_id)
+    if algorithm is None or (algorithm == "sha384" and result.alg != COSE_ALGORITHM_MLDSA87):
+        return False
+    if result.public_key is not None:
+        key = cosekey.Key(cosekey.KTY_AKP, result.alg, 0, result.public_key)
+    else:  # unchecked: the candidate kid selected
+        key = cosekey.select(result.kid, keys)
+    return key is not None and cosekey.thumbprint(key, algorithm) == key_id
+
+
 def verify_record_signature(record: object, keys: Sequence[cosekey.Key] | None = None) -> tuple[str, list[str]]:
     """Grade a record's producer signature: ``authored``, ``unclaimed``, ``invalid`` or ``unchecked``.
 
     ``record["signature"]`` is the hex producer envelope and ``record["key_id"]``
-    the hex key identifier: the raw Ed25519 public key for EdDSA (-8), the
-    envelope ``kid`` (the COSE Key Thumbprint of the ML-DSA key) for -49 and
-    -50, whose key the caller supplies in ``keys``. Neither present is
+    the hex key identifier: the raw Ed25519 public key for EdDSA (-8), a COSE
+    Key Thumbprint of the ML-DSA key for -49 and -50, under the hash ``key_id``'s
+    own length selects, whichever ``kid`` uses (SHA-384 for -50 only), whose key
+    the caller supplies in ``keys``. Neither present is
     ``unclaimed`` (an unsigned record, not a forgery); one without the other,
     or an envelope that does not verify over the Capsule ID recomputed from the
     record's own content (``jcs``) with ``key_id`` bound to its key, is
@@ -358,10 +380,9 @@ def verify_record_signature(record: object, keys: Sequence[cosekey.Key] | None =
                 raise ValueError(f"{member} is not hex")
         result = verify_producer_envelope(_record_capsule_id(record), bytes.fromhex(record["signature"]), keys)
         key_id = bytes.fromhex(record["key_id"])
-        # -8 names its key by the raw key itself; -49 and -50 by the thumbprint in kid.
-        bound = result.public_key == key_id if result.alg == COSE_ALGORITHM_EDDSA else result.kid == key_id
+        bound = _key_id_binds(key_id, result, keys)
         ok = result.ok and bound
-        unchecked = not result.ok and not result.signature_checked and result.kid == key_id
+        unchecked = not result.ok and not result.signature_checked and bound
     except (KeyError, ValueError, TypeError, RecursionError) as exc:
         return INVALID, [f"capsule_id={cid}: producer envelope malformed: {type(exc).__name__}: {exc}"]
     if ok:

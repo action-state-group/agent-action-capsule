@@ -182,6 +182,12 @@ fn a_real_mldsa_record_is_authored_when_key_id_is_the_thumbprint() {
             ThumbprintHash::Sha256,
             ThumbprintHash::Sha384,
         ),
+        (
+            cosekey::ALG_MLDSA87,
+            5,
+            ThumbprintHash::Sha384,
+            ThumbprintHash::Sha256,
+        ),
     ] {
         let (envelope, key, _) = mldsa_envelope(alg, seed, hash, &capsule_id);
         let key_id = cosekey::thumbprint(&key, key_id_hash).expect("thumbprint");
