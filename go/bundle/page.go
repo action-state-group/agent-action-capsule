@@ -78,6 +78,9 @@ func Verified(result VerificationResult) bool {
 // selection, against the stated checkpoint; a selection the strict checks
 // call INVALID keeps its plain claims with per-record membership failed, so
 // Verified stays false for it.
+//
+// It takes no candidate keys and is deliberately Ed25519-only: an ML-DSA
+// record signature does not verify here (see Options.CandidateKeys).
 func VerifyBundleForPage(value interface{}) VerificationResult {
 	result := VerifyBundle(value)
 	strict := VerifyStrict(value, StrictOptions{})

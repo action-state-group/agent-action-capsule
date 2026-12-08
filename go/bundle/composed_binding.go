@@ -224,6 +224,9 @@ type bindingSide struct {
 	okKey bool
 	at    time.Time
 	okAt  bool
+	// signer, set for an ML-DSA record signature, is the SHA-256 thumbprint
+	// of the key that verified.
+	signer string
 }
 
 // checkpointSide reads an empty-history member's side from its signed

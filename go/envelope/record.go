@@ -43,14 +43,49 @@ func VerifyRecordSignature(value interface{}) (string, []string) {
 // It returns the verdict and messages, which are empty unless Invalid.
 // It never panics.
 func VerifyRecordSignatureWithKeys(value interface{}, candidates []cosekey.Key) (string, []string) {
+	verdict, messages, _ := gradeRecord(value, candidates)
+	return verdict, messages
+}
+
+// RecordSigner returns the verification of an Authored record's envelope,
+// whose Alg and PublicKey are the key that signed it, whichever form the
+// record's key_id names it in. ok is false for any other verdict of
+// VerifyRecordSignatureWithKeys.
+func RecordSigner(value interface{}, candidates []cosekey.Key) (signer VerificationResult, ok bool) {
+	verdict, _, result := gradeRecord(value, candidates)
+	if verdict != Authored {
+		return VerificationResult{}, false
+	}
+	return result, true
+}
+
+// ProtectedKID returns the protected kid header of a producer envelope, or
+// nil for bytes that are not one. It verifies nothing: after VerifyWithKeys
+// succeeds on the same bytes, it is the key_id a record carrying them states
+// (the raw key for -8, the signer's choice of thumbprint for -49 and -50).
+func ProtectedKID(data []byte) []byte {
+	if len(data) > maxEnvelopeBytes {
+		return nil
+	}
+	protected, _, _, err := decodeEnvelope(data)
+	if err != nil || protected.get(4).kind != kindBytes {
+		return nil
+	}
+	return append([]byte(nil), protected.get(4).bytes...)
+}
+
+// gradeRecord is VerifyRecordSignatureWithKeys with the envelope's
+// verification, which is set only for an Authored record.
+func gradeRecord(value interface{}, candidates []cosekey.Key) (string, []string, VerificationResult) {
+	var none VerificationResult
 	record, isObject := value.(map[string]interface{})
 	if !isObject {
-		return Invalid, []string{"not a mapping"}
+		return Invalid, []string{"not a mapping"}, none
 	}
 	// Recomputing the Capsule ID recurses; a record nested more than
 	// canonical.MaxNestingDepth levels deep is refused before it runs.
 	if canonical.TooDeep(record) {
-		return Invalid, []string{"record is nested too deeply"}
+		return Invalid, []string{"record is nested too deeply"}, none
 	}
 	carried := "<none>"
 	if id, present := record["capsule_id"]; present {
@@ -59,13 +94,13 @@ func VerifyRecordSignatureWithKeys(value interface{}, candidates []cosekey.Key) 
 	_, hasSignature := record["signature"]
 	_, hasKeyID := record["key_id"]
 	if !hasSignature && !hasKeyID {
-		return Unclaimed, nil
+		return Unclaimed, nil, none
 	}
 	if hasSignature != hasKeyID {
-		return Invalid, []string{fmt.Sprintf("capsule_id=%s: only one of signature/key_id present -- malformed producer envelope", carried)}
+		return Invalid, []string{fmt.Sprintf("capsule_id=%s: only one of signature/key_id present -- malformed producer envelope", carried)}, none
 	}
-	malformed := func(err error) (string, []string) {
-		return Invalid, []string{fmt.Sprintf("capsule_id=%s: producer envelope malformed: %v", carried, err)}
+	malformed := func(err error) (string, []string, VerificationResult) {
+		return Invalid, []string{fmt.Sprintf("capsule_id=%s: producer envelope malformed: %v", carried, err)}, none
 	}
 	capsuleID, err := recordCapsuleID(record)
 	if err != nil {
@@ -93,12 +128,12 @@ func VerifyRecordSignatureWithKeys(value interface{}, candidates []cosekey.Key) 
 		ok = keyIDBinds(key, result)
 	}
 	if ok {
-		return Authored, nil
+		return Authored, nil, result
 	}
 	if len(result.Findings) > 0 {
 		switch finding := result.Findings[0]; finding.Code {
 		case "envelope_key_unresolved", "envelope_key_mismatch":
-			return Invalid, []string{fmt.Sprintf("capsule_id=%s: producer envelope key error (%s): %s", carried, finding.Code, finding.Detail)}
+			return Invalid, []string{fmt.Sprintf("capsule_id=%s: producer envelope key error (%s): %s", carried, finding.Code, finding.Detail)}, none
 		}
 	}
 	kind := "Ed25519"
@@ -106,7 +141,7 @@ func VerifyRecordSignatureWithKeys(value interface{}, candidates []cosekey.Key) 
 		kind = "ML-DSA"
 	}
 	return Invalid, []string{fmt.Sprintf("capsule_id=%s: self-attested %s signature does not verify against key_id -- "+
-		"content, signature, or key_id was tampered or forged", carried, kind)}
+		"content, signature, or key_id was tampered or forged", carried, kind)}, none
 }
 
 // keyIDBinds reports whether keyID names the key a verified envelope was
