@@ -17,6 +17,7 @@ import { mldsaAvailable, probeMlDsa } from "../src/json.js";
 import {
   parseCoseKey,
   verifyProducerEnvelope,
+  verifyRecordSignature,
   type CoseKey,
 } from "../src/producer-envelope-verification.js";
 
@@ -48,7 +49,7 @@ const corpus = JSON.parse(
 ) as { count: number; cases: Case[] };
 const hex = (value: string): Uint8Array =>
   Uint8Array.from(Buffer.from(value, "hex"));
-const keysOf = (item: Case): CoseKey[] =>
+const keysOf = (item: { keys: string[] }): CoseKey[] =>
   item.keys.map((k) => parseCoseKey(hex(k)));
 const strict = process.env.AAC_REQUIRE_MLDSA === "1";
 const capable = await probeMlDsa();
@@ -222,4 +223,53 @@ describe("a runtime without WebCrypto ML-DSA", () => {
       ).toEqual(item.expected.finding_codes);
     }
   });
+});
+
+// vectors/pq-mldsa/record: the record-level verdict of every kid hash and
+// key_id hash. A runtime with the digests but no WebCrypto ML-DSA grades
+// exactly the authored cases "unchecked".
+describe("pq-mldsa record vectors", () => {
+  const records = JSON.parse(
+    readFileSync(
+      resolve(
+        import.meta.dirname,
+        "..",
+        "..",
+        "vectors",
+        "pq-mldsa",
+        "record",
+        "vectors.json",
+      ),
+      "utf8",
+    ),
+  ) as {
+    count: number;
+    cases: {
+      name: string;
+      record: unknown;
+      keys: string[];
+      expected: { verdict: string };
+    }[];
+  };
+  it("reads the whole corpus", () => {
+    expect(records.count).toBe(16);
+    expect(records.cases.length).toBe(16);
+    const mldsa87 = records.cases.filter((c) => c.name.startsWith("mldsa87-"));
+    expect(mldsa87.map((c) => c.expected.verdict).sort()).toEqual([
+      ...Array<string>(4).fill("authored"),
+      ...Array<string>(4).fill("invalid"),
+    ]);
+  });
+  for (const item of records.cases)
+    it(item.name, async () => {
+      if (strict) expect(capable).toBe(true);
+      const { verdict } = await verifyRecordSignature(
+        item.record,
+        keysOf(item),
+      );
+      const want = item.expected.verdict;
+      expect(verdict).toBe(
+        !capable && want === "authored" ? "unchecked" : want,
+      );
+    });
 });

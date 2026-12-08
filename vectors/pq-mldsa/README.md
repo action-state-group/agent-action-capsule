@@ -39,6 +39,18 @@ stage:
 | alg-key-mismatch | key alg | envelope_key_mismatch |
 | mldsa65-bad-signature | signature | envelope_signature_invalid |
 
+## record/vectors.json
+
+Record-level verdicts: each case gives a `record` (a Capsule carrying the
+hex Producer Envelope in `signature` and a hex `key_id`), the candidate
+`keys` and `expected.verdict`. For -49 and -50 it holds every `kid` hash
+and `key_id` hash (SHA-256, SHA-384), with `key_id` the thumbprint of the
+signer or of the other candidate. A record is `authored` only when `key_id`
+names the signer and, for -49, both hashes are SHA-256; every other case is
+`invalid`. The two hashes of a -50 record need not match. Messages are not
+compared. A runtime with no ML-DSA verifier reports `unchecked` in place of
+`authored`.
+
 ## reanchor/vectors.json
 
 `trusted_keys` are the Transparency Service keys the verifier trusts. Each case
@@ -66,10 +78,7 @@ re-anchor an earlier statement but registers no `type` value naming one, so
 no positive two-statement chain is pinned; the one two-statement case is a
 negative, a subject that names a statement under the Capsule's type.
 
-## Not covered here
+## Who reads what
 
-Python, TypeScript and Rust do not yet read these vectors, and their envelope
-verifiers do not yet conform to -07: they refuse -49 and -50 as
-`envelope_algorithm_mismatch` and bound an envelope at 4096 bytes. The existing
-`vectors/producer-envelope` corpus is unchanged and every case in it keeps its
-result in all four.
+Go, Python, TypeScript and Rust run `envelope/` and `record/`. Only Go runs
+`reanchor/`.
