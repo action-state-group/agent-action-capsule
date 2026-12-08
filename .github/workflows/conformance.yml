@@ -47,22 +47,30 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install Python reference
+        id: python-install
         working-directory: python
         # `bundle` (checkpointed-local-log) is the Evidence Bundle producer's
         # dependency, which the interlock's producer step runs.
         run: pip install -e ".[dev,bundle]"
-      - name: Check Python reference
-        working-directory: python
-        run: |
-          python -m ruff check .
-          python -m pytest -q
-
+      # Before the Python check, so its Go cross-language tests build and run.
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           # setup-go v6+ sets GOTOOLCHAIN=local, so the installed Go must
           # satisfy go.mod itself rather than download a newer toolchain.
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
+
+      - name: Check Python reference
+        # Runs even when setup-go failed.
+        if: ${{ !cancelled() && steps.python-install.outcome == 'success' }}
+        working-directory: python
+        env:
+          # Fail, not skip, when the Go cross-language tests cannot build.
+          AAC_REQUIRE_GO: "1"
+        run: |
+          python -m ruff check .
+          python -m pytest -q
+
       - name: Check Go conformance implementation
         working-directory: go
         env:
@@ -126,6 +134,22 @@ jobs:
           rustup toolchain install stable --profile minimal --component rustfmt,clippy
           rustup default stable
 
+      # Keyed on the runner image, the compiler and the lock file; only main
+      # saves, so pull requests read main's cache.
+      - name: Rust cache key
+        id: cache-key
+        run: echo "key=rust-conformance-${ImageOS}-${ImageVersion}-$(rustc -V | cut -d' ' -f2)-${{ hashFiles('rust/Cargo.lock') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore the Rust build cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            rust/target
+          key: ${{ steps.cache-key.outputs.key }}
+
       - name: Check the Rust verifier
         run: |
           cargo fmt --check
@@ -170,6 +194,17 @@ jobs:
       # resolves them from the registry index, as a real upload would.
       - name: Publish dry run, evidence-request (no upload)
         run: cargo publish --locked --dry-run -p evidence-request
+
+      - name: Save the Rust build cache
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            rust/target
+          key: ${{ steps.cache-key.outputs.key }}
 
   typescript-mldsa:
     name: TypeScript ML-DSA verifiers on a Node with WebCrypto ML-DSA

@@ -18,4 +18,4 @@ are placeholders.
 
 Regenerate with `python python/scripts/generate_adapter_erc8183_vectors.py`; check with
 `pytest python/tests/test_adapter_erc8183_vectors.py`. The workflow
-`.github/workflows/adapter-erc8183.yml` fails when a regeneration differs from these files.
+`.github/workflows/vectors.yml` fails when a regeneration differs from these files.

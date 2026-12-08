@@ -430,7 +430,7 @@ the NIP-19 `nprofile` example.
 The test also shows each check of §4.2 that has a vector failing when the check is removed. Checks
 1, 3 and 4 have no vector in this revision, and the order of the checks is not exercised.
 
-The workflow `.github/workflows/nostr-mailbox.yml` regenerates the vectors, fails when the
+The workflow `.github/workflows/vectors.yml` regenerates the vectors, fails when the
 committed files differ, and runs the test. No relay is contacted, in the vectors or in CI.
 
 ## 10. Open points
