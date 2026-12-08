@@ -19,6 +19,8 @@ import (
 const (
 	sameKeyDraft   = "draft-mih-zhang-agent-disclosure-bundle-04"
 	sameKeySection = "composed/v1: Joins (same_key; Member keys)"
+	// The section of the redundancy cases.
+	sameKeyRedundantSection = "composed/v1: Observers (Same custody is redundant, not corroborating)"
 )
 
 type sameKeyCase struct {
@@ -31,10 +33,19 @@ type sameKeyCase struct {
 }
 
 type sameKeyExpect struct {
-	ComposedDigest string            `json:"composed_digest"`
-	Members        []sameKeyMember   `json:"members"`
-	Closure        string            `json:"composition_closure"`
-	Joins          []sameKeyJoinWant `json:"joins"`
+	ComposedDigest string               `json:"composed_digest"`
+	Members        []sameKeyMember      `json:"members"`
+	Closure        string               `json:"composition_closure"`
+	Joins          []sameKeyJoinWant    `json:"joins"`
+	Corroboration  []sameKeyCorroborate `json:"corroboration,omitempty"`
+}
+
+type sameKeyCorroborate struct {
+	Members   []string `json:"members"`
+	Result    string   `json:"result"`
+	Reasons   []string `json:"reasons,omitempty"`
+	Report    string   `json:"report,omitempty"`
+	Qualifier string   `json:"qualifier,omitempty"`
 }
 
 type sameKeyMember struct {
@@ -104,9 +115,9 @@ func sha256Hex(b []byte) string {
 }
 
 // sameKeyBlock is a composed/v1 block of two artifact members, each a
-// Bundle whose one record is its root, joined on same_key with the declared
+// Bundle whose one record is its root, under one join with the declared
 // state agree.
-func sameKeyBlock(a, b map[string]interface{}) (map[string]interface{}, string) {
+func sameKeyBlock(a, b, join map[string]interface{}) (map[string]interface{}, string) {
 	member := func(id string, record map[string]interface{}) map[string]interface{} {
 		bundle := map[string]interface{}{
 			"bundle_version": "2",
@@ -126,7 +137,6 @@ func sameKeyBlock(a, b map[string]interface{}) (map[string]interface{}, string) 
 	observer := func(id string) map[string]interface{} {
 		return map[string]interface{}{"id": "obs-" + id, "role": "responder", "custody_domain": "custody-" + id + ".example"}
 	}
-	join := map[string]interface{}{"members": []interface{}{"a", "b"}, "basis": "same_key", "state": "agree"}
 	members := []interface{}{member("a", a), member("b", b)}
 	observers := []interface{}{observer("a"), observer("b")}
 
@@ -155,7 +165,7 @@ func sameKeyCorpus() []byte {
 	bNone := []sameKeySource{{"a", "record_signature"}, {"b", "none"}}
 
 	build := func(id, description string, a, b map[string]interface{}, keys []signer, join sameKeyJoinWant) sameKeyCase {
-		block, digest := sameKeyBlock(a, b)
+		block, digest := sameKeyBlock(a, b, map[string]interface{}{"members": []interface{}{"a", "b"}, "basis": "same_key", "state": "agree"})
 		hexKeys := make([]string, len(keys))
 		for i, k := range keys {
 			hexKeys[i] = hex.EncodeToString(k.key())
@@ -165,7 +175,22 @@ func sameKeyCorpus() []byte {
 			join.KeySources = sources
 		}
 		return sameKeyCase{id, description, sameKeySection, hexKeys, block,
-			sameKeyExpect{digest, carried, "pass", []sameKeyJoinWant{join}}}
+			sameKeyExpect{digest, carried, "pass", []sameKeyJoinWant{join}, nil}}
+	}
+	// identified joins the two members on an identifier both root records
+	// state, so redundancy can only come from who signed them.
+	identified := func(id, description string, a, b map[string]interface{}, keys []signer, want sameKeyCorroborate) sameKeyCase {
+		block, digest := sameKeyBlock(a, b, map[string]interface{}{
+			"members": []interface{}{"a", "b"}, "basis": "pre_agreed_identifier", "state": "agree",
+			"pointer": "/operator", "identifier_digest": sha256Hex([]byte("EXAMPLE-OPERATOR")),
+		})
+		hexKeys := make([]string, len(keys))
+		for i, k := range keys {
+			hexKeys[i] = hex.EncodeToString(k.key())
+		}
+		want.Members = []string{"a", "b"}
+		return sameKeyCase{id, description, sameKeyRedundantSection, hexKeys, block,
+			sameKeyExpect{digest, carried, "pass", []sameKeyJoinWant{{Members: []string{"a", "b"}, Declared: "agree", Derived: "agree", Result: "derived_matches", KeySources: []sameKeySource{}}}, []sameKeyCorroborate{want}}}
 	}
 
 	sameA, sameB := signedRecord("same-key-a", one, false), signedRecord("same-key-b", one, true)
@@ -193,10 +218,18 @@ func sameKeyCorpus() []byte {
 			"b's envelope verifies under the one key, but its key_id is the thumbprint of another key, which is among the candidates. A key_id that does not name the key the envelope verifies under means b's producer signature does not verify: b has no key, never falling back to its checkpoint, and the join is not derivable.",
 			sameA, misnamedB, []signer{one, other},
 			sameKeyJoinWant{Result: "not_derivable", KeySources: bNone}),
+		identified("one-signer-two-thumbprints-redundant",
+			"Distinct observers and custody domains, linked by a pre_agreed_identifier. One ML-DSA-87 key signed both root records; a names it by its SHA-256 thumbprint, b by its SHA-384 thumbprint. The producer signatures verify under one public key, so the agreement is redundant.",
+			sameA, sameB, []signer{one},
+			sameKeyCorroborate{Result: "redundant", Reasons: []string{"same_key"}, Report: "redundant, not corroborating"}),
+		identified("two-signers-corroborating",
+			"As one-signer-two-thumbprints-redundant, but two ML-DSA-87 keys signed the root records: no redundancy rule applies, so the agreement is corroborating on declared custody.",
+			diffA, diffB, []signer{one, other},
+			sameKeyCorroborate{Result: "corroborating", Qualifier: "custody_declared"}),
 	}
 	return dumpJSON(map[string]interface{}{
 		"draft": sameKeyDraft,
-		"description": "same_key joins between member Bundles whose root records carry ML-DSA-87 producer signatures. " +
+		"description": "Key comparison between member Bundles whose root records carry ML-DSA-87 producer signatures: same_key joins, and redundancy of a pre_agreed_identifier agreement. " +
 			"keys are the candidate COSE_Key public keys (hex) the verifier is given; composed is the composed/v1 block.",
 		"count": len(cases),
 		"cases": cases,

@@ -2,6 +2,7 @@
 package bundle
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
+	"github.com/action-state-group/agent-action-capsule/go/envelope"
 )
 
 // ComposedKind is the registered extension kind this file interprets
@@ -297,7 +299,7 @@ func VerifyComposed(raw interface{}, opts Options) ComposedResult {
 		case "not_derivable":
 			withheld = append(withheld, "join_not_derivable:"+pair)
 		}
-		result.Corroboration = append(result.Corroboration, corroboration(j, joinResult.Derived, byID, observers))
+		result.Corroboration = append(result.Corroboration, corroboration(j, joinResult.Derived, byID, observers, opts.CandidateKeys))
 	}
 
 	switch {
@@ -577,7 +579,7 @@ func identifierMatches(record map[string]interface{}, pointer, digest string) bo
 	return hex.EncodeToString(sum[:]) == digest
 }
 
-func corroboration(j composedJoin, derived string, byID map[string]composedMember, observers map[string]composedObserver) CorroborationResult {
+func corroboration(j composedJoin, derived string, byID map[string]composedMember, observers map[string]composedObserver, keys []cosekey.Key) CorroborationResult {
 	out := CorroborationResult{Members: j.members}
 	if derived != "agree" {
 		out.Result = "not_applicable"
@@ -604,6 +606,12 @@ func corroboration(j composedJoin, derived string, byID map[string]composedMembe
 	if j.basis == "same_key" {
 		out.Reasons = append(out.Reasons, "same_key")
 	}
+	// One public key signed both root records, named by key_id strings that
+	// differ (both thumbprints of an ML-DSA-87 key, or Ed25519 hex in two
+	// cases; bundle -04, composed/v1 Observers).
+	if len(out.Reasons) == 0 && oneSigner(a, b, keys) {
+		out.Reasons = append(out.Reasons, "same_key")
+	}
 	if len(out.Reasons) != 0 {
 		out.Result = "redundant"
 		out.Reason = out.Reasons[0]
@@ -613,6 +621,14 @@ func corroboration(j composedJoin, derived string, byID map[string]composedMembe
 	out.Result = "corroborating"
 	out.Qualifier = "custody_declared"
 	return out
+}
+
+// oneSigner reports whether the two members' root records carry producer
+// signatures that verify, each under its own key_id, and under one public key.
+func oneSigner(a, b composedMember, keys []cosekey.Key) bool {
+	x, okX := envelope.RecordSigner(rootRecord(a), keys)
+	y, okY := envelope.RecordSigner(rootRecord(b), keys)
+	return okX && okY && x.Alg == y.Alg && bytes.Equal(x.PublicKey, y.PublicKey)
 }
 
 // ComposedDigest recomputes a composed/v1 block's composed digest from its

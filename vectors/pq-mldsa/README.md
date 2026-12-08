@@ -103,6 +103,15 @@ selects, which need not be the envelope `kid`'s:
 | same-key-key-id-hash-differs-from-kid | one key; b's kid SHA-384, its key_id SHA-256 | agree |
 | same-key-key-id-names-another-key | b's key_id names a key other than the one that verified | not derivable (b: none) |
 
+The last two cases join the members on a `pre_agreed_identifier` under distinct
+observers and custody domains, and add `expect.corroboration` (Observers: two
+members whose producer signatures verify under one public key are redundant):
+
+| Case | Keys | Corroboration |
+|---|---|---|
+| one-signer-two-thumbprints-redundant | one key, named by both thumbprints | redundant (same_key) |
+| two-signers-corroborating | two keys, both signatures verify | corroborating, custody declared |
+
 ## Who runs these
 
 `envelope/` and `record/` are run by Go, Python, TypeScript and Rust;

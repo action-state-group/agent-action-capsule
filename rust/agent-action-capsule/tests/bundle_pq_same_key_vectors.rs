@@ -21,7 +21,7 @@ fn pq_same_key_corpus() {
     );
     let corpus = decode_capsule_json(&std::fs::read(path).expect("read")).expect("json");
     let cases = corpus["cases"].as_array().expect("cases");
-    assert_eq!(cases.len(), 4);
+    assert_eq!(cases.len(), 6);
     assert_eq!(corpus["count"].as_u64(), Some(cases.len() as u64));
 
     for case in cases {
@@ -94,6 +94,20 @@ fn pq_same_key_corpus() {
                 .map(|k| (k.member.as_str(), k.key.as_str()))
                 .collect();
             assert_eq!(got_reported, reported, "{id}");
+        }
+        if let Some(wanted) = want.get("corroboration").and_then(Value::as_array) {
+            assert_eq!(got.corroboration.len(), wanted.len(), "{id}");
+            for (g, w) in got.corroboration.iter().zip(wanted) {
+                let reasons: Vec<&str> = w
+                    .get("reasons")
+                    .and_then(Value::as_array)
+                    .map(|r| r.iter().map(text).collect())
+                    .unwrap_or_default();
+                assert_eq!(g.result, text(&w["result"]), "{id}");
+                assert_eq!(g.reasons, reasons, "{id}");
+                assert_eq!(g.report.as_deref(), w["report"].as_str(), "{id}");
+                assert_eq!(g.qualifier.as_deref(), w["qualifier"].as_str(), "{id}");
+            }
         }
     }
 }
