@@ -18,7 +18,7 @@ import hashlib
 import json
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
 from .canonical import (
@@ -145,7 +145,7 @@ class ProducerSelfReport:
 class RecordResult:
     """Strict mode: one record of the Bundle's ``records`` list.
 
-    ``signature`` is ``authored``, ``unclaimed`` or ``invalid``
+    ``signature`` is ``authored``, ``unclaimed``, ``invalid`` or ``unchecked``
     (:func:`agent_action_capsule.producer_envelope.verify_record_signature`);
     ``seq`` is the record's log position as its membership states it.
     """
@@ -344,14 +344,24 @@ def verify_bundle(
     category_request: bytes | None = None,
     record_categories: Mapping[str, str] | None = None,
     composed_options: Any = None,
+    candidate_keys: Sequence[Any] | None = None,
 ) -> BundleVerificationResult:
     """Verify an AAC Evidence Bundle using only its supplied evidence.
+
+    ``candidate_keys`` are the caller's COSE_Key public keys
+    (:class:`~agent_action_capsule.cosekey.Key`) for records signed with
+    ML-DSA-65 (-49) or ML-DSA-87 (-50), used for strict record signatures and
+    for the signatures a ``composed/v1`` extension derives from; when given
+    (an empty list included), they replace ``composed_options.candidate_keys``. For such a record,
+    ``authored`` means verified with a key the caller supplied: the signature
+    matches that key, not that the key belongs to any named signer.
 
     ``strict=True`` adds the checks a verifier handing a verdict to a person
     needs, and fills :attr:`BundleVerificationResult.verdict`:
 
     * each record's producer signature (``signatures``; an unsigned record is
-      ``withheld`` unless ``require_signature``);
+      ``withheld`` unless ``require_signature``, and so is a signature this
+      runtime cannot check);
     * the checkpoint read only from its signed COSE form (``checkpoint``):
       ``withheld`` without one, ``fail`` when it does not verify or the JSON
       copy differs from it. Without a signed checkpoint the interval and
@@ -394,7 +404,14 @@ def verify_bundle(
         "record_categories": record_categories,
     }
     if not too_deep(bundle):
-        return _verify_bundle(bundle, strict, require_signature, witness_directory, coverage_inputs, composed_options)
+        if candidate_keys is not None:
+            from .composed import ComposedOptions
+
+            candidate_keys = tuple(candidate_keys)
+            composed_options = replace(composed_options or ComposedOptions(), candidate_keys=candidate_keys)
+        return _verify_bundle(
+            bundle, strict, require_signature, witness_directory, coverage_inputs, composed_options, candidate_keys or ()
+        )
     # Nested more than MAX_NESTING_DEPTH levels deep (or containing itself):
     # refused before any recursive check, never raised, as in Go and Rust.
     invalid = ClaimResult("fail", ("bundle_malformed",))
@@ -412,6 +429,7 @@ def _verify_bundle(
     witness_directory: Any,
     coverage_inputs: Mapping[str, Any],
     composed_options: Any = None,
+    candidate_keys: Sequence[Any] = (),
 ) -> BundleVerificationResult:
     invalid = ClaimResult("fail", ("bundle_malformed",))
     if not isinstance(bundle, Mapping):
@@ -458,13 +476,19 @@ def _verify_bundle(
     result.category_coverage = check_category_coverage(bundle, **coverage_inputs)
     result.history = history
     if strict:
-        _apply_strict(result, bundle, require_signature, witness_directory)
+        _apply_strict(result, bundle, require_signature, witness_directory, candidate_keys)
     return result
 
 
-def _apply_strict(result: BundleVerificationResult, bundle: Mapping[str, Any], require_signature: bool, directory: Any) -> None:
+def _apply_strict(
+    result: BundleVerificationResult,
+    bundle: Mapping[str, Any],
+    require_signature: bool,
+    directory: Any,
+    candidate_keys: Sequence[Any],
+) -> None:
     from .parent_witness import PARENT_LOG_WITNESS_KIND, verify_parent_log_witness
-    from .producer_envelope import INVALID, UNCLAIMED, verify_record_signature
+    from .producer_envelope import INVALID, UNCHECKED, UNCLAIMED, verify_record_signature
     from .witness import verify_witness_receipts
 
     if bundle.get("bundle_kind") != BUNDLE_KIND or bundle.get("bundle_version") != "2":
@@ -480,7 +504,7 @@ def _apply_strict(result: BundleVerificationResult, bundle: Mapping[str, Any], r
         if not isinstance(record, Mapping):
             continue
         cid = record.get("capsule_id") if isinstance(record.get("capsule_id"), str) else ""
-        verdict, messages = verify_record_signature(dict(record))
+        verdict, messages = verify_record_signature(dict(record), candidate_keys)
         # A repeated capsule_id is a second record the plain verifier skipped.
         aac = result.capsule_results.get(cid) if cid not in seen else None
         seen.add(cid)
@@ -504,14 +528,17 @@ def _apply_strict(result: BundleVerificationResult, bundle: Mapping[str, Any], r
 
     invalid = [r for r in records if r.signature == INVALID]
     unclaimed = [r for r in records if r.signature == UNCLAIMED]
+    # A signature this runtime cannot check is never a pass.
+    unchecked = [r for r in records if r.signature == UNCHECKED]
     signature_findings = tuple(
         [f"producer_signature_invalid:{r.capsule_id}" for r in invalid]
+        + [f"producer_signature_unchecked:{r.capsule_id}" for r in unchecked]
         + [f"producer_signature_unclaimed:{r.capsule_id}" for r in unclaimed]
     )
-    if invalid or (unclaimed and require_signature) or not records:
+    if invalid or ((unclaimed or unchecked) and require_signature) or not records:
         result.signatures = ClaimResult("fail", signature_findings)
     else:
-        result.signatures = ClaimResult("withheld" if unclaimed else "pass", signature_findings)
+        result.signatures = ClaimResult("withheld" if unclaimed or unchecked else "pass", signature_findings)
 
     stated = bundle.get("checkpoint") if isinstance(bundle.get("checkpoint"), Mapping) else {}
     certificate = bundle.get("completeness_certificate")

@@ -394,7 +394,7 @@ def test_same_key_without_a_signature_verifier_is_not_derivable(monkeypatch):
     composed = _composed(verify_bundle(case["container"]))
     by_pair = {j.members: j.result for j in composed.joins}
     assert by_pair[("responder-a", "responder-b")] == "not_derivable"
-    assert c._signer_side(block["members"][0]["bundle"]["records"][0]) is None
+    assert c._signer_side(block["members"][0]["bundle"]["records"][0], ()) is None
 
 
 @pytest.mark.parametrize("case", KEY_SOURCE, ids=[x["id"] for x in KEY_SOURCE])

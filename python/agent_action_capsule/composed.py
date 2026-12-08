@@ -81,6 +81,13 @@ class ComposedOptions:
     #: not derivable.
     controller_bindings: Sequence[Mapping[str, Any]] = ()
     binding_revocations: Sequence[Mapping[str, Any]] = ()
+    #: The caller's COSE_Key public keys
+    #: (:class:`~agent_action_capsule.cosekey.Key`) for root records signed
+    #: with ML-DSA-65 (-49) or ML-DSA-87 (-50). Without its key, such a
+    #: record's producer signature does not verify. A signature that verifies
+    #: shows a key the caller supplied, not that the key belongs to any named
+    #: signer.
+    candidate_keys: Sequence[Any] = ()
 
 
 @dataclass
@@ -342,9 +349,9 @@ def verify_composed(raw: Any, opts: ComposedOptions | None = None, coverage_inpu
             failed.append(f"join_state_mismatch:{pair}")
         elif join_result.result == "not_derivable":
             withheld.append(f"join_not_derivable:{pair}")
-        result.corroboration.append(_corroboration(j, join_result.derived, by_id, observers))
+        result.corroboration.append(_corroboration(j, join_result.derived, by_id, observers, opts.candidate_keys))
         join_result.history_times = _history_times(j, by_id, views)
-        join_result.key_sources = _key_sources(j, by_id, views)
+        join_result.key_sources = _key_sources(j, by_id, views, opts.candidate_keys)
 
     if failed:
         result.status, result.findings = "fail", failed + withheld
@@ -385,7 +392,9 @@ def _verify_member(m: _Member, declared_missing: bool, opts: ComposedOptions, co
             computed = bundle_digest(m.body)
         except _DIGEST_ERRORS:
             computed = ""
-        out.bundle = verify_bundle(m.body, composed_options=opts, **coverage_inputs)
+        out.bundle = verify_bundle(
+            m.body, composed_options=opts, candidate_keys=opts.candidate_keys, **coverage_inputs
+        )
         # A carried response binds the artifact to the request it answered:
         # the request digest it signs is the member's, and the artifact digest
         # it signs is the member's bundle digest.
@@ -627,7 +636,7 @@ def _derived_state(j: _Join, by_id: dict, missing: dict, opts: ComposedOptions, 
             return "one_sided", [], []
         # controller_binding and same_key still derive against an empty-history
         # member, from the key that signed its checkpoint at that time.
-        sides = _key_sides(j, (with_records[0], empty[0]), views)
+        sides = _key_sides(j, (with_records[0], empty[0]), views, opts.candidate_keys)
         if sides is None:
             return "", [], []
         linked, derivable = _keyed_link(j, sides[0], sides[1], opts)
@@ -637,7 +646,7 @@ def _derived_state(j: _Join, by_id: dict, missing: dict, opts: ComposedOptions, 
             return "one_sided", [], []
         return "unjoined", [], _join_keys(j, (with_records[0], empty[0]), sides)
     if keyed:
-        sides = _key_sides(j, (a, b), views)
+        sides = _key_sides(j, (a, b), views, opts.candidate_keys)
         if sides is None:
             return "", [], []
         linked, derivable = _keyed_link(j, sides[0], sides[1], opts)
@@ -685,14 +694,14 @@ def _derived_state(j: _Join, by_id: dict, missing: dict, opts: ComposedOptions, 
     return "agree", [], []
 
 
-def _key_sides(j: _Join, members: tuple, views: dict) -> tuple | None:
+def _key_sides(j: _Join, members: tuple, views: dict, keys: Sequence[Any]) -> tuple | None:
     """Each member's side of a controller_binding or same_key join, or
     ``None`` when one has none: not derivable. The key and its time come from
     :func:`_member_key`; under controller_binding a ``pointer``, when present,
     must select that same key in a root record."""
     sides = []
     for m in members:
-        found = _member_key(m, views)
+        found = _member_key(m, views, keys)
         if found is None:
             return None
         side, _source = found
@@ -712,7 +721,7 @@ KEY_SOURCE_HISTORY = "history"
 KEY_SOURCE_NONE = "none"
 
 
-def _member_key(m: _Member, views: dict) -> tuple | None:
+def _member_key(m: _Member, views: dict, keys: Sequence[Any]) -> tuple | None:
     """A member's key, its time and where the key came from (-03 "Joins"):
     a History member's join view (``history``); an empty-history Bundle's
     checkpoint signer at that checkpoint's time (``log_checkpoint``); for a
@@ -737,7 +746,7 @@ def _member_key(m: _Member, views: dict) -> tuple | None:
     if record is None:
         return None
     if "signature" in record or "key_id" in record:
-        side = _signer_side(record)
+        side = _signer_side(record, keys)
         return (side, KEY_SOURCE_RECORD_SIGNATURE) if side is not None else None
     signed = record_logged_under_checkpoint(m.body, record.get("capsule_id"))
     if signed is None or not isinstance(signed.get("key_id"), str):
@@ -746,7 +755,7 @@ def _member_key(m: _Member, views: dict) -> tuple | None:
     return _Side(signed["key_id"], True, at or (0, 0), at is not None), KEY_SOURCE_LOG_CHECKPOINT
 
 
-def _key_sources(j: _Join, by_id: dict, views: dict) -> list:
+def _key_sources(j: _Join, by_id: dict, views: dict, keys: Sequence[Any]) -> list:
     """Where each side's key came from, in the join's member order, on every
     controller_binding and same_key join, whatever it derived. A member with
     no key reports ``none``."""
@@ -755,7 +764,7 @@ def _key_sources(j: _Join, by_id: dict, views: dict) -> list:
     out = []
     for member_id in j.members:
         m = by_id[member_id]
-        found = _member_key(m, views) if m.outcome == "artifact" else None
+        found = _member_key(m, views, keys) if m.outcome == "artifact" else None
         out.append(KeySource(member_id, found[1] if found is not None else KEY_SOURCE_NONE))
     return out
 
@@ -772,26 +781,48 @@ def _join_keys(j: _Join, members: tuple, sides: tuple) -> list:
 def _keyed_link(j: _Join, a: _Side, b: _Side, opts: ComposedOptions) -> tuple[bool, bool]:
     """``(linked, derivable)`` for a controller_binding or same_key join."""
     if j.basis == "same_key":
-        return a.ok_key and b.ok_key and a.key == b.key, True
+        return a.ok_key and b.ok_key and a.identity == b.identity, True
     return _controller_binding_link(j, a, b, opts)
 
 
-def _signer_side(record: Mapping[str, Any]) -> _Side | None:
-    """A root record's same_key side: its ``key_id`` when its producer
-    signature verifies under that key, never a key it merely names; ``None``
-    for a record that is unsigned or whose signature does not verify."""
+def _verified_signer(record: Mapping[str, Any], keys: Sequence[Any]) -> tuple[str, str] | None:
+    """The public key under which a record's producer signature verifies, as
+    ``(kind, identifier)``: an ML-DSA key by its SHA-256 COSE Key Thumbprint,
+    whichever thumbprint ``key_id`` states, an Ed25519 key by its raw bytes.
+    ``None`` for a record that is unsigned or does not verify here."""
     try:
+        from . import cosekey
         from .producer_envelope import AUTHORED, verify_record_signature
     except ImportError:
         # No signature verifier installed: the record gives no key, so the
         # join is not derivable, never a crash.
         return None
-    verdict, _ = verify_record_signature(dict(record))
+    verdict, _ = verify_record_signature(dict(record), keys)
+    if verdict != AUTHORED:
+        return None
+    # An authored record's key_id names the key that verified.
+    key_id = bytes.fromhex(record["key_id"])
+    algorithm = cosekey.thumbprint_hash(key_id)
+    for key in keys:
+        if key.kty == cosekey.KTY_AKP and cosekey.thumbprint(key, algorithm) == key_id:
+            return "akp", cosekey.thumbprint(key, "sha256").hex()
+    return "ed25519", key_id.hex()
+
+
+def _signer_side(record: Mapping[str, Any], keys: Sequence[Any]) -> _Side | None:
+    """A root record's same_key side: its ``key_id`` when its producer
+    signature verifies under that key, never a key it merely names; ``None``
+    for a record that is unsigned or whose signature does not verify. An
+    ML-DSA side compares as the key that verified (-04 "Joins")."""
+    signer = _verified_signer(record, keys)
     key = record.get("key_id")
-    if verdict != AUTHORED or not isinstance(key, str):
+    if signer is None or not isinstance(key, str):
         return None
     at = _record_time(record.get("timestamp"))
-    return _Side(key, True, at or (0, 0), at is not None)
+    side = _Side(key, True, at or (0, 0), at is not None)
+    if signer[0] == "akp":
+        side.signer = signer[1]
+    return side
 
 
 def _history_times(j: _Join, by_id: dict, views: dict) -> HistoryTimes | None:
@@ -821,7 +852,9 @@ def _identifier_matches(record: Mapping[str, Any], pointer: str, digest: str) ->
     return hashlib.sha256(value.encode("utf-8")).hexdigest() == digest
 
 
-def _corroboration(j: _Join, derived: str, by_id: dict, observers: dict) -> CorroborationResult:
+def _corroboration(
+    j: _Join, derived: str, by_id: dict, observers: dict, keys: Sequence[Any]
+) -> CorroborationResult:
     out = CorroborationResult(j.members)
     if derived != "agree":
         out.result = "not_applicable"
@@ -842,6 +875,12 @@ def _corroboration(j: _Join, derived: str, by_id: dict, observers: dict) -> Corr
     # A same_key agreement is one key signing or answering for both members.
     if j.basis == "same_key":
         out.reasons.append("same_key")
+    # One public key signed both root records, named by key_id strings that
+    # differ (-04 "Observers").
+    if not out.reasons:
+        signers = [_verified_signer(_root_record(m) or {}, keys) for m in (a, b)]
+        if signers[0] is not None and signers[0] == signers[1]:
+            out.reasons.append("same_key")
     if out.reasons:
         out.result = "redundant"
         out.reason = out.reasons[0]
@@ -864,6 +903,13 @@ class _Side:
     ok_key: bool = False
     at: tuple[int, int] = (0, 0)
     ok_at: bool = False
+    #: The verified ML-DSA key's SHA-256 thumbprint, when ``key`` names one.
+    signer: str = ""
+
+    @property
+    def identity(self) -> str:
+        """What a same_key join compares."""
+        return self.signer or self.key
 
 
 def _record_time(value: Any) -> tuple[int, int] | None:

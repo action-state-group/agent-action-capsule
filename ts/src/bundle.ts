@@ -55,6 +55,7 @@ import {
   verifyRecordSignature,
   type RecordSignatureVerdict,
 } from "./producer-envelope-verification.js";
+import { snapshotKeys, type CoseKey } from "./cosekey.js";
 import {
   categoryCoverageFails,
   checkCategoryCoverage,
@@ -201,6 +202,14 @@ export interface BundleVerificationResult {
  * signature or consistency makes the verdict `INVALID`.
  */
 export interface VerifyBundleOptions extends CategoryCoverageInputs {
+  /**
+   * The caller's COSE_Key public keys for records signed with ML-DSA-65
+   * (-49) or ML-DSA-87 (-50): used for strict record signatures and for the
+   * signatures a `composed/v1` extension derives from, nested ones included.
+   * A signature that verifies shows a key the caller supplied, not that the
+   * key belongs to any named signer.
+   */
+  readonly candidateKeys?: readonly CoseKey[];
   /**
    * The Controller Binding records and revocation statements delivered beside
    * the Bundle, from which a `composed/v1` `controller_binding` join is
@@ -381,8 +390,12 @@ export async function verifyBundle(
 ): Promise<BundleVerificationResult>;
 export async function verifyBundle(
   bundle: unknown,
-  options: VerifyBundleOptions = {},
+  given: VerifyBundleOptions = {},
 ): Promise<BundleVerificationResult> {
+  const options: VerifyBundleOptions = {
+    ...given,
+    candidateKeys: snapshotKeys(given.candidateKeys),
+  };
   // Every check below hashes. With no SHA-256 nothing can be checked, and a
   // result here would read as a failed check, so there is none.
   if (digestCapability() === "none") throw new Sha256UnavailableError();
@@ -592,7 +605,10 @@ async function strict(
   for (const record of Array.isArray(bundle.records) ? bundle.records : []) {
     if (!object(record)) continue;
     const id = capsuleIdOf(record);
-    const { verdict, messages } = await verifyRecordSignature(record);
+    const { verdict, messages } = await verifyRecordSignature(
+      record,
+      options.candidateKeys,
+    );
     // A repeated capsule_id is a second record the plain verifier skipped.
     const result =
       !seen.has(id) && Object.hasOwn(plain.capsuleResults, id)
@@ -619,20 +635,24 @@ async function strict(
         : fail("no_records");
 
   const invalidSignatures = records.filter((r) => r.signature === "invalid"),
-    unclaimed = records.filter((r) => r.signature === "unclaimed");
+    unclaimed = records.filter((r) => r.signature === "unclaimed"),
+    // A signature this runtime cannot check is never a pass.
+    unchecked = records.filter((r) => r.signature === "unchecked");
   const signatureFindings = [
     ...invalidSignatures.map(
       (r) => `producer_signature_invalid:${r.capsuleId}`,
     ),
+    ...unchecked.map((r) => `producer_signature_unchecked:${r.capsuleId}`),
     ...unclaimed.map((r) => `producer_signature_unclaimed:${r.capsuleId}`),
   ];
   const signatures: ClaimResult =
     invalidSignatures.length ||
-    (unclaimed.length && options.requireSignature === true) ||
+    ((unclaimed.length || unchecked.length) &&
+      options.requireSignature === true) ||
     !records.length
       ? fail(...signatureFindings)
       : {
-          status: unclaimed.length ? "withheld" : "pass",
+          status: unclaimed.length || unchecked.length ? "withheld" : "pass",
           findings: signatureFindings,
         };
 
@@ -1699,6 +1719,7 @@ async function extensions(
               raw[kind],
               (member) => verifyBundle(member, { ...options, strict: false }),
               {
+                candidateKeys: options.candidateKeys ?? [],
                 controllerBindings: options.controllerBindings ?? [],
                 bindingRevocations: options.bindingRevocations ?? [],
                 ...(options.refusalSignature === undefined

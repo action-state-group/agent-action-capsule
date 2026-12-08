@@ -10,10 +10,19 @@
 // AAC_REQUIRE_MLDSA=1 (the required ML-DSA CI job) fails unless the runtime
 // has ML-DSA and every positive case verifies, so a broken probe cannot turn
 // the positives into skips.
+import { generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { verifyBundle } from "../src/bundle.js";
+import { composedDigest, verifyComposed } from "../src/composed.js";
+import { coseKeyThumbprint } from "../src/cosekey.js";
 import { mldsaAvailable, probeMlDsa } from "../src/json.js";
+import {
+  CONTENT_TYPE,
+  encodeProducerEnvelope,
+  producerEnvelopeSigningBytes,
+} from "../src/producer-envelope-wire.js";
 import {
   parseCoseKey,
   verifyProducerEnvelope,
@@ -272,4 +281,264 @@ describe("pq-mldsa record vectors", () => {
         !capable && want === "authored" ? "unchecked" : want,
       );
     });
+});
+
+// ML-DSA records through the Bundle and composed/v1 verifiers, with
+// caller-supplied candidate keys (bundle -04; vectors/pq-mldsa/same-key).
+type Json = Record<string, any>;
+const readJson = (path: string): Json =>
+  JSON.parse(
+    readFileSync(
+      resolve(import.meta.dirname, "..", "..", "vectors", path),
+      "utf8",
+    ),
+  ) as Json;
+const sameKey = readJson("pq-mldsa/same-key/vectors.json");
+const AGREE = sameKey.cases[0] as Json;
+const candidates = (item: Json): CoseKey[] =>
+  (item.keys as string[]).map((k) => parseCoseKey(hex(k)));
+const body = (): Json => structuredClone(AGREE.composed.members[0].bundle);
+const member = (candidateKeys: readonly CoseKey[]) => (bundle: Json) =>
+  verifyBundle(bundle, { candidateKeys });
+const composed = (
+  block: unknown,
+  candidateKeys: readonly CoseKey[],
+  options: Json = {},
+) =>
+  verifyComposed(block, member(candidateKeys), { ...options, candidateKeys });
+const only = <T>(items: readonly T[] | undefined): T => {
+  expect(items).toHaveLength(1);
+  return items![0]!;
+};
+
+describe("pq-mldsa same-key vectors", () => {
+  it("is complete, and its first case is the agreeing one", () => {
+    expect(sameKey.cases).toHaveLength(6);
+    expect(sameKey.count).toBe(6);
+    expect(AGREE.id).toBe("same-key-sha256-sha384-agree");
+  });
+
+  it.runIf(capable).each(sameKey.cases as Json[])("$id", async (item) => {
+    const got = await composed(item.composed, candidates(item));
+    if (got.malformed) throw new Error(got.findings.join());
+    const want = item.expect as Json;
+    expect(got.composedDigest.recomputed).toBe(want.composed_digest);
+    expect(got.composedDigest.matches).toBe(true);
+    expect(
+      got.members.map((m) => ({ id: m.id, body: m.body, digest: m.digest })),
+    ).toEqual(want.members);
+    expect(got.compositionClosure.status).toBe(want.composition_closure);
+    expect(got.joins).toHaveLength(want.joins.length);
+    got.joins.forEach((join, i) => {
+      const w = want.joins[i];
+      expect(join.members).toEqual(w.members);
+      expect(join.declared).toBe(w.declared);
+      expect(join.derived).toBe(w.derived);
+      expect(join.result).toBe(w.result);
+      expect(join.keySources ?? []).toEqual(w.key_sources ?? []);
+      expect(join.keys ?? []).toEqual(w.keys ?? []);
+    });
+    (want.corroboration ?? []).forEach((w: Json, i: number) =>
+      expect(got.corroboration[i]).toMatchObject(w),
+    );
+  });
+
+  it.runIf(capable)("strict Bundle: a record needs its key", async () => {
+    const result = await verifyBundle(body(), {
+      strict: true,
+      candidateKeys: candidates(AGREE),
+    });
+    expect(result.strict.records.map((r) => r.signature)).toEqual(["authored"]);
+    expect(
+      result.strict.claims.find((c) => c.name === "signatures")?.status,
+    ).toBe("pass");
+    const without = await verifyBundle(body(), { strict: true });
+    expect(without.strict.records.map((r) => r.signature)).toEqual(["invalid"]);
+  });
+
+  it.runIf(capable)(
+    "keys changed mid-verification have no effect",
+    async () => {
+      const keys = candidates(AGREE);
+      const bundle = {
+        ...body(),
+        extensions: { "composed/v1": AGREE.composed },
+      };
+      const pending = [
+        verifyBundle(bundle, { strict: true, candidateKeys: keys }),
+        composed(AGREE.composed, keys),
+      ] as const;
+      for (const k of keys) k.pub.fill(0);
+      keys.length = 0;
+      const [result, direct] = await Promise.all(pending);
+      expect(result.strict!.records[0]!.signature).toBe("authored");
+      for (const block of [only(result.extensions).composed!, direct]) {
+        if (block.malformed) throw new Error(block.findings.join());
+        expect(only(block.joins).derived).toBe("agree");
+      }
+    },
+  );
+
+  it.runIf(capable)("composed/v1 inside a Bundle", async () => {
+    const bundle = {
+      ...body(),
+      extensions: { "composed/v1": AGREE.composed },
+    };
+    const join = async (candidateKeys?: CoseKey[]) => {
+      const result = await verifyBundle(
+        bundle,
+        candidateKeys ? { candidateKeys } : {},
+      );
+      const block = only(result.extensions).composed!;
+      if (block.malformed) throw new Error(block.findings.join());
+      return only(block.joins);
+    };
+    expect((await join(candidates(AGREE))).derived).toBe("agree");
+    expect((await join()).result).toBe("not_derivable");
+  });
+
+  it.runIf(capable)("an ML-DSA-65 record, and a bad signature", async () => {
+    const { publicKey, privateKey } = generateKeyPairSync("ml-dsa-65" as never);
+    const jwk = publicKey.export({ format: "jwk" }) as { pub: string };
+    const key: CoseKey = {
+      kty: 7,
+      alg: -49,
+      crv: 0,
+      pub: Uint8Array.from(Buffer.from(jwk.pub, "base64url")),
+    };
+    const bundle = body();
+    const record = bundle.records[0];
+    const kid = (await coseKeyThumbprint(key, "SHA-256"))!;
+    // {1: -49, 3: content type, 4: kid}
+    const protectedBytes = Uint8Array.from([
+      0xa3,
+      0x01,
+      0x38,
+      0x30,
+      0x03,
+      0x78,
+      CONTENT_TYPE.length,
+      ...Buffer.from(CONTENT_TYPE),
+      0x04,
+      0x58,
+      0x20,
+      ...kid,
+    ]);
+    const payload = hex(record.capsule_id);
+    const signature = sign(
+      null,
+      producerEnvelopeSigningBytes(protectedBytes, payload),
+      privateKey,
+    );
+    const envelope = encodeProducerEnvelope(protectedBytes, payload, signature);
+    record.signature = Buffer.from(envelope).toString("hex");
+    record.key_id = Buffer.from(kid).toString("hex");
+    const block = structuredClone(AGREE.composed);
+    const verify = async () => {
+      for (const m of block.members) m.bundle = structuredClone(bundle);
+      const strictResult = await verifyBundle(bundle, {
+        strict: true,
+        candidateKeys: [key],
+      });
+      const got = await composed(block, [key]);
+      if (got.malformed) throw new Error(got.findings.join());
+      return [
+        strictResult.strict.records[0]!.signature,
+        only(got.joins).derived,
+      ];
+    };
+    expect(await verify()).toEqual(["authored", "agree"]);
+    envelope[envelope.length - 1]! ^= 1;
+    record.signature = Buffer.from(envelope).toString("hex");
+    expect(await verify()).toEqual(["invalid", undefined]);
+  });
+
+  for (const [requireSignature, status, verdict] of [
+    [false, "withheld", "INCOMPLETE"],
+    [true, "fail", "INVALID"],
+  ] as const)
+    it(`an unchecked signature is never a pass (require: ${requireSignature})`, async () => {
+      const real = globalThis.crypto.subtle.importKey.bind(
+        globalThis.crypto.subtle,
+      );
+      vi.spyOn(globalThis.crypto.subtle, "importKey").mockImplementation(((
+        format: string,
+        ...rest: unknown[]
+      ) =>
+        format === "raw-public"
+          ? Promise.reject(
+              Object.assign(new Error("Unrecognized algorithm name"), {
+                name: "NotSupportedError",
+              }),
+            )
+          : (real as (...args: unknown[]) => Promise<CryptoKey>)(
+              format,
+              ...rest,
+            )) as never);
+      const result = await verifyBundle(body(), {
+        strict: true,
+        requireSignature,
+        candidateKeys: candidates(AGREE),
+      });
+      expect(result.strict.records[0]!.signature).toBe("unchecked");
+      const claim = result.strict.claims.find((c) => c.name === "signatures")!;
+      expect(claim.status).toBe(status);
+      expect(claim.findings).toEqual([
+        `producer_signature_unchecked:${body().records[0].capsule_id}`,
+      ]);
+      expect(result.strict.verdict).toBe(verdict);
+      const got = await composed(AGREE.composed, candidates(AGREE));
+      if (got.malformed) throw new Error(got.findings.join());
+      expect(only(got.joins).result).toBe("not_derivable");
+    });
+
+  it("a wrong key never falls back to the checkpoint signer", async () => {
+    const item = readJson("bundle/composed-key-source/vectors.json").cases.find(
+      (c: Json) => c.id === "key-source-unsigned-logged-linked",
+    ) as Json;
+    const container = structuredClone(item.container);
+    const block = container.extensions?.["composed/v1"] ?? container;
+    const options = {
+      controllerBindings: item.controller_bindings,
+      bindingRevocations: item.binding_revocations,
+    };
+    const run = async (keys: CoseKey[]) => {
+      const got = await composed(block, keys, options);
+      if (got.malformed) throw new Error(got.findings.join());
+      return only(got.joins);
+    };
+    expect((await run([])).keySources![0]!.source).toBe("log_checkpoint");
+    const m = block.members.find((x: Json) => x.id === "responder-a");
+    const root = m.bundle.records.find(
+      (r: Json) => r.capsule_id === m.bundle.root,
+    );
+    // A well-formed ML-DSA-65 envelope naming a key the caller does not hold:
+    // it fails at key selection, before any signature check.
+    const kid = new Uint8Array(32);
+    const protectedBytes = Uint8Array.from([
+      0xa3,
+      0x01,
+      0x38,
+      0x30,
+      0x03,
+      0x78,
+      CONTENT_TYPE.length,
+      ...Buffer.from(CONTENT_TYPE),
+      0x04,
+      0x58,
+      0x20,
+      ...kid,
+    ]);
+    root.signature = Buffer.from(
+      encodeProducerEnvelope(
+        protectedBytes,
+        hex(root.capsule_id),
+        new Uint8Array(3309),
+      ),
+    ).toString("hex");
+    root.key_id = Buffer.from(kid).toString("hex");
+    const join = await run(candidates(AGREE));
+    expect(join.result).toBe("not_derivable");
+    expect(join.keySources![0]!.source).toBe("none");
+  });
 });

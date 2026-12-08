@@ -57,11 +57,10 @@ candidate public keys from the caller, as do `bundle::verify_bundle_with_keys`
 and `bundle::verify_composed_with_keys` (for a `composed/v1` block) and the
 producers `bundle::build_evidence_bundle_with_keys` and
 `bundle::build_unproven_bundle_with_keys`. The record's `key_id` is then the hex of
-the key's RFC 9679 COSE Key Thumbprint (SHA-256, or SHA-384 for -50), not of the key itself as for Ed25519
-(the only case `vectors/bundle/strict/README.md` describes). Such a record
+the key's RFC 9679 COSE Key Thumbprint (SHA-256, or SHA-384 for -50), not of the key itself as for Ed25519. Such a record
 verifies with a key the caller supplied, which does not show that the key
 belongs to any named signer. The Bundle carries no ML-DSA public keys today;
-where verifiers get them is open (agent-action-capsule#814).
+whether it should is open (agent-action-capsule#842).
 
 ```rust
 use agent_action_capsule::bundle::{verify_bundle_strict, StrictOptions};

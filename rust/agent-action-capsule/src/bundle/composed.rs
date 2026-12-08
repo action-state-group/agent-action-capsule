@@ -762,7 +762,7 @@ pub fn verify_composed(raw: &Value, opts: &BundleOptions) -> ComposedResult {
 /// `controller_binding` join reads, and for the carried member bundles. An
 /// Ed25519 (-8) record is unaffected. A record that verifies with one of them
 /// matches a key the caller supplied, which does not show whose key it is;
-/// where verifiers should get them is open (agent-action-capsule#814).
+/// whether a Bundle should carry them is open (agent-action-capsule#842).
 pub fn verify_composed_with_keys(
     raw: &Value,
     opts: &BundleOptions,
