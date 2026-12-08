@@ -326,7 +326,7 @@ def _record_capsule_id(record: dict) -> str:
     return hashlib.sha256(jcs(canonical)).hexdigest()
 
 
-def _key_id_binds(key_id: bytes, result: VerificationResult, keys: Sequence[cosekey.Key]) -> bool:
+def _key_id_binds(key_id: bytes, result: VerificationResult, keys: Sequence[cosekey.Key] | None) -> bool:
     """Whether ``key_id`` names the key of a verified or unchecked envelope.
 
     -8 names it by the raw key. -49 and -50 name it by a COSE Key Thumbprint
@@ -352,8 +352,9 @@ def verify_record_signature(record: object, keys: Sequence[cosekey.Key] | None =
 
     ``record["signature"]`` is the hex producer envelope and ``record["key_id"]``
     the hex key identifier: the raw Ed25519 public key for EdDSA (-8), a COSE
-    Key Thumbprint of the ML-DSA key for -49 and -50 (SHA-256, or SHA-384 for
-    -50, whichever hash ``kid`` uses), whose key the caller supplies in ``keys``. Neither present is
+    Key Thumbprint of the ML-DSA key for -49 and -50, under the hash ``key_id``'s
+    own length selects, whichever ``kid`` uses (SHA-384 for -50 only), whose key
+    the caller supplies in ``keys``. Neither present is
     ``unclaimed`` (an unsigned record, not a forgery); one without the other,
     or an envelope that does not verify over the Capsule ID recomputed from the
     record's own content (``jcs``) with ``key_id`` bound to its key, is
@@ -377,7 +378,6 @@ def verify_record_signature(record: object, keys: Sequence[cosekey.Key] | None =
             # bytes.fromhex would also take whitespace; every port reads hex digits only.
             if not isinstance(record[member], str) or not re.fullmatch(r"(?:[0-9a-fA-F]{2})+", record[member]):
                 raise ValueError(f"{member} is not hex")
-        keys = list(keys or ())  # read twice when unchecked
         result = verify_producer_envelope(_record_capsule_id(record), bytes.fromhex(record["signature"]), keys)
         key_id = bytes.fromhex(record["key_id"])
         bound = _key_id_binds(key_id, result, keys)

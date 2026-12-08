@@ -595,6 +595,17 @@ describe("an ML-DSA record whose key_id and kid use different thumbprint hashes"
         // A candidate that cannot be the signing key rules nothing in.
         const empty: CoseKey = { ...s.key, pub: new Uint8Array() };
         expect(await grade(record, [empty])).toBe("invalid");
+        const sameHash = {
+          ...record,
+          key_id: hexOf(
+            (await verifyProducerEnvelope(
+              await sha256Hex(jcs(body)),
+              hexToBytes(record.signature),
+              keys,
+            ))!.kid!,
+          ),
+        };
+        expect(await grade(sameHash, [empty])).toBe("invalid");
       } finally {
         vi.unstubAllGlobals();
       }

@@ -398,10 +398,10 @@ export async function verifyProducerEnvelope(
       // nothing was checked: the honest result is "not checked", and a record
       // naming this kid grades `unchecked`, never `authored`. Only a runtime
       // with no SubtleCrypto lands here, and it can check no ML-DSA. A set of
-      // candidates none of which is an AKP key of this alg cannot match
-      // whatever the digest, so that stays unresolved.
+      // candidates none of which is an AKP key of this alg and its key size
+      // cannot match whatever the digest, so that stays unresolved.
       if (selection.digestUnavailable !== undefined) {
-        if (!keys.some((k) => k.kty === KTY_AKP && k.alg === alg))
+        if (eligible.length === 0)
           return failAfterKid(
             "envelope_key_unresolved",
             "no candidate key has the COSE Key Thumbprint in kid",
@@ -535,8 +535,8 @@ async function namesKey(
  * Grade a record's producer signature. `record.signature` is the hex Producer
  * Envelope and `record.key_id` the hex key identifier: the raw Ed25519 public
  * key for EdDSA (-8), a COSE Key Thumbprint of the ML-DSA key for -49 and -50
- * (SHA-256, or SHA-384 for -50, whichever hash `kid` uses), whose key the
- * caller supplies in `keys`. The
+ * under the hash `key_id`'s own length selects, whichever `kid` uses (SHA-384
+ * for -50 only), whose key the caller supplies in `keys`. The
  * envelope must verify with `key_id` bound to its key, over the Capsule ID
  * recomputed from the record's own content (`jcs`). The carried `capsule_id`
  * is not read. `messages` is empty unless `invalid` or `unchecked`. Never

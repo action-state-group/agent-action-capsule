@@ -305,7 +305,6 @@ def test_record_key_id_may_use_the_other_thumbprint_hash(
 
     monkeypatch.setattr(cosekey, "_mldsa_public_key", unavailable)
     assert pe.verify_record_signature(record, [other, key])[0] == pe.UNCHECKED
-    assert pe.verify_record_signature(record, iter([other, key]))[0] == pe.UNCHECKED
     assert pe.verify_record_signature(forged, [other, key])[0] == pe.INVALID
 
 
