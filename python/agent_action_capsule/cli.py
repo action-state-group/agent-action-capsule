@@ -105,6 +105,9 @@ class _Store:
     #: Index in ``capsules`` to record class, for what a ledger loader gave as
     #: other than a signed ``capsule``: checked, never counted as verified.
     apart: dict[int, str] = dataclasses.field(default_factory=dict)
+    #: Every position a loader gave as other than ``capsule``, by class,
+    #: whether its line was a Capsule, bookkeeping, padding or unreadable.
+    classes: Counter = dataclasses.field(default_factory=Counter)
 
 
 class _StoreUnreadable(ValueError):
@@ -310,6 +313,8 @@ def _add_position(store: _Store, record: Any, number: int) -> None:
     line = record.get("line")
     if record.get("class") not in _RECORD_CLASSES or not isinstance(line, bytes):
         raise ValueError(f"{where}: needs a known class and the line as bytes")
+    if record["class"] != "capsule":
+        store.classes[record["class"]] += 1
     try:
         if b"\n" in line:
             raise ValueError("more than one line")
@@ -400,10 +405,9 @@ def _store_summary(store: _Store) -> list[str]:
         lines.append(f"{total} bookkeeping entr{'ies' if total != 1 else 'y'} not checked ({parts}); only capsules are checked")
     if store.padding:
         lines.append(f"{store.padding} padding record{'s' if store.padding != 1 else ''} checked against the padding rules")
-    if store.apart:
-        counts = Counter(store.apart.values())
-        parts = ", ".join(f"{n} {c}" for c, n in sorted(counts.items()))
-        lines.append(f"{len(store.apart)} record(s) checked apart, not verified evidence ({parts})")
+    if store.classes:
+        parts = ", ".join(f"{n} {c}" for c, n in sorted(store.classes.items()))
+        lines.append(f"{sum(store.classes.values())} record(s) not held as capsule, none verified evidence ({parts})")
     lines.extend(f"notice: {n}" for n in store.notices)
     lines.extend(f"problem: {n}" for n in store.problems)
     return lines
@@ -419,9 +423,9 @@ def _result_to_dict(res) -> dict:
     }
 
 
-def _print_result(res, *, label: str | None = None) -> None:
+def _print_result(res, *, label: str | None = None, key: str = "ok") -> None:
     head = f"  [{label}] " if label else "  "
-    print(f"{head}ok: {res.ok}")
+    print(f"{head}{key}: {res.ok}")
     if res.capsule_id:
         print(f"  capsule_id (recomputed): {res.capsule_id}")
     d = res.assurance or {}
@@ -467,6 +471,29 @@ def _held_apart(loaded: _Store, capsule: Any) -> str | None:
     return classes[0] if classes and all(classes) else None
 
 
+def _not_evidence(loaded: _Store, capsule: Any, res: Any, record_class: str | None) -> dict:
+    """What marks a result as not verified evidence, or ``{}``: the ledger holds
+    the Capsule apart, or it duplicates one that is (a duplicates pair counts
+    once, as its parent)."""
+    if record_class:
+        return {"record_class": record_class, "not_verified_evidence": record_class}
+    if any(f.code == "duplicate_collapsed" for f in res.findings):
+        parent = _held_apart(loaded, {"capsule_id": capsule["chain"]["parent_capsule_id"]})
+        if parent:
+            return {"not_verified_evidence": f"duplicate of an {parent}"}
+    return {}
+
+
+def _marked_dict(res: Any, mark: dict) -> dict:
+    """The JSON result. A marked one reports ``checks_ok`` in place of ``ok``,
+    so counting ``ok`` results never counts it."""
+    out = _result_to_dict(res)
+    if mark:
+        out["checks_ok"] = out.pop("ok")
+        out.update(mark)
+    return out
+
+
 def _cmd_store(args) -> int:
     try:
         loaded = _load_store(args.store)
@@ -485,31 +512,28 @@ def _cmd_store(args) -> int:
             print(f"error: cannot read capsule {args.capsule!r}: {exc}", file=sys.stderr)
             return EXIT_CANNOT_RUN
         res = verify(capsule, store=store)
-        record_class = _held_apart(loaded, capsule)
+        mark = _not_evidence(loaded, capsule, res, _held_apart(loaded, capsule))
         if args.as_json:
-            out = _result_to_dict(res) | ({"record_class": record_class} if record_class else {})
-            print(json.dumps(out, indent=2, default=str))
+            print(json.dumps(_marked_dict(res, mark), indent=2, default=str))
         else:
             print(f"Class-1 verification of {args.capsule} against store {args.store}:")
-            if record_class:
-                print(f"  the ledger holds it as {record_class}: not verified evidence")
-            _print_result(res)
+            if mark:
+                print(f"  not verified evidence: {mark['not_verified_evidence']}")
+            _print_result(res, key="checks_ok" if mark else "ok")
         for line in _store_summary(loaded):
             print(line, file=summary_out)
         return EXIT_OK if res.ok and not loaded.problems else EXIT_NOT_OK
 
     # No focus capsule: verify the whole store (supersedes / concurrent-supersedes).
     results = verify_store(store)
+    marks = [_not_evidence(loaded, c, r, loaded.apart.get(i)) for i, (c, r) in enumerate(zip(store, results))]
     if args.as_json:
-        out = [_result_to_dict(r) for r in results]
-        for i, record_class in loaded.apart.items():
-            out[i]["record_class"] = record_class
-        print(json.dumps(out, indent=2, default=str))
+        print(json.dumps([_marked_dict(r, m) for r, m in zip(results, marks)], indent=2, default=str))
     else:
-        print(f"Store-level verification of {len(results) - len(loaded.apart)} capsule(s) in {args.store}:")
-        for i, r in enumerate(results):
-            apart = f", {loaded.apart[i]}, not verified evidence" if i in loaded.apart else ""
-            _print_result(r, label=f"{i}{apart}")
+        print(f"Store-level verification of {marks.count({})} capsule(s) in {args.store}:")
+        for i, (r, m) in enumerate(zip(results, marks)):
+            apart = f", {m['not_verified_evidence']}, not verified evidence" if m else ""
+            _print_result(r, label=f"{i}{apart}", key="checks_ok" if m else "ok")
     for line in _store_summary(loaded):
         print(line, file=summary_out)
     return EXIT_OK if all(r.ok for r in results) and not loaded.problems else EXIT_NOT_OK

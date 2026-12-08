@@ -159,9 +159,11 @@ installed, the loader raises at any point, or what it yields does not have the
 shape above.
 
 Every Capsule is checked the same way whatever its `class`, but only a
-`capsule` is counted as one. An `unsigned_capsule` or `entry` that holds a
-Capsule is counted apart and marked "not verified evidence" in the output
-(`record_class` in JSON). A listed problem or a Capsule
+`capsule` is counted as one. Every other position is also counted by class,
+whatever its line holds. A Capsule held as `unsigned_capsule` or `entry`, or
+one that duplicates such a Capsule, is marked "not verified evidence" and its
+result says `checks_ok` where others say `ok`; in JSON it carries
+`not_verified_evidence`, and `record_class` when held apart itself. A listed problem or a Capsule
 that fails verification makes the exit status 1; an error that stops the run
 makes it 2.
 
