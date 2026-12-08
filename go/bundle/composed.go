@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 )
 
 // ComposedKind is the registered extension kind this file interprets
@@ -57,6 +58,15 @@ type Options struct {
 	CategorySets     map[string][]string
 	CategoryRequest  []byte
 	RecordCategories map[string]*string
+	// CandidateKeys are the caller's public keys for records signed with
+	// ML-DSA-65 (-49) or ML-DSA-87 (-50), whose envelope and key_id name the
+	// key only by thumbprint (envelope.VerifyRecordSignatureWithKeys). They
+	// apply to record signatures only: VerifyStrict's, and the root records
+	// a composed/v1 join reads. An Ed25519 (-8) record is unaffected. A
+	// record that verifies with one of them matches a key the caller
+	// supplied, which does not show whose key it is. Where verifiers should
+	// get them is open (agent-action-capsule#814).
+	CandidateKeys []cosekey.Key
 }
 
 // ComposedDigestResult is the recomputed composed digest beside the declared one.
@@ -278,7 +288,7 @@ func VerifyComposed(raw interface{}, opts Options) ComposedResult {
 	for _, j := range block.joins {
 		joinResult := deriveJoin(j, byID, missing, opts, views)
 		joinResult.HistoryTimes = historyTimes(j, byID, views)
-		joinResult.KeySources = keySources(j, byID, views)
+		joinResult.KeySources = keySources(j, byID, views, opts.CandidateKeys)
 		result.Joins = append(result.Joins, joinResult)
 		pair := j.members[0] + "," + j.members[1]
 		switch joinResult.Result {
@@ -474,7 +484,7 @@ func derivedState(j composedJoin, byID map[string]composedMember, missing map[st
 		// empty-history member, from the key that signed its checkpoint at
 		// that checkpoint's time.
 		pair := []composedMember{withRecords[0], empty[0]}
-		sides, ok := keySides(j, pair, views)
+		sides, ok := keySides(j, pair, views, opts.CandidateKeys)
 		if !ok {
 			return "", nil, nil
 		}
@@ -489,7 +499,7 @@ func derivedState(j composedJoin, byID map[string]composedMember, missing map[st
 	}
 	var linked bool
 	if keyed {
-		sides, ok := keySides(j, []composedMember{a, b}, views)
+		sides, ok := keySides(j, []composedMember{a, b}, views, opts.CandidateKeys)
 		if !ok {
 			return "", nil, nil
 		}
