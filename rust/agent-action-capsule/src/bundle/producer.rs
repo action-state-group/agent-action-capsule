@@ -12,8 +12,11 @@ use super::SELECTION_PRODUCER_SELECTED;
 use super::{
     bundle_digest, is_str, padding_leaf, parse_inclusion_proof, parse_range_proof, PADDING,
 };
-use super::{citation_targets, committed_digest, verify_bundle_strict, StrictOptions, B64};
+use super::{
+    citation_targets, committed_digest, verify_bundle_strict_with_keys, StrictOptions, B64,
+};
 use crate::canonical::MAX_SAFE_INTEGER;
+use crate::cosekey;
 use crate::disclosure;
 use crate::envelope;
 use crate::json::{exceeds_depth, MAX_DEPTH};
@@ -659,7 +662,11 @@ fn completeness(
 /// `signature` and `key_id` removed and a claimed Producer Envelope
 /// re-inlined as those local-only members (both outside the `capsule_id`
 /// preimage).
-fn decode_record(capsule_id: &str, stored: &StoredRecord) -> Result<Record, BuildError> {
+fn decode_record(
+    capsule_id: &str,
+    stored: &StoredRecord,
+    keys: &[cosekey::Key],
+) -> Result<Record, BuildError> {
     let capsule = decode_capsule_json(&stored.capsule).map_err(|e| {
         BuildError::new(format!(
             "record {capsule_id}: the stored capsule is not a JSON object ({e:?})"
@@ -683,17 +690,18 @@ fn decode_record(capsule_id: &str, stored: &StoredRecord) -> Result<Record, Buil
     capsule.remove("signature");
     capsule.remove("key_id");
     if !stored.producer_envelope.is_empty() {
-        let checked = envelope::verify(capsule_id, &stored.producer_envelope);
-        if !checked.ok || checked.public_key.is_empty() {
+        let checked = envelope::verify_with_keys(capsule_id, &stored.producer_envelope, keys);
+        let key_id = envelope::protected_kid(&stored.producer_envelope);
+        let Some(key_id) = key_id.filter(|_| checked.ok) else {
             return Err(BuildError::new(format!(
                 "record {capsule_id}: its producer envelope does not verify"
             )));
-        }
+        };
         capsule.insert(
             "signature".into(),
             json!(hex::encode(&stored.producer_envelope)),
         );
-        capsule.insert("key_id".into(), json!(hex::encode(&checked.public_key)));
+        capsule.insert("key_id".into(), json!(hex::encode(key_id)));
     }
     Ok(capsule)
 }
@@ -760,6 +768,20 @@ pub fn build_evidence_bundle<S: ProofSource + ?Sized>(
     source: &S,
     options: &BuildOptions,
 ) -> Result<Value, BuildError> {
+    build_evidence_bundle_with_keys(source, options, &[])
+}
+
+/// [`build_evidence_bundle`] with the public keys of records signed with
+/// ML-DSA-65 (-49) or ML-DSA-87 (-50): without its key such a record is
+/// refused. Its `key_id` is written as the thumbprint its envelope's `kid`
+/// carries, and the self-check runs with the same keys
+/// ([`super::verify_bundle_strict_with_keys`]). The keys are the caller's to
+/// trust; where verifiers should get them is open (agent-action-capsule#814).
+pub fn build_evidence_bundle_with_keys<S: ProofSource + ?Sized>(
+    source: &S,
+    options: &BuildOptions,
+    keys: &[cosekey::Key],
+) -> Result<Value, BuildError> {
     let BuildOptions {
         root,
         interval_from,
@@ -825,7 +847,7 @@ pub fn build_evidence_bundle<S: ProofSource + ?Sized>(
                 "record {capsule_id} is not a leaf at or below the checkpoint (not yet covered, or not in this log)"
             )));
         }
-        decode_record(capsule_id, &stored).map(Some)
+        decode_record(capsule_id, &stored, keys).map(Some)
     };
 
     let (mut carried, missing) = closure(root, *closure_depth, &lookup)?;
@@ -978,7 +1000,7 @@ pub fn build_evidence_bundle<S: ProofSource + ?Sized>(
     if let Some(verification) = verification {
         bundle.insert("verification".into(), Value::Object(verification.clone()));
     }
-    self_checked(Value::Object(bundle))
+    self_checked(Value::Object(bundle), keys)
 }
 
 /// The source's inclusion proof as the verifier reads it: parsed by the
@@ -1025,14 +1047,14 @@ fn normalised_range_proof(first_seq: u64, proof: &RangeProof) -> Result<Value, B
 /// [`verify_bundle_strict`] calls INVALID. A declared-
 /// incomplete closure or an unsigned record is a legitimate outcome to
 /// state: the bar is INVALID, not "not VALID".
-fn self_checked(bundle: Value) -> Result<Value, BuildError> {
+fn self_checked(bundle: Value, keys: &[cosekey::Key]) -> Result<Value, BuildError> {
     if let Err(e) = bundle_digest(&bundle) {
         return Err(BuildError::with_source(
             "the bundle has no canonical digest (JCS refuses it)",
             e.to_string(),
         ));
     }
-    let result = verify_bundle_strict(&bundle, &StrictOptions::default());
+    let result = verify_bundle_strict_with_keys(&bundle, &StrictOptions::default(), keys);
     if result.verdict() == "INVALID" {
         let failed: Vec<String> = result
             .claims
@@ -1066,6 +1088,17 @@ fn self_checked(bundle: Value) -> Result<Value, BuildError> {
 pub fn build_unproven_bundle(
     records: &[Value],
     options: &UnprovenOptions,
+) -> Result<Value, BuildError> {
+    build_unproven_bundle_with_keys(records, options, &[])
+}
+
+/// [`build_unproven_bundle`] with the public keys of records signed with
+/// ML-DSA, which the self-check needs (see
+/// [`build_evidence_bundle_with_keys`]).
+pub fn build_unproven_bundle_with_keys(
+    records: &[Value],
+    options: &UnprovenOptions,
+    keys: &[cosekey::Key],
 ) -> Result<Value, BuildError> {
     let UnprovenOptions {
         root,
@@ -1137,5 +1170,5 @@ pub fn build_unproven_bundle(
     if !disclosures.is_empty() {
         bundle.insert("disclosures".into(), json!(disclosures));
     }
-    self_checked(Value::Object(bundle))
+    self_checked(Value::Object(bundle), keys)
 }

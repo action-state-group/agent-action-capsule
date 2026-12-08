@@ -7,13 +7,15 @@
 //! INCOMPLETE, and a one-byte change INVALID. Each refusal is checked by name.
 
 use agent_action_capsule::bundle::{
-    build_evidence_bundle, build_unproven_bundle, proof_source_from_cll, verify_bundle_strict,
-    verify_bundle_strict_with_keys, BuildError, BuildOptions, CllProofSource, InclusionProof,
-    Interval, PayloadsMode, ProofSource, RangeProof, RecordSource, StoredRecord, StrictOptions,
-    UnprovenOptions,
+    build_evidence_bundle, build_evidence_bundle_with_keys, build_unproven_bundle,
+    build_unproven_bundle_with_keys, composed_digest, proof_source_from_cll, verify_bundle_strict,
+    verify_bundle_strict_with_keys, verify_bundle_with_keys, verify_composed,
+    verify_composed_with_keys, BuildError, BuildOptions, BundleOptions, CllProofSource,
+    ComposedResult, InclusionProof, Interval, PayloadsMode, ProofSource, RangeProof, RecordSource,
+    StoredRecord, StrictOptions, UnprovenOptions, COMPOSED_KIND,
 };
 use agent_action_capsule::canonical::{compute_capsule_id, jcs, json_digest};
-use agent_action_capsule::cosekey::{self, ThumbprintHash};
+use agent_action_capsule::cosekey::{self, Key, ThumbprintHash};
 use agent_action_capsule::envelope::{AUTHORED, INVALID};
 use base64::Engine as _;
 use cll::checkpoint::{checkpoint_to_cose, verify_checkpoint_cose_offline, CheckpointRecord};
@@ -314,9 +316,9 @@ fn refused(result: Result<Value, BuildError>, message: &str) -> BuildError {
 // -- ML-DSA records -----------------------------------------------------------
 
 /// A VALID one-record Bundle whose record carries a real ML-DSA producer
-/// signature, and the key it verifies under. The builder takes no candidate
-/// keys, so it builds the record unsigned and the signature is attached after:
-/// `signature` and `key_id` are outside the `capsule_id` preimage.
+/// signature, and the key it verifies under. It builds the record unsigned and
+/// attaches the signature after: `signature` and `key_id` are outside the
+/// `capsule_id` preimage.
 fn mldsa_bundle(alg: i64, seed: u8, hash: ThumbprintHash) -> (Value, cosekey::Key) {
     let record = capsule("mldsa", CapsuleSpec::default());
     let mut records = Records::default();
@@ -409,6 +411,165 @@ fn each_mldsa_record_selects_its_own_candidate_key() {
         [format!("producer_signature_invalid:{}", cid(&b))]
     );
     assert_eq!(first_only.verdict(), "INVALID");
+}
+
+#[test]
+fn the_builders_take_mldsa_candidate_keys() {
+    for (alg, hash) in [
+        (cosekey::ALG_MLDSA65, ThumbprintHash::Sha256),
+        (cosekey::ALG_MLDSA87, ThumbprintHash::Sha384),
+    ] {
+        let record = capsule("mldsa", CapsuleSpec::default());
+        let (envelope, key, kid) = mldsa_envelope(alg, 1, hash, &cid(&record));
+        let (_, other, _) = mldsa_envelope(alg, 2, hash, &cid(&record));
+        let source = || {
+            let mut records = Records::default();
+            records.held.insert(
+                cid(&record),
+                StoredRecord {
+                    capsule: jcs(&record).unwrap(),
+                    producer_envelope: envelope.clone(),
+                },
+            );
+            make_log(&[cid(&record)], records, None)
+        };
+        let build = options(&record, Interval::From(1));
+        let keys = std::slice::from_ref(&key);
+        let bundle = build_evidence_bundle_with_keys(&source(), &build, keys).unwrap();
+        // The envelope's own kid, so a SHA-384 signer keeps SHA-384.
+        assert_eq!(bundle["records"][0]["key_id"], json!(hex::encode(&kid)));
+        let refusal = "its producer envelope does not verify";
+        refused(build_evidence_bundle(&source(), &build), refusal);
+        let wrong = std::slice::from_ref(&other);
+        refused(
+            build_evidence_bundle_with_keys(&source(), &build, wrong),
+            refusal,
+        );
+
+        let carried = [bundle["records"][0].clone()];
+        let unproven = UnprovenOptions::new(cid(&record));
+        let loose = build_unproven_bundle_with_keys(&carried, &unproven, keys).unwrap();
+        refused(
+            build_unproven_bundle(&carried, &unproven),
+            "does not verify",
+        );
+        refused(
+            build_unproven_bundle_with_keys(&carried, &unproven, wrong),
+            "does not verify",
+        );
+        for built in [&bundle, &loose] {
+            let result = verify_bundle_strict_with_keys(built, &StrictOptions::default(), keys);
+            assert_eq!(result.records[0].signature, AUTHORED, "alg {alg}");
+        }
+    }
+}
+
+/// A record signed with ML-DSA, naming its key in the `hash` form.
+fn mldsa_record(action_id: &str, alg: i64, seed: u8, hash: ThumbprintHash) -> (Value, Key) {
+    let mut record = capsule(action_id, CapsuleSpec::default());
+    let (envelope, key, kid) = mldsa_envelope(alg, seed, hash, &cid(&record));
+    record["signature"] = json!(hex::encode(envelope));
+    record["key_id"] = json!(hex::encode(kid));
+    (record, key)
+}
+
+/// An outer Bundle carrying a `composed/v1` block that joins the two records
+/// on `same_key`, and that block.
+fn same_key_container(a: &Value, b: &Value) -> (Value, Value) {
+    let member = |id: &str, record: &Value| {
+        let body = json!({"root": cid(record), "records": [record]});
+        let digest = agent_action_capsule::bundle::bundle_digest(&body).unwrap();
+        json!({"id": id, "observer": id, "request_digest": cid(record),
+               "outcome": "artifact", "digest": digest, "bundle": body})
+    };
+    let observer = |id: &str| json!({"id": id, "role": "party", "custody_domain": id});
+    let mut block = json!({
+        "observers": [observer("a"), observer("b")],
+        "members": [member("a", a), member("b", b)],
+        "joins": [{"members": ["a", "b"], "basis": "same_key", "state": "agree"}],
+        // Replaced below: the digest does not cover itself.
+        "composed_digest": ABSENT,
+    });
+    block["composed_digest"] = json!(composed_digest(&block).unwrap());
+    let container = json!({
+        "bundle_version": "2", "bundle_kind": "evidence-bundle/v2",
+        "root": cid(a), "records": [a], "extensions": {COMPOSED_KIND: block},
+    });
+    (container, block)
+}
+
+#[test]
+fn a_same_key_join_reads_mldsa_signers() {
+    let long = |action, seed, hash| mldsa_record(action, cosekey::ALG_MLDSA87, seed, hash);
+    let (a, key) = long("a", 1, ThumbprintHash::Sha256);
+    let (same, _) = long("b", 1, ThumbprintHash::Sha384);
+    let (different, other) = long("b", 2, ThumbprintHash::Sha256);
+    let (short_a, short) = mldsa_record("a", cosekey::ALG_MLDSA65, 3, ThumbprintHash::Sha256);
+    let (short_b, _) = mldsa_record("b", cosekey::ALG_MLDSA65, 3, ThumbprintHash::Sha256);
+    let cases: [(&str, &Value, &Value, Vec<Key>, Option<&str>, &str); 5] = [
+        (
+            "-49",
+            &short_a,
+            &short_b,
+            vec![short],
+            Some("agree"),
+            "record_signature",
+        ),
+        (
+            "SHA-256 and SHA-384",
+            &a,
+            &same,
+            vec![key.clone()],
+            Some("agree"),
+            "record_signature",
+        ),
+        (
+            "two verified keys",
+            &a,
+            &different,
+            vec![key, other.clone()],
+            Some("unjoined"),
+            "record_signature",
+        ),
+        ("no key", &a, &same, vec![], None, "none"),
+        ("wrong key", &a, &same, vec![other], None, "none"),
+    ];
+    for (name, a, b, keys, derived, source) in cases {
+        let (container, block) = same_key_container(a, b);
+        let opts = BundleOptions::default();
+        let nested = |result: Vec<agent_action_capsule::bundle::ExtensionResult>| {
+            result[0].composed.clone().unwrap()
+        };
+        let paths: [(&str, ComposedResult); 3] = [
+            ("direct", verify_composed_with_keys(&block, &opts, &keys)),
+            (
+                "plain",
+                nested(verify_bundle_with_keys(&container, &opts, &keys).extensions),
+            ),
+            (
+                "strict",
+                nested(
+                    verify_bundle_strict_with_keys(&container, &StrictOptions::default(), &keys)
+                        .base
+                        .extensions,
+                ),
+            ),
+        ];
+        for (path, composed) in paths {
+            let join = &composed.joins[0];
+            assert_eq!(join.derived.as_deref(), derived, "{name} {path}");
+            assert!(
+                join.key_sources.iter().all(|s| s.source == source),
+                "{name} {path}"
+            );
+            if derived == Some("unjoined") {
+                assert_eq!(json!(join.keys[0].key), a["key_id"], "{name} {path}");
+            }
+        }
+        // Without candidate keys no ML-DSA root record has a key.
+        let plain = verify_composed(&block, &opts);
+        assert_eq!(plain.joins[0].derived, None, "{name}");
+    }
 }
 
 #[test]

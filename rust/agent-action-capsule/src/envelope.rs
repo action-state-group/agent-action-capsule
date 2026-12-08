@@ -604,16 +604,54 @@ pub fn verify_record_signature_with_keys(
     record: &Value,
     candidates: &[cosekey::Key],
 ) -> (&'static str, Vec<String>) {
+    let (verdict, messages, _) = grade_record(record, candidates);
+    (verdict, messages)
+}
+
+/// The envelope verification of an [`AUTHORED`] record, whose `alg` and
+/// `public_key` are the key that signed it, whichever form `key_id` names it
+/// in; `None` for any other verdict.
+pub(crate) fn record_signer(
+    record: &Value,
+    candidates: &[cosekey::Key],
+) -> Option<VerificationResult> {
+    grade_record(record, candidates).2
+}
+
+/// The protected `kid` header of a producer envelope. It verifies nothing:
+/// after [`verify_with_keys`] succeeds on the same bytes, it is the `key_id` a
+/// record carrying them states.
+pub(crate) fn protected_kid(data: &[u8]) -> Option<Vec<u8>> {
+    if data.len() > MAX_ENVELOPE_BYTES {
+        return None;
+    }
+    let envelope = decode_envelope(data).ok()?;
+    envelope
+        .protected
+        .into_iter()
+        .find_map(|(label, value)| match value {
+            Item::Bytes(kid) if label == 4 => Some(kid),
+            _ => None,
+        })
+}
+
+/// [`verify_record_signature_with_keys`] with the envelope's verification,
+/// which is present only for an [`AUTHORED`] record.
+fn grade_record(
+    record: &Value,
+    candidates: &[cosekey::Key],
+) -> (&'static str, Vec<String>, Option<VerificationResult>) {
     // Before any recursive work (clone, JCS) on caller input.
     if crate::json::exceeds_max_depth(record) {
         return (
             INVALID,
             vec!["record nests arrays and objects deeper than 128 levels".to_string()],
+            None,
         );
     }
     let record = match record.as_object() {
         Some(r) => r,
-        None => return (INVALID, vec!["not a mapping".to_string()]),
+        None => return (INVALID, vec!["not a mapping".to_string()], None),
     };
     let cid = match record.get("capsule_id") {
         Some(Value::String(s)) => s.clone(),
@@ -623,7 +661,7 @@ pub fn verify_record_signature_with_keys(
     let has_signature = record.contains_key("signature");
     let has_key_id = record.contains_key("key_id");
     if !has_signature && !has_key_id {
-        return (UNCLAIMED, Vec::new());
+        return (UNCLAIMED, Vec::new(), None);
     }
     if has_signature != has_key_id {
         return (
@@ -631,6 +669,7 @@ pub fn verify_record_signature_with_keys(
             vec![format!(
                 "capsule_id={cid}: only one of signature/key_id present -- malformed producer envelope"
             )],
+            None,
         );
     }
     let malformed = |detail: &str| {
@@ -639,6 +678,7 @@ pub fn verify_record_signature_with_keys(
             vec![format!(
                 "capsule_id={cid}: producer envelope malformed: {detail}"
             )],
+            None,
         )
     };
     let hex_member = |name: &str| record.get(name)?.as_str().and_then(hex_pairs);
@@ -653,7 +693,7 @@ pub fn verify_record_signature_with_keys(
     };
     let result = verify_with_keys(&capsule_id, &envelope, candidates);
     if result.ok && key_id_binds(&key, &result) {
-        return (AUTHORED, Vec::new());
+        return (AUTHORED, Vec::new(), Some(result));
     }
     (
         INVALID,
@@ -661,6 +701,7 @@ pub fn verify_record_signature_with_keys(
             "capsule_id={cid}: self-attested producer signature does not verify against key_id -- \
              content, signature, or key_id was tampered or forged"
         )],
+        None,
     )
 }
 

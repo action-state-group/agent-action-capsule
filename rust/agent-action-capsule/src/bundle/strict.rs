@@ -7,7 +7,10 @@ use super::category_coverage::category_coverage_fails;
 use super::parent_witness::{
     verify_parent_log_witness, ParentWitnessResult, PARENT_LOG_WITNESS_KIND,
 };
-use super::{as_bundle_int, is_str, selected_membership, verify_bundle_with};
+use super::BundleOptions;
+use super::{
+    as_bundle_int, is_str, selected_membership, verify_bundle_with, verify_bundle_with_keys,
+};
 use super::{CategoryInputs, ClaimResult, VerificationResult, SELECTION_PRODUCER_SELECTED};
 use crate::cosekey;
 use crate::disclosure;
@@ -203,7 +206,8 @@ pub fn verify_bundle_strict(value: &Value, options: &StrictOptions) -> StrictVer
 /// key only by thumbprint, as does the record's `key_id`
 /// ([`envelope::verify_record_signature_with_keys`]).
 /// An Ed25519 (-8) record carries its key and is unaffected. The keys apply to
-/// record signatures only.
+/// record signatures only, including the root records a `composed/v1` join
+/// reads ([`super::verify_composed_with_keys`]).
 ///
 /// For such a record, [`envelope::AUTHORED`] means verified with a key the
 /// caller supplied: the signature matches that key, not that the key belongs
@@ -218,7 +222,14 @@ pub fn verify_bundle_strict_with_keys(
     if crate::json::exceeds_max_depth(value) {
         return too_deep(verify_bundle_with(value, &options.category));
     }
-    let base = verify_bundle_with(value, &options.category);
+    let base = verify_bundle_with_keys(
+        value,
+        &BundleOptions {
+            category: options.category,
+            composed: Default::default(),
+        },
+        keys,
+    );
     let bundle = match value.as_object() {
         Some(b)
             if is_str(b.get("bundle_kind"), "evidence-bundle/v2")
