@@ -70,7 +70,9 @@ and ML-DSA-87, the hex COSE Key Thumbprint of a key the caller supplies):
   pairs (upper or lower case, no whitespace), or the envelope does not verify
   under `key_id` over the Capsule ID recomputed from the record's own content.
 - `unchecked`: the envelope is ML-DSA, `key_id` names a supplied key and this
-  runtime cannot check the signature.
+  runtime cannot check the signature. This is a library verdict, not a
+  specification verdict: only the Python and TypeScript verifiers return it,
+  on a runtime with no ML-DSA backend. Go and Rust never do.
 - `authored`: otherwise. For ML-DSA it means verified with a key the caller
   supplied, not that the key belongs to any named signer.
 
@@ -81,9 +83,10 @@ member included, is `invalid`. The carried `capsule_id` is not read.
 
 The claim's findings are `producer_signature_invalid:<id>` for each invalid
 record, then `producer_signature_unchecked:<id>` for each unchecked one, then
-`producer_signature_unclaimed:<id>` for each unclaimed one. The claim fails when a record is invalid, when there are no records, or when a
-record is unclaimed or unchecked and the caller passed `require_signature`. It
-is `withheld` when a record is unclaimed or unchecked, and `pass` otherwise.
+`producer_signature_unclaimed:<id>` for each unclaimed one. The claim fails
+when a record is invalid, when there are no records, or when a record is
+unclaimed or unchecked and the caller passed `require_signature`. It is
+`withheld` when a record is unclaimed or unchecked, and `pass` otherwise.
 
 **`checkpoint`.**
 

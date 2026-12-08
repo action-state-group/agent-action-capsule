@@ -57,7 +57,7 @@ caller passes the candidate public keys: `Options.CandidateKeys` for
 The record's `key_id` is then the hex of the key's RFC 9679 COSE Key
 Thumbprint (SHA-256, or SHA-384 for -50). Such a record verifies with a key the caller supplied, which does
 not show that the key belongs to any named signer. The Bundle carries no ML-DSA
-public keys today; where verifiers get them is open (agent-action-capsule#842).
+public keys today; whether it should is open (agent-action-capsule#842).
 `VerifyBundleForPage` takes no keys and is Ed25519-only.
 
 - `IntervalFrom: N` carries every record from seq N to the checkpoint tip, and
