@@ -86,3 +86,13 @@ def test_python_runs_install_and_require_jsonschema():
         run = [c for c, cwd in commands([path]) if cwd == "python"]
         assert any("pytest" in c for c in run) and any(c.endswith("jsonschema") for c in run)
         assert all("--with jsonschema" in c for c in run)
+
+
+def test_any_vectors_change_checks_the_top_level_sha256sums():
+    deleted = "vectors/no-such-set/deleted.json"
+    assert not (ROOT / deleted).exists()
+    for path in ("vectors/SHA256SUMS", deleted):
+        assert any("pytest" in c and "tests/test_vectors_sha256sums.py" in c
+                   for c, cwd in commands([path]) if cwd == "python"), path
+    other = commands(["provenance-mode-vectors/SHA256SUMS"])
+    assert not any("test_vectors_sha256sums" in c for c, _ in other)
