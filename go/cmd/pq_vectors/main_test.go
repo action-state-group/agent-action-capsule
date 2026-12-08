@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -12,8 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The record corpus holds each combination once, and the signer and other
-// cases of a combination differ in key_id alone.
+// The record corpus holds each combination once, each case's envelope kid and
+// key_id are what its name says, and the signer and other cases of a
+// combination differ in key_id alone.
 func TestRecordCorpusCoversEveryCombination(t *testing.T) {
 	var corpus struct {
 		Cases []struct {
@@ -29,7 +31,11 @@ func TestRecordCorpusCoversEveryCombination(t *testing.T) {
 	}
 	require.Len(t, byName, 16)
 	require.Len(t, corpus.Cases, 16)
+	_, id := capsule()
 	for _, alg := range []string{"mldsa65", "mldsa87"} {
+		number := map[string]int{"mldsa65": algMLDSA65, "mldsa87": algMLDSA87}[alg]
+		own := mldsaSigner(number, "record/"+alg)
+		another := mldsaSigner(number, "record/"+alg+"-other")
 		for _, kid := range []string{"sha256", "sha384"} {
 			for _, keyID := range []string{"sha256", "sha384"} {
 				prefix := alg + "-kid-" + kid + "-keyid-" + keyID + "-"
@@ -37,8 +43,12 @@ func TestRecordCorpusCoversEveryCombination(t *testing.T) {
 				j, hasOther := byName[prefix+"other"]
 				require.True(t, hasSigner && hasOther, prefix)
 				signer, other := corpus.Cases[i], corpus.Cases[j]
+				assert.Equal(t, []string{hex.EncodeToString(another.key()), hex.EncodeToString(own.key())}, signer.Keys, prefix)
 				assert.Equal(t, signer.Keys, other.Keys, prefix)
-				assert.NotEqual(t, signer.Record["key_id"], other.Record["key_id"], prefix)
+				kidBytes := thumbprint(own.key(), kid == "sha384")
+				assert.Equal(t, hex.EncodeToString(envelope(number, kidBytes, id, own, nil)), signer.Record["signature"], prefix)
+				assert.Equal(t, hex.EncodeToString(thumbprint(own.key(), keyID == "sha384")), signer.Record["key_id"], prefix)
+				assert.Equal(t, hex.EncodeToString(thumbprint(another.key(), keyID == "sha384")), other.Record["key_id"], prefix)
 				delete(signer.Record, "key_id")
 				delete(other.Record, "key_id")
 				assert.Equal(t, signer.Record, other.Record, prefix)

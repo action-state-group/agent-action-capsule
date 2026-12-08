@@ -678,8 +678,8 @@ and ` + "`key_id`" + ` hash (SHA-256, SHA-384), with ` + "`key_id`" + ` the thum
 signer or of the other candidate. A record is ` + "`authored`" + ` only when ` + "`key_id`" + `
 names the signer and, for -49, both hashes are SHA-256; every other case is
 ` + "`invalid`" + `. The two hashes of a -50 record need not match. Messages are not
-compared. A runtime with no ML-DSA verifier reports ` + "`unchecked`" + ` in place of
-` + "`authored`" + `.
+compared. A runtime that can compute both digests but has no ML-DSA verifier
+reports ` + "`unchecked`" + ` in place of ` + "`authored`" + `.
 
 ## reanchor/vectors.json
 
