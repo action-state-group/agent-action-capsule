@@ -47,9 +47,11 @@ hex Producer Envelope in `signature` and a hex `key_id`), the candidate
 and `key_id` hash (SHA-256, SHA-384), with `key_id` the thumbprint of the
 signer or of the other candidate. A record is `authored` only when `key_id`
 names the signer and, for -49, both hashes are SHA-256; every other case is
-`invalid`. The two hashes of a -50 record need not match. Messages are not
-compared. A runtime that can compute both digests but has no ML-DSA verifier
-reports `unchecked` in place of `authored`.
+`invalid`. The two hashes of a -50 record need not match. The verdicts are
+the values the libraries' record verification returns; only the verdict is
+compared, not error messages. `unchecked` is never an expected verdict: the
+Python and TypeScript libraries report it in place of `authored` when they can
+compute both digests but have no ML-DSA verifier.
 
 ## reanchor/vectors.json
 
