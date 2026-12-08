@@ -144,14 +144,15 @@ When the loader cannot give one record, it yields `position`, `id` and a
 `refusal` string in place of `class` and `line`, and goes on. When it cannot
 read the ledger, it raises.
 
-The loader owns what only the ledger's writer can check, including that a
-checkpoint stamp or witness backfill is bound to its id and signed: it refuses a
-position that fails. `verify --store` checks a bookkeeping line's shape only, as
-for the other ledger forms.
+The loader owns what only the ledger's writer can check, and refuses a position
+that fails: that a checkpoint stamp's id is its checkpoint's digest and the
+checkpoint's signature verifies, and that a witness backfill's id is the hash of
+its body. `verify --store` checks a bookkeeping line's shape (and a backfill's
+hash), as for the other ledger forms.
 
 A single position is listed as a problem, and the rest are still verified, when
 the loader refuses it, its line is not one line of UTF-8 JSON with unique member
-names, or the line's `capsule_id` is not the position's id.
+names and finite numbers, or the line's `capsule_id` is not the position's id.
 
 The run is an error, and nothing is verified, when no loader or more than one is
 installed, the loader raises at any point, or what it yields does not have the

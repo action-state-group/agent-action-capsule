@@ -2,6 +2,7 @@
 """``verify --store`` over a ledger read by an installed ledger loader. The
 loader here is in-test: agent-action-capsule reads no ledger tables."""
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -105,13 +106,13 @@ _TEXT = _line(_capsule())[:-1]
         ({"position": 1, "id": "cc" * 32, "refusal": "record is corrupt"}, "position 1: record is corrupt"),
         (_bad(_line(_capsule("pos-blocked"))[:-1]), "capsule_id is not the position's"),
         (_bad(b"[1]"), "capsule_id is not the position's"),
-        (_bad(b"{"), "not one line of UTF-8 JSON"),
-        (_bad(b"\xff"), "not one line of UTF-8 JSON"),
-        (_bad(_TEXT + b"\n"), "not one line of UTF-8 JSON"),
-        (_bad(b'{"capsule_id":"' + b"0" * 64 + b'",' + _TEXT[1:]), "unique member names"),
-        (_bad(b'{"x":NaN,' + _TEXT[1:]), "not one line of UTF-8 JSON"),
-        (_bad(b'{"x":1e400,' + _TEXT[1:]), "not one line of UTF-8 JSON"),
-        (_bad(b"[" * 200 + b"]" * 200), "not one line of UTF-8 JSON"),
+        (_bad(b"{"), "cannot be read as a record"),
+        (_bad(b"\xff"), "codec can't decode"),
+        (_bad(_TEXT + b"\n"), "more than one line"),
+        (_bad(b'{"capsule_id":"' + b"0" * 64 + b'",' + _TEXT[1:]), "duplicate member"),
+        (_bad(b'{"x":NaN,' + _TEXT[1:]), "NaN is not JSON"),
+        (_bad(b'{"x":1e400,' + _TEXT[1:]), "1e400 is out of range"),
+        (_bad(b"[" * 200 + b"]" * 200), "nested more than"),
     ],
 )
 def test_one_bad_position_is_refused_and_the_rest_verified(tmp_path, capsys, monkeypatch, record, message):
@@ -202,3 +203,24 @@ def test_an_installed_entry_point_is_found_and_run(tmp_path, capsys, monkeypatch
     monkeypatch.syspath_prepend(str(site))
     assert main(["verify", "--store", str(_ledger(tmp_path / "l"))]) == 0
     assert "Store-level verification of 1 capsule(s)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("entry_points_text", "code"),
+    [("no section header\n", 0), (f"{cli.LEDGER_LOADER_GROUP}\nledger = x:load\n", 2)],
+    ids=["unrelated", "names the group"],
+)
+def test_broken_package_metadata(tmp_path, capsys, monkeypatch, entry_points_text, code):
+    site = tmp_path / "site"
+    _dist(site, "provider")
+    broken = site / "broken-1.0.dist-info"
+    broken.mkdir()
+    (broken / "METADATA").write_text("Metadata-Version: 2.1\nName: broken\nVersion: 1.0\n")
+    (broken / "entry_points.txt").write_text(entry_points_text)
+    record = _position(1, _capsule(), "capsule")
+    (site / "aac_test_provider.py").write_text(f"def load(directory):\n    return [{record!r}]\n")
+    monkeypatch.syspath_prepend(str(site))
+    monkeypatch.delitem(sys.modules, "aac_test_provider", raising=False)
+    assert main(["verify", "--store", str(_ledger(tmp_path / "l"))]) == code
+    captured = capsys.readouterr()
+    assert ("package metadata cannot be read" in captured.err) is (code == 2)

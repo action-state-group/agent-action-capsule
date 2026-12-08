@@ -257,12 +257,18 @@ def _ledger_loaders() -> list:
     found: list = []
     seen: set = set()
     for dist in distributions():
-        # The first copy of a distribution on sys.path is the one imported.
-        name = re.sub(r"[-_.]+", "-", dist.metadata["Name"] or "").lower()
-        if name in seen:
-            continue
-        seen.add(name)
-        found.extend(ep for ep in dist.entry_points if ep.group == LEDGER_LOADER_GROUP)
+        try:
+            # The first copy of a distribution on sys.path is the one imported.
+            name = re.sub(r"[-_.]+", "-", dist.metadata["Name"] or "").lower()
+            if name in seen:
+                continue
+            seen.add(name)
+            found.extend(ep for ep in dist.entry_points if ep.group == LEDGER_LOADER_GROUP)
+        except Exception as exc:  # broken metadata fails in several ways
+            # Another package's broken metadata is not this run's problem; a
+            # package that names this group and cannot be read is.
+            if LEDGER_LOADER_GROUP in (dist.read_text("entry_points.txt") or ""):
+                raise _StoreUnreadable(f"a ledger loader's package metadata cannot be read: {exc}") from exc
     return found
 
 
@@ -311,8 +317,8 @@ def _add_position(store: _Store, record: Any, number: int) -> None:
             parse_constant=_reject_constant,
             parse_float=_finite,
         )
-    except ValueError:
-        store.problems.append(f"{where}: not one line of UTF-8 JSON with unique member names")
+    except ValueError as exc:
+        store.problems.append(f"{where}: the line cannot be read as a record: {exc}")
         return
     if not isinstance(item, dict) or item.get("capsule_id") != capsule_id:
         store.problems.append(f"{where}: the record's capsule_id is not the position's {capsule_id}")
