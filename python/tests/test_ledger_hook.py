@@ -207,7 +207,7 @@ def test_an_installed_entry_point_is_found_and_run(tmp_path, capsys, monkeypatch
 
 @pytest.mark.parametrize(
     ("entry_points_text", "code"),
-    [("no section header\n", 0), (f"{cli.LEDGER_LOADER_GROUP}\nledger = x:load\n", 2)],
+    [("[other]\nno delimiter\n", 0), (f"[{cli.LEDGER_LOADER_GROUP}]\nno delimiter\n", 2)],
     ids=["unrelated", "names the group"],
 )
 def test_broken_package_metadata(tmp_path, capsys, monkeypatch, entry_points_text, code):
