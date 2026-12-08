@@ -32,20 +32,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with: { python-version: "3.12" }
+      - name: install
+        id: install
+        run: |
+          pip install -e "python[dev,bundle]"
+          # The ERC-8183 test importorskips jsonschema; a missing install must
+          # fail the job rather than skip it.
+          pip install jsonschema
+          python -c "import jsonschema"
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: ts/package-lock.json
-      - name: install
-        id: install
-        run: |
-          pip install -e "python[dev,bundle]"
-          npm ci --prefix ts
-          # The ERC-8183 test importorskips jsonschema; a missing install must
-          # fail the job rather than skip it.
-          pip install jsonschema
-          python -c "import jsonschema"
+      - name: install TypeScript dependencies
+        run: npm ci --prefix ts
       - name: regenerate
         run: python python/scripts/generate_all_vectors.py
       - name: require an unchanged corpus

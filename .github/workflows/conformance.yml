@@ -47,6 +47,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install Python reference
+        id: python-install
         working-directory: python
         # `bundle` (checkpointed-local-log) is the Evidence Bundle producer's
         # dependency, which the interlock's producer step runs.
@@ -60,6 +61,8 @@ jobs:
           cache-dependency-path: go/go.sum
 
       - name: Check Python reference
+        # Runs even when setup-go failed.
+        if: ${{ !cancelled() && steps.python-install.outcome == 'success' }}
         working-directory: python
         env:
           # Fail, not skip, when the Go cross-language tests cannot build.
