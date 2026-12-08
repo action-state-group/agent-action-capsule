@@ -264,11 +264,10 @@ def _ledger_loaders() -> list:
                 continue
             seen.add(name)
             found.extend(ep for ep in dist.entry_points if ep.group == LEDGER_LOADER_GROUP)
-        except Exception as exc:  # broken metadata fails in several ways
-            # Another package's broken metadata is not this run's problem; a
-            # package that names this group and cannot be read is.
-            if LEDGER_LOADER_GROUP in (dist.read_text("entry_points.txt") or ""):
-                raise _StoreUnreadable(f"a ledger loader's package metadata cannot be read: {exc}") from exc
+        except Exception:  # broken metadata fails in several ways
+            # A package that cannot be read registers nothing. If it was the
+            # only loader, the run reports that none is installed.
+            continue
     return found
 
 

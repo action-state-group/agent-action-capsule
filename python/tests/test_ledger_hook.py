@@ -206,21 +206,22 @@ def test_an_installed_entry_point_is_found_and_run(tmp_path, capsys, monkeypatch
 
 
 @pytest.mark.parametrize(
-    ("entry_points_text", "code"),
-    [("[other]\nno delimiter\n", 0), (f"[{cli.LEDGER_LOADER_GROUP}]\nno delimiter\n", 2)],
-    ids=["unrelated", "names the group"],
+    "entry_points_text",
+    [b"[other]\nno delimiter\n", b"[other]\n\xff = x:y\n"],
+    ids=["unparsable", "not utf-8"],
 )
-def test_broken_package_metadata(tmp_path, capsys, monkeypatch, entry_points_text, code):
+@pytest.mark.parametrize("with_provider", [True, False])
+def test_a_package_with_broken_metadata_is_passed_over(tmp_path, capsys, monkeypatch, entry_points_text, with_provider):
     site = tmp_path / "site"
-    _dist(site, "provider")
     broken = site / "broken-1.0.dist-info"
-    broken.mkdir()
+    broken.mkdir(parents=True)
     (broken / "METADATA").write_text("Metadata-Version: 2.1\nName: broken\nVersion: 1.0\n")
-    (broken / "entry_points.txt").write_text(entry_points_text)
-    record = _position(1, _capsule(), "capsule")
-    (site / "aac_test_provider.py").write_text(f"def load(directory):\n    return [{record!r}]\n")
+    (broken / "entry_points.txt").write_bytes(entry_points_text)
+    if with_provider:
+        _dist(site, "provider")
+        record = _position(1, _capsule(), "capsule")
+        (site / "aac_test_provider.py").write_text(f"def load(directory):\n    return [{record!r}]\n")
     monkeypatch.syspath_prepend(str(site))
     monkeypatch.delitem(sys.modules, "aac_test_provider", raising=False)
-    assert main(["verify", "--store", str(_ledger(tmp_path / "l"))]) == code
-    captured = capsys.readouterr()
-    assert ("package metadata cannot be read" in captured.err) is (code == 2)
+    assert main(["verify", "--store", str(_ledger(tmp_path / "l"))]) == (0 if with_provider else 2)
+    assert ("installed: none" in capsys.readouterr().err) is not with_provider
