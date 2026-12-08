@@ -87,9 +87,11 @@ COUNTERS = {
     "vectors/producer-envelope/": lambda: cases("vectors/producer-envelope/vectors.json"),
     "vectors/pq-mldsa/": lambda: cases("vectors/pq-mldsa/envelope/vectors.json")
     + cases("vectors/pq-mldsa/reanchor/vectors.json")
-    + cases("vectors/pq-mldsa/record/vectors.json"),
+    + cases("vectors/pq-mldsa/record/vectors.json")
+    + cases("vectors/pq-mldsa/same-key/vectors.json"),
     "vectors/pq-mldsa/envelope/": lambda: cases("vectors/pq-mldsa/envelope/vectors.json"),
     "vectors/pq-mldsa/record/": lambda: cases("vectors/pq-mldsa/record/vectors.json"),
+    "vectors/pq-mldsa/same-key/": lambda: cases("vectors/pq-mldsa/same-key/vectors.json"),
     "vectors/disclosure-envelope/": lambda: cases("vectors/disclosure-envelope/vectors.json"),
     "vectors/disclosure-policy/": lambda: cases("vectors/disclosure-policy/vectors.json"),
     "vectors/cross-language/": cross_language_count,

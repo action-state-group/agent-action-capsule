@@ -80,7 +80,33 @@ re-anchor an earlier statement but registers no `type` value naming one, so
 no positive two-statement chain is pinned; the one two-statement case is a
 negative, a subject that names a statement under the Capsule's type.
 
-## Who reads what
+## same-key/vectors.json
 
-Go, Python, TypeScript and Rust run `envelope/` and `record/`. Only Go runs
-`reanchor/`.
+draft-mih-zhang-agent-disclosure-bundle-04, `composed/v1` Joins: a `same_key` join
+links two members when their keys are one public key. A root record names an
+ML-DSA-87 key by its SHA-256 or its SHA-384 COSE Key Thumbprint, and the join
+compares the key under which the producer signature verified, as its SHA-256
+thumbprint, never the `key_id` string. Each case gives `keys` (the candidate
+COSE_Key public keys, hex), the `composed` block (two artifact members, each a
+one-record Bundle whose root record carries `signature` and `key_id`, joined on
+`same_key` with the declared state `agree`) and `expect`: the composed digest,
+each member's body and digest, composition closure, and the join's derived
+state (absent when not derivable), result and key sources, with each
+member's reported key (its root record's `key_id`) on a join that derives
+`unjoined`. A `key_id` names the key that verified in the hash its own length
+selects, which need not be the envelope `kid`'s:
+
+| Case | Keys | Derived |
+|---|---|---|
+| same-key-sha256-sha384-agree | one key, named by both thumbprints | agree |
+| same-key-different-keys-unjoined | two keys, both signatures verify | unjoined |
+| same-key-key-id-hash-differs-from-kid | one key; b's kid SHA-384, its key_id SHA-256 | agree |
+| same-key-key-id-names-another-key | b's key_id names a key other than the one that verified | not derivable (b: none) |
+
+## Who runs these
+
+`envelope/` and `record/` are run by Go, Python, TypeScript and Rust;
+`reanchor/` by Go (`go/reanchor`); `same-key/` by Go (`go/bundle`) and Rust,
+whose composed verifiers take candidate keys. The Python and TypeScript
+composed verifiers take no candidate keys yet
+(agent-action-capsule#814).
