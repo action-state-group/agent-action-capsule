@@ -56,7 +56,7 @@ pub struct RecordResult {
 /// The result of [`verify_bundle_strict`].
 #[derive(Debug, Clone)]
 pub struct StrictVerificationResult {
-    /// The plain verifier's result ([`verify_bundle`]), unchanged except
+    /// The plain verifier's result ([`verify_bundle`](super::verify_bundle)), unchanged except
     /// that the `parent-log-witness/v1` entry of `extensions` carries
     /// [`Self::parent_witness`]'s status instead of `uninterpreted`.
     pub base: VerificationResult,
@@ -182,7 +182,7 @@ fn too_deep(base: VerificationResult) -> StrictVerificationResult {
 }
 
 /// Verifies an Evidence Bundle in strict mode: the plain verifier's results
-/// ([`verify_bundle`]) plus each record's producer signature, the checkpoint
+/// ([`verify_bundle`](super::verify_bundle)) plus each record's producer signature, the checkpoint
 /// read only from its signed COSE form, producer-selected Bundles, the
 /// `disclosures` overlay as one claim, the witness receipts in
 /// `checkpoint.witnesses` under `options.witness_directory`, and a verdict.

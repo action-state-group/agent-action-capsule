@@ -506,7 +506,16 @@ fn a_same_key_join_reads_mldsa_signers() {
     let (different, other) = long("b", 2, ThumbprintHash::Sha256);
     let (short_a, short) = mldsa_record("a", cosekey::ALG_MLDSA65, 3, ThumbprintHash::Sha256);
     let (short_b, _) = mldsa_record("b", cosekey::ALG_MLDSA65, 3, ThumbprintHash::Sha256);
-    let cases: [(&str, &Value, &Value, Vec<Key>, Option<&str>, &str); 5] = [
+    // Name, the two records, the keys, the derived state and the key source.
+    type Case<'a> = (
+        &'a str,
+        &'a Value,
+        &'a Value,
+        Vec<Key>,
+        Option<&'a str>,
+        &'a str,
+    );
+    let cases: [Case; 5] = [
         (
             "-49",
             &short_a,
@@ -540,20 +549,16 @@ fn a_same_key_join_reads_mldsa_signers() {
         let nested = |result: Vec<agent_action_capsule::bundle::ExtensionResult>| {
             result[0].composed.clone().unwrap()
         };
+        let strict = verify_bundle_strict_with_keys(&container, &StrictOptions::default(), &keys);
+        let signature = if source == "none" { INVALID } else { AUTHORED };
+        assert_eq!(strict.records[0].signature, signature, "{name}");
         let paths: [(&str, ComposedResult); 3] = [
             ("direct", verify_composed_with_keys(&block, &opts, &keys)),
             (
                 "plain",
                 nested(verify_bundle_with_keys(&container, &opts, &keys).extensions),
             ),
-            (
-                "strict",
-                nested(
-                    verify_bundle_strict_with_keys(&container, &StrictOptions::default(), &keys)
-                        .base
-                        .extensions,
-                ),
-            ),
+            ("strict", nested(strict.base.extensions)),
         ];
         for (path, composed) in paths {
             let join = &composed.joins[0];

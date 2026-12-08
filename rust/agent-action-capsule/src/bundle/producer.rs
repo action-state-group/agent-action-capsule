@@ -1,6 +1,6 @@
 //! The Evidence Bundle producer (feature `strict`): [`build_evidence_bundle`]
 //! assembles a Bundle from a [`ProofSource`] and checks the result with
-//! [`verify_bundle_strict`] before returning it. Port of the Python
+//! [`verify_bundle_strict`](super::verify_bundle_strict) before returning it. Port of the Python
 //! reference's `build_evidence_bundle`.
 //!
 //! The producer holds no key and trusts nothing the source returns: the
@@ -760,7 +760,7 @@ fn padding_content<S: ProofSource + ?Sized>(
 /// carried, an ineligible or suppressed overlay member, an owned extension
 /// kind, a `closure_depth` past 2^53-1, caller input nested past the
 /// Bundle's depth limit, a malformed source proof, a Bundle with no
-/// canonical digest, and any result [`verify_bundle_strict`] calls INVALID
+/// canonical digest, and any result [`verify_bundle_strict`](super::verify_bundle_strict) calls INVALID
 /// (a wrong proof, a tampered record). An inline `signature`/`key_id` in the
 /// stored capsule is dropped: only the stored envelope signs a record. A source's store failure is passed on as the
 /// error's source.
@@ -1044,7 +1044,7 @@ fn normalised_range_proof(first_seq: u64, proof: &RangeProof) -> Result<Value, B
 
 /// Refuses a Bundle whose digest cannot be computed (a float or an unsafe
 /// integer anywhere, for example in `extensions`), and one
-/// [`verify_bundle_strict`] calls INVALID. A declared-
+/// [`verify_bundle_strict`](super::verify_bundle_strict) calls INVALID. A declared-
 /// incomplete closure or an unsigned record is a legitimate outcome to
 /// state: the bar is INVALID, not "not VALID".
 fn self_checked(bundle: Value, keys: &[cosekey::Key]) -> Result<Value, BuildError> {
@@ -1083,7 +1083,7 @@ fn self_checked(bundle: Value, keys: &[cosekey::Key]) -> Result<Value, BuildErro
 
 /// An Evidence Bundle with no log proof: no checkpoint and no certificate,
 /// for Capsules that belong to no log. Every given record is carried; the
-/// closure from `options.root` decides `missing`. [`verify_bundle_strict`]
+/// closure from `options.root` decides `missing`. [`verify_bundle_strict`](super::verify_bundle_strict)
 /// reads it as INCOMPLETE.
 pub fn build_unproven_bundle(
     records: &[Value],

@@ -611,6 +611,7 @@ pub fn verify_record_signature_with_keys(
 /// The envelope verification of an [`AUTHORED`] record, whose `alg` and
 /// `public_key` are the key that signed it, whichever form `key_id` names it
 /// in; `None` for any other verdict.
+#[cfg(feature = "bundle")]
 pub(crate) fn record_signer(
     record: &Value,
     candidates: &[cosekey::Key],
@@ -621,6 +622,7 @@ pub(crate) fn record_signer(
 /// The protected `kid` header of a producer envelope. It verifies nothing:
 /// after [`verify_with_keys`] succeeds on the same bytes, it is the `key_id` a
 /// record carrying them states.
+#[cfg(feature = "strict")]
 pub(crate) fn protected_kid(data: &[u8]) -> Option<Vec<u8>> {
     if data.len() > MAX_ENVELOPE_BYTES {
         return None;

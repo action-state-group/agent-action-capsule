@@ -83,7 +83,7 @@ func sameKeyContainer(t *testing.T, a, b map[string]interface{}) (map[string]int
 	digest, err := ComposedDigest(block)
 	require.NoError(t, err)
 	block["composed_digest"] = digest
-	container := map[string]interface{}{"root": cid(a), "records": []interface{}{a}, "extensions": map[string]interface{}{ComposedKind: block}}
+	container := map[string]interface{}{"bundle_version": "2", "bundle_kind": "evidence-bundle/v2", "root": cid(a), "records": []interface{}{a}, "extensions": map[string]interface{}{ComposedKind: block}}
 	return container, block
 }
 
@@ -114,10 +114,17 @@ func TestComposedSameKeyMLDSA(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			container, block := sameKeyContainer(t, tc.a, tc.b)
 			opts := Options{CandidateKeys: tc.keys}
+			strict := VerifyStrict(container, StrictOptions{Options: opts})
+			require.Len(t, strict.Records, 1)
+			signature := envelope.Authored
+			if tc.source == KeySourceNone {
+				signature = envelope.Invalid
+			}
+			assert.Equal(t, signature, strict.Records[0].Signature)
 			for path, composed := range map[string]ComposedResult{
 				"direct": VerifyComposed(block, opts),
 				"plain":  composedExtension(t, VerifyBundleWithOptions(container, opts)),
-				"strict": composedExtension(t, VerifyStrict(container, StrictOptions{Options: opts}).VerificationResult),
+				"strict": composedExtension(t, strict.VerificationResult),
 			} {
 				require.Len(t, composed.Joins, 1, "%s: %v", path, composed.Findings)
 				join := composed.Joins[0]
