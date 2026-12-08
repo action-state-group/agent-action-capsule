@@ -110,6 +110,7 @@ _TEXT = _line(_capsule())[:-1]
         (_bad(_TEXT + b"\n"), "not one line of UTF-8 JSON"),
         (_bad(b'{"capsule_id":"' + b"0" * 64 + b'",' + _TEXT[1:]), "unique member names"),
         (_bad(b'{"x":NaN,' + _TEXT[1:]), "not one line of UTF-8 JSON"),
+        (_bad(b'{"x":1e400,' + _TEXT[1:]), "not one line of UTF-8 JSON"),
         (_bad(b"[" * 200 + b"]" * 200), "not one line of UTF-8 JSON"),
     ],
 )
@@ -151,7 +152,8 @@ def _good() -> dict:
         (lambda d: [_good() | {"id": "AA" * 32}], "id is not 64 lowercase hex"),
         (lambda d: [_good() | {"class": "other"}], "needs a known class"),
         (lambda d: [_good() | {"line": "text"}], "the line as bytes"),
-        (lambda d: [_good() | {"refusal": "both"}], "a refusal is text and has no line"),
+        (lambda d: [_good() | {"refusal": "both"}], "a refusal is text and has no class or line"),
+        (lambda d: [_good(), {"position": 2, "id": "cc" * 32, "class": "entry", "refusal": "x"}], "has no class or line"),
     ],
 )
 def test_a_ledger_the_loader_cannot_give_whole_verifies_nothing(tmp_path, capsys, monkeypatch, loader, message):
@@ -172,13 +174,29 @@ def test_exactly_one_loader_is_needed_and_segments_are_never_a_fallback(tmp_path
     assert "needs exactly one installed ledger loader" in captured.err and captured.out == ""
 
 
-def test_an_installed_entry_point_is_found_and_run(tmp_path, capsys, monkeypatch):
-    """Through the real importlib.metadata lookup, from a dist-info on sys.path."""
-    site = tmp_path / "site"
-    info = site / "provider-1.0.dist-info"
+def _dist(site: Path, name: str) -> None:
+    info = site / f"{name}-1.0.dist-info"
     info.mkdir(parents=True)
-    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: provider\nVersion: 1.0\n")
+    (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: 1.0\n")
     (info / "entry_points.txt").write_text(f"[{cli.LEDGER_LOADER_GROUP}]\nledger = aac_test_provider:load\n")
+
+
+def test_two_distributions_naming_one_target_are_two_loaders(tmp_path, capsys, monkeypatch):
+    for name in ("provider", "other_provider"):
+        _dist(tmp_path / "site", name)
+    monkeypatch.syspath_prepend(str(tmp_path / "site"))
+    assert main(["verify", "--store", str(_ledger(tmp_path / "l"))]) == 2
+    captured = capsys.readouterr()
+    assert "needs exactly one installed ledger loader" in captured.err and captured.out == ""
+
+
+def test_an_installed_entry_point_is_found_and_run(tmp_path, capsys, monkeypatch):
+    """Through the real importlib.metadata lookup, from a dist-info on sys.path.
+    A second copy of the same distribution further down the path is not a second loader."""
+    site = tmp_path / "site"
+    _dist(site, "provider")
+    _dist(tmp_path / "shadowed", "provider")
+    monkeypatch.syspath_prepend(str(tmp_path / "shadowed"))
     record = _position(1, _capsule(), "capsule")
     (site / "aac_test_provider.py").write_text(f"def load(directory):\n    return [{record!r}]\n")
     monkeypatch.syspath_prepend(str(site))

@@ -38,12 +38,13 @@ import argparse
 import dataclasses
 import hashlib
 import json
+import math
 import os
 import re
 import sys
 from collections import Counter
 from collections.abc import Mapping
-from importlib.metadata import entry_points
+from importlib.metadata import distributions
 from pathlib import Path
 from typing import Any
 
@@ -253,17 +254,27 @@ _RECORD_CLASSES = ("capsule", "unsigned_capsule", "entry")
 
 
 def _ledger_loaders() -> list:
-    found = entry_points()
-    if hasattr(found, "select"):
-        group = found.select(group=LEDGER_LOADER_GROUP)
-    else:  # Python 3.9
-        group = found.get(LEDGER_LOADER_GROUP, [])
-    # One distribution seen twice on sys.path is one loader.
-    return list({ep.value: ep for ep in group}.values())
+    found: list = []
+    seen: set = set()
+    for dist in distributions():
+        # The first copy of a distribution on sys.path is the one imported.
+        name = re.sub(r"[-_.]+", "-", dist.metadata["Name"] or "").lower()
+        if name in seen:
+            continue
+        seen.add(name)
+        found.extend(ep for ep in dist.entry_points if ep.group == LEDGER_LOADER_GROUP)
+    return found
 
 
 def _reject_constant(token: str) -> None:
     raise ValueError(f"{token} is not JSON")
+
+
+def _finite(token: str) -> float:
+    number = float(token)
+    if not math.isfinite(number):
+        raise ValueError(f"{token} is out of range")
+    return number
 
 
 def _unique_members(pairs: list) -> dict:
@@ -284,8 +295,8 @@ def _add_position(store: _Store, record: Any, number: int) -> None:
         raise ValueError(f"position {number}: id is not 64 lowercase hex")
     where = f"position {number}"
     if "refusal" in record:
-        if "line" in record or not isinstance(record["refusal"], str):
-            raise ValueError(f"{where}: a refusal is text and has no line")
+        if "line" in record or "class" in record or not isinstance(record["refusal"], str):
+            raise ValueError(f"{where}: a refusal is text and has no class or line")
         store.problems.append(f"{where}: {record['refusal']}")
         return
     line = record.get("line")
@@ -295,7 +306,10 @@ def _add_position(store: _Store, record: Any, number: int) -> None:
         if b"\n" in line:
             raise ValueError("more than one line")
         item = loads_bounded(
-            line.decode("utf-8"), object_pairs_hook=_unique_members, parse_constant=_reject_constant
+            line.decode("utf-8"),
+            object_pairs_hook=_unique_members,
+            parse_constant=_reject_constant,
+            parse_float=_finite,
         )
     except ValueError:
         store.problems.append(f"{where}: not one line of UTF-8 JSON with unique member names")
