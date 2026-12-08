@@ -2,8 +2,11 @@ package bundle
 
 import (
 	"crypto"
+	"crypto/ed25519"
 	"crypto/mldsa"
+	"crypto/sha256"
 	"encoding/hex"
+	"strings"
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
@@ -186,6 +189,60 @@ func TestBuildAndStrictVerifyMLDSA(t *testing.T) {
 				assert.Equal(t, envelope.Authored, verified.Records[0].Signature)
 				assert.Equal(t, envelope.Invalid, VerifyStrict(value, StrictOptions{}).Records[0].Signature)
 			}
+		})
+	}
+}
+
+// On a join that is not keyed, one public key under two producer signatures
+// makes an agreement redundant, however each key_id names it (bundle -04,
+// composed/v1 Observers).
+func TestComposedOneSignerIsRedundant(t *testing.T) {
+	signer := newMLDSASigner(t, envelope.COSEAlgorithmMLDSA87, 1)
+	other := newMLDSASigner(t, envelope.COSEAlgorithmMLDSA87, 2)
+	ed25519Record := func(actionID string, upper bool) map[string]interface{} {
+		record := producerCapsule(t, actionID, capsuleOptions{})
+		record["signature"] = hex.EncodeToString(signedEnvelope(t, cid(record)))
+		keyID := hex.EncodeToString(producerKey.Public().(ed25519.PublicKey))
+		if upper {
+			keyID = strings.ToUpper(keyID)
+		}
+		record["key_id"] = keyID
+		return record
+	}
+	// Signed over another record's Capsule ID, so it does not verify.
+	forged := signer.record(t, "b", crypto.SHA384)
+	forged["signature"] = hex.EncodeToString(signer.envelope(t, cid(signer.record(t, "c", crypto.SHA256)), crypto.SHA384))
+
+	cases := map[string]struct {
+		a, b            map[string]interface{}
+		compare         []interface{}
+		derived, result string
+		reasons         []string
+	}{
+		"ML-DSA-87 SHA-256 and SHA-384": {signer.record(t, "a", crypto.SHA256), signer.record(t, "b", crypto.SHA384), nil, "agree", "redundant", []string{"same_key"}},
+		"Ed25519 in two hex cases":      {ed25519Record("a", false), ed25519Record("b", true), nil, "agree", "redundant", []string{"same_key"}},
+		"equal key_id":                  {ed25519Record("a", false), ed25519Record("b", false), nil, "agree", "redundant", []string{"same_key_id"}},
+		"two keys":                      {signer.record(t, "a", crypto.SHA256), other.record(t, "b", crypto.SHA384), nil, "agree", "corroborating", nil},
+		"signature does not verify":     {signer.record(t, "a", crypto.SHA256), forged, nil, "agree", "corroborating", nil},
+		"mismatch":                      {signer.record(t, "a", crypto.SHA256), signer.record(t, "b", crypto.SHA384), []interface{}{"/action_id"}, "mismatch", "not_applicable", nil},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, block := sameKeyContainer(t, tc.a, tc.b)
+			sum := sha256.Sum256([]byte("ACME-CO"))
+			join := map[string]interface{}{"members": []interface{}{"a", "b"}, "basis": "pre_agreed_identifier", "state": tc.derived, "pointer": "/operator", "identifier_digest": hex.EncodeToString(sum[:])}
+			if tc.compare != nil {
+				join["compare"] = tc.compare
+			}
+			block["joins"] = []interface{}{join}
+			reseal(t, block)
+
+			composed := VerifyComposed(block, Options{CandidateKeys: []cosekey.Key{signer.key, other.key}})
+			require.Len(t, composed.Joins, 1, "%v", composed.Findings)
+			assert.Equal(t, tc.derived, composed.Joins[0].Derived)
+			require.Len(t, composed.Corroboration, 1)
+			assert.Equal(t, tc.result, composed.Corroboration[0].Result)
+			assert.Equal(t, tc.reasons, composed.Corroboration[0].Reasons)
 		})
 	}
 }

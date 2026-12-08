@@ -28,6 +28,7 @@ use cll::mmr::{self, MemoryNodeStore, NodeReader};
 use coset::{iana, CoseSign1Builder, HeaderBuilder, TaggedCborSerializable as _};
 use ed25519_dalek::{Signer as _, SigningKey};
 use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
 use std::error::Error as _;
 use std::fmt;
@@ -574,6 +575,120 @@ fn a_same_key_join_reads_mldsa_signers() {
         // Without candidate keys no ML-DSA root record has a key.
         let plain = verify_composed(&block, &opts);
         assert_eq!(plain.joins[0].derived, None, "{name}");
+    }
+}
+
+/// On a join that is not keyed, one public key under two producer signatures
+/// makes an agreement redundant, however each `key_id` names it (bundle -04,
+/// `composed/v1` Observers).
+#[test]
+fn one_signer_makes_an_agreement_redundant() {
+    let long = |action, seed, hash| mldsa_record(action, cosekey::ALG_MLDSA87, seed, hash);
+    let (a, key) = long("a", 1, ThumbprintHash::Sha256);
+    let (same, _) = long("b", 1, ThumbprintHash::Sha384);
+    let (different, other) = long("b", 2, ThumbprintHash::Sha384);
+    // Signed over another record's Capsule ID, so it does not verify.
+    let mut forged = same.clone();
+    forged["signature"] = long("c", 1, ThumbprintHash::Sha384).0["signature"].clone();
+    let ed25519 = |action: &str, upper: bool| {
+        let mut record = capsule(action, CapsuleSpec::default());
+        record["signature"] = json!(hex::encode(envelope(&cid(&record))));
+        let key_id = producer_key_hex();
+        record["key_id"] = json!(if upper { key_id.to_uppercase() } else { key_id });
+        record
+    };
+    let (lower_a, lower_b, upper_b) =
+        (ed25519("a", false), ed25519("b", false), ed25519("b", true));
+    let keys = [key, other];
+    // Name, the two records, whether to compare `/action_id`, the derived
+    // state, the corroboration result and its reasons.
+    type Case<'a> = (
+        &'a str,
+        &'a Value,
+        &'a Value,
+        bool,
+        &'a str,
+        &'a str,
+        &'a [&'a str],
+    );
+    let cases: [Case; 6] = [
+        (
+            "SHA-256 and SHA-384",
+            &a,
+            &same,
+            false,
+            "agree",
+            "redundant",
+            &["same_key"],
+        ),
+        (
+            "Ed25519 hex cases",
+            &lower_a,
+            &upper_b,
+            false,
+            "agree",
+            "redundant",
+            &["same_key"],
+        ),
+        (
+            "equal key_id",
+            &lower_a,
+            &lower_b,
+            false,
+            "agree",
+            "redundant",
+            &["same_key_id"],
+        ),
+        (
+            "two keys",
+            &a,
+            &different,
+            false,
+            "agree",
+            "corroborating",
+            &[],
+        ),
+        (
+            "signature does not verify",
+            &a,
+            &forged,
+            false,
+            "agree",
+            "corroborating",
+            &[],
+        ),
+        (
+            "mismatch",
+            &a,
+            &same,
+            true,
+            "mismatch",
+            "not_applicable",
+            &[],
+        ),
+    ];
+    for (name, a, b, compare, derived, result, reasons) in cases {
+        let (_, mut block) = same_key_container(a, b);
+        let operator = a["operator"].as_str().unwrap();
+        let mut join = json!({
+            "members": ["a", "b"], "basis": "pre_agreed_identifier", "state": derived,
+            "pointer": "/operator",
+            "identifier_digest": hex::encode(<Sha256 as Digest>::digest(operator.as_bytes())),
+        });
+        if compare {
+            join["compare"] = json!(["/action_id"]);
+        }
+        block["joins"] = json!([join]);
+        block["composed_digest"] = json!(composed_digest(&block).unwrap());
+
+        let composed = verify_composed_with_keys(&block, &BundleOptions::default(), &keys);
+        assert_eq!(
+            composed.joins[0].derived.as_deref(),
+            Some(derived),
+            "{name}"
+        );
+        assert_eq!(composed.corroboration[0].result, result, "{name}");
+        assert_eq!(composed.corroboration[0].reasons, reasons, "{name}");
     }
 }
 

@@ -886,6 +886,7 @@ pub fn verify_composed_with_keys(
             join_result.derived.as_deref(),
             &by_id,
             &observers,
+            keys,
         ));
         join_result.history_times = history_times(j, &by_id, &views);
         join_result.key_sources = key_sources(j, &by_id, &views, keys);
@@ -1594,6 +1595,7 @@ fn corroboration(
     derived: Option<&str>,
     by_id: &HashMap<&str, &Member>,
     observers: &HashMap<&str, &Observer>,
+    keys: &[cosekey::Key],
 ) -> CorroborationResult {
     let mut out = CorroborationResult {
         members: j.members.clone(),
@@ -1636,6 +1638,12 @@ fn corroboration(
     if j.basis == "same_key" {
         out.reasons.push("same_key".to_string());
     }
+    // One public key signed both root records, named by key_id strings that
+    // differ (both thumbprints of an ML-DSA-87 key, or Ed25519 hex in two
+    // cases; bundle -04, composed/v1 Observers).
+    if out.reasons.is_empty() && one_signer(a, b, keys) {
+        out.reasons.push("same_key".to_string());
+    }
     if let Some(first) = out.reasons.first() {
         out.result = "redundant".to_string();
         out.reason = Some(first.clone());
@@ -1645,6 +1653,17 @@ fn corroboration(
     out.result = "corroborating".to_string();
     out.qualifier = Some("custody_declared".to_string());
     out
+}
+
+/// Whether the two members' root records carry producer signatures that
+/// verify, each under its own `key_id`, and under one public key.
+fn one_signer(a: &Member, b: &Member, keys: &[cosekey::Key]) -> bool {
+    let signer =
+        |m: &Member| envelope::record_signer(&Value::Object(root_record(m)?.clone()), keys);
+    match (signer(a), signer(b)) {
+        (Some(x), Some(y)) => x.alg == y.alg && x.public_key == y.public_key,
+        _ => false,
+    }
 }
 
 // ---- the controller_binding join ------------------------------------------------

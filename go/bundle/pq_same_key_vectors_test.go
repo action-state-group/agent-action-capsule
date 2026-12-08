@@ -43,6 +43,13 @@ type pqSameKeyCorpus struct {
 					Member, Key string
 				} `json:"keys"`
 			} `json:"joins"`
+			Corroboration []struct {
+				Members   []string `json:"members"`
+				Result    string   `json:"result"`
+				Reasons   []string `json:"reasons"`
+				Report    string   `json:"report"`
+				Qualifier string   `json:"qualifier"`
+			} `json:"corroboration"`
 		} `json:"expect"`
 	} `json:"cases"`
 }
@@ -56,7 +63,7 @@ func TestPQSameKeyVectors(t *testing.T) {
 	decoder.UseNumber()
 	var corpus pqSameKeyCorpus
 	require.NoError(t, decoder.Decode(&corpus))
-	require.Len(t, corpus.Cases, 4)
+	require.Len(t, corpus.Cases, 6)
 	require.Equal(t, len(corpus.Cases), corpus.Count)
 
 	for _, tc := range corpus.Cases {
@@ -98,6 +105,17 @@ func TestPQSameKeyVectors(t *testing.T) {
 				require.Len(t, gj.Keys, len(wj.Keys))
 				for k, key := range wj.Keys {
 					assert.Equal(t, JoinKey{Member: key.Member, Key: key.Key}, gj.Keys[k])
+				}
+			}
+			if want.Corroboration != nil {
+				require.Len(t, got.Corroboration, len(want.Corroboration))
+				for i, wc := range want.Corroboration {
+					gc := got.Corroboration[i]
+					assert.Equal(t, wc.Members, gc.Members[:])
+					assert.Equal(t, wc.Result, gc.Result)
+					assert.Equal(t, wc.Reasons, gc.Reasons)
+					assert.Equal(t, wc.Report, gc.Report)
+					assert.Equal(t, wc.Qualifier, gc.Qualifier)
 				}
 			}
 		})
