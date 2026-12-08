@@ -275,3 +275,15 @@ def test_a_signed_duplicate_of_an_unsigned_record_adds_no_evidence(tmp_path, cap
     _serve(monkeypatch, records)
     main(["verify", "--store", root])
     assert "Store-level verification of 0 capsule(s)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("child_class", ["unsigned_capsule", "entry"])
+def test_an_apart_duplicate_of_an_apart_record_gets_no_count_it_hint(tmp_path, capsys, monkeypatch, child_class):
+    parent = _capsule()
+    child = _capsule("pos-blocked") | {"chain": {"parent_capsule_id": parent["capsule_id"], "relation": "duplicates"}}
+    child["capsule_id"] = json_digest({k: v for k, v in child.items() if k != "capsule_id"})
+    _serve(monkeypatch, [_position(1, parent, "unsigned_capsule"), _position(2, child, child_class)])
+    main(["verify", "--store", str(_ledger(tmp_path / "l")), "--json"])
+    results = json.loads(capsys.readouterr().out)
+    assert results[1]["record_class"] == results[1]["not_verified_evidence"] == child_class
+    assert "count this pair once" not in json.dumps(results) and "adds no verified evidence" in json.dumps(results[1])

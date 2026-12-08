@@ -474,17 +474,17 @@ def _held_apart(loaded: _Store, capsule: Any) -> str | None:
 def _not_evidence(loaded: _Store, capsule: Any, res: Any, record_class: str | None) -> dict:
     """What marks a result as not verified evidence, or ``{}``: the ledger holds
     the Capsule apart, or it duplicates one that is (a duplicates pair counts
-    once, as its parent)."""
-    if record_class:
-        return {"record_class": record_class, "not_verified_evidence": record_class}
+    once, as its parent). In the second case the finding that says to count the
+    pair is reworded, whatever the Capsule's own class."""
+    mark = {"record_class": record_class, "not_verified_evidence": record_class} if record_class else {}
     # Decided from the Capsule's own chain, not from a finding: verifying one
     # Capsule against a store reports no duplicate_collapsed.
     chain = capsule.get("chain") if isinstance(capsule, dict) else None
     if not isinstance(chain, dict) or chain.get("relation") != "duplicates":
-        return {}
+        return mark
     parent = _held_apart(loaded, {"capsule_id": chain.get("parent_capsule_id")})
     if not parent:
-        return {}
+        return mark
     res.findings = [
         dataclasses.replace(
             f,
@@ -495,7 +495,7 @@ def _not_evidence(loaded: _Store, capsule: Any, res: Any, record_class: str | No
         else f
         for f in res.findings
     ]
-    return {"not_verified_evidence": f"duplicate of an {parent}"}
+    return mark or {"not_verified_evidence": f"duplicate of an {parent}"}
 
 
 def _marked_dict(res: Any, mark: dict) -> dict:
