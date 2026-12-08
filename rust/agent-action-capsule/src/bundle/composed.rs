@@ -1522,9 +1522,9 @@ fn keyed_link(j: &Join, a: &BindingSide, b: &BindingSide, opts: &BundleOptions) 
 /// that is unsigned or whose signature does not verify.
 ///
 /// A record may name an ML-DSA key by its SHA-256 or, for -50, its SHA-384
-/// thumbprint. This implementation reads "the same key" as the key that
-/// verified, not the string that names it, so such a side compares as the
-/// SHA-256 thumbprint (the draft does not say yet: agent-action-capsule#832);
+/// thumbprint. "The same key" is the key that verified, not the string that
+/// names it (bundle -04, composed/v1 Joins, same_key), so such a side
+/// compares as the SHA-256 thumbprint;
 /// the key it reports stays the record's `key_id`.
 fn signer_side(record: &Map<String, Value>, keys: &[cosekey::Key]) -> Option<BindingSide> {
     let signer = envelope::record_signer(&Value::Object(record.clone()), keys)?;

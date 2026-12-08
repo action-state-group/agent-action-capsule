@@ -75,6 +75,7 @@ func Generate() map[string][]byte {
 		"envelope/vectors.json": envelopeCorpus(),
 		"reanchor/vectors.json": reanchorCorpus(),
 		"record/vectors.json":   recordCorpus(),
+		"same-key/vectors.json": sameKeyCorpus(),
 	}
 	files["manifest.json"] = dumpJSON(map[string]interface{}{
 		"set":     "pq-mldsa",
@@ -83,6 +84,7 @@ func Generate() map[string][]byte {
 			"envelope": "envelope/vectors.json",
 			"reanchor": "reanchor/vectors.json",
 			"record":   "record/vectors.json",
+			"same-key": "same-key/vectors.json",
 		},
 		"generator": "go/cmd/pq_vectors",
 	})
@@ -421,9 +423,10 @@ func receipt(alg int, kid, entry []byte, s signer, mutate func([]byte) []byte) [
 	return tag18(cborArray(cborBytes(protected), unprotected, []byte{0xf6}, cborBytes(signature)))
 }
 
-// jcs serializes the JSON values this generator uses (objects, strings of
-// printable ASCII without escapes beyond quote and backslash, booleans) per
-// RFC 8785: members sorted, no whitespace.
+// jcs serializes the JSON values this generator uses (objects, arrays,
+// strings of printable ASCII without escapes beyond quote and backslash,
+// booleans, small non-negative integers) per RFC 8785: members sorted, no
+// whitespace.
 func jcs(v interface{}) []byte {
 	switch v := v.(type) {
 	case map[string]interface{}:
@@ -454,6 +457,20 @@ func jcs(v interface{}) []byte {
 			out = append(out, byte(r))
 		}
 		return append(out, '"')
+	case []interface{}:
+		out := []byte{'['}
+		for i, item := range v {
+			if i > 0 {
+				out = append(out, ',')
+			}
+			out = append(out, jcs(item)...)
+		}
+		return append(out, ']')
+	case int:
+		if v < 0 || int64(v) > 1<<53 {
+			panic("jcs: only small non-negative integers are supported here")
+		}
+		return []byte(fmt.Sprint(v))
 	case bool:
 		if v {
 			return []byte("true")
@@ -710,8 +727,34 @@ re-anchor an earlier statement but registers no ` + "`type`" + ` value naming on
 no positive two-statement chain is pinned; the one two-statement case is a
 negative, a subject that names a statement under the Capsule's type.
 
-## Who reads what
+## same-key/vectors.json
 
-Go, Python, TypeScript and Rust run ` + "`envelope/`" + ` and ` + "`record/`" + `. Only Go runs
-` + "`reanchor/`" + `.
+draft-mih-zhang-agent-disclosure-bundle-04, ` + "`composed/v1`" + ` Joins: a ` + "`same_key`" + ` join
+links two members when their keys are one public key. A root record names an
+ML-DSA-87 key by its SHA-256 or its SHA-384 COSE Key Thumbprint, and the join
+compares the key under which the producer signature verified, as its SHA-256
+thumbprint, never the ` + "`key_id`" + ` string. Each case gives ` + "`keys`" + ` (the candidate
+COSE_Key public keys, hex), the ` + "`composed`" + ` block (two artifact members, each a
+one-record Bundle whose root record carries ` + "`signature`" + ` and ` + "`key_id`" + `, joined on
+` + "`same_key`" + ` with the declared state ` + "`agree`" + `) and ` + "`expect`" + `: the composed digest,
+each member's body and digest, composition closure, and the join's derived
+state (absent when not derivable), result and key sources, with each
+member's reported key (its root record's ` + "`key_id`" + `) on a join that derives
+` + "`unjoined`" + `. A ` + "`key_id`" + ` names the key that verified in the hash its own length
+selects, which need not be the envelope ` + "`kid`" + `'s:
+
+| Case | Keys | Derived |
+|---|---|---|
+| same-key-sha256-sha384-agree | one key, named by both thumbprints | agree |
+| same-key-different-keys-unjoined | two keys, both signatures verify | unjoined |
+| same-key-key-id-hash-differs-from-kid | one key; b's kid SHA-384, its key_id SHA-256 | agree |
+| same-key-key-id-names-another-key | b's key_id names a key other than the one that verified | not derivable (b: none) |
+
+## Who runs these
+
+` + "`envelope/`" + ` and ` + "`record/`" + ` are run by Go, Python, TypeScript and Rust;
+` + "`reanchor/`" + ` by Go (` + "`go/reanchor`" + `); ` + "`same-key/`" + ` by Go (` + "`go/bundle`" + `) and Rust,
+whose composed verifiers take candidate keys. The Python and TypeScript
+composed verifiers take no candidate keys yet
+(agent-action-capsule#814).
 `

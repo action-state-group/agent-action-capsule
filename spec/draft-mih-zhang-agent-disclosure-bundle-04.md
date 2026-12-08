@@ -40,10 +40,11 @@ normative:
   RFC6901:
   RFC9943:
   RFC9942:
+  RFC9679:
   I-D.mih-scitt-agent-action-capsule:
     title: "An Agent Action Capsule Profile for SCITT"
     seriesinfo:
-      Internet-Draft: draft-mih-scitt-agent-action-capsule-06
+      Internet-Draft: draft-mih-scitt-agent-action-capsule-07
     author:
       - ins: S. Mih
         name: Steven Mih
@@ -664,7 +665,15 @@ witness left over after the walk, or one too few, fails the proof.
 that are not part of its Capsule: `signature`, the hexadecimal encoding of a
 Producer Envelope over its Capsule ID, recomputed from its content, and
 `key_id`, the key that envelope names ({{I-D.mih-scitt-agent-action-capsule}}). Neither is in the Capsule ID
-preimage, so carrying them does not modify the Capsule.
+preimage, so carrying them does not modify the Capsule. `key_id` is the
+hexadecimal encoding of an octet string. For an Ed25519 envelope, those
+octets are the raw public key. For an ML-DSA envelope they are the COSE Key
+Thumbprint {{RFC9679}} of the key under which the envelope verifies, in the
+hash the decoded length selects: 32 octets for SHA-256, or 48 octets for
+SHA-384 (ML-DSA-87 only). That hash need not be the
+one the envelope's `kid` uses. A record whose `key_id` does not name the key
+under which its envelope verifies has a producer signature that does not
+verify.
 
 # Category Coverage {#category-coverage}
 
@@ -1503,13 +1512,20 @@ derivation for four bases:
   derivation still runs. Linked gives `one_sided`, never `agree`, because
   nothing was compared; not linked gives `unjoined`.
 - **`same_key`**: the members are linked when both have the same key, as
-  "Member keys" below determines them. A join with a member that has no key,
+  "Member keys" below determines them. Two members have the same key when
+  their keys are one public key. A verifier compares a `record_signature`
+  key that is an ML-DSA key as the SHA-256 COSE Key Thumbprint {{RFC9679}}
+  of the key under which the producer signature verified, never as the
+  `key_id` the record states ({{wire-forms}}), so the SHA-256 and SHA-384
+  thumbprints of one ML-DSA-87 key are the same key. It compares any other
+  key by the identifier "Member keys" gives it. A join with a member that has no key,
   other than a refusal or absence, which the state rules above already
   decide, is `not_derivable`. Against an empty-history Bundle, linked gives
   `one_sided` and not linked gives `unjoined`, as for `controller_binding`.
   Both members with records and linked gives `agree`; with different keys,
   `unjoined`. On every `same_key` join that derives `unjoined`, a verifier
-  reports both keys. A `same_key` join states only that one key signed,
+  reports both keys, each as its member names it: for a `record_signature`
+  key, the root record's `key_id`. A `same_key` join states only that one key signed,
   logged or answered for both members. It is how a party's History attaches
   to that party's own half of an exchange, signed by that party or held in
   its log: the two halves join each other on
@@ -1610,7 +1626,9 @@ labels are identical octet sequences.
 - both members name the same observer;
 - the two observers have the same `custody_domain`;
 - the two members' root records carry the same `key_id` (a stated `key_id`
-  can only make a pair redundant here, never link it);
+  can only make a pair redundant here, never link it), or their producer
+  signatures verify under one public key, compared as for `same_key`
+  ({{composed-joins}});
 - the join's basis is `controller_binding`: the holders of the two keys have
   stated that the keys are not independent issuers ({{composed-binding}});
 - the join's basis is `same_key`: one key signed, logged or answered for
@@ -2376,6 +2394,18 @@ Since -03:
   with strict Ed25519 ({{conventions}}), so `category_coverage_signature` is
   `FAIL` for a signature that fails only a strict condition. The four
   implementations already verified it this way.
+- `same_key` ({{composed-joins}}): two members have the same key when their
+  keys are one public key. An ML-DSA `record_signature` key, which a root
+  record names by its SHA-256 or SHA-384 COSE Key Thumbprint {{RFC9679}},
+  is compared as the SHA-256 thumbprint of the key that verified, so both
+  thumbprints of one ML-DSA-87 key join; a reported key stays the record's
+  `key_id`. Two members whose producer signatures verify under one public
+  key are `redundant`, whatever `key_id` each states.
+- A record's `key_id` ({{wire-forms}}) names the key under which its
+  envelope verifies: the raw Ed25519 key, or the ML-DSA key's thumbprint in
+  the hash the `key_id`'s length selects, which need not be the `kid`'s.
+- References: the Agent Action Capsule profile is cited at -07, which
+  defines the ML-DSA producer signatures and their thumbprint `key_id`.
 
 Since -02:
 

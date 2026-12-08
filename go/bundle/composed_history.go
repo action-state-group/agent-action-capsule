@@ -394,9 +394,9 @@ func keyedLink(j composedJoin, a, b bindingSide, opts Options) (linked, derivabl
 // signature verifies under that key, never a key it merely names.
 //
 // A record may name an ML-DSA key by its SHA-256 or, for -50, its SHA-384
-// thumbprint. This implementation reads "the same key" as the key that
-// verified, not the string that names it, so such a side compares as the
-// SHA-256 thumbprint (the draft does not say yet: agent-action-capsule#832);
+// thumbprint. "The same key" is the key that verified, not the string that
+// names it (bundle -04, composed/v1 Joins, same_key), so such a side
+// compares as the SHA-256 thumbprint;
 // the key it reports stays the record's key_id.
 func signerSide(record map[string]interface{}, keys []cosekey.Key) (bindingSide, bool) {
 	signer, authored := envelope.RecordSigner(record, keys)

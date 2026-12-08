@@ -112,6 +112,10 @@ name = "bundle_composed_vectors"
 required-features = ["strict"]
 
 [[test]]
+name = "bundle_pq_same_key_vectors"
+required-features = ["bundle"]
+
+[[test]]
 name = "inference_history_vectors"
 required-features = ["inference-history"]
 
