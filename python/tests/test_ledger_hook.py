@@ -265,6 +265,13 @@ def test_a_signed_duplicate_of_an_unsigned_record_adds_no_evidence(tmp_path, cap
     results = json.loads(capsys.readouterr().out)
     assert [("ok" in r) for r in results] == [False, False]
     assert results[1]["not_verified_evidence"] == "duplicate of an unsigned_capsule"
+    assert "count this pair once" not in json.dumps(results) and "adds no verified evidence" in json.dumps(results[1])
+    capsule = tmp_path / "child.json"
+    capsule.write_text(json.dumps(child))
+    _serve(monkeypatch, records)
+    main(["verify", "--store", root, str(capsule), "--json"])
+    one = json.loads(capsys.readouterr().out)
+    assert "ok" not in one and one["not_verified_evidence"] == "duplicate of an unsigned_capsule"
     _serve(monkeypatch, records)
     main(["verify", "--store", root])
     assert "Store-level verification of 0 capsule(s)" in capsys.readouterr().out

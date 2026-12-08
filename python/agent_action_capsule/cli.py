@@ -477,11 +477,25 @@ def _not_evidence(loaded: _Store, capsule: Any, res: Any, record_class: str | No
     once, as its parent)."""
     if record_class:
         return {"record_class": record_class, "not_verified_evidence": record_class}
-    if any(f.code == "duplicate_collapsed" for f in res.findings):
-        parent = _held_apart(loaded, {"capsule_id": capsule["chain"]["parent_capsule_id"]})
-        if parent:
-            return {"not_verified_evidence": f"duplicate of an {parent}"}
-    return {}
+    # Decided from the Capsule's own chain, not from a finding: verifying one
+    # Capsule against a store reports no duplicate_collapsed.
+    chain = capsule.get("chain") if isinstance(capsule, dict) else None
+    if not isinstance(chain, dict) or chain.get("relation") != "duplicates":
+        return {}
+    parent = _held_apart(loaded, {"capsule_id": chain.get("parent_capsule_id")})
+    if not parent:
+        return {}
+    res.findings = [
+        dataclasses.replace(
+            f,
+            detail=f"chain.relation='duplicates' over a parent held as {parent}; the pair counts once, "
+            "as that parent, so it adds no verified evidence",
+        )
+        if f.code == "duplicate_collapsed"
+        else f
+        for f in res.findings
+    ]
+    return {"not_verified_evidence": f"duplicate of an {parent}"}
 
 
 def _marked_dict(res: Any, mark: dict) -> dict:
