@@ -67,7 +67,10 @@ def _build(kind: str, monkeypatch, root: Path) -> Path:
 def test_same_verification_over_both_ledger_forms(tmp_path, capsys, monkeypatch, kind):
     assert main(["verify", "--store", str(_build(kind, monkeypatch, tmp_path / "l"))]) == 0
     out = capsys.readouterr().out
-    assert "Store-level verification of 2 capsule(s)" in out
+    apart = kind == "loader"  # only a loader says what class a record is
+    assert f"Store-level verification of {1 if apart else 2} capsule(s)" in out
+    assert ("1 record(s) checked apart, not verified evidence (1 unsigned_capsule)" in out) is apart
+    assert ("[1, unsigned_capsule, not verified evidence] ok: True" in out) is apart
     assert "3 bookkeeping entries not checked (1 checkpoint stamp, 1 witness backfill, 1 disclosure record)" in out
     assert "1 padding record checked" in out
 
@@ -121,7 +124,7 @@ def test_one_bad_position_is_refused_and_the_rest_verified(tmp_path, capsys, mon
     assert main(["verify", "--store", root]) == 1
     out = capsys.readouterr().out
     assert "problem: position 1:" in out and message in out
-    assert "Store-level verification of 1 capsule(s)" in out
+    assert "Store-level verification of 0 capsule(s)" in out and "[0, unsigned_capsule" in out
     _serve(monkeypatch, [record, _position(2, _capsule("pos-blocked"), "unsigned_capsule")])
     assert main(["verify", "--store", root, "--json"]) == 1
     captured = capsys.readouterr()
@@ -225,3 +228,24 @@ def test_a_package_with_broken_metadata_is_passed_over(tmp_path, capsys, monkeyp
     monkeypatch.delitem(sys.modules, "aac_test_provider", raising=False)
     assert main(["verify", "--store", str(_ledger(tmp_path / "l"))]) == (0 if with_provider else 2)
     assert ("installed: none" in capsys.readouterr().err) is not with_provider
+
+
+@pytest.mark.parametrize(
+    ("classes", "marked"),
+    [(["entry"], "entry"), (["unsigned_capsule"], "unsigned_capsule"), (["capsule"], None), (["entry", "capsule"], None)],
+)
+def test_a_record_not_held_as_a_signed_capsule_is_never_shown_as_verified(tmp_path, capsys, monkeypatch, classes, marked):
+    records = [_position(n, _capsule(), c) for n, c in enumerate(classes, start=1)]
+    root = str(_ledger(tmp_path / "l"))
+    capsule = tmp_path / "c.json"
+    capsule.write_text(json.dumps(_capsule()))
+    _serve(monkeypatch, records)
+    assert main(["verify", "--store", root, str(capsule), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out).get("record_class") == marked
+    _serve(monkeypatch, records)
+    assert main(["verify", "--store", root, str(capsule)]) == 0
+    assert ("not verified evidence\n" in capsys.readouterr().out) is bool(marked)
+    _serve(monkeypatch, records)
+    assert main(["verify", "--store", root, "--json"]) == 0
+    got = [r.get("record_class") for r in json.loads(capsys.readouterr().out)]
+    assert got == [None if c == "capsule" else c for c in classes]

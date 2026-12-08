@@ -158,7 +158,10 @@ The run is an error, and nothing is verified, when no loader or more than one is
 installed, the loader raises at any point, or what it yields does not have the
 shape above.
 
-`class` does not change how a record is checked. A listed problem or a Capsule
+Every Capsule is checked the same way whatever its `class`, but only a
+`capsule` is counted as one. An `unsigned_capsule` or `entry` that holds a
+Capsule is counted apart and marked "not verified evidence" in the output
+(`record_class` in JSON). A listed problem or a Capsule
 that fails verification makes the exit status 1; an error that stops the run
 makes it 2.
 

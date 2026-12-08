@@ -102,6 +102,9 @@ class _Store:
     padding: int = 0
     notices: list[str] = dataclasses.field(default_factory=list)
     problems: list[str] = dataclasses.field(default_factory=list)
+    #: Index in ``capsules`` to record class, for what a ledger loader gave as
+    #: other than a signed ``capsule``: checked, never counted as verified.
+    apart: dict[int, str] = dataclasses.field(default_factory=dict)
 
 
 class _StoreUnreadable(ValueError):
@@ -322,7 +325,10 @@ def _add_position(store: _Store, record: Any, number: int) -> None:
     if not isinstance(item, dict) or item.get("capsule_id") != capsule_id:
         store.problems.append(f"{where}: the record's capsule_id is not the position's {capsule_id}")
         return
+    held = len(store.capsules)
     _add(store, item, where)
+    if record["class"] != "capsule" and len(store.capsules) > held:
+        store.apart[held] = record["class"]
 
 
 def _load_through_loader(root: Path) -> _Store:
@@ -394,6 +400,10 @@ def _store_summary(store: _Store) -> list[str]:
         lines.append(f"{total} bookkeeping entr{'ies' if total != 1 else 'y'} not checked ({parts}); only capsules are checked")
     if store.padding:
         lines.append(f"{store.padding} padding record{'s' if store.padding != 1 else ''} checked against the padding rules")
+    if store.apart:
+        counts = Counter(store.apart.values())
+        parts = ", ".join(f"{n} {c}" for c, n in sorted(counts.items()))
+        lines.append(f"{len(store.apart)} record(s) checked apart, not verified evidence ({parts})")
     lines.extend(f"notice: {n}" for n in store.notices)
     lines.extend(f"problem: {n}" for n in store.problems)
     return lines
@@ -446,6 +456,17 @@ def _cmd_payload(args) -> int:
     return EXIT_OK if res.ok else EXIT_NOT_OK
 
 
+def _held_apart(loaded: _Store, capsule: Any) -> str | None:
+    """The class of ``capsule`` when the ledger holds its id only apart from
+    signed capsules."""
+    capsule_id = capsule.get("capsule_id") if isinstance(capsule, dict) else None
+    classes = [
+        loaded.apart.get(i) for i, held in enumerate(loaded.capsules)
+        if isinstance(held, dict) and held.get("capsule_id") == capsule_id
+    ]
+    return classes[0] if classes and all(classes) else None
+
+
 def _cmd_store(args) -> int:
     try:
         loaded = _load_store(args.store)
@@ -464,10 +485,14 @@ def _cmd_store(args) -> int:
             print(f"error: cannot read capsule {args.capsule!r}: {exc}", file=sys.stderr)
             return EXIT_CANNOT_RUN
         res = verify(capsule, store=store)
+        record_class = _held_apart(loaded, capsule)
         if args.as_json:
-            print(json.dumps(_result_to_dict(res), indent=2, default=str))
+            out = _result_to_dict(res) | ({"record_class": record_class} if record_class else {})
+            print(json.dumps(out, indent=2, default=str))
         else:
             print(f"Class-1 verification of {args.capsule} against store {args.store}:")
+            if record_class:
+                print(f"  the ledger holds it as {record_class}: not verified evidence")
             _print_result(res)
         for line in _store_summary(loaded):
             print(line, file=summary_out)
@@ -476,11 +501,15 @@ def _cmd_store(args) -> int:
     # No focus capsule: verify the whole store (supersedes / concurrent-supersedes).
     results = verify_store(store)
     if args.as_json:
-        print(json.dumps([_result_to_dict(r) for r in results], indent=2, default=str))
+        out = [_result_to_dict(r) for r in results]
+        for i, record_class in loaded.apart.items():
+            out[i]["record_class"] = record_class
+        print(json.dumps(out, indent=2, default=str))
     else:
-        print(f"Store-level verification of {len(results)} capsule(s) in {args.store}:")
+        print(f"Store-level verification of {len(results) - len(loaded.apart)} capsule(s) in {args.store}:")
         for i, r in enumerate(results):
-            _print_result(r, label=str(i))
+            apart = f", {loaded.apart[i]}, not verified evidence" if i in loaded.apart else ""
+            _print_result(r, label=f"{i}{apart}")
     for line in _store_summary(loaded):
         print(line, file=summary_out)
     return EXIT_OK if all(r.ok for r in results) and not loaded.problems else EXIT_NOT_OK
