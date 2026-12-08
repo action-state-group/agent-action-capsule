@@ -158,7 +158,13 @@ The run is an error, and nothing is verified, when no loader or more than one is
 installed, the loader raises at any point, or what it yields does not have the
 shape above.
 
-`class` does not change how a record is checked. `verify --store` does not check
-signatures, in any ledger form, and does not check the ledger's checkpoints or
-witness receipts. An `ok` result says the Capsules are well formed and
-consistent, not who signed them, or whether anyone did.
+`class` does not change how a record is checked. A listed problem or a Capsule
+that fails verification makes the exit status 1; an error that stops the run
+makes it 2.
+
+`verify --store` itself checks no signatures, checkpoints or witness receipts,
+in any ledger form. A check of a checkpoint stamp is the loader's, so it is only
+as good as the installed loader, and this package does not confirm it was done.
+An `ok` result says the Capsules are well formed and consistent. It does not say
+who signed them, or whether anyone did, or that no record was removed or
+replaced.
