@@ -207,8 +207,9 @@ pub fn verify_bundle_strict(value: &Value, options: &StrictOptions) -> StrictVer
 ///
 /// For such a record, [`envelope::AUTHORED`] means verified with a key the
 /// caller supplied: the signature matches that key, not that the key belongs
-/// to any named signer. Where the keys come from is the caller's
-/// responsibility; the Bundle does not carry ML-DSA public keys.
+/// to any named signer. This function takes them from the caller; where
+/// verifiers should get them is open (agent-action-capsule#814), and the Bundle
+/// carries no ML-DSA public keys today.
 pub fn verify_bundle_strict_with_keys(
     value: &Value,
     options: &StrictOptions,
