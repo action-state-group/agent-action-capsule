@@ -16,17 +16,9 @@ on:
       - "vectors/adapters/erc-8183/**"
       - "examples/erc8183-base-sepolia/**"
       - ".github/workflows/adapter-erc8183.yml"
+  # No paths filter: the pre-push check is only the touched tests, so every pull
+  # request runs the full suite.
   pull_request:
-    paths:
-      - "python/scripts/generate_adapter_erc8183_vectors.py"
-      - "python/tests/test_adapter_erc8183_vectors.py"
-      - "python/agent_action_capsule/canonical.py"
-      - "python/agent_action_capsule/producer_envelope.py"
-      - "schemas/judge/evaluation-report-v1.json"
-      - "spec/adapters/erc-8183-v0.md"
-      - "vectors/adapters/erc-8183/**"
-      - "examples/erc8183-base-sepolia/**"
-      - ".github/workflows/adapter-erc8183.yml"
 
 permissions:
   contents: read

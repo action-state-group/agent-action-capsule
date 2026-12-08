@@ -282,3 +282,34 @@ def test_record_unchecked_when_backend_missing_and_key_id_still_bound(monkeypatc
     assert (result.ok, result.findings, result.signature_checked) == (False, [], False)
     forged = {**record, "key_id": hashlib.sha256(b"other").hexdigest()}
     assert pe.verify_record_signature(forged, [key])[0] == pe.INVALID
+
+
+MIXED_HASHES = [("sha256", "sha384"), ("sha384", "sha256")]
+
+
+@needs_mldsa
+@pytest.mark.parametrize("kid_hash,key_id_hash", MIXED_HASHES)
+def test_record_key_id_may_use_the_other_thumbprint_hash(
+    kid_hash: str, key_id_hash: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record, key = _record(-50, kid_hash=kid_hash)
+    record["key_id"] = cosekey.thumbprint(key, key_id_hash).hex()
+    other = cosekey.Key(cosekey.KTY_AKP, -50, 0, bytes(2592))
+    forged = {**record, "key_id": cosekey.thumbprint(other, key_id_hash).hex()}
+    assert pe.verify_record_signature(record, [other, key]) == (pe.AUTHORED, [])
+    # another candidate's thumbprint does not name the key that signed
+    assert pe.verify_record_signature(forged, [other, key])[0] == pe.INVALID
+
+    def unavailable(*_a, **_k):
+        raise cosekey.BackendUnavailable("no ML-DSA backend")
+
+    monkeypatch.setattr(cosekey, "_mldsa_public_key", unavailable)
+    assert pe.verify_record_signature(record, [other, key])[0] == pe.UNCHECKED
+    assert pe.verify_record_signature(forged, [other, key])[0] == pe.INVALID
+
+
+@needs_mldsa
+def test_record_with_ml_dsa_65_refuses_a_sha384_key_id() -> None:
+    record, key = _record(-49)
+    record["key_id"] = cosekey.thumbprint(key, "sha384").hex()
+    assert pe.verify_record_signature(record, [key])[0] == pe.INVALID

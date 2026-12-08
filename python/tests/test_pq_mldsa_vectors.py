@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""vectors/pq-mldsa/envelope: ML-DSA Producer Envelopes (AAC -07, Signature algorithms).
+"""vectors/pq-mldsa/envelope and /record: ML-DSA Producer Envelopes and record verdicts
+(AAC -07, Signature algorithms).
 
 Every case of the shared corpus must give the vector's finding codes, verified
 alg and public key, as the Go verifier does. ML-DSA needs ``cryptography>=48``;
@@ -13,12 +14,16 @@ from pathlib import Path
 import pytest
 
 from agent_action_capsule import cosekey
-from agent_action_capsule.producer_envelope import verify_producer_envelope
+from agent_action_capsule.producer_envelope import verify_producer_envelope, verify_record_signature
 
 CORPUS = json.loads(
     (Path(__file__).resolve().parents[2] / "vectors/pq-mldsa/envelope/vectors.json").read_text(encoding="utf-8")
 )
 CASES = {case["name"]: case for case in CORPUS["cases"]}
+RECORD_CORPUS = json.loads(
+    (Path(__file__).resolve().parents[2] / "vectors/pq-mldsa/record/vectors.json").read_text(encoding="utf-8")
+)
+RECORD_CASES = {case["name"]: case for case in RECORD_CORPUS["cases"]}
 
 
 
@@ -64,3 +69,14 @@ def test_ml_dsa_without_keys_is_unresolved(name: str) -> None:
 def test_ed25519_without_keys_still_verifies() -> None:
     case = CASES["ed25519-valid-with-keys"]
     assert verify_producer_envelope(case["capsule_id"], bytes.fromhex(case["envelope"])).ok
+
+
+def test_record_corpus_is_complete() -> None:
+    assert RECORD_CORPUS["count"] == len(RECORD_CORPUS["cases"]) == len(RECORD_CASES) == 16
+
+
+@pytest.mark.parametrize("name", list(RECORD_CASES))
+def test_pq_record_vector(name: str) -> None:
+    case = RECORD_CASES[name]
+    verdict, messages = verify_record_signature(case["record"], _keys(case))
+    assert verdict == case["expected"]["verdict"], messages

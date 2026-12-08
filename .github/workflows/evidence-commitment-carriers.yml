@@ -19,20 +19,9 @@ on:
       - "spec/interop-profile-v1.md"
       - "vectors/adapters/evidence-commitment-carriers/**"
       - ".github/workflows/evidence-commitment-carriers.yml"
+  # No paths filter: the pre-push check is only the touched tests, so every pull
+  # request runs the full suite.
   pull_request:
-    paths:
-      - "python/scripts/generate_evidence_commitment_carriers_vectors.py"
-      - "python/scripts/generate_interop_profile_v0_vectors.py"
-      - "python/scripts/generate_nostr_mailbox_vectors.py"
-      - "python/tests/test_nostr_mailbox_vectors.py"
-      - "python/tests/test_evidence_commitment_carriers_vectors.py"
-      - "python/agent_action_capsule/interop_profile/**"
-      - "python/agent_action_capsule/canonical.py"
-      - "spec/bindings/evidence-commitment-carriers-v0.md"
-      - "vectors/adapters/nostr-mailbox/**"
-      - "spec/interop-profile-v1.md"
-      - "vectors/adapters/evidence-commitment-carriers/**"
-      - ".github/workflows/evidence-commitment-carriers.yml"
 
 permissions:
   contents: read

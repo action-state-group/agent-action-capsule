@@ -2,7 +2,7 @@
 
 // Command pq_vectors writes vectors/pq-mldsa/: Producer Envelopes under
 // ML-DSA-65 (-49) and ML-DSA-87 (-50), the CNSA 2.0 profile's SHA-384
-// thumbprint kid, their negatives, and a re-anchor chain from an Ed25519
+// thumbprint kid, their negatives, record-level verdicts, and a re-anchor chain from an Ed25519
 // receipt to an ML-DSA one (draft-mih-scitt-agent-action-capsule-07,
 // Signature algorithms and Cross-algorithm re-anchoring).
 //
@@ -74,6 +74,7 @@ func Generate() map[string][]byte {
 		"README.md":             []byte(readme),
 		"envelope/vectors.json": envelopeCorpus(),
 		"reanchor/vectors.json": reanchorCorpus(),
+		"record/vectors.json":   recordCorpus(),
 	}
 	files["manifest.json"] = dumpJSON(map[string]interface{}{
 		"set":     "pq-mldsa",
@@ -81,6 +82,7 @@ func Generate() map[string][]byte {
 		"corpora": map[string]string{
 			"envelope": "envelope/vectors.json",
 			"reanchor": "reanchor/vectors.json",
+			"record":   "record/vectors.json",
 		},
 		"generator": "go/cmd/pq_vectors",
 	})
@@ -310,6 +312,77 @@ func envelopeCorpus() []byte {
 		"count":          len(cases),
 		"cases":          cases,
 	})
+}
+
+// ---- Record-level verdicts ------------------------------------------------
+
+type recordCase struct {
+	Name        string      `json:"name"`
+	Description string      `json:"description"`
+	RecordJSON  interface{} `json:"record"`
+	Keys        []string    `json:"keys"`
+	Expected    recordOut   `json:"expected"`
+}
+
+type recordOut struct {
+	Verdict string `json:"verdict"`
+}
+
+// recordCorpus is every ML-DSA alg x kid hash x key_id hash x (the signer's
+// thumbprint, another candidate's). A record is authored only when key_id is
+// the signer's thumbprint and its envelope and key_id use a hash the alg
+// allows: SHA-256 for -49, SHA-256 or SHA-384 for -50.
+func recordCorpus() []byte {
+	text, id := capsule()
+	var cases []recordCase
+	for _, alg := range []int{algMLDSA65, algMLDSA87} {
+		name := map[int]string{algMLDSA65: "mldsa65", algMLDSA87: "mldsa87"}[alg]
+		own := mldsaSigner(alg, "record/"+name)
+		other := mldsaSigner(alg, "record/"+name+"-other")
+		// The other key comes first, so taking the first candidate fails.
+		keys := []string{hex.EncodeToString(other.key()), hex.EncodeToString(own.key())}
+		for _, kidSHA384 := range []bool{false, true} {
+			signature := hex.EncodeToString(envelope(alg, thumbprint(own.key(), kidSHA384), id, own, nil))
+			for _, keyIDSHA384 := range []bool{false, true} {
+				for _, named := range []struct {
+					label string
+					key   signer
+				}{{"signer", own}, {"other", other}} {
+					var record map[string]interface{}
+					if err := json.Unmarshal(text, &record); err != nil {
+						panic(err)
+					}
+					record["signature"] = signature
+					record["key_id"] = hex.EncodeToString(thumbprint(named.key.key(), keyIDSHA384))
+					verdict := "invalid"
+					if named.label == "signer" && (alg == algMLDSA87 || (!kidSHA384 && !keyIDSHA384)) {
+						verdict = "authored"
+					}
+					kidHash, keyIDHash := hashName(kidSHA384), hashName(keyIDSHA384)
+					cases = append(cases, recordCase{
+						Name:        fmt.Sprintf("%s-kid-%s-keyid-%s-%s", name, kidHash, keyIDHash, named.label),
+						Description: fmt.Sprintf("alg %d, %s kid of the signer, key_id the %s thumbprint of the %s key", alg, kidHash, keyIDHash, named.label),
+						RecordJSON:  record,
+						Keys:        keys,
+						Expected:    recordOut{verdict},
+					})
+				}
+			}
+		}
+	}
+	return dumpJSON(map[string]interface{}{
+		"format_version": "1",
+		"profile":        profile + "#envelope-algs",
+		"count":          len(cases),
+		"cases":          cases,
+	})
+}
+
+func hashName(sha384 bool) string {
+	if sha384 {
+		return "sha384"
+	}
+	return "sha256"
 }
 
 // ---- Re-anchor chain ------------------------------------------------------
@@ -596,6 +669,20 @@ stage:
 | alg-key-mismatch | key alg | envelope_key_mismatch |
 | mldsa65-bad-signature | signature | envelope_signature_invalid |
 
+## record/vectors.json
+
+Record-level verdicts: each case gives a ` + "`record`" + ` (a Capsule carrying the
+hex Producer Envelope in ` + "`signature`" + ` and a hex ` + "`key_id`" + `), the candidate
+` + "`keys`" + ` and ` + "`expected.verdict`" + `. For -49 and -50 it holds every ` + "`kid`" + ` hash
+and ` + "`key_id`" + ` hash (SHA-256, SHA-384), with ` + "`key_id`" + ` the thumbprint of the
+signer or of the other candidate. A record is ` + "`authored`" + ` only when ` + "`key_id`" + `
+names the signer and, for -49, both hashes are SHA-256; every other case is
+` + "`invalid`" + `. The two hashes of a -50 record need not match. The verdicts are
+the values the libraries' record verification returns; only the verdict is
+compared, not error messages. ` + "`unchecked`" + ` is never an expected verdict: the
+Python and TypeScript libraries report it in place of ` + "`authored`" + ` when they can
+compute both digests but have no ML-DSA verifier.
+
 ## reanchor/vectors.json
 
 ` + "`trusted_keys`" + ` are the Transparency Service keys the verifier trusts. Each case
@@ -623,11 +710,8 @@ re-anchor an earlier statement but registers no ` + "`type`" + ` value naming on
 no positive two-statement chain is pinned; the one two-statement case is a
 negative, a subject that names a statement under the Capsule's type.
 
-## Not covered here
+## Who reads what
 
-Python, TypeScript and Rust do not yet read these vectors, and their envelope
-verifiers do not yet conform to -07: they refuse -49 and -50 as
-` + "`envelope_algorithm_mismatch`" + ` and bound an envelope at 4096 bytes. The existing
-` + "`vectors/producer-envelope`" + ` corpus is unchanged and every case in it keeps its
-result in all four.
+Go, Python, TypeScript and Rust run ` + "`envelope/`" + ` and ` + "`record/`" + `. Only Go runs
+` + "`reanchor/`" + `.
 `

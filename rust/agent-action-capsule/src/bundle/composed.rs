@@ -15,10 +15,10 @@
 
 use super::{
     bundle_digest, is_b64url, is_empty_history, record_logged_under_checkpoint, signed_checkpoint,
-    verify_bundle_with_options, BundleOptions, VerificationResult, B64,
+    verify_bundle_with_keys, BundleOptions, VerificationResult, B64,
 };
 use crate::ed25519_strict::strict_ed25519;
-use crate::{canonical, envelope, verify};
+use crate::{canonical, cosekey, envelope, verify};
 use base64::Engine as _;
 use ed25519_dalek::{Signature, Verifier as _, VerifyingKey};
 use evidence_request::controller_binding::{self, PROPERTY_FORM};
@@ -754,6 +754,20 @@ fn digest_input(block: &Block) -> Result<Vec<u8>, canonical::CanonicalError> {
 /// Verifies a `composed/v1` block as carried in a Bundle's extensions.
 /// Carried member bundles are verified recursively with `opts`.
 pub fn verify_composed(raw: &Value, opts: &BundleOptions) -> ComposedResult {
+    verify_composed_with_keys(raw, opts, &[])
+}
+
+/// [`verify_composed`] with caller-supplied candidate keys for root records
+/// signed with ML-DSA-65 (-49) or ML-DSA-87 (-50), which a `same_key` or
+/// `controller_binding` join reads, and for the carried member bundles. An
+/// Ed25519 (-8) record is unaffected. A record that verifies with one of them
+/// matches a key the caller supplied, which does not show whose key it is;
+/// where verifiers should get them is open (agent-action-capsule#814).
+pub fn verify_composed_with_keys(
+    raw: &Value,
+    opts: &BundleOptions,
+    keys: &[cosekey::Key],
+) -> ComposedResult {
     let block = match parse_composed(raw) {
         Ok(b) => b,
         Err(reason) => {
@@ -812,7 +826,7 @@ pub fn verify_composed(raw: &Value, opts: &BundleOptions) -> ComposedResult {
     for m in &block.members {
         by_id.insert(m.id.as_str(), m);
         let (member, member_closure, member_failed, member_withheld) =
-            verify_member(m, missing.contains(&m.id), opts);
+            verify_member(m, missing.contains(&m.id), opts, keys);
         if let Some(h) = &member.history {
             if let (Some(key), Some(time)) = (&h.key, &h.time) {
                 views.insert(
@@ -860,7 +874,7 @@ pub fn verify_composed(raw: &Value, opts: &BundleOptions) -> ComposedResult {
     let observers: HashMap<&str, &Observer> =
         block.observers.iter().map(|o| (o.id.as_str(), o)).collect();
     for j in &block.joins {
-        let mut join_result = derive_join(j, &by_id, &missing, opts, &views);
+        let mut join_result = derive_join(j, &by_id, &missing, opts, keys, &views);
         let pair = format!("{},{}", j.members[0], j.members[1]);
         match join_result.result.as_str() {
             "join_state_mismatch" => failed.push(format!("join_state_mismatch:{pair}")),
@@ -874,7 +888,7 @@ pub fn verify_composed(raw: &Value, opts: &BundleOptions) -> ComposedResult {
             &observers,
         ));
         join_result.history_times = history_times(j, &by_id, &views);
-        join_result.key_sources = key_sources(j, &by_id, &views);
+        join_result.key_sources = key_sources(j, &by_id, &views, keys);
         result.joins.push(join_result);
     }
 
@@ -893,7 +907,12 @@ pub fn verify_composed(raw: &Value, opts: &BundleOptions) -> ComposedResult {
 
 type MemberOutcome = (ComposedMemberResult, Vec<String>, Vec<String>, Vec<String>);
 
-fn verify_member(m: &Member, declared_missing: bool, opts: &BundleOptions) -> MemberOutcome {
+fn verify_member(
+    m: &Member,
+    declared_missing: bool,
+    opts: &BundleOptions,
+    keys: &[cosekey::Key],
+) -> MemberOutcome {
     let mut out = ComposedMemberResult {
         id: m.id.clone(),
         observer: m.observer.clone(),
@@ -935,7 +954,7 @@ fn verify_member(m: &Member, declared_missing: bool, opts: &BundleOptions) -> Me
         withheld.extend(history_withheld);
     } else if m.outcome == "artifact" {
         computed = bundle_digest(&body_value).ok();
-        let verification = verify_bundle_with_options(&body_value, opts);
+        let verification = verify_bundle_with_keys(&body_value, opts, keys);
         out.bundle = Some(Box::new(verification));
         // A carried response binds the artifact to the request it answered:
         // the request digest it signs is the member's, and the artifact
@@ -1194,9 +1213,10 @@ fn derive_join(
     by_id: &HashMap<&str, &Member>,
     missing: &HashSet<String>,
     opts: &BundleOptions,
+    keys: &[cosekey::Key],
     views: &HashMap<&str, HistoryView>,
 ) -> ComposedJoinResult {
-    let (derived, differences, keys) = derived_state(j, by_id, missing, opts, views);
+    let (derived, differences, keys) = derived_state(j, by_id, missing, opts, keys, views);
     let result = match &derived {
         None => "not_derivable",
         Some(d) if *d == j.state => "derived_matches",
@@ -1225,6 +1245,7 @@ fn derived_state(
     by_id: &HashMap<&str, &Member>,
     missing: &HashSet<String>,
     opts: &BundleOptions,
+    keys: &[cosekey::Key],
     views: &HashMap<&str, HistoryView>,
 ) -> Derived {
     let a = by_id[j.members[0].as_str()];
@@ -1270,7 +1291,7 @@ fn derived_state(
             // controller_binding and same_key still derive against an
             // empty-history member, from the key that signed its checkpoint
             // at that checkpoint's time.
-            let Some([x, y]) = key_sides(j, [with_records[0], empty[0]], views) else {
+            let Some([x, y]) = key_sides(j, [with_records[0], empty[0]], views, keys) else {
                 return none();
             };
             return match keyed_link(j, &x, &y, opts) {
@@ -1286,7 +1307,7 @@ fn derived_state(
         _ => {}
     }
     if keyed {
-        let Some([x, y]) = key_sides(j, [a, b], views) else {
+        let Some([x, y]) = key_sides(j, [a, b], views, keys) else {
             return none();
         };
         match keyed_link(j, &x, &y, opts) {
@@ -1375,9 +1396,10 @@ fn key_sides(
     j: &Join,
     members: [&Member; 2],
     views: &HashMap<&str, HistoryView>,
+    keys: &[cosekey::Key],
 ) -> Option<[BindingSide; 2]> {
     let side = |m: &Member| -> Option<BindingSide> {
-        let (side, _) = member_key(m, views)?;
+        let (side, _) = member_key(m, views, keys)?;
         if let (true, Some(pointer), false) =
             (j.basis == "controller_binding", &j.pointer, m.history)
         {
@@ -1407,11 +1429,13 @@ fn key_sides(
 fn member_key(
     m: &Member,
     views: &HashMap<&str, HistoryView>,
+    keys: &[cosekey::Key],
 ) -> Option<(BindingSide, &'static str)> {
     let body = m.body.as_ref()?;
     if m.history {
         let view = views.get(m.id.as_str())?;
         let side = BindingSide {
+            signer: None,
             key: Some(view.key.clone()),
             at: view.at,
         };
@@ -1422,11 +1446,12 @@ fn member_key(
     }
     let record = root_record(m)?;
     if record.contains_key("signature") || record.contains_key("key_id") {
-        return Some((signer_side(record)?, KEY_SOURCE_RECORD_SIGNATURE));
+        return Some((signer_side(record, keys)?, KEY_SOURCE_RECORD_SIGNATURE));
     }
     let capsule_id = record.get("capsule_id")?.as_str()?;
     let signed = record_logged_under_checkpoint(body, capsule_id)?;
     let side = BindingSide {
+        signer: None,
         at: record_time(&Value::String(signed.timestamp.clone())),
         key: Some(signed.key_id),
     };
@@ -1440,6 +1465,7 @@ fn key_sources(
     j: &Join,
     by_id: &HashMap<&str, &Member>,
     views: &HashMap<&str, HistoryView>,
+    keys: &[cosekey::Key],
 ) -> Vec<KeySource> {
     if !HISTORY_BASES.contains(&j.basis.as_str()) {
         return Vec::new();
@@ -1449,7 +1475,7 @@ fn key_sources(
         .map(|id| {
             let m = by_id[id.as_str()];
             let source = if m.outcome == "artifact" {
-                member_key(m, views).map(|(_, source)| source)
+                member_key(m, views, keys).map(|(_, source)| source)
             } else {
                 None
             };
@@ -1486,7 +1512,7 @@ fn join_keys(j: &Join, members: [&Member; 2], sides: [&BindingSide; 2]) -> Vec<J
 /// `(linked, derivable)` for a `controller_binding` or `same_key` join.
 fn keyed_link(j: &Join, a: &BindingSide, b: &BindingSide, opts: &BundleOptions) -> (bool, bool) {
     if j.basis == "same_key" {
-        return (a.key.is_some() && a.key == b.key, true);
+        return (a.key.is_some() && a.identity() == b.identity(), true);
     }
     controller_binding_link(j, a, b, opts)
 }
@@ -1494,13 +1520,28 @@ fn keyed_link(j: &Join, a: &BindingSide, b: &BindingSide, opts: &BundleOptions) 
 /// A root record's `same_key` side: its `key_id` when its producer signature
 /// verifies under that key, never a key it merely names; `None` for a record
 /// that is unsigned or whose signature does not verify.
-fn signer_side(record: &Map<String, Value>) -> Option<BindingSide> {
-    let (verdict, _) = envelope::verify_record_signature(&Value::Object(record.clone()));
-    if verdict != envelope::AUTHORED {
-        return None;
-    }
+///
+/// A record may name an ML-DSA key by its SHA-256 or, for -50, its SHA-384
+/// thumbprint. This implementation reads "the same key" as the key that
+/// verified, not the string that names it, so such a side compares as the
+/// SHA-256 thumbprint (the draft does not say yet: agent-action-capsule#832);
+/// the key it reports stays the record's `key_id`.
+fn signer_side(record: &Map<String, Value>, keys: &[cosekey::Key]) -> Option<BindingSide> {
+    let signer = envelope::record_signer(&Value::Object(record.clone()), keys)?;
+    let thumbprint = (signer.alg != envelope::COSE_ALGORITHM_EDDSA)
+        .then(|| {
+            let akp = cosekey::Key {
+                kty: cosekey::KTY_AKP,
+                alg: signer.alg,
+                crv: 0,
+                public: signer.public_key.clone(),
+            };
+            cosekey::thumbprint(&akp, cosekey::ThumbprintHash::Sha256).map(hex::encode)
+        })
+        .flatten();
     Some(BindingSide {
         key: Some(record.get("key_id")?.as_str()?.to_string()),
+        signer: thumbprint,
         at: record.get("timestamp").and_then(record_time),
     })
 }
@@ -1612,7 +1653,17 @@ fn corroboration(
 /// binding must name and the time T it must cover.
 struct BindingSide {
     key: Option<String>,
+    /// For an ML-DSA record signature, the SHA-256 thumbprint of the key that
+    /// verified.
+    signer: Option<String>,
     at: Option<UtcTime>,
+}
+
+impl BindingSide {
+    /// What a `same_key` join compares.
+    fn identity(&self) -> Option<&String> {
+        self.signer.as_ref().or(self.key.as_ref())
+    }
 }
 
 /// Reads a root record's timestamp, which may carry fractional seconds. Times
@@ -1663,6 +1714,7 @@ fn checkpoint_side(body: &Map<String, Value>) -> Option<BindingSide> {
         return None;
     }
     Some(BindingSide {
+        signer: None,
         key: Some(signed.key_id),
         at: record_time(&Value::String(signed.timestamp)),
     })

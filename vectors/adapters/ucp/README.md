@@ -63,6 +63,7 @@ ucp-schema validate vectors/adapters/ucp/positive.checkout.json \
 
 The checkout's own `ucp.capabilities` names both schemas, so `ucp-schema` composes the AP2
 extension into the checkout schema. A malformed `merchant_authorization` fails the extension's
-pattern. A missing `currency` fails, and so does an unknown `status`. That validator is not in
-this repository's CI. `python/tests/test_ucp_adapter_vectors.py` runs it when `ucp-schema` is on
-`PATH` and `UCP_SCHEMAS` points at `<ucp>/source/schemas`. Otherwise it skips that test.
+pattern. A missing `currency` fails, and so does an unknown `status`.
+`python/tests/test_ucp_adapter_vectors.py` runs the validator when `ucp-schema` is on `PATH` and
+`UCP_SCHEMAS` points at `<ucp>/source/schemas`. Otherwise it skips that test, unless
+`UCP_SCHEMA_REQUIRED` is set. CI runs it in the Schemas workflow's `ucp-extension` job.

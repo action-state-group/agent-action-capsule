@@ -15,8 +15,9 @@ on:
   push:
     branches: [main]
     paths: ["spec/**", ".github/workflows/spec.yml"]
+  # No paths filter: the pre-push check is only the touched tests, so every pull
+  # request runs the full suite.
   pull_request:
-    paths: ["spec/**", ".github/workflows/spec.yml"]
 
 permissions:
   contents: read

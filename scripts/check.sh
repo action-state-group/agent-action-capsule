@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Runs locally what CI runs on pull requests and main, every workflow in
+# The full suite, for a manual run; before a push, scripts/check_touched.py is
+# enough. Runs locally what CI runs on pull requests and main, every workflow in
 # full whatever its paths filter: python.yml, conformance.yml, vectors.yml,
 # schemas.yml, spec.yml, vector-index.yml, adapter-erc8183.yml,
 # evidence-commitment-carriers.yml, nostr-mailbox.yml,
@@ -10,7 +11,8 @@
 # The neutrality and leak-lint scans themselves read their term lists from
 # repository secrets; they run here only when NEUTRALITY_TERMS and
 # LEAK_LINT_TERMS are set in the environment. Not run: spec.yml's idnits
-# (non-gating in CI). Needs uv (Python 3.9 and
+# (non-gating in CI), and, unless you supply their inputs, the ucp-schema checks AGENTS.md names.
+# Needs uv (Python 3.9 and
 # 3.12), Go, npm (Node 22 comes through npx), the current stable Rust with
 # rustfmt and clippy, as CI installs (`rustup update stable` if older), and
 # Ruby's gem (kramdown-rfc is installed into a temporary directory).
@@ -116,9 +118,9 @@ lanes() { # lanes <name>...: run lane_<name> functions in parallel
 # Setup, serial.
 for py in 3.9 3.12; do
   venv "py$py" "$py" -e "python[dev,transparent,anchor]"
-  VIRTUAL_ENV="$tmp/py$py" uv pip install -q "checkpointed-local-log>=0.9,<0.10"
+  VIRTUAL_ENV="$tmp/py$py" uv pip install -q "checkpointed-local-log>=0.9,<0.10" jsonschema
 done
-venv bundle 3.12 -e "python[dev,bundle]"
+venv bundle 3.12 -e "python[dev,bundle]" jsonschema
 venv schemas 3.12 -e "python[envelope]" jsonschema
 venv spec 3.12 "xml2rfc==3.34.1"
 venv index 3.12 pytest
@@ -130,7 +132,7 @@ gem install --no-document --silent --install-dir "$tmp/gems" kramdown-rfc
 # python.yml, on Python 3.9 and 3.12.
 lane_python() { # lane_python <version>
   local py="$tmp/py$1/bin/python"
-  "$py" -c "import cll.checkpoint, cll.checkpoint.index"
+  "$py" -c "import cll.checkpoint, cll.checkpoint.index, jsonschema"
   (cd python && "$py" -m ruff check . && "$py" -m pytest -q)
   "$py" -m pytest -q .github/test_leak_lint.py
   "$py" -m pytest -q .github/test_release.py
@@ -140,6 +142,7 @@ lane_py312() { lane_python 3.12; }
 
 # conformance.yml conformance: the Python reference with the bundle extra.
 lane_bundle() {
+  "$tmp/bundle/bin/python" -c "import jsonschema"
   (cd python && "$tmp/bundle/bin/python" -m ruff check . && "$tmp/bundle/bin/python" -m pytest -q)
 }
 
@@ -272,7 +275,7 @@ lane_misc() {
   # here, while schemas.yml's ucp-extension job requires it.
   "$tmp/schemas/bin/python" schemas/check_ucp_extension_examples.py
   "$tmp/index/bin/python" scripts/check_vector_index.py
-  "$tmp/index/bin/python" -m pytest -q scripts/test_check_vector_index.py scripts/test_run_vectors.py scripts/test_evidence_request_core_deps.py
+  "$tmp/index/bin/python" -m pytest -q scripts/test_check_vector_index.py scripts/test_run_vectors.py scripts/test_evidence_request_core_deps.py scripts/test_check_touched.py
   "$tmp/index/bin/python" .github/changelog_fragments.py check
   (cd .github && "$tmp/index/bin/python" -m unittest -v test_changelog_fragments)
   "$tmp/index/bin/python" .github/neutrality_scan.py --self-test

@@ -7,8 +7,9 @@ on:
   push:
     branches: [main]
     paths: ["python/**", "ts/**", "vectors/**", "provenance-mode-vectors/**", ".github/workflows/vectors.yml"]
+  # No paths filter: the pre-push check is only the touched tests, so every pull
+  # request runs the full suite.
   pull_request:
-    paths: ["python/**", "ts/**", "vectors/**", "provenance-mode-vectors/**", ".github/workflows/vectors.yml"]
 
 permissions:
   contents: read

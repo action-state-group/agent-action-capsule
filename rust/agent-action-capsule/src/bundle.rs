@@ -42,10 +42,10 @@ pub use carried_signatures::{
 };
 mod composed;
 pub use composed::{
-    composed_digest, composed_digest_preimage, verify_composed, ComposedDigestResult,
-    ComposedJoinResult, ComposedMemberResult, ComposedOptions, ComposedResult,
-    CompositionClosureResult, CorroborationResult, JoinDifference, JoinValue, SignatureVerifier,
-    COMPOSED_KIND, SIGNATURE_INVALID, SIGNATURE_UNVERIFIED, SIGNATURE_VERIFIED,
+    composed_digest, composed_digest_preimage, verify_composed, verify_composed_with_keys,
+    ComposedDigestResult, ComposedJoinResult, ComposedMemberResult, ComposedOptions,
+    ComposedResult, CompositionClosureResult, CorroborationResult, JoinDifference, JoinValue,
+    SignatureVerifier, COMPOSED_KIND, SIGNATURE_INVALID, SIGNATURE_UNVERIFIED, SIGNATURE_VERIFIED,
 };
 #[cfg(feature = "strict")]
 mod parent_witness;
@@ -57,18 +57,22 @@ pub use parent_witness::{
 #[cfg(feature = "strict")]
 mod strict;
 #[cfg(feature = "strict")]
-pub use strict::{verify_bundle_strict, RecordResult, StrictOptions, StrictVerificationResult};
+pub use strict::{
+    verify_bundle_strict, verify_bundle_strict_with_keys, RecordResult, StrictOptions,
+    StrictVerificationResult,
+};
 #[cfg(feature = "strict")]
 mod producer;
 #[cfg(feature = "strict")]
 pub use producer::{
-    build_evidence_bundle, build_unproven_bundle, proof_source_from_cll, BuildError, BuildOptions,
+    build_evidence_bundle, build_evidence_bundle_with_keys, build_unproven_bundle,
+    build_unproven_bundle_with_keys, proof_source_from_cll, BuildError, BuildOptions,
     CllProofSource, InclusionProof, Interval, PayloadsMode, ProofSource, RangeProof, RecordSource,
     StoredRecord, UnprovenOptions,
 };
 
 use crate::canonical::{self, CanonicalError};
-use crate::{disclosure, verify};
+use crate::{cosekey, disclosure, verify};
 use base64::Engine as _;
 use cll::mmr;
 use cll::range_proof::{self, RangeProof as CllRangeProof};
@@ -1194,7 +1198,11 @@ fn disclosures(
     result
 }
 
-fn extensions(raw: Option<&Value>, opts: &BundleOptions) -> Vec<ExtensionResult> {
+fn extensions(
+    raw: Option<&Value>,
+    opts: &BundleOptions,
+    keys: &[cosekey::Key],
+) -> Vec<ExtensionResult> {
     let values = match raw.and_then(Value::as_object) {
         Some(v) => v,
         None => return Vec::new(),
@@ -1204,7 +1212,8 @@ fn extensions(raw: Option<&Value>, opts: &BundleOptions) -> Vec<ExtensionResult>
     kinds
         .into_iter()
         .map(|kind| {
-            let composed = (kind == COMPOSED_KIND).then(|| verify_composed(&values[kind], opts));
+            let composed = (kind == COMPOSED_KIND)
+                .then(|| verify_composed_with_keys(&values[kind], opts, keys));
             ExtensionResult {
                 kind: kind.clone(),
                 status: composed
@@ -1425,6 +1434,17 @@ pub fn verify_bundle_with(value: &Value, category: &CategoryInputs) -> Verificat
 /// block is checked with. Carried member bundles are verified with the same
 /// options.
 pub fn verify_bundle_with_options(value: &Value, opts: &BundleOptions) -> VerificationResult {
+    verify_bundle_with_keys(value, opts, &[])
+}
+
+/// [`verify_bundle_with_options`] with caller-supplied candidate keys for
+/// ML-DSA record signatures. The plain checks read record signatures only in a
+/// `composed/v1` block: see [`verify_composed_with_keys`].
+pub fn verify_bundle_with_keys(
+    value: &Value,
+    opts: &BundleOptions,
+    keys: &[cosekey::Key],
+) -> VerificationResult {
     let category = &opts.category;
     let bundle = match value.as_object() {
         Some(b) if !crate::json::exceeds_max_depth(value) => b,
@@ -1469,7 +1489,7 @@ pub fn verify_bundle_with_options(value: &Value, opts: &BundleOptions) -> Verifi
         Some(v) => disclosures(Some(v), &record_map),
         None => disclosures(Some(&empty_overlay), &record_map),
     };
-    let extensions_result = extensions(bundle.get("extensions"), opts);
+    let extensions_result = extensions(bundle.get("extensions"), opts, keys);
     let countersignatures = match bundle.get("countersignatures").and_then(Value::as_array) {
         Some(list) => list
             .iter()
@@ -1582,7 +1602,7 @@ mod tests {
     #[test]
     fn extensions_reports_every_kind_sorted_and_uninterpreted() {
         let raw = json!({"b/kind": {"x": 1}, "a/kind": {}});
-        let result = extensions(Some(&raw), &BundleOptions::default());
+        let result = extensions(Some(&raw), &BundleOptions::default(), &[]);
         let shown: Vec<_> = result
             .iter()
             .map(|e| {
@@ -1601,7 +1621,12 @@ mod tests {
                 ("b/kind", "uninterpreted", true, true),
             ]
         );
-        assert!(extensions(None, &BundleOptions::default()).is_empty());
-        assert!(extensions(Some(&json!("not-an-object")), &BundleOptions::default()).is_empty());
+        assert!(extensions(None, &BundleOptions::default(), &[]).is_empty());
+        assert!(extensions(
+            Some(&json!("not-an-object")),
+            &BundleOptions::default(),
+            &[]
+        )
+        .is_empty());
     }
 }

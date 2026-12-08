@@ -20,6 +20,7 @@ import (
 	"sync"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/agent-action-capsule/go/registries"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
@@ -294,6 +295,9 @@ type BuildOptions struct {
 	// reads such a Bundle as missing those seqs; turn it on only for readers
 	// that check the member.
 	CarryNonRecordLeaves bool
+	// CandidateKeys are the public keys for records signed with ML-DSA-65
+	// (-49) or ML-DSA-87 (-50) (see Options.CandidateKeys). Without the key, such a record is refused.
+	CandidateKeys []cosekey.Key
 }
 
 // UnprovenOptions configures BuildUnprovenBundle.
@@ -304,6 +308,9 @@ type UnprovenOptions struct {
 	Disclosures map[string]map[string]interface{}
 	// SuppressedFields are disclosure-eligible members declared suppressed.
 	SuppressedFields []string
+	// CandidateKeys are the public keys for records signed with ML-DSA-65
+	// (-49) or ML-DSA-87 (-50) (see Options.CandidateKeys). Without the key, the Bundle does not self-check.
+	CandidateKeys []cosekey.Key
 }
 
 // ownedExtensions are the extension kinds this package owns.
@@ -386,7 +393,7 @@ func BuildEvidenceBundle(ctx context.Context, source ProofSource, opts BuildOpti
 		if _, covered := seqOf[capsuleID]; !covered {
 			return nil, refuse("record %s is not a leaf at or below the checkpoint (not yet covered, or not in this log)", capsuleID)
 		}
-		return decodeRecord(capsuleID, stored)
+		return decodeRecord(capsuleID, stored, opts.CandidateKeys)
 	}
 
 	carried, missing, err := closure(opts.Root, checked.depth, lookup)
@@ -530,7 +537,7 @@ func BuildEvidenceBundle(ctx context.Context, source ProofSource, opts BuildOpti
 	if verification != nil {
 		bundle["verification"] = verification
 	}
-	return selfChecked(bundle)
+	return selfChecked(bundle, opts.CandidateKeys)
 }
 
 // paddingContent is the source's content for the non-record leaf at seq, when
@@ -624,7 +631,7 @@ func BuildUnprovenBundle(records []map[string]interface{}, root string, opts Unp
 	if len(checked.disclosures) != 0 {
 		bundle["disclosures"] = checked.disclosures
 	}
-	return selfChecked(bundle)
+	return selfChecked(bundle, opts.CandidateKeys)
 }
 
 // checkedOptions are the options both builders share, validated and in JSON
@@ -825,7 +832,7 @@ func completenessBlock(records []map[string]interface{}, checked checkedOptions,
 // without any signature or key_id of its own, and with a claimed Producer
 // Envelope re-inlined as those local-only fields (both outside the
 // capsule_id preimage).
-func decodeRecord(capsuleID string, stored StoredRecord) (map[string]interface{}, error) {
+func decodeRecord(capsuleID string, stored StoredRecord, keys []cosekey.Key) (map[string]interface{}, error) {
 	value, err := decodeJSONText(stored.Capsule)
 	if err != nil {
 		return nil, refuse("record %s: the stored capsule is not a JSON object (%v)", capsuleID, err)
@@ -842,23 +849,23 @@ func decodeRecord(capsuleID string, stored StoredRecord) (map[string]interface{}
 	delete(capsule, "signature")
 	delete(capsule, "key_id")
 	if len(stored.ProducerEnvelope) != 0 {
-		checked := envelope.Verify(capsuleID, stored.ProducerEnvelope)
+		checked := envelope.VerifyWithKeys(capsuleID, stored.ProducerEnvelope, keys)
 		if !checked.OK {
 			return nil, refuse("record %s: its producer envelope does not verify", capsuleID)
 		}
 		capsule["signature"] = hex.EncodeToString(stored.ProducerEnvelope)
-		capsule["key_id"] = hex.EncodeToString(checked.PublicKey)
+		capsule["key_id"] = hex.EncodeToString(envelope.ProtectedKID(stored.ProducerEnvelope))
 	}
 	return capsule, nil
 }
 
 // selfChecked returns bundle unless its digest cannot be computed (a number
 // JCS refuses) or VerifyStrict calls it INVALID.
-func selfChecked(bundle map[string]interface{}) (map[string]interface{}, error) {
+func selfChecked(bundle map[string]interface{}, keys []cosekey.Key) (map[string]interface{}, error) {
 	if _, err := BundleDigest(bundle); err != nil {
 		return nil, refuse("the bundle has no canonical digest: %v", err)
 	}
-	result := VerifyStrict(bundle, StrictOptions{})
+	result := VerifyStrict(bundle, StrictOptions{Options: Options{CandidateKeys: keys}})
 	if result.Verdict != VerdictInvalid {
 		return bundle, nil
 	}

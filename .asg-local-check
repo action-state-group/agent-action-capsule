@@ -1,1 +1,1 @@
-scripts/check.sh
+python3 scripts/check_touched.py

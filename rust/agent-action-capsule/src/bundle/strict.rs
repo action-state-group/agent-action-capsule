@@ -7,8 +7,12 @@ use super::category_coverage::category_coverage_fails;
 use super::parent_witness::{
     verify_parent_log_witness, ParentWitnessResult, PARENT_LOG_WITNESS_KIND,
 };
-use super::{as_bundle_int, is_str, selected_membership, verify_bundle_with};
+use super::BundleOptions;
+use super::{
+    as_bundle_int, is_str, selected_membership, verify_bundle_with, verify_bundle_with_keys,
+};
 use super::{CategoryInputs, ClaimResult, VerificationResult, SELECTION_PRODUCER_SELECTED};
+use crate::cosekey;
 use crate::disclosure;
 use crate::envelope::{self, INVALID, UNCLAIMED};
 use crate::witness::{self, SignedCheckpoint, WitnessReceiptResult};
@@ -39,7 +43,8 @@ pub struct RecordResult {
     /// The plain verifier verified the record under its carried `capsule_id`.
     pub identity_ok: bool,
     /// [`envelope::AUTHORED`], [`envelope::UNCLAIMED`] or
-    /// [`envelope::INVALID`] ([`envelope::verify_record_signature`]).
+    /// [`envelope::INVALID`] ([`envelope::verify_record_signature_with_keys`],
+    /// with no keys from [`verify_bundle_strict`]).
     pub signature: String,
     pub key_id: Option<String>,
     /// The record's log position, as its membership states it.
@@ -51,7 +56,7 @@ pub struct RecordResult {
 /// The result of [`verify_bundle_strict`].
 #[derive(Debug, Clone)]
 pub struct StrictVerificationResult {
-    /// The plain verifier's result ([`verify_bundle`]), unchanged except
+    /// The plain verifier's result ([`verify_bundle`](super::verify_bundle)), unchanged except
     /// that the `parent-log-witness/v1` entry of `extensions` carries
     /// [`Self::parent_witness`]'s status instead of `uninterpreted`.
     pub base: VerificationResult,
@@ -177,7 +182,7 @@ fn too_deep(base: VerificationResult) -> StrictVerificationResult {
 }
 
 /// Verifies an Evidence Bundle in strict mode: the plain verifier's results
-/// ([`verify_bundle`]) plus each record's producer signature, the checkpoint
+/// ([`verify_bundle`](super::verify_bundle)) plus each record's producer signature, the checkpoint
 /// read only from its signed COSE form, producer-selected Bundles, the
 /// `disclosures` overlay as one claim, the witness receipts in
 /// `checkpoint.witnesses` under `options.witness_directory`, and a verdict.
@@ -189,11 +194,42 @@ fn too_deep(base: VerificationResult) -> StrictVerificationResult {
 /// A Bundle that nests arrays and objects deeper than 128 levels is refused
 /// before any recursive work: every claim fails with `bundle_malformed`
 /// (`INVALID`).
+///
+/// It takes no candidate keys, so an ML-DSA (-49, -50) record signature is
+/// `invalid` here; see [`verify_bundle_strict_with_keys`].
 pub fn verify_bundle_strict(value: &Value, options: &StrictOptions) -> StrictVerificationResult {
+    verify_bundle_strict_with_keys(value, options, &[])
+}
+
+/// [`verify_bundle_strict`] with caller-supplied candidate keys for records
+/// signed with ML-DSA-65 (-49) or ML-DSA-87 (-50), whose envelope names its
+/// key only by thumbprint, as does the record's `key_id`
+/// ([`envelope::verify_record_signature_with_keys`]).
+/// An Ed25519 (-8) record carries its key and is unaffected. The keys apply to
+/// record signatures only, including the root records a `composed/v1` join
+/// reads ([`super::verify_composed_with_keys`]).
+///
+/// For such a record, [`envelope::AUTHORED`] means verified with a key the
+/// caller supplied: the signature matches that key, not that the key belongs
+/// to any named signer. This function takes them from the caller; where
+/// verifiers should get them is open (agent-action-capsule#814), and the Bundle
+/// carries no ML-DSA public keys today.
+pub fn verify_bundle_strict_with_keys(
+    value: &Value,
+    options: &StrictOptions,
+    keys: &[cosekey::Key],
+) -> StrictVerificationResult {
     if crate::json::exceeds_max_depth(value) {
         return too_deep(verify_bundle_with(value, &options.category));
     }
-    let base = verify_bundle_with(value, &options.category);
+    let base = verify_bundle_with_keys(
+        value,
+        &BundleOptions {
+            category: options.category,
+            composed: Default::default(),
+        },
+        keys,
+    );
     let bundle = match value.as_object() {
         Some(b)
             if is_str(b.get("bundle_kind"), "evidence-bundle/v2")
@@ -221,7 +257,7 @@ pub fn verify_bundle_strict(value: &Value, options: &StrictOptions) -> StrictVer
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
-        let (verdict, messages) = envelope::verify_record_signature(record);
+        let (verdict, messages) = envelope::verify_record_signature_with_keys(record, keys);
         // A repeated capsule_id is a second record the plain verifier
         // skipped: its identity does not hold.
         let first = seen.insert(cid.clone());

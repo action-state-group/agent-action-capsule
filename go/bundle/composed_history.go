@@ -3,6 +3,7 @@ package bundle
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
@@ -280,10 +282,10 @@ type KeySource struct {
 // keySides returns each member's side of a controller_binding or same_key
 // join, or false when one has none: not derivable. Under controller_binding
 // a pointer, when present, must select that same key in a root record.
-func keySides(j composedJoin, members []composedMember, views map[string]historyView) ([]bindingSide, bool) {
+func keySides(j composedJoin, members []composedMember, views map[string]historyView, keys []cosekey.Key) ([]bindingSide, bool) {
 	sides := make([]bindingSide, 0, len(members))
 	for _, m := range members {
-		side, _, ok := memberKey(m, views)
+		side, _, ok := memberKey(m, views, keys)
 		if !ok {
 			return nil, false
 		}
@@ -308,7 +310,7 @@ func keySides(j composedJoin, members []composedMember, views map[string]history
 // the Bundle's checkpoint at that checkpoint's time, when the record's
 // identity and its own membership under that checkpoint hold. A present
 // signature that fails never falls back to the checkpoint key.
-func memberKey(m composedMember, views map[string]historyView) (bindingSide, string, bool) {
+func memberKey(m composedMember, views map[string]historyView, keys []cosekey.Key) (bindingSide, string, bool) {
 	switch {
 	case m.body == nil:
 		return bindingSide{}, KeySourceNone, false
@@ -332,7 +334,7 @@ func memberKey(m composedMember, views map[string]historyView) (bindingSide, str
 	_, hasSignature := record["signature"]
 	_, hasKeyID := record["key_id"]
 	if hasSignature || hasKeyID {
-		side, ok := signerSide(record)
+		side, ok := signerSide(record, keys)
 		if !ok {
 			return bindingSide{}, KeySourceNone, false
 		}
@@ -349,7 +351,7 @@ func memberKey(m composedMember, views map[string]historyView) (bindingSide, str
 
 // keySources reports where each member's key came from, in the join's member
 // order, on every controller_binding and same_key join, whatever it derived.
-func keySources(j composedJoin, byID map[string]composedMember, views map[string]historyView) []KeySource {
+func keySources(j composedJoin, byID map[string]composedMember, views map[string]historyView, keys []cosekey.Key) []KeySource {
 	if !historyBases[j.basis] {
 		return nil
 	}
@@ -358,7 +360,7 @@ func keySources(j composedJoin, byID map[string]composedMember, views map[string
 		m := byID[id]
 		source := KeySourceNone
 		if m.outcome == "artifact" {
-			if _, found, ok := memberKey(m, views); ok {
+			if _, found, ok := memberKey(m, views, keys); ok {
 				source = found
 			}
 		}
@@ -383,21 +385,40 @@ func joinKeys(j composedJoin, members []composedMember, sides []bindingSide) []J
 // keyedLink is the linkage of a controller_binding or same_key join.
 func keyedLink(j composedJoin, a, b bindingSide, opts Options) (linked, derivable bool) {
 	if j.basis == "same_key" {
-		return a.okKey && b.okKey && a.key == b.key, true
+		return a.okKey && b.okKey && a.identity() == b.identity(), true
 	}
 	return controllerBindingLink(j, a, b, opts)
 }
 
 // signerSide is a root record's same_key side: its key_id when its producer
 // signature verifies under that key, never a key it merely names.
-func signerSide(record map[string]interface{}) (bindingSide, bool) {
-	verdict, _ := envelope.VerifyRecordSignature(record)
+//
+// A record may name an ML-DSA key by its SHA-256 or, for -50, its SHA-384
+// thumbprint. This implementation reads "the same key" as the key that
+// verified, not the string that names it, so such a side compares as the
+// SHA-256 thumbprint (the draft does not say yet: agent-action-capsule#832);
+// the key it reports stays the record's key_id.
+func signerSide(record map[string]interface{}, keys []cosekey.Key) (bindingSide, bool) {
+	signer, authored := envelope.RecordSigner(record, keys)
 	key, ok := record["key_id"].(string)
-	if verdict != envelope.Authored || !ok {
+	if !authored || !ok {
 		return bindingSide{}, false
 	}
 	at, okAt := recordTime(record["timestamp"])
-	return bindingSide{key: key, okKey: true, at: at, okAt: okAt}, true
+	side := bindingSide{key: key, okKey: true, at: at, okAt: okAt}
+	if signer.Alg != envelope.COSEAlgorithmEdDSA {
+		akp := cosekey.Key{Kty: cosekey.KtyAKP, Alg: signer.Alg, Pub: signer.PublicKey}
+		side.signer = hex.EncodeToString(cosekey.Thumbprint(akp, crypto.SHA256))
+	}
+	return side, true
+}
+
+// identity is what a same_key join compares.
+func (s bindingSide) identity() string {
+	if s.signer != "" {
+		return s.signer
+	}
+	return s.key
 }
 
 // historyTimes reports, for a join between a History member with a join view

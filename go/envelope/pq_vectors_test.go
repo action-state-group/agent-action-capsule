@@ -90,3 +90,38 @@ func TestVerifyWithoutKeysLeavesMLDSAUnresolved(t *testing.T) {
 		}
 	}
 }
+
+// vectors/pq-mldsa/record: the record-level verdict of every kid hash and
+// key_id hash, as the other implementations grade it.
+func TestPQRecordVectors(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "vectors", "pq-mldsa", "record", "vectors.json"))
+	require.NoError(t, err)
+	var corpus struct {
+		Count int `json:"count"`
+		Cases []struct {
+			Name     string                 `json:"name"`
+			Record   map[string]interface{} `json:"record"`
+			Keys     []string               `json:"keys"`
+			Expected struct {
+				Verdict string `json:"verdict"`
+			} `json:"expected"`
+		} `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(data, &corpus))
+	require.Equal(t, 16, corpus.Count)
+	require.Len(t, corpus.Cases, corpus.Count)
+	for _, c := range corpus.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			var keys []cosekey.Key
+			for _, encoded := range c.Keys {
+				raw, err := hex.DecodeString(encoded)
+				require.NoError(t, err)
+				key, err := cosekey.Parse(raw)
+				require.NoError(t, err)
+				keys = append(keys, key)
+			}
+			verdict, messages := VerifyRecordSignatureWithKeys(c.Record, keys)
+			assert.Equal(t, c.Expected.Verdict, verdict, messages)
+		})
+	}
+}

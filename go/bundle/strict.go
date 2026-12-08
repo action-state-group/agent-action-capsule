@@ -159,7 +159,7 @@ func VerifyStrict(value interface{}, opts StrictOptions) StrictResult {
 			continue
 		}
 		id, _ := record["capsule_id"].(string)
-		verdict, messages := envelope.VerifyRecordSignature(record)
+		verdict, messages := envelope.VerifyRecordSignatureWithKeys(record, opts.Options.CandidateKeys)
 		// A repeated capsule_id is a second record the plain verifier skipped.
 		plain, verified := result.CapsuleResults[id]
 		verified = verified && !seen[id]

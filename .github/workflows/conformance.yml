@@ -22,26 +22,9 @@ on:
       - "spec/draft-mih-agent-disclosure-envelope-00.md"
       - "spec/REGISTRY.md"
       - ".github/workflows/conformance.yml"
+  # No paths filter: the pre-push check is only the touched tests, so every pull
+  # request runs the full suite.
   pull_request:
-    paths:
-      - "go/**"
-      - "python/**"
-      - "ts/**"
-      - "rust/**"
-      - "vectors/**"
-      - "provenance-mode-vectors/**"
-      - "schemas/evidence-result-v0.json"
-      - "schemas/evidence-plan-ir-v0.json"
-      - "scripts/cross-language-interlock.sh"
-      - "scripts/evidence-request-interlock.sh"
-      - "scripts/evidence-request-core-deps.sh"
-      - "scripts/browser-conformance.mjs"
-      - "spec/draft-mih-scitt-agent-action-capsule-05.md"
-      - "spec/draft-mih-scitt-agent-action-capsule-06.md"
-      - "spec/draft-mih-scitt-agent-action-capsule-07.md"
-      - "spec/draft-mih-agent-disclosure-envelope-00.md"
-      - "spec/REGISTRY.md"
-      - ".github/workflows/conformance.yml"
 
 permissions:
   contents: read
