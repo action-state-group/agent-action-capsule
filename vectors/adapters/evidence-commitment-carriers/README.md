@@ -24,5 +24,5 @@ Registry, `eip155:84532:0x8004A818BFB912233c491871b3d84c89A494BD9e`; `agentId` 7
 
 Regenerate with `python python/scripts/generate_evidence_commitment_carriers_vectors.py`; check
 with `pytest python/tests/test_evidence_commitment_carriers_vectors.py`. The workflow
-`.github/workflows/evidence-commitment-carriers.yml` fails when a regeneration differs from these
+`.github/workflows/vectors.yml` fails when a regeneration differs from these
 files.

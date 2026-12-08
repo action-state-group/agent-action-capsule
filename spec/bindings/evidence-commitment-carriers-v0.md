@@ -392,7 +392,7 @@ every step and, once V5 binds the commitment, the cards V6 hands on.
 | `strict-small-order-key` | a commitment under a small-order key (the identity point) with a signature a lenient verifier accepts over any message: refused, `commitment_signature` | §3, §6 V2 |
 | `strict-identity-r` | a commitment signed by the responder's key with R the identity point, which a lenient verifier accepts: refused, `commitment_signature` | §3, §6 V2 |
 
-The workflow `.github/workflows/evidence-commitment-carriers.yml` regenerates the vectors, fails
+The workflow `.github/workflows/vectors.yml` regenerates the vectors, fails
 when the committed files differ, and runs the test. No relay, directory, chain or host is contacted. V6
 only hands the cards on, so it has no result of its own to test.
 

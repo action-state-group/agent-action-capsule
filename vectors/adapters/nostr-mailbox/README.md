@@ -18,4 +18,4 @@ The events are constructed. No relay was contacted, and `wss://relay.example` is
 
 Regenerate with `python python/scripts/generate_nostr_mailbox_vectors.py`; check with
 `pytest python/tests/test_nostr_mailbox_vectors.py`. The workflow
-`.github/workflows/nostr-mailbox.yml` fails when a regeneration differs from these files.
+`.github/workflows/vectors.yml` fails when a regeneration differs from these files.

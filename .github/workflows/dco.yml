@@ -24,6 +24,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request supersedes its older run; runs of other
+# events never share a group, so they are never cancelled or replaced.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ startsWith(github.event_name, 'pull_request') }}
+
 jobs:
   dco:
     runs-on: ubuntu-latest

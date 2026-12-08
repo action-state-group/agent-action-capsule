@@ -3,8 +3,7 @@
 # The full suite, for a manual run; before a push, scripts/check_touched.py is
 # enough. Runs locally what CI runs on pull requests and main, every workflow in
 # full whatever its paths filter: python.yml, conformance.yml, vectors.yml,
-# schemas.yml, spec.yml, vector-index.yml, adapter-erc8183.yml,
-# evidence-commitment-carriers.yml, nostr-mailbox.yml,
+# schemas.yml, spec.yml, vector-index.yml,
 # changelog-fragments.yml, publish-python.yml's build job, dco.yml (on the
 # commits not yet on origin/main), and neutrality.yml's scanner self-test and
 # dependency allowlist job.
@@ -326,7 +325,7 @@ PATH="$tmp/bundle/bin:$PATH" AAC_INTERLOCK_INJECT_CANONICALIZATION_DIVERGENCE=1 
 unchanged vectors
 unchanged provenance-mode-vectors
 
-# adapter-erc8183.yml, evidence-commitment-carriers.yml, nostr-mailbox.yml.
+# vectors.yml: the adapter and carrier drift checks.
 "$tmp/drift/bin/python" python/scripts/generate_adapter_erc8183_vectors.py
 unchanged vectors/adapters/erc-8183
 (cd vectors/adapters/erc-8183 && shasum -a 256 -c SHA256SUMS)
