@@ -108,6 +108,10 @@ def select(root, files):
             else:
                 sel["rust_all"] = True
         elif parts[0] in ("vectors", "provenance-mode-vectors"):
+            if parts[0] == "vectors":
+                # vectors/SHA256SUMS lists every file below it, and not every
+                # generator rewrites it.
+                sel["python"].add("tests/test_vectors_sha256sums.py")
             for prefix, tests in vector_sets.items():
                 if path.startswith(prefix):
                     sel["python"].update("tests/" + t for t in tests.get("python", []))
