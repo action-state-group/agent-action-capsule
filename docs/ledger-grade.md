@@ -113,3 +113,63 @@ produce an identical `ChainReport`, including `rung`. The bundle also carries
 Rung-transition vectors — one case per rung plus the never-grades-up guard
 cases — live in `python/tests/vectors/rung/` and run via
 `python/tests/test_history.py::test_rung_vectors`.
+
+## Checking a ledger on disk: `verify --store`
+
+`agent-action-capsule verify --store <ledger>` checks the Capsules a ledger
+holds: a JSONL ledger file, a ledger store directory, or a directory holding
+`ledger.db`. Each Capsule gets the same Class 1 payload verification and chain
+checks. Bookkeeping entries (checkpoint stamps, disclosure records, witness
+backfills) are counted by kind and not verified.
+
+### Ledger loaders
+
+This package does not read `ledger.db` itself and opens no ledger tables. A
+directory that holds `ledger.db` is read by a **ledger loader**, even when an
+older ledger store's `manifest.json` is beside it. A loader is registered by the
+package that writes the ledger, under the Python entry point group
+`agent_action_capsule.ledger_loaders`. Exactly one must be installed.
+
+The entry point names a callable that takes the directory path as a string and
+returns an iterable with one mapping per ledger position, in order:
+
+| Key | Value |
+|---|---|
+| `position` | 1, 2, 3 and so on |
+| `id` | the position's 32-byte id as 64 lowercase hex characters |
+| `class` | `capsule`, `unsigned_capsule` or `entry` |
+| `line` | the record as one line of bytes, without a newline. For a signed record it includes `signature` and `key_id` |
+
+When the loader cannot give one record, it yields `position`, `id` and a
+`refusal` string in place of `class` and `line`, and goes on. When it cannot
+read the ledger, it raises.
+
+The loader owns what only the ledger's writer can check, and refuses a position
+that fails: that a checkpoint stamp's id is its checkpoint's digest and the
+checkpoint's signature verifies, and that a witness backfill's id is the hash of
+its body. `verify --store` checks a bookkeeping line's shape (and a backfill's
+hash), as for the other ledger forms.
+
+A single position is listed as a problem, and the rest are still verified, when
+the loader refuses it, its line is not one line of UTF-8 JSON with unique member
+names and finite numbers, or the line's `capsule_id` is not the position's id.
+
+The run is an error, and nothing is verified, when no loader or more than one is
+installed, the loader raises at any point, or what it yields does not have the
+shape above.
+
+Every Capsule is checked the same way whatever its `class`, but only a
+`capsule` is counted as one. Every other position is also counted by class,
+whatever its line holds. A Capsule held as `unsigned_capsule` or `entry`, or
+one that duplicates such a Capsule, is marked "not verified evidence" and its
+result says `checks_ok` where others say `ok`; in JSON it carries
+`not_verified_evidence`, and `record_class` when held apart itself. A listed problem or a Capsule
+that fails verification makes the exit status 1; an error that stops the run
+makes it 2.
+
+`verify --store` itself checks no signatures, checkpoints or witness receipts,
+in any ledger form. A check of a checkpoint stamp is the loader's, so it is only
+as good as the installed loader, and this package does not confirm it was done.
+An `ok` result says the Capsules are well formed and consistent. It does not say
+who signed them, or whether anyone did, or that no record was removed or
+replaced.

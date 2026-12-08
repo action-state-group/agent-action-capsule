@@ -12,7 +12,8 @@ Thin wrapper over the library: argument parsing -> ``verify`` / ``verify_store``
     agent-action-capsule verify --store <dir-or-file> [<capsule.json>]
         Store-level chain checks (supersedes / concurrent-supersedes /
         open-items) over a set of capsules: a directory of ``*.json`` files, a
-        ledger store directory, a JSONL ledger, or one JSON document. A
+        ledger store directory, a ``ledger.db`` directory (through an installed
+        ledger loader), a JSONL ledger, or one JSON document. A
         ledger's bookkeeping lines are counted, not verified; see
         ``_load_store``.
 
@@ -37,9 +38,13 @@ import argparse
 import dataclasses
 import hashlib
 import json
+import math
+import os
 import re
 import sys
 from collections import Counter
+from collections.abc import Mapping
+from importlib.metadata import distributions
 from pathlib import Path
 from typing import Any
 
@@ -97,6 +102,12 @@ class _Store:
     padding: int = 0
     notices: list[str] = dataclasses.field(default_factory=list)
     problems: list[str] = dataclasses.field(default_factory=list)
+    #: Index in ``capsules`` to record class, for what a ledger loader gave as
+    #: other than a signed ``capsule``: checked, never counted as verified.
+    apart: dict[int, str] = dataclasses.field(default_factory=dict)
+    #: Every position a loader gave as other than ``capsule``, by class,
+    #: whether its line was a Capsule, bookkeeping, padding or unreadable.
+    classes: Counter = dataclasses.field(default_factory=Counter)
 
 
 class _StoreUnreadable(ValueError):
@@ -241,12 +252,119 @@ def _load_ledger_store(root: Path) -> _Store:
     return store
 
 
+#: The entry point group a package registers to read a ledger this module does
+#: not read itself (a directory holding ``ledger.db``). docs/ledger-grade.md
+#: states the contract.
+LEDGER_LOADER_GROUP = "agent_action_capsule.ledger_loaders"
+_RECORD_CLASSES = ("capsule", "unsigned_capsule", "entry")
+
+
+def _ledger_loaders() -> list:
+    found: list = []
+    seen: set = set()
+    for dist in distributions():
+        try:
+            # The first copy of a distribution on sys.path is the one imported.
+            name = re.sub(r"[-_.]+", "-", dist.metadata["Name"] or "").lower()
+            if name in seen:
+                continue
+            seen.add(name)
+            found.extend(ep for ep in dist.entry_points if ep.group == LEDGER_LOADER_GROUP)
+        except Exception:  # broken metadata fails in several ways
+            # A package that cannot be read registers nothing. If it was the
+            # only loader, the run reports that none is installed.
+            continue
+    return found
+
+
+def _reject_constant(token: str) -> None:
+    raise ValueError(f"{token} is not JSON")
+
+
+def _finite(token: str) -> float:
+    number = float(token)
+    if not math.isfinite(number):
+        raise ValueError(f"{token} is out of range")
+    return number
+
+
+def _unique_members(pairs: list) -> dict:
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate member")
+    return obj
+
+
+def _add_position(store: _Store, record: Any, number: int) -> None:
+    """Add what a ledger loader yielded for position ``number``. A shape outside
+    the contract raises: the ledger was not read. A refused or unreadable record
+    is a problem at its position."""
+    if not isinstance(record, Mapping) or type(record.get("position")) is not int or record["position"] != number:
+        raise ValueError(f"position {number}: not a mapping for that position")
+    capsule_id = record.get("id")
+    if not isinstance(capsule_id, str) or not _HEX64.fullmatch(capsule_id):
+        raise ValueError(f"position {number}: id is not 64 lowercase hex")
+    where = f"position {number}"
+    if "refusal" in record:
+        if "line" in record or "class" in record or not isinstance(record["refusal"], str):
+            raise ValueError(f"{where}: a refusal is text and has no class or line")
+        store.problems.append(f"{where}: {record['refusal']}")
+        return
+    line = record.get("line")
+    if record.get("class") not in _RECORD_CLASSES or not isinstance(line, bytes):
+        raise ValueError(f"{where}: needs a known class and the line as bytes")
+    if record["class"] != "capsule":
+        store.classes[record["class"]] += 1
+    try:
+        if b"\n" in line:
+            raise ValueError("more than one line")
+        item = loads_bounded(
+            line.decode("utf-8"),
+            object_pairs_hook=_unique_members,
+            parse_constant=_reject_constant,
+            parse_float=_finite,
+        )
+    except ValueError as exc:
+        store.problems.append(f"{where}: the line cannot be read as a record: {exc}")
+        return
+    if not isinstance(item, dict) or item.get("capsule_id") != capsule_id:
+        store.problems.append(f"{where}: the record's capsule_id is not the position's {capsule_id}")
+        return
+    held = len(store.capsules)
+    _add(store, item, where)
+    if record["class"] != "capsule" and len(store.capsules) > held:
+        store.apart[held] = record["class"]
+
+
+def _load_through_loader(root: Path) -> _Store:
+    """A ledger read by the installed ledger loader. The whole ledger is read
+    before anything is verified, so a read that fails verifies nothing."""
+    loaders = _ledger_loaders()
+    if len(loaders) != 1:
+        names = ", ".join(sorted(ep.value for ep in loaders)) or "none"
+        raise _StoreUnreadable(
+            f"{root} holds a ledger.db, which needs exactly one installed ledger loader "
+            f"(entry point group {LEDGER_LOADER_GROUP}); installed: {names}"
+        )
+    store = _Store()
+    try:
+        for number, record in enumerate(loaders[0].load()(str(root)), start=1):
+            _add_position(store, record, number)
+    except Exception as exc:  # a loader is third-party code: any failure is an unread ledger
+        raise _StoreUnreadable(f"ledger loader {loaders[0].value}: {type(exc).__name__}: {exc}") from exc
+    return store
+
+
 def _load_store(path: str) -> _Store:
-    """A store is a directory of ``*.json`` capsules, a ledger store directory
+    """A store is a directory of ``*.json`` capsules, a directory holding
+    ``ledger.db`` (read by a ledger loader whatever else it holds), a ledger store directory
     (one holding ``manifest.json``), a single JSON document (a JSON array, a
     ``{"ledger": [...]}`` object or one capsule), or a JSONL ledger."""
     p = Path(path)
     if p.is_dir():
+        # Any ledger.db entry, even a broken one: never fall back to old segments.
+        if os.path.lexists(p / "ledger.db"):
+            return _load_through_loader(p)
         if (p / "manifest.json").is_file():
             return _load_ledger_store(p)
         store = _Store()
@@ -287,6 +405,9 @@ def _store_summary(store: _Store) -> list[str]:
         lines.append(f"{total} bookkeeping entr{'ies' if total != 1 else 'y'} not checked ({parts}); only capsules are checked")
     if store.padding:
         lines.append(f"{store.padding} padding record{'s' if store.padding != 1 else ''} checked against the padding rules")
+    if store.classes:
+        parts = ", ".join(f"{n} {c}" for c, n in sorted(store.classes.items()))
+        lines.append(f"{sum(store.classes.values())} record(s) not held as capsule, none verified evidence ({parts})")
     lines.extend(f"notice: {n}" for n in store.notices)
     lines.extend(f"problem: {n}" for n in store.problems)
     return lines
@@ -302,9 +423,9 @@ def _result_to_dict(res) -> dict:
     }
 
 
-def _print_result(res, *, label: str | None = None) -> None:
+def _print_result(res, *, label: str | None = None, key: str = "ok") -> None:
     head = f"  [{label}] " if label else "  "
-    print(f"{head}ok: {res.ok}")
+    print(f"{head}{key}: {res.ok}")
     if res.capsule_id:
         print(f"  capsule_id (recomputed): {res.capsule_id}")
     d = res.assurance or {}
@@ -339,6 +460,54 @@ def _cmd_payload(args) -> int:
     return EXIT_OK if res.ok else EXIT_NOT_OK
 
 
+def _held_apart(loaded: _Store, capsule: Any) -> str | None:
+    """The class of ``capsule`` when the ledger holds its id only apart from
+    signed capsules."""
+    capsule_id = capsule.get("capsule_id") if isinstance(capsule, dict) else None
+    classes = [
+        loaded.apart.get(i) for i, held in enumerate(loaded.capsules)
+        if isinstance(held, dict) and held.get("capsule_id") == capsule_id
+    ]
+    return classes[0] if classes and all(classes) else None
+
+
+def _not_evidence(loaded: _Store, capsule: Any, res: Any, record_class: str | None) -> dict:
+    """What marks a result as not verified evidence, or ``{}``: the ledger holds
+    the Capsule apart, or it duplicates one that is (a duplicates pair counts
+    once, as its parent). In the second case the finding that says to count the
+    pair is reworded, whatever the Capsule's own class."""
+    mark = {"record_class": record_class, "not_verified_evidence": record_class} if record_class else {}
+    # Decided from the Capsule's own chain, not from a finding: verifying one
+    # Capsule against a store reports no duplicate_collapsed.
+    chain = capsule.get("chain") if isinstance(capsule, dict) else None
+    if not isinstance(chain, dict) or chain.get("relation") != "duplicates":
+        return mark
+    parent = _held_apart(loaded, {"capsule_id": chain.get("parent_capsule_id")})
+    if not parent:
+        return mark
+    res.findings = [
+        dataclasses.replace(
+            f,
+            detail=f"chain.relation='duplicates' over a parent held as {parent}; the pair counts once, "
+            "as that parent, so it adds no verified evidence",
+        )
+        if f.code == "duplicate_collapsed"
+        else f
+        for f in res.findings
+    ]
+    return mark or {"not_verified_evidence": f"duplicate of an {parent}"}
+
+
+def _marked_dict(res: Any, mark: dict) -> dict:
+    """The JSON result. A marked one reports ``checks_ok`` in place of ``ok``,
+    so counting ``ok`` results never counts it."""
+    out = _result_to_dict(res)
+    if mark:
+        out["checks_ok"] = out.pop("ok")
+        out.update(mark)
+    return out
+
+
 def _cmd_store(args) -> int:
     try:
         loaded = _load_store(args.store)
@@ -357,23 +526,28 @@ def _cmd_store(args) -> int:
             print(f"error: cannot read capsule {args.capsule!r}: {exc}", file=sys.stderr)
             return EXIT_CANNOT_RUN
         res = verify(capsule, store=store)
+        mark = _not_evidence(loaded, capsule, res, _held_apart(loaded, capsule))
         if args.as_json:
-            print(json.dumps(_result_to_dict(res), indent=2, default=str))
+            print(json.dumps(_marked_dict(res, mark), indent=2, default=str))
         else:
             print(f"Class-1 verification of {args.capsule} against store {args.store}:")
-            _print_result(res)
+            if mark:
+                print(f"  not verified evidence: {mark['not_verified_evidence']}")
+            _print_result(res, key="checks_ok" if mark else "ok")
         for line in _store_summary(loaded):
             print(line, file=summary_out)
         return EXIT_OK if res.ok and not loaded.problems else EXIT_NOT_OK
 
     # No focus capsule: verify the whole store (supersedes / concurrent-supersedes).
     results = verify_store(store)
+    marks = [_not_evidence(loaded, c, r, loaded.apart.get(i)) for i, (c, r) in enumerate(zip(store, results))]
     if args.as_json:
-        print(json.dumps([_result_to_dict(r) for r in results], indent=2, default=str))
+        print(json.dumps([_marked_dict(r, m) for r, m in zip(results, marks)], indent=2, default=str))
     else:
-        print(f"Store-level verification of {len(results)} capsule(s) in {args.store}:")
-        for i, r in enumerate(results):
-            _print_result(r, label=str(i))
+        print(f"Store-level verification of {marks.count({})} capsule(s) in {args.store}:")
+        for i, (r, m) in enumerate(zip(results, marks)):
+            apart = f", {m['not_verified_evidence']}, not verified evidence" if m else ""
+            _print_result(r, label=f"{i}{apart}", key="checks_ok" if m else "ok")
     for line in _store_summary(loaded):
         print(line, file=summary_out)
     return EXIT_OK if all(r.ok for r in results) and not loaded.problems else EXIT_NOT_OK
@@ -512,7 +686,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     v = sub.add_parser("verify", help="verify a capsule, a store, or a Signed Statement")
     v.add_argument("capsule", nargs="?", help="path to a capsule JSON (or a Signed Statement with --transparent)")
-    v.add_argument("--store", help="verify store-level chain checks over a dir-of-capsules, a ledger store directory or a ledger file")
+    v.add_argument("--store", help="verify store-level chain checks over a dir-of-capsules, a ledger store directory, a ledger.db directory or a ledger file")
     v.add_argument("--transparent", action="store_true", help="input is a SCITT Signed Statement; verify substrate + payload")
     v.add_argument("--issuer-key", dest="issuer_key", help="PEM public key of the statement issuer (required with --transparent)")
     v.add_argument("--log-key", dest="log_key", help="PEM public key of the transparency log (to verify a receipt)")
