@@ -2464,9 +2464,9 @@ export interface BuildUnprovenBundleOptions {
   readonly suppressedFields?: readonly string[];
   /**
    * The caller's COSE_Key public keys for records signed with ML-DSA (-49,
-   * -50), used only to check the result: the records are carried as given, so
-   * an ML-DSA record's `key_id` is already its envelope's `kid`. A record
-   * whose signature does not verify under them is refused; one this runtime
+   * -50), used only to check the result: the records are carried as given, and
+   * an ML-DSA record's `key_id` is a thumbprint of the key that verifies it. A
+   * record whose signature does not verify under them is refused; one this runtime
    * cannot check is carried, and {@link verifyBundle} never counts it as a
    * pass.
    */
@@ -2890,13 +2890,14 @@ export async function buildEvidenceBundle(
   source: ProofSource,
   options: BuildEvidenceBundleOptions,
 ): Promise<Record<string, unknown>> {
+  // Copied before the first await: later changes by the caller have no effect.
+  const candidateKeys = snapshotKeys(options.candidateKeys);
   const checkpointMetadata = await loadCheckpointMetadata();
   if (!checkpointMetadata)
     throw new BundleBuildError(
       "building a Bundle needs @action-state-group/cll's checkpoint verifier: install @action-state-group/cll",
     );
   const { root, intervalFrom, producerKey } = options;
-  const candidateKeys = snapshotKeys(options.candidateKeys);
   // By index, so a hole (which `every` would skip) is refused too.
   const include: string[] = [];
   if (options.include !== undefined && !Array.isArray(options.include))

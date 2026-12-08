@@ -46,7 +46,7 @@ whether it should is open (agent-action-capsule#842).
 The Bundle producers take the same `candidateKeys` option: `buildEvidenceBundle`
 refuses a stored ML-DSA record that does not verify under one of them, and writes
 its `key_id` as the envelope `kid`; `buildUnprovenBundle` carries records as
-given.
+given. Both need only the public keys, never a signing key.
 
 `verificationBanner(context, stamps)` states that verdict as the banner of a
 page, one of the states of

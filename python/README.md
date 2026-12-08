@@ -148,6 +148,7 @@ The Bundle producers take the same keys:
 `build_evidence_bundle(..., candidate_keys=keys)` refuses a stored ML-DSA record
 that does not verify under one of them, and writes its `key_id` as the envelope
 `kid`; `build_unproven_bundle(..., candidate_keys=keys)` carries records as given.
+Both need only the public keys, never a signing key.
 
 Strict mode needs `agent-action-capsule[bundle,envelope]`.
 [`vectors/bundle/strict/`](../vectors/bundle/strict/) states the rules.

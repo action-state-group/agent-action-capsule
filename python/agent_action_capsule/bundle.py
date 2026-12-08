@@ -1892,8 +1892,8 @@ def build_unproven_bundle(
 
     ``candidate_keys`` are the caller's COSE_Key public keys for records signed
     with ML-DSA (-49, -50), used only to check the result: the records are
-    carried as given, so an ML-DSA record's ``key_id`` is already its
-    envelope's ``kid``. A record whose signature does not verify under them is
+    carried as given, and an ML-DSA record's ``key_id`` is a thumbprint of the
+    key that verifies it. A record whose signature does not verify under them is
     refused; one this runtime cannot check is carried, and ``verify_bundle``
     never counts it as a pass."""
     candidate_keys = tuple(candidate_keys or ())

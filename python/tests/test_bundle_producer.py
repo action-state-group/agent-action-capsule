@@ -12,8 +12,8 @@ import copy
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-import cbor2
 import pytest
+from mldsa_signing import ml_dsa_envelope
 
 pytest.importorskip("cll.log")
 pytest.importorskip("scitt_cose")
@@ -694,25 +694,10 @@ def test_the_bundle_does_not_alias_caller_objects(chain):
 # -- ML-DSA records (candidate keys) -------------------------------------------
 
 
-def _ml_dsa(capsule_id: str, alg: int, hash_name: str = "sha256") -> tuple[bytes, cosekey.Key, bytes]:
-    """An ML-DSA Producer Envelope over ``capsule_id`` from a fresh key, with
-    that key and the ``kid`` the envelope carries."""
-    mldsa = pytest.importorskip("cryptography.hazmat.primitives.asymmetric.mldsa")
-    if not cosekey.mldsa_available(alg):
-        pytest.skip("no ML-DSA backend")
-    private = {-49: mldsa.MLDSA65PrivateKey, -50: mldsa.MLDSA87PrivateKey}[alg].generate()
-    key = cosekey.Key(cosekey.KTY_AKP, alg, 0, private.public_key().public_bytes_raw())
-    kid = cosekey.thumbprint(key, hash_name)
-    protected = cbor2.dumps({1: alg, 3: "application/agent-action-capsule-id", 4: kid}, canonical=True)
-    payload = bytes.fromhex(capsule_id)
-    signature = private.sign(cbor2.dumps(["Signature1", protected, b"", payload]))
-    return cbor2.dumps(cbor2.CBORTag(18, [protected, {}, payload, signature])), key, kid
-
-
 def _ml_dsa_log(alg: int, hash_name: str):
     record = capsule("pq")
     cid = record["capsule_id"]
-    envelope_bytes, key, kid = _ml_dsa(cid, alg, hash_name)
+    envelope_bytes, key, kid = ml_dsa_envelope(cid, alg, hash_name)
     records = Records()
     records.held[cid] = StoredRecord(jcs(record), envelope_bytes)
     signed = {**record, "signature": envelope_bytes.hex(), "key_id": kid.hex()}
@@ -739,7 +724,7 @@ def test_ml_dsa_records_build_with_their_key(alg: int, hash_name: str) -> None:
 def test_ml_dsa_records_are_refused_without_their_key(alg: int) -> None:
     source, signed, key = _ml_dsa_log(alg, "sha256")
     cid = signed["capsule_id"]
-    other = _ml_dsa(cid, alg)[1]
+    other = ml_dsa_envelope(cid, alg)[1]
     for keys in (None, [other]):
         with pytest.raises(BundleBuildError, match="producer envelope does not verify"):
             build_evidence_bundle(source, root=cid, interval_from=1, candidate_keys=keys)
@@ -762,3 +747,10 @@ def test_ml_dsa_without_a_backend_is_never_a_pass(monkeypatch: pytest.MonkeyPatc
     unproven = build_unproven_bundle([signed], root=cid, candidate_keys=[key])
     assert unproven["records"] == [signed]
     assert verify_bundle(unproven, strict=True, candidate_keys=[key]).signatures.status == "withheld"
+
+
+def test_an_unproven_record_may_name_its_key_by_the_other_thumbprint() -> None:
+    _, signed, key = _ml_dsa_log(-50, "sha384")
+    record = {**signed, "key_id": cosekey.thumbprint(key, "sha256").hex()}
+    built = build_unproven_bundle([record], root=record["capsule_id"], candidate_keys=[key])
+    assert built["records"] == [record]

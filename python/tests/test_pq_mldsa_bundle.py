@@ -7,8 +7,8 @@ import copy
 import json
 from pathlib import Path
 
-import cbor2
 import pytest
+from mldsa_signing import ml_dsa_envelope
 
 from agent_action_capsule import cosekey
 from agent_action_capsule.bundle import verify_bundle
@@ -125,15 +125,8 @@ def test_unchecked_signature_is_never_a_pass(
 
 def _sign(record: dict, alg: int) -> cosekey.Key:
     """Sign ``record`` in place with a fresh ML-DSA key and return it."""
-    mldsa = pytest.importorskip("cryptography.hazmat.primitives.asymmetric.mldsa")
-    private = {-49: mldsa.MLDSA65PrivateKey, -50: mldsa.MLDSA87PrivateKey}[alg].generate()
-    key = cosekey.Key(cosekey.KTY_AKP, alg, 0, private.public_key().public_bytes_raw())
-    kid = cosekey.thumbprint(key, "sha256")
-    protected = cbor2.dumps({1: alg, 3: "application/agent-action-capsule-id", 4: kid}, canonical=True)
-    payload = bytes.fromhex(_record_capsule_id(record))
-    signature = private.sign(cbor2.dumps(["Signature1", protected, b"", payload]))
-    record["signature"] = cbor2.dumps(cbor2.CBORTag(18, [protected, {}, payload, signature])).hex()
-    record["key_id"] = kid.hex()
+    envelope, key, kid = ml_dsa_envelope(_record_capsule_id(record), alg)
+    record["signature"], record["key_id"] = envelope.hex(), kid.hex()
     return key
 
 
