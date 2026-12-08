@@ -8,10 +8,13 @@
 
 use agent_action_capsule::bundle::{
     build_evidence_bundle, build_unproven_bundle, proof_source_from_cll, verify_bundle_strict,
-    BuildError, BuildOptions, CllProofSource, InclusionProof, Interval, PayloadsMode, ProofSource,
-    RangeProof, RecordSource, StoredRecord, StrictOptions, UnprovenOptions,
+    verify_bundle_strict_with_keys, BuildError, BuildOptions, CllProofSource, InclusionProof,
+    Interval, PayloadsMode, ProofSource, RangeProof, RecordSource, StoredRecord, StrictOptions,
+    UnprovenOptions,
 };
 use agent_action_capsule::canonical::{compute_capsule_id, jcs, json_digest};
+use agent_action_capsule::cosekey::{self, ThumbprintHash};
+use agent_action_capsule::envelope::{AUTHORED, INVALID};
 use base64::Engine as _;
 use cll::checkpoint::{checkpoint_to_cose, verify_checkpoint_cose_offline, CheckpointRecord};
 use cll::log::memory::MemoryStore;
@@ -26,6 +29,10 @@ use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::error::Error as _;
 use std::fmt;
+
+#[path = "support/mldsa.rs"]
+mod mldsa;
+use mldsa::mldsa_envelope;
 
 const LOG_ID: &str = "log:producer-tests";
 const TIMESTAMP: &str = "2026-10-19T00:00:00Z";
@@ -302,6 +309,87 @@ fn refused(result: Result<Value, BuildError>, message: &str) -> BuildError {
             e
         }
     }
+}
+
+// -- ML-DSA records -----------------------------------------------------------
+
+/// A VALID one-record Bundle whose record carries a real ML-DSA producer
+/// signature, and the key it verifies under. The builder takes no candidate
+/// keys, so it builds the record unsigned and the signature is attached after:
+/// `signature` and `key_id` are outside the `capsule_id` preimage.
+fn mldsa_bundle(alg: i64, seed: u8, hash: ThumbprintHash) -> (Value, cosekey::Key) {
+    let record = capsule("mldsa", CapsuleSpec::default());
+    let mut records = Records::default();
+    records.put(&record, false);
+    let source = make_log(&[cid(&record)], records, None);
+    let mut bundle = build_evidence_bundle(&source, &options(&record, Interval::From(1))).unwrap();
+    let (envelope, key, kid) = mldsa_envelope(alg, seed, hash, &cid(&record));
+    bundle["records"][0]["signature"] = json!(hex::encode(envelope));
+    bundle["records"][0]["key_id"] = json!(hex::encode(kid));
+    (bundle, key)
+}
+
+#[test]
+fn an_mldsa_record_verifies_in_a_strict_bundle_under_the_callers_key() {
+    let options = StrictOptions::default();
+    for (alg, seed, hash) in [
+        (cosekey::ALG_MLDSA65, 1, ThumbprintHash::Sha256),
+        (cosekey::ALG_MLDSA87, 2, ThumbprintHash::Sha256),
+        (cosekey::ALG_MLDSA87, 3, ThumbprintHash::Sha384),
+    ] {
+        let (bundle, key) = mldsa_bundle(alg, seed, hash);
+        let (_, other) = mldsa_bundle(alg, seed + 10, hash);
+        let found = vec![format!(
+            "producer_signature_invalid:{}",
+            record_ids(&bundle)[0]
+        )];
+
+        let result =
+            verify_bundle_strict_with_keys(&bundle, &options, &[other.clone(), key.clone()]);
+        assert_eq!(result.records[0].signature, AUTHORED, "alg {alg}");
+        assert_eq!(result.claim("signatures").unwrap().status, "pass");
+        assert_eq!(result.verdict(), "VALID", "alg {alg}");
+
+        // No keys, or only another signer's.
+        for result in [
+            verify_bundle_strict(&bundle, &options),
+            verify_bundle_strict_with_keys(&bundle, &options, &[other]),
+        ] {
+            assert_eq!(result.records[0].signature, INVALID, "alg {alg}");
+            let signatures = result.claim("signatures").unwrap();
+            assert_eq!(signatures.status, "fail");
+            assert_eq!(signatures.findings, found);
+            assert_eq!(result.verdict(), "INVALID");
+        }
+
+        // The right key, a changed signature.
+        let mut tampered = bundle.clone();
+        let mut signature =
+            hex::decode(tampered["records"][0]["signature"].as_str().unwrap()).unwrap();
+        *signature.last_mut().unwrap() ^= 1;
+        tampered["records"][0]["signature"] = json!(hex::encode(signature));
+        let result = verify_bundle_strict_with_keys(&tampered, &options, &[key]);
+        assert_eq!(result.claim("signatures").unwrap().findings, found);
+    }
+}
+
+#[test]
+fn candidate_keys_leave_an_ed25519_bundle_unchanged() {
+    let (source, caps) = chain();
+    let bundle = build_evidence_bundle(&source, &options(&caps[2], Interval::From(1))).unwrap();
+    // Every field named: the options struct callers build stays as it was.
+    let strict = StrictOptions {
+        require_signature: true,
+        witness_directory: None,
+        category: Default::default(),
+    };
+    let (_, key) = mldsa_bundle(cosekey::ALG_MLDSA65, 4, ThumbprintHash::Sha256);
+    let without = verify_bundle_strict(&bundle, &strict);
+    let with = verify_bundle_strict_with_keys(&bundle, &strict, &[key]);
+    assert_eq!(with.records, without.records);
+    assert!(with.records.iter().all(|r| r.signature == AUTHORED));
+    assert_eq!(with.claims, without.claims);
+    assert_eq!((with.verdict(), without.verdict()), ("VALID", "VALID"));
 }
 
 // -- success ------------------------------------------------------------------

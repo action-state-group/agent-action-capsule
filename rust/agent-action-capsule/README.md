@@ -51,12 +51,19 @@ verdict; the plain `verify_bundle` is unchanged. It adds
 `p256`. `vectors/bundle/strict/README.md`
 describes every rule.
 
+A record signed with ML-DSA (-49, -50) names its key only by thumbprint:
+`bundle::verify_bundle_strict_with_keys(&bundle, &options, &keys)` takes the
+candidate public keys from the caller. Such a record then verifies with a key
+the caller supplied, which does not show that the key belongs to any named
+signer; the Bundle carries no keys.
+
 ```rust
 use agent_action_capsule::bundle::{verify_bundle_strict, StrictOptions};
 
 let result = verify_bundle_strict(&bundle, &StrictOptions {
     require_signature: true,
     witness_directory: Some(&directory),
+    ..Default::default()
 });
 println!("{}", result.verdict());
 ```

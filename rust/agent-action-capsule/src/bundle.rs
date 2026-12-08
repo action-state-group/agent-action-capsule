@@ -57,7 +57,10 @@ pub use parent_witness::{
 #[cfg(feature = "strict")]
 mod strict;
 #[cfg(feature = "strict")]
-pub use strict::{verify_bundle_strict, RecordResult, StrictOptions, StrictVerificationResult};
+pub use strict::{
+    verify_bundle_strict, verify_bundle_strict_with_keys, RecordResult, StrictOptions,
+    StrictVerificationResult,
+};
 #[cfg(feature = "strict")]
 mod producer;
 #[cfg(feature = "strict")]
