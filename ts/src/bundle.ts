@@ -55,7 +55,7 @@ import {
   verifyRecordSignature,
   type RecordSignatureVerdict,
 } from "./producer-envelope-verification.js";
-import type { CoseKey } from "./cosekey.js";
+import { snapshotKeys, type CoseKey } from "./cosekey.js";
 import {
   categoryCoverageFails,
   checkCategoryCoverage,
@@ -390,8 +390,12 @@ export async function verifyBundle(
 ): Promise<BundleVerificationResult>;
 export async function verifyBundle(
   bundle: unknown,
-  options: VerifyBundleOptions = {},
+  given: VerifyBundleOptions = {},
 ): Promise<BundleVerificationResult> {
+  const options: VerifyBundleOptions = {
+    ...given,
+    candidateKeys: snapshotKeys(given.candidateKeys),
+  };
   // Every check below hashes. With no SHA-256 nothing can be checked, and a
   // result here would read as a failed check, so there is none.
   if (digestCapability() === "none") throw new Sha256UnavailableError();

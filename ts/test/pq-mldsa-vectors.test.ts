@@ -356,6 +356,29 @@ describe("pq-mldsa same-key vectors", () => {
     expect(without.strict.records.map((r) => r.signature)).toEqual(["invalid"]);
   });
 
+  it.runIf(capable)(
+    "keys changed mid-verification have no effect",
+    async () => {
+      const keys = candidates(AGREE);
+      const bundle = {
+        ...body(),
+        extensions: { "composed/v1": AGREE.composed },
+      };
+      const pending = [
+        verifyBundle(bundle, { strict: true, candidateKeys: keys }),
+        composed(AGREE.composed, keys),
+      ] as const;
+      for (const k of keys) k.pub.fill(0);
+      keys.length = 0;
+      const [result, direct] = await Promise.all(pending);
+      expect(result.strict!.records[0]!.signature).toBe("authored");
+      for (const block of [only(result.extensions).composed!, direct]) {
+        if (block.malformed) throw new Error(block.findings.join());
+        expect(only(block.joins).derived).toBe("agree");
+      }
+    },
+  );
+
   it.runIf(capable)("composed/v1 inside a Bundle", async () => {
     const bundle = {
       ...body(),

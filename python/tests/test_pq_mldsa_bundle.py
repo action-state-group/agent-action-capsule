@@ -15,7 +15,6 @@ from agent_action_capsule.bundle import verify_bundle
 from agent_action_capsule.composed import ComposedOptions, composed_digest, verify_composed
 from agent_action_capsule.producer_envelope import _record_capsule_id
 
-
 VECTORS = Path(__file__).resolve().parents[2] / "vectors"
 CORPUS = json.loads((VECTORS / "pq-mldsa/same-key/vectors.json").read_text(encoding="utf-8"))
 CASES = {case["id"]: case for case in CORPUS["cases"]}
@@ -59,7 +58,9 @@ def test_same_key_vector(name: str) -> None:
             (s["member"], s["source"]) for s in want.get("key_sources", [])
         ]
         assert [(k.member, k.key) for k in join.keys] == [(k["member"], k["key"]) for k in want.get("keys", [])]
-    for item, want in zip(got.corroboration, expect.get("corroboration", [])):
+    wanted = expect.get("corroboration")
+    assert wanted is None or len(got.corroboration) == len(wanted)
+    for item, want in zip(got.corroboration, wanted or []):
         assert (item.result, list(item.reasons), item.report or "", item.qualifier or "") == (
             want["result"], want.get("reasons") or [], want.get("report", ""), want.get("qualifier", "")
         )
@@ -83,6 +84,12 @@ def test_embedded_composed_extension_takes_the_bundle_keys() -> None:
     (extension,) = verify_bundle(body, candidate_keys=_keys(case)).extensions
     assert _join(extension.composed)[0] == "agree"
     (extension,) = verify_bundle(body).extensions
+    assert _join(extension.composed)[:2] == ("", "not_derivable")
+    # Omitted keys leave the options' keys; an explicit empty list replaces them.
+    options = ComposedOptions(candidate_keys=_keys(case))
+    (extension,) = verify_bundle(body, composed_options=options).extensions
+    assert _join(extension.composed)[0] == "agree"
+    (extension,) = verify_bundle(body, composed_options=options, candidate_keys=[]).extensions
     assert _join(extension.composed)[:2] == ("", "not_derivable")
 
 

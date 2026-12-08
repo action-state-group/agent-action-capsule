@@ -344,15 +344,15 @@ def verify_bundle(
     category_request: bytes | None = None,
     record_categories: Mapping[str, str] | None = None,
     composed_options: Any = None,
-    candidate_keys: Sequence[Any] = (),
+    candidate_keys: Sequence[Any] | None = None,
 ) -> BundleVerificationResult:
     """Verify an AAC Evidence Bundle using only its supplied evidence.
 
     ``candidate_keys`` are the caller's COSE_Key public keys
     (:class:`~agent_action_capsule.cosekey.Key`) for records signed with
     ML-DSA-65 (-49) or ML-DSA-87 (-50), used for strict record signatures and
-    for the signatures a ``composed/v1`` extension derives from; when given,
-    they replace ``composed_options.candidate_keys``. For such a record,
+    for the signatures a ``composed/v1`` extension derives from; when given
+    (an empty list included), they replace ``composed_options.candidate_keys``. For such a record,
     ``authored`` means verified with a key the caller supplied: the signature
     matches that key, not that the key belongs to any named signer.
 
@@ -404,13 +404,13 @@ def verify_bundle(
         "record_categories": record_categories,
     }
     if not too_deep(bundle):
-        candidate_keys = tuple(candidate_keys)
-        if candidate_keys:
+        if candidate_keys is not None:
             from .composed import ComposedOptions
 
+            candidate_keys = tuple(candidate_keys)
             composed_options = replace(composed_options or ComposedOptions(), candidate_keys=candidate_keys)
         return _verify_bundle(
-            bundle, strict, require_signature, witness_directory, coverage_inputs, composed_options, candidate_keys
+            bundle, strict, require_signature, witness_directory, coverage_inputs, composed_options, candidate_keys or ()
         )
     # Nested more than MAX_NESTING_DEPTH levels deep (or containing itself):
     # refused before any recursive check, never raised, as in Go and Rust.

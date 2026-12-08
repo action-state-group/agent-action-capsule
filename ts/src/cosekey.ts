@@ -417,3 +417,11 @@ export async function verifyWithKey(
     message as BufferSource,
   );
 }
+
+/**
+ * A copy of the caller's keys, taken before a verifier's first await, so a
+ * change to the caller's list or key bytes cannot alter a verification under
+ * way.
+ */
+export const snapshotKeys = (keys: readonly CoseKey[] | undefined): CoseKey[] =>
+  (keys ?? []).map((k) => ({ ...k, pub: Uint8Array.from(k.pub) }));

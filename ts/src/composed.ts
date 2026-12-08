@@ -22,7 +22,12 @@ import { verifyEd25519Strict } from "./ed25519-strict.js";
 import { isHex64, jcs, jsonDigest, sha256Hex } from "./json.js";
 import { recordLoggedUnderCheckpoint } from "./bundle.js";
 import { verifyRecordSignature } from "./producer-envelope-verification.js";
-import { coseKeyThumbprint, KTY_AKP, type CoseKey } from "./cosekey.js";
+import {
+  coseKeyThumbprint,
+  KTY_AKP,
+  snapshotKeys,
+  type CoseKey,
+} from "./cosekey.js";
 
 /**
  * The `composed/v1` Evidence Bundle extension, verified
@@ -1705,8 +1710,12 @@ function sortedUnique(values: readonly string[]): string[] {
 export async function verifyComposed(
   raw: unknown,
   verifyMemberBundle: MemberBundleVerifier,
-  options: ComposedOptions = {},
+  given: ComposedOptions = {},
 ): Promise<ComposedResult> {
+  const options: ComposedOptions = {
+    ...given,
+    candidateKeys: snapshotKeys(given.candidateKeys),
+  };
   const parsed = parseComposed(raw);
   if (!parsed.ok)
     return {
