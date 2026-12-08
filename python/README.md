@@ -144,11 +144,14 @@ matches that key, not that the key belongs to any named signer. A signature this
 runtime cannot check is `unchecked`, never a pass. The Bundle carries no ML-DSA
 public keys today; whether it should is open (agent-action-capsule#842).
 
-The Bundle producers take the same keys:
+The Bundle producers take the same keys.
 `build_evidence_bundle(..., candidate_keys=keys)` refuses a stored ML-DSA record
-that does not verify under one of them, and writes its `key_id` as the envelope
-`kid`; `build_unproven_bundle(..., candidate_keys=keys)` carries records as given.
-Both need only the public keys, never a signing key.
+that does not verify under one of them (or that this runtime cannot check), and
+sets the record's `key_id` to its envelope's `kid`.
+`build_unproven_bundle(..., candidate_keys=keys)` carries records as given, but
+refuses one whose ML-DSA signature does not verify under them; one this runtime
+cannot check is carried and never counted as a pass. Both need only the public
+keys, never a signing key.
 
 Strict mode needs `agent-action-capsule[bundle,envelope]`.
 [`vectors/bundle/strict/`](../vectors/bundle/strict/) states the rules.
