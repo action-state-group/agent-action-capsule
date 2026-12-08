@@ -374,6 +374,44 @@ fn an_mldsa_record_verifies_in_a_strict_bundle_under_the_callers_key() {
 }
 
 #[test]
+fn each_mldsa_record_selects_its_own_candidate_key() {
+    let a = capsule("mldsa-a", CapsuleSpec::default());
+    let b = capsule(
+        "mldsa-b",
+        CapsuleSpec {
+            parent: Some(&cid(&a)),
+            ..Default::default()
+        },
+    );
+    let mut records = Records::default();
+    records.put(&a, false);
+    records.put(&b, false);
+    let source = make_log(&[cid(&a), cid(&b)], records, None);
+    let mut bundle = build_evidence_bundle(&source, &options(&b, Interval::From(1))).unwrap();
+    let mut keys = Vec::new();
+    for (index, (record, alg)) in [(&a, cosekey::ALG_MLDSA65), (&b, cosekey::ALG_MLDSA87)]
+        .into_iter()
+        .enumerate()
+    {
+        let seed = 20 + index as u8;
+        let (envelope, key, kid) = mldsa_envelope(alg, seed, ThumbprintHash::Sha256, &cid(record));
+        assert_eq!(bundle["records"][index]["capsule_id"], record["capsule_id"]);
+        bundle["records"][index]["signature"] = json!(hex::encode(envelope));
+        bundle["records"][index]["key_id"] = json!(hex::encode(kid));
+        keys.push(key);
+    }
+    let strict = StrictOptions::default();
+    let both = verify_bundle_strict_with_keys(&bundle, &strict, &keys);
+    assert_eq!(both.verdict(), "VALID");
+    let first_only = verify_bundle_strict_with_keys(&bundle, &strict, &keys[..1]);
+    assert_eq!(
+        first_only.claim("signatures").unwrap().findings,
+        [format!("producer_signature_invalid:{}", cid(&b))]
+    );
+    assert_eq!(first_only.verdict(), "INVALID");
+}
+
+#[test]
 fn candidate_keys_leave_an_ed25519_bundle_unchanged() {
     let (source, caps) = chain();
     let bundle = build_evidence_bundle(&source, &options(&caps[2], Interval::From(1))).unwrap();

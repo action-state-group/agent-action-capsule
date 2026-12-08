@@ -200,14 +200,15 @@ pub fn verify_bundle_strict(value: &Value, options: &StrictOptions) -> StrictVer
 
 /// [`verify_bundle_strict`] with caller-supplied candidate keys for records
 /// signed with ML-DSA-65 (-49) or ML-DSA-87 (-50), whose envelope names its
-/// key only by thumbprint ([`envelope::verify_record_signature_with_keys`]).
+/// key only by thumbprint, as does the record's `key_id`
+/// ([`envelope::verify_record_signature_with_keys`]).
 /// An Ed25519 (-8) record carries its key and is unaffected. The keys apply to
 /// record signatures only.
 ///
 /// For such a record, [`envelope::AUTHORED`] means verified with a key the
 /// caller supplied: the signature matches that key, not that the key belongs
 /// to any named signer. Where the keys come from is the caller's
-/// responsibility; the Bundle carries none.
+/// responsibility; the Bundle does not carry ML-DSA public keys.
 pub fn verify_bundle_strict_with_keys(
     value: &Value,
     options: &StrictOptions,
