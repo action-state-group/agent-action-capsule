@@ -75,9 +75,9 @@ Node gives. Match a page's state on these fields, not on its words.
 `buildEvidenceBundle(source, { root, intervalFrom })` builds a Bundle from a
 `ProofSource`: the log's signed COSE checkpoint, its leaves, records by Capsule
 ID, and inclusion and range proofs in the Bundle's own wire shape. It holds no
-key, and it checks the result with `verifyBundle(bundle, { strict: true })`
-before returning it, rejecting with `BundleBuildError` anything that verifier
-calls INVALID. `proofSourceFromCll(backend, records)` makes a `ProofSource`
+signing key, and it checks the result with
+`verifyBundle(bundle, { strict: true, candidateKeys })` before returning it,
+rejecting with `BundleBuildError` anything that verifier calls INVALID. `proofSourceFromCll(backend, records)` makes a `ProofSource`
 from a CLL backend (`scanEntries`, `loadCll`) and a record store whose
 `get(capsuleId)` resolves to `capsule` and `producerEnvelope` bytes and rejects
 with `code: "not_found"` for a record it does not hold.

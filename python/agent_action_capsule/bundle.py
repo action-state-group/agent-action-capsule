@@ -1375,8 +1375,8 @@ def _extensions(raw: Any, composed_options: Any = None, coverage_inputs: Mapping
 # -- the producer ----------------------------------------------------------------
 #
 # ``build_evidence_bundle`` assembles a Bundle from a ``ProofSource`` and checks
-# the result with ``verify_bundle(strict=True)`` before returning it. It holds
-# no key and trusts nothing the source returns: the checkpoint is verified from
+# the result with ``verify_bundle(strict=True)`` and the caller's candidate
+# public keys before returning it. It holds no signing key and trusts nothing the source returns: the checkpoint is verified from
 # its COSE form, and every proof and record is checked by the strict verifier.
 
 

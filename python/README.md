@@ -155,9 +155,10 @@ Strict mode needs `agent-action-capsule[bundle,envelope]`.
 
 `build_evidence_bundle(source, root=..., interval_from=...)` builds a Bundle
 from a `ProofSource`: the log's signed COSE checkpoint, its leaves, records by
-Capsule ID, and inclusion and range proofs. It holds no key, and it checks the
-result with `verify_bundle(strict=True)` before returning it, refusing anything
-that verifier calls INVALID. `proof_source_from_cll(backend, records)` makes a
+Capsule ID, and inclusion and range proofs. It holds no signing
+key, and it checks the result with `verify_bundle(strict=True)` and your
+`candidate_keys` before returning it, refusing anything that verifier calls
+INVALID. `proof_source_from_cll(backend, records)` makes a
 `ProofSource` from a CLL backend (`scan_entries`, `load_cll`) and a record
 store whose `get(capsule_id)` returns `capsule` and `producer_envelope` bytes.
 

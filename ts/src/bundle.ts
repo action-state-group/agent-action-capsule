@@ -2313,8 +2313,8 @@ export const disclosurePayload = async (
 // -- the producer ---------------------------------------------------------------
 //
 // `buildEvidenceBundle` assembles a Bundle from a `ProofSource` and checks the
-// result with strict `verifyBundle` before returning it. It holds no key and
-// trusts nothing the source returns: the checkpoint is verified from its COSE
+// result with strict `verifyBundle` and the caller's candidate public keys
+// before returning it. It holds no signing key and trusts nothing the source returns: the checkpoint is verified from its COSE
 // form, and every proof and record is checked by the strict verifier.
 
 /** The producer refused to build the Bundle; the message says why. */
