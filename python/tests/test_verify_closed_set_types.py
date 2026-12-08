@@ -46,10 +46,9 @@ def test_the_base_record_verifies():
     assert verify(_record(("action_id",), "closed-set-base")).ok
 
 
-CONTAINERS = pytest.mark.parametrize(
-    "value", [[], {}, ["human"], {"human": 1}, 7, True, None],
-    ids=["list", "object", "list-of-member", "object-keyed-by-member", "number", "boolean", "null"],
-)
+CONTAINER_VALUES = [[], {}, ["human"], {"human": 1}, 7, True, None]
+CONTAINER_IDS = ["list", "object", "list-of-member", "object-keyed-by-member", "number", "boolean", "null"]
+CONTAINERS = pytest.mark.parametrize("value", CONTAINER_VALUES, ids=CONTAINER_IDS)
 
 
 @CONTAINERS
@@ -174,11 +173,17 @@ def test_a_non_string_provenance_field_fails_check_1(member, value):
     ]
 
 
-@CONTAINERS
-@pytest.mark.parametrize("member", ["declarant", "retained_until", "not_retained_after"])
+# A null declarant is missing, not mistyped: test_an_absent_or_null_declarant_is_missing.
+@pytest.mark.parametrize(
+    "member,value",
+    [
+        pytest.param(member, value, id=f"{member}-{value_id}")
+        for member in ["declarant", "retained_until", "not_retained_after"]
+        for value, value_id in zip(CONTAINER_VALUES, CONTAINER_IDS)
+        if not (member == "declarant" and value is None)
+    ],
+)
 def test_a_non_string_retention_field_fails_check_1(member, value):
-    if member == "declarant" and value is None:
-        pytest.skip("a null declarant is missing: test_an_absent_or_null_declarant_is_missing")
     retention = {"declarant": "ACME-CO", "retained_until": "2027-01-01T00:00:00Z", member: value}
     reference = {"type": "x-artifact", "digest_alg": "SHA-256", "digest": "3" * 64}
     result = verify(_record(("references",), [reference, {**reference, "retention": retention}]))
