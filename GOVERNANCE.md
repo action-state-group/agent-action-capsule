@@ -27,7 +27,7 @@ project is modeled on that practice.
   Any party can implement, run, and anchor — including in their own environment.
 - **Verifiable** — decisions happen in the open: public issues, public pull
   requests, public discussion.
-- **Donate by design** — the profile, the trademark and the domain are intended
+- **Donate by design** — the profile, the name and the domain are intended
   to transfer to a neutral foundation as the ecosystem matures.
 
 ## Where it stands today
@@ -89,7 +89,7 @@ Donation is a commitment, not just an intention. The intended sequence:
 | Trigger | What transfers |
 | --- | --- |
 | Independent implementers + a stable profile | governance moves to a multi-organization Technical Steering Committee |
-| A foundation home is selected (with the community) | the `agentactioncapsule.org` domain and the "Agent Action Capsule" trademark transfer to the neutral home |
+| A foundation home is selected (with the community) | the `agentactioncapsule.org` domain and the "Agent Action Capsule" name transfer to the neutral home |
 | Spec adoption | change control of the profile follows the IETF process on WG adoption / RFC publication |
 
 Candidate homes are neutral, foundation-style bodies in the open-source and
@@ -120,4 +120,5 @@ All participants are expected to follow the project
 
 Open an issue or PR on [GitHub](https://github.com/action-state-group), comment on
 the [Internet-Draft](https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule/),
-or email <spec@actionstate.ai>. A community chat (Discord/Slack) is coming soon.
+or email <spec@actionstate.ai>. GitHub Issues is the project's discussion
+channel.
