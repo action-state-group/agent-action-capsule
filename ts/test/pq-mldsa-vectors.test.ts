@@ -14,7 +14,11 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { verifyBundle } from "../src/bundle.js";
+import {
+  buildEvidenceBundle,
+  buildUnprovenBundle,
+  verifyBundle,
+} from "../src/bundle.js";
 import { composedDigest, verifyComposed } from "../src/composed.js";
 import { coseKeyThumbprint } from "../src/cosekey.js";
 import { mldsaAvailable, probeMlDsa } from "../src/json.js";
@@ -29,6 +33,7 @@ import {
   verifyRecordSignature,
   type CoseKey,
 } from "../src/producer-envelope-verification.js";
+import { capsule, makeLog, Records } from "./producer-log.js";
 
 interface Case {
   name: string;
@@ -540,5 +545,154 @@ describe("pq-mldsa same-key vectors", () => {
     const join = await run(candidates(AGREE));
     expect(join.result).toBe("not_derivable");
     expect(join.keySources![0]!.source).toBe("none");
+  });
+});
+
+describe("ML-DSA records through the Bundle producers", () => {
+  /** An ML-DSA Producer Envelope over `id` from a fresh key. */
+  const mldsaSign = async (
+    id: string,
+    alg: -49 | -50,
+    hash: "SHA-256" | "SHA-384" = "SHA-256",
+  ) => {
+    const { publicKey, privateKey } = generateKeyPairSync(
+      (alg === -49 ? "ml-dsa-65" : "ml-dsa-87") as never,
+    );
+    const jwk = publicKey.export({ format: "jwk" }) as { pub: string };
+    const key: CoseKey = {
+      kty: 7,
+      alg,
+      crv: 0,
+      pub: Uint8Array.from(Buffer.from(jwk.pub, "base64url")),
+    };
+    const kid = (await coseKeyThumbprint(key, hash))!;
+    // {1: alg, 3: content type, 4: kid}
+    const protectedBytes = Uint8Array.from([
+      0xa3,
+      0x01,
+      0x38,
+      -alg - 1,
+      0x03,
+      0x78,
+      CONTENT_TYPE.length,
+      ...Buffer.from(CONTENT_TYPE),
+      0x04,
+      0x58,
+      kid.length,
+      ...kid,
+    ]);
+    const payload = hex(id);
+    const signature = sign(
+      null,
+      producerEnvelopeSigningBytes(protectedBytes, payload),
+      privateKey,
+    );
+    const envelope = encodeProducerEnvelope(protectedBytes, payload, signature);
+    return { envelope, key, kid: Buffer.from(kid).toString("hex") };
+  };
+
+  const log = async (alg: -49 | -50, hash?: "SHA-256" | "SHA-384") => {
+    const record = await capsule("pq");
+    const id = record.capsule_id as string;
+    const { envelope, key, kid } = await mldsaSign(id, alg, hash);
+    const records = new Records();
+    records.held.set(id, {
+      capsule: new TextEncoder().encode(JSON.stringify(record)),
+      producerEnvelope: envelope,
+    });
+    const signed = {
+      ...record,
+      signature: Buffer.from(envelope).toString("hex"),
+      key_id: kid,
+    };
+    return { source: await makeLog([id], records), signed, key, id };
+  };
+  const signatures = async (bundle: unknown, key: CoseKey) =>
+    (
+      await verifyBundle(bundle, { strict: true, candidateKeys: [key] })
+    ).strict.claims.find((c) => c.name === "signatures")?.status;
+
+  it.runIf(capable).each([
+    [-49, "SHA-256"],
+    [-50, "SHA-256"],
+    [-50, "SHA-384"],
+  ] as const)("%i with a %s kid builds with its key", async (alg, hash) => {
+    const { source, signed, key, id } = await log(alg, hash);
+    const built = await buildEvidenceBundle(source, {
+      root: id,
+      intervalFrom: 1,
+      candidateKeys: [key],
+    });
+    expect(built.records).toEqual([signed]);
+    expect(
+      (await verifyBundle(built, { strict: true, candidateKeys: [key] })).strict
+        .verdict,
+    ).toBe("VALID");
+    const unproven = await buildUnprovenBundle([signed], {
+      root: id,
+      candidateKeys: [key],
+    });
+    expect(unproven.records).toEqual([signed]);
+    expect(await signatures(unproven, key)).toBe("pass");
+  });
+
+  it.runIf(capable).each([-49, -50] as const)(
+    "%i is refused without its key",
+    async (alg) => {
+      const { source, signed, key, id } = await log(alg);
+      const other = (await mldsaSign(id, alg)).key;
+      for (const candidateKeys of [[], [other]]) {
+        await expect(
+          buildEvidenceBundle(source, {
+            root: id,
+            intervalFrom: 1,
+            candidateKeys,
+          }),
+        ).rejects.toThrow("producer envelope does not verify");
+        await expect(
+          buildUnprovenBundle([signed], { root: id, candidateKeys }),
+        ).rejects.toThrow("producer_signature_invalid");
+      }
+      await expect(
+        buildUnprovenBundle([{ ...signed, key_id: "00".repeat(32) }], {
+          root: id,
+          candidateKeys: [key],
+        }),
+      ).rejects.toThrow("producer_signature_invalid");
+    },
+  );
+
+  it.runIf(capable)("without a backend it is never a pass", async () => {
+    const { source, signed, key, id } = await log(-49);
+    const real = globalThis.crypto.subtle.importKey.bind(
+      globalThis.crypto.subtle,
+    );
+    vi.spyOn(globalThis.crypto.subtle, "importKey").mockImplementation(((
+      format: string,
+      ...rest: unknown[]
+    ) =>
+      format === "raw-public"
+        ? Promise.reject(
+            Object.assign(new Error("Unrecognized algorithm name"), {
+              name: "NotSupportedError",
+            }),
+          )
+        : (real as (...args: unknown[]) => Promise<CryptoKey>)(
+            format,
+            ...rest,
+          )) as never);
+    await expect(
+      buildEvidenceBundle(source, {
+        root: id,
+        intervalFrom: 1,
+        candidateKeys: [key],
+      }),
+    ).rejects.toThrow("producer envelope does not verify");
+    const unproven = await buildUnprovenBundle([signed], {
+      root: id,
+      candidateKeys: [key],
+    });
+    expect(unproven.records).toEqual([signed]);
+    expect(await signatures(unproven, key)).toBe("withheld");
   });
 });

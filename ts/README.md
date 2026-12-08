@@ -43,6 +43,11 @@ the key belongs to any named signer. A signature this runtime cannot check is
 `unchecked`, never a pass. The Bundle carries no ML-DSA public keys today;
 whether it should is open (agent-action-capsule#842).
 
+The Bundle producers take the same `candidateKeys` option: `buildEvidenceBundle`
+refuses a stored ML-DSA record that does not verify under one of them, and writes
+its `key_id` as the envelope `kid`; `buildUnprovenBundle` carries records as
+given.
+
 `verificationBanner(context, stamps)` states that verdict as the banner of a
 page, one of the states of
 [`spec/verification-display-v0.md`](../spec/verification-display-v0.md) section
