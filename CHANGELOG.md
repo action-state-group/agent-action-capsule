@@ -10,6 +10,15 @@ no such tag. The Rust crates keep their own changelogs:
 only a version (`## 0.12.0` and older) are repository-wide releases from before per-package tags;
 each says which tags it matches.
 
+## Unreleased
+
+Not in a `python` or `go` tag yet: the entries below come after `python/v0.20.0` and `go/v0.27.0`, and they also ship in `ts/v0.18.0`, under that heading. The Rust crates keep their own Unreleased sections.
+
+- Python and TypeScript: the Evidence Bundle producers (`build_evidence_bundle`, `build_unproven_bundle`, `buildEvidenceBundle`, `buildUnprovenBundle`) take caller-supplied ML-DSA candidate COSE_Keys (`candidate_keys` / `candidateKeys`), as the Go and Rust producers do. A producer reading a record from a store sets an ML-DSA record's `key_id` to its envelope's `kid`. Ed25519 records are unchanged. ([#841](https://github.com/action-state-group/agent-action-capsule/issues/841))
+
+- CI: the ERC-8183 adapter, Nostr mailbox and evidence commitment carrier drift checks now run in
+  `vectors.yml`, and their three workflows are removed (#848).
+
 ## ts 0.18.0 — 2026-12-09
 
 Everything after `ts/v0.17.1`. The entries that touched Python or Go also shipped in `python/v0.20.0` or `go/v0.27.0`, under those headings, except the Evidence Bundle producers entry below: its Python half is not in a Python release yet. The Rust crates keep their own changelogs.
