@@ -314,8 +314,8 @@ A verifier MUST run these checks in this order, and MUST refuse the proof at the
 2. `shelf_checkpoint` passes the same checks.
 3. Both checkpoints name the same signing key id. That key is the proof's key.
 4. `fact` is valid UTF-8 JSON text with no unpaired surrogate escape, and is exactly the canonical
-   JSON (§3.1) of an object with the members of §3.2 and no other, where `v`, `size` and
-   `prev_fact_size` are non-negative integers and every other member is a string. This step
+   JSON (§3.1) of an object with the members of §3.2 and no other, where `v` is an integer,
+   `size` and `prev_fact_size` are non-negative integers and every other member is a string. This step
    checks the form only: §3.2's rules on the values, such as `size` not below
    `prev_fact_size`, are checked by the steps below that name them and by no other.
 5. The fact's `v` is `1` and its `kind` is `book_fact`.
