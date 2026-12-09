@@ -43,6 +43,14 @@ the key belongs to any named signer. A signature this runtime cannot check is
 `unchecked`, never a pass. The Bundle carries no ML-DSA public keys today;
 whether it should is open (agent-action-capsule#842).
 
+The Bundle producers take the same `candidateKeys` option. `buildEvidenceBundle`
+refuses a stored ML-DSA record that does not verify under one of them (or that
+this runtime cannot check), and sets the record's `key_id` to its envelope's
+`kid`. `buildUnprovenBundle` carries records as given, but refuses one whose
+ML-DSA signature does not verify under them; one this runtime cannot check is
+carried and never counted as a pass. Both need only the public keys, never a
+signing key.
+
 `verificationBanner(context, stamps)` states that verdict as the banner of a
 page, one of the states of
 [`spec/verification-display-v0.md`](../spec/verification-display-v0.md) section
@@ -70,9 +78,9 @@ Node gives. Match a page's state on these fields, not on its words.
 `buildEvidenceBundle(source, { root, intervalFrom })` builds a Bundle from a
 `ProofSource`: the log's signed COSE checkpoint, its leaves, records by Capsule
 ID, and inclusion and range proofs in the Bundle's own wire shape. It holds no
-key, and it checks the result with `verifyBundle(bundle, { strict: true })`
-before returning it, rejecting with `BundleBuildError` anything that verifier
-calls INVALID. `proofSourceFromCll(backend, records)` makes a `ProofSource`
+signing key, and it checks the result with
+`verifyBundle(bundle, { strict: true, candidateKeys })` before returning it,
+rejecting with `BundleBuildError` anything that verifier calls INVALID. `proofSourceFromCll(backend, records)` makes a `ProofSource`
 from a CLL backend (`scanEntries`, `loadCll`) and a record store whose
 `get(capsuleId)` resolves to `capsule` and `producerEnvelope` bytes and rejects
 with `code: "not_found"` for a record it does not hold.

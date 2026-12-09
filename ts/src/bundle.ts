@@ -2313,8 +2313,8 @@ export const disclosurePayload = async (
 // -- the producer ---------------------------------------------------------------
 //
 // `buildEvidenceBundle` assembles a Bundle from a `ProofSource` and checks the
-// result with strict `verifyBundle` before returning it. It holds no key and
-// trusts nothing the source returns: the checkpoint is verified from its COSE
+// result with strict `verifyBundle` and the caller's candidate public keys
+// before returning it. It holds no signing key and trusts nothing the source returns: the checkpoint is verified from its COSE
 // form, and every proof and record is checked by the strict verifier.
 
 /** The producer refused to build the Bundle; the message says why. */
@@ -2444,6 +2444,15 @@ export interface BuildEvidenceBundleOptions {
    * missing those seqs; turn it on only for readers that check the member.
    */
   readonly carryNonRecordLeaves?: boolean;
+  /**
+   * The caller's COSE_Key public keys for stored records signed with
+   * ML-DSA-65 (-49) or ML-DSA-87 (-50), used as in {@link verifyBundle}. A
+   * stored ML-DSA envelope that does not verify under one of them (or that
+   * this runtime cannot check) is refused. A signature that verifies shows a
+   * key the caller supplied, not that the key belongs to any named signer.
+   * Ed25519 records need no key. The Bundle does not carry the keys.
+   */
+  readonly candidateKeys?: readonly CoseKey[];
 }
 
 export interface BuildUnprovenBundleOptions {
@@ -2453,6 +2462,15 @@ export interface BuildUnprovenBundleOptions {
     Record<string, Readonly<Record<string, unknown>>>
   >;
   readonly suppressedFields?: readonly string[];
+  /**
+   * The caller's COSE_Key public keys for records signed with ML-DSA (-49,
+   * -50), used only to check the result: the records are carried as given, and
+   * an ML-DSA record's `key_id` is a thumbprint of the key that verifies it. A
+   * record whose signature does not verify under them is refused; one this runtime
+   * cannot check is carried, and {@link verifyBundle} never counts it as a
+   * pass.
+   */
+  readonly candidateKeys?: readonly CoseKey[];
 }
 
 // Extension kinds this package owns; `extensions` cannot set them.
@@ -2808,11 +2826,13 @@ function rangeProofWire(raw: unknown): BundleRangeProof {
 /**
  * The stored record as a Bundle carries it: the Capsule, with a claimed
  * Producer Envelope re-inlined as its local-only `signature` and `key_id`
- * (both outside the `capsule_id` preimage).
+ * (both outside the `capsule_id` preimage). `key_id` is the raw key for
+ * Ed25519 and the envelope's `kid` for ML-DSA.
  */
 async function decodeRecord(
   capsuleId: string,
   stored: StoredRecord,
+  candidateKeys: readonly CoseKey[],
 ): Promise<Bundle> {
   let capsule: unknown;
   try {
@@ -2837,13 +2857,22 @@ async function decodeRecord(
   delete capsule.key_id;
   const envelope = stored.producerEnvelope ?? new Uint8Array();
   if (envelope.length) {
-    const checked = await verifyProducerEnvelope(capsuleId, envelope);
+    const checked = await verifyProducerEnvelope(
+      capsuleId,
+      envelope,
+      candidateKeys,
+    );
     if (!checked.ok || checked.publicKey === undefined)
       throw new BundleBuildError(
         `record ${capsuleId}: its producer envelope does not verify`,
       );
     setMember<unknown>(capsule, "signature", toHex(envelope));
-    setMember<unknown>(capsule, "key_id", toHex(checked.publicKey));
+    setMember<unknown>(
+      capsule,
+      "key_id",
+      // -8 names its key by the raw key; -49 and -50 by the thumbprint in kid.
+      toHex(checked.alg === -8 ? checked.publicKey : checked.kid!),
+    );
   }
   return capsule;
 }
@@ -2861,6 +2890,8 @@ export async function buildEvidenceBundle(
   source: ProofSource,
   options: BuildEvidenceBundleOptions,
 ): Promise<Record<string, unknown>> {
+  // Copied before the first await: later changes by the caller have no effect.
+  const candidateKeys = snapshotKeys(options.candidateKeys);
   const checkpointMetadata = await loadCheckpointMetadata();
   if (!checkpointMetadata)
     throw new BundleBuildError(
@@ -2946,7 +2977,7 @@ export async function buildEvidenceBundle(
       throw new BundleBuildError(
         `record ${capsuleId} is not a leaf at or below the checkpoint (not yet covered, or not in this log)`,
       );
-    return decodeRecord(capsuleId, stored);
+    return decodeRecord(capsuleId, stored, candidateKeys);
   };
 
   const { found: carried, missing } = await closure(root, closureDepth, lookup);
@@ -3062,7 +3093,7 @@ export async function buildEvidenceBundle(
   if (Object.keys(extensions).length) bundle.extensions = extensions;
   if (copied.verification !== undefined)
     bundle.verification = copied.verification;
-  return selfChecked(bundle);
+  return selfChecked(bundle, candidateKeys);
 }
 
 /**
@@ -3105,8 +3136,11 @@ async function paddingContent(
   return copied;
 }
 
-async function selfChecked(bundle: Bundle): Promise<Bundle> {
-  const result = await verifyBundle(bundle, { strict: true });
+async function selfChecked(
+  bundle: Bundle,
+  candidateKeys: readonly CoseKey[],
+): Promise<Bundle> {
+  const result = await verifyBundle(bundle, { strict: true, candidateKeys });
   if (result.bundleDigest === undefined) throw noCanonicalDigest();
   if (result.strict.verdict === "INVALID") {
     const failed = result.strict.claims
@@ -3133,6 +3167,7 @@ export async function buildUnprovenBundle(
   options: BuildUnprovenBundleOptions,
 ): Promise<Record<string, unknown>> {
   const { root } = options;
+  const candidateKeys = snapshotKeys(options.candidateKeys);
   const copied = canonicalInput({
     records: given,
     disclosures: options.disclosures,
@@ -3180,5 +3215,5 @@ export async function buildUnprovenBundle(
     ),
   };
   if (Object.keys(disclosures).length) bundle.disclosures = disclosures;
-  return selfChecked(bundle);
+  return selfChecked(bundle, candidateKeys);
 }

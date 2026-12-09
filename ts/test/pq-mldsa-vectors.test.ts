@@ -14,7 +14,11 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { verifyBundle } from "../src/bundle.js";
+import {
+  buildEvidenceBundle,
+  buildUnprovenBundle,
+  verifyBundle,
+} from "../src/bundle.js";
 import { composedDigest, verifyComposed } from "../src/composed.js";
 import { coseKeyThumbprint } from "../src/cosekey.js";
 import { mldsaAvailable, probeMlDsa } from "../src/json.js";
@@ -29,6 +33,7 @@ import {
   verifyRecordSignature,
   type CoseKey,
 } from "../src/producer-envelope-verification.js";
+import { capsule, makeLog, Records } from "./producer-log.js";
 
 interface Case {
   name: string;
@@ -64,6 +69,69 @@ const strict = process.env.AAC_REQUIRE_MLDSA === "1";
 const capable = await probeMlDsa();
 
 afterEach(() => vi.restoreAllMocks());
+
+/** Simulate a runtime without WebCrypto ML-DSA until the mocks are restored. */
+function noMlDsa(): void {
+  const real = globalThis.crypto.subtle.importKey.bind(
+    globalThis.crypto.subtle,
+  );
+  vi.spyOn(globalThis.crypto.subtle, "importKey").mockImplementation(((
+    format: string,
+    ...rest: unknown[]
+  ) =>
+    format === "raw-public"
+      ? Promise.reject(
+          Object.assign(new Error("Unrecognized algorithm name"), {
+            name: "NotSupportedError",
+          }),
+        )
+      : (real as (...args: unknown[]) => Promise<CryptoKey>)(
+          format,
+          ...rest,
+        )) as never);
+}
+
+/** An ML-DSA Producer Envelope over `id` from a fresh key. */
+async function mldsaSign(
+  id: string,
+  alg: -49 | -50,
+  hash: "SHA-256" | "SHA-384" = "SHA-256",
+) {
+  const { publicKey, privateKey } = generateKeyPairSync(
+    (alg === -49 ? "ml-dsa-65" : "ml-dsa-87") as never,
+  );
+  const jwk = publicKey.export({ format: "jwk" }) as { pub: string };
+  const key: CoseKey = {
+    kty: 7,
+    alg,
+    crv: 0,
+    pub: Uint8Array.from(Buffer.from(jwk.pub, "base64url")),
+  };
+  const kid = (await coseKeyThumbprint(key, hash))!;
+  // {1: alg, 3: content type, 4: kid}
+  const protectedBytes = Uint8Array.from([
+    0xa3,
+    0x01,
+    0x38,
+    -alg - 1,
+    0x03,
+    0x78,
+    CONTENT_TYPE.length,
+    ...Buffer.from(CONTENT_TYPE),
+    0x04,
+    0x58,
+    kid.length,
+    ...kid,
+  ]);
+  const payload = hex(id);
+  const signature = sign(
+    null,
+    producerEnvelopeSigningBytes(protectedBytes, payload),
+    privateKey,
+  );
+  const envelope = encodeProducerEnvelope(protectedBytes, payload, signature);
+  return { envelope, key, kid: Buffer.from(kid).toString("hex") };
+}
 
 it("reads the whole corpus", () => {
   expect(corpus.count).toBe(corpus.cases.length);
@@ -171,25 +239,6 @@ describe("without candidate keys, as Go Verify", () => {
 // Node 22 has no ML-DSA, so the not-checked result is also simulated here: it
 // holds on every runtime, the one with ML-DSA included.
 describe("a runtime without WebCrypto ML-DSA", () => {
-  const noMlDsa = () => {
-    const real = globalThis.crypto.subtle.importKey.bind(
-      globalThis.crypto.subtle,
-    );
-    vi.spyOn(globalThis.crypto.subtle, "importKey").mockImplementation(((
-      format: string,
-      ...rest: unknown[]
-    ) =>
-      format === "raw-public"
-        ? Promise.reject(
-            Object.assign(new Error("Unrecognized algorithm name"), {
-              name: "NotSupportedError",
-            }),
-          )
-        : (real as (...args: unknown[]) => Promise<CryptoKey>)(
-            format,
-            ...rest,
-          )) as never);
-  };
   for (const name of ["mldsa65-valid", "mldsa87-cnsa-valid"])
     it(`${name} is reported as not checked, with no finding`, async () => {
       const item = corpus.cases.find((c) => c.name === name)!;
@@ -398,41 +447,11 @@ describe("pq-mldsa same-key vectors", () => {
   });
 
   it.runIf(capable)("an ML-DSA-65 record, and a bad signature", async () => {
-    const { publicKey, privateKey } = generateKeyPairSync("ml-dsa-65" as never);
-    const jwk = publicKey.export({ format: "jwk" }) as { pub: string };
-    const key: CoseKey = {
-      kty: 7,
-      alg: -49,
-      crv: 0,
-      pub: Uint8Array.from(Buffer.from(jwk.pub, "base64url")),
-    };
     const bundle = body();
     const record = bundle.records[0];
-    const kid = (await coseKeyThumbprint(key, "SHA-256"))!;
-    // {1: -49, 3: content type, 4: kid}
-    const protectedBytes = Uint8Array.from([
-      0xa3,
-      0x01,
-      0x38,
-      0x30,
-      0x03,
-      0x78,
-      CONTENT_TYPE.length,
-      ...Buffer.from(CONTENT_TYPE),
-      0x04,
-      0x58,
-      0x20,
-      ...kid,
-    ]);
-    const payload = hex(record.capsule_id);
-    const signature = sign(
-      null,
-      producerEnvelopeSigningBytes(protectedBytes, payload),
-      privateKey,
-    );
-    const envelope = encodeProducerEnvelope(protectedBytes, payload, signature);
+    const { envelope, key, kid } = await mldsaSign(record.capsule_id, -49);
     record.signature = Buffer.from(envelope).toString("hex");
-    record.key_id = Buffer.from(kid).toString("hex");
+    record.key_id = kid;
     const block = structuredClone(AGREE.composed);
     const verify = async () => {
       for (const m of block.members) m.bundle = structuredClone(bundle);
@@ -458,23 +477,7 @@ describe("pq-mldsa same-key vectors", () => {
     [true, "fail", "INVALID"],
   ] as const)
     it(`an unchecked signature is never a pass (require: ${requireSignature})`, async () => {
-      const real = globalThis.crypto.subtle.importKey.bind(
-        globalThis.crypto.subtle,
-      );
-      vi.spyOn(globalThis.crypto.subtle, "importKey").mockImplementation(((
-        format: string,
-        ...rest: unknown[]
-      ) =>
-        format === "raw-public"
-          ? Promise.reject(
-              Object.assign(new Error("Unrecognized algorithm name"), {
-                name: "NotSupportedError",
-              }),
-            )
-          : (real as (...args: unknown[]) => Promise<CryptoKey>)(
-              format,
-              ...rest,
-            )) as never);
+      noMlDsa();
       const result = await verifyBundle(body(), {
         strict: true,
         requireSignature,
@@ -541,4 +544,122 @@ describe("pq-mldsa same-key vectors", () => {
     expect(join.result).toBe("not_derivable");
     expect(join.keySources![0]!.source).toBe("none");
   });
+});
+
+describe("ML-DSA records through the Bundle producers", () => {
+  const log = async (alg: -49 | -50, hash?: "SHA-256" | "SHA-384") => {
+    const record = await capsule("pq");
+    const id = record.capsule_id as string;
+    const { envelope, key, kid } = await mldsaSign(id, alg, hash);
+    const records = new Records();
+    records.held.set(id, {
+      capsule: new TextEncoder().encode(JSON.stringify(record)),
+      producerEnvelope: envelope,
+    });
+    const signed = {
+      ...record,
+      signature: Buffer.from(envelope).toString("hex"),
+      key_id: kid,
+    };
+    return { source: await makeLog([id], records), signed, key, id };
+  };
+  const signatures = async (bundle: unknown, key: CoseKey) =>
+    (
+      await verifyBundle(bundle, { strict: true, candidateKeys: [key] })
+    ).strict.claims.find((c) => c.name === "signatures")?.status;
+
+  it.runIf(capable).each([
+    [-49, "SHA-256"],
+    [-50, "SHA-256"],
+    [-50, "SHA-384"],
+  ] as const)("%i with a %s kid builds with its key", async (alg, hash) => {
+    const { source, signed, key, id } = await log(alg, hash);
+    const built = await buildEvidenceBundle(source, {
+      root: id,
+      intervalFrom: 1,
+      candidateKeys: [key],
+    });
+    expect(built.records).toEqual([signed]);
+    expect(
+      (await verifyBundle(built, { strict: true, candidateKeys: [key] })).strict
+        .verdict,
+    ).toBe("VALID");
+    const unproven = await buildUnprovenBundle([signed], {
+      root: id,
+      candidateKeys: [key],
+    });
+    expect(unproven.records).toEqual([signed]);
+    expect(await signatures(unproven, key)).toBe("pass");
+  });
+
+  it.runIf(capable).each([-49, -50] as const)(
+    "%i is refused without its key",
+    async (alg) => {
+      const { source, signed, key, id } = await log(alg);
+      const other = (await mldsaSign(id, alg)).key;
+      for (const candidateKeys of [[], [other]]) {
+        await expect(
+          buildEvidenceBundle(source, {
+            root: id,
+            intervalFrom: 1,
+            candidateKeys,
+          }),
+        ).rejects.toThrow("producer envelope does not verify");
+        await expect(
+          buildUnprovenBundle([signed], { root: id, candidateKeys }),
+        ).rejects.toThrow("producer_signature_invalid");
+      }
+      await expect(
+        buildUnprovenBundle([{ ...signed, key_id: "00".repeat(32) }], {
+          root: id,
+          candidateKeys: [key],
+        }),
+      ).rejects.toThrow("producer_signature_invalid");
+    },
+  );
+
+  it.runIf(capable)("without a backend it is never a pass", async () => {
+    const { source, signed, key, id } = await log(-49);
+    noMlDsa();
+    await expect(
+      buildEvidenceBundle(source, {
+        root: id,
+        intervalFrom: 1,
+        candidateKeys: [key],
+      }),
+    ).rejects.toThrow("producer envelope does not verify");
+    const unproven = await buildUnprovenBundle([signed], {
+      root: id,
+      candidateKeys: [key],
+    });
+    expect(unproven.records).toEqual([signed]);
+    expect(await signatures(unproven, key)).toBe("withheld");
+  });
+
+  it.runIf(capable)(
+    "keys changed after the call have no effect, and either thumbprint names a record's key",
+    async () => {
+      const { source, signed, key, id } = await log(-50, "SHA-384");
+      const record = {
+        ...signed,
+        key_id: Buffer.from(
+          (await coseKeyThumbprint(key, "SHA-256"))!,
+        ).toString("hex"),
+      };
+      const keys = [{ ...key, pub: Uint8Array.from(key.pub) }];
+      const pending = [
+        buildEvidenceBundle(source, {
+          root: id,
+          intervalFrom: 1,
+          candidateKeys: keys,
+        }),
+        buildUnprovenBundle([record], { root: id, candidateKeys: keys }),
+      ] as const;
+      keys[0]!.pub.fill(0);
+      keys.length = 0;
+      const [built, unproven] = await Promise.all(pending);
+      expect(built.records).toEqual([signed]);
+      expect(unproven.records).toEqual([record]);
+    },
+  );
 });

@@ -144,14 +144,24 @@ matches that key, not that the key belongs to any named signer. A signature this
 runtime cannot check is `unchecked`, never a pass. The Bundle carries no ML-DSA
 public keys today; whether it should is open (agent-action-capsule#842).
 
+The Bundle producers take the same keys.
+`build_evidence_bundle(..., candidate_keys=keys)` refuses a stored ML-DSA record
+that does not verify under one of them (or that this runtime cannot check), and
+sets the record's `key_id` to its envelope's `kid`.
+`build_unproven_bundle(..., candidate_keys=keys)` carries records as given, but
+refuses one whose ML-DSA signature does not verify under them; one this runtime
+cannot check is carried and never counted as a pass. Both need only the public
+keys, never a signing key.
+
 Strict mode needs `agent-action-capsule[bundle,envelope]`.
 [`vectors/bundle/strict/`](../vectors/bundle/strict/) states the rules.
 
 `build_evidence_bundle(source, root=..., interval_from=...)` builds a Bundle
 from a `ProofSource`: the log's signed COSE checkpoint, its leaves, records by
-Capsule ID, and inclusion and range proofs. It holds no key, and it checks the
-result with `verify_bundle(strict=True)` before returning it, refusing anything
-that verifier calls INVALID. `proof_source_from_cll(backend, records)` makes a
+Capsule ID, and inclusion and range proofs. It holds no signing
+key, and it checks the result with `verify_bundle(strict=True)` and your
+`candidate_keys` before returning it, refusing anything that verifier calls
+INVALID. `proof_source_from_cll(backend, records)` makes a
 `ProofSource` from a CLL backend (`scan_entries`, `load_cll`) and a record
 store whose `get(capsule_id)` returns `capsule` and `producer_envelope` bytes.
 

@@ -1375,8 +1375,8 @@ def _extensions(raw: Any, composed_options: Any = None, coverage_inputs: Mapping
 # -- the producer ----------------------------------------------------------------
 #
 # ``build_evidence_bundle`` assembles a Bundle from a ``ProofSource`` and checks
-# the result with ``verify_bundle(strict=True)`` before returning it. It holds
-# no key and trusts nothing the source returns: the checkpoint is verified from
+# the result with ``verify_bundle(strict=True)`` and the caller's candidate
+# public keys before returning it. It holds no signing key and trusts nothing the source returns: the checkpoint is verified from
 # its COSE form, and every proof and record is checked by the strict verifier.
 
 
@@ -1638,11 +1638,12 @@ def _range_proof_wire(raw: Any) -> dict[str, Any]:
     return {**fields, "witness": list(fields["witness"])}
 
 
-def _decode_record(capsule_id: str, stored: Any) -> dict[str, Any]:
+def _decode_record(capsule_id: str, stored: Any, candidate_keys: Sequence[Any]) -> dict[str, Any]:
     """The stored record as a Bundle carries it: the Capsule, with a claimed
     Producer Envelope re-inlined as its local-only ``signature`` and
-    ``key_id`` (both outside the ``capsule_id`` preimage)."""
-    from .producer_envelope import verify_producer_envelope
+    ``key_id`` (both outside the ``capsule_id`` preimage). ``key_id`` is the
+    raw key for Ed25519 and the envelope's ``kid`` for ML-DSA."""
+    from .producer_envelope import COSE_ALGORITHM_EDDSA, verify_producer_envelope
 
     try:
         capsule = loads_bounded(bytes(stored.capsule), object_pairs_hook=_checked_object)
@@ -1655,11 +1656,11 @@ def _decode_record(capsule_id: str, stored: Any) -> dict[str, Any]:
     capsule.pop("key_id", None)
     envelope = bytes(getattr(stored, "producer_envelope", b"") or b"")
     if envelope:
-        checked = verify_producer_envelope(capsule_id, envelope)
+        checked = verify_producer_envelope(capsule_id, envelope, candidate_keys)
         if not checked.ok or checked.public_key is None:
             raise BundleBuildError(f"record {capsule_id}: its producer envelope does not verify")
         capsule["signature"] = envelope.hex()
-        capsule["key_id"] = checked.public_key.hex()
+        capsule["key_id"] = (checked.public_key if checked.alg == COSE_ALGORITHM_EDDSA else checked.kid).hex()
     return capsule
 
 
@@ -1677,6 +1678,7 @@ def build_evidence_bundle(
     extensions: Mapping[str, Any] | None = None,
     verification: Mapping[str, Any] | None = None,
     carry_non_record_leaves: bool = False,
+    candidate_keys: Sequence[Any] | None = None,
 ) -> dict[str, Any]:
     """Build an Evidence Bundle around ``root`` from ``source``.
 
@@ -1699,6 +1701,14 @@ def build_evidence_bundle(
     that predates -02 reads such a Bundle as missing those seqs; turn it on only
     for readers that check the member.
 
+    ``candidate_keys`` are the caller's COSE_Key public keys
+    (:class:`~agent_action_capsule.cosekey.Key`) for stored records signed
+    with ML-DSA-65 (-49) or ML-DSA-87 (-50), used as in ``verify_bundle``. A
+    stored ML-DSA envelope that does not verify under one of them (or that this
+    runtime cannot check) is refused. A signature that verifies shows a key
+    the caller supplied, not that the key belongs to any named signer. Ed25519
+    records need no key. The Bundle does not carry the keys.
+
     Requires checkpointed-local-log (the ``bundle`` extra). Raises
     :class:`BundleBuildError` on every refusal, including any result
     ``verify_bundle(strict=True)`` calls INVALID; a declared-incomplete
@@ -1711,6 +1721,7 @@ def build_evidence_bundle(
 
     if extensions is not None and not isinstance(extensions, Mapping):
         raise BundleBuildError("extensions must be a JSON object")
+    candidate_keys = tuple(candidate_keys or ())
     disclosures = {k: dict(v) if isinstance(v, Mapping) else v for k, v in (disclosures or {}).items()}
     extensions = dict(extensions or {})
     _check_options(closure_depth, disclosures, suppressed_fields, payloads_mode, extensions, include, producer_key, verification)
@@ -1739,7 +1750,7 @@ def build_evidence_bundle(
             raise BundleBuildError(
                 f"record {capsule_id} is not a leaf at or below the checkpoint (not yet covered, or not in this log)"
             )
-        return _decode_record(capsule_id, stored)
+        return _decode_record(capsule_id, stored, candidate_keys)
 
     carried, missing = _closure(root, closure_depth, lookup)
     for capsule_id in include:
@@ -1825,7 +1836,7 @@ def build_evidence_bundle(
         bundle["extensions"] = copy.deepcopy(extensions)
     if verification is not None:
         bundle["verification"] = copy.deepcopy(dict(verification))
-    return _self_checked(bundle)
+    return _self_checked(bundle, candidate_keys)
 
 
 def _padding_content(source: Any, seq: int, leaf_hex: str) -> dict[str, Any] | None:
@@ -1852,8 +1863,8 @@ def _padding_content(source: Any, seq: int, leaf_hex: str) -> dict[str, Any] | N
     return copy.deepcopy(dict(content))
 
 
-def _self_checked(bundle: dict[str, Any]) -> dict[str, Any]:
-    result = verify_bundle(bundle, strict=True)
+def _self_checked(bundle: dict[str, Any], candidate_keys: Sequence[Any]) -> dict[str, Any]:
+    result = verify_bundle(bundle, strict=True, candidate_keys=candidate_keys)
     if result.bundle_digest is None:
         raise BundleBuildError(
             "the bundle has no canonical digest: it holds JSON that does not canonicalize "
@@ -1872,11 +1883,20 @@ def build_unproven_bundle(
     closure_depth: int = 2,
     disclosures: Mapping[str, Mapping[str, Any]] | None = None,
     suppressed_fields: Sequence[str] = (),
+    candidate_keys: Sequence[Any] | None = None,
 ) -> dict[str, Any]:
     """An Evidence Bundle with no log proof: no checkpoint and no certificate,
     for Capsules that belong to no log. Every given record is carried; the
     closure from ``root`` decides ``missing``. ``verify_bundle(strict=True)``
-    reads it as INCOMPLETE."""
+    reads it as INCOMPLETE.
+
+    ``candidate_keys`` are the caller's COSE_Key public keys for records signed
+    with ML-DSA (-49, -50), used only to check the result: the records are
+    carried as given, and an ML-DSA record's ``key_id`` is a thumbprint of the
+    key that verifies it. A record whose signature does not verify under them is
+    refused; one this runtime cannot check is carried, and ``verify_bundle``
+    never counts it as a pass."""
+    candidate_keys = tuple(candidate_keys or ())
     disclosures = {k: dict(v) if isinstance(v, Mapping) else v for k, v in (disclosures or {}).items()}
     _check_options(closure_depth, disclosures, suppressed_fields, None, {})
     ids = [r.get("capsule_id") if isinstance(r, Mapping) else None for r in records]
@@ -1901,4 +1921,4 @@ def build_unproven_bundle(
     }
     if disclosures:
         bundle["disclosures"] = copy.deepcopy(disclosures)
-    return _self_checked(bundle)
+    return _self_checked(bundle, candidate_keys)
