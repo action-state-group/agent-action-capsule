@@ -148,13 +148,14 @@ describe.skipIf(executablePath === undefined)(
       expect(shown.checkpointLine).toBeNull();
     });
 
-    it("a valid signed checkpoint reads verified", async () => {
+    it("a valid signed checkpoint with no witness reads incomplete", async () => {
       const vectors = json("..", "vectors", "bundle", "strict", "vectors.json")
         .cases as { id: string; bundle: Obj }[];
       const shown = await open(
         vectors.find((c) => c.id === "pos-signed-whole-log")!.bundle,
       );
-      expect(shown.verify).toBe("verified");
+      // Every check passed here, but no outside witness vouches for the log.
+      expect(shown.verify).toBe("incomplete");
       expect(shown.checkpoint).toBe("verified");
       expect(shown.notChecked).toEqual([]);
     });

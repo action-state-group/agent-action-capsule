@@ -97,9 +97,13 @@ describe("the banner never claims more than was checked", () => {
     const top = banner(model);
     expect(top.verdict).toBe("valid");
     expect(top.checkpoint).toBe("verified");
-    expect(top.state).toBe("verified");
-    expect(top.line).toBe(LINES.verified);
-    expect(detail(model)).toBe("");
+    // The strict verdict is valid, but no outside witness has vouched for
+    // the log: the one trust statement is incomplete and says so.
+    expect(top.state).toBe("incomplete");
+    expect(top.line).toBe(LINES.noWitness);
+    expect(detail(model)).toBe(
+      "No witness receipt covers this log's checkpoint, so only its producer vouches for it.",
+    );
     // Both signatures were checked here, so the page lists them as checked.
     expect(checks(model, "page")).toEqual(
       expect.arrayContaining(["checkpoint-signature", "producer-signatures"]),
@@ -124,7 +128,7 @@ describe("the banner never claims more than was checked", () => {
     const top = banner(await browserModel(bundle));
     expect(top.verdict).toBe("valid");
     expect(top.checkpoint).toBe("verified");
-    expect(top.line).toBe(LINES.verified);
+    expect(top.line).toBe(LINES.noWitness);
   });
 
   it("an unsigned checkpoint: incomplete, relative to a checkpoint that is not signed", async () => {
@@ -140,7 +144,8 @@ describe("the banner never claims more than was checked", () => {
       "This page did not check " +
         "the checkpoint signature, because the checkpoint is not signed (checkpoint_signature_absent). " +
         "Interval coverage and per-record membership are checkpoint_unverified: " +
-        "relative to a producer-asserted checkpoint that is not signed.",
+        "relative to a producer-asserted checkpoint that is not signed. " +
+        "No witness receipt covers this log's checkpoint, so only its producer vouches for it.",
     );
   });
 
@@ -165,7 +170,8 @@ describe("the banner never claims more than was checked", () => {
     expect(top.checkpoint).toBe("verified");
     expect(detail(model)).toBe(
       "This page did not check " +
-        "the producer signature of 1 of 2 records, because that record is not signed (producer_signature_unclaimed).",
+        "the producer signature of 1 of 2 records, because that record is not signed (producer_signature_unclaimed). " +
+        "No witness receipt covers this log's checkpoint, so only its producer vouches for it.",
     );
   });
 
@@ -248,7 +254,8 @@ describe("the banner never claims more than was checked", () => {
         const top = banner(model);
         expect(["valid", "incomplete", "invalid"]).toContain(top.verdict);
         // `verified` only for a valid verdict, never for less.
-        expect(top.state === "verified").toBe(top.verdict === "valid");
+        // (a valid log nobody outside vouches for is incomplete, not verified)
+        if (top.state === "verified") expect(top.verdict).toBe("valid");
         expect(top.checkpoint).toMatch(
           /^(?:verified|unverified|invalid|absent)$/u,
         );
