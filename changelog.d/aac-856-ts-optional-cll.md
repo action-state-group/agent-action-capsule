@@ -5,5 +5,5 @@
   as `completeness_verifier_unavailable` (never a pass, never `completeness_certificate_invalid`), a
   producer-selected membership is withheld as `membership_verifier_unavailable`, and
   `buildEvidenceBundle`, `proofSourceFromCll`, `verifyRetainedHead` and `verifyParentLogWitness`
-  throw an error naming `@action-state-group/cll`. `check-package.mjs` now imports the packed root
+  throw an error naming `@action-state-group/cll`: a `CllUnavailableError` (new, exported from the root and `/bundle`), except `buildEvidenceBundle`, which keeps its `BundleBuildError`. `check-package.mjs` now imports the packed root
   and `/bundle` with no cll installed.

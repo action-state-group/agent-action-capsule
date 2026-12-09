@@ -1,5 +1,6 @@
 import type { MmrRangeProof, MmrTree } from "@action-state-group/cll";
 import { loadCll, requireCll, type Cll } from "./cll.js";
+export { CllUnavailableError } from "./cll.js";
 import {
   decodeStrictJson,
   digestCapability,
