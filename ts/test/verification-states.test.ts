@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildVerifiedBundleContext } from "../src/bundle.js";
 import { digestCapability, setSha256FallbackForTesting } from "../src/json.js";
 import { UNABLE_TO_VERIFY_LINES } from "../src/verification-page.js";
 import {
@@ -139,11 +140,45 @@ afterEach(() => {
 });
 
 describe("one golden banner per state", () => {
-  it("verified: every signature checked here", async () => {
+  const witnessVectors = JSON.parse(
+    readFileSync(
+      resolvePath(VECTORS, "bundle", "parent-log-witness", "vectors.json"),
+      "utf8",
+    ),
+  ) as { witness_directory: unknown; cases: { id: string; bundle: unknown }[] };
+  const witnessed = async (id: string, directory = true) =>
+    pageModel(
+      await buildVerifiedBundleContext(
+        witnessVectors.cases.find((c) => c.id === id)!.bundle,
+        directory ? { witnessDirectory: witnessVectors.witness_directory } : {},
+      ),
+    );
+
+  it("verified: every signature checked here and an outside witness vouches for the whole log", async () => {
+    expectState(await witnessed("pos-witnessed-whole"), state("verified"));
+  });
+
+  it("unwitnessed: every check passed, no witness receipt", async () => {
     const { bundle } = await sealEvidenceBundle(SOURCE(TEST_KEYS.a), {
       signCheckpoint: true,
     });
-    expectState(await render(bundle), state("verified"));
+    const root = await render(bundle);
+    expectState(root, state("unwitnessed"));
+    expect(root.banner.line).not.toBe(state("verified").line);
+  });
+
+  it("witness-unchecked: a receipt this page cannot check", async () => {
+    expectState(
+      await witnessed("pos-witnessed-whole", false),
+      state("witness-unchecked"),
+    );
+  });
+
+  it("witness-partial: a parent log's witness covers only some entries", async () => {
+    expectState(
+      await witnessed("pos-witnessed-part"),
+      state("witness-partial"),
+    );
   });
 
   it("incomplete, with a not-checked list: a signed checkpoint, unsigned records, in the browser build's terms", async () => {

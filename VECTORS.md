@@ -159,7 +159,7 @@ its 11 `record_signatures`.
 | `vectors/deal-reconcile-v0/` | `spec/deal-reconcile-contract-v0.md` (`ec:deal-reconcile@1`) | evaluate | 14 |
 | `vectors/judge/` | `spec/judge-record-family-v1.md` | record, evaluate | 25 |
 | `vectors/profiles/` | host-principal and Evidence Contract profiles (illustrative) | record, evaluate | 10 |
-| `vectors/viewer-core-text/` | `spec/verification-display-v0.md` §6.1, §6.2 | report | 22 |
+| `vectors/viewer-core-text/` | `spec/verification-display-v0.md` §6.1, §6.2 | report | 25 |
 | `vectors/result-root/` | the Result-root gate for `spec/evidence-result-v0.md` roots, as `ts/docs/result-root.md` states it (two carriers, one headline document) | report | 34 |
 | `vectors/adapters/x402/` | `spec/adapters/x402-v0.md` | verify | 2 |
 | `vectors/adapters/ucp/` | `spec/adapters/ucp-v0.md` §3 | verify | 2 |

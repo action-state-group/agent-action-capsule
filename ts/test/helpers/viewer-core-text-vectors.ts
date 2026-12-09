@@ -51,11 +51,39 @@ export const BANNER_STATES: readonly WireBannerState[] = [
   },
   {
     id: "verified",
-    description: "Every check the bundle calls for ran here and passed.",
+    description:
+      "Every check the bundle calls for ran here and passed, and an outside witness has vouched for the whole log.",
     data_verify: "verified",
     data_verdict: "valid",
     records_shown: true,
     line: VERIFICATION_BANNER_LINES.verified,
+  },
+  {
+    id: "unwitnessed",
+    description:
+      "Every check the bundle's own checks call for passed, but no witness receipt covers the log (the strict verdict stays valid): the one trust statement names the missing witness and is never the verified state.",
+    data_verify: "incomplete",
+    data_verdict: "valid",
+    records_shown: true,
+    line: VERIFICATION_BANNER_LINES.noWitness,
+  },
+  {
+    id: "witness-unchecked",
+    description:
+      "As unwitnessed, but a witness receipt is carried that this page could not verify (no trusted directory row for its witness, or no strict check here).",
+    data_verify: "incomplete",
+    data_verdict: "valid",
+    records_shown: true,
+    line: VERIFICATION_BANNER_LINES.witnessUnchecked,
+  },
+  {
+    id: "witness-partial",
+    description:
+      "As unwitnessed, but a parent log's witnessed checkpoint covers only some of the log's entries.",
+    data_verify: "incomplete",
+    data_verdict: "valid",
+    records_shown: true,
+    line: VERIFICATION_BANNER_LINES.witnessPartial,
   },
   {
     id: "incomplete",

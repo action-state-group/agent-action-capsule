@@ -465,6 +465,13 @@ export const VERIFICATION_BANNER_LINES = Object.freeze({
   incomplete:
     'None of the bundle\'s checks failed, but some were not run: see "Not checked on this page" below',
   incompleteNoList: "None of the bundle's checks failed, but some were not run",
+  // A bundle whose own checks all passed is still incomplete while no outside
+  // witness has vouched for the log: one statement, never a green tick or
+  // "Unchanged since it was sealed" standing alone (section 6.2).
+  noWitness: "No outside witness has vouched for this log",
+  witnessUnchecked:
+    "A witness receipt came with this log, but this page could not confirm it: no outside witness has vouched for it here",
+  witnessPartial: "An outside witness has vouched for only part of this log",
   failed: "✗ A check failed: do not rely on this page",
   refused: "✗ This bundle did not verify: do not rely on it",
   unable: "Couldn't check this page here: check it with a full verifier",
@@ -762,6 +769,59 @@ function bannerWords(
  * none computes a verdict of its own. `checking` and `unable` are drawn
  * before or instead of a result, from VERIFICATION_BANNER_LINES.
  */
+/**
+ * What an outside witness has done for the log, from the verification
+ * result alone: `vouched` when a witness receipt over the signed checkpoint
+ * verified here, or a parent log's witnessed checkpoint covers every entry;
+ * `partial` when that parent coverage reaches only some entries; `unchecked`
+ * when a (non-stub) receipt is carried but none verified on this page; `none`
+ * otherwise.
+ */
+export type WitnessStanding =
+  | { readonly kind: "vouched" | "unchecked" | "none" }
+  | {
+      readonly kind: "partial";
+      readonly entries: number;
+      readonly of: number;
+    };
+
+function carriedReceipt(entry: unknown): boolean {
+  const record = fields(entry);
+  return Object.keys(record).length > 0 && record.is_stub !== true;
+}
+
+export function witnessStanding(
+  bundle: unknown,
+  strict: StrictBundleResult | undefined,
+): WitnessStanding {
+  if (strict?.witnesses?.status === "pass") return { kind: "vouched" };
+  const parent = parentWitnessEntry(strict);
+  if (parent !== undefined)
+    return parent.whole
+      ? { kind: "vouched" }
+      : { kind: "partial", entries: parent.entries, of: parent.of };
+  const top = fields(bundle);
+  const stated = fields(top.checkpoint).witnesses;
+  const carried =
+    (Array.isArray(stated) && stated.some(carriedReceipt)) ||
+    (Array.isArray(top.receipts) && top.receipts.some(carriedReceipt)) ||
+    (strict?.parentWitness?.receipts ?? []).length > 0;
+  return { kind: carried ? "unchecked" : "none" };
+}
+
+function witnessSentence(standing: WitnessStanding): string {
+  switch (standing.kind) {
+    case "none":
+      return "No witness receipt covers this log's checkpoint, so only its producer vouches for it.";
+    case "unchecked":
+      return "A witness receipt is carried, but none verified on this page, so no outside witness is confirmed.";
+    case "partial":
+      return `The witnessed checkpoint covers ${standing.entries} of ${standing.of} log entries, not the whole log.`;
+    case "vouched":
+      return "";
+  }
+}
+
 export interface VerificationBanner {
   readonly state: Exclude<VerifyState, "checking" | "unable">;
   /** The banner's line: the core's fixed text for the state. */
@@ -800,13 +860,32 @@ export function verificationBanner(
     total: Array.isArray(records) ? records.length : 0,
   };
   const words = bannerWords(bundle, verification, strict, rendered, coverage);
+  const standing = witnessStanding(bundle, strict);
+  const witnessed = standing.kind === "vouched";
+  // The strict verdict stays `valid`; only the display state follows the
+  // witness, so a `valid` log nobody outside vouches for is incomplete.
   const state = !rendered
     ? "failed"
     : words.verdict === "valid"
-      ? "verified"
+      ? witnessed
+        ? "verified"
+        : "incomplete"
       : words.verdict === "incomplete"
         ? "incomplete"
         : "failed";
+  const witnessLine =
+    standing.kind === "partial"
+      ? VERIFICATION_BANNER_LINES.witnessPartial
+      : standing.kind === "unchecked"
+        ? VERIFICATION_BANNER_LINES.witnessUnchecked
+        : VERIFICATION_BANNER_LINES.noWitness;
+  // One statement: the witness sentence joins the details line for any
+  // incomplete page, and replaces the generic line when the bundle's own
+  // checks all passed.
+  const detail =
+    rendered && state === "incomplete" && !witnessed
+      ? [words.detail, witnessSentence(standing)].filter((x) => x).join(" ")
+      : words.detail;
   // The page's lists also read `citedSigners`, which depends on the module,
   // but that adds only to the checked list, never to the not-checked one.
   const notCheckedListDrawn =
@@ -818,12 +897,14 @@ export function verificationBanner(
     state,
     line: !rendered
       ? VERIFICATION_BANNER_LINES.refused
-      : state === "incomplete" && !notCheckedListDrawn
-        ? VERIFICATION_BANNER_LINES.incompleteNoList
-        : VERIFICATION_BANNER_LINES[state],
+      : state === "incomplete" && words.verdict === "valid"
+        ? witnessLine
+        : state === "incomplete" && !notCheckedListDrawn
+          ? VERIFICATION_BANNER_LINES.incompleteNoList
+          : VERIFICATION_BANNER_LINES[state],
     verdict: words.verdict,
     checkpoint: words.checkpoint,
-    detail: words.detail,
+    detail,
     uncheckpointed: coverage.uncheckpointed,
     ...(rendered ? {} : { refusal: UNVERIFIED_BUNDLE_REFUSAL }),
   };

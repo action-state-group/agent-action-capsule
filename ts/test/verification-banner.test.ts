@@ -55,19 +55,21 @@ async function drawn(bundle: unknown): Promise<VerificationBanner> {
 }
 
 describe("verificationBanner", () => {
-  it("a fully signed bundle: verified, no details line", async () => {
+  it("a fully signed bundle with no witness receipt: incomplete, valid, naming the missing witness", async () => {
     const { bundle } = await sealEvidenceBundle(SOURCE(TEST_KEYS.a), {
       signCheckpoint: true,
     });
     const banner = await model(bundle);
     expect(banner).toEqual({
-      state: "verified",
-      line: LINES.verified,
+      state: "incomplete",
+      line: LINES.noWitness,
       verdict: "valid",
       checkpoint: "verified",
-      detail: "",
+      detail:
+        "No witness receipt covers this log's checkpoint, so only its producer vouches for it.",
       uncheckpointed: 0,
     });
+    expect(banner.line).not.toBe(LINES.verified);
     expect(await drawn(bundle)).toEqual(banner);
   });
 
@@ -81,7 +83,8 @@ describe("verificationBanner", () => {
       "This page did not check " +
         "the checkpoint signature, because the checkpoint is not signed (checkpoint_signature_absent). " +
         "Interval coverage and per-record membership are checkpoint_unverified: " +
-        "relative to a producer-asserted checkpoint that is not signed.",
+        "relative to a producer-asserted checkpoint that is not signed. " +
+        "No witness receipt covers this log's checkpoint, so only its producer vouches for it.",
     );
     expect(banner.refusal).toBeUndefined();
     expect(await drawn(bundle)).toEqual(banner);

@@ -42,7 +42,8 @@ Every term below is used with this meaning throughout this document.
 - **Banner**: the line at the top of a page that states its verification state (section 6.2).
 - **Verification state**: one of the states in section 6.2's table.
 - **Details line**: the line under the banner that names the checks behind an incomplete or
-  failed verdict (section 6.2).
+  failed verdict, or the missing witness behind an incomplete state with a `valid` verdict
+  (section 6.2).
 - **Verification page**: the core's part of a page that lists the checks this runtime ran
   (section 6.1).
 - **Check**: one verification step a runtime runs. A **check list** is one of the verification
@@ -118,40 +119,56 @@ page's words.
 
 ### 6.2 The verification banner
 
-The banner is the first thing a page draws after the header chrome, before any record, except
-on a page whose root is an Evidence Result (`spec/evidence-result-v0.md`) and whose banner
-state is verified or incomplete: there the page draws the Result's aggregate with any notice
-that qualifies it (for example, that all its records are backfilled), the page's check counts
-with links to the Result's claims whose `verdict` is `not_met`, and one line from the module
-that states the Result, and nothing else before the banner. A link to a module's row for one
+The banner is the page's one trust statement. It also carries what a verifier knows about
+witnesses, so a page never states trust in two places. On a page whose root is an Evidence
+Result (`spec/evidence-result-v0.md`) and whose banner state is verified or incomplete, the page
+draws, in this order: the header chrome; the answer, which is the one line from the module that
+states the Result, in conversations; the banner; then the strip, which is the Result's aggregate
+with any notice that qualifies it (for example, that all its records are backfilled) and the
+page's check counts with links to the Result's claims whose `verdict` is `not_met`. The strip's
+aggregate is unaltered and keeps its coverage first, and it is drawn after the banner, never
+before it. Nothing else is drawn before the banner except the header chrome and the answer. The
+banner, the strip and their order are the core's: no module changes, moves, hides or reorders
+them. A link to a module's row for one
 requirement counts as a link to the Result's claims on that requirement whose `verdict` is
 `not_met` when it gives the row's label and the number of those claims, never one verdict for the
 row (`spec/evidence-result-v0.md` section 3), and following it opens the row with every one of
 those claims shown in it and focus on the first. Every other page keeps the banner
-first: while the checks run (checking), when the state is failed (including a refusal under
+first after the header chrome: while the checks run (checking), when the state is failed (including a refusal under
 section 8) or unable to verify, and on any page whose root is not an Evidence Result.
 The banner states exactly one verification state at a time, taken from the rendering runtime's
 own result and never from the bundle. Its `data-verify` attribute names the state. Once the
 checks have finished, `data-verdict` names the strict verdict of
 `draft-mih-zhang-agent-disclosure-bundle` they reached. The state follows that verdict, so it
 covers the bundle's own checks: records, signatures, graph closure, the checkpoint, interval
-coverage, per-record membership and disclosures. A countersignature or a top-level witness
-receipt is not one of them; its line appears in the lists of section 6.1 and never changes the
-state, so a countersignature anyone appends cannot turn a verified page into a failed one.
+coverage, per-record membership and disclosures. A countersignature is not one of them; its
+line appears in the lists of section 6.1 and never changes the state, so a countersignature
+anyone appends cannot turn a verified page into a failed one. A witness receipt is not one of
+them either: it never changes the `data-verdict`, and a failing receipt still makes the strict
+verdict `invalid`. It does decide whether a `valid` verdict is drawn as verified, as follows.
 
 | State | `data-verify` | `data-verdict` | Records shown |
 |---|---|---|---|
 | checking | `checking` | (absent) | no |
 | verified | `verified` | `valid` | yes |
-| incomplete | `incomplete` | `incomplete` | yes |
+| incomplete | `incomplete` | `incomplete` or `valid` (unwitnessed, below) | yes |
 | failed | `failed` | `invalid` | yes, unless the page's own checks refuse them (then the refusal of section 8 follows the banner) |
 | unable to verify | `unable` | (absent) | no |
 
 - **checking** is drawn as soon as rendering starts and stays until the checks finish. No
   record, module region or verdict is drawn while it is shown.
 - **verified** is drawn only for a `valid` verdict: every one of the bundle's own checks ran on
-  this page and passed. A runtime that cannot run one of them (for example, one that cannot
-  authenticate the checkpoint) draws **incomplete** instead.
+  this page and passed, and an outside witness has vouched for the log, meaning a witness
+  receipt over the signed checkpoint verified on this page, or a parent log's witnessed
+  checkpoint that verified covers every entry. A runtime that cannot run one of the checks (for
+  example, one that cannot authenticate the checkpoint) draws **incomplete** instead.
+- **unwitnessed** is the **incomplete** state with `data-verdict` `valid`, drawn while the
+  verdict is `valid` but no outside witness has vouched for the whole log: no witness receipt is
+  carried, a receipt is carried that this page could not verify, or a parent log's witnessed
+  checkpoint covers only some of the entries. The banner then names the missing witness in
+  words, and is never the verified state, never a green tick and never "Unchanged since it was
+  sealed" alone. When the verdict is `incomplete` for another reason, the banner keeps its
+  line for that state and its details line names the missing witness in addition.
 - **failed** is drawn whenever one of the bundle's own checks failed, whether or not the
   records are still shown.
 - **unable to verify** means the runtime could not run the checks at all. It is never drawn
@@ -160,7 +177,7 @@ state, so a countersignature anyone appends cannot turn a verified page into a f
 - A presentation failure never changes the banner or its state.
 
 The banner's line for each state, and the details line under it naming the checks behind an
-incomplete or failed verdict, are the core's own fixed text, like the lists of section 6.1.
+incomplete or failed verdict and the missing witness behind an unwitnessed one, are the core's own fixed text, like the lists of section 6.1.
 No module, wording pack or bundle supplies, selects or alters them. The banner line names no
 internal token. The details line carries the labels the bundle draft requires, such as
 `checkpoint_unverified`. `vectors/viewer-core-text/core-text.json` holds the exact
