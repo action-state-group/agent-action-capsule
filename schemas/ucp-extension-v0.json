@@ -90,7 +90,7 @@
           "uniqueItems": true
         },
         "card_forms": {
-          "description": "Answer forms of the AAC registry that the business's terms read, for example standard_history/5.",
+          "description": "Answer forms the business's terms read, for example standard_history/5 (company copy of standard-history-v0.md).",
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
           "uniqueItems": true

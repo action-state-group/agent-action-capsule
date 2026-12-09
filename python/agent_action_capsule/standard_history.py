@@ -2,6 +2,9 @@
 """The ``standard_history/1`` to ``standard_history/5`` derivations (the company copy of ``standard-history-v0.md``,
 cited as SH; ``/3`` is SH §11, ``/4`` is SH §12 and ``/5`` is SH §14).
 
+These derive a company card: this repository's ``REGISTRY.md`` registers none of these tokens, and the
+company spec defines them. The code stays here because company consumers import it.
+
 Two functions, each for the token its ``derivation`` names (``/1`` when omitted):
 
 * :func:`derive_card` builds a card from the deal entries (SH §5.2), the policy's window and

@@ -692,7 +692,7 @@ for that reason alone.
 
 **Open points.** Where no AAC document defines a value, the row states only what it needs:
 
-- **Work class.** No AAC document defines a work class. The column uses the Plan IR `tier`. A
+- **Work class.** No AAC document defines a work class. The column uses the `tier` values above. A
   finer class, such as the native requirement's `backward_verdict` values (IP §11.3.4), is open.
 - **Unit.** No AAC document defines one unit across record families, and one deal joins records of
   several rows. How a row's unit maps to a deal is open.

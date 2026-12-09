@@ -76,8 +76,11 @@ the form with no log proof, for Capsules that belong to no log.
 
 ## Standard history
 
+`standardhistory` derives a company card: this repository's `REGISTRY.md`
+registers none of its tokens.
+
 `standardhistory.Check(card, policy, asOf, deals)` reports the six card
-properties of the `standard_history/1` derivation (spec
+properties of the `standard_history/1` derivation (the company copy of
 `standard-history-v0.md` section 6) for a card's JSON octets, from whatever
 the caller holds beside it: a property that needs a missing input is
 `NOT_CHECKED`. `standardhistory.Derive` builds the card from the deal

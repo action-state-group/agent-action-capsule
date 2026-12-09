@@ -3,8 +3,11 @@
 // the two per-deal rules a page that lists a holder's deals needs. A port of
 // the Python reference `agent_action_capsule.standard_history` (`check_card`,
 // `is_standard`, `_check_entry`, `_in_window`); Go's `standardhistory.CheckAs`
-// gives the same results. the company-held standard-history-v0 and
+// gives the same results. The company-held standard-history-v0 and
 // standard-history-reader vectors are its tests in every language.
+//
+// This checks a company card: this repository's REGISTRY.md registers none of these tokens, and the
+// company spec defines them. The code stays here because company consumers import it.
 //
 // Inputs are JSON values as `JSON.parse` returns them, or as
 // `decodeStrictJson` does, whose `JsonNumber` keeps a number's spelling. The

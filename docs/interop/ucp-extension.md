@@ -144,8 +144,9 @@ The repository copy is `schemas/ucp-extension-v0.json`.
   keys sign the merchant's capsules. Each must name an `OKP` / `Ed25519` key. On a routine
   rotation the merchant adds the new key and keeps the old one listed for as long as records it
   signed are relied on. Removing a key from `keys[]` revokes it (section 6).
-- `card_forms` (optional): the answer forms of the AAC registry (`spec/REGISTRY.md`, answer
-  forms) that the merchant's terms read. A merchant that reads no card leaves it out.
+- `card_forms` (optional): the answer forms that the merchant's terms read, as registered in the
+  AAC registry (`spec/REGISTRY.md`, answer forms) or defined by their own specification
+  (`standard_history/5` is defined in the company copy of `standard-history-v0.md`). A merchant that reads no card leaves it out.
 - `sealed_terms` (required): the capsule that seals the merchant's standing terms file, with
   `document_uri`, where the file itself is served. A platform can fetch and check both before it
   creates a checkout (section 6).
@@ -475,7 +476,7 @@ checkout to the merchant beyond that message.
 | order webhook RFC 9421 signature, `Content-Digest`, `webhook_url` | integrity and destination of the order member |
 | UCP discovery fetch rules | fetching capsules and cards |
 | AAC typed digest reference, `capsule_id`, JSON digest, Effect Record | every record |
-| AAC answer-form names (`standard_history/5`) | the card forms |
+| Answer-form names (`standard_history/5`) | the card forms |
 | AAC ARD carrier (`evidence-commitment-carriers-v0.md` §5.1) | discovery |
 | AAC wrapped type octets `ucp.checkout` (adapter §6) | what the deal capsule's digest is over |
 

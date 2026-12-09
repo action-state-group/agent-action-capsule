@@ -2075,8 +2075,10 @@ def main() -> int:
     reconcile = {"tallies": dict.fromkeys(("matched", "a_only", "b_only", "conflicting", "insufficient",
                                            "unresolved"), 0), "status": "UNILATERAL"}
     body = dict(next(r for r in records if json_digest(r) == cited)["statement"], reconcile=reconcile)
-    for label, links, valid in (("one", [link], True), ("none", [], False), ("two", [link, link], False)):
-        if close_v1.is_valid(dict(body, **{"x-evidence-links": links})) is not valid:
+    for label, links, valid in (("one", [link], True), ("no member", None, False), ("none", [], False),
+                                ("two", [link, link], False)):
+        candidate = body if links is None else dict(body, **{"x-evidence-links": links})
+        if close_v1.is_valid(candidate) is not valid:
             findings.append(f"MUTANT-DID-NOT-FLIP {name}: a reconciling Close with {label} `cites` link(s) "
                             f"was {'refused' if valid else 'accepted'}")
         else:
