@@ -1,0 +1,1 @@
+- `schemas/judge/evaluation-report-v1.json`: the descriptions now match the schema. A report carries one `judge_pin` for all cases and each case carries `method`; there is no per-case `basis`. No constraint changed.
