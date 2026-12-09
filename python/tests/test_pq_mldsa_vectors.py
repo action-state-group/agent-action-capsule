@@ -72,7 +72,7 @@ def test_ed25519_without_keys_still_verifies() -> None:
 
 
 def test_record_corpus_is_complete() -> None:
-    assert RECORD_CORPUS["count"] == len(RECORD_CORPUS["cases"]) == len(RECORD_CASES) == 16
+    assert RECORD_CORPUS["count"] == len(RECORD_CORPUS["cases"]) == len(RECORD_CASES) == 23
 
 
 @pytest.mark.parametrize("name", list(RECORD_CASES))

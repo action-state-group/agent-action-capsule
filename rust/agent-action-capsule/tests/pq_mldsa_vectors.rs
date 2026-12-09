@@ -5,7 +5,7 @@
 use agent_action_capsule::cosekey::{self, Key, ThumbprintHash};
 use agent_action_capsule::envelope::{
     verify, verify_record_signature, verify_record_signature_with_keys, verify_with_keys, AUTHORED,
-    INVALID,
+    INVALID, UNCHECKED,
 };
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
@@ -67,7 +67,8 @@ fn pq_envelope_corpus() {
     }
 }
 
-/// `record/`: the record-level verdict of every kid hash and key_id hash.
+/// `record/`: the record-level verdict of every kid hash and key_id hash, and
+/// of an unresolved key, a mismatched key and an altered signature.
 #[test]
 fn pq_record_corpus() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -75,7 +76,7 @@ fn pq_record_corpus() {
     let corpus: Value = serde_json::from_slice(&std::fs::read(path).expect("read")).expect("json");
     let cases = corpus["cases"].as_array().expect("cases");
     assert_eq!(corpus["count"].as_u64(), Some(cases.len() as u64));
-    assert_eq!(cases.len(), 16);
+    assert_eq!(cases.len(), 23);
     for case in cases {
         let (verdict, messages) =
             verify_record_signature_with_keys(&case["record"], &keys_of(case));
@@ -85,6 +86,17 @@ fn pq_record_corpus() {
             "{}: {messages:?}",
             case["name"]
         );
+        // The key codes name themselves; neither is called a forgery.
+        if case["name"] == "mldsa65-key-mismatch" {
+            assert!(
+                messages[0].contains("producer envelope key error (envelope_key_mismatch): "),
+                "{messages:?}"
+            );
+        }
+        if verdict == UNCHECKED {
+            assert!(messages[0]
+                .contains("producer envelope key not resolved (envelope_key_unresolved): "));
+        }
     }
 }
 
@@ -219,8 +231,19 @@ fn a_real_mldsa_record_is_authored_when_key_id_is_the_thumbprint() {
             (AUTHORED, vec![]),
             "alg {alg} kid {hash:?} key_id {key_id_hash:?}"
         );
-        // No candidates: the existing entry point cannot resolve the key.
-        assert_eq!(verify_record_signature(&record).0, INVALID);
+        // No candidates: the key is unresolved, so the signature could not be
+        // checked (AAC -07 Key discovery), and the message says so.
+        let (verdict, messages) = verify_record_signature(&record);
+        assert_eq!(verdict, UNCHECKED, "alg {alg}");
+        assert_eq!(messages.len(), 1);
+        assert!(
+            messages[0].ends_with(
+                ": producer envelope key not resolved (envelope_key_unresolved): \
+                 no candidate key has the COSE Key Thumbprint in kid"
+            ),
+            "{messages:?}"
+        );
+        assert!(!messages[0].contains("tampered or forged"));
         // A key_id that is not the thumbprint: the raw AKP key, another key's
         // thumbprint, a truncation.
         let (_, other, _) = mldsa_envelope(alg, seed + 10, hash, &capsule_id);

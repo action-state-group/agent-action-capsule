@@ -377,6 +377,23 @@ describe("the strict result beside the page's own checks", () => {
     );
   });
 
+  // #860: an ML-DSA record whose key no candidate resolves (AAC -07 Key
+  // discovery) could not be checked: the page reads incomplete and names the
+  // key the record names, never calls it unsigned.
+  it("an ML-DSA record with no matching key: incomplete, naming the missing key", async () => {
+    const bundle = strictCase("incomplete-mldsa-record-key-unresolved") as {
+      records: { key_id: string }[];
+    };
+    const model = await libraryModel(bundle);
+    expect(banner(model).verdict).toBe("incomplete");
+    expect(detail(model)).toContain(
+      "This page did not check the producer signature of 1 of 3 records, because the key it names " +
+        `(key_id ${bundle.records[0]!.key_id}) was not supplied (producer_signature_unchecked)`,
+    );
+    expect(detail(model)).not.toContain("producer_signature_unclaimed");
+    expect(detail(model)).not.toContain("not signed");
+  });
+
   it("a cose of null: the checkpoint is invalid, as the lists say", async () => {
     const model = await libraryModel(strictCase("neg-checkpoint-cose-null"));
     expect(banner(model).verdict).toBe("invalid");
@@ -458,15 +475,23 @@ describe("the page's verdict on vectors/bundle/strict", () => {
   ) as {
     cases: {
       id: string;
-      options: { require_signature: boolean; witness_directory: boolean };
+      options: {
+        require_signature: boolean;
+        witness_directory: boolean;
+        candidate_keys?: string[];
+      };
       bundle: unknown;
       expect: { verdict: string };
     }[];
   };
   // A page has no witness directory (every receipt reads as withheld, so a
-  // directory case would not agree) and never requires a signature.
+  // directory case would not agree), never requires a signature and is given
+  // no ML-DSA candidate keys.
   const cases = vectors.cases.filter(
-    (c) => !c.options.require_signature && !c.options.witness_directory,
+    (c) =>
+      !c.options.require_signature &&
+      !c.options.witness_directory &&
+      c.options.candidate_keys === undefined,
   );
 
   it("has cases a page can reproduce", () => {

@@ -22,6 +22,10 @@ const (
 	Unclaimed = "unclaimed"
 	// Invalid: only one of them is present, or the envelope does not verify.
 	Invalid = "invalid"
+	// Unchecked: the envelope is well formed and key_id could name its key,
+	// but no candidate key matches its kid (envelope_key_unresolved), so the
+	// signature could not be checked. Never a pass, and not a forgery.
+	Unchecked = "unchecked"
 )
 
 // VerifyRecordSignature is VerifyRecordSignatureWithKeys with no candidate
@@ -31,7 +35,7 @@ func VerifyRecordSignature(value interface{}) (string, []string) {
 }
 
 // VerifyRecordSignatureWithKeys grades a record's producer signature:
-// Authored, Unclaimed or Invalid. record["signature"] is the hex Producer
+// Authored, Unclaimed, Invalid or Unchecked. record["signature"] is the hex Producer
 // Envelope and record["key_id"] the hex of the key it names: the raw Ed25519
 // public key for -8, and for -49 and -50 the RFC 9679 COSE Key Thumbprint of
 // the verified AKP key, 32 bytes (SHA-256) or, for -50, 48 bytes (SHA-384,
@@ -40,7 +44,11 @@ func VerifyRecordSignature(value interface{}) (string, []string) {
 // over the Capsule ID recomputed from the record's own content as its
 // canonicalization_id declares (jcs; the withdrawn jcs-n and an absent or
 // null member are invalid); the carried capsule_id is not read.
-// It returns the verdict and messages, which are empty unless Invalid.
+// An ML-DSA envelope whose kid no candidate matches is Unchecked when key_id
+// could name that key; a candidate of the wrong kty or alg
+// (envelope_key_mismatch) is Invalid.
+// It returns the verdict and messages, which are empty unless Invalid or
+// Unchecked.
 // It never panics.
 func VerifyRecordSignatureWithKeys(value interface{}, candidates []cosekey.Key) (string, []string) {
 	verdict, messages, _ := gradeRecord(value, candidates)
@@ -114,25 +122,27 @@ func gradeRecord(value interface{}, candidates []cosekey.Key) (string, []string,
 	if err != nil {
 		return malformed(err)
 	}
-	result := VerifyWithKeys(capsuleID, data, candidates)
-	ok := result.OK
-	if ok {
-		keyHex, isString := record["key_id"].(string)
-		if !isString {
-			return malformed(fmt.Errorf("key_id is not a string"))
-		}
-		key, err := hex.DecodeString(keyHex)
-		if err != nil {
-			return malformed(err)
-		}
-		ok = keyIDBinds(key, result)
+	keyHex, isString := record["key_id"].(string)
+	if !isString {
+		return malformed(fmt.Errorf("key_id is not a string"))
 	}
-	if ok {
+	key, err := hex.DecodeString(keyHex)
+	if err != nil {
+		return malformed(err)
+	}
+	result := VerifyWithKeys(capsuleID, data, candidates)
+	if result.OK && keyIDBinds(key, result) {
 		return Authored, nil, result
 	}
 	if len(result.Findings) > 0 {
 		switch finding := result.Findings[0]; finding.Code {
-		case "envelope_key_unresolved", "envelope_key_mismatch":
+		case "envelope_key_unresolved":
+			// No candidate key: the signature could not be checked, which
+			// AAC -07 Key discovery reports apart from an invalid one.
+			if keyIDCouldBind(key, data) {
+				return Unchecked, []string{fmt.Sprintf("capsule_id=%s: producer envelope key not resolved (%s): %s", carried, finding.Code, finding.Detail)}, none
+			}
+		case "envelope_key_mismatch":
 			return Invalid, []string{fmt.Sprintf("capsule_id=%s: producer envelope key error (%s): %s", carried, finding.Code, finding.Detail)}, none
 		}
 	}
@@ -142,6 +152,20 @@ func gradeRecord(value interface{}, candidates []cosekey.Key) (string, []string,
 	}
 	return Invalid, []string{fmt.Sprintf("capsule_id=%s: self-attested %s signature does not verify against key_id -- "+
 		"content, signature, or key_id was tampered or forged", carried, kind)}, none
+}
+
+// keyIDCouldBind reports whether keyID could name the key an unresolved
+// envelope's kid names, with no key to check: a thumbprint length its alg
+// allows (SHA-384 for -50 only), equal to kid under kid's own hash. Under the
+// other hash (ML-DSA-87 only) it cannot be told apart without the key.
+func keyIDCouldBind(keyID, data []byte) bool {
+	alg, known := protectedAlg(data)
+	kid := ProtectedKID(data)
+	hash := cosekey.ThumbprintHash(keyID)
+	if !known || kid == nil || hash == 0 || (hash == crypto.SHA384 && alg != COSEAlgorithmMLDSA87) {
+		return false
+	}
+	return len(keyID) != len(kid) || bytes.Equal(keyID, kid)
 }
 
 // keyIDBinds reports whether keyID names the key a verified envelope was
@@ -163,15 +187,21 @@ func keyIDBinds(keyID []byte, result VerificationResult) bool {
 // namesMLDSA reports whether an envelope's protected alg is -49 or -50, to
 // word a failure; VerificationResult.Alg is set only for a verified one.
 func namesMLDSA(data []byte) bool {
+	alg, known := protectedAlg(data)
+	return known && alg != COSEAlgorithmEdDSA
+}
+
+// protectedAlg is an envelope's protected alg, when it is one this profile
+// knows; it verifies nothing.
+func protectedAlg(data []byte) (int64, bool) {
 	if len(data) > maxEnvelopeBytes {
-		return false
+		return 0, false
 	}
 	protected, _, _, err := decodeEnvelope(data)
 	if err != nil {
-		return false
+		return 0, false
 	}
-	alg, known := envelopeAlgorithm(protected.get(1))
-	return known && alg != COSEAlgorithmEdDSA
+	return envelopeAlgorithm(protected.get(1))
 }
 
 // recordCapsuleID recomputes the Capsule ID a record declares by its

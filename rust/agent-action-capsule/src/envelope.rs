@@ -546,6 +546,11 @@ pub const UNCLAIMED: &str = "unclaimed";
 /// [`verify_record_signature`]: a half claim, or an envelope that does not
 /// verify.
 pub const INVALID: &str = "invalid";
+/// [`verify_record_signature`]: a well-formed ML-DSA envelope whose `kid` no
+/// candidate key matches (`envelope_key_unresolved`), with a `key_id` that
+/// could name that key: the signature could not be checked. Never a pass, and
+/// not a forgery (AAC -07 Key discovery).
+pub const UNCHECKED: &str = "unchecked";
 
 /// Decodes hex digit pairs, either case, with no whitespace
 /// (`(?:[0-9a-fA-F]{2})+`): the form of a record's `signature` and `key_id`.
@@ -580,15 +585,18 @@ fn record_capsule_id(record: &Map<String, Value>) -> Result<String, String> {
     json_digest(&Value::Object(canonical)).map_err(|e| e.to_string())
 }
 
-/// Grades a record's producer signature: [`AUTHORED`], [`UNCLAIMED`] or
-/// [`INVALID`] (Python `verify_record_signature`).
+/// Grades a record's producer signature: [`AUTHORED`], [`UNCLAIMED`],
+/// [`INVALID`] or [`UNCHECKED`] (Python `verify_record_signature`).
 ///
 /// `signature` is the hex Producer Envelope and `key_id` the hex raw Ed25519
 /// public key. Neither present is unclaimed (an unsigned record, not a
 /// forgery). One without the other, or an envelope that does not verify under
 /// `key_id` over the Capsule ID recomputed from the record's own content
 /// (`jcs`), is invalid. The carried `capsule_id` is
-/// not read. The messages are empty unless the verdict is invalid; their text
+/// not read. An ML-DSA envelope whose `kid` no candidate matches is unchecked
+/// when `key_id` could name that key; a candidate of the wrong `kty` or `alg`
+/// is invalid. The messages are empty unless the verdict is invalid or
+/// unchecked; their text
 /// is not part of any contract. A record that nests arrays and objects
 /// deeper than 128 levels is invalid. Never panics.
 pub fn verify_record_signature(record: &Value) -> (&'static str, Vec<String>) {
@@ -622,19 +630,44 @@ pub(crate) fn record_signer(
 /// The protected `kid` header of a producer envelope. It verifies nothing:
 /// after [`verify_with_keys`] succeeds on the same bytes, it is the `key_id` a
 /// record carrying them states.
-#[cfg(feature = "strict")]
 pub(crate) fn protected_kid(data: &[u8]) -> Option<Vec<u8>> {
-    if data.len() > MAX_ENVELOPE_BYTES {
-        return None;
-    }
-    let envelope = decode_envelope(data).ok()?;
-    envelope
-        .protected
+    protected_header(data)?
         .into_iter()
         .find_map(|(label, value)| match value {
             Item::Bytes(kid) if label == 4 => Some(kid),
             _ => None,
         })
+}
+
+/// The protected `alg` of a producer envelope, when the profile knows it. It
+/// verifies nothing.
+fn protected_alg(data: &[u8]) -> Option<i64> {
+    let header = protected_header(data)?;
+    envelope_algorithm(header.iter().find(|(label, _)| *label == 1).map(|(_, v)| v))
+}
+
+fn protected_header(data: &[u8]) -> Option<Vec<(i128, Item)>> {
+    if data.len() > MAX_ENVELOPE_BYTES {
+        return None;
+    }
+    Some(decode_envelope(data).ok()?.protected)
+}
+
+/// Whether `key_id` could name the key an unresolved envelope's `kid` names,
+/// with no key to check: a thumbprint length its alg allows (SHA-384 for -50
+/// only), equal to `kid` under `kid`'s own hash. Under the other hash
+/// (ML-DSA-87 only) it cannot be told apart without the key.
+fn key_id_could_bind(key_id: &[u8], data: &[u8]) -> bool {
+    let (Some(alg), Some(kid)) = (protected_alg(data), protected_kid(data)) else {
+        return false;
+    };
+    let Some(hash) = cosekey::ThumbprintHash::for_kid_length(key_id.len()) else {
+        return false;
+    };
+    if hash == cosekey::ThumbprintHash::Sha384 && alg != cosekey::ALG_MLDSA87 {
+        return false;
+    }
+    key_id.len() != kid.len() || key_id == kid.as_slice()
 }
 
 /// [`verify_record_signature_with_keys`] with the envelope's verification,
@@ -696,6 +729,23 @@ fn grade_record(
     let result = verify_with_keys(&capsule_id, &envelope, candidates);
     if result.ok && key_id_binds(&key, &result) {
         return (AUTHORED, Vec::new(), Some(result));
+    }
+    if let Some(finding) = result.findings.first() {
+        let message = |what: &str| {
+            vec![format!(
+                "capsule_id={cid}: producer envelope key {what} ({}): {}",
+                finding.code, finding.detail
+            )]
+        };
+        match finding.code.as_str() {
+            // No candidate key: the signature could not be checked, which AAC
+            // -07 Key discovery reports apart from an invalid one.
+            "envelope_key_unresolved" if key_id_could_bind(&key, &envelope) => {
+                return (UNCHECKED, message("not resolved"), None);
+            }
+            "envelope_key_mismatch" => return (INVALID, message("error"), None),
+            _ => {}
+        }
     }
     (
         INVALID,

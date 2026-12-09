@@ -259,9 +259,13 @@ def test_record_with_ml_dsa_signature_is_authored_through_candidates(alg: int) -
     assert pe.verify_record_signature(forged, [key])[0] == pe.INVALID
     # the raw ML-DSA public key is not the key_id
     assert pe.verify_record_signature({**record, "key_id": key.pub.hex()}, [key])[0] == pe.INVALID
-    # no candidates: unresolved, hence invalid
+    # no candidates: unresolved, a check that could not run (AAC -07 Key discovery)
     verdict, messages = pe.verify_record_signature(record)
-    assert verdict == pe.INVALID and "envelope_key_unresolved" in messages[0] and "Ed25519" not in messages[0]
+    assert verdict == pe.UNCHECKED
+    assert messages == [
+        f"capsule_id={record.get('capsule_id', '<none>')}: producer envelope key not resolved "
+        "(envelope_key_unresolved): no candidate key has the COSE Key Thumbprint in kid"
+    ]
     assert "ML-DSA signature does not verify" in pe.verify_record_signature(
         {**record, "signature": record["signature"][:-2] + "00"}, [key]
     )[1][0]
@@ -313,3 +317,41 @@ def test_record_with_ml_dsa_65_refuses_a_sha384_key_id() -> None:
     record, key = _record(-49)
     record["key_id"] = cosekey.thumbprint(key, "sha384").hex()
     assert pe.verify_record_signature(record, [key])[0] == pe.INVALID
+
+
+@needs_mldsa
+@pytest.mark.parametrize("alg", [-49, -50])
+def test_record_unresolved_key_is_unchecked_only_when_key_id_could_name_it(alg: int) -> None:
+    record, key = _record(alg)
+    # same hash as kid, another value: known not to bind, even with no key
+    other = {**record, "key_id": hashlib.sha256(b"other").hexdigest()}
+    assert pe.verify_record_signature(other)[0] == pe.INVALID
+    # not a thumbprint length, or not hex
+    assert pe.verify_record_signature({**record, "key_id": "00" * 31})[0] == pe.INVALID
+    assert pe.verify_record_signature({**record, "key_id": "zz" * 32})[0] == pe.INVALID
+    # a 48-byte (SHA-384) key_id is allowed for -50 only
+    wide = {**record, "key_id": cosekey.thumbprint(key, "sha384").hex()}
+    assert pe.verify_record_signature(wide)[0] == (pe.UNCHECKED if alg == -50 else pe.INVALID)
+    # the matching key resolves it and the signature is checked: a bad one is invalid
+    bad = {**record, "signature": record["signature"][:-2] + ("00" if record["signature"][-2:] != "00" else "01")}
+    assert pe.verify_record_signature(bad)[0] == pe.UNCHECKED
+    assert pe.verify_record_signature(bad, [key])[0] == pe.INVALID
+
+
+@needs_mldsa
+def test_record_key_mismatch_stays_invalid_and_says_key_error() -> None:
+    # alg -49, but kid is the thumbprint of an AKP key whose alg is -50
+    record = {"canonicalization_id": "jcs", "capsule_version": 4, "action": "demo"}
+    private, key = _mldsa_key(-49)
+    wrong_alg = cosekey.Key(cosekey.KTY_AKP, -50, 0, key.pub)
+    kid = cosekey.thumbprint(wrong_alg, "sha256")
+    payload = bytes.fromhex(pe._record_capsule_id(record))
+    protected_bytes = cbor2.dumps({1: -49, 3: CONTENT_TYPE, 4: kid}, canonical=True)
+    signature = private.sign(pe._sig_structure(protected_bytes, payload))
+    envelope = cbor2.dumps(cbor2.CBORTag(18, [protected_bytes, {}, payload, signature]))
+    record = {**record, "signature": envelope.hex(), "key_id": kid.hex()}
+    verdict, messages = pe.verify_record_signature(record, [wrong_alg])
+    assert verdict == pe.INVALID
+    assert "producer envelope key error (envelope_key_mismatch)" in messages[0]
+    # with no candidates the same record is unresolved
+    assert pe.verify_record_signature(record)[0] == pe.UNCHECKED

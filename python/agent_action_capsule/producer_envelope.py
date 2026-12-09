@@ -303,8 +303,9 @@ __all__ = [
 AUTHORED = "authored"
 UNCLAIMED = "unclaimed"
 INVALID = "invalid"
-# The envelope is well formed and names key_id, but this runtime cannot check
-# its signature algorithm (no ML-DSA backend): neither authored nor forged.
+# The envelope is well formed and names key_id, but its signature could not be
+# checked: this runtime has no ML-DSA backend, or no candidate key matches its
+# kid. Neither authored nor forged.
 UNCHECKED = "unchecked"
 
 
@@ -347,6 +348,27 @@ def _key_id_binds(key_id: bytes, result: VerificationResult, keys: Sequence[cose
     return key is not None and cosekey.thumbprint(key, algorithm) == key_id
 
 
+def _protected_alg(envelope: bytes) -> int | None:
+    """The protected ``alg`` of an envelope that already passed the structural checks."""
+    protected_bytes = strict_decode(envelope).value[0]
+    alg = cbor2.loads(protected_bytes).get(1)
+    return alg if type(alg) is int else None
+
+
+def _key_id_could_bind(key_id: bytes, kid: bytes | None, alg: int | None) -> bool:
+    """Whether ``key_id`` could name the key ``kid`` names, with no key to check.
+
+    ``key_id`` must be a thumbprint length its alg allows (SHA-384 for -50
+    only). Under the same hash as ``kid`` it names that key only if it equals
+    ``kid``; under the other hash (ML-DSA-87 only) it cannot be told apart
+    without the key.
+    """
+    algorithm = cosekey.thumbprint_hash(key_id)
+    if kid is None or algorithm is None or (algorithm == "sha384" and alg != COSE_ALGORITHM_MLDSA87):
+        return False
+    return key_id == kid if len(key_id) == len(kid) else True
+
+
 def verify_record_signature(record: object, keys: Sequence[cosekey.Key] | None = None) -> tuple[str, list[str]]:
     """Grade a record's producer signature: ``authored``, ``unclaimed``, ``invalid`` or ``unchecked``.
 
@@ -359,7 +381,11 @@ def verify_record_signature(record: object, keys: Sequence[cosekey.Key] | None =
     or an envelope that does not verify over the Capsule ID recomputed from the
     record's own content (``jcs``) with ``key_id`` bound to its key, is
     ``invalid``. A structurally valid envelope whose ML-DSA signature this
-    runtime cannot check, and whose ``key_id`` matches, is ``unchecked``. The
+    runtime cannot check, and whose ``key_id`` matches, is ``unchecked``; so is
+    one whose ``kid`` no candidate key matches (``envelope_key_unresolved``),
+    when ``key_id`` could name that key: a check that could not run, never a
+    pass. A candidate with the wrong ``kty`` or ``alg``
+    (``envelope_key_mismatch``) is ``invalid``. The
     carried ``capsule_id`` is not read. Returns ``(verdict, messages)``;
     ``messages`` is empty unless ``invalid`` or ``unchecked``. Never raises.
     """
@@ -380,7 +406,18 @@ def verify_record_signature(record: object, keys: Sequence[cosekey.Key] | None =
                 raise ValueError(f"{member} is not hex")
         result = verify_producer_envelope(_record_capsule_id(record), bytes.fromhex(record["signature"]), keys)
         key_id = bytes.fromhex(record["key_id"])
-        bound = _key_id_binds(key_id, result, keys)
+        code = result.findings[0].code if result.findings else ""
+        if code == "envelope_key_unresolved":
+            # No candidate key: the signature could not be checked, which AAC
+            # -07 Key discovery reports apart from an invalid one. key_id must
+            # still be one that could name the key kid names.
+            if _key_id_could_bind(key_id, result.kid, _protected_alg(bytes.fromhex(record["signature"]))):
+                return UNCHECKED, [
+                    f"capsule_id={cid}: producer envelope key not resolved ({code}): {result.findings[0].detail}"
+                ]
+            bound = False
+        else:
+            bound = _key_id_binds(key_id, result, keys)
         ok = result.ok and bound
         unchecked = not result.ok and not result.signature_checked and bound
     except (KeyError, ValueError, TypeError, RecursionError) as exc:
@@ -389,9 +426,8 @@ def verify_record_signature(record: object, keys: Sequence[cosekey.Key] | None =
         return AUTHORED, []
     if unchecked:
         return UNCHECKED, [f"capsule_id={cid}: {result.detail}"]
-    code = result.findings[0].code if result.findings else ""
-    if code in ("envelope_key_unresolved", "envelope_key_mismatch"):
-        return INVALID, [f"capsule_id={cid}: producer envelope key not resolved ({code}): {result.findings[0].detail}"]
+    if code == "envelope_key_mismatch":
+        return INVALID, [f"capsule_id={cid}: producer envelope key error ({code}): {result.findings[0].detail}"]
     # An ML-DSA envelope that got as far as key selection names its kid.
     kind = "ML-DSA" if result.kid is not None and result.alg != COSE_ALGORITHM_EDDSA else "Ed25519"
     return INVALID, [

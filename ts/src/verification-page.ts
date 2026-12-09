@@ -4,6 +4,7 @@ import type {
   StrictBundleResult,
   StrictClaim,
   StrictClaimName,
+  StrictRecordResult,
   VerifiedBundleContext,
   ExtensionInterpreterId,
   ExtensionResult,
@@ -529,17 +530,49 @@ const findingNames = (findings: readonly string[]): string[] => [
 // verifier's finding so a reader can match it to a full verifier's report.
 // A proof claim whose only finding is `checkpoint_unverified` is left to the
 // checkpoint sentence.
-function notShownWords(claim: StrictClaim, records: number): string {
+function notShownWords(
+  claim: StrictClaim,
+  strictRecords: readonly StrictRecordResult[],
+): string {
+  const records = strictRecords.length;
   const names = findingNames(claim.findings);
   if (claim.name === "checkpoint")
     return names.includes("checkpoint_signature_absent")
       ? "the checkpoint signature, because the checkpoint is not signed (checkpoint_signature_absent)"
       : `the checkpoint signature, which this page cannot check (${names.join(", ")})`;
   if (claim.name === "signatures") {
-    const unsigned = claim.findings.length;
-    return unsigned === records
-      ? "any record's producer signature, because no record is signed (producer_signature_unclaimed)"
-      : `the producer signature of ${unsigned} of ${recordsWord(records)}, because ${unsigned === 1 ? "that record is" : "those records are"} not signed (producer_signature_unclaimed)`;
+    const named = (name: string): string[] =>
+      claim.findings
+        .filter((finding) => finding.split(":", 1)[0] === name)
+        .map((finding) => finding.slice(name.length + 1));
+    const parts: string[] = [];
+    // An ML-DSA record whose key no candidate resolves: its signature could
+    // not be checked (AAC -07 Key discovery). Name the key it names.
+    const unchecked = named("producer_signature_unchecked");
+    if (unchecked.length > 0) {
+      const keyIds = [
+        ...new Set(
+          unchecked.map(
+            (id) =>
+              strictRecords.find((record) => record.capsuleId === id)?.keyId ??
+              "unknown",
+          ),
+        ),
+      ].join(", ");
+      parts.push(
+        unchecked.length === 1
+          ? `the producer signature of 1 of ${recordsWord(records)}, because the key it names (key_id ${keyIds}) was not supplied (producer_signature_unchecked)`
+          : `the producer signatures of ${unchecked.length} of ${recordsWord(records)}, because the keys they name (key_id ${keyIds}) were not supplied (producer_signature_unchecked)`,
+      );
+    }
+    const unsigned = named("producer_signature_unclaimed").length;
+    if (unsigned > 0)
+      parts.push(
+        unsigned === records
+          ? "any record's producer signature, because no record is signed (producer_signature_unclaimed)"
+          : `the producer signature of ${unsigned} of ${recordsWord(records)}, because ${unsigned === 1 ? "that record is" : "those records are"} not signed (producer_signature_unclaimed)`,
+      );
+    return parts.join("; ");
   }
   const rest = names.filter((name) => name !== "checkpoint_unverified");
   if (names.length > 0 && rest.length === 0) return "";
@@ -643,7 +676,7 @@ function bannerWords(
     if (verdict === "incomplete") {
       const notChecked = strict.claims
         .filter((entry) => entry.status !== "pass" || entry.findings.length > 0)
-        .map((entry) => notShownWords(entry, strict.records.length))
+        .map((entry) => notShownWords(entry, strict.records))
         .filter((words) => words !== "");
       // With nothing to name, the banner's own line says it all.
       if (notChecked.length > 0)

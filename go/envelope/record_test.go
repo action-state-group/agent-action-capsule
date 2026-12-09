@@ -7,6 +7,7 @@ import (
 	"crypto/mldsa"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
@@ -127,11 +128,15 @@ func TestVerifyRecordSignatureWithKeysMLDSA(t *testing.T) {
 		"key_id not hex":     {changed(record, "key_id", "zz"), keys, "malformed"},
 		"tampered content":   {changed(record, "action_type", "other"), keys, "ML-DSA signature"},
 		"tampered signature": {changed(record, "signature", flipLast(t, record["signature"].(string))), keys, "ML-DSA signature"},
-		"no candidates":      {record, nil, "envelope_key_unresolved"},
-		"wrong candidate":    {record, []cosekey.Key{other}, "envelope_key_unresolved"},
+		// No candidate matches kid, but key_id is known not to name it.
+		"unresolved, another key_id of kid's hash": {changed(record, "key_id", hex.EncodeToString(cosekey.Thumbprint(other, crypto.SHA256))),
+			nil, "ML-DSA signature"},
+		"unresolved, -49 with a SHA-384 key_id": {mldsaRecord(t, private65, COSEAlgorithmMLDSA65, key65, crypto.SHA256, crypto.SHA384), nil, "ML-DSA signature"},
+		"unresolved, key_id not a thumbprint":   {changed(record, "key_id", "00"), nil, "ML-DSA signature"},
+		"unresolved, key_id not hex":            {changed(record, "key_id", "zz"), nil, "malformed"},
 		// -50 whose kid selects the -49 candidate.
 		"candidate of another alg": {mldsaRecord(t, private87, COSEAlgorithmMLDSA87, key65, crypto.SHA256, crypto.SHA256),
-			keys, "envelope_key_mismatch"},
+			keys, "producer envelope key error (envelope_key_mismatch): "},
 	} {
 		verdict, messages := VerifyRecordSignatureWithKeys(tc.record, tc.keys)
 		assert.Equal(t, Invalid, verdict, name)
@@ -139,8 +144,28 @@ func TestVerifyRecordSignatureWithKeysMLDSA(t *testing.T) {
 		assert.Contains(t, messages[0], tc.message, name)
 	}
 
+	// No candidate matches kid: a check that could not run (AAC -07 Key
+	// discovery), never a pass and not a forgery.
+	for name, tc := range map[string]struct {
+		record map[string]interface{}
+		keys   []cosekey.Key
+	}{
+		"no candidates":              {record, nil},
+		"wrong candidate":            {record, []cosekey.Key{other}},
+		"tampered signature, no key": {changed(record, "signature", flipLast(t, record["signature"].(string))), nil},
+		"-50 kid 256, key_id SHA384": {mldsaRecord(t, private87, COSEAlgorithmMLDSA87, key87, crypto.SHA256, crypto.SHA384), nil},
+		"-50 kid 384, key_id SHA256": {mldsaRecord(t, private87, COSEAlgorithmMLDSA87, key87, crypto.SHA384, crypto.SHA256), nil},
+	} {
+		verdict, messages := VerifyRecordSignatureWithKeys(tc.record, tc.keys)
+		assert.Equal(t, Unchecked, verdict, name)
+		assert.Equal(t, []string{fmt.Sprintf("capsule_id=%v: producer envelope key not resolved (envelope_key_unresolved): "+
+			"no candidate key has the COSE Key Thumbprint in kid", tc.record["capsule_id"])}, messages, name)
+		_, signed := RecordSigner(tc.record, tc.keys)
+		assert.False(t, signed, name)
+	}
+
 	verdict, _ := VerifyRecordSignature(record)
-	assert.Equal(t, Invalid, verdict)
+	assert.Equal(t, Unchecked, verdict)
 }
 
 // The failure wording for an EdDSA record is the one it had before ML-DSA.
