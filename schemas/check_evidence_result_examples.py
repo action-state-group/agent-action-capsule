@@ -2070,6 +2070,18 @@ def main() -> int:
         findings.append(f"MUTANT-DID-NOT-FLIP {name}: a claim period the cited Close does not carry was not reported CLOSE-PERIOD")
     else:
         print(f"OK  MUTANT        {name} -- a claim period the cited Close does not carry is reported CLOSE-PERIOD")
+    # A reconciling Close carries exactly one `cites` link (close-v1.json).
+    link = {"type": "cites", "target": "0" * 64}
+    reconcile = {"tallies": dict.fromkeys(("matched", "a_only", "b_only", "conflicting", "insufficient",
+                                           "unresolved"), 0), "status": "UNILATERAL"}
+    body = dict(next(r for r in records if json_digest(r) == cited)["statement"], reconcile=reconcile)
+    for label, links, valid in (("one", [link], True), ("none", [], False), ("two", [link, link], False)):
+        if close_v1.is_valid(dict(body, **{"x-evidence-links": links})) is not valid:
+            findings.append(f"MUTANT-DID-NOT-FLIP {name}: a reconciling Close with {label} `cites` link(s) "
+                            f"was {'refused' if valid else 'accepted'}")
+        else:
+            print(f"OK  MUTANT        {name} -- a reconciling Close with {label} `cites` link(s) is "
+                  f"{'accepted' if valid else 'refused'}")
 
     if findings:
         print("\nFAIL — findings:")

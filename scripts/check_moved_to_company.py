@@ -67,6 +67,10 @@ HELD_COMPANY_SPECS = {"personal-agent-history-profile-v0.md"}
 HELD_AT_COMPANY = re.compile(r"company copy|company-held|company home", re.IGNORECASE)
 
 
+# Registry rows whose only definition left with a moved spec.
+MOVED_REGISTRY_ROWS = re.compile(r"^\| `(standard_history/\d+|adjudicated\([^`]*\))` \|", re.MULTILINE)
+
+
 def problems(root=ROOT):
     out = []
     for rel in MOVED_SPEC_PATHS + MOVED_FILES + ["vectors/%s" % s for s in MOVED_VECTOR_SETS]:
@@ -89,6 +93,10 @@ def problems(root=ROOT):
                 out.append("%s:%d links to a moved spec, which is not in this repository" % (path.relative_to(root), n))
             elif pattern.search(line) and not HELD_AT_COMPANY.search(line):
                 out.append("%s:%d names a moved spec without saying it is company-held" % (path.relative_to(root), n))
+    registry = root / "spec/REGISTRY.md"
+    if registry.exists():
+        for token in MOVED_REGISTRY_ROWS.findall(registry.read_text(encoding="utf-8")):
+            out.append("spec/REGISTRY.md still has the row for %s, defined only at the company home" % token)
     return out
 
 

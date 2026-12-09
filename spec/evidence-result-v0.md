@@ -724,14 +724,14 @@ A claim reads these three record parts. This document defines them; another docu
 cites this section.
 
 **`x-evidence-links`.** A link from one evidence record to another, in the sense of the Evidence
-Layer's "Typed Links" (`draft-mih-agent-evidence-layer-00`; `REGISTRY.md` §18), is not a Capsule
+Layer's "Typed Links" (`draft-mih-agent-evidence-layer-01`; `REGISTRY.md` §18), is not a Capsule
 citation and never takes a `citation_purpose`. Until a published spec registers a carriage, a record
 that carries Evidence Layer links outside the draft's record header does so in the extension member
 `x-evidence-links`:
 
 ```
 x-evidence-links:            # OPTIONAL unless a record shape below requires it
-  - type: cites | adjudicates | supersedes | acknowledges | rebuts | closes
+  - type: <a link type of REGISTRY.md §18>
     target: <64-hex>         # the target record's digest
 ```
 
@@ -756,7 +756,7 @@ close:
   reconcile?:
     tallies: { matched, a_only, b_only, conflicting, insufficient, unresolved: integer }
     status: AGREED | UNILATERAL | CONTESTED
-  x-evidence-links?: [ { type, target }, ... ]   # §0a — REQUIRED if reconcile present, with
+  x-evidence-links?: [ { type, target }, ... ]   # REQUIRED if reconcile present, with
                                                  #   exactly one `cites` link: target = the
                                                  #   peer's Close for the same period
 ```
@@ -764,6 +764,8 @@ close:
 `head` and `counts_by_kind` describe the range the Close covers, not the period and not the store. The
 range is a contiguous run of its own store's records, in the store's append order, ending at the record
 `head` names; `counts_by_kind` counts every record in it by `record_type`, and never the Close itself.
+Its `closes` links name the records in that range it binds as reconciled, which can be all of them or
+a subset.
 The range can begin before `period.start`, and it need not end at the store's last record. When it is
 empty, `head` is the digest of the record immediately before it; a store with no such record seals no
 such Close. `period` is the period the Close is for, which is how Closes of the same period are matched
@@ -788,7 +790,8 @@ calibration-summary:
 ```
 
 `agreement.k <= agreement.n` and `drift.k <= drift.n` are cross-field constraints JSON Schema cannot
-express; a conforming verifier MUST check both in addition to schema validation.
+express; a verifier that validates a `calibration-summary/v1` record MUST check both in addition to
+schema validation. (§4.1's Result verifier reads only the record's `record_version`.)
 
 ## 5. Evidence and proofs
 

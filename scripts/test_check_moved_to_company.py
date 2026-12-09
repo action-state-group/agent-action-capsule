@@ -62,3 +62,11 @@ def test_vector_sets_mapping_entry_is_reported(tmp_path):
     mapping["vectors/standard-history-v0/"] = {}
     (root / "scripts/vector_sets.json").write_text(json.dumps(mapping))
     assert any("vector_sets.json still maps vectors/standard-history-v0/" in p for p in check.problems(root))
+
+
+def test_a_moved_registry_row_is_reported(tmp_path):
+    root = copy_tree(tmp_path)
+    with open(root / "spec/REGISTRY.md", "a", encoding="utf-8") as f:
+        f.write("| `standard_history/5` | x |\n| `adjudicated(outcome, judge, pack)` | x |\n")
+    found = check.problems(root)
+    assert any("standard_history/5" in p for p in found) and any("adjudicated(" in p for p in found)
