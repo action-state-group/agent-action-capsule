@@ -2486,9 +2486,10 @@ export interface BuildUnprovenBundleOptions {
    * The caller's COSE_Key public keys for records signed with ML-DSA (-49,
    * -50), used only to check the result: the records are carried as given, and
    * an ML-DSA record's `key_id` is a thumbprint of the key that verifies it. A
-   * record whose signature does not verify under them is refused; one whose key
-   * none of them resolves, or that this runtime cannot check, is carried as
-   * `unchecked`, and {@link verifyBundle} never counts it as a pass.
+   * record whose signature does not verify under them is refused. One whose
+   * `kid` none of them matches, while its `key_id` could name that key, or one
+   * this runtime cannot check, is carried as `unchecked`, and
+   * {@link verifyBundle} never counts it as a pass.
    */
   readonly candidateKeys?: readonly CoseKey[];
 }

@@ -149,8 +149,9 @@ The Bundle producers take the same keys.
 that does not verify under one of them (or that this runtime cannot check), and
 sets the record's `key_id` to its envelope's `kid`.
 `build_unproven_bundle(..., candidate_keys=keys)` carries records as given, but
-refuses one whose ML-DSA signature does not verify under them; one this runtime
-cannot check is carried and never counted as a pass. Both need only the public
+refuses one whose ML-DSA signature does not verify under them. One whose `kid`
+none of them matches, while its `key_id` could name that key, or one this
+runtime cannot check, is carried as `unchecked` and never counted as a pass. Both need only the public
 keys, never a signing key.
 
 Strict mode needs `agent-action-capsule[bundle,envelope]`.

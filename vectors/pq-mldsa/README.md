@@ -57,8 +57,9 @@ length the algorithm does not allow, or a value other than `kid` under
 verification returns; only the verdict is compared, not error messages.
 
 A runtime with no ML-DSA verifier (the Python and TypeScript libraries on some
-platforms) reports `unchecked` in place of `authored` or `invalid`
-once it reaches the signature check. Such a runtime compares
+platforms) reports `unchecked` for a record that passes every other check
+and stops only at the signature itself; a `key_id` that does not name the
+matching candidate stays `invalid`. Such a runtime compares
 `expected.without_mldsa` when a case gives it, and otherwise reads an
 expected `authored` as `unchecked`; `expected.verdict` is for a runtime
 that verifies ML-DSA.
