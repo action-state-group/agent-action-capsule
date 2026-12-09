@@ -10,9 +10,9 @@ no such tag. The Rust crates keep their own changelogs:
 only a version (`## 0.12.0` and older) are repository-wide releases from before per-package tags;
 each says which tags it matches.
 
-## Unreleased
+## ts 0.18.0 — 2026-12-09
 
-Not in a `ts` tag yet: the entries below come after `ts/v0.17.1`. The ones that touched Python or Go also ship in `python/v0.20.0` or `go/v0.27.0`, under those headings. The Rust crates keep their own Unreleased sections. An entry that touches several packages is listed under each package that shipped it, or has not yet.
+Everything after `ts/v0.17.1`. The entries that touched Python or Go also shipped in `python/v0.20.0` or `go/v0.27.0`, under those headings, except the Evidence Bundle producers entry below: its Python half is not in a Python release yet. The Rust crates keep their own changelogs.
 
 - Spec: `spec/verification-display-v0.md` §6.2 lets a Result page draw the Result's aggregate before the verification banner with any notice that qualifies it (for example, that all its records are backfilled) (agent-action-capsule#734). Text only; no wire, vector or verifier change.
 
@@ -96,6 +96,22 @@ Not in a `ts` tag yet: the entries below come after `ts/v0.17.1`. The ones that 
 - New vector set `vectors/standard-history-reader/` (26 cases), run by Python, Go and TypeScript: how the reference card checks handle input SH does not describe (unknown request tokens, values that are not cards, the 128-level nesting limit, malformed policy windows, as-of times and deal entries, an `assetScale` written `2.0`). It records implementation behavior, not an SH requirement.
 
 - Interop: `docs/interop/ucp-extension.md` is a non-normative design note for a UCP extension, `org.agentactioncapsule.shopping.evidence_link`. The extension links a UCP checkout and its order to the evidence records each side keeps: a deal id, the sealed terms, the deal record (which commits to the AP2 mandate) and one record per order event, returns included (agent-action-capsule#801). The extension schema is at `schemas/ucp-extension-v0.json`. An end-to-end example is at `schemas/examples/ucp-extension/`, with its capsules in `vectors/ucp-extension/`, checked by `schemas/check_ucp_extension_examples.py` with `ucp-schema` 1.4.1 against UCP `v2026-08-25` at commit `87dd4b1f`, vendored in `schemas/vendor/ucp/` (Apache-2.0). No specification, wire or verifier change. The extension is not published or proposed to UCP.
+
+- spec(verification-display): section 6.2 makes the verification banner the page's one trust
+  statement. A `valid` verdict is drawn as verified only when an outside witness has vouched
+  for the whole log; with no witness receipt, a receipt this page cannot check, or a parent-log
+  witness that covers only some entries, the banner is `incomplete` (with `data-verdict`
+  `valid`) and names the missing witness in words. On a Result page the order is now the
+  header chrome, the answer, the banner, then the strip. `ts/src/verification-page.ts`
+  (`verificationBanner`, `witnessStanding`) and `vectors/viewer-core-text/` (25 entries, three
+  new banner states) follow.
+  Readers of `data-verdict`: `valid` no longer implies `data-verify="verified"`; an unwitnessed
+  page is `data-verify="incomplete"` with `data-verdict="valid"`.
+
+- Python and TypeScript: the Evidence Bundle producers (`build_evidence_bundle`, `build_unproven_bundle`, `buildEvidenceBundle`, `buildUnprovenBundle`) take caller-supplied ML-DSA candidate COSE_Keys (`candidate_keys` / `candidateKeys`), as the Go and Rust producers do. A producer reading a record from a store sets an ML-DSA record's `key_id` to its envelope's `kid`. Ed25519 records are unchanged. ([#841](https://github.com/action-state-group/agent-action-capsule/issues/841))
+
+- CI: the ERC-8183 adapter, Nostr mailbox and evidence commitment carrier drift checks now run in
+  `vectors.yml`, and their three workflows are removed (#848).
 
 ## python 0.20.0 — 2026-12-08
 
