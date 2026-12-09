@@ -38,7 +38,7 @@ its answers (§6).
 |---|---|---|
 | JCS | RFC 8785 | the canonical JSON form of every entry document, committed value and opening |
 | AAC | `spec/draft-mih-scitt-agent-action-capsule-06.md` | the JSON value conventions for digest-bearing material: no floating-point values, and integers inside the IEEE-754 safe range (the paragraph that fixes `canonicalization_id: "jcs"`) |
-| CLL | the Checkpointed Local Log (`draft-mih-scitt-checkpointed-local-log`), with the checkpoint statement form of its Go module v0.4.0 (`github.com/action-state-group/checkpointed-local-log/go`, tag `go/v0.4.0`), whose commitment encoding departs from the draft's (SF-10) | the log, its entries (32-byte ids) and leaf pre-image `0x00 \|\| entry`, its signed COSE checkpoint statement (log id, MMR size, peaks, key id, time) and its verification, and its MMR consistency proofs |
+| CLL | the Checkpointed Local Log (`draft-mih-scitt-checkpointed-local-log`), with the checkpoint statement form its Go module v0.4.0 reads and writes (`github.com/action-state-group/checkpointed-local-log/go`, tag `go/v0.4.0`, `checkpoint.ParseRecord` and `Record.VerifySignature`), which follows draft -01 with the departures SF-10 names | the log, its entries (32-byte ids) and leaf pre-image `0x00 \|\| entry`, its signed COSE checkpoint statement (log id, MMR size, peaks, key id, time) and its verification, and its MMR consistency proofs |
 | MMR | the MMR profile for COSE Receipts (`draft-ietf-scitt-receipts-mmr-profile`), as CLL uses it | MMR node indices, MMR sizes, peaks and interior node hashing, for the inclusion check (§5.3) |
 | SHA | FIPS 180-4 | SHA-256 |
 | B64 | RFC 4648 §4 | standard base64 with padding, for byte strings inside the stamp proof's JSON (§5.2) |
@@ -179,8 +179,8 @@ including a stamp with no fact (design §2.5).
 
 (EBL `shelf_facts.go` `FormatSwitch`, `newFormatSwitch`; design §4 step 3.) A shelf log carries
 one marker, its first entry document. `last_tick` is the number of the last tick of the format
-before it. `logs` lists every log whose state the holder's stamps track at the switch (the logs later
-stamps state facts for), empty logs included, each once, sorted
+before it, `0` when that format had no tick. `logs` lists every log the holder has registered
+for its stamps when the switch is made, a log with no entry included, each once, sorted
 by log id in the byte order of its UTF-8, each with its MMR size at the switch (`0` for a log
 with no entry; EBL `shelf_stamp.go`, where the size listed is the log's MMR size). A `log_id`
 MUST be non-empty and MUST NOT be listed twice.
@@ -295,8 +295,9 @@ encodings agree with this table.)
 | `book_checkpoint`, `shelf_checkpoint` | the statement bytes in standard base64 with padding [B64] |
 | `inclusion` | `{"kind": "cll-mmr-inclusion", "seq": <the fact entry's position, from 1>, "proof": {"v": 1, "kind": "inclusion", "size": <shelf MMR size>, "leaf_index": <seq - 1>, "witness": ["<digest>", ...], "peaks_left": ["<digest>", ...], "peaks_right": ["<digest>", ...]}}` |
 
-This version does not decide whether a reader refuses a member it does not know, or an absent
-or `null` member, before §5.3 (SF-4). A reader that ignores an unknown member and reads an
+An absent `status_opening` always means no opening. This version does not decide whether a
+reader refuses a member it does not know, or another absent member or a `null` member, before
+§5.3 (SF-4). A reader that ignores an unknown member and reads an
 absent or `null` member as its zero value (empty bytes, an empty list, `0`, no opening), as EBL's
 readers do (EBL Python `StampProof.from_value`), then runs §5.3 on what it read: an unknown
 member, or a `null` `status_opening`, leaves a proof that otherwise passes still passing;
@@ -307,12 +308,16 @@ whether another absent or `null` member fails depends on which check of §5.3 re
 A verifier MUST run these checks in this order, and MUST refuse the proof at the first that fails
 (EBL `shelf_stamp_proof.go` `VerifyStampProof`):
 
-1. `book_checkpoint` parses as a CLL checkpoint statement, its signature verifies, and its MMR
-   size is the size of a complete MMR.
+1. `book_checkpoint` parses as a CLL checkpoint statement in the form of [CLL] (SF-10), its
+   signature verifies, and its MMR size is the size of a complete MMR (CLL Go v0.4.0
+   `checkpoint.ParseRecord`, `Record.VerifySignature`).
 2. `shelf_checkpoint` passes the same checks.
 3. Both checkpoints name the same signing key id. That key is the proof's key.
 4. `fact` is valid UTF-8 JSON text with no unpaired surrogate escape, and is exactly the canonical
-   JSON of a document with the book fact's members (§3.1).
+   JSON (§3.1) of an object with the members of §3.2 and no other, where `v`, `size` and
+   `prev_fact_size` are non-negative integers and every other member is a string. This step
+   checks the form only: §3.2's rules on the values, such as `size` not below
+   `prev_fact_size`, are checked by the steps below that name them and by no other.
 5. The fact's `v` is `1` and its `kind` is `book_fact`.
 6. The fact's `log_id` is the book checkpoint's log id, and its `size` is the book checkpoint's
    MMR size.
@@ -398,7 +403,9 @@ A receiver handles the record in this order (EBL `shelf_receive.go` `receiveReco
 6. An offer over the offer byte bound is refused `over_limit`. For an offer, the receiver then
    plans the room it needs under the offer bounds (per sender and in total, in count and bytes):
    the oldest offers are to be dropped first, except one the holder has answered, which is to
-   leave the bounds instead (EBL's defaults: 16 offers and 4 MiB per sender, 1024 offers and 64 MiB
+   leave the bounds instead. The sender's own bounds are met first, from that sender's offers,
+   then the total bounds, from all offers; "oldest" is by the time an offer was received, and
+   by the order received for the same time (EBL's defaults: 16 offers and 4 MiB per sender, 1024 offers and 64 MiB
    in total). Nothing is dropped yet. If the holder's books keep changing while the
    plan is made, the offer is refused `busy`, and sending it again later may succeed (EBL
    `planOfferRoom`, `ErrBusy`).
@@ -431,15 +438,19 @@ A receiver handles the stamp proof in this order (EBL `shelf_stamp_proof.go` `re
    sender for the same log at the same size is refused `invalid`, and the two checkpoints are kept
    as evidence (§6.4).
 4. If the sender's counted prefix in that log (§6.2) reaches the book checkpoint's number of
-   entries, a proof whose root the counted records up to it do not recompute is refused
-   `invalid`, and the checkpoint is kept as evidence with the digests it was recomputed over.
+   entries (the leaves of its MMR size), a proof whose root the counted records up to it do not
+   recompute is refused `invalid`, and the checkpoint is kept as evidence with the digests it
+   was recomputed over. The first `n` counted records recompute a root when their digests,
+   appended in order as the entries of an MMR (leaf and interior values as in §5.3), give peaks
+   whose root (§5.3) is that root.
 5. A proof whose book checkpoint, at that size, is already held under the same shelf checkpoint
    (by the SHA-256 of its bytes) is answered `duplicate`.
 6. Otherwise the proof is `accepted` and kept, beside any proof of the same book checkpoint under
    another shelf checkpoint.
 
-An accepted proof grants coverage to the records it covers only once the counted records reach
-its size and recompute its root; one past the records held is kept, and checked when they arrive
+An accepted proof grants coverage to the records it covers, the first records up to its number
+of entries, only once the counted prefix reaches that number and those records recompute its
+root (step 4); one past the records held is kept, and checked when they arrive
 (design §3).
 
 ### 6.4 Forks and contradictions
@@ -549,4 +560,4 @@ and changes nothing here (SF-1).
 | SF-7 | The handover a holder gives a reader of its whole shelf (every entry up to an anchor, facts with status openings, book checkpoints, consistency proofs and receipts; design §2.7) is out of scope here; its wire form is not specified. Whatever form it takes, a handover that cites a deleted record reports it as deleted, not missing (§6.6). |
 | SF-8 | Conformance vectors in this repository. EBL's vectors (`testdata/shelf/facts/vectors.json`, `testdata/shelf/receive/`) are the vectors this repository adopts for these forms, as informative test data: where they differ from this text, this text governs. This document adds none yet. |
 | SF-9 | Who may hold the journal's openings (§4.3 `auditor`), and how the holder appoints them: the provisional rule of §4.3, not ruled. |
-| SF-10 | The checkpoint statement's commitment encoding. This version takes the checkpoint statement form of CLL's Go module v0.4.0, which encodes the peaks as a canonical CBOR array and folds them into the root of §5.3; the CLL draft concatenates the peaks and specifies no folded root. CLL tracks the difference (<https://github.com/action-state-group/checkpointed-local-log/issues/261>, <https://github.com/action-state-group/checkpointed-local-log/issues/99>); moving to the draft's form is a later version of this document. |
+| SF-10 | The checkpoint statement form. This version takes the form CLL's Go module v0.4.0 reads and writes: CLL draft -01's form, with the peaks as a canonical CBOR array, plus a `consistency_proof` claim carried as a CBOR map, which -01 does not define, and the other departures from -01 that <https://github.com/action-state-group/checkpointed-local-log/issues/99> lists. Later CLL drafts concatenate the peaks and carry the consistency proof in another form (CLL tracks adopting that form: <https://github.com/action-state-group/checkpointed-local-log/issues/261>). No CLL draft specifies a folded root; the root of §5.3 is this document's. Which checkpoint form a later version of this document takes is not decided. |
