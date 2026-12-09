@@ -394,8 +394,9 @@ describe("the strict result beside the page's own checks", () => {
     expect(detail(model)).not.toContain("not signed");
   });
 
-  // key_id may name the key in the other hash (ML-DSA-87): the page names
-  // the key the envelope's kid names, which is the one the signature needs.
+  // key_id may use the other hash (ML-DSA-87), so without keys a key_id that
+  // names another key cannot be told apart: the page names the key the
+  // envelope's kid names, the one the signature needs, never key_id.
   it("an ML-DSA-87 record whose key_id uses the other hash: the page names kid", async () => {
     const bundle = structuredClone(
       strictCase("incomplete-mldsa-record-key-unresolved"),
@@ -414,7 +415,7 @@ describe("the strict result beside the page's own checks", () => {
       ),
     ) as { cases: { name: string; record: Record<string, unknown> }[] };
     const wide = pq.cases.find(
-      (c) => c.name === "mldsa87-key-unresolved-keyid-sha384",
+      (c) => c.name === "mldsa87-kid-sha256-keyid-sha384-other",
     )!.record;
     // One Capsule throughout the corpus: only the envelope and key_id change.
     expect(wide.capsule_id).toBe(bundle.records[0]!.capsule_id);
