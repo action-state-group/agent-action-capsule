@@ -32,7 +32,9 @@ describe("no Ed25519, a checkpoint the page's own checks authenticated", () => {
     expect(banner.verdict).toBe("incomplete");
     expect(banner.checkpoint).toBe("verified");
     expect(banner.state).toBe("incomplete");
-    expect(banner.detail).toBe("No record is signed.");
+    expect(banner.detail).toBe(
+      "No record is signed. No witness receipt covers this log's checkpoint, so only its producer vouches for it.",
+    );
     expect(JSON.stringify({ banner, page })).not.toContain(
       "checkpoint_unverified",
     );

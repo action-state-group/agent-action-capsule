@@ -8,6 +8,7 @@ import {
 } from "../src/bundle.js";
 import {
   buildVerificationPageModel,
+  VERIFICATION_BANNER_LINES,
   verificationBanner,
   verificationCheckLists,
 } from "../src/verification-page.js";
@@ -148,5 +149,85 @@ describe("verified bundle context: witness directory", () => {
   it("trusts no witness without one", async () => {
     const context = await buildVerifiedBundleContext(bundle);
     expect(context.strict?.parentWitness?.status).toBe("withheld");
+  });
+});
+
+describe("verification banner: the one trust statement", () => {
+  const bundleOf = (id: string) =>
+    vectors.cases.find((c) => c.id === id)!.bundle;
+  const banner = async (id: string, directory = true) =>
+    verificationBanner(
+      await buildVerifiedBundleContext(
+        bundleOf(id),
+        directory ? { witnessDirectory: vectors.witness_directory } : {},
+      ),
+      [],
+    );
+
+  it("a wholly witnessed parent log: verified", async () => {
+    const b = await banner("pos-witnessed-whole");
+    expect(b).toMatchObject({
+      state: "verified",
+      verdict: "valid",
+      line: VERIFICATION_BANNER_LINES.verified,
+      detail: "",
+    });
+  });
+
+  it("a part-witnessed parent log: incomplete, valid, never the whole log", async () => {
+    const b = await banner("pos-witnessed-part");
+    expect(b).toMatchObject({
+      state: "incomplete",
+      verdict: "valid",
+      line: VERIFICATION_BANNER_LINES.witnessPartial,
+      detail:
+        "The witnessed checkpoint covers 2 of 3 log entries, not the whole log.",
+    });
+  });
+
+  it("a receipt this page cannot check: incomplete, never witnessed", async () => {
+    const b = await banner("pos-witnessed-whole", false);
+    expect(b).toMatchObject({
+      state: "incomplete",
+      verdict: "valid",
+      line: VERIFICATION_BANNER_LINES.witnessUnchecked,
+    });
+    expect(b.detail).toContain("no outside witness is confirmed");
+  });
+
+  it("no parent-log block: incomplete, naming the missing witness", async () => {
+    const b = await banner("pos-unwitnessed");
+    expect(b).toMatchObject({
+      state: "incomplete",
+      verdict: "valid",
+      line: VERIFICATION_BANNER_LINES.noWitness,
+    });
+  });
+
+  it("a parent receipt carried while the child checkpoint is unauthenticated: not witnessed, not absent", async () => {
+    const bundle = structuredClone(bundleOf("pos-witnessed-whole")) as {
+      checkpoint?: { cose?: unknown };
+    };
+    delete bundle.checkpoint!.cose;
+    const b = verificationBanner(await buildVerifiedBundleContext(bundle), []);
+    expect(b.state).toBe("incomplete");
+    expect(b.detail).toContain("A witness receipt is carried");
+  });
+
+  it("a parent receipt that is only a stub: no witness", async () => {
+    const bundle = structuredClone(bundleOf("pos-witnessed-whole")) as {
+      extensions: Record<string, { parent: { witnesses: unknown[] } }>;
+    };
+    bundle.extensions["parent-log-witness/v1"]!.parent.witnesses = [
+      { is_stub: true },
+    ];
+    const b = verificationBanner(
+      await buildVerifiedBundleContext(bundle, {
+        witnessDirectory: vectors.witness_directory,
+      }),
+      [],
+    );
+    expect(b.state).not.toBe("verified");
+    expect(b.detail).not.toContain("A witness receipt is carried");
   });
 });

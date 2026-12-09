@@ -176,7 +176,7 @@ describe("without SubtleCrypto", () => {
     // No Ed25519, so no strict verdict; this bundle carries no signature.
     expect(banner.verdict).toBe("incomplete");
     expect(banner.detail).toBe(
-      "Neither the checkpoint nor any record is signed. Interval coverage and per-record membership are checkpoint_unverified: relative to a producer-asserted checkpoint that is not signed.",
+      "Neither the checkpoint nor any record is signed. Interval coverage and per-record membership are checkpoint_unverified: relative to a producer-asserted checkpoint that is not signed. No witness receipt covers this log's checkpoint, so only its producer vouches for it.",
     );
     expect(banner.refusal).toBeUndefined();
   });

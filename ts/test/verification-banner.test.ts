@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildVerifiedBundleContext } from "../src/bundle.js";
 import {
@@ -55,19 +57,21 @@ async function drawn(bundle: unknown): Promise<VerificationBanner> {
 }
 
 describe("verificationBanner", () => {
-  it("a fully signed bundle: verified, no details line", async () => {
+  it("a fully signed bundle with no witness receipt: incomplete, valid, naming the missing witness", async () => {
     const { bundle } = await sealEvidenceBundle(SOURCE(TEST_KEYS.a), {
       signCheckpoint: true,
     });
     const banner = await model(bundle);
     expect(banner).toEqual({
-      state: "verified",
-      line: LINES.verified,
+      state: "incomplete",
+      line: LINES.noWitness,
       verdict: "valid",
       checkpoint: "verified",
-      detail: "",
+      detail:
+        "No witness receipt covers this log's checkpoint, so only its producer vouches for it.",
       uncheckpointed: 0,
     });
+    expect(banner.line).not.toBe(LINES.verified);
     expect(await drawn(bundle)).toEqual(banner);
   });
 
@@ -81,7 +85,8 @@ describe("verificationBanner", () => {
       "This page did not check " +
         "the checkpoint signature, because the checkpoint is not signed (checkpoint_signature_absent). " +
         "Interval coverage and per-record membership are checkpoint_unverified: " +
-        "relative to a producer-asserted checkpoint that is not signed.",
+        "relative to a producer-asserted checkpoint that is not signed. " +
+        "No witness receipt covers this log's checkpoint, so only its producer vouches for it.",
     );
     expect(banner.refusal).toBeUndefined();
     expect(await drawn(bundle)).toEqual(banner);
@@ -155,5 +160,88 @@ describe("verificationBanner", () => {
       refusal: UNVERIFIED_BUNDLE_REFUSAL,
     });
     expect(await drawn(tampered)).toEqual(banner);
+  });
+});
+
+// A witness receipt carried in the checkpoint (vectors/bundle/strict) decides
+// whether a valid verdict is drawn as verified (contract section 6.2).
+describe("verificationBanner: direct witness receipts", () => {
+  const strictVectors = JSON.parse(
+    readFileSync(
+      resolve(
+        process.cwd(),
+        "..",
+        "vectors",
+        "bundle",
+        "strict",
+        "vectors.json",
+      ),
+      "utf8",
+    ),
+  ) as {
+    witness_directory: unknown;
+    cases: { id: string; bundle: Obj }[];
+  };
+  const banner = async (id: string, directory: boolean) =>
+    verificationBanner(
+      await buildVerifiedBundleContext(
+        strictVectors.cases.find((c) => c.id === id)!.bundle,
+        directory ? { witnessDirectory: strictVectors.witness_directory } : {},
+      ),
+      [],
+    );
+
+  it("a receipt that verifies here: verified", async () => {
+    expect(await banner("pos-witness-cll", true)).toMatchObject({
+      state: "verified",
+      verdict: "valid",
+      line: LINES.verified,
+      detail: "",
+    });
+  });
+
+  it("a receipt this page cannot check: incomplete, never witnessed", async () => {
+    expect(await banner("pos-witness-cll-no-directory", false)).toMatchObject({
+      state: "incomplete",
+      verdict: "valid",
+      line: LINES.witnessUnchecked,
+    });
+  });
+
+  it("a stub receipt never reached a witness: no witness", async () => {
+    expect(await banner("pos-witness-stub", true)).toMatchObject({
+      state: "incomplete",
+      verdict: "valid",
+      line: LINES.noWitness,
+    });
+  });
+
+  it("a receipt that fails: failed, whatever else passed", async () => {
+    expect(await banner("neg-witness-cll-wrong-key", true)).toMatchObject({
+      state: "failed",
+      verdict: "invalid",
+    });
+  });
+
+  it("a top-level receipts entry that is no receipt carries none", async () => {
+    const { bundle } = await sealEvidenceBundle(SOURCE(TEST_KEYS.a), {
+      signCheckpoint: true,
+    });
+    const b = await model({ ...bundle, receipts: [{ note: "x" }] });
+    expect(b).toMatchObject({ state: "incomplete", line: LINES.noWitness });
+  });
+
+  it("a top-level receipts entry in the page's format is a receipt carried, not checked here", async () => {
+    const { bundle } = await sealEvidenceBundle(SOURCE(TEST_KEYS.a), {
+      signCheckpoint: true,
+    });
+    const b = await model({
+      ...bundle,
+      receipts: [{ witness: "w", time: "t", grade: "mmr-verified" }],
+    });
+    expect(b).toMatchObject({
+      state: "incomplete",
+      line: LINES.witnessUnchecked,
+    });
   });
 });
