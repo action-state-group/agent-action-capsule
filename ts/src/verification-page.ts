@@ -557,13 +557,17 @@ function notShownWords(
     // were not checked because this runtime has no ML-DSA verifier.
     const unresolved = graded.filter((record) => record.kid !== undefined);
     if (unresolved.length > 0) {
-      const kids = [...new Set(unresolved.map((record) => record.kid))].join(
-        ", ",
-      );
+      // Each distinct kid once; past two, a count, since each is 64 or 96
+      // hex characters.
+      const distinct = [...new Set(unresolved.map((record) => record.kid))];
+      const kids =
+        distinct.length > 2
+          ? `${distinct.slice(0, 2).join(", ")} and ${distinct.length - 2} more`
+          : distinct.join(", ");
       parts.push(
         unresolved.length === 1
-          ? `the producer signature of 1 of ${recordsWord(records)}, because the key its envelope names (kid ${kids}) was not supplied (producer_signature_unchecked)`
-          : `the producer signatures of ${unresolved.length} of ${recordsWord(records)}, because the keys their envelopes name (kid ${kids}) were not supplied (producer_signature_unchecked)`,
+          ? `the producer signature of 1 of ${recordsWord(records)}, because the key its envelope names (kid ${kids}) was not given to this page (producer_signature_unchecked)`
+          : `the producer signatures of ${unresolved.length} of ${recordsWord(records)}, because the keys their envelopes name (kid ${kids}) were not given to this page (producer_signature_unchecked)`,
       );
     }
     const noVerifier = unchecked.size - unresolved.length;

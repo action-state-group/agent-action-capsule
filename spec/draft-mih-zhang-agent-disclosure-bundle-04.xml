@@ -672,13 +672,14 @@ one the envelope's <tt>kid</tt> uses. A record whose <tt>key_id</tt> does not na
 under which its envelope verifies has a producer signature that does not
 verify. A record whose ML-DSA envelope is otherwise valid (well formed, over
 the record's <tt>capsule_id</tt>, with a <tt>kid</tt> and signature of its algorithm's
-lengths) but names in <tt>kid</tt> a key that none of the verifier's candidate keys
-matches has a producer signature the verifier could not check, a result
-distinct from one that does not verify (Key discovery in
-<xref target="I-D.mih-scitt-agent-action-capsule"/>) and never a verified one, unless its
-<tt>key_id</tt> cannot name that key (a length the envelope's algorithm does not
-allow, or the length of <tt>kid</tt> with a different value), in which case the
-signature does not verify.</t>
+lengths) but whose <tt>kid</tt> matches none of the verifier's candidate keys has a
+producer signature the verifier could not check. That result is distinct from
+a signature that does not verify (Key discovery in
+<xref target="I-D.mih-scitt-agent-action-capsule"/>) and is never a verified one. The
+exception is a record whose <tt>key_id</tt> cannot name the key <tt>kid</tt> names, either
+because its length is one the envelope's algorithm does not allow or because
+it has <tt>kid</tt>'s length and a different value: its producer signature does not
+verify.</t>
       </section>
     </section>
     <section anchor="category-coverage">
@@ -2975,7 +2976,7 @@ disclosure of JSON Web Token (JWT) claims.</t>
         </reference>
       </references>
     </references>
-    <?line 2394?>
+    <?line 2395?>
 
 <section numbered="false" anchor="change-log">
       <name>Change Log</name>

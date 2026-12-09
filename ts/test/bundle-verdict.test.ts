@@ -388,7 +388,7 @@ describe("the strict result beside the page's own checks", () => {
     expect(banner(model).verdict).toBe("incomplete");
     expect(detail(model)).toContain(
       "This page did not check the producer signature of 1 of 3 records, because the key its envelope names " +
-        `(kid ${bundle.records[0]!.key_id}) was not supplied (producer_signature_unchecked)`,
+        `(kid ${bundle.records[0]!.key_id}) was not given to this page (producer_signature_unchecked)`,
     );
     expect(detail(model)).not.toContain("producer_signature_unclaimed");
     expect(detail(model)).not.toContain("not signed");
@@ -407,7 +407,7 @@ describe("the strict result beside the page's own checks", () => {
       "the producer signature of 1 of 3 records, because the key its envelope names (kid ",
     );
     expect(text).toContain(
-      "was not supplied (producer_signature_unchecked); the producer signature of 1 of 3 records, because that record is not signed (producer_signature_unclaimed)",
+      "was not given to this page (producer_signature_unchecked); the producer signature of 1 of 3 records, because that record is not signed (producer_signature_unclaimed)",
     );
   });
 
@@ -445,7 +445,7 @@ describe("the strict result beside the page's own checks", () => {
       (c) => c.name === "mldsa87-kid-sha256-keyid-sha256-signer",
     )!.record.key_id as string;
     const text = detail(await libraryModel(bundle));
-    expect(text).toContain(`(kid ${kid}) was not supplied`);
+    expect(text).toContain(`(kid ${kid}) was not given to this page`);
     expect(text).not.toContain(wide.key_id as string);
   });
 

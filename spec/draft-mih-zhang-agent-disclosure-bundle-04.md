@@ -675,13 +675,14 @@ one the envelope's `kid` uses. A record whose `key_id` does not name the key
 under which its envelope verifies has a producer signature that does not
 verify. A record whose ML-DSA envelope is otherwise valid (well formed, over
 the record's `capsule_id`, with a `kid` and signature of its algorithm's
-lengths) but names in `kid` a key that none of the verifier's candidate keys
-matches has a producer signature the verifier could not check, a result
-distinct from one that does not verify (Key discovery in
-{{I-D.mih-scitt-agent-action-capsule}}) and never a verified one, unless its
-`key_id` cannot name that key (a length the envelope's algorithm does not
-allow, or the length of `kid` with a different value), in which case the
-signature does not verify.
+lengths) but whose `kid` matches none of the verifier's candidate keys has a
+producer signature the verifier could not check. That result is distinct from
+a signature that does not verify (Key discovery in
+{{I-D.mih-scitt-agent-action-capsule}}) and is never a verified one. The
+exception is a record whose `key_id` cannot name the key `kid` names, either
+because its length is one the envelope's algorithm does not allow or because
+it has `kid`'s length and a different value: its producer signature does not
+verify.
 
 # Category Coverage {#category-coverage}
 
