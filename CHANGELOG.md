@@ -12,7 +12,7 @@ each says which tags it matches.
 
 ## Unreleased
 
-Not in a `python` or `go` tag yet: the entries below come after `python/v0.20.0` and `go/v0.27.0`, and they also ship in `ts/v0.18.0`, under that heading. The Rust crates keep their own Unreleased sections.
+Not in a `python` or `go` tag yet: the entries below come after `python/v0.20.0` and `go/v0.27.0`. The two entries carried over from the first release after them, the Evidence Bundle producers and the CI drift workflows, also ship in `ts/v0.18.0`, under that heading; an entry added after them does not. The Rust crates keep their own Unreleased sections.
 
 - Python and TypeScript: the Evidence Bundle producers (`build_evidence_bundle`, `build_unproven_bundle`, `buildEvidenceBundle`, `buildUnprovenBundle`) take caller-supplied ML-DSA candidate COSE_Keys (`candidate_keys` / `candidateKeys`), as the Go and Rust producers do. A producer reading a record from a store sets an ML-DSA record's `key_id` to its envelope's `kid`. Ed25519 records are unchanged. ([#841](https://github.com/action-state-group/agent-action-capsule/issues/841))
 
