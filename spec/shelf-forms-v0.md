@@ -11,7 +11,7 @@ them. The EBL citations in parentheses, and "design §n" (section n of EBL
 `docs/design/461-shelf-facts.md`), only say where that implementation carries a rule; they are
 informative, and no rule depends on them. Where an implementation, EBL included, differs from
 this text, the implementation is to be fixed; where this text is unclear, the question is
-listed under [Open points](#9-open-points). A question this document does not decide is listed
+added to [Open points](#9-open-points). A question this document does not decide is listed
 there too (SF-1, SF-2, ...), and no implementation's behavior decides it.
 
 This document defines four things:
@@ -295,13 +295,12 @@ encodings agree with this table.)
 | `book_checkpoint`, `shelf_checkpoint` | the statement bytes in standard base64 with padding [B64] |
 | `inclusion` | `{"kind": "cll-mmr-inclusion", "seq": <the fact entry's position, from 1>, "proof": {"v": 1, "kind": "inclusion", "size": <shelf MMR size>, "leaf_index": <seq - 1>, "witness": ["<digest>", ...], "peaks_left": ["<digest>", ...], "peaks_right": ["<digest>", ...]}}` |
 
-An absent `status_opening` always means no opening. This version does not decide whether a
-reader refuses a member it does not know, or another absent member or a `null` member, before
-§5.3 (SF-4). A reader that ignores an unknown member and reads an
-absent or `null` member as its zero value (empty bytes, an empty list, `0`, no opening), as EBL's
-readers do (EBL Python `StampProof.from_value`), then runs §5.3 on what it read: an unknown
-member, or a `null` `status_opening`, leaves a proof that otherwise passes still passing;
-whether another absent or `null` member fails depends on which check of §5.3 reads it.
+An absent `status_opening` always means no opening. A reader ignores a member it does not
+know and reads an absent or `null` member as its zero value (empty bytes, an empty list, `0`,
+no opening), then runs §5.3 on what it read (EBL Python `StampProof.from_value`); this rule is
+provisional (SF-4). So an unknown member, or a `null` `status_opening`, leaves a proof that
+otherwise passes still passing; whether another absent or `null` member fails depends on which
+check of §5.3 reads it.
 
 ### 5.3 Verification
 
@@ -554,7 +553,7 @@ and changes nothing here (SF-1).
 | SF-1 | The binding of the record push and the stamp proof to MCP and to A2A: method or skill names, how a record's bytes are carried, and how the answers of §6.5 are carried. This document has no binding. Drafted in [`bindings/record-push-v0.md`](bindings/record-push-v0.md), which leaves SF-2 to SF-9 open. |
 | SF-2 | Naming the missing positions in a stored-not-counted answer. The answer is `ask_for_book` (the whole book), with no positions; the counted prefix's size (§6.2; EBL `Shelf.CountedPrefix`) would let a receiver name the first missing position, but no answer carries it. |
 | SF-3 | Telling the sender that its record forked. The record answer (§6.5) has no fork member; the fork appears only in what the receiver learns (`forked`, §6.5) and in its evidence (§6.4). |
-| SF-4 | Strictness of the stamp proof's JSON (§5.2): a reader that ignores unknown members and reads absent or `null` members as their zero values before §5.3, as EBL does, lets some such proofs pass. Whether a wire form refuses unknown or `null` members outright is not decided. |
+| SF-4 | Strictness of the stamp proof's JSON (§5.2): the provisional rule ignores unknown members and reads absent or `null` members as their zero values before §5.3, so some such proofs pass. Whether a wire form refuses unknown or `null` members outright is not decided. |
 | SF-5 | Binding the shelf checkpoint to the holder's shelf log: §5.3 checks only that one key signed both checkpoints, not which log the shelf checkpoint is of. A receiver's profile relates the key and book log to a sender (§6.3 step 2); this version states no rule naming the shelf log id. |
 | SF-6 | The push rule (§6.2 step 5) is provisional, not ruled: who may push records to a holder changes what a party can do, so it is a product rule, and a binding (SF-1) MUST NOT fix it before it is ruled. With it, its order: §6.2 answers `duplicate` or `deleted` before it applies the push rule (steps 3 to 5), so a party holding a record's bytes can probe whether the receiver holds or held it (§8). Applying the push rule first is recommended and not decided. |
 | SF-7 | The handover a holder gives a reader of its whole shelf (every entry up to an anchor, facts with status openings, book checkpoints, consistency proofs and receipts; design §2.7) is out of scope here; its wire form is not specified. Whatever form it takes, a handover that cites a deleted record reports it as deleted, not missing (§6.6). |
