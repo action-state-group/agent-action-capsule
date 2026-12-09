@@ -12,18 +12,19 @@ each says which tags it matches.
 
 ## Unreleased
 
-Not in a `python` or `go` tag yet: the entries below come after `python/v0.20.0` and `go/v0.27.0`. The two entries carried over from the first release after them, the Evidence Bundle producers and the CI drift workflows, also ship in `ts/v0.18.0`, under that heading; an entry added after them does not. The Rust crates keep their own Unreleased sections.
+Not in a `python` or `go` tag yet: the entries below come after `python/v0.20.0` and `go/v0.27.0`. Two of them, the Evidence Bundle producers and the CI drift workflows, also shipped in `ts/v0.18.0` and are listed there too. The Rust crates keep their own Unreleased sections.
 
-- Python and TypeScript: the Evidence Bundle producers (`build_evidence_bundle`, `build_unproven_bundle`, `buildEvidenceBundle`, `buildUnprovenBundle`) take caller-supplied ML-DSA candidate COSE_Keys (`candidate_keys` / `candidateKeys`), as the Go and Rust producers do. A producer reading a record from a store sets an ML-DSA record's `key_id` to its envelope's `kid`. Ed25519 records are unchanged. ([#841](https://github.com/action-state-group/agent-action-capsule/issues/841))
+- Python and TypeScript: the Evidence Bundle producers (`build_evidence_bundle`, `build_unproven_bundle`, `buildEvidenceBundle`, `buildUnprovenBundle`) take caller-supplied ML-DSA candidate COSE_Keys (`candidate_keys` / `candidateKeys`), as the Go and Rust producers do. When a producer takes a record from a store, it sets an ML-DSA record's `key_id` from the envelope's `kid`. Ed25519 records are unchanged. ([#841](https://github.com/action-state-group/agent-action-capsule/issues/841))
 
 - CI: the ERC-8183 adapter, Nostr mailbox and evidence commitment carrier drift checks now run in
-  `vectors.yml`, and their three workflows are removed (#848).
+  `vectors.yml`, and their three workflows are removed (agent-action-capsule#848). CI only; no change
+  to the package.
 
 ## ts 0.18.0 — 2026-12-09
 
 Everything after `ts/v0.17.1`. The entries that touched Python or Go also shipped in `python/v0.20.0` or `go/v0.27.0`, under those headings, except the Evidence Bundle producers entry below: its Python half is not in a Python release yet. The Rust crates keep their own changelogs.
 
-- Spec: `spec/verification-display-v0.md` §6.2 lets a Result page draw the Result's aggregate before the verification banner with any notice that qualifies it (for example, that all its records are backfilled) (agent-action-capsule#734). Text only; no wire, vector or verifier change.
+- Spec: `spec/verification-display-v0.md` §6.2 lets a Result page draw the Result's aggregate before the verification banner with any notice that qualifies it (for example, that all its records are backfilled) (agent-action-capsule#734). Text only; no wire, vector or verifier change. Superseded in this release: the aggregate is now drawn after the banner, in the strip (the entry on the verification banner as the one trust statement, below).
 
 - New vector set `vectors/result-root/` (34 cases) for the Result-root gate, run by the Go tests and the TypeScript gate alike (#755).
 
@@ -106,21 +107,22 @@ Everything after `ts/v0.17.1`. The entries that touched Python or Go also shippe
 
 - Interop: `docs/interop/ucp-extension.md` is a non-normative design note for a UCP extension, `org.agentactioncapsule.shopping.evidence_link`. The extension links a UCP checkout and its order to the evidence records each side keeps: a deal id, the sealed terms, the deal record (which commits to the AP2 mandate) and one record per order event, returns included (agent-action-capsule#801). The extension schema is at `schemas/ucp-extension-v0.json`. An end-to-end example is at `schemas/examples/ucp-extension/`, with its capsules in `vectors/ucp-extension/`, checked by `schemas/check_ucp_extension_examples.py` with `ucp-schema` 1.4.1 against UCP `v2026-08-25` at commit `87dd4b1f`, vendored in `schemas/vendor/ucp/` (Apache-2.0). No specification, wire or verifier change. The extension is not published or proposed to UCP.
 
-- spec(verification-display): section 6.2 makes the verification banner the page's one trust
+- Spec and TypeScript: `spec/verification-display-v0.md` section 6.2 makes the verification banner the page's one trust
   statement. A `valid` verdict is drawn as verified only when an outside witness has vouched
   for the whole log; with no witness receipt, a receipt this page cannot check, or a parent-log
   witness that covers only some entries, the banner is `incomplete` (with `data-verdict`
   `valid`) and names the missing witness in words. On a Result page the order is now the
-  header chrome, the answer, the banner, then the strip. `ts/src/verification-page.ts`
-  (`verificationBanner`, `witnessStanding`) and `vectors/viewer-core-text/` (25 entries, three
-  new banner states) follow.
+  header chrome, the answer, the banner, then the strip. The TypeScript verification page
+  (`verificationBanner`, `witnessStanding`) and the `vectors/viewer-core-text/` vectors (25 entries,
+  three new banner states) are updated to match.
   Readers of `data-verdict`: `valid` no longer implies `data-verify="verified"`; an unwitnessed
   page is `data-verify="incomplete"` with `data-verdict="valid"`.
 
-- Python and TypeScript: the Evidence Bundle producers (`build_evidence_bundle`, `build_unproven_bundle`, `buildEvidenceBundle`, `buildUnprovenBundle`) take caller-supplied ML-DSA candidate COSE_Keys (`candidate_keys` / `candidateKeys`), as the Go and Rust producers do. A producer reading a record from a store sets an ML-DSA record's `key_id` to its envelope's `kid`. Ed25519 records are unchanged. ([#841](https://github.com/action-state-group/agent-action-capsule/issues/841))
+- Python and TypeScript: the Evidence Bundle producers (`build_evidence_bundle`, `build_unproven_bundle`, `buildEvidenceBundle`, `buildUnprovenBundle`) take caller-supplied ML-DSA candidate COSE_Keys (`candidate_keys` / `candidateKeys`), as the Go and Rust producers do. When a producer takes a record from a store, it sets an ML-DSA record's `key_id` from the envelope's `kid`. Ed25519 records are unchanged. ([#841](https://github.com/action-state-group/agent-action-capsule/issues/841))
 
 - CI: the ERC-8183 adapter, Nostr mailbox and evidence commitment carrier drift checks now run in
-  `vectors.yml`, and their three workflows are removed (#848).
+  `vectors.yml`, and their three workflows are removed (agent-action-capsule#848). CI only; no change
+  to the package.
 
 ## python 0.20.0 — 2026-12-08
 
