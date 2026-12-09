@@ -46,12 +46,22 @@ hex Producer Envelope in `signature` and a hex `key_id`), the candidate
 `keys` and `expected.verdict`. For -49 and -50 it holds every `kid` hash
 and `key_id` hash (SHA-256, SHA-384), with `key_id` the thumbprint of the
 signer or of the other candidate. A record is `authored` only when `key_id`
-names the signer and, for -49, both hashes are SHA-256; every other case is
-`invalid`. The two hashes of a -50 record need not match. The verdicts are
-the values the libraries' record verification returns; only the verdict is
-compared, not error messages. `unchecked` is never an expected verdict: the
-Python and TypeScript libraries report it in place of `authored` when they can
-compute both digests but have no ML-DSA verifier.
+names the signer and, for -49, both hashes are SHA-256; every other case
+with a matching candidate is `invalid`. The two hashes of a -50 record need
+not match. The `*-key-unresolved*`, `*-signature-altered` and
+`*-key-mismatch` cases cover key resolution: a `kid` no candidate
+matches is `unchecked` (a check that could not run, AAC -07 Key discovery)
+when `key_id` could name that key, and `invalid` when it cannot (a
+length the algorithm does not allow, or a value other than `kid` under
+`kid`'s hash). The verdicts are the values the libraries' record
+verification returns; only the verdict is compared, not error messages.
+
+A runtime with no ML-DSA verifier (the Python and TypeScript libraries on some
+platforms) reports `unchecked` in place of `authored` or `invalid`
+once it reaches the signature check. Such a runtime compares
+`expected.without_mldsa` when a case gives it, and otherwise reads an
+expected `authored` as `unchecked`; `expected.verdict` is for a runtime
+that verifies ML-DSA.
 
 ## reanchor/vectors.json
 

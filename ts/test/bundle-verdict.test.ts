@@ -387,11 +387,48 @@ describe("the strict result beside the page's own checks", () => {
     const model = await libraryModel(bundle);
     expect(banner(model).verdict).toBe("incomplete");
     expect(detail(model)).toContain(
-      "This page did not check the producer signature of 1 of 3 records, because the key it names " +
-        `(key_id ${bundle.records[0]!.key_id}) was not supplied (producer_signature_unchecked)`,
+      "This page did not check the producer signature of 1 of 3 records, because the key its envelope names " +
+        `(kid ${bundle.records[0]!.key_id}) was not supplied (producer_signature_unchecked)`,
     );
     expect(detail(model)).not.toContain("producer_signature_unclaimed");
     expect(detail(model)).not.toContain("not signed");
+  });
+
+  // key_id may name the key in the other hash (ML-DSA-87): the page names
+  // the key the envelope's kid names, which is the one the signature needs.
+  it("an ML-DSA-87 record whose key_id uses the other hash: the page names kid", async () => {
+    const bundle = structuredClone(
+      strictCase("incomplete-mldsa-record-key-unresolved"),
+    ) as { records: Record<string, unknown>[] };
+    const pq = JSON.parse(
+      readFileSync(
+        resolve(
+          process.cwd(),
+          "..",
+          "vectors",
+          "pq-mldsa",
+          "record",
+          "vectors.json",
+        ),
+        "utf8",
+      ),
+    ) as { cases: { name: string; record: Record<string, unknown> }[] };
+    const wide = pq.cases.find(
+      (c) => c.name === "mldsa87-key-unresolved-keyid-sha384",
+    )!.record;
+    // One Capsule throughout the corpus: only the envelope and key_id change.
+    expect(wide.capsule_id).toBe(bundle.records[0]!.capsule_id);
+    bundle.records[0] = {
+      ...bundle.records[0],
+      signature: wide.signature,
+      key_id: wide.key_id,
+    };
+    const kid = pq.cases.find(
+      (c) => c.name === "mldsa87-kid-sha256-keyid-sha256-signer",
+    )!.record.key_id as string;
+    const text = detail(await libraryModel(bundle));
+    expect(text).toContain(`(kid ${kid}) was not supplied`);
+    expect(text).not.toContain(wide.key_id as string);
   });
 
   it("a cose of null: the checkpoint is invalid, as the lists say", async () => {

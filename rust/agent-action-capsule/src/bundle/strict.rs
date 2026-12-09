@@ -42,9 +42,10 @@ pub struct RecordResult {
     pub capsule_id: String,
     /// The plain verifier verified the record under its carried `capsule_id`.
     pub identity_ok: bool,
-    /// [`envelope::AUTHORED`], [`envelope::UNCLAIMED`] or
-    /// [`envelope::INVALID`] ([`envelope::verify_record_signature_with_keys`],
-    /// with no keys from [`verify_bundle_strict`]).
+    /// [`envelope::AUTHORED`], [`envelope::UNCLAIMED`], [`envelope::INVALID`]
+    /// or [`envelope::UNCHECKED`]
+    /// ([`envelope::verify_record_signature_with_keys`], with no keys from
+    /// [`verify_bundle_strict`]).
     pub signature: String,
     pub key_id: Option<String>,
     /// The record's log position, as its membership states it.
