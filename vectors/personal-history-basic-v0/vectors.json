@@ -4,7 +4,7 @@
   "provenance": "responder-run",
   "profile": "evidence-interop/0",
   "history": "personal_history_basic/1",
-  "spec": "the company copy of personal-agent-history-profile-v0.md",
+  "spec": "spec/personal-agent-history-profile-v0.md",
   "responder": {
     "repository": "https://github.com/action-state-group/evidencebook",
     "commit": "14049a70ddb19d7010624e740d97b5e62ddad17b",

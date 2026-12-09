@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // Command personal-history produces the positive run of the Personal-Agent
-// History Profile v0 conformance vectors (the company copy of personal-agent-history-profile-v0.md
+// History Profile v0 conformance vectors (spec/personal-agent-history-profile-v0.md
 // §6.4) with an IP responder: evidencebook's Book.Respond, unmodified.
 //
 // It is not part of this repository's build. Run it from a clone of

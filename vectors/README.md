@@ -153,7 +153,7 @@ same-commit files in CI.
   that still verifies; `python/scripts/generate_interop_profile_v0_vectors.py --profile 2`
   regenerates them.
 - `personal-history-basic-v0/`: the acceptance run of
-  the company copy of `personal-agent-history-profile-v0.md` §6.4 (Basic level): one History answered by an
+  `spec/personal-agent-history-profile-v0.md` §6.4 (Basic level): one History answered by an
   IP responder at a pinned commit (`responder-run.json`, reproduced by `producer/main.go`), the
   nine mutants of the §6.4 table and a refusal to another requester;
   `python/scripts/generate_personal_history_basic_v0_vectors.py` regenerates them from the run.

@@ -25,7 +25,6 @@ MOVED_SPECS = [
     "inference-service-history-profile-v0",
     "judgment-extension-v1",
     "personal-agent-history-outcome-v0",
-    "personal-agent-history-profile-v0",
     "presentation-builder-v0",
     "presentation-contract-v0",
     "standard-history-v0",
@@ -49,6 +48,9 @@ MOVED_VECTOR_SETS = [
     "standard-history-v0",
     "viewer-core-text",
 ]
+# Company-side documents still here because staying files are generated from, or tested against,
+# them (issue #853); they may name the specs that moved.
+HELD_COMPANY_SPECS = {"personal-agent-history-profile-v0.md"}
 HELD_AT_COMPANY = re.compile(r"company copy|company-held|company home", re.IGNORECASE)
 
 
@@ -65,9 +67,9 @@ def problems(root=ROOT):
         if "`vectors/%s/`" % s in index:
             out.append("VECTORS.md still indexes vectors/%s/" % s)
     pattern = re.compile(r"(?<![\w-])(%s)\.md" % "|".join(map(re.escape, MOVED_SPECS)))
-    link = re.compile(r"\]\((?:\.\./|\./)*(?:spec/)?(?:%s)\.md" % "|".join(map(re.escape, MOVED_SPECS)))
+    link = re.compile(r"\]\(<?(?:\.\./|\./)*(?:spec/)?(?:%s)\.md" % "|".join(map(re.escape, MOVED_SPECS)))
     for path in sorted((root / "spec").rglob("*.md")):
-        if path.name.startswith("draft-"):
+        if path.name.startswith("draft-") or path.name in HELD_COMPANY_SPECS:
             continue
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if link.search(line):

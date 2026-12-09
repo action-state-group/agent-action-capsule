@@ -1,6 +1,6 @@
 # Personal-Agent History Profile v0, Basic level: conformance vectors
 
-These vectors exercise the Basic level of the company copy of `personal-agent-history-profile-v0.md`
+These vectors exercise the Basic level of `spec/personal-agent-history-profile-v0.md`
 (`personal_history_basic/1`), an informational host profile written against
 `spec/interop-profile-v0.md` (`evidence-interop/0`, cited as IP). They publish the acceptance run
 of its §6.4 (open point PA-11). Every case cites the sections its expected values come from.
