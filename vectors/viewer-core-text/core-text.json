@@ -32,7 +32,7 @@
       "data_verify": "incomplete",
       "data_verdict": "valid",
       "records_shown": true,
-      "line": "A witness receipt came with this log, but this page could not confirm it: no outside witness has vouched for it here"
+      "line": "A witness receipt came with this log, but this page could not check it"
     },
     {
       "id": "witness-partial",

@@ -124,7 +124,7 @@ The banner is the page's one trust statement. It also carries what a verifier kn
 witnesses, so a page never states trust in two places. On a page whose root is an Evidence
 Result (`spec/evidence-result-v0.md`) and whose banner state is verified or incomplete, the page
 draws, in this order: the header chrome; the answer, which is the one line from the module that
-states the Result, in conversations; the banner; then the strip, which is the Result's aggregate
+states the Result in the Result's own unit (for example, conversations); the banner; then the strip, which is the Result's aggregate
 with any notice that qualifies it (for example, that all its records are backfilled) and the
 page's check counts with links to the Result's claims whose `verdict` is `not_met`. The strip's
 aggregate is unaltered and keeps its coverage first, and it is drawn after the banner, never

@@ -6,3 +6,5 @@
   header chrome, the answer, the banner, then the strip. `ts/src/verification-page.ts`
   (`verificationBanner`, `witnessStanding`) and `vectors/viewer-core-text/` (25 entries, three
   new banner states) follow.
+  Readers of `data-verdict`: `valid` no longer implies `data-verify="verified"`; an unwitnessed
+  page is `data-verify="incomplete"` with `data-verdict="valid"`.

@@ -470,7 +470,7 @@ export const VERIFICATION_BANNER_LINES = Object.freeze({
   // "Unchanged since it was sealed" standing alone (section 6.2).
   noWitness: "No outside witness has vouched for this log",
   witnessUnchecked:
-    "A witness receipt came with this log, but this page could not confirm it: no outside witness has vouched for it here",
+    "A witness receipt came with this log, but this page could not check it",
   witnessPartial: "An outside witness has vouched for only part of this log",
   failed: "✗ A check failed: do not rely on this page",
   refused: "✗ This bundle did not verify: do not rely on it",
