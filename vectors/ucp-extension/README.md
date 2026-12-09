@@ -17,7 +17,7 @@ are derived from public labels in the generator. Never use one for anything else
 | `capsules/deal-7f3a1c-evt_2.json` | the record of fulfillment event `evt_2`, delivered (`ucp.order_entry`) |
 | `capsules/deal-7f3a1c-adj_1.json` | the record of adjustment `adj_1`, a completed return (`ucp.order_entry`) |
 | `terms-standing.json` | the terms file the terms capsule seals |
-| `buyer-card.json` | the buyer's `standard_history/5` card, a copy of `vectors/standard-history-v0/vectors-5.json` case `shop-purchases-counted` |
+| `buyer-card.json` | the buyer's `standard_history/5` card, taken from the company-held `standard-history-v0` corpus (`vectors-5.json`, case `shop-purchases-counted`) and kept here as the generator's input |
 | `commitment.json` | the business's `evidence-commitment/1` octets, as `spec/bindings/evidence-commitment-carriers-v0.md` serves them |
 | `manifest.json` | which `https://shop.example/...` URI serves which file here |
 | `SHA256SUMS` | `shasum -a 256` of every file here, this README included |

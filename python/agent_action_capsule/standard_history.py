@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""The ``standard_history/1`` to ``standard_history/5`` derivations (``spec/standard-history-v0.md``,
+"""The ``standard_history/1`` to ``standard_history/5`` derivations (`the company copy of `standard-history-v0.md``,
 cited as SH; ``/3`` is SH §11, ``/4`` is SH §12 and ``/5`` is SH §14).
 
 Two functions, each for the token its ``derivation`` names (``/1`` when omitted):
@@ -10,7 +10,7 @@ Two functions, each for the token its ``derivation`` names (``/1`` when omitted)
   caller holds: the policy, the anchor, the deal entries. What it does not hold, it reports
   ``NOT_CHECKED``.
 
-The vectors of ``vectors/standard-history-v0/`` are this module's tests, and the Go package
+The company-held ``standard-history-v0`` vectors are this module's tests, and the Go package
 ``go/standardhistory`` runs the same vectors. Standard library only.
 """
 from __future__ import annotations

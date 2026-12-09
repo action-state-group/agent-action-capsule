@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package standardhistory implements the standard_history/1 to
-// standard_history/5 derivations (spec/standard-history-v0.md, cited as SH;
+// standard_history/5 derivations (the company copy of standard-history-v0.md, cited as SH;
 // /3 is SH §11, /4 is SH §12 and /5 is SH §14): DeriveAs builds a
 // card of any of them from the deal entries (SH §5.2, §11.2), the policy's
 // window and digest (SH §5.1) and the anchor; CheckAs reports the six
@@ -10,8 +10,8 @@
 // CheckAs for standard_history/1.
 //
 // It is at parity with the Python reference,
-// python/agent_action_capsule/standard_history.py. The vectors of
-// vectors/standard-history-v0 are the package's tests.
+// python/agent_action_capsule/standard_history.py. The company-held
+// standard-history-v0 vectors are the package's tests.
 package standardhistory
 
 import (

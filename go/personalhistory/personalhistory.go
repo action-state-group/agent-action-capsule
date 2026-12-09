@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package personalhistory evaluates a History at the Basic level of the
-// Personal-Agent History Profile v0 (spec/personal-agent-history-profile-v0.md,
+// Personal-Agent History Profile v0 (the company copy of personal-agent-history-profile-v0.md,
 // personal_history_basic/1, cited as PH): the definition document and its
 // identifier (PH §4.1, §4.2), the acceptance of each answer under the
 // Minimum Evidence Interoperability Profile (PH §6.1), the seven History

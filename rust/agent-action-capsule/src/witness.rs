@@ -2243,7 +2243,7 @@ fn earliest<'a, T>(
     chosen
 }
 
-/// The check `spec/standard-history-v0.md` §13.3 defines. It is not a card
+/// The check the company copy of `standard-history-v0.md` §13.3 defines. It is not a card
 /// property and never changes an envelope property or a profile §8 status.
 pub const CARD_REGISTERED_PROPERTY: &str = "card_registered";
 /// How `card_registered` is checked, as the Python reference names it.

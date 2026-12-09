@@ -88,10 +88,6 @@ name = "anchor_witness_vectors"
 required-features = ["strict"]
 
 [[test]]
-name = "card_registration_vectors"
-required-features = ["strict"]
-
-[[test]]
 name = "bundle_producer"
 required-features = ["strict"]
 
@@ -115,26 +111,3 @@ required-features = ["strict"]
 name = "bundle_pq_same_key_vectors"
 required-features = ["bundle"]
 
-[[test]]
-name = "inference_history_vectors"
-required-features = ["inference-history"]
-
-[[test]]
-name = "inference_history_derive"
-required-features = ["inference-history"]
-
-[[test]]
-name = "inference_history_verdicts"
-required-features = ["inference-history"]
-
-[[test]]
-name = "inference_history_verdicts_vectors"
-required-features = ["inference-history"]
-
-[[test]]
-name = "inference_history_v1"
-required-features = ["inference-history"]
-
-[[test]]
-name = "inference_history_v2"
-required-features = ["inference-history"]

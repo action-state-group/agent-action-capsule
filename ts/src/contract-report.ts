@@ -1,5 +1,5 @@
 /**
- * `contract-report/v1` (spec/contract-report-v1.md): a producer's opt-in to
+ * `contract-report/v1` (the company copy of contract-report-v1.md): a producer's opt-in to
  * the contract-report view of a verified Evidence Result. The block is a
  * closed empty object. It carries no words, data, grouping, flags or
  * provenance: words come from the module's wording pack, a viewer input

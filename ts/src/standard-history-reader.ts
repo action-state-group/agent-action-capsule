@@ -1,10 +1,10 @@
-// The standard_history card check of spec/standard-history-v0.md (SH): the
+// The standard_history card check of the company copy of standard-history-v0.md (SH): the
 // six card properties of SH §6 for the tokens standard_history/1 to /5, and
 // the two per-deal rules a page that lists a holder's deals needs. A port of
 // the Python reference `agent_action_capsule.standard_history` (`check_card`,
 // `is_standard`, `_check_entry`, `_in_window`); Go's `standardhistory.CheckAs`
-// gives the same results. vectors/standard-history-v0/ and
-// vectors/standard-history-reader/ are its tests in every language.
+// gives the same results. the company-held standard-history-v0 and
+// standard-history-reader vectors are its tests in every language.
 //
 // Inputs are JSON values as `JSON.parse` returns them, or as
 // `decodeStrictJson` does, whose `JsonNumber` keeps a number's spelling. The

@@ -236,7 +236,7 @@ mechanical half):
      not ECMA-262's), MUST validate, and plain `re` MUST refuse it.
   16. The plan and dataset digests (spec section 7.3): one positive,
      pos-example-org-dataset-result (the claims positive with plan_ref and
-     dataset_ref naming vectors/evidence-dataset/pos-window-and-exclusion),
+     dataset_ref naming the company-held evidence-dataset case pos-window-and-exclusion),
      MUST validate, and with both removed MUST equal the claims positive
      byte for byte. Two schema negatives MUST fail, each with a
      strip-the-rule mutant:

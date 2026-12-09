@@ -31,10 +31,6 @@ def cases(rel, key="cases"):
     return len(jload(rel)[key])
 
 
-def listing(rel):
-    return len(jload(rel))
-
-
 def glob_count(pattern, *, dirs=False, exclude=None):
     paths = glob.glob(os.path.join(ROOT, pattern))
     paths = [p for p in paths if os.path.isdir(p) == dirs]
@@ -68,11 +64,6 @@ def strict_count():
     # The checkpoint, bundle and witness cases plus the producer signature cases.
     doc = jload("vectors/bundle/strict/vectors.json")
     return len(doc["cases"]) + len(doc["record_signatures"])
-
-
-def viewer_count():
-    core = jload("vectors/viewer-core-text/core-text.json")
-    return len(core["banner"]) + len(core["check_lists"]["lines"])
 
 
 def profile_count():
@@ -119,15 +110,12 @@ COUNTERS = {
     "vectors/evidence-layer/retention/": lambda: cases("vectors/evidence-layer/retention/cases.json"),
     "vectors/cll-material/": lambda: cases("vectors/cll-material/cases.json"),
     "vectors/anchor-witness-v1/": lambda: cases("vectors/anchor-witness-v1/vectors.json"),
-    "vectors/card-registration-v0/": lambda: cases("vectors/card-registration-v0/vectors.json"),
     "vectors/json-nesting/": lambda: cases("vectors/json-nesting/cases.json"),
     "vectors/cbor-nesting/": lambda: cases("vectors/cbor-nesting/cases.json"),
     "vectors/cbor-request-model/": lambda: cases("vectors/cbor-request-model/cases.json"),
     "vectors/minimum-necessary/": lambda: cases("vectors/minimum-necessary/manifest.json"),
-    "vectors/judgment/": lambda: cases("vectors/judgment/vectors.json"),
     "vectors/judge/": lambda: glob_count("vectors/judge/*/[pn]*-*.json"),
     "vectors/evidence-result/": lambda: glob_count("vectors/evidence-result/[pn]*-*.json", exclude=r"\.records\.json$"),
-    "vectors/evidence-dataset/": lambda: listing("vectors/evidence-dataset/cases.json"),
     "vectors/interop-profile-v0/": lambda: cases("vectors/interop-profile-v0/vectors.json"),
     "vectors/interop-profile-v0-requirement-facts/": lambda: cases("vectors/interop-profile-v0-requirement-facts/vectors.json"),
     "vectors/interop-profile-v1/": lambda: cases("vectors/interop-profile-v1/vectors.json"),
@@ -135,24 +123,9 @@ COUNTERS = {
     "vectors/interop-profile-v2/": lambda: cases("vectors/interop-profile-v2/vectors.json"),
     "vectors/interop-profile-v2-requirement-facts/": lambda: cases("vectors/interop-profile-v2-requirement-facts/vectors.json"),
     "vectors/personal-history-basic-v0/": lambda: cases("vectors/personal-history-basic-v0/vectors.json"),
-    "vectors/personal-history-outcome-v0/": lambda: cases("vectors/personal-history-outcome-v0/vectors.json"),
     "vectors/coverage-declaration-v0/": lambda: cases("vectors/coverage-declaration-v0/vectors.json"),
     "vectors/controller-binding-v0/": lambda: cases("vectors/controller-binding-v0/vectors.json"),
     "vectors/person-signature-v0/": lambda: cases("vectors/person-signature-v0/vectors.json"),
-    "vectors/deal-reconcile-v0/": lambda: cases("vectors/deal-reconcile-v0/vectors.json"),
-    "vectors/standard-history-v0/": lambda: (cases("vectors/standard-history-v0/vectors.json")
-                                             + cases("vectors/standard-history-v0/vectors-2.json")
-                                             + cases("vectors/standard-history-v0/vectors-3.json")
-                                             + cases("vectors/standard-history-v0/vectors-4.json")
-                                             + cases("vectors/standard-history-v0/vectors-5.json")),
-    "vectors/standard-history-reader/": lambda: cases("vectors/standard-history-reader/vectors.json"),
-    "vectors/inference-service-history-v0/": lambda: cases("vectors/inference-service-history-v0/vectors.json"),
-    "vectors/inference-service-history-v0-interop-v1/": lambda: cases("vectors/inference-service-history-v0-interop-v1/vectors.json"),
-    "vectors/inference-service-history-verdicts-v0/": lambda: cases("vectors/inference-service-history-verdicts-v0/vectors.json"),
-    "vectors/inference-service-history-v1/": lambda: cases("vectors/inference-service-history-v1/vectors.json"),
-    "vectors/inference-service-history-v2/": lambda: cases("vectors/inference-service-history-v2/vectors.json"),
-    "vectors/inference-service-history-v2-base/": lambda: cases("vectors/inference-service-history-v2-base/vectors.json"),
-    "vectors/history-frame-v0/": lambda: cases("vectors/history-frame-v0/vectors.json"),
     "vectors/profiles/": profile_count,
     "vectors/registry-conformance/": lambda: cases("vectors/registry-conformance/vectors.json"),
     "vectors/adapters/x402/": lambda: cases("vectors/adapters/x402/cases.json"),
@@ -162,7 +135,6 @@ COUNTERS = {
     "vectors/adapters/nostr-mailbox/": lambda: cases("vectors/adapters/nostr-mailbox/vectors.json"),
     "vectors/adapters/evidence-commitment-carriers/": lambda: cases(
         "vectors/adapters/evidence-commitment-carriers/vectors.json"),
-    "vectors/viewer-core-text/": viewer_count,
     "vectors/result-root/": lambda: cases("vectors/result-root/cases.json"),
 }
 

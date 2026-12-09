@@ -62,7 +62,7 @@ signing key.
 
 `verificationBanner(context, stamps)` states that verdict as the banner of a
 page, one of the states of
-[`spec/verification-display-v0.md`](../spec/verification-display-v0.md) section
+the company copy of `verification-display-v0.md` section
 6.2; `bundleVerified` is its gate (section 1), and `buildVerificationPageModel`
 and `verificationCheckLists` give the rest of the verification page. This package draws no page: capsule-viewer
 ([`action-state-group/capsule-viewer`](https://github.com/action-state-group/capsule-viewer),
@@ -75,7 +75,7 @@ witness (`noWitness`, `witnessUnchecked`, `witnessPartial`). Otherwise the state
 is `incomplete` or `failed`; a page shows `checking` until the checks finish and `unable` when it
 has no SHA-256 at all (`UNABLE_TO_VERIFY_LINES`). Each state has one fixed line
 (`VERIFICATION_BANNER_LINES`, pinned for every viewer in
-[`vectors/viewer-core-text/`](../vectors/viewer-core-text/README.md)), and no
+the company copy of the `viewer-core-text` corpus), and no
 module, wording pack or bundle supplies it. `verdict` is `valid`, `incomplete`
 or `invalid`, and `checkpoint` is `verified`, `unverified`, `invalid` or
 `absent`. The `detail` line names what the page did not check or what failed,

@@ -1033,7 +1033,7 @@ neg_coverage_declaration_unknown_kind["aggregate"]["coverage_declaration"]["kind
 
 # ---------------------------------------------------------------------------
 # Spec section 7.3: plan_ref and dataset_ref -- the claims positive naming the
-# dataset plan and dataset of vectors/evidence-dataset/pos-window-and-exclusion,
+# dataset plan and dataset of the company-held evidence-dataset case pos-window-and-exclusion,
 # a Result carrying one of the two, and one inlining the plan.
 # ---------------------------------------------------------------------------
 pos_example_org_dataset_result = _mutated(pos_example_org_claims_result)

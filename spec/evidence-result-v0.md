@@ -1,7 +1,7 @@
 # Evidence Result — v0
 
-**Status.** Design specification, pre-Internet-Draft, beside `spec/evidence-plan-ir-v0.md` (the
-Evidence Plan IR). This document defines the **Evidence Result**: the artifact that reports, per
+**Status.** Design specification, pre-Internet-Draft, beside the Evidence Plan IR
+(`evidence-plan-ir-v0.md`, company copy), which this document does not depend on. This document defines the **Evidence Result**: the artifact that reports, per
 requirement, what was judged and with what assurance, over an Evidence Contract. Sections 1–3
 (result semantics, disclosure policy, aggregate/coverage) carry **the 2026-09-22 ruling, quoted verbatim
 below** — the gate required before this schema could freeze. The gate is
@@ -19,15 +19,13 @@ they conflict, this document governs and the schema is corrected to match.
 object model, the disclosure-policy carrier vocabulary (`disclosure` / `analysis` / `story`), and
 the aggregate coverage statement and bucket grouping.
 
-**Depends on, and mirrors by reference rather than redefines:**
+**Depends on, and mirrors by reference rather than redefines** (the two vocabularies below are
+stated in this document itself: `tier` in §1, `contract_ref` in §3):
 
 - The Evidence Contract's two closed result vocabularies — the four-value Sufficiency
   (`SATISFIED | GAP | INSUFFICIENT | UNKNOWN`) and the four-value Verdict
   (`met | not_met | not_evaluable | out_of_scope`) — and its eight-value per-requirement bundle
   assertion status.
-- The Evidence Plan IR's (`evidence-plan-ir-v0.md`) two-value `tier` vocabulary (§4.2) and its
-  `<contract_id>@<version>` compact contract-reference convention (§2, carried on every IR node
-  as `contract_ref`; this document uses the identical field name and shape on every claim).
 - The Witness/Countersign definitions' three-value assurance `grade` vocabulary, owned
   elsewhere and never redefined here.
 - The Evidence Plan IR's dataset plan (§5.1) and dataset document (§6.2), which §7.3 names by
@@ -38,8 +36,8 @@ never a second legitimate spelling.
 
 **Explicitly out of scope (never defined here):** a planner, a judging engine, or a viewer. This
 document names what a conforming Result looks like on the wire — the same "wire shape, not the
-decision layer that produces it" boundary `evidence-plan-ir-v0.md`'s Dependency boundary draws for
-plans. It also never names `score`/`scoring` or `reputation` (§9).
+decision layer that produces it" boundary the company copy of `evidence-plan-ir-v0.md` (Dependency
+boundary) draws for plans. It also never names `score`/`scoring` or `reputation` (§9).
 
 ## 1. Result semantics — what a claim is
 
@@ -64,9 +62,10 @@ adjudication: "requirement `req-X` of contract `ec:...@N`, evaluated against evi
 `{digest, ...}`, resolved to sufficiency `S` and verdict `V`."
 
 A claim MUST cite exactly one requirement (`requirement_ref`) of exactly one contract version
-(`contract_ref`, the compact `<contract_id>@<version>` reference — the identical convention
-`evidence-plan-ir-v0.md` §2 uses for its own `contract_ref`; a claim never carries a bare,
-unversioned contract id as two separate fields). Re-judging the same requirement — a re-run, an
+(`contract_ref`, the compact `<contract_id>@<version>` reference, one string made of the
+contract's id, `@` and its version; a claim never carries a bare, unversioned contract id as two
+separate fields; the company copy of `evidence-plan-ir-v0.md` §2 uses the same convention for its
+own `contract_ref`). Re-judging the same requirement — a re-run, an
 appeal, a later evaluation period — produces a **new** claim, never an edited one: a claim is
 immutable once emitted, the same non-negotiable this repository applies to a capsule or a
 checkpoint.
@@ -111,8 +110,9 @@ Allowing it would change the ruled reading and the wire, and needs a new ruling.
 Every claim also carries:
 
 - `tier` (`recomputed | judged`) — how the claim's evidence was resolved and its verdict
-  projected, mirroring `evidence-plan-ir-v0.md` §4.2's vocabulary and its ruled mapping
-  (`recomputed` ⇔ *Verifiable*, `judged` ⇔ *Attested* on the assurance ladder, 2026-09-22 ruling).
+  projected, with exactly these two values and this mapping: `recomputed` (mechanically, from the cited
+  records) ⇔ *Verifiable*, `judged` ⇔ *Attested* on the assurance ladder (2026-09-22 ruling); the
+  company copy of `evidence-plan-ir-v0.md` §4.2 uses the same two values for its plan nodes.
 - `grade` (`self-attested | witnessed | countersigned`) — the assurance grade the claim's own
   bundle carries on the Witness/Countersign ladder, owned elsewhere,
   mirrored here, never redefined.
@@ -281,7 +281,7 @@ claim:
   id: string                          # unique within the Result
   contract_ref: string                # <contract_id>@<version> — §1
   requirement_ref: string             # a requirement id within that contract
-  tier: recomputed | judged           # §1, mirrors evidence-plan-ir-v0.md §4.2
+  tier: recomputed | judged           # §1, the two values stated there
   grade: self-attested | witnessed | countersigned   # §1, owned elsewhere
   sufficiency: SATISFIED | GAP | INSUFFICIENT | UNKNOWN   # §1, owned by the Evidence Contract
   verdict: met | not_met | not_evaluable | out_of_scope   # §1, owned by the Evidence Contract
@@ -298,7 +298,7 @@ claim:
 **Normative, not schema-enforced in v0:** claim `id` uniqueness within a Result, and every
 `aggregate.buckets` entry actually naming a claim `id` that exists with the matching `verdict`,
 are cross-element constraints over the `claims` array plain JSON Schema cannot express — the same
-class of gap `evidence-plan-ir-v0.md` §3.1 documents for node `id` uniqueness and DAG order. A
+class of gap the company copy of `evidence-plan-ir-v0.md` §3.1 documents for node `id` uniqueness and DAG order. A
 conforming verifier MUST check both in addition to schema validation.
 
 ### 4.1 Claim types — `reconcile`, `close` and `calibration`
@@ -969,7 +969,7 @@ result:
   dataset_ref: { digest_alg: "SHA-256", digest: <64-hex> }   # OPTIONAL: the dataset it selected
 ```
 
-`plan_ref` is the digest of a dataset plan (`spec/evidence-plan-ir-v0.md` §5.1) and `dataset_ref`
+`plan_ref` is the digest of a dataset plan (the company copy of `evidence-plan-ir-v0.md` §5.1) and `dataset_ref`
 the digest of the dataset document that plan selected (§6.2 there), each over `UTF8(JCS(value))`.
 The two appear together or not at all; the schema enforces this (`dependentRequired`). They are
 digests only: a Result never carries the plan or the rows, which §2's disclosure ruling keeps out of
@@ -1054,7 +1054,7 @@ shape has no counterpart field at all in Result v0 and is not tabulated below.
 | #102 `evidence-graph.ts` field | Result v0 field | Note |
 |---|---|---|
 | `ReportNode.capsuleId` | *(no counterpart)* | Result v0 claims are not keyed to a capsule id; a claim's identity is `id` within the Result, not a capsule reference. |
-| `CaseNode.caseId` / `taskId` / `trial` | *(no counterpart)* | Case/trial structure is planner/executor bookkeeping (evidence-plan-ir-v0.md's explicit out-of-scope list); a Result reports per-requirement claims, not per-case trials. |
+| `CaseNode.caseId` / `taskId` / `trial` | *(no counterpart)* | Case/trial structure is planner/executor bookkeeping (the company copy of `evidence-plan-ir-v0.md`'s explicit out-of-scope list); a Result reports per-requirement claims, not per-case trials. |
 | `AxisJudgment.axisId` / `outcomeId` | `claim.requirement_ref` | Renamed and flattened: #102's per-axis judgment within a case becomes one claim per requirement; there is no case/axis nesting in v0. |
 | `AxisJudgment.status` (`pass \| fail \| not_applicable \| unjudgeable`) | `claim.verdict` (`met \| not_met \| not_evaluable`) + `claim.sufficiency` | **Rename pass, not a 1:1 map.** `pass`→`met`, `fail`→`not_met`, `unjudgeable`→`not_evaluable` (mirrors verdict); `not_applicable` has no `verdict` counterpart at all — it is excluded from the evaluated population entirely and only appears as `aggregate.coverage.excluded_not_applicable`, never as a claim. #102's single four-value `status` conflates the sufficiency and verdict axes §1 requires kept separate; a Result claim always carries both. |
 | `AxisJudgment.rationale` | `presentation.summary` (`analysis` carrier) or `presentation.narrative` (`story` carrier) | Renamed and gated: #102's rationale is unconditional free text; Result v0 only allows the equivalent carriers when the disclosure policy (§2) permits, and `disclosure`-carried claims have neither field. |
@@ -1062,7 +1062,7 @@ shape has no counterpart field at all in Result v0 and is not tabulated below.
 | `RatingNode.verdict` (`pass \| fail \| unsure`) | `claim.verdict` | A THIRD independent three-value spelling of the same pass/fail/unclear concept #102 already spells two ways (`AxisJudgment.status` and `RatingNode.verdict` disagree with each other). Result v0 has exactly one verdict vocabulary; both #102 fields rename onto it. |
 | `ReportNode.outcomes[].aggregate` (`pass \| fail \| null`) | *(no direct counterpart)* | Closest analogue is a claim's own `verdict`, but #102's `Outcome.aggregate` is a rollup across cases, and §3 forbids rolling verdicts up into anything narrower than the named buckets. `aggregate.buckets` is the v0 replacement shape, not a per-outcome pass/fail/null field. |
 | `ReportNode.withheldActs` | `presentation` = `analysis` or `story` carrier, `status` gated by §2 | #102 marks an act "withheld" structurally (missing `agentInput`/`agentOutput`) with no further typed distinction. Result v0 requires naming *why* via the eight-value `EvidenceStatus`, and gates which carrier may be used (§2) — a strictly more specific replacement. |
-| `SummaryNode.crossCaseAggregation` / `perAxis` / `counts` / `cohort` | *(no counterpart)* | Free-form cross-case aggregation and cohort fields; out of scope for v0's per-requirement claim model. A future revision MAY add a comparable rollup once a concrete need exists (the same deferral `evidence-plan-ir-v0.md` §3.1 uses for typed-ref alignment). |
+| `SummaryNode.crossCaseAggregation` / `perAxis` / `counts` / `cohort` | *(no counterpart)* | Free-form cross-case aggregation and cohort fields; out of scope for v0's per-requirement claim model. A future revision MAY add a comparable rollup once a concrete need exists (the same deferral the company copy of `evidence-plan-ir-v0.md` §3.1 uses for typed-ref alignment). |
 | `CalibrationNode.*` | a `calibration-summary/v1` record (`spec/judge-record-family-v1.md` §8), cited by a `calibration` claim (§4.1) | The derived metric stays a record of its own, stated as k-of-n counts, never a rate; a Result carries it only by citation, never as claim fields. A confusion matrix and a corrected rate have no counterpart. |
 | *(no #102 counterpart)* | `claim.tier` | New in Result v0 — #102 has no recomputed/judged distinction; every judgment there is implicitly the semantic-adjudication kind. |
 | *(no #102 counterpart)* | `claim.grade` | New in Result v0 — #102 has no assurance-ladder concept at all. |
@@ -1165,11 +1165,11 @@ cites and its one exclusion accounts for. It adds one schema negative,
 `req-claim-4`). Each has its own mutant proof.
 
 §7.3's `plan_ref` and `dataset_ref` add one positive, `pos-example-org-dataset-result.json`: the
-claims positive naming the plan and dataset of `vectors/evidence-dataset/pos-window-and-exclusion`.
+claims positive naming the plan and dataset of the company-held `evidence-dataset` case `pos-window-and-exclusion`.
 With both members removed it is byte-identical to the claims positive. Two schema negatives each
 have their own mutant proof: `neg-dataset-ref-without-plan-ref` (one member without the other) and
 `neg-plan-ref-inline-plan` (the plan in place of its digest). The dataset's own vectors are
-`vectors/evidence-dataset/`.
+the company-held `evidence-dataset` set.
 
 §4.2's `out_of_scope` adds three positives (`pos-example-org-out-of-scope-result.json`,
 `pos-example-org-out-of-scope-empty-result.json`, `pos-example-org-close-switched-on-result.json`),

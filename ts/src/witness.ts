@@ -1077,7 +1077,7 @@ export async function checkAnchorWitnessed(
   };
 }
 
-// --- card statements: spec/standard-history-v0.md §13 ----------------------
+// --- card statements: the company copy of standard-history-v0.md §13 ----------------------
 
 /**
  * `card_registered` (standard-history-v0 §13.3): whether a transparency

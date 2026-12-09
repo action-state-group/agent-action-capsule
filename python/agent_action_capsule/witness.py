@@ -943,7 +943,7 @@ def check_anchor_witnessed(anchor_digest: str, receipts: Sequence[bytes] | None,
     )
 
 
-# --- card statements: spec/standard-history-v0.md §13 ----------------------------------------
+# --- card statements: the company copy of standard-history-v0.md §13 ----------------------------------------
 
 CARD_REGISTERED_PROPERTY = "card_registered"
 _CARD_METHOD = "SCITT Transparent Statement over the card digest, RFC 9942 Receipts (standard-history-v0 §13)"

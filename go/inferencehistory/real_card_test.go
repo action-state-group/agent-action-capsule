@@ -70,3 +70,10 @@ func TestRealHistoryCardNeedsThePinnedLogKey(t *testing.T) {
 	r := c.evaluate(t, other, []byte(c.Reply))
 	assert.Equal(t, evidencerequest.StatusFail, r.Properties["history_card_content"])
 }
+
+func decode(t *testing.T, raw json.RawMessage) any {
+	t.Helper()
+	v, err := evidencerequest.DecodeJSON(raw)
+	require.NoError(t, err)
+	return v
+}

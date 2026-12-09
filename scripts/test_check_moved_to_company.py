@@ -1,0 +1,47 @@
+import importlib.util
+import os
+import shutil
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SPEC = importlib.util.spec_from_file_location("check_moved_to_company", os.path.join(HERE, "check_moved_to_company.py"))
+check = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(check)
+
+
+def copy_tree(tmp_path):
+    root = tmp_path / "repo"
+    (root / "scripts").mkdir(parents=True)
+    shutil.copy(os.path.join(check.ROOT, "scripts/vector_sets.json"), root / "scripts")
+    shutil.copy(os.path.join(check.ROOT, "VECTORS.md"), root)
+    shutil.copytree(os.path.join(check.ROOT, "spec"), root / "spec", ignore=shutil.ignore_patterns("draft-*"))
+    return root
+
+
+def test_committed_tree_has_nothing_moved():
+    assert check.problems() == []
+
+
+def test_a_moved_spec_file_is_reported(tmp_path):
+    root = copy_tree(tmp_path)
+    (root / "spec/standard-history-v0.md").write_text("x\n")
+    assert any("spec/standard-history-v0.md" in p for p in check.problems(root))
+
+
+def test_a_moved_vector_set_is_reported(tmp_path):
+    root = copy_tree(tmp_path)
+    (root / "vectors/judgment").mkdir(parents=True)
+    assert any("vectors/judgment" in p for p in check.problems(root))
+
+
+def test_index_entries_are_reported(tmp_path):
+    root = copy_tree(tmp_path)
+    (root / "VECTORS.md").write_text("| `vectors/standard-history-v0/` | x | 1 |\n")
+    assert any("VECTORS.md still indexes" in p for p in check.problems(root))
+
+
+def test_reference_needs_a_company_marker(tmp_path):
+    root = copy_tree(tmp_path)
+    (root / "spec/x.md").write_text("see `spec/evidence-plan-ir-v0.md` section 4\n")
+    assert any("spec/x.md:1" in p for p in check.problems(root))
+    (root / "spec/x.md").write_text("see the company copy of `evidence-plan-ir-v0.md`\n")
+    assert not any("spec/x.md" in p for p in check.problems(root))

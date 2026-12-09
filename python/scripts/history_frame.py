@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""The History frame's instance documents (``spec/history-frame-v0.md``, cited as HF).
+"""The History frame's instance documents (`the company copy of `history-frame-v0.md``, cited as HF).
 
 Each instance of the frame pins one counting table and one wording pack, by the digests HF §6
 lists. ``DIGESTS`` restates that list. ``load`` reads an instance's two documents from

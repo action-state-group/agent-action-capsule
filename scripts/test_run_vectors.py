@@ -65,7 +65,7 @@ def names_set(path, text):
 
 
 def test_guard_rejects_the_two_removed_mappings():
-    judge_test = os.path.join(ROOT, "python", "tests", "test_personal_history_outcome_v0_vectors.py")
+    judge_test = os.path.join(ROOT, "python", "tests", "test_personal_history_basic_v0_vectors.py")
     profiles_test = os.path.join(ROOT, "rust", "evidence-request", "tests", "acceptance_vectors.rs")
     assert not names_set("vectors/judge/", open(judge_test, encoding="utf-8").read())
     assert not names_set("vectors/profiles/", open(profiles_test, encoding="utf-8").read())

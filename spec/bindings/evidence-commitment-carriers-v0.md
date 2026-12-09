@@ -310,7 +310,7 @@ not be the responder's key [IP §6.2.1; P-31], and another commitment can staple
 card, so nothing in a card alone binds its log to `key_id`.
 
 The vectors fix a card format for testing only, the one of
-[`inference-service-history-profile-v0.md`](../inference-service-history-profile-v0.md) §9: a card
+the company copy of `inference-service-history-profile-v0.md` §9: a card
 `{anchor, derivation, evidence_stream, history, subject}` whose `history` entries are
 `{checkpoint, receipts}`. This document does not register a card format.
 

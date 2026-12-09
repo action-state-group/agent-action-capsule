@@ -180,7 +180,7 @@ optional:
 
 `uri` is the buyer's Evidence Request endpoint (`draft-mih-agent-evidence-request`), the one
 place the merchant asks for the card. `expected_pin` is the anchor the merchant puts in that
-request's `coverage` (`spec/standard-history-v0.md` §3). It cannot be derived from the card's
+request's `coverage` (the company copy of `standard-history-v0.md` §3). It cannot be derived from the card's
 digest. The buyer agent decides whether to send a card. The member is never required, and a merchant
 that requires it to complete a checkout is outside this extension. `form` must be one of the
 merchant's `card_forms`. UCP's `signals` cannot carry it, because "signal values **MUST NOT**
@@ -228,7 +228,7 @@ signature is added.
 recipient-free and anyone can copy one, even with its responder's valid signature. A matching
 digest and a valid form show only that the pointer names that card. The echo under the mandate
 shows that this buyer offered it. The merchant asks `uri` for the card by an Evidence Request
-and verifies the answer as that draft and the card's form require (`spec/standard-history-v0.md`
+and verifies the answer as that draft and the card's form require (the company copy of `standard-history-v0.md`
 §3 separates the card from its signed answer). Before it relies on the card as this buyer's
 history, the merchant must establish that the answering responder is the buyer or acts for the
 buyer. How it establishes that is outside this extension. Until it has, and for a card it cannot

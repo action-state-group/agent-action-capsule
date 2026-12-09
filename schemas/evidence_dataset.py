@@ -3,9 +3,9 @@
 evidence_dataset.py
 
 The Python reference for a dataset plan and its dataset
-(spec/evidence-plan-ir-v0.md sections 5.1 and 6.2): run a dataset plan over a
+(the company copy of evidence-plan-ir-v0.md sections 5.1 and 6.2): run a dataset plan over a
 book's committed record headers, and check a dataset document against that
-run. go/evidenceplan is the Go gate; both read vectors/evidence-dataset/ and
+run. go/evidenceplan is the Go gate; both read the company-held evidence-dataset vectors and
 must refuse each negative with the same reason.
 
 A refusal is a DatasetError whose `reason` is one of REASONS:
