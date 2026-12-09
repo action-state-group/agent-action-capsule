@@ -670,13 +670,14 @@ hash the decoded length selects: 32 octets for SHA-256, or 48 octets for
 SHA-384 (ML-DSA-87 only). That hash need not be the
 one the envelope's <tt>kid</tt> uses. A record whose <tt>key_id</tt> does not name the key
 under which its envelope verifies has a producer signature that does not
-verify. A record whose ML-DSA envelope passes every check that precedes key
-selection but names in <tt>kid</tt> a key that none of the verifier's candidate keys
+verify. A record whose ML-DSA envelope is otherwise valid (well formed, over
+the record's <tt>capsule_id</tt>, with a <tt>kid</tt> and signature of its algorithm's
+lengths) but names in <tt>kid</tt> a key that none of the verifier's candidate keys
 matches has a producer signature the verifier could not check, a result
 distinct from one that does not verify (Key discovery in
 <xref target="I-D.mih-scitt-agent-action-capsule"/>) and never a verified one, unless its
 <tt>key_id</tt> cannot name that key (a length the envelope's algorithm does not
-allow, or a value other than <tt>kid</tt> in the hash <tt>kid</tt> uses), in which case the
+allow, or the length of <tt>kid</tt> with a different value), in which case the
 signature does not verify.</t>
       </section>
     </section>
@@ -2974,7 +2975,7 @@ disclosure of JSON Web Token (JWT) claims.</t>
         </reference>
       </references>
     </references>
-    <?line 2393?>
+    <?line 2394?>
 
 <section numbered="false" anchor="change-log">
       <name>Change Log</name>

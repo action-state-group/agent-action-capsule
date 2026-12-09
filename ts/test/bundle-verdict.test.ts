@@ -394,6 +394,23 @@ describe("the strict result beside the page's own checks", () => {
     expect(detail(model)).not.toContain("not signed");
   });
 
+  // One signatures claim with both kinds of finding: two clauses, each with
+  // its own count.
+  it("an unresolved ML-DSA record beside an unsigned one: one clause each", async () => {
+    const bundle = structuredClone(
+      strictCase("incomplete-mldsa-record-key-unresolved"),
+    ) as { records: Record<string, unknown>[] };
+    const { signature: _s, key_id: _k, ...unsigned } = bundle.records[2]!;
+    bundle.records[2] = unsigned;
+    const text = detail(await libraryModel(bundle));
+    expect(text).toContain(
+      "the producer signature of 1 of 3 records, because the key its envelope names (kid ",
+    );
+    expect(text).toContain(
+      "was not supplied (producer_signature_unchecked); the producer signature of 1 of 3 records, because that record is not signed (producer_signature_unclaimed)",
+    );
+  });
+
   // key_id may use the other hash (ML-DSA-87), so without keys a key_id that
   // names another key cannot be told apart: the page names the key the
   // envelope's kid names, the one the signature needs, never key_id.

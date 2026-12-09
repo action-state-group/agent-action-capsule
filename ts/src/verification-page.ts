@@ -550,20 +550,29 @@ function notShownWords(
     // not be checked (AAC -07 Key discovery). Name the key its envelope's kid
     // names, which key_id may name in the other thumbprint hash.
     const unchecked = new Set(named("producer_signature_unchecked"));
-    if (unchecked.size > 0) {
-      const kids = [
-        ...new Set(
-          strictRecords
-            .filter((record) => unchecked.has(record.capsuleId))
-            .map((record) => record.kid ?? record.keyId ?? "unknown"),
-        ),
-      ].join(", ");
+    const graded = strictRecords.filter((record) =>
+      unchecked.has(record.capsuleId),
+    );
+    // Only a record whose key no candidate resolved carries `kid`; the others
+    // were not checked because this runtime has no ML-DSA verifier.
+    const unresolved = graded.filter((record) => record.kid !== undefined);
+    if (unresolved.length > 0) {
+      const kids = [...new Set(unresolved.map((record) => record.kid))].join(
+        ", ",
+      );
       parts.push(
-        unchecked.size === 1
+        unresolved.length === 1
           ? `the producer signature of 1 of ${recordsWord(records)}, because the key its envelope names (kid ${kids}) was not supplied (producer_signature_unchecked)`
-          : `the producer signatures of ${unchecked.size} of ${recordsWord(records)}, because the keys their envelopes name (kid ${kids}) were not supplied (producer_signature_unchecked)`,
+          : `the producer signatures of ${unresolved.length} of ${recordsWord(records)}, because the keys their envelopes name (kid ${kids}) were not supplied (producer_signature_unchecked)`,
       );
     }
+    const noVerifier = unchecked.size - unresolved.length;
+    if (noVerifier > 0)
+      parts.push(
+        noVerifier === 1
+          ? `the producer signature of 1 of ${recordsWord(records)}, because no ML-DSA verifier is available here (producer_signature_unchecked)`
+          : `the producer signatures of ${noVerifier} of ${recordsWord(records)}, because no ML-DSA verifier is available here (producer_signature_unchecked)`,
+      );
     const unsigned = named("producer_signature_unclaimed").length;
     if (unsigned > 0)
       parts.push(
