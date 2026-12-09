@@ -65,11 +65,14 @@ def problems(root=ROOT):
         if "`vectors/%s/`" % s in index:
             out.append("VECTORS.md still indexes vectors/%s/" % s)
     pattern = re.compile(r"(?<![\w-])(%s)\.md" % "|".join(map(re.escape, MOVED_SPECS)))
+    link = re.compile(r"\]\((?:\.\./|\./)*(?:spec/)?(?:%s)\.md" % "|".join(map(re.escape, MOVED_SPECS)))
     for path in sorted((root / "spec").rglob("*.md")):
         if path.name.startswith("draft-"):
             continue
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if pattern.search(line) and not HELD_AT_COMPANY.search(line):
+            if link.search(line):
+                out.append("%s:%d links to a moved spec, which is not in this repository" % (path.relative_to(root), n))
+            elif pattern.search(line) and not HELD_AT_COMPANY.search(line):
                 out.append("%s:%d names a moved spec without saying it is company-held" % (path.relative_to(root), n))
     return out
 

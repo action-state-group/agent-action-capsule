@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 import shutil
 
@@ -45,3 +46,17 @@ def test_reference_needs_a_company_marker(tmp_path):
     assert any("spec/x.md:1" in p for p in check.problems(root))
     (root / "spec/x.md").write_text("see the company copy of `evidence-plan-ir-v0.md`\n")
     assert not any("spec/x.md" in p for p in check.problems(root))
+
+
+def test_a_local_link_to_a_moved_spec_is_reported_even_with_a_marker(tmp_path):
+    root = copy_tree(tmp_path)
+    (root / "spec/x.md").write_text("company copy: [Plan](evidence-plan-ir-v0.md)\n")
+    assert any("spec/x.md:1 links to a moved spec" in p for p in check.problems(root))
+
+
+def test_vector_sets_mapping_entry_is_reported(tmp_path):
+    root = copy_tree(tmp_path)
+    mapping = json.loads((root / "scripts/vector_sets.json").read_text())
+    mapping["vectors/standard-history-v0/"] = {}
+    (root / "scripts/vector_sets.json").write_text(json.dumps(mapping))
+    assert any("vector_sets.json still maps vectors/standard-history-v0/" in p for p in check.problems(root))

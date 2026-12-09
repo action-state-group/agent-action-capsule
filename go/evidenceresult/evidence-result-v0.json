@@ -37,7 +37,7 @@
       }
     },
     "Tier": {
-      "description": "spec/evidence-result-v0.md section 1 -- mirrored from evidence-plan-ir-v0.md section 4.2, not redefined here.",
+      "description": "spec/evidence-result-v0.md section 1 -- the two values are defined here; the company copy of evidence-plan-ir-v0.md section 4.2 uses the same two.",
       "enum": ["recomputed", "judged"]
     },
     "Grade": {

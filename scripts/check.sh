@@ -269,6 +269,7 @@ lane_misc() {
   # here, while schemas.yml's ucp-extension job requires it.
   "$tmp/schemas/bin/python" schemas/check_ucp_extension_examples.py
   "$tmp/index/bin/python" scripts/check_vector_index.py
+  "$tmp/index/bin/python" scripts/check_moved_to_company.py
   "$tmp/index/bin/python" -m pytest -q scripts/test_check_vector_index.py scripts/test_check_moved_to_company.py scripts/test_run_vectors.py scripts/test_evidence_request_core_deps.py scripts/test_check_touched.py
   "$tmp/index/bin/python" .github/changelog_fragments.py check
   (cd .github && "$tmp/index/bin/python" -m unittest -v test_changelog_fragments)

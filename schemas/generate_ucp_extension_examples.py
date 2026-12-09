@@ -72,6 +72,8 @@ VECTORS = ROOT / "vectors" / "ucp-extension"
 # shop-purchases-counted).
 CARD_SOURCE = VECTORS / "buyer-card.json"
 CARD_ORIGIN = "company-held standard-history-v0 corpus, vectors-5.json, case shop-purchases-counted"
+# Pinned so a change to the card is a deliberate edit of this file, not a silent regeneration.
+CARD_SHA256 = "5541261dcf5420ccb11ef4a8bf1afbf4be9d30813f884276c011275e118d5ee0"
 
 UCP_VERSION = "2026-08-25"
 UCP_BASE = f"https://ucp.dev/{UCP_VERSION}"
@@ -274,7 +276,9 @@ def platform_profile() -> dict:
 
 
 def buyer_card() -> dict:
-    return json.loads(CARD_SOURCE.read_text())
+    data = CARD_SOURCE.read_bytes()
+    assert hashlib.sha256(data).hexdigest() == CARD_SHA256, "buyer-card.json differs from the pinned card"
+    return json.loads(data)
 
 
 def card_pointer(card: dict) -> dict:

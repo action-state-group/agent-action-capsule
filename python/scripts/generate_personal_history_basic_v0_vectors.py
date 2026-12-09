@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Generate the conformance vectors of the Personal-Agent History Profile v0, Basic level.
 
-The profile is `the company copy of `personal-agent-history-profile-v0.md``; its §6.4 describes the acceptance
+The profile is the company copy of ``personal-agent-history-profile-v0.md``; its §6.4 describes the acceptance
 run these vectors publish (PA-11). The positive run is ``responder-run.json`` in the output
 directory: requests and replies exchanged with an IP responder, produced by ``producer/main.go``
 there (see the corpus README). This script reads that run and builds from it one History, the nine

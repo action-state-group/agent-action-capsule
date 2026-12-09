@@ -20,7 +20,7 @@ object model, the disclosure-policy carrier vocabulary (`disclosure` / `analysis
 the aggregate coverage statement and bucket grouping.
 
 **Depends on, and mirrors by reference rather than redefines** (the two vocabularies below are
-stated in this document itself: `tier` in §1, `contract_ref` in §3):
+stated in this document itself: `tier` and `contract_ref`, both in §1):
 
 - The Evidence Contract's two closed result vocabularies — the four-value Sufficiency
   (`SATISFIED | GAP | INSUFFICIENT | UNKNOWN`) and the four-value Verdict
@@ -976,10 +976,11 @@ digests only: a Result never carries the plan or the rows, which §2's disclosur
 it. The plan and the dataset are records of their own, which a bundle discloses or withholds like
 any other.
 
-A verifier that holds the plan, the dataset and the population's record headers checks that the
-plan's digest is `plan_ref`, the dataset's digest is `dataset_ref`, the dataset's own `plan_ref` is
-the same digest, and the dataset's rows are the rows the plan selects (§6.2 there). A Result without
-the two members is unchanged and still valid. What a Result counts from the rows, and how a page
+A verifier that holds the plan and the dataset checks that the plan's digest is `plan_ref`, the
+dataset's digest is `dataset_ref`, and the dataset's own `plan_ref` is the same digest. Whether the
+dataset's rows are the rows the plan selects is the plan's own rule
+(§6.2 of the company copy of `evidence-plan-ir-v0.md`, informative here); this document does not
+require a verifier to recompute them. A Result without the two members is unchanged and still valid. What a Result counts from the rows, and how a page
 draws them, is the producer's and the reader's, never the plan's.
 
 ## 8. View
