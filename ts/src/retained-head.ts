@@ -13,7 +13,7 @@
  * Browser-safe (the same primitives as {@link verifyParentLogWitness}). See
  * `vectors/checkpoint-consistency/`.
  */
-import { leafCount, verifyConsistency } from "@action-state-group/cll";
+import { requireCll, type Cll } from "./cll.js";
 import { consistencyProof, hex, integer, object } from "./cll-checkpoint.js";
 import { isHex64 } from "./json.js";
 
@@ -58,7 +58,10 @@ const result = (
   finding: RetainedHeadResult["finding"],
 ): RetainedHeadResult => ({ status, finding });
 
-function head(value: unknown): LogHead | undefined {
+function head(
+  value: unknown,
+  leafCount: Cll["leafCount"],
+): LogHead | undefined {
   if (
     !object(value) ||
     !integer(value.size) ||
@@ -83,7 +86,9 @@ function head(value: unknown): LogHead | undefined {
  * `parent-log-witness/v1`'s `earlier.consistency_proof` (`kind`, `v`,
  * `old_size`, `new_size`, `old_peaks`, `witness`, `new_peaks`). When both
  * heads are the same size no proof is needed: they are consistent exactly when
- * the roots are equal. Never throws on its input.
+ * the roots are equal. Never throws on its input; throws
+ * CllUnavailableError when the optional peer `@action-state-group/cll` is not
+ * installed.
  */
 export async function verifyRetainedHead(
   retained: unknown,
@@ -92,9 +97,13 @@ export async function verifyRetainedHead(
 ): Promise<RetainedHeadResult> {
   if (retained === undefined || retained === null)
     return result("not_present", "retained_head_absent");
-  const old = head(retained);
+  // A head's size must be a valid MMR size, which only cll can tell.
+  const { leafCount, verifyConsistency } = await requireCll(
+    "verifying a retained head",
+  );
+  const old = head(retained, leafCount);
   if (old === undefined) return result("fail", "retained_head_malformed");
-  const now = head(current);
+  const now = head(current, leafCount);
   if (now === undefined) return result("fail", "current_head_malformed");
   if (
     old.log_id !== undefined &&

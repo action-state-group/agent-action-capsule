@@ -15,7 +15,7 @@
  * `vectors/bundle/parent-log-witness/` and the Python reference
  * `python/agent_action_capsule/parent_witness.py`.
  */
-import { leafCount, verifyConsistency } from "@action-state-group/cll";
+import { requireCll } from "./cll.js";
 import {
   consistencyProof,
   decodeCose,
@@ -134,7 +134,8 @@ async function signedCheckpoint(
  * `cose`, its octets; undefined when it did not verify), and the Receipts
  * over the parent checkpoint under `directory` (undefined trusts no
  * witness). The links are checked in the draft's order and the first that
- * fails is the result. Never throws on its input.
+ * fails is the result. Never throws on its input; throws CllUnavailableError
+ * when the optional peer `@action-state-group/cll` is not installed.
  */
 export async function verifyParentLogWitness(
   block: unknown,
@@ -150,6 +151,9 @@ export async function verifyParentLogWitness(
       receipts: [],
     };
   if (!object(block)) return failed("parent_witness_malformed");
+  const { leafCount, verifyConsistency } = await requireCll(
+    "verifying a parent log witness",
+  );
 
   let covered = signed,
     coveredCose = cose;

@@ -1,12 +1,11 @@
 // Readers for CLL checkpoints and inclusion proofs shared by the strict
 // Bundle checks (bundle.ts) and the parent-log-witness/v1 check
 // (parent-witness.ts) and the retained-head check (retained-head.ts). Internal: the package entry points do not re-export it.
-import {
-  rootFromPeaks,
-  verifyHexInclusion,
-  type MmrConsistencyProof,
-  type MmrInclusionProof,
+import type {
+  MmrConsistencyProof,
+  MmrInclusionProof,
 } from "@action-state-group/cll";
+import { loadCll, requireCll } from "./cll.js";
 import { isHex64, JsonNumber } from "./json.js";
 import type { SignedCheckpointFields } from "./witness.js";
 
@@ -69,10 +68,10 @@ export async function loadCheckpointMetadata(): Promise<
   CheckpointMetadata | undefined
 > {
   try {
-    const module = (await import("@action-state-group/cll")) as {
-      checkpointMetadata?: CheckpointMetadata;
-    };
-    return typeof module.checkpointMetadata === "function"
+    const module = (await loadCll()) as
+      | { checkpointMetadata?: CheckpointMetadata }
+      | undefined;
+    return typeof module?.checkpointMetadata === "function"
       ? module.checkpointMetadata
       : undefined;
   } catch {
@@ -137,13 +136,19 @@ export function parseProof(raw: unknown): MmrInclusionProof | undefined {
       }
     : undefined;
 }
-/** Whether `proof` proves the leaf of `identity` (hex) at `leafIndex` under `root`. */
+/**
+ * Whether `proof` proves the leaf of `identity` (hex) at `leafIndex` under
+ * `root`. Throws CllUnavailableError without cll: callers check first.
+ */
 export async function verifyProof(
   root: Uint8Array,
   identity: string,
   proof: MmrInclusionProof,
   leafIndex = proof.leaf_index,
 ): Promise<boolean> {
+  const { rootFromPeaks, verifyHexInclusion } = await requireCll(
+    "verifying an inclusion proof",
+  );
   const flattened = proof.witness.map(hex);
   if (proof.peaks_right.length)
     flattened.push(await rootFromPeaks(proof.peaks_right.map(hex)));

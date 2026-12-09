@@ -19,8 +19,17 @@ const result = await verifyClass1(capsule);
 ```
 
 CLL is an optional peer, so a clean production installation does not install
-CLL or its storage drivers. To use `@action-state-group/agent-action-capsule/bundle`
-or the existing broad root entry, explicitly install the pinned compatible CLL:
+CLL or its storage drivers, and the root and `/bundle` entries still load without it.
+Without CLL, a Bundle with no checkpoint, certificate or membership to check is verified
+as before. A Bundle that carries a checkpoint and a completeness certificate fails closed:
+interval coverage and per-record membership are both `completeness_verifier_unavailable`,
+in plain and strict mode, and never a pass. A checkpoint with no certificate has its
+completeness withheld as `completeness_evidence_absent`, as with CLL. A producer-selected
+membership is withheld as `membership_verifier_unavailable`, never a pass. Building a Bundle
+(`buildEvidenceBundle`, which throws its usual `BundleBuildError`, and `proofSourceFromCll`),
+`verifyRetainedHead` and `verifyParentLogWitness` throw an error that names the peer; the
+last three throw `CllUnavailableError`. To check
+certificates and checkpoints, explicitly install the pinned compatible CLL:
 
 ```bash
 npm install @action-state-group/agent-action-capsule @action-state-group/cll@0.4.0
