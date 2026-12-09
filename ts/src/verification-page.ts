@@ -547,22 +547,21 @@ function notShownWords(
         .map((finding) => finding.slice(name.length + 1));
     const parts: string[] = [];
     // An ML-DSA record whose key no candidate resolves: its signature could
-    // not be checked (AAC -07 Key discovery). Name the key it names.
-    const unchecked = named("producer_signature_unchecked");
-    if (unchecked.length > 0) {
-      const keyIds = [
+    // not be checked (AAC -07 Key discovery). Name the key its envelope's kid
+    // names, which key_id may name in the other thumbprint hash.
+    const unchecked = new Set(named("producer_signature_unchecked"));
+    if (unchecked.size > 0) {
+      const kids = [
         ...new Set(
-          unchecked.map(
-            (id) =>
-              strictRecords.find((record) => record.capsuleId === id)?.keyId ??
-              "unknown",
-          ),
+          strictRecords
+            .filter((record) => unchecked.has(record.capsuleId))
+            .map((record) => record.kid ?? record.keyId ?? "unknown"),
         ),
       ].join(", ");
       parts.push(
-        unchecked.length === 1
-          ? `the producer signature of 1 of ${recordsWord(records)}, because the key it names (key_id ${keyIds}) was not supplied (producer_signature_unchecked)`
-          : `the producer signatures of ${unchecked.length} of ${recordsWord(records)}, because the keys they name (key_id ${keyIds}) were not supplied (producer_signature_unchecked)`,
+        unchecked.size === 1
+          ? `the producer signature of 1 of ${recordsWord(records)}, because the key its envelope names (kid ${kids}) was not supplied (producer_signature_unchecked)`
+          : `the producer signatures of ${unchecked.size} of ${recordsWord(records)}, because the keys their envelopes name (kid ${kids}) were not supplied (producer_signature_unchecked)`,
       );
     }
     const unsigned = named("producer_signature_unclaimed").length;

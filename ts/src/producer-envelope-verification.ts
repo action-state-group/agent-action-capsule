@@ -579,6 +579,11 @@ export async function verifyRecordSignature(
 ): Promise<{
   readonly verdict: RecordSignatureVerdict;
   readonly messages: readonly string[];
+  /**
+   * For an `unchecked` record whose key no candidate resolved, the hex
+   * protected `kid` of its envelope: the key the signature needs.
+   */
+  readonly kid?: string;
 }> {
   try {
     return await gradeRecordSignature(record, keys);
@@ -613,6 +618,7 @@ async function gradeRecordSignature(
 ): Promise<{
   readonly verdict: RecordSignatureVerdict;
   readonly messages: readonly string[];
+  readonly kid?: string;
 }> {
   if (!plainObject(record))
     return { verdict: "invalid", messages: ["not a JSON object"] };
@@ -684,6 +690,9 @@ async function gradeRecordSignature(
       messages: [
         `capsule_id=${id}: producer envelope key not resolved (${first.code}): ${first.detail}`,
       ],
+      kid: Array.from(result.kid, (b) => b.toString(16).padStart(2, "0")).join(
+        "",
+      ),
     };
   if (first?.code === "envelope_key_mismatch")
     return {
