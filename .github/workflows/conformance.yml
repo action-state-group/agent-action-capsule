@@ -213,7 +213,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Node 24.7 added ML-DSA to WebCrypto. The Node 22 job above keeps the
-      # not-checked path covered; this job runs the ML-DSA positives and fails
+      # not-checked path covered; this job runs the ML-DSA positives, and the
+      # strict vector whose altered ML-DSA signature must be invalid, and fails
       # (AAC_REQUIRE_MLDSA=1) if the runtime cannot verify ML-DSA.
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
@@ -226,7 +227,7 @@ jobs:
           AAC_REQUIRE_MLDSA: "1"
         run: |
           npm ci
-          npx vitest run test/pq-mldsa-vectors.test.ts test/producer-envelope.test.ts
+          npx vitest run test/pq-mldsa-vectors.test.ts test/producer-envelope.test.ts test/bundle-strict-vectors.test.ts
 
   browser-conformance:
     name: Built browser artifact conformance

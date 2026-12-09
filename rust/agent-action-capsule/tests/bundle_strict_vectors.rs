@@ -4,8 +4,11 @@
 //! ("How to consume them") says, and every `record_signatures` entry through
 //! `envelope::verify_record_signature`.
 
-use agent_action_capsule::bundle::{verify_bundle, verify_bundle_strict, StrictOptions};
-use agent_action_capsule::envelope::{verify_record_signature, INVALID};
+use agent_action_capsule::bundle::{
+    verify_bundle, verify_bundle_strict, verify_bundle_strict_with_keys, StrictOptions,
+};
+use agent_action_capsule::cosekey;
+use agent_action_capsule::envelope::{verify_record_signature, INVALID, UNCHECKED};
 use agent_action_capsule::verify::decode_capsule_json;
 use agent_action_capsule::witness::{
     binding_of, endpoint_of, row_for, row_public_keys, verify_receipt, verify_scrapi_receipt,
@@ -22,8 +25,8 @@ fn vectors() -> Value {
     decode_capsule_json(&data).expect("valid JSON")
 }
 
-fn observed(bundle: &Value, options: &StrictOptions) -> Value {
-    let result = verify_bundle_strict(bundle, options);
+fn observed(bundle: &Value, options: &StrictOptions, keys: &[cosekey::Key]) -> Value {
+    let result = verify_bundle_strict_with_keys(bundle, options, keys);
     let witnesses = result.witnesses.as_ref().map(|w| {
         json!({
             "status": w.status,
@@ -56,7 +59,7 @@ fn every_strict_case_matches() {
     let vectors = vectors();
     let directory = &vectors["witness_directory"];
     let cases = vectors["cases"].as_array().expect("cases");
-    assert_eq!(cases.len(), 99);
+    assert_eq!(cases.len(), 102);
     let mut failures = Vec::new();
     for case in cases {
         let options = StrictOptions {
@@ -65,12 +68,21 @@ fn every_strict_case_matches() {
                 .then_some(directory),
             ..StrictOptions::default()
         };
+        // ML-DSA candidate keys, each the hex of a COSE_Key.
+        let keys: Vec<cosekey::Key> = case["options"]["candidate_keys"]
+            .as_array()
+            .map(|keys| {
+                keys.iter()
+                    .map(|k| cosekey::parse(&hex::decode(k.as_str().unwrap()).unwrap()).unwrap())
+                    .collect()
+            })
+            .unwrap_or_default();
         let mut expect = json!({"kind_ok": true});
         for (k, v) in case["expect"].as_object().expect("expect") {
             expect[k] = v.clone();
         }
         // Compare through the canonical text so number spellings agree.
-        let got = observed(&case["bundle"], &options);
+        let got = observed(&case["bundle"], &options, &keys);
         let (got_text, want_text) = (got.to_string(), expect.to_string());
         let got_back: Value = serde_json::from_str(&got_text).unwrap();
         let want_back: Value = serde_json::from_str(&want_text).unwrap();
@@ -90,11 +102,16 @@ fn every_record_signature_matches() {
     let cases = vectors["record_signatures"]
         .as_array()
         .expect("record_signatures");
-    assert_eq!(cases.len(), 11);
+    assert_eq!(cases.len(), 12);
     for case in cases {
         let (verdict, messages) = verify_record_signature(&case["record"]);
         assert_eq!(json!(verdict), case["expect"], "{}", case["id"]);
-        assert_eq!(!messages.is_empty(), verdict == INVALID, "{}", case["id"]);
+        assert_eq!(
+            !messages.is_empty(),
+            verdict == INVALID || verdict == UNCHECKED,
+            "{}",
+            case["id"]
+        );
     }
 }
 

@@ -4,6 +4,7 @@ package bundle_test
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/stretchr/testify/require"
@@ -22,8 +24,9 @@ type strictVectors struct {
 	Cases            []struct {
 		ID      string `json:"id"`
 		Options struct {
-			RequireSignature bool `json:"require_signature"`
-			WitnessDirectory bool `json:"witness_directory"`
+			RequireSignature bool     `json:"require_signature"`
+			WitnessDirectory bool     `json:"witness_directory"`
+			CandidateKeys    []string `json:"candidate_keys"`
 		} `json:"options"`
 		Bundle interface{}            `json:"bundle"`
 		Expect map[string]interface{} `json:"expect"`
@@ -127,6 +130,13 @@ func TestStrictVectors(t *testing.T) {
 	for _, testCase := range vectors.Cases {
 		t.Run(testCase.ID, func(t *testing.T) {
 			opts := bundle.StrictOptions{RequireSignature: testCase.Options.RequireSignature}
+			for _, encoded := range testCase.Options.CandidateKeys {
+				raw, err := hex.DecodeString(encoded)
+				require.NoError(t, err)
+				key, err := cosekey.Parse(raw)
+				require.NoError(t, err)
+				opts.Options.CandidateKeys = append(opts.Options.CandidateKeys, key)
+			}
 			if testCase.Options.WitnessDirectory {
 				opts.WitnessDirectory = &directory
 			}
@@ -146,7 +156,7 @@ func TestStrictRecordSignatureVectors(t *testing.T) {
 		t.Run(testCase.ID, func(t *testing.T) {
 			verdict, messages := envelope.VerifyRecordSignature(testCase.Record)
 			require.Equal(t, testCase.Expect, verdict)
-			require.Equal(t, verdict == envelope.Invalid, len(messages) != 0)
+			require.Equal(t, verdict == envelope.Invalid || verdict == envelope.Unchecked, len(messages) != 0)
 		})
 	}
 }

@@ -52,7 +52,7 @@ type NamedClaim struct {
 }
 
 // RecordResult is one object of the Bundle's records list in strict mode.
-// Signature is envelope.Authored, Unclaimed or Invalid; KeyID is the record's
+// Signature is envelope.Authored, Unclaimed, Invalid or Unchecked; KeyID is the record's
 // key_id when it is a string; Seq is the record's log position as its
 // membership states it.
 type RecordResult struct {
@@ -192,23 +192,27 @@ func VerifyStrict(value interface{}, opts StrictOptions) StrictResult {
 	}
 
 	signatures := ClaimResult{}
-	var invalid, unclaimed int
-	for _, record := range result.Records {
-		if record.Signature == envelope.Invalid {
-			invalid++
-			signatures.Findings = append(signatures.Findings, "producer_signature_invalid:"+record.CapsuleID)
+	// Findings run invalid, then unchecked, then unclaimed, as in Python and
+	// TypeScript. An unchecked signature (no candidate key matched) is never
+	// a pass.
+	count := map[string]int{}
+	for _, grade := range []struct{ verdict, finding string }{
+		{envelope.Invalid, "producer_signature_invalid:"},
+		{envelope.Unchecked, "producer_signature_unchecked:"},
+		{envelope.Unclaimed, "producer_signature_unclaimed:"},
+	} {
+		for _, record := range result.Records {
+			if record.Signature == grade.verdict {
+				count[grade.verdict]++
+				signatures.Findings = append(signatures.Findings, grade.finding+record.CapsuleID)
+			}
 		}
 	}
-	for _, record := range result.Records {
-		if record.Signature == envelope.Unclaimed {
-			unclaimed++
-			signatures.Findings = append(signatures.Findings, "producer_signature_unclaimed:"+record.CapsuleID)
-		}
-	}
+	invalid, withheld := count[envelope.Invalid], count[envelope.Unclaimed]+count[envelope.Unchecked]
 	switch {
-	case invalid != 0 || (unclaimed != 0 && opts.RequireSignature) || len(result.Records) == 0:
+	case invalid != 0 || (withheld != 0 && opts.RequireSignature) || len(result.Records) == 0:
 		signatures.Status = "fail"
-	case unclaimed != 0:
+	case withheld != 0:
 		signatures.Status = "withheld"
 	default:
 		signatures.Status = "pass"

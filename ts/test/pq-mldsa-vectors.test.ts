@@ -306,13 +306,17 @@ describe("pq-mldsa record vectors", () => {
       name: string;
       record: unknown;
       keys: string[];
-      expected: { verdict: string };
+      expected: { verdict: string; without_mldsa?: string };
     }[];
   };
   it("reads the whole corpus", () => {
-    expect(records.count).toBe(16);
-    expect(records.cases.length).toBe(16);
-    const mldsa87 = records.cases.filter((c) => c.name.startsWith("mldsa87-"));
+    expect(records.count).toBe(23);
+    expect(records.cases.length).toBe(23);
+    const mldsa87 = records.cases.filter((c) =>
+      /^mldsa87-kid-sha(256|384)-keyid-sha(256|384)-(signer|other)$/.test(
+        c.name,
+      ),
+    );
     expect(mldsa87.map((c) => c.expected.verdict).sort()).toEqual([
       ...Array<string>(4).fill("authored"),
       ...Array<string>(4).fill("invalid"),
@@ -327,7 +331,11 @@ describe("pq-mldsa record vectors", () => {
       );
       const want = item.expected.verdict;
       expect(verdict).toBe(
-        !capable && want === "authored" ? "unchecked" : want,
+        capable
+          ? want
+          : want === "authored"
+            ? "unchecked"
+            : (item.expected.without_mldsa ?? want),
       );
     });
 });
@@ -401,8 +409,17 @@ describe("pq-mldsa same-key vectors", () => {
     expect(
       result.strict.claims.find((c) => c.name === "signatures")?.status,
     ).toBe("pass");
+    // No key: unresolved, a check that could not run, never a pass.
     const without = await verifyBundle(body(), { strict: true });
-    expect(without.strict.records.map((r) => r.signature)).toEqual(["invalid"]);
+    expect(without.strict.records.map((r) => r.signature)).toEqual([
+      "unchecked",
+    ]);
+    expect(without.strict.verdict).toBe("INCOMPLETE");
+    const required = await verifyBundle(body(), {
+      strict: true,
+      requireSignature: true,
+    });
+    expect(required.strict.verdict).toBe("INVALID");
   });
 
   it.runIf(capable)(
@@ -593,7 +610,7 @@ describe("ML-DSA records through the Bundle producers", () => {
   });
 
   it.runIf(capable).each([-49, -50] as const)(
-    "%i is refused without its key",
+    "%i: the log producer refuses it without its key; unproven carries it unchecked",
     async (alg) => {
       const { source, signed, key, id } = await log(alg);
       const other = (await mldsaSign(id, alg)).key;
@@ -605,9 +622,17 @@ describe("ML-DSA records through the Bundle producers", () => {
             candidateKeys,
           }),
         ).rejects.toThrow("producer envelope does not verify");
-        await expect(
-          buildUnprovenBundle([signed], { root: id, candidateKeys }),
-        ).rejects.toThrow("producer_signature_invalid");
+        // Carried unchecked: strict verification never counts it as a pass.
+        const carried = await buildUnprovenBundle([signed], {
+          root: id,
+          candidateKeys,
+        });
+        const { strict } = await verifyBundle(carried, {
+          strict: true,
+          candidateKeys,
+        });
+        expect(strict.records.map((r) => r.signature)).toEqual(["unchecked"]);
+        expect(strict.verdict).toBe("INCOMPLETE");
       }
       await expect(
         buildUnprovenBundle([{ ...signed, key_id: "00".repeat(32) }], {

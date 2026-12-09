@@ -252,9 +252,11 @@ func bundleProduce(kind string) int {
 }
 
 // signatureExit is each producer-signature verdict's exit code. A caller
-// tells unclaimed (unsigned, not checked) from invalid (a forgery or a
-// malformed claim) by the code alone; 2 stays the usage and input code.
-var signatureExit = map[string]int{envelope.Authored: 0, envelope.Invalid: 1, envelope.Unclaimed: 3}
+// tells unclaimed (unsigned, not checked) and unchecked (an ML-DSA key no
+// candidate resolves, so the signature could not be checked) from invalid (a
+// forgery or a malformed claim) by the code alone; 2 stays the usage and
+// input code.
+var signatureExit = map[string]int{envelope.Authored: 0, envelope.Invalid: 1, envelope.Unclaimed: 3, envelope.Unchecked: 4}
 
 // signature prints the producer-signature verdict of the one JSON value on
 // in; anything after that value is refused, so a stream of records is never
