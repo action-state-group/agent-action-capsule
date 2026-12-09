@@ -33,6 +33,7 @@ import {
   verifyRecordSignature,
   type CoseKey,
 } from "../src/producer-envelope-verification.js";
+import { pageModel } from "./helpers/page-model.js";
 import { capsule, makeLog, Records } from "./producer-log.js";
 
 interface Case {
@@ -584,6 +585,44 @@ describe("ML-DSA records through the Bundle producers", () => {
     (
       await verifyBundle(bundle, { strict: true, candidateKeys: [key] })
     ).strict.claims.find((c) => c.name === "signatures")?.status;
+
+  // The page names each distinct kid once, and past two gives a count.
+  it.runIf(capable)("the page lists two kids and counts the rest", async () => {
+    const strict = JSON.parse(
+      readFileSync(
+        resolve(
+          process.cwd(),
+          "..",
+          "vectors",
+          "bundle",
+          "strict",
+          "vectors.json",
+        ),
+        "utf8",
+      ),
+    ) as {
+      cases: { id: string; bundle: { records: Record<string, unknown>[] } }[];
+    };
+    const bundle = structuredClone(
+      strict.cases.find(
+        (c) => c.id === "incomplete-mldsa-record-key-unresolved",
+      )!.bundle,
+    );
+    // Sign the two Ed25519 records with fresh ML-DSA keys instead: the
+    // envelope is outside capsule_id, so only the signatures change.
+    for (const record of bundle.records.slice(1)) {
+      const { envelope, kid } = await mldsaSign(
+        record.capsule_id as string,
+        -49,
+      );
+      record.signature = Buffer.from(envelope).toString("hex");
+      record.key_id = kid;
+    }
+    const [first, second] = bundle.records.map((r) => r.key_id as string);
+    expect((await pageModel(bundle)).banner.detail).toContain(
+      `the producer signatures of 3 of 3 records, because the keys their envelopes name (kid ${first}, ${second} and 1 more) were not given to this page (producer_signature_unchecked)`,
+    );
+  });
 
   it.runIf(capable).each([
     [-49, "SHA-256"],
