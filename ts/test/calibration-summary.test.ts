@@ -14,7 +14,7 @@ const json = (...path: string[]): Obj =>
   JSON.parse(readFileSync(resolve(repo, ...path), "utf8")) as Obj;
 
 // format: date-time is an annotation under 2020-12, as in the Python checker
-// (schemas/check_judge_record_examples.py attaches no format checker).
+// (the company judge-record checker attaches no format checker).
 const ajv = new Ajv2020({ strict: false, validateFormats: false });
 const summarySchema = ajv.compile(
   json("schemas", "judge", "calibration-summary-v1.json"),

@@ -681,7 +681,7 @@ Sources are cited at these revisions, each the file of that name in `spec/`: ID,
 `draft-mih-scitt-agent-action-capsule-05`; BA, `draft-mih-agent-bilateral-attestation-03`; EL,
 `draft-mih-agent-evidence-layer-00`; ER, `draft-mih-agent-evidence-request-02`; SR,
 `draft-mih-agent-settlement-records-00`. Other tags: IP, `spec/interop-profile-v1.md`; SH,
-the company copy of `standard-history-v0.md`; JF, `spec/judge-record-family-v1.md`; AD,
+the company copy of `standard-history-v0.md`; JF, the company copy of `judge-record-family-v1.md`; AD,
 `spec/adapters/README.md`. A section number without a tag is a section of this document.
 
 **An undeclared predicate is not checked.** A verifier reports a predicate that this table does

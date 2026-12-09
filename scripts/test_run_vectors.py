@@ -64,10 +64,8 @@ def names_set(path, text):
     return re.search(r"""["'/,\s)(]{0,8}""".join(re.escape(p) for p in parts), text) is not None
 
 
-def test_guard_rejects_the_two_removed_mappings():
-    judge_test = os.path.join(ROOT, "python", "tests", "test_personal_history_basic_v0_vectors.py")
+def test_guard_rejects_the_removed_mapping():
     profiles_test = os.path.join(ROOT, "rust", "evidence-request", "tests", "acceptance_vectors.rs")
-    assert not names_set("vectors/judge/", open(judge_test, encoding="utf-8").read())
     assert not names_set("vectors/profiles/", open(profiles_test, encoding="utf-8").read())
 
 

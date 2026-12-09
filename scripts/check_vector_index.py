@@ -114,7 +114,6 @@ COUNTERS = {
     "vectors/cbor-nesting/": lambda: cases("vectors/cbor-nesting/cases.json"),
     "vectors/cbor-request-model/": lambda: cases("vectors/cbor-request-model/cases.json"),
     "vectors/minimum-necessary/": lambda: cases("vectors/minimum-necessary/manifest.json"),
-    "vectors/judge/": lambda: glob_count("vectors/judge/*/[pn]*-*.json"),
     "vectors/evidence-result/": lambda: glob_count("vectors/evidence-result/[pn]*-*.json", exclude=r"\.records\.json$"),
     "vectors/interop-profile-v0/": lambda: cases("vectors/interop-profile-v0/vectors.json"),
     "vectors/interop-profile-v0-requirement-facts/": lambda: cases("vectors/interop-profile-v0-requirement-facts/vectors.json"),

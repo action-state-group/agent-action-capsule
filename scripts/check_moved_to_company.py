@@ -23,6 +23,7 @@ MOVED_SPECS = [
     "evidence-plan-ir-v0",
     "history-frame-v0",
     "inference-service-history-profile-v0",
+    "judge-record-family-v1",
     "judgment-extension-v1",
     "personal-agent-history-outcome-v0",
     "presentation-builder-v0",
@@ -31,6 +32,17 @@ MOVED_SPECS = [
     "verification-display-v0",
 ]
 MOVED_SPEC_PATHS = ["spec/%s.md" % s for s in MOVED_SPECS] + ["spec/check-verification-display-terms.py"]
+# The judge record family's tooling and the schemas no donated validation reads. The close/v1,
+# calibration-summary/v1, human-rating/v1 and evaluation-report/v1 schemas stay: donated checks read them.
+MOVED_FILES = [
+    "schemas/_judge_types.py",
+    "schemas/check_judge_record_examples.py",
+    "schemas/generate_judge_examples.py",
+    "schemas/judge/adjudication-response-v1.json",
+    "schemas/judge/adjudication-v1.json",
+    "schemas/judge/contract-compile-v1.json",
+    "schemas/judge/sample-manifest-v1.json",
+]
 MOVED_VECTOR_SETS = [
     "card-registration-v0",
     "deal-reconcile-v0",
@@ -42,6 +54,7 @@ MOVED_VECTOR_SETS = [
     "inference-service-history-v2",
     "inference-service-history-v2-base",
     "inference-service-history-verdicts-v0",
+    "judge",
     "judgment",
     "personal-history-outcome-v0",
     "standard-history-reader",
@@ -56,7 +69,7 @@ HELD_AT_COMPANY = re.compile(r"company copy|company-held|company home", re.IGNOR
 
 def problems(root=ROOT):
     out = []
-    for rel in MOVED_SPEC_PATHS + ["vectors/%s" % s for s in MOVED_VECTOR_SETS]:
+    for rel in MOVED_SPEC_PATHS + MOVED_FILES + ["vectors/%s" % s for s in MOVED_VECTOR_SETS]:
         if (root / rel).exists():
             out.append("%s moved to the company home but is still here" % rel)
     mapping = json.loads((root / "scripts/vector_sets.json").read_text(encoding="utf-8"))

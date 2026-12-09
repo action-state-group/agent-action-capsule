@@ -351,11 +351,11 @@ claim (type: close) adds:
 ```
 
 **The Close a close claim cites is a `close/v1` record (normative).** `close_ref` MUST name a record
-of `record_type` `close` whose statement is a `close/v1` body (`spec/judge-record-family-v1.md` §3,
+of `record_type` `close` whose statement is a `close/v1` body (§4.6,
 `schemas/judge/close-v1.json`), and the claim's `period` MUST equal that body's `period`. The body's
 `head` and `counts_by_kind` describe the range of its store's records the Close covers, not the
 period: `head` is the last record of that range and `counts_by_kind` counts the records in it, which
-can begin before `period.start` (that document's §3). A verifier in this revision reads only the
+can begin before `period.start` (§4.6). A verifier in this revision reads only the
 cited Close's header (`book_id` and the links to it) for the walk below; it neither validates the
 Close's body nor compares periods. A relying party that needs either validates the cited record's
 statement against `close-v1.json` and compares the claim's `period` with the statement's `period`
@@ -377,14 +377,13 @@ record links to the Close, so both MUST cite that record (`peer` + `peer_close_r
 both are OPTIONAL, never forbidden: a party MAY name the peer it closed unilaterally against, and MAY cite
 the peer's Close it reconciled with, which does not (yet) link back. This follows `close-v1.json`, whose
 reconciling Close carries its link to the peer's Close unconditionally — an Evidence Layer `cites` link in
-the `x-evidence-links` extension (`spec/judge-record-family-v1.md` §0a), present under every `status`
+the `x-evidence-links` extension (§4.6), present under every `status`
 including `UNILATERAL` — and the Evidence Layer draft, which defines `UNILATERAL` only as "no
 corresponding `acknowledges` link exists yet" — naming the peer is not agreeing with it. So a `close/v1`
 `UNILATERAL` record maps to a claim without dropping its link to the peer's Close (that link's target is
 what `peer_close_ref` cites on a `UNILATERAL` row). That link is an Evidence Layer link, never a Capsule
 `citation_purpose`: `close-v1.json` earlier carried it as `reconcile.peer_close` with the unregistered
-purpose `reconciles_with`, moved off the citation axis on 2026-10-04 (released vector frozen; see
-`judge-record-family-v1.md` §3). The earlier staging that forbade
+purpose `reconciles_with`, moved off the citation axis on 2026-10-04. The earlier staging that forbade
 both on `UNILATERAL` was stricter than the draft, not required by it, and pinned an open question with a
 MUST-reject — it no longer does: v0 neither requires nor forbids naming the peer on a unilateral
 row. What keeps a unilateral row from *reading* as agreement is the rendering rule below, not the
@@ -446,8 +445,8 @@ not schema-enforced in v0): `INSUFFICIENT > 0` ⇒ `GAP`; else `UNRESOLVED > 0` 
 contract clause's verdict is judged over, and that verdict is never a ratio of them.
 
 **A calibration claim (normative).** A claim of `type: calibration` reports one judge's calibration
-as one `calibration-summary/v1` record states it (`spec/judge-record-family-v1.md` §8), with the
-`human-rating/v1` records (§5 of that document) behind it. It adds no member:
+as one `calibration-summary/v1` record states it (§4.6), with the `human-rating/v1` records
+(`schemas/judge/human-rating-v1.json`) behind it. It adds no member:
 
 ```
 claim (type: calibration) adds no body; its evidence[] cites:
@@ -718,6 +717,78 @@ only that exchange's own records. The evaluator fetches each exchange's receipt 
 Result and writes the receipt's bundle digest as `subject_bundle` on that exchange's claims; a
 report page that carries the receipt beside the Result compares digests before it shows the receipt
 on that exchange's line.
+
+### 4.6 Records a claim cites: `close/v1`, `calibration-summary/v1` and `x-evidence-links`
+
+A claim reads these three record parts. This document defines them; another document that uses them
+cites this section.
+
+**`x-evidence-links`.** A link from one evidence record to another, in the sense of the Evidence
+Layer's "Typed Links" (`draft-mih-agent-evidence-layer-00`; `REGISTRY.md` §18), is not a Capsule
+citation and never takes a `citation_purpose`. Until a published spec registers a carriage, a record
+that carries Evidence Layer links outside the draft's record header does so in the extension member
+`x-evidence-links`:
+
+```
+x-evidence-links:            # OPTIONAL unless a record shape below requires it
+  - type: cites | adjudicates | supersedes | acknowledges | rebuts | closes
+    target: <64-hex>         # the target record's digest
+```
+
+Each entry has exactly the draft's `{type, target}` shape and its semantics: a link is part of the
+committed record and never mutates its target, and an entry with any other `type` is malformed. When a
+published spec defines a carriage, this member is renamed to it by a new record version, and the
+`x-evidence-links` form stays readable for records already committed.
+
+**`close/v1`** (`schemas/judge/close-v1.json`), `epistemic_type: producer_claim`: a store's own
+statement about its own history, and the schema encoding of the Evidence Layer's reconcile model
+("Reconcile and Close").
+
+```
+close:
+  record_version: "close/v1"
+  record_id: string
+  epistemic_type: "producer_claim"
+  closed_at: date-time
+  period: { start: date-time, end: date-time }
+  counts_by_kind: { <record_type>: integer, ... }   # over the range the Close covers
+  head: digest-ref                                  # the last record of that range
+  reconcile?:
+    tallies: { matched, a_only, b_only, conflicting, insufficient, unresolved: integer }
+    status: AGREED | UNILATERAL | CONTESTED
+  x-evidence-links?: [ { type, target }, ... ]   # §0a — REQUIRED if reconcile present, with
+                                                 #   exactly one `cites` link: target = the
+                                                 #   peer's Close for the same period
+```
+
+`head` and `counts_by_kind` describe the range the Close covers, not the period and not the store. The
+range is a contiguous run of its own store's records, in the store's append order, ending at the record
+`head` names; `counts_by_kind` counts every record in it by `record_type`, and never the Close itself.
+The range can begin before `period.start`, and it need not end at the store's last record. When it is
+empty, `head` is the digest of the record immediately before it; a store with no such record seals no
+such Close. `period` is the period the Close is for, which is how Closes of the same period are matched
+across stores. `reconcile.status` is a reporting convenience, never the source: §4.1 reads the state
+from the links other records make to the Close. A two-party Close carries one `cites` link whose target
+is the other side's Close for the same period.
+
+**`calibration-summary/v1`** (`schemas/judge/calibration-summary-v1.json`), `epistemic_type:
+derived_metric`: a value aggregated from other records, never a rate.
+
+```
+calibration-summary:
+  record_version: "calibration-summary/v1"
+  record_id: string
+  epistemic_type: "derived_metric"
+  computed_at: date-time
+  judge_pin: citation                # citation_purpose: calibrates
+  clauses:
+    - clause_ref: string
+      agreement: { k: integer, n: integer }
+      drift: { k: integer, n: integer }
+```
+
+`agreement.k <= agreement.n` and `drift.k <= drift.n` are cross-field constraints JSON Schema cannot
+express; a conforming verifier MUST check both in addition to schema validation.
 
 ## 5. Evidence and proofs
 
@@ -1033,8 +1104,7 @@ result:
   and content belong to the producer that writes it. Two producers MAY use the same name for
   different things. If a later version of this document defines an equivalent member, it does so
   under a name without the `x-` prefix, and the `x-` form stays valid for documents already
-  written. This is the same convention as `x-evidence-links` (`spec/judge-record-family-v1.md`
-  §0a). `reason` (§4.4) is such a member.
+  written. This is the same convention as `x-evidence-links` (§4.6). `reason` (§4.4) is such a member.
 - The slot is additive. A document that was valid before it existed contains no `x-` member, so it
   validates unchanged.
 
@@ -1064,7 +1134,7 @@ shape has no counterpart field at all in Result v0 and is not tabulated below.
 | `ReportNode.outcomes[].aggregate` (`pass \| fail \| null`) | *(no direct counterpart)* | Closest analogue is a claim's own `verdict`, but #102's `Outcome.aggregate` is a rollup across cases, and §3 forbids rolling verdicts up into anything narrower than the named buckets. `aggregate.buckets` is the v0 replacement shape, not a per-outcome pass/fail/null field. |
 | `ReportNode.withheldActs` | `presentation` = `analysis` or `story` carrier, `status` gated by §2 | #102 marks an act "withheld" structurally (missing `agentInput`/`agentOutput`) with no further typed distinction. Result v0 requires naming *why* via the eight-value `EvidenceStatus`, and gates which carrier may be used (§2) — a strictly more specific replacement. |
 | `SummaryNode.crossCaseAggregation` / `perAxis` / `counts` / `cohort` | *(no counterpart)* | Free-form cross-case aggregation and cohort fields; out of scope for v0's per-requirement claim model. A future revision MAY add a comparable rollup once a concrete need exists (the same deferral the company copy of `evidence-plan-ir-v0.md` §3.1 uses for typed-ref alignment). |
-| `CalibrationNode.*` | a `calibration-summary/v1` record (`spec/judge-record-family-v1.md` §8), cited by a `calibration` claim (§4.1) | The derived metric stays a record of its own, stated as k-of-n counts, never a rate; a Result carries it only by citation, never as claim fields. A confusion matrix and a corrected rate have no counterpart. |
+| `CalibrationNode.*` | a `calibration-summary/v1` record (§4.6), cited by a `calibration` claim (§4.1) | The derived metric stays a record of its own, stated as k-of-n counts, never a rate; a Result carries it only by citation, never as claim fields. A confusion matrix and a corrected rate have no counterpart. |
 | *(no #102 counterpart)* | `claim.tier` | New in Result v0 — #102 has no recomputed/judged distinction; every judgment there is implicitly the semantic-adjudication kind. |
 | *(no #102 counterpart)* | `claim.grade` | New in Result v0 — #102 has no assurance-ladder concept at all. |
 | *(no #102 counterpart)* | `claim.proofs[]` | New in Result v0 — #102 has no inclusion-proof/receipt concept; its evidence is cited by bare id with no checkability claim. |

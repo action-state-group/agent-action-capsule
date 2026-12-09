@@ -260,7 +260,6 @@ lane_misc() {
   (cd vectors/evidence-result && shasum -a 256 -c SHA256SUMS)
   "$tmp/schemas/bin/python" schemas/check_evidence_result_examples.py
   "$tmp/schemas/bin/python" schemas/check_evidence_plan_ir_examples.py
-  "$tmp/schemas/bin/python" schemas/check_judge_record_examples.py
   "$tmp/schemas/bin/python" schemas/check_contract_report_examples.py
   "$tmp/schemas/bin/python" schemas/check_evidence_contract_examples.py
   "$tmp/schemas/bin/python" schemas/check_disclosure_policy_examples.py

@@ -49,7 +49,6 @@
   "vectors/personal-history-basic-v0/": {"python": ["test_personal_history_basic_v0_vectors.py"], "go": ["./personalhistory"]},
   "vectors/record-push-v0/": {"python": ["test_record_push_vectors.py"]},
   "vectors/evidence-result/": {"ts": ["result-root.test.ts", "result-revision.test.ts"], "go": ["./evidenceresult"]},
-  "vectors/judge/": {},
   "vectors/profiles/": {"python": ["test_profile_vectors.py"], "ts": ["profile-vectors.test.ts"], "go": ["./canonical"]},
   "vectors/result-root/": {"ts": ["result-root-go-parity.test.ts"], "go": ["./evidenceresult"]},
   "vectors/adapters/x402/": {"python": ["test_adapter_x402_vectors.py"]},

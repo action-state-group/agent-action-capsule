@@ -15,7 +15,6 @@ on:
     paths:
       - "schemas/**"
       - "vectors/evidence-result/**"
-      - "vectors/judge/**"
       - "vectors/disclosure-policy/**"
       - "vectors/*/vectors.json"
       - "python/agent_action_capsule/canonical.py"
@@ -73,9 +72,6 @@ jobs:
 
       - name: Evidence Plan IR v0 fixtures
         run: python3 schemas/check_evidence_plan_ir_examples.py
-
-      - name: Judge record family fixtures
-        run: python3 schemas/check_judge_record_examples.py
 
       - name: contract-report/v1 fixtures (schema, negatives, mutants, wording keys)
         run: python3 schemas/check_contract_report_examples.py

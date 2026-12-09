@@ -143,7 +143,6 @@ its 11 `record_signatures`.
 | Set | Owning specification | Verbs | Cases |
 |---|---|---|---|
 | `vectors/evidence-result/` | `spec/evidence-result-v0.md` (including `plan_ref`, `dataset_ref`, `reason`, `subject_bundle` and `applicability_as_of`) | evaluate, report | 108 |
-| `vectors/judge/` | `spec/judge-record-family-v1.md` | record, evaluate | 25 |
 | `vectors/profiles/` | host-principal and Evidence Contract profiles (illustrative) | record, evaluate | 10 |
 | `vectors/result-root/` | the Result-root gate for `spec/evidence-result-v0.md` roots, as `ts/docs/result-root.md` states it (two carriers, one headline document) | report | 34 |
 | `vectors/adapters/x402/` | `spec/adapters/x402-v0.md` | verify | 2 |
