@@ -28,7 +28,11 @@ type Strict = {
 };
 type Case = {
   id: string;
-  options: { require_signature: boolean; witness_directory: boolean };
+  options: {
+    require_signature: boolean;
+    witness_directory: boolean;
+    candidate_keys?: string[];
+  };
   bundle: Obj;
   expect: {
     verdict: string;
@@ -74,8 +78,12 @@ const coseCases = (
   ) as { cose_cases: CoseCase[] }
 ).cose_cases;
 
-const checkpointCases = strictVectors.cases.filter((c) =>
-  c.expect.claims.some((claim) => claim.name === "checkpoint"),
+// The browser takes no ML-DSA candidate keys, so a case that supplies them
+// is not one it can reproduce.
+const checkpointCases = strictVectors.cases.filter(
+  (c) =>
+    c.options.candidate_keys === undefined &&
+    c.expect.claims.some((claim) => claim.name === "checkpoint"),
 );
 const signedWholeLog = checkpointCases.find(
   (c) => c.id === "pos-signed-whole-log",
