@@ -324,8 +324,8 @@ A verifier MUST run these checks in this order, and MUST refuse the proof at the
 8. If `status_opening` is present, it verifies against the fact's `status_commitment` (§4.1).
 9. `inclusion.kind` is `cll-mmr-inclusion`, and `inclusion.seq` is at least `1` and at most the
    number of entries the shelf checkpoint covers.
-10. Every digest in `inclusion.proof` (`witness`, `peaks_left`, `peaks_right`) and the shelf
-    checkpoint's root are 64 lowercase hex characters.
+10. Every digest in `inclusion.proof` (`witness`, `peaks_left`, `peaks_right`) is 64 lowercase
+    hex characters.
 11. The inclusion of the entry `SHA-256(fact)` at leaf index `inclusion.seq - 1` verifies against
     the shelf checkpoint's root and MMR size, as below: `proof.v` is `1`, `proof.kind` is
     `inclusion`, `proof.size` is the shelf checkpoint's MMR size and `proof.leaf_index` is
@@ -337,16 +337,33 @@ right: for peaks `p[1]` to `p[k]`, highest first, `r = p[k]`, then `r = SHA-256(
 `j` from `k - 1` down to `1`; one peak is its own root. Nodes are numbered by their zero-based
 MMR index, and an interior node at index `q` with children `left` and `right` has the value
 `SHA-256(BE64(q + 1) || left || right)`, where `BE64` is the 8-byte big-endian encoding [MMR].
+
+The MMR's indices follow from its size and its leaves [MMR]:
+
+- An MMR of size `m` is a row of complete binary trees (mountains) of sizes `2^(h+1) - 1`,
+  strictly decreasing from the left, that add up to `m`; `m` is the size of a complete MMR
+  exactly when it splits so. Each mountain takes the next run of indices, its peak at the last
+  index of its run. Its number of leaves is the sum of `2^h` over its mountains.
+- Leaf `n` (from `0`) is at index `2n - popcount(n)`, where `popcount` counts the 1 bits.
+- The height of the node at index `i` (a leaf is `0`) is found from `x = i + 1`: while the
+  binary form of `x` is not all ones, subtract `2^(b-1) - 1` from `x`, where `b` is its bit
+  length; the height is then the bit length of `x`, minus `1`.
+- From the node at index `i` with height `g`: if the node at `i + 1` has height `g + 1`, then
+  `i` is a right child, its sibling is at `i - (2^(g+1) - 1)` and its parent at `i + 1`;
+  otherwise `i` is a left child, its sibling is at `i + 2^(g+1) - 1` and its parent at
+  `i + 2^(g+1)`.
+
 The inclusion of a 32-byte entry `e` at leaf index `n` in an MMR of size `m` verifies when all of
 these hold:
 
 - `m` is the size of a complete MMR and `n` is below its number of leaves;
 - the leaf's node lies under exactly one peak of the MMR of size `m`; `peaks_left` holds as many
   values as there are peaks before that peak, and `peaks_right` as many as there are after it;
-- `witness` holds one value for each level from the leaf up to that peak, lowest first. Starting
-  from the leaf value `SHA-256(0x00 || e)` [CLL], each step combines the value so far with the
-  next `witness` value as the parent node's children, the value so far on the side the path
-  comes from, giving the parent's value;
+- `witness` holds one value for each step from the leaf up to that peak, lowest first. Starting
+  at the leaf's index with the leaf value `SHA-256(0x00 || e)` [CLL], each step takes the next
+  `witness` value as the sibling's value and moves to the parent `q`: for a right child the
+  parent's value is `SHA-256(BE64(q + 1) || sibling || value)`, for a left child
+  `SHA-256(BE64(q + 1) || value || sibling)`; the steps end exactly at the peak;
 - every value in `witness`, `peaks_left` and `peaks_right` is 32 bytes; and
 - `peaks_left`, then the value reached at the top of the path, then `peaks_right`, bagged as
   above, equal the checkpoint's root.
