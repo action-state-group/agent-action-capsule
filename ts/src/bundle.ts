@@ -1,11 +1,5 @@
-import {
-  inclusionProof,
-  leafCount,
-  MmrTree,
-  rangeProof,
-  verifyRange,
-  type MmrRangeProof,
-} from "@action-state-group/cll";
+import type { MmrRangeProof, MmrTree } from "@action-state-group/cll";
+import { loadCll, requireCll, type Cll } from "./cll.js";
 import {
   decodeStrictJson,
   digestCapability,
@@ -575,6 +569,9 @@ export const SELECTION_NOT_CHECKABLE = "selection_not_checkable";
  * per-record membership are withheld, never failed.
  */
 export const CERTIFICATE_MODE_UNSUPPORTED = "certificate_mode_unsupported";
+/** A well-formed completeness certificate that cannot be checked without cll. */
+export const COMPLETENESS_VERIFIER_UNAVAILABLE =
+  "completeness_verifier_unavailable";
 
 async function strict(
   plain: BundleVerificationResult,
@@ -943,6 +940,11 @@ async function selectedMembership(
     !integer(size)
   )
     return fail("completeness_certificate_invalid");
+  if ((await loadCll()) === undefined)
+    return {
+      status: "withheld",
+      findings: ["membership_verifier_unavailable"],
+    };
   const root = hex(rootHex);
   const ids = (Array.isArray(bundle.records) ? bundle.records : [])
     .filter(object)
@@ -1200,6 +1202,13 @@ async function completeness(
       fail("completeness_certificate_invalid"),
       fail("completeness_certificate_invalid"),
     ];
+  // A well-formed certificate whose MMR proofs cannot be checked without cll:
+  // fail closed, never pass, and do not call the certificate invalid.
+  if ((await loadCll()) === undefined)
+    return [
+      fail(COMPLETENESS_VERIFIER_UNAVAILABLE),
+      fail(COMPLETENESS_VERIFIER_UNAVAILABLE),
+    ];
   if (
     !(await rangeValid(
       parsed.root,
@@ -1426,6 +1435,9 @@ async function rangeValid(
   // CLL's index-level verify_range enforces this (the Python verifier uses it);
   // the core verifyRange does not, so bind it here or a sub-tip range would let
   // records after `last` be silently omitted.
+  const { leafCount, verifyRange } = await requireCll(
+    "verifying a completeness range proof",
+  );
   const leaves = leafCount(BigInt(proof.size));
   const raw = certificate.body_digests;
   if (
@@ -2497,21 +2509,27 @@ export function proofSourceFromCll(
 ): ProofSource {
   let loaded:
     | Promise<{
+        cll: Cll;
         state: Awaited<ReturnType<CllProofBackend["loadCll"]>>;
         tree: MmrTree;
       }>
     | undefined;
   const load = () =>
-    (loaded ??= backend
-      .loadCll()
-      .then((state) => ({ state, tree: new MmrTree(state.nodes) })));
+    (loaded ??= Promise.all([
+      requireCll("building a Bundle proof source"),
+      backend.loadCll(),
+    ]).then(([cll, state]) => ({
+      cll,
+      state,
+      tree: new cll.MmrTree(state.nodes),
+    })));
   const signed = async () => {
-    const { state, tree } = await load();
+    const { cll, state, tree } = await load();
     if (state.checkpoint === undefined || state.checkpointSize === undefined)
       throw new BundleBuildError(
         "the log has no checkpoint: nothing can be proven until one is cut",
       );
-    return { cose: state.checkpoint, size: state.checkpointSize, tree };
+    return { cll, cose: state.checkpoint, size: state.checkpointSize, tree };
   };
   return {
     async checkpoint() {
@@ -2552,8 +2570,8 @@ export function proofSourceFromCll(
       }
     },
     async inclusionProof(seq) {
-      const { size, tree } = await signed();
-      const proof = await inclusionProof(tree, BigInt(seq - 1), size);
+      const { cll, size, tree } = await signed();
+      const proof = await cll.inclusionProof(tree, BigInt(seq - 1), size);
       return {
         v: 1,
         kind: "inclusion",
@@ -2565,9 +2583,9 @@ export function proofSourceFromCll(
       };
     },
     async rangeProof(firstSeq) {
-      const { size, tree } = await signed();
-      const tip = leafCount(size) ?? 0n;
-      const proof = await rangeProof(
+      const { cll, size, tree } = await signed();
+      const tip = cll.leafCount(size) ?? 0n;
+      const proof = await cll.rangeProof(
         tree,
         BigInt(firstSeq - 1),
         tip - 1n,
@@ -2950,7 +2968,10 @@ export async function buildEvidenceBundle(
   } catch {
     signed = undefined;
   }
-  const tipCount = signed === undefined ? undefined : leafCount(signed.size);
+  const tipCount =
+    signed === undefined
+      ? undefined
+      : (await requireCll("building a Bundle")).leafCount(signed.size);
   if (signed === undefined || tipCount === undefined)
     throw new BundleBuildError("the checkpoint does not verify");
   const tip = Number(tipCount);

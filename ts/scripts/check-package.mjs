@@ -82,6 +82,39 @@ try {
     "Packed core, settlement and witness: Node/browser imports, async verification and installation without CLL/storage PASS",
   );
 
+  // The optional peer is absent: the root (Node and browser conditions) and
+  // /bundle load, a Bundle with no checkpoint verifies, and a certificate that
+  // needs the MMR proofs fails closed naming no accusation against the producer.
+  writeFileSync(
+    join(temporary, "no-cll.mjs"),
+    `
+    import assert from "node:assert/strict";
+    import { readFileSync } from "node:fs";
+    import * as rootEntry from "@action-state-group/agent-action-capsule";
+    import { verifyBundle } from "@action-state-group/agent-action-capsule/bundle";
+    assert.equal(rootEntry.verifyBundle, verifyBundle);
+    const fixture = JSON.parse(readFileSync(${JSON.stringify(join(root, "..", "vectors", "bundle", "report-single-record.json"))}, "utf8"));
+    const bundle = fixture.cases[0].bundle;
+    const certified = JSON.stringify(await verifyBundle(bundle));
+    assert(certified.includes("completeness_verifier_unavailable"), certified);
+    assert(!certified.includes("completeness_certificate_invalid"), certified);
+    const plain = { ...bundle };
+    delete plain.checkpoint;
+    delete plain.completeness_certificate;
+    const bare = JSON.stringify(await verifyBundle(plain));
+    assert(bare.includes("completeness_evidence_absent"), bare);
+    assert(!bare.includes("verifier_unavailable"), bare);
+  `,
+  );
+  run(process.execPath, [join(temporary, "no-cll.mjs")]);
+  run(process.execPath, [
+    "--conditions=browser",
+    join(temporary, "no-cll.mjs"),
+  ]);
+  console.log(
+    "Packed root and /bundle without CLL (Node and browser conditions): import, checkpoint-free Bundle verifies, certificate fails closed PASS",
+  );
+
   const metadata = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   run("npm", [
     "install",
