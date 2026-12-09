@@ -70,7 +70,7 @@ export const BANNER_STATES: readonly WireBannerState[] = [
   {
     id: "witness-unchecked",
     description:
-      "As unwitnessed, but a witness receipt is carried that this page could not verify (no trusted directory row for its witness, or no strict check here).",
+      "As unwitnessed, but a witness receipt is carried that this page could not verify (for example, no trusted directory row for its witness).",
     data_verify: "incomplete",
     data_verdict: "valid",
     records_shown: true,

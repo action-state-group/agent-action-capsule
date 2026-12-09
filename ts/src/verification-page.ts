@@ -802,10 +802,16 @@ export function witnessStanding(
       : { kind: "partial", entries: parent.entries, of: parent.of };
   const top = fields(bundle);
   const stated = fields(top.checkpoint).witnesses;
+  // What the file carries, not what verified: a stub never reached a
+  // witness, and a parent log's receipts are read from its extension even
+  // when the strict result holds none (the child checkpoint did not verify).
+  const parentStated = fields(
+    fields(fields(top.extensions)["parent-log-witness/v1"]).parent,
+  ).witnesses;
   const carried =
     (Array.isArray(stated) && stated.some(carriedReceipt)) ||
-    (Array.isArray(top.receipts) && top.receipts.some(carriedReceipt)) ||
-    (strict?.parentWitness?.receipts ?? []).length > 0;
+    receipts(top.receipts).length > 0 ||
+    (Array.isArray(parentStated) && parentStated.some(carriedReceipt));
   return { kind: carried ? "unchecked" : "none" };
 }
 

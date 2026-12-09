@@ -39,7 +39,8 @@ Every term below is used with this meaning throughout this document.
 - **Page**: what a viewer draws for one bundle.
 - **Header chrome**: the page's header (a title, the producer's name, a logo), drawn before the
   banner.
-- **Banner**: the line at the top of a page that states its verification state (section 6.2).
+- **Banner**: the line that states a page's verification state, drawn after the header chrome
+  (the order on a Result page is in section 6.2).
 - **Verification state**: one of the states in section 6.2's table.
 - **Details line**: the line under the banner that names the checks behind an incomplete or
   failed verdict, or the missing witness behind an incomplete state with a `valid` verdict
@@ -144,8 +145,10 @@ covers the bundle's own checks: records, signatures, graph closure, the checkpoi
 coverage, per-record membership and disclosures. A countersignature is not one of them; its
 line appears in the lists of section 6.1 and never changes the state, so a countersignature
 anyone appends cannot turn a verified page into a failed one. A witness receipt is not one of
-them either: it never changes the `data-verdict`, and a failing receipt still makes the strict
-verdict `invalid`. It does decide whether a `valid` verdict is drawn as verified, as follows.
+them either, with one exception: a receipt that fails still makes the strict verdict
+`invalid`, as the bundle draft says. A receipt that is absent, that this page could not check
+or that covers only part of the log leaves the strict verdict as it was and changes only how a
+`valid` verdict is drawn, as follows.
 
 | State | `data-verify` | `data-verdict` | Records shown |
 |---|---|---|---|
