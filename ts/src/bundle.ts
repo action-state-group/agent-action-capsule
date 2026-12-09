@@ -2515,14 +2515,12 @@ export function proofSourceFromCll(
       }>
     | undefined;
   const load = () =>
-    (loaded ??= Promise.all([
-      requireCll("building a Bundle proof source"),
-      backend.loadCll(),
-    ]).then(([cll, state]) => ({
-      cll,
-      state,
-      tree: new cll.MmrTree(state.nodes),
-    })));
+    (loaded ??= (async () => {
+      // cll first: a missing peer is named before any backend is read.
+      const cll = await requireCll("building a Bundle proof source");
+      const state = await backend.loadCll();
+      return { cll, state, tree: new cll.MmrTree(state.nodes) };
+    })());
   const signed = async () => {
     const { cll, state, tree } = await load();
     if (state.checkpoint === undefined || state.checkpointSize === undefined)

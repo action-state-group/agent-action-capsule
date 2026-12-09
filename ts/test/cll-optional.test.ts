@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sealEvidenceBundle, TEST_KEYS } from "./helpers/sealed-bundle.js";
 
@@ -56,7 +58,11 @@ describe("without @action-state-group/cll", () => {
     withoutCll();
     const { verifyBundle } = await import("../src/bundle.js");
     const result = claimsOf(await verifyBundle(plain));
-    expect(JSON.stringify(result)).toContain("completeness_evidence_absent");
+    expect(result.graphClosure.status).toBe("pass");
+    expect(result.intervalCoverage).toEqual({
+      status: "withheld",
+      findings: ["completeness_evidence_absent"],
+    });
     expect(JSON.stringify(result)).not.toContain("verifier_unavailable");
   });
 
@@ -66,12 +72,55 @@ describe("without @action-state-group/cll", () => {
     });
     withoutCll();
     const { verifyBundle } = await import("../src/bundle.js");
+    const unavailable = {
+      status: "fail",
+      findings: ["completeness_verifier_unavailable"],
+    };
     for (const options of [undefined, { strict: true as const }]) {
-      const text = JSON.stringify(await verifyBundle(bundle, options));
-      expect(text).toContain("completeness_verifier_unavailable");
+      const result = claimsOf(await verifyBundle(bundle, options));
+      expect(result.intervalCoverage).toEqual(unavailable);
+      expect(result.perRecordMembership).toEqual(unavailable);
+      const text = JSON.stringify(result);
       expect(text).not.toContain("completeness_certificate_invalid");
       expect(text).not.toContain("range_proof_invalid");
     }
+  });
+
+  it("withholds a producer-selected Bundle's membership", async () => {
+    const dir = resolve(
+      process.cwd(),
+      "..",
+      "vectors",
+      "bundle",
+      "certificate-mode",
+    );
+    const { cases } = JSON.parse(
+      readFileSync(resolve(dir, "vectors.json"), "utf8"),
+    ) as { cases: { id: string; bundle: unknown }[] };
+    const bundle = cases.find(
+      (c) => c.id === "incomplete-producer-selected-padded-log",
+    )!.bundle;
+    withoutCll();
+    const { verifyBundle } = await import("../src/bundle.js");
+    for (const options of [undefined, { strict: true as const }]) {
+      const result = claimsOf(await verifyBundle(bundle, options));
+      expect(result.perRecordMembership.status).toBe("withheld");
+      expect(result.perRecordMembership.findings).toContain(
+        "membership_verifier_unavailable",
+      );
+    }
+  });
+
+  it("names the missing peer before reading a proof source's backend", async () => {
+    withoutCll();
+    const { proofSourceFromCll } = await import("../src/bundle.js");
+    const loadCll = vi.fn(async () => {
+      throw new Error("backend read");
+    });
+    await expect(
+      proofSourceFromCll({ loadCll } as never, {} as never).checkpoint(),
+    ).rejects.toThrow(/@action-state-group\/cll/u);
+    expect(loadCll).not.toHaveBeenCalled();
   });
 
   it("names the missing peer where cll is the only way to answer", async () => {
