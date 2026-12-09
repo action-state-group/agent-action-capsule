@@ -14,7 +14,7 @@ const json = (...path: string[]): Obj =>
   JSON.parse(readFileSync(resolve(repo, ...path), "utf8")) as Obj;
 
 // format: date-time is an annotation under 2020-12, as in the Python checker
-// (schemas/check_judge_record_examples.py attaches no format checker).
+// (the company judge-record checker attaches no format checker).
 const ajv = new Ajv2020({ strict: false, validateFormats: false });
 const summarySchema = ajv.compile(
   json("schemas", "judge", "calibration-summary-v1.json"),
@@ -23,11 +23,14 @@ const ratingSchema = ajv.compile(
   json("schemas", "judge", "human-rating-v1.json"),
 );
 
+// Copies of the judge record family's calibration and rating vectors, which live
+// with that family at the company home; these two readers stay here.
+const judgeRecords = ["ts", "test", "testdata", "judge-records"] as const;
 const vectors = (family: string): [string, Obj][] =>
-  readdirSync(resolve(repo, "vectors", "judge", family))
+  readdirSync(resolve(repo, ...judgeRecords, family))
     .filter((name) => name.endsWith(".json"))
     .sort()
-    .map((name) => [name, json("vectors", "judge", family, name)]);
+    .map((name) => [name, json(...judgeRecords, family, name)]);
 
 const records = json("ts", "test", "testdata", "calibration-records.json") as {
   summary: Obj;
@@ -202,7 +205,7 @@ describe("the readers accept exactly what the schemas accept", () => {
 
 describe("human-rating/v1's optional rater statement (section 5)", () => {
   const vector = (name: string): Obj =>
-    json("vectors", "judge", "human-rating", `${name}.json`);
+    json(...judgeRecords, "human-rating", `${name}.json`);
 
   it("reads the released older rating with no rater member", () => {
     const record = vector("pos-example-org-human-rating");

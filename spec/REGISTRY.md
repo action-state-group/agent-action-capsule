@@ -419,7 +419,7 @@ registered.
 | `producer-key/v1` | `{"public_key": "<64 lowercase hex>"}`: the declaring producer's Ed25519 public key, one key per block, defined in the Evidence Bundle draft (`-01` and later), "The producer-key/v1 Extension". Covered by the bundle digest like every extension. A verifier uses it only to classify a countersignature whose `signer.key_id` equals it as not independent (a self-countersignature). It can only downgrade an entry to not independent, never upgrade one, and it is not an identity or authority claim. A malformed block is ignored and does not fail the Bundle. |
 | `composed/v1` | `{"members", "observers", "joins"?, "not_requested"?, "missing"?, "composed_digest"}`: a composition of several responders' Evidence Request outcomes, defined in the Evidence Bundle draft (`-01` and later), "The composed/v1 Extension". Each member records one responder's outcome (`artifact`, `refusal` or `absence`), the observer that produced it and its digest; each observer has a `role` and an opaque `custody_domain`; each join declares a linkage basis and a state (`agree`, `mismatch`, `unjoined` or `one_sided`) that a verifier re-derives. `composed_digest` is SHA-256 over the JCS form of the member, observer, join and `not_requested` declarations (member bodies and `missing` excluded). A verifier reports composition closure (every member present or declared missing) separately from each member Bundle's own three claims, and reports two agreeing members in one custody domain as redundant, not corroborating. Conformance vectors: `vectors/bundle/composed/`. |
 | `parent-log-witness/v1` | `{"log_id", "size", "salt", "index", "path", "earlier"?, "parent"}`: a chain from the Bundle's checkpoint, or an earlier checkpoint of the same log (`earlier`, with a consistency proof), through a salted leaf of a Merkle tree whose root is an entry of a parent log signed by the same key (`parent`: its checkpoint, the entry's index and inclusion proof, and the witness receipts over the parent checkpoint), defined in the Evidence Bundle draft (`-03` and later), "The parent-log-witness/v1 Extension". A verifier checks every link, reports one finding per broken link, and computes the extent (entries witnessed of entries in the log) itself; a receipt over the parent checkpoint is never reported as one over the Bundle's checkpoint. Only a failure gates. Conformance vectors: `vectors/bundle/parent-log-witness/`. |
-| `contract-report/v1` | `{}`: a closed empty object, defined in `spec/contract-report-v1.md` with the schema `schemas/contract-report-v1.json`. A producer's opt-in to the contract-report view of a verified Evidence Result (`spec/evidence-result-v0.md`): the Result's sealed aggregate first, then one row per (`contract_ref`, `requirement_ref`) with its claims counted by verdict, each claim keeping its tier, grade and carrier status. The block carries no words, data, grouping or flags; the words come from the rendering module's wording pack, never from the bundle. A block that is not an empty object is declined: the kind is not engaged. Earlier unregistered display kinds that it replaces are listed in the deprecation table below. |
+| `contract-report/v1` | `{}`: a closed empty object, defined in the company copy of `contract-report-v1.md` with the schema `schemas/contract-report-v1.json`. A producer's opt-in to the contract-report view of a verified Evidence Result (`spec/evidence-result-v0.md`): the Result's sealed aggregate first, then one row per (`contract_ref`, `requirement_ref`) with its claims counted by verdict, each claim keeping its tier, grade and carrier status. The block carries no words, data, grouping or flags; the words come from the rendering module's wording pack, never from the bundle. A block that is not an empty object is declined: the kind is not engaged. Earlier unregistered display kinds that it replaces are listed in the deprecation table below. |
 
 A company-specific row model such as `report/v1` is an extension only when
 its independently available specification is registered; this registry does
@@ -571,11 +571,6 @@ refuses rather than truncating the result.
 |---|---|---|
 | `history_card/1` | Checkpoints, receipts, and consistency proofs for a stream. | None (no record content). |
 | `history_card/2` | The stream's first checkpoint, checkpoints 1, 2, 4, 8 and so on positions back from the anchor, and the latest window, each with its receipts and the consistency proof from the one listed before it. | None (no record content). |
-| `standard_history/1` | Counts of the holder's counted deals in the window its policy sets, as of one anchor: by outcome, value band, role, how it happened, and disputes. Recipient-free. Defined in `spec/standard-history-v0.md`. | The card members of `spec/standard-history-v0.md` §4: counts and their denominators only, no record content. |
-| `standard_history/2` | As `standard_history/1`, and also counts the counted deals whose agreed amount the holder's records do not give, in no value band. Recipient-free. Defined in `spec/standard-history-v0.md`. | The `/2` card members of `spec/standard-history-v0.md` §4: counts and their denominators only, no record content. |
-| `standard_history/3` | Counts of the holder's counted deals in the window its policy sets, as of one checkpoint of its shelf log of book facts, each deal counted from its term rows as of the anchor's time: held, did not hold or undecided, with how many that did not hold were remedied and how many did not honour a ruling, by value band, role, how it happened, and disputes, the deals not counted by reason, and the shelf log's coverage start. Recipient-free. Defined in `spec/standard-history-v0.md` §11. | The card members of `spec/standard-history-v0.md` §11.6: counts and their denominators only, and the year and month of the coverage start; no record content. |
-| `standard_history/4` | As `standard_history/3`, except that no deal is left out for want of a witness time: a started deal whose records hold no time from a witness its agreement names, or whose agreement names none, is counted and disclosed in `local_times`; the only deals not counted are shop purchases paid up front, so the card has no tally of the deals not counted by reason. Recipient-free. Defined in `spec/standard-history-v0.md` §12. | The card members of `spec/standard-history-v0.md` §12: counts and their denominators only, and the year and month of the coverage start; no record content. |
-| `standard_history/5` | As `standard_history/4`, except that every deal in the window is counted, whatever its `counterparty_class`: a shop purchase paid up front is counted like any other deal, in every tally, its disputes included, and the card's `shop_preauth` tally says how many counted deals were such purchases. Recipient-free. Defined in `spec/standard-history-v0.md` §14. | The card members of `spec/standard-history-v0.md` §14: counts and their denominators only, and the year and month of the coverage start; no record content. |
 
 ### Deprecated derivations
 
@@ -588,10 +583,7 @@ names one, except for a use the row says still asks for the deprecated derivatio
 
 | Token | Deprecated | Ask instead | What still holds |
 |---|---|---|---|
-| `history_card/1` | 2026-11, as an asked form | `history_card/2` [ER "The History Card"] | A responder may still answer it. It stays the history card an Inference-Service History answer embeds (`spec/inference-service-history-profile-v0.md` §5.2, `embeds` `history_card/1`), byte-identical to the `history_card/1` artifact, and a requester comparing that embedded card with the standalone artifact still asks for `history_card/1` at the same anchor (§5.2). |
-| `standard_history/2` | 2026-11 | `standard_history/5` | A responder may still answer it, and a `/2` card still verifies under `spec/standard-history-v0.md` §4. ISH §6.1 item 8 still forbids a `/2` card beside an ISH Standard History. |
-| `standard_history/3` | 2026-11 | `standard_history/5` | A responder may still answer it, and a `/3` card still verifies under `spec/standard-history-v0.md` §11. |
-| `standard_history/4` | 2026-11 | `standard_history/5` | A `/4` card still verifies under `spec/standard-history-v0.md` §12. |
+| `history_card/1` | 2026-11, as an asked form | `history_card/2` [ER "The History Card"] | A responder may still answer it. It stays the history card an Inference-Service History answer embeds (the company copy of `inference-service-history-profile-v0.md` §5.2, `embeds` `history_card/1`), byte-identical to the `history_card/1` artifact, and a requester comparing that embedded card with the standalone artifact still asks for `history_card/1` at the same anchor (§5.2). |
 
 ### Provisional: minimum-necessary report
 
@@ -674,14 +666,13 @@ The columns are:
 - **Allowed sources**: the records the predicate may rest on.
 - **Unit**: what one instance of the predicate is about.
 - **Work class**: how its result is reached, as one of the two `tier` values of
-  `spec/evidence-plan-ir-v0.md` §4.2: `recomputed` (mechanically, from the cited records) or
+  `spec/evidence-result-v0.md` §1: `recomputed` (mechanically, from the cited records) or
   `judged` (by a model or human judge applying judgment to them).
 
 Sources are cited at these revisions, each the file of that name in `spec/`: ID,
 `draft-mih-scitt-agent-action-capsule-05`; BA, `draft-mih-agent-bilateral-attestation-03`; EL,
 `draft-mih-agent-evidence-layer-00`; ER, `draft-mih-agent-evidence-request-02`; SR,
-`draft-mih-agent-settlement-records-00`. Other tags: IP, `spec/interop-profile-v1.md`; SH,
-`spec/standard-history-v0.md`; JF, `spec/judge-record-family-v1.md`; AD,
+`draft-mih-agent-settlement-records-00`. Other tags: IP, `spec/interop-profile-v1.md`; AD,
 `spec/adapters/README.md`. A section number without a tag is a section of this document.
 
 **An undeclared predicate is not checked.** A verifier reports a predicate that this table does
@@ -695,17 +686,16 @@ for that reason alone.
 | `settled` | `1` | A payer-observed and a payee-observed SR leg citing one terms leg, in payment state `agreed` with the agreed `status` `settled` (SR "Payment State", "Status Values and ISO 20022"). A one-sided state (`payer_stated`, `payee_stated`) is a stated claim, never `agreed` (SR "Payment State"). A settlement predicate that an accepted adapter declaration lists (AD §1 item (d), §3) | one payment: one terms leg, or the object the declaration covers. Amounts are SR amount triples (SR "Amounts") | `recomputed` |
 | `refunded` | `1` | A payer-observed and a payee-observed SR leg citing one terms leg, joined as for `settled`, whose agreed `status` is `reversed`: a payment that had settled, reported as returned or reversed (SR "Status Values and ISO 20022"). SR does not call this a refund | one payment, as for `settled` | `recomputed` |
 | `disputed` | `1` | An IP `disputes` lifecycle statement whose finding is `lifecycle_effective` and whose target is the disputed record (IP §11.2.1, §11.2.2, §11.2.4). It holds whether the dispute is open or resolved, and the verifier shows the dispute's status with it (IP §11.2.6). A `rebuts` statement is not a dispute (IP §11.2.1) | one `disputes` statement, about one target record | `recomputed` |
-| `adjudicated(outcome, judge, pack)` | `1` | A JF `adjudication/v1` record (JF §6), or one case of a JF `evaluation-report/v1` record (JF §2). `outcome` is the record's or the case's `verdict`; `judge` is its judge pin (`basis` in `adjudication/v1`, `judge_pin` in `evaluation-report/v1`). No source gives `pack` (open points) | one adjudicated matter: one adjudication record or one case | `judged` |
 | `controls-domain` | `1` | A supported predicate of an accepted adapter declaration (AD §1 item (d), §3) that names a key and an origin: the checkout predicate of `spec/adapters/ucp-v0.md` §3 (d), a key in the key set served at the business origin's `/.well-known/ucp`, fetched live or as of when it was retained; or X4 of `spec/adapters/x402-v0.md` §8, a key authorized for the service at `resourceUrl` as of the receipt's `issuedAt`, by the approach the relying party's policy picks (`spec/adapters/x402-v0.md` §5.3), with the checks X4 requires `PASS`. It holds only what that predicate states, never that the origin is the party the relying party means (`spec/adapters/ucp-v0.md` §3 (d)) | one key and one origin, as of the time the predicate states: when the key set was read for the ucp-v0 predicate, `issuedAt` for X4 | `recomputed` |
-| `key-continuous-since` | `1` | The checkpoints and consistency proofs of an evidence stream from its first checkpoint (ER "The History Card", `history_card/1`; §16), each checkpoint checked for its log identity (IP §6.2.1). The `since` member of a `standard_history/1` or `standard_history/2` card, only when its `as_of` property is `PASS` (SH §4, §6) | one evidence stream, named by its log identity (`iss`, `sub`; IP §6.2.1), and the time from which it is continuous | `recomputed` |
+| `key-continuous-since` | `1` | The checkpoints and consistency proofs of an evidence stream from its first checkpoint (ER "The History Card", `history_card/1`; §16), each checkpoint checked for its log identity (IP §6.2.1). | one evidence stream, named by its log identity (`iss`, `sub`; IP §6.2.1), and the time from which it is continuous | `recomputed` |
 | `answered-within-deadline` | `1` | An ER request that carries a `deadline` (ER "Deadline"; IP §6.1), with the envelope (IP §6.2) or signed refusal (IP §6.3) that answers it, compared by `issued_at`. The requester's absence record, whose `window` closes at the deadline, shows only that no answer was received in that window, never that none was sent (IP §6.4; ER "Recorded Absence") | one evidence request, named by its request digest | `recomputed` |
 
 **Open points.** Where no AAC document defines a value, the row states only what it needs:
 
-- **Work class.** No AAC document defines a work class. The column uses the Plan IR `tier`. A
+- **Work class.** No AAC document defines a work class. The column uses the `tier` values above. A
   finer class, such as the native requirement's `backward_verdict` values (IP §11.3.4), is open.
-- **Unit.** No AAC document defines one unit across record families. SH counts deals (SH §5.2),
-  and one deal joins records of several rows. How a row's unit maps to a deal is open.
+- **Unit.** No AAC document defines one unit across record families, and one deal joins records of
+  several rows. How a row's unit maps to a deal is open.
 - **A source the row does not list.** Whether a predicate read from such a source is
   `NOT_CHECKED`, as an undeclared predicate is, is open.
 - **`performed`.** A BA action attestation is not a source. Its disposition `executed` (BA "The
@@ -716,21 +706,13 @@ for that reason alone.
   and defines no citation from a refund, recorded as a separate settlement with the roles
   reversed, to the payment it returns. How a refund is identified is open. Until then the row
   rests only on `reversed`.
-- **`adjudicated`.** No AAC document binds a JF record to a pack. `spec/judgment-extension-v1.md`
-  §4, which is provisional and unratified, joins a judgment Capsule that carries `x-judgment-v1`
-  to a pack's judge declaration. It does not apply to a JF record. The outcome vocabularies also
-  differ: `adjudication/v1` (`corroborated`, `inconclusive`, `contradicted`),
-  `evaluation-report/v1` (`met`, `not_met`, `not_evaluable`, `out_of_scope`) and the IP
-  `resolves` statement (`upheld`, `dismissed`; IP §11.2.2). Where `pack` comes from, which
-  vocabulary `outcome` takes, and whether a `resolves` statement or a judgment Capsule is a
-  source, are open.
 - **`controls-domain`.** No AAC document defines a record that a key holder controls a domain.
   The row rests only on adapter predicates that name a key and an origin. A source format of its
   own, such as a DNS record, is open.
 - **`key-continuous-since`.** No AAC document binds a key to a stream. A checkpoint is signed by
   the key its `kid` names, which the relying party's policy accepts for the log identity, and that
   key need not be the responder's (IP §6.2.1). Which key the predicate names, and how that key is
-  bound to the stream, are open. SH `since` is a year and month only.
+  bound to the stream, are open.
 - **`answered-within-deadline`.** `issued_at` is the responder's own signed statement of when it
   issued the answer (IP §6.2, §6.3). AAC defines ordering evidence for an acceptance (IP §11.1.5),
   not for an answer. Whether a signed refusal before the deadline, such as `deadline_unmet` (ER

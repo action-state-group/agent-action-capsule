@@ -252,8 +252,6 @@ lane_spec() {
     || { echo "STALE: $DRAFT.txt is out of date — run 'make' locally and commit"; exit 1; }
   grep -q 'version="3"' "$build/$DRAFT.xml"
   "$tmp/spec/bin/python" check_verdict_class_refs.py
-  "$tmp/spec/bin/python" check-verification-display-terms.py --self-test
-  "$tmp/spec/bin/python" check-verification-display-terms.py
 }
 
 # schemas.yml, vector-index.yml, changelog-fragments.yml and neutrality.yml's
@@ -262,10 +260,6 @@ lane_misc() {
   (cd vectors/evidence-result && shasum -a 256 -c SHA256SUMS)
   "$tmp/schemas/bin/python" schemas/check_evidence_result_examples.py
   "$tmp/schemas/bin/python" schemas/check_evidence_plan_ir_examples.py
-  (cd vectors/evidence-dataset && shasum -a 256 -c SHA256SUMS)
-  "$tmp/schemas/bin/python" schemas/check_evidence_dataset_examples.py
-  "$tmp/schemas/bin/python" schemas/check_judge_record_examples.py
-  "$tmp/schemas/bin/python" schemas/check_judgment_extension_examples.py
   "$tmp/schemas/bin/python" schemas/check_contract_report_examples.py
   "$tmp/schemas/bin/python" schemas/check_evidence_contract_examples.py
   "$tmp/schemas/bin/python" schemas/check_disclosure_policy_examples.py
@@ -274,7 +268,8 @@ lane_misc() {
   # here, while schemas.yml's ucp-extension job requires it.
   "$tmp/schemas/bin/python" schemas/check_ucp_extension_examples.py
   "$tmp/index/bin/python" scripts/check_vector_index.py
-  "$tmp/index/bin/python" -m pytest -q scripts/test_check_vector_index.py scripts/test_run_vectors.py scripts/test_evidence_request_core_deps.py scripts/test_check_touched.py
+  "$tmp/index/bin/python" scripts/check_moved_to_company.py
+  "$tmp/index/bin/python" -m pytest -q scripts/test_check_vector_index.py scripts/test_check_moved_to_company.py scripts/test_run_vectors.py scripts/test_evidence_request_core_deps.py scripts/test_check_touched.py
   "$tmp/index/bin/python" .github/changelog_fragments.py check
   (cd .github && "$tmp/index/bin/python" -m unittest -v test_changelog_fragments)
   "$tmp/index/bin/python" .github/neutrality_scan.py --self-test

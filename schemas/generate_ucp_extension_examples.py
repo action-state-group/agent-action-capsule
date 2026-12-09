@@ -17,7 +17,7 @@ key and the record key are derived from public labels. ES256 signatures use
 RFC 6979 nonces and Ed25519 is deterministic, so the run is a pure function of
 this file and the inputs it reads:
 
-- vectors/standard-history-v0/vectors-5.json (the buyer's standard_history/5 card);
+- vectors/ucp-extension/buyer-card.json (the buyer's standard_history/5 card, kept as committed);
 - python/scripts/generate_ucp_adapter_vectors.py (ES256, AP2 signing input);
 - python/scripts/generate_evidence_commitment_carriers_vectors.py (the commitment).
 
@@ -67,8 +67,13 @@ carriers = _load("generate_evidence_commitment_carriers_vectors")
 
 EXAMPLES = ROOT / "schemas" / "examples" / "ucp-extension"
 VECTORS = ROOT / "vectors" / "ucp-extension"
-CARD_SOURCE = ROOT / "vectors" / "standard-history-v0" / "vectors-5.json"
-CARD_CASE = "shop-purchases-counted"
+# The buyer's standard_history/5 card is the copy already committed in vectors/ucp-extension/; it
+# was taken from the company-held standard-history-v0 corpus (vectors-5.json, case
+# shop-purchases-counted).
+CARD_SOURCE = VECTORS / "buyer-card.json"
+CARD_ORIGIN = "company-held standard-history-v0 corpus, vectors-5.json, case shop-purchases-counted"
+# Pinned so a change to the card is a deliberate edit of this file, not a silent regeneration.
+CARD_SHA256 = "5541261dcf5420ccb11ef4a8bf1afbf4be9d30813f884276c011275e118d5ee0"
 
 UCP_VERSION = "2026-08-25"
 UCP_BASE = f"https://ucp.dev/{UCP_VERSION}"
@@ -271,8 +276,9 @@ def platform_profile() -> dict:
 
 
 def buyer_card() -> dict:
-    cases = json.loads(CARD_SOURCE.read_text())["cases"]
-    return next(c for c in cases if c["id"] == CARD_CASE)["inputs"]["card"]
+    data = CARD_SOURCE.read_bytes()
+    assert hashlib.sha256(data).hexdigest() == CARD_SHA256, "buyer-card.json differs from the pinned card"
+    return json.loads(data)
 
 
 def card_pointer(card: dict) -> dict:
@@ -499,7 +505,7 @@ def build() -> tuple[dict[str, Any], dict[str, Any]]:
         "note": "docs/interop/ucp-extension.md",
         "ucp_commit": "87dd4b1fcff9105d68173120897237fa784c74ef",
         "served": dict(sorted(served.items())),
-        "card_source": {"file": "vectors/standard-history-v0/vectors-5.json", "case": CARD_CASE},
+        "card_source": {"file": "buyer-card.json", "origin": CARD_ORIGIN},
     }
     return examples, vectors
 

@@ -1,7 +1,7 @@
 # Evidence Result — v0
 
-**Status.** Design specification, pre-Internet-Draft, beside `spec/evidence-plan-ir-v0.md` (the
-Evidence Plan IR). This document defines the **Evidence Result**: the artifact that reports, per
+**Status.** Design specification, pre-Internet-Draft, beside the Evidence Plan IR
+(`evidence-plan-ir-v0.md`, company copy), which this document does not depend on. This document defines the **Evidence Result**: the artifact that reports, per
 requirement, what was judged and with what assurance, over an Evidence Contract. Sections 1–3
 (result semantics, disclosure policy, aggregate/coverage) carry **the 2026-09-22 ruling, quoted verbatim
 below** — the gate required before this schema could freeze. The gate is
@@ -19,15 +19,13 @@ they conflict, this document governs and the schema is corrected to match.
 object model, the disclosure-policy carrier vocabulary (`disclosure` / `analysis` / `story`), and
 the aggregate coverage statement and bucket grouping.
 
-**Depends on, and mirrors by reference rather than redefines:**
+**Depends on, and mirrors by reference rather than redefines** (the two vocabularies below are
+stated in this document itself: `tier` and `contract_ref`, both in §1):
 
 - The Evidence Contract's two closed result vocabularies — the four-value Sufficiency
   (`SATISFIED | GAP | INSUFFICIENT | UNKNOWN`) and the four-value Verdict
   (`met | not_met | not_evaluable | out_of_scope`) — and its eight-value per-requirement bundle
   assertion status.
-- The Evidence Plan IR's (`evidence-plan-ir-v0.md`) two-value `tier` vocabulary (§4.2) and its
-  `<contract_id>@<version>` compact contract-reference convention (§2, carried on every IR node
-  as `contract_ref`; this document uses the identical field name and shape on every claim).
 - The Witness/Countersign definitions' three-value assurance `grade` vocabulary, owned
   elsewhere and never redefined here.
 - The Evidence Plan IR's dataset plan (§5.1) and dataset document (§6.2), which §7.3 names by
@@ -38,8 +36,8 @@ never a second legitimate spelling.
 
 **Explicitly out of scope (never defined here):** a planner, a judging engine, or a viewer. This
 document names what a conforming Result looks like on the wire — the same "wire shape, not the
-decision layer that produces it" boundary `evidence-plan-ir-v0.md`'s Dependency boundary draws for
-plans. It also never names `score`/`scoring` or `reputation` (§9).
+decision layer that produces it" boundary the company copy of `evidence-plan-ir-v0.md` (Dependency
+boundary) draws for plans. It also never names `score`/`scoring` or `reputation` (§9).
 
 ## 1. Result semantics — what a claim is
 
@@ -64,9 +62,10 @@ adjudication: "requirement `req-X` of contract `ec:...@N`, evaluated against evi
 `{digest, ...}`, resolved to sufficiency `S` and verdict `V`."
 
 A claim MUST cite exactly one requirement (`requirement_ref`) of exactly one contract version
-(`contract_ref`, the compact `<contract_id>@<version>` reference — the identical convention
-`evidence-plan-ir-v0.md` §2 uses for its own `contract_ref`; a claim never carries a bare,
-unversioned contract id as two separate fields). Re-judging the same requirement — a re-run, an
+(`contract_ref`, the compact `<contract_id>@<version>` reference, one string made of the
+contract's id, `@` and its version; a claim never carries a bare, unversioned contract id as two
+separate fields; the company copy of `evidence-plan-ir-v0.md` §2 uses the same convention for its
+own `contract_ref`). Re-judging the same requirement — a re-run, an
 appeal, a later evaluation period — produces a **new** claim, never an edited one: a claim is
 immutable once emitted, the same non-negotiable this repository applies to a capsule or a
 checkpoint.
@@ -111,8 +110,9 @@ Allowing it would change the ruled reading and the wire, and needs a new ruling.
 Every claim also carries:
 
 - `tier` (`recomputed | judged`) — how the claim's evidence was resolved and its verdict
-  projected, mirroring `evidence-plan-ir-v0.md` §4.2's vocabulary and its ruled mapping
-  (`recomputed` ⇔ *Verifiable*, `judged` ⇔ *Attested* on the assurance ladder, 2026-09-22 ruling).
+  projected, with exactly these two values and this mapping: `recomputed` (mechanically, from the cited
+  records) ⇔ *Verifiable*, `judged` ⇔ *Attested* on the assurance ladder (2026-09-22 ruling); the
+  company copy of `evidence-plan-ir-v0.md` §4.2 uses the same two values for its plan nodes.
 - `grade` (`self-attested | witnessed | countersigned`) — the assurance grade the claim's own
   bundle carries on the Witness/Countersign ladder, owned elsewhere,
   mirrored here, never redefined.
@@ -281,7 +281,7 @@ claim:
   id: string                          # unique within the Result
   contract_ref: string                # <contract_id>@<version> — §1
   requirement_ref: string             # a requirement id within that contract
-  tier: recomputed | judged           # §1, mirrors evidence-plan-ir-v0.md §4.2
+  tier: recomputed | judged           # §1, the two values stated there
   grade: self-attested | witnessed | countersigned   # §1, owned elsewhere
   sufficiency: SATISFIED | GAP | INSUFFICIENT | UNKNOWN   # §1, owned by the Evidence Contract
   verdict: met | not_met | not_evaluable | out_of_scope   # §1, owned by the Evidence Contract
@@ -298,7 +298,7 @@ claim:
 **Normative, not schema-enforced in v0:** claim `id` uniqueness within a Result, and every
 `aggregate.buckets` entry actually naming a claim `id` that exists with the matching `verdict`,
 are cross-element constraints over the `claims` array plain JSON Schema cannot express — the same
-class of gap `evidence-plan-ir-v0.md` §3.1 documents for node `id` uniqueness and DAG order. A
+class of gap the company copy of `evidence-plan-ir-v0.md` §3.1 documents for node `id` uniqueness and DAG order. A
 conforming verifier MUST check both in addition to schema validation.
 
 ### 4.1 Claim types — `reconcile`, `close` and `calibration`
@@ -351,11 +351,11 @@ claim (type: close) adds:
 ```
 
 **The Close a close claim cites is a `close/v1` record (normative).** `close_ref` MUST name a record
-of `record_type` `close` whose statement is a `close/v1` body (`spec/judge-record-family-v1.md` §3,
+of `record_type` `close` whose statement is a `close/v1` body (§4.6,
 `schemas/judge/close-v1.json`), and the claim's `period` MUST equal that body's `period`. The body's
 `head` and `counts_by_kind` describe the range of its store's records the Close covers, not the
 period: `head` is the last record of that range and `counts_by_kind` counts the records in it, which
-can begin before `period.start` (that document's §3). A verifier in this revision reads only the
+can begin before `period.start` (§4.6). A verifier in this revision reads only the
 cited Close's header (`book_id` and the links to it) for the walk below; it neither validates the
 Close's body nor compares periods. A relying party that needs either validates the cited record's
 statement against `close-v1.json` and compares the claim's `period` with the statement's `period`
@@ -377,14 +377,13 @@ record links to the Close, so both MUST cite that record (`peer` + `peer_close_r
 both are OPTIONAL, never forbidden: a party MAY name the peer it closed unilaterally against, and MAY cite
 the peer's Close it reconciled with, which does not (yet) link back. This follows `close-v1.json`, whose
 reconciling Close carries its link to the peer's Close unconditionally — an Evidence Layer `cites` link in
-the `x-evidence-links` extension (`spec/judge-record-family-v1.md` §0a), present under every `status`
+the `x-evidence-links` extension (§4.6), present under every `status`
 including `UNILATERAL` — and the Evidence Layer draft, which defines `UNILATERAL` only as "no
 corresponding `acknowledges` link exists yet" — naming the peer is not agreeing with it. So a `close/v1`
 `UNILATERAL` record maps to a claim without dropping its link to the peer's Close (that link's target is
 what `peer_close_ref` cites on a `UNILATERAL` row). That link is an Evidence Layer link, never a Capsule
 `citation_purpose`: `close-v1.json` earlier carried it as `reconcile.peer_close` with the unregistered
-purpose `reconciles_with`, moved off the citation axis on 2026-10-04 (released vector frozen; see
-`judge-record-family-v1.md` §3). The earlier staging that forbade
+purpose `reconciles_with`, moved off the citation axis on 2026-10-04. The earlier staging that forbade
 both on `UNILATERAL` was stricter than the draft, not required by it, and pinned an open question with a
 MUST-reject — it no longer does: v0 neither requires nor forbids naming the peer on a unilateral
 row. What keeps a unilateral row from *reading* as agreement is the rendering rule below, not the
@@ -446,8 +445,8 @@ not schema-enforced in v0): `INSUFFICIENT > 0` ⇒ `GAP`; else `UNRESOLVED > 0` 
 contract clause's verdict is judged over, and that verdict is never a ratio of them.
 
 **A calibration claim (normative).** A claim of `type: calibration` reports one judge's calibration
-as one `calibration-summary/v1` record states it (`spec/judge-record-family-v1.md` §8), with the
-`human-rating/v1` records (§5 of that document) behind it. It adds no member:
+as one `calibration-summary/v1` record states it (§4.6), with the `human-rating/v1` records
+(`schemas/judge/human-rating-v1.json`) behind it. It adds no member:
 
 ```
 claim (type: calibration) adds no body; its evidence[] cites:
@@ -719,6 +718,81 @@ Result and writes the receipt's bundle digest as `subject_bundle` on that exchan
 report page that carries the receipt beside the Result compares digests before it shows the receipt
 on that exchange's line.
 
+### 4.6 Records a claim cites: `close/v1`, `calibration-summary/v1` and `x-evidence-links`
+
+A claim reads these three record parts. This document defines them; another document that uses them
+cites this section.
+
+**`x-evidence-links`.** A link from one evidence record to another, in the sense of the Evidence
+Layer's "Typed Links" (`draft-mih-agent-evidence-layer-01`; `REGISTRY.md` §18), is not a Capsule
+citation and never takes a `citation_purpose`. Until a published spec registers a carriage, a record
+that carries Evidence Layer links outside the draft's record header does so in the extension member
+`x-evidence-links`:
+
+```
+x-evidence-links:            # OPTIONAL unless a record shape below requires it
+  - type: <a link type of REGISTRY.md §18>
+    target: <64-hex>         # the target record's digest
+```
+
+Each entry has exactly the draft's `{type, target}` shape and its semantics: a link is part of the
+committed record and never mutates its target, and an entry with any other `type` is malformed. When a
+published spec defines a carriage, this member is renamed to it by a new record version, and the
+`x-evidence-links` form stays readable for records already committed.
+
+**`close/v1`** (`schemas/judge/close-v1.json`), `epistemic_type: producer_claim`: a store's own
+statement about its own history, and the schema encoding of the Evidence Layer's reconcile model
+("Reconcile and Close").
+
+```
+close:
+  record_version: "close/v1"
+  record_id: string
+  epistemic_type: "producer_claim"
+  closed_at: date-time
+  period: { start: date-time, end: date-time }
+  counts_by_kind: { <record_type>: integer, ... }   # over the range the Close covers
+  head: digest-ref                                  # the last record of that range
+  reconcile?:
+    tallies: { matched, a_only, b_only, conflicting, insufficient, unresolved: integer }
+    status: AGREED | UNILATERAL | CONTESTED
+  x-evidence-links?: [ { type, target }, ... ]   # REQUIRED if reconcile present, with
+                                                 #   exactly one `cites` link: target = the
+                                                 #   peer's Close for the same period
+```
+
+`head` and `counts_by_kind` describe the range the Close covers, not the period and not the store. The
+range is a contiguous run of its own store's records, in the store's append order, ending at the record
+`head` names; `counts_by_kind` counts every record in it by `record_type`, and never the Close itself.
+Its `closes` links name the records in that range it binds as reconciled, which can be all of them or
+a subset.
+The range can begin before `period.start`, and it need not end at the store's last record. When it is
+empty, `head` is the digest of the record immediately before it; a store with no such record seals no
+such Close. `period` is the period the Close is for, which is how Closes of the same period are matched
+across stores. `reconcile.status` is a reporting convenience, never the source: §4.1 reads the state
+from the links other records make to the Close. A two-party Close carries one `cites` link whose target
+is the other side's Close for the same period.
+
+**`calibration-summary/v1`** (`schemas/judge/calibration-summary-v1.json`), `epistemic_type:
+derived_metric`: a value aggregated from other records, never a rate.
+
+```
+calibration-summary:
+  record_version: "calibration-summary/v1"
+  record_id: string
+  epistemic_type: "derived_metric"
+  computed_at: date-time
+  judge_pin: citation                # citation_purpose: calibrates
+  clauses:
+    - clause_ref: string
+      agreement: { k: integer, n: integer }
+      drift: { k: integer, n: integer }
+```
+
+`agreement.k <= agreement.n` and `drift.k <= drift.n` are cross-field constraints JSON Schema cannot
+express; a verifier that validates a `calibration-summary/v1` record MUST check both in addition to
+schema validation. (§4.1's Result verifier reads only the record's `record_version`.)
+
 ## 5. Evidence and proofs
 
 `evidence[]` and `proofs[]` are both by-digest-only arrays; neither ever inlines bytes.
@@ -969,17 +1043,18 @@ result:
   dataset_ref: { digest_alg: "SHA-256", digest: <64-hex> }   # OPTIONAL: the dataset it selected
 ```
 
-`plan_ref` is the digest of a dataset plan (`spec/evidence-plan-ir-v0.md` §5.1) and `dataset_ref`
+`plan_ref` is the digest of a dataset plan (the company copy of `evidence-plan-ir-v0.md` §5.1) and `dataset_ref`
 the digest of the dataset document that plan selected (§6.2 there), each over `UTF8(JCS(value))`.
 The two appear together or not at all; the schema enforces this (`dependentRequired`). They are
 digests only: a Result never carries the plan or the rows, which §2's disclosure ruling keeps out of
 it. The plan and the dataset are records of their own, which a bundle discloses or withholds like
 any other.
 
-A verifier that holds the plan, the dataset and the population's record headers checks that the
-plan's digest is `plan_ref`, the dataset's digest is `dataset_ref`, the dataset's own `plan_ref` is
-the same digest, and the dataset's rows are the rows the plan selects (§6.2 there). A Result without
-the two members is unchanged and still valid. What a Result counts from the rows, and how a page
+A verifier that holds the plan and the dataset checks that the plan's digest is `plan_ref`, the
+dataset's digest is `dataset_ref`, and the dataset's own `plan_ref` is the same digest. Whether the
+dataset's rows are the rows the plan selects is the plan's own rule
+(§6.2 of the company copy of `evidence-plan-ir-v0.md`, informative here); this document does not
+require a verifier to recompute them. A Result without the two members is unchanged and still valid. What a Result counts from the rows, and how a page
 draws them, is the producer's and the reader's, never the plan's.
 
 ## 8. View
@@ -1032,8 +1107,7 @@ result:
   and content belong to the producer that writes it. Two producers MAY use the same name for
   different things. If a later version of this document defines an equivalent member, it does so
   under a name without the `x-` prefix, and the `x-` form stays valid for documents already
-  written. This is the same convention as `x-evidence-links` (`spec/judge-record-family-v1.md`
-  §0a). `reason` (§4.4) is such a member.
+  written. This is the same convention as `x-evidence-links` (§4.6). `reason` (§4.4) is such a member.
 - The slot is additive. A document that was valid before it existed contains no `x-` member, so it
   validates unchanged.
 
@@ -1054,7 +1128,7 @@ shape has no counterpart field at all in Result v0 and is not tabulated below.
 | #102 `evidence-graph.ts` field | Result v0 field | Note |
 |---|---|---|
 | `ReportNode.capsuleId` | *(no counterpart)* | Result v0 claims are not keyed to a capsule id; a claim's identity is `id` within the Result, not a capsule reference. |
-| `CaseNode.caseId` / `taskId` / `trial` | *(no counterpart)* | Case/trial structure is planner/executor bookkeeping (evidence-plan-ir-v0.md's explicit out-of-scope list); a Result reports per-requirement claims, not per-case trials. |
+| `CaseNode.caseId` / `taskId` / `trial` | *(no counterpart)* | Case/trial structure is planner/executor bookkeeping (the company copy of `evidence-plan-ir-v0.md`'s explicit out-of-scope list); a Result reports per-requirement claims, not per-case trials. |
 | `AxisJudgment.axisId` / `outcomeId` | `claim.requirement_ref` | Renamed and flattened: #102's per-axis judgment within a case becomes one claim per requirement; there is no case/axis nesting in v0. |
 | `AxisJudgment.status` (`pass \| fail \| not_applicable \| unjudgeable`) | `claim.verdict` (`met \| not_met \| not_evaluable`) + `claim.sufficiency` | **Rename pass, not a 1:1 map.** `pass`→`met`, `fail`→`not_met`, `unjudgeable`→`not_evaluable` (mirrors verdict); `not_applicable` has no `verdict` counterpart at all — it is excluded from the evaluated population entirely and only appears as `aggregate.coverage.excluded_not_applicable`, never as a claim. #102's single four-value `status` conflates the sufficiency and verdict axes §1 requires kept separate; a Result claim always carries both. |
 | `AxisJudgment.rationale` | `presentation.summary` (`analysis` carrier) or `presentation.narrative` (`story` carrier) | Renamed and gated: #102's rationale is unconditional free text; Result v0 only allows the equivalent carriers when the disclosure policy (§2) permits, and `disclosure`-carried claims have neither field. |
@@ -1062,8 +1136,8 @@ shape has no counterpart field at all in Result v0 and is not tabulated below.
 | `RatingNode.verdict` (`pass \| fail \| unsure`) | `claim.verdict` | A THIRD independent three-value spelling of the same pass/fail/unclear concept #102 already spells two ways (`AxisJudgment.status` and `RatingNode.verdict` disagree with each other). Result v0 has exactly one verdict vocabulary; both #102 fields rename onto it. |
 | `ReportNode.outcomes[].aggregate` (`pass \| fail \| null`) | *(no direct counterpart)* | Closest analogue is a claim's own `verdict`, but #102's `Outcome.aggregate` is a rollup across cases, and §3 forbids rolling verdicts up into anything narrower than the named buckets. `aggregate.buckets` is the v0 replacement shape, not a per-outcome pass/fail/null field. |
 | `ReportNode.withheldActs` | `presentation` = `analysis` or `story` carrier, `status` gated by §2 | #102 marks an act "withheld" structurally (missing `agentInput`/`agentOutput`) with no further typed distinction. Result v0 requires naming *why* via the eight-value `EvidenceStatus`, and gates which carrier may be used (§2) — a strictly more specific replacement. |
-| `SummaryNode.crossCaseAggregation` / `perAxis` / `counts` / `cohort` | *(no counterpart)* | Free-form cross-case aggregation and cohort fields; out of scope for v0's per-requirement claim model. A future revision MAY add a comparable rollup once a concrete need exists (the same deferral `evidence-plan-ir-v0.md` §3.1 uses for typed-ref alignment). |
-| `CalibrationNode.*` | a `calibration-summary/v1` record (`spec/judge-record-family-v1.md` §8), cited by a `calibration` claim (§4.1) | The derived metric stays a record of its own, stated as k-of-n counts, never a rate; a Result carries it only by citation, never as claim fields. A confusion matrix and a corrected rate have no counterpart. |
+| `SummaryNode.crossCaseAggregation` / `perAxis` / `counts` / `cohort` | *(no counterpart)* | Free-form cross-case aggregation and cohort fields; out of scope for v0's per-requirement claim model. A future revision MAY add a comparable rollup once a concrete need exists (the same deferral the company copy of `evidence-plan-ir-v0.md` §3.1 uses for typed-ref alignment). |
+| `CalibrationNode.*` | a `calibration-summary/v1` record (§4.6), cited by a `calibration` claim (§4.1) | The derived metric stays a record of its own, stated as k-of-n counts, never a rate; a Result carries it only by citation, never as claim fields. A confusion matrix and a corrected rate have no counterpart. |
 | *(no #102 counterpart)* | `claim.tier` | New in Result v0 — #102 has no recomputed/judged distinction; every judgment there is implicitly the semantic-adjudication kind. |
 | *(no #102 counterpart)* | `claim.grade` | New in Result v0 — #102 has no assurance-ladder concept at all. |
 | *(no #102 counterpart)* | `claim.proofs[]` | New in Result v0 — #102 has no inclusion-proof/receipt concept; its evidence is cited by bare id with no checkability claim. |
@@ -1165,11 +1239,11 @@ cites and its one exclusion accounts for. It adds one schema negative,
 `req-claim-4`). Each has its own mutant proof.
 
 §7.3's `plan_ref` and `dataset_ref` add one positive, `pos-example-org-dataset-result.json`: the
-claims positive naming the plan and dataset of `vectors/evidence-dataset/pos-window-and-exclusion`.
+claims positive naming the plan and dataset of the company-held `evidence-dataset` case `pos-window-and-exclusion`.
 With both members removed it is byte-identical to the claims positive. Two schema negatives each
 have their own mutant proof: `neg-dataset-ref-without-plan-ref` (one member without the other) and
 `neg-plan-ref-inline-plan` (the plan in place of its digest). The dataset's own vectors are
-`vectors/evidence-dataset/`.
+the company-held `evidence-dataset` set.
 
 §4.2's `out_of_scope` adds three positives (`pos-example-org-out-of-scope-result.json`,
 `pos-example-org-out-of-scope-empty-result.json`, `pos-example-org-close-switched-on-result.json`),

@@ -8,7 +8,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
 )
 
-// The verification a page states (spec/verification-display-v0.md): the
+// The verification a page states (the company copy of verification-display-v0.md): the
 // reading of a Bundle a page is drawn from, and its gate. The TypeScript
 // twins are bundle.ts buildVerifiedBundleContext and verification-page.ts
 // bundleVerified, so both languages give the same Bundle the same page.
@@ -37,7 +37,7 @@ func unboundRecords(result VerificationResult) int {
 }
 
 // Verified is the viewer's verification gate: what "verified" means for a
-// page (spec/verification-display-v0.md section 1). Every completeness claim
+// page (the company copy of verification-display-v0.md section 1). Every completeness claim
 // passes (per-record membership may fail solely because some supplied
 // records sit outside any checkpoint), every record's identity verifies, and
 // every disclosure matches or is withheld.

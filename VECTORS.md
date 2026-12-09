@@ -104,7 +104,6 @@ of any positive vector's `input.json`, run the language's command, then
 | `vectors/bundle/strict/` | Evidence Bundle strict verification | verify | 110 |
 | `vectors/bundle/fragment/` | `draft-mih-zhang-agent-disclosure-bundle` (Fragment Codec) | pack, report | 7 |
 | `vectors/minimum-necessary/` | `spec/REGISTRY.md` §10, §14, §16 (provisional entries) | pack, verify | 15 |
-| `vectors/judgment/` | `x-judgment-v1` extension (provisional) | record, verify | 5 |
 | `vectors/evidence-layer/padding/` | `draft-mih-agent-evidence-layer-00` (What a Checkpoint Reveals) | record, verify | 17 |
 | `vectors/evidence-layer/retention/` | `draft-mih-agent-evidence-layer-01` (UNDISCLOSED and policy_uri) | record, verify | 12 |
 | `vectors/registry-conformance/` | `spec/REGISTRY.md` | verify | 26 |
@@ -134,32 +133,17 @@ its 11 `record_signatures`.
 | `vectors/interop-profile-v2-requirement-facts/` | `spec/interop-profile-v2.md` §8.3 | evaluate | 2 |
 | `vectors/cll-material/` | `spec/interop-profile-v0.md` §6.2.1 | respond, verify | 184 |
 | `vectors/anchor-witness-v1/` | `spec/interop-profile-v1.md` §6.2.2 | verify | 69 |
-| `vectors/card-registration-v0/` | `spec/standard-history-v0.md` §13 | verify | 49 |
 | `vectors/coverage-declaration-v0/` | `spec/interop-profile-v0.md` §6.7 | evaluate, verify | 13 |
 | `vectors/controller-binding-v0/` | `spec/controller-binding-v0.md` | verify | 42 |
 | `vectors/person-signature-v0/` | `spec/person-signature-v0.md` | verify | 55 |
 | `vectors/personal-history-basic-v0/` | `spec/personal-agent-history-profile-v0.md` §6.4 (Basic) | respond, verify | 23 |
-| `vectors/personal-history-outcome-v0/` | `spec/personal-agent-history-outcome-v0.md` (Outcome) | respond, evaluate | 29 |
-| `vectors/standard-history-v0/` | `spec/standard-history-v0.md` (`standard_history/1` to `standard_history/5`) | evaluate, report | 88 |
-| `vectors/standard-history-reader/` | `spec/standard-history-v0.md` §6 (the reference checks' input handling, not an SH requirement) | evaluate | 26 |
-| `vectors/inference-service-history-v0/` | `spec/inference-service-history-profile-v0.md` | respond, verify | 27 |
-| `vectors/inference-service-history-v0-interop-v1/` | `spec/inference-service-history-profile-v0.md` over `evidence-interop/1` | respond, verify | 28 |
-| `vectors/inference-service-history-verdicts-v0/` | `spec/inference-service-history-profile-v0.md` §5.3 (the `verdict_counts` member) | respond, verify | 15 |
-| `vectors/inference-service-history-v1/` | `spec/inference-service-history-profile-v0.md` §6.2 item 5 (`inference-service-history/1`) | respond, verify | 13 |
-| `vectors/inference-service-history-v2/` | `spec/inference-service-history-profile-v0.md` §6.2 items 5 and 6 (`inference-service-history/2`) | respond, verify | 28 |
-| `vectors/inference-service-history-v2-base/` | `spec/inference-service-history-profile-v0.md` §9.6 (the `evidence-interop/1` base cases under `inference-service-history/2`) | respond, verify | 28 |
-| `vectors/history-frame-v0/` | `spec/history-frame-v0.md` (the instances' counting tables and wording packs) | evaluate | 15 |
 
 ## Evaluate, judge and report
 
 | Set | Owning specification | Verbs | Cases |
 |---|---|---|---|
 | `vectors/evidence-result/` | `spec/evidence-result-v0.md` (including `plan_ref`, `dataset_ref`, `reason`, `subject_bundle` and `applicability_as_of`) | evaluate, report | 108 |
-| `vectors/evidence-dataset/` | `spec/evidence-plan-ir-v0.md` §5.1, §6.2 (dataset plans and datasets) | evaluate | 32 |
-| `vectors/deal-reconcile-v0/` | `spec/deal-reconcile-contract-v0.md` (`ec:deal-reconcile@1`) | evaluate | 14 |
-| `vectors/judge/` | `spec/judge-record-family-v1.md` | record, evaluate | 25 |
 | `vectors/profiles/` | host-principal and Evidence Contract profiles (illustrative) | record, evaluate | 10 |
-| `vectors/viewer-core-text/` | `spec/verification-display-v0.md` §6.1, §6.2 | report | 25 |
 | `vectors/result-root/` | the Result-root gate for `spec/evidence-result-v0.md` roots, as `ts/docs/result-root.md` states it (two carriers, one headline document) | report | 34 |
 | `vectors/adapters/x402/` | `spec/adapters/x402-v0.md` | verify | 2 |
 | `vectors/adapters/ucp/` | `spec/adapters/ucp-v0.md` §3 | verify | 2 |
@@ -188,9 +172,9 @@ lists it, and these rows are not checked by CI.
 | Set | Owning specification | Verbs | Pinned commit | Cases |
 |---|---|---|---|---|
 | capsule-engine `conformance-vectors/guard/v0/` | guard gates (capsule-engine) | evaluate | `1679214500543b4620ab3cc6b24fa956b6080c1a` | 942 (44 case files; `KNOWN-DIFFERENCES.json` not counted) |
-| capsule-viewer `vectors/presentation-resolution/` `table.json` | `spec/presentation-contract-v0.md` Appendix A.3 | report | `f6880200f8376306bb30514fe89ff75dab627967` | 3072 |
-| capsule-viewer `vectors/presentation-resolution/` `registration.json` | `spec/presentation-contract-v0.md` §3.2, §4.3, §4.5 | report | `f6880200f8376306bb30514fe89ff75dab627967` | 63 |
-| capsule-viewer `vectors/presentation-resolution/` `descriptors.json` | `spec/presentation-contract-v0.md` §4.2 | report | `f6880200f8376306bb30514fe89ff75dab627967` | 565 |
+| capsule-viewer `vectors/presentation-resolution/` `table.json` | capsule-viewer `spec/presentation-contract-v0.md` Appendix A.3 | report | `f6880200f8376306bb30514fe89ff75dab627967` | 3072 |
+| capsule-viewer `vectors/presentation-resolution/` `registration.json` | capsule-viewer `spec/presentation-contract-v0.md` §3.2, §4.3, §4.5 | report | `f6880200f8376306bb30514fe89ff75dab627967` | 63 |
+| capsule-viewer `vectors/presentation-resolution/` `descriptors.json` | capsule-viewer `spec/presentation-contract-v0.md` §4.2 | report | `f6880200f8376306bb30514fe89ff75dab627967` | 565 |
 | evidencebook `testdata/derivation/` | `spec/interop-profile-v0.md` (derivations) | respond | `f509823c7ed34e8dc52dc2dedee7fdae9ec06d74` | 12 |
 
 The `contract-report/v1` page vectors of capsule-viewer are not yet merged and

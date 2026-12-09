@@ -22,7 +22,7 @@ record lacks to be one.
 | AAC | `spec/draft-mih-scitt-agent-action-capsule-06.md` | `verdict_class`, `references[]` |
 | EB | `spec/draft-mih-zhang-agent-disclosure-bundle-03.md` | the `parent-log-witness/v1` extension kind, its checks and findings, and its Security and Privacy Considerations ("The parent-log-witness/v1 Extension"). It is on this repository's `main`, added at commit `3c808e2` and read at `5a2bc703d10d1cfffc315f45ba32f49d294ead84`, with its verifier `go/bundle/parent_witness.go` |
 | REG | `spec/REGISTRY.md` | `citation_purpose` (§11) |
-| DR | `spec/deal-reconcile-contract-v0.md` | the half, its field commitments, the reconcile |
+| DR | the company copy of `deal-reconcile-contract-v0.md` | the half, its field commitments, the reconcile |
 
 **Does not define:** any record, member, name or registry entry; what either producer should
 change; any judgment over an exchange.

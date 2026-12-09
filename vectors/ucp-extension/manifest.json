@@ -11,7 +11,7 @@
     "https://shop.example/terms/standing.json": "terms-standing.json"
   },
   "card_source": {
-    "file": "vectors/standard-history-v0/vectors-5.json",
-    "case": "shop-purchases-counted"
+    "file": "buyer-card.json",
+    "origin": "company-held standard-history-v0 corpus, vectors-5.json, case shop-purchases-counted"
   }
 }

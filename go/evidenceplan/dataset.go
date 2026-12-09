@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // Package evidenceplan is the Go gate for a dataset plan and its dataset
-// (spec/evidence-plan-ir-v0.md sections 5.1 and 6.2). Run selects a dataset
+// (the company copy of evidence-plan-ir-v0.md sections 5.1 and 6.2). Run selects a dataset
 // plan's rows from a book's committed record headers, and CheckDataset
 // refuses a dataset that is not that selection. The Python reference is
-// schemas/evidence_dataset.py; both run vectors/evidence-dataset/ and refuse
+// schemas/evidence_dataset.py; both run the company-held evidence-dataset vectors and refuse
 // each negative with the same Reason.
 package evidenceplan
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package inferencehistory evaluates a History under the Inference-Service
-// History Profile v0 (spec/inference-service-history-profile-v0.md,
+// History Profile v0 (the company copy of inference-service-history-profile-v0.md,
 // inference-service-history/0 and /1, cited as ISH), at its Standard and Detailed
 // levels: the acceptance of an answer under the Minimum Evidence
 // Interoperability Profile (ISH §8.1), the History properties (ISH §8.3),
@@ -11,8 +11,8 @@
 //
 // Each request and reply is verified by evidencerequest.Verifier, under
 // whichever interop profile the verifier's contract and policy name. The
-// vectors of vectors/inference-service-history-v0 and
-// vectors/inference-service-history-v0-interop-v1 are the package's tests.
+// company-held vectors inference-service-history-v0 and
+// inference-service-history-v0-interop-v1 are the package's tests.
 package inferencehistory
 
 import (

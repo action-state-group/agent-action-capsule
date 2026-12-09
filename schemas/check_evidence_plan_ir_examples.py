@@ -8,7 +8,7 @@ Validates every committed Evidence Plan IR v0 example fixture
 and proves the negative fixture's rejection is load-bearing rather than a
 check that can never fire.
 
-What this enforces (spec/evidence-plan-ir-v0.md is normative; this is the
+What this enforces (the company copy of evidence-plan-ir-v0.md is normative; this is the
 mechanical half):
 
   1. POSITIVE: the three synthetic EXAMPLE-ORG plans (outcome, obligation, process

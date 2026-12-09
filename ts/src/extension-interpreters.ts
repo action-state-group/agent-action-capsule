@@ -60,7 +60,7 @@ const INTERPRETERS: Readonly<Record<string, Interpreter>> = Object.freeze({
     accepts: (bundle) => declaredProducerKeys(bundle).length > 0,
   },
   // contract-report.ts readContractReport, the descriptor's reader (a closed
-  // empty object only, spec/contract-report-v1.md section 1).
+  // empty object only, the company copy of contract-report-v1.md section 1).
   // Only a runtime that registers a contract-report module applies it.
   [CONTRACT_REPORT_KIND]: {
     id: "contract-report",

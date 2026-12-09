@@ -1,5 +1,5 @@
 /**
- * Readers for two judge-family records (spec/judge-record-family-v1.md):
+ * Readers for two judge-family records (the company copy of judge-record-family-v1.md):
  * `calibration-summary/v1` (section 8, schemas/judge/calibration-summary-v1.json)
  * and `human-rating/v1` (section 5, schemas/judge/human-rating-v1.json).
  *

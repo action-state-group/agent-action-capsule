@@ -1,4 +1,4 @@
-// contract-report/v1 (spec/contract-report-v1.md section 1): the block
+// contract-report/v1 (the company copy of contract-report-v1.md section 1): the block
 // reader, and what AAC's verification page states about the block. Which
 // page a Result root that opts in resolves to is capsule-viewer's registry.
 

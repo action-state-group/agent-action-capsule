@@ -236,7 +236,7 @@ mechanical half):
      not ECMA-262's), MUST validate, and plain `re` MUST refuse it.
   16. The plan and dataset digests (spec section 7.3): one positive,
      pos-example-org-dataset-result (the claims positive with plan_ref and
-     dataset_ref naming vectors/evidence-dataset/pos-window-and-exclusion),
+     dataset_ref naming the company-held evidence-dataset case pos-window-and-exclusion),
      MUST validate, and with both removed MUST equal the claims positive
      byte for byte. Two schema negatives MUST fail, each with a
      strip-the-rule mutant:
@@ -2070,6 +2070,20 @@ def main() -> int:
         findings.append(f"MUTANT-DID-NOT-FLIP {name}: a claim period the cited Close does not carry was not reported CLOSE-PERIOD")
     else:
         print(f"OK  MUTANT        {name} -- a claim period the cited Close does not carry is reported CLOSE-PERIOD")
+    # A reconciling Close carries exactly one `cites` link (close-v1.json).
+    link = {"type": "cites", "target": "0" * 64}
+    reconcile = {"tallies": dict.fromkeys(("matched", "a_only", "b_only", "conflicting", "insufficient",
+                                           "unresolved"), 0), "status": "UNILATERAL"}
+    body = dict(next(r for r in records if json_digest(r) == cited)["statement"], reconcile=reconcile)
+    for label, links, valid in (("one", [link], True), ("no member", None, False), ("none", [], False),
+                                ("two", [link, link], False)):
+        candidate = body if links is None else dict(body, **{"x-evidence-links": links})
+        if close_v1.is_valid(candidate) is not valid:
+            findings.append(f"MUTANT-DID-NOT-FLIP {name}: a reconciling Close with {label} `cites` link(s) "
+                            f"was {'refused' if valid else 'accepted'}")
+        else:
+            print(f"OK  MUTANT        {name} -- a reconciling Close with {label} `cites` link(s) is "
+                  f"{'accepted' if valid else 'refused'}")
 
     if findings:
         print("\nFAIL — findings:")

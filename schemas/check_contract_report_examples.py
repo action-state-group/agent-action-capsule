@@ -7,7 +7,7 @@ Validates the contract-report/v1 block fixtures
 (schemas/examples/contract-report-v1/) against schemas/contract-report-v1.json
 and proves each rejection is load-bearing.
 
-What this enforces (spec/contract-report-v1.md section 1 is normative; this
+What this enforces (the company copy of contract-report-v1.md section 1 is normative; this
 is the mechanical half):
 
   1. POSITIVE: pos-*.json validates (the closed empty object).

@@ -67,10 +67,6 @@ same-commit files in CI.
 - `anchor-witness-v1/`: profile `evidence-interop/1` §6.2.2 witness Receipts
   over an anchor and the `anchor_witnessed` report, positive and MUST-reject;
   `python/scripts/generate_anchor_witness_v1_vectors.py` regenerates them.
-- `card-registration-v0/`: `spec/standard-history-v0.md` §13 card statements
-  beside a Standard History card and the `card_registered` report, positive and
-  MUST-reject; `python/scripts/generate_card_registration_v0_vectors.py`
-  regenerates them.
 - `json-nesting/`: the nesting limit every implementation shares: JSON text
   nested 128 levels deep is read and canonicalized, 129 levels is refused as
   malformed, and a value past the limit has no RFC 8785 form; `spec/interop-profile-v1.md` §5.2
@@ -141,11 +137,6 @@ same-commit files in CI.
   History members, refused and empty-history halves, two Histories under
   `controller_binding`, and malformed blocks;
   `python/scripts/generate_bundle_composed_history_vectors.py` regenerates them.
-- `judgment/`: PROVISIONAL judgment extension cases (the `x-judgment-v1`
-  Capsule member: `rubric_digest`, `rubric_version`, `judge_parameters_digest`,
-  schema `schemas/judgment/judgment-extension-v1.json`). The digest rules are
-  proposed and unratified;
-  `python/scripts/generate_judgment_extension_vectors.py` regenerates them.
 - `interop-profile-v0/`: conformance cases for `spec/interop-profile-v0.md`
   (`evidence-interop/0`): the exchange, a carried foreign object, the acceptance
   record, lifecycle links and carriage over A2A and MCP, each pinning its trust
@@ -183,80 +174,12 @@ same-commit files in CI.
   signer's key), bad and raw r||s signatures, unknown key types and algorithms, malformed objects,
   absent signatures, and several signatures for one record;
   `python/scripts/generate_person_signature_v0_vectors.py` regenerates them.
-- `deal-reconcile-v0/`: the Evidence Contract `ec:deal-reconcile@1` of
-  `spec/deal-reconcile-contract-v0.md`: a deal whose two halves' amount and currency commitments
-  open and match, and one whose amount opening fails, with the six tallies and the Evidence Result
-  of each; `python/scripts/generate_deal_reconcile_v0_vectors.py` regenerates them.
-- `personal-history-outcome-v0/`: the Outcome level of the personal-agent History profile
-  (`spec/personal-agent-history-outcome-v0.md`): one positive per outcome source (the holder's
-  record, the other party's half, an x402 native object, a judge's verdict under consent), a
-  `not_evaluable` delivery beside an established payment, the deal commitment unopened and
-  wrongly opened, and one mutant per property the level adds. Derived from the personal-history run
-  and the x402 adapter corpus;
-  `python/scripts/generate_personal_history_outcome_v0_vectors.py` regenerates them.
-- `standard-history-v0/`: the derivations `standard_history/1` to `standard_history/5` of
-  `spec/standard-history-v0.md`: positive cards for a person and a node, checked with and without
-  the policy, the anchor and the deal entries, the month-end window clamp and an empty window, and
-  one negative per property of its §6 (a percentage, a count without its denominator, a counted
-  shop purchase, a window not in the policy, among others); and in `vectors-2.json` a `/2` card
-  with a deal whose amount is not recorded, counted in every total and in no band, with negatives
-  that leave it out, put it in a band or leave it out of the outcomes; and in `vectors-3.json` `/3`
-  cards counted from term rows, with the remedied and not-honoured counts, the same deals at a
-  later anchor, and negatives for each outcome rule, a deal left out counted, the remedied,
-  not-honoured and not-counted tallies,
-  five-line tallies and the coverage start; and in `vectors-4.json` `/4` cards that count the deals
-  with no witnessed time and disclose them in `local_times`, with negatives that leave them out, leave them out of
-  `local_times` or carry `not_counted`; and in `vectors-5.json` `/5` cards that count the shop
-  purchases paid up front, a dispute the holder raised on one included, and tally them in
-  `shop_preauth`, with negatives that leave them out, drop that dispute or leave them out of
-  `shop_preauth`; `python/scripts/generate_standard_history_v0_vectors.py` regenerates
-  them.
-- `standard-history-reader/`: how the reference `standard_history` card checks (Python, Go,
-  TypeScript) handle input `spec/standard-history-v0.md` does not describe: unknown request
-  tokens, a card whose own `derivation` is unknown or missing, values that are not cards, the
-  shared 128-level nesting limit, malformed policy windows, as-of times and deal entries, and an
-  `assetScale` written `2.0`. It pins implementation behavior, not an SH requirement;
-  `python/scripts/generate_standard_history_reader_vectors.py` regenerates it.
-- `inference-service-history-v0/`: the Inference-Service History Profile
-  `spec/inference-service-history-profile-v0.md`: a served-only Standard History, the period
-  negatives, two anchors over the same closed periods, peer confirmation and labels at the
-  Detailed level, and the interval and recipient refusals. Constructed;
-  `python/scripts/generate_inference_service_history_v0_vectors.py` regenerates them. Frozen
-  with `evidence-interop/0`.
-- `inference-service-history-v0-interop-v1/`: the same cases under `evidence-interop/1`, plus
-  `refused-capacity-exceeded` (a History the node declines for its own load, `UNKNOWN`);
-  `python/scripts/generate_inference_service_history_v0_vectors.py --profile 1` regenerates them.
-- `inference-service-history-v1/`: `inference-service-history/1` (ISH §6.2 item 5, §9.5): totals
-  that pin two or more models withheld under the floor withheld `complementary`, and the
-  negatives that publish them or withhold a total beside one model, for `period_counts` and a
-  verdict result's table. Constructed;
-  `python/scripts/generate_inference_service_history_v1_vectors.py` regenerates them.
-- `inference-service-history-v2/`: `inference-service-history/2` (ISH §6.2 items 5 and 6, §9.6):
-  `/1`'s cases under `/2`, and totals beside one model withheld under the floor and its partner,
-  withheld where the bounds leave one value and published where they leave two or more, with
-  the negatives that publish a withheld one, publish one no counts can match, or withhold one
-  without its partner, for `period_counts` and a verdict result's table. Constructed;
-  `python/scripts/generate_inference_service_history_v2_vectors.py` regenerates them.
-- `inference-service-history-v2-base/`: every case of `inference-service-history-v0-interop-v1/`
-  with definitions naming `inference-service-history/2`, each expecting what it expects under
-  `/0` (ISH §9.6); `python/scripts/generate_inference_service_history_v2_vectors.py --base`
-  regenerates them.
-- `history-frame-v0/`: the History frame `spec/history-frame-v0.md`: each instance's counting
-  table and wording pack with the digests the frame lists, and negatives for a mismatched pack
-  digest, a translated pack, a changed table, a pack carrying a checked string and a pack naming
-  another instance. Constructed; `python/scripts/generate_history_frame_v0_vectors.py`
-  regenerates them.
 - `adapters/x402/`: the x402 adapter declaration `spec/adapters/x402-v0.md`: a positive and a
   native-check-fails case for an `exact`/`eip3009` payment, with the wrapped objects' octets, the
   relying party's policy and recorded lookup, and the expected `native_check` reports. Constructed,
   not recorded, and signed with a published development key;
   `python/scripts/generate_adapter_x402_vectors.py` regenerates them.
 
-- `viewer-core-text/`: the core's fixed text of
-  `spec/verification-display-v0.md` sections 6.1 and 6.2 (the banner's line
-  for each verification state, the refusal, and the check lists' lines),
-  which a viewer's words must equal; the TypeScript viewer generates them
-  (see its README).
 - `result-root/`: the Result-root gate, which verified member of a bundle's
   root carries the Evidence Result v0 it is rooted on (the two carriers and
   the one-headline-document rule of `ts/docs/result-root.md`): sealed

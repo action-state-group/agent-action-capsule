@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package standardhistory implements the standard_history/1 to
-// standard_history/5 derivations (spec/standard-history-v0.md, cited as SH;
+// standard_history/5 derivations (the company copy of standard-history-v0.md, cited as SH;
 // /3 is SH §11, /4 is SH §12 and /5 is SH §14): DeriveAs builds a
 // card of any of them from the deal entries (SH §5.2, §11.2), the policy's
 // window and digest (SH §5.1) and the anchor; CheckAs reports the six
@@ -9,9 +9,12 @@
 // from whatever the caller holds beside it. Derive and Check are DeriveAs and
 // CheckAs for standard_history/1.
 //
+// These derive a company card: this repository's REGISTRY.md registers none of these tokens, and the
+// company spec defines them. The code stays here because company consumers import it.
+//
 // It is at parity with the Python reference,
-// python/agent_action_capsule/standard_history.py. The vectors of
-// vectors/standard-history-v0 are the package's tests.
+// python/agent_action_capsule/standard_history.py. The company-held
+// standard-history-v0 vectors are the package's tests.
 package standardhistory
 
 import (
@@ -30,26 +33,26 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 )
 
-// Derivation is the registered token standard_history/1 (SH §3).
+// Derivation is the derivation token standard_history/1 (SH §3).
 const Derivation = "standard_history/1"
 
-// Derivation2 is the registered token standard_history/2 (SH §3), whose card
+// Derivation2 is the derivation token standard_history/2 (SH §3), whose card
 // also counts the counted deals with no recorded amount, in `unpriced`
 // (SH §4, §5.3).
 const Derivation2 = "standard_history/2"
 
-// Derivation3 is the registered token standard_history/3 (SH §11), whose card
+// Derivation3 is the derivation token standard_history/3 (SH §11), whose card
 // counts each deal's outcome from its term rows, counts the deals that did not
 // hold that the holder remedied or whose ruling it did not honour, and carries
 // the shelf log's coverage start.
 const Derivation3 = "standard_history/3"
 
-// Derivation4 is the registered token standard_history/4 (SH §12): /3 except
+// Derivation4 is the derivation token standard_history/4 (SH §12): /3 except
 // that it leaves no deal out for want of a witness time, so its deal entry has
 // no left_out and its card no not_counted tally.
 const Derivation4 = "standard_history/4"
 
-// Derivation5 is the registered token standard_history/5 (SH §14): /4 except
+// Derivation5 is the derivation token standard_history/5 (SH §14): /4 except
 // that it counts every deal in the window, shop purchases paid up front
 // included, and tallies them in shop_preauth.
 const Derivation5 = "standard_history/5"

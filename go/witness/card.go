@@ -13,7 +13,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/internal/ed25519strict"
 )
 
-// CardRegisteredProperty is the check spec/standard-history-v0.md §13.3
+// CardRegisteredProperty is the check the company copy of standard-history-v0.md §13.3
 // defines. It is not a card property and never changes an envelope property.
 const CardRegisteredProperty = "card_registered"
 

@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""The History frame's instance documents (``spec/history-frame-v0.md``, cited as HF).
+"""The History frame's instance documents (the company copy of ``history-frame-v0.md``, cited as HF).
 
 Each instance of the frame pins one counting table and one wording pack, by the digests HF §6
-lists. ``DIGESTS`` restates that list. ``load`` reads an instance's two documents from
-``spec/history-frame/``, and fails unless their digests are the listed ones and the pack meets
-HF §5.3. The instance generators call it and then assert that each document equals, member for
-member, the one their own constants and cases give (HF §6.3): when a document and the instance's text disagree, the change that made them disagree
-is wrong, and the generator stops it.
+lists. ``DIGESTS`` restates that list. ``load`` reads an instance's two documents from the directory its
+caller gives (the ``docs`` argument, else ``HISTORY_FRAME_DOCS``), or from ``spec/history-frame/`` here
+for a document that directory does not hold. It fails unless their digests are the listed ones and the
+pack meets HF §5.3. The instance generators call it and then assert that each document equals, member for
+member, the one their own constants and cases give (HF §6.3): when a document and the instance's text
+disagree, the change that made them disagree is wrong, and the generator stops it.
 
 Standard library only.
 """
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "spec" / "history-frame"
 FRAME = "history-frame/0"
 
-# HF §6: each instance identifier, its two documents and their digests (SHA-256 of UTF-8 of JCS).
+# HF §6 (the company copy of history-frame-v0.md): each instance identifier, its two documents and their digests (SHA-256 of UTF-8 of JCS).
 FILES = {
     "standard_history/1": ("standard-history-1-table.json", "standard-history-1-pack.json"),
     "standard_history/2": ("standard-history-2-table.json", "standard-history-2-pack.json"),
@@ -87,8 +89,12 @@ def json_digest(value: Any) -> str:
     return hashlib.sha256(jcs(value)).hexdigest()
 
 
-def read(name: str) -> dict:
-    return json.loads((DOCS / name).read_text(encoding="utf-8"))
+def read(name: str, docs: Path | str | None = None) -> dict:
+    given = docs or os.environ.get("HISTORY_FRAME_DOCS")
+    path = Path(given) / name if given else None
+    if path is None or not path.is_file():
+        path = DOCS / name
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def strings(value: Any) -> set[str]:
@@ -125,10 +131,10 @@ def pack_form(table: dict, pack: dict, instance: str) -> bool:
     return not (set(texts.values()) & carried)
 
 
-def load(instance: str) -> tuple[dict, dict]:
+def load(instance: str, docs: Path | str | None = None) -> tuple[dict, dict]:
     """The instance's counting table and wording pack, checked against HF §6 and §5.3."""
     table_file, pack_file = FILES[instance]
-    table, pack = read(table_file), read(pack_file)
+    table, pack = read(table_file, docs), read(pack_file, docs)
     assert header_ok(table, "counting_table", instance), f"{table_file}: not {instance}'s counting table"
     assert json_digest(table) == DIGESTS[instance]["table"], f"{table_file}: digest is not the one HF §6 lists"
     assert json_digest(pack) == DIGESTS[instance]["pack"], f"{pack_file}: digest is not the one HF §6 lists"

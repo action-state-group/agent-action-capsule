@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://agentactioncapsule.org/schemas/evidence-plan-ir-v0.json",
   "title": "Evidence Plan IR v0",
-  "description": "Companion schema for spec/evidence-plan-ir-v0.md. The root schema validates an Evidence Plan document. $defs/PlanResult, $defs/AttestationRecord and $defs/Dataset validate the three other document shapes this IR defines, each via a direct $ref to that $def.",
+  "description": "Companion schema for the company copy of evidence-plan-ir-v0.md. The root schema validates an Evidence Plan document. $defs/PlanResult, $defs/AttestationRecord and $defs/Dataset validate the three other document shapes this IR defines, each via a direct $ref to that $def.",
   "$ref": "#/$defs/EvidencePlan",
   "$defs": {
     "HexDigest": {

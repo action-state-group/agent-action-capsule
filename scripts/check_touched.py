@@ -34,8 +34,6 @@ PY_ENV = ["--with-editable", "python[dev,transparent,anchor]", "--with", "checkp
 SCHEMA_ENV = ["--with-editable", "python[envelope]", "--with", "jsonschema"]
 SPEC_CHECKS = [
     ["check_verdict_class_refs.py"],
-    ["check-verification-display-terms.py", "--self-test"],
-    ["check-verification-display-terms.py"],
 ]
 # Names too common to say which test reads a changed file.
 GENERIC_NAMES = {"README.md", "CHANGELOG.md", "SHA256SUMS", "vectors.json", "manifest.json", "input.json", "expected.json"}
@@ -166,6 +164,8 @@ def plan(root, files, base, base_allowlist):
                              *sorted(p.relative_to(root).as_posix() for p in root.glob("scripts/test_*.py")))))
     if under("vectors/", "provenance-mode-vectors/", "VECTORS.md", "scripts/"):
         steps.append(step(["python3", "scripts/check_vector_index.py"]))
+    if under("spec/", "vectors/", "VECTORS.md", "scripts/"):
+        steps.append(step(["python3", "scripts/check_moved_to_company.py"]))
     if under("schemas/", "vectors/", "docs/interop/ucp-extension"):
         steps += [step(uv(SCHEMA_ENV, "python", p.relative_to(root).as_posix()))
                   for p in sorted(root.glob("schemas/check_*_examples.py"))]

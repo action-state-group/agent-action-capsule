@@ -2,7 +2,7 @@
 
 // Package personalhistoryoutcome evaluates a History at the Outcome level
 // of the Personal-Agent History Profile v0
-// (spec/personal-agent-history-outcome-v0.md, personal_history_outcome/1,
+// (the company copy of personal-agent-history-outcome-v0.md, personal_history_outcome/1,
 // cited as PO): the acceptance of each answer under the Minimum Evidence
 // Interoperability Profile (PO §8.1), the level's History properties
 // (PO §8.2), the properties of each outcome claim (PO §5, §8.3), the
@@ -12,8 +12,8 @@
 // Each exchange is verified by evidencerequest.Verifier. Claims are
 // evaluated only over a History that is accepted. A native object's own
 // check belongs to its adapter, which the caller supplies as a
-// NativeChecker; with none, the check is NOT_CHECKED. The vectors of
-// vectors/personal-history-outcome-v0 are the package's tests.
+// NativeChecker; with none, the check is NOT_CHECKED. The company-held
+// personal-history-outcome-v0 vectors are the package's tests.
 package personalhistoryoutcome
 
 import (

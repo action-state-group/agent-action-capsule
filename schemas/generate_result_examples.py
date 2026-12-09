@@ -383,7 +383,7 @@ close_bound_set_content = {"note": "EXAMPLE-ORG 2026-09-01 record set bound by t
 def _close_v1_body(book_id: str, seq: int, closed_at: str, bound_set_note: str) -> dict:
     """A counts-only close/v1 body for the 2026-09-01 period. `head` is the
     last record of the range the Close covers and `counts_by_kind` counts
-    that range (judge-record-family-v1 section 3); both are placeholders here."""
+    that range (spec/evidence-result-v0.md section 4.6); both are placeholders here."""
     return {
         "record_version": "close/v1",
         "record_id": f"{book_id}#{seq}",
@@ -1033,7 +1033,7 @@ neg_coverage_declaration_unknown_kind["aggregate"]["coverage_declaration"]["kind
 
 # ---------------------------------------------------------------------------
 # Spec section 7.3: plan_ref and dataset_ref -- the claims positive naming the
-# dataset plan and dataset of vectors/evidence-dataset/pos-window-and-exclusion,
+# dataset plan and dataset of the company-held evidence-dataset case pos-window-and-exclusion,
 # a Result carrying one of the two, and one inlining the plan.
 # ---------------------------------------------------------------------------
 pos_example_org_dataset_result = _mutated(pos_example_org_claims_result)

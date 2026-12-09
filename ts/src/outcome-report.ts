@@ -415,7 +415,7 @@ export interface OutcomeReportRunInfo {
 /**
  * The reader conventions below are this reader's, pending
  * action-state-group/evidencebook-skills#73 and #74. Neither the schemas nor
- * spec/judge-record-family-v1.md state them:
+ * the company copy of judge-record-family-v1.md state them:
  *
  * - Binding: a rating is bound to the requirement claim that cites its rated
  *   case digest in `evidence[]` (the producer seals one

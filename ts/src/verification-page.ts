@@ -293,7 +293,7 @@ function membershipProvenOrUnbound(result: BundleVerificationResult): boolean {
 // (test/checkpoint-browser.test.ts).
 /**
  * The viewer's verification gate: what "verified" means for a page
- * (spec/verification-display-v0.md section 1).
+ * (the company copy of verification-display-v0.md section 1).
  */
 export function bundleVerified(result: BundleVerificationResult): boolean {
   const selected = isProducerSelection(result);

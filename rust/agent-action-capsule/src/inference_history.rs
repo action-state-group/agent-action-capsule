@@ -1,5 +1,5 @@
 //! The inference-service history profile, Standard level
-//! (`spec/inference-service-history-profile-v0.md`, cited as ISH): the
+//! (the company copy of `inference-service-history-profile-v0.md`, cited as ISH): the
 //! derivation of a Standard History's `period_counts` and artifact, and the
 //! verifier's checks over one.
 //!

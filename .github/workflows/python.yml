@@ -2,7 +2,7 @@ name: Python CI
 on:
   push:
     branches: [main]
-    paths: ["python/**", "spec/REGISTRY.md", "vectors/interop/ran_under/**", "vectors/bundle/**", "vectors/evidence-request/**", "vectors/cll-material/**", "vectors/anchor-witness-v1/**", "vectors/card-registration-v0/**", "vectors/minimum-necessary/**", ".github/**"]
+    paths: ["python/**", "spec/REGISTRY.md", "vectors/interop/ran_under/**", "vectors/bundle/**", "vectors/evidence-request/**", "vectors/cll-material/**", "vectors/anchor-witness-v1/**", "vectors/minimum-necessary/**", ".github/**"]
   # No paths filter: the pre-push check is only the touched tests, so every pull
   # request runs the full suite.
   pull_request:
@@ -37,7 +37,7 @@ jobs:
         # rest of the suite; here cll MUST be present, so a broken/empty install fails the
         # job instead of silently skipping every real-CLL bundle-vector assertion.
         run: python -c "import cll.checkpoint, cll.checkpoint.index"
-      # The judgment and deal-reconcile schema tests importorskip jsonschema; as
+      # The schema tests importorskip jsonschema; as
       # with cll, a missing install must fail the job rather than skip them.
       - name: install and require jsonschema
         run: |

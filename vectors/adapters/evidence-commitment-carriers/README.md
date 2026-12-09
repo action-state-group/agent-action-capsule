@@ -17,7 +17,7 @@ conformance vectors for that profile.
 The responder and impostor keys, the manifest, the V5 answer envelope and the contract pin are
 those of `vectors/interop-profile-v1/`. Every other key is a test key derived from a public label
 (`test_keys` in `vectors.json`). History cards use the test-only format of
-`spec/inference-service-history-profile-v0.md` §9. Commitment members that the binding does not
+the company copy of `inference-service-history-profile-v0.md` §9. Commitment members that the binding does not
 read are fixed placeholders. Nothing was contacted: `node.example` and `wss://relay.example` are
 example names, and no chain was read. The ERC-8004 registry named is the Base Sepolia Identity
 Registry, `eip155:84532:0x8004A818BFB912233c491871b3d84c89A494BD9e`; `agentId` 7 is an example.

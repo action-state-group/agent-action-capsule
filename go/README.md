@@ -38,7 +38,7 @@ and as that extension's status; a `fail` makes the verdict `INVALID`.
 does (`bundle.VerifyBundle`, with a producer selection the strict checks do not
 reject read through `bundle.VerifyStrict`, and one they call INVALID refused),
 and `bundle.Verified` is the page's
-verification gate on that result (`spec/verification-display-v0.md` section 1,
+verification gate on that result (the company copy of `verification-display-v0.md` section 1,
 TypeScript `bundleVerified`). The presentation resolver that was `presentation/`
 is now `github.com/action-state-group/capsule-viewer/go/presentation`.
 
@@ -76,8 +76,11 @@ the form with no log proof, for Capsules that belong to no log.
 
 ## Standard history
 
+`standardhistory` derives a company card: this repository's `REGISTRY.md`
+registers none of its tokens.
+
 `standardhistory.Check(card, policy, asOf, deals)` reports the six card
-properties of the `standard_history/1` derivation (spec
+properties of the `standard_history/1` derivation (the company copy of
 `standard-history-v0.md` section 6) for a card's JSON octets, from whatever
 the caller holds beside it: a property that needs a missing input is
 `NOT_CHECKED`. `standardhistory.Derive` builds the card from the deal
@@ -95,7 +98,7 @@ window, shop purchases paid up front included, in a `shop_preauth` tally
 (`Derivation5`).
 All are at parity with the Python reference
 `agent_action_capsule.standard_history`, and all run
-`../vectors/standard-history-v0/`.
+the company-held `standard-history-v0` vectors.
 
 ## Controller binding v0
 
@@ -209,6 +212,6 @@ dataset document of section 6.2, whose JSON digest is a Result's
 `dataset_ref`. `evidenceplan.CheckDataset(plan, dataset, records)` refuses a
 dataset that is not what the plan selects, with an `*evidenceplan.Error` whose
 `Reason` is the one the Python reference (`../schemas/evidence_dataset.py`)
-gives. Both run `../vectors/evidence-dataset/`. Values come from
+gives. Both run the company-held `evidence-dataset` vectors. Values come from
 `evidenceplan.Decode`; the schema is an embedded byte copy of
 `../schemas/evidence-plan-ir-v0.json`.

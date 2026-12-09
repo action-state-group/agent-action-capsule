@@ -27,9 +27,9 @@ def test_committed_index_passes(tmp_path, monkeypatch, capsys):
 
 
 def test_missing_row_fails(tmp_path, monkeypatch, capsys):
-    text = "\n".join(l for l in real_index().split("\n") if not l.startswith("| `vectors/judge/`"))
+    text = "\n".join(l for l in real_index().split("\n") if not l.startswith("| `vectors/profiles/`"))
     code, out = run_with(tmp_path, monkeypatch, text, capsys)
-    assert code == 1 and "no row for vectors/judge/" in out
+    assert code == 1 and "no row for vectors/profiles/" in out
 
 
 def test_drifted_count_fails(tmp_path, monkeypatch, capsys):
@@ -39,7 +39,7 @@ def test_drifted_count_fails(tmp_path, monkeypatch, capsys):
 
 
 def test_duplicate_and_garbled_rows_fail(tmp_path, monkeypatch, capsys):
-    row = next(l for l in real_index().split("\n") if l.startswith("| `vectors/judge/`"))
+    row = next(l for l in real_index().split("\n") if l.startswith("| `vectors/profiles/`"))
     code, out = run_with(tmp_path, monkeypatch, real_index().replace(row, row + "\n" + row), capsys)
     assert code == 1 and "twice" in out
     code, out = run_with(tmp_path, monkeypatch, real_index().replace(row, re.sub(r"\| (\d+) \|$", r"| \1a |", row)), capsys)
