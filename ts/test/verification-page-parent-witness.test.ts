@@ -203,4 +203,31 @@ describe("verification banner: the one trust statement", () => {
       line: VERIFICATION_BANNER_LINES.noWitness,
     });
   });
+
+  it("a parent receipt carried while the child checkpoint is unauthenticated: not witnessed, not absent", async () => {
+    const bundle = structuredClone(bundleOf("pos-witnessed-whole")) as {
+      checkpoint?: { cose?: unknown };
+    };
+    delete bundle.checkpoint!.cose;
+    const b = verificationBanner(await buildVerifiedBundleContext(bundle), []);
+    expect(b.state).toBe("incomplete");
+    expect(b.detail).toContain("A witness receipt is carried");
+  });
+
+  it("a parent receipt that is only a stub: no witness", async () => {
+    const bundle = structuredClone(bundleOf("pos-witnessed-whole")) as {
+      extensions: Record<string, { parent: { witnesses: unknown[] } }>;
+    };
+    bundle.extensions["parent-log-witness/v1"]!.parent.witnesses = [
+      { is_stub: true },
+    ];
+    const b = verificationBanner(
+      await buildVerifiedBundleContext(bundle, {
+        witnessDirectory: vectors.witness_directory,
+      }),
+      [],
+    );
+    expect(b.state).not.toBe("verified");
+    expect(b.detail).not.toContain("A witness receipt is carried");
+  });
 });

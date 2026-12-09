@@ -58,8 +58,12 @@ page, one of the states of
 and `verificationCheckLists` give the rest of the verification page. This package draws no page: capsule-viewer
 ([`action-state-group/capsule-viewer`](https://github.com/action-state-group/capsule-viewer),
 `ts/src/evidence-graph-view.ts` there) draws it from this model. The banner's
-`state` is `verified` only for a `valid` verdict, else `incomplete` or
-`failed`; a page shows `checking` until the checks finish and `unable` when it
+`state` is `verified` only for a `valid` verdict with an outside witness
+vouching for the whole log (a verified witness receipt, or a verified parent-log
+witness covering every entry); a `valid` verdict with no such witness is
+`incomplete` with `verdict` still `valid`, and its fixed line names the missing
+witness (`noWitness`, `witnessUnchecked`, `witnessPartial`). Otherwise the state
+is `incomplete` or `failed`; a page shows `checking` until the checks finish and `unable` when it
 has no SHA-256 at all (`UNABLE_TO_VERIFY_LINES`). Each state has one fixed line
 (`VERIFICATION_BANNER_LINES`, pinned for every viewer in
 [`vectors/viewer-core-text/`](../vectors/viewer-core-text/README.md)), and no

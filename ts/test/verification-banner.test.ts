@@ -230,4 +230,18 @@ describe("verificationBanner: direct witness receipts", () => {
     const b = await model({ ...bundle, receipts: [{ note: "x" }] });
     expect(b).toMatchObject({ state: "incomplete", line: LINES.noWitness });
   });
+
+  it("a top-level receipts entry in the page's format is a receipt carried, not checked here", async () => {
+    const { bundle } = await sealEvidenceBundle(SOURCE(TEST_KEYS.a), {
+      signCheckpoint: true,
+    });
+    const b = await model({
+      ...bundle,
+      receipts: [{ witness: "w", time: "t", grade: "mmr-verified" }],
+    });
+    expect(b).toMatchObject({
+      state: "incomplete",
+      line: LINES.witnessUnchecked,
+    });
+  });
 });
