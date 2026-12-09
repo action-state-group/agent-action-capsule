@@ -1,15 +1,18 @@
 # Shelf Log Forms: Book Fact, Stamp Proof and Record Push, v0
 
 **Status.** Informational, pre-Internet-Draft, kept in this repository. It changes no
-Internet-Draft and no other document here. It writes down, as a specification another
-implementation can follow, the forms the evidencebook library already uses
-(<https://github.com/action-state-group/evidencebook>, commit
-`0cd482b577b5c052d70962b7733f9edeeda9248d`, cited as EBL), and nothing that library does not
-do. Each rule names the EBL file it comes from; "design §n" is section n of EBL
-`docs/design/461-shelf-facts.md`. Where EBL is silent, this document does not
-decide: it lists the question under [Open points](#9-open-points) (SF-1, SF-2, ...). A
-difference between this text and EBL at that commit is a defect of one of them, to be resolved
-openly, never a second behavior.
+Internet-Draft and no other document here. It specifies the forms below so that an
+implementation can be built from this text and the documents it uses (§ Dependency boundary)
+alone. This text is normative for these forms.
+
+The evidencebook library (<https://github.com/action-state-group/evidencebook>, commit
+`0cd482b577b5c052d70962b7733f9edeeda9248d`, cited as EBL) is a reference implementation of
+them. The EBL citations in parentheses, and "design §n" (section n of EBL
+`docs/design/461-shelf-facts.md`), only say where that implementation carries a rule; they are
+informative, and no rule depends on them. Where an implementation, EBL included, differs from
+this text, the implementation is to be fixed; where this text is unclear, the question is
+listed under [Open points](#9-open-points). A question this document does not decide is listed
+there too (SF-1, SF-2, ...), and no implementation's behavior decides it.
 
 This document defines four things:
 
@@ -35,12 +38,13 @@ its answers (§6).
 |---|---|---|
 | JCS | RFC 8785 | the canonical JSON form of every entry document, committed value and opening |
 | AAC | `spec/draft-mih-scitt-agent-action-capsule-06.md` | the JSON value conventions for digest-bearing material: no floating-point values, and integers inside the IEEE-754 safe range (the paragraph that fixes `canonicalization_id: "jcs"`) |
-| CLL | the Checkpointed Local Log (`draft-mih-scitt-checkpointed-local-log`), as EBL embeds it (`github.com/action-state-group/checkpointed-local-log/go` v0.4.0, EBL `go.mod`) | the log, its entries (32-byte ids), its signed COSE checkpoint statement (log id, MMR size, root, key id, time), and its MMR inclusion and consistency proofs and their verification |
+| CLL | the Checkpointed Local Log (`draft-mih-scitt-checkpointed-local-log`), with the checkpoint statement form of its Go module v0.4.0 (`github.com/action-state-group/checkpointed-local-log/go`, tag `go/v0.4.0`), whose commitment encoding departs from the draft's (SF-10) | the log, its entries (32-byte ids) and leaf pre-image `0x00 \|\| entry`, its signed COSE checkpoint statement (log id, MMR size, peaks, key id, time) and its verification, and its MMR consistency proofs |
+| MMR | the MMR profile for COSE Receipts (`draft-ietf-scitt-receipts-mmr-profile`), as CLL uses it | MMR node indices, MMR sizes, peaks and interior node hashing, for the inclusion check (§5.3) |
 | SHA | FIPS 180-4 | SHA-256 |
 | B64 | RFC 4648 §4 | standard base64 with padding, for byte strings inside the stamp proof's JSON (§5.2) |
 
-**Does not define:** the record format of any profile (EBL knows none; a profile reads its own
-records, §6.1), any profile's status value (§4.2), the cadence and the tree roots a shelf log
+**Does not define:** the record format of any profile (a profile reads its own records,
+§6.1), any profile's status value (§4.2), the cadence and the tree roots a shelf log
 held before its format switch, how a shelf stores what it holds, when a stamp is taken, the
 handover a holder gives a reader of its whole shelf, how a count or card is computed from facts,
 any transport, and the binding of the record push to a protocol (SF-1, `bindings/record-push-v0.md`).
@@ -59,14 +63,18 @@ described in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all
   book. A **shelf checkpoint** is a CLL checkpoint of the shelf log; a **book checkpoint** is a
   CLL checkpoint of a book log.
 - **Entry document:** a JSON object whose canonical bytes the shelf log commits to (§3.1).
-- **Fact:** an entry document stating one book's state at a stamp (§3.2, §3.3).
+- **Fact:** an entry document stating one book's state at a stamp. A **book fact** (kind
+  `book_fact`, §3.2) is the fact of a book of records or a host log; the journal's fact (kind
+  `journal_fact`, §3.3) is the journal's.
 - **Stamp:** one batch of entries appended to the shelf log, ending with a stamp entry (§3.4).
-- **Journal:** the holder's own book of private bookkeeping, one per shelf (design §3).
+- **Journal:** the holder's own book of private bookkeeping, a CLL log with its own log id, one
+  per shelf. Its fact hides its size and checkpoint (§3.3), and only the holder and an auditor
+  may open it (§4.3).
 - **Size:** a CLL MMR size (the number of nodes), never a count of entries, unless a rule says
   "entries".
 - **Hex:** lowercase hexadecimal. A **digest** is 64 hex characters, a SHA-256 value.
-- **Matter:** what a record belongs to, as the receiver's profile names it (EBL `ReceivedRecord`
-  `DealID`); this document gives it no other meaning.
+- **Matter:** what a record belongs to, as the receiver's profile names it; this document gives
+  it no other meaning.
 - **Counted prefix:** for one sender and book log, the run of records the receiver holds from
   position `1` up with no gap and no fork (§6.2). A record in it is **counted**.
 - **Coverage:** here, a received record being covered by an accepted stamp proof (§6.3). It is
@@ -90,9 +98,9 @@ and answers each part (§6).
 
 ### 3.1 Encoding and entry id
 
-Every entry of the shelf log after the format-switch marker is the SHA-256 of one entry
-document's canonical JSON [JCS]; the document's canonical bytes are kept beside the entry (EBL
-`shelf_facts.go` `EntryID`; design §2.1). Entries before the marker are not entry documents and
+Every entry of the shelf log from the format-switch marker on, the marker included, is the
+SHA-256 of one entry document's canonical JSON [JCS]; the document's canonical bytes are kept
+beside the entry (EBL `shelf_facts.go` `EntryID`; design §2.1). Entries before the marker are not entry documents and
 are out of scope.
 
 An entry document MUST be a JSON object with exactly the members its kind lists below, and no
@@ -121,7 +129,7 @@ and `format_switch` (EBL `shelf_facts.go` constants).
 | `v` | `1` |
 | `kind` | `"book_fact"` |
 | `profile` | the profile whose status value the status commitment holds, a non-empty UTF-8 string. `"none"` names a book no profile describes, whose status value is `{}`. This document defines no other value. |
-| `book_id` | a digest. For a book of records: the record id of the book's first record. For a host log: the CLL entry id of its first entry. A log with no entry has no `book_id` and no fact (design §2.2). |
+| `book_id` | a digest. For a book of records: the digest of the book's first record, its entry in the book log (§6.1). For a host log: the CLL entry id of its first entry. A log with no entry has no `book_id` and no fact (design §2.2). |
 | `log_id` | the book's CLL log id, a non-empty UTF-8 string |
 | `size` | the book's MMR size at the checkpoint this fact carries |
 | `checkpoint_sha256` | the SHA-256 of that checkpoint's COSE statement bytes, a digest |
@@ -171,7 +179,8 @@ including a stamp with no fact (design §2.5).
 
 (EBL `shelf_facts.go` `FormatSwitch`, `newFormatSwitch`; design §4 step 3.) A shelf log carries
 one marker, its first entry document. `last_tick` is the number of the last tick of the format
-before it. `logs` lists every log the shelf's cadence lists at the switch, empty logs included, each once, sorted
+before it. `logs` lists every log whose state the holder's stamps track at the switch (the logs later
+stamps state facts for), empty logs included, each once, sorted
 by log id in the byte order of its UTF-8, each with its MMR size at the switch (`0` for a log
 with no entry; EBL `shelf_stamp.go`, where the size listed is the log's MMR size). A `log_id`
 MUST be non-empty and MUST NOT be listed twice.
@@ -179,9 +188,9 @@ MUST be non-empty and MUST NOT be listed twice.
 ### 3.6 Order of entries
 
 A stamp appends, in this order: one fact for each book whose state changed, in `book_id` order
-(EBL breaks a tie by `log_id`: `shelf_stamp.go` `buildStampLocked`), the journal's fact among
-them by its `book_id`; then one stamp entry (design §2.5). The switch appends the marker, then a
-first fact (`prev_fact_size` `0`, profile `"none"` for a host log) for every listed log with an
+and, for facts with the same `book_id`, in `log_id` order (byte order of the UTF-8; EBL
+`shelf_stamp.go` `buildStampLocked`), the journal's fact among them by its `book_id`; then one
+stamp entry (design §2.5). The switch appends the marker, then a first fact (`prev_fact_size` `0`, profile `"none"` for a host log) for every listed log with an
 entry, in the same order, then a stamp entry; that stamp's shelf checkpoint is the **coverage
 start** (design §4 steps 3 and 4).
 
@@ -232,8 +241,8 @@ commitments: values are compared, never commitments (design §2.4).
   sorted, each once. A host log's link value, and the journal's, is
   `{"last_received": null, "checked_over": []}`.
 - **Status value** (EBL `statusValue`): a JSON object, the profile's; `{}` for profile `"none"`.
-  `null`, an array or any other non-object is refused. EBL commits to it and does not interpret
-  it.
+  `null`, an array or any other non-object is refused. This document commits to it and gives it
+  no meaning.
 - **Journal status value:** as §3.3.
 
 ### 4.3 Audiences
@@ -249,7 +258,7 @@ audience, and `Cadence.StampProof`, which puts a status opening in a stamp proof
 | `adjudicator` (the adjudicator the book's agreement names) | yes | no | no |
 | `asker` (an asker the holder lets see that book) | yes | no | no |
 | `chosen_reader` (a reader the holder chooses, such as a reader handed the whole shelf) | no | yes | no |
-| `auditor` (an auditor the holder appoints; EBL's current rule, design §2.2, not ruled: SF-9) | no | no | yes |
+| `auditor` (an auditor the holder appoints; a provisional rule, not ruled: SF-9) | no | no | yes |
 | `owner` (the holder itself) | yes | yes | yes |
 
 The fact documents themselves are not hidden: every audience may be handed the facts, each with
@@ -276,8 +285,8 @@ stamp; the verifier does not depend on which stamp (§5.3).
 
 ### 5.2 JSON encoding
 
-(EBL `testdata/shelf/receive/README.md`, "Stamp proofs"; the Go, Rust and Python encodings in
-EBL agree.)
+(EBL `testdata/shelf/receive/README.md`, "Stamp proofs", where EBL's Go, Rust and Python
+encodings agree with this table.)
 
 | Member | Encoding |
 |---|---|
@@ -286,10 +295,12 @@ EBL agree.)
 | `book_checkpoint`, `shelf_checkpoint` | the statement bytes in standard base64 with padding [B64] |
 | `inclusion` | `{"kind": "cll-mmr-inclusion", "seq": <the fact entry's position, from 1>, "proof": {"v": 1, "kind": "inclusion", "size": <shelf MMR size>, "leaf_index": <seq - 1>, "witness": ["<digest>", ...], "peaks_left": ["<digest>", ...], "peaks_right": ["<digest>", ...]}}` |
 
-EBL's readers ignore a member they do not know and read an absent or `null` member as its zero
-value (empty bytes, an empty list, `0`, no opening), and then run §5.3 on what they read. Whether
-the proof then fails depends on the member: an unknown member, or a `null` `status_opening`,
-leaves a proof that otherwise passes still passing (EBL Python `StampProof.from_value`; SF-4).
+This version does not decide whether a reader refuses a member it does not know, or an absent
+or `null` member, before §5.3 (SF-4). A reader that ignores an unknown member and reads an
+absent or `null` member as its zero value (empty bytes, an empty list, `0`, no opening), as EBL's
+readers do (EBL Python `StampProof.from_value`), then runs §5.3 on what it read: an unknown
+member, or a `null` `status_opening`, leaves a proof that otherwise passes still passing;
+whether another absent or `null` member fails depends on which check of §5.3 reads it.
 
 ### 5.3 Verification
 
@@ -311,16 +322,36 @@ A verifier MUST run these checks in this order, and MUST refuse the proof at the
    number of entries the shelf checkpoint covers.
 10. Every digest in `inclusion.proof` (`witness`, `peaks_left`, `peaks_right`) and the shelf
     checkpoint's root are 64 lowercase hex characters.
-11. The CLL MMR inclusion of the entry `SHA-256(fact)` at leaf index `inclusion.seq - 1` verifies
-    against the shelf checkpoint's root and MMR size [CLL]; in particular `proof.v` is `1`,
-    `proof.kind` is `inclusion`, `proof.size` is the shelf checkpoint's MMR size and
-    `proof.leaf_index` is `inclusion.seq - 1` (CLL Go `mmr.VerifyInclusion`, v0.4.0).
+11. The inclusion of the entry `SHA-256(fact)` at leaf index `inclusion.seq - 1` verifies against
+    the shelf checkpoint's root and MMR size, as below: `proof.v` is `1`, `proof.kind` is
+    `inclusion`, `proof.size` is the shelf checkpoint's MMR size and `proof.leaf_index` is
+    `inclusion.seq - 1` (CLL Go `mmr.VerifyInclusion`, v0.4.0).
+
+**Root and inclusion.** A checkpoint statement carries its log's peaks: the node values of the
+peaks of the MMR at its size, highest first [CLL]. Its **root** is those peaks bagged from the
+right: for peaks `p[1]` to `p[k]`, highest first, `r = p[k]`, then `r = SHA-256(r || p[j])` for
+`j` from `k - 1` down to `1`; one peak is its own root. Nodes are numbered by their zero-based
+MMR index, and an interior node at index `q` with children `left` and `right` has the value
+`SHA-256(BE64(q + 1) || left || right)`, where `BE64` is the 8-byte big-endian encoding [MMR].
+The inclusion of a 32-byte entry `e` at leaf index `n` in an MMR of size `m` verifies when all of
+these hold:
+
+- `m` is the size of a complete MMR and `n` is below its number of leaves;
+- the leaf's node lies under exactly one peak of the MMR of size `m`; `peaks_left` holds as many
+  values as there are peaks before that peak, and `peaks_right` as many as there are after it;
+- `witness` holds one value for each level from the leaf up to that peak, lowest first. Starting
+  from the leaf value `SHA-256(0x00 || e)` [CLL], each step combines the value so far with the
+  next `witness` value as the parent node's children, the value so far on the side the path
+  comes from, giving the parent's value;
+- every value in `witness`, `peaks_left` and `peaks_right` is 32 bytes; and
+- `peaks_left`, then the value reached at the top of the path, then `peaks_right`, bagged as
+  above, equal the checkpoint's root.
 
 A proof that passes shows the fact, the book checkpoint, the shelf checkpoint and the proof's key.
 It shows nothing about the records the receiver holds, and a proof that passes is not yet
 coverage of any record: comparing the book checkpoint with the records is the receiver's step
-(§6.3). EBL does not check that the shelf checkpoint's log is the holder's
-shelf log beyond the shared key (SF-5).
+(§6.3). These checks do not establish that the shelf checkpoint's log is the holder's shelf log
+beyond the shared key (SF-5).
 
 ## 6. The record push
 
@@ -351,7 +382,7 @@ unsolicited offer, a record that belongs to no book the receiver holds.
 A receiver handles the record in this order (EBL `shelf_receive.go` `receiveRecord`,
 `receiveRecordTx`):
 
-1. A record over the receiver's size bound is refused `over_limit` (EBL default 1 MiB).
+1. A record over the receiver's size bound is refused `over_limit` (EBL's default bound is 1 MiB).
 2. A record the profile cannot read, or whose signature fails, is refused `invalid`; so is one
    whose fields break §6.1 (no sender, log or matter; position `0` or past `2^63 - 1`; a
    predecessor named at position `1`, or none after it).
@@ -360,18 +391,18 @@ A receiver handles the record in this order (EBL `shelf_receive.go` `receiveReco
 4. A record already held is answered `duplicate`, with whether it is counted, and is not stored
    again. Other bytes under a held record's digest are refused `invalid`.
 5. A sender the push rule does not admit is refused `refused`, and nothing is stored. The push
-   rule is EBL's current rule (design §3, EBL `ReceiveProfile.Admit`), not ruled (SF-6): an
+   rule is provisional, not ruled (SF-6; EBL `ReceiveProfile.Admit`, design §3): an
    offer may come from any key; any other record only from a key a book on the shelf names as its
    counterparty or adjudicator, a key whose offer the holder answered, or a key to which an offer
    in the holder's journal was sent. Holding someone's offer grants nothing.
 6. An offer over the offer byte bound is refused `over_limit`. For an offer, the receiver then
    plans the room it needs under the offer bounds (per sender and in total, in count and bytes):
    the oldest offers are to be dropped first, except one the holder has answered, which is to
-   leave the bounds instead (EBL defaults: 16 offers and 4 MiB per sender, 1024 offers and 64 MiB
+   leave the bounds instead (EBL's defaults: 16 offers and 4 MiB per sender, 1024 offers and 64 MiB
    in total). Nothing is dropped yet. If the holder's books keep changing while the
    plan is made, the offer is refused `busy`, and sending it again later may succeed (EBL
    `planOfferRoom`, `ErrBusy`).
-7. In one write, before anything is dropped: a record past the per-book count bound (EBL default
+7. In one write, before anything is dropped: a record past the per-book count bound (EBL's default:
    100000 records held from one sender and log) is refused `over_limit`, and the planned drops
    are not made. Otherwise the planned drops are made, and
 8. the record is stored, in the same write. If it contradicts a record held, or a position a
@@ -392,8 +423,9 @@ prefix up to the next gap or fork.
 A receiver handles the stamp proof in this order (EBL `shelf_stamp_proof.go` `receiveProof`):
 
 1. A proof that fails §5.3 is refused `invalid`.
-2. The receiver relates the proof's key and the fact's log id to a sender whose records it holds,
-   and asks whether that sender may push a proof now (EBL `ReceiveProfile.ProofSender`). A sender
+2. The receiver's profile relates the proof's key and the fact's log id to a sender whose
+   records the receiver holds, and says whether that sender may push a proof now (EBL
+   `ReceiveProfile.ProofSender`). A sender
    that may not is refused `refused`.
 3. A proof whose book checkpoint has another root than a book checkpoint already held from that
    sender for the same log at the same size is refused `invalid`, and the two checkpoints are kept
@@ -426,15 +458,16 @@ deleted record's position forks there. The one exception is what unsolicited off
 behind, since an offer belongs to no matter: the position of each dropped offer, and a `fork`
 found when an offer arrives in a **log of offers alone** (one where the sender's log holds no
 record that is not an offer, and no position a deleted such record held). These are bounded per
-sender and in total (EBL defaults 16 and 1024 rows, `ReceiveBounds.MaxOfferEvidencePerSender`,
+sender and in total (EBL's defaults: 16 and 1024 rows, `ReceiveBounds.MaxOfferEvidencePerSender`,
 `MaxOfferEvidence`); past the bound nothing is kept, and such a position may later be forgotten
 (EBL `receiveRecordTx`, `noteConflict`, `vacate`). A `fork` in any other log, and every
 `checkpoint` and `checkpoint_records` conflict, is kept whatever the bounds.
 
 ### 6.5 The answers
 
-Each part present in a push gets one answer (EBL `RecordOutcome`, `ProofOutcome`; the member
-names are those of EBL's vectors, `testdata/shelf/receive/script.json`, `expect`). A record's
+Each part present in a push gets one answer, with the members the table below names (EBL
+`RecordOutcome`, `ProofOutcome`; EBL's vectors use the same names,
+`testdata/shelf/receive/script.json`, `expect`). A record's
 answer also carries `digest`, the record's digest, once the profile has read the record and its
 fields pass §6.1 (§6.2 step 2): every answer from step 3 on carries it, a refusal at step 1 or 2
 does not (EBL `receiveRecord`).
@@ -453,11 +486,12 @@ does not (EBL `receiveRecord`).
 A held record that is not counted is answered with `ask_for_book: true` too, duplicate or not
 (EBL `receiveRecord`). A record that forks is answered as stored and not counted: "stored" does
 not mean accepted as the sender's one record at that position, and the record answer carries no
-member that says it forked (SF-3). EBL returns a part's refusal class also as
-the call's error, joined over the parts.
+member that says it forked (SF-3). How an implementation also reports a refusal to its own
+caller is not part of the answer (EBL returns each refusal class as its call's error too,
+joined over the parts).
 
-**What the receiver learns.** Beside the answers, EBL returns to the receiver's own profile the
-matters each push changed: those with records that entered (`grew`) or left (`shrank`) a counted
+**What the receiver learns.** Beside the answers, a receiver can tell its own profile the
+matters each push changed, as EBL does: those with records that entered (`grew`) or left (`shrank`) a counted
 prefix, those with new evidence of a fork or contradicting checkpoint (`forked`), and those whose
 records gained coverage (`covered`), each list sorted (EBL `ReceiveChanges`). These are the
 receiver's, for recomputing its own state; this document does not put them in an answer.
@@ -477,9 +511,8 @@ of a matter and leaves no tombstone.
 
 ## 7. Bindings
 
-This document defines the record push as an abstract message and its answers. EBL defines no
-transport for it: its design leaves the MCP and A2A entries for the push and the stamp proof to
-follow this document (design §1 and §5). Their binding is a separate document,
+This document defines the record push as an abstract message and its answers, and no transport
+for it. Its binding is a separate document,
 [`bindings/record-push-v0.md`](bindings/record-push-v0.md), which carries §6 over MCP and A2A
 and changes nothing here (SF-1).
 
@@ -507,12 +540,13 @@ and changes nothing here (SF-1).
 
 | # | Point |
 |---|---|
-| SF-1 | The binding of the record push and the stamp proof to MCP and to A2A: method or skill names, how a record's bytes are carried, and how the answers of §6.5 are carried. EBL has no binding; its design places these entries after this document. Drafted in [`bindings/record-push-v0.md`](bindings/record-push-v0.md), which leaves SF-2 to SF-9 open. |
-| SF-2 | Naming the missing positions in a stored-not-counted answer. EBL answers `ask_for_book` (the whole book), with no positions; the counted prefix's size (EBL `Shelf.CountedPrefix`) would let a receiver name the first missing position, but no answer carries it. |
-| SF-3 | Telling the sender that its record forked. EBL's record answer has no fork member; the fork appears only in the receiver's own changes (`forked`) and evidence (§6.4). |
-| SF-4 | Strictness of the stamp proof's JSON (§5.2): EBL ignores unknown members and reads absent or `null` members as their zero values before §5.3, so some such proofs still pass. Whether a wire form refuses unknown or `null` members outright is not decided. |
-| SF-5 | Binding the shelf checkpoint to the holder's shelf log: §5.3 checks only that one key signed both checkpoints, not which log the shelf checkpoint is of. A receiver's profile relates the key and book log to a sender (§6.3 step 2); EBL states no rule naming the shelf log id. |
-| SF-6 | The push rule (§6.2 step 5) is EBL's current rule, not ruled: who may push records to a holder changes what a party can do, so it is a product rule, and a binding (SF-1) MUST NOT fix it before it is ruled. With it, its order: EBL answers `duplicate` or `deleted` before it applies the push rule (§6.2 steps 3 to 5), so a party holding a record's bytes can probe whether the receiver holds or held it (§8). Applying the push rule first is recommended and not decided. |
+| SF-1 | The binding of the record push and the stamp proof to MCP and to A2A: method or skill names, how a record's bytes are carried, and how the answers of §6.5 are carried. This document has no binding. Drafted in [`bindings/record-push-v0.md`](bindings/record-push-v0.md), which leaves SF-2 to SF-9 open. |
+| SF-2 | Naming the missing positions in a stored-not-counted answer. The answer is `ask_for_book` (the whole book), with no positions; the counted prefix's size (§6.2; EBL `Shelf.CountedPrefix`) would let a receiver name the first missing position, but no answer carries it. |
+| SF-3 | Telling the sender that its record forked. The record answer (§6.5) has no fork member; the fork appears only in what the receiver learns (`forked`, §6.5) and in its evidence (§6.4). |
+| SF-4 | Strictness of the stamp proof's JSON (§5.2): a reader that ignores unknown members and reads absent or `null` members as their zero values before §5.3, as EBL does, lets some such proofs pass. Whether a wire form refuses unknown or `null` members outright is not decided. |
+| SF-5 | Binding the shelf checkpoint to the holder's shelf log: §5.3 checks only that one key signed both checkpoints, not which log the shelf checkpoint is of. A receiver's profile relates the key and book log to a sender (§6.3 step 2); this version states no rule naming the shelf log id. |
+| SF-6 | The push rule (§6.2 step 5) is provisional, not ruled: who may push records to a holder changes what a party can do, so it is a product rule, and a binding (SF-1) MUST NOT fix it before it is ruled. With it, its order: §6.2 answers `duplicate` or `deleted` before it applies the push rule (steps 3 to 5), so a party holding a record's bytes can probe whether the receiver holds or held it (§8). Applying the push rule first is recommended and not decided. |
 | SF-7 | The handover a holder gives a reader of its whole shelf (every entry up to an anchor, facts with status openings, book checkpoints, consistency proofs and receipts; design §2.7) is out of scope here; its wire form is not specified. Whatever form it takes, a handover that cites a deleted record reports it as deleted, not missing (§6.6). |
-| SF-8 | Conformance vectors in this repository. EBL's vectors (`testdata/shelf/facts/vectors.json`, `testdata/shelf/receive/`) are the reference today, and are the vectors this repository adopts for these forms; this document adds none yet. |
-| SF-9 | Who may hold the journal's openings (§4.3 `auditor`), and how the holder appoints them: EBL's current rule (design §2.2), not ruled. |
+| SF-8 | Conformance vectors in this repository. EBL's vectors (`testdata/shelf/facts/vectors.json`, `testdata/shelf/receive/`) are the vectors this repository adopts for these forms, as informative test data: where they differ from this text, this text governs. This document adds none yet. |
+| SF-9 | Who may hold the journal's openings (§4.3 `auditor`), and how the holder appoints them: the provisional rule of §4.3, not ruled. |
+| SF-10 | The checkpoint statement's commitment encoding. This version takes the checkpoint statement form of CLL's Go module v0.4.0, which encodes the peaks as a canonical CBOR array and folds them into the root of §5.3; the CLL draft concatenates the peaks and specifies no folded root. CLL tracks the difference (<https://github.com/action-state-group/checkpointed-local-log/issues/261>, <https://github.com/action-state-group/checkpointed-local-log/issues/99>); moving to the draft's form is a later version of this document. |
