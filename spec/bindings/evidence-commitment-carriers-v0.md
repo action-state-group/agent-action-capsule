@@ -11,8 +11,9 @@ token. It builds on the experimental Nostr mailbox carriage
 **Answer in one paragraph.** A responder that answers evidence requests can say so to strangers
 by publishing one signed **evidence commitment**: how to ask it, what it answers, its signed
 disclosure-policy digest, how long an asker should wait, one stapled history card per evidence
-stream, and the checkpoint one of those cards is anchored at. It carries no counts of its own: the only numbers in it are the
-`log_size` of a log inside the checkpoint and cards it staples, signed artifacts carried whole. This document puts the same commitment
+stream, and the checkpoint one of those cards is anchored at. It carries no counts of its own:
+the only numbers in it are the `log_size` of a log inside the checkpoint and cards it staples,
+signed artifacts carried whole. This document puts the same commitment
 octets on four carriers: an attestation entry in a directory record (an ARD file or a NANDA Index
 record), an extension entry in an A2A Agent Card, an addressable Nostr event, and a service entry
 in an ERC-8004 agent registration file.
@@ -83,12 +84,13 @@ other member rule.
 | `sig` | `{"alg": "Ed25519", "canon": "jcs", "value": <base64url>}` |
 
 **Which checkpoint.** `checkpoint` is the checkpoint at which one of the commitment's stapled
-cards is anchored: the checkpoint that the `coverage` of the request it answers resolved [ER],
-which is the last checkpoint the card lists (in a `history_card/2`, that of the last entry of its
-`history`). It is a checkpoint of that card's own stream. A commitment that staples one card carries that card's
-anchor. One that staples cards of several streams carries the anchor of one of them, chosen by the
-responder; the other cards are anchored on their own logs, and their anchors need not equal it. It
-is never a checkpoint of a log that no stapled card covers. The profile fixes how `bytes` encodes
+cards is anchored: the checkpoint that the `coverage` of the request the card answers resolved
+[ER], which is the last checkpoint the card lists (in a `history_card/2`, that of the last entry
+of its `history`). It is a checkpoint of that card's own stream. A commitment that staples one
+card carries that card's anchor. One that staples cards of several streams carries the anchor of
+one of them, chosen by the responder; the other cards are anchored on their own logs, and their
+anchors need not equal it. A responder MUST carry such a checkpoint, and MUST NOT carry a
+checkpoint of a log that no stapled card covers. The profile fixes how `bytes` encodes
 the checkpoint, for example by wrapping the signed statement in an attestation; this paragraph
 names which checkpoint is carried, not its octets. A verifier of this document checks only that
 `checkpoint.bytes` is not empty and that `checkpoint.sha256` is its digest (V3), and compares it
@@ -129,9 +131,10 @@ A **commitment digest** is SHA-256 over the commitment octets exactly as served,
 re-serialization. A directory entry, an A2A entry and an ERC-8004 entry write it `sha256:`
 followed by 64 lowercase hex. The Nostr `x` tag writes the 64 lowercase hex alone, as NIP-94 does.
 
-The commitment's octets change each time the responder re-issues it, with a new `issued_at`, card
-or checkpoint (§3). A digest in a carrier names one version and goes stale. A digest that does not match the octets is a carrier
-fact, never a reason to reject octets that verify (V1).
+The commitment's octets change each time the responder re-issues it, with a new `issued_at`, and
+possibly a new card or checkpoint (§3). A digest in a carrier names one version and goes stale. A
+digest that does not match the octets is a carrier fact, never a reason to reject octets that
+verify (V1).
 
 ## 5. Carriers
 
