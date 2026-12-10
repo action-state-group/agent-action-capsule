@@ -214,7 +214,7 @@ that to every object it defines.
 | Subject forms | `full_history`, `checkpoints`, `record`, `range`, `correlation`, `exchange` | ER §3.1 |
 | Coverage members | `expected_pin`, `min_freshness` | ER §3.2 |
 | Refusal members | `request_digest`, `reason`, `issued_at`, `key_id`, `sig`; optional `detail`, and `policy_digest` (§6.3) | ER §4.2; ERV A7; P-6; P-69 |
-| Refusal reasons | the eight tokens of §9.1 | ER §13 |
+| Refusal reasons | the ten tokens of §9.1 | ER §13 |
 | Envelope members | `profile`, `request_digest`, `subject`, `derivation`, `anchor`, `artifact_digest`, `verification`, `responder`, `issued_at`, `sig`, `artifact`, `verification_content`, `retention` | P-7 |
 | Anchor members | `digest`, `freshness` | P-7 |
 | Verification entry members | `kind`, `digest` | P-7 |
@@ -1062,7 +1062,7 @@ established.
 
 The vectors are those of `evidence-interop/0`, in `vectors/coverage-declaration-v0/`. Nothing in
 §6.7 changes in `evidence-interop/1` or `evidence-interop/2`, so no later set is generated: the exchanges in them name
-`evidence-interop/0`, and a verifier implementing both identifiers checks them under it [P-65].
+`evidence-interop/0`, and a verifier that also implements `evidence-interop/0` checks them under it [P-65].
 `python/scripts/generate_coverage_declaration_v0_vectors.py` generates them from the frozen
 `vectors/coverage-declaration-v0/responder-run.json`, which it reads and never writes, and `python/tests/test_coverage_declaration_v0_vectors.py`
 checks them. They pin trust, verification policy, contract and evaluation time as §11.5 does.
@@ -1570,6 +1570,9 @@ Artifact's content. The claim's `evidence[]` cites the artifact digest. Its `pro
 `[{"kind": "inclusion_proof", "digest_alg": "SHA-256", "digest": "013ac5a3bdff9cf62a3ea2816b3cd197151930f6dd49d67d9286f12c3c47527a"}]`
 (§8.3).
 
+Changing any octet of the inclusion proof makes `verification_binding` `FAIL`. Re-signing the
+envelope over the changed digest instead makes `anchor_inclusion` `FAIL` at step 12.
+
 **Refusal with a policy digest.** Had the responder held no record by that digest, it would have
 answered request C with this refusal. Its policy digest is
 `SHA-256("evidence-interop/2 vectors: responder policy file")`. Signing input:
@@ -1582,9 +1585,6 @@ answered request C with this refusal. Its policy digest is
 
 `key_id` is the responder key of §10. Without `policy_digest` the signing input would be the
 three ERV A7 members, as in §10.
-
-Changing any octet of the inclusion proof makes `verification_binding` `FAIL`. Re-signing the
-envelope over the changed digest instead makes `anchor_inclusion` `FAIL` at step 12.
 
 ## 11. Parts filled by later revisions
 
