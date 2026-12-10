@@ -307,7 +307,8 @@ def test_publishers_check_out_the_triggering_tag() -> None:
         assert len(steps) == code.count("actions/checkout@"), path.name
         for step in steps:
             # The key may be quoted in YAML.
-            assert not re.search(r"""\bref["']?[ \t]*:""", step), f"{path.name} checkout names a ref"
+            # `repository:` would drop the event's ref and SHA as well.
+            assert not re.search(r"""\b(ref|repository)["']?[ \t]*:""", step), f"{path.name} checkout leaves the event"
         found[path.name] = len(steps)
     assert found == {"publish-python.yml": 2, "publish-rust.yml": 2, "publish-ts.yml": 1}
 
