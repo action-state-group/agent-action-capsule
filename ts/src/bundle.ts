@@ -391,16 +391,16 @@ export async function bundleDigest(bundle: Bundle): Promise<string> {
     ),
   );
 }
-/**
- * Verify independent Evidence Bundle claims and the disclosure overlay.
- * `{ strict: true }` adds the strict checks and a verdict
- * ({@link VerifyBundleOptions}).
- */
 function checkpointKeyOption(keys: readonly TrustedKey[] | undefined) {
   const copy = snapshotCheckpointKeys(keys);
   return copy === undefined ? {} : { checkpointKeys: copy };
 }
 
+/**
+ * Verify independent Evidence Bundle claims and the disclosure overlay.
+ * `{ strict: true }` adds the strict checks and a verdict
+ * ({@link VerifyBundleOptions}).
+ */
 export async function verifyBundle(
   bundle: unknown,
   options: VerifyBundleOptions & { readonly strict: true },
@@ -1046,11 +1046,11 @@ export async function recordLoggedUnderCheckpoint(
   capsuleId: unknown,
   checkpointKeys?: readonly TrustedKey[],
 ): Promise<SignedCheckpointFields | undefined> {
+  const keys = snapshotCheckpointKeys(checkpointKeys);
+  await requireCheckpointKeySupport(keys);
   const stated = bundle.checkpoint;
   const certificate = bundle.completeness_certificate;
   if (!object(stated) || !object(certificate)) return undefined;
-  const keys = snapshotCheckpointKeys(checkpointKeys);
-  await requireCheckpointKeySupport(keys);
   const { claim, signed } = await strictCheckpoint(stated, certificate, keys);
   if (claim.status !== "pass" || signed === undefined) return undefined;
   if (!isHex64(capsuleId) || !Array.isArray(bundle.records)) return undefined;

@@ -4,9 +4,11 @@ package bundle
 import (
 	"bytes"
 	"crypto/mldsa"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
@@ -159,6 +161,63 @@ type keyFixture struct {
 	PublicKey string                 `json:"public_key"`
 	OtherKey  string                 `json:"other_key"`
 	Bundle    map[string]interface{} `json:"bundle"`
+	// ParentCOSE is a checkpoint of the log "another-log" under the same key.
+	ParentCOSE string `json:"parent_cose"`
+	// Composed is a composed/v1 block joining, on same_key, a member whose
+	// root record is unsigned and an empty-history member: both sides are
+	// keys their checkpoints' signer.
+	Composed map[string]interface{} `json:"composed"`
+}
+
+// unsignedChain is testChain's records with no producer envelope.
+func unsignedChain(t *testing.T) ([]string, *testRecords) {
+	t.Helper()
+	_, caps, _ := testChain(t)
+	records := newRecords()
+	leaves := make([]string, len(caps))
+	for i, capsule := range caps {
+		records.put(t, capsule, false)
+		leaves[i] = cid(capsule)
+	}
+	return leaves, records
+}
+
+func composedFixture(t *testing.T, params mldsa.Parameters) map[string]interface{} {
+	t.Helper()
+	leaves, records := unsignedChain(t)
+	source, trusted := mldsaLog(t, params, 1, producerLogID, leaves, records)
+	built, err := BuildEvidenceBundle(t.Context(), source, BuildOptions{
+		Root: leaves[2], IntervalFrom: 1, CheckpointKeys: []checkpoint.TrustedSigner{trusted},
+	})
+	require.NoError(t, err)
+	stated := built["checkpoint"].(map[string]interface{})
+	empty := map[string]interface{}{
+		"bundle_kind": built["bundle_kind"], "bundle_version": "2", "records": []interface{}{},
+		"completeness": map[string]interface{}{"records_mode": "complete", "payloads_mode": "none"},
+		"checkpoint": map[string]interface{}{
+			"cose": stated["cose"], "log_id": stated["log_id"], "mmr_size": stated["mmr_size"], "root": stated["root"],
+		},
+	}
+	member := func(id string, body map[string]interface{}) interface{} {
+		digest, err := BundleDigest(body)
+		require.NoError(t, err)
+		request := sha256.Sum256([]byte(id))
+		return map[string]interface{}{
+			"id": id, "observer": "obs", "outcome": "artifact", "bundle": body,
+			"request_digest": hex.EncodeToString(request[:]), "digest": digest,
+		}
+	}
+	block := map[string]interface{}{
+		"observers": []interface{}{map[string]interface{}{"id": "obs", "role": "responder", "custody_domain": "a.example"}},
+		"members":   []interface{}{member("a", built), member("b", empty)},
+		"joins": []interface{}{map[string]interface{}{
+			"members": []interface{}{"a", "b"}, "basis": "same_key", "state": "one_sided",
+		}},
+		"composed_digest": strings.Repeat("0", 64),
+	}
+	block["composed_digest"], err = ComposedDigest(block)
+	require.NoError(t, err)
+	return block
 }
 
 func TestCheckpointKeysFixture(t *testing.T) {
@@ -179,7 +238,14 @@ func TestCheckpointKeysFixture(t *testing.T) {
 				Root: cid(caps[2]), IntervalFrom: 1, CheckpointKeys: []checkpoint.TrustedSigner{trusted},
 			})
 			require.NoError(t, err)
-			out = append(out, keyFixture{c.name, producerLogID, hex.EncodeToString(trusted.PublicKey()), hex.EncodeToString(other.PublicKey()), built})
+			parent, _ := mldsaLog(t, c.params, 1, "another-log", leaves, records)
+			parentCOSE, err := parent.Checkpoint(t.Context())
+			require.NoError(t, err)
+			out = append(out, keyFixture{
+				Name: c.name, LogID: producerLogID, PublicKey: hex.EncodeToString(trusted.PublicKey()),
+				OtherKey: hex.EncodeToString(other.PublicKey()), Bundle: built,
+				ParentCOSE: strictB64URL.EncodeToString(parentCOSE), Composed: composedFixture(t, c.params),
+			})
 		}
 		raw, err := json.MarshalIndent(out, "", "  ")
 		require.NoError(t, err)
@@ -201,5 +267,46 @@ func TestCheckpointKeysFixture(t *testing.T) {
 		keys := Options{CheckpointKeys: []checkpoint.TrustedSigner{trusted}}
 		assert.Equal(t, VerdictValid, VerifyStrict(f.Bundle, StrictOptions{Options: keys}).Verdict, f.Name)
 		assert.Equal(t, VerdictInvalid, VerifyStrict(f.Bundle, StrictOptions{}).Verdict, f.Name)
+
+		join := VerifyComposed(f.Composed, keys).Joins[0]
+		assert.Equal(t, "one_sided", join.Derived, f.Name)
+		assert.Equal(t, []KeySource{{"a", KeySourceLogCheckpoint}, {"b", KeySourceLogCheckpoint}}, join.KeySources, f.Name)
+		unkeyed := VerifyComposed(f.Composed, Options{}).Joins[0]
+		assert.Equal(t, "not_derivable", unkeyed.Result, f.Name)
+
+		// Through VerifyStrict, the parent checkpoint needs the key bound to
+		// its own log.
+		parent, err := checkpoint.NewTrustedSigner("another-log", checkpoint.TrustedKey{Kty: checkpoint.KeyTypeAKP, Alg: alg, Pub: public}, checkpoint.ProfileDefault)
+		require.NoError(t, err)
+		bundle := withParentWitness(t, f)
+		childOnly := VerifyStrict(bundle, StrictOptions{Options: keys}).ParentWitness
+		assert.Equal(t, []string{"parent_witness_parent_checkpoint_signature_invalid"}, childOnly.Findings, f.Name)
+		both := Options{CheckpointKeys: []checkpoint.TrustedSigner{trusted, parent}}
+		reached := VerifyStrict(bundle, StrictOptions{Options: both}).ParentWitness
+		assert.Equal(t, []string{"parent_witness_entry_not_included"}, reached.Findings, f.Name)
 	}
+}
+
+// withParentWitness is the fixture's Bundle with a parent-log-witness block
+// whose parent checkpoint is ParentCOSE; its inclusion proof is empty.
+func withParentWitness(t *testing.T, f keyFixture) map[string]interface{} {
+	t.Helper()
+	bundle := roundTrip(t, f.Bundle)
+	stated := bundle["checkpoint"].(map[string]interface{})
+	cose, err := strictB64URL.DecodeString(f.ParentCOSE)
+	require.NoError(t, err)
+	record, err := checkpoint.ParseRecord(cose)
+	require.NoError(t, err)
+	bundle["extensions"] = map[string]interface{}{ParentLogWitnessKind: map[string]interface{}{
+		"log_id": stated["log_id"], "size": stated["mmr_size"], "salt": "s", "index": jsonInteger(0), "path": []interface{}{},
+		"parent": map[string]interface{}{
+			"log_id": "another-log", "checkpoint": map[string]interface{}{"cose": f.ParentCOSE},
+			"entry_index": jsonInteger(0),
+			"inclusion_proof": map[string]interface{}{
+				"v": jsonInteger(1), "kind": "inclusion", "size": jsonInteger(record.MMRSize), "leaf_index": jsonInteger(0),
+				"witness": []interface{}{}, "peaks_left": []interface{}{}, "peaks_right": []interface{}{},
+			},
+		},
+	}}
+	return bundle
 }

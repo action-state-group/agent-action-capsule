@@ -266,6 +266,11 @@ export type ComposedResult =
 /** Verifies a carried member bundle (the containing verifier, recursively). */
 export type MemberBundleVerifier = (
   bundle: Record<string, unknown>,
+  /**
+   * Passed when `verifyComposed` was given `checkpointKeys`: the verifier
+   * must check the member's checkpoint under them (`verifyBundle` does).
+   */
+  options?: { readonly checkpointKeys: readonly TrustedKey[] },
 ) => Promise<{
   readonly bundleDigest?: string;
   readonly graphClosure: ComposedClaim;
@@ -1462,7 +1467,12 @@ async function verifyMember(
     failed.push(...checked.failed);
     withheld.push(...checked.withheld);
   } else if (m.outcome === "artifact") {
-    const verification = await verifyMemberBundle(m.body);
+    const verification =
+      options.checkpointKeys === undefined
+        ? await verifyMemberBundle(m.body)
+        : await verifyMemberBundle(m.body, {
+            checkpointKeys: options.checkpointKeys,
+          });
     computed = verification.bundleDigest;
     bundle = {
       graphClosure: verification.graphClosure,
