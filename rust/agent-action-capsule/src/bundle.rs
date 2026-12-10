@@ -41,34 +41,36 @@ pub use carried_signatures::{
     ARTIFACT_RESPONSE_TYPE, DIGEST_BOUND_ARTIFACT_RESPONSE, THREE_MEMBER_REFUSAL, WHOLE_REFUSAL,
 };
 mod composed;
+pub use cll::checkpoint::TrustedKey;
 pub use composed::{
-    composed_digest, composed_digest_preimage, verify_composed, verify_composed_with_keys,
-    ComposedDigestResult, ComposedJoinResult, ComposedMemberResult, ComposedOptions,
-    ComposedResult, CompositionClosureResult, CorroborationResult, JoinDifference, JoinValue,
-    SignatureVerifier, COMPOSED_KIND, SIGNATURE_INVALID, SIGNATURE_UNVERIFIED, SIGNATURE_VERIFIED,
+    composed_digest, composed_digest_preimage, verify_composed,
+    verify_composed_with_checkpoint_keys, verify_composed_with_keys, ComposedDigestResult,
+    ComposedJoinResult, ComposedMemberResult, ComposedOptions, ComposedResult,
+    CompositionClosureResult, CorroborationResult, JoinDifference, JoinValue, SignatureVerifier,
+    COMPOSED_KIND, SIGNATURE_INVALID, SIGNATURE_UNVERIFIED, SIGNATURE_VERIFIED,
 };
 #[cfg(feature = "strict")]
 mod parent_witness;
 #[cfg(feature = "strict")]
 pub use parent_witness::{
-    verify_parent_log_witness, ParentWitnessExtent, ParentWitnessResult, PARENT_LOG_WITNESS_KIND,
-    PARENT_WITNESS_MAX_PATH,
+    verify_parent_log_witness, verify_parent_log_witness_with_checkpoint_keys, ParentWitnessExtent,
+    ParentWitnessResult, PARENT_LOG_WITNESS_KIND, PARENT_WITNESS_MAX_PATH,
 };
 #[cfg(feature = "strict")]
 mod strict;
 #[cfg(feature = "strict")]
 pub use strict::{
-    verify_bundle_strict, verify_bundle_strict_with_keys, RecordResult, StrictOptions,
-    StrictVerificationResult,
+    verify_bundle_strict, verify_bundle_strict_with_checkpoint_keys,
+    verify_bundle_strict_with_keys, RecordResult, StrictOptions, StrictVerificationResult,
 };
 #[cfg(feature = "strict")]
 mod producer;
 #[cfg(feature = "strict")]
 pub use producer::{
-    build_evidence_bundle, build_evidence_bundle_with_keys, build_unproven_bundle,
-    build_unproven_bundle_with_keys, proof_source_from_cll, BuildError, BuildOptions,
-    CllProofSource, InclusionProof, Interval, PayloadsMode, ProofSource, RangeProof, RecordSource,
-    StoredRecord, UnprovenOptions,
+    build_evidence_bundle, build_evidence_bundle_with_checkpoint_keys,
+    build_evidence_bundle_with_keys, build_unproven_bundle, build_unproven_bundle_with_keys,
+    proof_source_from_cll, BuildError, BuildOptions, CllProofSource, InclusionProof, Interval,
+    PayloadsMode, ProofSource, RangeProof, RecordSource, StoredRecord, UnprovenOptions,
 };
 
 use crate::canonical::{self, CanonicalError};
@@ -600,11 +602,28 @@ fn verify_range_claim(
     )
 }
 
+/// The checkpoint keys a caller trusts, or `None` when it gave none.
+pub(crate) type TrustedKeys<'a> = Option<&'a [cll::checkpoint::TrustedKey]>;
+
+/// CLL's offline checkpoint verification. With no keys an Ed25519 statement
+/// verifies under the key its `kid` carries; with keys, empty included, only
+/// under a key trusted for its log.
+pub(crate) fn verify_checkpoint(
+    cose: &[u8],
+    trusted: TrustedKeys,
+) -> cll::checkpoint::CoseCheckpointVerification {
+    match trusted {
+        None => cll::checkpoint::verify_checkpoint_cose_offline(cose),
+        Some(keys) => cll::checkpoint::verify_checkpoint_cose_with_keys(cose, keys),
+    }
+}
+
 fn authenticate_checkpoint(
     checkpoint: &Map<String, Value>,
     log_id: &str,
     root: &[u8; 32],
     size: u64,
+    trusted: TrustedKeys,
 ) -> &'static str {
     let encoded = match checkpoint.get("cose") {
         None => return "unverified",
@@ -618,7 +637,7 @@ fn authenticate_checkpoint(
         Ok(c) => c,
         Err(_) => return "invalid",
     };
-    let result = cll::checkpoint::verify_checkpoint_cose_offline(&cose);
+    let result = verify_checkpoint(&cose, trusted);
     if !result.ok {
         return "invalid";
     }
@@ -853,6 +872,7 @@ fn padding_leaf(content: &Map<String, Value>) -> Option<String> {
 fn completeness(
     bundle: &Map<String, Value>,
     records: &BTreeMap<String, Map<String, Value>>,
+    trusted: TrustedKeys,
 ) -> (ClaimResult, ClaimResult) {
     let certificate = bundle
         .get("completeness_certificate")
@@ -874,7 +894,7 @@ fn completeness(
         .and_then(|c| c.get("selection"))
     {
         if is_str(Some(selection), SELECTION_PRODUCER_SELECTED) {
-            return plain_selected(bundle, checkpoint);
+            return plain_selected(bundle, checkpoint, trusted);
         }
         // A certificate mode this verifier does not implement: not shown, and
         // never a failure (Bundle -02).
@@ -895,7 +915,7 @@ fn completeness(
         let failure = ClaimResult::fail(vec!["range_proof_invalid".to_string()]);
         return (failure.clone(), failure);
     }
-    let authentication = authenticate_checkpoint(checkpoint, &log_id, &root, proof.size);
+    let authentication = authenticate_checkpoint(checkpoint, &log_id, &root, proof.size, trusted);
     if authentication == "invalid" {
         let failure = ClaimResult::fail(vec!["checkpoint_authentication_invalid".to_string()]);
         return (failure.clone(), failure);
@@ -938,6 +958,7 @@ fn completeness(
 fn plain_selected(
     bundle: &Map<String, Value>,
     checkpoint: &Map<String, Value>,
+    trusted: TrustedKeys,
 ) -> (ClaimResult, ClaimResult) {
     let interval = ClaimResult {
         status: "withheld".to_string(),
@@ -959,7 +980,7 @@ fn plain_selected(
         .unwrap_or_default();
     let size = as_bundle_int(Some(stated("mmr_size"))).unwrap_or_default();
     let authentication = match u64::try_from(size) {
-        Ok(size) => authenticate_checkpoint(checkpoint, log_id, &root, size),
+        Ok(size) => authenticate_checkpoint(checkpoint, log_id, &root, size, trusted),
         Err(_) if !checkpoint.contains_key("cose") => "unverified",
         Err(_) => "invalid",
     };
@@ -1202,6 +1223,7 @@ fn extensions(
     raw: Option<&Value>,
     opts: &BundleOptions,
     keys: &[cosekey::Key],
+    trusted: TrustedKeys,
 ) -> Vec<ExtensionResult> {
     let values = match raw.and_then(Value::as_object) {
         Some(v) => v,
@@ -1213,7 +1235,7 @@ fn extensions(
         .into_iter()
         .map(|kind| {
             let composed = (kind == COMPOSED_KIND)
-                .then(|| verify_composed_with_keys(&values[kind], opts, keys));
+                .then(|| composed::verify_composed_inner(&values[kind], opts, keys, trusted));
             ExtensionResult {
                 kind: kind.clone(),
                 status: composed
@@ -1272,10 +1294,11 @@ fn same_integer(stated: &Value, signed: u64) -> bool {
 pub(crate) fn record_logged_under_checkpoint(
     bundle: &Map<String, Value>,
     capsule_id: &str,
+    trusted: TrustedKeys,
 ) -> Option<cll::checkpoint::DecodedCheckpointCose> {
     let stated = bundle.get("checkpoint")?.as_object()?;
     let certificate = bundle.get("completeness_certificate")?.as_object()?;
-    let (claim, signed) = signed_checkpoint(stated, certificate);
+    let (claim, signed) = signed_checkpoint(stated, certificate, trusted);
     let (signed, _) = signed?;
     if claim.status != "pass" {
         return None;
@@ -1324,6 +1347,7 @@ pub(crate) fn record_logged_under_checkpoint(
 fn signed_checkpoint(
     stated: &Map<String, Value>,
     certificate: &Map<String, Value>,
+    trusted: TrustedKeys,
 ) -> (
     ClaimResult,
     Option<(cll::checkpoint::DecodedCheckpointCose, Vec<u8>)>,
@@ -1346,7 +1370,7 @@ fn signed_checkpoint(
         Ok(c) => c,
         Err(_) => return fail("checkpoint_signature_malformed"),
     };
-    let verified = cll::checkpoint::verify_checkpoint_cose_offline(&cose);
+    let verified = verify_checkpoint(&cose, trusted);
     let signed = match verified.decoded {
         Some(decoded) if verified.ok => decoded,
         _ => return fail("checkpoint_signature_invalid"),
@@ -1445,6 +1469,30 @@ pub fn verify_bundle_with_keys(
     opts: &BundleOptions,
     keys: &[cosekey::Key],
 ) -> VerificationResult {
+    verify_bundle_inner(value, opts, keys, None)
+}
+
+/// [`verify_bundle_with_keys`] with the keys the caller trusts to sign
+/// checkpoints, each for one log: the Bundle's and its composed members'. A
+/// checkpoint verifies only under a key trusted for its log, Ed25519 or
+/// ML-DSA-65/-87, never under the key its `kid` names; an empty list trusts
+/// nothing. The other entry points accept an Ed25519 checkpoint under its own
+/// `kid` and cannot check an ML-DSA one.
+pub fn verify_bundle_with_checkpoint_keys(
+    value: &Value,
+    opts: &BundleOptions,
+    keys: &[cosekey::Key],
+    checkpoint_keys: &[TrustedKey],
+) -> VerificationResult {
+    verify_bundle_inner(value, opts, keys, Some(checkpoint_keys))
+}
+
+fn verify_bundle_inner(
+    value: &Value,
+    opts: &BundleOptions,
+    keys: &[cosekey::Key],
+    trusted: TrustedKeys,
+) -> VerificationResult {
     let category = &opts.category;
     let bundle = match value.as_object() {
         Some(b) if !crate::json::exceeds_max_depth(value) => b,
@@ -1469,8 +1517,11 @@ pub fn verify_bundle_with_keys(
                     .and_then(Value::as_object)
                     .unwrap_or(&empty)
             };
-            let (claim, signed) =
-                signed_checkpoint(object("checkpoint"), object("completeness_certificate"));
+            let (claim, signed) = signed_checkpoint(
+                object("checkpoint"),
+                object("completeness_certificate"),
+                trusted,
+            );
             history = Some(HistoryResult {
                 state: "none".to_string(),
                 since: signed
@@ -1481,7 +1532,7 @@ pub fn verify_bundle_with_keys(
         (graph_closure, no_records.clone(), no_records)
     } else {
         let graph_closure = graph(bundle, &record_map, &record_findings);
-        let (interval_coverage, per_record_membership) = completeness(bundle, &record_map);
+        let (interval_coverage, per_record_membership) = completeness(bundle, &record_map, trusted);
         (graph_closure, interval_coverage, per_record_membership)
     };
     let empty_overlay = Value::Object(Map::new());
@@ -1489,7 +1540,7 @@ pub fn verify_bundle_with_keys(
         Some(v) => disclosures(Some(v), &record_map),
         None => disclosures(Some(&empty_overlay), &record_map),
     };
-    let extensions_result = extensions(bundle.get("extensions"), opts, keys);
+    let extensions_result = extensions(bundle.get("extensions"), opts, keys, trusted);
     let countersignatures = match bundle.get("countersignatures").and_then(Value::as_array) {
         Some(list) => list
             .iter()
@@ -1602,7 +1653,7 @@ mod tests {
     #[test]
     fn extensions_reports_every_kind_sorted_and_uninterpreted() {
         let raw = json!({"b/kind": {"x": 1}, "a/kind": {}});
-        let result = extensions(Some(&raw), &BundleOptions::default(), &[]);
+        let result = extensions(Some(&raw), &BundleOptions::default(), &[], None);
         let shown: Vec<_> = result
             .iter()
             .map(|e| {
@@ -1621,11 +1672,12 @@ mod tests {
                 ("b/kind", "uninterpreted", true, true),
             ]
         );
-        assert!(extensions(None, &BundleOptions::default(), &[]).is_empty());
+        assert!(extensions(None, &BundleOptions::default(), &[], None).is_empty());
         assert!(extensions(
             Some(&json!("not-an-object")),
             &BundleOptions::default(),
-            &[]
+            &[],
+            None
         )
         .is_empty());
     }

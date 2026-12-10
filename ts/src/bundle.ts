@@ -1,6 +1,12 @@
 import type { MmrRangeProof, MmrTree } from "@action-state-group/cll";
 import { loadCll, requireCll, type Cll } from "./cll.js";
 export { CllUnavailableError } from "./cll.js";
+export type { TrustedKey } from "@action-state-group/cll";
+import type { TrustedKey } from "@action-state-group/cll";
+import {
+  requireCheckpointKeySupport,
+  snapshotCheckpointKeys,
+} from "./cll-checkpoint.js";
 import {
   decodeStrictJson,
   digestCapability,
@@ -206,6 +212,15 @@ export interface VerifyBundleOptions extends CategoryCoverageInputs {
    */
   readonly candidateKeys?: readonly CoseKey[];
   /**
+   * The keys the caller trusts to sign checkpoints, each for one log: the
+   * Bundle's, its composed members' and its `parent-log-witness` block's. Not
+   * given, an Ed25519 checkpoint verifies under the key its `kid` carries.
+   * Given, empty included, a checkpoint verifies only under a key trusted for
+   * its log, which is how an ML-DSA checkpoint is checked. Refused (throws)
+   * where the loaded cll cannot take keys, as in a browser build.
+   */
+  readonly checkpointKeys?: readonly TrustedKey[];
+  /**
    * The Controller Binding records and revocation statements delivered beside
    * the Bundle, from which a `composed/v1` `controller_binding` join is
    * derived (draft -02, "Controller Binding Records"). Without the record a
@@ -376,6 +391,11 @@ export async function bundleDigest(bundle: Bundle): Promise<string> {
     ),
   );
 }
+function checkpointKeyOption(keys: readonly TrustedKey[] | undefined) {
+  const copy = snapshotCheckpointKeys(keys);
+  return copy === undefined ? {} : { checkpointKeys: copy };
+}
+
 /**
  * Verify independent Evidence Bundle claims and the disclosure overlay.
  * `{ strict: true }` adds the strict checks and a verdict
@@ -396,7 +416,9 @@ export async function verifyBundle(
   const options: VerifyBundleOptions = {
     ...given,
     candidateKeys: snapshotKeys(given.candidateKeys),
+    ...checkpointKeyOption(given.checkpointKeys),
   };
+  await requireCheckpointKeySupport(options.checkpointKeys);
   // Every check below hashes. With no SHA-256 nothing can be checked, and a
   // result here would read as a failed check, so there is none.
   if (digestCapability() === "none") throw new Sha256UnavailableError();
@@ -505,6 +527,7 @@ async function verifyPlain(
         object(bundle.completeness_certificate)
           ? bundle.completeness_certificate
           : {},
+        options.checkpointKeys,
       )
     ).signed;
     if (signed !== undefined)
@@ -519,6 +542,7 @@ async function verifyPlain(
     [intervalCoverage, perRecordMembership] = await completeness(
       bundle,
       collected.records,
+      options.checkpointKeys,
     );
   }
   return {
@@ -667,6 +691,7 @@ async function strict(
     object(bundle.completeness_certificate)
       ? bundle.completeness_certificate
       : {},
+    options.checkpointKeys,
   );
   const authenticated = checkpoint.signed !== undefined;
 
@@ -738,6 +763,7 @@ async function strict(
           checkpoint.signed,
           checkpoint.cose,
           options.witnessDirectory,
+          options.checkpointKeys,
         )
       : null;
   const checkpointKey = checkpoint.signed?.key_id;
@@ -869,6 +895,7 @@ const sameJson = (stated: unknown, signed: string | number): boolean =>
 async function strictCheckpoint(
   stated: Bundle,
   certificate: Bundle,
+  checkpointKeys?: readonly TrustedKey[],
 ): Promise<{
   claim: ClaimResult;
   signed?: SignedCheckpointFields;
@@ -890,7 +917,11 @@ async function strictCheckpoint(
   const cose = decodeCose(encoded);
   if (cose === undefined)
     return { claim: fail("checkpoint_signature_malformed") };
-  const signed = await signedCheckpointFields(cose, checkpointMetadata);
+  const signed = await signedCheckpointFields(
+    cose,
+    checkpointMetadata,
+    checkpointKeys,
+  );
   if (signed === undefined)
     return { claim: fail("checkpoint_signature_invalid") };
   const findings = [
@@ -1013,11 +1044,14 @@ async function selectedMembership(
 export async function recordLoggedUnderCheckpoint(
   bundle: Bundle,
   capsuleId: unknown,
+  checkpointKeys?: readonly TrustedKey[],
 ): Promise<SignedCheckpointFields | undefined> {
+  const keys = snapshotCheckpointKeys(checkpointKeys);
+  await requireCheckpointKeySupport(keys);
   const stated = bundle.checkpoint;
   const certificate = bundle.completeness_certificate;
   if (!object(stated) || !object(certificate)) return undefined;
-  const { claim, signed } = await strictCheckpoint(stated, certificate);
+  const { claim, signed } = await strictCheckpoint(stated, certificate, keys);
   if (claim.status !== "pass" || signed === undefined) return undefined;
   if (!isHex64(capsuleId) || !Array.isArray(bundle.records)) return undefined;
   const record = bundle.records.find(
@@ -1181,6 +1215,7 @@ function citations(record: Bundle): string[] {
 async function completeness(
   bundle: Bundle,
   records: Map<string, Bundle>,
+  checkpointKeys?: readonly TrustedKey[],
 ): Promise<[ClaimResult, ClaimResult]> {
   if (!object(bundle.completeness_certificate) || !object(bundle.checkpoint)) {
     const absent: ClaimResult = {
@@ -1195,7 +1230,7 @@ async function completeness(
     Object.hasOwn(bundle.completeness, "selection")
   ) {
     if (bundle.completeness.selection === SELECTION_PRODUCER_SELECTED)
-      return plainSelected(bundle, bundle.checkpoint);
+      return plainSelected(bundle, bundle.checkpoint, checkpointKeys);
     // A certificate mode this verifier does not implement: not shown, and
     // never a failure (Bundle -02).
     const unsupported: ClaimResult = {
@@ -1232,6 +1267,7 @@ async function completeness(
     parsed.logId,
     parsed.root,
     parsed.rangeProof.size,
+    checkpointKeys,
   );
   if (checkpointStatus === "invalid")
     return [
@@ -1267,6 +1303,7 @@ async function completeness(
 async function plainSelected(
   bundle: Bundle,
   checkpoint: Bundle,
+  checkpointKeys?: readonly TrustedKey[],
 ): Promise<[ClaimResult, ClaimResult]> {
   const interval: ClaimResult = {
     status: "withheld",
@@ -1286,6 +1323,7 @@ async function plainSelected(
     checkpoint.log_id as string,
     hex(checkpoint.root as string),
     checkpoint.mmr_size as number,
+    checkpointKeys,
   );
   if (status === "invalid")
     return [interval, fail("checkpoint_authentication_invalid")];
@@ -1301,6 +1339,7 @@ async function authenticateCheckpoint(
   logId: string,
   root: Uint8Array,
   size: number,
+  checkpointKeys?: readonly TrustedKey[],
 ): Promise<"verified" | "unverified" | "invalid"> {
   if (!Object.hasOwn(checkpoint, "cose")) return "unverified";
   if (
@@ -1315,7 +1354,10 @@ async function authenticateCheckpoint(
   const checkpointMetadata = await loadCheckpointMetadata();
   if (!checkpointMetadata) return "unverified";
   try {
-    const metadata = await checkpointMetadata(base64UrlDecode(checkpoint.cose));
+    const metadata = await checkpointMetadata(
+      base64UrlDecode(checkpoint.cose),
+      checkpointKeys,
+    );
     return metadata &&
       metadata.logId === logId &&
       metadata.size === BigInt(size) &&
@@ -1740,6 +1782,9 @@ async function extensions(
               (member) => verifyBundle(member, { ...options, strict: false }),
               {
                 candidateKeys: options.candidateKeys ?? [],
+                ...(options.checkpointKeys === undefined
+                  ? {}
+                  : { checkpointKeys: options.checkpointKeys }),
                 controllerBindings: options.controllerBindings ?? [],
                 bindingRevocations: options.bindingRevocations ?? [],
                 ...(options.refusalSignature === undefined
@@ -2473,6 +2518,11 @@ export interface BuildEvidenceBundleOptions {
    * Ed25519 records need no key. The Bundle does not carry the keys.
    */
   readonly candidateKeys?: readonly CoseKey[];
+  /**
+   * The keys trusted to sign the source's checkpoint, as in
+   * {@link verifyBundle}. An ML-DSA checkpoint needs its key.
+   */
+  readonly checkpointKeys?: readonly TrustedKey[];
 }
 
 export interface BuildUnprovenBundleOptions {
@@ -2917,6 +2967,8 @@ export async function buildEvidenceBundle(
 ): Promise<Record<string, unknown>> {
   // Copied before the first await: later changes by the caller have no effect.
   const candidateKeys = snapshotKeys(options.candidateKeys);
+  const checkpointKeys = snapshotCheckpointKeys(options.checkpointKeys);
+  await requireCheckpointKeySupport(checkpointKeys);
   const checkpointMetadata = await loadCheckpointMetadata();
   if (!checkpointMetadata)
     throw new BundleBuildError(
@@ -2971,7 +3023,9 @@ export async function buildEvidenceBundle(
   let signed: Awaited<ReturnType<CheckpointMetadata>>;
   try {
     signed =
-      cose instanceof Uint8Array ? await checkpointMetadata(cose) : undefined;
+      cose instanceof Uint8Array
+        ? await checkpointMetadata(cose, checkpointKeys)
+        : undefined;
   } catch {
     signed = undefined;
   }
@@ -3121,7 +3175,7 @@ export async function buildEvidenceBundle(
   if (Object.keys(extensions).length) bundle.extensions = extensions;
   if (copied.verification !== undefined)
     bundle.verification = copied.verification;
-  return selfChecked(bundle, candidateKeys);
+  return selfChecked(bundle, candidateKeys, checkpointKeys);
 }
 
 /**
@@ -3167,8 +3221,13 @@ async function paddingContent(
 async function selfChecked(
   bundle: Bundle,
   candidateKeys: readonly CoseKey[],
+  checkpointKeys?: readonly TrustedKey[],
 ): Promise<Bundle> {
-  const result = await verifyBundle(bundle, { strict: true, candidateKeys });
+  const result = await verifyBundle(bundle, {
+    strict: true,
+    candidateKeys,
+    ...(checkpointKeys === undefined ? {} : { checkpointKeys }),
+  });
   if (result.bundleDigest === undefined) throw noCanonicalDigest();
   if (result.strict.verdict === "INVALID") {
     const failed = result.strict.claims

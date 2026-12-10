@@ -15,6 +15,7 @@
  * `vectors/bundle/parent-log-witness/` and the Python reference
  * `python/agent_action_capsule/parent_witness.py`.
  */
+import type { TrustedKey } from "@action-state-group/cll";
 import { requireCll } from "./cll.js";
 import {
   consistencyProof,
@@ -22,7 +23,9 @@ import {
   hex,
   object,
   parseProof,
+  requireCheckpointKeySupport,
   signedCheckpointFields,
+  snapshotCheckpointKeys,
   uint,
   verifyProof,
 } from "./cll-checkpoint.js";
@@ -118,13 +121,14 @@ async function treeRoot(
  */
 async function signedCheckpoint(
   stated: unknown,
+  checkpointKeys?: readonly TrustedKey[],
 ): Promise<
   "malformed" | "invalid" | { signed: SignedCheckpointFields; cose: Uint8Array }
 > {
   const checkpoint = object(stated) ? stated.checkpoint : undefined;
   const cose = decodeCose(object(checkpoint) ? checkpoint.cose : undefined);
   if (cose === undefined) return "malformed";
-  const signed = await signedCheckpointFields(cose);
+  const signed = await signedCheckpointFields(cose, undefined, checkpointKeys);
   return signed === undefined ? "invalid" : { signed, cose };
 }
 
@@ -136,13 +140,19 @@ async function signedCheckpoint(
  * witness). The links are checked in the draft's order and the first that
  * fails is the result. Never throws on its input; throws CllUnavailableError
  * when the optional peer `@action-state-group/cll` is not installed.
+ * `checkpointKeys`, as in `verifyBundle`, are what the block's earlier and
+ * parent checkpoints verify under; given them where cll cannot take keys (a
+ * browser build), it throws.
  */
 export async function verifyParentLogWitness(
   block: unknown,
   signed: SignedCheckpointFields | undefined,
   cose: Uint8Array | undefined,
   directory?: unknown,
+  checkpointKeys?: readonly TrustedKey[],
 ): Promise<ParentWitnessResult> {
+  const keys = snapshotCheckpointKeys(checkpointKeys);
+  await requireCheckpointKeySupport(keys);
   if (signed === undefined || cose === undefined)
     return {
       status: "withheld",
@@ -159,7 +169,7 @@ export async function verifyParentLogWitness(
     coveredCose = cose;
   if (Object.hasOwn(block, "earlier")) {
     const earlier = block.earlier;
-    const prior = await signedCheckpoint(earlier);
+    const prior = await signedCheckpoint(earlier, keys);
     if (prior === "malformed")
       return failed("parent_witness_earlier_checkpoint_malformed");
     if (prior === "invalid")
@@ -224,7 +234,7 @@ export async function verifyParentLogWitness(
   const root = await treeRoot(leaf, index, path.map(hex));
 
   const parent = block.parent;
-  const parentCheckpoint = await signedCheckpoint(parent);
+  const parentCheckpoint = await signedCheckpoint(parent, keys);
   if (parentCheckpoint === "malformed")
     return failed("parent_witness_parent_checkpoint_malformed");
   if (parentCheckpoint === "invalid")

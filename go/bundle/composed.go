@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
+
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
@@ -69,6 +71,12 @@ type Options struct {
 	// supplied, which does not show whose key it is. Whether a Bundle should
 	// carry them is open (agent-action-capsule#842).
 	CandidateKeys []cosekey.Key
+	// CheckpointKeys are the signers the caller trusts to sign checkpoints, in
+	// the Bundle, its composed members and its parent_witness block. Nil
+	// accepts an Ed25519 checkpoint under the key its kid carries; non-nil,
+	// empty included, accepts only a checkpoint a signer trusted for its log
+	// verifies, and is the way to check an ML-DSA checkpoint.
+	CheckpointKeys []checkpoint.TrustedSigner
 }
 
 // ComposedDigestResult is the recomputed composed digest beside the declared one.
@@ -290,7 +298,7 @@ func VerifyComposed(raw interface{}, opts Options) ComposedResult {
 	for _, j := range block.joins {
 		joinResult := deriveJoin(j, byID, missing, opts, views)
 		joinResult.HistoryTimes = historyTimes(j, byID, views)
-		joinResult.KeySources = keySources(j, byID, views, opts.CandidateKeys)
+		joinResult.KeySources = keySources(j, byID, views, opts)
 		result.Joins = append(result.Joins, joinResult)
 		pair := j.members[0] + "," + j.members[1]
 		switch joinResult.Result {
@@ -486,7 +494,7 @@ func derivedState(j composedJoin, byID map[string]composedMember, missing map[st
 		// empty-history member, from the key that signed its checkpoint at
 		// that checkpoint's time.
 		pair := []composedMember{withRecords[0], empty[0]}
-		sides, ok := keySides(j, pair, views, opts.CandidateKeys)
+		sides, ok := keySides(j, pair, views, opts)
 		if !ok {
 			return "", nil, nil
 		}
@@ -501,7 +509,7 @@ func derivedState(j composedJoin, byID map[string]composedMember, missing map[st
 	}
 	var linked bool
 	if keyed {
-		sides, ok := keySides(j, []composedMember{a, b}, views, opts.CandidateKeys)
+		sides, ok := keySides(j, []composedMember{a, b}, views, opts)
 		if !ok {
 			return "", nil, nil
 		}

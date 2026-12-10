@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
+
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/controllerbinding"
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
@@ -233,8 +235,8 @@ type bindingSide struct {
 // checkpoint: the key that signed checkpoint.cose and its timestamp. A
 // member without a checkpoint that verifies has no key, so the join is not
 // derivable.
-func checkpointSide(body map[string]interface{}) (bindingSide, bool) {
-	claim, signed, _ := VerifyCheckpoint(body)
+func checkpointSide(body map[string]interface{}, trusted []checkpoint.TrustedSigner) (bindingSide, bool) {
+	claim, signed, _ := VerifyCheckpointWithKeys(body, trusted)
 	if claim.Status != "pass" || signed == nil {
 		return bindingSide{}, false
 	}

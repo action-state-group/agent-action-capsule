@@ -60,6 +60,17 @@ not show that the key belongs to any named signer. The Bundle carries no ML-DSA
 public keys today; whether it should is open (agent-action-capsule#842).
 `VerifyBundleForPage` takes no keys and is Ed25519-only.
 
+A log that signs checkpoints with ML-DSA-65 or ML-DSA-87 needs its signer too:
+`Options.CheckpointKeys` and `BuildOptions.CheckpointKeys`, each a
+`checkpoint.TrustedSigner` (checkpointed-local-log `go/checkpoint`) trusted for
+one log. The list covers the Bundle's checkpoint, its composed members' and its
+`parent-log-witness/v1` block's; `VerifyCheckpointWithKeys`,
+`RecordLoggedUnderCheckpointWithKeys` and `VerifyParentLogWitnessWithKeys` take
+it directly. When `CheckpointKeys` is non-nil, an empty slice included, a
+checkpoint verifies only under a signer trusted for its log, never under the
+key its `kid` names; nil keeps the Ed25519 behaviour. A carried History's anchor
+checkpoint stays Ed25519, as its profile fixes.
+
 - `IntervalFrom: N` carries every record from seq N to the checkpoint tip, and
   none below N, with a range proof: the Bundle can read VALID. `N = 1` is the
   whole log.

@@ -7,6 +7,8 @@ import (
 	"math/big"
 	"sort"
 
+	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
+
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
@@ -219,7 +221,7 @@ func VerifyStrict(value interface{}, opts StrictOptions) StrictResult {
 	}
 
 	stated, _ := bundle["checkpoint"].(map[string]interface{})
-	checkpointClaim, signed, cose := VerifyCheckpoint(bundle)
+	checkpointClaim, signed, cose := VerifyCheckpointWithKeys(bundle, opts.Options.CheckpointKeys)
 	authenticated := checkpointClaim.Status == "pass"
 
 	if complete, _ := bundle["completeness"].(map[string]interface{}); complete["selection"] == SelectionProducerSelected {
@@ -284,7 +286,7 @@ func VerifyStrict(value interface{}, opts StrictOptions) StrictResult {
 	result.WitnessReceipts = receipts
 	if extensionValues, isObject := bundle["extensions"].(map[string]interface{}); isObject {
 		if block, present := extensionValues[ParentLogWitnessKind]; present {
-			parentWitness := VerifyParentLogWitness(block, anchor, cose, directory)
+			parentWitness := VerifyParentLogWitnessWithKeys(block, anchor, cose, directory, opts.Options.CheckpointKeys)
 			result.ParentWitness = &parentWitness
 			for i := range result.Extensions {
 				if result.Extensions[i].Kind == ParentLogWitnessKind {
@@ -339,6 +341,12 @@ func strictVerdict(claims []NamedClaim, witnesses ClaimResult) string {
 // json.Decoder.UseNumber: a float64 never equals a signed integer, so a
 // Bundle decoded without it fails on mmr_size.
 func VerifyCheckpoint(bundle map[string]interface{}) (ClaimResult, *witness.SignedCheckpoint, []byte) {
+	return VerifyCheckpointWithKeys(bundle, nil)
+}
+
+// VerifyCheckpointWithKeys is VerifyCheckpoint under the signers the caller
+// trusts (see Options.CheckpointKeys).
+func VerifyCheckpointWithKeys(bundle map[string]interface{}, trusted []checkpoint.TrustedSigner) (ClaimResult, *witness.SignedCheckpoint, []byte) {
 	stated, _ := bundle["checkpoint"].(map[string]interface{})
 	encodedValue := stated["cose"]
 	if encodedValue == nil {
@@ -352,7 +360,7 @@ func VerifyCheckpoint(bundle map[string]interface{}) (ClaimResult, *witness.Sign
 	if err != nil {
 		return ClaimResult{Status: "fail", Findings: []string{"checkpoint_signature_malformed"}}, nil, nil
 	}
-	signed, err := witness.ParseSignedCheckpoint(cose)
+	signed, err := witness.ParseSignedCheckpointWithKeys(cose, trusted)
 	if err != nil {
 		return ClaimResult{Status: "fail", Findings: []string{"checkpoint_signature_invalid"}}, nil, nil
 	}
@@ -528,11 +536,17 @@ func membershipSeqs(bundle map[string]interface{}) map[string]int64 {
 // elsewhere in the Bundle does not change it (bundle -03 "Joins", Member
 // keys, for an unsigned root record).
 func RecordLoggedUnderCheckpoint(bundle map[string]interface{}, capsuleID string) *witness.SignedCheckpoint {
+	return RecordLoggedUnderCheckpointWithKeys(bundle, capsuleID, nil)
+}
+
+// RecordLoggedUnderCheckpointWithKeys is RecordLoggedUnderCheckpoint under the
+// signers the caller trusts (see Options.CheckpointKeys).
+func RecordLoggedUnderCheckpointWithKeys(bundle map[string]interface{}, capsuleID string, trusted []checkpoint.TrustedSigner) *witness.SignedCheckpoint {
 	certificate, ok := bundle["completeness_certificate"].(map[string]interface{})
 	if !ok {
 		return nil
 	}
-	claim, signed, _ := VerifyCheckpoint(bundle)
+	claim, signed, _ := VerifyCheckpointWithKeys(bundle, trusted)
 	if claim.Status != "pass" || signed == nil {
 		return nil
 	}
