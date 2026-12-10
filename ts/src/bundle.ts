@@ -1896,8 +1896,9 @@ export interface VerifiedBundleContext {
 export interface VerifiedBundleContextOptions {
   /**
    * The caller's COSE_Key public keys for ML-DSA records, as in
-   * {@link VerifyBundleOptions.candidateKeys}. Without the key, an ML-DSA
-   * record's signature is `unchecked`. A builder handed a raw bundle has no
+   * {@link VerifyBundleOptions.candidateKeys}. Without the key, a well-formed
+   * ML-DSA envelope whose `key_id` could name the key its `kid` names is
+   * `unchecked` (otherwise `invalid`). A builder handed a raw bundle has no
    * keys: build the context first and pass it on.
    */
   readonly candidateKeys?: readonly CoseKey[];
