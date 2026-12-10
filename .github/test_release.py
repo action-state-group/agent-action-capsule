@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -290,3 +291,29 @@ def test_cli_round_trip(repo: Path) -> None:
 def test_cli_rejects_an_unknown_package(repo: Path) -> None:
     result = run_cli(repo, "bump", "go", "patch")
     assert result.returncode == 2 and "unknown package" in result.stderr
+
+
+WORKFLOWS = Path(__file__).parent / "workflows"
+
+
+def test_publishers_check_out_the_triggering_tag() -> None:
+    # Without a `ref:`, actions/checkout takes the event's full tag ref and SHA
+    # and refuses a tag that moved. A short tag name resolves to a same-named
+    # branch first.
+    found = {}
+    for path in sorted(WORKFLOWS.glob("publish-*.yml")):
+        code = "\n".join(line for line in path.read_text().splitlines() if not line.lstrip().startswith("#"))
+        steps = [s for s in re.split(r"(?m)^      - ", code) if "actions/checkout@" in s]
+        assert len(steps) == code.count("actions/checkout@"), path.name
+        for step in steps:
+            # The key may be quoted in YAML.
+            # `repository:` would drop the event's ref and SHA as well.
+            assert not re.search(r"""\b(ref|repository)["']?[ \t]*:""", step), f"{path.name} checkout leaves the event"
+        found[path.name] = len(steps)
+    assert found == {"publish-python.yml": 2, "publish-rust.yml": 2, "publish-ts.yml": 1}
+
+
+def test_tag_release_dispatches_the_full_tag_ref() -> None:
+    lines = [line.strip() for line in (WORKFLOWS / "tag-release.yml").read_text().splitlines()]
+    assert [line for line in lines if line.startswith("gh workflow run")] == [
+        'gh workflow run "$workflow" --ref "refs/tags/$tag"']
