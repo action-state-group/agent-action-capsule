@@ -655,6 +655,8 @@ def verify_commitment(data: bytes) -> str | None:
     unsigned = {k: val for k, val in c.items() if k != "sig"}
     if not verify_strict(raw, jcs(unsigned), b64u_decode(c["sig"]["value"])):
         return "commitment signature does not verify"
+    if not base64.b64decode(c["checkpoint"]["bytes"], validate=True):
+        return "checkpoint bytes are empty"
     for staple in [c["checkpoint"], *c["history_cards"]]:
         if hashlib.sha256(base64.b64decode(staple["bytes"], validate=True)).hexdigest() != staple["sha256"]:
             return "a stapled digest does not match its bytes"
@@ -970,6 +972,15 @@ def m_terms_file(w: World) -> None:
     w["vec"]["terms-standing.json"] = json.dumps(terms).encode()
 
 
+def m_commitment_empty_checkpoint(w: World) -> None:
+    """The current commitment re-signed with empty checkpoint bytes and their digest, its carrier
+    digest updated: only V3's non-empty rule refuses it."""
+    carriers = gen.carriers
+    data = carriers.octets_of(carriers.commitment(carriers.T2, [("book-a", carriers.LATER)], empty_checkpoint=True))
+    w["vec"]["commitment.json"] = data
+    w["ex"]["ard-entry.json"]["trustManifest"]["attestations"][0]["digest"] = "sha256:" + hashlib.sha256(data).hexdigest()
+
+
 MUTANTS: list[tuple[str, Callable[[World], None], str, str]] = [
     ("requires.capabilities declared", m_requires_caps, "1 schema pattern", "requires.capabilities"),
     ("extension schema URL on another host", m_wrong_host, "2 profiles and authority", "fails authority binding"),
@@ -1006,6 +1017,8 @@ MUTANTS: list[tuple[str, Callable[[World], None], str, str]] = [
     ("record key not the signer", m_other_key, "8 records, ARD, card", "record key"),
     ("ARD attestation without description", m_ard_description, "8 records, ARD, card", "carrier entry"),
     ("commitment canon not jcs, digest updated", m_commitment_canon, "8 records, ARD, card", "canon"),
+    ("commitment checkpoint bytes empty, re-signed", m_commitment_empty_checkpoint, "8 records, ARD, card",
+     "checkpoint bytes are empty"),
     ("buyer card digest changed", m_card_digest, "8 records, ARD, card", "buyer card pointer"),
     ("terms file changed", m_terms_file, "8 records, ARD, card", "terms file"),
 ]

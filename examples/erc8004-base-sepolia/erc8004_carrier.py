@@ -134,6 +134,14 @@ def cmd_register(args: argparse.Namespace) -> None:
     hop("setAgentURI tx", "0x" + second.transactionHash.hex().removeprefix("0x"))
 
 
+def staples_ok(c: dict, cards: list) -> bool:
+    """Binding §6 V3: the checkpoint is not empty, and every staple's sha256 is its bytes'."""
+    if not base64.b64decode(c["checkpoint"]["bytes"]):
+        return False
+    return all(hashlib.sha256(base64.b64decode(s["bytes"])).hexdigest() == s["sha256"]
+               for s in [c["checkpoint"], *cards])
+
+
 def cmd_resolve(args: argparse.Namespace) -> None:
     contract = registry(Web3(Web3.HTTPProvider(RPC)))
     hop("agent", f"{AGENT_REGISTRY} agentId {args.agent_id}")
@@ -186,9 +194,8 @@ def cmd_resolve(args: argparse.Namespace) -> None:
         sys.exit("V2 commitment_signature")
     hop("V2 signature", f"PASS key_id {c['key_id']} issued_at {c['issued_at']}")
     cards = c["history_cards"] if c["profile"] == "evidence-commitment/1" else [c["history_card"]]
-    for s in [c["checkpoint"], *cards]:
-        if hashlib.sha256(base64.b64decode(s["bytes"])).hexdigest() != s["sha256"]:
-            sys.exit("V3 staple_digest")
+    if not staples_ok(c, cards):
+        sys.exit("V3 staple_digest")
     hop("V3 staples", f"PASS {[s.get('stream') for s in cards]}")
     capsulectl = shutil.which("capsulectl")
     if capsulectl is None or c["profile"] != "evidence-commitment/1":

@@ -83,9 +83,9 @@ other member rule.
 | `sig` | `{"alg": "Ed25519", "canon": "jcs", "value": <base64url>}` |
 
 **Which checkpoint.** `checkpoint` is the checkpoint at which one of the commitment's stapled
-cards is anchored: the checkpoint that card's `coverage` resolved [ER], which in a
-`history_card/1` or `history_card/2` is the checkpoint of the last entry of its `history`. It is a
-checkpoint of that card's own stream. A commitment that staples one card carries that card's
+cards is anchored: the checkpoint that the `coverage` of the request it answers resolved [ER],
+which is the last checkpoint the card lists (in a `history_card/2`, that of the last entry of its
+`history`). It is a checkpoint of that card's own stream. A commitment that staples one card carries that card's
 anchor. One that staples cards of several streams carries the anchor of one of them, chosen by the
 responder; the other cards are anchored on their own logs, and their anchors need not equal it. It
 is never a checkpoint of a log that no stapled card covers. The profile fixes how `bytes` encodes
