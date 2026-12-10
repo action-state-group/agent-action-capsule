@@ -85,13 +85,11 @@ def tree_root(leaf_hash: bytes, index: int, path: list[bytes]) -> bytes:
     return h
 
 
-def _signed_checkpoint(stated: Any) -> tuple[str | None, dict[str, Any], bytes]:
+def _signed_checkpoint(stated: Any, checkpoint_keys: Any = None) -> tuple[str | None, dict[str, Any], bytes]:
     """Verify ``stated["checkpoint"]["cose"]``: ``("malformed", ...)`` when it
     is not unpadded canonical base64url, ``("invalid", ...)`` when the octets
     do not verify, else ``(None, signed fields, octets)``."""
-    from cll.checkpoint import verify_checkpoint_cose_offline
-
-    from .bundle import _b64url_decode
+    from .bundle import _b64url_decode, _verify_checkpoint_cose
 
     checkpoint = stated.get("checkpoint") if isinstance(stated, Mapping) else None
     encoded = checkpoint.get("cose") if isinstance(checkpoint, Mapping) else None
@@ -102,7 +100,7 @@ def _signed_checkpoint(stated: Any) -> tuple[str | None, dict[str, Any], bytes]:
     except (ValueError, binascii.Error):
         return "malformed", {}, b""
     try:
-        verified = verify_checkpoint_cose_offline(cose)
+        verified = _verify_checkpoint_cose(cose, checkpoint_keys)
     except (ValueError, TypeError):
         return "invalid", {}, b""
     if not verified.ok or verified.decoded is None:
@@ -151,17 +149,26 @@ def verify_parent_log_witness(
     signed: Mapping[str, Any] | None,
     checkpoint_cose: bytes | None,
     directory: Any = None,
+    *,
+    checkpoint_keys: Any = None,
 ) -> ParentWitnessResult:
     """Check a ``parent-log-witness/v1`` block against the Bundle's SIGNED
     checkpoint (``signed``, its fields as ``checkpoint.cose`` states them, and
     ``checkpoint_cose``, its octets; ``None`` when it did not verify), and the
     Receipts over the parent checkpoint under ``directory`` (``None`` trusts
-    no witness). Never raises on its input."""
+    no witness). ``checkpoint_keys`` are
+    :func:`~agent_action_capsule.bundle.verify_bundle`'s, for the earlier and
+    parent checkpoints. Never raises on its input; raises :class:`ValueError`
+    for ``checkpoint_keys`` the installed CLL cannot take."""
     if signed is None or checkpoint_cose is None:
         return ParentWitnessResult("withheld", ("checkpoint_unverified",))
     # A verified checkpoint means cll is installed.
     from cll.checkpoint import verify_consistency, verify_inclusion
     from cll.checkpoint.core import leaf_count
+
+    from .bundle import _checkpoint_keys
+
+    checkpoint_keys = _checkpoint_keys(checkpoint_keys)
 
     if not isinstance(block, Mapping):
         return _fail("parent_witness_malformed")
@@ -169,7 +176,7 @@ def verify_parent_log_witness(
     covered, covered_cose = signed, checkpoint_cose
     if "earlier" in block:
         earlier = block["earlier"]
-        error, prior, prior_cose = _signed_checkpoint(earlier)
+        error, prior, prior_cose = _signed_checkpoint(earlier, checkpoint_keys)
         if error == "malformed":
             return _fail("parent_witness_earlier_checkpoint_malformed")
         if error == "invalid":
@@ -209,7 +216,7 @@ def verify_parent_log_witness(
     root = tree_root(leaf_hash, index, [bytes.fromhex(h) for h in path])
 
     parent = block.get("parent")
-    error, parent_signed, parent_cose = _signed_checkpoint(parent)
+    error, parent_signed, parent_cose = _signed_checkpoint(parent, checkpoint_keys)
     if error == "malformed":
         return _fail("parent_witness_parent_checkpoint_malformed")
     if error == "invalid":

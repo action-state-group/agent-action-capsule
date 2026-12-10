@@ -1,0 +1,236 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""Caller-supplied checkpoint keys through the Bundle producer and verifiers:
+an ML-DSA checkpoint verifies only under its key (#883)."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import inspect
+
+import pytest
+
+pytest.importorskip("cll.checkpoint.index")
+cll_checkpoint = pytest.importorskip("cll.checkpoint")
+if "trusted_keys" not in inspect.signature(cll_checkpoint.verify_checkpoint_cose_offline).parameters:
+    pytest.skip("needs checkpointed-local-log>=0.11", allow_module_level=True)
+mldsa = pytest.importorskip("cryptography.hazmat.primitives.asymmetric.mldsa")
+import cbor2  # noqa: E402
+from cll.checkpoint import (  # noqa: E402
+    CheckpointRecord,
+    MemoryNodeStore,
+    add_leaf,
+    checkpoint_to_cose,
+    core,
+    leaf_hash,
+    peaks,
+    root_from_peaks,
+)
+from cll.checkpoint.runner import Ed25519CheckpointSigner  # noqa: E402
+from cll.checkpoint.sigprofile import TrustedKey  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
+from test_bundle_producer import LOG_ID, TIMESTAMP, Records, capsule, make_log  # noqa: E402
+
+from agent_action_capsule import cosekey  # noqa: E402
+from agent_action_capsule.bundle import BundleBuildError, build_evidence_bundle, verify_bundle  # noqa: E402
+from agent_action_capsule.canonical import jcs  # noqa: E402
+from agent_action_capsule.composed import ComposedOptions, composed_digest, verify_composed  # noqa: E402
+from agent_action_capsule.parent_witness import leaf, node, verify_parent_log_witness  # noqa: E402
+
+ALGS = {-49: mldsa.MLDSA65PrivateKey, -50: mldsa.MLDSA87PrivateKey}
+# CLL's own signer: a checkpoint verified under trusted keys needs the canonical
+# protected header it writes.
+ED25519_SIGNER = Ed25519CheckpointSigner(Ed25519PrivateKey.generate())
+ED25519 = TrustedKey(LOG_ID, -8, bytes.fromhex(ED25519_SIGNER.key_id))
+
+
+class MLDSASigner:
+    def __init__(self, alg: int = -49) -> None:
+        if not cosekey.mldsa_available(alg):
+            pytest.skip("no ML-DSA backend")
+        self.alg = alg
+        self._private = ALGS[alg].generate()
+        self.public_key = self._private.public_key().public_bytes_raw()
+        self.key_id = self.trusted().key_id().hex()
+
+    def trusted(self, log_id: str = LOG_ID) -> TrustedKey:
+        return TrustedKey(log_id, self.alg, self.public_key)
+
+    def sign_cose_statement(self, payload, *, content_type, issuer, subject, extra_cwt_claims=None):
+        header = {1: self.alg, 3: content_type, 4: bytes.fromhex(self.key_id), 15: {1: issuer, 2: subject}}
+        protected = cbor2.dumps(header, canonical=True)
+        signature = self._private.sign(cbor2.dumps(["Signature1", protected, b"", payload], canonical=True))
+        return cbor2.dumps(cbor2.CBORTag(18, [protected, {}, payload, signature]), canonical=True)
+
+
+def _source(signer, *, signed: bool = True):
+    records = Records()
+    a = capsule("a")
+    b = capsule("b", parent=a["capsule_id"])
+    for record in (a, b):
+        records.put(record, signed=signed)
+    return make_log([a["capsule_id"], b["capsule_id"]], records, signer=signer), b["capsule_id"]
+
+
+def _build(signer, *, interval_from: int | None = 1, **kwargs):
+    source, root = _source(signer)
+    return build_evidence_bundle(source, root=root, interval_from=interval_from, **kwargs)
+
+
+def _checkpoint_status(bundle, keys) -> str:
+    return verify_bundle(bundle, strict=True, checkpoint_keys=keys).checkpoint.status
+
+
+@pytest.mark.parametrize("alg", list(ALGS))
+@pytest.mark.parametrize("interval_from", [1, None])
+def test_an_ml_dsa_checkpoint_builds_and_verifies_only_with_its_key(alg, interval_from):
+    signer = MLDSASigner(alg)
+    with pytest.raises(BundleBuildError, match="checkpoint does not verify"):
+        _build(signer, interval_from=interval_from)
+    keys = [signer.trusted()]
+    bundle = _build(signer, interval_from=interval_from, checkpoint_keys=keys)
+
+    strict = verify_bundle(bundle, strict=True, checkpoint_keys=keys)
+    assert strict.verdict != "INVALID"
+    assert (strict.checkpoint.status, strict.per_record_membership.status) == ("pass", "pass")
+    plain = verify_bundle(bundle, checkpoint_keys=keys)
+    assert plain.per_record_membership.status == "pass"
+    assert "checkpoint_unverified" not in plain.per_record_membership.findings
+
+    without = verify_bundle(bundle, strict=True)
+    assert (without.verdict, without.checkpoint.status) == ("INVALID", "fail")
+    assert verify_bundle(bundle).per_record_membership.findings == ("checkpoint_authentication_invalid",)
+
+
+def test_a_given_key_list_is_the_whole_trust():
+    mine, theirs = MLDSASigner(), MLDSASigner()
+    ed25519 = _build(ED25519_SIGNER)
+    assert _checkpoint_status(ed25519, None) == "pass"
+    assert _checkpoint_status(ed25519, [ED25519]) == "pass"
+    assert _checkpoint_status(ed25519, [mine.trusted(), ED25519]) == "pass"
+    for keys in ([], [mine.trusted()], [TrustedKey("log:other", -8, ED25519.public_key)]):
+        assert _checkpoint_status(ed25519, keys) == "fail", keys
+
+    bundle = _build(mine, checkpoint_keys=[mine.trusted()])
+    for keys in ([], [theirs.trusted()], [mine.trusted("log:other")]):
+        assert _checkpoint_status(bundle, keys) == "fail", keys
+    # The keys on composed_options apply when the argument is not given.
+    options = ComposedOptions(checkpoint_keys=[mine.trusted()])
+    assert verify_bundle(bundle, strict=True, composed_options=options).checkpoint.status == "pass"
+
+
+def test_without_keys_cll_is_called_as_before(monkeypatch):
+    bundle = _build(None)
+    real = cll_checkpoint.verify_checkpoint_cose_offline
+    calls = []
+
+    def recorded(cose_bytes, **kwargs):
+        calls.append(kwargs)
+        return real(cose_bytes, **kwargs)
+
+    monkeypatch.setattr(cll_checkpoint, "verify_checkpoint_cose_offline", recorded)
+    verify_bundle(bundle, strict=True)
+    verify_bundle(bundle)
+    assert calls and all(kwargs == {} for kwargs in calls)
+
+
+def test_a_cll_without_trusted_keys_refuses_them_and_still_verifies_ed25519(monkeypatch):
+    bundle = _build(None)
+    source, root = _source(None)
+    real = cll_checkpoint.verify_checkpoint_cose_offline
+    monkeypatch.setattr(cll_checkpoint, "verify_checkpoint_cose_offline", lambda cose_bytes: real(cose_bytes))
+    assert _checkpoint_status(bundle, None) == "pass"
+    with pytest.raises(ValueError, match="0.11"):
+        verify_bundle(bundle, checkpoint_keys=[ED25519])
+    with pytest.raises(BundleBuildError, match="0.11"):
+        build_evidence_bundle(source, root=root, interval_from=1, checkpoint_keys=[ED25519])
+
+
+def _empty_history(signer) -> dict:
+    source, root = _source(signer)
+    records = build_evidence_bundle(source, root=root, interval_from=1, checkpoint_keys=[signer.trusted()])
+    cose = bytes(source.checkpoint())
+    claims = cll_checkpoint.verify_checkpoint_cose_offline(cose, trusted_keys=[signer.trusted()]).decoded
+    return {
+        "bundle_kind": records["bundle_kind"], "bundle_version": "2",
+        "records": [],
+        "completeness": {"records_mode": "complete", "payloads_mode": "none"},
+        "checkpoint": {
+            "cose": base64.urlsafe_b64encode(cose).rstrip(b"=").decode(),
+            "log_id": claims.log_id, "mmr_size": claims.mmr_size, "root": claims.root,
+        },
+    }
+
+
+def test_composed_members_and_joins_use_the_keys():
+    """A member Bundle, the join side its unsigned root record takes from the
+    checkpoint, and an empty-history member's side all verify under the keys."""
+    signer = MLDSASigner()
+    keys = [signer.trusted()]
+    source, root = _source(signer, signed=False)
+    records = build_evidence_bundle(source, root=root, interval_from=1, checkpoint_keys=keys)
+    empty = _empty_history(signer)
+    assert verify_bundle(empty, strict=True, checkpoint_keys=keys).history["since"] == TIMESTAMP
+    assert verify_bundle(empty, strict=True).history["since"] is None
+
+    def member(name: str, body: dict) -> dict:
+        return {
+            "id": name, "observer": "obs", "outcome": "artifact", "bundle": body,
+            "request_digest": hashlib.sha256(name.encode()).hexdigest(),
+            "digest": hashlib.sha256(jcs(body)).hexdigest(),
+        }
+
+    block = {
+        "observers": [{"id": "obs", "role": "responder", "custody_domain": "a.example"}],
+        "members": [member("a", records), member("b", empty)],
+        "joins": [{"members": ["a", "b"], "basis": "same_key", "state": "one_sided"}],
+        "composed_digest": "0" * 64,
+    }
+    block["composed_digest"] = composed_digest(block)
+
+    got = verify_composed(block, ComposedOptions(checkpoint_keys=keys))
+    assert got.members[0].bundle.per_record_membership.status == "pass"
+    (join,) = got.joins
+    assert (join.derived, [s.source for s in join.key_sources]) == ("one_sided", ["log_checkpoint"] * 2)
+    (join,) = verify_composed(block).joins
+    assert (join.result, [s.source for s in join.key_sources]) == ("not_derivable", ["none"] * 2)
+
+
+def _signed_log(values: list[bytes], signer, log_id: str):
+    store = MemoryNodeStore()
+    for value in values:
+        add_leaf(store, leaf_hash(value))
+    size = store.size()
+    peak_hashes = [store.node(p) for p in peaks(size)]
+    fields = {
+        "log_id": log_id, "mmr_size": size, "root": root_from_peaks(peak_hashes).hex(), "prev_size": 0,
+        "prev_root": "", "key_id": signer.key_id, "timestamp": TIMESTAMP,
+    }
+    cp = CheckpointRecord(v=1, kind="mmr_checkpoint", signature="", **fields)
+    return fields, checkpoint_to_cose(cp, signer, peak_hashes), store
+
+
+def test_parent_log_checkpoint_needs_the_key_bound_to_its_log():
+    signer = MLDSASigner()
+    signed, cose, _ = _signed_log([b"\x01" * 32], signer, LOG_ID)
+    sibling = hashlib.sha256(b"sibling").digest()
+    entry = node(leaf(LOG_ID, signed["mmr_size"], cose, "salt"), sibling)
+    parent, parent_cose, store = _signed_log([entry], signer, "log:parent")
+    proof = core.inclusion_proof(store, 0, parent["mmr_size"])
+    block = {
+        "log_id": LOG_ID, "size": signed["mmr_size"], "salt": "salt", "index": 0, "path": [sibling.hex()],
+        "parent": {
+            "log_id": "log:parent",
+            "checkpoint": {"cose": base64.urlsafe_b64encode(parent_cose).rstrip(b"=").decode()},
+            "entry_index": 0,
+            "inclusion_proof": {
+                "v": proof.v, "kind": proof.kind, "size": proof.size, "leaf_index": proof.leaf_index,
+                "witness": list(proof.witness),
+                "peaks_left": list(proof.peaks_left), "peaks_right": list(proof.peaks_right),
+            },
+        },
+    }
+    both = [signer.trusted(), signer.trusted("log:parent")]
+    result = verify_parent_log_witness(block, signed, cose, checkpoint_keys=both)
+    assert not any("signature_invalid" in f or "inclusion" in f for f in result.findings), result
+    child_only = verify_parent_log_witness(block, signed, cose, checkpoint_keys=[signer.trusted()])
+    assert child_only.findings == ("parent_witness_parent_checkpoint_signature_invalid",)

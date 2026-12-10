@@ -129,9 +129,11 @@ class Records:
         return self.held[capsule_id]
 
 
-def make_log(leaves: list[str], records: Records, *, checkpoint_after: int | None = None):
+def make_log(leaves: list[str], records: Records, *, checkpoint_after: int | None = None, signer: object = None):
     """A CLL memory backend holding ``leaves`` (hex values), checkpointed after
-    the first ``checkpoint_after`` leaves (all by default)."""
+    the first ``checkpoint_after`` leaves (all by default), by ``signer``
+    (the log's Ed25519 key by default)."""
+    signer = signer or _Signer()
     backend = MemoryStore()
     nodes = MemoryNodeStore()
     covered = len(leaves) if checkpoint_after is None else checkpoint_after
@@ -144,9 +146,9 @@ def make_log(leaves: list[str], records: Records, *, checkpoint_after: int | Non
     root = root_from_peaks(peak_hashes).hex()
     cp = CheckpointRecord(
         v=1, kind="mmr_checkpoint", log_id=LOG_ID, mmr_size=size, root=root, prev_size=0, prev_root="",
-        key_id=_Signer.key_id, timestamp=TIMESTAMP, signature="",
+        key_id=signer.key_id, timestamp=TIMESTAMP, signature="",
     )
-    cose = checkpoint_to_cose(cp, _Signer(), peak_hashes)
+    cose = checkpoint_to_cose(cp, signer, peak_hashes)
     state = CllState(
         size=size,
         nodes=tuple(nodes.node(i) for i in range(size)),
