@@ -66,7 +66,8 @@ and `UCP_SCHEMAS` set to UCP's `source/schemas` at the `ucp_commit` in
 inputs to run them here; CI's `UCP_SCHEMA_REQUIRED=1` makes the extension
 checker fail instead of skip.
 Also not run: `conformance.yml`'s `typescript-mldsa` job (Node 24,
-`AAC_REQUIRE_MLDSA=1`); `scripts/check.sh` runs TypeScript on Node 22 only.
+`AAC_REQUIRE_MLDSA=1`); `scripts/check.sh` runs TypeScript on Node 22 only, and
+skips `spec.yml`'s non-blocking `idnits` step.
 
 ## Build and test one tree
 
