@@ -2,10 +2,10 @@
   "set": "aac-coverage-declaration-v0",
   "status": "Conformance vectors for the coverage declaration of the informational Minimum Evidence Interoperability Profile v0 (evidence-interop/0, §6.7). Every key is a test key derived from a public seed; never use one for anything else.",
   "profile": "evidence-interop/0",
-  "spec": "spec/interop-profile-v0.md",
+  "spec": "spec/interop-profile-v2.md",
   "example_definition": "coverage_declaration_example/0",
   "run": {
-    "path": "personal-history-basic-v0/responder-run.json",
+    "path": "coverage-declaration-v0/responder-run.json",
     "sha256": "c65753e375e77eeaa477590500c03f2f21ac38fa60a55dbdde6be3b81fc975e7"
   },
   "test_keys": {

@@ -11,11 +11,11 @@ This revision defines one History level, the **Basic level**: a holder's selecti
 deals, answered under one signing key, that shows which deals were selected, when each recorded
 step was committed, and whether each recorded step completed or failed. It establishes no outcome
 of any deal. Outcome claims with source labels are the Outcome level,
-`personal_history_outcome/1`, defined in `spec/personal-agent-history-outcome-v0.md` (PA-9).
+`personal_history_outcome/1`, defined in the company copy of `personal-agent-history-outcome-v0.md` (PA-9).
 
 A sibling host profile covers inference-service histories (IP §6.5 is the common mechanism). The
 two compose only by an explicit, evidence-backed link, never by being shown together
-(`spec/history-frame-v0.md` §4.7).
+(the company copy of `history-frame-v0.md` §4.7).
 
 ## Dependency boundary
 
@@ -32,7 +32,7 @@ History is counted in (§5).
 | ER | `draft-mih-agent-evidence-request` -00 | the `correlation` and `exchange` subject forms [ER §3.1], derivation by definition digest [ER §3.3], caller invariance [ER §5], derivation-scoped disclosure [ER §8] |
 | EL | `draft-mih-agent-evidence-layer` -00 | the record header and its members, the epistemic types |
 | RES | `spec/evidence-result-v0.md` | claim, sufficiency and verdict |
-| HF | `spec/history-frame-v0.md` | the History frame: its rules (§4), its parameters (§3), and this level's counting table and wording pack (§5, §6.1) |
+| HF | the company copy of `history-frame-v0.md` | the History frame: its rules (§4), its parameters (§3), and this level's counting table and wording pack (§5, §6.1) |
 
 Section numbers for ER and EL are those of the rendered `.txt` of the revision IP pins. A
 requirement written `[IP §6.5]` is taken from IP; `[PA-n]` marks one this profile adds.
@@ -142,7 +142,7 @@ holder's own statement and is never checked by this profile.
   the definition carries no `coverage_declaration` member [PA-15]. A History of the other two kinds,
   `stream_interval` (every record of the opened live set at the anchor) and `source_authoritative`
   (every deal a named external source lists), needs a definition that carries one. That is the
-  Outcome level (`spec/personal-agent-history-outcome-v0.md` §3), not `/1`.
+  Outcome level (the company copy of `personal-agent-history-outcome-v0.md` §3), not `/1`.
 - The holder key answering is not evidence that the key's holder made the deals. The records'
   own signatures sit outside what the Basic level reveals (§9).
 
@@ -584,13 +584,13 @@ not a History property (§6.2).
 | PA-6 | Deal references not derived from counterparty, item, amount or message text, as the obligation of the party that chose the reference (§4.5). |
 | PA-7 | Per-share handles that would stop two recipients joining a deal through its reference. Records' digests would still link it. |
 | PA-8 | Units (§5). |
-| PA-9 | Outcome claims with source labels (the holder's agent's own outcome record, a third party's signed message, an adjudicator's statement, the other party's own record), each shown side by side and never combined. Defined as the Outcome level, `personal_history_outcome/1`, in `spec/personal-agent-history-outcome-v0.md`. |
+| PA-9 | Outcome claims with source labels (the holder's agent's own outcome record, a third party's signed message, an adjudicator's statement, the other party's own record), each shown side by side and never combined. Defined as the Outcome level, `personal_history_outcome/1`, in the company copy of `personal-agent-history-outcome-v0.md`. |
 | PA-10 | The History properties (§6.2) as properties in IP's vocabulary that are not IP §7.2 envelope properties and never enter the IP §8 mapping. |
 | PA-11 | Publishing the §6.4 run as conformance vectors beside IP §11.5. |
 | PA-12 | The one-file History container (§8.2). |
 | PA-13 | Record-level inclusion for a derivation's artifact: needs an IP verification-material kind (IP P-13); until then `anchor_inclusion` is `NOT_CHECKED`. |
 | PA-14 | A History over several streams at one witnessed checkpoint tick (§2). Showing that the tick is witnessed and commits to each stream an artifact names needs verification material from the tick to the stream's checkpoint, which IP does not register (IP P-13); until then a verifier checks only that every envelope names the same anchor. A tick path (§8.3) covers only the step from the anchor tick to an earlier tick (PA-16). |
-| PA-15 | The Basic level's coverage kind (§2, §4.1). `completeness` `not_asserted` is read as IP §6.7's `holder_selected`, so `/1` keeps its bytes. A level that declares `stream_interval` or `source_authoritative` carries `coverage_declaration` in its definition instead. The IP vectors use an example definition for both, which is not registered (IP §6.7.6). The Outcome level (`spec/personal-agent-history-outcome-v0.md` §3) is that level. |
+| PA-15 | The Basic level's coverage kind (§2, §4.1). `completeness` `not_asserted` is read as IP §6.7's `holder_selected`, so `/1` keeps its bytes. A level that declares `stream_interval` or `source_authoritative` carries `coverage_declaration` in its definition instead. The IP vectors use an example definition for both, which is not registered (IP §6.7.6). The Outcome level (the company copy of `personal-agent-history-outcome-v0.md` §3) is that level. |
 | PA-16 | A commitment through an earlier tick of the same tick log (§2), and the tick path that carries it (§8.3). The tick path check reuses IP §6.2.1's checkpoint and consistency-proof forms and steps. It is not a History property of `/1`; a level that makes it one, together with PA-14's material, is a later revision. |
 | PA-17 | The host's correlation rule (§3.1): which records a deal holds is the host's stated rule, which may hold only the deal's steps and need not use `subject_ref`, applied by the responder and never backed by a completeness proof built for another set. |
 | PA-18 | The read members written into the record's header at seal time and answered as sealed (§3, §4.3). A deal holding a record sealed without them is not selected. |

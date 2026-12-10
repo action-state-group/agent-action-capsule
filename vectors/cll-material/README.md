@@ -1,6 +1,6 @@
 # CLL material encoding vectors
 
-Profile `evidence-interop/0` §6.2.1 carries a Checkpointed Local Log's proofs as
+`spec/interop-profile-v2.md` §6.2.1 (the same encoding under `evidence-interop/0`) carries a Checkpointed Local Log's proofs as
 deterministic CBOR. These cases give a responder's inputs and the exact octets
 an encoder must produce, so every implementation's encoder can be checked
 against one corpus:

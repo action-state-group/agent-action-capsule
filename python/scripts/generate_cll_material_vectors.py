@@ -37,7 +37,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "vectors" / "cll-material"
-SPEC = "spec/interop-profile-v0.md"
+SPEC = "spec/interop-profile-v2.md"
 SECTION = "§6.2.1"
 # The §10.1 proofs' SHA-256 values, as the profile states them.
 WORKED_INCLUSION = "013ac5a3bdff9cf62a3ea2816b3cd197151930f6dd49d67d9286f12c3c47527a"

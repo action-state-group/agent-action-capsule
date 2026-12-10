@@ -49,7 +49,8 @@ from agent_action_capsule.interop_profile import (  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 VECTORS = ROOT / "vectors" / "coverage-declaration-v0"
 GENERATOR = ROOT / "python" / "scripts" / "generate_coverage_declaration_v0_vectors.py"
-HAND_WRITTEN = ("README.md",)
+# README.md is written by hand; responder-run.json is the frozen input the generator reads.
+HAND_WRITTEN = ("README.md", "responder-run.json")
 DATA = json.loads((VECTORS / "vectors.json").read_text(encoding="utf-8"))
 CASES = DATA["cases"]
 SET_CASES = [c for c in CASES if "definition" in c["inputs"]]
@@ -615,6 +616,23 @@ def test_generator_is_deterministic_and_reproduces_every_file(tmp_path):
     assert committed == _files(a) == _files(b)
     for name in committed:
         assert (a / name).read_bytes() == (b / name).read_bytes() == (VECTORS / name).read_bytes(), name
+
+
+def test_generator_needs_nothing_of_the_basic_set(tmp_path):
+    """The set regenerates in a tree without the Basic level's generator, vectors, History frame or table pack."""
+    scripts = tmp_path / "python" / "scripts"
+    out = tmp_path / "vectors" / "coverage-declaration-v0"
+    out.mkdir(parents=True)
+    shutil.copytree(
+        GENERATOR.parent, scripts,
+        ignore=shutil.ignore_patterns("generate_personal_history_*", "history_frame.py", "__pycache__"),
+    )
+    for name in HAND_WRITTEN:
+        shutil.copyfile(VECTORS / name, out / name)
+    subprocess.run([sys.executable, str(scripts / GENERATOR.name)], check=True)
+    assert _files(out) == _files(VECTORS)
+    for name in _files(VECTORS):
+        assert (out / name).read_bytes() == (VECTORS / name).read_bytes(), name
 
 
 def test_sha256sums_and_registration():
