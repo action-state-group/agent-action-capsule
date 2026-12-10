@@ -2689,7 +2689,7 @@ Rules:
   Card [P-41]. A manifest tailored to its caller is a per-audience statement, which is what caller
   invariance forbids for artifacts [ER §5]. Two manifests are the same when their JCS
   serializations are equal.
-- Over the HTTP binding the manifest is served at one fixed path, `/.well-known/evidence- manifest`,
+- Over the HTTP binding the manifest is served at one fixed path, `/.well-known/evidence-manifest`,
   relative to the origin of the responder's HTTP binding [ER §10; P-70]. A requester that knows only
   that origin fetches it with `GET`. The response body is the JCS serialization of the manifest and
   its media type is `application/json` (parameters such as `charset` do not change the media type
