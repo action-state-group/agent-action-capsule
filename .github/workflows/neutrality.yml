@@ -17,15 +17,13 @@
 #
 #   1. A same-repository PR that neither Dependabot opened nor Dependabot
 #      triggered receives the NEUTRALITY_TERMS secret and is scanned.
-#   2. The first step references no secret. On a pull request it refuses a fork
-#      (GitHub withholds secrets from it), a pull request whose author is
-#      `dependabot[bot]`, and a run whose `github.actor` is `dependabot[bot]`
-#      (Dependabot runs get no Actions secrets, or a Dependabot secret of the
-#      same name), each with one sentence; it never passes silently. Checking the
-#      author too catches a maintainer's push to a Dependabot branch, where the
-#      actor is the maintainer. Only the next step loads the term list, and it
-#      fails closed when the list is empty. A maintainer re-creates a refused
-#      change on a branch of this repository to get it checked.
+#   2. A fork is refused (GitHub withholds secrets from it). A pull request
+#      that `dependabot[bot]` opened and whose run it triggered, and that changes
+#      only manifests and lockfiles (.github/bot_manifest_pr.py, from the base
+#      commit), loads no term list and passes: push to main still scans the
+#      merged tree. Any other pull request Dependabot opened or triggered is
+#      refused with one sentence; it never passes silently. A maintainer
+#      re-creates a refused change on a branch of this repository.
 #   3. The scanner and its allowlist always come from the BASE commit
 #      (`github.event.pull_request.base.sha`), checked out into the workspace
 #      root. The PR's files are checked out separately into ./pr and are only
@@ -93,13 +91,16 @@ concurrency:
 jobs:
   neutrality:
     runs-on: ubuntu-latest
+    env:
+      # The author and the actor are both Dependabot: GitHub gives such a run no Actions secrets.
+      DEPENDABOT_RUN: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]' }}
     steps:
-      # First step, with no secret in reach: refuse fork and Dependabot pull
-      # requests with one sentence, before any checkout can fail first and hide
-      # the reason. Dependabot is matched by pull request author as well as by
-      # actor, so a maintainer's push to a Dependabot branch is refused too.
-      # Push and workflow_dispatch runs skip these checks.
-      - name: Refuse fork and Dependabot pull requests (no secret in this step)
+      # First step, with no secret in reach: refuse fork pull requests, and runs
+      # where only one of the author and the actor is Dependabot (a maintainer's
+      # push to a Dependabot branch), with one sentence, before any checkout can
+      # fail first and hide the reason. Push and workflow_dispatch runs skip
+      # these checks.
+      - name: Refuse fork and mixed Dependabot pull requests (no secret in this step)
         env:
           EVENT: ${{ github.event_name }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
@@ -111,8 +112,11 @@ jobs:
             echo "::error::The neutrality check cannot run on a pull request from a fork without the term list (secrets are withheld from forks); a maintainer must re-create the branch in this repository."
             exit 1
           fi
-          if [ "$PR_AUTHOR" = "dependabot[bot]" ] || [ "$ACTOR" = "dependabot[bot]" ]; then
-            echo "::error::The neutrality check refuses a pull request that Dependabot opened or whose run Dependabot triggered, whether or not a term list is available; a maintainer must re-create the update on a branch of this repository."
+          author=0; actor=0
+          if [ "$PR_AUTHOR" = "dependabot[bot]" ]; then author=1; fi
+          if [ "$ACTOR" = "dependabot[bot]" ]; then actor=1; fi
+          if [ "$author" != "$actor" ]; then
+            echo "::error::The neutrality check refuses a pull request that Dependabot opened or whose run Dependabot triggered, unless it is a manifest bump run by Dependabot itself; a maintainer must re-create the update on a branch of this repository."
             exit 1
           fi
 
@@ -120,6 +124,7 @@ jobs:
       # it is empty or unset, before any checkout can fail first and hide the
       # reason.
       - name: Require the term list (fail closed)
+        if: env.DEPENDABOT_RUN != 'true'
         env:
           TERMS: ${{ secrets.NEUTRALITY_TERMS }}
         run: |
@@ -150,6 +155,32 @@ jobs:
         with:
           python-version: "3.12"
 
+      # A Dependabot manifest bump (its whole diff is manifests and lockfiles that
+      # .github/dependabot.yml updates) gets no term list and skips private term matching;
+      # push to main still scans the merged tree with it.
+      - name: Is this a Dependabot manifest bump?
+        id: bot
+        if: env.DEPENDABOT_RUN == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          ACTOR: ${{ github.actor }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if python .github/bot_manifest_pr.py 'go/go\.(mod|sum)' 'ts/package(-lock)?\.json' 'rust/Cargo\.(toml|lock)' 'rust/[^/]+/Cargo\.toml'; then
+            echo "eligible=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # A Dependabot run that is not a manifest bump is refused, whether or not a
+      # term list is available.
+      - name: Refuse other Dependabot pull requests
+        if: env.DEPENDABOT_RUN == 'true' && steps.bot.outputs.eligible != 'true'
+        run: |
+          echo "::error::The neutrality check refuses a pull request that Dependabot opened or whose run Dependabot triggered, unless it is a manifest bump run by Dependabot itself; a maintainer must re-create the update on a branch of this repository."
+          exit 1
+
       # Guards the scanner's own logic, including that matched terms stay
       # redacted by default. Runs on the trusted base checkout and needs no
       # secret.
@@ -157,6 +188,7 @@ jobs:
         run: python .github/neutrality_scan.py --self-test
 
       - name: Reserved-vocabulary neutrality scan (term list from secret)
+        if: steps.bot.outputs.eligible != 'true'
         env:
           NEUTRALITY_TERMS: ${{ secrets.NEUTRALITY_TERMS }}
           SCAN_ROOT: ${{ github.event_name == 'pull_request' && 'pr' || '.' }}

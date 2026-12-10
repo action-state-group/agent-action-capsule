@@ -10,8 +10,10 @@
 # on public repositories by default, and this repository chose not to relax that policy. See
 # neutrality.yml's header for the full explanation; in short:
 #   - a same-repository PR receives LEAK_LINT_TERMS and is scanned;
-#   - a fork PR or a Dependabot PR receives no secret, and the first step fails the job with
-#     one sentence saying so (never a silent pass); a maintainer re-creates the branch here;
+#   - a fork PR or a Dependabot PR receives no secret. A Dependabot manifest bump
+#     (.github/bot_manifest_pr.py, from the base commit) runs the public bracketed-id rule
+#     only; any other such PR fails with one sentence saying why (never a silent pass), and a
+#     maintainer re-creates the branch here;
 #   - the scanner and its allowlist come from the BASE commit; the PR's files are checked out
 #     into ./pr and read as text only; nothing from ./pr is run, built or installed.
 #
@@ -44,10 +46,14 @@ concurrency:
 jobs:
   leak-lint:
     runs-on: ubuntu-latest
+    env:
+      # The author and the actor are both Dependabot: GitHub gives such a run no Actions secrets.
+      DEPENDABOT_RUN: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]' }}
     steps:
       # First step: fail closed with one sentence when the term list is missing,
       # before any checkout can fail first and hide the reason.
       - name: Require the term list (fail closed)
+        if: env.DEPENDABOT_RUN != 'true'
         env:
           TERMS: ${{ secrets.LEAK_LINT_TERMS }}
           EVENT: ${{ github.event_name }}
@@ -87,9 +93,29 @@ jobs:
         with:
           python-version: "3.12"
 
+      # A Dependabot manifest bump (its whole diff is manifests and lockfiles that
+      # .github/dependabot.yml updates) gets no term list and skips private term matching;
+      # push to main still scans the merged tree with it.
+      - name: Is this a Dependabot manifest bump?
+        id: bot
+        if: env.DEPENDABOT_RUN == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          ACTOR: ${{ github.actor }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if python .github/bot_manifest_pr.py 'go/go\.(mod|sum)' 'ts/package(-lock)?\.json' 'rust/Cargo\.(toml|lock)' 'rust/[^/]+/Cargo\.toml'; then
+            echo "eligible=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Internal-leak scan (term list from secret)
         env:
-          LEAK_LINT_TERMS: ${{ secrets.LEAK_LINT_TERMS }}
+          # For a Dependabot manifest bump, a list that matches nothing (a scanned line never
+          # holds a newline): the public bracketed-id rule still runs.
+          LEAK_LINT_TERMS: ${{ steps.bot.outputs.eligible == 'true' && '{"none":["\n"]}' || secrets.LEAK_LINT_TERMS }}
           SCAN_ROOT: ${{ github.event_name == 'pull_request' && 'pr' || '.' }}
           # Never print matched lines in CI: this repository and its Actions logs are public, so a
           # term hit yields one constant verdict on every run (push, same-repository PR).
