@@ -294,6 +294,18 @@ def _is_hex_of_len(value: Any, nbytes: int) -> bool:
     return isinstance(value, str) and len(value) == 2 * nbytes and re.fullmatch(r"[0-9a-f]*", value) is not None
 
 
+def _require_key_form(key_id: Any) -> None:
+    if not _is_hex_of_len(key_id, 32):
+        raise ValueError("the signer's key_id is not an Ed25519 public key (64 lowercase hex characters)")
+
+
+def _require_signature_form(sig: Any) -> None:
+    """The form only, not a verification: a caller may sign with a placeholder
+    and sign again."""
+    if not _is_hex_of_len(sig, 64):
+        raise ValueError("the signer did not return an Ed25519 signature (128 lowercase hex characters)")
+
+
 def parse_utc(value: Any) -> tuple[int, int] | None:
     """Parse ``YYYY-MM-DDTHH:MM:SS[.fraction]Z`` (upper-case ``T`` and ``Z``, UTC
     only, at most nine fraction digits) to ``(epoch_seconds, nanoseconds)``,
@@ -614,7 +626,8 @@ class Signer(Protocol):
 
     def sign(self, body: bytes) -> tuple[str, str]:
         """Return ``(sig_hex, key_id)`` for ``body``: an Ed25519 signature and the
-        raw public key, both lowercase hex."""
+        raw public key, both lowercase hex. :func:`sign_refusal` and
+        :func:`sign_envelope` raise :class:`ValueError` for any other form."""
         ...
 
 
@@ -920,8 +933,10 @@ def sign_envelope(
     anything is signed, for an envelope the profile does not allow: a subject
     or derivation a request could not carry, an ``anchor_digest`` that is not
     a digest, an empty ``artifact`` (§6.2), an ``issued_at`` not in the §5.2
-    time form, a ``freshness`` that is neither a size nor a §5.2 time, or a
-    ``profile`` not in :data:`PROFILES`. Sign under the identifier the
+    time form, a ``freshness`` that is neither a size nor a §5.2 time, a
+    ``profile`` not in :data:`PROFILES`, or a signer whose ``key_id`` is not in
+    the Ed25519 form. Raises it after signing when the signature is not: the
+    profile's verifiers read Ed25519 only. Sign under the identifier the
     request asked for (profile §3.3)."""
     if profile not in PROFILES:
         raise ValueError(f"profile must be one of {sorted(PROFILES)}")
@@ -939,12 +954,14 @@ def sign_envelope(
         raise ValueError("issued_at must be YYYY-MM-DDTHH:MM:SSZ (profile §5.2)")
     if freshness is not None and not (_is_uint(freshness) or is_profile_time(freshness)):
         raise ValueError("freshness must be a size (0 to 2^53 - 1) or a YYYY-MM-DDTHH:MM:SSZ time")
+    responder = signer.key_id
+    _require_key_form(responder)
     stub = Envelope(
         request_digest=request_digest(request_bytes),
         subject=subject,
         anchor_digest=anchor_digest,
         artifact=bytes(artifact),
-        responder=signer.key_id,
+        responder=responder,
         issued_at=issued_at,
         derivation=derivation,
         freshness=freshness,
@@ -954,6 +971,7 @@ def sign_envelope(
     sig, key_id = signer.sign(stub.signing_body())
     if key_id != stub.responder:
         raise ValueError("the signer signed under a key other than its key_id")
+    _require_signature_form(sig)
     return replace(stub, sig=sig)
 
 
@@ -1243,7 +1261,8 @@ def answer(
 ) -> Artifact | Refusal:
     """Answer one evidence request from ``store``: an :class:`Artifact`, or a
     :class:`Refusal` signed by ``signer`` over the digest of ``request_bytes``
-    as received. Never raises for any request bytes.
+    as received. Never raises for any request bytes; a ``signer`` that does not
+    sign in the Ed25519 forms raises :class:`ValueError` (:func:`sign_refusal`).
 
     ``now`` overrides the refusal's issuance time (for deterministic tests).
     ``allow_forced_checkpoint`` is the node's opt-in to writing in response to
@@ -1371,7 +1390,8 @@ def sign_refusal(
     ``policy_digest`` is signed with the rest, so it needs ``profile``
     :data:`PROFILE_V2` (v2 §6.3) and must be a digest; under any other
     identifier it would ride unsigned, so this raises :class:`ValueError`
-    instead of building that refusal."""
+    instead of building that refusal. Also raises it when the signer returns a
+    key identifier or signature that is not in the Ed25519 form."""
     if reason not in REFUSAL_REASONS:
         raise ValueError(f"{reason!r} is not a registered refusal reason")
     if not is_digest(request_digest):
@@ -1386,6 +1406,8 @@ def sign_refusal(
     stub = Refusal(request_digest=request_digest, reason=reason, issued_at=issued_at, key_id="", sig="",
                    policy_digest=policy_digest)
     sig, key_id = signer.sign(stub.signing_body(profile))
+    _require_key_form(key_id)
+    _require_signature_form(sig)
     return Refusal(
         request_digest=request_digest, reason=reason, issued_at=issued_at, key_id=key_id, sig=sig,
         detail=detail or None, policy_digest=policy_digest,

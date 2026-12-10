@@ -81,7 +81,7 @@ python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --upgrade pip
 pip install -e ".[dev,transparent,anchor]"
-pip install "checkpointed-local-log>=0.9,<0.10" jsonschema
+pip install "checkpointed-local-log>=0.11,<0.12" jsonschema
 python -m ruff check .
 python -m pytest -q
 python -m pytest -q ../.github/test_leak_lint.py ../.github/test_release.py

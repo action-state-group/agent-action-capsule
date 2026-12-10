@@ -15,6 +15,7 @@ import base64
 import binascii
 import copy
 import hashlib
+import inspect
 import json
 import re
 from collections.abc import Mapping, Sequence
@@ -345,6 +346,7 @@ def verify_bundle(
     record_categories: Mapping[str, str] | None = None,
     composed_options: Any = None,
     candidate_keys: Sequence[Any] | None = None,
+    checkpoint_keys: Sequence[Any] | None = None,
 ) -> BundleVerificationResult:
     """Verify an AAC Evidence Bundle using only its supplied evidence.
 
@@ -355,6 +357,17 @@ def verify_bundle(
     (an empty list included), they replace ``composed_options.candidate_keys``. For such a record,
     ``authored`` means verified with a key the caller supplied: the signature
     matches that key, not that the key belongs to any named signer.
+
+    ``checkpoint_keys`` are the keys the caller trusts to sign checkpoints
+    (``cll.checkpoint.sigprofile.TrustedKey``, each bound to one log), needed
+    for ML-DSA-65 or ML-DSA-87 checkpoints; they need
+    checkpointed-local-log>=0.11. Omitted, a checkpoint verifies as Ed25519
+    under its own ``kid``. Given, it replaces
+    ``composed_options.checkpoint_keys`` and a checkpoint (the Bundle's, a
+    nested or parent log's) verifies only under one of these keys for its log,
+    so an empty list trusts none. A carried History's anchor checkpoint is not
+    covered: its profile fixes Ed25519. Raises :class:`ValueError` for keys
+    the installed CLL cannot take.
 
     ``strict=True`` adds the checks a verifier handing a verdict to a person
     needs, and fills :attr:`BundleVerificationResult.verdict`:
@@ -403,14 +416,21 @@ def verify_bundle(
         "category_request": category_request,
         "record_categories": record_categories,
     }
+    if checkpoint_keys is None and composed_options is not None:
+        checkpoint_keys = composed_options.checkpoint_keys
+    checkpoint_keys = _checkpoint_keys(checkpoint_keys)
     if not too_deep(bundle):
-        if candidate_keys is not None:
+        if candidate_keys is not None or checkpoint_keys is not None:
             from .composed import ComposedOptions
 
-            candidate_keys = tuple(candidate_keys)
-            composed_options = replace(composed_options or ComposedOptions(), candidate_keys=candidate_keys)
+            composed_options = composed_options or ComposedOptions()
+            if candidate_keys is not None:
+                candidate_keys = tuple(candidate_keys)
+                composed_options = replace(composed_options, candidate_keys=candidate_keys)
+            composed_options = replace(composed_options, checkpoint_keys=checkpoint_keys)
         return _verify_bundle(
-            bundle, strict, require_signature, witness_directory, coverage_inputs, composed_options, candidate_keys or ()
+            bundle, strict, require_signature, witness_directory, coverage_inputs, composed_options,
+            candidate_keys or (), checkpoint_keys,
         )
     # Nested more than MAX_NESTING_DEPTH levels deep (or containing itself):
     # refused before any recursive check, never raised, as in Go and Rust.
@@ -430,6 +450,7 @@ def _verify_bundle(
     coverage_inputs: Mapping[str, Any],
     composed_options: Any = None,
     candidate_keys: Sequence[Any] = (),
+    checkpoint_keys: Sequence[Any] | None = None,
 ) -> BundleVerificationResult:
     invalid = ClaimResult("fail", ("bundle_malformed",))
     if not isinstance(bundle, Mapping):
@@ -452,11 +473,11 @@ def _verify_bundle(
         if graph.status == "pass":
             checkpoint = bundle.get("checkpoint")
             # The signed fields are empty unless checkpoint.cose verified.
-            _, signed, _ = _strict_checkpoint(checkpoint, {}) if isinstance(checkpoint, Mapping) else (None, {}, None)
+            _, signed, _ = _strict_checkpoint(checkpoint, {}, checkpoint_keys) if isinstance(checkpoint, Mapping) else (None, {}, None)
             history = {"state": "none", "since": signed.get("timestamp")}
     else:
         graph = _verify_graph(bundle, records, record_findings)
-        interval, membership = _verify_completeness(bundle, records)
+        interval, membership = _verify_completeness(bundle, records, checkpoint_keys)
     disclosures = _verify_disclosures(bundle["disclosures"] if "disclosures" in bundle else {}, records)
     extensions = _extensions(bundle.get("extensions"), composed_options, coverage_inputs)
     countersignatures = bundle.get("countersignatures")
@@ -476,7 +497,7 @@ def _verify_bundle(
     result.category_coverage = check_category_coverage(bundle, **coverage_inputs)
     result.history = history
     if strict:
-        _apply_strict(result, bundle, require_signature, witness_directory, candidate_keys)
+        _apply_strict(result, bundle, require_signature, witness_directory, candidate_keys, checkpoint_keys)
     return result
 
 
@@ -486,6 +507,7 @@ def _apply_strict(
     require_signature: bool,
     directory: Any,
     candidate_keys: Sequence[Any],
+    checkpoint_keys: Sequence[Any] | None,
 ) -> None:
     from .parent_witness import PARENT_LOG_WITNESS_KIND, verify_parent_log_witness
     from .producer_envelope import INVALID, UNCHECKED, UNCLAIMED, verify_record_signature
@@ -542,7 +564,9 @@ def _apply_strict(
 
     stated = bundle.get("checkpoint") if isinstance(bundle.get("checkpoint"), Mapping) else {}
     certificate = bundle.get("completeness_certificate")
-    result.checkpoint, signed, cose = _strict_checkpoint(stated, certificate if isinstance(certificate, Mapping) else {})
+    result.checkpoint, signed, cose = _strict_checkpoint(
+        stated, certificate if isinstance(certificate, Mapping) else {}, checkpoint_keys
+    )
     authenticated = result.checkpoint.status == "pass"
 
     if _producer_selected(bundle):
@@ -584,7 +608,8 @@ def _apply_strict(
     extensions = bundle.get("extensions")
     if isinstance(extensions, Mapping) and PARENT_LOG_WITNESS_KIND in extensions:
         result.parent_witness = verify_parent_log_witness(
-            extensions[PARENT_LOG_WITNESS_KIND], signed if authenticated else None, cose if authenticated else None, directory
+            extensions[PARENT_LOG_WITNESS_KIND], signed if authenticated else None, cose if authenticated else None, directory,
+            checkpoint_keys=checkpoint_keys,
         )
         result.extensions = [
             ExtensionResult(e.kind, result.parent_witness.status) if e.kind == PARENT_LOG_WITNESS_KIND else e
@@ -606,8 +631,36 @@ def _same_json(a: Any, b: Any) -> bool:
     return type(a) is type(b) and a == b
 
 
+def _verify_checkpoint_cose(cose: bytes, checkpoint_keys: Sequence[Any] | None) -> Any:
+    """CLL's offline checkpoint verification. Without ``checkpoint_keys`` the
+    argument is not passed at all: Ed25519 under the statement's own ``kid``,
+    which every supported CLL release reads."""
+    from cll.checkpoint import verify_checkpoint_cose_offline
+
+    if checkpoint_keys is None:
+        return verify_checkpoint_cose_offline(cose)
+    return verify_checkpoint_cose_offline(cose, trusted_keys=checkpoint_keys)
+
+
+def _checkpoint_keys(checkpoint_keys: Sequence[Any] | None) -> tuple[Any, ...] | None:
+    """``checkpoint_keys`` as a tuple, or ``None`` when not given. Raises
+    :class:`ValueError` when the installed CLL cannot take them, so they are
+    never silently dropped or read as a bad signature."""
+    if checkpoint_keys is None:
+        return None
+    try:
+        from cll.checkpoint import verify_checkpoint_cose_offline
+    except ImportError:
+        supported = False
+    else:
+        supported = "trusted_keys" in inspect.signature(verify_checkpoint_cose_offline).parameters
+    if not supported:
+        raise ValueError("checkpoint_keys needs checkpointed-local-log>=0.11")
+    return tuple(checkpoint_keys)
+
+
 def _strict_checkpoint(
-    stated: Mapping[str, Any], certificate: Mapping[str, Any]
+    stated: Mapping[str, Any], certificate: Mapping[str, Any], checkpoint_keys: Sequence[Any] | None = None
 ) -> tuple[ClaimResult, dict[str, Any], bytes | None]:
     """Verify ``checkpoint.cose`` and hold the JSON copy, and the completeness
     certificate's ``log_id`` when stated, to it. Returns the claim and, when it
@@ -616,14 +669,14 @@ def _strict_checkpoint(
     if encoded is None:
         return ClaimResult("withheld", ("checkpoint_signature_absent",)), {}, None
     try:
-        from cll.checkpoint import verify_checkpoint_cose_offline
+        import cll.checkpoint  # noqa: F401
     except ImportError:
         return ClaimResult("withheld", ("checkpoint_verifier_unavailable",)), {}, None
     try:
         if not isinstance(encoded, str) or not _B64URL.fullmatch(encoded):
             raise ValueError("checkpoint.cose is not unpadded base64url")
         cose = _b64url_decode(encoded)
-        verified = verify_checkpoint_cose_offline(cose)
+        verified = _verify_checkpoint_cose(cose, checkpoint_keys)
     except ImportError:
         # cll imports its COSE dependencies lazily.
         return ClaimResult("withheld", ("checkpoint_verifier_unavailable",)), {}, None
@@ -771,7 +824,9 @@ def _records(raw: Any) -> tuple[dict[str, Mapping[str, Any]], dict[str, Any], li
     return records, results, findings
 
 
-def record_logged_under_checkpoint(bundle: Mapping[str, Any], capsule_id: str) -> dict[str, Any] | None:
+def record_logged_under_checkpoint(
+    bundle: Mapping[str, Any], capsule_id: str, checkpoint_keys: Sequence[Any] | None = None
+) -> dict[str, Any] | None:
     """The signed fields of the Bundle's checkpoint when the record
     ``capsule_id`` is carried, its identity holds (its ``capsule_id``
     recomputes from its content) and its own membership entry proves it under
@@ -779,15 +834,17 @@ def record_logged_under_checkpoint(bundle: Mapping[str, Any], capsule_id: str) -
     ``leaf_index = seq - 1`` and the checkpoint's ``mmr_size``, and its proof
     verifies against the signed root, not a stated one. ``None`` otherwise,
     including when the checkpoint does not verify or CLL is not installed.
+    ``checkpoint_keys`` are :func:`verify_bundle`'s.
 
     It answers for this one record only: a failure elsewhere in the Bundle
     (another record, the range proof, a padding leaf) does not change it.
     -03 "Joins" reads a key from it for an unsigned root record."""
+    checkpoint_keys = _checkpoint_keys(checkpoint_keys)
     stated = bundle.get("checkpoint")
     certificate = bundle.get("completeness_certificate")
     if not isinstance(stated, Mapping) or not isinstance(certificate, Mapping):
         return None
-    claim, signed, _ = _strict_checkpoint(stated, certificate)
+    claim, signed, _ = _strict_checkpoint(stated, certificate, checkpoint_keys)
     if claim.status != "pass" or not signed:
         return None
     raw_records = bundle.get("records")
@@ -929,7 +986,9 @@ def _citation_targets(record: Mapping[str, Any]) -> list[str]:
     return targets
 
 
-def _verify_completeness(bundle: Mapping[str, Any], records: Mapping[str, Mapping[str, Any]]) -> tuple[ClaimResult, ClaimResult]:
+def _verify_completeness(
+    bundle: Mapping[str, Any], records: Mapping[str, Mapping[str, Any]], checkpoint_keys: Sequence[Any] | None
+) -> tuple[ClaimResult, ClaimResult]:
     certificate = bundle.get("completeness_certificate")
     checkpoint = bundle.get("checkpoint")
     if not isinstance(certificate, Mapping) or not isinstance(checkpoint, Mapping):
@@ -937,7 +996,7 @@ def _verify_completeness(bundle: Mapping[str, Any], records: Mapping[str, Mappin
         return absent, absent
     selection = _selection(bundle)
     if selection == SELECTION_PRODUCER_SELECTED:
-        return _plain_selected(bundle, certificate, checkpoint)
+        return _plain_selected(bundle, certificate, checkpoint, checkpoint_keys)
     if selection is not _RANGE:
         # A certificate mode this verifier does not implement: not shown, and
         # never a failure (Bundle -02).
@@ -961,7 +1020,7 @@ def _verify_completeness(bundle: Mapping[str, Any], records: Mapping[str, Mappin
     if not _verify_range(root, first_seq, last_seq, certificate, range_proof):
         failure = ClaimResult("fail", ("range_proof_invalid",))
         return failure, failure
-    authentication = _authenticate_checkpoint(checkpoint, log_id, root, range_proof.size)
+    authentication = _authenticate_checkpoint(checkpoint, log_id, root, range_proof.size, checkpoint_keys)
     if authentication == "invalid":
         failure = ClaimResult("fail", ("checkpoint_authentication_invalid",))
         return failure, failure
@@ -987,7 +1046,8 @@ def _verify_completeness(bundle: Mapping[str, Any], records: Mapping[str, Mappin
 
 
 def _plain_selected(
-    bundle: Mapping[str, Any], certificate: Mapping[str, Any], checkpoint: Mapping[str, Any]
+    bundle: Mapping[str, Any], certificate: Mapping[str, Any], checkpoint: Mapping[str, Any],
+    checkpoint_keys: Sequence[Any] | None,
 ) -> tuple[ClaimResult, ClaimResult]:
     """A producer-selected Bundle without strict mode: no interval to check;
     each record's own proof against the stated checkpoint, qualified like a
@@ -997,13 +1057,15 @@ def _plain_selected(
     if membership.status != "pass":
         return interval, membership
     root_hex = checkpoint["root"]
-    authentication = _authenticate_checkpoint(checkpoint, checkpoint.get("log_id"), bytes.fromhex(root_hex), checkpoint.get("mmr_size"))
+    authentication = _authenticate_checkpoint(checkpoint, checkpoint.get("log_id"), bytes.fromhex(root_hex), checkpoint.get("mmr_size"), checkpoint_keys)
     if authentication == "invalid":
         return interval, ClaimResult("fail", ("checkpoint_authentication_invalid",))
     return interval, ClaimResult("pass", () if authentication == "verified" else ("checkpoint_unverified",))
 
 
-def _authenticate_checkpoint(checkpoint: Mapping[str, Any], log_id: str, root: bytes, size: int) -> str:
+def _authenticate_checkpoint(
+    checkpoint: Mapping[str, Any], log_id: str, root: bytes, size: int, checkpoint_keys: Sequence[Any] | None
+) -> str:
     """Verify an optional portable CLL COSE checkpoint; never trust its presence."""
     if "cose" not in checkpoint:
         return "unverified"
@@ -1011,9 +1073,7 @@ def _authenticate_checkpoint(checkpoint: Mapping[str, Any], log_id: str, root: b
     if not isinstance(encoded, str) or not _B64URL.fullmatch(encoded):
         return "invalid"
     try:
-        from cll.checkpoint import verify_checkpoint_cose_offline
-
-        result = verify_checkpoint_cose_offline(_b64url_decode(encoded))
+        result = _verify_checkpoint_cose(_b64url_decode(encoded), checkpoint_keys)
         decoded = result.decoded
         return (
             "verified"
@@ -1679,6 +1739,7 @@ def build_evidence_bundle(
     verification: Mapping[str, Any] | None = None,
     carry_non_record_leaves: bool = False,
     candidate_keys: Sequence[Any] | None = None,
+    checkpoint_keys: Sequence[Any] | None = None,
 ) -> dict[str, Any]:
     """Build an Evidence Bundle around ``root`` from ``source``.
 
@@ -1709,19 +1770,28 @@ def build_evidence_bundle(
     the caller supplied, not that the key belongs to any named signer. Ed25519
     records need no key. The Bundle does not carry the keys.
 
+    ``checkpoint_keys`` are the keys trusted to sign the source's checkpoint,
+    as in ``verify_bundle``: required for an ML-DSA checkpoint, each bound to
+    one log, an empty list trusting none; they need
+    checkpointed-local-log>=0.11.
+
     Requires checkpointed-local-log (the ``bundle`` extra). Raises
     :class:`BundleBuildError` on every refusal, including any result
     ``verify_bundle(strict=True)`` calls INVALID; a declared-incomplete
     closure or an unsigned record is stated, not refused.
     """
     try:
-        from cll.checkpoint import leaf_count, verify_checkpoint_cose_offline
+        from cll.checkpoint import leaf_count
     except ImportError as exc:  # pragma: no cover - exercised without the extra
         raise BundleBuildError("building a Bundle needs checkpointed-local-log: install agent-action-capsule[bundle]") from exc
 
     if extensions is not None and not isinstance(extensions, Mapping):
         raise BundleBuildError("extensions must be a JSON object")
     candidate_keys = tuple(candidate_keys or ())
+    try:
+        checkpoint_keys = _checkpoint_keys(checkpoint_keys)
+    except ValueError as exc:
+        raise BundleBuildError(str(exc)) from None
     disclosures = {k: dict(v) if isinstance(v, Mapping) else v for k, v in (disclosures or {}).items()}
     extensions = dict(extensions or {})
     _check_options(closure_depth, disclosures, suppressed_fields, payloads_mode, extensions, include, producer_key, verification)
@@ -1730,7 +1800,7 @@ def build_evidence_bundle(
         raise BundleBuildError("interval_from must be a seq of at least 1, or None for no range proof")
 
     cose = bytes(source.checkpoint())
-    checked = verify_checkpoint_cose_offline(cose)
+    checked = _verify_checkpoint_cose(cose, checkpoint_keys)
     if not checked.ok or checked.decoded is None:
         raise BundleBuildError(f"the checkpoint does not verify: {'; '.join(map(str, checked.errors))}")
     signed = checked.decoded
@@ -1836,7 +1906,7 @@ def build_evidence_bundle(
         bundle["extensions"] = copy.deepcopy(extensions)
     if verification is not None:
         bundle["verification"] = copy.deepcopy(dict(verification))
-    return _self_checked(bundle, candidate_keys)
+    return _self_checked(bundle, candidate_keys, checkpoint_keys)
 
 
 def _padding_content(source: Any, seq: int, leaf_hex: str) -> dict[str, Any] | None:
@@ -1863,8 +1933,10 @@ def _padding_content(source: Any, seq: int, leaf_hex: str) -> dict[str, Any] | N
     return copy.deepcopy(dict(content))
 
 
-def _self_checked(bundle: dict[str, Any], candidate_keys: Sequence[Any]) -> dict[str, Any]:
-    result = verify_bundle(bundle, strict=True, candidate_keys=candidate_keys)
+def _self_checked(
+    bundle: dict[str, Any], candidate_keys: Sequence[Any], checkpoint_keys: Sequence[Any] | None = None
+) -> dict[str, Any]:
+    result = verify_bundle(bundle, strict=True, candidate_keys=candidate_keys, checkpoint_keys=checkpoint_keys)
     if result.bundle_digest is None:
         raise BundleBuildError(
             "the bundle has no canonical digest: it holds JSON that does not canonicalize "

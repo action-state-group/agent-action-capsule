@@ -741,3 +741,39 @@ func TestObservationState(t *testing.T) {
 	assert.Equal(t, er.AbsenceAttemptOnly, er.ClassifyAbsence(er.CommitmentLapsed))
 	assert.Equal(t, er.InvarianceHolds, er.CompareAnswers(nil))
 }
+
+type fixedSigner struct {
+	sig   []byte
+	calls int
+}
+
+func (s *fixedSigner) Sign(context.Context, []byte) ([]byte, error) {
+	s.calls++
+	return s.sig, nil
+}
+
+// A key or signature no profile verifier reads is refused at signing time: a
+// bad key before the signer is called, a bad signature after.
+func TestSigningRefusesNonEd25519Forms(t *testing.T) {
+	ctx := context.Background()
+	_, keyID := signer(t, 1)
+	sign := map[string]func(key string, s er.Signer) error{
+		"refusal": func(key string, s er.Signer) error {
+			_, err := er.Refusal{RequestDigest: digestOf("req"), Reason: er.ReasonRequestMalformed, IssuedAt: "2026-09-28T00:00:00Z", KeyID: key}.Sign(ctx, s)
+			return err
+		},
+		"envelope": func(key string, s er.Signer) error {
+			_, err := er.Envelope{Profile: er.ProfileID, RequestDigest: digestOf("req"), Responder: key, IssuedAt: "2026-09-28T00:00:00Z"}.Sign(ctx, s)
+			return err
+		},
+	}
+	for name, f := range sign {
+		for _, key := range []string{"", keyID + "00", strings.ToUpper(keyID)} {
+			s := &fixedSigner{sig: make([]byte, 64)}
+			assert.ErrorIs(t, f(key, s), er.ErrInvalid, "%s under key %q", name, key)
+			assert.Zero(t, s.calls, "%s called the signer for key %q", name, key)
+		}
+		// 3309 bytes is an ML-DSA-65 signature.
+		assert.ErrorIs(t, f(keyID, &fixedSigner{sig: make([]byte, 3309)}), er.ErrInvalid, name)
+	}
+}

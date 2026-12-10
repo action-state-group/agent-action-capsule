@@ -71,7 +71,8 @@ func (r Refusal) SigningBodyUnder(profile string) ([]byte, error) {
 }
 
 // Sign returns r with Sig set to signer's signature over SigningBody. KeyID
-// must already name signer's public key. A refusal with a PolicyDigest is
+// must already name signer's public key; it and the signature must have the
+// Ed25519 forms, or Sign returns ErrInvalid. A refusal with a PolicyDigest is
 // refused: under evidence-interop/0 and /1 it would ride unsigned; SignUnder
 // with ProfileIDv2 signs it.
 func (r Refusal) Sign(ctx context.Context, signer Signer) (Refusal, error) {
@@ -96,7 +97,7 @@ func (r Refusal) SignUnder(ctx context.Context, signer Signer, profile string) (
 	if err != nil {
 		return Refusal{}, err
 	}
-	sig, err := signer.Sign(ctx, body)
+	sig, err := signEd25519Form(ctx, signer, "key_id", r.KeyID, body)
 	if err != nil {
 		return Refusal{}, err
 	}
@@ -276,18 +277,36 @@ func (e Envelope) SigningBody() ([]byte, error) {
 }
 
 // Sign returns e with Sig set to signer's signature over SigningBody.
-// Responder must already name signer's public key.
+// Responder must already name signer's public key; it and the signature must
+// have the Ed25519 forms, or Sign returns ErrInvalid.
 func (e Envelope) Sign(ctx context.Context, signer Signer) (Envelope, error) {
 	body, err := e.SigningBody()
 	if err != nil {
 		return Envelope{}, err
 	}
-	sig, err := signer.Sign(ctx, body)
+	sig, err := signEd25519Form(ctx, signer, "responder", e.Responder, body)
 	if err != nil {
 		return Envelope{}, err
 	}
 	e.Sig = hex.EncodeToString(sig)
 	return e, nil
+}
+
+// signEd25519Form signs body, refusing a key or signature that no profile
+// verifier would read. key is checked before the signer is called. It is a
+// check of form, not a verification of the signature.
+func signEd25519Form(ctx context.Context, signer Signer, member, key string, body []byte) ([]byte, error) {
+	if !IsDigest(key) {
+		return nil, fmt.Errorf("%w: %s is not an Ed25519 public key (64 lowercase hex characters)", ErrInvalid, member)
+	}
+	sig, err := signer.Sign(ctx, body)
+	if err != nil {
+		return nil, err
+	}
+	if len(sig) != ed25519.SignatureSize {
+		return nil, fmt.Errorf("%w: the signer returned %d bytes, not an Ed25519 signature", ErrInvalid, len(sig))
+	}
+	return sig, nil
 }
 
 // Value is the envelope's wire value: the signed members, the signature,

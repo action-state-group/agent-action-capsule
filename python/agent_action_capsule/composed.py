@@ -19,7 +19,7 @@ import base64
 import hashlib
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
 from . import controller_binding as cb
@@ -88,6 +88,10 @@ class ComposedOptions:
     #: shows a key the caller supplied, not that the key belongs to any named
     #: signer.
     candidate_keys: Sequence[Any] = ()
+    #: The keys trusted to sign member Bundles' checkpoints, as
+    #: :func:`~agent_action_capsule.bundle.verify_bundle`'s ``checkpoint_keys``.
+    #: ``None`` verifies each as Ed25519 under its own ``kid``.
+    checkpoint_keys: Sequence[Any] | None = None
 
 
 @dataclass
@@ -289,6 +293,11 @@ def verify_composed(raw: Any, opts: ComposedOptions | None = None, coverage_inpu
     member bundles are verified recursively with ``opts`` and the same
     ``category_coverage`` inputs."""
     opts = opts or ComposedOptions()
+    if opts.checkpoint_keys is not None:
+        from .bundle import _checkpoint_keys
+
+        # One copy for the members and the joins alike.
+        opts = replace(opts, checkpoint_keys=_checkpoint_keys(opts.checkpoint_keys))
     coverage_inputs = coverage_inputs or {}
     block, reason = _parse_composed(raw)
     if reason:
@@ -351,7 +360,7 @@ def verify_composed(raw: Any, opts: ComposedOptions | None = None, coverage_inpu
             withheld.append(f"join_not_derivable:{pair}")
         result.corroboration.append(_corroboration(j, join_result.derived, by_id, observers, opts.candidate_keys))
         join_result.history_times = _history_times(j, by_id, views)
-        join_result.key_sources = _key_sources(j, by_id, views, opts.candidate_keys)
+        join_result.key_sources = _key_sources(j, by_id, views, opts)
 
     if failed:
         result.status, result.findings = "fail", failed + withheld
@@ -393,7 +402,8 @@ def _verify_member(m: _Member, declared_missing: bool, opts: ComposedOptions, co
         except _DIGEST_ERRORS:
             computed = ""
         out.bundle = verify_bundle(
-            m.body, composed_options=opts, candidate_keys=opts.candidate_keys, **coverage_inputs
+            m.body, composed_options=opts, candidate_keys=opts.candidate_keys,
+            checkpoint_keys=opts.checkpoint_keys, **coverage_inputs
         )
         # A carried response binds the artifact to the request it answered:
         # the request digest it signs is the member's, and the artifact digest
@@ -636,7 +646,7 @@ def _derived_state(j: _Join, by_id: dict, missing: dict, opts: ComposedOptions, 
             return "one_sided", [], []
         # controller_binding and same_key still derive against an empty-history
         # member, from the key that signed its checkpoint at that time.
-        sides = _key_sides(j, (with_records[0], empty[0]), views, opts.candidate_keys)
+        sides = _key_sides(j, (with_records[0], empty[0]), views, opts)
         if sides is None:
             return "", [], []
         linked, derivable = _keyed_link(j, sides[0], sides[1], opts)
@@ -646,7 +656,7 @@ def _derived_state(j: _Join, by_id: dict, missing: dict, opts: ComposedOptions, 
             return "one_sided", [], []
         return "unjoined", [], _join_keys(j, (with_records[0], empty[0]), sides)
     if keyed:
-        sides = _key_sides(j, (a, b), views, opts.candidate_keys)
+        sides = _key_sides(j, (a, b), views, opts)
         if sides is None:
             return "", [], []
         linked, derivable = _keyed_link(j, sides[0], sides[1], opts)
@@ -694,14 +704,14 @@ def _derived_state(j: _Join, by_id: dict, missing: dict, opts: ComposedOptions, 
     return "agree", [], []
 
 
-def _key_sides(j: _Join, members: tuple, views: dict, keys: Sequence[Any]) -> tuple | None:
+def _key_sides(j: _Join, members: tuple, views: dict, opts: ComposedOptions) -> tuple | None:
     """Each member's side of a controller_binding or same_key join, or
     ``None`` when one has none: not derivable. The key and its time come from
     :func:`_member_key`; under controller_binding a ``pointer``, when present,
     must select that same key in a root record."""
     sides = []
     for m in members:
-        found = _member_key(m, views, keys)
+        found = _member_key(m, views, opts)
         if found is None:
             return None
         side, _source = found
@@ -721,7 +731,7 @@ KEY_SOURCE_HISTORY = "history"
 KEY_SOURCE_NONE = "none"
 
 
-def _member_key(m: _Member, views: dict, keys: Sequence[Any]) -> tuple | None:
+def _member_key(m: _Member, views: dict, opts: ComposedOptions) -> tuple | None:
     """A member's key, its time and where the key came from (-03 "Joins"):
     a History member's join view (``history``); an empty-history Bundle's
     checkpoint signer at that checkpoint's time (``log_checkpoint``); for a
@@ -740,22 +750,22 @@ def _member_key(m: _Member, views: dict, keys: Sequence[Any]) -> tuple | None:
         view = views.get(m.id)
         return (_Side(view.key, True, view.at, True), KEY_SOURCE_HISTORY) if view is not None else None
     if is_empty_history(m.body):
-        side = _checkpoint_side(m.body)
+        side = _checkpoint_side(m.body, opts.checkpoint_keys)
         return (side, KEY_SOURCE_LOG_CHECKPOINT) if side is not None else None
     record = _root_record(m)
     if record is None:
         return None
     if "signature" in record or "key_id" in record:
-        side = _signer_side(record, keys)
+        side = _signer_side(record, opts.candidate_keys)
         return (side, KEY_SOURCE_RECORD_SIGNATURE) if side is not None else None
-    signed = record_logged_under_checkpoint(m.body, record.get("capsule_id"))
+    signed = record_logged_under_checkpoint(m.body, record.get("capsule_id"), opts.checkpoint_keys)
     if signed is None or not isinstance(signed.get("key_id"), str):
         return None
     at = _record_time(signed.get("timestamp"))
     return _Side(signed["key_id"], True, at or (0, 0), at is not None), KEY_SOURCE_LOG_CHECKPOINT
 
 
-def _key_sources(j: _Join, by_id: dict, views: dict, keys: Sequence[Any]) -> list:
+def _key_sources(j: _Join, by_id: dict, views: dict, opts: ComposedOptions) -> list:
     """Where each side's key came from, in the join's member order, on every
     controller_binding and same_key join, whatever it derived. A member with
     no key reports ``none``."""
@@ -764,7 +774,7 @@ def _key_sources(j: _Join, by_id: dict, views: dict, keys: Sequence[Any]) -> lis
     out = []
     for member_id in j.members:
         m = by_id[member_id]
-        found = _member_key(m, views, keys) if m.outcome == "artifact" else None
+        found = _member_key(m, views, opts) if m.outcome == "artifact" else None
         out.append(KeySource(member_id, found[1] if found is not None else KEY_SOURCE_NONE))
     return out
 
@@ -923,7 +933,7 @@ def _record_time(value: Any) -> tuple[int, int] | None:
     return parse_utc(value)
 
 
-def _checkpoint_side(body: Mapping[str, Any]) -> _Side | None:
+def _checkpoint_side(body: Mapping[str, Any], checkpoint_keys: Sequence[Any] | None) -> _Side | None:
     """An empty-history member's side from its signed checkpoint: the key that
     signed checkpoint.cose and its timestamp. A member without a checkpoint
     that verifies has no key, so the join is not derivable."""
@@ -933,7 +943,7 @@ def _checkpoint_side(body: Mapping[str, Any]) -> _Side | None:
     if not isinstance(stated, Mapping):
         return None
     certificate = body.get("completeness_certificate")
-    claim, signed, _ = _strict_checkpoint(stated, certificate if isinstance(certificate, Mapping) else {})
+    claim, signed, _ = _strict_checkpoint(stated, certificate if isinstance(certificate, Mapping) else {}, checkpoint_keys)
     if claim.status != "pass" or not signed:
         return None
     at = _record_time(signed.get("timestamp"))
