@@ -3198,7 +3198,7 @@ changed, P-66 what it deferred, P-68 the strict Ed25519 rule, and P-69 and P-70 
 - **P-22** HTTP requests under this profile are always POST with a body (§6.1). ER -01 already says
   that a GET is not an artifact response and that a requester needing the request binding sends
   a POST (ER §10); this profile makes it the only form.
-- **P-23** ER has no request field naming the evidence stream. this profile leaves stream addressing to the
+- **P-23** ER has no request field naming the evidence stream. This profile leaves stream addressing to the
   responder (§6.1).
 - **P-24** One acceptance record type with four states, its signer fixed by the state; parties
   identified by key, mapped to parties by the trust policy; a counter is a new contract version
