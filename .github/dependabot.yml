@@ -2,8 +2,9 @@
 #
 # Version updates for the ASG libraries this repository pins by exact version
 # (agent-action-capsule, capsule-*, checkpointed-local-log, evidencebook).
-# Dependabot opens one grouped pull request per run; nothing else is watched,
-# so a third-party bump stays a deliberate change.
+# Nothing else is watched, so a third-party bump stays a deliberate change.
+# npm and cargo are plain entries, outside the multi-ecosystem group: grouped,
+# Dependabot registered no update job for them.
 version: 2
 multi-ecosystem-groups:
   asg-libraries:
@@ -21,19 +22,19 @@ updates:
       - dependency-name: "github.com/action-state-group/*"
   - package-ecosystem: "npm"
     directory: "/ts"
-    multi-ecosystem-group: "asg-libraries"
-    patterns:
-      - "@action-state-group/*"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore(deps)"
     allow:
       - dependency-name: "@action-state-group/*"
   # The workspace root: it holds Cargo.lock for both crates.
   - package-ecosystem: "cargo"
     directory: "/rust"
-    multi-ecosystem-group: "asg-libraries"
-    patterns:
-      - "checkpointed-local-log"
-      - "capsule-*"
-      - "evidencebook*"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore(deps)"
     allow:
       - dependency-name: "checkpointed-local-log"
       - dependency-name: "capsule-*"
