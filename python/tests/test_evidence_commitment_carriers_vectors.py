@@ -80,7 +80,7 @@ _SHA_TAG = re.compile(r"sha256:[0-9a-f]{64}")
 
 # Every check a mutant test may switch off.
 ALL_CHECKS = frozenset({"discovery_object", "nostr_event", "key_id_spki", "commitment_signature",
-                        "staple_digest", "future", "newest", "conflict", "key_binding",
+                        "staple_digest", "checkpoint_nonempty", "future", "newest", "conflict", "key_binding",
                         "handoff_gate", "directory_entry", "a2a_entry", "commitment_form",
                         "erc8004_entry", "erc8004_registration"})
 
@@ -253,6 +253,9 @@ def verify_commitment(data: bytes, checks: frozenset) -> tuple[str, dict | None]
         if not verify_strict(raw, jcs(body), b64u(sig["value"])):
             return "commitment_signature", None
     cards = c["history_cards"] if c["profile"] == "evidence-commitment/1" else [c["history_card"]]
+    # V3: the checkpoint is not empty (a commitment with none has nothing to staple to).
+    if "checkpoint_nonempty" in checks and not base64.b64decode(c["checkpoint"]["bytes"]):
+        return "staple_digest", None
     if "staple_digest" in checks:
         for s in [c["checkpoint"], *cards]:
             if sha(base64.b64decode(s["bytes"])) != s["sha256"]:
@@ -481,6 +484,7 @@ def test_commitments_carry_no_count():
     ("key_id_spki", "forged-key-id"),
     ("commitment_signature", "forged-carrier-entry"),
     ("staple_digest", "staple-digest-mismatch"),
+    ("checkpoint_nonempty", "empty-checkpoint"),
     ("newest", "older-beside-newer"),
     ("conflict", "same-issued-at-conflict"),
     ("key_binding", "answer-key-mismatch"),
