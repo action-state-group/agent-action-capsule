@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildEvidenceBundle,
   buildUnprovenBundle,
+  buildVerifiedBundleContext,
   verifyBundle,
 } from "../src/bundle.js";
 import { composedDigest, verifyComposed } from "../src/composed.js";
@@ -462,6 +463,57 @@ describe("pq-mldsa same-key vectors", () => {
     };
     expect((await join(candidates(AGREE))).derived).toBe("agree");
     expect((await join()).result).toBe("not_derivable");
+  });
+
+  const context = async (bundle: unknown, candidateKeys?: CoseKey[]) =>
+    buildVerifiedBundleContext(bundle, candidateKeys ? { candidateKeys } : {});
+
+  it.runIf(capable)("context: a record and composed/v1 need keys", async () => {
+    const bundle = {
+      ...body(),
+      extensions: { "composed/v1": AGREE.composed },
+    };
+    const keyed = await context(bundle, candidates(AGREE));
+    expect(keyed.strict!.records[0]!.signature).toBe("authored");
+    const without = await context(bundle);
+    expect(without.strict!.records[0]!.signature).toBe("unchecked");
+    for (const [result, join] of [
+      [keyed, { derived: "agree" }],
+      [without, { result: "not_derivable" }],
+    ] as const) {
+      const block = only(result.extensions).composed!;
+      if (block.malformed) throw new Error(block.findings.join());
+      expect(only(block.joins)).toMatchObject(join);
+    }
+  });
+
+  it.runIf(capable)("context: an altered signature is invalid", async () => {
+    const bundle = body();
+    const record = bundle.records[0];
+    const envelope = hex(record.signature);
+    envelope[envelope.length - 1]! ^= 1;
+    record.signature = Buffer.from(envelope).toString("hex");
+    const result = await context(bundle, candidates(AGREE));
+    expect(result.strict!.records[0]!.signature).toBe("invalid");
+  });
+
+  it.runIf(capable)(
+    "context: keys changed after the call have no effect",
+    async () => {
+      const keys = candidates(AGREE);
+      const pending = context(body(), keys);
+      for (const k of keys) k.pub.fill(0);
+      keys.length = 0;
+      expect((await pending).strict!.records[0]!.signature).toBe("authored");
+    },
+  );
+
+  it("context: no ML-DSA backend is unchecked, with its key", async () => {
+    noMlDsa();
+    const result = await context(body(), candidates(AGREE));
+    const record = result.strict!.records[0]!;
+    expect(record.signature).toBe("unchecked");
+    expect(record.messages.join()).toContain("signature not checked");
   });
 
   it.runIf(capable)("an ML-DSA-65 record, and a bad signature", async () => {
