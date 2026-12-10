@@ -23,7 +23,7 @@ path = "src/lib.rs"
 default = []
 # Evidence Bundle v2. Off by default: checkpointed-local-log also carries an
 # HTTP witness client, which record verification does not need.
-bundle = ["dep:cll", "dep:base64", "dep:serde", "dep:evidence-request"]
+bundle = ["dep:checkpointed-local-log", "dep:base64", "dep:serde", "dep:evidence-request"]
 # Strict Evidence Bundle verification (`bundle::verify_bundle_strict`) and
 # the witness receipt checks (`witness`).
 strict = ["bundle", "dep:p256"]
@@ -49,7 +49,7 @@ ed25519-dalek = "2"
 # The settlement re-signing test's cofactored equation (`settlement`). Version 4
 # is the one ed25519-dalek 2 builds on, so the tree keeps one copy.
 curve25519-dalek = { version = "4", optional = true }
-cll = { package = "checkpointed-local-log", version = "0.6.0", optional = true }
+checkpointed-local-log = { version = "0.6.0", optional = true }
 base64 = { version = "0.22", optional = true }
 # The one Controller Binding v0 record verifier (`bundle`: the composed/v1
 # controller_binding join reads a binding record only through it).
