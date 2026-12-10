@@ -3,6 +3,8 @@
 # Version updates for the ASG libraries this repository pins by exact version
 # (agent-action-capsule, capsule-*, checkpointed-local-log, evidencebook).
 # Nothing else is watched, so a third-party bump stays a deliberate change.
+# The ASG libraries are excluded from the default 3-day cooldown, so the next
+# run takes a release without waiting.
 # npm and cargo are plain entries, outside the multi-ecosystem group: grouped,
 # Dependabot registered no update job for them.
 version: 2
@@ -20,6 +22,9 @@ updates:
       - "github.com/action-state-group/*"
     allow:
       - dependency-name: "github.com/action-state-group/*"
+    cooldown:
+      exclude:
+        - "github.com/action-state-group/*"
   - package-ecosystem: "npm"
     directory: "/ts"
     schedule:
@@ -28,6 +33,9 @@ updates:
       prefix: "chore(deps)"
     allow:
       - dependency-name: "@action-state-group/*"
+    cooldown:
+      exclude:
+        - "@action-state-group/*"
   # The workspace root: it holds Cargo.lock for both crates.
   - package-ecosystem: "cargo"
     directory: "/rust"
@@ -39,3 +47,8 @@ updates:
       - dependency-name: "checkpointed-local-log"
       - dependency-name: "capsule-*"
       - dependency-name: "evidencebook*"
+    cooldown:
+      exclude:
+        - "checkpointed-local-log"
+        - "capsule-*"
+        - "evidencebook*"
