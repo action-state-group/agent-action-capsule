@@ -15,7 +15,7 @@
 
 use super::{
     bundle_digest, is_b64url, is_empty_history, record_logged_under_checkpoint, signed_checkpoint,
-    verify_bundle_with_keys, BundleOptions, VerificationResult, B64,
+    BundleOptions, VerificationResult, B64,
 };
 use crate::ed25519_strict::strict_ed25519;
 use crate::{canonical, cosekey, envelope, verify};
@@ -768,6 +768,27 @@ pub fn verify_composed_with_keys(
     opts: &BundleOptions,
     keys: &[cosekey::Key],
 ) -> ComposedResult {
+    verify_composed_inner(raw, opts, keys, None)
+}
+
+/// [`verify_composed_with_keys`] with the keys the caller trusts to sign the
+/// member bundles' checkpoints
+/// ([`super::verify_bundle_with_checkpoint_keys`]).
+pub fn verify_composed_with_checkpoint_keys(
+    raw: &Value,
+    opts: &BundleOptions,
+    keys: &[cosekey::Key],
+    checkpoint_keys: &[super::TrustedKey],
+) -> ComposedResult {
+    verify_composed_inner(raw, opts, keys, Some(checkpoint_keys))
+}
+
+pub(super) fn verify_composed_inner(
+    raw: &Value,
+    opts: &BundleOptions,
+    keys: &[cosekey::Key],
+    trusted: super::TrustedKeys,
+) -> ComposedResult {
     let block = match parse_composed(raw) {
         Ok(b) => b,
         Err(reason) => {
@@ -826,7 +847,7 @@ pub fn verify_composed_with_keys(
     for m in &block.members {
         by_id.insert(m.id.as_str(), m);
         let (member, member_closure, member_failed, member_withheld) =
-            verify_member(m, missing.contains(&m.id), opts, keys);
+            verify_member(m, missing.contains(&m.id), opts, keys, trusted);
         if let Some(h) = &member.history {
             if let (Some(key), Some(time)) = (&h.key, &h.time) {
                 views.insert(
@@ -874,7 +895,7 @@ pub fn verify_composed_with_keys(
     let observers: HashMap<&str, &Observer> =
         block.observers.iter().map(|o| (o.id.as_str(), o)).collect();
     for j in &block.joins {
-        let mut join_result = derive_join(j, &by_id, &missing, opts, keys, &views);
+        let mut join_result = derive_join(j, &by_id, &missing, opts, keys, &views, trusted);
         let pair = format!("{},{}", j.members[0], j.members[1]);
         match join_result.result.as_str() {
             "join_state_mismatch" => failed.push(format!("join_state_mismatch:{pair}")),
@@ -889,7 +910,7 @@ pub fn verify_composed_with_keys(
             keys,
         ));
         join_result.history_times = history_times(j, &by_id, &views);
-        join_result.key_sources = key_sources(j, &by_id, &views, keys);
+        join_result.key_sources = key_sources(j, &by_id, &views, keys, trusted);
         result.joins.push(join_result);
     }
 
@@ -913,6 +934,7 @@ fn verify_member(
     declared_missing: bool,
     opts: &BundleOptions,
     keys: &[cosekey::Key],
+    trusted: super::TrustedKeys,
 ) -> MemberOutcome {
     let mut out = ComposedMemberResult {
         id: m.id.clone(),
@@ -955,7 +977,7 @@ fn verify_member(
         withheld.extend(history_withheld);
     } else if m.outcome == "artifact" {
         computed = bundle_digest(&body_value).ok();
-        let verification = verify_bundle_with_keys(&body_value, opts, keys);
+        let verification = super::verify_bundle_inner(&body_value, opts, keys, trusted);
         out.bundle = Some(Box::new(verification));
         // A carried response binds the artifact to the request it answered:
         // the request digest it signs is the member's, and the artifact
@@ -1216,8 +1238,9 @@ fn derive_join(
     opts: &BundleOptions,
     keys: &[cosekey::Key],
     views: &HashMap<&str, HistoryView>,
+    trusted: super::TrustedKeys,
 ) -> ComposedJoinResult {
-    let (derived, differences, keys) = derived_state(j, by_id, missing, opts, keys, views);
+    let (derived, differences, keys) = derived_state(j, by_id, missing, opts, keys, views, trusted);
     let result = match &derived {
         None => "not_derivable",
         Some(d) if *d == j.state => "derived_matches",
@@ -1248,6 +1271,7 @@ fn derived_state(
     opts: &BundleOptions,
     keys: &[cosekey::Key],
     views: &HashMap<&str, HistoryView>,
+    trusted: super::TrustedKeys,
 ) -> Derived {
     let a = by_id[j.members[0].as_str()];
     let b = by_id[j.members[1].as_str()];
@@ -1292,7 +1316,8 @@ fn derived_state(
             // controller_binding and same_key still derive against an
             // empty-history member, from the key that signed its checkpoint
             // at that checkpoint's time.
-            let Some([x, y]) = key_sides(j, [with_records[0], empty[0]], views, keys) else {
+            let Some([x, y]) = key_sides(j, [with_records[0], empty[0]], views, keys, trusted)
+            else {
                 return none();
             };
             return match keyed_link(j, &x, &y, opts) {
@@ -1308,7 +1333,7 @@ fn derived_state(
         _ => {}
     }
     if keyed {
-        let Some([x, y]) = key_sides(j, [a, b], views, keys) else {
+        let Some([x, y]) = key_sides(j, [a, b], views, keys, trusted) else {
             return none();
         };
         match keyed_link(j, &x, &y, opts) {
@@ -1398,9 +1423,10 @@ fn key_sides(
     members: [&Member; 2],
     views: &HashMap<&str, HistoryView>,
     keys: &[cosekey::Key],
+    trusted: super::TrustedKeys,
 ) -> Option<[BindingSide; 2]> {
     let side = |m: &Member| -> Option<BindingSide> {
-        let (side, _) = member_key(m, views, keys)?;
+        let (side, _) = member_key(m, views, keys, trusted)?;
         if let (true, Some(pointer), false) =
             (j.basis == "controller_binding", &j.pointer, m.history)
         {
@@ -1431,6 +1457,7 @@ fn member_key(
     m: &Member,
     views: &HashMap<&str, HistoryView>,
     keys: &[cosekey::Key],
+    trusted: super::TrustedKeys,
 ) -> Option<(BindingSide, &'static str)> {
     let body = m.body.as_ref()?;
     if m.history {
@@ -1443,14 +1470,14 @@ fn member_key(
         return Some((side, KEY_SOURCE_HISTORY));
     }
     if is_empty_history(body) {
-        return Some((checkpoint_side(body)?, KEY_SOURCE_LOG_CHECKPOINT));
+        return Some((checkpoint_side(body, trusted)?, KEY_SOURCE_LOG_CHECKPOINT));
     }
     let record = root_record(m)?;
     if record.contains_key("signature") || record.contains_key("key_id") {
         return Some((signer_side(record, keys)?, KEY_SOURCE_RECORD_SIGNATURE));
     }
     let capsule_id = record.get("capsule_id")?.as_str()?;
-    let signed = record_logged_under_checkpoint(body, capsule_id)?;
+    let signed = record_logged_under_checkpoint(body, capsule_id, trusted)?;
     let side = BindingSide {
         signer: None,
         at: record_time(&Value::String(signed.timestamp.clone())),
@@ -1467,6 +1494,7 @@ fn key_sources(
     by_id: &HashMap<&str, &Member>,
     views: &HashMap<&str, HistoryView>,
     keys: &[cosekey::Key],
+    trusted: super::TrustedKeys,
 ) -> Vec<KeySource> {
     if !HISTORY_BASES.contains(&j.basis.as_str()) {
         return Vec::new();
@@ -1476,7 +1504,7 @@ fn key_sources(
         .map(|id| {
             let m = by_id[id.as_str()];
             let source = if m.outcome == "artifact" {
-                member_key(m, views, keys).map(|(_, source)| source)
+                member_key(m, views, keys, trusted).map(|(_, source)| source)
             } else {
                 None
             };
@@ -1723,11 +1751,14 @@ fn record_time(value: &Value) -> Option<UtcTime> {
 /// An empty-history member's side, from its signed checkpoint: the key that
 /// signed `checkpoint.cose` and its timestamp. A member without a checkpoint
 /// that verifies has no key, so the join is not derivable.
-fn checkpoint_side(body: &Map<String, Value>) -> Option<BindingSide> {
+fn checkpoint_side(body: &Map<String, Value>, trusted: super::TrustedKeys) -> Option<BindingSide> {
     let empty = Map::new();
     let object = |name: &str| body.get(name).and_then(Value::as_object).unwrap_or(&empty);
-    let (claim, signed) =
-        signed_checkpoint(object("checkpoint"), object("completeness_certificate"));
+    let (claim, signed) = signed_checkpoint(
+        object("checkpoint"),
+        object("completeness_certificate"),
+        trusted,
+    );
     let (signed, _) = signed?;
     if claim.status != "pass" {
         return None;

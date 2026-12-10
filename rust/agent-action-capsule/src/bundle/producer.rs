@@ -782,6 +782,27 @@ pub fn build_evidence_bundle_with_keys<S: ProofSource + ?Sized>(
     options: &BuildOptions,
     keys: &[cosekey::Key],
 ) -> Result<Value, BuildError> {
+    build_inner(source, options, keys, None)
+}
+
+/// [`build_evidence_bundle_with_keys`] with the keys trusted to sign the
+/// source's checkpoint ([`super::verify_bundle_with_checkpoint_keys`]); an
+/// ML-DSA checkpoint needs its key. The self-check runs with the same keys.
+pub fn build_evidence_bundle_with_checkpoint_keys<S: ProofSource + ?Sized>(
+    source: &S,
+    options: &BuildOptions,
+    keys: &[cosekey::Key],
+    checkpoint_keys: &[super::TrustedKey],
+) -> Result<Value, BuildError> {
+    build_inner(source, options, keys, Some(checkpoint_keys))
+}
+
+fn build_inner<S: ProofSource + ?Sized>(
+    source: &S,
+    options: &BuildOptions,
+    keys: &[cosekey::Key],
+    trusted: super::TrustedKeys,
+) -> Result<Value, BuildError> {
     let BuildOptions {
         root,
         interval_from,
@@ -812,7 +833,7 @@ pub fn build_evidence_bundle_with_keys<S: ProofSource + ?Sized>(
         };
 
     let cose = source.checkpoint()?;
-    let checked = cll::checkpoint::verify_checkpoint_cose_offline(&cose);
+    let checked = super::verify_checkpoint(&cose, trusted);
     let signed = match checked.decoded {
         Some(decoded) if checked.ok => decoded,
         _ => {
@@ -1000,7 +1021,7 @@ pub fn build_evidence_bundle_with_keys<S: ProofSource + ?Sized>(
     if let Some(verification) = verification {
         bundle.insert("verification".into(), Value::Object(verification.clone()));
     }
-    self_checked(Value::Object(bundle), keys)
+    self_checked(Value::Object(bundle), keys, trusted)
 }
 
 /// The source's inclusion proof as the verifier reads it: parsed by the
@@ -1048,14 +1069,22 @@ fn normalised_range_proof(first_seq: u64, proof: &RangeProof) -> Result<Value, B
 /// calls INVALID. A declared-
 /// incomplete closure or an unsigned record is a legitimate outcome to
 /// state: the bar is INVALID, not "not VALID".
-fn self_checked(bundle: Value, keys: &[cosekey::Key]) -> Result<Value, BuildError> {
+fn self_checked(
+    bundle: Value,
+    keys: &[cosekey::Key],
+    trusted: super::TrustedKeys,
+) -> Result<Value, BuildError> {
     if let Err(e) = bundle_digest(&bundle) {
         return Err(BuildError::with_source(
             "the bundle has no canonical digest (JCS refuses it)",
             e.to_string(),
         ));
     }
-    let result = verify_bundle_strict_with_keys(&bundle, &StrictOptions::default(), keys);
+    let options = StrictOptions::default();
+    let result = match trusted {
+        None => verify_bundle_strict_with_keys(&bundle, &options, keys),
+        Some(t) => super::verify_bundle_strict_with_checkpoint_keys(&bundle, &options, keys, t),
+    };
     if result.verdict() == "INVALID" {
         let failed: Vec<String> = result
             .claims
@@ -1171,5 +1200,5 @@ pub fn build_unproven_bundle_with_keys(
     if !disclosures.is_empty() {
         bundle.insert("disclosures".into(), json!(disclosures));
     }
-    self_checked(Value::Object(bundle), keys)
+    self_checked(Value::Object(bundle), keys, None)
 }

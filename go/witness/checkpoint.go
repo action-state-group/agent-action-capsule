@@ -30,11 +30,19 @@ type SignedCheckpoint struct {
 // under its own key (the protected kid). It proves which key signed the
 // statement, not who holds that key.
 func ParseSignedCheckpoint(statement []byte) (SignedCheckpoint, error) {
+	return ParseSignedCheckpointWithKeys(statement, nil)
+}
+
+// ParseSignedCheckpointWithKeys is ParseSignedCheckpoint under the signers the
+// caller trusts. A nil trusted keeps the self-contained Ed25519 check; a
+// non-nil one, empty included, verifies the statement only under a signer
+// trusted for its log (Ed25519 or ML-DSA), never under the key its kid names.
+func ParseSignedCheckpointWithKeys(statement []byte, trusted []checkpoint.TrustedSigner) (SignedCheckpoint, error) {
 	record, err := checkpoint.ParseRecord(statement)
 	if err != nil {
 		return SignedCheckpoint{}, err
 	}
-	if err := record.VerifySignature(); err != nil {
+	if err := VerifyCheckpointRecord(record, trusted); err != nil {
 		return SignedCheckpoint{}, err
 	}
 	// Record.Timestamp is a parsed time; the signed text is what other
@@ -53,6 +61,24 @@ func ParseSignedCheckpoint(statement []byte) (SignedCheckpoint, error) {
 		LogID: record.LogID, MMRSize: record.MMRSize, Root: record.Root, KeyID: record.KeyID,
 		Timestamp: claims.IssuedAt, PrevSize: record.PrevSize, PrevRoot: record.PrevRoot,
 	}, nil
+}
+
+// VerifyCheckpointRecord is the signature step of
+// ParseSignedCheckpointWithKeys on an already parsed record.
+func VerifyCheckpointRecord(record checkpoint.Record, trusted []checkpoint.TrustedSigner) error {
+	if trusted == nil {
+		return record.VerifySignature()
+	}
+	err := fmt.Errorf("no trusted checkpoint signer")
+	for _, signer := range trusted {
+		if signer.LogID() != record.LogID {
+			continue
+		}
+		if err = record.VerifySignatureWith(signer); err == nil {
+			return nil
+		}
+	}
+	return err
 }
 
 // CheckpointDigest is CLL's checkpoint digest: the SHA-256 of the checkpoint

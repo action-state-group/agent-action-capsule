@@ -10,7 +10,9 @@ import {
 import {
   decodeCose,
   loadCheckpointMetadata,
+  requireCheckpointKeySupport,
   signedCheckpointFields,
+  snapshotCheckpointKeys,
 } from "./cll-checkpoint.js";
 import {
   CborMap,
@@ -21,6 +23,7 @@ import {
 import { verifyEd25519Strict } from "./ed25519-strict.js";
 import { isHex64, jcs, jsonDigest, sha256Hex } from "./json.js";
 import { recordLoggedUnderCheckpoint } from "./bundle.js";
+import type { TrustedKey } from "@action-state-group/cll";
 import { verifyRecordSignature } from "./producer-envelope-verification.js";
 import {
   coseKeyThumbprint,
@@ -84,6 +87,8 @@ export interface ComposedOptions {
    * key belongs to any named signer.
    */
   readonly candidateKeys?: readonly CoseKey[];
+  /** The caller's checkpoint keys, as in `verifyBundle`. */
+  readonly checkpointKeys?: readonly TrustedKey[];
   readonly controllerBindings?: readonly Record<string, unknown>[];
   readonly bindingRevocations?: readonly Record<string, unknown>[];
   /**
@@ -1022,10 +1027,11 @@ async function keySides(
   views: ReadonlyMap<string, HistoryView>,
   checkpoints: ReadonlyMap<string, EmptyCheckpoint>,
   keys: readonly CoseKey[],
+  checkpointKeys?: readonly TrustedKey[],
 ): Promise<BindingSide[] | undefined> {
   const sides: BindingSide[] = [];
   for (const m of members) {
-    const found = await memberKey(m, views, checkpoints, keys);
+    const found = await memberKey(m, views, checkpoints, keys, checkpointKeys);
     if (found === undefined) return undefined;
     if (
       j.basis === "controller_binding" &&
@@ -1066,6 +1072,7 @@ async function memberKey(
   views: ReadonlyMap<string, HistoryView>,
   checkpoints: ReadonlyMap<string, EmptyCheckpoint>,
   keys: readonly CoseKey[],
+  checkpointKeys?: readonly TrustedKey[],
 ): Promise<{ side: BindingSide; source: KeySource } | undefined> {
   if (m.body === undefined) return undefined;
   if (m.history === true) {
@@ -1094,7 +1101,11 @@ async function memberKey(
       ? undefined
       : { side, source: "record_signature" };
   }
-  const signed = await recordLoggedUnderCheckpoint(m.body, record.capsule_id);
+  const signed = await recordLoggedUnderCheckpoint(
+    m.body,
+    record.capsule_id,
+    checkpointKeys,
+  );
   if (signed === undefined || !isString(signed.key_id)) return undefined;
   return {
     side: { key: signed.key_id, at: parseRecordTime(signed.timestamp) },
@@ -1113,6 +1124,7 @@ async function keySources(
   views: ReadonlyMap<string, HistoryView>,
   checkpoints: ReadonlyMap<string, EmptyCheckpoint>,
   keys: readonly CoseKey[],
+  checkpointKeys?: readonly TrustedKey[],
 ): Promise<{ member: string; source: KeySource }[] | undefined> {
   if (!HISTORY_BASES.has(j.basis)) return undefined;
   const out: { member: string; source: KeySource }[] = [];
@@ -1120,7 +1132,7 @@ async function keySources(
     const m = byId.get(id)!;
     const found =
       m.outcome === "artifact"
-        ? await memberKey(m, views, checkpoints, keys)
+        ? await memberKey(m, views, checkpoints, keys, checkpointKeys)
         : undefined;
     out.push({ member: id, source: found?.source ?? "none" });
   }
@@ -1214,6 +1226,7 @@ async function derivedState(
       views,
       checkpoints,
       options.candidateKeys ?? [],
+      options.checkpointKeys,
     );
     if (sides === undefined) return { differences: [] };
     const { linked, derivable } = await keyedLink(
@@ -1237,6 +1250,7 @@ async function derivedState(
       views,
       checkpoints,
       options.candidateKeys ?? [],
+      options.checkpointKeys,
     );
     if (sides === undefined) return { differences: [] };
     const { linked, derivable } = await keyedLink(
@@ -1715,7 +1729,11 @@ export async function verifyComposed(
   const options: ComposedOptions = {
     ...given,
     candidateKeys: snapshotKeys(given.candidateKeys),
+    ...(given.checkpointKeys === undefined
+      ? {}
+      : { checkpointKeys: snapshotCheckpointKeys(given.checkpointKeys)! }),
   };
+  await requireCheckpointKeySupport(options.checkpointKeys);
   const parsed = parseComposed(raw);
   if (!parsed.ok)
     return {
@@ -1813,6 +1831,7 @@ export async function verifyComposed(
       views,
       checkpoints,
       options.candidateKeys ?? [],
+      options.checkpointKeys,
     );
     const result: ComposedJoinResult["result"] =
       derived === undefined

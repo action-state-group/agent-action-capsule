@@ -19,6 +19,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
 	"github.com/action-state-group/agent-action-capsule/go/registries"
 	"github.com/action-state-group/agent-action-capsule/go/verify"
+	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 )
@@ -214,14 +215,14 @@ func VerifyBundleWithOptions(value interface{}, opts Options) VerificationResult
 		result.IntervalCoverage, result.PerRecordMembership = noRecords, noRecords
 		if result.GraphClosure.Status == "pass" {
 			result.History = &HistoryResult{State: "none"}
-			if claim, signed, _ := VerifyCheckpoint(bundle); claim.Status == "pass" {
+			if claim, signed, _ := VerifyCheckpointWithKeys(bundle, opts.CheckpointKeys); claim.Status == "pass" {
 				since := signed.Timestamp
 				result.History.Since = &since
 			}
 		}
 	} else {
 		result.GraphClosure = graph(bundle, records, recordFindings)
-		result.IntervalCoverage, result.PerRecordMembership = completeness(bundle, records)
+		result.IntervalCoverage, result.PerRecordMembership = completeness(bundle, records, opts.CheckpointKeys)
 	}
 	if raw, present := bundle["disclosures"]; present {
 		result.Disclosures = disclosures(raw, records)
@@ -411,7 +412,7 @@ func citationTargets(record map[string]interface{}) []string {
 	return targets
 }
 
-func completeness(bundle map[string]interface{}, records map[string]map[string]interface{}) (ClaimResult, ClaimResult) {
+func completeness(bundle map[string]interface{}, records map[string]map[string]interface{}, trusted []checkpoint.TrustedSigner) (ClaimResult, ClaimResult) {
 	certificate, certificateOK := bundle["completeness_certificate"].(map[string]interface{})
 	checkpoint, checkpointOK := bundle["checkpoint"].(map[string]interface{})
 	if !certificateOK || !checkpointOK {
@@ -420,7 +421,7 @@ func completeness(bundle map[string]interface{}, records map[string]map[string]i
 	}
 	if selection, stated := selectionOf(bundle); stated {
 		if selection == SelectionProducerSelected {
-			return plainSelected(bundle, checkpoint)
+			return plainSelected(bundle, checkpoint, trusted)
 		}
 		// A certificate mode this verifier does not implement: not shown, and
 		// never a failure (Bundle -02).
@@ -436,7 +437,7 @@ func completeness(bundle map[string]interface{}, records map[string]map[string]i
 		failure := ClaimResult{Status: "fail", Findings: []string{"range_proof_invalid"}}
 		return failure, failure
 	}
-	authentication := authenticateCheckpoint(checkpoint, logID, root, rangeProof.Size)
+	authentication := authenticateCheckpoint(checkpoint, logID, root, rangeProof.Size, trusted)
 	if authentication == "invalid" {
 		failure := ClaimResult{Status: "fail", Findings: []string{"checkpoint_authentication_invalid"}}
 		return failure, failure
@@ -471,20 +472,20 @@ func selectionOf(bundle map[string]interface{}) (interface{}, bool) {
 // interval to check; each record's own proof against the stated checkpoint,
 // qualified like a range Bundle's when the checkpoint's COSE form does not
 // authenticate it.
-func plainSelected(bundle, checkpoint map[string]interface{}) (ClaimResult, ClaimResult) {
+func plainSelected(bundle, stated map[string]interface{}, trusted []checkpoint.TrustedSigner) (ClaimResult, ClaimResult) {
 	interval := ClaimResult{Status: "withheld", Findings: []string{"selection_not_checkable"}}
-	membership := selectedMembership(bundle, checkpoint["root"], checkpoint["mmr_size"], checkpoint["log_id"])
+	membership := selectedMembership(bundle, stated["root"], stated["mmr_size"], stated["log_id"])
 	if membership.Status != "pass" {
 		return interval, membership
 	}
 	// selectedMembership passed, so root is 64 hex digits, log_id a string
 	// and mmr_size a safe integer.
-	root, _ := hex.DecodeString(checkpoint["root"].(string))
-	size, _ := integer(checkpoint["mmr_size"])
+	root, _ := hex.DecodeString(stated["root"].(string))
+	size, _ := integer(stated["mmr_size"])
 	authentication := "invalid"
 	if size >= 0 {
-		authentication = authenticateCheckpoint(checkpoint, checkpoint["log_id"].(string), root, uint64(size))
-	} else if _, present := checkpoint["cose"]; !present {
+		authentication = authenticateCheckpoint(stated, stated["log_id"].(string), root, uint64(size), trusted)
+	} else if _, present := stated["cose"]; !present {
 		authentication = "unverified"
 	}
 	switch authentication {
@@ -496,7 +497,7 @@ func plainSelected(bundle, checkpoint map[string]interface{}) (ClaimResult, Clai
 	return interval, ClaimResult{Status: "pass", Findings: []string{"checkpoint_unverified"}}
 }
 
-func authenticateCheckpoint(checkpointValue map[string]interface{}, logID string, root []byte, size uint64) string {
+func authenticateCheckpoint(checkpointValue map[string]interface{}, logID string, root []byte, size uint64, trusted []checkpoint.TrustedSigner) string {
 	raw, present := checkpointValue["cose"]
 	if !present {
 		return "unverified"
@@ -510,7 +511,7 @@ func authenticateCheckpoint(checkpointValue map[string]interface{}, logID string
 		return "invalid"
 	}
 	record, err := checkpoint.ParseRecord(cose)
-	if err != nil || record.VerifySignature() != nil {
+	if err != nil || witness.VerifyCheckpointRecord(record, trusted) != nil {
 		return "invalid"
 	}
 	payload := record.Payload()

@@ -112,7 +112,10 @@ enum SignedError {
 
 /// Verifies `stated.checkpoint.cose`: `Malformed` when it is not unpadded
 /// canonical base64url, `Invalid` when the octets do not verify.
-fn signed_checkpoint(stated: Option<&Value>) -> Result<(SignedCheckpoint, Vec<u8>), SignedError> {
+fn signed_checkpoint(
+    stated: Option<&Value>,
+    trusted: super::TrustedKeys,
+) -> Result<(SignedCheckpoint, Vec<u8>), SignedError> {
     let encoded = stated
         .and_then(Value::as_object)
         .and_then(|s| s.get("checkpoint"))
@@ -122,7 +125,7 @@ fn signed_checkpoint(stated: Option<&Value>) -> Result<(SignedCheckpoint, Vec<u8
         .filter(|s| is_b64url(s))
         .ok_or(SignedError::Malformed)?;
     let cose = B64.decode(encoded).map_err(|_| SignedError::Malformed)?;
-    let verified = cll::checkpoint::verify_checkpoint_cose_offline(&cose);
+    let verified = super::verify_checkpoint(&cose, trusted);
     match verified.decoded {
         Some(decoded) if verified.ok => Ok((SignedCheckpoint::from(&decoded), cose)),
         _ => Err(SignedError::Invalid),
@@ -179,6 +182,27 @@ pub fn verify_parent_log_witness(
     signed: Option<(&SignedCheckpoint, &[u8])>,
     directory: Option<&Value>,
 ) -> ParentWitnessResult {
+    verify_inner(block, signed, directory, None)
+}
+
+/// [`verify_parent_log_witness`] checking the block's earlier and parent
+/// checkpoints under the keys the caller trusts
+/// ([`super::verify_bundle_with_checkpoint_keys`]).
+pub fn verify_parent_log_witness_with_checkpoint_keys(
+    block: &Value,
+    signed: Option<(&SignedCheckpoint, &[u8])>,
+    directory: Option<&Value>,
+    checkpoint_keys: &[super::TrustedKey],
+) -> ParentWitnessResult {
+    verify_inner(block, signed, directory, Some(checkpoint_keys))
+}
+
+pub(super) fn verify_inner(
+    block: &Value,
+    signed: Option<(&SignedCheckpoint, &[u8])>,
+    directory: Option<&Value>,
+    trusted: super::TrustedKeys,
+) -> ParentWitnessResult {
     let (signed, checkpoint_cose) = match signed {
         Some(s) => s,
         None => {
@@ -197,7 +221,7 @@ pub fn verify_parent_log_witness(
 
     let mut prior_holder = None;
     if let Some(earlier) = block.get("earlier") {
-        let (prior, prior_cose) = match signed_checkpoint(Some(earlier)) {
+        let (prior, prior_cose) = match signed_checkpoint(Some(earlier), trusted) {
             Ok(p) => p,
             Err(SignedError::Malformed) => {
                 return ParentWitnessResult::fail("parent_witness_earlier_checkpoint_malformed")
@@ -271,7 +295,7 @@ pub fn verify_parent_log_witness(
     let root = tree_root(leaf_hash, index, &path);
 
     let parent = block.get("parent");
-    let (parent_signed, parent_cose) = match signed_checkpoint(parent) {
+    let (parent_signed, parent_cose) = match signed_checkpoint(parent, trusted) {
         Ok(p) => p,
         Err(SignedError::Malformed) => {
             return ParentWitnessResult::fail("parent_witness_parent_checkpoint_malformed")

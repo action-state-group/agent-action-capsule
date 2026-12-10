@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
+
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
@@ -298,6 +300,9 @@ type BuildOptions struct {
 	// CandidateKeys are the public keys for records signed with ML-DSA-65
 	// (-49) or ML-DSA-87 (-50) (see Options.CandidateKeys). Without the key, such a record is refused.
 	CandidateKeys []cosekey.Key
+	// CheckpointKeys are the signers trusted to sign the source's checkpoint
+	// (see Options.CheckpointKeys). An ML-DSA checkpoint needs its signer.
+	CheckpointKeys []checkpoint.TrustedSigner
 }
 
 // UnprovenOptions configures BuildUnprovenBundle.
@@ -359,7 +364,7 @@ func BuildEvidenceBundle(ctx context.Context, source ProofSource, opts BuildOpti
 	if err != nil {
 		return nil, err
 	}
-	signed, err := witness.ParseSignedCheckpoint(cose)
+	signed, err := witness.ParseSignedCheckpointWithKeys(cose, opts.CheckpointKeys)
 	if err != nil {
 		return nil, refuse("the checkpoint does not verify: %v", err)
 	}
@@ -537,7 +542,7 @@ func BuildEvidenceBundle(ctx context.Context, source ProofSource, opts BuildOpti
 	if verification != nil {
 		bundle["verification"] = verification
 	}
-	return selfChecked(bundle, opts.CandidateKeys)
+	return selfChecked(bundle, Options{CandidateKeys: opts.CandidateKeys, CheckpointKeys: opts.CheckpointKeys})
 }
 
 // paddingContent is the source's content for the non-record leaf at seq, when
@@ -631,7 +636,7 @@ func BuildUnprovenBundle(records []map[string]interface{}, root string, opts Unp
 	if len(checked.disclosures) != 0 {
 		bundle["disclosures"] = checked.disclosures
 	}
-	return selfChecked(bundle, opts.CandidateKeys)
+	return selfChecked(bundle, Options{CandidateKeys: opts.CandidateKeys})
 }
 
 // checkedOptions are the options both builders share, validated and in JSON
@@ -861,11 +866,11 @@ func decodeRecord(capsuleID string, stored StoredRecord, keys []cosekey.Key) (ma
 
 // selfChecked returns bundle unless its digest cannot be computed (a number
 // JCS refuses) or VerifyStrict calls it INVALID.
-func selfChecked(bundle map[string]interface{}, keys []cosekey.Key) (map[string]interface{}, error) {
+func selfChecked(bundle map[string]interface{}, opts Options) (map[string]interface{}, error) {
 	if _, err := BundleDigest(bundle); err != nil {
 		return nil, refuse("the bundle has no canonical digest: %v", err)
 	}
-	result := VerifyStrict(bundle, StrictOptions{Options: Options{CandidateKeys: keys}})
+	result := VerifyStrict(bundle, StrictOptions{Options: opts})
 	if result.Verdict != VerdictInvalid {
 		return bundle, nil
 	}

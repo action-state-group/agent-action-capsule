@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"strconv"
 
+	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
+
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
@@ -56,7 +58,7 @@ func uintValue(value interface{}) (uint64, bool) {
 // signedCheckpointOf verifies stated["checkpoint"]["cose"]. malformed is true
 // when the value is not unpadded canonical base64url; invalid when the octets
 // do not verify as a CLL COSE checkpoint under its own key.
-func signedCheckpointOf(stated interface{}) (signed witness.SignedCheckpoint, cose []byte, malformed, invalid bool) {
+func signedCheckpointOf(stated interface{}, trusted []checkpoint.TrustedSigner) (signed witness.SignedCheckpoint, cose []byte, malformed, invalid bool) {
 	object, _ := stated.(map[string]interface{})
 	checkpoint, _ := object["checkpoint"].(map[string]interface{})
 	encoded, isString := checkpoint["cose"].(string)
@@ -67,7 +69,7 @@ func signedCheckpointOf(stated interface{}) (signed witness.SignedCheckpoint, co
 	if err != nil {
 		return signed, nil, true, false
 	}
-	signed, err = witness.ParseSignedCheckpoint(cose)
+	signed, err = witness.ParseSignedCheckpointWithKeys(cose, trusted)
 	if err != nil {
 		return signed, nil, false, true
 	}
@@ -147,6 +149,13 @@ func parentWitnessRoot(leaf []byte, index uint64, path [][]byte) []byte {
 // checkpoint under directory. It applies the draft's checks in order and
 // stops at the first that fails; it never panics on its input.
 func VerifyParentLogWitness(block interface{}, signed *witness.SignedCheckpoint, checkpointCOSE []byte, directory witness.Directory) ParentWitnessResult {
+	return VerifyParentLogWitnessWithKeys(block, signed, checkpointCOSE, directory, nil)
+}
+
+// VerifyParentLogWitnessWithKeys is VerifyParentLogWitness checking the
+// block's earlier and parent checkpoints under the signers the caller trusts
+// (see Options.CheckpointKeys).
+func VerifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedCheckpoint, checkpointCOSE []byte, directory witness.Directory, trusted []checkpoint.TrustedSigner) ParentWitnessResult {
 	if signed == nil || checkpointCOSE == nil {
 		return ParentWitnessResult{Status: witness.StatusWithheld, Findings: []string{"checkpoint_unverified"}}
 	}
@@ -157,7 +166,7 @@ func VerifyParentLogWitness(block interface{}, signed *witness.SignedCheckpoint,
 
 	covered, coveredCOSE := *signed, checkpointCOSE
 	if earlier, present := object["earlier"]; present {
-		prior, priorCOSE, malformed, invalid := signedCheckpointOf(earlier)
+		prior, priorCOSE, malformed, invalid := signedCheckpointOf(earlier, trusted)
 		if malformed {
 			return parentWitnessFail("parent_witness_earlier_checkpoint_malformed")
 		}
@@ -203,7 +212,7 @@ func VerifyParentLogWitness(block interface{}, signed *witness.SignedCheckpoint,
 	}
 	root := parentWitnessRoot(leaf, index, path)
 
-	parentSigned, parentCOSE, malformed, invalid := signedCheckpointOf(object["parent"])
+	parentSigned, parentCOSE, malformed, invalid := signedCheckpointOf(object["parent"], trusted)
 	if malformed {
 		return parentWitnessFail("parent_witness_parent_checkpoint_malformed")
 	}

@@ -282,10 +282,10 @@ type KeySource struct {
 // keySides returns each member's side of a controller_binding or same_key
 // join, or false when one has none: not derivable. Under controller_binding
 // a pointer, when present, must select that same key in a root record.
-func keySides(j composedJoin, members []composedMember, views map[string]historyView, keys []cosekey.Key) ([]bindingSide, bool) {
+func keySides(j composedJoin, members []composedMember, views map[string]historyView, opts Options) ([]bindingSide, bool) {
 	sides := make([]bindingSide, 0, len(members))
 	for _, m := range members {
-		side, _, ok := memberKey(m, views, keys)
+		side, _, ok := memberKey(m, views, opts)
 		if !ok {
 			return nil, false
 		}
@@ -310,7 +310,7 @@ func keySides(j composedJoin, members []composedMember, views map[string]history
 // the Bundle's checkpoint at that checkpoint's time, when the record's
 // identity and its own membership under that checkpoint hold. A present
 // signature that fails never falls back to the checkpoint key.
-func memberKey(m composedMember, views map[string]historyView, keys []cosekey.Key) (bindingSide, string, bool) {
+func memberKey(m composedMember, views map[string]historyView, opts Options) (bindingSide, string, bool) {
 	switch {
 	case m.body == nil:
 		return bindingSide{}, KeySourceNone, false
@@ -321,7 +321,7 @@ func memberKey(m composedMember, views map[string]historyView, keys []cosekey.Ke
 		}
 		return bindingSide{key: view.key, okKey: true, at: view.at, okAt: true}, KeySourceHistory, true
 	case EmptyHistory(m.body):
-		side, keyed := checkpointSide(m.body)
+		side, keyed := checkpointSide(m.body, opts.CheckpointKeys)
 		if !keyed {
 			return bindingSide{}, KeySourceNone, false
 		}
@@ -334,14 +334,14 @@ func memberKey(m composedMember, views map[string]historyView, keys []cosekey.Ke
 	_, hasSignature := record["signature"]
 	_, hasKeyID := record["key_id"]
 	if hasSignature || hasKeyID {
-		side, ok := signerSide(record, keys)
+		side, ok := signerSide(record, opts.CandidateKeys)
 		if !ok {
 			return bindingSide{}, KeySourceNone, false
 		}
 		return side, KeySourceRecordSignature, true
 	}
 	id, _ := record["capsule_id"].(string)
-	signed := RecordLoggedUnderCheckpoint(m.body, id)
+	signed := RecordLoggedUnderCheckpointWithKeys(m.body, id, opts.CheckpointKeys)
 	if signed == nil {
 		return bindingSide{}, KeySourceNone, false
 	}
@@ -351,7 +351,7 @@ func memberKey(m composedMember, views map[string]historyView, keys []cosekey.Ke
 
 // keySources reports where each member's key came from, in the join's member
 // order, on every controller_binding and same_key join, whatever it derived.
-func keySources(j composedJoin, byID map[string]composedMember, views map[string]historyView, keys []cosekey.Key) []KeySource {
+func keySources(j composedJoin, byID map[string]composedMember, views map[string]historyView, opts Options) []KeySource {
 	if !historyBases[j.basis] {
 		return nil
 	}
@@ -360,7 +360,7 @@ func keySources(j composedJoin, byID map[string]composedMember, views map[string
 		m := byID[id]
 		source := KeySourceNone
 		if m.outcome == "artifact" {
-			if _, found, ok := memberKey(m, views, keys); ok {
+			if _, found, ok := memberKey(m, views, opts); ok {
 				source = found
 			}
 		}

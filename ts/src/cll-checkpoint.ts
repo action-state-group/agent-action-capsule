@@ -5,6 +5,7 @@ import type {
   MmrConsistencyProof,
   MmrInclusionProof,
 } from "@action-state-group/cll";
+import type { TrustedKey } from "@action-state-group/cll";
 import { loadCll, requireCll } from "./cll.js";
 import { isHex64, JsonNumber } from "./json.js";
 import type { SignedCheckpointFields } from "./witness.js";
@@ -52,7 +53,10 @@ export function decodeCose(encoded: unknown): Uint8Array | undefined {
 // Load cll's COSE checkpoint authenticator through a dynamic import, so that a
 // cll without it resolves to undefined instead of failing to load. The pinned
 // cll exports it from both its Node and its browser entry.
-export type CheckpointMetadata = (cose: Uint8Array) => Promise<
+export type CheckpointMetadata = (
+  cose: Uint8Array,
+  trustedKeys?: readonly TrustedKey[],
+) => Promise<
   | {
       logId: string;
       size: bigint;
@@ -79,18 +83,49 @@ export async function loadCheckpointMetadata(): Promise<
   }
 }
 /**
+ * The caller's checkpoint keys, copied before the first `await` so a later
+ * change to the list or its key bytes cannot change what is trusted.
+ * `undefined` (not given) stays distinct from `[]` (trust nothing).
+ */
+export function snapshotCheckpointKeys(
+  keys: readonly TrustedKey[] | undefined,
+): readonly TrustedKey[] | undefined {
+  return keys?.map(({ logId, publicKey }) => ({
+    logId,
+    publicKey: Uint8Array.from(publicKey),
+  }));
+}
+
+/**
+ * Throws when `keys` is given and the loaded cll cannot verify under it: its
+ * browser entry takes the COSE octets alone and would ignore the list.
+ */
+export async function requireCheckpointKeySupport(
+  keys: readonly TrustedKey[] | undefined,
+): Promise<void> {
+  if (keys === undefined) return;
+  const verify = await loadCheckpointMetadata();
+  if (verify === undefined || verify.length < 2)
+    throw new Error(
+      "checkpointKeys needs the Node entry of @action-state-group/cll 0.5.0 or later",
+    );
+}
+
+/**
  * The signed fields of a CLL COSE checkpoint that verifies under its own key,
- * or undefined when it does not verify (or no authenticator is available).
+ * or under `trustedKeys` when given, or undefined when it does not verify (or
+ * no authenticator is available).
  */
 export async function signedCheckpointFields(
   cose: Uint8Array,
   checkpointMetadata?: CheckpointMetadata,
+  trustedKeys?: readonly TrustedKey[],
 ): Promise<SignedCheckpointFields | undefined> {
   const verify = checkpointMetadata ?? (await loadCheckpointMetadata());
   if (verify === undefined) return undefined;
   let metadata: Awaited<ReturnType<CheckpointMetadata>>;
   try {
-    metadata = await verify(cose);
+    metadata = await verify(cose, trustedKeys);
   } catch {
     return undefined;
   }

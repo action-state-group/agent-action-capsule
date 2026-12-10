@@ -4,13 +4,9 @@
 //! `vectors/bundle/strict/README.md` is the normative description.
 
 use super::category_coverage::category_coverage_fails;
-use super::parent_witness::{
-    verify_parent_log_witness, ParentWitnessResult, PARENT_LOG_WITNESS_KIND,
-};
+use super::parent_witness::{ParentWitnessResult, PARENT_LOG_WITNESS_KIND};
 use super::BundleOptions;
-use super::{
-    as_bundle_int, is_str, selected_membership, verify_bundle_with, verify_bundle_with_keys,
-};
+use super::{as_bundle_int, is_str, selected_membership, verify_bundle_with};
 use super::{CategoryInputs, ClaimResult, VerificationResult, SELECTION_PRODUCER_SELECTED};
 use crate::cosekey;
 use crate::disclosure;
@@ -220,16 +216,38 @@ pub fn verify_bundle_strict_with_keys(
     options: &StrictOptions,
     keys: &[cosekey::Key],
 ) -> StrictVerificationResult {
+    verify_strict_inner(value, options, keys, None)
+}
+
+/// [`verify_bundle_strict_with_keys`] with the keys the caller trusts to sign
+/// checkpoints ([`super::verify_bundle_with_checkpoint_keys`]), the
+/// `parent-log-witness/v1` block's included.
+pub fn verify_bundle_strict_with_checkpoint_keys(
+    value: &Value,
+    options: &StrictOptions,
+    keys: &[cosekey::Key],
+    checkpoint_keys: &[super::TrustedKey],
+) -> StrictVerificationResult {
+    verify_strict_inner(value, options, keys, Some(checkpoint_keys))
+}
+
+fn verify_strict_inner(
+    value: &Value,
+    options: &StrictOptions,
+    keys: &[cosekey::Key],
+    trusted: super::TrustedKeys,
+) -> StrictVerificationResult {
     if crate::json::exceeds_max_depth(value) {
         return too_deep(verify_bundle_with(value, &options.category));
     }
-    let base = verify_bundle_with_keys(
+    let base = super::verify_bundle_inner(
         value,
         &BundleOptions {
             category: options.category,
             composed: Default::default(),
         },
         keys,
+        trusted,
     );
     let bundle = match value.as_object() {
         Some(b)
@@ -336,7 +354,7 @@ pub fn verify_bundle_strict_with_keys(
         .get("completeness_certificate")
         .and_then(Value::as_object)
         .unwrap_or(&empty);
-    let (checkpoint, signed) = strict_checkpoint(stated, certificate);
+    let (checkpoint, signed) = strict_checkpoint(stated, certificate, trusted);
 
     let mut interval = base.interval_coverage.clone();
     let mut membership = base.per_record_membership.clone();
@@ -406,10 +424,11 @@ pub fn verify_bundle_strict_with_keys(
         .and_then(Value::as_object)
         .and_then(|e| e.get(PARENT_LOG_WITNESS_KIND))
         .map(|block| {
-            let result = verify_parent_log_witness(
+            let result = super::parent_witness::verify_inner(
                 block,
                 signed.as_ref().map(|(s, cose)| (s, cose.as_slice())),
                 options.witness_directory,
+                trusted,
             );
             for extension in &mut base.extensions {
                 if extension.kind == PARENT_LOG_WITNESS_KIND {
@@ -449,8 +468,9 @@ pub fn verify_bundle_strict_with_keys(
 fn strict_checkpoint(
     stated: &Map<String, Value>,
     certificate: &Map<String, Value>,
+    trusted: super::TrustedKeys,
 ) -> (ClaimResult, Option<(SignedCheckpoint, Vec<u8>)>) {
-    let (claim, signed) = super::signed_checkpoint(stated, certificate);
+    let (claim, signed) = super::signed_checkpoint(stated, certificate, trusted);
     (
         claim,
         signed.map(|(decoded, cose)| (SignedCheckpoint::from(&decoded), cose)),
