@@ -3,8 +3,8 @@
 # Version updates for the ASG libraries this repository pins by exact version
 # (agent-action-capsule, capsule-*, checkpointed-local-log, evidencebook).
 # Nothing else is watched, so a third-party bump stays a deliberate change.
-# The ASG libraries are excluded from Dependabot's default 3-day cooldown, so
-# a release is picked up at once.
+# The ASG libraries are excluded from the default 3-day cooldown, so the next
+# run takes a release without waiting.
 # npm and cargo are plain entries, outside the multi-ecosystem group: grouped,
 # Dependabot registered no update job for them.
 version: 2
