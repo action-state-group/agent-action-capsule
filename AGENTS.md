@@ -56,7 +56,7 @@ changes. The neutrality and leak-lint content scans run only when their term
 lists are set as `NEUTRALITY_TERMS` and `LEAK_LINT_TERMS`; without them it says
 so and CI runs them.
 
-One exception: the checks that use UCP's own validator need inputs
+Exceptions: the checks that use UCP's own validator need inputs
 `scripts/check.sh` does not install, and skip without them.
 `schemas/check_ucp_extension_examples.py` skips checks 2 and 4 without
 `ucp-schema` 1.4.1 (`UCP_SCHEMA` or `PATH`), and the validator cases in
@@ -65,6 +65,8 @@ and `UCP_SCHEMAS` set to UCP's `source/schemas` at the `ucp_commit` in
 `vectors/adapters/ucp/cases.json` (see that directory's README). Supply those
 inputs to run them here; CI's `UCP_SCHEMA_REQUIRED=1` makes the extension
 checker fail instead of skip.
+Also not run: `conformance.yml`'s `typescript-mldsa` job (Node 24,
+`AAC_REQUIRE_MLDSA=1`); `scripts/check.sh` runs TypeScript on Node 22 only.
 
 ## Build and test one tree
 
