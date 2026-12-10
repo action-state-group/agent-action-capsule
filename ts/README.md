@@ -56,7 +56,9 @@ A log that signs checkpoints with ML-DSA-65 or ML-DSA-87 needs its key too:
 the `checkpointKeys` option of `verifyBundle`, `verifyComposed` and
 `buildEvidenceBundle`, each `{ logId, publicKey }` trusted for one log (the
 `TrustedKey` of `@action-state-group/cll`). The list covers the Bundle's
-checkpoint, its composed members' and its `parent-log-witness/v1` block's. When
+checkpoint, its composed members' and its `parent-log-witness/v1` block's. With
+`checkpointKeys`, `verifyComposed` verifies each member Bundle itself rather
+than through the caller's member verifier, which takes no keys. When
 it is given, even empty, a checkpoint verifies only under a key trusted for its
 log; without it an Ed25519 checkpoint verifies as before, and a carried
 History's anchor checkpoint stays Ed25519. CLL's browser verifier takes no

@@ -66,9 +66,9 @@ A log that signs checkpoints with ML-DSA-65 or ML-DSA-87 needs its signer too:
 one log. The list covers the Bundle's checkpoint, its composed members' and its
 `parent-log-witness/v1` block's; `VerifyCheckpointWithKeys`,
 `RecordLoggedUnderCheckpointWithKeys` and `VerifyParentLogWitnessWithKeys` take
-it directly. When the list is given, even empty, a checkpoint verifies only
-under a signer trusted for its log, never under the key its `kid` names;
-without it an Ed25519 checkpoint verifies as before. A carried History's anchor
+it directly. When `CheckpointKeys` is non-nil, an empty slice included, a
+checkpoint verifies only under a signer trusted for its log, never under the
+key its `kid` names; nil keeps the Ed25519 behaviour. A carried History's anchor
 checkpoint stays Ed25519, as its profile fixes.
 
 - `IntervalFrom: N` carries every record from seq N to the checkpoint tip, and
