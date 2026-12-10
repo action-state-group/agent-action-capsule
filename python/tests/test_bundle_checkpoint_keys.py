@@ -31,7 +31,12 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey 
 from test_bundle_producer import LOG_ID, TIMESTAMP, Records, capsule, make_log  # noqa: E402
 
 from agent_action_capsule import cosekey  # noqa: E402
-from agent_action_capsule.bundle import BundleBuildError, build_evidence_bundle, verify_bundle  # noqa: E402
+from agent_action_capsule.bundle import (  # noqa: E402
+    BundleBuildError,
+    build_evidence_bundle,
+    record_logged_under_checkpoint,
+    verify_bundle,
+)
 from agent_action_capsule.canonical import jcs  # noqa: E402
 from agent_action_capsule.composed import ComposedOptions, composed_digest, verify_composed  # noqa: E402
 from agent_action_capsule.parent_witness import leaf, node, verify_parent_log_witness  # noqa: E402
@@ -141,6 +146,10 @@ def test_a_cll_without_trusted_keys_refuses_them_and_still_verifies_ed25519(monk
     assert _checkpoint_status(bundle, None) == "pass"
     with pytest.raises(ValueError, match="0.11"):
         verify_bundle(bundle, checkpoint_keys=[ED25519])
+    with pytest.raises(ValueError, match="0.11"):
+        verify_composed({}, ComposedOptions(checkpoint_keys=[ED25519]))
+    with pytest.raises(ValueError, match="0.11"):
+        record_logged_under_checkpoint(bundle, bundle["root"], [ED25519])
     with pytest.raises(BundleBuildError, match="0.11"):
         build_evidence_bundle(source, root=root, interval_from=1, checkpoint_keys=[ED25519])
 
@@ -233,4 +242,49 @@ def test_parent_log_checkpoint_needs_the_key_bound_to_its_log():
     result = verify_parent_log_witness(block, signed, cose, checkpoint_keys=both)
     assert not any("signature_invalid" in f or "inclusion" in f for f in result.findings), result
     child_only = verify_parent_log_witness(block, signed, cose, checkpoint_keys=[signer.trusted()])
+    assert child_only.findings == ("parent_witness_parent_checkpoint_signature_invalid",)
+
+
+def _consistency(store, old_size: int, new_size: int) -> dict:
+    proof = core.consistency_proof(store, old_size, new_size)
+    return {
+        "v": proof.v, "kind": proof.kind, "old_size": proof.size_a, "new_size": proof.size_b,
+        "old_peaks": list(proof.old_peaks), "witness": [list(path) for path in proof.witness],
+        "new_peaks": list(proof.new_peaks),
+    }
+
+
+def test_verify_bundle_passes_the_keys_to_the_earlier_and_parent_checkpoints():
+    signer = MLDSASigner()
+    source, root = _source(signer)
+    keys = [signer.trusted(), signer.trusted("log:parent")]
+    bundle = build_evidence_bundle(source, root=root, interval_from=1, checkpoint_keys=keys)
+    values = [bytes.fromhex(record["capsule_id"]) for record in bundle["records"]]
+    values.sort(key=lambda value: bundle["completeness_certificate"]["memberships"][value.hex()]["log_coordinates"]["seq"])
+    _, _, whole = _signed_log(values, signer, LOG_ID)
+    earlier, earlier_cose, _ = _signed_log(values[:1], signer, LOG_ID)
+    sibling = hashlib.sha256(b"sibling").digest()
+    entry = node(leaf(LOG_ID, earlier["mmr_size"], earlier_cose, "salt"), sibling)
+    parent, parent_cose, store = _signed_log([entry], signer, "log:parent")
+    proof = core.inclusion_proof(store, 0, parent["mmr_size"])
+    b64u = lambda octets: base64.urlsafe_b64encode(octets).rstrip(b"=").decode()  # noqa: E731
+    bundle["extensions"] = {"parent-log-witness/v1": {
+        "log_id": LOG_ID, "size": earlier["mmr_size"], "salt": "salt", "index": 0, "path": [sibling.hex()],
+        "earlier": {
+            "checkpoint": {"cose": b64u(earlier_cose)},
+            "consistency_proof": _consistency(whole, earlier["mmr_size"], bundle["checkpoint"]["mmr_size"]),
+        },
+        "parent": {
+            "log_id": "log:parent", "checkpoint": {"cose": b64u(parent_cose)}, "entry_index": 0,
+            "inclusion_proof": {
+                "v": proof.v, "kind": proof.kind, "size": proof.size, "leaf_index": proof.leaf_index,
+                "witness": list(proof.witness), "peaks_left": list(proof.peaks_left),
+                "peaks_right": list(proof.peaks_right),
+            },
+        },
+    }}
+    result = verify_bundle(bundle, strict=True, checkpoint_keys=keys).parent_witness
+    # Every link holds; the parent checkpoint carries no receipt.
+    assert (result.status, result.findings) == ("withheld", ("witness_receipt_absent",)), result
+    child_only = verify_bundle(bundle, strict=True, checkpoint_keys=[signer.trusted()]).parent_witness
     assert child_only.findings == ("parent_witness_parent_checkpoint_signature_invalid",)

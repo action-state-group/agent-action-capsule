@@ -954,13 +954,14 @@ def sign_envelope(
         raise ValueError("issued_at must be YYYY-MM-DDTHH:MM:SSZ (profile §5.2)")
     if freshness is not None and not (_is_uint(freshness) or is_profile_time(freshness)):
         raise ValueError("freshness must be a size (0 to 2^53 - 1) or a YYYY-MM-DDTHH:MM:SSZ time")
-    _require_key_form(signer.key_id)
+    responder = signer.key_id
+    _require_key_form(responder)
     stub = Envelope(
         request_digest=request_digest(request_bytes),
         subject=subject,
         anchor_digest=anchor_digest,
         artifact=bytes(artifact),
-        responder=signer.key_id,
+        responder=responder,
         issued_at=issued_at,
         derivation=derivation,
         freshness=freshness,

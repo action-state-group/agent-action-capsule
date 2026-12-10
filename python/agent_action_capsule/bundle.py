@@ -366,7 +366,8 @@ def verify_bundle(
     ``composed_options.checkpoint_keys`` and a checkpoint (the Bundle's, a
     nested or parent log's) verifies only under one of these keys for its log,
     so an empty list trusts none. A carried History's anchor checkpoint is not
-    covered: its profile fixes Ed25519.
+    covered: its profile fixes Ed25519. Raises :class:`ValueError` for keys
+    the installed CLL cannot take.
 
     ``strict=True`` adds the checks a verifier handing a verdict to a person
     needs, and fills :attr:`BundleVerificationResult.verdict`:
@@ -833,10 +834,12 @@ def record_logged_under_checkpoint(
     ``leaf_index = seq - 1`` and the checkpoint's ``mmr_size``, and its proof
     verifies against the signed root, not a stated one. ``None`` otherwise,
     including when the checkpoint does not verify or CLL is not installed.
+    ``checkpoint_keys`` are :func:`verify_bundle`'s.
 
     It answers for this one record only: a failure elsewhere in the Bundle
     (another record, the range proof, a padding leaf) does not change it.
     -03 "Joins" reads a key from it for an unsigned root record."""
+    checkpoint_keys = _checkpoint_keys(checkpoint_keys)
     stated = bundle.get("checkpoint")
     certificate = bundle.get("completeness_certificate")
     if not isinstance(stated, Mapping) or not isinstance(certificate, Mapping):
@@ -1766,6 +1769,11 @@ def build_evidence_bundle(
     runtime cannot check) is refused. A signature that verifies shows a key
     the caller supplied, not that the key belongs to any named signer. Ed25519
     records need no key. The Bundle does not carry the keys.
+
+    ``checkpoint_keys`` are the keys trusted to sign the source's checkpoint,
+    as in ``verify_bundle``: required for an ML-DSA checkpoint, each bound to
+    one log, an empty list trusting none; they need
+    checkpointed-local-log>=0.11.
 
     Requires checkpointed-local-log (the ``bundle`` extra). Raises
     :class:`BundleBuildError` on every refusal, including any result

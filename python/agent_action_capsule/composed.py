@@ -19,7 +19,7 @@ import base64
 import hashlib
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
 from . import controller_binding as cb
@@ -293,6 +293,11 @@ def verify_composed(raw: Any, opts: ComposedOptions | None = None, coverage_inpu
     member bundles are verified recursively with ``opts`` and the same
     ``category_coverage`` inputs."""
     opts = opts or ComposedOptions()
+    if opts.checkpoint_keys is not None:
+        from .bundle import _checkpoint_keys
+
+        # One copy for the members and the joins alike.
+        opts = replace(opts, checkpoint_keys=_checkpoint_keys(opts.checkpoint_keys))
     coverage_inputs = coverage_inputs or {}
     block, reason = _parse_composed(raw)
     if reason:
