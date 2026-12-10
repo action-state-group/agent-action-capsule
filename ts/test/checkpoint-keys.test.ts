@@ -15,7 +15,7 @@ import {
   type ProofSource,
   type VerifyBundleOptions,
 } from "../src/bundle.js";
-import { verifyComposed } from "../src/composed.js";
+import { verifyComposed, type ComposedOptions } from "../src/composed.js";
 import { verifyParentLogWitness } from "../src/parent-witness.js";
 import { capsule, LOG_ID, LOG_KEY, makeLog, Records } from "./producer-log.js";
 
@@ -369,4 +369,29 @@ it("reaches a composed block's member Bundles", async () => {
     }
   }
   expect(members).toBeGreaterThan(0);
+
+  // The direct entry, with a member verifier that takes no keys.
+  const claims = async (container: Obj, options: ComposedOptions) => {
+    const composed = await verifyComposed(
+      (container.extensions as Obj)["composed/v1"],
+      (member) => verifyBundle(member),
+      options,
+    );
+    return composed.malformed
+      ? []
+      : composed.members.map((m) => m.bundle?.perRecordMembership);
+  };
+  let direct = 0;
+  for (const { container } of cases) {
+    const before = await claims(container, {});
+    const after = await claims(container, { checkpointKeys: [] });
+    before.forEach((claim, index) => {
+      if (claim?.status !== "pass" || claim.findings.length) return;
+      direct += 1;
+      expect(after[index]!.findings).toContain(
+        "checkpoint_authentication_invalid",
+      );
+    });
+  }
+  expect(direct).toBeGreaterThan(0);
 });
