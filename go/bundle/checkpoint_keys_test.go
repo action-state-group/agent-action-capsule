@@ -13,6 +13,7 @@ import (
 
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
+	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 	"github.com/action-state-group/checkpointed-local-log/go/store/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -167,6 +168,45 @@ type keyFixture struct {
 	// root record is unsigned and an empty-history member: both sides are
 	// keys their checkpoints' signer.
 	Composed map[string]interface{} `json:"composed"`
+	// Earlier is a parent-log-witness "earlier" block: the Bundle's log at
+	// one entry, and the consistency proof to its checkpoint.
+	Earlier map[string]interface{} `json:"earlier"`
+}
+
+// earlierBlock checkpoints the log at its first entry under the same key.
+func earlierBlock(t *testing.T, params mldsa.Parameters, leaves []string, records RecordSource) map[string]interface{} {
+	t.Helper()
+	source, _ := mldsaLog(t, params, 1, producerLogID, leaves[:1], records)
+	cose, err := source.Checkpoint(t.Context())
+	require.NoError(t, err)
+	tree, err := mmr.New(nil)
+	require.NoError(t, err)
+	for _, leaf := range leaves {
+		_, err = tree.AppendHexIdentity(leaf)
+		require.NoError(t, err)
+	}
+	first, err := checkpoint.ParseRecord(cose)
+	require.NoError(t, err)
+	proof, err := tree.ConsistencyProof(first.MMRSize, tree.Size())
+	require.NoError(t, err)
+	hexList := func(values [][]byte) []interface{} {
+		out := make([]interface{}, len(values))
+		for i, value := range values {
+			out[i] = hex.EncodeToString(value)
+		}
+		return out
+	}
+	witnesses := make([]interface{}, len(proof.Witness))
+	for i, path := range proof.Witness {
+		witnesses[i] = hexList(path)
+	}
+	wire := map[string]interface{}{
+		"v": proof.V, "kind": proof.Kind, "old_size": proof.OldSize, "new_size": proof.NewSize,
+		"old_peaks": hexList(proof.OldPeaks), "new_peaks": hexList(proof.NewPeaks), "witness": witnesses,
+	}
+	return map[string]interface{}{
+		"checkpoint": map[string]interface{}{"cose": strictB64URL.EncodeToString(cose)}, "consistency_proof": wire,
+	}
 }
 
 // unsignedChain is testChain's records with no producer envelope.
@@ -245,6 +285,7 @@ func TestCheckpointKeysFixture(t *testing.T) {
 				Name: c.name, LogID: producerLogID, PublicKey: hex.EncodeToString(trusted.PublicKey()),
 				OtherKey: hex.EncodeToString(other.PublicKey()), Bundle: built,
 				ParentCOSE: strictB64URL.EncodeToString(parentCOSE), Composed: composedFixture(t, c.params),
+				Earlier: earlierBlock(t, c.params, leaves, records),
 			})
 		}
 		raw, err := json.MarshalIndent(out, "", "  ")
@@ -298,7 +339,8 @@ func withParentWitness(t *testing.T, f keyFixture) map[string]interface{} {
 	record, err := checkpoint.ParseRecord(cose)
 	require.NoError(t, err)
 	bundle["extensions"] = map[string]interface{}{ParentLogWitnessKind: map[string]interface{}{
-		"log_id": stated["log_id"], "size": stated["mmr_size"], "salt": "s", "index": jsonInteger(0), "path": []interface{}{},
+		"log_id": stated["log_id"], "size": jsonInteger(1), "salt": "s", "index": jsonInteger(0), "path": []interface{}{},
+		"earlier": f.Earlier,
 		"parent": map[string]interface{}{
 			"log_id": "another-log", "checkpoint": map[string]interface{}{"cose": f.ParentCOSE},
 			"entry_index": jsonInteger(0),

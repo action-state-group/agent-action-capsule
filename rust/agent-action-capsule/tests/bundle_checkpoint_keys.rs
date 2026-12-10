@@ -280,7 +280,8 @@ fn strict_mode_passes_the_keys_to_the_parent_witness() {
                 .expect("the parent checkpoint")
                 .mmr_size;
         bundle["extensions"] = json!({"parent-log-witness/v1": {
-            "log_id": stated["log_id"], "size": stated["mmr_size"], "salt": "s", "index": 0, "path": [],
+            "log_id": stated["log_id"], "size": 1, "salt": "s", "index": 0, "path": [],
+            "earlier": fixture["earlier"],
             "parent": {
                 "log_id": "another-log", "checkpoint": {"cose": fixture["parent_cose"]}, "entry_index": 0,
                 "inclusion_proof": {

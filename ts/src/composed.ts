@@ -22,7 +22,7 @@ import {
 } from "./cose-receipt.js";
 import { verifyEd25519Strict } from "./ed25519-strict.js";
 import { isHex64, jcs, jsonDigest, sha256Hex } from "./json.js";
-import { recordLoggedUnderCheckpoint } from "./bundle.js";
+import { recordLoggedUnderCheckpoint, verifyBundle } from "./bundle.js";
 import type { TrustedKey } from "@action-state-group/cll";
 import { verifyRecordSignature } from "./producer-envelope-verification.js";
 import {
@@ -87,7 +87,11 @@ export interface ComposedOptions {
    * key belongs to any named signer.
    */
   readonly candidateKeys?: readonly CoseKey[];
-  /** The caller's checkpoint keys, as in `verifyBundle`. */
+  /**
+   * The caller's checkpoint keys, as in `verifyBundle`. Given, each member
+   * Bundle is verified with `verifyBundle` under them, not by the member
+   * verifier passed to `verifyComposed`.
+   */
   readonly checkpointKeys?: readonly TrustedKey[];
   readonly controllerBindings?: readonly Record<string, unknown>[];
   readonly bindingRevocations?: readonly Record<string, unknown>[];
@@ -266,11 +270,6 @@ export type ComposedResult =
 /** Verifies a carried member bundle (the containing verifier, recursively). */
 export type MemberBundleVerifier = (
   bundle: Record<string, unknown>,
-  /**
-   * Passed when `verifyComposed` was given `checkpointKeys`: the verifier
-   * must check the member's checkpoint under them (`verifyBundle` does).
-   */
-  options?: { readonly checkpointKeys: readonly TrustedKey[] },
 ) => Promise<{
   readonly bundleDigest?: string;
   readonly graphClosure: ComposedClaim;
@@ -1467,10 +1466,13 @@ async function verifyMember(
     failed.push(...checked.failed);
     withheld.push(...checked.withheld);
   } else if (m.outcome === "artifact") {
+    // A caller's verifier takes no keys, so under `checkpointKeys` the member
+    // is verified here: a list is never left to a callback to honour.
     const verification =
       options.checkpointKeys === undefined
         ? await verifyMemberBundle(m.body)
-        : await verifyMemberBundle(m.body, {
+        : await verifyBundle(m.body, {
+            ...options,
             checkpointKeys: options.checkpointKeys,
           });
     computed = verification.bundleDigest;

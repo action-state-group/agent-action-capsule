@@ -27,6 +27,7 @@ type Fixture = {
   other_key: string;
   bundle: Obj;
   parent_cose: string;
+  earlier: Obj;
   composed: Obj;
 };
 
@@ -141,8 +142,13 @@ describe.each(fixtures)("$name checkpoint", (f) => {
         "log_checkpoint",
       ]);
     }
+    // A member verifier that drops every option cannot widen the trust list.
     for (const options of [{}, { checkpointKeys: [] }]) {
-      const composed = await verifyComposed(f.composed, verifyBundle, options);
+      const composed = await verifyComposed(
+        f.composed,
+        (member) => verifyBundle(member),
+        options,
+      );
       if (composed.malformed) throw new Error("malformed");
       expect(composed.joins[0]!.result).toBe("not_derivable");
     }
@@ -165,10 +171,11 @@ describe.each(fixtures)("$name checkpoint", (f) => {
       extensions: {
         "parent-log-witness/v1": {
           log_id: stated.log_id,
-          size: stated.mmr_size,
+          size: 1,
           salt: "s",
           index: 0,
           path: [],
+          earlier: f.earlier,
           parent: {
             log_id: "another-log",
             checkpoint: { cose: f.parent_cose },
