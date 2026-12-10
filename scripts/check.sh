@@ -117,7 +117,7 @@ lanes() { # lanes <name>...: run lane_<name> functions in parallel
 # Setup, serial.
 for py in 3.9 3.12; do
   venv "py$py" "$py" -e "python[dev,transparent,anchor]"
-  VIRTUAL_ENV="$tmp/py$py" uv pip install -q "checkpointed-local-log>=0.9,<0.10" jsonschema
+  VIRTUAL_ENV="$tmp/py$py" uv pip install -q "checkpointed-local-log>=0.11,<0.12" jsonschema
 done
 venv bundle 3.12 -e "python[dev,bundle]" jsonschema
 venv schemas 3.12 -e "python[envelope]" jsonschema

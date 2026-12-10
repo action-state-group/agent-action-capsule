@@ -161,3 +161,37 @@ def test_a_checkpoint_range_subject_is_signed_and_read_back(gen, binding):
     back = er.parse_reply(env.encode(binding), binding=binding)
     assert isinstance(back, er.Envelope) and back.subject == er.Subject("checkpoint_range", (2, 5))
     back.verify()
+
+
+class _FixedSigner:
+    def __init__(self, sig: str, key_id):
+        self._sig, self.key_id, self.calls = sig, key_id, 0
+
+    def sign(self, body: bytes) -> tuple[str, str]:
+        self.calls += 1
+        return self._sig, self.key_id
+
+
+def _sign_with(signer):
+    return er.sign_envelope(REQUEST, er.Subject("record", RECORD), ANCHOR, ARTIFACT, signer=signer,
+                            issued_at=ISSUED_AT)
+
+
+def test_a_signature_outside_the_ed25519_form_signs_no_envelope():
+    # 3309 bytes is an ML-DSA-65 signature.
+    for sig in ("00" * 3309, "AB" * 64):
+        with pytest.raises(ValueError, match="Ed25519 signature"):
+            _sign_with(_FixedSigner(sig, "c" * 64))
+
+
+def test_a_key_id_outside_the_ed25519_form_is_refused_before_signing():
+    for key_id in ("c" * 66, "AB" * 32, b"c" * 32):
+        signer = _FixedSigner("00" * 64, key_id)
+        with pytest.raises(ValueError, match="Ed25519 public key"):
+            _sign_with(signer)
+        assert signer.calls == 0
+
+
+def test_a_placeholder_of_the_ed25519_form_still_builds():
+    # A caller that re-signs the envelope builds it under such a signer first.
+    assert _sign_with(_FixedSigner("00" * 64, "c" * 64)).sig == "00" * 64

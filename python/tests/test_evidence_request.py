@@ -20,6 +20,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 import agent_action_capsule.evidence_request as er
+from agent_action_capsule import cosekey
 from agent_action_capsule.evidence_request import (
     REASON_COVERAGE_UNSATISFIABLE,
     REASON_NO_SUCH_SUBJECT,
@@ -814,3 +815,39 @@ def test_only_a_recorded_absence_is_covered():
     with pytest.raises(ValueError):
         er.display_absence("recorded_absence", statements, responder_key=PRIMARY.key_id,
                            sent_at="2026-10-29T10:10:00Z", closed_at=None)
+
+
+class _MLDSASigner:
+    """A real ML-DSA-65 key, named by a 64-hex thumbprint as an Ed25519 key is."""
+
+    def __init__(self):
+        mldsa = pytest.importorskip("cryptography.hazmat.primitives.asymmetric.mldsa")
+        if not cosekey.mldsa_available(-49):
+            pytest.skip("no ML-DSA backend")
+        self._private = mldsa.MLDSA65PrivateKey.generate()
+        public = self._private.public_key().public_bytes_raw()
+        self.key_id = cosekey.thumbprint(cosekey.Key(cosekey.KTY_AKP, -49, 0, public), "sha256").hex()
+
+    def sign(self, body: bytes) -> tuple[str, str]:
+        return self._private.sign(body).hex(), self.key_id
+
+
+class _FixedSigner:
+    def __init__(self, sig: str, key_id):
+        self._sig, self.key_id = sig, key_id
+
+    def sign(self, body: bytes) -> tuple[str, str]:
+        return self._sig, self.key_id
+
+
+def test_a_signer_outside_the_ed25519_forms_signs_no_refusal():
+    digest = "a" * 64
+    for signer in (_MLDSASigner(), _FixedSigner("AB" * 64, "c" * 64), _FixedSigner("00" * 64, "c" * 66),
+                   _FixedSigner("00" * 64, b"c" * 32)):
+        with pytest.raises(ValueError, match="Ed25519"):
+            sign_refusal(digest, REASON_NO_SUCH_SUBJECT, signer=signer, issued_at=NOW)
+
+
+def test_answer_raises_rather_than_return_a_refusal_no_verifier_reads():
+    with pytest.raises(ValueError, match="Ed25519"):
+        answer(b"not a request", store=_store(), signer=_MLDSASigner(), now=NOW)

@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PYTHON = "3.12"
 # The extras python.yml installs, with the CLL reference the bundle tests need
 # and jsonschema for the schema tests: without either they are skipped, not failed.
-PY_ENV = ["--with-editable", "python[dev,transparent,anchor]", "--with", "checkpointed-local-log>=0.9,<0.10",
+PY_ENV = ["--with-editable", "python[dev,transparent,anchor]", "--with", "checkpointed-local-log>=0.11,<0.12",
           "--with", "jsonschema"]
 SCHEMA_ENV = ["--with-editable", "python[envelope]", "--with", "jsonschema"]
 SPEC_CHECKS = [
