@@ -141,7 +141,7 @@ fn verify_names_what_is_wrong() {
         env.verify_for_profile(PROFILE_V1, &k.verifying_key(), REQUEST),
         Err(EnvelopeError::Profile)
     );
-    // So does v2 (spec/interop-profile-v2.md, "How to read this revision").
+    // So does v2 (spec/interop-profile-v2.md §6.2).
     let v2 = sign_with_profile(PROFILE_V2, REQUEST, parts(), &k).unwrap();
     assert_eq!(
         v2.verify_for_profile(PROFILE_V2, &k.verifying_key(), REQUEST),

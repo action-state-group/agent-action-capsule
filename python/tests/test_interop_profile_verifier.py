@@ -597,7 +597,7 @@ def test_worked_examples_verify_under_their_identifier(version):
          Exchange(Message(request_b, "application/cbor"), [], Message(absence, "application/json"))],
         requirements=["r-record"])
     assert result.exchanges[0].replies[0].requirements["r-record"].status == "NOT_FOUND"
-    assert result.exchanges[1].absence.evidence[0]["digest"] == _value_after(text, 
+    assert result.exchanges[1].absence.evidence[0]["digest"] == _value_after(text,
         "**Absence record.**", "absence record digest")
     a2a = json.loads(re.sub(r"^.*?\n\n", "", block("**Example (informative).** Request B of §10"), flags=re.S))
     mcp = json.loads(block("**Example (informative).** The same request B, as a `tools/call`"))

@@ -20,8 +20,8 @@ one recipient. It is a frozen input, a byte copy of the run of the personal-agen
 level, and nothing here rewrites it. `run` in `vectors.json` and `manifest.json` names it with its
 SHA-256.
 
-`python/scripts/generate_coverage_declaration_v0_vectors.py` writes every file except this README.
-It reads the run through `python/scripts/coverage_declaration_run.py`, uses no repository implementation, and states every expected status by hand from
+`python/scripts/generate_coverage_declaration_v0_vectors.py` writes every file except this README and
+`responder-run.json`, which must be kept: it reads the run through `python/scripts/coverage_declaration_run.py`, uses no repository implementation, and states every expected status by hand from
 the profile text. Each case's `source` says where its octets come from:
 
 - `responder`: the run's requests and replies, unchanged;

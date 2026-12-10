@@ -213,7 +213,7 @@ that to every object it defines.
 | Request fields | `subject`, `coverage`, `derivation`, `deadline`, `nonce`, `route`; profile extension `profile`; ER's `categories` is ignored (§6.1) | ER §3; P-2; P-64 |
 | Subject forms | `full_history`, `checkpoints`, `record`, `range`, `correlation`, `exchange` | ER §3.1 |
 | Coverage members | `expected_pin`, `min_freshness` | ER §3.2 |
-| Refusal members | `request_digest`, `reason`, `issued_at`, `key_id`, `sig`; optional `detail` | ER §4.2; ERV A7; P-6 |
+| Refusal members | `request_digest`, `reason`, `issued_at`, `key_id`, `sig`; optional `detail`, and `policy_digest` (§6.3) | ER §4.2; ERV A7; P-6; P-69 |
 | Refusal reasons | the eight tokens of §9.1 | ER §13 |
 | Envelope members | `profile`, `request_digest`, `subject`, `derivation`, `anchor`, `artifact_digest`, `verification`, `responder`, `issued_at`, `sig`, `artifact`, `verification_content`, `retention` | P-7 |
 | Anchor members | `digest`, `freshness` | P-7 |
@@ -1063,8 +1063,8 @@ established.
 The vectors are those of `evidence-interop/0`, in `vectors/coverage-declaration-v0/`. Nothing in
 §6.7 changes in `evidence-interop/1` or `evidence-interop/2`, so no later set is generated: the exchanges in them name
 `evidence-interop/0`, and a verifier implementing both identifiers checks them under it [P-65].
-`python/scripts/generate_coverage_declaration_v0_vectors.py` generates them from the run in
-`vectors/personal-history-basic-v0/`, and `python/tests/test_coverage_declaration_v0_vectors.py`
+`python/scripts/generate_coverage_declaration_v0_vectors.py` generates them from the frozen
+`vectors/coverage-declaration-v0/responder-run.json`, which it reads and never writes, and `python/tests/test_coverage_declaration_v0_vectors.py`
 checks them. They pin trust, verification policy, contract and evaluation time as §11.5 does.
 
 As in §11.5, some formats are fixed for the vectors only and are not registered:
@@ -2689,17 +2689,16 @@ Rules:
   Card [P-41]. A manifest tailored to its caller is a per-audience statement, which is what caller
   invariance forbids for artifacts [ER §5]. Two manifests are the same when their JCS
   serializations are equal.
-- Over the HTTP binding the manifest is served at one fixed path, `/.well-known/evidence-
-  manifest`, relative to the origin of the responder's HTTP binding [ER §10; P-70]. A requester
-  that knows only that origin fetches it with `GET`. The response body is the JCS serialization of
-  the manifest and its media type is `application/json` (parameters such as `charset` do not
-  change the media type [RFC 9110 §8.3.1]), so its octets equal the JCS serialization of the A2A
-  `params` value and of the `evidence_manifest` result. The resource is static and carries no
-  envelope [ER §10]. A responder that serves the HTTP binding and publishes a manifest MUST serve
-  it at this path, unless it shares its origin with another responder. Authentication, caller and
-  request headers do not change the body (previous rule). The path adds no member, token or
-  outcome word to the manifest. The path belongs to an origin [RFC 8615], so responders that share
-  an origin do not use it.
+- Over the HTTP binding the manifest is served at one fixed path, `/.well-known/evidence- manifest`,
+  relative to the origin of the responder's HTTP binding [ER §10; P-70]. A requester that knows only
+  that origin fetches it with `GET`. The response body is the JCS serialization of the manifest and
+  its media type is `application/json` (parameters such as `charset` do not change the media type
+  [RFC 9110 §8.3.1]), so its octets equal the JCS serialization of the A2A `params` value and of the
+  `evidence_manifest` result. The resource is static and carries no envelope [ER §10]. A responder
+  that serves the HTTP binding and publishes a manifest MUST serve it at this path, unless it shares
+  its origin with another responder. Authentication, caller and request headers do not change the
+  body (previous rule). The path adds no member, token or outcome word to the manifest. The path
+  belongs to an origin [RFC 8615], so responders that share an origin do not use it.
 - A responder MUST NOT include members or tokens beyond those defined by the profile identifiers
   it lists in `profiles` [P-41]. A requester forming a request ignores a member or token it does
   not know [P-41]. A verifier reports one through `manifest_form` (§11.4.7), because an unexpected
@@ -3046,7 +3045,8 @@ and MCP's tasks extension. Filling any of them only adds objects, rows and prope
 The vectors are in `vectors/interop-profile-v2/`. `python/scripts/generate_interop_profile_v0_vectors.py
 --profile 2` generates them deterministically, and `python/tests/test_interop_profile_v2_vectors.py`
 checks them. Every request, envelope, acceptance record, lifecycle statement and manifest in them
-names `evidence-interop/2`, and the version cases use `evidence-interop/1` as the other identifier.
+names `evidence-interop/2` unless a case is about another identifier; the version cases use
+`evidence-interop/1` as the other identifier.
 The sets of `evidence-interop/0` and `evidence-interop/1` are frozen with those revisions.
 Each case pins:
 
