@@ -29,8 +29,9 @@ func TestRecordCorpusCoversEveryCombination(t *testing.T) {
 	for i, c := range corpus.Cases {
 		byName[c.Name] = i
 	}
-	require.Len(t, byName, 16)
-	require.Len(t, corpus.Cases, 16)
+	// The 16 combinations, then the key-resolution cases.
+	require.Len(t, byName, 23)
+	require.Len(t, corpus.Cases, 23)
 	_, id := capsule()
 	for _, alg := range []string{"mldsa65", "mldsa87"} {
 		number := map[string]int{"mldsa65": algMLDSA65, "mldsa87": algMLDSA87}[alg]

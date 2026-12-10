@@ -673,6 +673,15 @@ hash the decoded length selects: 32 octets for SHA-256, or 48 octets for
 SHA-384 (ML-DSA-87 only). That hash need not be the
 one the envelope's `kid` uses. A record whose `key_id` does not name the key
 under which its envelope verifies has a producer signature that does not
+verify. A record whose ML-DSA envelope is otherwise valid (well formed, over
+the record's `capsule_id`, with a `kid` and signature of its algorithm's
+lengths) but whose `kid` matches none of the verifier's candidate keys has a
+producer signature the verifier could not check. That result is distinct from
+a signature that does not verify (Key discovery in
+{{I-D.mih-scitt-agent-action-capsule}}) and is never a verified one. The
+exception is a record whose `key_id` cannot name the key `kid` names, either
+because its length is one the envelope's algorithm does not allow or because
+it has `kid`'s length and a different value: its producer signature does not
 verify.
 
 # Category Coverage {#category-coverage}

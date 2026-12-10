@@ -13,6 +13,7 @@ import pytest
 pytest.importorskip("cll.checkpoint.index")
 pytest.importorskip("scitt_cose")
 
+from agent_action_capsule import cosekey  # noqa: E402
 from agent_action_capsule.bundle import verify_bundle  # noqa: E402
 from agent_action_capsule.producer_envelope import verify_record_signature  # noqa: E402
 
@@ -82,16 +83,19 @@ def test_strict_case(case):
         strict=True,
         require_signature=options["require_signature"],
         witness_directory=VECTORS["witness_directory"] if options["witness_directory"] else None,
+        candidate_keys=[cosekey.parse(bytes.fromhex(k)) for k in options.get("candidate_keys", [])],
     )
-    expect = {"kind_ok": True, **case["expect"]}
-    assert _observed(result) == expect
+    expected = case["expect"]
+    if "expect_without_mldsa" in case and not cosekey.mldsa_available():
+        expected = case["expect_without_mldsa"]
+    assert _observed(result) == {"kind_ok": True, **expected}
 
 
 @pytest.mark.parametrize("case", VECTORS["record_signatures"], ids=lambda c: c["id"])
 def test_record_signature_case(case):
     verdict, messages = verify_record_signature(case["record"])
     assert verdict == case["expect"]
-    assert bool(messages) == (verdict == "invalid")
+    assert bool(messages) == (verdict in ("invalid", "unchecked"))
 
 
 def test_non_strict_results_are_unchanged_by_the_strict_fields():

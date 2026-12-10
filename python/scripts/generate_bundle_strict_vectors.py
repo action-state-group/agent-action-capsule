@@ -558,10 +558,24 @@ def records_expect(bundle: dict, signature: dict[int, str] | None = None, identi
 
 
 def case(case_id: str, description: str, bundle: dict, expect: dict, **options: Any) -> dict:
-    return {"id": case_id, "description": description, "options": {
+    out = {"id": case_id, "description": description, "options": {
         "require_signature": options.get("require_signature", False),
         "witness_directory": options.get("witness_directory", False),
     }, "bundle": bundle, "expect": expect}
+    # ML-DSA candidate keys (hex COSE_Key), and the result of a runtime that
+    # cannot check ML-DSA where it differs.
+    if "candidate_keys" in options:
+        out["options"]["candidate_keys"] = options["candidate_keys"]
+    if "expect_without_mldsa" in options:
+        out["expect_without_mldsa"] = options["expect_without_mldsa"]
+    return out
+
+
+def pq_record_case(name: str) -> dict:
+    """A case of the Go-generated ML-DSA record corpus, by name."""
+    corpus = json.loads((ROOT / "vectors" / "pq-mldsa" / "record" / "vectors.json").read_text(encoding="utf-8"))
+    (found,) = [c for c in corpus["cases"] if c["name"] == name]
+    return found
 
 
 def _with_witnesses(bundle: dict, *receipts: dict) -> dict:
@@ -709,6 +723,49 @@ def build_cases() -> list[dict]:
             signatures=claim("fail", f"producer_signature_invalid:{ids[0]}")),
          "witnesses": ABSENT, "records": records_expect(forged, {0: "invalid"}),
          "checkpoint_authenticated": True, "signer_matches_checkpoint": False},
+    ))
+
+    # An ML-DSA-65 record signed by the Go generator (vectors/pq-mldsa/record),
+    # so no ML-DSA signer is needed here. With no candidate key its kid is
+    # unresolved: a check that could not run (AAC -07 Key discovery).
+    mldsa = pq_record_case("mldsa65-key-unresolved")["record"]
+    unresolved = bundle_over([mldsa, *base_records[1:]])
+    mldsa_id = mldsa["capsule_id"]
+    cases.append(case(
+        "incomplete-mldsa-record-key-unresolved",
+        "The first record is ML-DSA-65 and no candidate key matches its kid: its signature could not be checked.",
+        unresolved,
+        {"verdict": "INCOMPLETE", "claims": claims(
+            signatures=claim("withheld", f"producer_signature_unchecked:{mldsa_id}")),
+         "witnesses": ABSENT, "records": records_expect(unresolved, {0: "unchecked"}),
+         "checkpoint_authenticated": True, "signer_matches_checkpoint": False},
+    ))
+    cases.append(case(
+        "neg-mldsa-record-key-unresolved-signature-required",
+        "The same Bundle, checked with require_signature.",
+        unresolved,
+        {"verdict": "INVALID", "claims": claims(
+            signatures=claim("fail", f"producer_signature_unchecked:{mldsa_id}")),
+         "witnesses": ABSENT, "records": records_expect(unresolved, {0: "unchecked"}),
+         "checkpoint_authenticated": True, "signer_matches_checkpoint": False},
+        require_signature=True,
+    ))
+    altered_case = pq_record_case("mldsa65-signature-altered")
+    altered = bundle_over([altered_case["record"], *base_records[1:]])
+    altered_unchecked = {"verdict": "INCOMPLETE", "claims": claims(
+        signatures=claim("withheld", f"producer_signature_unchecked:{mldsa_id}")),
+        "witnesses": ABSENT, "records": records_expect(altered, {0: "unchecked"}),
+        "checkpoint_authenticated": True, "signer_matches_checkpoint": False}
+    cases.append(case(
+        "neg-mldsa-record-signature-altered",
+        "The first record is ML-DSA-65, its signer's key is supplied as a candidate, and its signature's last byte "
+        "is flipped: it does not verify. A runtime that cannot check ML-DSA reports expect_without_mldsa.",
+        altered,
+        {"verdict": "INVALID", "claims": claims(
+            signatures=claim("fail", f"producer_signature_invalid:{mldsa_id}")),
+         "witnesses": ABSENT, "records": records_expect(altered, {0: "invalid"}),
+         "checkpoint_authenticated": True, "signer_matches_checkpoint": False},
+        candidate_keys=altered_case["keys"], expect_without_mldsa=altered_unchecked,
     ))
 
     edited = copy.deepcopy(base)
@@ -1278,6 +1335,9 @@ def record_cases() -> list[dict]:
     return [
         {"id": "authored-jcs", "description": "A format-4 record signed by its key_id.", "record": jcs_record,
          "expect": "authored"},
+        {"id": "unchecked-mldsa-key-unresolved", "description": "An ML-DSA-65 record (vectors/pq-mldsa/record "
+         "mldsa65-key-unresolved) checked with no candidate keys: no key matches its kid, so its signature could "
+         "not be checked.", "record": pq_record_case("mldsa65-key-unresolved")["record"], "expect": "unchecked"},
         {"id": "invalid-no-canonicalization", "description": "A vintage record with no canonicalization_id, signed "
          "over its jcs-n Capsule ID (chain dropped, null and empty members removed): the withdrawn construction is "
          "not recomputed.", "record": vintage_signed, "expect": "invalid"},

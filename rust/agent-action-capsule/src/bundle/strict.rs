@@ -14,7 +14,7 @@ use super::{
 use super::{CategoryInputs, ClaimResult, VerificationResult, SELECTION_PRODUCER_SELECTED};
 use crate::cosekey;
 use crate::disclosure;
-use crate::envelope::{self, INVALID, UNCLAIMED};
+use crate::envelope::{self, INVALID, UNCHECKED, UNCLAIMED};
 use crate::witness::{self, SignedCheckpoint, WitnessReceiptResult};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -42,9 +42,10 @@ pub struct RecordResult {
     pub capsule_id: String,
     /// The plain verifier verified the record under its carried `capsule_id`.
     pub identity_ok: bool,
-    /// [`envelope::AUTHORED`], [`envelope::UNCLAIMED`] or
-    /// [`envelope::INVALID`] ([`envelope::verify_record_signature_with_keys`],
-    /// with no keys from [`verify_bundle_strict`]).
+    /// [`envelope::AUTHORED`], [`envelope::UNCLAIMED`], [`envelope::INVALID`]
+    /// or [`envelope::UNCHECKED`]
+    /// ([`envelope::verify_record_signature_with_keys`], with no keys from
+    /// [`verify_bundle_strict`]).
     pub signature: String,
     pub key_id: Option<String>,
     /// The record's log position, as its membership states it.
@@ -295,36 +296,36 @@ pub fn verify_bundle_strict_with_keys(
         findings: identity_findings,
     };
 
-    let invalid = records.iter().filter(|r| r.signature == INVALID);
-    let unclaimed: Vec<&RecordResult> = records
-        .iter()
-        .filter(|r| r.signature == UNCLAIMED)
-        .collect();
-    let signature_findings: Vec<String> = invalid
-        .clone()
+    // Findings run invalid, then unchecked, then unclaimed, as in Python. An
+    // unchecked signature (no candidate key matched its kid) is never a pass.
+    fn graded<'a>(
+        records: &'a [RecordResult],
+        verdict: &'a str,
+    ) -> impl Iterator<Item = &'a RecordResult> + 'a {
+        records.iter().filter(move |r| r.signature == verdict)
+    }
+    let invalid = graded(&records, INVALID).count();
+    let not_checked = graded(&records, UNCHECKED).count() + graded(&records, UNCLAIMED).count();
+    let signature_findings: Vec<String> = graded(&records, INVALID)
         .map(|r| format!("producer_signature_invalid:{}", r.capsule_id))
         .chain(
-            unclaimed
-                .iter()
+            graded(&records, UNCHECKED)
+                .map(|r| format!("producer_signature_unchecked:{}", r.capsule_id)),
+        )
+        .chain(
+            graded(&records, UNCLAIMED)
                 .map(|r| format!("producer_signature_unclaimed:{}", r.capsule_id)),
         )
         .collect();
-    let signatures = if invalid.count() > 0
-        || (!unclaimed.is_empty() && options.require_signature)
-        || records.is_empty()
-    {
-        ClaimResult::fail(signature_findings)
-    } else {
-        ClaimResult {
-            status: if unclaimed.is_empty() {
-                "pass"
-            } else {
-                "withheld"
+    let signatures =
+        if invalid > 0 || (not_checked > 0 && options.require_signature) || records.is_empty() {
+            ClaimResult::fail(signature_findings)
+        } else {
+            ClaimResult {
+                status: if not_checked == 0 { "pass" } else { "withheld" }.to_string(),
+                findings: signature_findings,
             }
-            .to_string(),
-            findings: signature_findings,
-        }
-    };
+        };
 
     let empty = Map::new();
     let stated = bundle

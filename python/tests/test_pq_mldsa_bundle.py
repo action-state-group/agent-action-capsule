@@ -72,9 +72,12 @@ def test_strict_bundle_verifies_ml_dsa_records_only_with_their_key() -> None:
         result = verify_bundle(body, strict=True, candidate_keys=_keys(case))
         assert [r.signature for r in result.records] == ["authored"]
         assert result.signatures.status == "pass"
+        # No key: unresolved, a check that could not run, never a pass.
         without = verify_bundle(body, strict=True)
-        assert [r.signature for r in without.records] == ["invalid"]
-        assert without.signatures.status == "fail"
+        assert [r.signature for r in without.records] == ["unchecked"]
+        assert without.signatures.status == "withheld"
+        assert without.signatures.findings == (f"producer_signature_unchecked:{without.records[0].capsule_id}",)
+        assert verify_bundle(body, strict=True, require_signature=True).signatures.status == "fail"
 
 
 def test_embedded_composed_extension_takes_the_bundle_keys() -> None:

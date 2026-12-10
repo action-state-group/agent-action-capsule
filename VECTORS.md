@@ -82,9 +82,9 @@ of any positive vector's `input.json`, run the language's command, then
 | `vectors/capsule/` | `draft-mih-scitt-agent-action-capsule-05` (format 4, Class-1) | record, verify | 144 |
 | `provenance-mode-vectors/` | `draft-mih-scitt-agent-action-capsule-05` (provenance mode) | record, verify | 27 |
 | `vectors/producer-envelope/` | `draft-mih-scitt-agent-action-capsule-04#producer-envelope` | record, verify | 49 |
-| `vectors/pq-mldsa/` | `draft-mih-scitt-agent-action-capsule-07` (Signature algorithms; Cross-algorithm re-anchoring); `draft-mih-zhang-agent-disclosure-bundle-04` (`composed/v1` `same_key` over ML-DSA keys) | verify | 45 |
+| `vectors/pq-mldsa/` | `draft-mih-scitt-agent-action-capsule-07` (Signature algorithms; Cross-algorithm re-anchoring); `draft-mih-zhang-agent-disclosure-bundle-04` (`composed/v1` `same_key` over ML-DSA keys) | verify | 52 |
 | `vectors/pq-mldsa/envelope/` | `draft-mih-scitt-agent-action-capsule-07` (Signature algorithms; the envelope subset of the set above, run by the implementations that verify Producer Envelopes) | verify | 11 |
-| `vectors/pq-mldsa/record/` | `draft-mih-scitt-agent-action-capsule-07` (Signature algorithms; the record-level verdict subset of the set above) | verify | 16 |
+| `vectors/pq-mldsa/record/` | `draft-mih-scitt-agent-action-capsule-07` (Signature algorithms; the record-level verdict subset of the set above) | verify | 23 |
 | `vectors/pq-mldsa/same-key/` | `draft-mih-zhang-agent-disclosure-bundle-04` (`composed/v1` Joins: `same_key` compares the key that verified, so both thumbprints of one ML-DSA-87 key join; and a `key_id` names the verified key in its own hash; Observers: one verified public key makes an agreement redundant; the subset of the set above run by the composed verifiers that take candidate keys) | verify | 6 |
 | `vectors/disclosure-envelope/` | `draft-mih-agent-disclosure-envelope-00` | record, verify | 9 |
 | `vectors/disclosure-policy/` | none: non-normative tooling (the plain disclosure policy file, `docs/disclosure-policy.md`) | record | 28 |
@@ -101,7 +101,7 @@ of any positive vector's `input.json`, run the language's command, then
 | `vectors/bundle/parent-log-witness/` | `draft-mih-zhang-agent-disclosure-bundle-03` (`parent-log-witness/v1`) | verify | 36 |
 | `vectors/bundle/producer-key/` | `draft-mih-zhang-agent-disclosure-bundle-01` (`producer-key/v1`); -03 strict `countersign/v1` (#677) | pack, verify | 10 |
 | `vectors/bundle/report-single-record.json` | `draft-mih-zhang-agent-disclosure-bundle-00` (report of one record) | report | 3 |
-| `vectors/bundle/strict/` | Evidence Bundle strict verification | verify | 110 |
+| `vectors/bundle/strict/` | Evidence Bundle strict verification | verify | 114 |
 | `vectors/bundle/fragment/` | `draft-mih-zhang-agent-disclosure-bundle` (Fragment Codec) | pack, report | 7 |
 | `vectors/minimum-necessary/` | `spec/REGISTRY.md` §10, §14, §16 (provisional entries) | pack, verify | 15 |
 | `vectors/evidence-layer/padding/` | `draft-mih-agent-evidence-layer-00` (What a Checkpoint Reveals) | record, verify | 17 |
@@ -113,8 +113,8 @@ of any positive vector's `input.json`, run the language's command, then
 
 Counts that are not a set's own case list: `vectors/cross-language/` is the 54
 Ed25519 and 14 COSE cases of `cll-ed25519-vectors.json` plus one case for each
-of its five other input files; `vectors/bundle/strict/` is its 99 `cases` plus
-its 11 `record_signatures`.
+of its five other input files; `vectors/bundle/strict/` is its 102 `cases` plus
+its 12 `record_signatures`.
 
 ## Request, respond and the interop profile
 

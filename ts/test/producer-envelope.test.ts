@@ -436,8 +436,9 @@ describe("a runtime with no SubtleCrypto", () => {
             await verifyProducerEnvelope(capsuleId, envelope, [other.key])
           ).findings.map((f) => f.code),
         ).toEqual(["envelope_key_unresolved"]);
+        // Unresolved: a check that could not run (AAC -07 Key discovery).
         expect((await verifyRecordSignature(rec, [other.key])).verdict).toBe(
-          "invalid",
+          "unchecked",
         );
       } finally {
         vi.unstubAllGlobals();
@@ -486,9 +487,12 @@ describe("record-level ML-DSA signatures", () => {
             )
           ).verdict,
         ).toBe("invalid");
+        // No candidate key: unresolved, a check that could not run.
         const unresolved = await verifyRecordSignature(rec);
-        expect(unresolved.verdict).toBe("invalid");
-        expect(unresolved.messages[0]).toMatch(/envelope_key_unresolved/);
+        expect(unresolved.verdict).toBe("unchecked");
+        expect(unresolved.messages[0]).toMatch(
+          /producer envelope key not resolved \(envelope_key_unresolved\): no candidate key has the COSE Key Thumbprint in kid$/,
+        );
         expect(unresolved.messages[0]).not.toMatch(/Ed25519/);
         const tampered = {
           ...rec,
@@ -592,9 +596,10 @@ describe("an ML-DSA record whose key_id and kid use different thumbprint hashes"
       vi.stubGlobal("crypto", { subtle: undefined });
       try {
         expect(await grade(record, keys)).toBe("unchecked");
-        // A candidate that cannot be the signing key rules nothing in.
+        // A candidate that cannot be the signing key matches no kid: the key
+        // is unresolved, so the signature could not be checked.
         const empty: CoseKey = { ...s.key, pub: new Uint8Array() };
-        expect(await grade(record, [empty])).toBe("invalid");
+        expect(await grade(record, [empty])).toBe("unchecked");
         const sameHash = {
           ...record,
           key_id: hexOf(
@@ -605,7 +610,7 @@ describe("an ML-DSA record whose key_id and kid use different thumbprint hashes"
             ))!.kid!,
           ),
         };
-        expect(await grade(sameHash, [empty])).toBe("invalid");
+        expect(await grade(sameHash, [empty])).toBe("unchecked");
       } finally {
         vi.unstubAllGlobals();
       }

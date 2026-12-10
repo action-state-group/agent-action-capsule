@@ -36,12 +36,12 @@ func TestSignatureRecordSignatureVectors(t *testing.T) {
 			var out, errOut bytes.Buffer
 			code := signature(bytes.NewReader(testCase.Record), &out, &errOut)
 			require.Equal(t, testCase.Expect+"\n", out.String())
-			require.Equal(t, map[string]int{"authored": 0, "invalid": 1, "unclaimed": 3}[testCase.Expect], code)
-			require.Equal(t, testCase.Expect == "invalid", errOut.Len() != 0)
+			require.Equal(t, map[string]int{"authored": 0, "invalid": 1, "unclaimed": 3, "unchecked": 4}[testCase.Expect], code)
+			require.Equal(t, testCase.Expect == "invalid" || testCase.Expect == "unchecked", errOut.Len() != 0)
 		})
 		seen[testCase.Expect] = true
 	}
-	require.Equal(t, map[string]bool{"authored": true, "invalid": true, "unclaimed": true}, seen)
+	require.Equal(t, map[string]bool{"authored": true, "invalid": true, "unclaimed": true, "unchecked": true}, seen)
 }
 
 func TestSignatureRefusesInput(t *testing.T) {

@@ -1894,8 +1894,9 @@ def build_unproven_bundle(
     with ML-DSA (-49, -50), used only to check the result: the records are
     carried as given, and an ML-DSA record's ``key_id`` is a thumbprint of the
     key that verifies it. A record whose signature does not verify under them is
-    refused; one this runtime cannot check is carried, and ``verify_bundle``
-    never counts it as a pass."""
+    refused. One whose ``kid`` none of them matches, while its ``key_id`` could
+    name that key, or one this runtime cannot check, is carried as
+    ``unchecked``, and ``verify_bundle`` never counts it as a pass."""
     candidate_keys = tuple(candidate_keys or ())
     disclosures = {k: dict(v) if isinstance(v, Mapping) else v for k, v in (disclosures or {}).items()}
     _check_options(closure_depth, disclosures, suppressed_fields, None, {})

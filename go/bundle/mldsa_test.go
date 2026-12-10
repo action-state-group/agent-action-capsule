@@ -121,7 +121,8 @@ func TestComposedSameKeyMLDSA(t *testing.T) {
 			require.Len(t, strict.Records, 1)
 			signature := envelope.Authored
 			if tc.source == KeySourceNone {
-				signature = envelope.Invalid
+				// No candidate matches the kid: the signature could not be checked.
+				signature = envelope.Unchecked
 			}
 			assert.Equal(t, signature, strict.Records[0].Signature)
 			for path, composed := range map[string]ComposedResult{
@@ -178,16 +179,28 @@ func TestBuildAndStrictVerifyMLDSA(t *testing.T) {
 
 			unproven, err := BuildUnprovenBundle([]map[string]interface{}{carried}, cid(record), UnprovenOptions{CandidateKeys: keys})
 			require.NoError(t, err)
-			for _, refused := range [][]cosekey.Key{nil, {wrong.key}} {
-				_, err = BuildUnprovenBundle([]map[string]interface{}{carried}, cid(record), UnprovenOptions{CandidateKeys: refused})
-				requireRefusal(t, err, "does not verify")
+			// With no matching candidate the record's signature could not be
+			// checked: it is carried, and strict verification never counts it
+			// as a pass (INCOMPLETE), as for a runtime that cannot check it.
+			for _, unresolved := range [][]cosekey.Key{nil, {wrong.key}} {
+				carriedUnchecked, err := BuildUnprovenBundle([]map[string]interface{}{carried}, cid(record), UnprovenOptions{CandidateKeys: unresolved})
+				require.NoError(t, err)
+				assert.Equal(t, envelope.Unchecked, VerifyStrict(carriedUnchecked, StrictOptions{Options: Options{CandidateKeys: unresolved}}).Records[0].Signature)
 			}
 
 			for _, value := range []map[string]interface{}{built, unproven} {
 				verified := VerifyStrict(value, StrictOptions{Options: Options{CandidateKeys: keys}})
 				require.Len(t, verified.Records, 1)
 				assert.Equal(t, envelope.Authored, verified.Records[0].Signature)
-				assert.Equal(t, envelope.Invalid, VerifyStrict(value, StrictOptions{}).Records[0].Signature)
+				// No candidate key: unresolved, a check that could not run.
+				without := VerifyStrict(value, StrictOptions{})
+				assert.Equal(t, envelope.Unchecked, without.Records[0].Signature)
+				assert.Equal(t, VerdictIncomplete, without.Verdict)
+				assert.Equal(t, NamedClaim{Name: "signatures", ClaimResult: ClaimResult{Status: "withheld",
+					Findings: []string{"producer_signature_unchecked:" + verified.Records[0].CapsuleID}}}, without.Claims[1])
+				required := VerifyStrict(value, StrictOptions{RequireSignature: true})
+				assert.Equal(t, "fail", required.Claims[1].Status)
+				assert.Equal(t, VerdictInvalid, required.Verdict)
 			}
 		})
 	}

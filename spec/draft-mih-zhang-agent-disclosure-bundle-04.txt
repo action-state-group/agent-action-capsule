@@ -81,11 +81,11 @@ Table of Contents
      6.3.  Non-Record Leaves . . . . . . . . . . . . . . . . . . . .  11
      6.4.  Wire Forms  . . . . . . . . . . . . . . . . . . . . . . .  13
    7.  Category Coverage . . . . . . . . . . . . . . . . . . . . . .  16
-     7.1.  Statuses  . . . . . . . . . . . . . . . . . . . . . . . .  16
-     7.2.  Signature . . . . . . . . . . . . . . . . . . . . . . . .  17
+     7.1.  Statuses  . . . . . . . . . . . . . . . . . . . . . . . .  17
+     7.2.  Signature . . . . . . . . . . . . . . . . . . . . . . . .  18
      7.3.  Verifier Properties . . . . . . . . . . . . . . . . . . .  18
    8.  Typed Extensions  . . . . . . . . . . . . . . . . . . . . . .  19
-     8.1.  The producer-key/v1 Extension . . . . . . . . . . . . . .  19
+     8.1.  The producer-key/v1 Extension . . . . . . . . . . . . . .  20
      8.2.  The composed/v1 Extension . . . . . . . . . . . . . . . .  20
        8.2.1.  Block . . . . . . . . . . . . . . . . . . . . . . . .  21
        8.2.2.  Members and Outcomes  . . . . . . . . . . . . . . . .  23
@@ -829,11 +829,11 @@ Internet-Draft             AAC Evidence Bundle             November 2026
    256, or 48 octets for SHA-384 (ML-DSA-87 only).  That hash need not
    be the one the envelope's kid uses.  A record whose key_id does not
    name the key under which its envelope verifies has a producer
-   signature that does not verify.
-
-
-
-
+   signature that does not verify.  A record whose ML-DSA envelope is
+   otherwise valid (well formed, over the record's capsule_id, with a
+   kid and signature of its algorithm's lengths) but whose kid matches
+   none of the verifier's candidate keys has a producer signature the
+   verifier could not check.  That result is distinct from a signature
 
 
 
@@ -841,6 +841,13 @@ Mih & Zhang                Expires 29 May 2027                 [Page 15]
 
 Internet-Draft             AAC Evidence Bundle             November 2026
 
+
+   that does not verify (Key discovery in
+   [I-D.mih-scitt-agent-action-capsule]) and is never a verified one.
+   The exception is a record whose key_id cannot name the key kid names,
+   either because its length is one the envelope's algorithm does not
+   allow or because it has kid's length and a different value: its
+   producer signature does not verify.
 
 7.  Category Coverage
 
@@ -881,13 +888,6 @@ Internet-Draft             AAC Evidence Bundle             November 2026
    The member is part of the bundle digest (Section 9), so a
    countersignature binds it.
 
-7.1.  Statuses
-
-   Each category has exactly one status, written in upper case:
-
-
-
-
 
 
 
@@ -897,6 +897,10 @@ Mih & Zhang                Expires 29 May 2027                 [Page 16]
 
 Internet-Draft             AAC Evidence Bundle             November 2026
 
+
+7.1.  Statuses
+
+   Each category has exactly one status, written in upper case:
 
    +=============+=====================================================+
    | status      | Meaning                                             |
@@ -940,12 +944,8 @@ Internet-Draft             AAC Evidence Bundle             November 2026
    WITHHELD says evidence may exist and is not released; UNDISCLOSED
    says nothing about whether any exists.
 
-7.2.  Signature
 
-   signer.key_id is a 32-byte Ed25519 [RFC8032] public key as 64
-   lowercase hexadecimal characters. signature is the Ed25519 signature,
-   as 128 lowercase hexadecimal characters, under that key over the
-   signing input below, verified with strict Ed25519 (Section 2):
+
 
 
 
@@ -953,6 +953,13 @@ Mih & Zhang                Expires 29 May 2027                 [Page 17]
 
 Internet-Draft             AAC Evidence Bundle             November 2026
 
+
+7.2.  Signature
+
+   signer.key_id is a 32-byte Ed25519 [RFC8032] public key as 64
+   lowercase hexadecimal characters. signature is the Ed25519 signature,
+   as 128 lowercase hexadecimal characters, under that key over the
+   signing input below, verified with strict Ed25519 (Section 2):
 
    UTF8(JCS({"category_coverage": <the member without signature>,
              "root": <the Bundle's root>}))
@@ -995,13 +1002,6 @@ Internet-Draft             AAC Evidence Bundle             November 2026
       have the Evidence Request; otherwise FAIL when request_digest is
       present and is not that request's digest, computed over its octets
       before they are parsed; otherwise NOT_CHECKED when the request
-      cannot be read, or its categories field is malformed
-      ([I-D.mih-agent-evidence-request]); NOT_PRESENT when the request
-      has no categories field; FAIL when the request names another set,
-      or a requested category has no entry; PASS otherwise.
-
-   category_coverage_consistency:  NOT_CHECKED when the verifier cannot
-
 
 
 
@@ -1010,6 +1010,12 @@ Mih & Zhang                Expires 29 May 2027                 [Page 18]
 Internet-Draft             AAC Evidence Bundle             November 2026
 
 
+      cannot be read, or its categories field is malformed
+      ([I-D.mih-agent-evidence-request]); NOT_PRESENT when the request
+      has no categories field; FAIL when the request names another set,
+      or a requested category has no entry; PASS otherwise.
+
+   category_coverage_consistency:  NOT_CHECKED when the verifier cannot
       assign every record the Bundle carries to a category, or to none
       (the set's definition says how): a record it cannot assign could
       be in any category; FAIL when a record the Bundle carries belongs
@@ -1050,6 +1056,16 @@ Internet-Draft             AAC Evidence Bundle             November 2026
    kind MUST NOT alter the core Capsule, closure, disclosure, or
    membership checks.
 
+
+
+
+
+
+Mih & Zhang                Expires 29 May 2027                 [Page 19]
+
+Internet-Draft             AAC Evidence Bundle             November 2026
+
+
 8.1.  The producer-key/v1 Extension
 
    The producer-key/v1 extension kind declares the key of the producer
@@ -1058,13 +1074,6 @@ Internet-Draft             AAC Evidence Bundle             November 2026
    "extensions": {
      "producer-key/v1": { "public_key": "<64 lowercase hex>" }
    }
-
-
-
-Mih & Zhang                Expires 29 May 2027                 [Page 19]
-
-Internet-Draft             AAC Evidence Bundle             November 2026
-
 
    public_key is the producer's 32-byte Ed25519 [RFC8032] public key as
    64 lowercase hexadecimal characters.  The block carries one key.  A
@@ -1105,15 +1114,6 @@ Internet-Draft             AAC Evidence Bundle             November 2026
 
    *  a recorded absence.
 
-   Each answer is a _member_ of the composition.  The block declares:
-
-   *  each member's digest and outcome;
-
-   *  the observer that produced each member;
-
-   *  the joins between members;
-
-
 
 
 
@@ -1121,6 +1121,14 @@ Mih & Zhang                Expires 29 May 2027                 [Page 20]
 
 Internet-Draft             AAC Evidence Bundle             November 2026
 
+
+   Each answer is a _member_ of the composition.  The block declares:
+
+   *  each member's digest and outcome;
+
+   *  the observer that produced each member;
+
+   *  the joins between members;
 
    *  a _composed digest_ that a judgment or other record can cite as
       the exact evidence set it was made from.
@@ -1162,6 +1170,14 @@ Internet-Draft             AAC Evidence Bundle             November 2026
 
    The block is a JSON object conforming to this CDDL [RFC8610]:
 
+
+
+
+Mih & Zhang                Expires 29 May 2027                 [Page 21]
+
+Internet-Draft             AAC Evidence Bundle             November 2026
+
+
    composed-v1 = {
      members: [+ composed-member],
      observers: [+ composed-observer],
@@ -1170,13 +1186,6 @@ Internet-Draft             AAC Evidence Bundle             November 2026
      ? missing: [* label-id],
      composed_digest: digest-hex,
    }
-
-
-
-Mih & Zhang                Expires 29 May 2027                 [Page 21]
-
-Internet-Draft             AAC Evidence Bundle             November 2026
-
 
    composed-member = artifact-member / refusal-member / absence-member
 
@@ -1217,6 +1226,14 @@ Internet-Draft             AAC Evidence Bundle             November 2026
    recorded-absence = {              ; the requester's own record
      request_digest: digest-hex,
      window: { from: tstr, to: tstr },   ; RFC 3339
+
+
+
+Mih & Zhang                Expires 29 May 2027                 [Page 22]
+
+Internet-Draft             AAC Evidence Bundle             November 2026
+
+
      ? route: tstr,
      ? commitment: digest-hex,       ; a retention commitment it held
    }
@@ -1226,13 +1243,6 @@ Internet-Draft             AAC Evidence Bundle             November 2026
      role: tstr,                     ; see "Observers and Redundancy"
      custody_domain: tstr,           ; opaque, compared octet-for-octet
    }
-
-
-
-Mih & Zhang                Expires 29 May 2027                 [Page 22]
-
-Internet-Draft             AAC Evidence Bundle             November 2026
-
 
    composed-join = {
      members: [label-id, label-id],  ; two distinct ids, ascending
@@ -1272,6 +1282,14 @@ Internet-Draft             AAC Evidence Bundle             November 2026
    [I-D.mih-agent-evidence-request].  They are never converted into one
    another:
 
+
+
+
+Mih & Zhang                Expires 29 May 2027                 [Page 23]
+
+Internet-Draft             AAC Evidence Bundle             November 2026
+
+
    *  A refusal member exists only when the responder signed a refusal.
 
    *  A timeout is an absence, never a refusal.
@@ -1281,14 +1299,6 @@ Internet-Draft             AAC Evidence Bundle             November 2026
    *  A request still inside its waiting window is pending.  Pending is
       not an outcome, so a pending request MUST NOT be composed as a
       member.
-
-
-
-
-Mih & Zhang                Expires 29 May 2027                 [Page 23]
-
-Internet-Draft             AAC Evidence Bundle             November 2026
-
 
    digest depends on the outcome:
 
@@ -1329,22 +1339,17 @@ Internet-Draft             AAC Evidence Bundle             November 2026
    verifier reports the failure on that member.  It is not a fourth
    outcome, and the verifier MUST NOT report it as a successful grant.
 
-   An empty-history Bundle (Section 3.1) is an artifact member that
-   shows no history.  It is neither a failure nor an absence.  A
-   responder whose history was cleared, or never started, can answer
-   with one.
-
-
-
-
-
-
 
 
 Mih & Zhang                Expires 29 May 2027                 [Page 24]
 
 Internet-Draft             AAC Evidence Bundle             November 2026
 
+
+   An empty-history Bundle (Section 3.1) is an artifact member that
+   shows no history.  It is neither a failure nor an absence.  A
+   responder whose history was cleared, or never started, can answer
+   with one.
 
    *Each member keeps its own claims.* A verifier MUST verify every
    carried member bundle as an Evidence Bundle under this document.  It
@@ -1389,11 +1394,6 @@ Internet-Draft             AAC Evidence Bundle             November 2026
    *  A refusal that carries sig and does not carry signature is in
       three-member-refusal/v1, unless it also carries policy_digest.
       Such a refusal can be an [EVIDENCE-INTEROP] evidence-interop/2
-      refusal, whose signing input includes policy_digest, so it is in
-      none of these profiles, and a verifier that implements only these
-      profiles reports it as signature-unverified.  Every other refusal
-      is in whole-refusal/v1.
-
 
 
 
@@ -1401,6 +1401,11 @@ Mih & Zhang                Expires 29 May 2027                 [Page 25]
 
 Internet-Draft             AAC Evidence Bundle             November 2026
 
+
+      refusal, whose signing input includes policy_digest, so it is in
+      none of these profiles, and a verifier that implements only these
+      profiles reports it as signature-unverified.  Every other refusal
+      is in whole-refusal/v1.
 
    *  A response that does not carry responder is in digest-bound-
       artifact-response/v1.  A response that carries responder is in
@@ -1445,11 +1450,6 @@ Internet-Draft             AAC Evidence Bundle             November 2026
       carries responder.  A refusal in three-member-refusal/v1 carries
       sig, so it is never in this state.
 
-   *  *Verified* (verified) when key_id and the signature are both
-      present and well formed, the signing input can be formed, and the
-      signature verifies under key_id over it.  In three-member-refusal/
-      v1 and digest-bound-artifact-response/v1, the signing input can be
-      formed only when each member it names is present and is a string.
 
 
 
@@ -1458,6 +1458,11 @@ Mih & Zhang                Expires 29 May 2027                 [Page 26]
 Internet-Draft             AAC Evidence Bundle             November 2026
 
 
+   *  *Verified* (verified) when key_id and the signature are both
+      present and well formed, the signing input can be formed, and the
+      signature verifies under key_id over it.  In three-member-refusal/
+      v1 and digest-bound-artifact-response/v1, the signing input can be
+      formed only when each member it names is present and is a string.
       In whole-refusal/v1, the signing input is the object as carried,
       whatever members it has; a member other than key_id and signature
       may hold any JSON value.
@@ -1501,11 +1506,6 @@ Internet-Draft             AAC Evidence Bundle             November 2026
       Interoperability Profile [EVIDENCE-INTEROP] names them, under its
       profile identifiers evidence-interop/0, evidence-interop/1 and
       evidence-interop/2: profile, request_digest, subject, derivation,
-      anchor (with anchor.digest), artifact_digest, verification when
-      present, responder, issued_at, sig and artifact (unpadded
-      base64url).
-
-
 
 
 
@@ -1513,6 +1513,10 @@ Mih & Zhang                Expires 29 May 2027                 [Page 27]
 
 Internet-Draft             AAC Evidence Bundle             November 2026
 
+
+      anchor (with anchor.digest), artifact_digest, verification when
+      present, responder, issued_at, sig and artifact (unpadded
+      base64url).
 
    *  anchor_checkpoint: the checkpoint that anchor.digest names, as the
       unpadded base64url of its octets: a CLL COSE checkpoint
@@ -1558,10 +1562,6 @@ Internet-Draft             AAC Evidence Bundle             November 2026
    2.  *Artifact digest.* SHA-256 of the artifact octets equals
        artifact_digest.
 
-   3.  *Request digest.* The envelope's request_digest equals the
-       member's.
-
-
 
 
 
@@ -1569,6 +1569,9 @@ Mih & Zhang                Expires 29 May 2027                 [Page 28]
 
 Internet-Draft             AAC Evidence Bundle             November 2026
 
+
+   3.  *Request digest.* The envelope's request_digest equals the
+       member's.
 
    4.  *Artifact anchor.* The artifact octets are the UTF-8 JCS
        serialization of a JSON object whose anchor member equals
@@ -1616,15 +1619,14 @@ Internet-Draft             AAC Evidence Bundle             November 2026
    *  *withheld* (finding declared_incomplete): every member is present
       or declared missing, and at least one is declared missing.
 
-   *  *fail*: in any of these cases:
-
-
 
 
 Mih & Zhang                Expires 29 May 2027                 [Page 29]
 
 Internet-Draft             AAC Evidence Bundle             November 2026
 
+
+   *  *fail*: in any of these cases:
 
       -  a member neither carries a body nor is listed in missing;
 
@@ -1667,8 +1669,6 @@ Internet-Draft             AAC Evidence Bundle             November 2026
    [RFC3339] date-time in UTC with a "Z" suffix and seconds precision.
    A root record's timestamp, against which a binding is checked, can
    also carry fractional seconds.  Times compare as instants.
-
-
 
 
 

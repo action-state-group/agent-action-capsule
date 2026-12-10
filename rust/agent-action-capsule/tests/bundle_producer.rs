@@ -16,7 +16,7 @@ use agent_action_capsule::bundle::{
 };
 use agent_action_capsule::canonical::{compute_capsule_id, jcs, json_digest};
 use agent_action_capsule::cosekey::{self, Key, ThumbprintHash};
-use agent_action_capsule::envelope::{AUTHORED, INVALID};
+use agent_action_capsule::envelope::{AUTHORED, INVALID, UNCHECKED};
 use base64::Engine as _;
 use cll::checkpoint::{checkpoint_to_cose, verify_checkpoint_cose_offline, CheckpointRecord};
 use cll::log::memory::MemoryStore;
@@ -353,16 +353,21 @@ fn an_mldsa_record_verifies_in_a_strict_bundle_under_the_callers_key() {
         assert_eq!(result.claim("signatures").unwrap().status, "pass");
         assert_eq!(result.verdict(), "VALID", "alg {alg}");
 
-        // No keys, or only another signer's.
+        // No keys, or only another signer's: no candidate matches the kid,
+        // so the signature could not be checked (never a pass).
+        let unchecked = vec![format!(
+            "producer_signature_unchecked:{}",
+            record_ids(&bundle)[0]
+        )];
         for result in [
             verify_bundle_strict(&bundle, &options),
-            verify_bundle_strict_with_keys(&bundle, &options, &[other]),
+            verify_bundle_strict_with_keys(&bundle, &options, std::slice::from_ref(&other)),
         ] {
-            assert_eq!(result.records[0].signature, INVALID, "alg {alg}");
+            assert_eq!(result.records[0].signature, UNCHECKED, "alg {alg}");
             let signatures = result.claim("signatures").unwrap();
-            assert_eq!(signatures.status, "fail");
-            assert_eq!(signatures.findings, found);
-            assert_eq!(result.verdict(), "INVALID");
+            assert_eq!(signatures.status, "withheld");
+            assert_eq!(signatures.findings, unchecked);
+            assert_eq!(result.verdict(), "INCOMPLETE");
         }
 
         // The right key, a changed signature.
@@ -372,7 +377,9 @@ fn an_mldsa_record_verifies_in_a_strict_bundle_under_the_callers_key() {
         *signature.last_mut().unwrap() ^= 1;
         tampered["records"][0]["signature"] = json!(hex::encode(signature));
         let result = verify_bundle_strict_with_keys(&tampered, &options, &[key]);
+        assert_eq!(result.records[0].signature, INVALID, "alg {alg}");
         assert_eq!(result.claim("signatures").unwrap().findings, found);
+        assert_eq!(result.verdict(), "INVALID");
     }
 }
 
@@ -409,9 +416,9 @@ fn each_mldsa_record_selects_its_own_candidate_key() {
     let first_only = verify_bundle_strict_with_keys(&bundle, &strict, &keys[..1]);
     assert_eq!(
         first_only.claim("signatures").unwrap().findings,
-        [format!("producer_signature_invalid:{}", cid(&b))]
+        [format!("producer_signature_unchecked:{}", cid(&b))]
     );
-    assert_eq!(first_only.verdict(), "INVALID");
+    assert_eq!(first_only.verdict(), "INCOMPLETE");
 }
 
 #[test]
@@ -450,14 +457,16 @@ fn the_builders_take_mldsa_candidate_keys() {
         let carried = [bundle["records"][0].clone()];
         let unproven = UnprovenOptions::new(cid(&record));
         let loose = build_unproven_bundle_with_keys(&carried, &unproven, keys).unwrap();
-        refused(
-            build_unproven_bundle(&carried, &unproven),
-            "does not verify",
-        );
-        refused(
-            build_unproven_bundle_with_keys(&carried, &unproven, wrong),
-            "does not verify",
-        );
+        // With no matching candidate the record is carried unchecked: strict
+        // verification never counts it as a pass.
+        for built in [
+            build_unproven_bundle(&carried, &unproven).unwrap(),
+            build_unproven_bundle_with_keys(&carried, &unproven, wrong).unwrap(),
+        ] {
+            let result = verify_bundle_strict(&built, &StrictOptions::default());
+            assert_eq!(result.records[0].signature, UNCHECKED);
+            assert_eq!(result.verdict(), "INCOMPLETE");
+        }
         for built in [&bundle, &loose] {
             let result = verify_bundle_strict_with_keys(built, &StrictOptions::default(), keys);
             assert_eq!(result.records[0].signature, AUTHORED, "alg {alg}");
@@ -551,7 +560,11 @@ fn a_same_key_join_reads_mldsa_signers() {
             result[0].composed.clone().unwrap()
         };
         let strict = verify_bundle_strict_with_keys(&container, &StrictOptions::default(), &keys);
-        let signature = if source == "none" { INVALID } else { AUTHORED };
+        let signature = if source == "none" {
+            UNCHECKED
+        } else {
+            AUTHORED
+        };
         assert_eq!(strict.records[0].signature, signature, "{name}");
         let paths: [(&str, ComposedResult); 3] = [
             ("direct", verify_composed_with_keys(&block, &opts, &keys)),

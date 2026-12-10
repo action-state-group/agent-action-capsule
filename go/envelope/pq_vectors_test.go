@@ -108,7 +108,7 @@ func TestPQRecordVectors(t *testing.T) {
 		} `json:"cases"`
 	}
 	require.NoError(t, json.Unmarshal(data, &corpus))
-	require.Equal(t, 16, corpus.Count)
+	require.Equal(t, 23, corpus.Count)
 	require.Len(t, corpus.Cases, corpus.Count)
 	for _, c := range corpus.Cases {
 		t.Run(c.Name, func(t *testing.T) {

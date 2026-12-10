@@ -377,6 +377,78 @@ describe("the strict result beside the page's own checks", () => {
     );
   });
 
+  // #860: an ML-DSA record whose key no candidate resolves (AAC -07 Key
+  // discovery) could not be checked: the page reads incomplete and names the
+  // key the record names, never calls it unsigned.
+  it("an ML-DSA record with no matching key: incomplete, naming the missing key", async () => {
+    const bundle = strictCase("incomplete-mldsa-record-key-unresolved") as {
+      records: { key_id: string }[];
+    };
+    const model = await libraryModel(bundle);
+    expect(banner(model).verdict).toBe("incomplete");
+    expect(detail(model)).toContain(
+      "This page did not check the producer signature of 1 of 3 records, because the key its envelope names " +
+        `(kid ${bundle.records[0]!.key_id}) was not given to this page (producer_signature_unchecked)`,
+    );
+    expect(detail(model)).not.toContain("producer_signature_unclaimed");
+    expect(detail(model)).not.toContain("not signed");
+  });
+
+  // One signatures claim with both kinds of finding: two clauses, each with
+  // its own count.
+  it("an unresolved ML-DSA record beside an unsigned one: one clause each", async () => {
+    const bundle = structuredClone(
+      strictCase("incomplete-mldsa-record-key-unresolved"),
+    ) as { records: Record<string, unknown>[] };
+    const { signature: _s, key_id: _k, ...unsigned } = bundle.records[2]!;
+    bundle.records[2] = unsigned;
+    const text = detail(await libraryModel(bundle));
+    expect(text).toContain(
+      "the producer signature of 1 of 3 records, because the key its envelope names (kid ",
+    );
+    expect(text).toContain(
+      "was not given to this page (producer_signature_unchecked); the producer signature of 1 of 3 records, because that record is not signed (producer_signature_unclaimed)",
+    );
+  });
+
+  // key_id may use the other hash (ML-DSA-87), so without keys a key_id that
+  // names another key cannot be told apart: the page names the key the
+  // envelope's kid names, the one the signature needs, never key_id.
+  it("an ML-DSA-87 record whose key_id uses the other hash: the page names kid", async () => {
+    const bundle = structuredClone(
+      strictCase("incomplete-mldsa-record-key-unresolved"),
+    ) as { records: Record<string, unknown>[] };
+    const pq = JSON.parse(
+      readFileSync(
+        resolve(
+          process.cwd(),
+          "..",
+          "vectors",
+          "pq-mldsa",
+          "record",
+          "vectors.json",
+        ),
+        "utf8",
+      ),
+    ) as { cases: { name: string; record: Record<string, unknown> }[] };
+    const wide = pq.cases.find(
+      (c) => c.name === "mldsa87-kid-sha256-keyid-sha384-other",
+    )!.record;
+    // One Capsule throughout the corpus: only the envelope and key_id change.
+    expect(wide.capsule_id).toBe(bundle.records[0]!.capsule_id);
+    bundle.records[0] = {
+      ...bundle.records[0],
+      signature: wide.signature,
+      key_id: wide.key_id,
+    };
+    const kid = pq.cases.find(
+      (c) => c.name === "mldsa87-kid-sha256-keyid-sha256-signer",
+    )!.record.key_id as string;
+    const text = detail(await libraryModel(bundle));
+    expect(text).toContain(`(kid ${kid}) was not given to this page`);
+    expect(text).not.toContain(wide.key_id as string);
+  });
+
   it("a cose of null: the checkpoint is invalid, as the lists say", async () => {
     const model = await libraryModel(strictCase("neg-checkpoint-cose-null"));
     expect(banner(model).verdict).toBe("invalid");
@@ -458,15 +530,23 @@ describe("the page's verdict on vectors/bundle/strict", () => {
   ) as {
     cases: {
       id: string;
-      options: { require_signature: boolean; witness_directory: boolean };
+      options: {
+        require_signature: boolean;
+        witness_directory: boolean;
+        candidate_keys?: string[];
+      };
       bundle: unknown;
       expect: { verdict: string };
     }[];
   };
   // A page has no witness directory (every receipt reads as withheld, so a
-  // directory case would not agree) and never requires a signature.
+  // directory case would not agree), never requires a signature and is given
+  // no ML-DSA candidate keys.
   const cases = vectors.cases.filter(
-    (c) => !c.options.require_signature && !c.options.witness_directory,
+    (c) =>
+      !c.options.require_signature &&
+      !c.options.witness_directory &&
+      c.options.candidate_keys === undefined,
   );
 
   it("has cases a page can reproduce", () => {

@@ -328,6 +328,10 @@ type recordCase struct {
 
 type recordOut struct {
 	Verdict string `json:"verdict"`
+	// WithoutMLDSA is the verdict a runtime that cannot check ML-DSA
+	// signatures gives, when it differs and is not the authored-to-unchecked
+	// step every runner already takes.
+	WithoutMLDSA string `json:"without_mldsa,omitempty"`
 }
 
 // recordCorpus is every ML-DSA alg x kid hash x key_id hash x (the signer's
@@ -366,18 +370,65 @@ func recordCorpus() []byte {
 						Description: fmt.Sprintf("alg %d, %s kid of the signer, key_id the %s thumbprint of the %s key", alg, kidHash, keyIDHash, named.label),
 						RecordJSON:  record,
 						Keys:        keys,
-						Expected:    recordOut{verdict},
+						Expected:    recordOut{Verdict: verdict},
 					})
 				}
 			}
 		}
 	}
+	cases = append(cases, keyResolutionCases(text, id)...)
 	return dumpJSON(map[string]interface{}{
 		"format_version": "1",
 		"profile":        profile + "#envelope-algs",
 		"count":          len(cases),
 		"cases":          cases,
 	})
+}
+
+// keyResolutionCases are the record verdicts AAC -07 Key discovery sets apart:
+// a kid no candidate matches is unchecked (a check that could not run), unless
+// key_id is known not to name that key; a candidate with the wrong alg, and a
+// signature that fails under the matching key, are invalid.
+func keyResolutionCases(text, id []byte) []recordCase {
+	own65 := mldsaSigner(algMLDSA65, "record/mldsa65")
+	other65 := mldsaSigner(algMLDSA65, "record/mldsa65-other")
+	own87 := mldsaSigner(algMLDSA87, "record/mldsa87")
+	keys65 := []string{hex.EncodeToString(other65.key()), hex.EncodeToString(own65.key())}
+	record := func(signature, keyID []byte) map[string]interface{} {
+		var r map[string]interface{}
+		if err := json.Unmarshal(text, &r); err != nil {
+			panic(err)
+		}
+		r["signature"] = hex.EncodeToString(signature)
+		r["key_id"] = hex.EncodeToString(keyID)
+		return r
+	}
+	signed65 := envelope(algMLDSA65, thumbprint(own65.key(), false), id, own65, nil)
+	signed87 := envelope(algMLDSA87, thumbprint(own87.key(), false), id, own87, nil)
+	altered := envelope(algMLDSA65, thumbprint(own65.key(), false), id, own65, func(sig []byte) []byte {
+		out := append([]byte(nil), sig...)
+		out[len(out)-1] ^= 0x01
+		return out
+	})
+	// alg -49 whose kid is the thumbprint of the -50 key: that candidate
+	// matches kid but has another alg.
+	crossed := envelope(algMLDSA65, thumbprint(own87.key(), false), id, own65, nil)
+	return []recordCase{
+		{"mldsa65-key-unresolved", "alg -49, no candidate keys: the signature could not be checked",
+			record(signed65, thumbprint(own65.key(), false)), []string{}, recordOut{Verdict: "unchecked"}},
+		{"mldsa65-key-unresolved-wrong-candidate", "alg -49, only another key as candidate: the signature could not be checked",
+			record(signed65, thumbprint(own65.key(), false)), keys65[:1], recordOut{Verdict: "unchecked"}},
+		{"mldsa87-key-unresolved-keyid-sha384", "alg -50, sha256 kid, sha384 key_id of the signer, no candidate keys: the signature could not be checked",
+			record(signed87, thumbprint(own87.key(), true)), []string{}, recordOut{Verdict: "unchecked"}},
+		{"mldsa65-key-unresolved-keyid-other", "alg -49, no candidate keys, key_id the sha256 thumbprint of another key: under kid's own hash it does not name kid's key",
+			record(signed65, thumbprint(other65.key(), false)), []string{}, recordOut{Verdict: "invalid"}},
+		{"mldsa65-key-unresolved-keyid-sha384", "alg -49, no candidate keys, key_id a sha384 thumbprint, which -49 does not allow",
+			record(signed65, thumbprint(own65.key(), true)), []string{}, recordOut{Verdict: "invalid"}},
+		{"mldsa65-signature-altered", "alg -49, the signer's key supplied, the signature's last byte flipped: it does not verify",
+			record(altered, thumbprint(own65.key(), false)), keys65, recordOut{Verdict: "invalid", WithoutMLDSA: "unchecked"}},
+		{"mldsa65-key-mismatch", "alg -49 whose kid is the thumbprint of a -50 key, which is the candidate: the matching key has another alg",
+			record(crossed, thumbprint(own87.key(), false)), []string{hex.EncodeToString(own87.key())}, recordOut{Verdict: "invalid"}},
+	}
 }
 
 func hashName(sha384 bool) string {
@@ -693,12 +744,23 @@ hex Producer Envelope in ` + "`signature`" + ` and a hex ` + "`key_id`" + `), th
 ` + "`keys`" + ` and ` + "`expected.verdict`" + `. For -49 and -50 it holds every ` + "`kid`" + ` hash
 and ` + "`key_id`" + ` hash (SHA-256, SHA-384), with ` + "`key_id`" + ` the thumbprint of the
 signer or of the other candidate. A record is ` + "`authored`" + ` only when ` + "`key_id`" + `
-names the signer and, for -49, both hashes are SHA-256; every other case is
-` + "`invalid`" + `. The two hashes of a -50 record need not match. The verdicts are
-the values the libraries' record verification returns; only the verdict is
-compared, not error messages. ` + "`unchecked`" + ` is never an expected verdict: the
-Python and TypeScript libraries report it in place of ` + "`authored`" + ` when they can
-compute both digests but have no ML-DSA verifier.
+names the signer and, for -49, both hashes are SHA-256; every other case
+with a matching candidate is ` + "`invalid`" + `. The two hashes of a -50 record need
+not match. The ` + "`*-key-unresolved*`" + `, ` + "`*-signature-altered`" + ` and
+` + "`*-key-mismatch`" + ` cases cover key resolution: a ` + "`kid`" + ` no candidate
+matches is ` + "`unchecked`" + ` (a check that could not run, AAC -07 Key discovery)
+when ` + "`key_id`" + ` could name that key, and ` + "`invalid`" + ` when it cannot (a
+length the algorithm does not allow, or a value other than ` + "`kid`" + ` under
+` + "`kid`" + `'s hash). The verdicts are the values the libraries' record
+verification returns; only the verdict is compared, not error messages.
+
+A runtime with no ML-DSA verifier (the Python and TypeScript libraries on some
+platforms) reports ` + "`unchecked`" + ` for a record that passes every other check
+and stops only at the signature itself; a ` + "`key_id`" + ` that does not name the
+matching candidate stays ` + "`invalid`" + `. Such a runtime compares
+` + "`expected.without_mldsa`" + ` when a case gives it, and otherwise reads an
+expected ` + "`authored`" + ` as ` + "`unchecked`" + `; ` + "`expected.verdict`" + ` is for a runtime
+that verifies ML-DSA.
 
 ## reanchor/vectors.json
 

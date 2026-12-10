@@ -69,10 +69,14 @@ and ML-DSA-87, the hex COSE Key Thumbprint of a key the caller supplies):
 - `invalid`: only one of them is present, either is not a string of hex digit
   pairs (upper or lower case, no whitespace), or the envelope does not verify
   under `key_id` over the Capsule ID recomputed from the record's own content.
-- `unchecked`: the envelope is ML-DSA, `key_id` names a supplied key and this
-  runtime cannot check the signature. This is a library verdict, not a
-  specification verdict: only the Python and TypeScript verifiers return it,
-  on a runtime with no ML-DSA backend. Go and Rust never do.
+- `unchecked`: the envelope is ML-DSA and its signature could not be checked.
+  Either no candidate key matches its `kid` (AAC -07 Key discovery reports
+  that apart from an invalid signature) and `key_id` could name that key, or
+  `key_id` names a supplied key and this runtime has no ML-DSA backend (only
+  the Python and TypeScript verifiers, on such a runtime). Under the same hash
+  as `kid`, `key_id` could name that key only if it equals `kid`; a SHA-384
+  `key_id` is allowed for ML-DSA-87 only. Never a pass, and not a forgery. A
+  candidate that matches `kid` but has another `kty` or `alg` is `invalid`.
 - `authored`: otherwise. For ML-DSA it means verified with a key the caller
   supplied, not that the key belongs to any named signer.
 
@@ -377,6 +381,9 @@ checkpoint is signed by another, the log key.
 | `incomplete-unsigned-record` | one record has no producer signature | INCOMPLETE |
 | `neg-unsigned-record-signature-required` | the same with `require_signature` | INVALID |
 | `neg-record-signature-wrong-key` | an envelope signed by another key than `key_id` | INVALID |
+| `incomplete-mldsa-record-key-unresolved` | an ML-DSA-65 record, no candidate key: its signature could not be checked | INCOMPLETE, `producer_signature_unchecked` |
+| `neg-mldsa-record-key-unresolved-signature-required` | the same with `require_signature` | INVALID |
+| `neg-mldsa-record-signature-altered` | an ML-DSA-65 record whose signature is altered, its signer's key supplied (`candidate_keys`) | INVALID, `producer_signature_invalid`; `expect_without_mldsa` INCOMPLETE |
 | `neg-record-edited` | a record edited after signing | INVALID |
 | `neg-record-duplicate` | the third record appears twice | INVALID |
 | `incomplete-producer-selected` | records 1 and 3 of 3, producer-selected | INCOMPLETE |
@@ -471,6 +478,7 @@ checkpoint is signed by another, the log key.
 | id | expect |
 |---|---|
 | `authored-jcs` | `authored` |
+| `unchecked-mldsa-key-unresolved` | `unchecked`: an ML-DSA-65 record and no candidate keys |
 | `invalid-no-canonicalization` | `invalid`: no `canonicalization_id`, signed over the withdrawn `jcs-n` Capsule ID |
 | `invalid-jcs-n-declared` | `invalid`: `canonicalization_id` is `jcs-n`, signed over its `jcs-n` Capsule ID |
 | `invalid-null-canonicalization` | `invalid`: `canonicalization_id` is JSON `null`, signed over the `jcs-n` Capsule ID |
@@ -487,7 +495,10 @@ checkpoint is signed by another, the log key.
 For each case, run strict `verify_bundle` on `bundle`. Pass
 `require_signature` as given in `options`, and pass the file's
 `witness_directory` when `options.witness_directory` is `true` (otherwise no
-directory). Then compare:
+directory). Pass `options.candidate_keys`, when present, as the ML-DSA
+candidate keys (each the hex of a COSE_Key). A runtime that cannot check
+ML-DSA signatures compares with `expect_without_mldsa` instead of `expect`
+when the case has one. Then compare:
 
 - `verdict`;
 - `kind_ok` (expected `true` unless stated);
@@ -499,7 +510,8 @@ directory). Then compare:
 - `checkpoint_authenticated` (the `checkpoint` claim passed);
 - `signer_matches_checkpoint`.
 
-For each `record_signatures` entry, the record's verdict must equal `expect`.
+For each `record_signatures` entry, checked with no candidate keys, the
+record's verdict must equal `expect`.
 
 ## Regenerating
 

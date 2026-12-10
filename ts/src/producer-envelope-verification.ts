@@ -234,6 +234,29 @@ function protectedHeaderMap(data: Uint8Array): Map<bigint, HeaderValue> {
 }
 
 /**
+ * The protected alg of an ML-DSA result that failed after its kid was read
+ * (`envelope_key_unresolved`, `envelope_key_mismatch`): the result's own `alg`
+ * stays unset, since nothing verified.
+ */
+const kidAlgs = new WeakMap<EnvelopeVerificationResult, number>();
+
+/**
+ * Whether an unresolved ML-DSA envelope's `keyId` could name the key its
+ * `kid` names, with no key to check: a thumbprint length its alg allows
+ * (SHA-384 for -50 only), equal to `kid` under `kid`'s own hash. Under the
+ * other hash (ML-DSA-87 only) it cannot be told apart without the key.
+ */
+function keyIdCouldBind(
+  keyId: Uint8Array,
+  kid: Uint8Array,
+  alg: number | undefined,
+): boolean {
+  if (keyId.length !== 32 && !(keyId.length === 48 && alg === ALG_MLDSA87))
+    return false;
+  return keyId.length !== kid.length || equalBytes(keyId, kid);
+}
+
+/**
  * For an ML-DSA result whose signature was not checked, snapshots of the keys
  * `kid` may name: the selected one, or every eligible candidate when this
  * runtime lacks the digest to select one.
@@ -364,10 +387,11 @@ export async function verifyProducerEnvelope(
     // algorithm and kid checks passed, so a failure after key selection still
     // says it was an ML-DSA envelope.
     const kidCopy = Uint8Array.from(kid);
-    const failAfterKid = (code: string, detail: string) => ({
-      ...fail(code, detail),
-      kid: kidCopy,
-    });
+    const failAfterKid = (code: string, detail: string) => {
+      const failed = { ...fail(code, detail), kid: kidCopy };
+      kidAlgs.set(failed, alg);
+      return failed;
+    };
     const notChecked = (
       reason: string,
       named: readonly CoseKey[],
@@ -542,9 +566,12 @@ async function namesKey(
  * under the hash `key_id`'s own length selects, whichever `kid` uses (SHA-384
  * for -50 only), whose key the caller supplies in `keys`. The
  * envelope must verify with `key_id` bound to its key, over the Capsule ID
- * recomputed from the record's own content (`jcs`). The carried `capsule_id`
- * is not read. `messages` is empty unless `invalid` or `unchecked`. Never
- * throws.
+ * recomputed from the record's own content (`jcs`). An ML-DSA envelope whose
+ * `kid` no candidate matches (`envelope_key_unresolved`) is `unchecked` when
+ * `key_id` could name that key: a check that could not run, never a pass. A
+ * candidate of the wrong `kty` or `alg` (`envelope_key_mismatch`) is
+ * `invalid`. The carried `capsule_id` is not read. `messages` is empty unless
+ * `invalid` or `unchecked`. Never throws.
  */
 export async function verifyRecordSignature(
   record: unknown,
@@ -552,6 +579,11 @@ export async function verifyRecordSignature(
 ): Promise<{
   readonly verdict: RecordSignatureVerdict;
   readonly messages: readonly string[];
+  /**
+   * For an `unchecked` record whose key no candidate resolved, the hex
+   * protected `kid` of its envelope: the key the signature needs.
+   */
+  readonly kid?: string;
 }> {
   try {
     return await gradeRecordSignature(record, keys);
@@ -586,6 +618,7 @@ async function gradeRecordSignature(
 ): Promise<{
   readonly verdict: RecordSignatureVerdict;
   readonly messages: readonly string[];
+  readonly kid?: string;
 }> {
   if (!plainObject(record))
     return { verdict: "invalid", messages: ["not a JSON object"] };
@@ -603,9 +636,10 @@ async function gradeRecordSignature(
       ],
     };
   let result: EnvelopeVerificationResult | undefined;
+  let keyId: Uint8Array | undefined;
   try {
-    const signature = digitPairs(record.signature, "signature"),
-      keyId = digitPairs(record.key_id, "key_id");
+    const signature = digitPairs(record.signature, "signature");
+    keyId = digitPairs(record.key_id, "key_id");
     result = await verifyProducerEnvelope(
       await recordCapsuleId(record),
       signature,
@@ -643,14 +677,28 @@ async function gradeRecordSignature(
     };
   }
   const first = result?.findings[0];
+  // No candidate key: the signature could not be checked, which AAC -07 Key
+  // discovery reports apart from an invalid one.
   if (
-    first?.code === "envelope_key_unresolved" ||
-    first?.code === "envelope_key_mismatch"
+    first?.code === "envelope_key_unresolved" &&
+    result?.kid !== undefined &&
+    keyId !== undefined &&
+    keyIdCouldBind(keyId, result.kid, kidAlgs.get(result))
   )
+    return {
+      verdict: "unchecked",
+      messages: [
+        `capsule_id=${id}: producer envelope key not resolved (${first.code}): ${first.detail}`,
+      ],
+      kid: Array.from(result.kid, (b) => b.toString(16).padStart(2, "0")).join(
+        "",
+      ),
+    };
+  if (first?.code === "envelope_key_mismatch")
     return {
       verdict: "invalid",
       messages: [
-        `capsule_id=${id}: producer envelope key not resolved (${first.code}): ${first.detail}`,
+        `capsule_id=${id}: producer envelope key error (${first.code}): ${first.detail}`,
       ],
     };
   // An ML-DSA envelope that got as far as key selection names its kid.

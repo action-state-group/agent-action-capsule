@@ -257,6 +257,12 @@ export interface StrictRecordResult {
   readonly identityOk: boolean;
   readonly signature: RecordSignatureVerdict;
   readonly keyId: string | null;
+  /**
+   * For an `unchecked` record whose ML-DSA key no candidate resolved, the hex
+   * protected `kid` of its envelope: the key the signature needs (`keyId` may
+   * name it in the other thumbprint hash).
+   */
+  readonly kid?: string;
   /** `log_coordinates.seq` as the record's membership states it. */
   readonly seq: number | null;
   readonly messages: readonly string[];
@@ -603,7 +609,7 @@ async function strict(
   for (const record of Array.isArray(bundle.records) ? bundle.records : []) {
     if (!object(record)) continue;
     const id = capsuleIdOf(record);
-    const { verdict, messages } = await verifyRecordSignature(
+    const { verdict, messages, kid } = await verifyRecordSignature(
       record,
       options.candidateKeys,
     );
@@ -618,6 +624,7 @@ async function strict(
       identityOk: result?.ok === true && result.capsuleId === id,
       signature: verdict,
       keyId: typeof record.key_id === "string" ? record.key_id : null,
+      ...(kid === undefined ? {} : { kid }),
       seq: seqs.get(id) ?? null,
       messages,
     });
@@ -2479,9 +2486,10 @@ export interface BuildUnprovenBundleOptions {
    * The caller's COSE_Key public keys for records signed with ML-DSA (-49,
    * -50), used only to check the result: the records are carried as given, and
    * an ML-DSA record's `key_id` is a thumbprint of the key that verifies it. A
-   * record whose signature does not verify under them is refused; one this runtime
-   * cannot check is carried, and {@link verifyBundle} never counts it as a
-   * pass.
+   * record whose signature does not verify under them is refused. One whose
+   * `kid` none of them matches, while its `key_id` could name that key, or one
+   * this runtime cannot check, is carried as `unchecked`, and
+   * {@link verifyBundle} never counts it as a pass.
    */
   readonly candidateKeys?: readonly CoseKey[];
 }

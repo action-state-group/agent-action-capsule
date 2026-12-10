@@ -721,15 +721,19 @@ def test_ml_dsa_records_build_with_their_key(alg: int, hash_name: str) -> None:
 
 
 @pytest.mark.parametrize("alg", [-49, -50])
-def test_ml_dsa_records_are_refused_without_their_key(alg: int) -> None:
+def test_ml_dsa_records_without_their_key_are_refused_from_a_log_and_carried_unchecked(alg: int) -> None:
     source, signed, key = _ml_dsa_log(alg, "sha256")
     cid = signed["capsule_id"]
     other = ml_dsa_envelope(cid, alg)[1]
     for keys in (None, [other]):
         with pytest.raises(BundleBuildError, match="producer envelope does not verify"):
             build_evidence_bundle(source, root=cid, interval_from=1, candidate_keys=keys)
-        with pytest.raises(BundleBuildError, match="producer_signature_invalid"):
-            build_unproven_bundle([signed], root=cid, candidate_keys=keys)
+        # No candidate matches the kid: the signature could not be checked, so
+        # the record is carried and strict verification never passes it.
+        unproven = build_unproven_bundle([signed], root=cid, candidate_keys=keys)
+        result = verify_bundle(unproven, strict=True, candidate_keys=keys)
+        assert [r.signature for r in result.records] == ["unchecked"]
+        assert result.verdict == "INCOMPLETE"
     with pytest.raises(BundleBuildError, match="producer_signature_invalid"):
         build_unproven_bundle([{**signed, "key_id": "00" * 32}], root=cid, candidate_keys=[key])
 
