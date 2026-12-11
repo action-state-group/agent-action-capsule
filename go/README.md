@@ -36,7 +36,8 @@ In strict mode a `parent-log-witness/v1` extension (Bundle -03) is checked by
 and as that extension's status; a `fail` makes the verdict `INVALID`.
 `bundle.VerifyBundleForPage` reads a Bundle as the TypeScript page context
 does (`bundle.VerifyBundle`, with a producer selection the strict checks do not
-reject read through `bundle.VerifyStrict`, and one they call INVALID refused),
+reject read through `bundle.VerifyStrict`, and one they call INVALID refused;
+`bundle.VerifyBundleForPageWithOptions` does the same under `Options`),
 and `bundle.Verified` is the page's
 verification gate on that result (the company copy of `verification-display-v0.md` section 1,
 TypeScript `bundleVerified`). The presentation resolver that was `presentation/`
@@ -53,12 +54,15 @@ backend (`ScanEntries`, `LoadCLL`) and a `RecordSource`.
 A record signed with ML-DSA (-49, -50) names its key only by thumbprint. The
 caller passes the candidate public keys: `Options.CandidateKeys` for
 `VerifyStrict` (through `StrictOptions.Options`), `VerifyBundleWithOptions` and
-`VerifyComposed`, and `CandidateKeys` in `BuildOptions` and `UnprovenOptions`.
+`VerifyComposed` and `VerifyBundleForPageWithOptions`, and `CandidateKeys` in `BuildOptions` and `UnprovenOptions`.
 The record's `key_id` is then the hex of the key's RFC 9679 COSE Key
-Thumbprint (SHA-256, or SHA-384 for -50). Such a record verifies with a key the caller supplied, which does
-not show that the key belongs to any named signer. The Bundle carries no ML-DSA
-public keys today; whether it should is open (agent-action-capsule#842).
-`VerifyBundleForPage` takes no keys and is Ed25519-only.
+Thumbprint (SHA-256, or SHA-384 for -50). For such a record, `authored` means
+verified with a key the caller supplied: the signature matches that key, not that
+the key belongs to any named signer. The Bundle carries no ML-DSA public keys
+today; whether it should is open (agent-action-capsule#842).
+`VerifyBundleForPage` takes no keys and is Ed25519-only. A page reading carries
+no record signature verdicts: the keys decide its composed/v1 joins and whether
+a producer selection is refused, and `VerifyStrict` reports each record's verdict.
 
 A log that signs checkpoints with ML-DSA-65 or ML-DSA-87 needs its signer too:
 `Options.CheckpointKeys` and `BuildOptions.CheckpointKeys`, each a

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"math/big"
+	"slices"
 	"sort"
 
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
@@ -132,6 +133,12 @@ func (r StrictResult) Claim(name string) *ClaimResult {
 //   - a parent-log-witness/v1 extension (VerifyParentLogWitness), whose
 //     fail makes the verdict INVALID.
 func VerifyStrict(value interface{}, opts StrictOptions) StrictResult {
+	return verifyStrict(value, opts, VerifyBundleWithOptions(value, opts.Options))
+}
+
+// verifyStrict is VerifyStrict over plain, which is VerifyBundleWithOptions'
+// result for value under opts.Options. It does not modify plain.
+func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResult) StrictResult {
 	// A value nested more than canonical.MaxNestingDepth levels deep is
 	// refused before any recursive check runs: bundle_malformed on every claim, as the plain verifier reports a
 	// value that is not a Bundle.
@@ -143,7 +150,7 @@ func VerifyStrict(value interface{}, opts StrictOptions) StrictResult {
 			Verdict:            VerdictInvalid,
 		}
 	}
-	result := StrictResult{VerificationResult: VerifyBundleWithOptions(value, opts.Options)}
+	result := StrictResult{VerificationResult: plain}
 	bundle, isObject := value.(map[string]interface{})
 	if !isObject || bundle["bundle_kind"] != bundleKind || bundle["bundle_version"] != "2" {
 		result.Claims = []NamedClaim{{"records", ClaimResult{Status: "fail", Findings: []string{"not_an_evidence_bundle_v2"}}}}
@@ -288,6 +295,7 @@ func VerifyStrict(value interface{}, opts StrictOptions) StrictResult {
 		if block, present := extensionValues[ParentLogWitnessKind]; present {
 			parentWitness := VerifyParentLogWitnessWithKeys(block, anchor, cose, directory, opts.Options.CheckpointKeys)
 			result.ParentWitness = &parentWitness
+			result.Extensions = slices.Clone(result.Extensions)
 			for i := range result.Extensions {
 				if result.Extensions[i].Kind == ParentLogWitnessKind {
 					result.Extensions[i].Status = parentWitness.Status
