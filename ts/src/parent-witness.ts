@@ -25,6 +25,7 @@ import {
   parseProof,
   requireCheckpointKeySupport,
   signedCheckpointFields,
+  checkpointRefusal,
   snapshotCheckpointKeys,
   uint,
   verifyProof,
@@ -116,21 +117,35 @@ async function treeRoot(
 
 /**
  * Verify `stated.checkpoint.cose`: "malformed" when it is not unpadded
- * canonical base64url, "invalid" when the octets do not verify, else the
- * signed fields and the octets.
+ * canonical base64url or does not decode as a checkpoint, "invalid" when it
+ * does not verify, else the octets and the signed fields, which are undefined
+ * when no key covers it.
  */
 async function signedCheckpoint(
   stated: unknown,
   checkpointKeys?: readonly TrustedKey[],
 ): Promise<
-  "malformed" | "invalid" | { signed: SignedCheckpointFields; cose: Uint8Array }
+  | "malformed"
+  | "invalid"
+  | { signed: SignedCheckpointFields | undefined; cose: Uint8Array }
 > {
   const checkpoint = object(stated) ? stated.checkpoint : undefined;
   const cose = decodeCose(object(checkpoint) ? checkpoint.cose : undefined);
   if (cose === undefined) return "malformed";
   const signed = await signedCheckpointFields(cose, undefined, checkpointKeys);
-  return signed === undefined ? "invalid" : { signed, cose };
+  if (signed !== undefined) return { signed, cose };
+  const refusal = await checkpointRefusal(cose, checkpointKeys);
+  if (refusal === "no-covering-key") return { signed: undefined, cose };
+  return refusal === "malformed" ? "malformed" : "invalid";
 }
+
+/** A checkpoint the block depends on was not checked. */
+const unverified = (): ParentWitnessResult => ({
+  status: "withheld",
+  findings: ["checkpoint_unverified"],
+  extent: null,
+  receipts: [],
+});
 
 /**
  * Check a `parent-log-witness/v1` block against the Bundle's SIGNED
@@ -142,7 +157,7 @@ async function signedCheckpoint(
  * when the optional peer `@action-state-group/cll` is not installed.
  * `checkpointKeys`, as in `verifyBundle`, are what the block's earlier and
  * parent checkpoints verify under; given them where cll cannot take keys (a
- * browser build), it throws.
+ * browser build of a cll without `checkpointOutcome`), it throws.
  */
 export async function verifyParentLogWitness(
   block: unknown,
@@ -153,19 +168,15 @@ export async function verifyParentLogWitness(
 ): Promise<ParentWitnessResult> {
   const keys = snapshotCheckpointKeys(checkpointKeys);
   await requireCheckpointKeySupport(keys);
-  if (signed === undefined || cose === undefined)
-    return {
-      status: "withheld",
-      findings: ["checkpoint_unverified"],
-      extent: null,
-      receipts: [],
-    };
+  if (signed === undefined || cose === undefined) return unverified();
   if (!object(block)) return failed("parent_witness_malformed");
   const { leafCount, verifyConsistency } = await requireCll(
     "verifying a parent log witness",
   );
 
-  let covered = signed,
+  // An earlier or parent checkpoint that no key covers leaves the block not
+  // shown, after every check that does not need its signed fields.
+  let covered: SignedCheckpointFields | undefined = signed,
     coveredCose = cose;
   if (Object.hasOwn(block, "earlier")) {
     const earlier = block.earlier;
@@ -174,28 +185,30 @@ export async function verifyParentLogWitness(
       return failed("parent_witness_earlier_checkpoint_malformed");
     if (prior === "invalid")
       return failed("parent_witness_earlier_checkpoint_signature_invalid");
-    if (
-      prior.signed.key_id !== signed.key_id ||
-      prior.signed.log_id !== signed.log_id ||
-      prior.signed.mmr_size >= signed.mmr_size
-    )
-      return failed("parent_witness_earlier_checkpoint_not_this_log");
-    // signedCheckpoint verified, so `earlier` is an object.
+    // signedCheckpoint read a checkpoint, so `earlier` is an object.
     const proof = consistencyProof(
       (earlier as Record<string, unknown>).consistency_proof,
     );
-    if (
-      proof === undefined ||
-      proof.oldSize !== BigInt(prior.signed.mmr_size) ||
-      proof.newSize !== BigInt(signed.mmr_size) ||
-      !(await verifyConsistency(
-        hex(prior.signed.root),
-        hex(signed.root),
-        proof,
-      ))
-    )
-      return failed("parent_witness_earlier_checkpoint_not_a_prefix");
-    covered = prior.signed;
+    const known = prior.signed;
+    if (known === undefined) {
+      if (proof === undefined || proof.newSize !== BigInt(signed.mmr_size))
+        return failed("parent_witness_earlier_checkpoint_not_a_prefix");
+    } else {
+      if (
+        known.key_id !== signed.key_id ||
+        known.log_id !== signed.log_id ||
+        known.mmr_size >= signed.mmr_size
+      )
+        return failed("parent_witness_earlier_checkpoint_not_this_log");
+      if (
+        proof === undefined ||
+        proof.oldSize !== BigInt(known.mmr_size) ||
+        proof.newSize !== BigInt(signed.mmr_size) ||
+        !(await verifyConsistency(hex(known.root), hex(signed.root), proof))
+      )
+        return failed("parent_witness_earlier_checkpoint_not_a_prefix");
+    }
+    covered = known;
     coveredCose = prior.cose;
   }
 
@@ -203,9 +216,9 @@ export async function verifyParentLogWitness(
     size = block.size;
   if (
     typeof logId !== "string" ||
-    logId !== covered.log_id ||
     !uint(size) ||
-    size !== covered.mmr_size
+    (covered !== undefined &&
+      (logId !== covered.log_id || size !== covered.mmr_size))
   )
     return failed("parent_witness_leaf_does_not_name_this_checkpoint");
   const path = block.path;
@@ -240,13 +253,13 @@ export async function verifyParentLogWitness(
   if (parentCheckpoint === "invalid")
     return failed("parent_witness_parent_checkpoint_signature_invalid");
   const parentSigned = parentCheckpoint.signed;
-  if (parentSigned.key_id !== signed.key_id)
+  if (parentSigned !== undefined && parentSigned.key_id !== signed.key_id)
     return failed("parent_witness_parent_signer_differs");
-  // signedCheckpoint verified, so `parent` is an object.
+  // signedCheckpoint read a checkpoint, so `parent` is an object.
   const stated = parent as Record<string, unknown>;
   if (
     typeof stated.log_id !== "string" ||
-    stated.log_id !== parentSigned.log_id
+    (parentSigned !== undefined && stated.log_id !== parentSigned.log_id)
   )
     return failed("parent_witness_parent_log_id_mismatch");
   const entryIndex = stated.entry_index;
@@ -254,23 +267,33 @@ export async function verifyParentLogWitness(
   if (
     !uint(entryIndex) ||
     inclusion === undefined ||
-    inclusion.size !== parentSigned.mmr_size ||
     inclusion.leaf_index !== entryIndex ||
-    !(await verifyProof(
-      hex(parentSigned.root),
-      Array.from(root, (byte) => byte.toString(16).padStart(2, "0")).join(""),
-      inclusion,
-      entryIndex,
-    ))
+    (parentSigned !== undefined &&
+      (inclusion.size !== parentSigned.mmr_size ||
+        !(await verifyProof(
+          hex(parentSigned.root),
+          Array.from(root, (byte) => byte.toString(16).padStart(2, "0")).join(
+            "",
+          ),
+          inclusion,
+          entryIndex,
+        ))))
   )
     return failed("parent_witness_entry_not_included");
+  if (parentSigned === undefined) return unverified();
 
+  // The receipts are over the parent checkpoint, so a bad one fails even when
+  // the checkpoint the leaf names was not checked.
   const { status, findings, receipts } = await verifyWitnessReceipts(
     stated.witnesses,
     parentSigned,
     parentCheckpoint.cose,
     directory,
   );
+  if (covered === undefined)
+    return status === "fail"
+      ? { status, findings, extent: null, receipts }
+      : unverified();
   const entries = leafCount(BigInt(covered.mmr_size)),
     of = leafCount(BigInt(signed.mmr_size));
   return {

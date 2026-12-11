@@ -55,25 +55,36 @@ func uintValue(value interface{}) (uint64, bool) {
 	return uint64(parsed), true
 }
 
-// signedCheckpointOf verifies stated["checkpoint"]["cose"]. malformed is true
-// when the value is not unpadded canonical base64url; invalid when the octets
-// do not verify as a CLL COSE checkpoint under its own key.
-func signedCheckpointOf(stated interface{}, trusted []checkpoint.TrustedSigner) (signed witness.SignedCheckpoint, cose []byte, malformed, invalid bool) {
+// signedCheckpointOf verifies stated["checkpoint"]["cose"] under the signers
+// the caller trusts. Its outcome is malformed when the value is not unpadded
+// canonical base64url or does not decode as a checkpoint, no-covering-key
+// when no signer covers it, and signature-invalid when it otherwise does not
+// verify; the signed fields and octets come only with verified.
+func signedCheckpointOf(stated interface{}, trusted []checkpoint.TrustedSigner) (witness.SignedCheckpoint, []byte, checkpoint.Outcome) {
+	none := witness.SignedCheckpoint{}
 	object, _ := stated.(map[string]interface{})
-	checkpoint, _ := object["checkpoint"].(map[string]interface{})
-	encoded, isString := checkpoint["cose"].(string)
+	nested, _ := object["checkpoint"].(map[string]interface{})
+	encoded, isString := nested["cose"].(string)
 	if !isString || !b64url.MatchString(encoded) {
-		return signed, nil, true, false
+		return none, nil, checkpoint.OutcomeMalformed
 	}
 	cose, err := strictB64URL.DecodeString(encoded)
 	if err != nil {
-		return signed, nil, true, false
+		return none, nil, checkpoint.OutcomeMalformed
 	}
-	signed, err = witness.ParseSignedCheckpointWithKeys(cose, trusted)
+	signed, err := witness.ParseSignedCheckpointWithKeys(cose, trusted)
 	if err != nil {
-		return signed, nil, false, true
+		outcome := checkpoint.StatementOutcome(cose, trusted)
+		if outcome == checkpoint.OutcomeVerified {
+			outcome = checkpoint.OutcomeSignatureInvalid
+		}
+		if outcome == checkpoint.OutcomeNoCoveringKey {
+			// The octets are still what a leaf commits to.
+			return none, cose, outcome
+		}
+		return none, nil, outcome
 	}
-	return signed, cose, false, false
+	return signed, cose, checkpoint.OutcomeVerified
 }
 
 // parseConsistencyProof reads the block's consistency proof, or reports false
@@ -164,32 +175,44 @@ func VerifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedChe
 		return parentWitnessFail("parent_witness_malformed")
 	}
 
+	// An earlier or parent checkpoint that no key covers leaves the block not
+	// shown, after every check that does not need its signed fields.
+	unchecked := ParentWitnessResult{Status: witness.StatusWithheld, Findings: []string{"checkpoint_unverified"}}
 	covered, coveredCOSE := *signed, checkpointCOSE
+	coveredChecked := true
 	if earlier, present := object["earlier"]; present {
-		prior, priorCOSE, malformed, invalid := signedCheckpointOf(earlier, trusted)
-		if malformed {
+		prior, priorCOSE, outcome := signedCheckpointOf(earlier, trusted)
+		switch outcome {
+		case checkpoint.OutcomeMalformed:
 			return parentWitnessFail("parent_witness_earlier_checkpoint_malformed")
-		}
-		if invalid {
+		case checkpoint.OutcomeSignatureInvalid:
 			return parentWitnessFail("parent_witness_earlier_checkpoint_signature_invalid")
-		}
-		if prior.KeyID != signed.KeyID || prior.LogID != signed.LogID || prior.MMRSize >= signed.MMRSize {
-			return parentWitnessFail("parent_witness_earlier_checkpoint_not_this_log")
 		}
 		earlierObject, _ := earlier.(map[string]interface{})
 		proof, proofOK := parseConsistencyProof(earlierObject["consistency_proof"])
-		oldRoot, oldErr := hex.DecodeString(prior.Root)
-		newRoot, newErr := hex.DecodeString(signed.Root)
-		if !proofOK || proof.OldSize != prior.MMRSize || proof.NewSize != signed.MMRSize ||
-			oldErr != nil || newErr != nil || !mmr.VerifyConsistency(oldRoot, newRoot, proof) {
-			return parentWitnessFail("parent_witness_earlier_checkpoint_not_a_prefix")
+		if outcome == checkpoint.OutcomeNoCoveringKey {
+			if !proofOK || proof.NewSize != signed.MMRSize {
+				return parentWitnessFail("parent_witness_earlier_checkpoint_not_a_prefix")
+			}
+			coveredChecked = false
+		} else {
+			if prior.KeyID != signed.KeyID || prior.LogID != signed.LogID || prior.MMRSize >= signed.MMRSize {
+				return parentWitnessFail("parent_witness_earlier_checkpoint_not_this_log")
+			}
+			oldRoot, oldErr := hex.DecodeString(prior.Root)
+			newRoot, newErr := hex.DecodeString(signed.Root)
+			if !proofOK || proof.OldSize != prior.MMRSize || proof.NewSize != signed.MMRSize ||
+				oldErr != nil || newErr != nil || !mmr.VerifyConsistency(oldRoot, newRoot, proof) {
+				return parentWitnessFail("parent_witness_earlier_checkpoint_not_a_prefix")
+			}
+			covered = prior
 		}
-		covered, coveredCOSE = prior, priorCOSE
+		coveredCOSE = priorCOSE
 	}
 
 	logID, logOK := object["log_id"].(string)
 	size, sizeOK := uintValue(object["size"])
-	if !logOK || logID != covered.LogID || !sizeOK || size != covered.MMRSize {
+	if !logOK || !sizeOK || coveredChecked && (logID != covered.LogID || size != covered.MMRSize) {
 		return parentWitnessFail("parent_witness_leaf_does_not_name_this_checkpoint")
 	}
 	rawPath, pathIsList := object["path"].([]interface{})
@@ -212,29 +235,43 @@ func VerifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedChe
 	}
 	root := parentWitnessRoot(leaf, index, path)
 
-	parentSigned, parentCOSE, malformed, invalid := signedCheckpointOf(object["parent"], trusted)
-	if malformed {
+	parentSigned, parentCOSE, outcome := signedCheckpointOf(object["parent"], trusted)
+	switch outcome {
+	case checkpoint.OutcomeMalformed:
 		return parentWitnessFail("parent_witness_parent_checkpoint_malformed")
-	}
-	if invalid {
+	case checkpoint.OutcomeSignatureInvalid:
 		return parentWitnessFail("parent_witness_parent_checkpoint_signature_invalid")
 	}
-	if parentSigned.KeyID != signed.KeyID {
+	parentChecked := outcome == checkpoint.OutcomeVerified
+	if parentChecked && parentSigned.KeyID != signed.KeyID {
 		return parentWitnessFail("parent_witness_parent_signer_differs")
 	}
 	parent, _ := object["parent"].(map[string]interface{})
-	if parentLogID, isString := parent["log_id"].(string); !isString || parentLogID != parentSigned.LogID {
+	if parentLogID, isString := parent["log_id"].(string); !isString || parentChecked && parentLogID != parentSigned.LogID {
 		return parentWitnessFail("parent_witness_parent_log_id_mismatch")
 	}
 	entryIndex, entryOK := uintValue(parent["entry_index"])
 	inclusion, inclusionErr := parseInclusionProof(parent["inclusion_proof"])
-	parentRoot, rootErr := hex.DecodeString(parentSigned.Root)
-	if !entryOK || inclusionErr != nil || inclusion.Size != parentSigned.MMRSize || inclusion.LeafIndex != entryIndex ||
-		rootErr != nil || !mmr.VerifyInclusion(parentRoot, parentSigned.MMRSize, entryIndex, root, inclusion) {
+	if !entryOK || inclusionErr != nil || inclusion.LeafIndex != entryIndex {
 		return parentWitnessFail("parent_witness_entry_not_included")
 	}
+	if parentChecked {
+		parentRoot, rootErr := hex.DecodeString(parentSigned.Root)
+		if inclusion.Size != parentSigned.MMRSize || rootErr != nil ||
+			!mmr.VerifyInclusion(parentRoot, parentSigned.MMRSize, entryIndex, root, inclusion) {
+			return parentWitnessFail("parent_witness_entry_not_included")
+		}
+	}
+	if !parentChecked {
+		return unchecked
+	}
 
+	// The receipts are over the parent checkpoint, so a bad one fails even
+	// when the checkpoint the leaf names was not checked.
 	status, findings, receipts := witness.VerifyReceipts(parent["witnesses"], &parentSigned, parentCOSE, directory)
+	if !coveredChecked && status != witness.StatusFail {
+		return unchecked
+	}
 	result := ParentWitnessResult{Status: status, Findings: findings, Receipts: receipts}
 	if status == witness.StatusPass {
 		entries, entriesOK := mmr.LeafCount(covered.MMRSize)

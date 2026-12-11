@@ -68,10 +68,20 @@ If a publish fails after the tag exists:
   Creating `go/v*` tags is also admin-only, because a Go release is the pushed
   tag itself, with no workflow in between.
 
+## checkpointed-local-log
+
+Tests run against a source snapshot of checkpointed-local-log
+(`scripts/cll_source.py`), so `main` can need a change that no release has yet.
+Release checkpointed-local-log first, then raise this repository's pins to that
+release, then release here. Until then the publish workflows fail: each tests
+the package it builds against the released version its manifest declares.
+
 ## Other artifacts
 
-- **Go:** an admin pushes `go/v<version>`. A bad release can only be withdrawn
-  with a `retract` directive in a later version.
+- **Go:** an admin pushes `go/v<version>`, only after
+  `python3 scripts/check_released_cll.py --go` passes on that commit: it refuses
+  a `go.mod` that requires an unreleased checkpointed-local-log. A bad release
+  can only be withdrawn with a `retract` directive in a later version.
 - **Conformance vectors:** run `vectors-release.yml`, which creates
   `vectors/v<version>`.
 

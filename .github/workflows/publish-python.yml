@@ -80,6 +80,10 @@ jobs:
         with:
           name: dist
           path: dist/
+      # CI tests against a checkpointed-local-log source snapshot; the wheel
+      # that ships must also work with the release it declares.
+      - name: the wheel passes with the released checkpointed-local-log
+        run: python scripts/check_released_cll.py dist
       - uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2
         with:
           packages-dir: dist/

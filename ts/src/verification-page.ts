@@ -9,7 +9,7 @@ import type {
   ExtensionInterpreterId,
   ExtensionResult,
 } from "./bundle.js";
-import { isProducerSelection } from "./bundle.js";
+import { isProducerSelection, SELECTION_NOT_CHECKED_HERE } from "./bundle.js";
 import type { CountersignatureStamp } from "./countersignature-stamp.js";
 import type { VerificationResult } from "./verify.js";
 
@@ -80,7 +80,10 @@ export interface CompletenessStatement {
  * `membership_record_unbound`); `membership_invalid` -- a membership entry
  * was supplied but did not verify (`membership_proof_invalid`,
  * `membership_coordinates_missing`, `membership_coordinates_invalid`,
- * `membership_record_unknown`); `unverified` -- the verifier never reached
+ * `membership_record_unknown`); `checkpoint_not_checked` -- the proof holds,
+ * over a checkpoint that is unsigned or that nothing here checked, so a page
+ * says "checkpoint not checked here" and never "checkpointed";
+ * `unverified` -- the verifier never reached
  * this record's proof, or stopped on a finding that is not this record's
  * own (no memberships object, a certificate, range-proof or checkpoint
  * failure, a missing or duplicated sequence), so nothing about its standing
@@ -92,6 +95,7 @@ export type RecordCoverageStatus =
   | "checkpointed"
   | "uncheckpointed"
   | "membership_invalid"
+  | "checkpoint_not_checked"
   | "unverified";
 
 export interface RecordCoverage {
@@ -312,6 +316,38 @@ export function bundleVerified(result: BundleVerificationResult): boolean {
 }
 
 /**
+ * Whether a page may show the Bundle's records: {@link bundleVerified}, or
+ * nothing failed and the only shortfall is a checkpoint that was not checked
+ * (unsigned, or signed with no key here to check it). A page shows such a
+ * Bundle as incomplete. It accepts nothing: a caller deciding whether to rely
+ * on a Bundle uses {@link bundleVerified} or the strict verdict. It is Go's
+ * `bundle.Drawable`.
+ */
+export function bundleDrawable(result: BundleVerificationResult): boolean {
+  return bundleVerified(overStatedCheckpoint(result));
+}
+
+/**
+ * `result` with a claim that is withheld for its checkpoint alone read as its
+ * proof reads: it holds, over a checkpoint nobody checked.
+ */
+function overStatedCheckpoint(
+  result: BundleVerificationResult,
+): BundleVerificationResult {
+  const read = (claim: ClaimResult): ClaimResult =>
+    claim.status === "withheld" &&
+    claim.findings.length === 1 &&
+    claim.findings[0] === "checkpoint_unverified"
+      ? { ...claim, status: "pass" }
+      : claim;
+  return {
+    ...result,
+    intervalCoverage: read(result.intervalCoverage),
+    perRecordMembership: read(result.perRecordMembership),
+  };
+}
+
+/**
  * The claim's findings that are not unbound records, one name each with
  * any `:id` / `:seq` suffix removed, in first-seen order. An unbound twin
  * of a rejected entry is left out: that record is already named by the
@@ -334,6 +370,9 @@ export function coverageStatement(
   if (claim.status === "withheld")
     return { status: "withheld", reason: claim.findings.join(", ") };
   if (claim.status === "pass") return { status: "established" };
+  // A page that rejected the claim names no finding (bundle.ts readSelection).
+  if (claim.findings.length === 0)
+    return { status: "not_established", reason: "rejected" };
   const reasons = nonUnboundFindings(verified);
   return reasons.length === 0
     ? { status: "established" }
@@ -347,6 +386,12 @@ function recordCoverage(
 ): RecordCoverage[] {
   const unbound = new Set(unboundRecordIds(verified));
   const invalid = invalidRecordIds(verified);
+  const bound = [
+    ...verified.intervalCoverage.findings,
+    ...verified.perRecordMembership.findings,
+  ].includes("checkpoint_unverified")
+    ? "checkpoint_not_checked"
+    : "checkpointed";
   return (Array.isArray(bundle.records) ? bundle.records : []).flatMap(
     (record): RecordCoverage[] => {
       const capsuleId = object(record)?.capsule_id;
@@ -359,7 +404,7 @@ function recordCoverage(
             : unbound.has(capsuleId)
               ? "uncheckpointed"
               : coverage.status === "established"
-                ? "checkpointed"
+                ? bound
                 : "unverified",
         },
       ];
@@ -491,6 +536,10 @@ export const UNABLE_TO_VERIFY_LINES = {
 /** The refusal line after the banner of a bundle the page refuses (contract I1). */
 export const UNVERIFIED_BUNDLE_REFUSAL =
   "This bundle did not verify. Its records, rows and payloads are not shown; the verification page below lists which checks failed.";
+
+/** The refusal when the page cannot check the Bundle, and nothing failed. */
+export const UNCHECKED_BUNDLE_REFUSAL =
+  "This page cannot check this bundle here. Its records, rows and payloads are not shown.";
 
 const recordsWord = (count: number): string =>
   `${count} ${count === 1 ? "record" : "records"}`;
@@ -904,7 +953,17 @@ export function verificationBanner(
   stamps: readonly CountersignatureStamp[],
 ): VerificationBanner {
   const { bundle, verification, strict } = context;
-  const rendered = bundleVerified(verification);
+  const rendered = bundleDrawable(verification);
+  // Held back only because this page cannot check the selection: not failed.
+  const heldBack =
+    !rendered &&
+    verification.perRecordMembership.findings.includes(
+      SELECTION_NOT_CHECKED_HERE,
+    ) &&
+    bundleVerified({
+      ...verification,
+      perRecordMembership: { status: "pass", findings: [] },
+    });
   const records = fields(bundle).records;
   const coverage = {
     uncheckpointed: unboundRecordIds(verification).length,
@@ -915,15 +974,17 @@ export function verificationBanner(
   const witnessed = standing.kind === "vouched";
   // The strict verdict stays `valid`; only the display state follows the
   // witness, so a `valid` log nobody outside vouches for is incomplete.
-  const state = !rendered
-    ? "failed"
-    : words.verdict === "valid"
-      ? witnessed
-        ? "verified"
-        : "incomplete"
-      : words.verdict === "incomplete"
-        ? "incomplete"
-        : "failed";
+  const state = heldBack
+    ? "incomplete"
+    : !rendered
+      ? "failed"
+      : words.verdict === "valid"
+        ? witnessed
+          ? "verified"
+          : "incomplete"
+        : words.verdict === "incomplete"
+          ? "incomplete"
+          : "failed";
   const witnessLine =
     standing.kind === "partial"
       ? VERIFICATION_BANNER_LINES.witnessPartial
@@ -946,18 +1007,26 @@ export function verificationBanner(
     }).notChecked.length > 0;
   return {
     state,
-    line: !rendered
-      ? VERIFICATION_BANNER_LINES.refused
-      : state === "incomplete" && words.verdict === "valid"
-        ? witnessLine
-        : state === "incomplete" && !notCheckedListDrawn
-          ? VERIFICATION_BANNER_LINES.incompleteNoList
-          : VERIFICATION_BANNER_LINES[state],
-    verdict: words.verdict,
+    line: heldBack
+      ? VERIFICATION_BANNER_LINES.unable
+      : !rendered
+        ? VERIFICATION_BANNER_LINES.refused
+        : state === "incomplete" && words.verdict === "valid"
+          ? witnessLine
+          : state === "incomplete" && !notCheckedListDrawn
+            ? VERIFICATION_BANNER_LINES.incompleteNoList
+            : VERIFICATION_BANNER_LINES[state],
+    verdict: heldBack ? "incomplete" : words.verdict,
     checkpoint: words.checkpoint,
     detail,
     uncheckpointed: coverage.uncheckpointed,
-    ...(rendered ? {} : { refusal: UNVERIFIED_BUNDLE_REFUSAL }),
+    ...(rendered
+      ? {}
+      : {
+          refusal: heldBack
+            ? UNCHECKED_BUNDLE_REFUSAL
+            : UNVERIFIED_BUNDLE_REFUSAL,
+        }),
   };
 }
 
@@ -1040,6 +1109,10 @@ export const VERIFICATION_CHECK_TECHNICAL_NAMES: Readonly<
 export const CHECKPOINT_NOT_CHECKED_NOTE =
   "This page could not check it, so the range and membership checks rest on a checkpoint the producer asserted.";
 
+/** {@link CHECKPOINT_NOT_CHECKED_NOTE} for a Bundle with no range check. */
+export const CHECKPOINT_NOT_CHECKED_SELECTION_NOTE =
+  "This page could not check it, so the membership check rests on a checkpoint the producer asserted.";
+
 /** The words a list item shows for `id` under `list`. */
 export function verificationCheckWords(
   id: VerificationCheckId,
@@ -1050,7 +1123,7 @@ export function verificationCheckWords(
   return id === "checkpoint-signature" &&
     list === "notChecked" &&
     lists.passedWithoutCheckpoint
-    ? `${words} ${CHECKPOINT_NOT_CHECKED_NOTE}`
+    ? `${words} ${lists.page.includes("range") ? CHECKPOINT_NOT_CHECKED_NOTE : CHECKPOINT_NOT_CHECKED_SELECTION_NOTE}`
     : words;
 }
 
@@ -1074,6 +1147,9 @@ export function verificationCheckLists(
   inputs: CheckListInputs = {},
 ): VerificationCheckLists {
   const top = object(bundle) ?? {};
+  // The lists say what ran: a proof over an unchecked checkpoint did run,
+  // and the checkpoint signature is listed as not checked beside it.
+  verified = overStatedCheckpoint(verified);
   const outcome = new Map<
     VerificationCheckId,
     "page" | "failed" | "notChecked"
@@ -1142,8 +1218,10 @@ export function verificationCheckLists(
     if (membership.status === "withheld")
       outcome.set("membership", "notChecked");
     else ran("membership", membership.status === "pass");
-    if (signed && membership.findings.includes("checkpoint_unverified"))
+    if (signed && membership.findings.includes("checkpoint_unverified")) {
       outcome.set("checkpoint-signature", "notChecked");
+      passedWithoutCheckpoint = membership.status === "pass";
+    }
   }
 
   const disclosed = verified.disclosures.filter((d) => d.status !== "withheld");
@@ -1408,7 +1486,7 @@ export function buildVerificationPageModel(
     summarize("Interval coverage", verified.intervalCoverage.status),
     summarize("Per-record membership", verified.perRecordMembership.status),
   ];
-  const coverage = coverageStatement(verified);
+  const coverage = coverageStatement(overStatedCheckpoint(verified));
   const parentWitness = parentWitnessEntry(checkInputs.strict);
   return {
     ...(verified.bundleDigest === undefined

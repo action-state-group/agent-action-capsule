@@ -6,6 +6,7 @@ import type { TrustedKey } from "@action-state-group/cll";
 import {
   requireCheckpointKeySupport,
   snapshotCheckpointKeys,
+  checkpointRefusal,
 } from "./cll-checkpoint.js";
 import {
   decodeStrictJson,
@@ -217,7 +218,9 @@ export interface VerifyBundleOptions extends CategoryCoverageInputs {
    * given, an Ed25519 checkpoint verifies under the key its `kid` carries.
    * Given, empty included, a checkpoint verifies only under a key trusted for
    * its log, which is how an ML-DSA checkpoint is checked. Refused (throws)
-   * where the loaded cll cannot take keys, as in a browser build.
+   * where the loaded cll cannot take keys, as in a browser build of a cll
+   * without `checkpointOutcome`. A checkpoint no key covers is `withheld`
+   * (`checkpoint_unverified`).
    */
   readonly checkpointKeys?: readonly TrustedKey[];
   /**
@@ -791,9 +794,12 @@ async function strict(
     intervalCoverage,
     perRecordMembership,
     strict: {
+      // A parent-log-witness checkpoint that no key covers is also
+      // something not shown.
       verdict: failed
         ? "INVALID"
-        : claims.every((claim) => claim.status === "pass")
+        : claims.every((claim) => claim.status === "pass") &&
+            !parentWitness?.findings.includes("checkpoint_unverified")
           ? "VALID"
           : "INCOMPLETE",
       kindOk: true,
@@ -922,8 +928,26 @@ async function strictCheckpoint(
     checkpointMetadata,
     checkpointKeys,
   );
-  if (signed === undefined)
-    return { claim: fail("checkpoint_signature_invalid") };
+  const missing = (["log_id", "mmr_size", "root"] as const)
+    .filter((name) => !Object.hasOwn(stated, name))
+    .map((name) => `checkpoint_field_missing:${name}`);
+  if (signed === undefined) {
+    const refusal = await checkpointRefusal(cose, checkpointKeys);
+    if (refusal === "no-covering-key")
+      return {
+        // A missing member is wrong whether or not the signature is checked.
+        claim: missing.length
+          ? fail(...missing)
+          : { status: "withheld", findings: ["checkpoint_unverified"] },
+      };
+    return {
+      claim: fail(
+        refusal === "malformed"
+          ? "checkpoint_signature_malformed"
+          : "checkpoint_signature_invalid",
+      ),
+    };
+  }
   const findings = [
     ...SIGNED_CHECKPOINT_FIELDS.filter(
       (name) =>
@@ -935,9 +959,7 @@ async function strictCheckpoint(
           Object.hasOwn(certificate, "log_id") &&
           !sameJson(certificate.log_id, signed.log_id)),
     ).map((name) => `checkpoint_field_mismatch:${name}`),
-    ...(["log_id", "mmr_size", "root"] as const)
-      .filter((name) => !Object.hasOwn(stated, name))
-      .map((name) => `checkpoint_field_missing:${name}`),
+    ...missing,
   ];
   if (findings.length) return { claim: fail(...findings) };
   return { claim: pass(), signed, cose };
@@ -1284,21 +1306,34 @@ async function completeness(
     bundle.completeness,
     parsed.rangeProof.size,
   );
-  const qualifier =
-    checkpointStatus === "verified" ? [] : ["checkpoint_unverified"];
-  const interval: ClaimResult = { status: "pass", findings: qualifier };
+  const interval = checkpointClaim(checkpointStatus);
   if (failed) return [interval, fail(...findings)];
   if (findings.length)
     return [
       interval,
-      { status: "withheld", findings: [...findings, ...qualifier] },
+      { status: "withheld", findings: [...findings, ...interval.findings] },
     ];
-  return [interval, { status: "pass", findings: [...qualifier] }];
+  return [interval, checkpointClaim(checkpointStatus)];
+}
+type CheckpointStatus = "verified" | "unsigned" | "unchecked" | "invalid";
+/**
+ * What a proof that holds says, by what is known of its checkpoint. An
+ * unsigned one is qualified; a signed one that was not checked shows nothing,
+ * so a caller that reads only the status does not take it as passed.
+ */
+function checkpointClaim(
+  status: Exclude<CheckpointStatus, "invalid">,
+): ClaimResult {
+  if (status === "verified") return pass();
+  return {
+    status: status === "unsigned" ? "pass" : "withheld",
+    findings: ["checkpoint_unverified"],
+  };
 }
 /**
  * A producer-selected Bundle without strict mode: no interval to check; each
- * record's own proof against the stated checkpoint, qualified like a range
- * Bundle's when the checkpoint's COSE form does not authenticate it.
+ * record's own proof against the stated checkpoint, reported as a range
+ * Bundle's is when the checkpoint is unsigned or unchecked.
  */
 async function plainSelected(
   bundle: Bundle,
@@ -1327,12 +1362,7 @@ async function plainSelected(
   );
   if (status === "invalid")
     return [interval, fail("checkpoint_authentication_invalid")];
-  return [
-    interval,
-    status === "verified"
-      ? pass()
-      : { status: "pass", findings: ["checkpoint_unverified"] },
-  ];
+  return [interval, checkpointClaim(status)];
 }
 async function authenticateCheckpoint(
   checkpoint: Bundle,
@@ -1340,24 +1370,26 @@ async function authenticateCheckpoint(
   root: Uint8Array,
   size: number,
   checkpointKeys?: readonly TrustedKey[],
-): Promise<"verified" | "unverified" | "invalid"> {
-  if (!Object.hasOwn(checkpoint, "cose")) return "unverified";
+): Promise<CheckpointStatus> {
+  if (!Object.hasOwn(checkpoint, "cose")) return "unsigned";
   if (
     typeof checkpoint.cose !== "string" ||
     !/^[A-Za-z0-9_-]*$/u.test(checkpoint.cose)
   )
     return "invalid";
-  // Without cll's COSE checkpoint authenticator, a present checkpoint cannot be
-  // independently authenticated here, so it degrades to producer asserted
-  // (checkpoint_unverified) rather than invalid; the three completeness claims
-  // are still verified from the MMR.
+  // Without cll's COSE checkpoint authenticator, a present checkpoint cannot
+  // be checked here: that is not evidence its signature is bad.
   const checkpointMetadata = await loadCheckpointMetadata();
-  if (!checkpointMetadata) return "unverified";
+  if (!checkpointMetadata) return "unchecked";
   try {
-    const metadata = await checkpointMetadata(
-      base64UrlDecode(checkpoint.cose),
-      checkpointKeys,
-    );
+    const cose = base64UrlDecode(checkpoint.cose);
+    const metadata = await checkpointMetadata(cose, checkpointKeys);
+    // A checkpoint no key covers was not checked.
+    if (
+      metadata === undefined &&
+      (await checkpointRefusal(cose, checkpointKeys)) === "no-covering-key"
+    )
+      return "unchecked";
     return metadata &&
       metadata.logId === logId &&
       metadata.size === BigInt(size) &&
@@ -1906,8 +1938,9 @@ export interface VerifiedBundleContextOptions {
    * The keys the caller trusts to sign checkpoints, as in
    * {@link VerifyBundleOptions.checkpointKeys}. Given, empty included, a
    * checkpoint verifies only under a key trusted for its log; an ML-DSA
-   * checkpoint needs its key here. A browser build throws on the option. A
-   * builder handed a raw bundle has no keys: build the context first and pass
+   * checkpoint needs its key here. A browser build takes Ed25519 keys only,
+   * so there an ML-DSA checkpoint is never checked. A checkpoint no key
+   * covers reads as unverified, not as failed. A builder handed a raw bundle has no keys: build the context first and pass
    * it on.
    */
   readonly checkpointKeys?: readonly TrustedKey[];
@@ -2089,7 +2122,10 @@ function deepFreeze<T>(value: T): T {
  * the stated checkpoint. A page shows a selection only on the strict reading:
  * one the strict checks call INVALID, or that a page without Ed25519 cannot
  * check strictly, keeps its plain claims with per-record membership failed,
- * so the page refuses it as it did before -02.
+ * so the page refuses it as it did before -02. Where the page cannot check
+ * strictly and the checkpoint was not checked either, nothing is known to be
+ * wrong: per-record membership is withheld as
+ * `selection_not_checked_here` instead of failed.
  */
 function readSelection(
   plain: BundleVerificationResult,
@@ -2105,7 +2141,32 @@ function readSelection(
       intervalCoverage: strict.intervalCoverage,
       perRecordMembership: strict.perRecordMembership,
     };
-  return isProducerSelection(plain)
+  // Without a strict verdict, a failed coverage property is still known.
+  const coverageFails = categoryCoverageFails(plain.categoryCoverage);
+  if (
+    strict === undefined &&
+    !coverageFails &&
+    isProducerSelection(plain) &&
+    plain.perRecordMembership.status !== "fail" &&
+    plain.perRecordMembership.findings.includes("checkpoint_unverified")
+  )
+    return {
+      ...plain,
+      perRecordMembership: {
+        status: "withheld",
+        findings: [SELECTION_NOT_CHECKED_HERE],
+      },
+    };
+  // An unchecked checkpoint is shown only when nothing else failed, whatever
+  // the failure is. Coverage is withheld this way only for a signed
+  // checkpoint nobody checked.
+  const rejectedUnchecked =
+    plain.intervalCoverage.status === "withheld" &&
+    plain.intervalCoverage.findings.includes("checkpoint_unverified") &&
+    (strict === undefined
+      ? coverageFails || plain.perRecordMembership.status === "fail"
+      : strict.strict.verdict === "INVALID");
+  return isProducerSelection(plain) || rejectedUnchecked
     ? {
         ...plain,
         // No findings: the page's gate never reads this failure as records
@@ -2114,6 +2175,9 @@ function readSelection(
       }
     : plain;
 }
+
+/** A producer selection this page cannot check strictly, and so holds back. */
+export const SELECTION_NOT_CHECKED_HERE = "selection_not_checked_here";
 
 /**
  * True when `result` reads its Bundle as a producer selection: the strict

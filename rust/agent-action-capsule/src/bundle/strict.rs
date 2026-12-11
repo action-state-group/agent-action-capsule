@@ -110,11 +110,16 @@ impl StrictVerificationResult {
     }
 
     /// `VALID` (every claim passed), `INCOMPLETE` (nothing failed, something
-    /// is not shown) or `INVALID`.
+    /// is not shown, a parent-log-witness checkpoint no key covers included)
+    /// or `INVALID`.
     pub fn verdict(&self) -> &'static str {
+        let nested_unverified = self
+            .parent_witness
+            .as_ref()
+            .is_some_and(|p| p.findings.iter().any(|f| f == "checkpoint_unverified"));
         if !self.ok() {
             "INVALID"
-        } else if self.claims.iter().all(|(_, c)| c.status == "pass") {
+        } else if !nested_unverified && self.claims.iter().all(|(_, c)| c.status == "pass") {
             "VALID"
         } else {
             "INCOMPLETE"

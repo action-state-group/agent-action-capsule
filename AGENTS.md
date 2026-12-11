@@ -71,6 +71,19 @@ skips `spec.yml`'s non-blocking `idnits` step.
 
 ## Build and test one tree
 
+Tests run against a source snapshot of checkpointed-local-log, not a release,
+in CI and locally ([`scripts/cll_source.py`](scripts/cll_source.py), which
+prints the commit it takes). `scripts/check_touched.py` and `scripts/check.sh`
+do this themselves. For the blocks below, fetch it once:
+
+```bash
+export CLL="$(mktemp -d)/cll"
+python3 scripts/cll_source.py fetch "$CLL"
+```
+
+Published manifests keep released pins, and the publish workflows test against
+those ([RELEASING.md](RELEASING.md)).
+
 Each block starts at the repository root.
 
 **Python** (`python/`, Python 3.9 compatible):
@@ -81,7 +94,8 @@ python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --upgrade pip
 pip install -e ".[dev,transparent,anchor]"
-pip install "checkpointed-local-log>=0.11,<0.12" jsonschema
+pip install jsonschema
+python ../scripts/cll_source.py python "$CLL" "$(command -v python)"
 python -m ruff check .
 python -m pytest -q
 python -m pytest -q ../.github/test_leak_lint.py ../.github/test_release.py
@@ -90,7 +104,7 @@ python -m pytest -q ../.github/test_leak_lint.py ../.github/test_release.py
 The pip upgrade matters on an older Python: the editable install needs pip
 21.3 or newer. Without `checkpointed-local-log` the Evidence Bundle tests that
 need it are skipped, not failed, and without `jsonschema` so are the schema
-tests; CI installs `checkpointed-local-log`.
+tests; CI installs both.
 
 **Go** (`go/`, one module):
 
@@ -98,10 +112,14 @@ tests; CI installs `checkpointed-local-log`.
 cd go
 export GOWORK=off
 test -z "$(gofmt -l .)"
+go mod tidy && git diff --exit-code -- go.mod go.sum
+# A temporary go.mod that replaces checkpointed-local-log with the snapshot.
+export GOFLAGS="$(python3 ../scripts/cll_source.py go "$CLL" "$CLL-go")"
 go vet ./...
 go test ./...
 go test -race ./...
 go run ./cmd/vector_runner/
+unset GOFLAGS
 ```
 
 **TypeScript** (`ts/`, one npm package):
@@ -109,17 +127,23 @@ go run ./cmd/vector_runner/
 ```bash
 cd ts
 npm ci
-npm run check
+tgz="$(python3 ../scripts/cll_source.py ts-pack "$CLL" "$CLL-ts")"
+python3 ../scripts/cll_source.py ts-install "$tgz"
+CLL_PACKAGE="$tgz" npm run check
 ```
 
 **Rust** (`rust/`, one Cargo workspace):
 
 ```bash
 cd rust
+python3 ../scripts/cll_source.py rust-on "$CLL"
 cargo fmt --check
 cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --all-features
+python3 ../scripts/cll_source.py rust-off
 ```
+
+`rust-on` changes `Cargo.lock`; `rust-off` restores it. Do not commit in between.
 
 **Cross-language interlock.** Run the Python, TypeScript and Rust blocks above
 first: it uses the Python environment (with `checkpointed-local-log`) and the
@@ -127,7 +151,9 @@ TypeScript build in `ts/dist`. Then, from the repository root:
 
 ```bash
 . python/.venv/bin/activate
-scripts/cross-language-interlock.sh
+python3 scripts/cll_source.py rust-on "$CLL"
+GOFLAGS="$(python3 scripts/cll_source.py go "$CLL" "$CLL-go")" scripts/cross-language-interlock.sh
+python3 scripts/cll_source.py rust-off
 ```
 
 It checks that Python, Go, TypeScript and Rust agree on the same inputs.

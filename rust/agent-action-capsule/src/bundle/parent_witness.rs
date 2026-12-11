@@ -51,6 +51,16 @@ pub struct ParentWitnessResult {
 }
 
 impl ParentWitnessResult {
+    /// A checkpoint the block depends on was not checked.
+    fn unverified() -> Self {
+        ParentWitnessResult {
+            status: "withheld".to_string(),
+            findings: vec!["checkpoint_unverified".to_string()],
+            extent: None,
+            receipts: Vec::new(),
+        }
+    }
+
     fn fail(finding: &str) -> Self {
         ParentWitnessResult {
             status: "fail".to_string(),
@@ -107,11 +117,14 @@ fn tree_root(leaf: [u8; 32], index: u64, path: &[[u8; 32]]) -> [u8; 32] {
 
 enum SignedError {
     Malformed,
+    /// No key covers it; the octets are still what a leaf commits to.
+    Uncovered(Vec<u8>),
     Invalid,
 }
 
 /// Verifies `stated.checkpoint.cose`: `Malformed` when it is not unpadded
-/// canonical base64url, `Invalid` when the octets do not verify.
+/// canonical base64url or does not decode as a checkpoint, `Uncovered` when
+/// no key covers it, `Invalid` when it otherwise does not verify.
 fn signed_checkpoint(
     stated: Option<&Value>,
     trusted: super::TrustedKeys,
@@ -128,7 +141,11 @@ fn signed_checkpoint(
     let verified = super::verify_checkpoint(&cose, trusted);
     match verified.decoded {
         Some(decoded) if verified.ok => Ok((SignedCheckpoint::from(&decoded), cose)),
-        _ => Err(SignedError::Invalid),
+        _ => Err(match cll::checkpoint::checkpoint_outcome(&cose, trusted) {
+            cll::checkpoint::CheckpointOutcome::Malformed => SignedError::Malformed,
+            cll::checkpoint::CheckpointOutcome::NoCoveringKey => SignedError::Uncovered(cose),
+            _ => SignedError::Invalid,
+        }),
     }
 }
 
@@ -205,24 +222,21 @@ pub(super) fn verify_inner(
 ) -> ParentWitnessResult {
     let (signed, checkpoint_cose) = match signed {
         Some(s) => s,
-        None => {
-            return ParentWitnessResult {
-                status: "withheld".to_string(),
-                findings: vec!["checkpoint_unverified".to_string()],
-                extent: None,
-                receipts: Vec::new(),
-            }
-        }
+        None => return ParentWitnessResult::unverified(),
     };
     let block = match block.as_object() {
         Some(b) => b,
         None => return ParentWitnessResult::fail("parent_witness_malformed"),
     };
 
-    let mut prior_holder = None;
+    // An earlier or parent checkpoint that no key covers leaves the block not
+    // shown, after every check that does not need its signed fields. `None`
+    // fields are such a checkpoint's.
+    let mut prior_holder: Option<(Option<SignedCheckpoint>, Vec<u8>)> = None;
     if let Some(earlier) = block.get("earlier") {
         let (prior, prior_cose) = match signed_checkpoint(Some(earlier), trusted) {
-            Ok(p) => p,
+            Ok((prior, cose)) => (Some(prior), cose),
+            Err(SignedError::Uncovered(cose)) => (None, cose),
             Err(SignedError::Malformed) => {
                 return ParentWitnessResult::fail("parent_witness_earlier_checkpoint_malformed")
             }
@@ -232,35 +246,59 @@ pub(super) fn verify_inner(
                 )
             }
         };
-        if prior.key_id != signed.key_id
-            || prior.log_id != signed.log_id
-            || prior.mmr_size >= signed.mmr_size
-        {
-            return ParentWitnessResult::fail("parent_witness_earlier_checkpoint_not_this_log");
-        }
-        let proven = consistency_proof(earlier.get("consistency_proof")).is_some_and(|proof| {
-            proof.size_a == prior.mmr_size
-                && proof.size_b == signed.mmr_size
-                && match (root_bytes(&prior.root), root_bytes(&signed.root)) {
-                    (Some(a), Some(b)) => {
-                        mmr::verify_consistency(&a, prior.mmr_size, &b, signed.mmr_size, &proof)
-                    }
-                    _ => false,
+        let proof = consistency_proof(earlier.get("consistency_proof"));
+        match &prior {
+            None => {
+                if !proof.is_some_and(|proof| proof.size_b == signed.mmr_size) {
+                    return ParentWitnessResult::fail(
+                        "parent_witness_earlier_checkpoint_not_a_prefix",
+                    );
                 }
-        });
-        if !proven {
-            return ParentWitnessResult::fail("parent_witness_earlier_checkpoint_not_a_prefix");
+            }
+            Some(prior) => {
+                if prior.key_id != signed.key_id
+                    || prior.log_id != signed.log_id
+                    || prior.mmr_size >= signed.mmr_size
+                {
+                    return ParentWitnessResult::fail(
+                        "parent_witness_earlier_checkpoint_not_this_log",
+                    );
+                }
+                let proven = proof.is_some_and(|proof| {
+                    proof.size_a == prior.mmr_size
+                        && proof.size_b == signed.mmr_size
+                        && match (root_bytes(&prior.root), root_bytes(&signed.root)) {
+                            (Some(a), Some(b)) => mmr::verify_consistency(
+                                &a,
+                                prior.mmr_size,
+                                &b,
+                                signed.mmr_size,
+                                &proof,
+                            ),
+                            _ => false,
+                        }
+                });
+                if !proven {
+                    return ParentWitnessResult::fail(
+                        "parent_witness_earlier_checkpoint_not_a_prefix",
+                    );
+                }
+            }
         }
         prior_holder = Some((prior, prior_cose));
     }
-    let (covered, covered_cose): (&SignedCheckpoint, &[u8]) = match &prior_holder {
-        Some((prior, cose)) => (prior, cose),
-        None => (signed, checkpoint_cose),
+    let (covered, covered_cose): (Option<&SignedCheckpoint>, &[u8]) = match &prior_holder {
+        Some((prior, cose)) => (prior.as_ref(), cose),
+        None => (Some(signed), checkpoint_cose),
     };
 
     let (log_id, size) = (block.get("log_id"), block.get("size"));
-    let names_it = matches!(log_id, Some(Value::String(l)) if *l == covered.log_id)
-        && uint(size) == Some(covered.mmr_size);
+    let names_it = match (log_id, uint(size)) {
+        (Some(Value::String(l)), Some(n)) => {
+            covered.is_none_or(|c| *l == c.log_id && n == c.mmr_size)
+        }
+        _ => false,
+    };
     if !names_it {
         return ParentWitnessResult::fail("parent_witness_leaf_does_not_name_this_checkpoint");
     }
@@ -295,8 +333,9 @@ pub(super) fn verify_inner(
     let root = tree_root(leaf_hash, index, &path);
 
     let parent = block.get("parent");
-    let (parent_signed, parent_cose) = match signed_checkpoint(parent, trusted) {
-        Ok(p) => p,
+    let checked_parent = match signed_checkpoint(parent, trusted) {
+        Ok(p) => Some(p),
+        Err(SignedError::Uncovered(_)) => None,
         Err(SignedError::Malformed) => {
             return ParentWitnessResult::fail("parent_witness_parent_checkpoint_malformed")
         }
@@ -304,43 +343,67 @@ pub(super) fn verify_inner(
             return ParentWitnessResult::fail("parent_witness_parent_checkpoint_signature_invalid")
         }
     };
-    // signed_checkpoint succeeded, so `parent` is an object.
+    // signed_checkpoint read a checkpoint, so `parent` is an object.
     let empty = Map::new();
     let parent = parent.and_then(Value::as_object).unwrap_or(&empty);
-    if parent_signed.key_id != signed.key_id {
+    let parent_signed = checked_parent.as_ref().map(|(fields, _)| fields);
+    if parent_signed.is_some_and(|p| p.key_id != signed.key_id) {
         return ParentWitnessResult::fail("parent_witness_parent_signer_differs");
     }
-    if !matches!(parent.get("log_id"), Some(Value::String(l)) if *l == parent_signed.log_id) {
+    let log_id_ok = match parent.get("log_id") {
+        Some(Value::String(l)) => parent_signed.is_none_or(|p| *l == p.log_id),
+        _ => false,
+    };
+    if !log_id_ok {
         return ParentWitnessResult::fail("parent_witness_parent_log_id_mismatch");
     }
     let included = match (
         uint(parent.get("entry_index")),
         parse_inclusion_proof(parent.get("inclusion_proof")),
-        root_bytes(&parent_signed.root),
     ) {
-        (Some(entry_index), Some(proof), Some(parent_root)) => {
-            proof.size == parent_signed.mmr_size
-                && proof.leaf_index == entry_index
-                && mmr::verify_inclusion(
-                    &parent_root,
-                    parent_signed.mmr_size,
-                    entry_index,
-                    &root,
-                    &proof,
-                )
+        (Some(entry_index), Some(proof)) => {
+            proof.leaf_index == entry_index
+                && parent_signed.is_none_or(|p| {
+                    proof.size == p.mmr_size
+                        && root_bytes(&p.root).is_some_and(|parent_root| {
+                            mmr::verify_inclusion(
+                                &parent_root,
+                                p.mmr_size,
+                                entry_index,
+                                &root,
+                                &proof,
+                            )
+                        })
+                })
         }
         _ => false,
     };
     if !included {
         return ParentWitnessResult::fail("parent_witness_entry_not_included");
     }
+    let Some((parent_signed, parent_cose)) = checked_parent else {
+        return ParentWitnessResult::unverified();
+    };
 
+    // The receipts are over the parent checkpoint, so a bad one fails even
+    // when the checkpoint the leaf names was not checked.
     let report = witness::verify_witness_receipts(
         parent.get("witnesses"),
         Some(&parent_signed),
         Some(&parent_cose),
         directory,
     );
+    let Some(covered) = covered else {
+        if report.status != "fail" {
+            return ParentWitnessResult::unverified();
+        }
+        return ParentWitnessResult {
+            status: report.status,
+            findings: report.findings,
+            extent: None,
+            receipts: report.receipts,
+        };
+    };
     let extent = if report.status == "pass" {
         match (
             mmr::leaf_count(covered.mmr_size),

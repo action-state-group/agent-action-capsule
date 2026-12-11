@@ -167,7 +167,9 @@ class BundleVerificationResult:
     ``verify_bundle(..., strict=True)`` and stay ``None`` or empty otherwise.
     In strict mode ``interval_coverage`` and ``per_record_membership`` are the
     strict readings: with no signed checkpoint, a claim that did not fail is
-    ``withheld`` (``checkpoint_unverified``).
+    ``withheld`` (``checkpoint_unverified``). A ``checkpoint.cose`` that no
+    key here covers is such a case: it was not checked, so the ``checkpoint``
+    claim is ``withheld`` (``checkpoint_unverified``), not failed.
     """
 
     bundle_digest: str | None
@@ -243,11 +245,15 @@ class BundleVerificationResult:
     @property
     def verdict(self) -> str | None:
         """Strict mode: ``VALID`` (every claim passed), ``INCOMPLETE`` (nothing
-        failed, something is not shown) or ``INVALID``; ``None`` otherwise."""
+        failed, something is not shown) or ``INVALID``; ``None`` otherwise.
+        A parent-log-witness checkpoint that no key covers is also something
+        not shown."""
         if self.kind_ok is None:
             return None
         if not self.ok:
             return "INVALID"
+        if self.parent_witness is not None and "checkpoint_unverified" in self.parent_witness.findings:
+            return "INCOMPLETE"
         return "VALID" if all(claim.status == "pass" for _, claim in self.claims) else "INCOMPLETE"
 
 
@@ -659,6 +665,25 @@ def _checkpoint_keys(checkpoint_keys: Sequence[Any] | None) -> tuple[Any, ...] |
     return tuple(checkpoint_keys)
 
 
+def _refusal(cose: bytes, checkpoint_keys: Sequence[Any] | None) -> str | None:
+    """Why CLL's verifier did not accept a statement, asked only after it did
+    not: CLL's ``checkpoint_outcome`` (``no-covering-key``,
+    ``signature-invalid``, ``malformed``, or ``verified`` where its verifiers
+    differ), ``unavailable`` when a covering key exists and this runtime
+    cannot verify its algorithm, or ``None`` when the installed CLL cannot
+    say."""
+    try:
+        from cll.checkpoint import checkpoint_outcome
+    except ImportError:
+        return None
+    from cryptography.exceptions import UnsupportedAlgorithm
+
+    try:
+        return checkpoint_outcome(cose, trusted_keys=checkpoint_keys)
+    except UnsupportedAlgorithm:
+        return "unavailable"
+
+
 def _strict_checkpoint(
     stated: Mapping[str, Any], certificate: Mapping[str, Any], checkpoint_keys: Sequence[Any] | None = None
 ) -> tuple[ClaimResult, dict[str, Any], bytes | None]:
@@ -682,7 +707,17 @@ def _strict_checkpoint(
         return ClaimResult("withheld", ("checkpoint_verifier_unavailable",)), {}, None
     except (ValueError, TypeError, binascii.Error):
         return ClaimResult("fail", ("checkpoint_signature_malformed",)), {}, None
+    missing = tuple(f"checkpoint_field_missing:{name}" for name in ("log_id", "mmr_size", "root") if name not in stated)
     if not verified.ok or verified.decoded is None:
+        refusal = _refusal(cose, checkpoint_keys)
+        if refusal in ("no-covering-key", "unavailable"):
+            # A missing member is wrong whether or not the signature is checked.
+            if missing:
+                return ClaimResult("fail", missing), {}, None
+            finding = "checkpoint_unverified" if refusal == "no-covering-key" else "checkpoint_verifier_unavailable"
+            return ClaimResult("withheld", (finding,)), {}, None
+        if refusal == "malformed":
+            return ClaimResult("fail", ("checkpoint_signature_malformed",)), {}, None
         return ClaimResult("fail", ("checkpoint_signature_invalid",)), {}, None
     signed = {name: getattr(verified.decoded, name) for name in _SIGNED_CHECKPOINT_FIELDS}
     mismatched = tuple(
@@ -693,7 +728,6 @@ def _strict_checkpoint(
         # (bundle -01 §Completeness): either copy differing is one mismatch.
         or (name == "log_id" and "log_id" in certificate and not _same_json(certificate["log_id"], signed[name]))
     )
-    missing = tuple(f"checkpoint_field_missing:{name}" for name in ("log_id", "mmr_size", "root") if name not in stated)
     if mismatched or missing:
         return ClaimResult("fail", mismatched + missing), {}, None
     return ClaimResult("pass"), signed, cose
@@ -1027,7 +1061,7 @@ def _verify_completeness(
     # A root/size pair and proof are producer assertions until an independent
     # checkpoint authenticator is verified. Preserve the proof result, but
     # never present it as an unqualified completeness claim.
-    interval = ClaimResult("pass") if authentication == "verified" else ClaimResult("pass", ("checkpoint_unverified",))
+    interval = _checkpoint_claim(authentication)
     membership_findings, failed = _verify_memberships(
         root,
         log_id,
@@ -1037,12 +1071,11 @@ def _verify_completeness(
         records,
         bundle.get("completeness"),
     )
-    qualifier = () if authentication == "verified" else ("checkpoint_unverified",)
     if failed:
         return interval, ClaimResult("fail", tuple(membership_findings))
     if membership_findings:
-        return interval, ClaimResult("withheld", (*membership_findings, *qualifier))
-    return interval, ClaimResult("pass", qualifier)
+        return interval, ClaimResult("withheld", (*membership_findings, *interval.findings))
+    return interval, interval
 
 
 def _plain_selected(
@@ -1050,8 +1083,8 @@ def _plain_selected(
     checkpoint_keys: Sequence[Any] | None,
 ) -> tuple[ClaimResult, ClaimResult]:
     """A producer-selected Bundle without strict mode: no interval to check;
-    each record's own proof against the stated checkpoint, qualified like a
-    range Bundle's when the checkpoint's COSE form does not authenticate it."""
+    each record's own proof against the stated checkpoint, reported as a range
+    Bundle's is when the checkpoint is unsigned or unchecked."""
     interval = ClaimResult("withheld", ("selection_not_checkable",))
     membership = _selected_membership(bundle, checkpoint.get("root"), checkpoint.get("mmr_size"), checkpoint.get("log_id"))
     if membership.status != "pass":
@@ -1060,20 +1093,34 @@ def _plain_selected(
     authentication = _authenticate_checkpoint(checkpoint, checkpoint.get("log_id"), bytes.fromhex(root_hex), checkpoint.get("mmr_size"), checkpoint_keys)
     if authentication == "invalid":
         return interval, ClaimResult("fail", ("checkpoint_authentication_invalid",))
-    return interval, ClaimResult("pass", () if authentication == "verified" else ("checkpoint_unverified",))
+    return interval, _checkpoint_claim(authentication)
+
+
+def _checkpoint_claim(authentication: str) -> ClaimResult:
+    """What a proof that holds says, by what is known of its checkpoint. An
+    unsigned one is qualified; a signed one that was not checked shows nothing,
+    so a caller that reads only the status does not take it as passed."""
+    if authentication == "verified":
+        return ClaimResult("pass")
+    return ClaimResult("pass" if authentication == "unsigned" else "withheld", ("checkpoint_unverified",))
 
 
 def _authenticate_checkpoint(
     checkpoint: Mapping[str, Any], log_id: str, root: bytes, size: int, checkpoint_keys: Sequence[Any] | None
 ) -> str:
-    """Verify an optional portable CLL COSE checkpoint; never trust its presence."""
+    """Verify an optional portable CLL COSE checkpoint; never trust its presence.
+    ``unsigned`` when there is none; ``unchecked`` when no key here covers it
+    or this runtime cannot check it; else ``verified`` or ``invalid``."""
     if "cose" not in checkpoint:
-        return "unverified"
+        return "unsigned"
     encoded = checkpoint["cose"]
     if not isinstance(encoded, str) or not _B64URL.fullmatch(encoded):
         return "invalid"
     try:
-        result = _verify_checkpoint_cose(_b64url_decode(encoded), checkpoint_keys)
+        cose = _b64url_decode(encoded)
+        result = _verify_checkpoint_cose(cose, checkpoint_keys)
+        if not result.ok and _refusal(cose, checkpoint_keys) in ("no-covering-key", "unavailable"):
+            return "unchecked"
         decoded = result.decoded
         return (
             "verified"
@@ -1085,10 +1132,9 @@ def _authenticate_checkpoint(
             else "invalid"
         )
     except ImportError:
-        # No COSE checkpoint authenticator here: the checkpoint stays producer
-        # asserted (checkpoint_unverified), as in the TS verifier; it is not
-        # evidence that the signature is bad.
-        return "unverified"
+        # No COSE checkpoint authenticator here: nothing was checked, and that
+        # is not evidence that the signature is bad.
+        return "unchecked"
     except (AttributeError, TypeError, ValueError, binascii.Error):
         return "invalid"
 

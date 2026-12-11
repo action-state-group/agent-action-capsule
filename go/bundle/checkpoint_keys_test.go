@@ -86,9 +86,9 @@ func TestMLDSACheckpointNeedsItsTrustedKey(t *testing.T) {
 
 			for _, wrong := range [][]checkpoint.TrustedSigner{nil, {}, {otherKey}, {otherLog}} {
 				opts := Options{CheckpointKeys: wrong}
-				assert.Equal(t, VerdictInvalid, VerifyStrict(built, StrictOptions{Options: opts}).Verdict)
+				assert.Equal(t, VerdictIncomplete, VerifyStrict(built, StrictOptions{Options: opts}).Verdict)
 				plain := VerifyBundleWithOptions(built, opts)
-				assert.Equal(t, []string{"checkpoint_authentication_invalid"}, plain.PerRecordMembership.Findings)
+				assert.Equal(t, []string{"checkpoint_unverified"}, plain.PerRecordMembership.Findings)
 			}
 		})
 	}
@@ -96,14 +96,14 @@ func TestMLDSACheckpointNeedsItsTrustedKey(t *testing.T) {
 
 // An explicit empty list trusts nothing, an Ed25519 checkpoint's own kid
 // included; no list keeps accepting it.
-func TestEmptyCheckpointKeysRefuseEd25519(t *testing.T) {
+func TestEmptyCheckpointKeysTrustNothing(t *testing.T) {
 	source, caps, _ := testChain(t)
 	built, err := BuildEvidenceBundle(t.Context(), source, BuildOptions{Root: cid(caps[2]), IntervalFrom: 1})
 	require.NoError(t, err)
 	empty := Options{CheckpointKeys: []checkpoint.TrustedSigner{}}
 	assert.Equal(t, VerdictValid, strictVerdictOf(built))
-	assert.Equal(t, VerdictInvalid, VerifyStrict(built, StrictOptions{Options: empty}).Verdict)
-	assert.Equal(t, "fail", VerifyBundleWithOptions(built, empty).PerRecordMembership.Status)
+	assert.Equal(t, VerdictIncomplete, VerifyStrict(built, StrictOptions{Options: empty}).Verdict)
+	assert.Equal(t, []string{"checkpoint_unverified"}, VerifyBundleWithOptions(built, empty).PerRecordMembership.Findings)
 }
 
 func TestCheckpointKeysReachParentWitnessCheckpoints(t *testing.T) {
@@ -115,19 +115,33 @@ func TestCheckpointKeysReachParentWitnessCheckpoints(t *testing.T) {
 	keys := []checkpoint.TrustedSigner{trusted}
 	signed, err := witness.ParseSignedCheckpointWithKeys(cose, keys)
 	require.NoError(t, err)
-	stated := map[string]interface{}{"checkpoint": map[string]interface{}{"cose": strictB64URL.EncodeToString(cose)}}
+	// The members beside the checkpoint are well formed, so a verifier without
+	// the key has nothing to reject; the parent log_id names no log it signed.
+	stated := map[string]interface{}{
+		"checkpoint":  map[string]interface{}{"cose": strictB64URL.EncodeToString(cose)},
+		"log_id":      "another-log",
+		"entry_index": jsonInteger(0),
+		"inclusion_proof": map[string]interface{}{
+			"v": jsonInteger(1), "kind": "inclusion", "leaf_index": jsonInteger(0), "size": jsonInteger(signed.MMRSize),
+			"witness": []interface{}{}, "peaks_left": []interface{}{}, "peaks_right": []interface{}{},
+		},
+		"consistency_proof": map[string]interface{}{
+			"v": jsonInteger(1), "kind": "consistency", "old_size": jsonInteger(signed.MMRSize), "new_size": jsonInteger(signed.MMRSize),
+			"old_peaks": []interface{}{}, "witness": []interface{}{}, "new_peaks": []interface{}{},
+		},
+	}
 	block := map[string]interface{}{
 		"log_id": signed.LogID, "size": jsonInteger(signed.MMRSize), "salt": "s", "index": jsonInteger(0),
 		"path": []interface{}{}, "parent": stated,
 	}
-	assert.Equal(t, []string{"parent_witness_parent_checkpoint_signature_invalid"},
+	assert.Equal(t, []string{"checkpoint_unverified"},
 		VerifyParentLogWitness(block, &signed, cose, witness.Directory{}).Findings)
 	// With the key the parent checkpoint verifies and the next check is reached.
 	assert.Equal(t, []string{"parent_witness_parent_log_id_mismatch"},
 		VerifyParentLogWitnessWithKeys(block, &signed, cose, witness.Directory{}, keys).Findings)
 
 	block["earlier"] = stated
-	assert.Equal(t, []string{"parent_witness_earlier_checkpoint_signature_invalid"},
+	assert.Equal(t, []string{"checkpoint_unverified"},
 		VerifyParentLogWitness(block, &signed, cose, witness.Directory{}).Findings)
 	assert.Equal(t, []string{"parent_witness_earlier_checkpoint_not_this_log"},
 		VerifyParentLogWitnessWithKeys(block, &signed, cose, witness.Directory{}, keys).Findings)
@@ -145,7 +159,9 @@ func TestCheckpointKeysReachComposedMembers(t *testing.T) {
 				continue
 			}
 			carrying++
-			assert.Equal(t, "fail", after.Members[i].Bundle.PerRecordMembership.Status, name)
+			// An empty list covers no checkpoint, so the member's was not
+			// checked.
+			assert.Equal(t, ClaimResult{Status: "withheld", Findings: []string{"checkpoint_unverified"}}, after.Members[i].Bundle.PerRecordMembership, name)
 		}
 	}
 	require.NotZero(t, carrying, "no composed vector has a member with a signed checkpoint")
@@ -307,7 +323,7 @@ func TestCheckpointKeysFixture(t *testing.T) {
 		require.NoError(t, err)
 		keys := Options{CheckpointKeys: []checkpoint.TrustedSigner{trusted}}
 		assert.Equal(t, VerdictValid, VerifyStrict(f.Bundle, StrictOptions{Options: keys}).Verdict, f.Name)
-		assert.Equal(t, VerdictInvalid, VerifyStrict(f.Bundle, StrictOptions{}).Verdict, f.Name)
+		assert.Equal(t, VerdictIncomplete, VerifyStrict(f.Bundle, StrictOptions{}).Verdict, f.Name)
 
 		join := VerifyComposed(f.Composed, keys).Joins[0]
 		assert.Equal(t, "one_sided", join.Derived, f.Name)
@@ -321,7 +337,7 @@ func TestCheckpointKeysFixture(t *testing.T) {
 		require.NoError(t, err)
 		bundle := withParentWitness(t, f)
 		childOnly := VerifyStrict(bundle, StrictOptions{Options: keys}).ParentWitness
-		assert.Equal(t, []string{"parent_witness_parent_checkpoint_signature_invalid"}, childOnly.Findings, f.Name)
+		assert.Equal(t, []string{"checkpoint_unverified"}, childOnly.Findings, f.Name)
 		both := Options{CheckpointKeys: []checkpoint.TrustedSigner{trusted, parent}}
 		reached := VerifyStrict(bundle, StrictOptions{Options: both}).ParentWitness
 		assert.Equal(t, []string{"parent_witness_entry_not_included"}, reached.Findings, f.Name)

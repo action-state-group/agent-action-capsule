@@ -96,3 +96,20 @@ def test_any_vectors_change_checks_the_top_level_sha256sums():
                    for c, cwd in commands([path]) if cwd == "python"), path
     other = commands(["provenance-mode-vectors/SHA256SUMS"])
     assert not any("test_vectors_sha256sums" in c for c, _ in other)
+
+
+def test_tests_run_against_the_cll_snapshot():
+    run = [c for c, _ in commands(["rust/evidence-request/src/lib.rs"])]
+    fetch = run.index("python3 scripts/cll_source.py fetch CLL/src")
+    patch = run.index("python3 scripts/cll_source.py rust-on CLL/src")
+    assert fetch < patch < next(i for i, c in enumerate(run) if c.startswith("cargo test"))
+    assert ("python3 scripts/cll_source.py go CLL/src CLL/go", ".") in commands(["go/bundle/bundle.go"])
+    assert ("python3 scripts/cll_source.py ts-install CLL/ts", ".") in commands(["ts/src/bundle.ts"])
+
+
+def test_the_cll_snapshot_choice_runs_every_language():
+    run = [c for c, _ in commands(["scripts/cll_source.py"])]
+    for start in ("go test", "npm test", "cargo test"):
+        assert any(c.startswith(start) for c in run), start
+    assert any("python -m pytest -q -p no:cacheprovider" in c for c in run)
+
