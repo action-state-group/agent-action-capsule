@@ -395,6 +395,10 @@ func storeCapsule(store []interface{}, id string) map[string]interface{} {
 		if c14n, _ := m["canonicalization_id"].(string); c14n != "jcs" {
 			continue
 		}
+		// A value that contains itself would never finish canonicalizing.
+		if canonical.TooDeep(m) {
+			continue
+		}
 		if computed, err := canonical.ComputeCapsuleID(m); err == nil && computed == id {
 			return m
 		}
@@ -406,7 +410,7 @@ func storeCapsule(store []interface{}, id string) map[string]interface{} {
 // (§5.4.4), and whether the walk reached the end of that path. The walk is
 // incomplete when an earlier Capsule is known only by an identifier or does not
 // recompute.
-func effectAnchor(parent map[string]interface{}, store []interface{}) (map[string]interface{}, bool) {
+func effectAnchor(parent map[string]interface{}, parents *parentIndex) (map[string]interface{}, bool) {
 	seen := make(map[string]bool)
 	var anchor map[string]interface{}
 	node := parent
@@ -423,7 +427,7 @@ func effectAnchor(parent map[string]interface{}, store []interface{}) (map[strin
 			break
 		}
 		seen[up] = true
-		upper := storeCapsule(store, up)
+		upper := parents.valid(up)
 		if upper == nil {
 			return anchor, false
 		}
@@ -436,7 +440,7 @@ func effectAnchor(parent map[string]interface{}, store []interface{}) (map[strin
 // supersedes child over parent. It runs only when the parent's verdict_class is
 // an open-item class or expired, and compares only string values; a mistyped
 // field is already a check-1 failure on the Capsule that carries it.
-func deferralBindingFindings(capsule, parent map[string]interface{}, store []interface{}) []Finding {
+func deferralBindingFindings(capsule, parent map[string]interface{}, parents *parentIndex) []Finding {
 	parentClass := verdictClass(parent)
 	if !deferralBindingParentClasses[parentClass] {
 		return nil
@@ -459,7 +463,7 @@ func deferralBindingFindings(capsule, parent map[string]interface{}, store []int
 	if verdictClass(capsule) != "executed" && childEffect == nil {
 		return findings
 	}
-	anchor, complete := effectAnchor(parent, store)
+	anchor, complete := effectAnchor(parent, parents)
 	if !complete {
 		return append(findings, Finding{
 			Code:     "deferral_binding_not_evaluated",
@@ -499,23 +503,59 @@ func deferralBindingFindings(capsule, parent map[string]interface{}, store []int
 	return findings
 }
 
-// storeIDs extracts capsule_id strings from a store (slice of capsule maps or strings).
-func storeIDs(store []interface{}) map[string]bool {
-	ids := make(map[string]bool)
+// parentIndex is a store read by capsule_id for check 6, built once per call.
+type parentIndex struct {
+	objects  map[string][]interface{}          // by carried capsule_id, in store order
+	asserted map[string]bool                   // bare id strings
+	checked  map[string]map[string]interface{} // valid's answers
+}
+
+// newParentIndex indexes store; a nil store has no index.
+func newParentIndex(store []interface{}) *parentIndex {
+	if store == nil {
+		return nil
+	}
+	index := &parentIndex{
+		objects:  map[string][]interface{}{},
+		asserted: map[string]bool{},
+		checked:  map[string]map[string]interface{}{},
+	}
 	for _, item := range store {
 		switch tv := item.(type) {
 		case map[string]interface{}:
 			if cid, ok := tv["capsule_id"].(string); ok {
-				ids[cid] = true
+				index.objects[cid] = append(index.objects[cid], tv)
 			}
 		case string:
-			ids[tv] = true
+			index.asserted[tv] = true
 		}
 	}
-	return ids
+	return index
 }
 
-func verify(capsule interface{}, store []interface{}, regs map[string]map[string]bool) VerificationResult {
+// located reports whether the store names id at all.
+func (x *parentIndex) located(id string) bool {
+	return x.asserted[id] || len(x.objects[id]) != 0
+}
+
+// valid returns the first object in the store carrying id that recomputes to
+// it (storeCapsule), or nil. Each id is checked once.
+func (x *parentIndex) valid(id string) map[string]interface{} {
+	found, done := x.checked[id]
+	if !done {
+		found = storeCapsule(x.objects[id], id)
+		x.checked[id] = found
+	}
+	return found
+}
+
+// invalid reports whether the store holds id only as objects that do not
+// recompute to it: no valid object, and no bare string asserting it.
+func (x *parentIndex) invalid(id string) bool {
+	return !x.asserted[id] && len(x.objects[id]) != 0 && x.valid(id) == nil
+}
+
+func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs map[string]map[string]bool) VerificationResult {
 	var findings []Finding
 
 	capsuleMap, isCapsule := capsule.(map[string]interface{})
@@ -823,6 +863,11 @@ func verify(capsule interface{}, store []interface{}, regs map[string]map[string
 	}
 
 	// ---- Check 6: Chain semantics -------------------------------------------
+	// The parent must be located in the store and, when the store holds it as
+	// an object, validate: its capsule_id recomputes from its content
+	// (§5.4.4), else chain_parent_invalid. The parent's other findings are its
+	// own result's. A bare id string in the store is accepted as asserted by
+	// the caller.
 	if chain != nil {
 		parent := chain["parent_capsule_id"]
 		if !isHex64(parent) {
@@ -846,19 +891,24 @@ func verify(capsule interface{}, store []interface{}, regs map[string]map[string
 				Severity: "info", Check: mkCheck(6),
 			})
 		} else {
-			ids := storeIDs(store)
 			parentStr, parentIsString := parent.(string)
 			relation, _ := chain["relation"].(string)
 			switch {
-			case parentIsString && !ids[parentStr]:
+			case parentIsString && !parents.located(parentStr):
 				findings = append(findings, Finding{
 					Code:     "chain_parent_missing",
 					Detail:   fmt.Sprintf("chain parent %s not found in the store (§6)", parentStr),
 					Severity: "error", Check: mkCheck(6),
 				})
+			case parentIsString && parents.invalid(parentStr):
+				findings = append(findings, Finding{
+					Code:     "chain_parent_invalid",
+					Detail:   fmt.Sprintf("chain parent %s is in the store but its content does not match that id (§6)", parentStr),
+					Severity: "error", Check: mkCheck(6),
+				})
 			case parentIsString && relation == "supersedes":
-				if parentCapsule := storeCapsule(store, parentStr); parentCapsule != nil {
-					findings = append(findings, deferralBindingFindings(capsuleMap, parentCapsule, store)...)
+				if parentCapsule := parents.valid(parentStr); parentCapsule != nil {
+					findings = append(findings, deferralBindingFindings(capsuleMap, parentCapsule, parents)...)
 				} else {
 					findings = append(findings, Finding{
 						Code: "deferral_binding_not_evaluated",
@@ -1121,9 +1171,12 @@ func verify(capsule interface{}, store []interface{}, regs map[string]map[string
 
 // Verify runs Class 1 verification (§6) over a single Capsule. Never panics.
 // store is the ledger of capsules for chain-level checks; nil means store-level
-// checks are skipped.
+// checks are skipped. Its entries are Capsules, each of which counts as a
+// chain parent only when its capsule_id recomputes from its content
+// (chain_parent_invalid otherwise), or bare capsule_id strings, accepted as
+// asserted by the caller.
 // regs is the loaded registry map; nil means the registries are loaded from REGISTRY.md.
-func Verify(capsule interface{}, store []interface{}, regs map[string]map[string]bool) (result VerificationResult) {
+func Verify(capsule interface{}, store []interface{}, regs map[string]map[string]bool) VerificationResult {
 	if regs == nil {
 		var err error
 		regs, err = registries.LoadAuthoritative()
@@ -1136,6 +1189,11 @@ func Verify(capsule interface{}, store []interface{}, regs map[string]map[string
 			}
 		}
 	}
+	return verifyOne(capsule, store, newParentIndex(store), regs)
+}
+
+// verifyOne is Verify over a loaded registry and store's index.
+func verifyOne(capsule interface{}, store []interface{}, parents *parentIndex, regs map[string]map[string]bool) (result VerificationResult) {
 	// The number walk and the identity check visit every member; a value
 	// nested more than canonical.MaxNestingDepth levels deep, or one that
 	// contains itself (only a value built in Go can), is refused before they
@@ -1163,7 +1221,7 @@ func Verify(capsule interface{}, store []interface{}, regs map[string]map[string
 			}
 		}
 	}()
-	return verify(capsule, store, regs)
+	return verify(capsule, store, parents, regs)
 }
 
 // VerifyStore verifies a ledger of Capsules in order, running the store-level chain
@@ -1186,18 +1244,19 @@ func VerifyStore(capsules []interface{}, regs map[string]map[string]bool) []Veri
 		}
 	}
 
-	// Convert to []interface{} slice reference for store-IDs lookup.
-	store := capsules
+	// One index for every Capsule, so each parent is validated once.
+	parents := newParentIndex(capsules)
 
 	results := make([]VerificationResult, len(capsules))
 	for i, c := range capsules {
-		results[i] = Verify(c, store, regs)
+		results[i] = verifyOne(c, capsules, parents, regs)
 	}
 
 	// Concurrent-supersedes (§5.4.4): earliest supersedes over a given parent is
 	// authoritative; any later one surfaces as an (info) finding. A supersedes
-	// that violates the deferral binding rule does not close its parent, so it
-	// is not a candidate for the earliest authoritative one.
+	// that violates the deferral binding rule, or names a parent that does not
+	// recompute, does not close its parent, so it is not a candidate for the
+	// earliest authoritative one.
 	seenParent := make(map[string]bool)
 	for i, c := range capsules {
 		cm, ok := c.(map[string]interface{})
@@ -1211,7 +1270,7 @@ func VerifyStore(capsules []interface{}, regs map[string]map[string]bool) []Veri
 		if rel, _ := ch["relation"].(string); rel != "supersedes" {
 			continue
 		}
-		if hasDeferralBindingFinding(results[i].Findings) {
+		if hasUnclosingFinding(results[i].Findings) {
 			continue
 		}
 		parent, _ := ch["parent_capsule_id"].(string)
@@ -1237,15 +1296,8 @@ func VerifyStore(capsules []interface{}, regs map[string]map[string]bool) []Veri
 	// existence is already checked generically by check 6 (chain_parent_missing);
 	// this pass records the collapse and flags — informationally, since intent
 	// cannot be verified structurally — a parent that is itself backfilled,
-	// since "duplicates" is defined to cite the contemporaneous record.
-	capsulesByID := make(map[string]map[string]interface{})
-	for _, c := range capsules {
-		if cm, ok := c.(map[string]interface{}); ok {
-			if cid, ok := cm["capsule_id"].(string); ok {
-				capsulesByID[cid] = cm
-			}
-		}
-	}
+	// since "duplicates" is defined to cite the contemporaneous record. A
+	// parent that is chain_parent_invalid collapses nothing.
 	for i, c := range capsules {
 		cm, ok := c.(map[string]interface{})
 		if !ok {
@@ -1259,7 +1311,7 @@ func VerifyStore(capsules []interface{}, regs map[string]map[string]bool) []Veri
 			continue
 		}
 		parentID, ok := ch["parent_capsule_id"].(string)
-		if !ok {
+		if !ok || parents.invalid(parentID) {
 			continue
 		}
 		results[i].Findings = append(results[i].Findings, Finding{
@@ -1272,7 +1324,7 @@ func VerifyStore(capsules []interface{}, regs map[string]map[string]bool) []Veri
 			),
 			Severity: "info", Check: mkCheck(9),
 		})
-		if parent, ok := capsulesByID[parentID]; ok {
+		if parent := parents.valid(parentID); parent != nil {
 			if parentPM := asMap(parent["provenance_mode"]); parentPM != nil {
 				if mode, _ := parentPM["mode"].(string); mode == "backfilled" {
 					results[i].Findings = append(results[i].Findings, Finding{
@@ -1334,9 +1386,11 @@ func DecodeCapsuleJSON(data []byte) (interface{}, error) {
 	return v, nil
 }
 
-func hasDeferralBindingFinding(findings []Finding) bool {
+// hasUnclosingFinding reports whether a supersedes carrying findings leaves
+// its parent open.
+func hasUnclosingFinding(findings []Finding) bool {
 	for _, f := range findings {
-		if deferralBindingCodes[f.Code] {
+		if deferralBindingCodes[f.Code] || f.Code == "chain_parent_invalid" {
 			return true
 		}
 	}

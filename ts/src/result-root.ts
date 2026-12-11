@@ -205,9 +205,10 @@ export const RECONCILE_CLAIM = "reconcile";
 /**
  * The claim type that reports one judge's calibration
  * (spec/evidence-result-v0.md section 4.1, normative from 2026-11-01). It
- * adds no body: the row is a requirement row whose evidence[] cites a
- * `calibration-summary/v1` record, so recognizing it needs nothing beyond
- * the type.
+ * adds no body: the row is a requirement row whose evidence[] cites exactly
+ * one `calibration-summary/v1` record and otherwise only `human-rating/v1`
+ * records. A claim whose cited records say otherwise is failed (see
+ * `calibrationFailure`).
  */
 export const CALIBRATION_CLAIM = "calibration";
 /** The six tally keys, keyed as schemas/judge/close-v1.json keys them. */
@@ -337,7 +338,11 @@ export interface ResultReconcile {
   readonly stateOfRecord: StateOfRecord;
 }
 
-export type ClaimFailure = "close_state" | "evidence" | "peer_close_ref";
+export type ClaimFailure =
+  | "close_state"
+  | "evidence"
+  | "peer_close_ref"
+  | "calibration";
 
 /**
  * `supported`: every cited evidence digest names a record supplied in the
@@ -1722,6 +1727,59 @@ export async function resolveCarriedInput(
   return { state: "withheld" };
 }
 
+// The record versions a calibration claim cites (section 4.1).
+const CALIBRATION_SUMMARY_VERSION = "calibration-summary/v1";
+const HUMAN_RATING_VERSION = "human-rating/v1";
+
+/**
+ * Why a calibration claim's cited records fail it (section 4.1, as Go's
+ * `calibrationFindings`), or undefined: every cited digest names a record in
+ * the bundle, every disclosed judge record is a `calibration-summary/v1` or a
+ * `human-rating/v1` by its `record_version`, and exactly one is the summary.
+ * A digest cited twice is one citation. A withheld record is checked only for
+ * its presence. The judge record is what the cited record discloses: its
+ * agent_input, or the carried capsule's for an evidence-book record. One
+ * supplied but not matching its commitment, or a book record whose carried
+ * capsule does not check out, is not withheld: it is a record of no kind.
+ */
+function calibrationFailure(
+  evidence: readonly ClaimEvidenceRef[],
+  records: ReadonlyMap<string, CitedRecord>,
+): string | undefined {
+  const findings: string[] = [];
+  let summaries = 0;
+  for (const digest of new Set(evidence.map((ref) => ref.digest))) {
+    const record = records.get(digest);
+    if (record === undefined) {
+      findings.push(
+        `evidence ${digest} names no record in this bundle, so its kind cannot be read`,
+      );
+      continue;
+    }
+    const input = record.carriedInput ?? record.agentInput;
+    if (
+      input.state === "withheld" &&
+      (record.carriedInput === undefined ||
+        record.carriedCapsuleId !== undefined)
+    )
+      continue;
+    const kind =
+      input.state === "disclosed" && isObject(input.payload)
+        ? input.payload.record_version
+        : undefined;
+    if (kind === CALIBRATION_SUMMARY_VERSION) summaries += 1;
+    else if (kind !== HUMAN_RATING_VERSION)
+      findings.push(
+        `evidence ${digest} is not a ${CALIBRATION_SUMMARY_VERSION} or ${HUMAN_RATING_VERSION} record`,
+      );
+  }
+  if (summaries !== 1)
+    findings.push(
+      `the claim cites ${summaries} ${CALIBRATION_SUMMARY_VERSION} records; a calibration claim cites exactly one`,
+    );
+  return findings.length === 0 ? undefined : findings.join("; ");
+}
+
 /**
  * Build the Result-root model. Throws `EvidenceGraphError` when the bundle
  * has no root record, when no disclosed member of the root carries an
@@ -1738,7 +1796,8 @@ export async function buildResultRoot(
 export async function buildResultRoot(bundle: unknown): Promise<ResultRoot>;
 export async function buildResultRoot(input: unknown): Promise<ResultRoot> {
   const context = await verifiedBundleContext(input);
-  // The gate refuses a bundle without records and disclosures first.
+  // The gate refuses a bundle without records, or with disclosures that is
+  // not an object, first.
   const gated = resultRootGate(context);
   const bundle = context.bundle as ObjectValue;
   const records = context.records;
@@ -1978,6 +2037,10 @@ export async function buildResultRoot(input: unknown): Promise<ResultRoot> {
     //                   record carrying the link that makes the state.
     let failedOn: ClaimFailure | undefined;
     let failure: string | undefined;
+    if (type === CALIBRATION_CLAIM) {
+      failure = calibrationFailure(evidence, cited);
+      if (failure !== undefined) failedOn = "calibration";
+    }
     if (close !== undefined) {
       const inEvidence = new Set(evidence.map((ref) => ref.digest));
       const outside = (

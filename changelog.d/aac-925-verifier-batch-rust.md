@@ -1,0 +1,5 @@
+<!-- changelog: rust/agent-action-capsule/CHANGELOG.md -->
+- **Breaking**, check 6: an object in the store counts as a chain parent only when its content matches the `capsule_id` it carries; one that does not is the new error `chain_parent_invalid`. A bare id string is accepted as asserted by the caller ([#338](https://github.com/action-state-group/agent-action-capsule/issues/338)).
+- **Verdict change** (a caller gating on `INVALID` no longer stops these), Evidence Bundle strict verification: a well-formed empty-history Bundle is `INCOMPLETE`, not `INVALID`, with its record, signature, coverage and membership claims `withheld` `no_records` ([#925](https://github.com/action-state-group/agent-action-capsule/issues/925)).
+- Per-record membership findings follow records order when two records claim one `seq` ([#399](https://github.com/action-state-group/agent-action-capsule/issues/399)).
+- Inference-service history: a `period_counts` table with a total and no dimension cell is accepted under `inference-service-history/0`, as in Go and Python ([#725](https://github.com/action-state-group/agent-action-capsule/issues/725)).

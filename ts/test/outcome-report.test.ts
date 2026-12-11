@@ -1676,6 +1676,75 @@ describe("conversation transcript", () => {
     }
   });
 
+  /** A plain capsule record disclosing its own transcript, with no book around it. */
+  const plain = (capsuleId: string, digest = DIGEST, state = "disclosed") => ({
+    capsuleId,
+    agentInput:
+      state === "disclosed" ? { state, payload: transcriptPayload } : { state },
+    agentInputDigest: digest,
+    agentOutput: { state: "absent" },
+    cites: [],
+  });
+  const replaced = (
+    result: ResultRoot,
+    records: Record<string, unknown>,
+  ): ResultRoot => {
+    for (const [key, record] of Object.entries(records))
+      (result.records as Map<string, unknown>).set(key, record);
+    return result;
+  };
+  const transcriptOf = (result: ResultRoot) =>
+    buildOutcomeReportModel(result, options).conversations[0]!.transcript;
+
+  it("reads a plain case record's own disclosed conversation as verified (#780)", () => {
+    const t = transcriptOf(
+      replaced(synthetic({ citeTranscript: false }), {
+        "case-rec": plain(SOURCE),
+      }),
+    );
+    expect(t).toMatchObject({
+      state: "verified",
+      transcriptRecordId: SOURCE,
+      caseRecordId: SOURCE,
+      inputDigest: DIGEST,
+    });
+    expect(t.turns).toHaveLength(3);
+  });
+
+  it("draws nothing from a plain record whose commitment differs or does not match (#780)", () => {
+    const other = transcriptOf(
+      replaced(synthetic({}), { "tx-rec": plain("tx-rec", "e".repeat(64)) }),
+    );
+    expect(other.state).toBe("mismatch");
+    expect(other.turns).toBeUndefined();
+    const broken = transcriptOf(
+      replaced(synthetic({ citeTranscript: false }), {
+        "case-rec": plain(SOURCE, DIGEST, "disclosure_mismatch"),
+      }),
+    );
+    expect(broken.state).toBe("absent");
+    expect(broken.turns).toBeUndefined();
+  });
+
+  it("keeps a claim-derived case cited, never verified, through a plain transcript record (#780)", () => {
+    const t = transcriptOf(
+      replaced(synthetic({ withholdReports: true }), {
+        "tx-rec": plain("tx-rec"),
+      }),
+    );
+    expect(t.state).toBe("cited");
+    expect(t.transcriptRecordId).toBe("tx-rec");
+  });
+
+  it("dates the judging by the first report that gives a day, not only the first claim (#775)", () => {
+    const conversation = buildOutcomeReportModel(
+      synthetic({ firstReportInput: { state: "disclosure_mismatch" } }),
+      options,
+    ).conversations[0]!;
+    expect(conversation.criteria[0]!.reportState).toBe("mismatch");
+    expect(conversation.judgedDay).toBe("2026-09-23");
+  });
+
   it("is absent when no transcript is cited", () => {
     const model = buildOutcomeReportModel(
       synthetic({ citeTranscript: false }),

@@ -133,6 +133,12 @@ func (r StrictResult) Claim(name string) *ClaimResult {
 //     WitnessDirectory;
 //   - a parent-log-witness/v1 extension (VerifyParentLogWitness), whose
 //     fail makes the verdict INVALID.
+//
+// A well-formed empty-history Bundle (the result carries History) has nothing
+// for records, signatures, interval coverage or per-record membership to
+// check: each is withheld as no_records, also under RequireSignature, and the
+// verdict is INCOMPLETE unless another check fails (Bundle -03,
+// "Empty-History Bundles").
 func VerifyStrict(value interface{}, opts StrictOptions) StrictResult {
 	return verifyStrict(value, opts, VerifyBundleWithOptions(value, opts.Options))
 }
@@ -195,6 +201,10 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 			records.Findings = append(records.Findings, "record_identity_invalid:"+record.CapsuleID)
 		}
 	}
+	// History is set only for the empty-history shape that passed its form
+	// check; any other Bundle with no records still fails.
+	emptyHistory := result.History != nil
+	noRecords := ClaimResult{Status: "withheld", Findings: []string{"no_records"}}
 	if len(result.Records) == 0 {
 		records.Findings = []string{"no_records"}
 	}
@@ -221,6 +231,8 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 	}
 	invalid, withheld := count[envelope.Invalid], count[envelope.Unclaimed]+count[envelope.Unchecked]
 	switch {
+	case emptyHistory:
+		records, signatures = noRecords, noRecords
 	case invalid != 0 || (withheld != 0 && opts.RequireSignature) || len(result.Records) == 0:
 		signatures.Status = "fail"
 	case withheld != 0:
@@ -233,7 +245,9 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 	checkpointClaim, signed, cose := VerifyCheckpointWithKeys(bundle, opts.Options.CheckpointKeys)
 	authenticated := checkpointClaim.Status == "pass"
 
-	if complete, _ := bundle["completeness"].(map[string]interface{}); complete["selection"] == SelectionProducerSelected {
+	// An empty history keeps the plain no_records reading of both proof
+	// claims: there is no certificate to read and nothing to anchor.
+	if complete, _ := bundle["completeness"].(map[string]interface{}); !emptyHistory && complete["selection"] == SelectionProducerSelected {
 		// The certificate binds the producer's selection, not an interval: the
 		// interval proof cannot be read, each record's own proof still can.
 		result.IntervalCoverage = ClaimResult{Status: "withheld", Findings: []string{"selection_not_checkable"}}
@@ -254,7 +268,7 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 		// against the stated checkpoint, withheld below unless it failed, as
 		// for a range Bundle.
 	}
-	if !authenticated {
+	if !authenticated && !emptyHistory {
 		result.IntervalCoverage = unanchored(result.IntervalCoverage)
 		result.PerRecordMembership = unanchored(result.PerRecordMembership)
 	}

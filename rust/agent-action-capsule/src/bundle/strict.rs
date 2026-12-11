@@ -189,6 +189,11 @@ fn too_deep(base: VerificationResult) -> StrictVerificationResult {
 /// `disclosures` overlay as one claim, the witness receipts in
 /// `checkpoint.witnesses` under `options.witness_directory`, and a verdict.
 ///
+/// A well-formed empty-history Bundle has no record to check: `records`,
+/// `signatures` (`require_signature` included), `interval_coverage` and
+/// `per_record_membership` are `withheld` (`no_records`), and the verdict is
+/// `INCOMPLETE` unless another claim fails.
+///
 /// `completeness.selection: "producer-selected"` and `checkpoint.witnesses`
 /// are not defined by the Bundle draft; strict mode reads them as verifier
 /// extensions. See `vectors/bundle/strict/README.md`.
@@ -263,6 +268,11 @@ fn verify_strict_inner(
         }
         _ => return not_v2(base),
     };
+    // Set only for a well-formed empty-history Bundle, which holds no record
+    // to judge: it is reported as no history, never as failed (bundle -03
+    // §3.1).
+    let no_history = base.history.is_some();
+    let no_records = || withheld(vec!["no_records".to_string()]);
 
     let raw_records: &[Value] = bundle
         .get("records")
@@ -309,14 +319,18 @@ fn verify_strict_inner(
             .map(|r| format!("record_identity_invalid:{}", r.capsule_id))
             .collect()
     };
-    let record_identity = ClaimResult {
-        status: if !records.is_empty() && records.iter().all(|r| r.identity_ok) {
-            "pass"
-        } else {
-            "fail"
+    let record_identity = if no_history {
+        no_records()
+    } else {
+        ClaimResult {
+            status: if !records.is_empty() && records.iter().all(|r| r.identity_ok) {
+                "pass"
+            } else {
+                "fail"
+            }
+            .to_string(),
+            findings: identity_findings,
         }
-        .to_string(),
-        findings: identity_findings,
     };
 
     // Findings run invalid, then unchecked, then unclaimed, as in Python. An
@@ -340,15 +354,16 @@ fn verify_strict_inner(
                 .map(|r| format!("producer_signature_unclaimed:{}", r.capsule_id)),
         )
         .collect();
-    let signatures =
-        if invalid > 0 || (not_checked > 0 && options.require_signature) || records.is_empty() {
-            ClaimResult::fail(signature_findings)
-        } else {
-            ClaimResult {
-                status: if not_checked == 0 { "pass" } else { "withheld" }.to_string(),
-                findings: signature_findings,
-            }
-        };
+    let signatures = if no_history {
+        no_records()
+    } else if invalid > 0 || (not_checked > 0 && options.require_signature) || records.is_empty() {
+        ClaimResult::fail(signature_findings)
+    } else {
+        ClaimResult {
+            status: if not_checked == 0 { "pass" } else { "withheld" }.to_string(),
+            findings: signature_findings,
+        }
+    };
 
     let empty = Map::new();
     let stated = bundle
@@ -363,7 +378,7 @@ fn verify_strict_inner(
 
     let mut interval = base.interval_coverage.clone();
     let mut membership = base.per_record_membership.clone();
-    if producer_selected(bundle) {
+    if !no_history && producer_selected(bundle) {
         // The certificate binds the producer's selection, not an interval:
         // the interval proof cannot be read, each record's own proof still can.
         interval = withheld(vec!["selection_not_checkable".to_string()]);
@@ -387,7 +402,7 @@ fn verify_strict_inner(
         // against the stated checkpoint, withheld below unless it failed, as
         // for a range Bundle.
     }
-    if signed.is_none() {
+    if !no_history && signed.is_none() {
         interval = unanchored(interval);
         membership = unanchored(membership);
     }

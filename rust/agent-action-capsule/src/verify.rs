@@ -16,6 +16,7 @@ use crate::canonical::{
 use crate::references::reference_findings;
 use crate::registries::Registries;
 use serde_json::{Map, Value};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// True if `s` is 64 lowercase hexadecimal characters.
@@ -229,16 +230,80 @@ fn verdict_class_of(capsule: &Map<String, Value>) -> Option<&str> {
         .and_then(Value::as_str)
 }
 
-/// The first Capsule in `store` that recomputes to `id` under check 2's
-/// profile and digest. A carried capsule_id alone never selects a Capsule, so a
-/// forged copy cannot stand in for the real one (§5.4.4).
-fn store_capsule<'a>(store: &'a [Value], id: &str) -> Option<&'a Map<String, Value>> {
-    store.iter().filter_map(Value::as_object).find(|m| {
-        m.get("capsule_id").and_then(Value::as_str) == Some(id)
-            && m.get("format_version").and_then(Value::as_str) == Some("4")
-            && m.get("canonicalization_id").and_then(Value::as_str) == Some("jcs")
-            && compute_capsule_id(m).ok().as_deref() == Some(id)
-    })
+/// The first of `entries`, which all carry `id`, that recomputes to it under
+/// check 2's profile and digest. A carried capsule_id alone never selects a
+/// Capsule, so a forged copy cannot stand in for the real one (§5.4.4).
+fn store_capsule<'a>(entries: &[&'a Value], id: &str) -> Option<&'a Map<String, Value>> {
+    entries
+        .iter()
+        // Too deep to canonicalize without exhausting the stack.
+        .filter(|entry| !crate::json::exceeds_max_depth(entry))
+        .filter_map(|entry| entry.as_object())
+        .find(|m| {
+            m.get("format_version").and_then(Value::as_str) == Some("4")
+                && m.get("canonicalization_id").and_then(Value::as_str) == Some("jcs")
+                && compute_capsule_id(m).ok().as_deref() == Some(id)
+        })
+}
+
+/// A store read by `capsule_id` for check 6 and every later use of a chain
+/// parent, built once per call. An object entry is the parent only when its
+/// `capsule_id` recomputes from its content; its other findings are its own
+/// result's. A bare id string is accepted as asserted by the caller.
+struct StoreIndex<'a> {
+    objects: HashMap<&'a str, Vec<&'a Value>>,
+    asserted: HashSet<&'a str>,
+    /// [`Self::capsule`]'s answers.
+    checked: RefCell<HashMap<String, Option<&'a Map<String, Value>>>>,
+}
+
+impl<'a> StoreIndex<'a> {
+    fn new(store: &'a [Value]) -> Self {
+        let mut objects: HashMap<&str, Vec<&Value>> = HashMap::new();
+        let mut asserted = HashSet::new();
+        for item in store {
+            match item {
+                Value::Object(m) => {
+                    if let Some(Value::String(id)) = m.get("capsule_id") {
+                        objects.entry(id.as_str()).or_default().push(item);
+                    }
+                }
+                Value::String(id) => {
+                    asserted.insert(id.as_str());
+                }
+                _ => {}
+            }
+        }
+        StoreIndex {
+            objects,
+            asserted,
+            checked: RefCell::default(),
+        }
+    }
+
+    /// Whether the store names `id` at all.
+    fn located(&self, id: &str) -> bool {
+        self.asserted.contains(id) || self.objects.contains_key(id)
+    }
+
+    /// The first object entry that recomputes to `id`. Each id is checked once.
+    fn capsule(&self, id: &str) -> Option<&'a Map<String, Value>> {
+        if let Some(found) = self.checked.borrow().get(id) {
+            return *found;
+        }
+        let found = self
+            .objects
+            .get(id)
+            .and_then(|entries| store_capsule(entries, id));
+        self.checked.borrow_mut().insert(id.to_string(), found);
+        found
+    }
+
+    /// Whether the store holds `id` only as objects that do not recompute to
+    /// it: no such object does, and no bare string asserts it.
+    fn invalid(&self, id: &str) -> bool {
+        !self.asserted.contains(id) && self.objects.contains_key(id) && self.capsule(id).is_none()
+    }
 }
 
 /// The Effect Record farthest up the bound path from `parent` (§5.4.4), and
@@ -246,7 +311,7 @@ fn store_capsule<'a>(store: &'a [Value], id: &str) -> Option<&'a Map<String, Val
 /// an earlier Capsule is known only by an identifier or does not recompute.
 fn effect_anchor<'a>(
     parent: &'a Map<String, Value>,
-    store: &'a [Value],
+    store: &StoreIndex<'a>,
 ) -> (Option<&'a Map<String, Value>>, bool) {
     let mut seen = HashSet::new();
     let mut anchor = None;
@@ -267,7 +332,7 @@ fn effect_anchor<'a>(
         if !seen.insert(up) {
             break;
         }
-        match store_capsule(store, up) {
+        match store.capsule(up) {
             Some(upper) => node = upper,
             None => return (anchor, false),
         }
@@ -279,10 +344,10 @@ fn effect_anchor<'a>(
 /// runs only when the parent's verdict_class is an open-item class or
 /// expired, and compares only string values; a mistyped field is already a
 /// check-1 failure on the Capsule that carries it.
-fn deferral_binding_findings(
+fn deferral_binding_findings<'a>(
     capsule: &Map<String, Value>,
-    parent: &Map<String, Value>,
-    store: &[Value],
+    parent: &'a Map<String, Value>,
+    store: &StoreIndex<'a>,
 ) -> Vec<Finding> {
     let Some(parent_class) =
         verdict_class_of(parent).filter(|c| DEFERRAL_BINDING_PARENT_CLASSES.contains(c))
@@ -390,25 +455,6 @@ fn derive_cross_party_rung(cross_party: Option<&Map<String, Value>>) -> Option<S
     Some("acknowledged_receipt".to_string())
 }
 
-/// The `capsule_id`s of a store of capsule objects or bare id strings.
-fn store_ids(store: &[Value]) -> HashSet<&str> {
-    let mut ids = HashSet::new();
-    for item in store {
-        match item {
-            Value::Object(m) => {
-                if let Some(Value::String(id)) = m.get("capsule_id") {
-                    ids.insert(id.as_str());
-                }
-            }
-            Value::String(id) => {
-                ids.insert(id.as_str());
-            }
-            _ => {}
-        }
-    }
-    ids
-}
-
 pub use crate::json::DecodeError;
 
 /// Decodes capsule JSON strictly (RFC 8259). Numbers keep their source text,
@@ -421,7 +467,10 @@ pub fn decode_capsule_json(data: &[u8]) -> Result<Value, DecodeError> {
 
 /// Runs Class 1 verification (§6) over one Capsule against the authoritative
 /// registries. `store` is the ledger for chain-level checks; `None` skips the
-/// store-level checks.
+/// store-level checks. Its entries are Capsules, each of which counts as a
+/// chain parent only when its `capsule_id` recomputes from its content
+/// (`chain_parent_invalid` otherwise), or bare `capsule_id` strings, accepted
+/// as asserted by the caller.
 pub fn verify(capsule: &Value, store: Option<&[Value]>) -> VerificationResult {
     match Registries::authoritative() {
         Ok(regs) => verify_with(capsule, store, regs),
@@ -433,6 +482,15 @@ pub fn verify(capsule: &Value, store: Option<&[Value]>) -> VerificationResult {
 pub fn verify_with(
     capsule: &Value,
     store: Option<&[Value]>,
+    regs: &Registries,
+) -> VerificationResult {
+    verify_indexed(capsule, store.map(StoreIndex::new).as_ref(), regs)
+}
+
+/// [`verify_with`] over an index already built from the store.
+fn verify_indexed(
+    capsule: &Value,
+    store: Option<&StoreIndex>,
     regs: &Registries,
 ) -> VerificationResult {
     // Refused before any check walks it, as Go, Python and TypeScript refuse
@@ -815,18 +873,32 @@ pub fn verify_with(
                 Some(6),
                 "info",
             )),
+            // The parent must be located in the store and, when the store
+            // holds it as an object, validate: its capsule_id recomputes from
+            // its content (§5.4.4), else chain_parent_invalid. The parent's
+            // other findings are its own result's. A bare id string in the
+            // store is accepted as asserted by the caller.
             Some(store) => {
-                let ids = store_ids(store);
                 if let Some(Value::String(parent_str)) = parent {
-                    if !ids.contains(parent_str.as_str()) {
+                    if !store.located(parent_str) {
                         findings.push(mkf(
                             "chain_parent_missing",
                             &format!("chain parent {parent_str} not found in the store (§6)"),
                             Some(6),
                             "error",
                         ));
+                    } else if store.invalid(parent_str) {
+                        findings.push(mkf(
+                            "chain_parent_invalid",
+                            &format!(
+                                "chain parent {parent_str} is in the store but its content does \
+                                 not match that capsule_id (§6)"
+                            ),
+                            Some(6),
+                            "error",
+                        ));
                     } else if chain.get("relation").and_then(Value::as_str) == Some("supersedes") {
-                        match store_capsule(store, parent_str) {
+                        match store.capsule(parent_str) {
                             Some(parent_capsule) => findings.extend(deferral_binding_findings(
                                 capsule_map,
                                 parent_capsule,
@@ -1153,7 +1225,9 @@ fn provenance_mode_findings(
 
 /// Verifies a ledger of Capsules in order against the authoritative
 /// registries, adding the store-level checks of §6 and §5.4.4: parent
-/// existence, concurrent supersedes, and duplicates collapse (§5.3(bis)).
+/// existence, concurrent supersedes, and duplicates collapse (§5.3(bis)). A
+/// parent is resolved as [`verify`] resolves it, and one that does not
+/// recompute governs nothing here either.
 pub fn verify_store(capsules: &[Value]) -> Vec<VerificationResult> {
     match Registries::authoritative() {
         Ok(regs) => verify_store_with(capsules, regs),
@@ -1163,9 +1237,11 @@ pub fn verify_store(capsules: &[Value]) -> Vec<VerificationResult> {
 
 /// [`verify_store`] against a caller-supplied registry snapshot.
 pub fn verify_store_with(capsules: &[Value], regs: &Registries) -> Vec<VerificationResult> {
+    // One index for every Capsule, so each parent is validated once.
+    let index = StoreIndex::new(capsules);
     let mut results: Vec<VerificationResult> = capsules
         .iter()
-        .map(|c| verify_with(c, Some(capsules), regs))
+        .map(|c| verify_indexed(c, Some(&index), regs))
         .collect();
     let chained = |c: &Value, relation: &str| -> Option<String> {
         let chain = as_map(c.as_object()?.get("chain"))?;
@@ -1180,18 +1256,17 @@ pub fn verify_store_with(capsules: &[Value], regs: &Registries) -> Vec<Verificat
 
     // Concurrent supersedes (§5.4.4): the earliest supersedes over a parent is
     // authoritative; each later one is reported. A supersedes that violates the
-    // deferral binding rule does not close its parent, so it is not a
-    // candidate for the earliest authoritative one.
+    // deferral binding rule, or names a parent that does not recompute, does
+    // not close its parent, so it is not a candidate for the earliest
+    // authoritative one.
     let mut seen_parents = HashSet::new();
     for (i, c) in capsules.iter().enumerate() {
         let Some(parent) = chained(c, "supersedes").filter(|p| !p.is_empty()) else {
             continue;
         };
-        if results[i]
-            .findings
-            .iter()
-            .any(|f| DEFERRAL_BINDING_CODES.contains(&f.code.as_str()))
-        {
+        if results[i].findings.iter().any(|f| {
+            DEFERRAL_BINDING_CODES.contains(&f.code.as_str()) || f.code == "chain_parent_invalid"
+        }) {
             continue;
         }
         if seen_parents.contains(&parent) {
@@ -1210,15 +1285,19 @@ pub fn verify_store_with(capsules: &[Value], regs: &Registries) -> Vec<Verificat
     // once, the contemporaneous parent governing. Parent existence is check
     // 6's; this pass records the collapse and flags, informationally, a
     // parent that is itself backfilled.
-    let by_id: HashMap<&str, &Map<String, Value>> = capsules
-        .iter()
-        .filter_map(Value::as_object)
-        .filter_map(|m| Some((m.get("capsule_id")?.as_str()?, m)))
-        .collect();
     for (i, c) in capsules.iter().enumerate() {
         let Some(parent_id) = chained(c, "duplicates") else {
             continue;
         };
+        // A parent that does not recompute is no record to count this one
+        // with.
+        if results[i]
+            .findings
+            .iter()
+            .any(|f| f.code == "chain_parent_invalid")
+        {
+            continue;
+        }
         results[i].findings.push(mkf(
             "duplicate_collapsed",
             &format!(
@@ -1229,8 +1308,8 @@ pub fn verify_store_with(capsules: &[Value], regs: &Registries) -> Vec<Verificat
             Some(9),
             "info",
         ));
-        let parent_backfilled = by_id
-            .get(parent_id.as_str())
+        let parent_backfilled = index
+            .capsule(&parent_id)
             .and_then(|parent| as_map(parent.get("provenance_mode")))
             .and_then(|pm| pm.get("mode"))
             .and_then(Value::as_str)

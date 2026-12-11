@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
@@ -148,4 +149,62 @@ func TestPageGateAgreesWithTheStrictVerdict(t *testing.T) {
 		}
 	}
 	assert.Greater(t, checked, 80)
+}
+
+// A refused producer selection whose proofs hold does not report per-record
+// membership as failed; the refusal alone keeps both gates closed (#917).
+func TestRefusedSelectionKeepsAMembershipThatHolds(t *testing.T) {
+	unsigned := vectorBundle(t, "strict", "incomplete-producer-selected")
+	delete(unsigned["records"].([]interface{})[0].(map[string]interface{}), "signature")
+	assertRefused(t, unsigned, "signatures")
+	page := VerifyBundleForPage(unsigned)
+	assert.Equal(t, []string{"signatures"}, page.StrictFailures)
+	assert.Equal(t, VerifyBundle(unsigned).PerRecordMembership, page.PerRecordMembership)
+	assert.Equal(t, "pass", page.PerRecordMembership.Status)
+
+	// A proof that does not hold still reads failed.
+	broken := vectorBundle(t, "strict", "incomplete-producer-selected")
+	delete(broken["records"].([]interface{})[0].(map[string]interface{}), "signature")
+	breakFirstProof(t, broken)
+	assertRefused(t, broken, "per_record_membership")
+	assert.Equal(t, "fail", VerifyBundleForPage(broken).PerRecordMembership.Status)
+}
+
+// breakFirstProof replaces one hash of the first record's inclusion proof.
+func breakFirstProof(t *testing.T, value map[string]interface{}) {
+	t.Helper()
+	id := value["records"].([]interface{})[0].(map[string]interface{})["capsule_id"].(string)
+	certificate := value["completeness_certificate"].(map[string]interface{})
+	member := certificate["memberships"].(map[string]interface{})[id].(map[string]interface{})
+	proof := member["inclusion_proof"].(map[string]interface{})
+	for _, name := range []string{"witness", "peaks_left", "peaks_right"} {
+		if hashes, _ := proof[name].([]interface{}); len(hashes) != 0 {
+			hashes[0] = strings.Repeat("0", 64)
+			return
+		}
+	}
+	t.Fatal("the proof carries no hash")
+}
+
+// A producer selection with no signed checkpoint has its proofs checked
+// against the stated one: incomplete and shown when they hold, refused when
+// one is broken (#367).
+func TestUnsignedSelectionProofsAreCheckedAgainstTheStatedCheckpoint(t *testing.T) {
+	unsigned := func() map[string]interface{} {
+		value := vectorBundle(t, "strict", "incomplete-producer-selected")
+		stated := value["checkpoint"].(map[string]interface{})
+		require.Contains(t, stated, "cose")
+		delete(stated, "cose")
+		return value
+	}
+	strict := VerifyStrict(unsigned(), StrictOptions{})
+	assert.Equal(t, VerdictIncomplete, strict.Verdict)
+	assert.Equal(t, []string{"checkpoint_unverified"}, strict.PerRecordMembership.Findings)
+	page := VerifyBundleForPage(unsigned())
+	assert.True(t, Drawable(page))
+	assert.False(t, Verified(page))
+
+	broken := unsigned()
+	breakFirstProof(t, broken)
+	assertRefused(t, broken, "per_record_membership")
 }

@@ -3,6 +3,7 @@ import {
   isHex64,
   jsonDigest,
   JsonNumber,
+  setMember,
   type ParsedJson,
 } from "./json.js";
 import { compareCodePoints, resolveDisclosurePath } from "./disclosure-path.js";
@@ -53,19 +54,57 @@ function unsafeNesting(value: unknown): boolean {
       return true;
     if (depth >= MAX_NESTING_DEPTH) return true;
     const descriptors = Object.getOwnPropertyDescriptors(node);
+    let keys: readonly (string | symbol)[] = Reflect.ownKeys(descriptors);
     if (isArray) {
-      // Own properties of an array are its indices (checked for holes) and length.
-      if (Object.keys(descriptors).length !== (node as unknown[]).length + 1)
-        return true;
+      // An array's own properties are exactly `length` and the indices below
+      // it. Counting alone would let an extra property stand in for a hole.
+      const length = (node as unknown[]).length;
+      if (keys.length !== length + 1) return true;
+      keys = Array.from({ length }, (_, i) => String(i));
     }
-    for (const key of Reflect.ownKeys(descriptors)) {
-      if (key === "length" && isArray) continue;
-      const descriptor = descriptors[key as string] as PropertyDescriptor;
-      if (!("value" in descriptor)) return true;
+    for (const key of keys) {
+      const descriptor = descriptors[key as string] as
+        | PropertyDescriptor
+        | undefined;
+      if (descriptor === undefined || !("value" in descriptor)) return true;
       stack.push([descriptor.value, depth + 1]);
     }
   }
   return false;
+}
+
+/**
+ * A deep copy of a value {@link unsafeNesting} accepts, read through data
+ * descriptors only, so no getter or `toJSON` runs. As the digest reads them:
+ * every index of an array, enumerable or not, and an object's own enumerable
+ * string members.
+ */
+function copyJson(value: unknown): ParsedJson {
+  if (value instanceof JsonNumber)
+    return new JsonNumber(
+      Object.getOwnPropertyDescriptor(value, "raw")?.value as string,
+    );
+  if (value === null || typeof value !== "object") return value as ParsedJson;
+  if (Array.isArray(value))
+    return Array.from({ length: value.length }, (_, i) =>
+      copyJson(Object.getOwnPropertyDescriptor(value, i)?.value),
+    );
+  const out: Record<string, ParsedJson> = {};
+  for (const [key, descriptor] of Object.entries(
+    Object.getOwnPropertyDescriptors(value),
+  ))
+    if (descriptor.enumerable) setMember(out, key, copyJson(descriptor.value));
+  return out;
+}
+
+/** The data member at `path`, or undefined; an accessor is never run. */
+function dataMember(root: unknown, path: string): unknown {
+  let value = root;
+  for (const member of path.split(".")) {
+    if (value === null || typeof value !== "object") return undefined;
+    value = Object.getOwnPropertyDescriptor(value, member)?.value;
+  }
+  return value;
 }
 
 /**
@@ -75,7 +114,9 @@ function unsafeNesting(value: unknown): boolean {
  * around a preimage and one around the Capsule, so a preimage nested more
  * than 126 levels, or a Capsule more than 127, is refused as
  * `disclosure_mismatch` (for the Capsule with the detail `capsule`): no
- * envelope is built that a strict reader of its text would refuse.
+ * envelope is built that a strict reader of its text would refuse. The
+ * returned Capsule and preimages are copies, taken before any digest is
+ * computed; changing the arguments afterwards does not change them.
  */
 export async function buildDisclosureEnvelope(
   capsule: Record<string, ParsedJson>,
@@ -84,48 +125,54 @@ export async function buildDisclosureEnvelope(
   capsule: Record<string, ParsedJson>;
   disclosures: Record<string, ParsedJson>;
 }> {
-  // One snapshot, taken before the first await: the members checked below are
-  // the members returned, whatever the caller does meanwhile.
-  const snapshot: Record<string, ParsedJson> = { ...disclosures };
-  const members = Object.keys(snapshot).sort(compareCodePoints);
-  for (const member of members) {
-    const value = snapshot[member] as ParsedJson;
-    const path = Object.hasOwn(disclosureEligibleFields, member)
-      ? disclosureEligibleFields[
-          member as keyof typeof disclosureEligibleFields
-        ]
-      : undefined;
-    if (path === undefined) {
+  // Deep copies of both, taken before the first await and read through data
+  // descriptors only: what is checked below is what is returned, whatever the
+  // caller does meanwhile, and no code of the caller's runs. A value that
+  // cannot be copied is left undefined and refused in its turn.
+  const copies = new Map<string, ParsedJson | undefined>();
+  for (const [member, descriptor] of Object.entries(
+    Object.getOwnPropertyDescriptors(disclosures),
+  )) {
+    if (!descriptor.enumerable) continue;
+    const safe =
+      "value" in descriptor &&
+      !unsafeNesting({ disclosures: { [member]: descriptor.value } });
+    copies.set(member, safe ? copyJson(descriptor.value) : undefined);
+  }
+  const sealed = unsafeNesting({ capsule }) ? undefined : copyJson(capsule);
+  const commitments = new Map<string, unknown>();
+  for (const [member, path] of Object.entries(disclosureEligibleFields))
+    commitments.set(member, dataMember(sealed ?? capsule, path));
+
+  for (const member of [...copies.keys()].sort(compareCodePoints)) {
+    if (!Object.hasOwn(disclosureEligibleFields, member)) {
       throw new Error(`${DISCLOSURE_INELIGIBLE_FIELD}: ${member}`);
     }
-    const committed = resolveDisclosurePath(capsule, path);
+    const committed = commitments.get(member);
     if (!isHex64(committed)) {
       throw new Error(`${DISCLOSURE_NO_COMMITTED_DIGEST}: ${member}`);
     }
-    let computed: string;
+    const value = copies.get(member);
+    let computed: string | undefined;
     try {
-      computed = await jsonDigest(value);
+      if (value !== undefined) computed = await jsonDigest(value);
     } catch {
-      throw new Error(`${DISCLOSURE_MISMATCH}: ${member}`);
+      computed = undefined;
     }
     if (computed !== committed) {
       throw new Error(`${DISCLOSURE_MISMATCH}: ${member}`);
     }
-    if (unsafeNesting({ disclosures: { [member]: value } })) {
-      throw new Error(`${DISCLOSURE_MISMATCH}: ${member}`);
-    }
   }
-  // The awaits above let a caller change a nested value that was already
-  // checked; look at what is returned once more, synchronously.
-  for (const member of members) {
-    if (unsafeNesting({ disclosures: { [member]: snapshot[member] } })) {
-      throw new Error(`${DISCLOSURE_MISMATCH}: ${member}`);
-    }
-  }
-  if (unsafeNesting({ capsule })) {
+  if (sealed === undefined) {
     throw new Error(`${DISCLOSURE_MISMATCH}: capsule`);
   }
-  return { capsule, disclosures: snapshot };
+  const checked: Record<string, ParsedJson> = {};
+  for (const [member, value] of copies)
+    setMember(checked, member, value as ParsedJson);
+  return {
+    capsule: sealed as Record<string, ParsedJson>,
+    disclosures: checked,
+  };
 }
 
 export interface DisclosureEnvelopeResult {

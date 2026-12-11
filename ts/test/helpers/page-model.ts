@@ -10,8 +10,8 @@ import {
   type VerifiedBundleContext,
 } from "../../src/bundle.js";
 import {
+  bundleProducerKeys,
   classifyCountersignatures,
-  declaredProducerKeys,
   type CountersignatureStamp,
   type CountersignerSource,
 } from "../../src/countersignature-stamp.js";
@@ -56,7 +56,7 @@ export async function pageModel(
   const stamps = await classifyCountersignatures(
     context.countersignatures.map((entry) => entry.value),
     context.verification.bundleDigest,
-    declaredProducerKeys(context.bundle),
+    await bundleProducerKeys(context.bundle),
     context.countersigners,
   );
   return {

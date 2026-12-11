@@ -3,6 +3,7 @@ package bundle
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
@@ -73,15 +74,30 @@ func Verified(result VerificationResult) bool {
 
 // Drawable reports whether a page may show result's records: Verified, or
 // nothing failed and the only shortfall is a checkpoint that was not checked.
-// A page shows such a Bundle as incomplete. Drawable accepts nothing: a
-// caller deciding whether to rely on a Bundle uses Verified. It is the
-// TypeScript bundleDrawable.
+// A page shows such a Bundle as incomplete. A well-formed empty-history Bundle
+// with nothing failed is drawable too, as no history: it has no records to
+// show. Drawable accepts nothing: a caller deciding whether to rely on a
+// Bundle uses Verified. It is the TypeScript bundleDrawable.
 func Drawable(result VerificationResult) bool {
-	if uncheckedCheckpoint(result.IntervalCoverage) {
+	empty := result.History != nil
+	// An empty history has no record to cover or prove; any other Bundle may
+	// be short only of a checked checkpoint.
+	shortfall := "checkpoint_unverified"
+	if empty {
+		shortfall = "no_records"
+	}
+	if withheldOnlyFor(result.IntervalCoverage, shortfall) {
 		result.IntervalCoverage = ClaimResult{Status: "pass"}
 	}
-	if uncheckedCheckpoint(result.PerRecordMembership) {
+	if withheldOnlyFor(result.PerRecordMembership, shortfall) {
 		result.PerRecordMembership = ClaimResult{Status: "pass"}
+	}
+	// What can fail an empty history and Verified does not read: its
+	// checkpoint, the coverage and extension results of a plain reading, and a
+	// Bundle with no digest.
+	if empty && (result.historyCheckpointFails || result.BundleDigest == nil || coverageFails(result.CategoryCoverage) ||
+		slices.ContainsFunc(result.Extensions, func(e ExtensionResult) bool { return e.Status == "fail" })) {
+		return false
 	}
 	return Verified(result)
 }
@@ -89,7 +105,11 @@ func Drawable(result VerificationResult) bool {
 // uncheckedCheckpoint reports whether claim is withheld for its checkpoint
 // alone.
 func uncheckedCheckpoint(claim ClaimResult) bool {
-	return claim.Status == "withheld" && len(claim.Findings) == 1 && claim.Findings[0] == "checkpoint_unverified"
+	return withheldOnlyFor(claim, "checkpoint_unverified")
+}
+
+func withheldOnlyFor(claim ClaimResult, finding string) bool {
+	return claim.Status == "withheld" && len(claim.Findings) == 1 && claim.Findings[0] == finding
 }
 
 // VerifyBundleForPage is VerifyBundleForPageWithOptions with no options. It
@@ -106,10 +126,11 @@ func VerifyBundleForPage(value interface{}) VerificationResult {
 // they do not refuse, interval coverage and per-record membership are the
 // strict readings (VerifyStrict, under the same options). Since Bundle -02 the
 // plain checks also read a selection, against the stated checkpoint; a
-// selection the strict checks call INVALID keeps its plain claims with
-// per-record membership failed, so Verified stays false for it. So does a
-// Bundle the strict checks call INVALID whose checkpoint was not checked, so
-// Drawable stays false for it too.
+// selection the strict checks refuse keeps its plain claims, and
+// StrictFailures keeps Verified and Drawable false for it; so does a refused
+// Bundle whose checkpoint was not checked. Per-record membership in those two
+// is reported as the plain checks read it when its proofs hold, and as a
+// failure with no findings when they do not.
 //
 // The result carries no record signature verdicts (VerifyStrict's Records do).
 // Options.CandidateKeys, the caller's own, decide composed/v1 joins and
@@ -122,18 +143,23 @@ func VerifyBundleForPageWithOptions(value interface{}, opts Options) Verificatio
 	// Given the plain result, so the caller's verification callbacks run once.
 	strict := verifyStrict(value, StrictOptions{Options: opts}, result)
 	result.StrictFailures = strict.StrictFailures
+	// A refusal in StrictFailures closes both gates by itself, so membership
+	// proofs that hold are not reported as failed beside it.
+	proofsHold := len(strict.StrictFailures) != 0 &&
+		!slices.Contains(strict.StrictFailures, "per_record_membership") &&
+		result.PerRecordMembership.Status != "fail"
 	switch {
 	case len(strict.StrictFailures) == 0 && producerSelection(strict.VerificationResult):
 		result.IntervalCoverage = strict.IntervalCoverage
 		result.PerRecordMembership = strict.PerRecordMembership
-	case producerSelection(result):
-		// No findings: Verified never reads this failure as records the
-		// certificate left unbound.
-		result.PerRecordMembership = ClaimResult{Status: "fail", Findings: []string{}}
-	case strict.Verdict == VerdictInvalid && uncheckedCheckpoint(result.IntervalCoverage):
+	case proofsHold:
+	case producerSelection(result),
 		// An unchecked checkpoint is shown only when nothing else failed,
 		// whatever the failure is. Coverage is withheld this way only for a
 		// signed checkpoint nobody checked.
+		strict.Verdict == VerdictInvalid && uncheckedCheckpoint(result.IntervalCoverage):
+		// No findings: Verified never reads this failure as records the
+		// certificate left unbound.
 		result.PerRecordMembership = ClaimResult{Status: "fail", Findings: []string{}}
 	}
 	return result

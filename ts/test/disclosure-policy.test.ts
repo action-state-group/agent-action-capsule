@@ -147,3 +147,24 @@ describe("disclosure policy parsing", () => {
     ).toThrow(/^policy_malformed/);
   });
 });
+
+it("never runs a getter of the record it selects from (#795)", async () => {
+  const input = readInput("pos-two-recipients-customer");
+  let ran = 0;
+  const record = Object.defineProperty({ ...input.record }, "agent_output", {
+    enumerable: true,
+    get: () => {
+      ran += 1;
+      return input.record.agent_output;
+    },
+  });
+  await expect(
+    buildDisclosureEnvelopeFromPolicy(
+      input.capsule,
+      record,
+      input.policy,
+      "customer",
+    ),
+  ).rejects.toThrow("disclosure_mismatch: agent_output");
+  expect(ran).toBe(0);
+});

@@ -177,6 +177,28 @@ export async function signedCheckpointFields(
       };
 }
 
+/**
+ * Whether every finding is a record bound to no log position that also has no
+ * membership entry: one with an entry, however malformed, claims a position.
+ */
+export function claimNoPosition(
+  bundle: Record<string, unknown>,
+  findings: readonly string[],
+): boolean {
+  const certificate = bundle.completeness_certificate;
+  const members = object(certificate) ? certificate.memberships : undefined;
+  const unbound = "membership_record_unbound:";
+  return (
+    findings.length > 0 &&
+    findings.every(
+      (finding) =>
+        finding.startsWith(unbound) &&
+        object(members) &&
+        !Object.hasOwn(members, finding.slice(unbound.length)),
+    )
+  );
+}
+
 /** A membership's `inclusion_proof`, or undefined when it is malformed. */
 export function parseProof(raw: unknown): MmrInclusionProof | undefined {
   if (

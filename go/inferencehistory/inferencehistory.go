@@ -7,7 +7,9 @@
 // Interoperability Profile (ISH §8.1), the History properties (ISH §8.3),
 // the coverage report (ISH §4.2), what a verifier shows of witness
 // receipts (ISH §5.2) and of exchanges (ISH §7.2), and period_fixed
-// (ISH §6.3).
+// (ISH §6.3). artifact_form, units, labels, period_alignment and
+// period_floor cover the verdict counts (ISH §4.3, §5.3) as well as the
+// period counts.
 //
 // Each request and reply is verified by evidencerequest.Verifier, under
 // whichever interop profile the verifier's contract and policy name. The
@@ -336,9 +338,9 @@ func historyProperties(pins Pins, d any, env map[string]any) map[string]string {
 	props["units"] = status(unitsOK(d, env))
 	props["labels"] = status(labelsOK(pins, env))
 	if str(get(d, "level")) == Standard {
-		props["period_alignment"] = status(periodsOK(d, env))
+		props["period_alignment"] = status(periodsOK(d, env) && verdictPeriodsOK(d, env))
 		props["period_anchor"] = status(anchorOK(d, env))
-		props["period_floor"] = status(floorOK(d, env))
+		props["period_floor"] = status(floorOK(d, env) && verdictFloorOK(d, env))
 	}
 	return props
 }
@@ -476,6 +478,9 @@ func artifactForm(d any, env map[string]any) bool {
 		}
 	}
 	if !hasKeys(a, want) {
+		return false
+	}
+	if _, ok := verdictTables(env); !ok {
 		return false
 	}
 	anchor, _ := env["anchor"].(map[string]any)
@@ -700,6 +705,17 @@ func unitsOK(d any, env map[string]any) bool {
 			return false
 		}
 	}
+	verdicts, wellFormed := verdictTables(env)
+	if !wellFormed {
+		return false
+	}
+	for _, table := range verdicts {
+		for _, c := range table.cells() {
+			if c["unit"] != verdictUnit || !byMember[verdictCounts][verdictUnit] {
+				return false
+			}
+		}
+	}
 	for _, e := range list(get(env["artifact"], "exchanges")) {
 		half, ok := halfOf(get(e, "half"))
 		if !ok {
@@ -770,6 +786,17 @@ func labelsOK(pins Pins, env map[string]any) bool {
 	for _, c := range all {
 		if r, ok := rank[str(c["label"])]; !ok || r > 0 {
 			return false
+		}
+	}
+	verdicts, wellFormed := verdictTables(env)
+	if !wellFormed {
+		return false
+	}
+	for _, table := range verdicts {
+		for _, c := range table.cells() {
+			if c["label"] != SelfReported {
+				return false
+			}
 		}
 	}
 	shown := exchangesShown(pins, env)

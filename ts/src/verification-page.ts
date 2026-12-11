@@ -10,6 +10,8 @@ import type {
   ExtensionResult,
 } from "./bundle.js";
 import { isProducerSelection, SELECTION_NOT_CHECKED_HERE } from "./bundle.js";
+import { categoryCoverageFails } from "./category-coverage.js";
+import { claimNoPosition } from "./cll-checkpoint.js";
 import type { CountersignatureStamp } from "./countersignature-stamp.js";
 import type { VerificationResult } from "./verify.js";
 
@@ -322,12 +324,52 @@ export function bundleVerified(result: BundleVerificationResult): boolean {
  * Whether a page may show the Bundle's records: {@link bundleVerified}, or
  * nothing failed and the only shortfall is a checkpoint that was not checked
  * (unsigned, or signed with no key here to check it). A page shows such a
- * Bundle as incomplete. It accepts nothing: a caller deciding whether to rely
- * on a Bundle uses {@link bundleVerified} or the strict verdict. It is Go's
- * `bundle.Drawable`.
+ * Bundle as incomplete. A well-formed empty-history Bundle with nothing
+ * failed is drawn too, as no history: it holds no records. This accepts
+ * nothing: a caller deciding whether to rely on a Bundle uses
+ * {@link bundleVerified} or the strict verdict. It is Go's `bundle.Drawable`.
  */
 export function bundleDrawable(result: BundleVerificationResult): boolean {
-  return bundleVerified(overStatedCheckpoint(result));
+  return bundleVerified(overStatedCheckpoint(result)) || showsNoHistory(result);
+}
+
+/**
+ * A well-formed empty-history Bundle with nothing wrong: it passes the gate
+ * every Bundle goes through ({@link bundleVerified}) once the claims that had
+ * no record to run on are read as holding, and nothing that gate does not read
+ * failed either. "No history" is never said beside a check the page shows as
+ * failed.
+ */
+function showsNoHistory(result: BundleVerificationResult): boolean {
+  return (
+    result.history !== undefined &&
+    bundleVerified(overNoRecords(result)) &&
+    // Not read by that gate: the checkpoint (an empty history has no proof
+    // claim that would carry its failure, and without Ed25519 there is no
+    // strict refusal), the bundle digest, a composed/v1 block and the
+    // category coverage.
+    result.historyCheckpoint?.status !== "fail" &&
+    result.bundleDigest !== undefined &&
+    result.extensions.every((e) => e.composed?.status !== "fail") &&
+    !categoryCoverageFails(result.categoryCoverage)
+  );
+}
+
+/** `result` with a claim that had no record to run on read as holding. */
+function overNoRecords(
+  result: BundleVerificationResult,
+): BundleVerificationResult {
+  const read = (claim: ClaimResult): ClaimResult =>
+    claim.status === "withheld" &&
+    claim.findings.length === 1 &&
+    claim.findings[0] === "no_records"
+      ? { ...claim, status: "pass" }
+      : claim;
+  return {
+    ...result,
+    intervalCoverage: read(result.intervalCoverage),
+    perRecordMembership: read(result.perRecordMembership),
+  };
 }
 
 /**
@@ -356,6 +398,26 @@ function overStatedCheckpoint(
  */
 function notYetCheckpointed(strict: StrictBundleResult | undefined): boolean {
   return strict?.verdict === "INVALID" && strict.refusals.length === 0;
+}
+
+/**
+ * {@link notYetCheckpointed} where there is no strict result (no Ed25519
+ * here): the page's own checks find nothing wrong but records with no
+ * membership entry at all. A malformed entry or a broken proof is a failure.
+ */
+function notYetCheckpointedHere(
+  bundle: unknown,
+  result: BundleVerificationResult,
+): boolean {
+  return (
+    result.perRecordMembership.status === "fail" &&
+    claimNoPosition(
+      object(bundle) ?? {},
+      result.perRecordMembership.findings,
+    ) &&
+    !categoryCoverageFails(result.categoryCoverage) &&
+    bundleDrawable(result)
+  );
 }
 
 /**
@@ -519,6 +581,9 @@ export type VerifyState =
 export const VERIFICATION_BANNER_LINES = Object.freeze({
   checking: "Checking…",
   verified: "✓ Unchanged since it was sealed",
+  // A well-formed empty-history Bundle: drawn as incomplete, but nothing is
+  // missing from it, so it does not take the incomplete line.
+  noHistory: "No history: this log holds no records",
   incomplete:
     'None of the bundle\'s checks failed, but some were not run: see "Not checked on this page" below',
   incompleteNoList: "None of the bundle's checks failed, but some were not run",
@@ -681,6 +746,8 @@ function bannerWords(
   const rejected = [
     verification.intervalCoverage,
     verification.perRecordMembership,
+    // An empty history's form check is where a null `cose` is refused.
+    verification.graphClosure,
   ].some((entry) =>
     entry.findings.includes("checkpoint_authentication_invalid"),
   );
@@ -694,19 +761,22 @@ function bannerWords(
     [verification.intervalCoverage, verification.perRecordMembership].every(
       (entry) => !entry.findings.includes("checkpoint_unverified"),
     );
+  // An empty history has no proof claim to read the checkpoint from: the
+  // plain result keeps the checkpoint claim itself.
+  const stated = checkpointClaim ?? verification.historyCheckpoint;
   const checkpoint: BannerCheckpoint = rejected
     ? "invalid"
-    : checkpointClaim === undefined
+    : stated === undefined
       ? cose === undefined || cose === null
         ? "absent"
         : plainAuthenticated
           ? "verified"
           : "unverified"
-      : checkpointClaim.status === "pass"
+      : stated.status === "pass"
         ? "verified"
-        : checkpointClaim.status === "fail"
+        : stated.status === "fail"
           ? "invalid"
-          : checkpointClaim.findings.includes("checkpoint_signature_absent")
+          : stated.findings.includes("checkpoint_signature_absent")
             ? "absent"
             : "unverified";
   if (!rendered && (strict?.refusals.length ?? 0) === 0)
@@ -716,16 +786,20 @@ function bannerWords(
       detail: "",
     };
   const uncheckpointed = `${coverage.uncheckpointed} of ${recordsWord(coverage.total)} are uncheckpointed (bound to no log position), so per-record membership fails.`;
+  const notYet = `${coverage.uncheckpointed} of ${recordsWord(coverage.total)} ${coverage.uncheckpointed === 1 ? "is" : "are"} sealed, not yet checkpointed (bound to no log position).`;
   const sentences: string[] = [];
   let verdict: BannerVerdict;
   if (strict === undefined) {
-    // No Ed25519, so no strict verdict; a record bound to no log position
-    // has still failed the page's own membership check.
-    if (coverage.uncheckpointed > 0) {
+    // No Ed25519, so no strict verdict. A record with no membership entry
+    // is not yet checkpointed, as the strict reading has it; any other
+    // record the page's own membership check left unbound has failed it.
+    const pending = notYetCheckpointedHere(bundle, verification);
+    if (coverage.uncheckpointed > 0 && !pending) {
       verdict = "invalid";
       sentences.push(uncheckpointed);
     } else {
       verdict = "incomplete";
+      if (pending) sentences.push(notYet);
       const records = fields(bundle).records;
       const carried = [
         ...(checkpoint === "absent" || checkpoint === "verified"
@@ -750,10 +824,7 @@ function bannerWords(
       ? "incomplete"
       : (strict.verdict.toLowerCase() as BannerVerdict);
     if (verdict === "incomplete") {
-      if (pending)
-        sentences.push(
-          `${coverage.uncheckpointed} of ${recordsWord(coverage.total)} ${coverage.uncheckpointed === 1 ? "is" : "are"} sealed, not yet checkpointed (bound to no log position).`,
-        );
+      if (pending) sentences.push(notYet);
       const notChecked = strict.claims
         .filter((entry) => entry.status !== "pass" || entry.findings.length > 0)
         // Named by the sentence above.
@@ -964,6 +1035,39 @@ export interface VerificationBanner {
 }
 
 /**
+ * The banner of a well-formed empty-history Bundle (Evidence Bundle,
+ * "Empty-History Bundles"): no history, with the signed checkpoint's time
+ * only when that checkpoint verified here. It is never a failure, and its
+ * line never suggests that evidence is missing.
+ */
+function noHistoryBanner(
+  verification: BundleVerificationResult,
+  checkpoint: BannerCheckpoint,
+  standing: WitnessStanding,
+): VerificationBanner {
+  const since = verification.history?.since ?? null;
+  const detail =
+    since !== null
+      ? [
+          `No history as of ${since}, the time its signed checkpoint states.`,
+          witnessSentence(standing),
+        ]
+          .filter((x) => x)
+          .join(" ")
+      : checkpoint === "absent"
+        ? "This Bundle carries no signed checkpoint, so no date is given."
+        : "This page could not check its checkpoint signature, so no date is given.";
+  return {
+    state: "incomplete",
+    line: VERIFICATION_BANNER_LINES.noHistory,
+    verdict: "incomplete",
+    checkpoint,
+    detail,
+    uncheckpointed: 0,
+  };
+}
+
+/**
  * The banner for a verified bundle context. `stamps` is the countersignature
  * classification the page draws, the same one it gives
  * `verificationCheckLists`: it can add a not-checked list, and the
@@ -994,6 +1098,8 @@ export function verificationBanner(
   const words = bannerWords(bundle, verification, strict, rendered, coverage);
   const standing = witnessStanding(bundle, strict);
   const witnessed = standing.kind === "vouched";
+  if (showsNoHistory(verification))
+    return noHistoryBanner(verification, words.checkpoint, standing);
   // The strict verdict stays `valid`; only the display state follows the
   // witness, so a `valid` log nobody outside vouches for is incomplete.
   const state = heldBack
@@ -1246,6 +1352,13 @@ export function verificationCheckLists(
     }
   }
 
+  // An empty history has no proofs; its checkpoint is checked on its own.
+  const history = verified.historyCheckpoint;
+  if (history?.status === "pass") ran("checkpoint-signature", true);
+  else if (history?.status === "fail") ran("checkpoint-signature", false);
+  else if (history !== undefined && signed)
+    outcome.set("checkpoint-signature", "notChecked");
+
   const disclosed = verified.disclosures.filter((d) => d.status !== "withheld");
   if (disclosed.length > 0)
     ran(
@@ -1346,6 +1459,9 @@ export function verificationCheckLists(
       outcome.set("parent-log-witness", "notChecked");
   }
 
+  if (strict === undefined && notYetCheckpointedHere(bundle, verified))
+    outcome.set("membership", "notChecked");
+
   const pick = (which: "page" | "failed" | "notChecked") =>
     VERIFICATION_CHECK_IDS.filter((id) => outcome.get(id) === which);
   const failed = pick("failed");
@@ -1374,6 +1490,8 @@ const FIVE_WORD_RESULT: Readonly<Record<CheckStatus, string>> = Object.freeze({
   fail: "failed at least one check",
   not_checked: "not checked no evidence supplied",
 });
+
+const NO_HISTORY_RESULT = "no history to check here";
 
 function object(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -1513,7 +1631,9 @@ export function buildVerificationPageModel(
     summarize("Interval coverage", verified.intervalCoverage.status),
     summarize(
       "Per-record membership",
-      notYetCheckpointed(checkInputs.strict)
+      notYetCheckpointed(checkInputs.strict) ||
+        (checkInputs.strict === undefined &&
+          notYetCheckpointedHere(bundle, verified))
         ? "not_checked"
         : verified.perRecordMembership.status,
     ),
@@ -1543,7 +1663,14 @@ export function buildVerificationPageModel(
     ...(completenessStatement(top.completeness) === undefined
       ? {}
       : { completeness: completenessStatement(top.completeness)! }),
-    checks,
+    // With no record, a check that did not run lacks nothing: say so.
+    checks: showsNoHistory(verified)
+      ? checks.map((check) =>
+          check.status === "not_checked" || check.status === "withheld"
+            ? { ...check, result: NO_HISTORY_RESULT }
+            : check,
+        )
+      : checks,
     extensions: extensionRows(verified.extensions, appliedInterpreters),
     checkLists: verificationCheckLists(bundle, verified, checkInputs),
     verifyIndependentlyLine: VERIFY_INDEPENDENTLY_LINE,

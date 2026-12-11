@@ -96,7 +96,14 @@ also allows a bundle whose only shortfall is a checkpoint that was not checked,
 which the banner states as `incomplete` and whose rows read
 `checkpoint_not_checked`, never `checkpointed`. Decide whether to rely on a
 bundle with `bundleVerified` or the strict verdict, never with
-`bundleDrawable`. `buildVerificationPageModel`
+`bundleDrawable`. A well-formed empty-history Bundle (`history`, with no
+records) is not a failure: its strict verdict is `INCOMPLETE`, `bundleVerified`
+is false, `bundleDrawable` is true and the banner's line is `noHistory`, with
+the checkpoint's signed time when that checkpoint verifies. One whose
+checkpoint fails is refused. Classify countersignatures with the keys
+`bundleProducerKeys(bundle)` returns: the declared `producer-key/v1` key and
+every Ed25519 key a record's signature verifies under, so none of them reads as
+independent. `buildVerificationPageModel`
 and `verificationCheckLists` give the rest of the verification page. This package draws no page: capsule-viewer
 ([`action-state-group/capsule-viewer`](https://github.com/action-state-group/capsule-viewer),
 `ts/src/evidence-graph-view.ts` there) draws it from this model. The banner's
@@ -116,8 +123,8 @@ with the verifier's finding names, and labels interval coverage and
 per-record membership `checkpoint_unverified` when they rest on a checkpoint
 the page did not authenticate. A runtime with no Ed25519 reaches no strict
 verdict; missing Ed25519 is never itself a failure, so a bundle that passes the
-page's own checks, with every record bound to a log position, reads
-`incomplete`. The browser build authenticates the checkpoint with CLL's
+page's own checks reads `incomplete`, as does one whose only shortfall is a
+record with no membership entry (not yet checkpointed). The browser build authenticates the checkpoint with CLL's
 browser entry, with or without WebCrypto; with Ed25519 its banner is the one
 Node gives. Match a page's state on these fields, not on its words.
 

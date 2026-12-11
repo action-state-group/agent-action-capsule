@@ -2,6 +2,7 @@
 package bundle_test
 
 import (
+	"slices"
 	strs "strings"
 	"testing"
 
@@ -12,8 +13,7 @@ import (
 )
 
 // claims is what the gate reads of a result's completeness claims, without
-// their findings: the plain checks list some findings in map order, so a
-// Bundle's findings can differ between two runs while the statuses agree.
+// their findings.
 func claims(result bundle.VerificationResult) [3]string {
 	return [3]string{result.GraphClosure.Status, result.IntervalCoverage.Status, result.PerRecordMembership.Status}
 }
@@ -38,10 +38,16 @@ func TestVerifyBundleForPageProducerSelection(t *testing.T) {
 		case strs.HasPrefix(c.ID, "neg-producer-selected-"):
 			require.Equal(t, "INVALID", c.Expect["verdict"], c.ID)
 			assert.False(t, bundle.Verified(result), c.ID)
+			assert.False(t, bundle.Drawable(result), c.ID)
 			// Bundle -02's plain checks read the selection too; the page
-			// keeps their other claims and fails per-record membership.
+			// keeps their claims, and fails per-record membership only when
+			// the proofs are what the strict checks refuse or the plain ones
+			// fail (#917).
 			plain := claims(bundle.VerifyBundle(c.Bundle))
-			plain[2] = "fail"
+			strict := bundle.VerifyStrict(c.Bundle, bundle.StrictOptions{})
+			if slices.Contains(strict.StrictFailures, "per_record_membership") {
+				plain[2] = "fail"
+			}
 			assert.Equal(t, plain, claims(result), "%s keeps the plain reading", c.ID)
 		default:
 			t.Fatalf("unexpected producer-selected case %s", c.ID)
