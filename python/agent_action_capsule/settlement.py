@@ -20,18 +20,24 @@ Whether each key belongs to its party is a separate result
 (``key_policy_applied``). Building and sealing legs is a producer's job and is
 not here.
 
+An ML-DSA leg names its key only by thumbprint, so the caller supplies its
+candidate keys (``keys``); without a matching one the leg is
+``envelope_key_unresolved``, and on a runtime that cannot check ML-DSA it is
+``envelope_unchecked``. Neither takes part in any state.
+
 Requires ``agent-action-capsule[envelope]`` (Producer Envelopes and the
-Ed25519 check of re-signed wrapped objects).
+signature checks of re-signed wrapped objects).
 """
 from __future__ import annotations
 
 import base64
 import hashlib
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from . import cosekey
 from ._ed25519_cofactored import verify_cofactored
 from .canonical import loads_bounded, too_deep
 from .verify import verify
@@ -261,7 +267,10 @@ class SettlementReport:
     ``key_policy_applied`` says whether a key policy bound each leg's key to
     its party (``False``: ``agreed`` means two distinct keys agree, not that
     the keys belong to the payer and the payee), and ``keys`` maps each
-    authenticated record (``"<capsule_id>:<key>"``) to its key.
+    authenticated record (``"<capsule_id>:<key>"``) to its key: the hex raw
+    Ed25519 key, or for ML-DSA the hex SHA-256 COSE Key Thumbprint of the key,
+    whichever hash the envelope's ``kid`` used. The full ML-DSA key is the
+    candidate whose ``cosekey.thumbprint(key, "sha256")`` is that value.
     ``diagnostics`` carries what the draft does not make a state:
     ``several_keys_for_role`` and ``delivery_sealed_under_one_key``.
     """
@@ -275,19 +284,71 @@ class SettlementReport:
     diagnostics: list[dict] = field(default_factory=list)
 
 
-def _envelope_key(capsule: dict) -> str | None:
-    """The authenticated key of the capsule's Producer Envelope, or None."""
-    from .producer_envelope import verify_producer_envelope
+@dataclass(frozen=True)
+class _Signer:
+    """The key a leg's Producer Envelope authenticated: ``id`` is how the
+    report names it, and ``mldsa`` is the key itself for an ML-DSA leg, whose
+    ``id`` is only its thumbprint."""
+
+    id: str
+    mldsa: cosekey.Key | None = None
+
+    def accepted_by(self, accepted: set[str]) -> bool:
+        """By ``id``, or for an ML-DSA-87 key also by its SHA-384 thumbprint."""
+        if self.id in accepted:
+            return True
+        return (self.mldsa is not None and self.mldsa.alg == cosekey.ALG_MLDSA87
+                and cosekey.thumbprint(self.mldsa, "sha384").hex() in accepted)
+
+    def resigned(self, octets: bytes) -> bool:
+        """Whether ``octets`` are a compact JWS carrying this key's own
+        signature: for ML-DSA, pure ML-DSA with an empty context over the JWS
+        signing input."""
+        if self.mldsa is None:
+            return _jws_verifies(octets, self.id)
+        parts = _jws_signed(octets)
+        return parts is not None and cosekey.verify(self.mldsa, self.mldsa.alg, *parts)
+
+
+def _envelope_signer(capsule: dict, keys: Sequence[cosekey.Key]) -> _Signer | str:
+    """The key of the capsule's Producer Envelope, or the failure code that
+    says why there is none."""
+    from .producer_envelope import COSE_ALGORITHM_EDDSA, verify_producer_envelope
 
     sig = capsule.get("signature")
     # Hex digit pairs only: bytes.fromhex would also take whitespace.
     if not isinstance(sig, str) or not re.fullmatch(r"(?:[0-9a-fA-F]{2})+", sig):
+        return "envelope_invalid"
+    try:
+        env = verify_producer_envelope(capsule["capsule_id"], bytes.fromhex(sig), keys)
+    except Exception:  # a malformed envelope is a failure, not a crash
+        return "envelope_invalid"
+    if env.ok:
+        if env.alg == COSE_ALGORITHM_EDDSA:
+            return _Signer(env.public_key.hex())
+        key = cosekey.Key(cosekey.KTY_AKP, env.alg, 0, env.public_key)
+        return _Signer(cosekey.thumbprint(key, "sha256").hex(), key)
+    if not env.signature_checked:
+        return "envelope_unchecked"
+    # No candidate has the key kid names: the signature was not checked, which
+    # AAC -07 Key discovery reports apart from an invalid one.
+    if env.findings and env.findings[0].code == "envelope_key_unresolved":
+        return "envelope_key_unresolved"
+    return "envelope_invalid"
+
+
+def _jws_signed(octets: bytes) -> tuple[bytes, bytes] | None:
+    """The signing input and signature of a compact JWS, or of the
+    issuer-signed part of an SD-JWT: only the part before the first "~" is
+    signed."""
+    parts = octets.split(b"~", 1)[0].split(b".")
+    if len(parts) != 3:
         return None
     try:
-        env = verify_producer_envelope(capsule["capsule_id"], bytes.fromhex(sig))
-    except Exception:  # a malformed envelope is a failure, not a crash
+        signature = _b64u_decode(parts[2].decode("ascii"))
+    except (ValueError, UnicodeDecodeError):
         return None
-    return env.public_key.hex() if env.ok else None
+    return parts[0] + b"." + parts[1], signature
 
 
 def _jws_verifies(octets: bytes, public_hex: str) -> bool:
@@ -295,19 +356,17 @@ def _jws_verifies(octets: bytes, public_hex: str) -> bool:
     the hex key's own under the -01 re-signing test (Section "Wrapping
     Existing Signed Objects", rule 3): the cofactored equation with any
     canonical R, not strict Ed25519."""
-    # An SD-JWT is the issuer-signed JWS, then "~" and any disclosures: only
-    # the part before the first "~" is signed.
-    parts = octets.split(b"~", 1)[0].split(b".")
-    if len(parts) != 3:
+    parts = _jws_signed(octets)
+    if parts is None:
         return False
     try:
-        key, signature = bytes.fromhex(public_hex), _b64u_decode(parts[2].decode("ascii"))
-    except (ValueError, UnicodeDecodeError):
+        key = bytes.fromhex(public_hex)
+    except ValueError:
         return False
-    return verify_cofactored(key, parts[0] + b"." + parts[1], signature)
+    return verify_cofactored(key, *parts)
 
 
-def _wrapped_failures(s: dict, kid: str | None, objects: dict[str, bytes]) -> list[str]:
+def _wrapped_failures(s: dict, signer: _Signer | None, objects: dict[str, bytes]) -> list[str]:
     out: list[str] = []
     for w in s.get("wrapped", []):
         octets = objects.get(w["digest"])
@@ -322,8 +381,8 @@ def _wrapped_failures(s: dict, kid: str | None, objects: dict[str, bytes]) -> li
                 out.append("wrapped_digest_mismatch")
                 continue
             octets = content
-        if (octets is not None and kid is not None and WRAPPED_TYPES[w["type"]] != s["sealer_role"]
-                and _jws_verifies(octets, kid)):
+        if (octets is not None and signer is not None and WRAPPED_TYPES[w["type"]] != s["sealer_role"]
+                and signer.resigned(octets)):
             out.append("wrapped_resigned")
     return out
 
@@ -398,6 +457,7 @@ def verify_settlements(
     *,
     key_policy: dict[str, str | Iterable[str]] | None = None,
     wrapped_objects: dict[str, bytes] | Iterable[bytes] | None = None,
+    keys: Sequence[cosekey.Key] | None = None,
 ) -> SettlementReport:
     """Derive settlement states from both parties' leg records, offline.
 
@@ -407,6 +467,14 @@ def verify_settlements(
     keys, "payee": ...}``), that its key is accepted for its role. A record
     that fails is reported and takes no part in any state. Records are
     grouped by ``terms_ref``.
+
+    *keys* are candidate keys for ML-DSA legs (``cosekey.parse``), which the
+    caller supplies out of band; an EdDSA leg carries its own key and needs
+    none. *key_policy* names an ML-DSA key by the hex SHA-256 COSE Key
+    Thumbprint, as the report's ``keys`` does (for ML-DSA-87 the SHA-384 one
+    is accepted too). A leg no candidate covers is
+    ``envelope_key_unresolved``; one the runtime cannot check is
+    ``envelope_unchecked``; either takes no part in any state.
 
     A record is identified by its ``capsule_id`` AND its authenticated key:
     the same content signed by another key is a different record (anyone can
@@ -429,6 +497,7 @@ def verify_settlements(
     if key_policy is not None:
         policy = {role: {keys} if isinstance(keys, str) else set(keys) for role, keys in key_policy.items()}
 
+    candidates = tuple(keys or ())
     report = SettlementReport(conforming=True, key_policy_applied=policy is not None)
     legs: dict[str, dict] = {}  # record id ("<capsule_id>:<key>") -> settlement member
     records: dict[str, dict] = {}  # record id -> capsule
@@ -445,6 +514,7 @@ def verify_settlements(
             continue
         own: list[str] = []
         kid = None
+        signer = None
         try:
             ok = isinstance(cid, str) and verify(capsule).ok
         except Exception:
@@ -452,9 +522,11 @@ def verify_settlements(
         if not ok:
             own.append("capsule_invalid")
         else:
-            kid = _envelope_key(capsule)
-            if kid is None:
-                own.append("envelope_invalid")
+            outcome = _envelope_signer(capsule, candidates)
+            if isinstance(outcome, str):
+                own.append(outcome)
+            else:
+                signer, kid = outcome, outcome.id
         rid = f"{cid}:{kid}" if kid is not None else f"{cid}:#{n}"
         if kid is not None and rid in records:
             continue  # the same capsule under the same key, passed again
@@ -462,8 +534,8 @@ def verify_settlements(
         structural = structure_failures(s)
         own += structural
         if not structural:
-            own += _wrapped_failures(s, kid, objects)
-            if policy is not None and kid is not None and kid not in policy.get(s["sealer_role"], set()):
+            own += _wrapped_failures(s, signer, objects)
+            if policy is not None and signer is not None and not signer.accepted_by(policy.get(s["sealer_role"], set())):
                 own.append("sealer_not_authorized_for_role")
             ref = s.get("payment_ref")
             if isinstance(ref, dict) and ref["type"] not in PAYMENT_REF_TYPES:

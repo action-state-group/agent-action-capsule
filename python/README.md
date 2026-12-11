@@ -187,10 +187,20 @@ Capsules that belong to no log. `build_evidence_bundle` needs the `bundle` and
 `envelope` extras; `build_unproven_bundle` needs only `envelope`.
 
 `agent_action_capsule.settlement.verify_settlements(capsules, key_policy=...,
-wrapped_objects=...)` derives the payment and delivery states of
+wrapped_objects=..., keys=...)` derives the payment and delivery states of
 `draft-mih-agent-settlement-records-01` from both parties' leg records. It
 passes every case in [`vectors/settlement/`](../vectors/settlement/). It needs
 the `envelope` extra.
+
+It also verifies legs signed with ML-DSA, an extension beyond
+`draft-mih-scitt-agent-action-capsule-06`, which has Ed25519 only; the next
+revision of the AAC draft defines it. Such a leg names its key only by
+thumbprint, so pass the signers' public keys as `keys` (`cosekey.parse`). The
+report and `key_policy` name such a key by the hex SHA-256 COSE Key
+Thumbprint, `cosekey.thumbprint(key, "sha256").hex()`; for an ML-DSA-87 key
+`key_policy` also accepts the SHA-384 one. A leg no key covers is
+`envelope_key_unresolved`, and one a runtime without ML-DSA support cannot
+check is `envelope_unchecked`. Neither counts toward a payment.
 
 To answer an Evidence Request, call
 `agent_action_capsule.evidence_request.answer(request_bytes, store=..., signer=...)`.

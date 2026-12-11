@@ -164,13 +164,13 @@ def test_wrapped_content_that_does_not_decode_is_a_digest_mismatch():
 
 
 def test_an_envelope_with_whitespace_in_its_hex_is_not_authenticated():
-    from agent_action_capsule.settlement import _envelope_key
+    from agent_action_capsule.settlement import _envelope_signer
 
     case = CASES["cases"][0]
     record = next(r for r in case["records"] if r.get("envelope_hex"))
     capsule = {**record["capsule"], "signature": record["envelope_hex"]}
-    assert _envelope_key(capsule) is not None
-    assert _envelope_key({**capsule, "signature": " " + record["envelope_hex"]}) is None
+    assert not isinstance(_envelope_signer(capsule, ()), str)
+    assert _envelope_signer({**capsule, "signature": " " + record["envelope_hex"]}, ()) == "envelope_invalid"
 
 
 def _delivered(**delivery):

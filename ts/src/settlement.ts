@@ -13,7 +13,21 @@
 // entries and, with a key policy, that its key may seal its role), then groups
 // the legs by `terms_ref` and derives the draft's payment and delivery states.
 // Amounts are compared exactly, as decimal digit strings. WebCrypto only.
+//
+// An ML-DSA leg names its key only by thumbprint, so the caller supplies its
+// candidate keys (`keys`); without a matching one the leg is
+// `envelope_key_unresolved`, and on a runtime that cannot check ML-DSA it is
+// `envelope_unchecked`. Neither takes part in any state.
 
+import {
+  ALG_EDDSA,
+  ALG_MLDSA87,
+  coseKeyThumbprint,
+  KTY_AKP,
+  snapshotKeys,
+  verifyWithKey,
+  type CoseKey,
+} from "./cosekey.js";
 import { verifyEd25519Cofactored } from "./ed25519-cofactored.js";
 import { JsonNumber, sha256Hex, type ParsedJson } from "./json.js";
 import { nestedTooDeep } from "./nesting.js";
@@ -430,8 +444,11 @@ export interface Settlement {
  * `keyPolicyApplied` says whether a key policy bound each leg's key to its
  * party (false: `agreed` means two distinct keys agree, not that the keys
  * belong to the payer and the payee), and `keys` maps each authenticated
- * record (`"<capsule_id>:<key>"`) to its key. `diagnostics` carries what the
- * draft does not make a state.
+ * record (`"<capsule_id>:<key>"`) to its key: the hex raw Ed25519 key, or for
+ * ML-DSA the hex SHA-256 COSE Key Thumbprint of the key, whichever hash the
+ * envelope's `kid` used. The full ML-DSA key is the candidate whose
+ * `coseKeyThumbprint(key, "SHA-256")` is that value. `diagnostics` carries
+ * what the draft does not make a state.
  */
 export interface SettlementReport {
   readonly conforming: boolean;
@@ -443,8 +460,22 @@ export interface SettlementReport {
   readonly diagnostics: readonly Readonly<Record<string, unknown>>[];
 }
 export interface VerifySettlementsOptions {
-  /** The keys accepted for each role: `{payer: key or keys, payee: ...}`. */
+  /**
+   * The keys accepted for each role: `{payer: key or keys, payee: ...}`, each
+   * as the report's `keys` names it (for an ML-DSA-87 key its SHA-384
+   * thumbprint is accepted too).
+   */
   readonly keyPolicy?: Readonly<Record<string, string | readonly string[]>>;
+  /**
+   * Candidate keys for ML-DSA legs (`parseCoseKey`), supplied out of band.
+   * ML-DSA legs are an extension beyond
+   * draft-mih-scitt-agent-action-capsule-06, which has Ed25519 only; the next
+   * revision of the AAC draft defines them. An EdDSA leg carries its own key
+   * and needs none. A leg no candidate covers is `envelope_key_unresolved`;
+   * one this runtime cannot check is `envelope_unchecked`; either takes no
+   * part in any state.
+   */
+  readonly keys?: readonly CoseKey[];
   /**
    * The octets of wrapped objects the caller holds, by digest or as a list.
    * They are used for the re-signing check and to read the x402 scheme.
@@ -454,24 +485,73 @@ export interface VerifySettlementsOptions {
     | readonly Uint8Array[];
 }
 
-/** The authenticated key of a Capsule's Producer Envelope, or undefined. */
-async function envelopeKey(capsule: Json): Promise<string | undefined> {
+/**
+ * The key a leg's Producer Envelope authenticated: `id` is how the report
+ * names it, and `mldsa` is the key itself for an ML-DSA leg, whose `id` is
+ * only its thumbprint.
+ */
+interface Signer {
+  readonly id: string;
+  readonly mldsa?: CoseKey;
+}
+type EnvelopeFailure =
+  | "envelope_invalid"
+  | "envelope_key_unresolved"
+  | "envelope_unchecked";
+
+/** The key of a Capsule's Producer Envelope, or why there is none. */
+async function envelopeSigner(
+  capsule: Json,
+  candidates: readonly CoseKey[],
+): Promise<Signer | EnvelopeFailure> {
   // Hex digit pairs only, either case, no whitespace.
   if (
     typeof capsule.signature !== "string" ||
     !/^(?:[0-9a-fA-F]{2})+$/u.test(capsule.signature)
   )
-    return undefined;
+    return "envelope_invalid";
   try {
     const result = await verifyProducerEnvelope(
       capsule.capsule_id as string,
       fromHex(capsule.signature),
+      candidates,
     );
-    return result.ok && result.publicKey ? hexOf(result.publicKey) : undefined;
+    if (result.ok && result.publicKey) {
+      if (result.alg === ALG_EDDSA) return { id: hexOf(result.publicKey) };
+      const mldsa: CoseKey = {
+        kty: KTY_AKP,
+        alg: result.alg!,
+        crv: 0,
+        pub: result.publicKey,
+      };
+      const thumbprint = await coseKeyThumbprint(mldsa, "SHA-256");
+      return thumbprint
+        ? { id: hexOf(thumbprint), mldsa }
+        : "envelope_unchecked";
+    }
+    if (result.signatureNotChecked && result.alg !== ALG_EDDSA)
+      return "envelope_unchecked";
+    // No candidate has the key kid names: the signature was not checked,
+    // which AAC -07 Key discovery reports apart from an invalid one.
+    return result.findings[0]?.code === "envelope_key_unresolved"
+      ? "envelope_key_unresolved"
+      : "envelope_invalid";
   } catch {
     // A malformed envelope is a failure, not a crash.
-    return undefined;
+    return "envelope_invalid";
   }
+}
+
+/** By `id`, or for an ML-DSA-87 key also by its SHA-384 thumbprint. */
+async function acceptedBy(
+  signer: Signer,
+  accepted: ReadonlySet<string> | undefined,
+): Promise<boolean> {
+  if (accepted === undefined) return false;
+  if (accepted.has(signer.id)) return true;
+  if (signer.mldsa?.alg !== ALG_MLDSA87) return false;
+  const thumbprint = await coseKeyThumbprint(signer.mldsa, "SHA-384");
+  return thumbprint !== undefined && accepted.has(hexOf(thumbprint));
 }
 
 /**
@@ -500,25 +580,26 @@ const ascii = (bytes: Uint8Array): string => {
   return String.fromCharCode(...bytes);
 };
 
-/** Whether `octets` is a JWS compact object whose Ed25519 signature counts
- * as `publicHex`'s own under the -01 re-signing test (Section "Wrapping
+/** Whether `octets` is a JWS compact object carrying `signer`'s own
+ * signature. For Ed25519 that is the -01 re-signing test (Section "Wrapping
  * Existing Signed Objects", rule 3): the cofactored equation with any
- * canonical R, not strict Ed25519. An SD-JWT is the issuer-signed JWS, then
- * "~" and any disclosures: only the part before the first "~" is signed. */
+ * canonical R, not strict Ed25519. For ML-DSA it is pure ML-DSA with an empty
+ * context. An SD-JWT is the issuer-signed JWS, then "~" and any disclosures:
+ * only the part before the first "~" is signed. */
 async function jwsVerifies(
   octets: Uint8Array,
-  publicHex: string,
+  signer: Signer,
 ): Promise<boolean> {
   const tilde = octets.indexOf(0x7e);
   const text = tilde === -1 ? octets : octets.subarray(0, tilde);
   const dots = [...text.keys()].filter((i) => text[i] === 0x2e);
   if (dots.length !== 2) return false;
   try {
-    return await verifyEd25519Cofactored(
-      fromHex(publicHex),
-      b64u(ascii(text.subarray(dots[1]! + 1))),
-      text.subarray(0, dots[1]),
-    );
+    const signature = b64u(ascii(text.subarray(dots[1]! + 1)));
+    const signed = text.subarray(0, dots[1]);
+    return signer.mldsa
+      ? await verifyWithKey(signer.mldsa, signer.mldsa.alg, signed, signature)
+      : await verifyEd25519Cofactored(fromHex(signer.id), signature, signed);
   } catch {
     return false;
   }
@@ -526,7 +607,7 @@ async function jwsVerifies(
 
 async function wrappedFailures(
   s: Json,
-  kid: string | undefined,
+  signer: Signer | undefined,
   objects: ReadonlyMap<string, Uint8Array>,
 ): Promise<string[]> {
   const out: string[] = [];
@@ -550,9 +631,9 @@ async function wrappedFailures(
     }
     if (
       octets !== undefined &&
-      kid !== undefined &&
+      signer !== undefined &&
       WRAPPED_TYPES[w.type as string] !== s.sealer_role &&
-      (await jwsVerifies(octets, kid))
+      (await jwsVerifies(octets, signer))
     )
       out.push("wrapped_resigned");
   }
@@ -751,6 +832,9 @@ export async function verifySettlements(
   capsules: Iterable<unknown>,
   options: VerifySettlementsOptions = {},
 ): Promise<SettlementReport> {
+  // Taken before the first await, so every leg is checked under the same
+  // candidates.
+  const candidates = snapshotKeys(options.keys);
   const objects = new Map<string, Uint8Array>();
   const wrapped = options.wrappedObjects;
   if (Array.isArray(wrapped))
@@ -793,7 +877,7 @@ export async function verifySettlements(
       continue;
     }
     const ownFailures: string[] = [];
-    let kid: string | undefined;
+    let signer: Signer | undefined;
     let ok = false;
     try {
       ok =
@@ -804,9 +888,11 @@ export async function verifySettlements(
     }
     if (!ok) ownFailures.push("capsule_invalid");
     else {
-      kid = await envelopeKey(capsule);
-      if (kid === undefined) ownFailures.push("envelope_invalid");
+      const outcome = await envelopeSigner(capsule, candidates);
+      if (typeof outcome === "string") ownFailures.push(outcome);
+      else signer = outcome;
     }
+    const kid = signer?.id;
     const rid =
       kid !== undefined ? `${pyStr(cid)}:${kid}` : `${pyStr(cid)}:#${n}`;
     // The same capsule under the same key, passed again.
@@ -817,11 +903,11 @@ export async function verifySettlements(
     const structural = structureFailures(s);
     ownFailures.push(...structural);
     if (!structural.length && object(s)) {
-      ownFailures.push(...(await wrappedFailures(s, kid, objects)));
+      ownFailures.push(...(await wrappedFailures(s, signer, objects)));
       if (
         policy !== undefined &&
-        kid !== undefined &&
-        !policy.get(s.sealer_role as string)?.has(kid)
+        signer !== undefined &&
+        !(await acceptedBy(signer, policy.get(s.sealer_role as string)))
       )
         ownFailures.push("sealer_not_authorized_for_role");
       const ref = s.payment_ref;
