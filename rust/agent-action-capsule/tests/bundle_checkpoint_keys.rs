@@ -384,3 +384,23 @@ fn checkpoint_outcome_cases() {
         assert_eq!(&got, expect, "{id}");
     }
 }
+
+/// Rust has no page gate (#913): the one answer a caller accepts on is the
+/// strict verdict, which fails for a parent-log witness that does not name the
+/// checkpoint.
+#[test]
+fn a_strict_only_failure_reads_invalid() {
+    let vectors: Value = serde_json::from_str(include_str!(
+        "../../../vectors/bundle/parent-log-witness/vectors.json"
+    ))
+    .unwrap();
+    let case = vectors["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "neg-leaf-size")
+        .unwrap();
+    let result = verify_bundle_strict(&case["bundle"], &StrictOptions::default());
+    assert_eq!(result.verdict(), "INVALID");
+    assert!(!result.ok());
+}

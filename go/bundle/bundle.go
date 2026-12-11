@@ -84,6 +84,16 @@ type VerificationResult struct {
 	// History is set only for a well-formed empty-history Bundle (draft -02,
 	// "Empty-History Bundles"): the member shows no history.
 	History *HistoryResult
+	// StrictFailures names the checks that make a page refuse the Bundle:
+	// each failed claim by its VerifyStrict name, "witnesses",
+	// "parent_witness" and "category_coverage". Only VerifyStrict and
+	// VerifyBundleForPage* set it; Verified and Drawable are false while it
+	// names anything. It is empty unless the strict verdict is INVALID, and
+	// empty too for the one INVALID a page still shows: nothing failed but
+	// per-record membership, only for records that claim no log position
+	// (not yet checkpointed), under a checkpoint that was authenticated or
+	// carries no signature.
+	StrictFailures []string
 }
 
 // HistoryResult reports an empty-history Bundle. State is "none". Since is

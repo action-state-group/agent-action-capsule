@@ -377,3 +377,14 @@ def test_a_cll_that_cannot_say_why_still_fails_a_refused_checkpoint(monkeypatch)
     monkeypatch.delattr(cll_checkpoint, "checkpoint_outcome")
     strict = verify_bundle(bundle, strict=True, checkpoint_keys=[])
     assert (strict.verdict, strict.checkpoint.findings) == ("INVALID", ("checkpoint_signature_invalid",))
+
+
+def test_a_strict_only_failure_reads_invalid():
+    """Python has no page gate (#913): the one answer a caller accepts on is the
+    strict verdict, which fails for a parent-log witness that does not name the
+    checkpoint."""
+    path = Path(__file__).resolve().parents[2] / "vectors" / "bundle" / "parent-log-witness" / "vectors.json"
+    cases = json.loads(path.read_text())["cases"]
+    bundle = next(c for c in cases if c["id"] == "neg-leaf-size")["bundle"]
+    result = verify_bundle(bundle, strict=True)
+    assert (result.verdict, result.ok) == ("INVALID", False)

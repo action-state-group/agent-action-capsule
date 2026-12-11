@@ -36,11 +36,18 @@ In strict mode a `parent-log-witness/v1` extension (Bundle -03) is checked by
 and as that extension's status; a `fail` makes the verdict `INVALID`.
 `bundle.VerifyBundleForPage` reads a Bundle as the TypeScript page context
 does (`bundle.VerifyBundle`, with a producer selection the strict checks do not
-reject read through `bundle.VerifyStrict`, and one they call INVALID refused;
+refuse read through `bundle.VerifyStrict`;
 `bundle.VerifyBundleForPageWithOptions` does the same under `Options`),
 and `bundle.Verified` is the page's
 verification gate on that result (the company copy of `verification-display-v0.md` section 1,
-TypeScript `bundleVerified`). The presentation resolver that was `presentation/`
+TypeScript `bundleVerified`). It is false for any Bundle whose strict verdict is
+`INVALID`, and `StrictFailures` on the result (and on `VerifyStrict`'s) names the
+checks that failed, so a page can say which. One `INVALID` is still accepted,
+with `StrictFailures` empty: nothing failed but records that claim no log
+position (not yet checkpointed), under a checkpoint that was authenticated or is
+not signed. A page shows that as incomplete. The strict verdict used is the one
+computed from the same `Options`: a page entry takes no witness directory, so it
+does not check witness signatures. The presentation resolver that was `presentation/`
 is now `github.com/action-state-group/capsule-viewer/go/presentation`.
 
 `bundle.BuildEvidenceBundle(ctx, source, opts)` builds a Bundle from a

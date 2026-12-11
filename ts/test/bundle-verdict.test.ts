@@ -184,12 +184,12 @@ describe("the banner never claims more than was checked", () => {
       expect(top.verdict).toBe("invalid");
       expect(top.state).toBe("failed");
       expect(top.line).toBe(LINES.refused);
-      expect(detail(model)).toBe("");
+      expect(detail(model)).toContain("What failed: ");
       expect(refusal(model)).not.toBe(null);
     }
   });
 
-  it("a producer signature under the wrong key: invalid, though the rows render", async () => {
+  it("a producer signature under the wrong key: invalid, and the rows are refused", async () => {
     const { bundle } = await sealEvidenceBundle(SOURCE(TEST_KEYS.a), {
       signCheckpoint: true,
       signWith: { act: "b" },
@@ -199,7 +199,8 @@ describe("the banner never claims more than was checked", () => {
     const top = banner(model);
     expect(top.verdict).toBe("invalid");
     expect(top.state).toBe("failed");
-    expect(top.line).toBe(LINES.failed);
+    expect(top.line).toBe(LINES.refused);
+    expect(refusal(model)).not.toBeNull();
     expect(detail(model)).toBe(
       "What failed: 1 of 2 records' producer signatures do not verify (producer_signature_invalid).",
     );
@@ -300,20 +301,21 @@ describe("the strict result beside the page's own checks", () => {
     expect(checks(model, "page")).not.toContain("witness-receipts");
   });
 
-  it("records bound to no log position: membership is listed as failed, never checked", async () => {
+  it("records not yet checkpointed: incomplete, membership listed as not checked", async () => {
     const { bundle } = await sealEvidenceBundle(SOURCE(TEST_KEYS.a), {
       signCheckpoint: true,
       uncheckpointed: ["act"],
     });
     const model = await libraryModel(bundle);
     const top = banner(model);
-    expect(top.state).toBe("failed");
-    expect(top.verdict).toBe("invalid");
+    expect(top.state).toBe("incomplete");
+    expect(top.verdict).toBe("incomplete");
     expect(refusal(model)).toBeNull();
-    expect(detail(model)).toBe(
-      "1 of 2 records are uncheckpointed (bound to no log position), so per-record membership fails.",
+    expect(detail(model)).toContain(
+      "1 of 2 records is sealed, not yet checkpointed (bound to no log position).",
     );
-    expect(checks(model, "failed")).toContain("membership");
+    expect(checks(model, "failed")).toEqual([]);
+    expect(checks(model, "not-checked")).toContain("membership");
     expect(checks(model, "page")).not.toContain("membership");
   });
 

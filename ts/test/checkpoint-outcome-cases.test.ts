@@ -89,8 +89,8 @@ describe.each(file.cases)("$id", (c) => {
     const banner = verificationBanner(context, []);
     expect(banner.state === "failed").toBe(invalid);
     const checked = (c.expect.checkpoint as ClaimResult).status === "pass";
-    expect(bundleVerified(context.verification)).toBe(checked);
-    if (checked) return;
+    expect(bundleVerified(context.verification)).toBe(checked && !invalid);
+    if (checked && !invalid) return;
     expect(bundleDrawable(context.verification)).toBe(!invalid);
     expect(banner.refusal === undefined).toBe(!invalid);
   });

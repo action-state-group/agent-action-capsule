@@ -7,6 +7,7 @@ import (
 	"math/big"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 
@@ -145,7 +146,7 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 	if canonical.TooDeep(value) {
 		malformed := ClaimResult{Status: "fail", Findings: []string{"bundle_malformed"}}
 		return StrictResult{
-			VerificationResult: VerificationResult{GraphClosure: malformed, IntervalCoverage: malformed, PerRecordMembership: malformed},
+			VerificationResult: VerificationResult{GraphClosure: malformed, IntervalCoverage: malformed, PerRecordMembership: malformed, StrictFailures: []string{"records"}},
 			Claims:             []NamedClaim{{"records", malformed}},
 			Verdict:            VerdictInvalid,
 		}
@@ -155,6 +156,7 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 	if !isObject || bundle["bundle_kind"] != bundleKind || bundle["bundle_version"] != "2" {
 		result.Claims = []NamedClaim{{"records", ClaimResult{Status: "fail", Findings: []string{"not_an_evidence_bundle_v2"}}}}
 		result.Verdict = VerdictInvalid
+		result.StrictFailures = []string{"records"}
 		return result
 	}
 	result.KindOK = true
@@ -326,7 +328,52 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 	if coverageFails(result.CategoryCoverage) || (result.ParentWitness != nil && result.ParentWitness.Status == witness.StatusFail) {
 		result.Verdict = VerdictInvalid
 	}
+	result.StrictFailures = strictFailures(result)
+	notYetCheckpointed := slices.Equal(result.StrictFailures, []string{"per_record_membership"}) &&
+		(authenticated || slices.Contains(checkpointClaim.Findings, "checkpoint_signature_absent")) &&
+		claimNoPosition(bundle, result.PerRecordMembership.Findings)
+	if notYetCheckpointed {
+		result.StrictFailures = nil
+	}
 	return result
+}
+
+// strictFailures names every check of result that makes its verdict INVALID.
+func strictFailures(result StrictResult) []string {
+	var failed []string
+	for _, claim := range result.Claims {
+		if claim.Status == "fail" {
+			failed = append(failed, claim.Name)
+		}
+	}
+	if result.Witnesses != nil && result.Witnesses.Status == "fail" {
+		failed = append(failed, "witnesses")
+	}
+	if result.ParentWitness != nil && result.ParentWitness.Status == witness.StatusFail {
+		failed = append(failed, "parent_witness")
+	}
+	if coverageFails(result.CategoryCoverage) {
+		failed = append(failed, "category_coverage")
+	}
+	return failed
+}
+
+// claimNoPosition reports whether every finding is a record bound to no log
+// position that also has no membership entry: one with an entry, however
+// malformed, claims a position.
+func claimNoPosition(bundle map[string]interface{}, findings []string) bool {
+	certificate, _ := bundle["completeness_certificate"].(map[string]interface{})
+	members, isObject := certificate["memberships"].(map[string]interface{})
+	if !isObject || len(findings) == 0 {
+		return false
+	}
+	for _, finding := range findings {
+		id, unbound := strings.CutPrefix(finding, unboundPrefix)
+		if _, claimed := members[id]; !unbound || claimed {
+			return false
+		}
+	}
+	return true
 }
 
 func strictVerdict(claims []NamedClaim, witnesses ClaimResult) string {

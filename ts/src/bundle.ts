@@ -326,7 +326,24 @@ export interface StrictBundleResult {
    * verdict.
    */
   readonly parentWitness: ParentWitnessResult | null;
+  /**
+   * The checks that make a page refuse the Bundle: each failed claim by name,
+   * `witnesses`, `parent_witness` and `category_coverage`. Empty unless the
+   * verdict is `INVALID`, and empty too for the one `INVALID` a page still
+   * shows: nothing failed but per-record membership, only for records that
+   * claim no log position (not yet checkpointed), under a checkpoint that was
+   * authenticated or carries no signature. `bundleVerified` is false while
+   * this names anything.
+   */
+  readonly refusals: readonly StrictRefusal[];
+  /** No key here covers the checkpoint, so its signature was not checked. */
+  readonly checkpointUncovered?: true;
 }
+export type StrictRefusal =
+  | StrictClaimName
+  | "witnesses"
+  | "parent_witness"
+  | "category_coverage";
 export type StrictBundleVerificationResult = BundleVerificationResult & {
   readonly strict: StrictBundleResult;
 };
@@ -480,6 +497,7 @@ async function verifyPlainAndStrict(
               checkpointAuthenticated: false,
               signerMatchesCheckpoint: null,
               parentWitness: null,
+              refusals: ["records"],
             },
           },
         }
@@ -628,6 +646,7 @@ async function strict(
         checkpointAuthenticated: false,
         signerMatchesCheckpoint: null,
         parentWitness: null,
+        refusals: ["records"],
       },
     };
   const seqs = membershipSeqs(bundle);
@@ -770,11 +789,23 @@ async function strict(
         )
       : null;
   const checkpointKey = checkpoint.signed?.key_id;
-  const failed =
-    claims.some((claim) => claim.status === "fail") ||
-    witnesses.status === "fail" ||
-    parentWitness?.status === "fail" ||
-    categoryCoverageFails(plain.categoryCoverage);
+  const failures: StrictRefusal[] = [
+    ...claims
+      .filter((claim) => claim.status === "fail")
+      .map((claim) => claim.name),
+    ...(witnesses.status === "fail" ? (["witnesses"] as const) : []),
+    ...(parentWitness?.status === "fail" ? (["parent_witness"] as const) : []),
+    ...(categoryCoverageFails(plain.categoryCoverage)
+      ? (["category_coverage"] as const)
+      : []),
+  ];
+  const failed = failures.length > 0;
+  const notYetCheckpointed =
+    failures.length === 1 &&
+    failures[0] === "per_record_membership" &&
+    (authenticated ||
+      checkpoint.claim.findings.includes("checkpoint_signature_absent")) &&
+    claimNoPosition(bundle, perRecordMembership.findings);
   return {
     ...plain,
     ...(parentWitness === null
@@ -826,8 +857,29 @@ async function strict(
           ? records.every((r) => r.keyId === checkpointKey)
           : null,
       parentWitness,
+      refusals: notYetCheckpointed ? [] : failures,
+      ...(checkpoint.uncovered === true ? { checkpointUncovered: true } : {}),
     },
   };
+}
+
+/**
+ * Whether every finding is a record bound to no log position that also has no
+ * membership entry: one with an entry, however malformed, claims a position.
+ */
+function claimNoPosition(bundle: Bundle, findings: readonly string[]): boolean {
+  const certificate = bundle.completeness_certificate;
+  const members = object(certificate) ? certificate.memberships : undefined;
+  const unbound = "membership_record_unbound:";
+  return (
+    findings.length > 0 &&
+    findings.every(
+      (finding) =>
+        finding.startsWith(unbound) &&
+        object(members) &&
+        !Object.hasOwn(members, finding.slice(unbound.length)),
+    )
+  );
 }
 
 /**
@@ -2128,9 +2180,24 @@ function deepFreeze<T>(value: T): T {
 }
 
 /**
- * The plain result as the viewer reads it. When the strict checks read the
+ * The plain result as the viewer reads it. When the strict checks refuse the
+ * Bundle (`strict.refusals`), the result carries the strict one, so the gate
+ * ({@link bundleVerified}) is false for it; its claims keep their readings.
+ */
+function readForViewer(
+  plain: BundleVerificationResult,
+  strict: StrictBundleVerificationResult | undefined,
+): BundleVerificationResult {
+  const read = readSelection(plain, strict);
+  return strict !== undefined && strict.strict.refusals.length > 0
+    ? { ...read, strict: strict.strict }
+    : read;
+}
+
+/**
+ * The claims as the viewer reads them. When the strict checks read the
  * Bundle as a producer selection (`interval_coverage` carries
- * `selection_not_checkable`) and do not call it INVALID, the viewer reads
+ * `selection_not_checkable`) and do not refuse it, the viewer reads
  * interval coverage and per-record membership as they do, so the page, its
  * render gate and its check lists agree with the strict verdict (#361).
  * Every other claim is the plain one.
@@ -2150,7 +2217,7 @@ function readSelection(
 ): BundleVerificationResult {
   if (
     strict !== undefined &&
-    strict.strict.verdict !== "INVALID" &&
+    strict.strict.refusals.length === 0 &&
     isProducerSelection(strict)
   )
     return {
@@ -2246,7 +2313,7 @@ export async function buildVerifiedBundleContext(
   });
   return contextFrom(
     owned,
-    readSelection(plain, strict),
+    readForViewer(plain, strict),
     strict?.strict,
     options.countersigners === undefined
       ? undefined
