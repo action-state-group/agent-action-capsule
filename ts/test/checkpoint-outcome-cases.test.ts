@@ -190,6 +190,49 @@ describe("an unchecked checkpoint on a page", () => {
     );
   });
 
+  // A record outside the certificate fails membership as "unbound", which a
+  // checked checkpoint's page tolerates; an unchecked one's does not.
+  it("shows nothing when an unchecked checkpoint leaves a record unbound", async () => {
+    const bundle = bundleOf("eddsa-empty-key-list");
+    const { cases } = JSON.parse(
+      readFileSync(
+        resolve(
+          import.meta.dirname,
+          "../../vectors/bundle/strict/vectors.json",
+        ),
+        "utf8",
+      ),
+    ) as { cases: { id: string; bundle: { records: unknown[] } }[] };
+    bundle.records.push(
+      cases.find((c) => c.id === "pos-signed-whole-log")!.bundle.records[0],
+    );
+    const context = await buildVerifiedBundleContext(bundle, {
+      checkpointKeys: [],
+    });
+    expect(context.strict!.verdict).toBe("INVALID");
+    expect(bundleDrawable(context.verification)).toBe(false);
+    expect(verificationBanner(context, []).refusal).toBeDefined();
+    const page = buildVerificationPageModel(
+      context.bundle,
+      context.verification,
+    );
+    expect(page.records.map((record) => record.status)).not.toContain(
+      "checkpointed",
+    );
+  });
+
+  it("refuses a log_id of another type without throwing", async () => {
+    const bundle = bundleOf("eddsa-empty-key-list") as unknown as {
+      checkpoint: { log_id: unknown };
+    };
+    bundle.checkpoint.log_id = 1n;
+    const { strict } = await verifyBundle(bundle, {
+      strict: true,
+      checkpointKeys: [],
+    });
+    expect(strict.verdict).toBe("INVALID");
+  });
+
   // A page with no WebCrypto reaches no strict verdict, but still knows that a
   // coverage member is malformed.
   it.each(["ml-dsa-no-key-list", "selected-ml-dsa-no-key"])(

@@ -933,10 +933,13 @@ async function strictCheckpoint(
     .map((name) => `checkpoint_field_missing:${name}`);
   if (signed === undefined) {
     const refusal = await checkpointRefusal(cose, checkpointKeys);
+    // Compared as strings: a value of another type must not throw here.
     const differs =
       Object.hasOwn(stated, "log_id") &&
       Object.hasOwn(certificate, "log_id") &&
-      JSON.stringify(stated.log_id) !== JSON.stringify(certificate.log_id);
+      stated.log_id !== certificate.log_id &&
+      (typeof stated.log_id === "string" ||
+        typeof certificate.log_id === "string");
     const wrong = [
       ...(differs ? ["checkpoint_field_mismatch:log_id"] : []),
       ...missing,
@@ -2166,13 +2169,15 @@ function readSelection(
         findings: [SELECTION_NOT_CHECKED_HERE],
       },
     };
-  // An unchecked checkpoint is shown only when nothing else failed.
+  // An unchecked checkpoint is shown only when nothing else failed, whatever
+  // the failure is. Coverage is withheld this way only for a signed
+  // checkpoint nobody checked.
   const rejectedUnchecked =
+    plain.intervalCoverage.status === "withheld" &&
+    plain.intervalCoverage.findings.includes("checkpoint_unverified") &&
     (strict === undefined
-      ? coverageFails
-      : strict.strict.verdict === "INVALID") &&
-    plain.perRecordMembership.status === "withheld" &&
-    plain.perRecordMembership.findings.includes("checkpoint_unverified");
+      ? coverageFails || plain.perRecordMembership.status === "fail"
+      : strict.strict.verdict === "INVALID");
   return isProducerSelection(plain) || rejectedUnchecked
     ? {
         ...plain,

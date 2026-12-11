@@ -386,9 +386,10 @@ function recordCoverage(
 ): RecordCoverage[] {
   const unbound = new Set(unboundRecordIds(verified));
   const invalid = invalidRecordIds(verified);
-  const bound = verified.perRecordMembership.findings.includes(
-    "checkpoint_unverified",
-  )
+  const bound = [
+    ...verified.intervalCoverage.findings,
+    ...verified.perRecordMembership.findings,
+  ].includes("checkpoint_unverified")
     ? "checkpoint_not_checked"
     : "checkpointed";
   return (Array.isArray(bundle.records) ? bundle.records : []).flatMap(

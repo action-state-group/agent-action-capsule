@@ -42,6 +42,7 @@ CRATE = "checkpointed-local-log"
 CARGO_CONFIG = ROOT / ".cargo" / "config.toml"
 LOCK = ROOT / "rust" / "Cargo.lock"
 LOCK_BACKUP = ROOT / ".cargo" / "Cargo.lock.before-cll"
+PATCH = "[patch.crates-io]\n%s = " % CRATE
 
 
 class Failed(Exception):
@@ -162,18 +163,18 @@ def rust_on(src):
     if CARGO_CONFIG.exists() or LOCK_BACKUP.exists():
         raise Failed("patching the Rust workspace: %s exists; run rust-off first" % CARGO_CONFIG.parent)
     CARGO_CONFIG.parent.mkdir(exist_ok=True)
-    # rust-off restores whatever holds this name, so it appears only complete,
-    # and a second run finds it taken instead of writing over it.
-    partial = LOCK_BACKUP.with_name("%s.%d" % (LOCK_BACKUP.name, os.getpid()))
-    shutil.copyfile(LOCK, partial)
+    # Creating the config claims the workspace: a second run fails here, before
+    # it reads a lock file the first may have changed.
     try:
-        os.link(partial, LOCK_BACKUP)
+        with CARGO_CONFIG.open("x") as config:
+            config.write("%s{ path = %s }\n" % (PATCH, json.dumps(str(crate))))
     except FileExistsError:
-        raise Failed("patching the Rust workspace: %s exists; run rust-off first" % LOCK_BACKUP)
-    finally:
-        partial.unlink()
-    CARGO_CONFIG.write_text("[patch.crates-io]\n%s = { path = %s }\n" % (CRATE, json.dumps(str(crate))))
+        raise Failed("patching the Rust workspace: %s exists; run rust-off first" % CARGO_CONFIG)
     try:
+        # rust-off restores whatever holds this name, so it appears only complete.
+        partial = LOCK_BACKUP.with_name(LOCK_BACKUP.name + ".part")
+        shutil.copyfile(LOCK, partial)
+        os.replace(partial, LOCK_BACKUP)
         run("updating the lock file for the snapshot", ["cargo", "update", "-q", "-p", CRATE], cwd=ROOT / "rust")
         metadata = json.loads(run(
             "reading the resolved crates", ["cargo", "metadata", "--locked", "--all-features", "--format-version", "1"], cwd=ROOT / "rust"))
@@ -189,8 +190,9 @@ def rust_off():
     if LOCK_BACKUP.exists():
         shutil.copyfile(LOCK_BACKUP, LOCK)
         LOCK_BACKUP.unlink()
-        if CARGO_CONFIG.exists():
-            CARGO_CONFIG.unlink()
+    # Only a config rust-on wrote; released last, after the lock file is back.
+    if CARGO_CONFIG.exists() and CARGO_CONFIG.read_text().startswith(PATCH):
+        CARGO_CONFIG.unlink()
         if not any(CARGO_CONFIG.parent.iterdir()):
             CARGO_CONFIG.parent.rmdir()
 

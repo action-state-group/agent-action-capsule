@@ -127,8 +127,10 @@ func VerifyBundleForPageWithOptions(value interface{}, opts Options) Verificatio
 		// No findings: Verified never reads this failure as records the
 		// certificate left unbound.
 		result.PerRecordMembership = ClaimResult{Status: "fail", Findings: []string{}}
-	case strict.Verdict == VerdictInvalid && uncheckedCheckpoint(result.PerRecordMembership):
-		// An unchecked checkpoint is shown only when nothing else failed.
+	case strict.Verdict == VerdictInvalid && uncheckedCheckpoint(result.IntervalCoverage):
+		// An unchecked checkpoint is shown only when nothing else failed,
+		// whatever the failure is. Coverage is withheld this way only for a
+		// signed checkpoint nobody checked.
 		result.PerRecordMembership = ClaimResult{Status: "fail", Findings: []string{}}
 	}
 	return result

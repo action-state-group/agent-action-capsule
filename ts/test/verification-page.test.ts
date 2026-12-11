@@ -169,8 +169,9 @@ describe("checkpoint coverage (records outside any checkpoint)", () => {
         model.records.map((record) => [record.capsuleId, record.status]),
       ),
     ).toEqual({
-      [ids.root!]: "checkpointed",
-      [ids["act-live"]!]: "checkpointed",
+      // The sealed bundle's checkpoint is not signed.
+      [ids.root!]: "checkpoint_not_checked",
+      [ids["act-live"]!]: "checkpoint_not_checked",
       [ids["act-backfilled"]!]: "uncheckpointed",
       [ids["act-late"]!]: "uncheckpointed",
     });

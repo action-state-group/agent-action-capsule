@@ -210,11 +210,12 @@ it("states a cited record outside the checkpoint as uncheckpointed, with the bun
   // the records are still shown, the Result page with them
   expect(selected).toBe(RESULT);
   expect(result!.claims).toHaveLength(3);
-  // each record carries its own standing: the root and day-1 checkpointed,
-  // day-2 alone uncheckpointed, and the claim citing both stays supported
+  // each record carries its own standing: the root and day-1 under the
+  // checkpoint, which is not signed, day-2 alone uncheckpointed, and the claim
+  // citing both stays supported
   const status = new Map(page.records.map((r) => [r.capsuleId, r.status]));
-  expect(status.get(ids["result"]!)).toBe("checkpointed");
-  expect(status.get(ids["day-1"]!)).toBe("checkpointed");
+  expect(status.get(ids["result"]!)).toBe("checkpoint_not_checked");
+  expect(status.get(ids["day-1"]!)).toBe("checkpoint_not_checked");
   expect(status.get(ids["day-2"]!)).toBe("uncheckpointed");
   expect(
     page.records
