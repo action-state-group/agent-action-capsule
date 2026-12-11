@@ -94,6 +94,10 @@ def select(root, files):
     named = set()
     vector_sets = json.loads((root / "scripts" / "vector_sets.json").read_text())
     vector_sets.pop("_comment", None)
+    # It picks the checkpointed-local-log every language's tests run against.
+    if "scripts/cll_source.py" in files:
+        sel.update(python_all=True, ts_all=True, rust_all=True)
+        sel["go"].add("./...")
     for path in files:
         parts = path.split("/")
         exists = (root / path).is_file()

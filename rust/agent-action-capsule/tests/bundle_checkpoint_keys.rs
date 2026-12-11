@@ -169,9 +169,21 @@ fn checkpoint_keys_reach_the_parent_witness_checkpoints() {
         let signed = strict.signed_checkpoint.expect("a signed checkpoint");
         let cose = fixture["bundle"]["checkpoint"]["cose"].clone();
         let octets = base64_url(cose.as_str().unwrap());
+        // The members beside the checkpoint are well formed, so a verifier
+        // without the key has nothing to reject; the parent log_id names no
+        // log it signed.
+        let parent = json!({
+            "checkpoint": {"cose": cose},
+            "log_id": "another-log",
+            "entry_index": 0,
+            "inclusion_proof": {
+                "v": 1, "kind": "inclusion", "leaf_index": 0, "size": signed.mmr_size,
+                "witness": [], "peaks_left": [], "peaks_right": [],
+            },
+        });
         let block = json!({
             "log_id": signed.log_id, "size": signed.mmr_size, "salt": "s", "index": 0,
-            "path": [], "parent": {"checkpoint": {"cose": cose}},
+            "path": [], "parent": parent,
         });
         let anchor = Some((&signed, octets.as_slice()));
         assert_eq!(

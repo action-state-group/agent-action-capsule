@@ -344,8 +344,9 @@ func TestVerifyBundleForPageWithCheckpointKeys(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, Verified(VerifyBundleForPageWithOptions(f.Bundle, Options{CheckpointKeys: []checkpoint.TrustedSigner{trusted}})), f.Name)
 		uncovered := VerifyBundleForPageWithOptions(f.Bundle, empty)
-		assert.True(t, Verified(uncovered), f.Name)
-		assert.Equal(t, []string{"checkpoint_unverified"}, uncovered.PerRecordMembership.Findings, f.Name)
+		assert.False(t, Verified(uncovered), f.Name)
+		assert.True(t, Drawable(uncovered), f.Name)
+		assert.Equal(t, ClaimResult{Status: "withheld", Findings: []string{"checkpoint_unverified"}}, uncovered.PerRecordMembership, f.Name)
 	}
 
 	// A producer selection is read through the strict run, under the same keys.
@@ -357,7 +358,8 @@ func TestVerifyBundleForPageWithCheckpointKeys(t *testing.T) {
 	assert.True(t, Verified(accepted))
 	uncovered := VerifyBundleForPageWithOptions(built, empty)
 	assert.True(t, producerSelection(uncovered))
-	assert.True(t, Verified(uncovered))
+	assert.False(t, Verified(uncovered))
+	assert.True(t, Drawable(uncovered))
 	assert.Equal(t, []string{"checkpoint_unverified"}, uncovered.PerRecordMembership.Findings)
 }
 

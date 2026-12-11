@@ -115,7 +115,21 @@ func TestCheckpointKeysReachParentWitnessCheckpoints(t *testing.T) {
 	keys := []checkpoint.TrustedSigner{trusted}
 	signed, err := witness.ParseSignedCheckpointWithKeys(cose, keys)
 	require.NoError(t, err)
-	stated := map[string]interface{}{"checkpoint": map[string]interface{}{"cose": strictB64URL.EncodeToString(cose)}}
+	// The members beside the checkpoint are well formed, so a verifier without
+	// the key has nothing to reject; the parent log_id names no log it signed.
+	stated := map[string]interface{}{
+		"checkpoint":  map[string]interface{}{"cose": strictB64URL.EncodeToString(cose)},
+		"log_id":      "another-log",
+		"entry_index": jsonInteger(0),
+		"inclusion_proof": map[string]interface{}{
+			"v": jsonInteger(1), "kind": "inclusion", "leaf_index": jsonInteger(0), "size": jsonInteger(signed.MMRSize),
+			"witness": []interface{}{}, "peaks_left": []interface{}{}, "peaks_right": []interface{}{},
+		},
+		"consistency_proof": map[string]interface{}{
+			"v": jsonInteger(1), "kind": "consistency", "old_size": jsonInteger(signed.MMRSize), "new_size": jsonInteger(signed.MMRSize),
+			"old_peaks": []interface{}{}, "witness": []interface{}{}, "new_peaks": []interface{}{},
+		},
+	}
 	block := map[string]interface{}{
 		"log_id": signed.LogID, "size": jsonInteger(signed.MMRSize), "salt": "s", "index": jsonInteger(0),
 		"path": []interface{}{}, "parent": stated,

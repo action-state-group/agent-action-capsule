@@ -2,7 +2,7 @@ name: Python CI
 on:
   push:
     branches: [main]
-    paths: ["python/**", "spec/REGISTRY.md", "vectors/interop/ran_under/**", "vectors/bundle/**", "vectors/evidence-request/**", "vectors/cll-material/**", "vectors/anchor-witness-v1/**", "vectors/minimum-necessary/**", ".github/**"]
+    paths: ["python/**", "spec/REGISTRY.md", "vectors/interop/ran_under/**", "vectors/bundle/**", "vectors/evidence-request/**", "vectors/cll-material/**", "vectors/anchor-witness-v1/**", "vectors/minimum-necessary/**", "scripts/cll_source.py", ".github/**"]
   # No paths filter: the pre-push check is only the touched tests, so every pull
   # request runs the full suite.
   pull_request:

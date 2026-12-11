@@ -266,7 +266,8 @@ describe("checkpoint coverage (records outside any checkpoint)", () => {
     ).toBe(false);
   });
 
-  it("counts zero and marks every record checkpointed on a fully covered bundle", async () => {
+  // The sealed bundle's checkpoint is not signed, so no row says checkpointed.
+  it("counts zero and puts every record under the checkpoint on a fully covered bundle", async () => {
     const bundle = fixture("week-bundle.json") as { records: unknown[] };
     const model = buildVerificationPageModel(
       bundle,
@@ -276,7 +277,9 @@ describe("checkpoint coverage (records outside any checkpoint)", () => {
     expect(model.coverage).toEqual({ status: "established" });
     expect(model.records).toHaveLength(bundle.records.length);
     expect(
-      model.records.every((record) => record.status === "checkpointed"),
+      model.records.every(
+        (record) => record.status === "checkpoint_not_checked",
+      ),
     ).toBe(true);
   });
 });

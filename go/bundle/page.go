@@ -3,7 +3,6 @@ package bundle
 
 import (
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
@@ -71,6 +70,27 @@ func Verified(result VerificationResult) bool {
 	return true
 }
 
+// Drawable reports whether a page may show result's records: Verified, or
+// nothing failed and the only shortfall is a checkpoint that was not checked.
+// A page shows such a Bundle as incomplete. Drawable accepts nothing: a
+// caller deciding whether to rely on a Bundle uses Verified. It is the
+// TypeScript bundleDrawable.
+func Drawable(result VerificationResult) bool {
+	if uncheckedCheckpoint(result.IntervalCoverage) {
+		result.IntervalCoverage = ClaimResult{Status: "pass"}
+	}
+	if uncheckedCheckpoint(result.PerRecordMembership) {
+		result.PerRecordMembership = ClaimResult{Status: "pass"}
+	}
+	return Verified(result)
+}
+
+// uncheckedCheckpoint reports whether claim is withheld for its checkpoint
+// alone.
+func uncheckedCheckpoint(claim ClaimResult) bool {
+	return claim.Status == "withheld" && len(claim.Findings) == 1 && claim.Findings[0] == "checkpoint_unverified"
+}
+
 // VerifyBundleForPage is VerifyBundleForPageWithOptions with no options. It
 // takes no candidate keys, so it is Ed25519-only: an ML-DSA record signature
 // is not checked (see Options.CandidateKeys).
@@ -85,9 +105,9 @@ func VerifyBundleForPage(value interface{}) VerificationResult {
 // strict readings (VerifyStrict, under the same options). Since Bundle -02 the
 // plain checks also read a selection, against the stated checkpoint; a
 // selection the strict checks call INVALID keeps its plain claims with
-// per-record membership failed, so Verified stays false for it. A selection
-// whose checkpoint no key covers was not checked, not rejected: it keeps its
-// plain claims, per-record membership qualified checkpoint_unverified.
+// per-record membership failed, so Verified stays false for it. So does a
+// Bundle the strict checks call INVALID whose checkpoint was not checked, so
+// Drawable stays false for it too.
 //
 // The result carries no record signature verdicts (VerifyStrict's Records do).
 // Options.CandidateKeys, the caller's own, decide composed/v1 joins and
@@ -100,7 +120,6 @@ func VerifyBundleForPageWithOptions(value interface{}, opts Options) Verificatio
 	// Given the plain result, so the caller's verification callbacks run once.
 	strict := verifyStrict(value, StrictOptions{Options: opts}, result)
 	switch {
-	case strict.Verdict != VerdictInvalid && checkpointUnverified(strict):
 	case strict.Verdict != VerdictInvalid && producerSelection(strict.VerificationResult):
 		result.IntervalCoverage = strict.IntervalCoverage
 		result.PerRecordMembership = strict.PerRecordMembership
@@ -108,16 +127,11 @@ func VerifyBundleForPageWithOptions(value interface{}, opts Options) Verificatio
 		// No findings: Verified never reads this failure as records the
 		// certificate left unbound.
 		result.PerRecordMembership = ClaimResult{Status: "fail", Findings: []string{}}
+	case strict.Verdict == VerdictInvalid && uncheckedCheckpoint(result.PerRecordMembership):
+		// An unchecked checkpoint is shown only when nothing else failed.
+		result.PerRecordMembership = ClaimResult{Status: "fail", Findings: []string{}}
 	}
 	return result
-}
-
-// checkpointUnverified reports whether strict withheld the checkpoint claim
-// because the checkpoint it carries was not checked.
-func checkpointUnverified(strict StrictResult) bool {
-	return slices.ContainsFunc(strict.Claims, func(claim NamedClaim) bool {
-		return claim.Name == "checkpoint" && slices.Contains(claim.Findings, "checkpoint_unverified")
-	})
 }
 
 // producerSelection reports whether result reads its Bundle as a producer

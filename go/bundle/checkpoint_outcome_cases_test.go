@@ -105,10 +105,18 @@ func TestCheckpointOutcomeCases(t *testing.T) {
 			}
 			assert.Equal(t, c.Expect, got)
 
-			// The page gate refuses only what strict verification rejects: a
-			// checkpoint it could not check is not a failed page.
+			// A page accepts only a checkpoint it checked. One it could not
+			// check is still shown, unless something else failed.
 			page := VerifyBundleForPageWithOptions(c.Bundle, opts)
-			assert.Equal(t, strict.Verdict != VerdictInvalid, Verified(page))
+			checkpointClaim := c.Expect["checkpoint"].(map[string]interface{})
+			switch {
+			case checkpointClaim["status"] == "pass":
+				assert.True(t, Verified(page))
+				assert.True(t, Drawable(page))
+			default:
+				assert.False(t, Verified(page))
+				assert.Equal(t, strict.Verdict != VerdictInvalid, Drawable(page))
+			}
 		})
 	}
 }

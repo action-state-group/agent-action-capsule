@@ -443,18 +443,28 @@ func completeness(bundle map[string]interface{}, records map[string]map[string]i
 		return failure, failure
 	}
 	findings, failed := verifyMemberships(root, logID, first, last, certificate, records, bundle["completeness"])
-	var qualifier []string
-	if authentication != "verified" {
-		qualifier = []string{"checkpoint_unverified"}
-	}
-	interval := ClaimResult{Status: "pass", Findings: qualifier}
+	interval := checkpointClaim(authentication)
 	switch {
 	case failed:
 		return interval, ClaimResult{Status: "fail", Findings: findings}
 	case len(findings) != 0:
-		return interval, ClaimResult{Status: "withheld", Findings: append(findings, qualifier...)}
+		return interval, ClaimResult{Status: "withheld", Findings: append(findings, interval.Findings...)}
 	}
-	return interval, ClaimResult{Status: "pass", Findings: qualifier}
+	return interval, checkpointClaim(authentication)
+}
+
+// checkpointClaim is what a proof that holds says, by what is known of its
+// checkpoint. An unsigned one is qualified; a signed one that was not checked
+// shows nothing, so a caller that reads only the status does not take it as
+// passed.
+func checkpointClaim(authentication string) ClaimResult {
+	switch authentication {
+	case "verified":
+		return ClaimResult{Status: "pass"}
+	case "unsigned":
+		return ClaimResult{Status: "pass", Findings: []string{"checkpoint_unverified"}}
+	}
+	return ClaimResult{Status: "withheld", Findings: []string{"checkpoint_unverified"}}
 }
 
 // selectionOf returns completeness.selection and whether it is stated; an
@@ -470,8 +480,8 @@ func selectionOf(bundle map[string]interface{}) (interface{}, bool) {
 
 // plainSelected reads a producer-selected Bundle without strict mode: no
 // interval to check; each record's own proof against the stated checkpoint,
-// qualified like a range Bundle's when the checkpoint's COSE form does not
-// authenticate it.
+// reported as a range Bundle's is when the checkpoint is unsigned or
+// unchecked.
 func plainSelected(bundle, stated map[string]interface{}, trusted []checkpoint.TrustedSigner) (ClaimResult, ClaimResult) {
 	interval := ClaimResult{Status: "withheld", Findings: []string{"selection_not_checkable"}}
 	membership := selectedMembership(bundle, stated["root"], stated["mmr_size"], stated["log_id"])
@@ -486,21 +496,18 @@ func plainSelected(bundle, stated map[string]interface{}, trusted []checkpoint.T
 	if size >= 0 {
 		authentication = authenticateCheckpoint(stated, stated["log_id"].(string), root, uint64(size), trusted)
 	} else if _, present := stated["cose"]; !present {
-		authentication = "unverified"
+		authentication = "unsigned"
 	}
-	switch authentication {
-	case "invalid":
+	if authentication == "invalid" {
 		return interval, ClaimResult{Status: "fail", Findings: []string{"checkpoint_authentication_invalid"}}
-	case "verified":
-		return interval, ClaimResult{Status: "pass"}
 	}
-	return interval, ClaimResult{Status: "pass", Findings: []string{"checkpoint_unverified"}}
+	return interval, checkpointClaim(authentication)
 }
 
 func authenticateCheckpoint(checkpointValue map[string]interface{}, logID string, root []byte, size uint64, trusted []checkpoint.TrustedSigner) string {
 	raw, present := checkpointValue["cose"]
 	if !present {
-		return "unverified"
+		return "unsigned"
 	}
 	encoded, ok := raw.(string)
 	if !ok || !b64url.MatchString(encoded) {
@@ -514,7 +521,7 @@ func authenticateCheckpoint(checkpointValue map[string]interface{}, logID string
 	if err != nil || witness.VerifyCheckpointRecord(record, trusted) != nil {
 		// A checkpoint no key covers was not checked.
 		if checkpoint.StatementOutcome(cose, trusted) == checkpoint.OutcomeNoCoveringKey {
-			return "unverified"
+			return "unchecked"
 		}
 		return "invalid"
 	}

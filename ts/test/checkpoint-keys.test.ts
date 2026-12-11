@@ -237,7 +237,7 @@ describe.each(fixtures)("$name checkpoint", (f) => {
       expect((await strict(f.bundle, options)).verdict).toBe("INCOMPLETE");
       expect(
         (await verifyBundle(f.bundle, options)).perRecordMembership,
-      ).toEqual({ status: "pass", findings: ["checkpoint_unverified"] });
+      ).toEqual({ status: "withheld", findings: ["checkpoint_unverified"] });
       expect(
         (await buildVerifiedBundleContext(f.bundle, options)).strict!.verdict,
       ).toBe("INCOMPLETE");
@@ -258,8 +258,22 @@ describe.each(fixtures)("$name checkpoint", (f) => {
       prev_size: Number(meta.previousSize),
       prev_root: meta.previousRoot,
     };
+    // The members beside the checkpoint are well formed, so a verifier
+    // without the key has nothing to reject; the parent log_id names no log it
+    // signed.
     const stated = {
       checkpoint: { cose: (f.bundle.checkpoint as Obj).cose },
+      log_id: "another-log",
+      entry_index: 0,
+      inclusion_proof: {
+        v: 1,
+        kind: "inclusion",
+        leaf_index: 0,
+        size: signed.mmr_size,
+        witness: [],
+        peaks_left: [],
+        peaks_right: [],
+      },
     };
     const block = {
       log_id: signed.log_id,

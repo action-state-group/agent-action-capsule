@@ -162,7 +162,10 @@ def rust_on(src):
     if CARGO_CONFIG.exists() or LOCK_BACKUP.exists():
         raise Failed("patching the Rust workspace: %s exists; run rust-off first" % CARGO_CONFIG.parent)
     CARGO_CONFIG.parent.mkdir(exist_ok=True)
-    shutil.copyfile(LOCK, LOCK_BACKUP)
+    # rust-off restores whatever holds this name, so it appears only complete.
+    partial = LOCK_BACKUP.with_name(LOCK_BACKUP.name + ".part")
+    shutil.copyfile(LOCK, partial)
+    os.replace(partial, LOCK_BACKUP)
     CARGO_CONFIG.write_text("[patch.crates-io]\n%s = { path = %s }\n" % (CRATE, json.dumps(str(crate))))
     try:
         run("updating the lock file for the snapshot", ["cargo", "update", "-q", "-p", CRATE], cwd=ROOT / "rust")

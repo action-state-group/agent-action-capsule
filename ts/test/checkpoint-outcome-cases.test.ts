@@ -9,6 +9,8 @@ import {
   type ClaimResult,
 } from "../src/bundle.js";
 import {
+  buildVerificationPageModel,
+  bundleDrawable,
   bundleVerified,
   verificationBanner,
   verificationCheckLists,
@@ -77,11 +79,18 @@ describe.each(file.cases)("$id", (c) => {
     expect(got).toEqual(c.expect);
   });
 
+  // A page accepts only a checkpoint it checked. One it could not check is
+  // still shown, as incomplete, unless something else failed.
   it("shows as failed on a page only when INVALID", async () => {
     const context = await buildVerifiedBundleContext(c.bundle, options);
     const invalid = c.expect.verdict === "INVALID";
-    expect(verificationBanner(context, []).state === "failed").toBe(invalid);
-    if (!invalid) expect(bundleVerified(context.verification)).toBe(true);
+    const banner = verificationBanner(context, []);
+    expect(banner.state === "failed").toBe(invalid);
+    const checked = (c.expect.checkpoint as ClaimResult).status === "pass";
+    expect(bundleVerified(context.verification)).toBe(checked);
+    if (checked) return;
+    expect(bundleDrawable(context.verification)).toBe(!invalid);
+    expect(banner.refusal === undefined).toBe(!invalid);
   });
 
   const { checkpoint } = c.expect as { checkpoint?: ClaimResult };
@@ -105,4 +114,72 @@ describe.each(file.cases)("$id", (c) => {
         ).toContain("a checkpoint the producer asserted");
     },
   );
+});
+
+// A page whose only shortfall is a checkpoint nobody checked keeps showing its
+// records, under "incomplete", each row saying the checkpoint was not checked.
+describe("an unchecked checkpoint on a page", () => {
+  const bundleOf = (id: string) =>
+    structuredClone(file.cases.find((c) => c.id === id)!.bundle) as {
+      checkpoint: { cose?: string };
+      records: unknown[];
+    };
+  const unsigned = (id: string) => {
+    const bundle = bundleOf(id);
+    delete bundle.checkpoint.cose;
+    return bundle;
+  };
+
+  it.each([
+    [
+      "signed with no covering key",
+      bundleOf("ml-dsa-no-key-list"),
+      false,
+      /checkpoint signature/u,
+    ],
+    [
+      "signed with no covering key, producer-selected",
+      bundleOf("selected-ml-dsa-no-key"),
+      false,
+      /checkpoint signature/u,
+    ],
+    // Accepted until agent-action-capsule#910 changes the unsigned claims.
+    ["unsigned", unsigned("eddsa-no-key-list"), true, /not signed/u],
+    [
+      "unsigned, producer-selected",
+      unsigned("selected-ml-dsa-no-key"),
+      false,
+      /checkpoint/u,
+    ],
+  ] as const)("%s", async (_name, bundle, accepted, line) => {
+    const context = await buildVerifiedBundleContext(bundle);
+    expect(bundleVerified(context.verification)).toBe(accepted);
+    expect(bundleDrawable(context.verification)).toBe(true);
+    const banner = verificationBanner(context, []);
+    expect(banner.state).toBe("incomplete");
+    expect(banner.refusal).toBeUndefined();
+    expect(banner.detail).toMatch(line);
+    const page = buildVerificationPageModel(
+      context.bundle,
+      context.verification,
+      undefined,
+      { strict: context.strict! },
+    );
+    expect(page.records.map((record) => record.status)).toEqual(
+      bundle.records.map(() => "checkpoint_not_checked"),
+    );
+    expect(page.checkLists.page).not.toContain("checkpoint-signature");
+  });
+
+  it("shows nothing when something else failed", async () => {
+    const forged = bundleOf("ml-dsa-no-key-list") as {
+      records: { signature: string }[];
+    };
+    const { signature } = forged.records[0]!;
+    forged.records[0]!.signature = `${signature.slice(0, -8)}00000000`;
+    const context = await buildVerifiedBundleContext(forged);
+    expect(context.strict!.verdict).toBe("INVALID");
+    expect(bundleDrawable(context.verification)).toBe(false);
+    expect(verificationBanner(context, []).refusal).toBeDefined();
+  });
 });

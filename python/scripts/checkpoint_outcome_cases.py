@@ -189,8 +189,7 @@ def uncovered(**extra: Any) -> dict:
     return {
         "verdict": "INCOMPLETE", "checkpoint": UNVERIFIED, "interval_coverage": UNVERIFIED,
         "per_record_membership": UNVERIFIED,
-        "plain": {"interval_coverage": claim("pass", "checkpoint_unverified"),
-                  "per_record_membership": claim("pass", "checkpoint_unverified")},
+        "plain": {"interval_coverage": UNVERIFIED, "per_record_membership": UNVERIFIED},
         **extra,
     }
 
@@ -250,7 +249,16 @@ def build_cases() -> list[dict]:
         broken, None, {
             "verdict": "INVALID", "checkpoint": UNVERIFIED, "interval_coverage": UNVERIFIED,
             "per_record_membership": proof_fails,
-            "plain": {"interval_coverage": claim("pass", "checkpoint_unverified"), "per_record_membership": proof_fails},
+            "plain": {"interval_coverage": UNVERIFIED, "per_record_membership": proof_fails},
+        })
+
+    without_log_id = copy.deepcopy(eddsa)
+    del without_log_id["checkpoint"]["log_id"]
+    add("eddsa-empty-key-list-without-log-id", "No key, and checkpoint.log_id is missing: that still fails.",
+        without_log_id, [], {
+            "verdict": "INVALID", "checkpoint": claim("fail", "checkpoint_field_missing:log_id"),
+            "interval_coverage": UNVERIFIED, "per_record_membership": UNVERIFIED,
+            "plain": {"interval_coverage": UNVERIFIED, "per_record_membership": UNVERIFIED},
         })
 
     not_checkable = claim("withheld", "selection_not_checkable")
@@ -258,8 +266,7 @@ def build_cases() -> list[dict]:
         "verdict": "INCOMPLETE", "checkpoint": UNVERIFIED,
         "interval_coverage": claim("withheld", "selection_not_checkable", "checkpoint_unverified"),
         "per_record_membership": UNVERIFIED,
-        "plain": {"interval_coverage": not_checkable,
-                  "per_record_membership": claim("pass", "checkpoint_unverified")},
+        "plain": {"interval_coverage": not_checkable, "per_record_membership": UNVERIFIED},
     })
     broken, broken_id = bad_proof(selected(mldsa))
     proof_fails = claim("fail", f"membership_proof_invalid:{broken_id}")
@@ -279,6 +286,24 @@ def build_cases() -> list[dict]:
     add("parent-witness-earlier-uncovered", "No key covers the earlier checkpoint.",
         parent_witness(eddsa, earlier_signer=MLDSA), ["eddsa", "eddsa-for-the-parent-log"],
         verified("INCOMPLETE", parent_witness=UNVERIFIED))
+    broken = parent_witness(eddsa, earlier_signer=MLDSA)
+    broken["extensions"]["parent-log-witness/v1"]["path"] = "not a path"
+    add("parent-witness-earlier-uncovered-bad-path", "No key covers the earlier checkpoint, and path is no list.",
+        broken, ["eddsa", "eddsa-for-the-parent-log"],
+        verified("INVALID", parent_witness=claim("fail", "parent_witness_path_malformed")))
+    broken = parent_witness(eddsa, earlier_signer=MLDSA)
+    carried = broken["extensions"]["parent-log-witness/v1"]["parent"]["checkpoint"]
+    raw = bytearray(base64.urlsafe_b64decode(carried["cose"] + "=="))
+    raw[-1] ^= 0x01
+    carried["cose"] = strict.b64u(bytes(raw))
+    add("parent-witness-earlier-uncovered-parent-bad-signature",
+        "No key covers the earlier checkpoint, and the covered parent signature is bad.", broken,
+        ["eddsa", "eddsa-for-the-parent-log"],
+        verified("INVALID", parent_witness=claim("fail", "parent_witness_parent_checkpoint_signature_invalid")))
+    broken = copy.deepcopy(witnessed)
+    broken["extensions"]["parent-log-witness/v1"]["parent"]["entry_index"] = "0"
+    add("parent-witness-parent-uncovered-bad-entry-index", "No key covers the parent, and entry_index is no number.",
+        broken, ["eddsa"], verified("INVALID", parent_witness=claim("fail", "parent_witness_entry_not_included")))
     add("parent-witness-bundle-checkpoint-uncovered", "No key covers the Bundle's own checkpoint.", witnessed, [],
         uncovered(parent_witness=UNVERIFIED))
     return cases

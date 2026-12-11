@@ -62,8 +62,12 @@ block's. With
 than through the caller's member verifier, which takes no keys. When
 it is given, even empty, a checkpoint verifies only under a key trusted for its
 log; without it an Ed25519 checkpoint verifies as before, and a carried
-History's anchor checkpoint stays Ed25519. CLL's browser verifier takes no
-keys, so a browser build throws on `checkpointKeys` instead of ignoring it.
+History's anchor checkpoint stays Ed25519. A checkpoint that no key covers was
+not checked: plain verification gives interval coverage and per-record
+membership `withheld` with `checkpoint_unverified`, and the strict verdict is
+`INCOMPLETE`. A browser build takes Ed25519 keys and an empty list; an ML-DSA
+checkpoint reads as unchecked there. With a CLL that cannot take keys in a
+browser, `checkpointKeys` throws instead of being ignored.
 
 The Bundle producers take the same `candidateKeys` option. `buildEvidenceBundle`
 refuses a stored ML-DSA record that does not verify under one of them (or that
@@ -77,7 +81,13 @@ signing key.
 `verificationBanner(context, stamps)` states that verdict as the banner of a
 page, one of the states of
 the company copy of `verification-display-v0.md` section
-6.2; `bundleVerified` is its gate (section 1), and `buildVerificationPageModel`
+6.2. `bundleVerified` says whether the page's own checks accept the bundle
+(section 1). `bundleDrawable` says whether the page may show its records: it
+also allows a bundle whose only shortfall is a checkpoint that was not checked,
+which the banner states as `incomplete` and whose rows read
+`checkpoint_not_checked`, never `checkpointed`. Decide whether to rely on a
+bundle with `bundleVerified` or the strict verdict, never with
+`bundleDrawable`. `buildVerificationPageModel`
 and `verificationCheckLists` give the rest of the verification page. This package draws no page: capsule-viewer
 ([`action-state-group/capsule-viewer`](https://github.com/action-state-group/capsule-viewer),
 `ts/src/evidence-graph-view.ts` there) draws it from this model. The banner's

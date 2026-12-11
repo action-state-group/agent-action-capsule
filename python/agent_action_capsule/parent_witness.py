@@ -88,8 +88,8 @@ def tree_root(leaf_hash: bytes, index: int, path: list[bytes]) -> bytes:
 def _signed_checkpoint(stated: Any, checkpoint_keys: Any = None) -> tuple[str | None, dict[str, Any], bytes]:
     """Verify ``stated["checkpoint"]["cose"]``: ``("malformed", ...)`` when it
     is not unpadded canonical base64url or does not decode as a checkpoint,
-    ``("unverified", ...)`` when no key here covers it (or this runtime cannot
-    check the one that does), ``("invalid", ...)`` when it does not verify,
+    ``("unverified", {}, octets)`` when no key here covers it (or this runtime
+    cannot check the one that does), ``("invalid", ...)`` when it does not verify,
     else ``(None, signed fields, octets)``."""
     from .bundle import _b64url_decode, _refusal, _verify_checkpoint_cose
 
@@ -108,7 +108,7 @@ def _signed_checkpoint(stated: Any, checkpoint_keys: Any = None) -> tuple[str | 
     if not verified.ok or verified.decoded is None:
         refusal = _refusal(cose, checkpoint_keys)
         if refusal in ("no-covering-key", "unavailable"):
-            return "unverified", {}, b""
+            return "unverified", {}, cose
         return "malformed" if refusal == "malformed" else "invalid", {}, b""
     return None, {name: getattr(verified.decoded, name) for name in _SIGNED_FIELDS}, cose
 
@@ -178,7 +178,11 @@ def verify_parent_log_witness(
     if not isinstance(block, Mapping):
         return _fail("parent_witness_malformed")
 
-    covered, covered_cose = signed, checkpoint_cose
+    # An earlier or parent checkpoint that no key covers leaves the block not
+    # shown, after every check that does not need its signed fields.
+    unchecked = ParentWitnessResult("withheld", ("checkpoint_unverified",))
+    covered: Mapping[str, Any] | None = signed
+    covered_cose = checkpoint_cose
     if "earlier" in block:
         earlier = block["earlier"]
         error, prior, prior_cose = _signed_checkpoint(earlier, checkpoint_keys)
@@ -186,24 +190,32 @@ def verify_parent_log_witness(
             return _fail("parent_witness_earlier_checkpoint_malformed")
         if error == "invalid":
             return _fail("parent_witness_earlier_checkpoint_signature_invalid")
-        if error == "unverified":
-            return ParentWitnessResult("withheld", ("checkpoint_unverified",))
-        if prior["key_id"] != signed["key_id"] or prior["log_id"] != signed["log_id"] or prior["mmr_size"] >= signed["mmr_size"]:
-            return _fail("parent_witness_earlier_checkpoint_not_this_log")
         proof = _consistency_proof(earlier.get("consistency_proof"))
-        if (
-            proof is None
-            or proof.size_a != prior["mmr_size"]
-            or proof.size_b != signed["mmr_size"]
-            or not verify_consistency(
-                bytes.fromhex(prior["root"]), prior["mmr_size"], bytes.fromhex(signed["root"]), signed["mmr_size"], proof
-            )
-        ):
-            return _fail("parent_witness_earlier_checkpoint_not_a_prefix")
-        covered, covered_cose = prior, prior_cose
+        if error == "unverified":
+            if proof is None or proof.size_b != signed["mmr_size"]:
+                return _fail("parent_witness_earlier_checkpoint_not_a_prefix")
+            covered = None
+        else:
+            if prior["key_id"] != signed["key_id"] or prior["log_id"] != signed["log_id"] or prior["mmr_size"] >= signed["mmr_size"]:
+                return _fail("parent_witness_earlier_checkpoint_not_this_log")
+            if (
+                proof is None
+                or proof.size_a != prior["mmr_size"]
+                or proof.size_b != signed["mmr_size"]
+                or not verify_consistency(
+                    bytes.fromhex(prior["root"]), prior["mmr_size"], bytes.fromhex(signed["root"]), signed["mmr_size"], proof
+                )
+            ):
+                return _fail("parent_witness_earlier_checkpoint_not_a_prefix")
+            covered = prior
+        covered_cose = prior_cose
 
     log_id, size = block.get("log_id"), block.get("size")
-    if not isinstance(log_id, str) or log_id != covered["log_id"] or not _uint(size) or size != covered["mmr_size"]:
+    if (
+        not isinstance(log_id, str)
+        or not _uint(size)
+        or (covered is not None and (log_id != covered["log_id"] or size != covered["mmr_size"]))
+    ):
         return _fail("parent_witness_leaf_does_not_name_this_checkpoint")
     path = block.get("path")
     if (
@@ -228,11 +240,10 @@ def verify_parent_log_witness(
         return _fail("parent_witness_parent_checkpoint_malformed")
     if error == "invalid":
         return _fail("parent_witness_parent_checkpoint_signature_invalid")
-    if error == "unverified":
-        return ParentWitnessResult("withheld", ("checkpoint_unverified",))
-    if parent_signed["key_id"] != signed["key_id"]:
+    parent_checked = error is None
+    if parent_checked and parent_signed["key_id"] != signed["key_id"]:
         return _fail("parent_witness_parent_signer_differs")
-    if not isinstance(parent.get("log_id"), str) or parent["log_id"] != parent_signed["log_id"]:
+    if not isinstance(parent.get("log_id"), str) or (parent_checked and parent["log_id"] != parent_signed["log_id"]):
         return _fail("parent_witness_parent_log_id_mismatch")
     entry_index = parent.get("entry_index")
     from .bundle import _inclusion_proof
@@ -244,11 +255,20 @@ def verify_parent_log_witness(
     if (
         not _uint(entry_index)
         or inclusion is None
-        or inclusion.size != parent_signed["mmr_size"]
         or inclusion.leaf_index != entry_index
-        or not verify_inclusion(bytes.fromhex(parent_signed["root"]), parent_signed["mmr_size"], entry_index, root, inclusion)
+        or (
+            parent_checked
+            and (
+                inclusion.size != parent_signed["mmr_size"]
+                or not verify_inclusion(
+                    bytes.fromhex(parent_signed["root"]), parent_signed["mmr_size"], entry_index, root, inclusion
+                )
+            )
+        )
     ):
         return _fail("parent_witness_entry_not_included")
+    if not parent_checked or covered is None:
+        return unchecked
 
     status, findings, receipts = verify_witness_receipts(parent.get("witnesses"), parent_signed, parent_cose, directory)
     extent = (leaf_count(covered["mmr_size"]), leaf_count(signed["mmr_size"])) if status == "pass" else None

@@ -11,7 +11,7 @@ name: Vector regeneration
 on:
   push:
     branches: [main]
-    paths: ["python/**", "ts/**", "vectors/**", "provenance-mode-vectors/**", "schemas/judge/evaluation-report-v1.json", "spec/adapters/erc-8183-v0.md", "spec/bindings/nostr-mailbox-v0.md", "spec/bindings/evidence-commitment-carriers-v0.md", "spec/interop-profile-v1.md", "examples/erc8183-base-sepolia/**", ".github/workflows/vectors.yml"]
+    paths: ["python/**", "ts/**", "vectors/**", "provenance-mode-vectors/**", "schemas/judge/evaluation-report-v1.json", "spec/adapters/erc-8183-v0.md", "spec/bindings/nostr-mailbox-v0.md", "spec/bindings/evidence-commitment-carriers-v0.md", "spec/interop-profile-v1.md", "examples/erc8183-base-sepolia/**", "scripts/cll_source.py", ".github/workflows/vectors.yml"]
   # No paths filter: the pre-push check is only the touched tests, so every pull
   # request runs the full suite.
   pull_request:

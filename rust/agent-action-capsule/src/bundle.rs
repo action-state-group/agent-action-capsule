@@ -626,7 +626,7 @@ fn authenticate_checkpoint(
     trusted: TrustedKeys,
 ) -> &'static str {
     let encoded = match checkpoint.get("cose") {
-        None => return "unverified",
+        None => return "unsigned",
         Some(Value::String(s)) => s,
         Some(_) => return "invalid",
     };
@@ -641,7 +641,7 @@ fn authenticate_checkpoint(
     if !result.ok {
         // A checkpoint no key covers was not checked.
         return match cll::checkpoint::checkpoint_outcome(&cose, trusted) {
-            cll::checkpoint::CheckpointOutcome::NoCoveringKey => "unverified",
+            cll::checkpoint::CheckpointOutcome::NoCoveringKey => "unchecked",
             _ => "invalid",
         };
     }
@@ -933,20 +933,12 @@ fn completeness(
         records,
         bundle.get("completeness"),
     );
-    let qualifier: Vec<String> = if authentication == "verified" {
-        Vec::new()
-    } else {
-        vec!["checkpoint_unverified".to_string()]
-    };
-    let interval = ClaimResult {
-        status: "pass".to_string(),
-        findings: qualifier.clone(),
-    };
+    let interval = checkpoint_claim(authentication);
     if failed {
         return (interval, ClaimResult::fail(findings));
     }
     if !findings.is_empty() {
-        findings.extend(qualifier);
+        findings.extend(interval.findings.clone());
         let withheld = ClaimResult {
             status: "withheld".to_string(),
             findings,
@@ -956,9 +948,24 @@ fn completeness(
     (interval.clone(), interval)
 }
 
+/// What a proof that holds says, by what is known of its checkpoint. An
+/// unsigned one is qualified; a signed one that was not checked shows nothing,
+/// so a caller that reads only the status does not take it as passed.
+fn checkpoint_claim(authentication: &str) -> ClaimResult {
+    let status = match authentication {
+        "verified" => return ClaimResult::pass(),
+        "unsigned" => "pass",
+        _ => "withheld",
+    };
+    ClaimResult {
+        status: status.to_string(),
+        findings: vec!["checkpoint_unverified".to_string()],
+    }
+}
+
 /// A producer-selected Bundle without strict mode: no interval to check;
-/// each record's own proof against the stated checkpoint, qualified like a
-/// range Bundle's when the checkpoint's COSE form does not authenticate it.
+/// each record's own proof against the stated checkpoint, reported as a range
+/// Bundle's is when the checkpoint is unsigned or unchecked.
 fn plain_selected(
     bundle: &Map<String, Value>,
     checkpoint: &Map<String, Value>,
@@ -985,16 +992,12 @@ fn plain_selected(
     let size = as_bundle_int(Some(stated("mmr_size"))).unwrap_or_default();
     let authentication = match u64::try_from(size) {
         Ok(size) => authenticate_checkpoint(checkpoint, log_id, &root, size, trusted),
-        Err(_) if !checkpoint.contains_key("cose") => "unverified",
+        Err(_) if !checkpoint.contains_key("cose") => "unsigned",
         Err(_) => "invalid",
     };
     let membership = match authentication {
         "invalid" => ClaimResult::fail(vec!["checkpoint_authentication_invalid".to_string()]),
-        "verified" => ClaimResult::pass(),
-        _ => ClaimResult {
-            status: "pass".to_string(),
-            findings: vec!["checkpoint_unverified".to_string()],
-        },
+        _ => checkpoint_claim(authentication),
     };
     (interval, membership)
 }
@@ -1374,6 +1377,11 @@ fn signed_checkpoint(
         Ok(c) => c,
         Err(_) => return fail("checkpoint_signature_malformed"),
     };
+    let missing: Vec<String> = ["log_id", "mmr_size", "root"]
+        .iter()
+        .filter(|name| !stated.contains_key(**name))
+        .map(|name| format!("checkpoint_field_missing:{name}"))
+        .collect();
     let verified = verify_checkpoint(&cose, trusted);
     let signed = match verified.decoded {
         Some(decoded) if verified.ok => decoded,
@@ -1382,6 +1390,9 @@ fn signed_checkpoint(
         _ => {
             use cll::checkpoint::CheckpointOutcome::{Malformed, NoCoveringKey};
             return match cll::checkpoint::checkpoint_outcome(&cose, trusted) {
+                // A missing member is wrong whether or not the signature is
+                // checked.
+                NoCoveringKey if !missing.is_empty() => (ClaimResult::fail(missing), None),
                 NoCoveringKey => (
                     ClaimResult {
                         status: "withheld".to_string(),
@@ -1417,12 +1428,7 @@ fn signed_checkpoint(
         })
         .map(|name| format!("checkpoint_field_mismatch:{name}"))
         .collect();
-    findings.extend(
-        ["log_id", "mmr_size", "root"]
-            .iter()
-            .filter(|name| !stated.contains_key(**name))
-            .map(|name| format!("checkpoint_field_missing:{name}")),
-    );
+    findings.extend(missing);
     if !findings.is_empty() {
         return (ClaimResult::fail(findings), None);
     }

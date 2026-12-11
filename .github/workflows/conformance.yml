@@ -12,6 +12,7 @@ on:
       - "provenance-mode-vectors/**"
       - "schemas/evidence-result-v0.json"
       - "schemas/evidence-plan-ir-v0.json"
+      - "scripts/cll_source.py"
       - "scripts/cross-language-interlock.sh"
       - "scripts/evidence-request-interlock.sh"
       - "scripts/evidence-request-core-deps.sh"

@@ -380,6 +380,10 @@ func VerifyCheckpointWithKeys(bundle map[string]interface{}, trusted []checkpoin
 		// anything but the parse above.
 		switch checkpoint.StatementOutcome(cose, trusted) {
 		case checkpoint.OutcomeNoCoveringKey:
+			// A missing member is wrong whether or not the signature is checked.
+			if missing := missingCheckpointFields(stated); len(missing) != 0 {
+				return ClaimResult{Status: "fail", Findings: missing}, nil, nil
+			}
 			return ClaimResult{Status: "withheld", Findings: []string{"checkpoint_unverified"}}, nil, nil
 		case checkpoint.OutcomeMalformed:
 			return ClaimResult{Status: "fail", Findings: []string{"checkpoint_signature_malformed"}}, nil, nil
@@ -413,15 +417,23 @@ func VerifyCheckpointWithKeys(bundle map[string]interface{}, trusted []checkpoin
 			findings = append(findings, "checkpoint_field_mismatch:"+field.name)
 		}
 	}
+	findings = append(findings, missingCheckpointFields(stated)...)
+	if len(findings) != 0 {
+		return ClaimResult{Status: "fail", Findings: findings}, nil, nil
+	}
+	return ClaimResult{Status: "pass"}, &signed, cose
+}
+
+// missingCheckpointFields names the members a stated checkpoint must carry
+// and does not.
+func missingCheckpointFields(stated map[string]interface{}) []string {
+	var findings []string
 	for _, name := range []string{"log_id", "mmr_size", "root"} {
 		if _, present := stated[name]; !present {
 			findings = append(findings, "checkpoint_field_missing:"+name)
 		}
 	}
-	if len(findings) != 0 {
-		return ClaimResult{Status: "fail", Findings: findings}, nil, nil
-	}
-	return ClaimResult{Status: "pass"}, &signed, cose
+	return findings
 }
 
 func sameString(want string) func(interface{}) bool {
