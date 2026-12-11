@@ -110,7 +110,7 @@ func TestCheckpointOutcomeCases(t *testing.T) {
 			page := VerifyBundleForPageWithOptions(c.Bundle, opts)
 			checkpointClaim := c.Expect["checkpoint"].(map[string]interface{})
 			switch {
-			case checkpointClaim["status"] == "pass":
+			case checkpointClaim["status"] == "pass" && strict.Verdict != VerdictInvalid:
 				assert.True(t, Verified(page))
 				assert.True(t, Drawable(page))
 			default:

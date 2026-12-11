@@ -4050,6 +4050,3287 @@
       }
     },
     {
+      "id": "log-id-checkpoint-missing",
+      "description": "No key, and checkpoint.log_id is missing.",
+      "checkpoint_keys": [],
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "root": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-1",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b57558400d2ba2ab1dc664a82e240a17f8b711914c3338cebb1c3f36acae32976b3594209d5c023e07b430076b943e62333f6b2ed6032a8186a6b27ea12a026685ec1c07",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-2",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc995840b059c58f63d2581a0967fd4995415c94b40ee7141345c4a9bb536fe8cb3094d831d4d55d8b9da728f4d7207845fa0a205aa24d1255f40d297bb2d19c56af3807",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-3",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24584073c639d84451e9b8f3d8066303ea064e1a352f387df96707900200ff4e08ed3d19d79ddbc463e902ffe363d57e4ec1d4910922e6301485ddc71f13c0c9e3a00a",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          }
+        ],
+        "completeness": {
+          "closure_depth": 0,
+          "records_mode": "complete",
+          "payloads_mode": "selected",
+          "suppressed_fields": [],
+          "missing": [],
+          "selection": "a-selection-nobody-defines"
+        },
+        "completeness_certificate": {
+          "log_id": "log:strict-vectors",
+          "range_root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "e4130bc3fe43a7e3676f09fef3b39f01e520df3827e00ec4630e1f60dcbc7193"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "a99e483159ffb96c864d8d32a82afa6e159f23b13c271a66ca8e27f54e384e41"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "3ccb8bd8c22a2a6784256f883dabc485947f09861c6eb5429c6a7a55d2685bc9"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "mmr_size": 4,
+          "root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "prev_size": 0,
+          "prev_root": "",
+          "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
+          "timestamp": "2026-10-15T00:00:00Z",
+          "cose": "0oRYcqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCCUdcbPDto0BXUo2GlHgezJKtY51-K9J3Ye0-90kkvrBw-iAXJsb2c6c3RyaWN0LXZlY3RvcnMCcmxvZzpzdHJpY3QtdmVjdG9yc6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggPMuL2MIqKmeEJW-IPavEhZR_CYYcbrVCnGp6VdJoW8lYIP8xDlsvNeJU32U-wmjyABrANqLrfVNI6EgCuLVk6aYib3ByZXZfY29tbWl0bWVudEBYQBYrCqDBj_sHbX9u-xAs-wzsKNC9BLepMInvwftd5wi_el0265nYxcXBP-2EAGnVgIyk0qSlIUGh2L-ywXnTEAE"
+        }
+      },
+      "expect": {
+        "verdict": "INVALID",
+        "checkpoint": {
+          "status": "fail",
+          "findings": [
+            "checkpoint_field_missing:log_id"
+          ]
+        },
+        "interval_coverage": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        },
+        "per_record_membership": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        }
+      }
+    },
+    {
+      "id": "log-id-checkpoint-null",
+      "description": "No key, and checkpoint.log_id is null.",
+      "checkpoint_keys": [],
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "root": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-1",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b57558400d2ba2ab1dc664a82e240a17f8b711914c3338cebb1c3f36acae32976b3594209d5c023e07b430076b943e62333f6b2ed6032a8186a6b27ea12a026685ec1c07",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-2",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc995840b059c58f63d2581a0967fd4995415c94b40ee7141345c4a9bb536fe8cb3094d831d4d55d8b9da728f4d7207845fa0a205aa24d1255f40d297bb2d19c56af3807",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-3",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24584073c639d84451e9b8f3d8066303ea064e1a352f387df96707900200ff4e08ed3d19d79ddbc463e902ffe363d57e4ec1d4910922e6301485ddc71f13c0c9e3a00a",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          }
+        ],
+        "completeness": {
+          "closure_depth": 0,
+          "records_mode": "complete",
+          "payloads_mode": "selected",
+          "suppressed_fields": [],
+          "missing": [],
+          "selection": "a-selection-nobody-defines"
+        },
+        "completeness_certificate": {
+          "log_id": "log:strict-vectors",
+          "range_root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "e4130bc3fe43a7e3676f09fef3b39f01e520df3827e00ec4630e1f60dcbc7193"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "a99e483159ffb96c864d8d32a82afa6e159f23b13c271a66ca8e27f54e384e41"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "3ccb8bd8c22a2a6784256f883dabc485947f09861c6eb5429c6a7a55d2685bc9"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "log_id": null,
+          "mmr_size": 4,
+          "root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "prev_size": 0,
+          "prev_root": "",
+          "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
+          "timestamp": "2026-10-15T00:00:00Z",
+          "cose": "0oRYcqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCCUdcbPDto0BXUo2GlHgezJKtY51-K9J3Ye0-90kkvrBw-iAXJsb2c6c3RyaWN0LXZlY3RvcnMCcmxvZzpzdHJpY3QtdmVjdG9yc6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggPMuL2MIqKmeEJW-IPavEhZR_CYYcbrVCnGp6VdJoW8lYIP8xDlsvNeJU32U-wmjyABrANqLrfVNI6EgCuLVk6aYib3ByZXZfY29tbWl0bWVudEBYQBYrCqDBj_sHbX9u-xAs-wzsKNC9BLepMInvwftd5wi_el0265nYxcXBP-2EAGnVgIyk0qSlIUGh2L-ywXnTEAE"
+        }
+      },
+      "expect": {
+        "verdict": "INVALID",
+        "checkpoint": {
+          "status": "fail",
+          "findings": [
+            "checkpoint_field_mismatch:log_id"
+          ]
+        },
+        "interval_coverage": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        },
+        "per_record_membership": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        }
+      }
+    },
+    {
+      "id": "log-id-checkpoint-number",
+      "description": "No key, and checkpoint.log_id is number.",
+      "checkpoint_keys": [],
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "root": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-1",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b57558400d2ba2ab1dc664a82e240a17f8b711914c3338cebb1c3f36acae32976b3594209d5c023e07b430076b943e62333f6b2ed6032a8186a6b27ea12a026685ec1c07",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-2",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc995840b059c58f63d2581a0967fd4995415c94b40ee7141345c4a9bb536fe8cb3094d831d4d55d8b9da728f4d7207845fa0a205aa24d1255f40d297bb2d19c56af3807",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-3",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24584073c639d84451e9b8f3d8066303ea064e1a352f387df96707900200ff4e08ed3d19d79ddbc463e902ffe363d57e4ec1d4910922e6301485ddc71f13c0c9e3a00a",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          }
+        ],
+        "completeness": {
+          "closure_depth": 0,
+          "records_mode": "complete",
+          "payloads_mode": "selected",
+          "suppressed_fields": [],
+          "missing": [],
+          "selection": "a-selection-nobody-defines"
+        },
+        "completeness_certificate": {
+          "log_id": "log:strict-vectors",
+          "range_root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "e4130bc3fe43a7e3676f09fef3b39f01e520df3827e00ec4630e1f60dcbc7193"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "a99e483159ffb96c864d8d32a82afa6e159f23b13c271a66ca8e27f54e384e41"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "3ccb8bd8c22a2a6784256f883dabc485947f09861c6eb5429c6a7a55d2685bc9"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "log_id": 7,
+          "mmr_size": 4,
+          "root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "prev_size": 0,
+          "prev_root": "",
+          "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
+          "timestamp": "2026-10-15T00:00:00Z",
+          "cose": "0oRYcqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCCUdcbPDto0BXUo2GlHgezJKtY51-K9J3Ye0-90kkvrBw-iAXJsb2c6c3RyaWN0LXZlY3RvcnMCcmxvZzpzdHJpY3QtdmVjdG9yc6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggPMuL2MIqKmeEJW-IPavEhZR_CYYcbrVCnGp6VdJoW8lYIP8xDlsvNeJU32U-wmjyABrANqLrfVNI6EgCuLVk6aYib3ByZXZfY29tbWl0bWVudEBYQBYrCqDBj_sHbX9u-xAs-wzsKNC9BLepMInvwftd5wi_el0265nYxcXBP-2EAGnVgIyk0qSlIUGh2L-ywXnTEAE"
+        }
+      },
+      "expect": {
+        "verdict": "INVALID",
+        "checkpoint": {
+          "status": "fail",
+          "findings": [
+            "checkpoint_field_mismatch:log_id"
+          ]
+        },
+        "interval_coverage": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        },
+        "per_record_membership": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        }
+      }
+    },
+    {
+      "id": "log-id-checkpoint-boolean",
+      "description": "No key, and checkpoint.log_id is boolean.",
+      "checkpoint_keys": [],
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "root": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-1",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b57558400d2ba2ab1dc664a82e240a17f8b711914c3338cebb1c3f36acae32976b3594209d5c023e07b430076b943e62333f6b2ed6032a8186a6b27ea12a026685ec1c07",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-2",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc995840b059c58f63d2581a0967fd4995415c94b40ee7141345c4a9bb536fe8cb3094d831d4d55d8b9da728f4d7207845fa0a205aa24d1255f40d297bb2d19c56af3807",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-3",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24584073c639d84451e9b8f3d8066303ea064e1a352f387df96707900200ff4e08ed3d19d79ddbc463e902ffe363d57e4ec1d4910922e6301485ddc71f13c0c9e3a00a",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          }
+        ],
+        "completeness": {
+          "closure_depth": 0,
+          "records_mode": "complete",
+          "payloads_mode": "selected",
+          "suppressed_fields": [],
+          "missing": [],
+          "selection": "a-selection-nobody-defines"
+        },
+        "completeness_certificate": {
+          "log_id": "log:strict-vectors",
+          "range_root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "e4130bc3fe43a7e3676f09fef3b39f01e520df3827e00ec4630e1f60dcbc7193"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "a99e483159ffb96c864d8d32a82afa6e159f23b13c271a66ca8e27f54e384e41"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "3ccb8bd8c22a2a6784256f883dabc485947f09861c6eb5429c6a7a55d2685bc9"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "log_id": true,
+          "mmr_size": 4,
+          "root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "prev_size": 0,
+          "prev_root": "",
+          "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
+          "timestamp": "2026-10-15T00:00:00Z",
+          "cose": "0oRYcqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCCUdcbPDto0BXUo2GlHgezJKtY51-K9J3Ye0-90kkvrBw-iAXJsb2c6c3RyaWN0LXZlY3RvcnMCcmxvZzpzdHJpY3QtdmVjdG9yc6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggPMuL2MIqKmeEJW-IPavEhZR_CYYcbrVCnGp6VdJoW8lYIP8xDlsvNeJU32U-wmjyABrANqLrfVNI6EgCuLVk6aYib3ByZXZfY29tbWl0bWVudEBYQBYrCqDBj_sHbX9u-xAs-wzsKNC9BLepMInvwftd5wi_el0265nYxcXBP-2EAGnVgIyk0qSlIUGh2L-ywXnTEAE"
+        }
+      },
+      "expect": {
+        "verdict": "INVALID",
+        "checkpoint": {
+          "status": "fail",
+          "findings": [
+            "checkpoint_field_mismatch:log_id"
+          ]
+        },
+        "interval_coverage": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        },
+        "per_record_membership": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        }
+      }
+    },
+    {
+      "id": "log-id-checkpoint-array",
+      "description": "No key, and checkpoint.log_id is array.",
+      "checkpoint_keys": [],
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "root": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-1",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b57558400d2ba2ab1dc664a82e240a17f8b711914c3338cebb1c3f36acae32976b3594209d5c023e07b430076b943e62333f6b2ed6032a8186a6b27ea12a026685ec1c07",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-2",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc995840b059c58f63d2581a0967fd4995415c94b40ee7141345c4a9bb536fe8cb3094d831d4d55d8b9da728f4d7207845fa0a205aa24d1255f40d297bb2d19c56af3807",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-3",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24584073c639d84451e9b8f3d8066303ea064e1a352f387df96707900200ff4e08ed3d19d79ddbc463e902ffe363d57e4ec1d4910922e6301485ddc71f13c0c9e3a00a",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          }
+        ],
+        "completeness": {
+          "closure_depth": 0,
+          "records_mode": "complete",
+          "payloads_mode": "selected",
+          "suppressed_fields": [],
+          "missing": [],
+          "selection": "a-selection-nobody-defines"
+        },
+        "completeness_certificate": {
+          "log_id": "log:strict-vectors",
+          "range_root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "e4130bc3fe43a7e3676f09fef3b39f01e520df3827e00ec4630e1f60dcbc7193"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "a99e483159ffb96c864d8d32a82afa6e159f23b13c271a66ca8e27f54e384e41"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "3ccb8bd8c22a2a6784256f883dabc485947f09861c6eb5429c6a7a55d2685bc9"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "log_id": [
+            "log:x"
+          ],
+          "mmr_size": 4,
+          "root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "prev_size": 0,
+          "prev_root": "",
+          "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
+          "timestamp": "2026-10-15T00:00:00Z",
+          "cose": "0oRYcqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCCUdcbPDto0BXUo2GlHgezJKtY51-K9J3Ye0-90kkvrBw-iAXJsb2c6c3RyaWN0LXZlY3RvcnMCcmxvZzpzdHJpY3QtdmVjdG9yc6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggPMuL2MIqKmeEJW-IPavEhZR_CYYcbrVCnGp6VdJoW8lYIP8xDlsvNeJU32U-wmjyABrANqLrfVNI6EgCuLVk6aYib3ByZXZfY29tbWl0bWVudEBYQBYrCqDBj_sHbX9u-xAs-wzsKNC9BLepMInvwftd5wi_el0265nYxcXBP-2EAGnVgIyk0qSlIUGh2L-ywXnTEAE"
+        }
+      },
+      "expect": {
+        "verdict": "INVALID",
+        "checkpoint": {
+          "status": "fail",
+          "findings": [
+            "checkpoint_field_mismatch:log_id"
+          ]
+        },
+        "interval_coverage": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        },
+        "per_record_membership": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        }
+      }
+    },
+    {
+      "id": "log-id-checkpoint-object",
+      "description": "No key, and checkpoint.log_id is object.",
+      "checkpoint_keys": [],
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "root": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-1",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b57558400d2ba2ab1dc664a82e240a17f8b711914c3338cebb1c3f36acae32976b3594209d5c023e07b430076b943e62333f6b2ed6032a8186a6b27ea12a026685ec1c07",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-2",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc995840b059c58f63d2581a0967fd4995415c94b40ee7141345c4a9bb536fe8cb3094d831d4d55d8b9da728f4d7207845fa0a205aa24d1255f40d297bb2d19c56af3807",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-3",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24584073c639d84451e9b8f3d8066303ea064e1a352f387df96707900200ff4e08ed3d19d79ddbc463e902ffe363d57e4ec1d4910922e6301485ddc71f13c0c9e3a00a",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          }
+        ],
+        "completeness": {
+          "closure_depth": 0,
+          "records_mode": "complete",
+          "payloads_mode": "selected",
+          "suppressed_fields": [],
+          "missing": [],
+          "selection": "a-selection-nobody-defines"
+        },
+        "completeness_certificate": {
+          "log_id": "log:strict-vectors",
+          "range_root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "e4130bc3fe43a7e3676f09fef3b39f01e520df3827e00ec4630e1f60dcbc7193"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "a99e483159ffb96c864d8d32a82afa6e159f23b13c271a66ca8e27f54e384e41"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "3ccb8bd8c22a2a6784256f883dabc485947f09861c6eb5429c6a7a55d2685bc9"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "log_id": {
+            "id": "log:x"
+          },
+          "mmr_size": 4,
+          "root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "prev_size": 0,
+          "prev_root": "",
+          "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
+          "timestamp": "2026-10-15T00:00:00Z",
+          "cose": "0oRYcqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCCUdcbPDto0BXUo2GlHgezJKtY51-K9J3Ye0-90kkvrBw-iAXJsb2c6c3RyaWN0LXZlY3RvcnMCcmxvZzpzdHJpY3QtdmVjdG9yc6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggPMuL2MIqKmeEJW-IPavEhZR_CYYcbrVCnGp6VdJoW8lYIP8xDlsvNeJU32U-wmjyABrANqLrfVNI6EgCuLVk6aYib3ByZXZfY29tbWl0bWVudEBYQBYrCqDBj_sHbX9u-xAs-wzsKNC9BLepMInvwftd5wi_el0265nYxcXBP-2EAGnVgIyk0qSlIUGh2L-ywXnTEAE"
+        }
+      },
+      "expect": {
+        "verdict": "INVALID",
+        "checkpoint": {
+          "status": "fail",
+          "findings": [
+            "checkpoint_field_mismatch:log_id"
+          ]
+        },
+        "interval_coverage": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        },
+        "per_record_membership": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        }
+      }
+    },
+    {
+      "id": "log-id-checkpoint-another-string",
+      "description": "No key, and checkpoint.log_id is another-string.",
+      "checkpoint_keys": [],
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "root": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-1",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b57558400d2ba2ab1dc664a82e240a17f8b711914c3338cebb1c3f36acae32976b3594209d5c023e07b430076b943e62333f6b2ed6032a8186a6b27ea12a026685ec1c07",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-2",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc995840b059c58f63d2581a0967fd4995415c94b40ee7141345c4a9bb536fe8cb3094d831d4d55d8b9da728f4d7207845fa0a205aa24d1255f40d297bb2d19c56af3807",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-3",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24584073c639d84451e9b8f3d8066303ea064e1a352f387df96707900200ff4e08ed3d19d79ddbc463e902ffe363d57e4ec1d4910922e6301485ddc71f13c0c9e3a00a",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          }
+        ],
+        "completeness": {
+          "closure_depth": 0,
+          "records_mode": "complete",
+          "payloads_mode": "selected",
+          "suppressed_fields": [],
+          "missing": [],
+          "selection": "a-selection-nobody-defines"
+        },
+        "completeness_certificate": {
+          "log_id": "log:strict-vectors",
+          "range_root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "e4130bc3fe43a7e3676f09fef3b39f01e520df3827e00ec4630e1f60dcbc7193"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "a99e483159ffb96c864d8d32a82afa6e159f23b13c271a66ca8e27f54e384e41"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "3ccb8bd8c22a2a6784256f883dabc485947f09861c6eb5429c6a7a55d2685bc9"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "log_id": "log:another",
+          "mmr_size": 4,
+          "root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "prev_size": 0,
+          "prev_root": "",
+          "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
+          "timestamp": "2026-10-15T00:00:00Z",
+          "cose": "0oRYcqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCCUdcbPDto0BXUo2GlHgezJKtY51-K9J3Ye0-90kkvrBw-iAXJsb2c6c3RyaWN0LXZlY3RvcnMCcmxvZzpzdHJpY3QtdmVjdG9yc6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggPMuL2MIqKmeEJW-IPavEhZR_CYYcbrVCnGp6VdJoW8lYIP8xDlsvNeJU32U-wmjyABrANqLrfVNI6EgCuLVk6aYib3ByZXZfY29tbWl0bWVudEBYQBYrCqDBj_sHbX9u-xAs-wzsKNC9BLepMInvwftd5wi_el0265nYxcXBP-2EAGnVgIyk0qSlIUGh2L-ywXnTEAE"
+        }
+      },
+      "expect": {
+        "verdict": "INVALID",
+        "checkpoint": {
+          "status": "fail",
+          "findings": [
+            "checkpoint_field_mismatch:log_id"
+          ]
+        },
+        "interval_coverage": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        },
+        "per_record_membership": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        }
+      }
+    },
+    {
+      "id": "log-id-certificate-missing",
+      "description": "No key, and completeness_certificate.log_id is missing.",
+      "checkpoint_keys": [],
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "root": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-1",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b57558400d2ba2ab1dc664a82e240a17f8b711914c3338cebb1c3f36acae32976b3594209d5c023e07b430076b943e62333f6b2ed6032a8186a6b27ea12a026685ec1c07",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-2",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc995840b059c58f63d2581a0967fd4995415c94b40ee7141345c4a9bb536fe8cb3094d831d4d55d8b9da728f4d7207845fa0a205aa24d1255f40d297bb2d19c56af3807",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-3",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24584073c639d84451e9b8f3d8066303ea064e1a352f387df96707900200ff4e08ed3d19d79ddbc463e902ffe363d57e4ec1d4910922e6301485ddc71f13c0c9e3a00a",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          }
+        ],
+        "completeness": {
+          "closure_depth": 0,
+          "records_mode": "complete",
+          "payloads_mode": "selected",
+          "suppressed_fields": [],
+          "missing": [],
+          "selection": "a-selection-nobody-defines"
+        },
+        "completeness_certificate": {
+          "range_root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "e4130bc3fe43a7e3676f09fef3b39f01e520df3827e00ec4630e1f60dcbc7193"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "a99e483159ffb96c864d8d32a82afa6e159f23b13c271a66ca8e27f54e384e41"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "3ccb8bd8c22a2a6784256f883dabc485947f09861c6eb5429c6a7a55d2685bc9"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "log_id": "log:strict-vectors",
+          "mmr_size": 4,
+          "root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "prev_size": 0,
+          "prev_root": "",
+          "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
+          "timestamp": "2026-10-15T00:00:00Z",
+          "cose": "0oRYcqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCCUdcbPDto0BXUo2GlHgezJKtY51-K9J3Ye0-90kkvrBw-iAXJsb2c6c3RyaWN0LXZlY3RvcnMCcmxvZzpzdHJpY3QtdmVjdG9yc6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggPMuL2MIqKmeEJW-IPavEhZR_CYYcbrVCnGp6VdJoW8lYIP8xDlsvNeJU32U-wmjyABrANqLrfVNI6EgCuLVk6aYib3ByZXZfY29tbWl0bWVudEBYQBYrCqDBj_sHbX9u-xAs-wzsKNC9BLepMInvwftd5wi_el0265nYxcXBP-2EAGnVgIyk0qSlIUGh2L-ywXnTEAE"
+        }
+      },
+      "expect": {
+        "verdict": "INVALID",
+        "checkpoint": {
+          "status": "fail",
+          "findings": [
+            "checkpoint_field_mismatch:log_id"
+          ]
+        },
+        "interval_coverage": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        },
+        "per_record_membership": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        }
+      }
+    },
+    {
+      "id": "log-id-certificate-null",
+      "description": "No key, and completeness_certificate.log_id is null.",
+      "checkpoint_keys": [],
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "root": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-1",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b57558400d2ba2ab1dc664a82e240a17f8b711914c3338cebb1c3f36acae32976b3594209d5c023e07b430076b943e62333f6b2ed6032a8186a6b27ea12a026685ec1c07",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-2",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc995840b059c58f63d2581a0967fd4995415c94b40ee7141345c4a9bb536fe8cb3094d831d4d55d8b9da728f4d7207845fa0a205aa24d1255f40d297bb2d19c56af3807",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-3",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24584073c639d84451e9b8f3d8066303ea064e1a352f387df96707900200ff4e08ed3d19d79ddbc463e902ffe363d57e4ec1d4910922e6301485ddc71f13c0c9e3a00a",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          }
+        ],
+        "completeness": {
+          "closure_depth": 0,
+          "records_mode": "complete",
+          "payloads_mode": "selected",
+          "suppressed_fields": [],
+          "missing": [],
+          "selection": "a-selection-nobody-defines"
+        },
+        "completeness_certificate": {
+          "log_id": null,
+          "range_root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "e4130bc3fe43a7e3676f09fef3b39f01e520df3827e00ec4630e1f60dcbc7193"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "a99e483159ffb96c864d8d32a82afa6e159f23b13c271a66ca8e27f54e384e41"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "3ccb8bd8c22a2a6784256f883dabc485947f09861c6eb5429c6a7a55d2685bc9"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "log_id": "log:strict-vectors",
+          "mmr_size": 4,
+          "root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "prev_size": 0,
+          "prev_root": "",
+          "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
+          "timestamp": "2026-10-15T00:00:00Z",
+          "cose": "0oRYcqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCCUdcbPDto0BXUo2GlHgezJKtY51-K9J3Ye0-90kkvrBw-iAXJsb2c6c3RyaWN0LXZlY3RvcnMCcmxvZzpzdHJpY3QtdmVjdG9yc6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggPMuL2MIqKmeEJW-IPavEhZR_CYYcbrVCnGp6VdJoW8lYIP8xDlsvNeJU32U-wmjyABrANqLrfVNI6EgCuLVk6aYib3ByZXZfY29tbWl0bWVudEBYQBYrCqDBj_sHbX9u-xAs-wzsKNC9BLepMInvwftd5wi_el0265nYxcXBP-2EAGnVgIyk0qSlIUGh2L-ywXnTEAE"
+        }
+      },
+      "expect": {
+        "verdict": "INVALID",
+        "checkpoint": {
+          "status": "fail",
+          "findings": [
+            "checkpoint_field_mismatch:log_id"
+          ]
+        },
+        "interval_coverage": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        },
+        "per_record_membership": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        }
+      }
+    },
+    {
+      "id": "log-id-certificate-number",
+      "description": "No key, and completeness_certificate.log_id is number.",
+      "checkpoint_keys": [],
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "root": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-1",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b57558400d2ba2ab1dc664a82e240a17f8b711914c3338cebb1c3f36acae32976b3594209d5c023e07b430076b943e62333f6b2ed6032a8186a6b27ea12a026685ec1c07",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-2",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc995840b059c58f63d2581a0967fd4995415c94b40ee7141345c4a9bb536fe8cb3094d831d4d55d8b9da728f4d7207845fa0a205aa24d1255f40d297bb2d19c56af3807",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-3",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24584073c639d84451e9b8f3d8066303ea064e1a352f387df96707900200ff4e08ed3d19d79ddbc463e902ffe363d57e4ec1d4910922e6301485ddc71f13c0c9e3a00a",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          }
+        ],
+        "completeness": {
+          "closure_depth": 0,
+          "records_mode": "complete",
+          "payloads_mode": "selected",
+          "suppressed_fields": [],
+          "missing": [],
+          "selection": "a-selection-nobody-defines"
+        },
+        "completeness_certificate": {
+          "log_id": 7,
+          "range_root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "e4130bc3fe43a7e3676f09fef3b39f01e520df3827e00ec4630e1f60dcbc7193"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "a99e483159ffb96c864d8d32a82afa6e159f23b13c271a66ca8e27f54e384e41"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "3ccb8bd8c22a2a6784256f883dabc485947f09861c6eb5429c6a7a55d2685bc9"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "log_id": "log:strict-vectors",
+          "mmr_size": 4,
+          "root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "prev_size": 0,
+          "prev_root": "",
+          "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
+          "timestamp": "2026-10-15T00:00:00Z",
+          "cose": "0oRYcqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCCUdcbPDto0BXUo2GlHgezJKtY51-K9J3Ye0-90kkvrBw-iAXJsb2c6c3RyaWN0LXZlY3RvcnMCcmxvZzpzdHJpY3QtdmVjdG9yc6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggPMuL2MIqKmeEJW-IPavEhZR_CYYcbrVCnGp6VdJoW8lYIP8xDlsvNeJU32U-wmjyABrANqLrfVNI6EgCuLVk6aYib3ByZXZfY29tbWl0bWVudEBYQBYrCqDBj_sHbX9u-xAs-wzsKNC9BLepMInvwftd5wi_el0265nYxcXBP-2EAGnVgIyk0qSlIUGh2L-ywXnTEAE"
+        }
+      },
+      "expect": {
+        "verdict": "INVALID",
+        "checkpoint": {
+          "status": "fail",
+          "findings": [
+            "checkpoint_field_mismatch:log_id"
+          ]
+        },
+        "interval_coverage": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        },
+        "per_record_membership": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        }
+      }
+    },
+    {
+      "id": "log-id-certificate-boolean",
+      "description": "No key, and completeness_certificate.log_id is boolean.",
+      "checkpoint_keys": [],
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "root": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-1",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b57558400d2ba2ab1dc664a82e240a17f8b711914c3338cebb1c3f36acae32976b3594209d5c023e07b430076b943e62333f6b2ed6032a8186a6b27ea12a026685ec1c07",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-2",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc995840b059c58f63d2581a0967fd4995415c94b40ee7141345c4a9bb536fe8cb3094d831d4d55d8b9da728f4d7207845fa0a205aa24d1255f40d297bb2d19c56af3807",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-3",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24584073c639d84451e9b8f3d8066303ea064e1a352f387df96707900200ff4e08ed3d19d79ddbc463e902ffe363d57e4ec1d4910922e6301485ddc71f13c0c9e3a00a",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          }
+        ],
+        "completeness": {
+          "closure_depth": 0,
+          "records_mode": "complete",
+          "payloads_mode": "selected",
+          "suppressed_fields": [],
+          "missing": [],
+          "selection": "a-selection-nobody-defines"
+        },
+        "completeness_certificate": {
+          "log_id": true,
+          "range_root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "e4130bc3fe43a7e3676f09fef3b39f01e520df3827e00ec4630e1f60dcbc7193"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "a99e483159ffb96c864d8d32a82afa6e159f23b13c271a66ca8e27f54e384e41"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "3ccb8bd8c22a2a6784256f883dabc485947f09861c6eb5429c6a7a55d2685bc9"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "log_id": "log:strict-vectors",
+          "mmr_size": 4,
+          "root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "prev_size": 0,
+          "prev_root": "",
+          "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
+          "timestamp": "2026-10-15T00:00:00Z",
+          "cose": "0oRYcqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCCUdcbPDto0BXUo2GlHgezJKtY51-K9J3Ye0-90kkvrBw-iAXJsb2c6c3RyaWN0LXZlY3RvcnMCcmxvZzpzdHJpY3QtdmVjdG9yc6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggPMuL2MIqKmeEJW-IPavEhZR_CYYcbrVCnGp6VdJoW8lYIP8xDlsvNeJU32U-wmjyABrANqLrfVNI6EgCuLVk6aYib3ByZXZfY29tbWl0bWVudEBYQBYrCqDBj_sHbX9u-xAs-wzsKNC9BLepMInvwftd5wi_el0265nYxcXBP-2EAGnVgIyk0qSlIUGh2L-ywXnTEAE"
+        }
+      },
+      "expect": {
+        "verdict": "INVALID",
+        "checkpoint": {
+          "status": "fail",
+          "findings": [
+            "checkpoint_field_mismatch:log_id"
+          ]
+        },
+        "interval_coverage": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        },
+        "per_record_membership": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        }
+      }
+    },
+    {
+      "id": "log-id-certificate-array",
+      "description": "No key, and completeness_certificate.log_id is array.",
+      "checkpoint_keys": [],
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "root": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-1",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b57558400d2ba2ab1dc664a82e240a17f8b711914c3338cebb1c3f36acae32976b3594209d5c023e07b430076b943e62333f6b2ed6032a8186a6b27ea12a026685ec1c07",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-2",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc995840b059c58f63d2581a0967fd4995415c94b40ee7141345c4a9bb536fe8cb3094d831d4d55d8b9da728f4d7207845fa0a205aa24d1255f40d297bb2d19c56af3807",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-3",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24584073c639d84451e9b8f3d8066303ea064e1a352f387df96707900200ff4e08ed3d19d79ddbc463e902ffe363d57e4ec1d4910922e6301485ddc71f13c0c9e3a00a",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          }
+        ],
+        "completeness": {
+          "closure_depth": 0,
+          "records_mode": "complete",
+          "payloads_mode": "selected",
+          "suppressed_fields": [],
+          "missing": [],
+          "selection": "a-selection-nobody-defines"
+        },
+        "completeness_certificate": {
+          "log_id": [
+            "log:x"
+          ],
+          "range_root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "e4130bc3fe43a7e3676f09fef3b39f01e520df3827e00ec4630e1f60dcbc7193"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "a99e483159ffb96c864d8d32a82afa6e159f23b13c271a66ca8e27f54e384e41"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "3ccb8bd8c22a2a6784256f883dabc485947f09861c6eb5429c6a7a55d2685bc9"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "log_id": "log:strict-vectors",
+          "mmr_size": 4,
+          "root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "prev_size": 0,
+          "prev_root": "",
+          "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
+          "timestamp": "2026-10-15T00:00:00Z",
+          "cose": "0oRYcqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCCUdcbPDto0BXUo2GlHgezJKtY51-K9J3Ye0-90kkvrBw-iAXJsb2c6c3RyaWN0LXZlY3RvcnMCcmxvZzpzdHJpY3QtdmVjdG9yc6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggPMuL2MIqKmeEJW-IPavEhZR_CYYcbrVCnGp6VdJoW8lYIP8xDlsvNeJU32U-wmjyABrANqLrfVNI6EgCuLVk6aYib3ByZXZfY29tbWl0bWVudEBYQBYrCqDBj_sHbX9u-xAs-wzsKNC9BLepMInvwftd5wi_el0265nYxcXBP-2EAGnVgIyk0qSlIUGh2L-ywXnTEAE"
+        }
+      },
+      "expect": {
+        "verdict": "INVALID",
+        "checkpoint": {
+          "status": "fail",
+          "findings": [
+            "checkpoint_field_mismatch:log_id"
+          ]
+        },
+        "interval_coverage": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        },
+        "per_record_membership": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        }
+      }
+    },
+    {
+      "id": "log-id-certificate-object",
+      "description": "No key, and completeness_certificate.log_id is object.",
+      "checkpoint_keys": [],
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "root": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-1",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b57558400d2ba2ab1dc664a82e240a17f8b711914c3338cebb1c3f36acae32976b3594209d5c023e07b430076b943e62333f6b2ed6032a8186a6b27ea12a026685ec1c07",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-2",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc995840b059c58f63d2581a0967fd4995415c94b40ee7141345c4a9bb536fe8cb3094d831d4d55d8b9da728f4d7207845fa0a205aa24d1255f40d297bb2d19c56af3807",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-3",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24584073c639d84451e9b8f3d8066303ea064e1a352f387df96707900200ff4e08ed3d19d79ddbc463e902ffe363d57e4ec1d4910922e6301485ddc71f13c0c9e3a00a",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          }
+        ],
+        "completeness": {
+          "closure_depth": 0,
+          "records_mode": "complete",
+          "payloads_mode": "selected",
+          "suppressed_fields": [],
+          "missing": [],
+          "selection": "a-selection-nobody-defines"
+        },
+        "completeness_certificate": {
+          "log_id": {
+            "id": "log:x"
+          },
+          "range_root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "e4130bc3fe43a7e3676f09fef3b39f01e520df3827e00ec4630e1f60dcbc7193"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "a99e483159ffb96c864d8d32a82afa6e159f23b13c271a66ca8e27f54e384e41"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "3ccb8bd8c22a2a6784256f883dabc485947f09861c6eb5429c6a7a55d2685bc9"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "log_id": "log:strict-vectors",
+          "mmr_size": 4,
+          "root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "prev_size": 0,
+          "prev_root": "",
+          "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
+          "timestamp": "2026-10-15T00:00:00Z",
+          "cose": "0oRYcqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCCUdcbPDto0BXUo2GlHgezJKtY51-K9J3Ye0-90kkvrBw-iAXJsb2c6c3RyaWN0LXZlY3RvcnMCcmxvZzpzdHJpY3QtdmVjdG9yc6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggPMuL2MIqKmeEJW-IPavEhZR_CYYcbrVCnGp6VdJoW8lYIP8xDlsvNeJU32U-wmjyABrANqLrfVNI6EgCuLVk6aYib3ByZXZfY29tbWl0bWVudEBYQBYrCqDBj_sHbX9u-xAs-wzsKNC9BLepMInvwftd5wi_el0265nYxcXBP-2EAGnVgIyk0qSlIUGh2L-ywXnTEAE"
+        }
+      },
+      "expect": {
+        "verdict": "INVALID",
+        "checkpoint": {
+          "status": "fail",
+          "findings": [
+            "checkpoint_field_mismatch:log_id"
+          ]
+        },
+        "interval_coverage": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        },
+        "per_record_membership": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        }
+      }
+    },
+    {
+      "id": "log-id-certificate-another-string",
+      "description": "No key, and completeness_certificate.log_id is another-string.",
+      "checkpoint_keys": [],
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "root": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-1",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b57558400d2ba2ab1dc664a82e240a17f8b711914c3338cebb1c3f36acae32976b3594209d5c023e07b430076b943e62333f6b2ed6032a8186a6b27ea12a026685ec1c07",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-2",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc995840b059c58f63d2581a0967fd4995415c94b40ee7141345c4a9bb536fe8cb3094d831d4d55d8b9da728f4d7207845fa0a205aa24d1255f40d297bb2d19c56af3807",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-3",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24584073c639d84451e9b8f3d8066303ea064e1a352f387df96707900200ff4e08ed3d19d79ddbc463e902ffe363d57e4ec1d4910922e6301485ddc71f13c0c9e3a00a",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          }
+        ],
+        "completeness": {
+          "closure_depth": 0,
+          "records_mode": "complete",
+          "payloads_mode": "selected",
+          "suppressed_fields": [],
+          "missing": [],
+          "selection": "a-selection-nobody-defines"
+        },
+        "completeness_certificate": {
+          "log_id": "log:another",
+          "range_root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "e4130bc3fe43a7e3676f09fef3b39f01e520df3827e00ec4630e1f60dcbc7193"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "a99e483159ffb96c864d8d32a82afa6e159f23b13c271a66ca8e27f54e384e41"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "3ccb8bd8c22a2a6784256f883dabc485947f09861c6eb5429c6a7a55d2685bc9"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "log_id": "log:strict-vectors",
+          "mmr_size": 4,
+          "root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "prev_size": 0,
+          "prev_root": "",
+          "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
+          "timestamp": "2026-10-15T00:00:00Z",
+          "cose": "0oRYcqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCCUdcbPDto0BXUo2GlHgezJKtY51-K9J3Ye0-90kkvrBw-iAXJsb2c6c3RyaWN0LXZlY3RvcnMCcmxvZzpzdHJpY3QtdmVjdG9yc6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggPMuL2MIqKmeEJW-IPavEhZR_CYYcbrVCnGp6VdJoW8lYIP8xDlsvNeJU32U-wmjyABrANqLrfVNI6EgCuLVk6aYib3ByZXZfY29tbWl0bWVudEBYQBYrCqDBj_sHbX9u-xAs-wzsKNC9BLepMInvwftd5wi_el0265nYxcXBP-2EAGnVgIyk0qSlIUGh2L-ywXnTEAE"
+        }
+      },
+      "expect": {
+        "verdict": "INVALID",
+        "checkpoint": {
+          "status": "fail",
+          "findings": [
+            "checkpoint_field_mismatch:log_id"
+          ]
+        },
+        "interval_coverage": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        },
+        "per_record_membership": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        }
+      }
+    },
+    {
+      "id": "log-ids-same-number",
+      "description": "No key, and both log_ids are the same number.",
+      "checkpoint_keys": [],
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "root": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-1",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b57558400d2ba2ab1dc664a82e240a17f8b711914c3338cebb1c3f36acae32976b3594209d5c023e07b430076b943e62333f6b2ed6032a8186a6b27ea12a026685ec1c07",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-2",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc995840b059c58f63d2581a0967fd4995415c94b40ee7141345c4a9bb536fe8cb3094d831d4d55d8b9da728f4d7207845fa0a205aa24d1255f40d297bb2d19c56af3807",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-3",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24584073c639d84451e9b8f3d8066303ea064e1a352f387df96707900200ff4e08ed3d19d79ddbc463e902ffe363d57e4ec1d4910922e6301485ddc71f13c0c9e3a00a",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          }
+        ],
+        "completeness": {
+          "closure_depth": 0,
+          "records_mode": "complete",
+          "payloads_mode": "selected",
+          "suppressed_fields": [],
+          "missing": [],
+          "selection": "a-selection-nobody-defines"
+        },
+        "completeness_certificate": {
+          "log_id": 7,
+          "range_root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "e4130bc3fe43a7e3676f09fef3b39f01e520df3827e00ec4630e1f60dcbc7193"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "a99e483159ffb96c864d8d32a82afa6e159f23b13c271a66ca8e27f54e384e41"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "3ccb8bd8c22a2a6784256f883dabc485947f09861c6eb5429c6a7a55d2685bc9"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "log_id": 7,
+          "mmr_size": 4,
+          "root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "prev_size": 0,
+          "prev_root": "",
+          "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
+          "timestamp": "2026-10-15T00:00:00Z",
+          "cose": "0oRYcqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCCUdcbPDto0BXUo2GlHgezJKtY51-K9J3Ye0-90kkvrBw-iAXJsb2c6c3RyaWN0LXZlY3RvcnMCcmxvZzpzdHJpY3QtdmVjdG9yc6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggPMuL2MIqKmeEJW-IPavEhZR_CYYcbrVCnGp6VdJoW8lYIP8xDlsvNeJU32U-wmjyABrANqLrfVNI6EgCuLVk6aYib3ByZXZfY29tbWl0bWVudEBYQBYrCqDBj_sHbX9u-xAs-wzsKNC9BLepMInvwftd5wi_el0265nYxcXBP-2EAGnVgIyk0qSlIUGh2L-ywXnTEAE"
+        }
+      },
+      "expect": {
+        "verdict": "INVALID",
+        "checkpoint": {
+          "status": "fail",
+          "findings": [
+            "checkpoint_field_mismatch:log_id"
+          ]
+        },
+        "interval_coverage": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        },
+        "per_record_membership": {
+          "status": "withheld",
+          "findings": [
+            "certificate_mode_unsupported",
+            "checkpoint_unverified"
+          ]
+        }
+      }
+    },
+    {
+      "id": "eddsa-empty-key-list-log-ids-differ",
+      "description": "No key, and checkpoint.log_id is not the certificate's: that still fails.",
+      "checkpoint_keys": [],
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "root": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-1",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b57558400d2ba2ab1dc664a82e240a17f8b711914c3338cebb1c3f36acae32976b3594209d5c023e07b430076b943e62333f6b2ed6032a8186a6b27ea12a026685ec1c07",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-2",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc995840b059c58f63d2581a0967fd4995415c94b40ee7141345c4a9bb536fe8cb3094d831d4d55d8b9da728f4d7207845fa0a205aa24d1255f40d297bb2d19c56af3807",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "outcome-3",
+            "action_type": "fyi",
+            "operator": "ACME-CO",
+            "developer": "agent@v1",
+            "timestamp": "2026-10-15T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "disposition": {
+              "verdict_class": "not_applicable",
+              "decision": "report",
+              "approver": "policy",
+              "human_disposed": false
+            },
+            "capsule_id": "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24",
+            "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582066be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a0127a05820f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24584073c639d84451e9b8f3d8066303ea064e1a352f387df96707900200ff4e08ed3d19d79ddbc463e902ffe363d57e4ec1d4910922e6301485ddc71f13c0c9e3a00a",
+            "key_id": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+          }
+        ],
+        "completeness": {
+          "closure_depth": 0,
+          "records_mode": "complete",
+          "payloads_mode": "selected",
+          "suppressed_fields": [],
+          "missing": []
+        },
+        "completeness_certificate": {
+          "log_id": "log:strict-vectors",
+          "range_root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575",
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99",
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "c1e38a93ff08f496805421e5e54ab7fa056231bb370c952355f84af91ed8b575": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "e4130bc3fe43a7e3676f09fef3b39f01e520df3827e00ec4630e1f60dcbc7193"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f1ca9452b85f407330b61e0c8198e1aff2dd744b269378c3727fc3904619cc99": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "a99e483159ffb96c864d8d32a82afa6e159f23b13c271a66ca8e27f54e384e41"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "ff310e5b2f35e254df653ec268f2001ac036a2eb7d5348e84802b8b564e9a622"
+                ]
+              }
+            },
+            "f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24": {
+              "log_coordinates": {
+                "log_id": "log:strict-vectors",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "3ccb8bd8c22a2a6784256f883dabc485947f09861c6eb5429c6a7a55d2685bc9"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "log_id": "log:another",
+          "mmr_size": 4,
+          "root": "28ddacc7eb0b559230ddd76fa05023e98c6ba20744aa8958e194848e1f7b402d",
+          "prev_size": 0,
+          "prev_root": "",
+          "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
+          "timestamp": "2026-10-15T00:00:00Z",
+          "cose": "0oRYcqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCCUdcbPDto0BXUo2GlHgezJKtY51-K9J3Ye0-90kkvrBw-iAXJsb2c6c3RyaWN0LXZlY3RvcnMCcmxvZzpzdHJpY3QtdmVjdG9yc6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggPMuL2MIqKmeEJW-IPavEhZR_CYYcbrVCnGp6VdJoW8lYIP8xDlsvNeJU32U-wmjyABrANqLrfVNI6EgCuLVk6aYib3ByZXZfY29tbWl0bWVudEBYQBYrCqDBj_sHbX9u-xAs-wzsKNC9BLepMInvwftd5wi_el0265nYxcXBP-2EAGnVgIyk0qSlIUGh2L-ywXnTEAE"
+        }
+      },
+      "expect": {
+        "verdict": "INVALID",
+        "checkpoint": {
+          "status": "fail",
+          "findings": [
+            "checkpoint_field_mismatch:log_id"
+          ]
+        },
+        "interval_coverage": {
+          "status": "withheld",
+          "findings": [
+            "checkpoint_unverified"
+          ]
+        },
+        "per_record_membership": {
+          "status": "withheld",
+          "findings": [
+            "checkpoint_unverified"
+          ]
+        },
+        "plain": {
+          "interval_coverage": {
+            "status": "withheld",
+            "findings": [
+              "checkpoint_unverified"
+            ]
+          },
+          "per_record_membership": {
+            "status": "withheld",
+            "findings": [
+              "checkpoint_unverified"
+            ]
+          }
+        }
+      }
+    },
+    {
       "id": "selected-ml-dsa-no-key",
       "description": "Producer-selected, an ML-DSA-65 checkpoint and no key.",
       "checkpoint_keys": null,

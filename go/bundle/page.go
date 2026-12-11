@@ -40,7 +40,8 @@ func unboundRecords(result VerificationResult) int {
 // page (the company copy of verification-display-v0.md section 1). Every completeness claim
 // passes (per-record membership may fail solely because some supplied
 // records sit outside any checkpoint), every record's identity verifies, and
-// every disclosure matches or is withheld.
+// every disclosure matches or is withheld. A result whose strict checks
+// refuse the Bundle (StrictFailures) is never verified.
 //
 // A producer-selected Bundle, as VerifyBundleForPage reads it, has no
 // interval to check, so its interval coverage is exempt; each record's own
@@ -49,7 +50,7 @@ func unboundRecords(result VerificationResult) int {
 // the same way.
 func Verified(result VerificationResult) bool {
 	membership := result.PerRecordMembership
-	if result.GraphClosure.Status != "pass" ||
+	if len(result.StrictFailures) != 0 || result.GraphClosure.Status != "pass" ||
 		(result.IntervalCoverage.Status != "pass" && !producerSelection(result)) {
 		return false
 	}
@@ -100,8 +101,9 @@ func VerifyBundleForPage(value interface{}) VerificationResult {
 
 // VerifyBundleForPageWithOptions verifies value as the TypeScript context does
 // (bundle.ts buildVerifiedBundleContext, readSelection): the plain result of
-// VerifyBundleWithOptions, except that for a producer selection the strict
-// checks did not reject, interval coverage and per-record membership are the
+// VerifyBundleWithOptions with the strict checks' StrictFailures, so Verified
+// and Drawable are false for a Bundle they refuse. For a producer selection
+// they do not refuse, interval coverage and per-record membership are the
 // strict readings (VerifyStrict, under the same options). Since Bundle -02 the
 // plain checks also read a selection, against the stated checkpoint; a
 // selection the strict checks call INVALID keeps its plain claims with
@@ -119,8 +121,9 @@ func VerifyBundleForPageWithOptions(value interface{}, opts Options) Verificatio
 	result := VerifyBundleWithOptions(value, opts)
 	// Given the plain result, so the caller's verification callbacks run once.
 	strict := verifyStrict(value, StrictOptions{Options: opts}, result)
+	result.StrictFailures = strict.StrictFailures
 	switch {
-	case strict.Verdict != VerdictInvalid && producerSelection(strict.VerificationResult):
+	case len(strict.StrictFailures) == 0 && producerSelection(strict.VerificationResult):
 		result.IntervalCoverage = strict.IntervalCoverage
 		result.PerRecordMembership = strict.PerRecordMembership
 	case producerSelection(result):

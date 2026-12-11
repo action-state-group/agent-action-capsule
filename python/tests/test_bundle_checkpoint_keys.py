@@ -4,6 +4,7 @@ an ML-DSA checkpoint verifies only under its key (#883)."""
 from __future__ import annotations
 
 import base64
+import copy
 import hashlib
 import inspect
 import json
@@ -326,6 +327,28 @@ def test_checkpoint_outcome_cases(case):
     assert got == expect
 
 
+@pytest.mark.parametrize("theirs", [None, json.loads("1e400")], ids=["against-null", "on-both-sides"])
+def test_a_log_id_no_json_double_holds_is_a_mismatch(theirs):
+    case = next(c for c in CASES["cases"] if c["id"] == "eddsa-empty-key-list")
+    bundle = copy.deepcopy(case["bundle"])
+    bundle["checkpoint"]["log_id"] = json.loads("1e400")
+    bundle["completeness_certificate"]["log_id"] = theirs
+    strict = verify_bundle(bundle, strict=True, checkpoint_keys=[])
+    assert strict.checkpoint.findings == ("checkpoint_field_mismatch:log_id",)
+
+
+def test_a_log_id_with_its_own_equality_cannot_match():
+    class MatchesAnything:
+        def __eq__(self, other):
+            return True
+
+    case = next(c for c in CASES["cases"] if c["id"] == "eddsa-empty-key-list")
+    bundle = copy.deepcopy(case["bundle"])
+    bundle["completeness_certificate"]["log_id"] = MatchesAnything()
+    strict = verify_bundle(bundle, strict=True, checkpoint_keys=[])
+    assert strict.checkpoint.findings == ("checkpoint_field_mismatch:log_id",)
+
+
 def test_a_covering_key_this_runtime_cannot_check_is_unavailable(monkeypatch):
     from cryptography.exceptions import UnsupportedAlgorithm
 
@@ -354,3 +377,14 @@ def test_a_cll_that_cannot_say_why_still_fails_a_refused_checkpoint(monkeypatch)
     monkeypatch.delattr(cll_checkpoint, "checkpoint_outcome")
     strict = verify_bundle(bundle, strict=True, checkpoint_keys=[])
     assert (strict.verdict, strict.checkpoint.findings) == ("INVALID", ("checkpoint_signature_invalid",))
+
+
+def test_a_strict_only_failure_reads_invalid():
+    """Python has no page gate (#913): the one answer a caller accepts on is the
+    strict verdict, which fails for a parent-log witness that does not name the
+    checkpoint."""
+    path = Path(__file__).resolve().parents[2] / "vectors" / "bundle" / "parent-log-witness" / "vectors.json"
+    cases = json.loads(path.read_text())["cases"]
+    bundle = next(c for c in cases if c["id"] == "neg-leaf-size")["bundle"]
+    result = verify_bundle(bundle, strict=True)
+    assert (result.verdict, result.ok) == ("INVALID", False)

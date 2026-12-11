@@ -110,41 +110,41 @@ describe("verificationBanner", () => {
     expect(await drawn(countersigned)).toEqual(banner);
   });
 
-  it("a producer signature under the wrong key: failed, the records still shown", async () => {
+  it("a producer signature under the wrong key: refused, naming it", async () => {
     const { bundle } = await sealEvidenceBundle(SOURCE(TEST_KEYS.a), {
       signCheckpoint: true,
       signWith: { act: "b" },
     });
     const banner = await model(bundle);
     expect(banner.state).toBe("failed");
-    expect(banner.line).toBe(LINES.failed);
+    expect(banner.line).toBe(LINES.refused);
     expect(banner.verdict).toBe("invalid");
     expect(banner.detail).toBe(
       "What failed: 1 of 2 records' producer signatures do not verify (producer_signature_invalid).",
     );
-    expect(banner.refusal).toBeUndefined();
+    expect(banner.refusal).toBe(UNVERIFIED_BUNDLE_REFUSAL);
     expect(await drawn(bundle)).toEqual(banner);
   });
 
-  it("a record bound to no log position: failed, counted, the records still shown", async () => {
+  it("a record not yet checkpointed: incomplete, counted, the records shown", async () => {
     const { bundle } = await sealEvidenceBundle(SOURCE(TEST_KEYS.a), {
       signCheckpoint: true,
       uncheckpointed: ["act"],
     });
     const banner = await model(bundle);
     expect(banner).toEqual({
-      state: "failed",
-      line: LINES.failed,
-      verdict: "invalid",
+      state: "incomplete",
+      line: LINES.incomplete,
+      verdict: "incomplete",
       checkpoint: "verified",
       detail:
-        "1 of 2 records are uncheckpointed (bound to no log position), so per-record membership fails.",
+        "1 of 2 records is sealed, not yet checkpointed (bound to no log position). No witness receipt covers this log's checkpoint, so only its producer vouches for it.",
       uncheckpointed: 1,
     });
     expect(await drawn(bundle)).toEqual(banner);
   });
 
-  it("a tampered payload: refused, with the refusal line and no details", async () => {
+  it("a tampered payload: refused, with the refusal line naming what failed", async () => {
     const { bundle } = await sealEvidenceBundle(SOURCE(TEST_KEYS.a), {
       signCheckpoint: true,
     });
@@ -155,7 +155,7 @@ describe("verificationBanner", () => {
       line: LINES.refused,
       verdict: "invalid",
       checkpoint: "verified",
-      detail: "",
+      detail: "What failed: the disclosed values (disclosure_mismatch).",
       uncheckpointed: 0,
       refusal: UNVERIFIED_BUNDLE_REFUSAL,
     });

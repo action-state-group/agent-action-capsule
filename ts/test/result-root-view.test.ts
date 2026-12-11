@@ -200,12 +200,15 @@ it("states a cited record outside the checkpoint as uncheckpointed, with the bun
     ),
   ).not.toContain(ids["day-2"]);
   const { banner, page, selected, result } = await render(bundle);
-  expect(banner.state).toBe("failed");
-  expect(banner.verdict).toBe("invalid");
+  expect(banner.state).toBe("incomplete");
+  expect(banner.verdict).toBe("incomplete");
   expect(banner.uncheckpointed).toBe(1);
   expect(banner.refusal).toBeUndefined();
-  expect(banner.detail).toBe(
-    "1 of 5 records are uncheckpointed (bound to no log position), so per-record membership fails. Interval coverage is checkpoint_unverified: relative to a producer-asserted checkpoint that is not signed.",
+  expect(banner.detail).toContain(
+    "1 of 5 records is sealed, not yet checkpointed (bound to no log position).",
+  );
+  expect(banner.detail).toContain(
+    "Interval coverage is checkpoint_unverified: relative to a producer-asserted checkpoint that is not signed.",
   );
   // the records are still shown, the Result page with them
   expect(selected).toBe(RESULT);
@@ -508,7 +511,11 @@ it("(iv) a peer record whose key_id is only stated is ignored as 'stated key_id 
     fixture("result-root-close-bundle.json"),
     { unsigned: ["close-b"] },
   );
-  const { result } = await render(bundle);
+  // A key_id with no signature makes the strict verdict INVALID, so the page
+  // refuses; the Result's own rule still holds underneath.
+  const { selected, context } = await render(bundle);
+  expect(selected).toBe("<refusal>");
+  const result = await buildResultRoot(context);
   const claim = claimOf(result, "close-1");
   expect(claim.failedOn).toBe("close_state");
   expect(claim.close!.state).toBe("UNILATERAL");
@@ -529,7 +536,9 @@ it("(iv) a Close whose own key_id is only stated has its signer unverified", asy
     fixture("result-root-close-bundle.json"),
     { unsigned: ["close-a"] },
   );
-  const { result } = await render(bundle);
+  const { selected, context } = await render(bundle);
+  expect(selected).toBe("<refusal>");
+  const result = await buildResultRoot(context);
   const close = claimOf(result, "close-1").close!;
   expect(close.keyVerified).toBe(false);
   expect(close.keyId).toMatch(/^[0-9a-f]{64}$/u);

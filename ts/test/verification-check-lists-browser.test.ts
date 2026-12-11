@@ -140,7 +140,7 @@ describe.skipIf(executablePath === undefined)(
       expect(shown.verify).toBe("failed");
       expect(shown.verdict).toBe("invalid");
       expect(shown.checkpoint).toBe("invalid");
-      expect(shown.banner).toBe(VERIFICATION_BANNER_LINES.failed);
+      expect(shown.banner).toBe(VERIFICATION_BANNER_LINES.refused);
       expect(shown.detail).toBe(
         "What failed: the checkpoint is missing fields its signature covers (checkpoint_field_missing).",
       );

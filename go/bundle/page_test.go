@@ -51,8 +51,9 @@ func TestVerifyBundleForPageProducerSelection(t *testing.T) {
 	assert.Len(t, seen, 9)
 }
 
-// A Bundle that is not a producer selection reads exactly as VerifyBundle
-// reads it.
+// A Bundle that is not a producer selection reads its claims exactly as
+// VerifyBundle does; the page's gate is also false when the strict checks
+// refuse it.
 func TestVerifyBundleForPageKeepsPlainReading(t *testing.T) {
 	vectors := loadStrictVectors(t)
 	checked := 0
@@ -62,7 +63,8 @@ func TestVerifyBundleForPageKeepsPlainReading(t *testing.T) {
 		}
 		plain, page := bundle.VerifyBundle(c.Bundle), bundle.VerifyBundleForPage(c.Bundle)
 		assert.Equal(t, claims(plain), claims(page), c.ID)
-		assert.Equal(t, bundle.Verified(plain), bundle.Verified(page), c.ID)
+		refused := len(bundle.VerifyStrict(c.Bundle, bundle.StrictOptions{}).StrictFailures) != 0
+		assert.Equal(t, bundle.Verified(plain) && !refused, bundle.Verified(page), c.ID)
 		checked++
 	}
 	assert.Greater(t, checked, 40)

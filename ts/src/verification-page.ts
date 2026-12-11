@@ -290,7 +290,7 @@ function membershipProvenOrUnbound(result: BundleVerificationResult): boolean {
 }
 
 // A producer-selected Bundle, as the context reads it (bundle.ts
-// readSelection, only when the strict verdict is not INVALID): no interval
+// readSelection, only when the strict checks do not refuse it): no interval
 // to check, and each record's own inclusion proof read against the signed
 // checkpoint, gated like any Bundle's membership. The strict checks run only
 // where WebCrypto has Ed25519 (buildVerifiedBundleContext); a page in a
@@ -298,11 +298,14 @@ function membershipProvenOrUnbound(result: BundleVerificationResult): boolean {
 // (test/checkpoint-browser.test.ts).
 /**
  * The viewer's verification gate: what "verified" means for a page
- * (the company copy of verification-display-v0.md section 1).
+ * (the company copy of verification-display-v0.md section 1). A result whose
+ * strict checks refuse the Bundle (`strict.refusals`: a strict result, or a
+ * context's) is never verified.
  */
 export function bundleVerified(result: BundleVerificationResult): boolean {
   const selected = isProducerSelection(result);
   return (
+    (result.strict?.refusals.length ?? 0) === 0 &&
     result.graphClosure.status === "pass" &&
     (selected || result.intervalCoverage.status === "pass") &&
     membershipProvenOrUnbound(result) &&
@@ -345,6 +348,14 @@ function overStatedCheckpoint(
     intervalCoverage: read(result.intervalCoverage),
     perRecordMembership: read(result.perRecordMembership),
   };
+}
+
+/**
+ * The one `INVALID` a page still shows: nothing failed but records that are
+ * not yet checkpointed (`strict.refusals`). A page states it as incomplete.
+ */
+function notYetCheckpointed(strict: StrictBundleResult | undefined): boolean {
+  return strict?.verdict === "INVALID" && strict.refusals.length === 0;
 }
 
 /**
@@ -650,8 +661,9 @@ function notShownWords(
  * `checkpoint_unverified`, it says they are relative to a producer-asserted
  * checkpoint (Evidence Bundle, completeness). Without a strict result (no
  * Ed25519 here) no signature was checked, so a bundle whose rows render is
- * at most `incomplete`. A bundle refused by the page's own checks is
- * `invalid` with no details line: the refusal follows the banner.
+ * at most `incomplete`. A refused bundle is `invalid`, and its details line
+ * names every strict check that failed; without one there is no details line.
+ * The refusal follows the banner.
  */
 function bannerWords(
   bundle: unknown,
@@ -697,7 +709,7 @@ function bannerWords(
           : checkpointClaim.findings.includes("checkpoint_signature_absent")
             ? "absent"
             : "unverified";
-  if (!rendered)
+  if (!rendered && (strict?.refusals.length ?? 0) === 0)
     return {
       verdict: "invalid",
       checkpoint,
@@ -733,26 +745,27 @@ function bannerWords(
       );
     }
   } else {
-    verdict = strict.verdict.toLowerCase() as BannerVerdict;
+    const pending = notYetCheckpointed(strict);
+    verdict = pending
+      ? "incomplete"
+      : (strict.verdict.toLowerCase() as BannerVerdict);
     if (verdict === "incomplete") {
+      if (pending)
+        sentences.push(
+          `${coverage.uncheckpointed} of ${recordsWord(coverage.total)} ${coverage.uncheckpointed === 1 ? "is" : "are"} sealed, not yet checkpointed (bound to no log position).`,
+        );
       const notChecked = strict.claims
         .filter((entry) => entry.status !== "pass" || entry.findings.length > 0)
+        // Named by the sentence above.
+        .filter((entry) => !(pending && entry.status === "fail"))
         .map((entry) => notShownWords(entry, strict.records))
         .filter((words) => words !== "");
       // With nothing to name, the banner's own line says it all.
       if (notChecked.length > 0)
         sentences.push(`This page did not check ${notChecked.join("; ")}.`);
     } else if (verdict === "invalid") {
-      // The rows render (the bundle passed the page's own checks, which a
-      // bundle refused by its kind never does) although the verdict is
-      // invalid: say what failed, before any row.
+      // The page refuses the records: say every check that failed.
       const failed = strict.claims.filter((entry) => entry.status === "fail");
-      const unboundOnly =
-        coverage.uncheckpointed > 0 &&
-        failed.length === 1 &&
-        failed[0]!.name === "per_record_membership" &&
-        strict.witnesses?.status !== "fail" &&
-        strict.parentWitness?.status !== "fail";
       const named = failed.map((entry) => {
         const invalid = entry.findings.filter((f) =>
           f.startsWith("producer_signature_invalid:"),
@@ -769,7 +782,11 @@ function bannerWords(
           const words = [
             ...(names.includes("checkpoint_field_mismatch")
               ? [
-                  "the checkpoint's fields do not match its signature (checkpoint_field_mismatch)",
+                  // With no key, nothing was compared with the signature:
+                  // only the two stated log_ids with each other.
+                  strict.checkpointUncovered === true
+                    ? "the checkpoint's log_id and the completeness certificate's must both be strings and equal (checkpoint_field_mismatch)"
+                    : "the checkpoint's fields do not match its signature (checkpoint_field_mismatch)",
                 ]
               : []),
             ...(names.includes("checkpoint_field_missing")
@@ -818,9 +835,14 @@ function bannerWords(
             : `the witness receipt over the parent log's checkpoint is malformed or does not verify (${findingNames(parent.findings).join(", ")})`,
         );
       }
-      sentences.push(
-        unboundOnly ? uncheckpointed : `What failed: ${named.join("; ")}.`,
-      );
+      const properties = Object.entries(verification.categoryCoverage ?? {})
+        .filter(([, status]) => status === "FAIL")
+        .map(([name]) => name);
+      if (strict.refusals.includes("category_coverage"))
+        named.push(
+          `the category coverage does not hold (category_coverage: ${properties.join(", ")})`,
+        );
+      sentences.push(`What failed: ${named.join("; ")}.`);
     }
   }
   // The proof claims as this page read them: the strict ones, or the plain
@@ -1290,11 +1312,16 @@ export function verificationCheckLists(
       ran("producer-signatures", false);
     const checkpoint = claim("checkpoint");
     if (checkpoint?.status === "pass") ran("checkpoint-signature", true);
+    // With no key the checkpoint fails on its stated log_ids alone: no
+    // signature was checked, so none is listed as failed.
+    else if (strict.checkpointUncovered === true)
+      outcome.set("checkpoint-signature", "notChecked");
     else if (checkpoint?.status === "fail") ran("checkpoint-signature", false);
     // A proof claim the strict verdict failed is never listed as checked:
     // records bound to no log position fail per-record membership.
     if (claim("interval_coverage")?.status === "fail") ran("range", false);
-    if (claim("per_record_membership")?.status === "fail")
+    if (notYetCheckpointed(strict)) outcome.set("membership", "notChecked");
+    else if (claim("per_record_membership")?.status === "fail")
       ran("membership", false);
     // The receipts in `checkpoint.witnesses`, as the strict verdict read
     // them: checked only when every one verified.
@@ -1484,7 +1511,12 @@ export function buildVerificationPageModel(
     ),
     summarize("Graph closure", verified.graphClosure.status),
     summarize("Interval coverage", verified.intervalCoverage.status),
-    summarize("Per-record membership", verified.perRecordMembership.status),
+    summarize(
+      "Per-record membership",
+      notYetCheckpointed(checkInputs.strict)
+        ? "not_checked"
+        : verified.perRecordMembership.status,
+    ),
   ];
   const coverage = coverageStatement(overStatedCheckpoint(verified));
   const parentWitness = parentWitnessEntry(checkInputs.strict);

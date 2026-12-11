@@ -59,6 +59,7 @@ describe("input nested beyond the stack", () => {
       checkpointAuthenticated: false,
       signerMatchesCheckpoint: null,
       parentWitness: null,
+      refusals: ["records"],
     });
   });
 

@@ -89,8 +89,8 @@ describe.each(file.cases)("$id", (c) => {
     const banner = verificationBanner(context, []);
     expect(banner.state === "failed").toBe(invalid);
     const checked = (c.expect.checkpoint as ClaimResult).status === "pass";
-    expect(bundleVerified(context.verification)).toBe(checked);
-    if (checked) return;
+    expect(bundleVerified(context.verification)).toBe(checked && !invalid);
+    if (checked && !invalid) return;
     expect(bundleDrawable(context.verification)).toBe(!invalid);
     expect(banner.refusal === undefined).toBe(!invalid);
   });
@@ -271,6 +271,50 @@ describe("an unchecked checkpoint on a page", () => {
     expect(page.records.map((record) => record.status)).not.toContain(
       "checkpointed",
     );
+  });
+
+  // Values the shared case file cannot carry: JSON.parse reads 1e400 as
+  // Infinity, which serializes as null.
+  it.each<[string, unknown, unknown]>([
+    ["a BigInt", 1n, "log:strict-vectors"],
+    ["a boxed BigInt", Object(1n) as unknown, "log:strict-vectors"],
+    ["1e400 against null", JSON.parse("1e400") as unknown, null],
+    ["1e400 on both sides", JSON.parse("1e400"), JSON.parse("1e400")],
+  ])("refuses %s as a log_id without throwing", async (_name, ours, theirs) => {
+    const bundle = bundleOf("eddsa-empty-key-list") as unknown as {
+      checkpoint: { log_id: unknown };
+      completeness_certificate: { log_id: unknown };
+    };
+    bundle.checkpoint.log_id = ours;
+    bundle.completeness_certificate.log_id = theirs;
+    const { strict } = await verifyBundle(bundle, {
+      strict: true,
+      checkpointKeys: [],
+    });
+    expect(strict.claims.find((c) => c.name === "checkpoint")).toEqual({
+      name: "checkpoint",
+      status: "fail",
+      findings: ["checkpoint_field_mismatch:log_id"],
+    });
+    expect(strict.verdict).toBe("INVALID");
+  });
+
+  it("reads the certificate's log_id only as its own member", async () => {
+    const bundle = bundleOf("eddsa-empty-key-list") as unknown as {
+      completeness_certificate: Record<string, unknown>;
+    };
+    const { log_id, ...rest } = bundle.completeness_certificate;
+    bundle.completeness_certificate = Object.assign(
+      Object.create({ log_id }) as Record<string, unknown>,
+      rest,
+    );
+    const { strict } = await verifyBundle(bundle, {
+      strict: true,
+      checkpointKeys: [],
+    });
+    expect(
+      strict.claims.find((c) => c.name === "checkpoint")?.findings,
+    ).toEqual(["checkpoint_field_mismatch:log_id"]);
   });
 
   // A page with no WebCrypto reaches no strict verdict, but still knows that a

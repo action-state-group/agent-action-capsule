@@ -82,7 +82,16 @@ signing key.
 page, one of the states of
 the company copy of `verification-display-v0.md` section
 6.2. `bundleVerified` says whether the page's own checks accept the bundle
-(section 1). `bundleDrawable` says whether the page may show its records: it
+(section 1). It is false for any bundle whose strict verdict is `INVALID`, on a
+context's `verification` and on a strict `verifyBundle` result alike;
+`strict.refusals` names the checks that failed, the banner's `detail` states
+them, and the page draws a refusal instead of the records. One `INVALID` is
+still accepted, with `refusals` empty: nothing failed but records that claim no
+log position (not yet checkpointed), under a checkpoint that was authenticated
+or is not signed. Its banner reads `incomplete`. A strict result for an unsigned
+range bundle is not accepted when passed straight to `bundleVerified`, whatever
+its records, because it withholds interval coverage; read such a bundle through
+the page context. `bundleDrawable` says whether the page may show its records: it
 also allows a bundle whose only shortfall is a checkpoint that was not checked,
 which the banner states as `incomplete` and whose rows read
 `checkpoint_not_checked`, never `checkpointed`. Decide whether to rely on a
