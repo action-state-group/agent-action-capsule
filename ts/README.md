@@ -88,7 +88,10 @@ context's `verification` and on a strict `verifyBundle` result alike;
 them, and the page draws a refusal instead of the records. One `INVALID` is
 still accepted, with `refusals` empty: nothing failed but records that claim no
 log position (not yet checkpointed), under a checkpoint that was authenticated
-or is not signed. Its banner reads `incomplete`. `bundleDrawable` says whether the page may show its records: it
+or is not signed. Its banner reads `incomplete`. A strict result for an unsigned
+range bundle is not accepted when passed straight to `bundleVerified`, whatever
+its records, because it withholds interval coverage; read such a bundle through
+the page context. `bundleDrawable` says whether the page may show its records: it
 also allows a bundle whose only shortfall is a checkpoint that was not checked,
 which the banner states as `incomplete` and whose rows read
 `checkpoint_not_checked`, never `checkpointed`. Decide whether to rely on a

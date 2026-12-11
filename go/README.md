@@ -45,7 +45,10 @@ TypeScript `bundleVerified`). It is false for any Bundle whose strict verdict is
 checks that failed, so a page can say which. One `INVALID` is still accepted,
 with `StrictFailures` empty: nothing failed but records that claim no log
 position (not yet checkpointed), under a checkpoint that was authenticated or is
-not signed. A page shows that as incomplete. The strict verdict used is the one
+not signed. A page shows that as incomplete. `Verified` on a `VerifyStrict`
+result of an unsigned range Bundle is false whatever its records, because that
+result withholds interval coverage; read such a Bundle through
+`VerifyBundleForPage`. The strict verdict used is the one
 computed from the same `Options`: a page entry takes no witness directory, so it
 does not check witness signatures. The presentation resolver that was `presentation/`
 is now `github.com/action-state-group/capsule-viewer/go/presentation`.
