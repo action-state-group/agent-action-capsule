@@ -1,13 +1,18 @@
 package bundle
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ed25519"
 	"crypto/mldsa"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
@@ -258,4 +263,117 @@ func TestComposedOneSignerIsRedundant(t *testing.T) {
 			assert.Equal(t, tc.reasons, composed.Corroboration[0].Reasons)
 		})
 	}
+}
+
+// A page takes the caller's candidate keys: they decide a composed/v1 join
+// (the plain run) and whether a producer selection is refused (the strict one).
+func TestVerifyBundleForPageWithCandidateKeys(t *testing.T) {
+	for name, tc := range map[string]struct {
+		alg  int64
+		hash crypto.Hash
+	}{
+		"-49":         {envelope.COSEAlgorithmMLDSA65, crypto.SHA256},
+		"-50 SHA-384": {envelope.COSEAlgorithmMLDSA87, crypto.SHA384},
+	} {
+		t.Run(name, func(t *testing.T) {
+			signer := newMLDSASigner(t, tc.alg, 1)
+			keyed := Options{CandidateKeys: []cosekey.Key{signer.key}}
+
+			container, _ := sameKeyContainer(t, signer.record(t, "a", tc.hash), signer.record(t, "b", tc.hash))
+			join := composedExtension(t, VerifyBundleForPageWithOptions(container, keyed)).Joins
+			require.Len(t, join, 1)
+			assert.Equal(t, "agree", join[0].Derived)
+			join = composedExtension(t, VerifyBundleForPage(container)).Joins
+			require.Len(t, join, 1)
+			assert.Equal(t, "not_derivable", join[0].Result)
+
+			record := producerCapsule(t, "a", capsuleOptions{})
+			data, err := canonical.JCS(record)
+			require.NoError(t, err)
+			records := newRecords()
+			records.held[cid(record)] = StoredRecord{Capsule: data, ProducerEnvelope: signer.envelope(t, cid(record), tc.hash)}
+			built, err := BuildEvidenceBundle(t.Context(), makeLog(t, ids(record), records, -1),
+				BuildOptions{Root: cid(record), NoRange: true, CandidateKeys: keyed.CandidateKeys})
+			require.NoError(t, err)
+			carried := built["records"].([]interface{})[0].(map[string]interface{})
+
+			check := func(signature string, opts Options, verdict string, page bool) {
+				t.Helper()
+				strict := VerifyStrict(built, StrictOptions{Options: opts})
+				require.Len(t, strict.Records, 1)
+				assert.Equal(t, signature, strict.Records[0].Signature)
+				assert.Equal(t, verdict, strict.Verdict)
+				result := VerifyBundleForPageWithOptions(built, opts)
+				assert.True(t, producerSelection(result) || !page)
+				assert.Equal(t, page, Verified(result))
+				if !page {
+					assert.Equal(t, ClaimResult{Status: "fail", Findings: []string{}}, result.PerRecordMembership)
+				}
+			}
+			check(envelope.Authored, keyed, VerdictIncomplete, true)
+			check(envelope.Unchecked, Options{}, VerdictIncomplete, true)
+
+			altered := []byte(carried["signature"].(string))
+			if altered[len(altered)-1] == '0' {
+				altered[len(altered)-1] = '1'
+			} else {
+				altered[len(altered)-1] = '0'
+			}
+			carried["signature"] = string(altered)
+			check(envelope.Invalid, keyed, VerdictInvalid, false)
+			check(envelope.Unchecked, Options{}, VerdictIncomplete, true)
+		})
+	}
+}
+
+// A page reads its checkpoint under the caller's checkpoint keys, in both runs.
+func TestVerifyBundleForPageWithCheckpointKeys(t *testing.T) {
+	raw, err := os.ReadFile(fixturePath)
+	require.NoError(t, err)
+	var fixtures []keyFixture
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	require.NoError(t, decoder.Decode(&fixtures))
+	require.NotEmpty(t, fixtures)
+	empty := Options{CheckpointKeys: []checkpoint.TrustedSigner{}}
+	for _, f := range fixtures {
+		alg := map[string]int64{"ML-DSA-65": checkpoint.AlgMLDSA65, "ML-DSA-87": checkpoint.AlgMLDSA87}[f.Name]
+		public, err := hex.DecodeString(f.PublicKey)
+		require.NoError(t, err)
+		trusted, err := checkpoint.NewTrustedSigner(f.LogID, checkpoint.TrustedKey{Kty: checkpoint.KeyTypeAKP, Alg: alg, Pub: public}, checkpoint.ProfileDefault)
+		require.NoError(t, err)
+		assert.True(t, Verified(VerifyBundleForPageWithOptions(f.Bundle, Options{CheckpointKeys: []checkpoint.TrustedSigner{trusted}})), f.Name)
+		assert.False(t, Verified(VerifyBundleForPageWithOptions(f.Bundle, empty)), f.Name)
+	}
+
+	// A producer selection is read through the strict run, under the same keys.
+	source, caps, _ := testChain(t)
+	built, err := BuildEvidenceBundle(t.Context(), source, BuildOptions{Root: cid(caps[1]), NoRange: true, ClosureDepth: depth(0)})
+	require.NoError(t, err)
+	accepted := VerifyBundleForPageWithOptions(built, Options{})
+	assert.True(t, producerSelection(accepted))
+	assert.True(t, Verified(accepted))
+	refused := VerifyBundleForPageWithOptions(built, empty)
+	assert.False(t, Verified(refused))
+	assert.Equal(t, "fail", refused.PerRecordMembership.Status)
+}
+
+// A page verification calls the caller's verification callbacks as often as
+// the plain run does, though it runs the strict checks too.
+func TestVerifyBundleForPageCallsCallbacksOnce(t *testing.T) {
+	var calls int
+	state := func(map[string]interface{}) string { calls++; return RefusalSignatureVerified }
+	opts := Options{RefusalSignature: state, ResponseSignature: state}
+	var total int
+	for name, c := range composedCases(t) {
+		container, _ := cloneCase(t, c)
+		calls = 0
+		VerifyBundleWithOptions(container, opts)
+		plain := calls
+		calls = 0
+		VerifyBundleForPageWithOptions(container, opts)
+		assert.Equal(t, plain, calls, name)
+		total += plain
+	}
+	require.NotZero(t, total, "no composed vector calls a callback")
 }

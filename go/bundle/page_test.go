@@ -116,3 +116,13 @@ func TestVerifiedGate(t *testing.T) {
 	mismatch.Disclosures = append(mismatch.Disclosures, bundle.DisclosureResult{Status: "disclosure_mismatch"})
 	assert.False(t, bundle.Verified(mismatch))
 }
+
+// The page reads its extensions as the plain run does: the strict run, which
+// grades parent_witness in place, does not change them.
+func TestVerifyBundleForPageKeepsPlainExtensions(t *testing.T) {
+	vectors := loadParentWitnessVectors(t)
+	require.NotEmpty(t, vectors.Cases)
+	for _, c := range vectors.Cases {
+		assert.Equal(t, bundle.VerifyBundle(c.Bundle).Extensions, bundle.VerifyBundleForPage(c.Bundle).Extensions, c.ID)
+	}
+}

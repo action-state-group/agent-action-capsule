@@ -70,20 +70,30 @@ func Verified(result VerificationResult) bool {
 	return true
 }
 
-// VerifyBundleForPage verifies value as the TypeScript context does (bundle.ts
-// buildVerifiedBundleContext, readSelection): the plain result of
-// VerifyBundle, except that for a producer selection the strict checks did
-// not reject, interval coverage and per-record membership are the strict
-// readings (VerifyStrict). Since Bundle -02 the plain checks also read a
-// selection, against the stated checkpoint; a selection the strict checks
-// call INVALID keeps its plain claims with per-record membership failed, so
-// Verified stays false for it.
-//
-// It takes no candidate keys and is deliberately Ed25519-only: an ML-DSA
-// record signature does not verify here (see Options.CandidateKeys).
+// VerifyBundleForPage is VerifyBundleForPageWithOptions with no options. It
+// takes no candidate keys, so it is Ed25519-only: an ML-DSA record signature
+// is not checked (see Options.CandidateKeys).
 func VerifyBundleForPage(value interface{}) VerificationResult {
-	result := VerifyBundle(value)
-	strict := VerifyStrict(value, StrictOptions{})
+	return VerifyBundleForPageWithOptions(value, Options{})
+}
+
+// VerifyBundleForPageWithOptions verifies value as the TypeScript context does
+// (bundle.ts buildVerifiedBundleContext, readSelection): the plain result of
+// VerifyBundleWithOptions, except that for a producer selection the strict
+// checks did not reject, interval coverage and per-record membership are the
+// strict readings (VerifyStrict, under the same options). Since Bundle -02 the
+// plain checks also read a selection, against the stated checkpoint; a
+// selection the strict checks call INVALID keeps its plain claims with
+// per-record membership failed, so Verified stays false for it.
+//
+// The result carries no record signature verdicts (VerifyStrict's Records do).
+// Options.CandidateKeys, the caller's own, decide composed/v1 joins and
+// whether a producer selection holding an ML-DSA record is refused: with no
+// matching key the signature is unchecked, which refuses nothing.
+func VerifyBundleForPageWithOptions(value interface{}, opts Options) VerificationResult {
+	result := VerifyBundleWithOptions(value, opts)
+	// Given the plain result, so the caller's verification callbacks run once.
+	strict := verifyStrict(value, StrictOptions{Options: opts}, result)
 	switch {
 	case strict.Verdict != VerdictInvalid && producerSelection(strict.VerificationResult):
 		result.IntervalCoverage = strict.IntervalCoverage
