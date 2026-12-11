@@ -1312,6 +1312,10 @@ export function verificationCheckLists(
       ran("producer-signatures", false);
     const checkpoint = claim("checkpoint");
     if (checkpoint?.status === "pass") ran("checkpoint-signature", true);
+    // With no key the checkpoint fails on its stated log_ids alone: no
+    // signature was checked, so none is listed as failed.
+    else if (strict.checkpointUncovered === true)
+      outcome.set("checkpoint-signature", "notChecked");
     else if (checkpoint?.status === "fail") ran("checkpoint-signature", false);
     // A proof claim the strict verdict failed is never listed as checked:
     // records bound to no log position fail per-record membership.

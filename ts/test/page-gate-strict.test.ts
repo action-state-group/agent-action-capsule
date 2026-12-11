@@ -12,6 +12,7 @@ import {
   buildVerificationPageModel,
   UNVERIFIED_BUNDLE_REFUSAL,
   verificationBanner,
+  verificationCheckLists,
 } from "../src/verification-page.js";
 import { sealEvidenceBundle } from "./helpers/sealed-bundle.js";
 
@@ -242,5 +243,10 @@ describe("the two stated log_ids under a checkpoint no key covers", () => {
       "the checkpoint's log_id and the completeness certificate's must both be strings and equal (checkpoint_field_mismatch)",
     );
     expect(banner.detail).not.toContain("do not match its signature");
+    const lists = verificationCheckLists(context.bundle, context.verification, {
+      strict: context.strict!,
+    });
+    expect(lists.failed).not.toContain("checkpoint-signature");
+    expect(lists.notChecked).toContain("checkpoint-signature");
   });
 });
