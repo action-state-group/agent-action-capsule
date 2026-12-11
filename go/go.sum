@@ -1,7 +1,7 @@
 filippo.io/edwards25519 v1.2.0 h1:crnVqOiS4jqYleHd9vaKZ+HKtHfllngJIiOpNpoJsjo=
 filippo.io/edwards25519 v1.2.0/go.mod h1:xzAOLCNug/yB62zG1bQ8uziwrIqIuxhctzJT18Q77mc=
-github.com/action-state-group/checkpointed-local-log/go v0.5.0 h1:0m3aP1v/1rXg1Hw/+u6RcMZHFph/nSjfPosHn57wqEo=
-github.com/action-state-group/checkpointed-local-log/go v0.5.0/go.mod h1:EyxKl2HTyBBFyXiwypVlgbeAZXJlyvTXxmSQbmqtbZk=
+github.com/action-state-group/checkpointed-local-log/go v0.5.1-0.20261211054753-3839bc5a5eed h1:AP/H4nTp6HF38ahEBo53Xz3E9fwYZPEB0vNebiM7sUE=
+github.com/action-state-group/checkpointed-local-log/go v0.5.1-0.20261211054753-3839bc5a5eed/go.mod h1:EyxKl2HTyBBFyXiwypVlgbeAZXJlyvTXxmSQbmqtbZk=
 github.com/btcsuite/btcd/btcec/v2 v2.5.1 h1:zDnj4h0PTlFz69xIhoGGXYkkkYxPgTv/AfjBxQQLlnE=
 github.com/btcsuite/btcd/btcec/v2 v2.5.1/go.mod h1:jCw+V1Y+1y1AruEuF21h2wkWXiPBlAPE78UJHxwqdDk=
 github.com/btcsuite/btcd/chainhash/v2 v2.0.0 h1:PMLlSloHJuEeB80XG9EjpXWNEKAZAMLl6YHZ6YsEuoA=

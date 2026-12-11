@@ -6,6 +6,7 @@ import type { TrustedKey } from "@action-state-group/cll";
 import {
   requireCheckpointKeySupport,
   snapshotCheckpointKeys,
+  checkpointRefusal,
 } from "./cll-checkpoint.js";
 import {
   decodeStrictJson,
@@ -217,7 +218,9 @@ export interface VerifyBundleOptions extends CategoryCoverageInputs {
    * given, an Ed25519 checkpoint verifies under the key its `kid` carries.
    * Given, empty included, a checkpoint verifies only under a key trusted for
    * its log, which is how an ML-DSA checkpoint is checked. Refused (throws)
-   * where the loaded cll cannot take keys, as in a browser build.
+   * where the loaded cll cannot take keys, as in a browser build of a cll
+   * without `checkpointOutcome`. A checkpoint no key covers is `withheld`
+   * (`checkpoint_unverified`).
    */
   readonly checkpointKeys?: readonly TrustedKey[];
   /**
@@ -791,9 +794,12 @@ async function strict(
     intervalCoverage,
     perRecordMembership,
     strict: {
+      // A parent-log-witness checkpoint that no key covers is also
+      // something not shown.
       verdict: failed
         ? "INVALID"
-        : claims.every((claim) => claim.status === "pass")
+        : claims.every((claim) => claim.status === "pass") &&
+            !parentWitness?.findings.includes("checkpoint_unverified")
           ? "VALID"
           : "INCOMPLETE",
       kindOk: true,
@@ -922,8 +928,20 @@ async function strictCheckpoint(
     checkpointMetadata,
     checkpointKeys,
   );
-  if (signed === undefined)
-    return { claim: fail("checkpoint_signature_invalid") };
+  if (signed === undefined) {
+    const refusal = await checkpointRefusal(cose, checkpointKeys);
+    if (refusal === "no-covering-key")
+      return {
+        claim: { status: "withheld", findings: ["checkpoint_unverified"] },
+      };
+    return {
+      claim: fail(
+        refusal === "malformed"
+          ? "checkpoint_signature_malformed"
+          : "checkpoint_signature_invalid",
+      ),
+    };
+  }
   const findings = [
     ...SIGNED_CHECKPOINT_FIELDS.filter(
       (name) =>
@@ -1354,10 +1372,14 @@ async function authenticateCheckpoint(
   const checkpointMetadata = await loadCheckpointMetadata();
   if (!checkpointMetadata) return "unverified";
   try {
-    const metadata = await checkpointMetadata(
-      base64UrlDecode(checkpoint.cose),
-      checkpointKeys,
-    );
+    const cose = base64UrlDecode(checkpoint.cose);
+    const metadata = await checkpointMetadata(cose, checkpointKeys);
+    // A checkpoint no key covers was not checked.
+    if (
+      metadata === undefined &&
+      (await checkpointRefusal(cose, checkpointKeys)) === "no-covering-key"
+    )
+      return "unverified";
     return metadata &&
       metadata.logId === logId &&
       metadata.size === BigInt(size) &&
@@ -1906,8 +1928,9 @@ export interface VerifiedBundleContextOptions {
    * The keys the caller trusts to sign checkpoints, as in
    * {@link VerifyBundleOptions.checkpointKeys}. Given, empty included, a
    * checkpoint verifies only under a key trusted for its log; an ML-DSA
-   * checkpoint needs its key here. A browser build throws on the option. A
-   * builder handed a raw bundle has no keys: build the context first and pass
+   * checkpoint needs its key here. A browser build takes Ed25519 keys only,
+   * so there an ML-DSA checkpoint is never checked. A checkpoint no key
+   * covers reads as unverified, not as failed. A builder handed a raw bundle has no keys: build the context first and pass
    * it on.
    */
   readonly checkpointKeys?: readonly TrustedKey[];
@@ -2089,12 +2112,24 @@ function deepFreeze<T>(value: T): T {
  * the stated checkpoint. A page shows a selection only on the strict reading:
  * one the strict checks call INVALID, or that a page without Ed25519 cannot
  * check strictly, keeps its plain claims with per-record membership failed,
- * so the page refuses it as it did before -02.
+ * so the page refuses it as it did before -02. A selection whose checkpoint
+ * no key covers was not checked, not refused: it keeps its plain claims,
+ * per-record membership qualified `checkpoint_unverified`.
  */
 function readSelection(
   plain: BundleVerificationResult,
   strict: StrictBundleVerificationResult | undefined,
 ): BundleVerificationResult {
+  if (
+    strict !== undefined &&
+    strict.strict.verdict !== "INVALID" &&
+    strict.strict.claims.some(
+      (claim) =>
+        claim.name === "checkpoint" &&
+        claim.findings.includes("checkpoint_unverified"),
+    )
+  )
+    return plain;
   if (
     strict !== undefined &&
     strict.strict.verdict !== "INVALID" &&

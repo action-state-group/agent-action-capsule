@@ -25,6 +25,7 @@ import {
   parseProof,
   requireCheckpointKeySupport,
   signedCheckpointFields,
+  checkpointRefusal,
   snapshotCheckpointKeys,
   uint,
   verifyProof,
@@ -116,21 +117,36 @@ async function treeRoot(
 
 /**
  * Verify `stated.checkpoint.cose`: "malformed" when it is not unpadded
- * canonical base64url, "invalid" when the octets do not verify, else the
- * signed fields and the octets.
+ * canonical base64url or does not decode as a checkpoint, "uncovered" when no
+ * key covers it, "invalid" when it otherwise does not verify, else the signed
+ * fields and the octets.
  */
 async function signedCheckpoint(
   stated: unknown,
   checkpointKeys?: readonly TrustedKey[],
 ): Promise<
-  "malformed" | "invalid" | { signed: SignedCheckpointFields; cose: Uint8Array }
+  | "malformed"
+  | "uncovered"
+  | "invalid"
+  | { signed: SignedCheckpointFields; cose: Uint8Array }
 > {
   const checkpoint = object(stated) ? stated.checkpoint : undefined;
   const cose = decodeCose(object(checkpoint) ? checkpoint.cose : undefined);
   if (cose === undefined) return "malformed";
   const signed = await signedCheckpointFields(cose, undefined, checkpointKeys);
-  return signed === undefined ? "invalid" : { signed, cose };
+  if (signed !== undefined) return { signed, cose };
+  const refusal = await checkpointRefusal(cose, checkpointKeys);
+  if (refusal === "no-covering-key") return "uncovered";
+  return refusal === "malformed" ? "malformed" : "invalid";
 }
+
+/** A checkpoint the block depends on was not checked. */
+const unverified = (): ParentWitnessResult => ({
+  status: "withheld",
+  findings: ["checkpoint_unverified"],
+  extent: null,
+  receipts: [],
+});
 
 /**
  * Check a `parent-log-witness/v1` block against the Bundle's SIGNED
@@ -142,7 +158,7 @@ async function signedCheckpoint(
  * when the optional peer `@action-state-group/cll` is not installed.
  * `checkpointKeys`, as in `verifyBundle`, are what the block's earlier and
  * parent checkpoints verify under; given them where cll cannot take keys (a
- * browser build), it throws.
+ * browser build of a cll without `checkpointOutcome`), it throws.
  */
 export async function verifyParentLogWitness(
   block: unknown,
@@ -153,13 +169,7 @@ export async function verifyParentLogWitness(
 ): Promise<ParentWitnessResult> {
   const keys = snapshotCheckpointKeys(checkpointKeys);
   await requireCheckpointKeySupport(keys);
-  if (signed === undefined || cose === undefined)
-    return {
-      status: "withheld",
-      findings: ["checkpoint_unverified"],
-      extent: null,
-      receipts: [],
-    };
+  if (signed === undefined || cose === undefined) return unverified();
   if (!object(block)) return failed("parent_witness_malformed");
   const { leafCount, verifyConsistency } = await requireCll(
     "verifying a parent log witness",
@@ -174,6 +184,7 @@ export async function verifyParentLogWitness(
       return failed("parent_witness_earlier_checkpoint_malformed");
     if (prior === "invalid")
       return failed("parent_witness_earlier_checkpoint_signature_invalid");
+    if (prior === "uncovered") return unverified();
     if (
       prior.signed.key_id !== signed.key_id ||
       prior.signed.log_id !== signed.log_id ||
@@ -239,6 +250,7 @@ export async function verifyParentLogWitness(
     return failed("parent_witness_parent_checkpoint_malformed");
   if (parentCheckpoint === "invalid")
     return failed("parent_witness_parent_checkpoint_signature_invalid");
+  if (parentCheckpoint === "uncovered") return unverified();
   const parentSigned = parentCheckpoint.signed;
   if (parentSigned.key_id !== signed.key_id)
     return failed("parent_witness_parent_signer_differs");

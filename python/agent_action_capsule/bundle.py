@@ -167,7 +167,9 @@ class BundleVerificationResult:
     ``verify_bundle(..., strict=True)`` and stay ``None`` or empty otherwise.
     In strict mode ``interval_coverage`` and ``per_record_membership`` are the
     strict readings: with no signed checkpoint, a claim that did not fail is
-    ``withheld`` (``checkpoint_unverified``).
+    ``withheld`` (``checkpoint_unverified``). A ``checkpoint.cose`` that no
+    key here covers is such a case: it was not checked, so the ``checkpoint``
+    claim is ``withheld`` (``checkpoint_unverified``), not failed.
     """
 
     bundle_digest: str | None
@@ -243,11 +245,15 @@ class BundleVerificationResult:
     @property
     def verdict(self) -> str | None:
         """Strict mode: ``VALID`` (every claim passed), ``INCOMPLETE`` (nothing
-        failed, something is not shown) or ``INVALID``; ``None`` otherwise."""
+        failed, something is not shown) or ``INVALID``; ``None`` otherwise.
+        A parent-log-witness checkpoint that no key covers is also something
+        not shown."""
         if self.kind_ok is None:
             return None
         if not self.ok:
             return "INVALID"
+        if self.parent_witness is not None and "checkpoint_unverified" in self.parent_witness.findings:
+            return "INCOMPLETE"
         return "VALID" if all(claim.status == "pass" for _, claim in self.claims) else "INCOMPLETE"
 
 
@@ -659,6 +665,25 @@ def _checkpoint_keys(checkpoint_keys: Sequence[Any] | None) -> tuple[Any, ...] |
     return tuple(checkpoint_keys)
 
 
+def _refusal(cose: bytes, checkpoint_keys: Sequence[Any] | None) -> str | None:
+    """Why CLL's verifier did not accept a statement, asked only after it did
+    not: CLL's ``checkpoint_outcome`` (``no-covering-key``,
+    ``signature-invalid``, ``malformed``, or ``verified`` where its verifiers
+    differ), ``unavailable`` when a covering key exists and this runtime
+    cannot verify its algorithm, or ``None`` when the installed CLL cannot
+    say."""
+    try:
+        from cll.checkpoint import checkpoint_outcome
+    except ImportError:
+        return None
+    from cryptography.exceptions import UnsupportedAlgorithm
+
+    try:
+        return checkpoint_outcome(cose, trusted_keys=checkpoint_keys)
+    except UnsupportedAlgorithm:
+        return "unavailable"
+
+
 def _strict_checkpoint(
     stated: Mapping[str, Any], certificate: Mapping[str, Any], checkpoint_keys: Sequence[Any] | None = None
 ) -> tuple[ClaimResult, dict[str, Any], bytes | None]:
@@ -683,6 +708,13 @@ def _strict_checkpoint(
     except (ValueError, TypeError, binascii.Error):
         return ClaimResult("fail", ("checkpoint_signature_malformed",)), {}, None
     if not verified.ok or verified.decoded is None:
+        refusal = _refusal(cose, checkpoint_keys)
+        if refusal == "no-covering-key":
+            return ClaimResult("withheld", ("checkpoint_unverified",)), {}, None
+        if refusal == "unavailable":
+            return ClaimResult("withheld", ("checkpoint_verifier_unavailable",)), {}, None
+        if refusal == "malformed":
+            return ClaimResult("fail", ("checkpoint_signature_malformed",)), {}, None
         return ClaimResult("fail", ("checkpoint_signature_invalid",)), {}, None
     signed = {name: getattr(verified.decoded, name) for name in _SIGNED_CHECKPOINT_FIELDS}
     mismatched = tuple(
@@ -1066,14 +1098,18 @@ def _plain_selected(
 def _authenticate_checkpoint(
     checkpoint: Mapping[str, Any], log_id: str, root: bytes, size: int, checkpoint_keys: Sequence[Any] | None
 ) -> str:
-    """Verify an optional portable CLL COSE checkpoint; never trust its presence."""
+    """Verify an optional portable CLL COSE checkpoint; never trust its presence.
+    One that no key here covers was not checked: ``unverified``."""
     if "cose" not in checkpoint:
         return "unverified"
     encoded = checkpoint["cose"]
     if not isinstance(encoded, str) or not _B64URL.fullmatch(encoded):
         return "invalid"
     try:
-        result = _verify_checkpoint_cose(_b64url_decode(encoded), checkpoint_keys)
+        cose = _b64url_decode(encoded)
+        result = _verify_checkpoint_cose(cose, checkpoint_keys)
+        if not result.ok and _refusal(cose, checkpoint_keys) in ("no-covering-key", "unavailable"):
+            return "unverified"
         decoded = result.decoded
         return (
             "verified"

@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: BSD-3-Clause
+package bundle
+
+import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"testing"
+
+	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// outcomeCasesPath is the case file the Python, Rust and TypeScript tests read
+// too (python/scripts/checkpoint_outcome_cases.py writes it).
+const outcomeCasesPath = "../../python/tests/testdata/bundle-checkpoint-outcome-cases.json"
+
+type outcomeCase struct {
+	ID             string                 `json:"id"`
+	CheckpointKeys *[]string              `json:"checkpoint_keys"`
+	Bundle         map[string]interface{} `json:"bundle"`
+	Expect         map[string]interface{} `json:"expect"`
+}
+
+type outcomeCases struct {
+	Keys map[string]struct {
+		LogID     string `json:"log_id"`
+		Alg       int64  `json:"alg"`
+		PublicKey string `json:"public_key_hex"`
+	} `json:"keys"`
+	Cases []outcomeCase `json:"cases"`
+}
+
+func loadOutcomeCases(t *testing.T) outcomeCases {
+	t.Helper()
+	data, err := os.ReadFile(outcomeCasesPath)
+	require.NoError(t, err)
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	var cases outcomeCases
+	require.NoError(t, decoder.Decode(&cases))
+	require.NotEmpty(t, cases.Cases)
+	return cases
+}
+
+// options gives a case's keys: nil for no key list, a non-nil slice, even an
+// empty one, for a list.
+func (cases outcomeCases) options(t *testing.T, c outcomeCase) Options {
+	t.Helper()
+	if c.CheckpointKeys == nil {
+		return Options{}
+	}
+	trusted := []checkpoint.TrustedSigner{}
+	for _, name := range *c.CheckpointKeys {
+		key := cases.Keys[name]
+		public, err := hex.DecodeString(key.PublicKey)
+		require.NoError(t, err)
+		trustedKey := checkpoint.TrustedKey{Kty: checkpoint.KeyTypeAKP, Alg: key.Alg, Pub: public}
+		if key.Alg == checkpoint.AlgEdDSA || key.Alg == checkpoint.AlgEd25519 {
+			trustedKey = checkpoint.TrustedKey{Kty: checkpoint.KeyTypeOKP, Crv: checkpoint.CurveEd25519, Pub: public}
+		}
+		signer, err := checkpoint.NewTrustedSigner(key.LogID, trustedKey, checkpoint.ProfileDefault)
+		require.NoError(t, err)
+		trusted = append(trusted, signer)
+	}
+	return Options{CheckpointKeys: trusted}
+}
+
+func claimShape(status string, findings []string) map[string]interface{} {
+	out := []interface{}{}
+	for _, finding := range findings {
+		out = append(out, finding)
+	}
+	return map[string]interface{}{"status": status, "findings": out}
+}
+
+func TestCheckpointOutcomeCases(t *testing.T) {
+	cases := loadOutcomeCases(t)
+	for _, c := range cases.Cases {
+		t.Run(c.ID, func(t *testing.T) {
+			opts := cases.options(t, c)
+			strict := VerifyStrict(c.Bundle, StrictOptions{Options: opts})
+			got := map[string]interface{}{
+				"verdict":               strict.Verdict,
+				"interval_coverage":     claimShape(strict.IntervalCoverage.Status, strict.IntervalCoverage.Findings),
+				"per_record_membership": claimShape(strict.PerRecordMembership.Status, strict.PerRecordMembership.Findings),
+			}
+			for _, claim := range strict.Claims {
+				if claim.Name == "checkpoint" {
+					got["checkpoint"] = claimShape(claim.Status, claim.Findings)
+				}
+			}
+			if _, expected := c.Expect["plain"]; expected {
+				plain := VerifyBundleWithOptions(c.Bundle, opts)
+				got["plain"] = map[string]interface{}{
+					"interval_coverage":     claimShape(plain.IntervalCoverage.Status, plain.IntervalCoverage.Findings),
+					"per_record_membership": claimShape(plain.PerRecordMembership.Status, plain.PerRecordMembership.Findings),
+				}
+			}
+			if _, expected := c.Expect["parent_witness"]; expected {
+				require.NotNil(t, strict.ParentWitness)
+				got["parent_witness"] = claimShape(strict.ParentWitness.Status, strict.ParentWitness.Findings)
+			}
+			assert.Equal(t, c.Expect, got)
+
+			// The page gate refuses only what strict verification rejects: a
+			// checkpoint it could not check is not a failed page.
+			page := VerifyBundleForPageWithOptions(c.Bundle, opts)
+			assert.Equal(t, strict.Verdict != VerdictInvalid, Verified(page))
+		})
+	}
+}

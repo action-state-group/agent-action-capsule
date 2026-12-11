@@ -51,6 +51,16 @@ pub struct ParentWitnessResult {
 }
 
 impl ParentWitnessResult {
+    /// A checkpoint the block depends on was not checked.
+    fn unverified() -> Self {
+        ParentWitnessResult {
+            status: "withheld".to_string(),
+            findings: vec!["checkpoint_unverified".to_string()],
+            extent: None,
+            receipts: Vec::new(),
+        }
+    }
+
     fn fail(finding: &str) -> Self {
         ParentWitnessResult {
             status: "fail".to_string(),
@@ -107,11 +117,13 @@ fn tree_root(leaf: [u8; 32], index: u64, path: &[[u8; 32]]) -> [u8; 32] {
 
 enum SignedError {
     Malformed,
+    Uncovered,
     Invalid,
 }
 
 /// Verifies `stated.checkpoint.cose`: `Malformed` when it is not unpadded
-/// canonical base64url, `Invalid` when the octets do not verify.
+/// canonical base64url or does not decode as a checkpoint, `Uncovered` when
+/// no key covers it, `Invalid` when it otherwise does not verify.
 fn signed_checkpoint(
     stated: Option<&Value>,
     trusted: super::TrustedKeys,
@@ -128,7 +140,11 @@ fn signed_checkpoint(
     let verified = super::verify_checkpoint(&cose, trusted);
     match verified.decoded {
         Some(decoded) if verified.ok => Ok((SignedCheckpoint::from(&decoded), cose)),
-        _ => Err(SignedError::Invalid),
+        _ => Err(match cll::checkpoint::checkpoint_outcome(&cose, trusted) {
+            cll::checkpoint::CheckpointOutcome::Malformed => SignedError::Malformed,
+            cll::checkpoint::CheckpointOutcome::NoCoveringKey => SignedError::Uncovered,
+            _ => SignedError::Invalid,
+        }),
     }
 }
 
@@ -205,14 +221,7 @@ pub(super) fn verify_inner(
 ) -> ParentWitnessResult {
     let (signed, checkpoint_cose) = match signed {
         Some(s) => s,
-        None => {
-            return ParentWitnessResult {
-                status: "withheld".to_string(),
-                findings: vec!["checkpoint_unverified".to_string()],
-                extent: None,
-                receipts: Vec::new(),
-            }
-        }
+        None => return ParentWitnessResult::unverified(),
     };
     let block = match block.as_object() {
         Some(b) => b,
@@ -226,6 +235,7 @@ pub(super) fn verify_inner(
             Err(SignedError::Malformed) => {
                 return ParentWitnessResult::fail("parent_witness_earlier_checkpoint_malformed")
             }
+            Err(SignedError::Uncovered) => return ParentWitnessResult::unverified(),
             Err(SignedError::Invalid) => {
                 return ParentWitnessResult::fail(
                     "parent_witness_earlier_checkpoint_signature_invalid",
@@ -300,6 +310,7 @@ pub(super) fn verify_inner(
         Err(SignedError::Malformed) => {
             return ParentWitnessResult::fail("parent_witness_parent_checkpoint_malformed")
         }
+        Err(SignedError::Uncovered) => return ParentWitnessResult::unverified(),
         Err(SignedError::Invalid) => {
             return ParentWitnessResult::fail("parent_witness_parent_checkpoint_signature_invalid")
         }

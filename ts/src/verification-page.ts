@@ -1040,6 +1040,10 @@ export const VERIFICATION_CHECK_TECHNICAL_NAMES: Readonly<
 export const CHECKPOINT_NOT_CHECKED_NOTE =
   "This page could not check it, so the range and membership checks rest on a checkpoint the producer asserted.";
 
+/** {@link CHECKPOINT_NOT_CHECKED_NOTE} for a Bundle with no range check. */
+export const CHECKPOINT_NOT_CHECKED_SELECTION_NOTE =
+  "This page could not check it, so the membership check rests on a checkpoint the producer asserted.";
+
 /** The words a list item shows for `id` under `list`. */
 export function verificationCheckWords(
   id: VerificationCheckId,
@@ -1050,7 +1054,7 @@ export function verificationCheckWords(
   return id === "checkpoint-signature" &&
     list === "notChecked" &&
     lists.passedWithoutCheckpoint
-    ? `${words} ${CHECKPOINT_NOT_CHECKED_NOTE}`
+    ? `${words} ${lists.page.includes("range") ? CHECKPOINT_NOT_CHECKED_NOTE : CHECKPOINT_NOT_CHECKED_SELECTION_NOTE}`
     : words;
 }
 
@@ -1142,8 +1146,10 @@ export function verificationCheckLists(
     if (membership.status === "withheld")
       outcome.set("membership", "notChecked");
     else ran("membership", membership.status === "pass");
-    if (signed && membership.findings.includes("checkpoint_unverified"))
+    if (signed && membership.findings.includes("checkpoint_unverified")) {
       outcome.set("checkpoint-signature", "notChecked");
+      passedWithoutCheckpoint = membership.status === "pass";
+    }
   }
 
   const disclosed = verified.disclosures.filter((d) => d.status !== "withheld");

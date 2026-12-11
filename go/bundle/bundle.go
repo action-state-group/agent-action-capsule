@@ -512,6 +512,10 @@ func authenticateCheckpoint(checkpointValue map[string]interface{}, logID string
 	}
 	record, err := checkpoint.ParseRecord(cose)
 	if err != nil || witness.VerifyCheckpointRecord(record, trusted) != nil {
+		// A checkpoint no key covers was not checked.
+		if checkpoint.StatementOutcome(cose, trusted) == checkpoint.OutcomeNoCoveringKey {
+			return "unverified"
+		}
 		return "invalid"
 	}
 	payload := record.Payload()

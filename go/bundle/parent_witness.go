@@ -55,25 +55,32 @@ func uintValue(value interface{}) (uint64, bool) {
 	return uint64(parsed), true
 }
 
-// signedCheckpointOf verifies stated["checkpoint"]["cose"]. malformed is true
-// when the value is not unpadded canonical base64url; invalid when the octets
-// do not verify as a CLL COSE checkpoint under its own key.
-func signedCheckpointOf(stated interface{}, trusted []checkpoint.TrustedSigner) (signed witness.SignedCheckpoint, cose []byte, malformed, invalid bool) {
+// signedCheckpointOf verifies stated["checkpoint"]["cose"] under the signers
+// the caller trusts. Its outcome is malformed when the value is not unpadded
+// canonical base64url or does not decode as a checkpoint, no-covering-key
+// when no signer covers it, and signature-invalid when it otherwise does not
+// verify; the signed fields and octets come only with verified.
+func signedCheckpointOf(stated interface{}, trusted []checkpoint.TrustedSigner) (witness.SignedCheckpoint, []byte, checkpoint.Outcome) {
+	none := witness.SignedCheckpoint{}
 	object, _ := stated.(map[string]interface{})
-	checkpoint, _ := object["checkpoint"].(map[string]interface{})
-	encoded, isString := checkpoint["cose"].(string)
+	nested, _ := object["checkpoint"].(map[string]interface{})
+	encoded, isString := nested["cose"].(string)
 	if !isString || !b64url.MatchString(encoded) {
-		return signed, nil, true, false
+		return none, nil, checkpoint.OutcomeMalformed
 	}
 	cose, err := strictB64URL.DecodeString(encoded)
 	if err != nil {
-		return signed, nil, true, false
+		return none, nil, checkpoint.OutcomeMalformed
 	}
-	signed, err = witness.ParseSignedCheckpointWithKeys(cose, trusted)
+	signed, err := witness.ParseSignedCheckpointWithKeys(cose, trusted)
 	if err != nil {
-		return signed, nil, false, true
+		outcome := checkpoint.StatementOutcome(cose, trusted)
+		if outcome == checkpoint.OutcomeVerified {
+			outcome = checkpoint.OutcomeSignatureInvalid
+		}
+		return none, nil, outcome
 	}
-	return signed, cose, false, false
+	return signed, cose, checkpoint.OutcomeVerified
 }
 
 // parseConsistencyProof reads the block's consistency proof, or reports false
@@ -166,12 +173,14 @@ func VerifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedChe
 
 	covered, coveredCOSE := *signed, checkpointCOSE
 	if earlier, present := object["earlier"]; present {
-		prior, priorCOSE, malformed, invalid := signedCheckpointOf(earlier, trusted)
-		if malformed {
+		prior, priorCOSE, outcome := signedCheckpointOf(earlier, trusted)
+		switch outcome {
+		case checkpoint.OutcomeMalformed:
 			return parentWitnessFail("parent_witness_earlier_checkpoint_malformed")
-		}
-		if invalid {
+		case checkpoint.OutcomeSignatureInvalid:
 			return parentWitnessFail("parent_witness_earlier_checkpoint_signature_invalid")
+		case checkpoint.OutcomeNoCoveringKey:
+			return ParentWitnessResult{Status: witness.StatusWithheld, Findings: []string{"checkpoint_unverified"}}
 		}
 		if prior.KeyID != signed.KeyID || prior.LogID != signed.LogID || prior.MMRSize >= signed.MMRSize {
 			return parentWitnessFail("parent_witness_earlier_checkpoint_not_this_log")
@@ -212,12 +221,14 @@ func VerifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedChe
 	}
 	root := parentWitnessRoot(leaf, index, path)
 
-	parentSigned, parentCOSE, malformed, invalid := signedCheckpointOf(object["parent"], trusted)
-	if malformed {
+	parentSigned, parentCOSE, outcome := signedCheckpointOf(object["parent"], trusted)
+	switch outcome {
+	case checkpoint.OutcomeMalformed:
 		return parentWitnessFail("parent_witness_parent_checkpoint_malformed")
-	}
-	if invalid {
+	case checkpoint.OutcomeSignatureInvalid:
 		return parentWitnessFail("parent_witness_parent_checkpoint_signature_invalid")
+	case checkpoint.OutcomeNoCoveringKey:
+		return ParentWitnessResult{Status: witness.StatusWithheld, Findings: []string{"checkpoint_unverified"}}
 	}
 	if parentSigned.KeyID != signed.KeyID {
 		return parentWitnessFail("parent_witness_parent_signer_differs")

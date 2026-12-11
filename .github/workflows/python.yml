@@ -14,8 +14,24 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  cll:
+    name: Resolve the checkpointed-local-log snapshot
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Once per run, so every job tests the same commit (scripts/cll_source.py).
+      - id: resolve
+        run: |
+          sha=$(python3 scripts/cll_source.py resolve)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
   test:
     runs-on: ubuntu-24.04
+    needs: cll
+    env:
+      CLL_REF: ${{ needs.cll.outputs.sha }}
     strategy:
       matrix:
         python-version: ["3.9", "3.12"]
@@ -27,12 +43,12 @@ jobs:
         working-directory: python
         run: pip install -e ".[dev,transparent,anchor]"
       - name: install cll reference (bundle completeness proofs)
-        # The evidence-bundle vectors verify against real CLL MMR proofs, and the
-        # strict-mode vectors against its COSE checkpoint verifier; the ML-DSA
-        # checkpoint-key tests need 0.11.0+. Install
-        # the released checkpointed-local-log reference (import package `cll`) so
-        # they actually run instead of importorskip-skipping.
-        run: pip install "checkpointed-local-log>=0.11,<0.12"
+        # The evidence-bundle vectors verify against real CLL MMR proofs and its
+        # COSE checkpoint verifier. Install checkpointed-local-log (import
+        # package `cll`) from this run's source snapshot, not a release.
+        run: |
+          python scripts/cll_source.py fetch "$RUNNER_TEMP/cll"
+          python scripts/cll_source.py python "$RUNNER_TEMP/cll" "$(command -v python)"
       - name: require cll importable (the bundle vectors use importorskip; fail loud in CI)
         # test_bundle_vectors.py importorskips cll so local dev without it still runs the
         # rest of the suite; here cll MUST be present, so a broken/empty install fails the

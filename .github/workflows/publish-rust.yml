@@ -109,10 +109,25 @@ jobs:
           CRATE: ${{ steps.tag.outputs.crate }}
         run: cargo package --locked --list -p "$CRATE"
 
+      # CI tests against a checkpointed-local-log source snapshot; the crate
+      # that ships must also work with the lowest release its manifest allows.
+      - name: Tests pass with the released checkpointed-local-log
+        if: steps.tag.outputs.crate == 'agent-action-capsule'
+        run: |
+          set -euo pipefail
+          floor=$(cargo metadata --no-deps --format-version 1 --locked \
+            | jq -r '.packages[] | select(.name == "agent-action-capsule") | .dependencies[]
+                     | select(.name == "checkpointed-local-log") | .req' \
+            | sed -E 's/^[^0-9]*([0-9.]+).*/\1/')
+          cargo update -p checkpointed-local-log --precise "$floor"
+          cargo test --locked -p agent-action-capsule --features strict \
+            --test bundle_strict_vectors --test bundle_checkpoint_keys
+          git checkout -- Cargo.lock
+
       - name: Publish dry run (no upload)
         env:
           CRATE: ${{ steps.tag.outputs.crate }}
-        run: cargo publish --locked --dry-run -p "$CRATE"
+        run: cargo publish --locked --dry-run --all-features -p "$CRATE"
 
   publish:
     name: publish to crates.io

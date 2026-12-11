@@ -14,6 +14,10 @@ crate, Python 3.9, Rust feature combinations, the cross-language interlocks,
 vector regeneration and drift checks, browser conformance, the spec rebuild,
 packaging, the pinned legacy verifier and the secret-term scans.
 
+Tests run against the checkpointed-local-log source snapshot CI uses
+(scripts/cll_source.py), fetched when a step needs it. Rust steps update
+rust/Cargo.lock for it and restore the file before exiting.
+
 Needs git, uv, and for the trees a change touches, Go, npm or Rust.
 """
 import json
@@ -27,16 +31,25 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PYTHON = "3.12"
-# The extras python.yml installs, with the CLL reference the bundle tests need
-# and jsonschema for the schema tests: without either they are skipped, not failed.
-PY_ENV = ["--with-editable", "python[dev,transparent,anchor]", "--with", "checkpointed-local-log>=0.11,<0.12",
-          "--with", "jsonschema"]
+# Where the checkpointed-local-log snapshot goes; main() uses a temporary directory.
+CLL = "CLL"
 SCHEMA_ENV = ["--with-editable", "python[envelope]", "--with", "jsonschema"]
 SPEC_CHECKS = [
     ["check_verdict_class_refs.py"],
 ]
 # Names too common to say which test reads a changed file.
 GENERIC_NAMES = {"README.md", "CHANGELOG.md", "SHA256SUMS", "vectors.json", "manifest.json", "input.json", "expected.json"}
+
+
+def py_env(extras, cll):
+    """The extras python.yml installs, with the CLL snapshot the bundle tests
+    need and jsonschema for the schema tests: without either they are skipped,
+    not failed."""
+    return ["--with-editable", extras, "--with", cll + "/src/python", "--with", "jsonschema"]
+
+
+def cll_step(*args):
+    return step(["python3", "scripts/cll_source.py", *args])
 
 
 def uv(env, *args):
@@ -142,7 +155,7 @@ def select(root, files):
     return sel
 
 
-def plan(root, files, base, base_allowlist):
+def plan(root, files, base, base_allowlist, cll=CLL):
     """The commands for a change, as (argv, directory relative to root)."""
     under = lambda *prefixes: any(f.startswith(prefixes) for f in files)
     sel = select(root, files)
@@ -153,10 +166,21 @@ def plan(root, files, base, base_allowlist):
     ]
     steps += [step(["bash", "-n", f]) for f in files if f.endswith(".sh") and (root / f).is_file()]
 
+    python_all, python_tests = sel["python_all"], sorted(sel["python"])
+    python = bool(python_all or python_tests)
+    go = bool(sel["go"])
+    ts = bool(sel["ts_all"] or sel["ts"] or under("ts/"))
+    rust = bool(sel["rust_all"] or sel["rust"] or sel["rust_tests"])
+    if python or go or ts or rust or under(".github/"):
+        steps.append(cll_step("fetch", cll + "/src"))
+    if go:
+        steps.append(cll_step("go", cll + "/src", cll + "/go"))
+
     if under(".github/"):
         steps += [
             step(uv([], "python", ".github/neutrality_scan.py", "--self-test")),
-            step(uv(PY_ENV, "python", "-m", "pytest", "-q", ".github/test_leak_lint.py", ".github/test_release.py")),
+            step(uv(py_env("python[dev,transparent,anchor]", cll),
+                    "python", "-m", "pytest", "-q", ".github/test_leak_lint.py", ".github/test_release.py")),
             step(["python3", "-m", "unittest", "-v", "test_changelog_fragments"], ".github"),
         ]
     if under("scripts/"):
@@ -172,10 +196,10 @@ def plan(root, files, base, base_allowlist):
     if under("spec/"):
         steps += [step(["python3", *check], "spec") for check in SPEC_CHECKS]
 
-    python_all, python_tests = sel["python_all"], sorted(sel["python"])
-    if python_all or python_tests:
+    if python:
         # ruff reads the whole tree; the import fails loudly when CLL or jsonschema is missing.
-        env = ["--with-editable", ".[dev,transparent,anchor]", *PY_ENV[2:]]
+        # The command runs in python/, so a relative snapshot path starts there.
+        env = py_env(".[dev,transparent,anchor]", cll if os.path.isabs(cll) else "../" + cll)
         steps += [
             step(uv(env, "python", "-c", "import cll.checkpoint, cll.checkpoint.index, jsonschema"), "python"),
             step(uv(env, "python", "-m", "ruff", "check", "."), "python"),
@@ -183,7 +207,7 @@ def plan(root, files, base, base_allowlist):
                     *([] if python_all else python_tests)), "python"),
         ]
 
-    if sel["go"]:
+    if go:
         packages = ["./..."] if "./..." in sel["go"] else sorted(sel["go"])
         steps += [
             # gofmt exits 0 when it lists files, so both are checked.
@@ -193,10 +217,12 @@ def plan(root, files, base, base_allowlist):
             step(["go", "test", "-count=1", "-race", *packages], "go"),
         ]
 
-    if sel["ts_all"] or sel["ts"] or under("ts/"):
+    if ts:
         # Prettier also reads ts/'s Markdown.
         steps += [
             step(["npm", "ci"], "ts"),
+            cll_step("ts-pack", cll + "/src", cll + "/ts"),
+            cll_step("ts-install", cll + "/ts"),
             step(["npm", "run", "format:check"], "ts"),
             step(["npm", "run", "typecheck"], "ts"),
         ]
@@ -205,7 +231,8 @@ def plan(root, files, base, base_allowlist):
         elif sel["ts"]:
             steps.append(step(["npx", "vitest", "related", "--run", *sorted(sel["ts"])], "ts"))
 
-    if sel["rust_all"] or sel["rust"] or sel["rust_tests"]:
+    if rust:
+        steps.append(cll_step("rust-on", cll + "/src"))
         steps.append(step(["cargo", "fmt", "--check"], "rust"))
         packages = [["--workspace"]] if sel["rust_all"] else [["-p", crate] for crate in sorted(sel["rust"])]
         for package in packages:
@@ -244,15 +271,26 @@ def main(argv):
     with tempfile.TemporaryDirectory() as tmp:
         allowlist_path = os.path.join(tmp, "neutrality-dependencies.json")
         Path(allowlist_path).write_bytes(allowlist)
-        steps = plan(ROOT, files, base, allowlist_path)
+        cll = os.path.realpath(os.path.join(tmp, "cll"))
+        steps = plan(ROOT, files, base, allowlist_path, cll)
         print("check_touched: %d changed files since %s" % (len(files), base), flush=True)
-        for command, cwd in steps:
-            print("+ (%s) %s" % (cwd, " ".join(shlex.quote(a) for a in command)), flush=True)
-            if not listing:
+        patched = False
+        try:
+            for command, cwd in steps:
+                print("+ (%s) %s" % (cwd, " ".join(shlex.quote(a) for a in command)), flush=True)
+                if listing:
+                    continue
                 status = subprocess.run(command, cwd=ROOT / cwd, env=env, stdin=subprocess.DEVNULL).returncode
                 if status != 0:
                     print("check_touched: FAILED (exit %d): %s" % (status, " ".join(command)), file=sys.stderr)
                     return 1
+                if command[:3] == ["python3", "scripts/cll_source.py", "go"]:
+                    # Every later go command builds against the snapshot.
+                    env["GOFLAGS"] = "-modfile=%s/go/go.mod" % cll
+                patched = patched or command[:3] == ["python3", "scripts/cll_source.py", "rust-on"]
+        finally:
+            if patched:
+                subprocess.run(["python3", "scripts/cll_source.py", "rust-off"], cwd=ROOT, check=True)
     if not listing:
         print("check_touched: passed; the full suite runs on the pull request's CI")
     return 0

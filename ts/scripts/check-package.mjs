@@ -115,14 +115,37 @@ try {
     "Packed root and /bundle without CLL (Node and browser conditions): import, checkpoint-free Bundle verifies, certificate fails closed PASS",
   );
 
-  const metadata = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  // CLL_PACKAGE is a tarball of a checkpointed-local-log source snapshot
+  // (scripts/cll_source.py), whose version need not match the peer pin.
+  // Without it, as when publishing, the registry release the packed manifest
+  // declares as its peer.
+  const snapshot = process.env.CLL_PACKAGE;
+  const peer = JSON.parse(
+    readFileSync(
+      join(
+        temporary,
+        "node_modules/@action-state-group/agent-action-capsule/package.json",
+      ),
+      "utf8",
+    ),
+  ).peerDependencies["@action-state-group/cll"];
   run("npm", [
     "install",
     "--no-audit",
     "--no-fund",
-    process.env.CLL_PACKAGE ??
-      `@action-state-group/cll@${metadata.devDependencies["@action-state-group/cll"]}`,
+    ...(snapshot
+      ? ["--legacy-peer-deps", snapshot]
+      : [`@action-state-group/cll@${peer}`]),
   ]);
+  if (snapshot)
+    assert.equal(
+      readFileSync(
+        join(temporary, "node_modules/@action-state-group/cll/dist/index.js"),
+        "utf8",
+      ),
+      run("tar", ["-xOzf", resolve(snapshot), "package/dist/index.js"]),
+      "the loaded @action-state-group/cll is not CLL_PACKAGE",
+    );
   writeFileSync(
     join(temporary, "bundle.mjs"),
     `
@@ -147,6 +170,15 @@ try {
     for (const testCase of strictVectors.cases.slice(0, 3)) {
       const result = await verifyBundle(testCase.bundle, { strict: true });
       assert.equal(result.strict.verdict, testCase.expect.verdict);
+    }
+    // A checkpoint no key covers is unverified, and alg -19 needs no key list:
+    // both need a CLL that says why a checkpoint did not verify.
+    const outcomes = JSON.parse(readFileSync(${JSON.stringify(join(root, "..", "python", "tests", "testdata", "bundle-checkpoint-outcome-cases.json"))}, "utf8"));
+    for (const id of ["ml-dsa-no-key-list", "ed25519-19-no-key-list"]) {
+      const testCase = outcomes.cases.find((c) => c.id === id);
+      assert(testCase, "missing case " + id);
+      const result = await verifyBundle(testCase.bundle, { strict: true });
+      assert.equal(result.strict.verdict, testCase.expect.verdict, id);
     }
   `,
   );

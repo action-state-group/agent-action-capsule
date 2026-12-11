@@ -224,25 +224,23 @@ describe.each(fixtures)("$name checkpoint", (f) => {
     };
     const findings = async (checkpointKeys: TrustedKey[]) =>
       (await strict(bundle, { checkpointKeys })).parentWitness!.findings;
-    expect(await findings([trusted(f)])).toEqual([
-      "parent_witness_parent_checkpoint_signature_invalid",
-    ]);
+    expect(await findings([trusted(f)])).toEqual(["checkpoint_unverified"]);
     expect(await findings([trusted(f), parent])).toEqual([
       "parent_witness_entry_not_included",
     ]);
   });
 
   it.each([["no list", undefined], ...wrong(f)])(
-    "is refused with %s",
+    "reads as unverified with %s",
     async (_label, checkpointKeys) => {
       const options = checkpointKeys === undefined ? {} : { checkpointKeys };
-      expect((await strict(f.bundle, options)).verdict).toBe("INVALID");
+      expect((await strict(f.bundle, options)).verdict).toBe("INCOMPLETE");
       expect(
-        (await verifyBundle(f.bundle, options)).perRecordMembership.findings,
-      ).toEqual(["checkpoint_authentication_invalid"]);
+        (await verifyBundle(f.bundle, options)).perRecordMembership,
+      ).toEqual({ status: "pass", findings: ["checkpoint_unverified"] });
       expect(
         (await buildVerifiedBundleContext(f.bundle, options)).strict!.verdict,
-      ).toBe("INVALID");
+      ).toBe("INCOMPLETE");
     },
   );
 
@@ -273,7 +271,7 @@ describe.each(fixtures)("$name checkpoint", (f) => {
     };
     expect(
       (await verifyParentLogWitness(block, signed, cose)).findings,
-    ).toEqual(["parent_witness_parent_checkpoint_signature_invalid"]);
+    ).toEqual(["checkpoint_unverified"]);
     expect(
       (
         await verifyParentLogWitness(block, signed, cose, undefined, [
@@ -317,10 +315,10 @@ describe("an Ed25519 checkpoint", () => {
     await expect(built([])).rejects.toThrow("the checkpoint does not verify");
   });
 
-  it("is refused under an empty list, and unchanged without one", async () => {
+  it("reads as unverified under an empty list, and unchanged without one", async () => {
     const bundle = await built();
     expect((await strict(bundle, { checkpointKeys: [] })).verdict).toBe(
-      "INVALID",
+      "INCOMPLETE",
     );
     expect((await strict(bundle)).verdict).toBe("VALID");
     const context = async (checkpointKeys?: TrustedKey[]) =>
@@ -330,19 +328,19 @@ describe("an Ed25519 checkpoint", () => {
           checkpointKeys === undefined ? {} : { checkpointKeys },
         )
       ).strict!.verdict;
-    expect(await context([])).toBe("INVALID");
+    expect(await context([])).toBe("INCOMPLETE");
     expect(await context()).toBe("VALID");
   });
 });
 
 // The browser entry as a page bundles it: CLL resolves to its browser
-// condition, whose verifier takes no keys.
+// condition, which verifies under Ed25519 keys only.
 describe("the browser entry", () => {
-  it("refuses an explicit key list and still verifies without one", async () => {
+  it("takes Ed25519 keys, and reads an ML-DSA checkpoint as unverified", async () => {
     const result = await build({
       stdin: {
         contents:
-          'export { verifyBundle, buildVerifiedBundleContext, recordLoggedUnderCheckpoint } from "./src/bundle.ts";',
+          'export { verifyBundle, buildVerifiedBundleContext } from "./src/bundle.ts";',
         resolveDir: resolve(import.meta.dirname, ".."),
         loader: "ts",
       },
@@ -356,11 +354,7 @@ describe("the browser entry", () => {
     )) as {
       verifyBundle: typeof verifyBundle;
       buildVerifiedBundleContext: typeof buildVerifiedBundleContext;
-      recordLoggedUnderCheckpoint: typeof recordLoggedUnderCheckpoint;
     };
-    await expect(
-      page.recordLoggedUnderCheckpoint({}, "ab".repeat(32), []),
-    ).rejects.toThrow("checkpointKeys needs the Node entry");
     const records = new Records();
     const record = await capsule("a");
     records.put(record);
@@ -368,24 +362,31 @@ describe("the browser entry", () => {
       await makeLog([record.capsule_id as string], records),
       { root: record.capsule_id as string, intervalFrom: 1 },
     );
-    for (const checkpointKeys of [[], [trusted(fixtures[0]!)]]) {
-      await expect(
-        page.verifyBundle(bundle, { checkpointKeys }),
-      ).rejects.toThrow("checkpointKeys needs the Node entry");
-      await expect(
-        page.buildVerifiedBundleContext(bundle, { checkpointKeys }),
-      ).rejects.toThrow("checkpointKeys needs the Node entry");
+    const own = { logId: LOG_ID, publicKey: LOG_KEY.publicKey };
+    for (const [checkpointKeys, verdict] of [
+      [undefined, "VALID"],
+      [[own], "VALID"],
+      [[], "INCOMPLETE"],
+    ] as const) {
+      const options =
+        checkpointKeys === undefined
+          ? {}
+          : { checkpointKeys: [...checkpointKeys] };
+      expect(
+        (await page.verifyBundle(bundle, { ...options, strict: true })).strict
+          ?.verdict,
+      ).toBe(verdict);
+      expect(
+        (await page.buildVerifiedBundleContext(bundle, options)).strict
+          ?.verdict,
+      ).toBe(verdict);
     }
-    expect(
-      (await page.buildVerifiedBundleContext(bundle)).strict?.verdict,
-    ).toBe("VALID");
-    expect(
-      (await page.verifyBundle(bundle, { strict: true })).strict?.verdict,
-    ).toBe("VALID");
-    expect(
-      (await page.verifyBundle(fixtures[0]!.bundle, { strict: true })).strict
-        ?.verdict,
-    ).toBe("INVALID");
+    const mlDsa = fixtures[0]!;
+    for (const options of [{}, { checkpointKeys: [trusted(mlDsa)] }])
+      expect(
+        (await page.verifyBundle(mlDsa.bundle, { ...options, strict: true }))
+          .strict?.verdict,
+      ).toBe("INCOMPLETE");
   });
 });
 

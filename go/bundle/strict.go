@@ -317,6 +317,12 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 		}
 	}
 	result.Verdict = strictVerdict(result.Claims, *result.Witnesses)
+	// A parent-log-witness checkpoint that no key covers is also something
+	// not shown.
+	if result.Verdict == VerdictValid && result.ParentWitness != nil &&
+		slices.Contains(result.ParentWitness.Findings, "checkpoint_unverified") {
+		result.Verdict = VerdictIncomplete
+	}
 	if coverageFails(result.CategoryCoverage) || (result.ParentWitness != nil && result.ParentWitness.Status == witness.StatusFail) {
 		result.Verdict = VerdictInvalid
 	}
@@ -370,6 +376,14 @@ func VerifyCheckpointWithKeys(bundle map[string]interface{}, trusted []checkpoin
 	}
 	signed, err := witness.ParseSignedCheckpointWithKeys(cose, trusted)
 	if err != nil {
+		// Asked only after a refusal, so signed fields never come from
+		// anything but the parse above.
+		switch checkpoint.StatementOutcome(cose, trusted) {
+		case checkpoint.OutcomeNoCoveringKey:
+			return ClaimResult{Status: "withheld", Findings: []string{"checkpoint_unverified"}}, nil, nil
+		case checkpoint.OutcomeMalformed:
+			return ClaimResult{Status: "fail", Findings: []string{"checkpoint_signature_malformed"}}, nil, nil
+		}
 		return ClaimResult{Status: "fail", Findings: []string{"checkpoint_signature_invalid"}}, nil, nil
 	}
 	fields := []struct {

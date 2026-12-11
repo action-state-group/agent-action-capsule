@@ -36,6 +36,9 @@ jobs:
         id: install
         run: |
           pip install -e "python[dev,bundle]"
+          # checkpointed-local-log from source, resolved once for this run.
+          python scripts/cll_source.py fetch "$RUNNER_TEMP/cll"
+          python scripts/cll_source.py python "$RUNNER_TEMP/cll" "$(command -v python)"
           # The ERC-8183 test importorskips jsonschema; a missing install must
           # fail the job rather than skip it.
           pip install jsonschema
@@ -46,7 +49,10 @@ jobs:
           cache: npm
           cache-dependency-path: ts/package-lock.json
       - name: install TypeScript dependencies
-        run: npm ci --prefix ts
+        run: |
+          npm ci --prefix ts
+          tgz=$(python scripts/cll_source.py ts-pack "$RUNNER_TEMP/cll" "$RUNNER_TEMP/cll-ts")
+          python scripts/cll_source.py ts-install "$tgz"
       - name: regenerate
         run: python python/scripts/generate_all_vectors.py
       - name: require an unchanged corpus

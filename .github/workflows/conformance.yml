@@ -36,9 +36,25 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  cll:
+    name: Resolve the checkpointed-local-log snapshot
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Once per run, so every job tests the same commit (scripts/cll_source.py).
+      - id: resolve
+        run: |
+          sha=$(python3 scripts/cll_source.py resolve)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
   conformance:
     name: Python reference, Go, TypeScript and Rust interlock
     runs-on: ubuntu-24.04
+    needs: cll
+    env:
+      CLL_REF: ${{ needs.cll.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -50,8 +66,12 @@ jobs:
         id: python-install
         working-directory: python
         # `bundle` (checkpointed-local-log) is the Evidence Bundle producer's
-        # dependency, which the interlock's producer step runs.
-        run: pip install -e ".[dev,bundle]"
+        # dependency, which the interlock's producer step runs; this run's
+        # source snapshot then replaces the release.
+        run: |
+          pip install -e ".[dev,bundle]"
+          python ../scripts/cll_source.py fetch "$RUNNER_TEMP/cll"
+          python ../scripts/cll_source.py python "$RUNNER_TEMP/cll" "$(command -v python)"
       # Before the Python check, so its Go cross-language tests build and run.
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -59,6 +79,12 @@ jobs:
           # satisfy go.mod itself rather than download a newer toolchain.
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
+      # GOFLAGS names a temporary go.mod that replaces the module with the
+      # snapshot, for every later `go` command.
+      - name: Build the Go module against the checkpointed-local-log snapshot
+        run: |
+          flags=$(python3 scripts/cll_source.py go "$RUNNER_TEMP/cll" "$RUNNER_TEMP/cll-go")
+          echo "GOFLAGS=$flags" >> "$GITHUB_ENV"
 
       - name: Check Python reference
         # Runs even when setup-go failed.
@@ -77,7 +103,8 @@ jobs:
           GOWORK: "off"
         run: |
           test -z "$(gofmt -l .)"
-          go mod tidy
+          # The committed go.mod, with its exact pin.
+          GOFLAGS= go mod tidy
           git diff --exit-code -- go.mod go.sum
           go vet ./...
           go test ./...
@@ -93,12 +120,17 @@ jobs:
         working-directory: ts
         run: |
           npm ci
-          npm run check
+          tgz=$(python3 ../scripts/cll_source.py ts-pack "$RUNNER_TEMP/cll" "$RUNNER_TEMP/cll-ts")
+          python3 ../scripts/cll_source.py ts-install "$tgz"
+          CLL_PACKAGE="$tgz" npm run check
 
       - name: Install the stable Rust toolchain
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
+
+      - name: Build the Rust workspace against the checkpointed-local-log snapshot
+        run: python3 scripts/cll_source.py rust-on "$RUNNER_TEMP/cll"
 
       - name: Build the Rust interlock adapter
         working-directory: rust
@@ -123,6 +155,9 @@ jobs:
   rust-conformance:
     name: Rust verifier runs the shared corpora
     runs-on: ubuntu-24.04
+    needs: cll
+    env:
+      CLL_REF: ${{ needs.cll.outputs.sha }}
     defaults:
       run:
         working-directory: rust
@@ -149,6 +184,11 @@ jobs:
             ~/.cargo/git/db
             rust/target
           key: ${{ steps.cache-key.outputs.key }}
+
+      - name: Build against the checkpointed-local-log snapshot
+        run: |
+          python3 ../scripts/cll_source.py fetch "$RUNNER_TEMP/cll"
+          python3 ../scripts/cll_source.py rust-on "$RUNNER_TEMP/cll"
 
       - name: Check the Rust verifier
         run: |
@@ -183,6 +223,11 @@ jobs:
       - name: Check the Rust verifier with serde_json preserve_order
         run: cargo test --locked --all-features --features serde_json/preserve_order
 
+      # Packaging builds what a release would: the committed lock file and the
+      # released checkpointed-local-log.
+      - name: Restore the committed Rust lock file
+        run: python3 ../scripts/cll_source.py rust-off
+
       - name: Check the crate packages for crates.io
         run: |
           python3 ../.github/scripts/check_crate_metadata.py agent-action-capsule/Cargo.toml evidence-request/Cargo.toml
@@ -209,6 +254,9 @@ jobs:
   typescript-mldsa:
     name: TypeScript ML-DSA verifiers on a Node with WebCrypto ML-DSA
     runs-on: ubuntu-24.04
+    needs: cll
+    env:
+      CLL_REF: ${{ needs.cll.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -221,17 +269,24 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: ts/package-lock.json
+      - name: Check out checkpointed-local-log
+        run: python3 scripts/cll_source.py fetch "$RUNNER_TEMP/cll"
       - name: Run the ML-DSA Producer Envelope and checkpoint key tests
         working-directory: ts
         env:
           AAC_REQUIRE_MLDSA: "1"
         run: |
           npm ci
-          npx vitest run test/pq-mldsa-vectors.test.ts test/producer-envelope.test.ts test/bundle-strict-vectors.test.ts test/checkpoint-keys.test.ts
+          tgz=$(python3 ../scripts/cll_source.py ts-pack "$RUNNER_TEMP/cll" "$RUNNER_TEMP/cll-ts")
+          python3 ../scripts/cll_source.py ts-install "$tgz"
+          npx vitest run test/pq-mldsa-vectors.test.ts test/producer-envelope.test.ts test/bundle-strict-vectors.test.ts test/checkpoint-keys.test.ts test/checkpoint-outcome-cases.test.ts
 
   browser-conformance:
     name: Built browser artifact conformance
     runs-on: ubuntu-24.04
+    needs: cll
+    env:
+      CLL_REF: ${{ needs.cll.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -240,10 +295,14 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: ts/package-lock.json
+      - name: Check out checkpointed-local-log
+        run: python3 scripts/cll_source.py fetch "$RUNNER_TEMP/cll"
       - name: Build TypeScript package
         working-directory: ts
         run: |
           npm ci
+          tgz=$(python3 ../scripts/cll_source.py ts-pack "$RUNNER_TEMP/cll" "$RUNNER_TEMP/cll-ts")
+          python3 ../scripts/cll_source.py ts-install "$tgz"
           npm run build
 
       - name: Run vectors in a bundled headless browser

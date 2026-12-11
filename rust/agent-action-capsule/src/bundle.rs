@@ -639,7 +639,11 @@ fn authenticate_checkpoint(
     };
     let result = verify_checkpoint(&cose, trusted);
     if !result.ok {
-        return "invalid";
+        // A checkpoint no key covers was not checked.
+        return match cll::checkpoint::checkpoint_outcome(&cose, trusted) {
+            cll::checkpoint::CheckpointOutcome::NoCoveringKey => "unverified",
+            _ => "invalid",
+        };
     }
     match result.decoded {
         Some(decoded)
@@ -1373,7 +1377,22 @@ fn signed_checkpoint(
     let verified = verify_checkpoint(&cose, trusted);
     let signed = match verified.decoded {
         Some(decoded) if verified.ok => decoded,
-        _ => return fail("checkpoint_signature_invalid"),
+        // Asked only after a refusal, so signed fields never come from
+        // anything but the verification above.
+        _ => {
+            use cll::checkpoint::CheckpointOutcome::{Malformed, NoCoveringKey};
+            return match cll::checkpoint::checkpoint_outcome(&cose, trusted) {
+                NoCoveringKey => (
+                    ClaimResult {
+                        status: "withheld".to_string(),
+                        findings: vec!["checkpoint_unverified".to_string()],
+                    },
+                    None,
+                ),
+                Malformed => fail("checkpoint_signature_malformed"),
+                _ => fail("checkpoint_signature_invalid"),
+            };
+        }
     };
     let mut findings: Vec<String> = SIGNED_CHECKPOINT_FIELDS
         .iter()

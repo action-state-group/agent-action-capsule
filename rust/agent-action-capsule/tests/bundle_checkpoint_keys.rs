@@ -9,9 +9,10 @@ use agent_action_capsule::bundle::{
 };
 use agent_action_capsule::bundle::{
     verify_bundle_strict, verify_bundle_strict_with_checkpoint_keys,
-    verify_bundle_with_checkpoint_keys, verify_composed_with_checkpoint_keys,
-    verify_composed_with_keys, verify_parent_log_witness,
-    verify_parent_log_witness_with_checkpoint_keys, BundleOptions, StrictOptions, TrustedKey,
+    verify_bundle_with_checkpoint_keys, verify_bundle_with_keys,
+    verify_composed_with_checkpoint_keys, verify_composed_with_keys, verify_parent_log_witness,
+    verify_parent_log_witness_with_checkpoint_keys, BundleOptions, ClaimResult, StrictOptions,
+    TrustedKey,
 };
 use serde_json::{json, Value};
 
@@ -134,7 +135,7 @@ fn an_ml_dsa_checkpoint_needs_its_trusted_key() {
 
         assert_eq!(
             verify_bundle_strict(bundle, &options).verdict(),
-            "INVALID",
+            "INCOMPLETE",
             "{name}"
         );
         for wrong in [
@@ -143,11 +144,11 @@ fn an_ml_dsa_checkpoint_needs_its_trusted_key() {
             vec![key(fixture, "another-log", "public_key")],
         ] {
             let strict = verify_bundle_strict_with_checkpoint_keys(bundle, &options, &[], &wrong);
-            assert_eq!(strict.verdict(), "INVALID", "{name} {}", wrong.len());
+            assert_eq!(strict.verdict(), "INCOMPLETE", "{name} {}", wrong.len());
             let plain = verify_bundle_with_checkpoint_keys(bundle, &bundle_options, &[], &wrong);
             assert_eq!(
                 plain.per_record_membership.findings,
-                ["checkpoint_authentication_invalid"],
+                ["checkpoint_unverified"],
                 "{name}"
             );
         }
@@ -175,7 +176,7 @@ fn checkpoint_keys_reach_the_parent_witness_checkpoints() {
         let anchor = Some((&signed, octets.as_slice()));
         assert_eq!(
             verify_parent_log_witness(&block, anchor, None).findings,
-            ["parent_witness_parent_checkpoint_signature_invalid"]
+            ["checkpoint_unverified"]
         );
         assert_eq!(
             verify_parent_log_witness_with_checkpoint_keys(&block, anchor, None, &trusted).findings,
@@ -207,6 +208,9 @@ fn checkpoint_keys_reach_composed_members() {
                 continue;
             }
             members += 1;
+            // These vectors' checkpoints do not write the deterministic
+            // protected header a key list requires, so CLL reads them as
+            // malformed under one, not as uncovered.
             let refused = after.members[index].bundle.as_ref().unwrap();
             assert_eq!(refused.per_record_membership.status, "fail");
         }
@@ -298,11 +302,70 @@ fn strict_mode_passes_the_keys_to_the_parent_witness() {
         };
         assert_eq!(
             findings(std::slice::from_ref(&child)),
-            ["parent_witness_parent_checkpoint_signature_invalid"]
+            ["checkpoint_unverified"]
         );
         assert_eq!(
             findings(&[child.clone(), parent.clone()]),
             ["parent_witness_entry_not_included"]
         );
+    }
+}
+
+/// The case file the Python, Go and TypeScript tests read too
+/// (`python/scripts/checkpoint_outcome_cases.py` writes it).
+#[test]
+fn checkpoint_outcome_cases() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../python/tests/testdata/bundle-checkpoint-outcome-cases.json"
+    );
+    let file: Value =
+        serde_json::from_str(&std::fs::read_to_string(path).expect("cases")).expect("JSON");
+    let claim = |c: &ClaimResult| json!({"status": c.status, "findings": c.findings});
+    let cases = file["cases"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    for case in cases {
+        let id = case["id"].as_str().unwrap();
+        // `null` is no key list; a list, even an empty one, is the whole trust.
+        let keys: Option<Vec<TrustedKey>> = case["checkpoint_keys"].as_array().map(|names| {
+            names
+                .iter()
+                .map(|n| {
+                    let k = &file["keys"][n.as_str().unwrap()];
+                    key(k, k["log_id"].as_str().unwrap(), "public_key_hex")
+                })
+                .collect()
+        });
+        let bundle = &case["bundle"];
+        let options = StrictOptions::default();
+        let bundle_options = BundleOptions::default();
+        let (strict, plain) = match &keys {
+            Some(keys) => (
+                verify_bundle_strict_with_checkpoint_keys(bundle, &options, &[], keys),
+                verify_bundle_with_checkpoint_keys(bundle, &bundle_options, &[], keys),
+            ),
+            None => (
+                verify_bundle_strict(bundle, &options),
+                verify_bundle_with_keys(bundle, &bundle_options, &[]),
+            ),
+        };
+        let expect = &case["expect"];
+        let mut got = json!({
+            "verdict": strict.verdict(),
+            "checkpoint": claim(strict.claim("checkpoint").unwrap()),
+            "interval_coverage": claim(strict.claim("interval_coverage").unwrap()),
+            "per_record_membership": claim(strict.claim("per_record_membership").unwrap()),
+        });
+        if expect.get("plain").is_some() {
+            got["plain"] = json!({
+                "interval_coverage": claim(&plain.interval_coverage),
+                "per_record_membership": claim(&plain.per_record_membership),
+            });
+        }
+        if expect.get("parent_witness").is_some() {
+            let witness = strict.parent_witness.as_ref().expect("the block");
+            got["parent_witness"] = json!({"status": witness.status, "findings": witness.findings});
+        }
+        assert_eq!(&got, expect, "{id}");
     }
 }

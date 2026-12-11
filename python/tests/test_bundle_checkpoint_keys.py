@@ -6,6 +6,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import inspect
+import json
+from pathlib import Path
 
 import pytest
 
@@ -102,8 +104,8 @@ def test_an_ml_dsa_checkpoint_builds_and_verifies_only_with_its_key(alg, interva
     assert "checkpoint_unverified" not in plain.per_record_membership.findings
 
     without = verify_bundle(bundle, strict=True)
-    assert (without.verdict, without.checkpoint.status) == ("INVALID", "fail")
-    assert verify_bundle(bundle).per_record_membership.findings == ("checkpoint_authentication_invalid",)
+    assert (without.verdict, without.checkpoint.findings) == ("INCOMPLETE", ("checkpoint_unverified",))
+    assert verify_bundle(bundle).per_record_membership.findings == ("checkpoint_unverified",)
 
 
 def test_a_given_key_list_is_the_whole_trust():
@@ -113,11 +115,11 @@ def test_a_given_key_list_is_the_whole_trust():
     assert _checkpoint_status(ed25519, [ED25519]) == "pass"
     assert _checkpoint_status(ed25519, [mine.trusted(), ED25519]) == "pass"
     for keys in ([], [mine.trusted()], [TrustedKey("log:other", -8, ED25519.public_key)]):
-        assert _checkpoint_status(ed25519, keys) == "fail", keys
+        assert _checkpoint_status(ed25519, keys) == "withheld", keys
 
     bundle = _build(mine, checkpoint_keys=[mine.trusted()])
     for keys in ([], [theirs.trusted()], [mine.trusted("log:other")]):
-        assert _checkpoint_status(bundle, keys) == "fail", keys
+        assert _checkpoint_status(bundle, keys) == "withheld", keys
     # The keys on composed_options apply when the argument is not given.
     options = ComposedOptions(checkpoint_keys=[mine.trusted()])
     assert verify_bundle(bundle, strict=True, composed_options=options).checkpoint.status == "pass"
@@ -242,7 +244,7 @@ def test_parent_log_checkpoint_needs_the_key_bound_to_its_log():
     result = verify_parent_log_witness(block, signed, cose, checkpoint_keys=both)
     assert not any("signature_invalid" in f or "inclusion" in f for f in result.findings), result
     child_only = verify_parent_log_witness(block, signed, cose, checkpoint_keys=[signer.trusted()])
-    assert child_only.findings == ("parent_witness_parent_checkpoint_signature_invalid",)
+    assert (child_only.status, child_only.findings) == ("withheld", ("checkpoint_unverified",))
 
 
 def _consistency(store, old_size: int, new_size: int) -> dict:
@@ -287,4 +289,68 @@ def test_verify_bundle_passes_the_keys_to_the_earlier_and_parent_checkpoints():
     # Every link holds; the parent checkpoint carries no receipt.
     assert (result.status, result.findings) == ("withheld", ("witness_receipt_absent",)), result
     child_only = verify_bundle(bundle, strict=True, checkpoint_keys=[signer.trusted()]).parent_witness
-    assert child_only.findings == ("parent_witness_parent_checkpoint_signature_invalid",)
+    assert (child_only.status, child_only.findings) == ("withheld", ("checkpoint_unverified",))
+
+
+CASES = json.loads((Path(__file__).parent / "testdata" / "bundle-checkpoint-outcome-cases.json").read_text())
+
+
+def _claim(result) -> dict:
+    return {"status": result.status, "findings": list(result.findings)}
+
+
+def _case_keys(names):
+    if names is None:
+        return None
+    return [
+        TrustedKey(key["log_id"], key["alg"], bytes.fromhex(key["public_key_hex"]))
+        for key in (CASES["keys"][name] for name in names)
+    ]
+
+
+@pytest.mark.parametrize("case", CASES["cases"], ids=[c["id"] for c in CASES["cases"]])
+def test_checkpoint_outcome_cases(case):
+    if case.get("needs_ml_dsa") and not cosekey.mldsa_available(-49):
+        pytest.skip("no ML-DSA backend")
+    keys = _case_keys(case["checkpoint_keys"])
+    expect = case["expect"]
+    strict = verify_bundle(case["bundle"], strict=True, checkpoint_keys=keys)
+    got = {"verdict": strict.verdict}
+    for name in ("checkpoint", "interval_coverage", "per_record_membership"):
+        got[name] = _claim(getattr(strict, name))
+    if "plain" in expect:
+        plain = verify_bundle(case["bundle"], checkpoint_keys=keys)
+        got["plain"] = {name: _claim(getattr(plain, name)) for name in expect["plain"]}
+    if "parent_witness" in expect:
+        got["parent_witness"] = _claim(strict.parent_witness)
+    assert got == expect
+
+
+def test_a_covering_key_this_runtime_cannot_check_is_unavailable(monkeypatch):
+    from cryptography.exceptions import UnsupportedAlgorithm
+
+    signer = MLDSASigner()
+    keys = [signer.trusted()]
+    bundle = _build(signer, checkpoint_keys=keys)
+
+    class Refused:
+        ok = False
+        decoded = None
+
+    def no_backend(*args, **kwargs):
+        raise UnsupportedAlgorithm("no ML-DSA")
+
+    monkeypatch.setattr(cll_checkpoint, "verify_checkpoint_cose_offline", lambda *a, **k: Refused())
+    monkeypatch.setattr(cll_checkpoint, "checkpoint_outcome", no_backend)
+    # The signature probe above reads the real function's parameters.
+    monkeypatch.setattr("agent_action_capsule.bundle._checkpoint_keys", lambda k: None if k is None else tuple(k))
+    strict = verify_bundle(bundle, strict=True, checkpoint_keys=keys)
+    assert (strict.verdict, strict.checkpoint.findings) == ("INCOMPLETE", ("checkpoint_verifier_unavailable",))
+    assert verify_bundle(bundle, checkpoint_keys=keys).per_record_membership.findings == ("checkpoint_unverified",)
+
+
+def test_a_cll_that_cannot_say_why_still_fails_a_refused_checkpoint(monkeypatch):
+    bundle = _build(ED25519_SIGNER)
+    monkeypatch.delattr(cll_checkpoint, "checkpoint_outcome")
+    strict = verify_bundle(bundle, strict=True, checkpoint_keys=[])
+    assert (strict.verdict, strict.checkpoint.findings) == ("INVALID", ("checkpoint_signature_invalid",))

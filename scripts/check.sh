@@ -11,6 +11,8 @@
 # repository secrets; they run here only when NEUTRALITY_TERMS and
 # LEAK_LINT_TERMS are set in the environment. Not run: spec.yml's idnits
 # (non-gating in CI), and, unless you supply their inputs, the ucp-schema checks AGENTS.md names.
+# Tests run against one checkpointed-local-log source snapshot, as in CI
+# (scripts/cll_source.py).
 # Needs uv (Python 3.9 and
 # 3.12), Go, npm (Node 22 comes through npx), the current stable Rust with
 # rustfmt and clippy, as CI installs (`rustup update stable` if older), and
@@ -23,6 +25,7 @@ root="$PWD"
 # them with HEAD, so uncommitted work there would be overwritten or reported
 # as drift. Refuse to start until it is committed.
 regenerated=(vectors provenance-mode-vectors go/go.mod go/go.sum)
+rust_patched=
 if [ -n "$(git status --porcelain --untracked-files=all -- "${regenerated[@]}")" ]; then
   git status --short -- "${regenerated[@]}" >&2
   echo "check.sh rewrites ${regenerated[*]}: commit or stash these changes first" >&2
@@ -39,6 +42,7 @@ cleanup() {
     kill -TERM -- "-$pid" 2>/dev/null || true
   done
   wait 2>/dev/null || true
+  if [ -n "$rust_patched" ]; then python3 scripts/cll_source.py rust-off; fi
   rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -115,11 +119,15 @@ lanes() { # lanes <name>...: run lane_<name> functions in parallel
 }
 
 # Setup, serial.
+cll="$(cd "$tmp" && pwd -P)/cll"
+python3 scripts/cll_source.py fetch "$cll"
+cll_python() { python3 scripts/cll_source.py python "$cll" "$tmp/$1/bin/python"; }
 for py in 3.9 3.12; do
-  venv "py$py" "$py" -e "python[dev,transparent,anchor]"
-  VIRTUAL_ENV="$tmp/py$py" uv pip install -q "checkpointed-local-log>=0.11,<0.12" jsonschema
+  venv "py$py" "$py" -e "python[dev,transparent,anchor]" jsonschema
+  cll_python "py$py"
 done
 venv bundle 3.12 -e "python[dev,bundle]" jsonschema
+cll_python bundle
 venv schemas 3.12 -e "python[envelope]" jsonschema
 venv spec 3.12 "xml2rfc==3.34.1"
 venv index 3.12 pytest
@@ -127,6 +135,14 @@ venv drift 3.12 -e "python[dev]" jsonschema
 venv build 3.12 build twine
 gem install --no-document --silent --install-dir "$tmp/gems" kramdown-rfc
 (cd ts && npm ci)
+CLL_PACKAGE="$(python3 scripts/cll_source.py ts-pack "$cll" "$tmp/cll-ts")"
+export CLL_PACKAGE
+python3 scripts/cll_source.py ts-install "$CLL_PACKAGE"
+# Every go command from here builds against the snapshot.
+GOFLAGS="$(python3 scripts/cll_source.py go "$cll" "$tmp/cll-go")"
+export GOFLAGS
+python3 scripts/cll_source.py rust-on "$cll"
+rust_patched=1
 
 # python.yml, on Python 3.9 and 3.12.
 lane_python() { # lane_python <version>
@@ -150,7 +166,8 @@ lane_go() {
   cd go
   export GOWORK=off
   test -z "$(gofmt -l .)"
-  go mod tidy
+  # The committed go.mod, with its exact pin.
+  GOFLAGS= go mod tidy
   git diff --exit-code -- go.mod go.sum
   go vet ./...
   go test ./...
@@ -181,11 +198,6 @@ lane_rust() {
     cargo test --locked -p agent-action-capsule $features
   done
   cargo test --locked --all-features --features serde_json/preserve_order
-  "$tmp/bundle/bin/python" ../.github/scripts/check_crate_metadata.py agent-action-capsule/Cargo.toml evidence-request/Cargo.toml
-  cargo package --locked -p agent-action-capsule
-  cargo package --locked --list -p evidence-request
-  cargo package --locked -p evidence-request
-  cargo publish --locked --dry-run -p evidence-request
 }
 
 # conformance.yml conformance (TypeScript) and browser-conformance.
@@ -314,6 +326,19 @@ lanes py39 py312 bundle go rust ts legacy spec misc
 PATH="$tmp/bundle/bin:$PATH" scripts/cross-language-interlock.sh
 PATH="$tmp/bundle/bin:$PATH" scripts/evidence-request-interlock.sh
 PATH="$tmp/bundle/bin:$PATH" AAC_INTERLOCK_INJECT_CANONICALIZATION_DIVERGENCE=1 scripts/cross-language-interlock.sh
+
+# conformance.yml rust-conformance's packaging, as a release builds: the
+# committed lock file and the released checkpointed-local-log.
+python3 scripts/cll_source.py rust-off
+rust_patched=
+(
+  cd rust
+  "$tmp/bundle/bin/python" ../.github/scripts/check_crate_metadata.py agent-action-capsule/Cargo.toml evidence-request/Cargo.toml
+  cargo package --locked -p agent-action-capsule
+  cargo package --locked --list -p evidence-request
+  cargo package --locked -p evidence-request
+  cargo publish --locked --dry-run -p evidence-request
+)
 
 # vectors.yml: regenerate and require the committed corpus.
 "$tmp/bundle/bin/python" python/scripts/generate_all_vectors.py

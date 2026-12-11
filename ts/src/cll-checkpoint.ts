@@ -82,6 +82,37 @@ export async function loadCheckpointMetadata(): Promise<
     return undefined;
   }
 }
+type CheckpointOutcome = (
+  cose: Uint8Array,
+  trustedKeys?: readonly TrustedKey[],
+) => Promise<
+  "verified" | "no-covering-key" | "signature-invalid" | "malformed"
+>;
+async function loadCheckpointOutcome(): Promise<CheckpointOutcome | undefined> {
+  const module = (await loadCll()) as
+    | { checkpointOutcome?: CheckpointOutcome }
+    | undefined;
+  return typeof module?.checkpointOutcome === "function"
+    ? module.checkpointOutcome
+    : undefined;
+}
+/**
+ * Why cll did not accept a checkpoint, asked only after it did not, so signed
+ * fields never come from anything but the verification that refused it:
+ * cll's `checkpointOutcome`, or undefined when the loaded cll has none.
+ */
+export async function checkpointRefusal(
+  cose: Uint8Array,
+  trustedKeys?: readonly TrustedKey[],
+): Promise<Awaited<ReturnType<CheckpointOutcome>> | undefined> {
+  const outcome = await loadCheckpointOutcome();
+  try {
+    return await outcome?.(cose, trustedKeys);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * The caller's checkpoint keys, copied before the first `await` so a later
  * change to the list or its key bytes cannot change what is trusted.
@@ -97,15 +128,19 @@ export function snapshotCheckpointKeys(
 }
 
 /**
- * Throws when `keys` is given and the loaded cll cannot verify under it: its
- * browser entry takes the COSE octets alone and would ignore the list.
+ * Throws when `keys` is given and the loaded cll cannot verify under it: a
+ * browser entry without `checkpointOutcome` takes the COSE octets alone and
+ * would ignore the list.
  */
 export async function requireCheckpointKeySupport(
   keys: readonly TrustedKey[] | undefined,
 ): Promise<void> {
   if (keys === undefined) return;
   const verify = await loadCheckpointMetadata();
-  if (verify === undefined || verify.length < 2)
+  if (
+    verify === undefined ||
+    (verify.length < 2 && (await loadCheckpointOutcome()) === undefined)
+  )
     throw new Error(
       "checkpointKeys needs the Node entry of @action-state-group/cll 0.5.0 or later",
     );

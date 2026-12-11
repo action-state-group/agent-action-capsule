@@ -87,9 +87,11 @@ def tree_root(leaf_hash: bytes, index: int, path: list[bytes]) -> bytes:
 
 def _signed_checkpoint(stated: Any, checkpoint_keys: Any = None) -> tuple[str | None, dict[str, Any], bytes]:
     """Verify ``stated["checkpoint"]["cose"]``: ``("malformed", ...)`` when it
-    is not unpadded canonical base64url, ``("invalid", ...)`` when the octets
-    do not verify, else ``(None, signed fields, octets)``."""
-    from .bundle import _b64url_decode, _verify_checkpoint_cose
+    is not unpadded canonical base64url or does not decode as a checkpoint,
+    ``("unverified", ...)`` when no key here covers it (or this runtime cannot
+    check the one that does), ``("invalid", ...)`` when it does not verify,
+    else ``(None, signed fields, octets)``."""
+    from .bundle import _b64url_decode, _refusal, _verify_checkpoint_cose
 
     checkpoint = stated.get("checkpoint") if isinstance(stated, Mapping) else None
     encoded = checkpoint.get("cose") if isinstance(checkpoint, Mapping) else None
@@ -104,7 +106,10 @@ def _signed_checkpoint(stated: Any, checkpoint_keys: Any = None) -> tuple[str | 
     except (ValueError, TypeError):
         return "invalid", {}, b""
     if not verified.ok or verified.decoded is None:
-        return "invalid", {}, b""
+        refusal = _refusal(cose, checkpoint_keys)
+        if refusal in ("no-covering-key", "unavailable"):
+            return "unverified", {}, b""
+        return "malformed" if refusal == "malformed" else "invalid", {}, b""
     return None, {name: getattr(verified.decoded, name) for name in _SIGNED_FIELDS}, cose
 
 
@@ -181,6 +186,8 @@ def verify_parent_log_witness(
             return _fail("parent_witness_earlier_checkpoint_malformed")
         if error == "invalid":
             return _fail("parent_witness_earlier_checkpoint_signature_invalid")
+        if error == "unverified":
+            return ParentWitnessResult("withheld", ("checkpoint_unverified",))
         if prior["key_id"] != signed["key_id"] or prior["log_id"] != signed["log_id"] or prior["mmr_size"] >= signed["mmr_size"]:
             return _fail("parent_witness_earlier_checkpoint_not_this_log")
         proof = _consistency_proof(earlier.get("consistency_proof"))
@@ -221,6 +228,8 @@ def verify_parent_log_witness(
         return _fail("parent_witness_parent_checkpoint_malformed")
     if error == "invalid":
         return _fail("parent_witness_parent_checkpoint_signature_invalid")
+    if error == "unverified":
+        return ParentWitnessResult("withheld", ("checkpoint_unverified",))
     if parent_signed["key_id"] != signed["key_id"]:
         return _fail("parent_witness_parent_signer_differs")
     if not isinstance(parent.get("log_id"), str) or parent["log_id"] != parent_signed["log_id"]:
