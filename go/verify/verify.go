@@ -410,7 +410,7 @@ func storeCapsule(store []interface{}, id string) map[string]interface{} {
 // (§5.4.4), and whether the walk reached the end of that path. The walk is
 // incomplete when an earlier Capsule is known only by an identifier or does not
 // recompute.
-func effectAnchor(parent map[string]interface{}, store []interface{}) (map[string]interface{}, bool) {
+func effectAnchor(parent map[string]interface{}, parents *parentIndex) (map[string]interface{}, bool) {
 	seen := make(map[string]bool)
 	var anchor map[string]interface{}
 	node := parent
@@ -427,7 +427,7 @@ func effectAnchor(parent map[string]interface{}, store []interface{}) (map[strin
 			break
 		}
 		seen[up] = true
-		upper := storeCapsule(store, up)
+		upper := parents.valid(up)
 		if upper == nil {
 			return anchor, false
 		}
@@ -440,7 +440,7 @@ func effectAnchor(parent map[string]interface{}, store []interface{}) (map[strin
 // supersedes child over parent. It runs only when the parent's verdict_class is
 // an open-item class or expired, and compares only string values; a mistyped
 // field is already a check-1 failure on the Capsule that carries it.
-func deferralBindingFindings(capsule, parent map[string]interface{}, store []interface{}) []Finding {
+func deferralBindingFindings(capsule, parent map[string]interface{}, parents *parentIndex) []Finding {
 	parentClass := verdictClass(parent)
 	if !deferralBindingParentClasses[parentClass] {
 		return nil
@@ -463,7 +463,7 @@ func deferralBindingFindings(capsule, parent map[string]interface{}, store []int
 	if verdictClass(capsule) != "executed" && childEffect == nil {
 		return findings
 	}
-	anchor, complete := effectAnchor(parent, store)
+	anchor, complete := effectAnchor(parent, parents)
 	if !complete {
 		return append(findings, Finding{
 			Code:     "deferral_binding_not_evaluated",
@@ -908,7 +908,7 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 				})
 			case parentIsString && relation == "supersedes":
 				if parentCapsule := parents.valid(parentStr); parentCapsule != nil {
-					findings = append(findings, deferralBindingFindings(capsuleMap, parentCapsule, store)...)
+					findings = append(findings, deferralBindingFindings(capsuleMap, parentCapsule, parents)...)
 				} else {
 					findings = append(findings, Finding{
 						Code: "deferral_binding_not_evaluated",
@@ -1296,7 +1296,8 @@ func VerifyStore(capsules []interface{}, regs map[string]map[string]bool) []Veri
 	// existence is already checked generically by check 6 (chain_parent_missing);
 	// this pass records the collapse and flags — informationally, since intent
 	// cannot be verified structurally — a parent that is itself backfilled,
-	// since "duplicates" is defined to cite the contemporaneous record.
+	// since "duplicates" is defined to cite the contemporaneous record. A
+	// parent that is chain_parent_invalid collapses nothing.
 	for i, c := range capsules {
 		cm, ok := c.(map[string]interface{})
 		if !ok {
@@ -1310,7 +1311,7 @@ func VerifyStore(capsules []interface{}, regs map[string]map[string]bool) []Veri
 			continue
 		}
 		parentID, ok := ch["parent_capsule_id"].(string)
-		if !ok {
+		if !ok || parents.invalid(parentID) {
 			continue
 		}
 		results[i].Findings = append(results[i].Findings, Finding{

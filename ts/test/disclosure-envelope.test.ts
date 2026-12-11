@@ -216,6 +216,40 @@ describe("buildDisclosureEnvelope owns what it checks", () => {
     expect((await verifyDisclosureEnvelope(envelope)).ok).toBe(true);
   });
 
+  const committing = async (preimage: ParsedJson) => {
+    const { capsule, compute } = await fixture();
+    compute.agent_input_digest = await jsonDigest(preimage);
+    capsule.capsule_id = await computeCapsuleId(capsule);
+    return capsule;
+  };
+
+  it("refuses an array whose hole an extra property makes up for", async () => {
+    // Copied without its length this would be ["one"], which is committed.
+    const sparse = Object.assign(["one"], { extra: "x" });
+    sparse.length = 2;
+    for (const committed of [["one"], ["one", "x"]])
+      await expect(
+        buildDisclosureEnvelope(await committing(committed), {
+          agent_input: sparse,
+        }),
+      ).rejects.toThrow("disclosure_mismatch: agent_input");
+  });
+
+  it("keeps an array index that is not enumerable", async () => {
+    const preimage = ["one", "two"];
+    Object.defineProperty(preimage, 1, { enumerable: false });
+    const envelope = await buildDisclosureEnvelope(
+      await committing(["one", "two"]),
+      { agent_input: preimage },
+    );
+    expect(envelope.disclosures.agent_input).toEqual(["one", "two"]);
+    await expect(
+      buildDisclosureEnvelope(await committing(["one"]), {
+        agent_input: preimage,
+      }),
+    ).rejects.toThrow("disclosure_mismatch: agent_input");
+  });
+
   it("never runs a getter or a toJSON", async () => {
     const { capsule, preimage } = await fixture();
     let ran = 0;

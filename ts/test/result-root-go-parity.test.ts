@@ -868,7 +868,7 @@ describe("the public entry points follow the gate", () => {
     bundle.disclosures = [];
     expect(await isResultRoot(bundle)).toBe(false);
     await expect(buildResultRoot(bundle)).rejects.toThrow(
-      /^bundle must contain records and disclosures$/u,
+      /^bundle must contain a records array, and disclosures must be an object when present$/u,
     );
   });
 });

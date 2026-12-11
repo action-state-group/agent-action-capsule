@@ -74,15 +74,30 @@ func Verified(result VerificationResult) bool {
 
 // Drawable reports whether a page may show result's records: Verified, or
 // nothing failed and the only shortfall is a checkpoint that was not checked.
-// A page shows such a Bundle as incomplete. Drawable accepts nothing: a
-// caller deciding whether to rely on a Bundle uses Verified. It is the
-// TypeScript bundleDrawable.
+// A page shows such a Bundle as incomplete. A well-formed empty-history Bundle
+// with nothing failed is drawable too, as no history: it has no records to
+// show. Drawable accepts nothing: a caller deciding whether to rely on a
+// Bundle uses Verified. It is the TypeScript bundleDrawable.
 func Drawable(result VerificationResult) bool {
-	if uncheckedCheckpoint(result.IntervalCoverage) {
+	empty := result.History != nil
+	// An empty history has no record to cover or prove; any other Bundle may
+	// be short only of a checked checkpoint.
+	shortfall := "checkpoint_unverified"
+	if empty {
+		shortfall = "no_records"
+	}
+	if withheldOnlyFor(result.IntervalCoverage, shortfall) {
 		result.IntervalCoverage = ClaimResult{Status: "pass"}
 	}
-	if uncheckedCheckpoint(result.PerRecordMembership) {
+	if withheldOnlyFor(result.PerRecordMembership, shortfall) {
 		result.PerRecordMembership = ClaimResult{Status: "pass"}
+	}
+	// What can fail an empty history and Verified does not read: its
+	// checkpoint, the coverage and extension results of a plain reading, and a
+	// Bundle with no digest.
+	if empty && (result.historyCheckpointFails || result.BundleDigest == nil || coverageFails(result.CategoryCoverage) ||
+		slices.ContainsFunc(result.Extensions, func(e ExtensionResult) bool { return e.Status == "fail" })) {
+		return false
 	}
 	return Verified(result)
 }
@@ -90,7 +105,11 @@ func Drawable(result VerificationResult) bool {
 // uncheckedCheckpoint reports whether claim is withheld for its checkpoint
 // alone.
 func uncheckedCheckpoint(claim ClaimResult) bool {
-	return claim.Status == "withheld" && len(claim.Findings) == 1 && claim.Findings[0] == "checkpoint_unverified"
+	return withheldOnlyFor(claim, "checkpoint_unverified")
+}
+
+func withheldOnlyFor(claim ClaimResult, finding string) bool {
+	return claim.Status == "withheld" && len(claim.Findings) == 1 && claim.Findings[0] == finding
 }
 
 // VerifyBundleForPage is VerifyBundleForPageWithOptions with no options. It

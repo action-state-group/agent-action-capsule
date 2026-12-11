@@ -54,15 +54,19 @@ function unsafeNesting(value: unknown): boolean {
       return true;
     if (depth >= MAX_NESTING_DEPTH) return true;
     const descriptors = Object.getOwnPropertyDescriptors(node);
+    let keys: readonly (string | symbol)[] = Reflect.ownKeys(descriptors);
     if (isArray) {
-      // Own properties of an array are its indices (checked for holes) and length.
-      if (Object.keys(descriptors).length !== (node as unknown[]).length + 1)
-        return true;
+      // An array's own properties are exactly `length` and the indices below
+      // it. Counting alone would let an extra property stand in for a hole.
+      const length = (node as unknown[]).length;
+      if (keys.length !== length + 1) return true;
+      keys = Array.from({ length }, (_, i) => String(i));
     }
-    for (const key of Reflect.ownKeys(descriptors)) {
-      if (key === "length" && isArray) continue;
-      const descriptor = descriptors[key as string] as PropertyDescriptor;
-      if (!("value" in descriptor)) return true;
+    for (const key of keys) {
+      const descriptor = descriptors[key as string] as
+        | PropertyDescriptor
+        | undefined;
+      if (descriptor === undefined || !("value" in descriptor)) return true;
       stack.push([descriptor.value, depth + 1]);
     }
   }
@@ -71,8 +75,9 @@ function unsafeNesting(value: unknown): boolean {
 
 /**
  * A deep copy of a value {@link unsafeNesting} accepts, read through data
- * descriptors only, so no getter or `toJSON` runs. Own enumerable string
- * members are copied, as the digest reads them.
+ * descriptors only, so no getter or `toJSON` runs. As the digest reads them:
+ * every index of an array, enumerable or not, and an object's own enumerable
+ * string members.
  */
 function copyJson(value: unknown): ParsedJson {
   if (value instanceof JsonNumber)
@@ -80,7 +85,11 @@ function copyJson(value: unknown): ParsedJson {
       Object.getOwnPropertyDescriptor(value, "raw")?.value as string,
     );
   if (value === null || typeof value !== "object") return value as ParsedJson;
-  const out = (Array.isArray(value) ? [] : {}) as Record<string, ParsedJson>;
+  if (Array.isArray(value))
+    return Array.from({ length: value.length }, (_, i) =>
+      copyJson(Object.getOwnPropertyDescriptor(value, i)?.value),
+    );
+  const out: Record<string, ParsedJson> = {};
   for (const [key, descriptor] of Object.entries(
     Object.getOwnPropertyDescriptors(value),
   ))

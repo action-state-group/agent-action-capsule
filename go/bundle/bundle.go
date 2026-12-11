@@ -94,6 +94,10 @@ type VerificationResult struct {
 	// (not yet checkpointed), under a checkpoint that was authenticated or
 	// carries no signature.
 	StrictFailures []string
+	// historyCheckpointFails is set for an empty history whose checkpoint
+	// does not verify: no other member of the plain result says so, and
+	// Drawable is false for it.
+	historyCheckpointFails bool
 }
 
 // HistoryResult reports an empty-history Bundle. State is "none". Since is
@@ -218,21 +222,23 @@ func VerifyBundleWithOptions(value interface{}, opts Options) VerificationResult
 	if digest, err := BundleDigest(bundle); err == nil {
 		result.BundleDigest = &digest
 	}
-	records, recordFindings := records(bundle["records"], result.CapsuleResults)
+	records, order, recordFindings := records(bundle["records"], result.CapsuleResults)
 	if EmptyHistory(bundle) {
 		result.GraphClosure = emptyHistoryForm(bundle)
 		noRecords := ClaimResult{Status: "withheld", Findings: []string{"no_records"}}
 		result.IntervalCoverage, result.PerRecordMembership = noRecords, noRecords
 		if result.GraphClosure.Status == "pass" {
 			result.History = &HistoryResult{State: "none"}
-			if claim, signed, _ := VerifyCheckpointWithKeys(bundle, opts.CheckpointKeys); claim.Status == "pass" {
+			claim, signed, _ := VerifyCheckpointWithKeys(bundle, opts.CheckpointKeys)
+			if claim.Status == "pass" {
 				since := signed.Timestamp
 				result.History.Since = &since
 			}
+			result.historyCheckpointFails = claim.Status == "fail"
 		}
 	} else {
 		result.GraphClosure = graph(bundle, records, recordFindings)
-		result.IntervalCoverage, result.PerRecordMembership = completeness(bundle, records, opts.CheckpointKeys)
+		result.IntervalCoverage, result.PerRecordMembership = completeness(bundle, records, order, opts.CheckpointKeys)
 	}
 	if raw, present := bundle["disclosures"]; present {
 		result.Disclosures = disclosures(raw, records)
@@ -264,8 +270,8 @@ func EmptyHistory(bundle map[string]interface{}) bool {
 
 // emptyHistoryForm is graph closure for an empty-history Bundle: nothing to
 // close, so it passes when the Bundle is well formed. records_mode is
-// complete, payloads_mode none, and no certificate, disclosures or
-// disclosure record is carried.
+// complete, payloads_mode none, no certificate, disclosures or disclosure
+// record is carried, and a checkpoint does not state its cose as null.
 func emptyHistoryForm(bundle map[string]interface{}) ClaimResult {
 	var findings []string
 	if bundle["bundle_version"] != "2" || bundle["bundle_kind"] != "evidence-bundle/v2" {
@@ -283,19 +289,28 @@ func emptyHistoryForm(bundle map[string]interface{}) ClaimResult {
 			findings = append(findings, "empty_history_carries:"+name)
 		}
 	}
+	// A stated null is not an absent signature: with no record and no
+	// certificate, nothing else would read the checkpoint as wrong.
+	stated, _ := bundle["checkpoint"].(map[string]interface{})
+	if cose, present := stated["cose"]; present && cose == nil {
+		findings = append(findings, "checkpoint_authentication_invalid")
+	}
 	if len(findings) != 0 {
 		return ClaimResult{Status: "fail", Findings: findings}
 	}
 	return ClaimResult{Status: "pass"}
 }
 
-func records(raw interface{}, results map[string]verify.VerificationResult) (map[string]map[string]interface{}, []string) {
+// records returns the accepted records by id, their ids in the order the
+// array lists the accepted instances (a rejected copy listed earlier does not
+// move its id up), and what is wrong with the others.
+func records(raw interface{}, results map[string]verify.VerificationResult) (map[string]map[string]interface{}, []string, []string) {
 	records := make(map[string]map[string]interface{})
 	list, ok := raw.([]interface{})
 	if !ok {
-		return records, []string{"records_malformed"}
+		return records, nil, []string{"records_malformed"}
 	}
-	var findings []string
+	var order, findings []string
 	for index, rawRecord := range list {
 		record, ok := rawRecord.(map[string]interface{})
 		if !ok {
@@ -318,8 +333,9 @@ func records(raw interface{}, results map[string]verify.VerificationResult) (map
 			continue
 		}
 		records[id] = record
+		order = append(order, id)
 	}
-	return records, findings
+	return records, order, findings
 }
 
 func graph(bundle map[string]interface{}, records map[string]map[string]interface{}, recordFindings []string) ClaimResult {
@@ -422,7 +438,7 @@ func citationTargets(record map[string]interface{}) []string {
 	return targets
 }
 
-func completeness(bundle map[string]interface{}, records map[string]map[string]interface{}, trusted []checkpoint.TrustedSigner) (ClaimResult, ClaimResult) {
+func completeness(bundle map[string]interface{}, records map[string]map[string]interface{}, order []string, trusted []checkpoint.TrustedSigner) (ClaimResult, ClaimResult) {
 	certificate, certificateOK := bundle["completeness_certificate"].(map[string]interface{})
 	checkpoint, checkpointOK := bundle["checkpoint"].(map[string]interface{})
 	if !certificateOK || !checkpointOK {
@@ -452,7 +468,7 @@ func completeness(bundle map[string]interface{}, records map[string]map[string]i
 		failure := ClaimResult{Status: "fail", Findings: []string{"checkpoint_authentication_invalid"}}
 		return failure, failure
 	}
-	findings, failed := verifyMemberships(root, logID, first, last, certificate, orderedRecordIDs(bundle["records"], records), records, bundle["completeness"])
+	findings, failed := verifyMemberships(root, logID, first, last, certificate, order, records, bundle["completeness"])
 	interval := checkpointClaim(authentication)
 	switch {
 	case failed:
@@ -934,23 +950,6 @@ func committedDigest(value map[string]interface{}, path string) (string, bool) {
 	}
 	digest, ok := current[parts[len(parts)-1]].(string)
 	return digest, ok
-}
-
-// orderedRecordIDs is the ids of records, each once, in the order the
-// Bundle's records array first lists them.
-func orderedRecordIDs(raw interface{}, records map[string]map[string]interface{}) []string {
-	list, _ := raw.([]interface{})
-	ids := make([]string, 0, len(records))
-	listed := make(map[string]bool, len(records))
-	for _, rawRecord := range list {
-		record, _ := rawRecord.(map[string]interface{})
-		id, _ := record["capsule_id"].(string)
-		if records[id] != nil && !listed[id] {
-			listed[id] = true
-			ids = append(ids, id)
-		}
-	}
-	return ids
 }
 
 func sortedRecordIDs(records map[string]map[string]interface{}) []string {

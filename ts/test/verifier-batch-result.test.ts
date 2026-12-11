@@ -112,6 +112,22 @@ describe("a calibration claim's cited records (#747)", () => {
     expect(claim.failure).toContain("cites 0 calibration-summary/v1");
   });
 
+  it.each([[null], ["x"], [[]]])(
+    "does not read a disclosures entry that is %j as withheld",
+    async (bad) => {
+      const { bundle, id } = await calibrationBundle(POSITIVE);
+      const disclosures = bundle.disclosures as Record<string, unknown>;
+      delete disclosures[id(1)];
+      expect((await calibrationClaim(bundle)).claim.failed).toBe(false);
+      disclosures[id(1)] = bad;
+      const { claim, result } = await calibrationClaim(bundle);
+      expect(claim.failedOn).toBe("calibration");
+      expect(result.records.get(id(1))!.agentInput.state).toBe(
+        "disclosure_mismatch",
+      );
+    },
+  );
+
   it("does not read a mismatched disclosure as withheld", async () => {
     const claim = await edit(1, (entry) => {
       entry.agent_input = { record_version: "human-rating/v1" };

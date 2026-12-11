@@ -1289,6 +1289,15 @@ pub fn verify_store_with(capsules: &[Value], regs: &Registries) -> Vec<Verificat
         let Some(parent_id) = chained(c, "duplicates") else {
             continue;
         };
+        // A parent that does not recompute is no record to count this one
+        // with.
+        if results[i]
+            .findings
+            .iter()
+            .any(|f| f.code == "chain_parent_invalid")
+        {
+            continue;
+        }
         results[i].findings.push(mkf(
             "duplicate_collapsed",
             &format!(

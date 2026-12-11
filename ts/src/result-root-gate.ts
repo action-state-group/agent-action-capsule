@@ -178,7 +178,7 @@ export function resultRootGate(context: VerifiedBundleContext): GateRoot {
     (Object.hasOwn(bundle, "disclosures") && !isObject(bundle.disclosures))
   )
     throw new RootGateError(
-      "bundle must contain records and disclosures",
+      "bundle must contain a records array, and disclosures must be an object when present",
       "bundle_malformed",
       undefined,
     );

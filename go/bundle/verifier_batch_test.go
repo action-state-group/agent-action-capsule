@@ -83,7 +83,8 @@ func TestStrictEmptyHistoryCases(t *testing.T) {
 			}
 			page := VerifyBundleForPage(c.Bundle)
 			assert.False(t, Verified(page))
-			assert.False(t, Drawable(page))
+			// A page shows a well-formed empty history, as no history.
+			assert.Equal(t, c.Expect.HistoryState != nil, Drawable(page))
 		})
 	}
 }
@@ -163,4 +164,83 @@ func TestMembershipFindingOrder(t *testing.T) {
 	for i := 0; i < 50; i++ {
 		require.Equal(t, want, VerifyBundle(c.Bundle).PerRecordMembership.Findings)
 	}
+}
+
+// A page draws a well-formed empty history, and accepts it as nothing; one
+// with anything failed is not drawn.
+func TestDrawableShowsNoHistory(t *testing.T) {
+	signed := func() map[string]interface{} {
+		return emptyMemberBundle(t, "controller-binding-empty-member-linked")
+	}
+	unsigned := signed()
+	delete(unsigned["checkpoint"].(map[string]interface{}), "cose")
+	broken := signed()
+	stated := broken["checkpoint"].(map[string]interface{})
+	cose := stated["cose"].(string)
+	stated["cose"] = cose[:len(cose)-4] + "AAAA"
+	null := signed()
+	null["checkpoint"].(map[string]interface{})["cose"] = nil
+	composed := signed()
+	composed["extensions"] = map[string]interface{}{ComposedKind: map[string]interface{}{}}
+	undigestable := signed()
+	undigestable["extensions"] = map[string]interface{}{"other/v1": 1.5}
+
+	for _, c := range []struct {
+		name     string
+		bundle   map[string]interface{}
+		drawable bool
+	}{
+		{"validly signed", signed(), true},
+		{"unsigned", unsigned, true},
+		{"no checkpoint", emptyMemberBundle(t, "controller-binding-empty-member-no-checkpoint"), true},
+		{"broken signature", broken, false},
+		{"null signature", null, false},
+		{"a failed composed/v1 block", composed, false},
+		{"no bundle digest", undigestable, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			// The page's reading, the strict one and the plain one agree.
+			for _, result := range []VerificationResult{
+				VerifyBundleForPage(c.bundle),
+				VerifyStrict(c.bundle, StrictOptions{}).VerificationResult,
+				VerifyBundle(c.bundle),
+			} {
+				assert.Equal(t, c.drawable, Drawable(result))
+				assert.False(t, Verified(result))
+			}
+		})
+	}
+}
+
+// A stated null cose fails an empty history only: a Bundle with records keeps
+// reading it as the checkpoint claim does.
+func TestNullCheckpointCoseFailsTheEmptyHistoryForm(t *testing.T) {
+	value := emptyMemberBundle(t, "controller-binding-empty-member-linked")
+	value["checkpoint"].(map[string]interface{})["cose"] = nil
+	result := VerifyStrict(value, StrictOptions{})
+	assert.Equal(t, VerdictInvalid, result.Verdict)
+	assert.Nil(t, result.History)
+	assert.Equal(t, []string{"checkpoint_authentication_invalid"}, result.GraphClosure.Findings)
+}
+
+// Records are ordered by the instance accepted: a rejected copy of an id
+// listed first does not put its membership ahead of an earlier accepted
+// record's (#399).
+func TestRepeatedSeqGoesToTheFirstAcceptedRecord(t *testing.T) {
+	c := loadVerifierBatchCases(t).RepeatedSeq[0]
+	listed := c.Bundle["records"].([]interface{})
+	first, second := listed[0].(map[string]interface{}), listed[1].(map[string]interface{})
+	rejected := map[string]interface{}{}
+	for name, value := range first {
+		rejected[name] = value
+	}
+	rejected["operator"] = "OTHER-CO"
+	c.Bundle["records"] = []interface{}{rejected, second, first, listed[2]}
+	id := func(record map[string]interface{}) string { return record["capsule_id"].(string) }
+	assert.Equal(t, []string{
+		"membership_proof_invalid:" + id(second),
+		"membership_seq_duplicate:1",
+		"membership_record_missing:2",
+		"membership_record_unbound:" + id(first),
+	}, VerifyBundle(c.Bundle).PerRecordMembership.Findings)
 }

@@ -896,8 +896,8 @@ function emptyHistory(bundle: Bundle): boolean {
 /**
  * Graph closure for an empty-history Bundle: nothing to close, so it passes
  * when the Bundle is well formed. `records_mode` is `complete`,
- * `payloads_mode` `none`, and no certificate, disclosures or disclosure record
- * is carried.
+ * `payloads_mode` `none`, no certificate, disclosures or disclosure record
+ * is carried, and `checkpoint.cose`, when present, is not null.
  */
 function emptyHistoryForm(bundle: Bundle): ClaimResult {
   const findings: string[] = [];
@@ -923,6 +923,14 @@ function emptyHistoryForm(bundle: Bundle): ClaimResult {
   ])
     if (Object.hasOwn(bundle, name))
       findings.push(`empty_history_carries:${name}`);
+  // `"cose": null` states a signature and supplies none. Read as absent it
+  // would let a stripped checkpoint pass as an unsigned one.
+  if (
+    object(bundle.checkpoint) &&
+    Object.hasOwn(bundle.checkpoint, "cose") &&
+    bundle.checkpoint.cose === null
+  )
+    findings.push("checkpoint_authentication_invalid");
   return findings.length > 0 ? fail(...findings) : pass();
 }
 
@@ -1973,8 +1981,9 @@ export interface VerifiedBundleContext {
   /**
    * capsule_id -> both disclosable members, resolved from
    * `verification.disclosures`: `disclosed` (carrying the supplied value)
-   * only for a `disclosure_match`; `disclosure_mismatch` for a mismatch or a
-   * member with no committed digest; `withheld` otherwise. One entry per
+   * only for a `disclosure_match`; `disclosure_mismatch` for a mismatch, a
+   * member with no committed digest, or a record whose `disclosures` entry is
+   * not an object; `withheld` otherwise. One entry per
    * record in `records`.
    */
   readonly resolvedDisclosures: ReadonlyMap<
@@ -2485,6 +2494,9 @@ function resolveFromVerification(
     Readonly<Record<DisclosureField, DisclosureResolution>>
   >();
   const one = (id: string, field: DisclosureField): DisclosureResolution => {
+    // A record's entry that is not an object is reported for the record, with
+    // no member: something was supplied and it is wrong, not withheld.
+    if (status.get(`${id}\u0000`) === DISCLOSURE_MISMATCH) return MISMATCHED;
     switch (status.get(`${id}\u0000${field}`)) {
       case DISCLOSURE_MATCH: {
         const entry = overlay[id];

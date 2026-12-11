@@ -365,11 +365,20 @@ export function declaredProducerKeys(bundle: unknown): string[] {
 export async function bundleProducerKeys(bundle: unknown): Promise<string[]> {
   const keys = new Set(declaredProducerKeys(bundle));
   const records = object(bundle)?.records;
-  for (const record of Array.isArray(records) ? records : []) {
+  // Each record's members are read once, before the first await, so the
+  // key_id added is the one the signature was verified under, whatever the
+  // caller does meanwhile.
+  const snapshots = (Array.isArray(records) ? records : []).flatMap(
+    (record) => {
+      const members = object(record);
+      return members === undefined ? [] : [{ ...members }];
+    },
+  );
+  for (const record of snapshots) {
     // No candidate keys are given, so only an Ed25519 signature, whose
     // key_id is the key itself, can verify.
     if ((await verifyRecordSignature(record)).verdict !== "authored") continue;
-    const keyId = String(object(record)!.key_id).toLowerCase();
+    const keyId = String(record.key_id).toLowerCase();
     if (KEY_ID.test(keyId)) keys.add(keyId);
   }
   return [...keys];

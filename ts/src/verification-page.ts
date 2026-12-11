@@ -330,22 +330,46 @@ export function bundleVerified(result: BundleVerificationResult): boolean {
  * {@link bundleVerified} or the strict verdict. It is Go's `bundle.Drawable`.
  */
 export function bundleDrawable(result: BundleVerificationResult): boolean {
-  return showsNoHistory(result) || bundleVerified(overStatedCheckpoint(result));
+  return bundleVerified(overStatedCheckpoint(result)) || showsNoHistory(result);
 }
 
 /**
- * A well-formed empty-history Bundle (`history`) with nothing wrong: no
- * strict refusal, and a checkpoint that did not fail. The checkpoint is read
- * here as well, because without Ed25519 there are no strict refusals.
+ * A well-formed empty-history Bundle with nothing wrong: it passes the gate
+ * every Bundle goes through ({@link bundleVerified}) once the claims that had
+ * no record to run on are read as holding, and nothing that gate does not read
+ * failed either. "No history" is never said beside a check the page shows as
+ * failed.
  */
 function showsNoHistory(result: BundleVerificationResult): boolean {
   return (
     result.history !== undefined &&
-    result.graphClosure.status === "pass" &&
+    bundleVerified(overNoRecords(result)) &&
+    // Not read by that gate: the checkpoint (an empty history has no proof
+    // claim that would carry its failure, and without Ed25519 there is no
+    // strict refusal), the bundle digest, a composed/v1 block and the
+    // category coverage.
     result.historyCheckpoint?.status !== "fail" &&
-    (result.strict?.refusals.length ?? 0) === 0 &&
+    result.bundleDigest !== undefined &&
+    result.extensions.every((e) => e.composed?.status !== "fail") &&
     !categoryCoverageFails(result.categoryCoverage)
   );
+}
+
+/** `result` with a claim that had no record to run on read as holding. */
+function overNoRecords(
+  result: BundleVerificationResult,
+): BundleVerificationResult {
+  const read = (claim: ClaimResult): ClaimResult =>
+    claim.status === "withheld" &&
+    claim.findings.length === 1 &&
+    claim.findings[0] === "no_records"
+      ? { ...claim, status: "pass" }
+      : claim;
+  return {
+    ...result,
+    intervalCoverage: read(result.intervalCoverage),
+    perRecordMembership: read(result.perRecordMembership),
+  };
 }
 
 /**

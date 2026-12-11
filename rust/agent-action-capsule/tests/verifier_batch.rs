@@ -155,6 +155,25 @@ fn the_duplicates_pass_reads_only_the_copy_that_recomputes() {
     assert!(!codes.contains(&"duplicate_parent_not_contemporaneous"));
 }
 
+#[test]
+fn a_duplicate_of_an_invalid_parent_is_not_collapsed() {
+    let parent = altered_parent();
+    let child = chained(&parent["capsule_id"], "duplicates", "2026-06-14T00:00:00Z");
+    let results = verify_store(&[parent, child]);
+    let codes = codes(results.last().expect("results"));
+    assert!(codes.contains(&"chain_parent_invalid"));
+    assert!(!codes.contains(&"duplicate_collapsed"));
+}
+
+#[test]
+fn a_duplicate_of_a_missing_parent_is_still_collapsed() {
+    let child = chained(&json!("2".repeat(64)), "duplicates", "2026-06-14T00:00:00Z");
+    let results = verify_store(&[child]);
+    let codes = codes(&results[0]);
+    assert!(codes.contains(&"chain_parent_missing"));
+    assert!(codes.contains(&"duplicate_collapsed"));
+}
+
 // ---- provenance_mode is an object (issue 219) -------------------------------
 
 fn with_provenance_mode(value: Value) -> Value {
@@ -223,6 +242,44 @@ mod membership {
                 case["id"]
             );
         }
+    }
+
+    #[test]
+    fn a_rejected_copy_does_not_give_its_record_an_earlier_place() {
+        let mut bundle = section("repeated_seq")[0]["bundle"].clone();
+        let records = bundle["records"].as_array().expect("records").clone();
+        let [a, b, c] = &records[..] else {
+            panic!("three records");
+        };
+        // [a copy of A that does not verify, B, A, C], A and B both stating
+        // seq 1: A takes its place where it is first accepted, after B.
+        let mut altered = a.clone();
+        altered["action_id"] = json!("altered");
+        bundle["records"] = json!([altered, b, a, c]);
+        let id = |r: &Value| r["capsule_id"].as_str().expect("capsule_id").to_string();
+        assert_eq!(
+            verify_bundle(&bundle).per_record_membership.findings,
+            [
+                format!("membership_proof_invalid:{}", id(b)),
+                "membership_seq_duplicate:1".to_string(),
+                "membership_record_missing:2".to_string(),
+                format!("membership_record_unbound:{}", id(a)),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_empty_history_with_a_null_checkpoint_cose_is_malformed() {
+        let cases = section("empty_history_strict");
+        let mut bundle = case(&cases, "empty-history")["bundle"].clone();
+        bundle["checkpoint"] = json!({ "cose": null });
+        let result = verify_bundle(&bundle);
+        assert_eq!(result.graph_closure.status, "fail");
+        assert_eq!(
+            result.graph_closure.findings,
+            ["checkpoint_authentication_invalid"]
+        );
+        assert!(result.history.is_none());
     }
 
     #[test]

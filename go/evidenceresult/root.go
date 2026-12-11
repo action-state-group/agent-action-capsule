@@ -131,7 +131,7 @@ type RootError struct {
 func (e *RootError) Error() string {
 	switch e.Kind {
 	case RootBundleMalformed:
-		return "bundle must contain records and disclosures"
+		return "bundle must contain a records array, and disclosures must be an object when present"
 	case RootNotSupplied:
 		return fmt.Sprintf("root record %s not supplied", e.CapsuleID)
 	case RootFailedVerification:

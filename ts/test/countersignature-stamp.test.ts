@@ -642,6 +642,13 @@ describe("bundleProducerKeys", () => {
     }
   });
 
+  it("adds the key it verified, not one the caller writes in meanwhile", async () => {
+    const bundle = structuredClone(await record());
+    const reading = bundleProducerKeys(bundle);
+    (bundle.records as Record<string, unknown>[])[0]!.key_id = TEST_KEYS.c;
+    expect(await reading).toEqual([TEST_KEYS.a]);
+  });
+
   it("leaves another key's countersignature independent", async () => {
     expect(await stamps(await countersigned(await record(), "c"))).toEqual([
       "resolved",

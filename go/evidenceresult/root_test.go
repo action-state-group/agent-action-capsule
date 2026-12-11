@@ -139,7 +139,7 @@ func TestRootErrorText(t *testing.T) {
 		err  *RootError
 		want string
 	}{
-		{&RootError{Kind: RootBundleMalformed}, "bundle must contain records and disclosures"},
+		{&RootError{Kind: RootBundleMalformed}, "bundle must contain a records array, and disclosures must be an object when present"},
 		{&RootError{Kind: RootNotSupplied, CapsuleID: "r"}, "root record r not supplied"},
 		{&RootError{Kind: RootFailedVerification, CapsuleID: "r"}, "root record r failed verification"},
 		{&RootError{Kind: RootNotResult, CapsuleID: "r", NotResult: &NotResult{Reason: NothingDisclosed}}, "root r is not a Result v0: the bundle discloses nothing for it"},

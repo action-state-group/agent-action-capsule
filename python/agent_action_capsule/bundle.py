@@ -952,8 +952,8 @@ def is_empty_history(bundle: Mapping[str, Any]) -> bool:
 def _empty_history_form(bundle: Mapping[str, Any]) -> ClaimResult:
     """Graph closure for an empty-history Bundle: nothing to close, so it
     passes when the Bundle is well formed. ``records_mode`` is ``complete``,
-    ``payloads_mode`` ``none``, and no certificate, disclosures or disclosure
-    record is carried."""
+    ``payloads_mode`` ``none``, no certificate, disclosures or disclosure
+    record is carried, and a ``checkpoint.cose`` member is not ``null``."""
     findings = []
     if bundle.get("bundle_version") != "2" or bundle.get("bundle_kind") != "evidence-bundle/v2":
         findings.append("bundle_version_or_kind_invalid")
@@ -970,6 +970,9 @@ def _empty_history_form(bundle: Mapping[str, Any]) -> ClaimResult:
         for name in ("completeness_certificate", "disclosures", "disclosure_record")
         if name in bundle
     ]
+    checkpoint = bundle.get("checkpoint")
+    if isinstance(checkpoint, Mapping) and "cose" in checkpoint and checkpoint["cose"] is None:
+        findings.append("checkpoint_authentication_invalid")
     return ClaimResult("fail", tuple(findings)) if findings else ClaimResult("pass")
 
 

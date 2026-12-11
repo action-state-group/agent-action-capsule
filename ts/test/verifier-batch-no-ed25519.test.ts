@@ -14,8 +14,17 @@ const { bundleDrawable, bundleVerified } = await import(
   "../src/verification-page.js"
 );
 const { sealEvidenceBundle } = await import("./helpers/sealed-bundle.js");
-const { brokenCheckpoint, emptyHistory, signedEmptyHistory, vectorBundle } =
-  await import("./helpers/verifier-batch.js");
+const { VERIFICATION_BANNER_LINES } = await import(
+  "../src/verification-page.js"
+);
+const { verifyBundle } = await import("../src/bundle.js");
+const {
+  brokenCheckpoint,
+  emptyHistory,
+  failingEmptyHistories,
+  signedEmptyHistory,
+  vectorBundle,
+} = await import("./helpers/verifier-batch.js");
 
 type Obj = Record<string, unknown>;
 const SOURCE = () =>
@@ -107,6 +116,31 @@ describe("no Ed25519: an empty history (#925)", () => {
     );
     expect(page.checkLists.page).toContain("checkpoint-signature");
   });
+
+  it.each(failingEmptyHistories())(
+    "%s is refused, and the lists agree",
+    async (name, bundle) => {
+      const model = await pageModel(bundle);
+      expect(bundleDrawable(model.context.verification)).toBe(false);
+      expect(bundleVerified(model.context.verification)).toBe(false);
+      expect(bundleDrawable(await verifyBundle(bundle))).toBe(false);
+      expect(model.banner.state).toBe("failed");
+      expect(model.banner.line).not.toBe(VERIFICATION_BANNER_LINES.noHistory);
+      expect(model.banner.refusal).toBeDefined();
+      const failedSummaries = model.page.checks
+        .filter((c) => c.status === "fail")
+        .map((c) => c.name);
+      if (name === "a failed composed/v1 extension")
+        expect(model.page.checkLists.failed).toContain("composed");
+      else if (name === "a null checkpoint signature") {
+        expect(model.page.checkLists.failed).toContain("closure");
+        expect(failedSummaries).toContain("Graph closure");
+      } else expect(failedSummaries).toContain("Bundle digest");
+      expect(model.page.checks.map((c) => c.result)).not.toContain(
+        "no history to check here",
+      );
+    },
+  );
 
   it("with a broken checkpoint signature is refused", async () => {
     const { context, banner, page } = await pageModel(

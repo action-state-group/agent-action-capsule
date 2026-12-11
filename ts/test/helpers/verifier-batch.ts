@@ -86,3 +86,22 @@ export function unsignedCheckpoint(bundle: Obj): Obj {
   const { cose: _cose, ...checkpoint } = bundle.checkpoint as Obj;
   return { ...bundle, checkpoint };
 }
+
+/**
+ * Empty histories that fail a check of their own, which a page must never
+ * state as "No history": the Bundle, and what shows the failure.
+ */
+export const failingEmptyHistories = (): [string, Obj][] => [
+  [
+    "a null checkpoint signature",
+    { ...emptyHistory(), checkpoint: { cose: null } },
+  ],
+  [
+    "a failed composed/v1 extension",
+    { ...emptyHistory(), extensions: { "composed/v1": {} } },
+  ],
+  [
+    "a bundle digest that cannot be computed",
+    { ...emptyHistory(), extensions: { "x-note": 1.5 } },
+  ],
+];

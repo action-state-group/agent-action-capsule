@@ -13,10 +13,12 @@ import {
   verificationCheckLists,
 } from "../src/verification-page.js";
 import { verifyClass1, verifyStore } from "../src/verify.js";
+import { pageModel } from "./helpers/page-model.js";
 import {
   batchCases,
   brokenCheckpoint,
   emptyHistory,
+  failingEmptyHistories,
   signedEmptyHistory,
   unsignedCheckpoint,
   vectorBundle,
@@ -140,6 +142,31 @@ describe("an empty history on a page (#925)", () => {
       "This page could not check its checkpoint signature, so no date is given.",
     );
   });
+
+  it.each(failingEmptyHistories())(
+    "%s is refused, and the lists agree",
+    async (name, bundle) => {
+      const model = await pageModel(bundle);
+      expect(bundleDrawable(model.context.verification)).toBe(false);
+      expect(bundleVerified(model.context.verification)).toBe(false);
+      expect(bundleDrawable(await verifyBundle(bundle))).toBe(false);
+      expect(model.banner.state).toBe("failed");
+      expect(model.banner.line).not.toBe(VERIFICATION_BANNER_LINES.noHistory);
+      expect(model.banner.refusal).toBeDefined();
+      const failedSummaries = model.page.checks
+        .filter((c) => c.status === "fail")
+        .map((c) => c.name);
+      if (name === "a failed composed/v1 extension")
+        expect(model.page.checkLists.failed).toContain("composed");
+      else if (name === "a null checkpoint signature") {
+        expect(model.page.checkLists.failed).toContain("closure");
+        expect(failedSummaries).toContain("Graph closure");
+      } else expect(failedSummaries).toContain("Bundle digest");
+      expect(model.page.checks.map((c) => c.result)).not.toContain(
+        "no history to check here",
+      );
+    },
+  );
 
   it("zero records beside a root is still refused", async () => {
     const { context, banner } = await page({

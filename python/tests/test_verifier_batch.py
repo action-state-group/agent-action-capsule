@@ -57,6 +57,14 @@ def test_an_empty_history_with_a_broken_checkpoint_signature_is_still_invalid():
     assert result.history == {"state": "none", "since": None}
 
 
+def test_a_null_checkpoint_cose_makes_an_empty_history_malformed():
+    bundle = {**copy.deepcopy(EMPTY), "checkpoint": {"cose": None}}
+    result = verify_bundle(bundle, strict=True)
+    assert result.graph_closure.status == "fail"
+    assert result.graph_closure.findings == ("checkpoint_authentication_invalid",)
+    assert result.history is None and result.verdict == "INVALID"
+
+
 # ---- A repeated seq (issue 399) --------------------------------------------
 
 
@@ -66,6 +74,21 @@ def test_a_repeated_seq_is_assigned_in_records_order(case):
     membership = verify_bundle(case["bundle"]).per_record_membership
     assert {"status": membership.status, "findings": list(membership.findings)} == case["expect_per_record_membership"]
     assert verify_bundle(case["bundle"], strict=True).verdict == "INVALID"
+
+
+def test_a_rejected_copy_does_not_give_its_record_an_earlier_place():
+    pytest.importorskip("cll.checkpoint")
+    bundle = copy.deepcopy(SHARED["repeated_seq"][0]["bundle"])
+    a, b, c = bundle["records"]
+    # [a copy of A that does not verify, B, A, C], A and B both stating seq 1:
+    # A takes its place where it is first accepted, after B.
+    bundle["records"] = [{**a, "action_id": "altered"}, b, a, c]
+    assert verify_bundle(bundle).per_record_membership.findings == (
+        f"membership_proof_invalid:{b['capsule_id']}",
+        "membership_seq_duplicate:1",
+        "membership_record_missing:2",
+        f"membership_record_unbound:{a['capsule_id']}",
+    )
 
 
 def test_memberships_naming_no_record_are_reported_sorted_after_the_records():
@@ -158,6 +181,21 @@ def test_the_duplicates_pass_reads_only_the_copy_that_recomputes():
     codes = [f.code for f in verify_store([real, forged, child])[-1].findings]
     assert "duplicate_collapsed" in codes
     assert "duplicate_parent_not_contemporaneous" not in codes
+
+
+def test_a_duplicate_of_an_invalid_parent_is_not_collapsed():
+    parent = _altered_parent(operator="OTHER-CO")
+    child = _chained(parent["capsule_id"], "duplicates")
+    codes = [f.code for f in verify_store([parent, child])[-1].findings]
+    assert "chain_parent_invalid" in codes
+    assert "duplicate_collapsed" not in codes
+
+
+def test_a_duplicate_of_a_missing_parent_is_still_collapsed():
+    child = _chained("2" * 64, "duplicates")
+    codes = [f.code for f in verify_store([child])[0].findings]
+    assert "chain_parent_missing" in codes
+    assert "duplicate_collapsed" in codes
 
 
 # ---- An unsigned producer selection (issue 367) ----------------------------

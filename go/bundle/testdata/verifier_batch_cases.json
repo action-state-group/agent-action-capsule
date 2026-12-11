@@ -238,6 +238,28 @@
     "verdict": "INVALID",
     "history_state": null
    }
+  },
+  {
+   "id": "empty-records-with-null-checkpoint-cose",
+   "require_signature": false,
+   "bundle": {
+    "bundle_version": "2",
+    "bundle_kind": "evidence-bundle/v2",
+    "records": [],
+    "completeness": {
+     "records_mode": "complete",
+     "payloads_mode": "none",
+     "missing": [],
+     "closure_depth": 2
+    },
+    "checkpoint": {
+     "cose": null
+    }
+   },
+   "expect": {
+    "verdict": "INVALID",
+    "history_state": null
+   }
   }
  ],
  "repeated_seq": [

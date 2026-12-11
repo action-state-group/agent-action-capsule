@@ -1000,6 +1000,9 @@ def verify_store(
         parent_id = chain.get("parent_capsule_id")
         if not isinstance(parent_id, str):
             continue
+        # A parent that does not recompute is no record to count this one with.
+        if any(f.code == "chain_parent_invalid" for f in res.findings):
+            continue
         res.findings.append(Finding(
             "duplicate_collapsed",
             f"chain.relation='duplicates' over parent {parent_id}; verifiers and "
