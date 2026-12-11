@@ -121,7 +121,11 @@ let bundle = build_evidence_bundle(&source, &BuildOptions::new(root, Interval::F
 ```
 
 The `settlement` feature adds `settlement::verify_settlements`, which derives
-payment and delivery states from both parties' leg records.
+payment and delivery states from both parties' leg records. A leg signed with
+ML-DSA names its key only by thumbprint, so pass the signers' public keys to
+`settlement::verify_settlements_with_keys`; the report and the key policy name
+such a key by its hex SHA-256 COSE Key Thumbprint. A leg no key covers is
+`envelope_key_unresolved`, and counts toward no payment.
 
 The `inference-history` feature adds `inference_history`: `Definition::from_document`
 checks a Standard definition, `period_counts` and `artifact` derive a History at a

@@ -99,6 +99,10 @@ required-features = ["strict"]
 name = "settlement_vectors"
 required-features = ["settlement"]
 
+[[test]]
+name = "settlement_mldsa"
+required-features = ["settlement"]
+
 [[example]]
 name = "cross_language"
 required-features = ["strict"]

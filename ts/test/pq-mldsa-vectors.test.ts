@@ -23,6 +23,7 @@ import {
 import { composedDigest, verifyComposed } from "../src/composed.js";
 import { coseKeyThumbprint } from "../src/cosekey.js";
 import { mldsaAvailable, probeMlDsa } from "../src/json.js";
+import { verifySettlements } from "../src/settlement.js";
 import {
   CONTENT_TYPE,
   encodeProducerEnvelope,
@@ -776,6 +777,101 @@ describe("ML-DSA records through the Bundle producers", () => {
       const [built, unproven] = await Promise.all(pending);
       expect(built.records).toEqual([signed]);
       expect(unproven.records).toEqual([record]);
+    },
+  );
+});
+
+// python/tests/testdata/settlement-mldsa-cases.json: the settlement check over
+// ML-DSA legs, the same cases Go, Python and Rust run.
+describe("settlement over ML-DSA legs", () => {
+  interface SettlementCase {
+    id: string;
+    capsules: Record<string, unknown>[];
+    labels: Record<string, string>;
+    keys: string[];
+    key_policy: Record<string, string[]> | null;
+    expect: Record<string, unknown>;
+    expect_without_mldsa?: Record<string, unknown>;
+  }
+  const { cases } = JSON.parse(
+    readFileSync(
+      resolve(
+        import.meta.dirname,
+        "..",
+        "..",
+        "python",
+        "tests",
+        "testdata",
+        "settlement-mldsa-cases.json",
+      ),
+      "utf8",
+    ),
+  ) as { cases: SettlementCase[] };
+  const find = (id: string) => cases.find((c) => c.id === id)!;
+
+  /** The report in the cases' form: Capsule IDs replaced by labels. */
+  async function observed(item: SettlementCase) {
+    const report = await verifySettlements(item.capsules, {
+      keys: keysOf(item),
+      ...(item.key_policy === null ? {} : { keyPolicy: item.key_policy }),
+    });
+    const label = (id: unknown) => item.labels[id as string];
+    return {
+      conforming: report.conforming,
+      failures: report.failures.map((f) => ({
+        records: f.records.map(label),
+        code: f.code,
+      })),
+      settlements: report.settlements.map((s) => {
+        const out: Record<string, unknown> = {
+          payment_state: s.paymentState,
+          delivery_state: s.deliveryState,
+          terms: label(s.terms),
+        };
+        if (s.agreedStatus !== undefined) out.agreed_status = s.agreedStatus;
+        if (s.termsAmount !== undefined) out.terms_amount = s.termsAmount;
+        if (s.differs !== undefined) out.differs = s.differs;
+        return out;
+      }),
+      keys: Object.entries(report.keys)
+        .map(([rid, key]) => `${label(rid.split(":")[0])}:${key}`)
+        .sort(),
+    };
+  }
+
+  it.runIf(capable)("gives every case's result", async () => {
+    expect(cases.length).toBeGreaterThan(0);
+    for (const item of cases)
+      expect(await observed(item), item.id).toEqual(item.expect);
+  });
+
+  // Where the runtime has no ML-DSA these run unmocked too.
+  it("reports legs it cannot check as unchecked, never paid", async () => {
+    noMlDsa();
+    const without = cases.filter((c) => c.expect_without_mldsa !== undefined);
+    expect(without.length).toBeGreaterThan(0);
+    for (const item of without)
+      expect(await observed(item), item.id).toEqual(item.expect_without_mldsa);
+  });
+
+  it("leaves an ML-DSA leg unresolved with no keys", async () => {
+    const report = await verifySettlements(find("mldsa65-agreed").capsules);
+    expect(report.failures.map((f) => f.code)).toEqual(
+      Array(3).fill("envelope_key_unresolved"),
+    );
+    expect(report.settlements).toEqual([]);
+    expect(report.keys).toEqual({});
+  });
+
+  it.runIf(capable)(
+    "reads the caller's keys before its first await",
+    async () => {
+      const item = find("mldsa65-agreed");
+      const keys = keysOf(item);
+      const pending = verifySettlements(item.capsules, { keys });
+      for (const key of keys) key.pub.fill(0);
+      keys.length = 0;
+      expect((await pending).conforming).toBe(true);
     },
   );
 });

@@ -107,9 +107,9 @@ func TestWrappedContentIsCanonicalBase64URL(t *testing.T) {
 			map[string]interface{}{"type": "x402.offer", "digest_alg": "SHA-256", "digest": digest, "content": content},
 		}}
 	}
-	require.Empty(t, wrappedFailures(leg(base64.RawURLEncoding.EncodeToString(octets)), "", nil))
+	require.Empty(t, wrappedFailures(leg(base64.RawURLEncoding.EncodeToString(octets)), signer{}, nil))
 	for _, bad := range []string{"aGk=", "aGl", "aG k"} {
-		require.Equal(t, []string{"wrapped_digest_mismatch"}, wrappedFailures(leg(bad), "", nil), bad)
+		require.Equal(t, []string{"wrapped_digest_mismatch"}, wrappedFailures(leg(bad), signer{}, nil), bad)
 	}
 }
 
@@ -118,9 +118,9 @@ func TestUndecodableContentMatchesNotEvenTheEmptyDigest(t *testing.T) {
 	s := map[string]interface{}{"sealer_role": "payer", "wrapped": []interface{}{
 		map[string]interface{}{"type": "x402.offer", "digest_alg": "SHA-256", "digest": hex.EncodeToString(empty[:]), "content": "a="},
 	}}
-	require.Equal(t, []string{"wrapped_digest_mismatch"}, wrappedFailures(s, "", nil))
+	require.Equal(t, []string{"wrapped_digest_mismatch"}, wrappedFailures(s, signer{}, nil))
 	s["wrapped"].([]interface{})[0].(map[string]interface{})["content"] = ""
-	require.Empty(t, wrappedFailures(s, "", nil), "empty content is the empty bytes")
+	require.Empty(t, wrappedFailures(s, signer{}, nil), "empty content is the empty bytes")
 }
 
 func TestRegisteredQualifiersAreStrings(t *testing.T) {
@@ -146,8 +146,8 @@ func TestWrappedResigned(t *testing.T) {
 		map[string]interface{}{"type": "x402.offer", "digest_alg": "SHA-256", "digest": digest},
 	}}
 	objects := map[string][]byte{digest: jws}
-	require.Equal(t, []string{"wrapped_resigned"}, wrappedFailures(s, hex.EncodeToString(public), objects))
-	require.Empty(t, wrappedFailures(s, hex64("a"), objects), "another key")
+	require.Equal(t, []string{"wrapped_resigned"}, wrappedFailures(s, signer{id: hex.EncodeToString(public)}, objects))
+	require.Empty(t, wrappedFailures(s, signer{id: hex64("a")}, objects), "another key")
 	// An SD-JWT with a disclosure: only the issuer JWS before the first ~ is signed.
 	withDisclosure := append(append([]byte(nil), jws...), "WyJzYWx0IiwiYSIsMV0~"...)
 	withSum := sha256.Sum256(withDisclosure)
@@ -155,7 +155,7 @@ func TestWrappedResigned(t *testing.T) {
 	withS := map[string]interface{}{"sealer_role": "payer", "wrapped": []interface{}{
 		map[string]interface{}{"type": "x402.offer", "digest_alg": "SHA-256", "digest": withDigest},
 	}}
-	require.Equal(t, []string{"wrapped_resigned"}, wrappedFailures(withS, hex.EncodeToString(public), map[string][]byte{withDigest: withDisclosure}))
+	require.Equal(t, []string{"wrapped_resigned"}, wrappedFailures(withS, signer{id: hex.EncodeToString(public)}, map[string][]byte{withDigest: withDisclosure}))
 	require.Equal(t, "exact", x402Scheme([]map[string]interface{}{s}, objects), "a JWS offer's payload")
 	require.Nil(t, x402Scheme([]map[string]interface{}{s}, map[string][]byte{digest: jws[:len(jws)-1]}), "octets of another digest")
 }
@@ -365,6 +365,8 @@ func mixedOrderR(t *testing.T, key ed25519.PrivateKey, message []byte) []byte {
 
 func TestEnvelopeSignatureIsHexPairs(t *testing.T) {
 	for _, bad := range []interface{}{"", " d2", "d2 84", "d", "zz", json.Number("1"), nil} {
-		require.Empty(t, envelopeKey(map[string]interface{}{"signature": bad}, hex64("0")), bad)
+		key, failure := envelopeSigner(map[string]interface{}{"signature": bad}, hex64("0"), nil)
+		require.Empty(t, key.id, bad)
+		require.Equal(t, "envelope_invalid", failure, bad)
 	}
 }

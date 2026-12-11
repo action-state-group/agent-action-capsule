@@ -16,6 +16,7 @@ package settlement
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/base64"
@@ -32,6 +33,7 @@ import (
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/agent-action-capsule/go/verify"
 
@@ -145,8 +147,10 @@ type Input struct {
 	// their SHA-256 in lowercase hex. They are used for the re-signing check
 	// and to read the x402 scheme.
 	WrappedObjects map[string][]byte
-	// KeyPolicy maps a sealer role (payer, payee) to the hex Ed25519 keys
-	// accepted for it. Nil applies no key policy.
+	// KeyPolicy maps a sealer role (payer, payee) to the keys accepted for
+	// it, each as Result.Keys names it: the hex raw Ed25519 key, or the hex
+	// SHA-256 COSE Key Thumbprint of an ML-DSA key (for ML-DSA-87 the SHA-384
+	// one is accepted too). Nil applies no key policy.
 	KeyPolicy map[string][]string
 }
 
@@ -180,7 +184,10 @@ type Settlement struct {
 type Diagnostic map[string]interface{}
 
 // Result is what Verify derived, in the draft's terms. Keys maps each
-// authenticated record ("<capsule_id>:<key>") to its key. KeyPolicyApplied
+// authenticated record ("<capsule_id>:<key>") to its key: the hex raw
+// Ed25519 key, or for ML-DSA the hex SHA-256 COSE Key Thumbprint of the key,
+// whichever hash the envelope's kid used. The full ML-DSA key is the
+// candidate whose cosekey.Thumbprint is that value. KeyPolicyApplied
 // says whether a key policy bound each leg's key to its party: without one,
 // agreed means two distinct keys agree, not that the keys belong to the payer
 // and the payee.
@@ -195,7 +202,8 @@ type Result struct {
 }
 
 // leg is one accepted record: its record id, Capsule, capsule_id (nil when
-// not a string), authenticated key ("" when none) and settlement member.
+// not a string), authenticated key's name ("" when none) and settlement
+// member.
 type leg struct {
 	rid     string
 	capsule map[string]interface{}
@@ -211,7 +219,19 @@ func (l leg) name() string { text, _ := l.s["leg"].(string); return text }
 // A record is identified by its capsule_id and its authenticated key: the
 // same content signed by another key is a different record, and never stands
 // in for, or excludes, the original.
+//
+// It takes no candidate keys, so only an EdDSA leg can be authenticated: an
+// ML-DSA leg is envelope_key_unresolved. Use VerifyWithKeys.
 func Verify(in Input) Result {
+	return VerifyWithKeys(in, nil)
+}
+
+// VerifyWithKeys is Verify with candidate keys for ML-DSA legs, which name
+// their key only by thumbprint (envelope.VerifyWithKeys). The caller supplies
+// them out of band. An ML-DSA leg no candidate covers is
+// envelope_key_unresolved and takes no part in any state; one that does not
+// verify under the key its kid selects is envelope_invalid.
+func VerifyWithKeys(in Input, candidates []cosekey.Key) Result {
 	objects := in.WrappedObjects
 	if objects == nil {
 		objects = map[string][]byte{}
@@ -249,12 +269,16 @@ func Verify(in Input) Result {
 			continue
 		}
 		var own []string
-		kid := ""
+		var key signer
 		if cid == nil || !verify.Verify(capsule, nil, nil).OK {
 			own = append(own, "capsule_invalid")
-		} else if kid = envelopeKey(capsule, *cid); kid == "" {
-			own = append(own, "envelope_invalid")
+		} else {
+			var failure string
+			if key, failure = envelopeSigner(capsule, *cid, candidates); failure != "" {
+				own = append(own, failure)
+			}
 		}
+		kid := key.id
 		rid := idText(cid) + ":#" + itoa(n)
 		if kid != "" {
 			rid = idText(cid) + ":" + kid
@@ -266,8 +290,8 @@ func Verify(in Input) Result {
 		structural := StructureFailures(capsule[Member])
 		own = append(own, structural...)
 		if len(structural) == 0 {
-			own = append(own, wrappedFailures(s, kid, objects)...)
-			if policy != nil && kid != "" && !policy[s["sealer_role"].(string)][kid] {
+			own = append(own, wrappedFailures(s, key, objects)...)
+			if policy != nil && kid != "" && !key.acceptedBy(policy[s["sealer_role"].(string)]) {
 				own = append(own, "sealer_not_authorized_for_role")
 			}
 			if ref, isRef := s["payment_ref"].(map[string]interface{}); isRef {
@@ -377,24 +401,63 @@ func sameID(a, b *string) bool {
 	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
 }
 
-// envelopeKey is the hex key the capsule's Producer Envelope authenticates,
-// or "".
-func envelopeKey(capsule map[string]interface{}, cid string) string {
+// signer is the key a leg's Producer Envelope authenticated: id is how the
+// report names it ("" for none), and mlDSA is the key itself for an ML-DSA
+// leg, whose id is only its thumbprint.
+type signer struct {
+	id    string
+	mlDSA *cosekey.Key
+}
+
+// acceptedBy reports whether a role's key policy lists this key: by id, or
+// for an ML-DSA-87 key also by its SHA-384 thumbprint.
+func (k signer) acceptedBy(accepted map[string]bool) bool {
+	if accepted[k.id] {
+		return true
+	}
+	return k.mlDSA != nil && k.mlDSA.Alg == cosekey.AlgMLDSA87 &&
+		accepted[hex.EncodeToString(cosekey.Thumbprint(*k.mlDSA, crypto.SHA384))]
+}
+
+// resigned reports whether octets are a compact JWS carrying this key's own
+// signature (the wrapped_resigned test). For an ML-DSA key that is pure
+// ML-DSA with an empty context over the JWS signing input.
+func (k signer) resigned(octets []byte) bool {
+	if k.mlDSA == nil {
+		return jwsVerifies(octets, k.id)
+	}
+	signed, signature, ok := jwsSigned(octets)
+	return ok && cosekey.Verify(*k.mlDSA, k.mlDSA.Alg, signed, signature)
+}
+
+// envelopeSigner is the key the capsule's Producer Envelope authenticates, or
+// the failure code that says why there is none.
+func envelopeSigner(capsule map[string]interface{}, cid string, candidates []cosekey.Key) (signer, string) {
+	const invalid = "envelope_invalid"
 	// Hex digit pairs only: hex.DecodeString takes no whitespace, and the
 	// empty string is no envelope.
 	signature, isString := capsule["signature"].(string)
 	if !isString || signature == "" {
-		return ""
+		return signer{}, invalid
 	}
 	data, err := hex.DecodeString(signature)
 	if err != nil {
-		return ""
+		return signer{}, invalid
 	}
-	result := envelope.Verify(cid, data)
+	result := envelope.VerifyWithKeys(cid, data, candidates)
 	if !result.OK {
-		return ""
+		// No candidate has the key kid names: the signature was not checked,
+		// which AAC -07 Key discovery reports apart from an invalid one.
+		if len(result.Findings) > 0 && result.Findings[0].Code == "envelope_key_unresolved" {
+			return signer{}, "envelope_key_unresolved"
+		}
+		return signer{}, invalid
 	}
-	return hex.EncodeToString(result.PublicKey)
+	if result.Alg == envelope.COSEAlgorithmEdDSA {
+		return signer{id: hex.EncodeToString(result.PublicKey)}, ""
+	}
+	key := cosekey.Key{Kty: cosekey.KtyAKP, Alg: result.Alg, Pub: result.PublicKey}
+	return signer{id: hex.EncodeToString(cosekey.Thumbprint(key, crypto.SHA256)), mlDSA: &key}, ""
 }
 
 // AmountOK reports whether a is an exact amount: exactly value (a string of
@@ -599,7 +662,7 @@ func wrappedEntries(s map[string]interface{}) []map[string]interface{} {
 	return out
 }
 
-func wrappedFailures(s map[string]interface{}, kid string, objects map[string][]byte) []string {
+func wrappedFailures(s map[string]interface{}, key signer, objects map[string][]byte) []string {
 	var out []string
 	role, _ := s["sealer_role"].(string)
 	for _, w := range wrappedEntries(s) {
@@ -619,7 +682,7 @@ func wrappedFailures(s map[string]interface{}, kid string, objects map[string][]
 			}
 			octets, held = decoded, true
 		}
-		if held && kid != "" && WrappedTypes[w["type"].(string)] != role && jwsVerifies(octets, kid) {
+		if held && key.id != "" && WrappedTypes[w["type"].(string)] != role && key.resigned(octets) {
 			out = append(out, "wrapped_resigned")
 		}
 	}
@@ -643,21 +706,27 @@ var errNotBase64URL = errors.New("not unpadded base64url")
 // Objects", rule 3. An SD-JWT is the issuer-signed JWS, then "~" and any
 // disclosures: only the part before the first "~" is signed.
 func jwsVerifies(octets []byte, publicHex string) bool {
-	issuer, _, _ := bytes.Cut(octets, []byte("~"))
-	parts := bytes.Split(issuer, []byte("."))
-	if len(parts) != 3 {
-		return false
-	}
 	key, err := hex.DecodeString(publicHex)
 	if err != nil {
 		return false
 	}
+	signed, signature, ok := jwsSigned(octets)
+	return ok && resignedBy(key, signed, signature)
+}
+
+// jwsSigned splits a compact JWS, or the issuer-signed part of an SD-JWT,
+// into its signing input and signature.
+func jwsSigned(octets []byte) (signed, signature []byte, ok bool) {
+	issuer, _, _ := bytes.Cut(octets, []byte("~"))
+	parts := bytes.Split(issuer, []byte("."))
+	if len(parts) != 3 {
+		return nil, nil, false
+	}
 	signature, err := b64urlDecode(string(parts[2]))
 	if err != nil {
-		return false
+		return nil, nil, false
 	}
-	signed := append(append(append([]byte(nil), parts[0]...), '.'), parts[1]...)
-	return resignedBy(key, signed, signature)
+	return append(append(append([]byte(nil), parts[0]...), '.'), parts[1]...), signature, true
 }
 
 // resignedBy is the -01 re-signing test: A a canonical encoding (RFC 8032

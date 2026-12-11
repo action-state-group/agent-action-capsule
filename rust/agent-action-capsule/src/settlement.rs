@@ -22,9 +22,14 @@
 //! belongs to its party is a separate result (`key_policy_applied`). Building
 //! and sealing legs is a producer's job and is not here.
 //!
+//! An ML-DSA leg names its key only by thumbprint, so the caller supplies its
+//! candidate keys ([`verify_settlements_with_keys`]); without a matching one
+//! the leg is `envelope_key_unresolved` and takes no part in any state.
+//!
 //! Amounts are compared exactly as decimal digit strings, at the largest
 //! scale of the amounts compared, so no amount overflows.
 
+use crate::cosekey::{self, ThumbprintHash};
 use crate::envelope;
 use crate::verify::{self, is_hex64};
 use base64::Engine as _;
@@ -684,7 +689,10 @@ impl Settlement {
 /// `key_policy_applied` says whether a key policy bound each leg's key to
 /// its party (`false`: `agreed` means two distinct keys agree, not that the
 /// keys belong to the payer and the payee), and `keys` maps each
-/// authenticated record (`"<capsule_id>:<key>"`) to its key. `diagnostics`
+/// authenticated record (`"<capsule_id>:<key>"`) to its key: the hex raw
+/// Ed25519 key, or for ML-DSA the hex SHA-256 COSE Key Thumbprint of the
+/// key, whichever hash the envelope's `kid` used. The full ML-DSA key is the
+/// candidate whose [`cosekey::thumbprint`] is that value. `diagnostics`
 /// carries what the draft does not make a state, as JSON objects with a
 /// `code`: `several_keys_for_role`, `delivery_sealed_under_one_key`,
 /// `supersedes_ignored` and `sealer_conflation`.
@@ -702,8 +710,10 @@ pub struct SettlementReport {
 /// Options of [`verify_settlements`].
 #[derive(Debug, Clone, Default)]
 pub struct SettlementOptions {
-    /// Keys (lowercase hex raw Ed25519) accepted for each role (`payer`,
-    /// `payee`). `None` applies no key policy.
+    /// Keys accepted for each role (`payer`, `payee`), each in lowercase hex
+    /// as the report's `keys` names it: the raw Ed25519 key, or the SHA-256
+    /// COSE Key Thumbprint of an ML-DSA key (for ML-DSA-87 the SHA-384 one is
+    /// accepted too). `None` applies no key policy.
     pub key_policy: Option<BTreeMap<String, Vec<String>>>,
     /// The octets of wrapped objects the caller holds, by their SHA-256
     /// lowercase hex digest ([`wrapped_objects_by_digest`] builds it).
@@ -744,16 +754,96 @@ impl Leg<'_> {
     }
 }
 
-/// The authenticated key of the capsule's Producer Envelope, or `None`. The
-/// envelope `signature` must be hex digit pairs (either case, no
-/// whitespace), as a strict record's is.
-fn envelope_key(capsule: &Map<String, Value>, cid: &str) -> Option<String> {
+/// The key a leg's Producer Envelope authenticated: `id` is how the report
+/// names it, and `ml_dsa` is the key itself for an ML-DSA leg, whose `id` is
+/// only its thumbprint.
+#[derive(Debug, Clone, PartialEq)]
+struct Signer {
+    id: String,
+    ml_dsa: Option<cosekey::Key>,
+}
+
+impl Signer {
+    /// By `id`, or for an ML-DSA-87 key also by its SHA-384 thumbprint.
+    fn accepted_by(&self, accepted: &HashSet<&str>) -> bool {
+        if accepted.contains(self.id.as_str()) {
+            return true;
+        }
+        self.ml_dsa
+            .as_ref()
+            .filter(|key| key.alg == cosekey::ALG_MLDSA87)
+            .and_then(|key| cosekey::thumbprint(key, ThumbprintHash::Sha384))
+            .is_some_and(|t| accepted.contains(hex::encode(t).as_str()))
+    }
+
+    /// Whether `octets` are a compact JWS carrying this key's own signature
+    /// (the `wrapped_resigned` test). For an ML-DSA key that is pure ML-DSA
+    /// with an empty context over the JWS signing input.
+    fn resigned(&self, octets: &[u8]) -> bool {
+        match &self.ml_dsa {
+            None => jws_verifies(octets, &self.id),
+            Some(key) => jws_signed(octets).is_some_and(|(signed, signature)| {
+                cosekey::verify(key, key.alg, &signed, &signature)
+            }),
+        }
+    }
+}
+
+/// The key of the capsule's Producer Envelope, or the failure code that says
+/// why there is none. The envelope `signature` must be hex digit pairs (either
+/// case, no whitespace), as a strict record's is.
+fn envelope_signer(
+    capsule: &Map<String, Value>,
+    cid: &str,
+    candidates: &[cosekey::Key],
+) -> Result<Signer, &'static str> {
+    const INVALID: &str = "envelope_invalid";
     let envelope = capsule
         .get("signature")
         .and_then(Value::as_str)
-        .and_then(envelope::hex_pairs)?;
-    let result = envelope::verify(cid, &envelope);
-    result.ok.then(|| hex::encode(result.public_key))
+        .and_then(envelope::hex_pairs)
+        .ok_or(INVALID)?;
+    let result = envelope::verify_with_keys(cid, &envelope, candidates);
+    if !result.ok {
+        // No candidate has the key kid names: the signature was not checked,
+        // which AAC -07 Key discovery reports apart from an invalid one.
+        return Err(match result.findings.first() {
+            Some(f) if f.code == "envelope_key_unresolved" => "envelope_key_unresolved",
+            _ => INVALID,
+        });
+    }
+    if result.alg == cosekey::ALG_EDDSA {
+        return Ok(Signer {
+            id: hex::encode(result.public_key),
+            ml_dsa: None,
+        });
+    }
+    let key = cosekey::Key {
+        kty: cosekey::KTY_AKP,
+        alg: result.alg,
+        crv: 0,
+        public: result.public_key,
+    };
+    let thumbprint = cosekey::thumbprint(&key, ThumbprintHash::Sha256).ok_or(INVALID)?;
+    Ok(Signer {
+        id: hex::encode(thumbprint),
+        ml_dsa: Some(key),
+    })
+}
+
+/// The signing input and signature of a compact JWS, or of the issuer-signed
+/// part of an SD-JWT: only the part before the first `~` is signed.
+fn jws_signed(octets: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
+    let issuer = octets.split(|b| *b == b'~').next().unwrap_or_default();
+    let parts: Vec<&[u8]> = issuer.split(|b| *b == b'.').collect();
+    if parts.len() != 3 {
+        return None;
+    }
+    let signature = std::str::from_utf8(parts[2])
+        .ok()
+        .filter(|s| s.is_ascii())
+        .and_then(b64u_decode)?;
+    Some(([parts[0], b".", parts[1]].concat(), signature))
 }
 
 /// Whether `octets` are a JWS in compact form whose EdDSA signature counts as
@@ -762,25 +852,14 @@ fn envelope_key(capsule: &Map<String, Value>, cid: &str) -> Option<String> {
 /// SD-JWT is the issuer-signed JWS, then `~` and any disclosures: only the
 /// part before the first `~` is signed.
 fn jws_verifies(octets: &[u8], public_hex: &str) -> bool {
-    let issuer = octets.split(|b| *b == b'~').next().unwrap_or_default();
-    let parts: Vec<&[u8]> = issuer.split(|b| *b == b'.').collect();
-    if parts.len() != 3 {
-        return false;
-    }
     let key: [u8; 32] = match hex::decode(public_hex).ok().and_then(|k| k.try_into().ok()) {
         Some(k) => k,
         None => return false,
     };
-    let signature: [u8; 64] = match std::str::from_utf8(parts[2])
-        .ok()
-        .filter(|s| s.is_ascii())
-        .and_then(b64u_decode)
-        .and_then(|s| s.try_into().ok())
-    {
-        Some(s) => s,
-        None => return false,
-    };
-    resigned_by(&key, &[parts[0], b".", parts[1]].concat(), &signature)
+    jws_signed(octets).is_some_and(|(signed, signature)| {
+        <[u8; 64]>::try_from(signature)
+            .is_ok_and(|signature| resigned_by(&key, &signed, &signature))
+    })
 }
 
 /// The -01 re-signing test: A a canonical encoding (RFC 8032 section 5.1.3)
@@ -837,7 +916,7 @@ fn wrapped_entries(s: &Map<String, Value>) -> impl Iterator<Item = &Map<String, 
 
 fn wrapped_failures(
     s: &Map<String, Value>,
-    kid: Option<&str>,
+    signer: Option<&Signer>,
     objects: &BTreeMap<String, Vec<u8>>,
 ) -> Vec<&'static str> {
     let role = s.get("sealer_role").and_then(Value::as_str).unwrap_or("");
@@ -862,8 +941,8 @@ fn wrapped_failures(
             .get("type")
             .and_then(Value::as_str)
             .and_then(wrapped_issuer);
-        if let (Some(octets), Some(kid)) = (octets, kid) {
-            if issuer != Some(role) && jws_verifies(&octets, kid) {
+        if let (Some(octets), Some(signer)) = (octets, signer) {
+            if issuer != Some(role) && signer.resigned(&octets) {
                 out.push("wrapped_resigned");
             }
         }
@@ -985,7 +1064,24 @@ fn receive_fee_not_applicable(
 ///
 /// A leg record that nests arrays and objects deeper than 128 levels is
 /// `capsule_invalid` and takes no part, checked before any recursive work.
+///
+/// It takes no candidate keys, so only an EdDSA leg can be authenticated: an
+/// ML-DSA leg is `envelope_key_unresolved`. Use
+/// [`verify_settlements_with_keys`].
 pub fn verify_settlements(capsules: &[Value], options: &SettlementOptions) -> SettlementReport {
+    verify_settlements_with_keys(capsules, options, &[])
+}
+
+/// [`verify_settlements`] with candidate keys for ML-DSA legs, which name
+/// their key only by thumbprint ([`envelope::verify_with_keys`]). The caller
+/// supplies them out of band. An ML-DSA leg no candidate covers is
+/// `envelope_key_unresolved` and takes no part in any state; one that does not
+/// verify under the key its `kid` selects is `envelope_invalid`.
+pub fn verify_settlements_with_keys(
+    capsules: &[Value],
+    options: &SettlementOptions,
+    candidates: &[cosekey::Key],
+) -> SettlementReport {
     let objects = &options.wrapped_objects;
     let policy: Option<HashMap<&str, HashSet<&str>>> = options.key_policy.as_ref().map(|p| {
         p.iter()
@@ -1021,16 +1117,17 @@ pub fn verify_settlements(capsules: &[Value], options: &SettlementOptions) -> Se
             continue;
         }
         let mut own: Vec<&str> = Vec::new();
-        let mut kid = None;
+        let mut signer = None;
         match &cid {
             Some(id) if verify::verify(item, None).ok => {
-                kid = envelope_key(capsule, id);
-                if kid.is_none() {
-                    own.push("envelope_invalid");
+                match envelope_signer(capsule, id, candidates) {
+                    Ok(s) => signer = Some(s),
+                    Err(code) => own.push(code),
                 }
             }
             _ => own.push("capsule_invalid"),
         }
+        let kid = signer.as_ref().map(|s| s.id.clone());
         let cid_text = cid.clone().unwrap_or_else(|| "None".to_string());
         let rid = match &kid {
             Some(k) => format!("{cid_text}:{k}"),
@@ -1050,12 +1147,12 @@ pub fn verify_settlements(capsules: &[Value], options: &SettlementOptions) -> Se
             let s = member
                 .as_object()
                 .expect("a well-formed member is an object");
-            own.extend(wrapped_failures(s, kid.as_deref(), objects));
+            own.extend(wrapped_failures(s, signer.as_ref(), objects));
             let role = s.get("sealer_role").and_then(Value::as_str).unwrap_or("");
-            if let (Some(policy), Some(k)) = (&policy, &kid) {
+            if let (Some(policy), Some(signer)) = (&policy, &signer) {
                 if !policy
                     .get(role)
-                    .is_some_and(|keys| keys.contains(k.as_str()))
+                    .is_some_and(|keys| signer.accepted_by(keys))
                 {
                     own.push("sealer_not_authorized_for_role");
                 }
@@ -1748,16 +1845,11 @@ mod tests {
         sign1.extend_from_slice(&signature);
         let hex_envelope = hex::encode(&sign1);
         let capsule = |sig: String| json!({"signature": sig}).as_object().unwrap().clone();
-        assert_eq!(
-            envelope_key(&capsule(hex_envelope.to_uppercase()), &cid),
-            Some(hex::encode(public))
-        );
+        let id_of = |sig: String| envelope_signer(&capsule(sig), &cid, &[]).map(|s| s.id);
+        assert_eq!(id_of(hex_envelope.to_uppercase()), Ok(hex::encode(public)));
         let spaced = format!("{} {}", &hex_envelope[..2], &hex_envelope[2..]);
-        assert_eq!(envelope_key(&capsule(spaced), &cid), None);
-        assert_eq!(
-            envelope_key(&capsule(format!("{hex_envelope}\n")), &cid),
-            None
-        );
+        assert_eq!(id_of(spaced), Err("envelope_invalid"));
+        assert_eq!(id_of(format!("{hex_envelope}\n")), Err("envelope_invalid"));
     }
 
     #[test]
