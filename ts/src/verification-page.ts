@@ -746,6 +746,8 @@ function bannerWords(
   const rejected = [
     verification.intervalCoverage,
     verification.perRecordMembership,
+    // An empty history's form check is where a null `cose` is refused.
+    verification.graphClosure,
   ].some((entry) =>
     entry.findings.includes("checkpoint_authentication_invalid"),
   );

@@ -314,3 +314,19 @@ describe("check 6 validates the chain parent (#338), shared cases", () => {
     ).toContain("concurrent_supersedes");
   });
 });
+
+describe("an empty history whose checkpoint.cose is null (#925)", () => {
+  it("names the checkpoint as invalid, not absent", async () => {
+    const refused = batchCases().empty_history_strict.find(
+      (c) => c.id === "empty-records-with-null-checkpoint-cose",
+    )!;
+    const context = await buildVerifiedBundleContext(refused.bundle);
+    expect(verificationBanner(context, []).checkpoint).toBe("invalid");
+    expect(
+      verificationCheckLists(context.bundle, context.verification, {
+        stamps: [],
+        strict: context.strict!,
+      }).failed,
+    ).toContain("checkpoint-signature");
+  });
+});

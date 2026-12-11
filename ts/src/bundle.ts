@@ -566,6 +566,12 @@ async function verifyPlain(
     if (graphClosure.status === "pass") {
       history = { state: "none", since: signed?.timestamp ?? null };
       historyCheckpoint = claim;
+    } else if (
+      graphClosure.findings.includes("checkpoint_authentication_invalid")
+    ) {
+      // A `cose` of null reads as absent to the checkpoint check; the form
+      // refused it, so the page names the checkpoint as what failed.
+      historyCheckpoint = fail("checkpoint_authentication_invalid");
     }
   } else {
     graphClosure = graph(bundle, collected.records, collected.findings);
