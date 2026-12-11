@@ -1,1 +1,0 @@
-- TypeScript: `buildVerifiedBundleContext` takes `candidateKeys`, the caller's ML-DSA-65 and ML-DSA-87 public keys, as `verifyBundle` does, so a context can report an ML-DSA record's signature as `authored` instead of at best `unchecked` ([#901](https://github.com/action-state-group/agent-action-capsule/issues/901)).

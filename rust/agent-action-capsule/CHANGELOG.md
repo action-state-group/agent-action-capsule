@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+## 0.17.0 — 2026-12-11
+
+Tag `crates/agent-action-capsule-v0.17.0`.
+
+- **Breaking**: moves to checkpointed-local-log 0.8 (from 0.6). A caller that passes its own CLL backend to `proof_source_from_cll` must move to 0.8 too.
+- **Breaking**, checkpoints: checkpointed-local-log 0.8 refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a checkpoint whose claims are not in deterministic CBOR order, as the checkpointed-local-log crate 0.2.0 and earlier signed them; a protected header not in its shortest encoding, which was accepted when no key list was given; and an `issued_at` that is not an RFC 3339 date-time with upper-case `T` and `Z`. The full list is in the checkpointed-local-log changelog.
+- Evidence Bundle verification and building take the caller's checkpoint keys (the `_with_checkpoint_keys` entry points, `bundle::TrustedKey`), so a Bundle whose log signs checkpoints with ML-DSA-65 or ML-DSA-87 can be verified ([#890](https://github.com/action-state-group/agent-action-capsule/issues/890)).
+- **Verdict change**: a checkpoint no key covers was not checked, so it is no longer reported as failed: strict mode gives `INCOMPLETE` with the `checkpoint` claim withheld as `checkpoint_unverified`, and plain coverage and membership are `withheld` ([#907](https://github.com/action-state-group/agent-action-capsule/issues/907)). A viewer or other consumer must not treat anything short of `VALID` as checked.
+- **Verdict change**: under such a checkpoint, a Bundle with a completeness certificate whose `log_id` and `checkpoint.log_id` are not the same string is `INVALID` with `checkpoint_field_mismatch:log_id` ([#915](https://github.com/action-state-group/agent-action-capsule/issues/915)).
+- An ML-DSA record whose envelope `kid` no candidate COSE_Key matches (`envelope_key_unresolved`) now grades the new `envelope::UNCHECKED` (`"unchecked"`), a check that could not run, instead of `INVALID`, when `key_id` could name that key, as AAC -07 Key discovery requires ([#859](https://github.com/action-state-group/agent-action-capsule/issues/859)).
+  - Its message says the key was not resolved, and the "tampered or forged" text is gone for both key codes ([#858](https://github.com/action-state-group/agent-action-capsule/issues/858)).
+  - `envelope_key_mismatch` stays `INVALID` and says "key error".
+  - Strict Bundle verification reports `producer_signature_unchecked:<capsule_id>`, and the `signatures` claim is withheld (`INCOMPLETE`), or fails with `require_signature`.
+  - `build_unproven_bundle` now carries such a record instead of refusing it.
+
+- The settlement check verifies ML-DSA legs ([#911](https://github.com/action-state-group/agent-action-capsule/issues/911)), an extension beyond AAC -06, which has Ed25519 only (the next revision of the AAC draft defines it): the new `settlement::verify_settlements_with_keys` takes candidate keys for ML-DSA-65 and ML-DSA-87 legs; `verify_settlements` and `SettlementOptions` are unchanged.
+  - The report's `keys` and the key policy name an ML-DSA key by its SHA-256 COSE Key Thumbprint (for ML-DSA-87 the policy may use the SHA-384 one).
+  - An ML-DSA leg no candidate covers is now `envelope_key_unresolved` instead of `envelope_invalid`, and counts toward no payment.
+
+- **Breaking**, check 6: an object in the store counts as a chain parent only when its content matches the `capsule_id` it carries; one that does not is the new error `chain_parent_invalid`. A bare id string is accepted as asserted by the caller ([#338](https://github.com/action-state-group/agent-action-capsule/issues/338)).
+- **Verdict change** (a caller gating on `INVALID` no longer stops these), Evidence Bundle strict verification: a well-formed empty-history Bundle is `INCOMPLETE`, not `INVALID`, with its record, signature, coverage and membership claims `withheld` `no_records` ([#925](https://github.com/action-state-group/agent-action-capsule/issues/925)).
+- Per-record membership findings follow records order when two records claim one `seq` ([#399](https://github.com/action-state-group/agent-action-capsule/issues/399)).
+- Inference-service history: a `period_counts` table with a total and no dimension cell is accepted under `inference-service-history/0`, as in Go and Python ([#725](https://github.com/action-state-group/agent-action-capsule/issues/725)).
+
 ## 0.16.0 — 2026-12-08
 
 Tag `crates/agent-action-capsule-v0.16.0`.

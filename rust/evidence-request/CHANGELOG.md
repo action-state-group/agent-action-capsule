@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.8.2 — 2026-12-11
+
+Tag `crates/evidence-request-v0.8.2`.
+
+- The `cll` feature depends on checkpointed-local-log 0.8 (was 0.6). No other change to the library.
+
 ## 0.8.1 — 2026-11-25
 
 Tag `crates/evidence-request-v0.8.1`.

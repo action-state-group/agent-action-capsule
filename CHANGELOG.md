@@ -12,13 +12,456 @@ each says which tags it matches.
 
 ## Unreleased
 
-Not in a `python` or `go` tag yet: the entries below come after `python/v0.20.0` and `go/v0.27.0`. Two of them, the Evidence Bundle producers and the CI drift workflows, also shipped in `ts/v0.18.0` and are listed there too. The Rust crates keep their own Unreleased sections.
+## python 0.21.0 — 2026-12-11
+
+Tag `python/v0.21.0`. Everything after `python/v0.20.0`. The Rust crates keep their own changelogs.
+
+### Breaking and verdict changes
+
+- **Breaking**, checkpoints: this release builds on checkpointed-local-log 0.12.0, which refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a checkpoint whose claims are not in deterministic CBOR order, as the checkpointed-local-log crate 0.2.0 and earlier signed them, and an `issued_at` that is not an RFC 3339 date-time with upper-case `T` and `Z`. The full list is in the checkpointed-local-log changelog.
+
+- **Breaking**, check 6 (Python, Go, TypeScript): an object in the store counts
+  as a chain parent only when its content matches the `capsule_id` it carries.
+  One that does not (altered after sealing, or an id with nothing behind it) is
+  the new error `chain_parent_invalid`, so a child that verified before can now
+  fail. A parent that matches its id but fails another check still counts. A
+  bare id string in the store is accepted as asserted by the caller
+  ([#338](https://github.com/action-state-group/agent-action-capsule/issues/338)).
+
+- **Verdict change**, Evidence Bundle strict verification (Python, Go,
+  TypeScript; a caller gating on `INVALID` no longer stops these): a well-formed
+  empty-history Bundle is `INCOMPLETE`, not `INVALID`; its record, signature,
+  coverage and membership claims read `withheld` `no_records`, and the
+  TypeScript page says there is no history, with the signed checkpoint time when
+  the checkpoint verifies
+  ([#925](https://github.com/action-state-group/agent-action-capsule/issues/925)).
+
+- **Breaking:** `REGISTRY.md` no longer registers `standard_history/1` to `/5` or the `adjudicated` predicate, whose definitions moved; `key-continuous-since` no longer lists a Standard History card as a source (edited in place, no new version: the table is not yet a specification).
+
+- Evidence Bundle verification (Python, Go, TypeScript, Rust): a checkpoint no
+  key covers (an ML-DSA checkpoint with no key list, or any checkpoint under a
+  key list with no key for it, an empty list included) was not checked, so it is
+  no longer reported as failed. Strict mode gives `INCOMPLETE` with the
+  `checkpoint` claim withheld as `checkpoint_unverified`; plain coverage and
+  membership are `withheld` with `checkpoint_unverified`, so a caller that reads
+  only the status still does not take them as passed; and a
+  `parent-log-witness/v1` block with such a checkpoint is withheld
+  ([#907](https://github.com/action-state-group/agent-action-capsule/issues/907)).
+  An unsigned checkpoint is reported as before.
+  A covering key with a bad signature is still `checkpoint_signature_invalid`,
+  and a statement that does not decode is `checkpoint_signature_malformed`.
+
+- A checkpoint swapped in under a key the verifier does not know can therefore
+  turn `VALID` into `INCOMPLETE` rather than `INVALID`. A viewer or other
+  consumer must not treat anything short of `VALID` as checked.
+
+- Evidence Bundle verification (Python, Go, TypeScript, Rust): under a
+  checkpoint no key covers, a Bundle with a completeness certificate whose
+  `log_id` and `checkpoint.log_id` are not the same string is `INVALID` with
+  `checkpoint_field_mismatch:log_id`, not `INCOMPLETE`
+  ([#915](https://github.com/action-state-group/agent-action-capsule/issues/915)).
+
+- Go, Python, TypeScript and spec: an ML-DSA (-49, -50) record whose envelope `kid` no candidate COSE_Key matches (`envelope_key_unresolved`) now grades `unchecked`, a check that could not run, instead of `invalid`, as AAC -07 Key discovery requires ("a failure distinct from an invalid signature") ([#859](https://github.com/action-state-group/agent-action-capsule/issues/859)).
+  - It holds only when `key_id` could name that key. A `key_id` of a length its algorithm does not allow, or a value other than `kid` under `kid`'s own hash, stays `invalid`.
+  - The message is `producer envelope key not resolved (envelope_key_unresolved): ...` in every language.
+  - `envelope_key_mismatch` (a candidate that matches `kid` but has another `kty` or `alg`) stays `invalid`, now worded `producer envelope key error (envelope_key_mismatch): ...`. A signature that fails under the matching key also stays `invalid`.
+  - Strict Bundle verification reports `producer_signature_unchecked:<capsule_id>`. The `signatures` claim is withheld, so the verdict is `INCOMPLETE`, or fails (`INVALID`) with `require_signature`. An honest ML-DSA Bundle opened without its producer's keys no longer reads as a forgery.
+  - Go gains `envelope.Unchecked`, a new value of the record grade: a caller that handles every grade sees one more. `cross_language signature` exits 4 for it.
+  - `BuildUnprovenBundle`, `build_unproven_bundle` and `buildUnprovenBundle` now carry such a record (unchecked, never a pass) instead of refusing it. The log-backed producers still refuse an envelope that does not verify under the given keys.
+  - The verification page names the key such a record names (`producer_signature_unchecked`) instead of calling the record unsigned ([#860](https://github.com/action-state-group/agent-action-capsule/issues/860)).
+  - Bundle -04 gains one sentence separating "no candidate matched" from "does not verify".
+  - Vectors: `vectors/pq-mldsa/record/` +7 cases. `vectors/bundle/strict/` +3 cases and +1 record signature, with an optional `options.candidate_keys` and `expect_without_mldsa`.
+
+### Other changes
 
 - Python and TypeScript: the Evidence Bundle producers (`build_evidence_bundle`, `build_unproven_bundle`, `buildEvidenceBundle`, `buildUnprovenBundle`) take caller-supplied ML-DSA candidate COSE_Keys (`candidate_keys` / `candidateKeys`), as the Go and Rust producers do. When a producer takes a record from a store, it sets an ML-DSA record's `key_id` from the envelope's `kid`. Ed25519 records are unchanged. ([#841](https://github.com/action-state-group/agent-action-capsule/issues/841))
 
 - CI: the ERC-8183 adapter, Nostr mailbox and evidence commitment carrier drift checks now run in
   `vectors.yml`, and their three workflows are removed (agent-action-capsule#848). CI only; no change
   to the package.
+
+- Python: the `bundle` extra now needs `checkpointed-local-log>=0.12.0`
+  (was `>=0.9.0`). The verifier asks it why a checkpoint did not verify, which
+  earlier releases cannot say: with 0.11.0, 36 of the strict-vector and
+  checkpoint cases fail, and with 0.9.0 or 0.10.0 the checkpoint cases do not
+  run.
+
+- `spec/adapters/erc-8183-v0.md` takes the `contract_ref` and report rules from `evidence-result-v0.md` §1 and `schemas/judge/evaluation-report-v1.json`; the company judge spec is only its informative pointer (#853).
+
+- Specs outside the AAIF proposal moved to the company spec home (agent-action-capsule#853): `contract-report-v1`, `deal-reconcile-contract-v0`, `evidence-plan-ir-v0`, `history-frame-v0`, `inference-service-history-profile-v0`, `judgment-extension-v1`, `personal-agent-history-outcome-v0`, `standard-history-v0`, `verification-display-v0` and `spec/check-verification-display-terms.py` are no longer here, and the two `presentation-*` pointer stubs are deleted (the presentation contract is capsule-viewer's). Their vector sets moved with them: `judgment`, `deal-reconcile-v0`, `evidence-dataset`, `viewer-core-text`, `history-frame-v0`, `standard-history-v0`, `standard-history-reader`, `card-registration-v0`, `personal-history-outcome-v0` and the six `inference-service-history-*` sets, with the tests and generators that only run them. The Go, Python, Rust and TypeScript library code stays. `evidence-result-v0` now states its `tier` values and its `contract_ref` rule itself; `REGISTRY.md` entries that point at a moved spec say so. `scripts/check_moved_to_company.py` keeps the moved paths out. Following Steven's ruling on #862, `judge-record-family-v1`, `vectors/judge`, their tooling and the four judge schemas no donated check reads moved too; `evidence-result-v0` section 4.6 now defines the `close/v1`, `calibration-summary/v1` and `x-evidence-links` parts it reads. `shelf-forms-v0` stays.
+
+- `shelf-forms-v0` stands on its own (agent-action-capsule#865): its text is normative for the shelf forms, and the evidencebook library is named only as a reference implementation whose citations are informative. Sentences that described the library's behavior now state the document's own rule or leave the question open. Where the text and the reference implementation disagreed, the text now says what the implementation does: a stamp proof covers records once the counted prefix reaches the book checkpoint's number of entries (not its MMR size), offers are dropped to meet the sender's bounds before the total ones, and the stamp proof check of the fact's form checks members and types, not §3.2's value rules. Section 5.3 states the root and inclusion check it used to take from CLL's Go module; a new open point SF-10 records that the checkpoint statement form is CLL Go v0.4.0's, which departs from the CLL drafts. Section 3.6 fixes the order of facts with the same `book_id` (by `log_id`), and section 1 defines "book fact" and the journal. The nouns "book fact" and "shelf" and every wire name stay.
+
+- Python Evidence Bundle verification and building take the caller's checkpoint keys, so a Bundle whose log signs checkpoints with ML-DSA-65 or ML-DSA-87 can be verified: `verify_bundle` and `build_evidence_bundle` accept `checkpoint_keys`, `ComposedOptions` and `verify_parent_log_witness` take them too (`cll.checkpoint.sigprofile.TrustedKey`; needs `checkpointed-local-log>=0.12.0`). Without them nothing changes; with them a Bundle checkpoint verifies only under a listed key for its log, while a carried History's anchor checkpoint stays Ed25519 as its profile fixes (#883).
+
+- Release workflows: the Python and TypeScript publishers check out the triggering event's full tag ref
+  and SHA, and Release · Tag dispatches them on `refs/tags/<tag>`, so a branch named like a release tag
+  cannot be built or published in its place (agent-action-capsule#884).
+
+- Evidence Request signing refuses a signer whose key identifier or signature is not in the Ed25519 form every evidence-interop verifier reads, so an ML-DSA key now fails at signing time instead of producing a reply that never verifies: Python `sign_refusal`, `sign_envelope` and `answer()` raise `ValueError`; Go `Refusal.Sign`, `SignUnder` and `Envelope.Sign` return `ErrInvalid` (#889).
+
+- **The settlement check verifies ML-DSA legs** (#911), an extension beyond
+  AAC -06, which has Ed25519 only; the next revision of the AAC draft defines
+  it. Go
+  `settlement.VerifyWithKeys(in, candidates)`, Python
+  `verify_settlements(..., keys=...)`, TypeScript
+  `verifySettlements(capsules, { keys })` and Rust
+  `verify_settlements_with_keys` take candidate keys for ML-DSA-65 and
+  ML-DSA-87 legs; Ed25519 legs need none and read as before. The report's
+  `keys` and the key policy name an ML-DSA key by its SHA-256 COSE Key
+  Thumbprint (for ML-DSA-87 the policy may use the SHA-384 one). An ML-DSA leg
+  no candidate covers is now `envelope_key_unresolved` instead of
+  `envelope_invalid`; where Python or TypeScript cannot check ML-DSA at all it
+  is `envelope_unchecked`. Neither counts toward a payment.
+
+- UCP evidence_link design note and extension schema description: `config.record_kids` may name
+  an ML-DSA key, published in the profile's `keys[]` as an RFC 9964 public JWK (`kty` `AKP`,
+  `alg` `ML-DSA-65` or `ML-DSA-87`), as well as an Ed25519 key. This changes the note and the
+  schema description only. A verifier that implements Ed25519 alone, the example checker
+  included, does not attribute an ML-DSA record and may reject a profile that names an ML-DSA
+  key, so a merchant lists one only once its readers support it
+  ([#922](https://github.com/action-state-group/agent-action-capsule/issues/922)).
+
+- Per-record membership findings are the same on every run and in every
+  language when two records claim one `seq`: records order, then membership ids
+  that name no record
+  ([#399](https://github.com/action-state-group/agent-action-capsule/issues/399)).
+
+- `schemas/judge/evaluation-report-v1.json`: the descriptions now match the schema. A report carries one `judge_pin` for all cases and each case carries `method`; there is no per-case `basis`. No constraint changed.
+
+## ts 0.19.0 — 2026-12-11
+
+Tag `ts/v0.19.0`. Everything after `ts/v0.18.0`. The Rust crates keep their own changelogs.
+
+### Breaking and verdict changes
+
+- **Breaking**, checkpoints: this release builds on checkpointed-local-log 0.6.0 (`@action-state-group/cll`, the exact peer pin), which refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a protected header not in its shortest encoding, which was accepted when no key list was given, and an `issued_at` that is not an RFC 3339 date-time with upper-case `T` and `Z`. The full list is in the checkpointed-local-log changelog.
+- **Breaking**: `@action-state-group/cll` 0.6.0 no longer installs the storage drivers. A project that imports one of its stores installs that store's driver itself (`pg`, `mysql2`, `better-sqlite3` or `fs-ext`).
+
+- **Breaking**, check 6 (Python, Go, TypeScript): an object in the store counts
+  as a chain parent only when its content matches the `capsule_id` it carries.
+  One that does not (altered after sealing, or an id with nothing behind it) is
+  the new error `chain_parent_invalid`, so a child that verified before can now
+  fail. A parent that matches its id but fails another check still counts. A
+  bare id string in the store is accepted as asserted by the caller
+  ([#338](https://github.com/action-state-group/agent-action-capsule/issues/338)).
+
+- **Verdict change**, Evidence Bundle strict verification (Python, Go,
+  TypeScript; a caller gating on `INVALID` no longer stops these): a well-formed
+  empty-history Bundle is `INCOMPLETE`, not `INVALID`; its record, signature,
+  coverage and membership claims read `withheld` `no_records`, and the
+  TypeScript page says there is no history, with the signed checkpoint time when
+  the checkpoint verifies
+  ([#925](https://github.com/action-state-group/agent-action-capsule/issues/925)).
+
+- **Verdict change**, Evidence Bundle page (Go, TypeScript): a refused Bundle no longer lists
+  per-record membership as failed when its proofs hold. A TypeScript runtime
+  with no Ed25519 reads a record bound to no log position as incomplete, not
+  failed, where it read failed before
+  ([#917](https://github.com/action-state-group/agent-action-capsule/issues/917)).
+
+- **Breaking:** `REGISTRY.md` no longer registers `standard_history/1` to `/5` or the `adjudicated` predicate, whose definitions moved; `key-continuous-since` no longer lists a Standard History card as a source (edited in place, no new version: the table is not yet a specification).
+
+- Evidence Bundle verification (Python, Go, TypeScript, Rust): a checkpoint no
+  key covers (an ML-DSA checkpoint with no key list, or any checkpoint under a
+  key list with no key for it, an empty list included) was not checked, so it is
+  no longer reported as failed. Strict mode gives `INCOMPLETE` with the
+  `checkpoint` claim withheld as `checkpoint_unverified`; plain coverage and
+  membership are `withheld` with `checkpoint_unverified`, so a caller that reads
+  only the status still does not take them as passed; and a
+  `parent-log-witness/v1` block with such a checkpoint is withheld
+  ([#907](https://github.com/action-state-group/agent-action-capsule/issues/907)).
+  An unsigned checkpoint is reported as before.
+  A covering key with a bad signature is still `checkpoint_signature_invalid`,
+  and a statement that does not decode is `checkpoint_signature_malformed`.
+
+- A checkpoint swapped in under a key the verifier does not know can therefore
+  turn `VALID` into `INCOMPLETE` rather than `INVALID`. A viewer or other
+  consumer must not treat anything short of `VALID` as checked.
+
+- Evidence Bundle page gate (TypeScript `bundleVerified` and `bundleDrawable`,
+  Go `bundle.Verified` and `bundle.Drawable`): false for every Bundle whose
+  strict verdict is `INVALID`, including a failure only the strict checks make
+  (a producer signature, the signed checkpoint, a witness receipt, the
+  parent-log witness, a category coverage property). Such a page now refuses the
+  records instead of drawing them under a failed banner, and says which checks
+  failed (`strict.refusals`, Go `StrictFailures`)
+  ([#913](https://github.com/action-state-group/agent-action-capsule/issues/913)).
+
+- One exception: when nothing failed but records that claim no log position (not
+  yet checkpointed), the Bundle is still accepted and drawn, and its banner now
+  reads incomplete instead of failed, with per-record membership listed as not
+  checked.
+
+- Evidence Bundle verification (Python, Go, TypeScript, Rust): under a
+  checkpoint no key covers, a Bundle with a completeness certificate whose
+  `log_id` and `checkpoint.log_id` are not the same string is `INVALID` with
+  `checkpoint_field_mismatch:log_id`, not `INCOMPLETE`
+  ([#915](https://github.com/action-state-group/agent-action-capsule/issues/915)).
+
+- Go, Python, TypeScript and spec: an ML-DSA (-49, -50) record whose envelope `kid` no candidate COSE_Key matches (`envelope_key_unresolved`) now grades `unchecked`, a check that could not run, instead of `invalid`, as AAC -07 Key discovery requires ("a failure distinct from an invalid signature") ([#859](https://github.com/action-state-group/agent-action-capsule/issues/859)).
+  - It holds only when `key_id` could name that key. A `key_id` of a length its algorithm does not allow, or a value other than `kid` under `kid`'s own hash, stays `invalid`.
+  - The message is `producer envelope key not resolved (envelope_key_unresolved): ...` in every language.
+  - `envelope_key_mismatch` (a candidate that matches `kid` but has another `kty` or `alg`) stays `invalid`, now worded `producer envelope key error (envelope_key_mismatch): ...`. A signature that fails under the matching key also stays `invalid`.
+  - Strict Bundle verification reports `producer_signature_unchecked:<capsule_id>`. The `signatures` claim is withheld, so the verdict is `INCOMPLETE`, or fails (`INVALID`) with `require_signature`. An honest ML-DSA Bundle opened without its producer's keys no longer reads as a forgery.
+  - Go gains `envelope.Unchecked`, a new value of the record grade: a caller that handles every grade sees one more. `cross_language signature` exits 4 for it.
+  - `BuildUnprovenBundle`, `build_unproven_bundle` and `buildUnprovenBundle` now carry such a record (unchecked, never a pass) instead of refusing it. The log-backed producers still refuse an envelope that does not verify under the given keys.
+  - The verification page names the key such a record names (`producer_signature_unchecked`) instead of calling the record unsigned ([#860](https://github.com/action-state-group/agent-action-capsule/issues/860)).
+  - Bundle -04 gains one sentence separating "no candidate matched" from "does not verify".
+  - Vectors: `vectors/pq-mldsa/record/` +7 cases. `vectors/bundle/strict/` +3 cases and +1 record signature, with an optional `options.candidate_keys` and `expect_without_mldsa`.
+
+### Other changes
+
+- TypeScript: `VERIFICATION_BANNER_LINES.witnessCheckedByVerifier`, "A witness
+  vouched for this log; your verifier checked it, not this page". The library
+  never selects it: a host shows it on an owner's page whose own verifier
+  checked the witness answer.
+
+- `spec/adapters/erc-8183-v0.md` takes the `contract_ref` and report rules from `evidence-result-v0.md` §1 and `schemas/judge/evaluation-report-v1.json`; the company judge spec is only its informative pointer (#853).
+
+- Specs outside the AAIF proposal moved to the company spec home (agent-action-capsule#853): `contract-report-v1`, `deal-reconcile-contract-v0`, `evidence-plan-ir-v0`, `history-frame-v0`, `inference-service-history-profile-v0`, `judgment-extension-v1`, `personal-agent-history-outcome-v0`, `standard-history-v0`, `verification-display-v0` and `spec/check-verification-display-terms.py` are no longer here, and the two `presentation-*` pointer stubs are deleted (the presentation contract is capsule-viewer's). Their vector sets moved with them: `judgment`, `deal-reconcile-v0`, `evidence-dataset`, `viewer-core-text`, `history-frame-v0`, `standard-history-v0`, `standard-history-reader`, `card-registration-v0`, `personal-history-outcome-v0` and the six `inference-service-history-*` sets, with the tests and generators that only run them. The Go, Python, Rust and TypeScript library code stays. `evidence-result-v0` now states its `tier` values and its `contract_ref` rule itself; `REGISTRY.md` entries that point at a moved spec say so. `scripts/check_moved_to_company.py` keeps the moved paths out. Following Steven's ruling on #862, `judge-record-family-v1`, `vectors/judge`, their tooling and the four judge schemas no donated check reads moved too; `evidence-result-v0` section 4.6 now defines the `close/v1`, `calibration-summary/v1` and `x-evidence-links` parts it reads. `shelf-forms-v0` stays.
+
+- TypeScript: the package root and `/bundle` now load without the optional peer `@action-state-group/cll`
+  (agent-action-capsule#856). A plain `npm i` failed with `ERR_MODULE_NOT_FOUND` on the root import
+  because four modules imported cll at top level. cll is now loaded on first use. Without it, a
+  Bundle with no checkpoint verifies as before, a Bundle with a checkpoint and a well-formed completeness certificate fails closed (interval coverage and per-record membership alike, plain or strict)
+  as `completeness_verifier_unavailable` (never a pass, never `completeness_certificate_invalid`), a
+  producer-selected membership is withheld as `membership_verifier_unavailable`, and
+  `buildEvidenceBundle`, `proofSourceFromCll`, `verifyRetainedHead` and `verifyParentLogWitness`
+  throw an error naming `@action-state-group/cll`: a `CllUnavailableError` (new, exported from the root and `/bundle`), except `buildEvidenceBundle`, which keeps its `BundleBuildError`. `check-package.mjs` now imports the packed root
+  and `/bundle` with no cll installed.
+
+- `shelf-forms-v0` stands on its own (agent-action-capsule#865): its text is normative for the shelf forms, and the evidencebook library is named only as a reference implementation whose citations are informative. Sentences that described the library's behavior now state the document's own rule or leave the question open. Where the text and the reference implementation disagreed, the text now says what the implementation does: a stamp proof covers records once the counted prefix reaches the book checkpoint's number of entries (not its MMR size), offers are dropped to meet the sender's bounds before the total ones, and the stamp proof check of the fact's form checks members and types, not §3.2's value rules. Section 5.3 states the root and inclusion check it used to take from CLL's Go module; a new open point SF-10 records that the checkpoint statement form is CLL Go v0.4.0's, which departs from the CLL drafts. Section 3.6 fixes the order of facts with the same `book_id` (by `log_id`), and section 1 defines "book fact" and the journal. The nouns "book fact" and "shelf" and every wire name stay.
+
+- Release workflows: the Python and TypeScript publishers check out the triggering event's full tag ref
+  and SHA, and Release · Tag dispatches them on `refs/tags/<tag>`, so a branch named like a release tag
+  cannot be built or published in its place (agent-action-capsule#884).
+
+- The Go, TypeScript and Rust Evidence Bundle verifiers and builders take the caller's checkpoint keys, as Python does, so a Bundle whose log signs checkpoints with ML-DSA-65 or ML-DSA-87 can be verified: Go `CheckpointKeys` on `Options` and `BuildOptions`, TypeScript `checkpointKeys`, Rust the `_with_checkpoint_keys` entry points. With keys a checkpoint verifies only under a listed key for its log. The TypeScript browser build takes Ed25519 keys and the empty list. These need checkpointed-local-log Go 0.6.0, TypeScript 0.6.0 (the exact peer pin; upgrade it with this package) and crate 0.8.0: a Rust caller that passes its own CLL backend to `proof_source_from_cll` must move to 0.8.0 too, and Rust callers see `bundle::TrustedKey` (#890).
+
+- Without keys, the CLL upgrade also changes results in Go, TypeScript and Rust: a same-size checkpoint with equal commitments and no consistency proof now verifies (CLL -02 check 7), where Go and TypeScript 0.4.0 refused it; in Rust, crate 0.6.0 and 0.6.1 refused it, and 0.6.2 and later already accept it.
+
+- TypeScript: `buildVerifiedBundleContext` takes `candidateKeys`, the caller's ML-DSA-65 and ML-DSA-87 public keys, as `verifyBundle` does, so a context can report an ML-DSA record's signature as `authored` instead of at best `unchecked` ([#901](https://github.com/action-state-group/agent-action-capsule/issues/901)).
+
+- TypeScript: `buildVerifiedBundleContext` takes `checkpointKeys`, the keys the caller trusts to sign checkpoints, as `verifyBundle` does, so a context can verify a checkpoint signed with ML-DSA-65 or ML-DSA-87. As in `verifyBundle`, once the option is given, even empty, every checkpoint verifies only under a key trusted for its log. The browser build takes Ed25519 keys and the empty list ([#902](https://github.com/action-state-group/agent-action-capsule/issues/902)).
+
+- Pages: `bundleVerified` (TypeScript) and `Verified` (Go) stay false for such a
+  checkpoint. The new `bundleDrawable` and `Drawable` say whether a page may show
+  the records: also when nothing failed and the only shortfall is a checkpoint
+  that was not checked, unsigned or uncovered. The TypeScript banner shows such a
+  Bundle as incomplete, including an unsigned producer selection, which it
+  refused before, and its record rows have the new status
+  `checkpoint_not_checked` instead of `checkpointed`. Decide whether to rely on a
+  Bundle with `bundleVerified`, `Verified` or the strict verdict, never with
+  these.
+
+- TypeScript: the browser build accepts `checkpointKeys` (Ed25519 keys and the
+  empty list) when its `@action-state-group/cll` can say why a checkpoint did not
+  verify.
+
+- **The settlement check verifies ML-DSA legs** (#911), an extension beyond
+  AAC -06, which has Ed25519 only; the next revision of the AAC draft defines
+  it. Go
+  `settlement.VerifyWithKeys(in, candidates)`, Python
+  `verify_settlements(..., keys=...)`, TypeScript
+  `verifySettlements(capsules, { keys })` and Rust
+  `verify_settlements_with_keys` take candidate keys for ML-DSA-65 and
+  ML-DSA-87 legs; Ed25519 legs need none and read as before. The report's
+  `keys` and the key policy name an ML-DSA key by its SHA-256 COSE Key
+  Thumbprint (for ML-DSA-87 the policy may use the SHA-384 one). An ML-DSA leg
+  no candidate covers is now `envelope_key_unresolved` instead of
+  `envelope_invalid`; where Python or TypeScript cannot check ML-DSA at all it
+  is `envelope_unchecked`. Neither counts toward a payment.
+
+- UCP evidence_link design note and extension schema description: `config.record_kids` may name
+  an ML-DSA key, published in the profile's `keys[]` as an RFC 9964 public JWK (`kty` `AKP`,
+  `alg` `ML-DSA-65` or `ML-DSA-87`), as well as an Ed25519 key. This changes the note and the
+  schema description only. A verifier that implements Ed25519 alone, the example checker
+  included, does not attribute an ML-DSA record and may reject a profile that names an ML-DSA
+  key, so a merchant lists one only once its readers support it
+  ([#922](https://github.com/action-state-group/agent-action-capsule/issues/922)).
+
+- TypeScript: the new `bundleProducerKeys` returns the declared producer key and
+  every Ed25519 key whose signature verifies on a record of the Bundle; classify
+  countersignatures with it, so such a key never reads as independent, with or
+  without `producer-key/v1`. Nothing changes for a caller until it uses this
+  function (capsule-viewer:
+  [capsule-viewer#1418](https://github.com/action-state-group/capsule-viewer/issues/1418))
+  ([#791](https://github.com/action-state-group/agent-action-capsule/issues/791)).
+
+- TypeScript result root: a calibration claim whose cited records break
+  Evidence Result v0 section 4.1 fails (`failedOn: "calibration"`)
+  ([#747](https://github.com/action-state-group/agent-action-capsule/issues/747)).
+
+- Per-record membership findings are the same on every run and in every
+  language when two records claim one `seq`: records order, then membership ids
+  that name no record
+  ([#399](https://github.com/action-state-group/agent-action-capsule/issues/399)).
+
+- Go `evidenceresult.RootOf` and the TypeScript Result-root gate read an absent
+  `disclosures` member as empty
+  ([#788](https://github.com/action-state-group/agent-action-capsule/issues/788)).
+
+- TypeScript `buildDisclosureEnvelope` returns copies of the Capsule and the
+  preimages it checked, so a caller changing them during the check cannot change
+  the envelope
+  ([#795](https://github.com/action-state-group/agent-action-capsule/issues/795)).
+
+- TypeScript outcome report: a plain cited Capsule's own disclosed conversation
+  is shown
+  ([#780](https://github.com/action-state-group/agent-action-capsule/issues/780)),
+  and a conversation is dated by the first of its claims that states a day
+  ([#775](https://github.com/action-state-group/agent-action-capsule/issues/775)).
+
+- `schemas/judge/evaluation-report-v1.json`: the descriptions now match the schema. A report carries one `judge_pin` for all cases and each case carries `method`; there is no per-case `basis`. No constraint changed.
+
+## go 0.28.0 — 2026-12-11
+
+Tag `go/v0.28.0`. Everything after `go/v0.27.0`. The Rust crates keep their own changelogs.
+
+### Breaking and verdict changes
+
+- **Breaking**, checkpoints: this release builds on checkpointed-local-log Go v0.6.0, which refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a protected header not in its shortest encoding, which was accepted when no key list was given, and an `issued_at` that is not an RFC 3339 date-time with upper-case `T` and `Z`. The full list is in the checkpointed-local-log changelog.
+
+- **Breaking**, check 6 (Python, Go, TypeScript): an object in the store counts
+  as a chain parent only when its content matches the `capsule_id` it carries.
+  One that does not (altered after sealing, or an id with nothing behind it) is
+  the new error `chain_parent_invalid`, so a child that verified before can now
+  fail. A parent that matches its id but fails another check still counts. A
+  bare id string in the store is accepted as asserted by the caller
+  ([#338](https://github.com/action-state-group/agent-action-capsule/issues/338)).
+
+- **Breaking**, Go `inferencehistory`: `artifact_form`, `units`, `labels`,
+  `period_alignment` and `period_floor` now cover `verdict_counts`, so Go can
+  now fail files it used to pass
+  ([#723](https://github.com/action-state-group/agent-action-capsule/issues/723)).
+
+- **Verdict change**, Evidence Bundle strict verification (Python, Go,
+  TypeScript; a caller gating on `INVALID` no longer stops these): a well-formed
+  empty-history Bundle is `INCOMPLETE`, not `INVALID`; its record, signature,
+  coverage and membership claims read `withheld` `no_records`, and the
+  TypeScript page says there is no history, with the signed checkpoint time when
+  the checkpoint verifies
+  ([#925](https://github.com/action-state-group/agent-action-capsule/issues/925)).
+
+- **Verdict change**, Evidence Bundle page (Go, TypeScript): a refused Bundle no longer lists
+  per-record membership as failed when its proofs hold. A TypeScript runtime
+  with no Ed25519 reads a record bound to no log position as incomplete, not
+  failed, where it read failed before
+  ([#917](https://github.com/action-state-group/agent-action-capsule/issues/917)).
+
+- **Breaking:** `REGISTRY.md` no longer registers `standard_history/1` to `/5` or the `adjudicated` predicate, whose definitions moved; `key-continuous-since` no longer lists a Standard History card as a source (edited in place, no new version: the table is not yet a specification).
+
+- Evidence Bundle verification (Python, Go, TypeScript, Rust): a checkpoint no
+  key covers (an ML-DSA checkpoint with no key list, or any checkpoint under a
+  key list with no key for it, an empty list included) was not checked, so it is
+  no longer reported as failed. Strict mode gives `INCOMPLETE` with the
+  `checkpoint` claim withheld as `checkpoint_unverified`; plain coverage and
+  membership are `withheld` with `checkpoint_unverified`, so a caller that reads
+  only the status still does not take them as passed; and a
+  `parent-log-witness/v1` block with such a checkpoint is withheld
+  ([#907](https://github.com/action-state-group/agent-action-capsule/issues/907)).
+  An unsigned checkpoint is reported as before.
+  A covering key with a bad signature is still `checkpoint_signature_invalid`,
+  and a statement that does not decode is `checkpoint_signature_malformed`.
+
+- A checkpoint swapped in under a key the verifier does not know can therefore
+  turn `VALID` into `INCOMPLETE` rather than `INVALID`. A viewer or other
+  consumer must not treat anything short of `VALID` as checked.
+
+- Evidence Bundle page gate (TypeScript `bundleVerified` and `bundleDrawable`,
+  Go `bundle.Verified` and `bundle.Drawable`): false for every Bundle whose
+  strict verdict is `INVALID`, including a failure only the strict checks make
+  (a producer signature, the signed checkpoint, a witness receipt, the
+  parent-log witness, a category coverage property). Such a page now refuses the
+  records instead of drawing them under a failed banner, and says which checks
+  failed (`strict.refusals`, Go `StrictFailures`)
+  ([#913](https://github.com/action-state-group/agent-action-capsule/issues/913)).
+
+- One exception: when nothing failed but records that claim no log position (not
+  yet checkpointed), the Bundle is still accepted and drawn, and its banner now
+  reads incomplete instead of failed, with per-record membership listed as not
+  checked.
+
+- Evidence Bundle verification (Python, Go, TypeScript, Rust): under a
+  checkpoint no key covers, a Bundle with a completeness certificate whose
+  `log_id` and `checkpoint.log_id` are not the same string is `INVALID` with
+  `checkpoint_field_mismatch:log_id`, not `INCOMPLETE`
+  ([#915](https://github.com/action-state-group/agent-action-capsule/issues/915)).
+
+- Go, Python, TypeScript and spec: an ML-DSA (-49, -50) record whose envelope `kid` no candidate COSE_Key matches (`envelope_key_unresolved`) now grades `unchecked`, a check that could not run, instead of `invalid`, as AAC -07 Key discovery requires ("a failure distinct from an invalid signature") ([#859](https://github.com/action-state-group/agent-action-capsule/issues/859)).
+  - It holds only when `key_id` could name that key. A `key_id` of a length its algorithm does not allow, or a value other than `kid` under `kid`'s own hash, stays `invalid`.
+  - The message is `producer envelope key not resolved (envelope_key_unresolved): ...` in every language.
+  - `envelope_key_mismatch` (a candidate that matches `kid` but has another `kty` or `alg`) stays `invalid`, now worded `producer envelope key error (envelope_key_mismatch): ...`. A signature that fails under the matching key also stays `invalid`.
+  - Strict Bundle verification reports `producer_signature_unchecked:<capsule_id>`. The `signatures` claim is withheld, so the verdict is `INCOMPLETE`, or fails (`INVALID`) with `require_signature`. An honest ML-DSA Bundle opened without its producer's keys no longer reads as a forgery.
+  - Go gains `envelope.Unchecked`, a new value of the record grade: a caller that handles every grade sees one more. `cross_language signature` exits 4 for it.
+  - `BuildUnprovenBundle`, `build_unproven_bundle` and `buildUnprovenBundle` now carry such a record (unchecked, never a pass) instead of refusing it. The log-backed producers still refuse an envelope that does not verify under the given keys.
+  - The verification page names the key such a record names (`producer_signature_unchecked`) instead of calling the record unsigned ([#860](https://github.com/action-state-group/agent-action-capsule/issues/860)).
+  - Bundle -04 gains one sentence separating "no candidate matched" from "does not verify".
+  - Vectors: `vectors/pq-mldsa/record/` +7 cases. `vectors/bundle/strict/` +3 cases and +1 record signature, with an optional `options.candidate_keys` and `expect_without_mldsa`.
+
+### Other changes
+
+- CI: the ERC-8183 adapter, Nostr mailbox and evidence commitment carrier drift checks now run in
+  `vectors.yml`, and their three workflows are removed (agent-action-capsule#848). CI only; no change
+  to the package.
+
+- `spec/adapters/erc-8183-v0.md` takes the `contract_ref` and report rules from `evidence-result-v0.md` §1 and `schemas/judge/evaluation-report-v1.json`; the company judge spec is only its informative pointer (#853).
+
+- Specs outside the AAIF proposal moved to the company spec home (agent-action-capsule#853): `contract-report-v1`, `deal-reconcile-contract-v0`, `evidence-plan-ir-v0`, `history-frame-v0`, `inference-service-history-profile-v0`, `judgment-extension-v1`, `personal-agent-history-outcome-v0`, `standard-history-v0`, `verification-display-v0` and `spec/check-verification-display-terms.py` are no longer here, and the two `presentation-*` pointer stubs are deleted (the presentation contract is capsule-viewer's). Their vector sets moved with them: `judgment`, `deal-reconcile-v0`, `evidence-dataset`, `viewer-core-text`, `history-frame-v0`, `standard-history-v0`, `standard-history-reader`, `card-registration-v0`, `personal-history-outcome-v0` and the six `inference-service-history-*` sets, with the tests and generators that only run them. The Go, Python, Rust and TypeScript library code stays. `evidence-result-v0` now states its `tier` values and its `contract_ref` rule itself; `REGISTRY.md` entries that point at a moved spec say so. `scripts/check_moved_to_company.py` keeps the moved paths out. Following Steven's ruling on #862, `judge-record-family-v1`, `vectors/judge`, their tooling and the four judge schemas no donated check reads moved too; `evidence-result-v0` section 4.6 now defines the `close/v1`, `calibration-summary/v1` and `x-evidence-links` parts it reads. `shelf-forms-v0` stays.
+
+- `shelf-forms-v0` stands on its own (agent-action-capsule#865): its text is normative for the shelf forms, and the evidencebook library is named only as a reference implementation whose citations are informative. Sentences that described the library's behavior now state the document's own rule or leave the question open. Where the text and the reference implementation disagreed, the text now says what the implementation does: a stamp proof covers records once the counted prefix reaches the book checkpoint's number of entries (not its MMR size), offers are dropped to meet the sender's bounds before the total ones, and the stamp proof check of the fact's form checks members and types, not §3.2's value rules. Section 5.3 states the root and inclusion check it used to take from CLL's Go module; a new open point SF-10 records that the checkpoint statement form is CLL Go v0.4.0's, which departs from the CLL drafts. Section 3.6 fixes the order of facts with the same `book_id` (by `log_id`), and section 1 defines "book fact" and the journal. The nouns "book fact" and "shelf" and every wire name stay.
+
+- Evidence Request signing refuses a signer whose key identifier or signature is not in the Ed25519 form every evidence-interop verifier reads, so an ML-DSA key now fails at signing time instead of producing a reply that never verifies: Python `sign_refusal`, `sign_envelope` and `answer()` raise `ValueError`; Go `Refusal.Sign`, `SignUnder` and `Envelope.Sign` return `ErrInvalid` (#889).
+
+- The Go, TypeScript and Rust Evidence Bundle verifiers and builders take the caller's checkpoint keys, as Python does, so a Bundle whose log signs checkpoints with ML-DSA-65 or ML-DSA-87 can be verified: Go `CheckpointKeys` on `Options` and `BuildOptions`, TypeScript `checkpointKeys`, Rust the `_with_checkpoint_keys` entry points. With keys a checkpoint verifies only under a listed key for its log. The TypeScript browser build takes Ed25519 keys and the empty list. These need checkpointed-local-log Go 0.6.0, TypeScript 0.6.0 (the exact peer pin; upgrade it with this package) and crate 0.8.0: a Rust caller that passes its own CLL backend to `proof_source_from_cll` must move to 0.8.0 too, and Rust callers see `bundle::TrustedKey` (#890).
+
+- Without keys, the CLL upgrade also changes results in Go, TypeScript and Rust: a same-size checkpoint with equal commitments and no consistency proof now verifies (CLL -02 check 7), where Go and TypeScript 0.4.0 refused it; in Rust, crate 0.6.0 and 0.6.1 refused it, and 0.6.2 and later already accept it.
+
+- Go: `bundle.VerifyBundleForPageWithOptions` verifies a page under caller `Options`, such as `CheckpointKeys` and the ML-DSA `CandidateKeys` the TypeScript context takes; `VerifyBundleForPage` is unchanged ([#903](https://github.com/action-state-group/agent-action-capsule/issues/903)).
+
+- Pages: `bundleVerified` (TypeScript) and `Verified` (Go) stay false for such a
+  checkpoint. The new `bundleDrawable` and `Drawable` say whether a page may show
+  the records: also when nothing failed and the only shortfall is a checkpoint
+  that was not checked, unsigned or uncovered. The TypeScript banner shows such a
+  Bundle as incomplete, including an unsigned producer selection, which it
+  refused before, and its record rows have the new status
+  `checkpoint_not_checked` instead of `checkpointed`. Decide whether to rely on a
+  Bundle with `bundleVerified`, `Verified` or the strict verdict, never with
+  these.
+
+- **The settlement check verifies ML-DSA legs** (#911), an extension beyond
+  AAC -06, which has Ed25519 only; the next revision of the AAC draft defines
+  it. Go
+  `settlement.VerifyWithKeys(in, candidates)`, Python
+  `verify_settlements(..., keys=...)`, TypeScript
+  `verifySettlements(capsules, { keys })` and Rust
+  `verify_settlements_with_keys` take candidate keys for ML-DSA-65 and
+  ML-DSA-87 legs; Ed25519 legs need none and read as before. The report's
+  `keys` and the key policy name an ML-DSA key by its SHA-256 COSE Key
+  Thumbprint (for ML-DSA-87 the policy may use the SHA-384 one). An ML-DSA leg
+  no candidate covers is now `envelope_key_unresolved` instead of
+  `envelope_invalid`; where Python or TypeScript cannot check ML-DSA at all it
+  is `envelope_unchecked`. Neither counts toward a payment.
+
+- UCP evidence_link design note and extension schema description: `config.record_kids` may name
+  an ML-DSA key, published in the profile's `keys[]` as an RFC 9964 public JWK (`kty` `AKP`,
+  `alg` `ML-DSA-65` or `ML-DSA-87`), as well as an Ed25519 key. This changes the note and the
+  schema description only. A verifier that implements Ed25519 alone, the example checker
+  included, does not attribute an ML-DSA record and may reject a profile that names an ML-DSA
+  key, so a merchant lists one only once its readers support it
+  ([#922](https://github.com/action-state-group/agent-action-capsule/issues/922)).
+
+- Per-record membership findings are the same on every run and in every
+  language when two records claim one `seq`: records order, then membership ids
+  that name no record
+  ([#399](https://github.com/action-state-group/agent-action-capsule/issues/399)).
+
+- Go `evidenceresult.RootOf` and the TypeScript Result-root gate read an absent
+  `disclosures` member as empty
+  ([#788](https://github.com/action-state-group/agent-action-capsule/issues/788)).
+
+- `schemas/judge/evaluation-report-v1.json`: the descriptions now match the schema. A report carries one `judge_pin` for all cases and each case carries `method`; there is no per-case `basis`. No constraint changed.
 
 ## ts 0.18.0 — 2026-12-09
 

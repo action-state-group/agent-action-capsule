@@ -1,1 +1,0 @@
-- `spec/adapters/erc-8183-v0.md` takes the `contract_ref` and report rules from `evidence-result-v0.md` §1 and `schemas/judge/evaluation-report-v1.json`; the company judge spec is only its informative pointer (#853).
