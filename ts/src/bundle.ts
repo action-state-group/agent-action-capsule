@@ -1894,6 +1894,14 @@ export interface VerifiedBundleContext {
 }
 
 export interface VerifiedBundleContextOptions {
+  /**
+   * The caller's COSE_Key public keys for ML-DSA records, as in
+   * {@link VerifyBundleOptions.candidateKeys}. Without the key, a well-formed
+   * ML-DSA envelope whose `key_id` could name the key its `kid` names is
+   * `unchecked` (otherwise `invalid`). A builder handed a raw bundle has no
+   * keys: build the context first and pass it on.
+   */
+  readonly candidateKeys?: readonly CoseKey[];
   readonly countersigners?: CountersignerSource;
   /**
    * The witness directory the strict check reads receipts under: those in
@@ -2131,12 +2139,14 @@ export async function buildVerifiedBundleContext(
   // bytes every builder reads and nothing (the caller included) can change
   // them afterwards.
   const owned = deepFreeze(ownedCopy(bundle));
+  const candidateKeys = snapshotKeys(options.candidateKeys);
   // Every check hashes; with no SHA-256 there is no result (verifyBundle).
   if (digestCapability() === "none") throw new Sha256UnavailableError();
   // Settles ed25519Available() for every reader of this context.
   const ed25519 = await probeEd25519();
   const { plain, strict } = await verifyPlainAndStrict(owned, {
     strict: ed25519,
+    candidateKeys,
     ...(options.witnessDirectory === undefined
       ? {}
       : { witnessDirectory: deepFreeze(ownedCopy(options.witnessDirectory)) }),
