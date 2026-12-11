@@ -933,11 +933,20 @@ async function strictCheckpoint(
     .map((name) => `checkpoint_field_missing:${name}`);
   if (signed === undefined) {
     const refusal = await checkpointRefusal(cose, checkpointKeys);
+    const differs =
+      Object.hasOwn(stated, "log_id") &&
+      Object.hasOwn(certificate, "log_id") &&
+      JSON.stringify(stated.log_id) !== JSON.stringify(certificate.log_id);
+    const wrong = [
+      ...(differs ? ["checkpoint_field_mismatch:log_id"] : []),
+      ...missing,
+    ];
     if (refusal === "no-covering-key")
       return {
-        // A missing member is wrong whether or not the signature is checked.
-        claim: missing.length
-          ? fail(...missing)
+        // A missing member, or two stated log_ids that disagree, is wrong
+        // whether or not the signature is checked.
+        claim: wrong.length
+          ? fail(...wrong)
           : { status: "withheld", findings: ["checkpoint_unverified"] },
       };
     return {
@@ -2141,8 +2150,11 @@ function readSelection(
       intervalCoverage: strict.intervalCoverage,
       perRecordMembership: strict.perRecordMembership,
     };
+  // Without a strict verdict, a failed coverage property is still known.
+  const coverageFails = categoryCoverageFails(plain.categoryCoverage);
   if (
     strict === undefined &&
+    !coverageFails &&
     isProducerSelection(plain) &&
     plain.perRecordMembership.status !== "fail" &&
     plain.perRecordMembership.findings.includes("checkpoint_unverified")
@@ -2156,7 +2168,9 @@ function readSelection(
     };
   // An unchecked checkpoint is shown only when nothing else failed.
   const rejectedUnchecked =
-    strict?.strict.verdict === "INVALID" &&
+    (strict === undefined
+      ? coverageFails
+      : strict.strict.verdict === "INVALID") &&
     plain.perRecordMembership.status === "withheld" &&
     plain.perRecordMembership.findings.includes("checkpoint_unverified");
   return isProducerSelection(plain) || rejectedUnchecked

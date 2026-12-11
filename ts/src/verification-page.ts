@@ -370,6 +370,9 @@ export function coverageStatement(
   if (claim.status === "withheld")
     return { status: "withheld", reason: claim.findings.join(", ") };
   if (claim.status === "pass") return { status: "established" };
+  // A page that rejected the claim names no finding (bundle.ts readSelection).
+  if (claim.findings.length === 0)
+    return { status: "not_established", reason: "rejected" };
   const reasons = nonUnboundFindings(verified);
   return reasons.length === 0
     ? { status: "established" }

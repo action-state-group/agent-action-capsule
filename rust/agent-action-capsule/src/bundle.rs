@@ -1389,10 +1389,20 @@ fn signed_checkpoint(
         // anything but the verification above.
         _ => {
             use cll::checkpoint::CheckpointOutcome::{Malformed, NoCoveringKey};
+            let differs = matches!(
+                (stated.get("log_id"), certificate.get("log_id")),
+                (Some(a), Some(b)) if a != b
+            );
             return match cll::checkpoint::checkpoint_outcome(&cose, trusted) {
-                // A missing member is wrong whether or not the signature is
-                // checked.
-                NoCoveringKey if !missing.is_empty() => (ClaimResult::fail(missing), None),
+                // A missing member, or two stated log_ids that disagree, is
+                // wrong whether or not the signature is checked.
+                NoCoveringKey if differs || !missing.is_empty() => {
+                    let mut wrong = missing;
+                    if differs {
+                        wrong.insert(0, "checkpoint_field_mismatch:log_id".to_string());
+                    }
+                    (ClaimResult::fail(wrong), None)
+                }
                 NoCoveringKey => (
                     ClaimResult {
                         status: "withheld".to_string(),

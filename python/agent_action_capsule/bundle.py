@@ -711,9 +711,12 @@ def _strict_checkpoint(
     if not verified.ok or verified.decoded is None:
         refusal = _refusal(cose, checkpoint_keys)
         if refusal in ("no-covering-key", "unavailable"):
-            # A missing member is wrong whether or not the signature is checked.
-            if missing:
-                return ClaimResult("fail", missing), {}, None
+            # A missing member, or two stated log_ids that disagree, is wrong
+            # whether or not the signature is checked.
+            differs = "log_id" in stated and "log_id" in certificate and not _same_json(stated["log_id"], certificate["log_id"])
+            wrong = (("checkpoint_field_mismatch:log_id",) if differs else ()) + missing
+            if wrong:
+                return ClaimResult("fail", wrong), {}, None
             finding = "checkpoint_unverified" if refusal == "no-covering-key" else "checkpoint_verifier_unavailable"
             return ClaimResult("withheld", (finding,)), {}, None
         if refusal == "malformed":

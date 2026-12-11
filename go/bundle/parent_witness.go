@@ -262,11 +262,16 @@ func VerifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedChe
 			return parentWitnessFail("parent_witness_entry_not_included")
 		}
 	}
-	if !parentChecked || !coveredChecked {
+	if !parentChecked {
 		return unchecked
 	}
 
+	// The receipts are over the parent checkpoint, so a bad one fails even
+	// when the checkpoint the leaf names was not checked.
 	status, findings, receipts := witness.VerifyReceipts(parent["witnesses"], &parentSigned, parentCOSE, directory)
+	if !coveredChecked && status != witness.StatusFail {
+		return unchecked
+	}
 	result := ParentWitnessResult{Status: status, Findings: findings, Receipts: receipts}
 	if status == witness.StatusPass {
 		entries, entriesOK := mmr.LeafCount(covered.MMRSize)

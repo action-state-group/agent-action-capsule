@@ -267,9 +267,13 @@ def verify_parent_log_witness(
         )
     ):
         return _fail("parent_witness_entry_not_included")
-    if not parent_checked or covered is None:
+    if not parent_checked:
         return unchecked
 
+    # The receipts are over the parent checkpoint, so a bad one fails even when
+    # the checkpoint the leaf names was not checked.
     status, findings, receipts = verify_witness_receipts(parent.get("witnesses"), parent_signed, parent_cose, directory)
+    if covered is None and status != "fail":
+        return unchecked
     extent = (leaf_count(covered["mmr_size"]), leaf_count(signed["mmr_size"])) if status == "pass" else None
     return ParentWitnessResult(status, findings, extent, receipts)

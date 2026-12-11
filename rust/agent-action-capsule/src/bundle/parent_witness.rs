@@ -381,16 +381,29 @@ pub(super) fn verify_inner(
     if !included {
         return ParentWitnessResult::fail("parent_witness_entry_not_included");
     }
-    let (Some((parent_signed, parent_cose)), Some(covered)) = (checked_parent, covered) else {
+    let Some((parent_signed, parent_cose)) = checked_parent else {
         return ParentWitnessResult::unverified();
     };
 
+    // The receipts are over the parent checkpoint, so a bad one fails even
+    // when the checkpoint the leaf names was not checked.
     let report = witness::verify_witness_receipts(
         parent.get("witnesses"),
         Some(&parent_signed),
         Some(&parent_cose),
         directory,
     );
+    let Some(covered) = covered else {
+        if report.status != "fail" {
+            return ParentWitnessResult::unverified();
+        }
+        return ParentWitnessResult {
+            status: report.status,
+            findings: report.findings,
+            extent: None,
+            receipts: report.receipts,
+        };
+    };
     let extent = if report.status == "pass" {
         match (
             mmr::leaf_count(covered.mmr_size),

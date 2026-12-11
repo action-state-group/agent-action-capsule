@@ -260,6 +260,14 @@ def build_cases() -> list[dict]:
             "interval_coverage": UNVERIFIED, "per_record_membership": UNVERIFIED,
             "plain": {"interval_coverage": UNVERIFIED, "per_record_membership": UNVERIFIED},
         })
+    other_log = copy.deepcopy(eddsa)
+    other_log["checkpoint"]["log_id"] = "log:another"
+    add("eddsa-empty-key-list-log-ids-differ",
+        "No key, and checkpoint.log_id is not the certificate's: that still fails.", other_log, [], {
+            "verdict": "INVALID", "checkpoint": claim("fail", "checkpoint_field_mismatch:log_id"),
+            "interval_coverage": UNVERIFIED, "per_record_membership": UNVERIFIED,
+            "plain": {"interval_coverage": UNVERIFIED, "per_record_membership": UNVERIFIED},
+        })
 
     not_checkable = claim("withheld", "selection_not_checkable")
     add("selected-ml-dsa-no-key", "Producer-selected, an ML-DSA-65 checkpoint and no key.", selected(mldsa), None, {
@@ -300,6 +308,12 @@ def build_cases() -> list[dict]:
         "No key covers the earlier checkpoint, and the covered parent signature is bad.", broken,
         ["eddsa", "eddsa-for-the-parent-log"],
         verified("INVALID", parent_witness=claim("fail", "parent_witness_parent_checkpoint_signature_invalid")))
+    broken = parent_witness(eddsa, earlier_signer=MLDSA)
+    broken["extensions"]["parent-log-witness/v1"]["parent"]["witnesses"] = [None]
+    add("parent-witness-earlier-uncovered-bad-receipt",
+        "No key covers the earlier checkpoint, and a receipt over the covered parent is no receipt.", broken,
+        ["eddsa", "eddsa-for-the-parent-log"],
+        verified("INVALID", parent_witness=claim("fail", "witness_receipt_malformed:0")))
     broken = copy.deepcopy(witnessed)
     broken["extensions"]["parent-log-witness/v1"]["parent"]["entry_index"] = "0"
     add("parent-witness-parent-uncovered-bad-entry-index", "No key covers the parent, and entry_index is no number.",

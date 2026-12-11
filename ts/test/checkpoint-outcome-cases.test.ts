@@ -2,7 +2,7 @@
 // (python/scripts/checkpoint_outcome_cases.py writes it).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildVerifiedBundleContext,
   verifyBundle,
@@ -181,5 +181,37 @@ describe("an unchecked checkpoint on a page", () => {
     expect(context.strict!.verdict).toBe("INVALID");
     expect(bundleDrawable(context.verification)).toBe(false);
     expect(verificationBanner(context, []).refusal).toBeDefined();
+    const page = buildVerificationPageModel(
+      context.bundle,
+      context.verification,
+    );
+    expect(page.records.map((record) => record.status)).not.toContain(
+      "checkpointed",
+    );
   });
+
+  // A page with no WebCrypto reaches no strict verdict, but still knows that a
+  // coverage member is malformed.
+  it.each(["ml-dsa-no-key-list", "selected-ml-dsa-no-key"])(
+    "shows nothing of %s without WebCrypto when coverage failed",
+    async (id) => {
+      vi.resetModules();
+      vi.stubGlobal("crypto", undefined);
+      try {
+        const { buildVerifiedBundleContext: build } = await import(
+          "../src/bundle.js"
+        );
+        const gates = await import("../src/verification-page.js");
+        const sound = await build(bundleOf(id));
+        expect(sound.strict).toBeUndefined();
+        expect(gates.verificationBanner(sound, []).state).toBe("incomplete");
+        const bad = await build({ ...bundleOf(id), category_coverage: null });
+        expect(gates.bundleDrawable(bad.verification)).toBe(false);
+        expect(gates.verificationBanner(bad, []).state).toBe("failed");
+      } finally {
+        vi.unstubAllGlobals();
+        vi.resetModules();
+      }
+    },
+  );
 });

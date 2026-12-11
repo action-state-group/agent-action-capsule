@@ -280,14 +280,20 @@ export async function verifyParentLogWitness(
         ))))
   )
     return failed("parent_witness_entry_not_included");
-  if (parentSigned === undefined || covered === undefined) return unverified();
+  if (parentSigned === undefined) return unverified();
 
+  // The receipts are over the parent checkpoint, so a bad one fails even when
+  // the checkpoint the leaf names was not checked.
   const { status, findings, receipts } = await verifyWitnessReceipts(
     stated.witnesses,
     parentSigned,
     parentCheckpoint.cose,
     directory,
   );
+  if (covered === undefined)
+    return status === "fail"
+      ? { status, findings, extent: null, receipts }
+      : unverified();
   const entries = leafCount(BigInt(covered.mmr_size)),
     of = leafCount(BigInt(signed.mmr_size));
   return {
