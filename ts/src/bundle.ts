@@ -1905,7 +1905,8 @@ export interface VerifiedBundleContextOptions {
   /**
    * The keys the caller trusts to sign checkpoints, as in
    * {@link VerifyBundleOptions.checkpointKeys}: an ML-DSA checkpoint needs
-   * its key here, and a browser build throws on the option.
+   * its key here, and a browser build throws on the option. A builder handed a
+   * raw bundle has no keys: build the context first and pass it on.
    */
   readonly checkpointKeys?: readonly TrustedKey[];
   readonly countersigners?: CountersignerSource;
