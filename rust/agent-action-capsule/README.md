@@ -122,11 +122,13 @@ let bundle = build_evidence_bundle(&source, &BuildOptions::new(root, Interval::F
 
 The `settlement` feature adds `settlement::verify_settlements`, which derives
 payment and delivery states from both parties' leg records. It also verifies
-legs signed with ML-DSA, an extension following
-`draft-mih-scitt-agent-action-capsule-07` (the settlement draft cites -06,
-which has Ed25519 only). Such a leg names its key only by thumbprint, so pass
-the signers' public keys to `settlement::verify_settlements_with_keys`; the report and the key policy name
-such a key by its hex SHA-256 COSE Key Thumbprint. A leg no key covers is
+legs signed with ML-DSA, an extension beyond
+`draft-mih-scitt-agent-action-capsule-06`, which has Ed25519 only; the next
+revision of the AAC draft defines it. Such a leg names its key only by
+thumbprint, so pass the signers' public keys to
+`settlement::verify_settlements_with_keys`. The report and the key policy name
+such a key by its hex SHA-256 COSE Key Thumbprint; for an ML-DSA-87 key the
+policy also accepts the SHA-384 one. A leg no key covers is
 `envelope_key_unresolved`, and counts toward no payment.
 
 The `inference-history` feature adds `inference_history`: `Definition::from_document`

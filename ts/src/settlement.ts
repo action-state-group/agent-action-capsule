@@ -468,11 +468,12 @@ export interface VerifySettlementsOptions {
   readonly keyPolicy?: Readonly<Record<string, string | readonly string[]>>;
   /**
    * Candidate keys for ML-DSA legs (`parseCoseKey`), supplied out of band.
-   * ML-DSA legs are an extension following
-   * draft-mih-scitt-agent-action-capsule-07; the settlement draft cites -06,
-   * which has Ed25519 only. An EdDSA leg carries its own key and needs none. A leg no candidate covers is
-   * `envelope_key_unresolved`; one this runtime cannot check is
-   * `envelope_unchecked`; either takes no part in any state.
+   * ML-DSA legs are an extension beyond
+   * draft-mih-scitt-agent-action-capsule-06, which has Ed25519 only; the next
+   * revision of the AAC draft defines them. An EdDSA leg carries its own key
+   * and needs none. A leg no candidate covers is `envelope_key_unresolved`;
+   * one this runtime cannot check is `envelope_unchecked`; either takes no
+   * part in any state.
    */
   readonly keys?: readonly CoseKey[];
   /**
