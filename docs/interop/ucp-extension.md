@@ -172,6 +172,9 @@ An ML-DSA record key is a `keys[]` entry in the public JWK form of RFC 9964:
 - `kid` is only the name `record_kids` uses. It is not the record's `key_id`
   ([section 6](#6-what-the-records-commit-to)).
 
+A reader that implements only Ed25519 record keys does not attribute an ML-DSA record. A
+merchant that moves to ML-DSA needs its readers to implement this form first.
+
 ## 4. The checkout member
 
 The extension adds one top-level member to the checkout, named with the extension's full name:
@@ -397,14 +400,19 @@ hex of:
 The thumbprint is over the COSE Key (`kty`, `alg`, `pub`; RFC 9964 §6). It is not the JWK
 Thumbprint that UCP's Web Bot Auth keys use as their `kid`.
 
-An ML-DSA signature does not carry its public key. The candidate keys a reader gives the AAC
-check are the ML-DSA entries ([section 3](#ml-dsa-record-keys)) that `record_kids` names in the
-profile, and no others. An entry is a candidate only if it has the form section 3 gives, and its
-`use` and `key_ops`, when present, allow verifying signatures. Any other entry is passed over:
-it never makes the profile invalid. When no candidate matches a record's signature, or the
-reader cannot verify ML-DSA, the signature is unchecked and the record unattributed, not
-failed. A signature that does not verify under its matching key, or a `key_id` that cannot name
-the signing key, is invalid, as in AAC.
+An ML-DSA signature does not carry its public key. A reader first validates the profile as UCP
+requires. From a valid profile it takes the candidate keys: the `keys[]` entries that
+`record_kids` names, that have the form [section 3](#ml-dsa-record-keys) gives, and whose `use`
+and `key_ops`, when present, allow verifying signatures. It gives the AAC check each one as a
+COSE Key (`kty` 7, `alg` -49 for `ML-DSA-65` or -50 for `ML-DSA-87`, `pub` the decoded bytes),
+and no other keys. An entry that is not a candidate is passed over, and does not by itself make
+the profile invalid.
+
+The verdict is AAC's. A signature is **unchecked** only when everything that can be checked
+passes and the signature itself cannot be: no candidate matches it, or the reader cannot verify
+ML-DSA. The record is then unattributed, not failed. A signature that does not verify under its
+matching key is **invalid**. So is a `key_id` that could not name the signing key, even when no
+candidate matches.
 
 **What each capsule commits to.** These are this extension's rules, written in fields the
 capsule already has (draft-06 §Effect Record). The `effect.type` values are proposals and are
