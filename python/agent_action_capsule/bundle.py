@@ -367,7 +367,7 @@ def verify_bundle(
     ``checkpoint_keys`` are the keys the caller trusts to sign checkpoints
     (``cll.checkpoint.sigprofile.TrustedKey``, each bound to one log), needed
     for ML-DSA-65 or ML-DSA-87 checkpoints; they need
-    checkpointed-local-log>=0.11. Omitted, a checkpoint verifies as Ed25519
+    checkpointed-local-log>=0.12.0. Omitted, a checkpoint verifies as Ed25519
     under its own ``kid``. Given, it replaces
     ``composed_options.checkpoint_keys`` and a checkpoint (the Bundle's, a
     nested or parent log's) verifies only under one of these keys for its log,
@@ -671,7 +671,7 @@ def _checkpoint_keys(checkpoint_keys: Sequence[Any] | None) -> tuple[Any, ...] |
     else:
         supported = "trusted_keys" in inspect.signature(verify_checkpoint_cose_offline).parameters
     if not supported:
-        raise ValueError("checkpoint_keys needs checkpointed-local-log>=0.11")
+        raise ValueError("checkpoint_keys needs checkpointed-local-log>=0.12.0")
     return tuple(checkpoint_keys)
 
 
@@ -1850,7 +1850,7 @@ def build_evidence_bundle(
     ``checkpoint_keys`` are the keys trusted to sign the source's checkpoint,
     as in ``verify_bundle``: required for an ML-DSA checkpoint, each bound to
     one log, an empty list trusting none; they need
-    checkpointed-local-log>=0.11.
+    checkpointed-local-log>=0.12.0.
 
     Requires checkpointed-local-log (the ``bundle`` extra). Raises
     :class:`BundleBuildError` on every refusal, including any result

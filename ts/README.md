@@ -32,7 +32,7 @@ last three throw `CllUnavailableError`. To check
 certificates and checkpoints, explicitly install the pinned compatible CLL:
 
 ```bash
-npm install @action-state-group/agent-action-capsule @action-state-group/cll@0.5.0
+npm install @action-state-group/agent-action-capsule @action-state-group/cll@0.6.0
 ```
 
 `verifyBundle(bundle, { strict: true })` adds the strict checks of

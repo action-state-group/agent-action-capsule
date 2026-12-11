@@ -30,8 +30,8 @@ enables `acceptance`, with no new dependency; `controller-binding` enables
 `controller_binding` and the k256 dependency, for BIP-340.
 
 ```toml
-evidence-request = "0.2"                                     # protocol core
-evidence-request = { version = "0.2", features = ["cll"] }  # and CLL material checks
+evidence-request = "0.8"                                     # protocol core
+evidence-request = { version = "0.8", features = ["cll"] }  # and CLL material checks
 ```
 
 ```rust

@@ -53,9 +53,10 @@ anchor = ["scitt-cose>=0.5.0"]
 # OPTIONAL Evidence Bundle completeness proofs: verify_bundle checks interval
 # coverage and per-record membership against real CLL MMR proofs. Without this
 # extra those two claims fail closed as `completeness_verifier_unavailable`
-# (never pass, and never reported as an invalid certificate). Not a core
+# (never pass, and never reported as an invalid certificate). 0.12.0 is the first
+# release that says why a checkpoint did not verify. Not a core
 # dependency: checkpointed-local-log itself depends on this package.
-bundle = ["checkpointed-local-log>=0.9.0"]
+bundle = ["checkpointed-local-log>=0.12.0"]
 
 [project.scripts]
 agent-action-capsule = "agent_action_capsule.cli:main"

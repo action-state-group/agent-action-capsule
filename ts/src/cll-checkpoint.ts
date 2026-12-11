@@ -142,7 +142,7 @@ export async function requireCheckpointKeySupport(
     (verify.length < 2 && (await loadCheckpointOutcome()) === undefined)
   )
     throw new Error(
-      "checkpointKeys needs the Node entry of @action-state-group/cll 0.5.0 or later",
+      "checkpointKeys needs the Node entry of @action-state-group/cll 0.6.0 or later",
     );
 }
 
