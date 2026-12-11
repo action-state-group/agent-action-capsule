@@ -221,13 +221,13 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: ts/package-lock.json
-      - name: Run the ML-DSA Producer Envelope tests
+      - name: Run the ML-DSA Producer Envelope and checkpoint key tests
         working-directory: ts
         env:
           AAC_REQUIRE_MLDSA: "1"
         run: |
           npm ci
-          npx vitest run test/pq-mldsa-vectors.test.ts test/producer-envelope.test.ts test/bundle-strict-vectors.test.ts
+          npx vitest run test/pq-mldsa-vectors.test.ts test/producer-envelope.test.ts test/bundle-strict-vectors.test.ts test/checkpoint-keys.test.ts
 
   browser-conformance:
     name: Built browser artifact conformance

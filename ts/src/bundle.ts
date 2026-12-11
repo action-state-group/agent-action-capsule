@@ -1902,6 +1902,12 @@ export interface VerifiedBundleContextOptions {
    * keys: build the context first and pass it on.
    */
   readonly candidateKeys?: readonly CoseKey[];
+  /**
+   * The keys the caller trusts to sign checkpoints, as in
+   * {@link VerifyBundleOptions.checkpointKeys}: an ML-DSA checkpoint needs
+   * its key here, and a browser build throws on the option.
+   */
+  readonly checkpointKeys?: readonly TrustedKey[];
   readonly countersigners?: CountersignerSource;
   /**
    * The witness directory the strict check reads receipts under: those in
@@ -2140,6 +2146,8 @@ export async function buildVerifiedBundleContext(
   // them afterwards.
   const owned = deepFreeze(ownedCopy(bundle));
   const candidateKeys = snapshotKeys(options.candidateKeys);
+  const checkpointKeys = checkpointKeyOption(options.checkpointKeys);
+  await requireCheckpointKeySupport(checkpointKeys.checkpointKeys);
   // Every check hashes; with no SHA-256 there is no result (verifyBundle).
   if (digestCapability() === "none") throw new Sha256UnavailableError();
   // Settles ed25519Available() for every reader of this context.
@@ -2147,6 +2155,7 @@ export async function buildVerifiedBundleContext(
   const { plain, strict } = await verifyPlainAndStrict(owned, {
     strict: ed25519,
     candidateKeys,
+    ...checkpointKeys,
     ...(options.witnessDirectory === undefined
       ? {}
       : { witnessDirectory: deepFreeze(ownedCopy(options.witnessDirectory)) }),

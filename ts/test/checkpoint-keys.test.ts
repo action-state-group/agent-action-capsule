@@ -8,6 +8,7 @@ import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
 import {
   buildEvidenceBundle,
+  buildVerifiedBundleContext,
   recordLoggedUnderCheckpoint,
   verifyBundle,
   type BundleInclusionProof,
@@ -104,6 +105,34 @@ describe.each(fixtures)("$name checkpoint", (f) => {
       ),
     ).toBeDefined();
     expect(await recordLoggedUnderCheckpoint(f.bundle, first)).toBeUndefined();
+  });
+
+  it("verifies in a context as verifyBundle does", async () => {
+    const options = { checkpointKeys: [trusted(f)] };
+    const context = await buildVerifiedBundleContext(f.bundle, options);
+    expect(context.strict).toEqual(await strict(f.bundle, options));
+    expect(context.strict!.verdict).toBe("VALID");
+    expect(context.verification.perRecordMembership).toEqual({
+      status: "pass",
+      findings: [],
+    });
+  });
+
+  it("is invalid in a context when its signature is altered", async () => {
+    const stated = f.bundle.checkpoint as Obj;
+    const cose = Buffer.from(stated.cose as string, "base64url");
+    cose[cose.length - 1]! ^= 1;
+    const context = await buildVerifiedBundleContext(
+      {
+        ...f.bundle,
+        checkpoint: { ...stated, cose: cose.toString("base64url") },
+      },
+      { checkpointKeys: [trusted(f)] },
+    );
+    expect(context.strict!.verdict).toBe("INVALID");
+    expect(
+      context.strict!.claims.find((c) => c.name === "checkpoint")!.findings,
+    ).toEqual(["checkpoint_signature_invalid"]);
   });
 
   it("builds only under its trusted key", async () => {
@@ -211,6 +240,9 @@ describe.each(fixtures)("$name checkpoint", (f) => {
       expect(
         (await verifyBundle(f.bundle, options)).perRecordMembership.findings,
       ).toEqual(["checkpoint_authentication_invalid"]);
+      expect(
+        (await buildVerifiedBundleContext(f.bundle, options)).strict!.verdict,
+      ).toBe("INVALID");
     },
   );
 
@@ -255,9 +287,13 @@ describe.each(fixtures)("$name checkpoint", (f) => {
     const key = trusted(f);
     const keys = [key];
     const pending = strict(f.bundle, { checkpointKeys: keys });
+    const context = buildVerifiedBundleContext(f.bundle, {
+      checkpointKeys: keys,
+    });
     key.publicKey.fill(0);
     keys.length = 0;
     expect((await pending).verdict).toBe("VALID");
+    expect((await context).strict!.verdict).toBe("VALID");
   });
 });
 
@@ -287,6 +323,15 @@ describe("an Ed25519 checkpoint", () => {
       "INVALID",
     );
     expect((await strict(bundle)).verdict).toBe("VALID");
+    const context = async (checkpointKeys?: TrustedKey[]) =>
+      (
+        await buildVerifiedBundleContext(
+          bundle,
+          checkpointKeys === undefined ? {} : { checkpointKeys },
+        )
+      ).strict!.verdict;
+    expect(await context([])).toBe("INVALID");
+    expect(await context()).toBe("VALID");
   });
 });
 
@@ -297,7 +342,7 @@ describe("the browser entry", () => {
     const result = await build({
       stdin: {
         contents:
-          'export { verifyBundle, recordLoggedUnderCheckpoint } from "./src/bundle.ts";',
+          'export { verifyBundle, buildVerifiedBundleContext, recordLoggedUnderCheckpoint } from "./src/bundle.ts";',
         resolveDir: resolve(import.meta.dirname, ".."),
         loader: "ts",
       },
@@ -310,6 +355,7 @@ describe("the browser entry", () => {
       `data:text/javascript;base64,${Buffer.from(result.outputFiles[0]!.contents).toString("base64")}`
     )) as {
       verifyBundle: typeof verifyBundle;
+      buildVerifiedBundleContext: typeof buildVerifiedBundleContext;
       recordLoggedUnderCheckpoint: typeof recordLoggedUnderCheckpoint;
     };
     await expect(
@@ -322,10 +368,17 @@ describe("the browser entry", () => {
       await makeLog([record.capsule_id as string], records),
       { root: record.capsule_id as string, intervalFrom: 1 },
     );
-    for (const checkpointKeys of [[], [trusted(fixtures[0]!)]])
+    for (const checkpointKeys of [[], [trusted(fixtures[0]!)]]) {
       await expect(
         page.verifyBundle(bundle, { checkpointKeys }),
       ).rejects.toThrow("checkpointKeys needs the Node entry");
+      await expect(
+        page.buildVerifiedBundleContext(bundle, { checkpointKeys }),
+      ).rejects.toThrow("checkpointKeys needs the Node entry");
+    }
+    expect(
+      (await page.buildVerifiedBundleContext(bundle)).strict?.verdict,
+    ).toBe("VALID");
     expect(
       (await page.verifyBundle(bundle, { strict: true })).strict?.verdict,
     ).toBe("VALID");

@@ -1,0 +1,1 @@
+- TypeScript: `buildVerifiedBundleContext` takes `checkpointKeys`, the keys the caller trusts to sign checkpoints, as `verifyBundle` does, so a context can verify a checkpoint signed with ML-DSA-65 or ML-DSA-87. The browser build refuses the option ([#902](https://github.com/action-state-group/agent-action-capsule/issues/902)).
