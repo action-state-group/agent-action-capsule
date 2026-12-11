@@ -1,1 +1,1 @@
-- Go: `bundle.VerifyBundleForPageWithOptions` verifies a page under caller `Options`, such as the ML-DSA `CandidateKeys` the TypeScript context takes and `CheckpointKeys`; `VerifyBundleForPage` is unchanged ([#903](https://github.com/action-state-group/agent-action-capsule/issues/903)).
+- Go: `bundle.VerifyBundleForPageWithOptions` verifies a page under caller `Options`, such as `CheckpointKeys` and the ML-DSA `CandidateKeys` the TypeScript context takes; `VerifyBundleForPage` is unchanged ([#903](https://github.com/action-state-group/agent-action-capsule/issues/903)).
