@@ -36,6 +36,7 @@ Tag `python/v0.21.0`. Everything after `python/v0.20.0`. The Rust crates keep th
   TypeScript page says there is no history, with the signed checkpoint time when
   the checkpoint verifies
   ([#925](https://github.com/action-state-group/agent-action-capsule/issues/925)).
+  An empty history whose `checkpoint.cose` is `null` stays `INVALID`, and plain verification now reports it as `checkpoint_authentication_invalid` with no history.
 
 - **Breaking:** `REGISTRY.md` no longer registers `standard_history/1` to `/5` or the `adjudicated` predicate, whose definitions moved; `key-continuous-since` no longer lists a Standard History card as a source (edited in place, no new version: the table is not yet a specification).
 
@@ -135,7 +136,7 @@ Tag `ts/v0.19.0`. Everything after `ts/v0.18.0`. The Rust crates keep their own 
 
 ### Breaking and verdict changes
 
-- **Breaking**, checkpoints: this release builds on checkpointed-local-log 0.6.0 (`@action-state-group/cll`, the exact peer pin), which refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a protected header not in its shortest encoding, which was accepted when no key list was given; a `log_size` of 2^50 or more; and a content type, `iss` or `sub` that matched only because a leading byte order mark was dropped. The full list is in the checkpointed-local-log changelog. It also accepts some statements it refused: with no key list an Ed25519 checkpoint under `alg` -19, an unknown claim such as `iat`, a protected header label that `crit` does not name, a supported `crit` list, and a `cadence` of 0 or an invalid one.
+- **Breaking**, checkpoints: this release builds on checkpointed-local-log 0.6.0 (`@action-state-group/cll`, the exact peer pin), which refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a protected header not in its shortest encoding, which was accepted when no key list was given; a `log_size` of 2^50 or more; and a content type, `iss` or `sub` that matched only because a leading byte order mark was dropped. The full list is in the checkpointed-local-log changelog. It also accepts some statements it refused: with no key list an Ed25519 checkpoint under `alg` -19, an unknown claim such as `iat`, an otherwise permitted protected header label that `crit` does not name, a supported `crit` list, and a `cadence` of 0 or an invalid one.
 - **Breaking**: `@action-state-group/cll` 0.6.0 no longer installs the storage drivers. A project that imports one of its stores installs that store's driver itself (`pg`, `mysql2`, `better-sqlite3` or `fs-ext`).
 
 - **Breaking**, check 6 (Python, Go, TypeScript): an object in the store counts
@@ -154,6 +155,7 @@ Tag `ts/v0.19.0`. Everything after `ts/v0.18.0`. The Rust crates keep their own 
   TypeScript page says there is no history, with the signed checkpoint time when
   the checkpoint verifies
   ([#925](https://github.com/action-state-group/agent-action-capsule/issues/925)).
+  An empty history whose `checkpoint.cose` is `null` stays `INVALID`, and plain verification now reports it as `checkpoint_authentication_invalid` with no history.
 
 - **Verdict change**, Evidence Bundle page (Go, TypeScript): a refused Bundle no longer lists
   per-record membership as failed when its proofs hold. A TypeScript runtime
@@ -306,6 +308,8 @@ Tag `ts/v0.19.0`. Everything after `ts/v0.18.0`. The Rust crates keep their own 
   preimages it checked, so a caller changing them during the check cannot change
   the envelope
   ([#795](https://github.com/action-state-group/agent-action-capsule/issues/795)).
+  The policy builder now refuses a selected member backed by a getter instead of
+  calling it.
 
 - TypeScript outcome report: a plain cited Capsule's own disclosed conversation
   is shown
@@ -323,7 +327,7 @@ Tag `go/v0.28.0`. Everything after `go/v0.27.0`. The Rust crates keep their own 
 
 ### Breaking and verdict changes
 
-- **Breaking**, checkpoints: this release builds on checkpointed-local-log Go v0.6.0, which refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a protected header not in its shortest encoding, which was accepted when no key list was given; an `issued_at` with a comma fraction, a one-digit hour or an offset such as `+24:00`; and a `log_size` of 2^50 or more. The full list is in the checkpointed-local-log changelog. It also accepts some statements it refused: with no key list an Ed25519 checkpoint under `alg` -19, an unknown claim such as `iat`, a protected header label that `crit` does not name, a supported `crit` list, and a `cadence` of 0 or an invalid one.
+- **Breaking**, checkpoints: this release builds on checkpointed-local-log Go v0.6.0, which refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a protected header not in its shortest encoding, which was accepted when no key list was given; an `issued_at` with a comma fraction, a one-digit hour or an offset such as `+24:00`; and a `log_size` of 2^50 or more. The full list is in the checkpointed-local-log changelog. It also accepts some statements it refused: with no key list an Ed25519 checkpoint under `alg` -19, an unknown claim such as `iat`, an otherwise permitted protected header label that `crit` does not name, a supported `crit` list, and a `cadence` of 0 or an invalid one.
 
 - **Breaking**, check 6 (Python, Go, TypeScript): an object in the store counts
   as a chain parent only when its content matches the `capsule_id` it carries.
@@ -346,6 +350,7 @@ Tag `go/v0.28.0`. Everything after `go/v0.27.0`. The Rust crates keep their own 
   TypeScript page says there is no history, with the signed checkpoint time when
   the checkpoint verifies
   ([#925](https://github.com/action-state-group/agent-action-capsule/issues/925)).
+  An empty history whose `checkpoint.cose` is `null` stays `INVALID`, and plain verification now reports it as `checkpoint_authentication_invalid` with no history.
 
 - **Verdict change**, Evidence Bundle page (Go, TypeScript): a refused Bundle no longer lists
   per-record membership as failed when its proofs hold. A TypeScript runtime
