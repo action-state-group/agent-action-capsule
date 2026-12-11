@@ -836,9 +836,9 @@ describe("settlement over ML-DSA legs", () => {
       keys: Object.entries(report.keys)
         .map(([rid, key]) => {
           // The record id is "<capsule_id>:<key>"; callers look it up whole.
-          const [cid, suffix] = rid.split(":");
-          expect(suffix).toBe(key);
-          return `${label(cid)}:${suffix}`;
+          const cid = rid.split(":")[0];
+          expect(rid).toBe(`${cid}:${key}`);
+          return `${label(cid)}:${key}`;
         })
         .sort(),
     };
