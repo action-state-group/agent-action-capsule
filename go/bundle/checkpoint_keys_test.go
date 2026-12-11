@@ -159,10 +159,9 @@ func TestCheckpointKeysReachComposedMembers(t *testing.T) {
 				continue
 			}
 			carrying++
-			// These vectors' checkpoints do not write the deterministic
-			// protected header a key list requires, so CLL reads them as
-			// malformed under one, not as uncovered.
-			assert.Equal(t, "fail", after.Members[i].Bundle.PerRecordMembership.Status, name)
+			// An empty list covers no checkpoint, so the member's was not
+			// checked.
+			assert.Equal(t, ClaimResult{Status: "withheld", Findings: []string{"checkpoint_unverified"}}, after.Members[i].Bundle.PerRecordMembership, name)
 		}
 	}
 	require.NotZero(t, carrying, "no composed vector has a member with a signed checkpoint")

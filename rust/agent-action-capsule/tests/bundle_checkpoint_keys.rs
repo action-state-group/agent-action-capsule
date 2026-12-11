@@ -220,11 +220,14 @@ fn checkpoint_keys_reach_composed_members() {
                 continue;
             }
             members += 1;
-            // These vectors' checkpoints do not write the deterministic
-            // protected header a key list requires, so CLL reads them as
-            // malformed under one, not as uncovered.
-            let refused = after.members[index].bundle.as_ref().unwrap();
-            assert_eq!(refused.per_record_membership.status, "fail");
+            // An empty list covers no checkpoint, so the member's was not
+            // checked.
+            let unchecked = &after.members[index].bundle.as_ref().unwrap();
+            assert_eq!(unchecked.per_record_membership.status, "withheld");
+            assert_eq!(
+                unchecked.per_record_membership.findings,
+                ["checkpoint_unverified"]
+            );
         }
     }
     assert!(members > 0, "no composed vector has a signed member");

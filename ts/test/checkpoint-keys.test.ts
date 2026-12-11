@@ -431,9 +431,11 @@ it("reaches a composed block's member Bundles", async () => {
       const claim = member.bundle?.perRecordMembership;
       if (claim?.status !== "pass" || claim.findings.length) continue;
       members += 1;
-      expect(after!.members[index]!.bundle!.perRecordMembership.status).toBe(
-        "fail",
-      );
+      // An empty list covers no checkpoint, so the member's was not checked.
+      expect(after!.members[index]!.bundle!.perRecordMembership).toEqual({
+        status: "withheld",
+        findings: ["checkpoint_unverified"],
+      });
     }
   }
   expect(members).toBeGreaterThan(0);
@@ -456,9 +458,7 @@ it("reaches a composed block's member Bundles", async () => {
     before.forEach((claim, index) => {
       if (claim?.status !== "pass" || claim.findings.length) return;
       direct += 1;
-      expect(after[index]!.findings).toContain(
-        "checkpoint_authentication_invalid",
-      );
+      expect(after[index]!.findings).toEqual(["checkpoint_unverified"]);
     });
   }
   expect(direct).toBeGreaterThan(0);
