@@ -80,7 +80,7 @@ extension's own rule. UCP is silent on the extension's own rules, so they are pr
 | 2b | Schema URL authority | overview §Authority Binding, lines 73-97, §Derivation algorithm, lines 99-173, §Enforcement, lines 175-195: the `schema` URL's host, labels reversed, must equal the name or be a label-aligned prefix of it. A platform "**MUST NOT** fetch" a schema that fails and "**MUST** reject the entity". No redirects. | The schema is served from `https://agentactioncapsule.org/...` (reversed `org.agentactioncapsule`, a prefix of the name). Until it is published there, a UCP platform cannot fetch it and will not activate the extension. | Confirmed. Publishing is outside this note. |
 | 3 | Checkout: an optional buyer card pointer; the response carries the merchant's signed terms and a deal id | overview §Schema Composition, lines 324-379: an extension's schema has one `$defs` entry per parent in `extends`, keyed by the parent's full name, composed with `allOf`. `source/schemas/shopping/checkout.json` line 17: `additionalProperties: true`. AP2, as in row 1. | The checkout gains one member. Its request half holds the optional card pointer. Its response half holds the deal id and the terms reference, inside the content `merchant_authorization` signs. | Composition confirmed. The member's name and contents are proposed (section 4). |
 | 4 | Order events each carry the deal id and their record digest | order §Key Concepts, lines 27-50, and §Adjustments, lines 115-128: a return or refund is an `adjustments[]` entry (open `type`, for example `return`, `refund`), and an adjustment may be updated in place. §Fulfillment Events, lines 93-101: shipments are `fulfillment.events[]` (open `type`, for example `shipped`, `delivered`). §Events, lines 673-699: the webhook payload is "the full order entity", not one event. §Guidelines, lines 797-812. `source/schemas/shopping/types/adjustment.json` and `fulfillment_event.json`, lines 7-12: each requires an `id`. | UCP has no separate return schema and no per-event message. The order gains one member: the deal id once, and one record reference per fulfillment event id or adjustment id (section 5). | The UCP facts are confirmed. The issue's "returns schema" does not exist in UCP. The member is proposed. |
-| 5 | Records are AAC capsules referenced by digest, no new cryptography | (AAC) `draft-mih-scitt-agent-action-capsule-06` §Cross-record references: a reference is `{type, digest_alg, digest}`, and for a capsule `type` is `agent-action-capsule`, `digest_alg` is `SHA-256` and `digest` is the `capsule_id`. overview §Profile Structure, lines 487-499: profile `keys[]` is a JWK Set and admits Ed25519 (`OKP`). | References reuse that shape unchanged. The capsules' Ed25519 key is a `keys[]` entry (section 6). What each capsule commits to is this extension's rule (section 6). | The reference shape is confirmed (AAC text). The record contents are proposed. |
+| 5 | Records are AAC capsules referenced by digest, no new cryptography | (AAC) `draft-mih-scitt-agent-action-capsule-06` §Cross-record references: a reference is `{type, digest_alg, digest}`, and for a capsule `type` is `agent-action-capsule`, `digest_alg` is `SHA-256` and `digest` is the `capsule_id`. overview §Profile Structure, lines 487-499: profile `keys[]` is a JWK Set and admits Ed25519 (`OKP`). `source/schemas/profile.json` `$defs/jwk_public_key`, line 11: the `kty`, `crv` and `alg` vocabularies are "OPEN", and an unsupported key "**MUST NOT** cause whole-profile rejection". | References reuse that shape unchanged. The capsules' signing key, Ed25519 or ML-DSA, is a `keys[]` entry (section 6). What each capsule commits to is this extension's rule (section 6). | The reference shape is confirmed (AAC text), and so is that `keys[]` admits other key types (UCP text). Publishing an ML-DSA key there as a record key, and the record contents, are proposed. |
 | 5a | Webhook signing | order §Webhook Signature Verification, lines 727-791: RFC 9421 signature with `Content-Digest` (RFC 9530) over the raw body, key from the business profile's `keys[]`. signatures §REST Binding, lines 393-422: "`Content-Digest` is computed over raw bytes". | The order member travels inside the signed webhook body, so the webhook signature covers it. The extension adds nothing to webhook signing. | Confirmed. |
 | 6 | Discovery: an ARD entry points to the UCP endpoint and to the seller's commitment | ARD v0.91 §4.2: an entry carries `identifier`, `displayName`, `type` ("Artifact type as an IANA Media Type") and exactly one of `url` or `data`. §4.3: `url` references the artifact document. (AAC) `spec/bindings/evidence-commitment-carriers-v0.md` §5.1: the commitment goes in `trustManifest.attestations[]`. overview §Profile Structure, line 475: "Businesses publish their profile at `/.well-known/ucp`". | The ARD entry's artifact is the business profile: `url` is the business's `/.well-known/ucp`, `type` is `application/json` (UCP registers no media type for a profile). The attestation is the carrier entry of §5.1, unchanged and opt-in as that document's §1 says, verified by its §6. | ARD and carrier rules confirmed. Using the UCP profile as the entry's artifact, and `application/json` as its type, is proposed. |
 
@@ -140,9 +140,10 @@ The repository copy is `schemas/ucp-extension-v0.json`.
 ]
 ```
 
-- `record_kids` (required): the `kid`s of the entries in the profile's `keys[]` whose Ed25519
-  keys sign the merchant's capsules. Each must name an `OKP` / `Ed25519` key. On a routine
-  rotation the merchant adds the new key and keeps the old one listed for as long as records it
+- `record_kids` (required): the `kid`s of the entries in the profile's `keys[]` whose keys sign
+  the merchant's capsules. Each must name an `OKP` / `Ed25519` key or an ML-DSA key
+  ([below](#ml-dsa-record-keys)). On a routine rotation, including a move from Ed25519 to
+  ML-DSA, the merchant adds the new key and keeps the old one listed for as long as records it
   signed are relied on. Removing a key from `keys[]` revokes it (section 6).
 - `card_forms` (optional): the answer forms that the merchant's terms read, as registered in the
   AAC registry (`spec/REGISTRY.md`, answer forms) or defined by their own specification
@@ -154,6 +155,22 @@ The repository copy is `schemas/ucp-extension-v0.json`.
 UCP's `config` accepts any object (`ucp.json`, lines 97-101). The extension's schema gives this
 one its shape (`$defs/business_config`), and a reader checks it against that schema. A platform
 profile lists the extension with `version`, `spec`, `schema` and `extends`, and no `config`.
+
+### ML-DSA record keys
+
+An ML-DSA record key is a `keys[]` entry in the public JWK form of RFC 9964:
+
+```json
+{ "kid": "records-2027", "kty": "AKP", "alg": "ML-DSA-65", "use": "sig",
+  "pub": "<base64url of the 1952-byte public key>" }
+```
+
+- `kty` is `AKP` and `alg` is `ML-DSA-65` or `ML-DSA-87`.
+- `pub` is the public key in base64url: 1952 bytes for `ML-DSA-65`, 2592 for `ML-DSA-87`.
+- The entry never carries `priv`, the private key member of RFC 9964. UCP's profile schema does
+  not list it among the members it forbids.
+- `kid` is only the name `record_kids` uses. It is not the record's `key_id`
+  ([section 6](#6-what-the-records-commit-to)).
 
 ## 4. The checkout member
 
@@ -355,8 +372,8 @@ rule. After it, the order rule below applies as well. A per-buyer terms capsule 
 one, and the reader checks that the cited capsule is the profile's `sealed_terms`.
 
 **Attribution.** A capsule that recomputes correctly and whose producer signature verifies is
-intact and authored by some key. It is the merchant's record only when its `key_id` is an Ed25519
-key that `config.record_kids` names in the merchant's `keys[]`. Those keys are published the way
+intact and authored by some key. It is the merchant's record only when its `key_id` names a key
+that `config.record_kids` names in the merchant's `keys[]`. Those keys are published the way
 UCP publishes the merchant's other keys, under the same TLS trust (overview §Key Discovery,
 lines 1429-1455). A verifier uses the profile as it retained it when it received the record, as
 the adapter profile does for AP2 keys (`spec/adapters/ucp-v0.md` §3(b)). A live fetch shows only
@@ -365,6 +382,29 @@ records still attribute. A key removed from `keys[]` is revoked: a verifier with
 before the removal may still attribute the records it held then, and reports the removal beside
 them. A verifier that can establish no binding for a record's key reports the record as
 unattributed, not as failed.
+
+**Matching a record to a key.** The extension adds no matching rule of its own. A reader checks
+the producer signature and `key_id` as AAC does (`draft-mih-scitt-agent-action-capsule-07`
+§Signature algorithms; record verdicts in `vectors/pq-mldsa/record/`). In AAC, `key_id` is the
+hex of:
+
+| Signing key | `key_id` |
+|---|---|
+| Ed25519 | the raw 32-byte public key |
+| ML-DSA-65 | the SHA-256 COSE Key Thumbprint (RFC 9679) of the key |
+| ML-DSA-87 | the SHA-256 or the SHA-384 COSE Key Thumbprint of the key, whether or not the signature's own `kid` uses the same hash |
+
+The thumbprint is over the COSE Key (`kty`, `alg`, `pub`; RFC 9964 §6). It is not the JWK
+Thumbprint that UCP's Web Bot Auth keys use as their `kid`.
+
+An ML-DSA signature does not carry its public key. The candidate keys a reader gives the AAC
+check are the ML-DSA entries ([section 3](#ml-dsa-record-keys)) that `record_kids` names in the
+profile, and no others. An entry is a candidate only if it has the form section 3 gives, and its
+`use` and `key_ops`, when present, allow verifying signatures. Any other entry is passed over:
+it never makes the profile invalid. When no candidate matches a record's signature, or the
+reader cannot verify ML-DSA, the signature is unchecked and the record unattributed, not
+failed. A signature that does not verify under its matching key, or a `key_id` that cannot name
+the signing key, is invalid, as in AAC.
 
 **What each capsule commits to.** These are this extension's rules, written in fields the
 capsule already has (draft-06 §Effect Record). The `effect.type` values are proposals and are
@@ -459,8 +499,9 @@ octets) is ARD's form. It is neither a `capsule_id` nor a UCP digest.
 The AP2 signature is an object signature. It travels with the checkout and can be checked later.
 An RFC 9421 response signature, when a merchant sends one, binds one HTTP response's bytes to the
 merchant's HTTP key for that message only (adapter §5). Without AP2 the checkout member has only
-that, or only TLS. The capsules still verify on their own, but nothing binds the deal id in the
-checkout to the merchant beyond that message.
+that, or only TLS. The capsules still verify on their own (an ML-DSA one needs the merchant's
+retained key), but nothing binds the deal id in the checkout to the merchant beyond that
+message.
 
 ## 9. Reused unchanged and new
 
@@ -570,6 +611,9 @@ defines, and this note did not read that specification (AP2 lines 234-237).
    file recomputes to the terms capsule's `response_digest`; the ARD attestation carries every
    member carriers §5.1 lists;
 9. each check fails on a mutation made for it, with every other input left valid.
+
+The example signs its capsules with Ed25519 only, and the checker refuses a `record_kids` entry
+that is not an Ed25519 key. Its passing says nothing about ML-DSA record keys.
 
 ## 13. Boundary and open points
 
