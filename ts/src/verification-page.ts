@@ -325,7 +325,7 @@ export function bundleVerified(result: BundleVerificationResult): boolean {
  * nothing failed and the only shortfall is a checkpoint that was not checked
  * (unsigned, or signed with no key here to check it). A page shows such a
  * Bundle as incomplete. A well-formed empty-history Bundle with nothing
- * failed is drawn too, as no history: it has no records to show. This accepts
+ * failed is drawn too, as no history: it holds no records. This accepts
  * nothing: a caller deciding whether to rely on a Bundle uses
  * {@link bundleVerified} or the strict verdict. It is Go's `bundle.Drawable`.
  */
@@ -583,7 +583,7 @@ export const VERIFICATION_BANNER_LINES = Object.freeze({
   verified: "✓ Unchanged since it was sealed",
   // A well-formed empty-history Bundle: drawn as incomplete, but nothing is
   // missing from it, so it does not take the incomplete line.
-  noHistory: "No history: this log has no records to show",
+  noHistory: "No history: this log holds no records",
   incomplete:
     'None of the bundle\'s checks failed, but some were not run: see "Not checked on this page" below',
   incompleteNoList: "None of the bundle's checks failed, but some were not run",
@@ -1049,13 +1049,13 @@ function noHistoryBanner(
   const detail =
     since !== null
       ? [
-          `No history since ${since}, the time its signed checkpoint states.`,
+          `No history as of ${since}, the time its signed checkpoint states.`,
           witnessSentence(standing),
         ]
           .filter((x) => x)
           .join(" ")
       : checkpoint === "absent"
-        ? "It carries no signed checkpoint, so no date is given."
+        ? "This Bundle carries no signed checkpoint, so no date is given."
         : "This page could not check its checkpoint signature, so no date is given.";
   return {
     state: "incomplete",

@@ -102,7 +102,7 @@ is false, `bundleDrawable` is true and the banner's line is `noHistory`, with
 the checkpoint's signed time when that checkpoint verifies. One whose
 checkpoint fails is refused. Classify countersignatures with the keys
 `bundleProducerKeys(bundle)` returns: the declared `producer-key/v1` key and
-every key a record's signature verifies under, so none of them reads as
+every Ed25519 key a record's signature verifies under, so none of them reads as
 independent. `buildVerificationPageModel`
 and `verificationCheckLists` give the rest of the verification page. This package draws no page: capsule-viewer
 ([`action-state-group/capsule-viewer`](https://github.com/action-state-group/capsule-viewer),

@@ -65,7 +65,7 @@ describe.each([
   ["with WebCrypto", true],
   ["without a crypto global", false],
 ])("a page %s", (_label, withCrypto) => {
-  const NO_HISTORY = "No history: this log has no records to show";
+  const NO_HISTORY = "No history: this log holds no records";
 
   it("reads an unsigned empty history as no history (#925)", async () => {
     expect(await read(emptyHistory(), withCrypto)).toEqual({

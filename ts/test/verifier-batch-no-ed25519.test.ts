@@ -103,7 +103,7 @@ describe("no Ed25519: an empty history (#925)", () => {
     const { context, banner } = await pageModel(emptyHistory());
     expect(context.strict).toBeUndefined();
     expect(bundleDrawable(context.verification)).toBe(true);
-    expect(banner.line).toBe("No history: this log has no records to show");
+    expect(banner.line).toBe("No history: this log holds no records");
     expect(banner.checkpoint).toBe("absent");
   });
 
@@ -112,7 +112,7 @@ describe("no Ed25519: an empty history (#925)", () => {
     const { banner, page } = await pageModel(bundle);
     expect(banner.checkpoint).toBe("verified");
     expect(banner.detail).toContain(
-      `No history since ${(bundle.checkpoint as Obj).timestamp as string}`,
+      `No history as of ${(bundle.checkpoint as Obj).timestamp as string}`,
     );
     expect(page.checkLists.page).toContain("checkpoint-signature");
   });

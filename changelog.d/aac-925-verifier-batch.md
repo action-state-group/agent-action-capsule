@@ -11,21 +11,24 @@
   `period_alignment` and `period_floor` now cover `verdict_counts`, so Go can
   now fail files it used to pass
   ([#723](https://github.com/action-state-group/agent-action-capsule/issues/723)).
-- Evidence Bundle strict verification (Python, Go, TypeScript): a well-formed
+- **Verdict change**, Evidence Bundle strict verification (Python, Go,
+  TypeScript; a caller gating on `INVALID` no longer stops these): a well-formed
   empty-history Bundle is `INCOMPLETE`, not `INVALID`; its record, signature,
   coverage and membership claims read `withheld` `no_records`, and the
   TypeScript page says there is no history, with the signed checkpoint time when
   the checkpoint verifies
   ([#925](https://github.com/action-state-group/agent-action-capsule/issues/925)).
-- Evidence Bundle page (Go, TypeScript): a refused Bundle no longer lists
+- **Verdict change**, Evidence Bundle page (Go, TypeScript): a refused Bundle no longer lists
   per-record membership as failed when its proofs hold. A TypeScript runtime
   with no Ed25519 reads a record bound to no log position as incomplete, not
-  failed
+  failed, where it read failed before
   ([#917](https://github.com/action-state-group/agent-action-capsule/issues/917)).
 - TypeScript: the new `bundleProducerKeys` returns the declared producer key and
   every Ed25519 key whose signature verifies on a record of the Bundle; classify
   countersignatures with it, so such a key never reads as independent, with or
-  without `producer-key/v1`
+  without `producer-key/v1`. Nothing changes for a caller until it uses this
+  function (capsule-viewer:
+  [capsule-viewer#1418](https://github.com/action-state-group/capsule-viewer/issues/1418))
   ([#791](https://github.com/action-state-group/agent-action-capsule/issues/791)).
 - TypeScript result root: a calibration claim whose cited records break
   Evidence Result v0 section 4.1 fails (`failedOn: "calibration"`)

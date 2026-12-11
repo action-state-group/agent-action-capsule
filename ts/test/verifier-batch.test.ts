@@ -88,10 +88,10 @@ describe("an empty history on a page (#925)", () => {
     expect(bundleVerified(context.verification)).toBe(false);
     expect(banner).toEqual({
       state: "incomplete",
-      line: "No history: this log has no records to show",
+      line: "No history: this log holds no records",
       verdict: "incomplete",
       checkpoint: "absent",
-      detail: "It carries no signed checkpoint, so no date is given.",
+      detail: "This Bundle carries no signed checkpoint, so no date is given.",
       uncheckpointed: 0,
     });
     expect(model.checkLists.failed).toEqual([]);
@@ -113,7 +113,7 @@ describe("an empty history on a page (#925)", () => {
     expect(banner.checkpoint).toBe("verified");
     expect(banner.refusal).toBeUndefined();
     expect(banner.detail).toBe(
-      `No history since ${since}, the time its signed checkpoint states. No witness receipt covers this log's checkpoint, so only its producer vouches for it.`,
+      `No history as of ${since}, the time its signed checkpoint states. No witness receipt covers this log's checkpoint, so only its producer vouches for it.`,
     );
     expect(model.checkLists.page).toContain("checkpoint-signature");
   });
