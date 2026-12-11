@@ -6,6 +6,9 @@
 
 The change is every file that differs between `base` and HEAD; `base` defaults
 to the merge base of origin/main and HEAD, so every commit of the branch counts.
+Without that argument, ASG_CHECK_BASE (which asg-local-check sets to the last
+commit of the branch that passed) narrows the files that select tests to what
+changed since it; the DCO check still reads every commit of the branch.
 `--list` prints the commands and runs none of them.
 
 The full suite runs on the pull request's CI; scripts/check.sh runs all of it
@@ -269,7 +272,12 @@ def main(argv):
     base = args[0] if args else git(ROOT, "merge-base", "origin/main", "HEAD").decode().strip()
     # The dependency allowlist is compared with the base branch's copy, as CI does.
     allowlist = git(ROOT, "show", (args[0] if args else "origin/main") + ":.github/neutrality-dependencies.json")
-    files = changed_files(ROOT, base)
+    since = base
+    passed = os.environ.get("ASG_CHECK_BASE")
+    if passed and not args:
+        git(ROOT, "merge-base", "--is-ancestor", passed, "HEAD")  # raises unless HEAD descends from it
+        since = passed
+    files = changed_files(ROOT, since)
     env = dict(os.environ, GOWORK="off")
     env.pop("AAC_WRITE_VECTORS", None)  # set, tests rewrite committed vectors
     with tempfile.TemporaryDirectory() as tmp:
@@ -277,7 +285,7 @@ def main(argv):
         Path(allowlist_path).write_bytes(allowlist)
         cll = os.path.realpath(os.path.join(tmp, "cll"))
         steps = plan(ROOT, files, base, allowlist_path, cll)
-        print("check_touched: %d changed files since %s" % (len(files), base), flush=True)
+        print("check_touched: %d changed files since %s" % (len(files), since), flush=True)
         patched = False
         try:
             for command, cwd in steps:

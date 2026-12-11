@@ -29,6 +29,10 @@ older. [`scripts/check_touched.py`](scripts/check_touched.py) and
 
 ## Before every push
 
+Where `asg-local-check` is installed, run it as
+`asg-local-check python3 scripts/check_touched.py`: after a pass, only what
+changed since then selects tests.
+
 ```bash
 python3 scripts/check_touched.py
 ```
