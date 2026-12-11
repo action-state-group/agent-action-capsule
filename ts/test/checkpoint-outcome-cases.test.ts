@@ -221,11 +221,20 @@ describe("an unchecked checkpoint on a page", () => {
     );
   });
 
-  it("refuses a log_id of another type without throwing", async () => {
+  // Values the shared case file cannot carry: JSON.parse reads 1e400 as
+  // Infinity, which serializes as null.
+  it.each([
+    ["a BigInt", 1n, "log:strict-vectors"],
+    ["a boxed BigInt", Object(1n) as unknown, "log:strict-vectors"],
+    ["1e400 against null", JSON.parse("1e400") as unknown, null],
+    ["1e400 on both sides", JSON.parse("1e400"), JSON.parse("1e400")],
+  ])("refuses %s as a log_id without throwing", async (_name, ours, theirs) => {
     const bundle = bundleOf("eddsa-empty-key-list") as unknown as {
       checkpoint: { log_id: unknown };
+      completeness_certificate: { log_id: unknown };
     };
-    bundle.checkpoint.log_id = 1n;
+    bundle.checkpoint.log_id = ours;
+    bundle.completeness_certificate.log_id = theirs;
     const { strict } = await verifyBundle(bundle, {
       strict: true,
       checkpointKeys: [],

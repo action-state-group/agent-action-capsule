@@ -933,15 +933,16 @@ async function strictCheckpoint(
     .map((name) => `checkpoint_field_missing:${name}`);
   if (signed === undefined) {
     const refusal = await checkpointRefusal(cose, checkpointKeys);
-    // Compared as JSON text, so 1 and 2 differ and a BigInt does not throw.
-    const text = (value: unknown) =>
-      JSON.stringify(value, (_key, v: unknown) =>
-        typeof v === "bigint" ? `${v}n` : v,
-      );
+    // Two stated log_ids that are not the same string are wrong whether or not
+    // the signature is checked. A Bundle with no certificate (an empty
+    // History) states only one.
     const differs =
       Object.hasOwn(stated, "log_id") &&
-      Object.hasOwn(certificate, "log_id") &&
-      text(stated.log_id) !== text(certificate.log_id);
+      Object.keys(certificate).length > 0 &&
+      !(
+        typeof stated.log_id === "string" &&
+        certificate.log_id === stated.log_id
+      );
     const wrong = [
       ...(differs ? ["checkpoint_field_mismatch:log_id"] : []),
       ...missing,

@@ -260,16 +260,37 @@ def build_cases() -> list[dict]:
             "interval_coverage": UNVERIFIED, "per_record_membership": UNVERIFIED,
             "plain": {"interval_coverage": UNVERIFIED, "per_record_membership": UNVERIFIED},
         })
-    numbers = copy.deepcopy(eddsa)
-    numbers["checkpoint"]["log_id"] = 1
-    numbers["completeness_certificate"]["log_id"] = 2
-    numbers["completeness"]["selection"] = "a-selection-nobody-defines"
-    add("eddsa-empty-key-list-numeric-log-ids-differ",
-        "No key, and the two stated log_ids are different numbers.", numbers, [], {
-            "verdict": "INVALID", "checkpoint": claim("fail", "checkpoint_field_mismatch:log_id"),
-            "interval_coverage": claim("withheld", "certificate_mode_unsupported", "checkpoint_unverified"),
-            "per_record_membership": claim("withheld", "certificate_mode_unsupported", "checkpoint_unverified"),
+    # The two stated log_ids under a checkpoint no key covers. An undefined
+    # selection withholds both proof claims, so only the checkpoint claim
+    # decides the verdict. (A number no double holds, such as 1e400, is not
+    # here: Go and Rust refuse to parse a file that carries one.)
+    isolated = copy.deepcopy(eddsa)
+    isolated["completeness"]["selection"] = "a-selection-nobody-defines"
+    unshown = claim("withheld", "certificate_mode_unsupported", "checkpoint_unverified")
+
+    def log_ids(case_id: str, description: str, bundle: dict, finding: str) -> None:
+        add(case_id, description, bundle, [], {
+            "verdict": "INVALID", "checkpoint": claim("fail", finding),
+            "interval_coverage": unshown, "per_record_membership": unshown,
         })
+
+    missing = object()
+    values = {"missing": missing, "null": None, "number": 7, "boolean": True, "array": ["log:x"],
+              "object": {"id": "log:x"}, "another-string": "log:another"}
+    for side in ("checkpoint", "completeness_certificate"):
+        for name, value in values.items():
+            changed = copy.deepcopy(isolated)
+            if value is missing:
+                del changed[side]["log_id"]
+            else:
+                changed[side]["log_id"] = value
+            absent = side == "checkpoint" and value is missing
+            log_ids(f"log-id-{side.split('_')[-1]}-{name}", f"No key, and {side}.log_id is {name}.", changed,
+                    "checkpoint_field_missing:log_id" if absent else "checkpoint_field_mismatch:log_id")
+    both = copy.deepcopy(isolated)
+    both["checkpoint"]["log_id"] = both["completeness_certificate"]["log_id"] = 7
+    log_ids("log-ids-same-number", "No key, and both log_ids are the same number.", both,
+            "checkpoint_field_mismatch:log_id")
     other_log = copy.deepcopy(eddsa)
     other_log["checkpoint"]["log_id"] = "log:another"
     add("eddsa-empty-key-list-log-ids-differ",

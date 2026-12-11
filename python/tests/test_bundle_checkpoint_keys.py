@@ -4,6 +4,7 @@ an ML-DSA checkpoint verifies only under its key (#883)."""
 from __future__ import annotations
 
 import base64
+import copy
 import hashlib
 import inspect
 import json
@@ -324,6 +325,16 @@ def test_checkpoint_outcome_cases(case):
     if "parent_witness" in expect:
         got["parent_witness"] = _claim(strict.parent_witness)
     assert got == expect
+
+
+@pytest.mark.parametrize("theirs", [None, json.loads("1e400")], ids=["against-null", "on-both-sides"])
+def test_a_log_id_no_json_double_holds_is_a_mismatch(theirs):
+    case = next(c for c in CASES["cases"] if c["id"] == "eddsa-empty-key-list")
+    bundle = copy.deepcopy(case["bundle"])
+    bundle["checkpoint"]["log_id"] = json.loads("1e400")
+    bundle["completeness_certificate"]["log_id"] = theirs
+    strict = verify_bundle(bundle, strict=True, checkpoint_keys=[])
+    assert strict.checkpoint.findings == ("checkpoint_field_mismatch:log_id",)
 
 
 def test_a_covering_key_this_runtime_cannot_check_is_unavailable(monkeypatch):

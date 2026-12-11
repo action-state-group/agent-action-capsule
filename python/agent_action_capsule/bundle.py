@@ -711,9 +711,15 @@ def _strict_checkpoint(
     if not verified.ok or verified.decoded is None:
         refusal = _refusal(cose, checkpoint_keys)
         if refusal in ("no-covering-key", "unavailable"):
-            # A missing member, or two stated log_ids that disagree, is wrong
-            # whether or not the signature is checked.
-            differs = "log_id" in stated and "log_id" in certificate and not _same_json(stated["log_id"], certificate["log_id"])
+            # A missing member is wrong whether or not the signature is checked,
+            # and so are two stated log_ids that are not the same string. A
+            # Bundle with no certificate (an empty History) states only one.
+            differs = (
+                "log_id" in stated
+                and isinstance(certificate, Mapping)
+                and bool(certificate)
+                and not (isinstance(stated["log_id"], str) and certificate.get("log_id") == stated["log_id"])
+            )
             wrong = (("checkpoint_field_mismatch:log_id",) if differs else ()) + missing
             if wrong:
                 return ClaimResult("fail", wrong), {}, None
