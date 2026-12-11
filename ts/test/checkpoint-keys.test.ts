@@ -348,13 +348,17 @@ describe("an Ed25519 checkpoint", () => {
 });
 
 // The browser entry as a page bundles it: CLL resolves to its browser
-// condition, which verifies under Ed25519 keys only.
+// condition. Whether that verifies an ML-DSA checkpoint depends on the
+// installed CLL (0.6.0 does not; a later one does), so the expected verdict is
+// what CLL's own browser entry says. It becomes VALID outright once such a
+// release is pinned (agent-action-capsule#902).
 describe("the browser entry", () => {
-  it("takes Ed25519 keys, and reads an ML-DSA checkpoint as unverified", async () => {
+  it("takes Ed25519 keys, and reads an ML-DSA checkpoint as its CLL does", async () => {
     const result = await build({
       stdin: {
         contents:
-          'export { verifyBundle, buildVerifiedBundleContext } from "./src/bundle.ts";',
+          'export { verifyBundle, buildVerifiedBundleContext } from "./src/bundle.ts";' +
+          'export { checkpointOutcome } from "@action-state-group/cll";',
         resolveDir: resolve(import.meta.dirname, ".."),
         loader: "ts",
       },
@@ -368,6 +372,10 @@ describe("the browser entry", () => {
     )) as {
       verifyBundle: typeof verifyBundle;
       buildVerifiedBundleContext: typeof buildVerifiedBundleContext;
+      checkpointOutcome: (
+        cose: Uint8Array,
+        trustedKeys?: readonly TrustedKey[],
+      ) => Promise<string>;
     };
     const records = new Records();
     const record = await capsule("a");
@@ -396,11 +404,26 @@ describe("the browser entry", () => {
       ).toBe(verdict);
     }
     const mlDsa = fixtures[0]!;
-    for (const options of [{}, { checkpointKeys: [trusted(mlDsa)] }])
+    const outcome = await page.checkpointOutcome(
+      Buffer.from((mlDsa.bundle.checkpoint as Obj).cose as string, "base64url"),
+      [trusted(mlDsa)],
+    );
+    // The checkpoint is good: a CLL that does not verify it must say only that
+    // it has no key it can use.
+    expect(["verified", "no-covering-key"]).toContain(outcome);
+    const cases: [VerifyBundleOptions, string][] = [
+      [{}, "INCOMPLETE"],
+      [{ checkpointKeys: [] }, "INCOMPLETE"],
+      [
+        { checkpointKeys: [trusted(mlDsa)] },
+        outcome === "verified" ? "VALID" : "INCOMPLETE",
+      ],
+    ];
+    for (const [options, verdict] of cases)
       expect(
         (await page.verifyBundle(mlDsa.bundle, { ...options, strict: true }))
           .strict?.verdict,
-      ).toBe("INCOMPLETE");
+      ).toBe(verdict);
   });
 });
 
