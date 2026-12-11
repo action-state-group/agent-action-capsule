@@ -268,10 +268,10 @@ export interface TranscriptTurn {
 }
 /**
  * What the agent did, as the bundle carries it. `verified` only when a cited
- * book record carries a transcript whose agent_input commitment equals the
- * commitment of the case capsule the judge's reports name
- * (`source_capsule_id`), and whose sealed case identity is this
- * conversation; `mismatch` when a transcript is cited but one of those links
+ * record (a book record's carried capsule, or a plain capsule) discloses a
+ * transcript whose agent_input commitment equals the commitment of the case
+ * capsule the judge's reports name (`source_capsule_id`), and whose sealed
+ * case identity is this conversation; `mismatch` when a transcript is cited but one of those links
  * fails (it is then not drawn); `absent` when none is cited.
  *
  * `cited` is the weaker statement for a case read from the claims because
@@ -1077,6 +1077,34 @@ function transcriptTurns(payload: ObjectValue): TranscriptTurn[] | undefined {
   });
 }
 
+/**
+ * The capsule a cited record sealed, as far as this bundle shows it: its id,
+ * its agent_input commitment and that input. For an evidence-book record it is
+ * the carried capsule's; for a plain record, the record's own. Either way a
+ * `disclosed` input has been checked against the commitment.
+ */
+function sealedInput(record: CitedRecord): {
+  record: CitedRecord;
+  capsuleId: string | undefined;
+  digest: string | undefined;
+  input: CitedRecord["agentInput"];
+} {
+  return record.carriedInput === undefined &&
+    record.carriedCapsuleId === undefined
+    ? {
+        record,
+        capsuleId: record.capsuleId,
+        digest: record.agentInputDigest,
+        input: record.agentInput,
+      }
+    : {
+        record,
+        capsuleId: record.carriedCapsuleId,
+        digest: record.carriedInputDigest,
+        input: record.carriedInput ?? { state: "withheld" },
+      };
+}
+
 /** See `ConversationTranscript`. Reads only cited records, never anything uncited. */
 export function findTranscript(
   result: ResultRoot,
@@ -1094,50 +1122,52 @@ export function findTranscript(
       const record = result.records.get(ref.digest);
       if (record !== undefined) records.push(record);
     }
-  const carriers = records.filter(
-    (r) =>
-      r.carriedInput?.state === "disclosed" &&
-      isObject(r.carriedInput.payload) &&
-      transcriptTurns(r.carriedInput.payload) !== undefined,
-  );
+  const sealed = records.map(sealedInput);
+  const carriers = sealed.flatMap((s) => {
+    if (s.input.state !== "disclosed" || !isObject(s.input.payload)) return [];
+    const turns = transcriptTurns(s.input.payload);
+    return turns === undefined
+      ? []
+      : [{ ...s, payload: s.input.payload, turns }];
+  });
   if (carriers.length === 0) return { state: "absent" };
   if (sourceCapsuleId === undefined)
     return {
       state: "mismatch",
       reason: "the reports do not agree on one case record",
     };
-  const caseRecord = records.find(
-    (r) => r.carriedCapsuleId === sourceCapsuleId,
-  );
-  if (caseRecord?.carriedInputDigest === undefined)
+  const caseRecord = sealed.find((s) => s.capsuleId === sourceCapsuleId);
+  if (caseRecord?.digest === undefined)
     return {
       state: "mismatch",
       reason: `the case record the reports name (${sourceCapsuleId}) is not cited, so the transcript cannot be tied to it`,
     };
+  const tied = {
+    caseRecordId: caseRecord.record.capsuleId,
+    inputDigest: caseRecord.digest,
+  };
   if (caseFrom === "claims") {
     // No report names the case: the claims do. Draw the case's own
     // conversation, as "cited", never "verified". The case record's own
     // disclosed input is its conversation (checked against its commitment
     // when resolved); a different record counts only when it commits to the
     // same input. A record is never compared with itself as a tie.
+    const isCase = (c: { record: CitedRecord }) =>
+      c.record === caseRecord.record;
     const ordered = [
-      ...carriers.filter((c) => c === caseRecord),
-      ...carriers.filter((c) => c !== caseRecord),
+      ...carriers.filter(isCase),
+      ...carriers.filter((c) => !isCase(c)),
     ];
     for (const carrier of ordered) {
-      const payload = (carrier.carriedInput as { payload: ObjectValue })
-        .payload;
       if (
-        (carrier === caseRecord ||
-          carrier.carriedInputDigest === caseRecord.carriedInputDigest) &&
-        sealedCaseIds(payload).includes(conversationId)
+        (isCase(carrier) || carrier.digest === caseRecord.digest) &&
+        sealedCaseIds(carrier.payload).includes(conversationId)
       )
         return {
           state: "cited",
-          turns: transcriptTurns(payload)!,
-          transcriptRecordId: carrier.capsuleId,
-          caseRecordId: caseRecord.capsuleId,
-          inputDigest: caseRecord.carriedInputDigest,
+          turns: carrier.turns,
+          transcriptRecordId: carrier.record.capsuleId,
+          ...tied,
           reason:
             "the claims cite this case; the judge's reports are withheld, so which conversation the judge read is not shown",
         };
@@ -1149,21 +1179,15 @@ export function findTranscript(
     };
   }
   for (const carrier of carriers) {
-    const payload =
-      carrier.carriedInput!.state === "disclosed"
-        ? (carrier.carriedInput as { payload: ObjectValue }).payload
-        : undefined;
-    if (payload === undefined) continue;
     if (
-      carrier.carriedInputDigest === caseRecord.carriedInputDigest &&
-      sealedCaseIds(payload).includes(conversationId)
+      carrier.digest === caseRecord.digest &&
+      sealedCaseIds(carrier.payload).includes(conversationId)
     )
       return {
         state: "verified",
-        turns: transcriptTurns(payload)!,
-        transcriptRecordId: carrier.capsuleId,
-        caseRecordId: caseRecord.capsuleId,
-        inputDigest: caseRecord.carriedInputDigest,
+        turns: carrier.turns,
+        transcriptRecordId: carrier.record.capsuleId,
+        ...tied,
       };
   }
   return {
@@ -1327,13 +1351,16 @@ function groupClaims(
         });
       }
     }
-    const firstClaim = [...criteria, ...laterCriteria].find(
-      (c) => c.claim !== undefined,
-    )?.claim;
+    // The first day any of the conversation's reports gives: one report
+    // that states none does not leave the judging undated.
     const judgedDay =
-      (firstClaim === undefined
-        ? undefined
-        : reportSealedDay(result.records, firstClaim)) ?? dayOf(undefined);
+      [...criteria, ...laterCriteria]
+        .map((c) =>
+          c.claim === undefined
+            ? undefined
+            : reportSealedDay(result.records, c.claim),
+        )
+        .find((day) => day !== undefined) ?? dayOf(undefined);
     const checkVerdicts = new Map<string, ConversationVerdict>();
     for (const check of terms.checks) {
       const forCheck = criteria.filter((c) => c.checkId === check.id);

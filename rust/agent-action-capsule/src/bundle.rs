@@ -658,7 +658,9 @@ fn authenticate_checkpoint(
 }
 
 /// Per-record membership over `[first, last]`: every finding in report
-/// order, and whether any of them fails the claim (the others are
+/// order (the order of the Bundle's `records` array, then
+/// memberships naming no record, sorted by id; of two records stating one
+/// seq, the first holds it), and whether any of them fails the claim (the others are
 /// `non_record_leaf_type_unsupported`, which withhold it). Every seq of the
 /// interval is a record's membership, a non-record leaf, or
 /// `membership_record_missing`.
@@ -668,8 +670,8 @@ fn verify_memberships(
     first: i64,
     last: i64,
     certificate: &Map<String, Value>,
+    bundle: &Map<String, Value>,
     records: &BTreeMap<String, Map<String, Value>>,
-    completeness: Option<&Value>,
 ) -> (Vec<String>, bool) {
     let members = match certificate.get("memberships").and_then(Value::as_object) {
         Some(m) => m,
@@ -679,14 +681,28 @@ fn verify_memberships(
     let mut bound_records: HashSet<String> = HashSet::new();
     let mut findings = Vec::new();
 
-    for (id, raw_member) in members {
-        let record = records.get(id);
-        let member = raw_member.as_object();
-        if !verify::is_hex64(id) || record.is_none() || member.is_none() {
+    // The ids of `records` in the order the array lists them.
+    let mut once = HashSet::new();
+    let ordered: Vec<&String> = bundle
+        .get("records")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter_map(Value::as_object)
+        .filter_map(|record| {
+            let (id, verified) = records.get_key_value(record.get("capsule_id")?.as_str()?)?;
+            (verified == record && once.insert(id)).then_some(id)
+        })
+        .collect();
+
+    for &id in &ordered {
+        let Some(raw_member) = members.get(id) else {
+            continue;
+        };
+        let Some(member) = raw_member.as_object() else {
             findings.push(format!("membership_record_unknown:{id}"));
             continue;
-        }
-        let member = member.expect("checked above");
+        };
         let coordinates = match member.get("log_coordinates").and_then(Value::as_object) {
             Some(c) => c,
             None => {
@@ -723,6 +739,16 @@ fn verify_memberships(
             findings.push(format!("membership_proof_invalid:{id}"));
         }
     }
+    let mut unknown: Vec<&String> = members
+        .keys()
+        .filter(|id| !records.contains_key(*id))
+        .collect();
+    unknown.sort();
+    findings.extend(
+        unknown
+            .into_iter()
+            .map(|id| format!("membership_record_unknown:{id}")),
+    );
 
     let mut leaf_seqs = HashSet::new();
     let mut unsupported = 0;
@@ -747,7 +773,8 @@ fn verify_memberships(
         }
     }
 
-    let declared_missing: HashSet<String> = completeness
+    let declared_missing: HashSet<String> = bundle
+        .get("completeness")
         .and_then(Value::as_object)
         .and_then(|c| c.get("missing"))
         .and_then(Value::as_array)
@@ -757,7 +784,7 @@ fn verify_memberships(
                 .collect()
         })
         .unwrap_or_default();
-    for id in records.keys() {
+    for &id in &ordered {
         if !bound_records.contains(id) && !declared_missing.contains(id) {
             findings.push(format!("membership_record_unbound:{id}"));
         }
@@ -924,15 +951,8 @@ fn completeness(
         let failure = ClaimResult::fail(vec!["checkpoint_authentication_invalid".to_string()]);
         return (failure.clone(), failure);
     }
-    let (mut findings, failed) = verify_memberships(
-        &root,
-        &log_id,
-        first,
-        last,
-        certificate,
-        records,
-        bundle.get("completeness"),
-    );
+    let (mut findings, failed) =
+        verify_memberships(&root, &log_id, first, last, certificate, bundle, records);
     let interval = checkpoint_claim(authentication);
     if failed {
         return (interval, ClaimResult::fail(findings));

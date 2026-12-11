@@ -1,5 +1,6 @@
 import { strictEd25519 } from "./ed25519-strict.js";
 import { jcs, probeEd25519, sha256Hex } from "./json.js";
+import { verifyRecordSignature } from "./producer-envelope-verification.js";
 import { hexToBytes, producerPublicKeySpki } from "./producer-envelope-wire.js";
 
 /** The countersignatures[] entry type this stamp verifies. */
@@ -340,9 +341,9 @@ export const PRODUCER_KEY_V1 = "producer-key/v1";
  * (Evidence Bundle -01, "The producer-key/v1 Extension"):
  * `extensions["producer-key/v1"].public_key`, 64 lowercase hex. Returns an
  * empty list when the extension is absent or malformed; a malformed block is
- * ignored, never an error. The key is only ever passed to
- * {@link classifyCountersignatures} as a producer key, where it can only
- * turn a matching signer into "not-independent".
+ * ignored, never an error. The key can only turn a matching signer into
+ * "not-independent". To classify countersignatures, pass
+ * {@link bundleProducerKeys}, which includes it.
  */
 export function declaredProducerKeys(bundle: unknown): string[] {
   const block = object(object(object(bundle)?.extensions)?.[PRODUCER_KEY_V1]);
@@ -353,11 +354,33 @@ export function declaredProducerKeys(bundle: unknown): string[] {
 }
 
 /**
+ * Every producer key a bundle shows, for
+ * {@link classifyCountersignatures}: the declared one
+ * ({@link declaredProducerKeys}) and each Ed25519 key under which a record's
+ * producer signature verifies, so a countersignature by the key that signed
+ * the records is "not-independent" with or without `producer-key/v1` (#791).
+ * A `key_id` whose signature does not verify adds nothing. Without Ed25519 no
+ * record signature is checked, and neither is a countersignature.
+ */
+export async function bundleProducerKeys(bundle: unknown): Promise<string[]> {
+  const keys = new Set(declaredProducerKeys(bundle));
+  const records = object(bundle)?.records;
+  for (const record of Array.isArray(records) ? records : []) {
+    // No candidate keys are given, so only an Ed25519 signature, whose
+    // key_id is the key itself, can verify.
+    if ((await verifyRecordSignature(record)).verdict !== "authored") continue;
+    const keyId = String(object(record)!.key_id).toLowerCase();
+    if (KEY_ID.test(keyId)) keys.add(keyId);
+  }
+  return [...keys];
+}
+
+/**
  * Classify countersignatures[] into stamp states. A bundle with no entries
  * (absent or empty) always classifies as a single hollow stamp.
  *
  * `producerKeys` are the producer's Ed25519 public keys (64 hex) the viewer
- * holds; `countersigners` is the caller's countersigner source (undefined
+ * holds, {@link bundleProducerKeys} among them; `countersigners` is the caller's countersigner source (undefined
  * when none was consulted, which leaves every independent signer unresolved).
  */
 export async function classifyCountersignatures(

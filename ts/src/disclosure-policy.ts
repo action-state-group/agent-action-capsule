@@ -118,9 +118,15 @@ export async function buildDisclosureEnvelopeFromPolicy(
   const members = [...listed].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const selected: Record<string, ParsedJson> = {};
   for (const member of members) {
-    if (!Object.hasOwn(record, member))
+    const descriptor = Object.getOwnPropertyDescriptor(record, member);
+    if (descriptor === undefined)
       throw new Error(`${POLICY_MEMBER_NOT_IN_RECORD}: ${member}`);
-    selected[member] = record[member] as ParsedJson;
+    // The member is handed on as it is held, so an accessor is never run
+    // here and the builder refuses it.
+    Object.defineProperty(selected, member, {
+      ...descriptor,
+      enumerable: true,
+    });
   }
   // The builder checks the members in sorted order, then the Capsule once.
   return buildDisclosureEnvelope(capsule, selected);

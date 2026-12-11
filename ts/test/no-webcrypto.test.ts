@@ -181,21 +181,22 @@ describe("without SubtleCrypto", () => {
     expect(banner.refusal).toBeUndefined();
   });
 
-  it("still says invalid for a record bound to no log position", async () => {
+  it("reads a record bound to no log position as incomplete, not failed (#917)", async () => {
     const { bundle } = await sealEvidenceBundle(
       fixture("report-mixed-tz-bundle.json"),
       { uncheckpointed: ["act-naive"] },
     );
     withoutWebCrypto();
     const { banner, page } = await pageModel(bundle);
-    expect(banner.state).toBe("failed");
-    expect(banner.verdict).toBe("invalid");
+    expect(banner.state).toBe("incomplete");
+    expect(banner.verdict).toBe("incomplete");
     expect(banner.detail).toBe(
-      "1 of 5 records are uncheckpointed (bound to no log position), so per-record membership fails. Interval coverage is checkpoint_unverified: relative to a producer-asserted checkpoint that is not signed.",
+      "1 of 5 records is sealed, not yet checkpointed (bound to no log position). Neither the checkpoint nor any record is signed. Interval coverage is checkpoint_unverified: relative to a producer-asserted checkpoint that is not signed. No witness receipt covers this log's checkpoint, so only its producer vouches for it.",
     );
-    // The lists agree: membership failed, never checked.
-    expect(page.checkLists.failed).toContain("membership");
+    // The lists agree: membership neither failed nor checked.
+    expect(page.checkLists.failed).not.toContain("membership");
     expect(page.checkLists.page).not.toContain("membership");
+    expect(page.checkLists.notChecked).toContain("membership");
   });
 
   it("names the signatures it could not check", async () => {

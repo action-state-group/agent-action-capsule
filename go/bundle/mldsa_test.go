@@ -307,7 +307,10 @@ func TestVerifyBundleForPageWithCandidateKeys(t *testing.T) {
 				assert.True(t, producerSelection(result) || !page)
 				assert.Equal(t, page, Verified(result))
 				if !page {
-					assert.Equal(t, ClaimResult{Status: "fail", Findings: []string{}}, result.PerRecordMembership)
+					// The signature refuses it; its proof holds (#917).
+					assert.Equal(t, []string{"signatures"}, result.StrictFailures)
+					assert.False(t, Drawable(result))
+					assert.Equal(t, "pass", result.PerRecordMembership.Status)
 				}
 			}
 			check(envelope.Authored, keyed, VerdictIncomplete, true)

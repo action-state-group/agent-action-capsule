@@ -452,7 +452,7 @@ func completeness(bundle map[string]interface{}, records map[string]map[string]i
 		failure := ClaimResult{Status: "fail", Findings: []string{"checkpoint_authentication_invalid"}}
 		return failure, failure
 	}
-	findings, failed := verifyMemberships(root, logID, first, last, certificate, records, bundle["completeness"])
+	findings, failed := verifyMemberships(root, logID, first, last, certificate, orderedRecordIDs(bundle["records"], records), records, bundle["completeness"])
 	interval := checkpointClaim(authentication)
 	switch {
 	case failed:
@@ -597,7 +597,12 @@ func verifyRange(root []byte, first, last int64, certificate map[string]interfac
 // claim; the others are non_record_leaf_type_unsupported, which withhold it.
 // Every seq of the interval is a record's membership, a non-record leaf, or
 // membership_record_missing.
-func verifyMemberships(root []byte, logID string, first, last int64, certificate map[string]interface{}, records map[string]map[string]interface{}, completeness interface{}) ([]string, bool) {
+//
+// Memberships are read in the order of the records array (order), so of two
+// that state one seq the later record's is the duplicate; entries naming no
+// supplied record follow, sorted by id. Unbound records are listed in records
+// array order too.
+func verifyMemberships(root []byte, logID string, first, last int64, certificate map[string]interface{}, order []string, records map[string]map[string]interface{}, completeness interface{}) ([]string, bool) {
 	members, ok := certificate["memberships"].(map[string]interface{})
 	if !ok {
 		return []string{"memberships_absent"}, true
@@ -605,10 +610,22 @@ func verifyMemberships(root []byte, logID string, first, last int64, certificate
 	bySeq := make(map[int64]string)
 	boundRecords := make(map[string]bool)
 	var findings []string
-	for id, rawMember := range members {
-		record := records[id]
-		member, memberOK := rawMember.(map[string]interface{})
-		if !hex64RE.MatchString(id) || record == nil || !memberOK {
+	ids := make([]string, 0, len(members))
+	for _, id := range order {
+		if _, present := members[id]; present {
+			ids = append(ids, id)
+		}
+	}
+	var unknown []string
+	for id := range members {
+		if records[id] == nil {
+			unknown = append(unknown, id)
+		}
+	}
+	sort.Strings(unknown)
+	for _, id := range append(ids, unknown...) {
+		member, memberOK := members[id].(map[string]interface{})
+		if records[id] == nil || !memberOK {
 			findings = append(findings, "membership_record_unknown:"+id)
 			continue
 		}
@@ -661,7 +678,7 @@ func verifyMemberships(root []byte, logID string, first, last int64, certificate
 			}
 		}
 	}
-	for id := range records {
+	for _, id := range order {
 		if !boundRecords[id] && !declaredMissing[id] {
 			findings = append(findings, "membership_record_unbound:"+id)
 		}
@@ -918,6 +935,24 @@ func committedDigest(value map[string]interface{}, path string) (string, bool) {
 	digest, ok := current[parts[len(parts)-1]].(string)
 	return digest, ok
 }
+
+// orderedRecordIDs is the ids of records, each once, in the order the
+// Bundle's records array first lists them.
+func orderedRecordIDs(raw interface{}, records map[string]map[string]interface{}) []string {
+	list, _ := raw.([]interface{})
+	ids := make([]string, 0, len(records))
+	listed := make(map[string]bool, len(records))
+	for _, rawRecord := range list {
+		record, _ := rawRecord.(map[string]interface{})
+		id, _ := record["capsule_id"].(string)
+		if records[id] != nil && !listed[id] {
+			listed[id] = true
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
 func sortedRecordIDs(records map[string]map[string]interface{}) []string {
 	ids := make([]string, 0, len(records))
 	for id := range records {

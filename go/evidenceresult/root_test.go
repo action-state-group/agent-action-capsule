@@ -163,3 +163,37 @@ func TestRootOfNotABundle(t *testing.T) {
 	require.ErrorAs(t, err, &refusal)
 	assert.Equal(t, RootBundleMalformed, refusal.Kind)
 }
+
+// A bundle with nothing to disclose carries no disclosures member: it reads as
+// an empty one. A present value that is not an object is still malformed.
+func TestRootOfAbsentDisclosures(t *testing.T) {
+	var value map[string]interface{}
+	for _, c := range rootCases(t) {
+		decoded, err := bundle.Decode(c.Bundle)
+		if err != nil {
+			continue
+		}
+		if _, err := RootOf(decoded, bundle.VerifyBundleForPage(decoded)); err == nil {
+			value = decoded
+			break
+		}
+	}
+	require.NotNil(t, value)
+	refusal := func() *RootError {
+		_, err := RootOf(value, bundle.VerifyBundleForPage(value))
+		var refused *RootError
+		require.ErrorAs(t, err, &refused)
+		return refused
+	}
+
+	delete(value, "disclosures")
+	absent := refusal()
+	assert.Equal(t, RootNotResult, absent.Kind)
+	require.NotNil(t, absent.NotResult)
+	assert.Equal(t, NothingDisclosed, absent.NotResult.Reason)
+
+	for _, malformed := range []interface{}{nil, "none", []interface{}{}} {
+		value["disclosures"] = malformed
+		assert.Equal(t, RootBundleMalformed, refusal().Kind, "%v", malformed)
+	}
+}

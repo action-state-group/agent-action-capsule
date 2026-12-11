@@ -319,8 +319,12 @@ func RootOf(value interface{}, result bundle.VerificationResult) (Root, error) {
 	if _, ok := top["records"].([]interface{}); !ok {
 		return Root{}, &RootError{Kind: RootBundleMalformed}
 	}
-	if _, ok := top["disclosures"].(map[string]interface{}); !ok {
-		return Root{}, &RootError{Kind: RootBundleMalformed}
+	// An absent disclosures is an empty one, as the producer writes it and
+	// the verifier reads it; a present one must be an object.
+	if raw, present := top["disclosures"]; present {
+		if _, ok := raw.(map[string]interface{}); !ok {
+			return Root{}, &RootError{Kind: RootBundleMalformed}
+		}
 	}
 	id, rooted := top["root"].(string)
 	v := newView(top, result)

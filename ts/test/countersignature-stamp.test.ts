@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  bundleProducerKeys,
   classifyCountersignatures,
+  declaredProducerKeys,
   countersignV1SigningInput,
   indexCountersigners,
   pinnedCountersignerSource,
@@ -11,6 +13,8 @@ import {
 } from "../src/countersignature-stamp.js";
 import { bundleDigest } from "../src/bundle.js";
 import { createEd25519Identity } from "../src/producer-envelope.js";
+import { pageModel } from "./helpers/page-model.js";
+import { sealEvidenceBundle, TEST_KEYS } from "./helpers/sealed-bundle.js";
 import {
   DIRECTORY_SIGNER_KEY_ID,
   countersignerList,
@@ -568,3 +572,103 @@ describe("classifyCountersignatures", () => {
 });
 
 type Obj = Record<string, unknown>;
+
+// #791: the key that signed a Bundle's own records is a producer key, whether
+// or not producer-key/v1 declares it.
+describe("bundleProducerKeys", () => {
+  const record = async (
+    options: Parameters<typeof sealEvidenceBundle>[1] = {},
+    extensions?: Record<string, unknown>,
+  ) =>
+    (
+      await sealEvidenceBundle(
+        {
+          root: "deal",
+          records: [{ capsule_id: "deal", key_id: TEST_KEYS.a }],
+          ...(extensions === undefined ? {} : { extensions }),
+        },
+        options,
+      )
+    ).bundle;
+  const countersigned = async (
+    bundle: Record<string, unknown>,
+    signer: "a" | "c",
+  ) => {
+    const identity = createEd25519Identity(
+      new Uint8Array(32).fill(signer.charCodeAt(0)),
+    );
+    const unsigned = {
+      type: "countersign/v1",
+      signer: { id: "checker", key_id: TEST_KEYS[signer] },
+      over: await bundleDigest(bundle),
+      statement: {
+        checks: [{ name: "chain consistency", result: "established" }],
+        recomputed_at: "2026-09-15T00:00:00Z",
+        scope: { ledger_id: "sealed-fixture-log", closure_depth: 2 },
+      },
+    };
+    const signature = toHex(
+      edSign(null, countersignV1SigningInput(unsigned), identity.privateKey),
+    );
+    return { ...bundle, countersignatures: [{ ...unsigned, signature }] };
+  };
+  const listing = [
+    { name: "Checker Inc", key_ids: [TEST_KEYS.a, TEST_KEYS.c] },
+  ];
+  const stamps = async (bundle: Record<string, unknown>) =>
+    (await pageModel(bundle, { countersigners: listing })).stamps.map(
+      (s) => s.kind,
+    );
+
+  it("includes the key a record signature verifies under: its countersignature is verified, not independent", async () => {
+    const bundle = await countersigned(await record(), "a");
+    expect(declaredProducerKeys(bundle)).toEqual([]);
+    expect(await bundleProducerKeys(bundle)).toEqual([TEST_KEYS.a]);
+    const { stamps: drawn, page } = await pageModel(bundle, {
+      countersigners: listing,
+    });
+    expect(drawn.map((s) => s.kind)).toEqual(["not-independent"]);
+    expect(page.checkLists.page).toContain("countersignatures");
+  });
+
+  it("never takes a key_id whose signature does not verify", async () => {
+    for (const options of [
+      { unsigned: ["deal"] },
+      { signWith: { deal: "b" } },
+    ] as const) {
+      const bundle = await countersigned(await record(options), "a");
+      expect(await bundleProducerKeys(bundle)).toEqual([]);
+      expect(await stamps(bundle)).toEqual(["resolved"]);
+    }
+  });
+
+  it("leaves another key's countersignature independent", async () => {
+    expect(await stamps(await countersigned(await record(), "c"))).toEqual([
+      "resolved",
+    ]);
+  });
+
+  it("is the union with a declared key, and ignores a malformed declaration", async () => {
+    const declared = await record(
+      {},
+      { "producer-key/v1": { public_key: TEST_KEYS.c } },
+    );
+    expect(await bundleProducerKeys(declared)).toEqual([
+      TEST_KEYS.c,
+      TEST_KEYS.a,
+    ]);
+    expect(await stamps(await countersigned(declared, "c"))).toEqual([
+      "not-independent",
+    ]);
+    expect(await stamps(await countersigned(declared, "a"))).toEqual([
+      "not-independent",
+    ]);
+    const malformed = await record(
+      {},
+      { "producer-key/v1": { public_key: 7 } },
+    );
+    expect(await stamps(await countersigned(malformed, "a"))).toEqual([
+      "not-independent",
+    ]);
+  });
+});

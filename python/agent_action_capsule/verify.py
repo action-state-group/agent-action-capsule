@@ -390,14 +390,17 @@ def _verdict_class(capsule: Mapping[str, Any]) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def _store_capsule(store: list[Any], capsule_id: str) -> Mapping[str, Any] | None:
-    """The first Capsule in ``store`` that recomputes to ``capsule_id`` (check 2's
-    profile and digest). A carried capsule_id alone never selects a Capsule, so a
-    forged copy cannot stand in for the real one (§5.4.4)."""
-    for item in store:
-        if not isinstance(item, Mapping) or item.get("capsule_id") != capsule_id:
+def _store_capsule(entries: Iterable[Mapping[str, Any]], capsule_id: str) -> Mapping[str, Any] | None:
+    """The first Capsule in ``entries`` that recomputes to ``capsule_id`` (check
+    2's profile and digest). A carried capsule_id alone never selects a Capsule,
+    so a forged copy cannot stand in for the real one (§5.4.4)."""
+    for item in entries:
+        if item.get("capsule_id") != capsule_id:
             continue
         if item.get("format_version") != "4" or item.get("canonicalization_id") != CANONICALIZATION_JCS:
+            continue
+        # A value that contains itself would never finish canonicalizing.
+        if too_deep(item):
             continue
         try:
             if compute_capsule_id(dict(item)) == capsule_id:
@@ -407,8 +410,45 @@ def _store_capsule(store: list[Any], capsule_id: str) -> Mapping[str, Any] | Non
     return None
 
 
+class _StoreIndex:
+    """A store read by ``capsule_id`` for check 6 and every later use of a chain
+    parent, built once per call.
+
+    An object entry is the parent only when its ``capsule_id`` recomputes from
+    its content; its other findings are its own result's. A bare id string is
+    accepted as asserted by the caller.
+    """
+
+    def __init__(self, store: Iterable[Any]) -> None:
+        self._objects: dict[str, list[Mapping[str, Any]]] = {}
+        self._asserted: set[str] = set()
+        self._checked: dict[str, Mapping[str, Any] | None] = {}
+        for item in store:
+            if isinstance(item, Mapping):
+                cid = item.get("capsule_id")
+                if isinstance(cid, str):
+                    self._objects.setdefault(cid, []).append(item)
+            elif isinstance(item, str):
+                self._asserted.add(item)
+
+    def capsule(self, capsule_id: str) -> Mapping[str, Any] | None:
+        """The first object entry that recomputes to ``capsule_id``, or
+        ``None``. Each id is checked once."""
+        if capsule_id not in self._checked:
+            self._checked[capsule_id] = _store_capsule(self._objects.get(capsule_id, ()), capsule_id)
+        return self._checked[capsule_id]
+
+    def parent_error(self, capsule_id: str) -> str | None:
+        """``None`` when ``capsule_id`` resolves, else the check-6 error code:
+        ``chain_parent_invalid`` when the store holds it only as objects that do
+        not recompute to it, ``chain_parent_missing`` when it does not name it."""
+        if capsule_id in self._asserted or self.capsule(capsule_id) is not None:
+            return None
+        return "chain_parent_invalid" if capsule_id in self._objects else "chain_parent_missing"
+
+
 def _effect_anchor(
-    parent: Mapping[str, Any], store: list[Any]
+    parent: Mapping[str, Any], index: _StoreIndex
 ) -> tuple[Mapping[str, Any] | None, bool]:
     """The Effect Record farthest up the bound path from ``parent`` (§5.4.4), and
     whether the walk reached the end of that path. The walk is incomplete when
@@ -427,7 +467,7 @@ def _effect_anchor(
         if not isinstance(up, str) or up in seen:
             break
         seen.add(up)
-        upper = _store_capsule(store, up)
+        upper = index.capsule(up)
         if upper is None:
             return anchor, False
         node = upper
@@ -435,7 +475,7 @@ def _effect_anchor(
 
 
 def _deferral_binding_findings(
-    capsule: Mapping[str, Any], parent: Mapping[str, Any], store: list[Any]
+    capsule: Mapping[str, Any], parent: Mapping[str, Any], index: _StoreIndex
 ) -> list[Finding]:
     """§5.4.4 deferral binding rule for a `supersedes` child over ``parent``.
 
@@ -459,7 +499,7 @@ def _deferral_binding_findings(
     child_effect = effect if isinstance(effect, Mapping) else None
     if _verdict_class(capsule) != "executed" and child_effect is None:
         return findings
-    anchor, complete = _effect_anchor(parent, store)
+    anchor, complete = _effect_anchor(parent, index)
     if not complete:
         findings.append(Finding(
             "deferral_binding_not_evaluated",
@@ -490,44 +530,44 @@ def _deferral_binding_findings(
     return findings
 
 
-def _store_ids(store: Iterable[Any] | None) -> set[str] | None:
-    if store is None:
-        return None
-    ids: set[str] = set()
-    for item in store:
-        if isinstance(item, Mapping):
-            cid = item.get("capsule_id")
-            if isinstance(cid, str):
-                ids.add(cid)
-        elif isinstance(item, str):
-            ids.add(item)
-    return ids
-
-
 def verify(
     capsule: Any,
     *,
     store: Iterable[Any] | None = None,
     registries: Mapping[str, frozenset] | None = None,
 ) -> VerificationResult:
-    """Run Class 1 verification (§6) over a single Capsule. Never raises."""
+    """Run Class 1 verification (§6) over a single Capsule. Never raises.
+
+    ``store`` is what check 6 resolves the chain parent in. An object in it
+    counts as the parent only when its ``capsule_id`` recomputes from its
+    content (``chain_parent_invalid`` otherwise). A bare id string in the store
+    is accepted as asserted by the caller.
+    """
+    return _verify_one(capsule, store, None, registries)
+
+
+def _verify_one(
+    capsule: Any,
+    store: Iterable[Any] | None,
+    index: _StoreIndex | None,
+    registries: Mapping[str, frozenset] | None,
+) -> VerificationResult:
+    """:func:`verify`, taking an ``index`` already built over the store."""
     findings: list[Finding] = []
     # Refused before any check walks it, as Go, TypeScript and Rust refuse it.
     if too_deep(capsule):
         findings.append(Finding("verifier_internal_error", "Capsule is nested too deeply or contains itself"))
         return VerificationResult(ok=False, findings=findings)
-    # The store is read more than once (parent ids, then parent Capsules), so a
-    # one-shot iterable is materialized here.
-    if store is not None and not isinstance(store, list):
-        store = list(store)
     try:
-        return _verify(capsule, findings, store, registries)
+        if index is None and store is not None:
+            index = _StoreIndex(store)
+        return _verify(capsule, findings, index, registries)
     except Exception as exc:  # never throw (§6)
         findings.append(Finding("verifier_internal_error", repr(exc)))
         return VerificationResult(ok=False, findings=findings)
 
 
-def _verify(capsule, findings, store, registries) -> VerificationResult:
+def _verify(capsule, findings, index, registries) -> VerificationResult:
     if registries is None:
         registries = load_registries()
 
@@ -685,19 +725,26 @@ def _verify(capsule, findings, store, registries) -> VerificationResult:
             findings.append(Finding("effect_attestation_present", "effect_attestation MUST be absent for effect_mode 'not_applicable' (§5.2)", check=5))
 
     # ---- Check 6: Chain semantics (store-level) -----------------------------
+    # The parent must be located in the store and, when the store holds it as an
+    # object, validate: its capsule_id recomputes from its content (§5.4.4),
+    # else chain_parent_invalid. The parent's other findings are its own
+    # result's. A bare id string in the store is accepted as asserted by the
+    # caller.
     if chain is not None:
         parent = chain.get("parent_capsule_id")
         if not is_hex64(parent):
             findings.append(Finding("chain_parent_malformed", "chain.parent_capsule_id MUST be a 64-hex capsule_id (§5.4.4)", check=6))
         if "relation" not in chain:
             findings.append(Finding("missing_required_field", "chain.relation is REQUIRED when a chain block is present (§5.4.4)", check=6))
-        ids = _store_ids(store)
-        if ids is None:
+        error = index.parent_error(parent) if index is not None and isinstance(parent, str) else None
+        if index is None:
             findings.append(Finding("chain_check_store_level", "chain parent-existence and concurrent-supersedes are store-level checks (§6); not run without a store", severity="info", check=6))
-        elif isinstance(parent, str) and parent not in ids:
-            findings.append(Finding("chain_parent_missing", f"chain parent {parent} not found in the store (§6)", check=6))
+        elif error == "chain_parent_missing":
+            findings.append(Finding(error, f"chain parent {parent} not found in the store (§6)", check=6))
+        elif error == "chain_parent_invalid":
+            findings.append(Finding(error, f"chain parent {parent} is in the store but its content does not match that capsule_id (§6)", check=6))
         elif isinstance(parent, str) and chain.get("relation") == "supersedes":
-            parent_capsule = _store_capsule(store, parent)
+            parent_capsule = index.capsule(parent)
             if parent_capsule is None:
                 findings.append(Finding(
                     "deferral_binding_not_evaluated",
@@ -706,7 +753,7 @@ def _verify(capsule, findings, store, registries) -> VerificationResult:
                     severity="info", check=6,
                 ))
             else:
-                findings.extend(_deferral_binding_findings(capsule, parent_capsule, store))
+                findings.extend(_deferral_binding_findings(capsule, parent_capsule, index))
 
     findings.extend(reference_checks.get(6, []))
 
@@ -905,15 +952,20 @@ def verify_store(
 ) -> list[VerificationResult]:
     """Verify a ledger of Capsules in order, running the store-level chain checks
     of §6/§5.4.4 (parent existence + concurrent-supersedes). ``capsules`` is in
-    ledger order; the earliest supersedes over a given parent is authoritative."""
+    ledger order; the earliest supersedes over a given parent is authoritative.
+    A parent is resolved as :func:`verify` resolves it, and one that does not
+    recompute governs nothing here either."""
     if registries is None:
         registries = load_registries()
-    results = [verify(c, store=capsules, registries=registries) for c in capsules]
+    # One index for every Capsule, so each parent is validated once.
+    index = _StoreIndex(capsules)
+    results = [_verify_one(c, capsules, index, registries) for c in capsules]
 
     # Concurrent-supersedes (§5.4.4): earliest in ledger order is authoritative;
     # any later supersedes over the same parent surfaces as an (info) finding.
-    # A supersedes that violates the deferral binding rule does not close its
-    # parent, so it is not a candidate for the earliest authoritative one.
+    # A supersedes that violates the deferral binding rule, or names a parent
+    # that does not recompute, does not close its parent, so it is not a
+    # candidate for the earliest authoritative one.
     seen_parent: set[str] = set()
     for c, res in zip(capsules, results):
         if not isinstance(c, Mapping):
@@ -923,7 +975,7 @@ def verify_store(
             continue
         if chain.get("relation") != "supersedes":
             continue
-        if any(f.code in DEFERRAL_BINDING_CODES for f in res.findings):
+        if any(f.code in DEFERRAL_BINDING_CODES or f.code == "chain_parent_invalid" for f in res.findings):
             continue
         parent = chain.get("parent_capsule_id")
         if not isinstance(parent, str):
@@ -939,10 +991,6 @@ def verify_store(
     # this pass records the collapse and flags — informationally, since intent
     # cannot be verified structurally — a parent that is itself backfilled,
     # since "duplicates" is defined to cite the contemporaneous record.
-    capsules_by_id = {
-        c["capsule_id"]: c for c in capsules
-        if isinstance(c, Mapping) and isinstance(c.get("capsule_id"), str)
-    }
     for c, res in zip(capsules, results):
         if not isinstance(c, Mapping):
             continue
@@ -959,8 +1007,8 @@ def verify_store(
             "contemporaneous parent governing (§5.3(bis) Provenance mode)",
             severity="info", check=9,
         ))
-        parent = capsules_by_id.get(parent_id)
-        if isinstance(parent, Mapping):
+        parent = index.capsule(parent_id)
+        if parent is not None:
             parent_pm = parent.get("provenance_mode")
             if isinstance(parent_pm, Mapping) and parent_pm.get("mode") == "backfilled":
                 res.findings.append(Finding(

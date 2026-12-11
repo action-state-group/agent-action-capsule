@@ -1255,10 +1255,10 @@ fn check_cells(cells: &Value, floor: u64, unit: &str, rule: Rule) -> Result<Vec<
             .filter_map(|c| c.value.as_ref().ok())
             .try_fold(0u64, |sum, n| sum.checked_add(*n))
             .ok_or_else(|| bad("the models do not add up to the total"))?;
-        // Under `/2` a total with no model beside it is not summed (ISH §6.2
-        // item 6).
-        let all_published =
-            models.iter().all(|c| c.value.is_ok()) && !(rule == Rule::OnePair && models.is_empty());
+        // A total with no model beside it is not summed under `/2` (ISH §6.2
+        // item 6), nor in `/0`'s period counts, whose text has no sum rule.
+        let total_alone = matches!(rule, Rule::Plain | Rule::OnePair) && models.is_empty();
+        let all_published = models.iter().all(|c| c.value.is_ok()) && !total_alone;
         if published > total || (all_published && published != total) {
             return Err(bad("the models do not add up to the total"));
         }
@@ -1334,4 +1334,59 @@ fn all_below(models: &[&Cell]) -> bool {
     models
         .iter()
         .all(|c| !matches!(&c.value, Err(why) if why != "below_floor"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A period's cells: a published total of `total` and one published cell
+    /// per `models` count.
+    fn table(total: u64, models: &[u64]) -> Value {
+        let cell = |dimension: Value, value: u64| json!({"dimension": dimension, "label": LABEL, "unit": UNIT, "value": value});
+        let mut cells: Vec<Value> = models
+            .iter()
+            .enumerate()
+            .map(|(i, &n)| cell(json!({ "model": format!("m{i}") }), n))
+            .collect();
+        cells.push(cell(Value::Null, total));
+        Value::Array(cells)
+    }
+
+    fn check(cells: &Value, rule: Rule) -> Result<(), String> {
+        check_cells(cells, 5, UNIT, rule).map(drop)
+    }
+
+    const NOT_SUMMED: &str = "period_floor: the models do not add up to the total";
+
+    #[test]
+    fn a_total_alone_is_accepted_in_period_counts_under_0_and_under_2() {
+        let alone = table(10, &[]);
+        assert_eq!(check(&alone, Rule::Plain), Ok(()));
+        assert_eq!(check(&alone, Rule::OnePair), Ok(()));
+    }
+
+    #[test]
+    fn a_total_alone_is_refused_under_1_and_in_verdict_counts_under_0() {
+        let alone = table(10, &[]);
+        assert_eq!(check(&alone, Rule::Pinned), Err(NOT_SUMMED.to_string()));
+        assert_eq!(check(&alone, Rule::Verdicts0), Err(NOT_SUMMED.to_string()));
+    }
+
+    #[test]
+    fn a_total_beside_models_is_still_summed_under_every_rule() {
+        for rule in [Rule::Plain, Rule::Verdicts0, Rule::Pinned, Rule::OnePair] {
+            assert_eq!(check(&table(12, &[6, 6]), rule), Ok(()), "{rule:?}");
+            for wrong in [table(13, &[6, 6]), table(11, &[6, 6])] {
+                assert_eq!(check(&wrong, rule), Err(NOT_SUMMED.to_string()), "{rule:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_total_alone_under_the_floor_is_refused() {
+        for rule in [Rule::Plain, Rule::OnePair] {
+            assert!(check(&table(4, &[]), rule).is_err(), "{rule:?}");
+        }
+    }
 }

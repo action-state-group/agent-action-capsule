@@ -175,3 +175,82 @@ it("rejects ineligible, uncommitted, malformed, and mismatched disclosures", asy
     buildDisclosureEnvelope(capsule, { agent_input: "value" }),
   ).rejects.toThrow("disclosure_no_committed_digest: agent_input");
 });
+
+// #795: what is checked is what is returned, and no code of the caller's runs.
+describe("buildDisclosureEnvelope owns what it checks", () => {
+  const fixture = async () => {
+    const input = decodeStrictJson(
+      readFileSync(
+        resolve(root, "pos-disclosure-envelope-nested-input", "input.json"),
+      ),
+    );
+    const wrapper = asJsonObject(asJsonObject(input)?.envelope)!;
+    const capsule = asJsonObject(wrapper.capsule)!;
+    const preimage = { outer: { items: ["one"] } };
+    const compute = asJsonObject(
+      asJsonObject(capsule.model_attestation)?.compute_attestation,
+    )!;
+    compute.agent_input_digest = await jsonDigest(preimage);
+    capsule.capsule_id = await computeCapsuleId(capsule);
+    return { capsule, compute, preimage };
+  };
+
+  it("returns the values it verified when the caller changes them meanwhile", async () => {
+    const { capsule, compute, preimage } = await fixture();
+    const committed = compute.agent_input_digest;
+    const building = buildDisclosureEnvelope(capsule, {
+      agent_input: preimage,
+    });
+    preimage.outer.items[0] = "changed";
+    compute.agent_input_digest = "0".repeat(64);
+    const envelope = await building;
+    expect(envelope.disclosures.agent_input).toEqual({
+      outer: { items: ["one"] },
+    });
+    expect(
+      resolveDisclosurePath(
+        envelope.capsule,
+        disclosureEligibleFields.agent_input,
+      ),
+    ).toBe(committed);
+    expect((await verifyDisclosureEnvelope(envelope)).ok).toBe(true);
+  });
+
+  it("never runs a getter or a toJSON", async () => {
+    const { capsule, preimage } = await fixture();
+    let ran = 0;
+    const getter = (value: unknown) => ({
+      enumerable: true,
+      get: () => {
+        ran += 1;
+        return value;
+      },
+    });
+    await expect(
+      buildDisclosureEnvelope(
+        capsule,
+        Object.defineProperty({}, "agent_input", getter(preimage)),
+      ),
+    ).rejects.toThrow("disclosure_mismatch: agent_input");
+    await expect(
+      buildDisclosureEnvelope(capsule, {
+        agent_input: Object.defineProperty({}, "outer", getter(preimage.outer)),
+      }),
+    ).rejects.toThrow("disclosure_mismatch: agent_input");
+    await expect(
+      buildDisclosureEnvelope(capsule, {
+        agent_input: {
+          ...preimage,
+          toJSON: () => (ran += 1),
+        } as unknown as ParsedJson,
+      }),
+    ).rejects.toThrow("disclosure_mismatch: agent_input");
+    await expect(
+      buildDisclosureEnvelope(
+        Object.defineProperty({ ...capsule }, "extra", getter(1)),
+        { agent_input: preimage },
+      ),
+    ).rejects.toThrow("disclosure_mismatch: capsule");
+    expect(ran).toBe(0);
+  });
+});

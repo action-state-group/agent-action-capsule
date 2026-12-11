@@ -378,6 +378,10 @@ def verify_bundle(
     ``strict=True`` adds the checks a verifier handing a verdict to a person
     needs, and fills :attr:`BundleVerificationResult.verdict`:
 
+    * a well-formed empty-history Bundle has no record to check: ``records``,
+      ``signatures`` (``require_signature`` included), ``interval_coverage``
+      and ``per_record_membership`` are ``withheld`` (``no_records``), and the
+      verdict is ``INCOMPLETE`` unless another claim fails;
     * each record's producer signature (``signatures``; an unsigned record is
       ``withheld`` unless ``require_signature``, and so is a signature this
       runtime cannot check);
@@ -524,6 +528,9 @@ def _apply_strict(
         result.record_identity = ClaimResult("fail", ("not_an_evidence_bundle_v2",))
         return
     result.kind_ok = True
+    # Set only for a well-formed empty-history Bundle, which holds no record to
+    # judge: it is reported as no history, never as failed (bundle -03 §3.1).
+    empty = result.history is not None
     raw_records = bundle.get("records") if isinstance(bundle.get("records"), list) else []
     seqs = _membership_seqs(bundle)
     records: list[RecordResult] = []
@@ -548,7 +555,8 @@ def _apply_strict(
             )
         )
     result.records = tuple(records)
-    result.record_identity = ClaimResult(
+    nothing = ClaimResult("withheld", ("no_records",))
+    result.record_identity = nothing if empty else ClaimResult(
         "pass" if records and all(r.identity_ok for r in records) else "fail",
         tuple(f"record_identity_invalid:{r.capsule_id}" for r in records if not r.identity_ok)
         or (() if records else ("no_records",)),
@@ -563,7 +571,9 @@ def _apply_strict(
         + [f"producer_signature_unchecked:{r.capsule_id}" for r in unchecked]
         + [f"producer_signature_unclaimed:{r.capsule_id}" for r in unclaimed]
     )
-    if invalid or ((unclaimed or unchecked) and require_signature) or not records:
+    if empty:
+        result.signatures = nothing
+    elif invalid or ((unclaimed or unchecked) and require_signature) or not records:
         result.signatures = ClaimResult("fail", signature_findings)
     else:
         result.signatures = ClaimResult("withheld" if unclaimed or unchecked else "pass", signature_findings)
@@ -575,7 +585,7 @@ def _apply_strict(
     )
     authenticated = result.checkpoint.status == "pass"
 
-    if _producer_selected(bundle):
+    if not empty and _producer_selected(bundle):
         # The certificate binds the producer's selection, not an interval: the
         # interval proof cannot be read, each record's own proof still can.
         result.interval_coverage = ClaimResult("withheld", ("selection_not_checkable",))
@@ -594,7 +604,7 @@ def _apply_strict(
         # Without a signed checkpoint the plain reading stands: each proof
         # against the stated checkpoint, withheld below unless it failed, as
         # for a range Bundle.
-    if not authenticated:
+    if not empty and not authenticated:
         result.interval_coverage = _unanchored(result.interval_coverage)
         result.per_record_membership = _unanchored(result.per_record_membership)
 
@@ -1230,7 +1240,9 @@ def _verify_memberships(
     completeness: Any,
 ) -> tuple[list[str], bool]:
     """Per-record membership over ``[first_seq, last_seq]``: every finding in
-    report order, and whether any of them fails the claim (the others are
+    report order (the records' array order, then memberships naming no record,
+    sorted by id; of two records stating one ``seq``, the first holds it), and
+    whether any of them fails the claim (the others are
     ``non_record_leaf_type_unsupported``, which withhold it). Every seq of the
     interval is a record's membership, a non-record leaf, or
     ``membership_record_missing``."""
@@ -1240,8 +1252,11 @@ def _verify_memberships(
     by_seq: dict[int, str] = {}
     bound_records: set[str] = set()
     findings: list[str] = []
-    for capsule_id, member in raw.items():
-        if not isinstance(capsule_id, str) or capsule_id not in records or not isinstance(member, Mapping):
+    for capsule_id in records:
+        if capsule_id not in raw:
+            continue
+        member = raw[capsule_id]
+        if not isinstance(member, Mapping):
             findings.append(f"membership_record_unknown:{capsule_id}")
             continue
         coordinates = member.get("log_coordinates")
@@ -1275,6 +1290,7 @@ def _verify_memberships(
                 findings.append(f"membership_proof_invalid:{capsule_id}")
         except (ImportError, TypeError, ValueError, KeyError):
             findings.append(f"membership_proof_invalid:{capsule_id}")
+    findings += [f"membership_record_unknown:{cid}" for cid in sorted(raw, key=str) if cid not in records]
     leaf_seqs: set[int] = set()
     unsupported = 0
     if "non_record_leaves" in certificate:

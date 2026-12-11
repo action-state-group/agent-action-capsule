@@ -24,6 +24,7 @@ import {
 import { MAX_NESTING_DEPTH, nestedTooDeep } from "./nesting.js";
 import {
   base64UrlDecode,
+  claimNoPosition,
   decodeCose,
   encodeBase64Url,
   hex,
@@ -185,6 +186,12 @@ export interface BundleVerificationResult {
    */
   readonly history?: { readonly state: "none"; readonly since: string | null };
   /**
+   * Set with `history`: the checkpoint claim, as the strict checks read it. A
+   * page refuses an empty-history Bundle whose checkpoint failed, whether or
+   * not it reached a strict verdict.
+   */
+  readonly historyCheckpoint?: ClaimResult;
+  /**
    * Set for a Bundle of the empty-history shape (an empty `records` list and
    * no `root`), well formed or not, whose `checkpoint.cose` verifies: the key
    * that signed it and its timestamp. A `controller_binding` join with such a
@@ -290,6 +297,11 @@ export interface StrictWitnessesResult extends ClaimResult {
 }
 export interface StrictBundleResult {
   /**
+   * A well-formed empty-history Bundle has no record to judge: `records`,
+   * `signatures`, `interval_coverage` and `per_record_membership` are
+   * `withheld` (`no_records`), also with `requireSignature`, so it is
+   * `INCOMPLETE` unless another check fails.
+   *
    * `VALID` when every claim passed, `INVALID` when one failed, the
    * witnesses or the parent-log witness failed or a gating
    * `category_coverage` property failed,
@@ -534,30 +546,27 @@ async function verifyPlain(
   let intervalCoverage: ClaimResult;
   let perRecordMembership: ClaimResult;
   let history: BundleVerificationResult["history"];
+  let historyCheckpoint: ClaimResult | undefined;
   let emptyHistoryCheckpoint: BundleVerificationResult["emptyHistoryCheckpoint"];
   if (emptyHistory(bundle)) {
     graphClosure = emptyHistoryForm(bundle);
-    const noRecords: ClaimResult = {
-      status: "withheld",
-      findings: ["no_records"],
-    };
-    [intervalCoverage, perRecordMembership] = [noRecords, noRecords];
-    const signed = (
-      await strictCheckpoint(
-        object(bundle.checkpoint) ? bundle.checkpoint : {},
-        object(bundle.completeness_certificate)
-          ? bundle.completeness_certificate
-          : {},
-        options.checkpointKeys,
-      )
-    ).signed;
+    [intervalCoverage, perRecordMembership] = [noRecords(), noRecords()];
+    const { claim, signed } = await strictCheckpoint(
+      object(bundle.checkpoint) ? bundle.checkpoint : {},
+      object(bundle.completeness_certificate)
+        ? bundle.completeness_certificate
+        : {},
+      options.checkpointKeys,
+    );
     if (signed !== undefined)
       emptyHistoryCheckpoint = {
         keyId: signed.key_id,
         timestamp: signed.timestamp,
       };
-    if (graphClosure.status === "pass")
+    if (graphClosure.status === "pass") {
       history = { state: "none", since: signed?.timestamp ?? null };
+      historyCheckpoint = claim;
+    }
   } else {
     graphClosure = graph(bundle, collected.records, collected.findings);
     [intervalCoverage, perRecordMembership] = await completeness(
@@ -572,6 +581,7 @@ async function verifyPlain(
     intervalCoverage,
     perRecordMembership,
     ...(history === undefined ? {} : { history }),
+    ...(historyCheckpoint === undefined ? {} : { historyCheckpoint }),
     ...(emptyHistoryCheckpoint === undefined ? {} : { emptyHistoryCheckpoint }),
     disclosures: await disclosures(
       Object.hasOwn(bundle, "disclosures") ? bundle.disclosures : {},
@@ -678,8 +688,12 @@ async function strict(
   const identityFindings = records
     .filter((r) => !r.identityOk)
     .map((r) => `record_identity_invalid:${r.capsuleId}`);
-  const identity: ClaimResult =
-    records.length && !identityFindings.length
+  // Only a well-formed empty history: it has nothing to judge, which is not
+  // a failure. Any other Bundle with no records fails below.
+  const empty = plain.history !== undefined;
+  const identity: ClaimResult = empty
+    ? noRecords()
+    : records.length && !identityFindings.length
       ? pass()
       : records.length
         ? fail(...identityFindings)
@@ -696,11 +710,12 @@ async function strict(
     ...unchecked.map((r) => `producer_signature_unchecked:${r.capsuleId}`),
     ...unclaimed.map((r) => `producer_signature_unclaimed:${r.capsuleId}`),
   ];
-  const signatures: ClaimResult =
-    invalidSignatures.length ||
-    ((unclaimed.length || unchecked.length) &&
-      options.requireSignature === true) ||
-    !records.length
+  const signatures: ClaimResult = empty
+    ? noRecords()
+    : invalidSignatures.length ||
+        ((unclaimed.length || unchecked.length) &&
+          options.requireSignature === true) ||
+        !records.length
       ? fail(...signatureFindings)
       : {
           status: unclaimed.length || unchecked.length ? "withheld" : "pass",
@@ -720,6 +735,7 @@ async function strict(
   let intervalCoverage = plain.intervalCoverage,
     perRecordMembership = plain.perRecordMembership;
   if (
+    !empty &&
     object(bundle.completeness) &&
     bundle.completeness.selection === SELECTION_PRODUCER_SELECTED
   ) {
@@ -748,7 +764,8 @@ async function strict(
     // against the stated checkpoint, withheld below unless it failed, as for
     // a range Bundle.
   }
-  if (!authenticated) {
+  // An empty history has no proof for a checkpoint to anchor.
+  if (!empty && !authenticated) {
     intervalCoverage = unanchored(intervalCoverage);
     perRecordMembership = unanchored(perRecordMembership);
   }
@@ -864,25 +881,6 @@ async function strict(
 }
 
 /**
- * Whether every finding is a record bound to no log position that also has no
- * membership entry: one with an entry, however malformed, claims a position.
- */
-function claimNoPosition(bundle: Bundle, findings: readonly string[]): boolean {
-  const certificate = bundle.completeness_certificate;
-  const members = object(certificate) ? certificate.memberships : undefined;
-  const unbound = "membership_record_unbound:";
-  return (
-    findings.length > 0 &&
-    findings.every(
-      (finding) =>
-        finding.startsWith(unbound) &&
-        object(members) &&
-        !Object.hasOwn(members, finding.slice(unbound.length)),
-    )
-  );
-}
-
-/**
  * Whether a Bundle has the shape of an empty-history Bundle: an empty
  * `records` list and no `root` member. Whether it is well formed is
  * {@link emptyHistoryForm}'s question.
@@ -927,6 +925,12 @@ function emptyHistoryForm(bundle: Bundle): ClaimResult {
       findings.push(`empty_history_carries:${name}`);
   return findings.length > 0 ? fail(...findings) : pass();
 }
+
+/** The claim of a check that has no record to run on. */
+const noRecords = (): ClaimResult => ({
+  status: "withheld",
+  findings: ["no_records"],
+});
 
 /** A record's `capsule_id`, or "" when it is not a string. */
 const capsuleIdOf = (record: Bundle): string =>
@@ -1613,7 +1617,9 @@ async function rangeValid(
   );
 }
 /**
- * Per-record membership over `[first, last]`: every finding in report order,
+ * Per-record membership over `[first, last]`: every finding in report order
+ * (the records' array order, so of two records stating one `seq` the first
+ * holds it, then membership entries naming no record, sorted by id),
  * and whether any of them fails the claim (the others are
  * `non_record_leaf_type_unsupported`, which withhold it). Every seq of the
  * interval is a record's membership, a non-record leaf, or
@@ -1634,8 +1640,17 @@ async function memberships(
   const bySequence = new Set<number>(),
     boundRecords = new Set<string>(),
     findings: string[] = [];
-  for (const [id, member] of Object.entries(raw)) {
-    if (!isHex64(id) || !records.has(id) || !object(member)) {
+  // `records` iterates in the Bundle's array order, never the order the
+  // `memberships` object happens to list its members in.
+  const ids = [
+    ...[...records.keys()].filter((id) => Object.hasOwn(raw, id)),
+    ...Object.keys(raw)
+      .filter((id) => !records.has(id))
+      .sort(byCodePoint),
+  ];
+  for (const id of ids) {
+    const member = raw[id];
+    if (!records.has(id) || !object(member)) {
       findings.push(`membership_record_unknown:${id}`);
       continue;
     }
@@ -2210,6 +2225,10 @@ function readForViewer(
  * strictly and the checkpoint was not checked either, nothing is known to be
  * wrong: per-record membership is withheld as
  * `selection_not_checked_here` instead of failed.
+ *
+ * A Bundle the strict checks refuse (`strict.refusals`) is already refused by
+ * the gate, so per-record membership whose proofs hold keeps its plain
+ * reading and is not listed as failed beside what did fail (#917).
  */
 function readSelection(
   plain: BundleVerificationResult,
@@ -2225,6 +2244,13 @@ function readSelection(
       intervalCoverage: strict.intervalCoverage,
       perRecordMembership: strict.perRecordMembership,
     };
+  const refusals = strict?.strict.refusals ?? [];
+  if (
+    refusals.length > 0 &&
+    !refusals.includes("per_record_membership") &&
+    plain.perRecordMembership.status !== "fail"
+  )
+    return plain;
   // Without a strict verdict, a failed coverage property is still known.
   const coverageFails = categoryCoverageFails(plain.categoryCoverage);
   if (

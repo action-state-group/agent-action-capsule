@@ -211,18 +211,16 @@ function verdictClassOf(capsule: RecordValue): ParsedJson | undefined {
 }
 
 /**
- * The first Capsule in store that recomputes to id under check 2's profile and
+ * The first of `candidates` that recomputes to id under check 2's profile and
  * digest. A carried capsule_id alone never selects a Capsule, so a forged copy
  * cannot stand in for the real one (§5.4.4).
  */
-async function storeCapsule(
-  store: readonly (ParsedJson | string)[],
+async function recomputing(
+  candidates: readonly RecordValue[],
   id: string,
 ): Promise<RecordValue | undefined> {
-  for (const item of store) {
-    const candidate = object(item);
+  for (const candidate of candidates) {
     if (
-      candidate?.capsule_id !== id ||
       candidate.format_version !== "4" ||
       candidate.canonicalization_id !== "jcs"
     )
@@ -237,13 +235,65 @@ async function storeCapsule(
 }
 
 /**
+ * A store read by `capsule_id` for check 6 and every later use of a chain
+ * parent, built once per call. An object entry is the parent only when its
+ * `capsule_id` recomputes from its content; its other findings are its own
+ * result's. A bare id string is accepted as asserted by the caller.
+ */
+class StoreIndex {
+  readonly #objects = new Map<string, RecordValue[]>();
+  readonly #asserted = new Set<string>();
+  readonly #checked = new Map<string, Promise<RecordValue | undefined>>();
+
+  constructor(store: Iterable<ParsedJson | string>) {
+    for (const item of store) {
+      if (typeof item === "string") {
+        this.#asserted.add(item);
+        continue;
+      }
+      const entry = object(item);
+      const id = entry?.capsule_id;
+      if (entry === undefined || typeof id !== "string") continue;
+      const same = this.#objects.get(id);
+      if (same === undefined) this.#objects.set(id, [entry]);
+      else same.push(entry);
+    }
+  }
+
+  /** The first object entry that recomputes to `id`. Each id is checked once. */
+  capsule(id: string): Promise<RecordValue | undefined> {
+    let found = this.#checked.get(id);
+    if (found === undefined) {
+      found = recomputing(this.#objects.get(id) ?? [], id);
+      this.#checked.set(id, found);
+    }
+    return found;
+  }
+
+  /**
+   * Undefined when `id` resolves, else the check-6 error code:
+   * `chain_parent_invalid` when the store holds it only as objects that do not
+   * recompute to it, `chain_parent_missing` when it does not name it.
+   */
+  async parentError(
+    id: string,
+  ): Promise<"chain_parent_invalid" | "chain_parent_missing" | undefined> {
+    if (this.#asserted.has(id) || (await this.capsule(id)) !== undefined)
+      return undefined;
+    return this.#objects.has(id)
+      ? "chain_parent_invalid"
+      : "chain_parent_missing";
+  }
+}
+
+/**
  * The Effect Record farthest up the bound path from parent (§5.4.4), and
  * whether the walk reached the end of that path. The walk is incomplete when an
  * earlier Capsule is known only by an identifier or does not recompute.
  */
 async function effectAnchor(
   parent: RecordValue,
-  store: readonly (ParsedJson | string)[],
+  index: StoreIndex,
 ): Promise<{ anchor: RecordValue | undefined; complete: boolean }> {
   const seen = new Set<string>();
   let anchor: RecordValue | undefined;
@@ -263,7 +313,7 @@ async function effectAnchor(
     )
       break;
     seen.add(up);
-    const upper = await storeCapsule(store, up);
+    const upper = await index.capsule(up);
     if (upper === undefined) return { anchor, complete: false };
     node = upper;
   }
@@ -279,7 +329,7 @@ async function effectAnchor(
 async function deferralBindingFindings(
   capsule: RecordValue,
   parent: RecordValue,
-  store: readonly (ParsedJson | string)[],
+  index: StoreIndex,
 ): Promise<Finding[]> {
   const parentClass = verdictClassOf(parent);
   if (
@@ -299,7 +349,7 @@ async function deferralBindingFindings(
   const childEffect = object(capsule.effect);
   if (verdictClassOf(capsule) !== "executed" && childEffect === undefined)
     return findings;
-  const { anchor, complete } = await effectAnchor(parent, store);
+  const { anchor, complete } = await effectAnchor(parent, index);
   if (!complete) {
     findings.push({
       code: "deferral_binding_not_evaluated",
@@ -334,14 +384,32 @@ async function deferralBindingFindings(
 }
 
 /**
- * AAC Class 1 verification. It always returns a structured result. A store
- * given as a Set carries ids only, so the deferral binding rule (§5.4.4),
- * which reads the parent Capsule, is reported as not evaluated.
+ * AAC Class 1 verification. It always returns a structured result.
+ *
+ * `store` is what check 6 resolves the chain parent in. An object in it counts
+ * as the parent only when its `capsule_id` recomputes from its content
+ * (`chain_parent_invalid` otherwise). A bare id string in the store is
+ * accepted as asserted by the caller. A store given as a Set carries ids only,
+ * so the deferral binding rule (§5.4.4), which reads the parent Capsule, is
+ * reported as not evaluated.
  */
 export async function verifyClass1(
   capsule: ParsedJson,
   store?: readonly (ParsedJson | string)[] | Set<string>,
   extensions: Readonly<Record<string, ReadonlySet<string>>> = {},
+): Promise<VerificationResult> {
+  return verifyOne(
+    capsule,
+    store === undefined ? undefined : new StoreIndex(store),
+    extensions,
+  );
+}
+
+/** {@link verifyClass1} over an index already built from the store. */
+async function verifyOne(
+  capsule: ParsedJson,
+  index: StoreIndex | undefined,
+  extensions: Readonly<Record<string, ReadonlySet<string>>>,
 ): Promise<VerificationResult> {
   const findings: Finding[] = [];
   const add = (
@@ -664,56 +732,40 @@ export async function verifyClass1(
         "chain.relation is REQUIRED when chain block is present (§5.4.4)",
         6,
       );
-    if (store === undefined)
+    // Check 6: the parent must be located in the store and, when the store
+    // holds it as an object, validate: its capsule_id recomputes from its
+    // content (§5.4.4), else chain_parent_invalid. The parent's other findings
+    // are its own result's. A bare id string in the store is accepted as
+    // asserted by the caller.
+    const parentId = chain.parent_capsule_id;
+    if (index === undefined)
       add(
         "chain_check_store_level",
         "chain parent-existence and concurrent-supersedes are store-level checks (§6); not run without store",
         6,
         "info",
       );
-    else {
-      const ids =
-        store instanceof Set
-          ? store
-          : new Set(
-              store
-                .map((item) =>
-                  typeof item === "string" ? item : object(item)?.capsule_id,
-                )
-                .filter((id): id is string => typeof id === "string"),
-            );
-      if (
-        typeof chain.parent_capsule_id === "string" &&
-        !ids.has(chain.parent_capsule_id)
-      )
+    else if (typeof parentId === "string") {
+      const error = await index.parentError(parentId);
+      if (error === "chain_parent_missing")
+        add(error, `chain parent ${parentId} not found in store (§6)`, 6);
+      else if (error === "chain_parent_invalid")
         add(
-          "chain_parent_missing",
-          `chain parent ${chain.parent_capsule_id} not found in store (§6)`,
+          error,
+          `chain parent ${parentId} is in the store but its content does not match that capsule_id (§6)`,
           6,
         );
-      else if (
-        typeof chain.parent_capsule_id === "string" &&
-        chain.relation === "supersedes"
-      ) {
-        const parent =
-          store instanceof Set
-            ? undefined
-            : await storeCapsule(store, chain.parent_capsule_id);
+      else if (chain.relation === "supersedes") {
+        const parent = await index.capsule(parentId);
         if (parent === undefined)
           add(
             "deferral_binding_not_evaluated",
-            `chain parent ${chain.parent_capsule_id} is in the store only as an identifier or does not recompute; the deferral binding rule was not evaluated (§5.4.4)`,
+            `chain parent ${parentId} is in the store only as an identifier or does not recompute; the deferral binding rule was not evaluated (§5.4.4)`,
             6,
             "info",
           );
         else
-          findings.push(
-            ...(await deferralBindingFindings(
-              top,
-              parent,
-              store as readonly (ParsedJson | string)[],
-            )),
-          );
+          findings.push(...(await deferralBindingFindings(top, parent, index)));
       }
     }
   }
@@ -961,20 +1013,26 @@ export async function verifyStore(
   capsules: readonly ParsedJson[],
   extensions: Readonly<Record<string, ReadonlySet<string>>> = {},
 ): Promise<VerificationResult[]> {
-  // The Capsules themselves are the store: the deferral binding rule (§5.4.4)
-  // reads the parent Capsule and recomputes its id.
+  // The Capsules themselves are the store, indexed once so each parent is
+  // validated once.
+  const index = new StoreIndex(capsules);
   const results = await Promise.all(
-    capsules.map((capsule) => verifyClass1(capsule, capsules, extensions)),
+    capsules.map((capsule) => verifyOne(capsule, index, extensions)),
   );
-  // A supersedes that violates the deferral binding rule does not close its
-  // parent, so it is not a candidate for the earliest authoritative one.
+  // A supersedes that violates the deferral binding rule, or names a parent
+  // that does not recompute, does not close its parent, so it is not a
+  // candidate for the earliest authoritative one.
   const seen = new Set<string>();
-  capsules.forEach((capsule, index) => {
+  capsules.forEach((capsule, position) => {
     const chain = object(object(capsule)?.chain);
     if (
       chain?.relation !== "supersedes" ||
       typeof chain.parent_capsule_id !== "string" ||
-      results[index]!.findings.some((f) => DEFERRAL_BINDING_CODES.has(f.code))
+      results[position]!.findings.some(
+        (f) =>
+          DEFERRAL_BINDING_CODES.has(f.code) ||
+          f.code === "chain_parent_invalid",
+      )
     )
       return;
     if (seen.has(chain.parent_capsule_id)) {
@@ -984,9 +1042,9 @@ export async function verifyStore(
         severity: "info",
         check: 6,
       };
-      results[index] = {
-        ...results[index]!,
-        findings: [...results[index]!.findings, finding],
+      results[position] = {
+        ...results[position]!,
+        findings: [...results[position]!.findings, finding],
       };
     }
     seen.add(chain.parent_capsule_id);
