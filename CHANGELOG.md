@@ -18,7 +18,7 @@ Tag `python/v0.21.0`. Everything after `python/v0.20.0`. The Rust crates keep th
 
 ### Breaking and verdict changes
 
-- **Breaking**, checkpoints: this release builds on checkpointed-local-log 0.12.0, which refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a checkpoint whose claims are not in deterministic CBOR order, as the checkpointed-local-log crate 0.2.0 and earlier signed them, and an `issued_at` that is not an RFC 3339 date-time with upper-case `T` and `Z`. The full list is in the checkpointed-local-log changelog. checkpointed-local-log 0.12.0 does not install on Python 3.9.0 or 3.9.1.
+- **Breaking**, checkpoints: this release builds on checkpointed-local-log 0.12.0, which refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a checkpoint whose claims are not in deterministic CBOR order, as the checkpointed-local-log crate 0.2.0 and earlier signed them, and an `issued_at` that is not an RFC 3339 date-time with upper-case `T` and `Z`. The full list is in the checkpointed-local-log changelog. checkpointed-local-log 0.12.0 does not install on Python 3.9.0 or 3.9.1. A checkpoint with claims out of that order reads `checkpoint_signature_malformed`: **its signature holds; this is the encoding, not a sign of tampering.** A finding of its own follows checkpointed-local-log#299.
 
 - **Breaking**, check 6 (Python, Go, TypeScript): an object in the store counts
   as a chain parent only when its content matches the `capsule_id` it carries.
@@ -136,7 +136,7 @@ Tag `ts/v0.19.0`. Everything after `ts/v0.18.0`. The Rust crates keep their own 
 
 ### Breaking and verdict changes
 
-- **Breaking**, checkpoints: this release builds on checkpointed-local-log 0.6.0 (`@action-state-group/cll`, the exact peer pin), which refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a protected header not in its shortest encoding, which was accepted when no key list was given; a `log_size` of 2^50 or more; and a content type, `iss` or `sub` that matched only because a leading byte order mark was dropped. The full list is in the checkpointed-local-log changelog. It also accepts some statements it refused: with no key list an Ed25519 checkpoint under `alg` -19, an unknown claim such as `iat`, an otherwise permitted protected header label that `crit` does not name, a supported `crit` list, and a `cadence` of 0 or an invalid one.
+- **Breaking**, checkpoints: this release builds on checkpointed-local-log 0.6.0 (`@action-state-group/cll`, the exact peer pin), which refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a protected header not in its shortest encoding, which was accepted when no key list was given; a `log_size` of 2^50 or more; and a content type, `iss` or `sub` that matched only because a leading byte order mark was dropped. The full list is in the checkpointed-local-log changelog. It also accepts some statements it refused: with no key list an Ed25519 checkpoint under `alg` -19, an unknown claim such as `iat`, an otherwise permitted protected header label that `crit` does not name, a supported `crit` list, and a `cadence` of 0 or an invalid one. A checkpoint whose claims are not in deterministic CBOR order, as the checkpointed-local-log crate 0.2.0 and earlier signed them, is refused as `checkpoint_signature_malformed`: **its signature holds; this is the encoding, not a sign of tampering.** A finding of its own follows checkpointed-local-log#299.
 - **Breaking**: `@action-state-group/cll` 0.6.0 no longer installs the storage drivers. A project that imports one of its stores installs that store's driver itself (`pg`, `mysql2`, `better-sqlite3` or `fs-ext`).
 
 - **Breaking**, check 6 (Python, Go, TypeScript): an object in the store counts
@@ -217,7 +217,7 @@ Tag `ts/v0.19.0`. Everything after `ts/v0.18.0`. The Rust crates keep their own 
 - TypeScript: `VERIFICATION_BANNER_LINES.witnessCheckedByVerifier`, "A witness
   vouched for this log; your verifier checked it, not this page". The library
   never selects it: a host shows it on an owner's page whose own verifier
-  checked the witness answer.
+  checked the witness answer, never on a visitor's page or copy.
 
 - `spec/adapters/erc-8183-v0.md` takes the `contract_ref` and report rules from `evidence-result-v0.md` §1 and `schemas/judge/evaluation-report-v1.json`; the company judge spec is only its informative pointer (#853).
 
@@ -327,7 +327,7 @@ Tag `go/v0.28.0`. Everything after `go/v0.27.0`. The Rust crates keep their own 
 
 ### Breaking and verdict changes
 
-- **Breaking**, checkpoints: this release builds on checkpointed-local-log Go v0.6.0, which refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a protected header not in its shortest encoding, which was accepted when no key list was given; an `issued_at` with a comma fraction, a one-digit hour or an offset such as `+24:00`; and a `log_size` of 2^50 or more. The full list is in the checkpointed-local-log changelog. It also accepts some statements it refused: with no key list an Ed25519 checkpoint under `alg` -19, an unknown claim such as `iat`, an otherwise permitted protected header label that `crit` does not name, a supported `crit` list, and a `cadence` of 0 or an invalid one.
+- **Breaking**, checkpoints: this release builds on checkpointed-local-log Go v0.6.0, which refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a protected header not in its shortest encoding, which was accepted when no key list was given; an `issued_at` with a comma fraction, a one-digit hour or an offset such as `+24:00`; and a `log_size` of 2^50 or more. The full list is in the checkpointed-local-log changelog. It also accepts some statements it refused: with no key list an Ed25519 checkpoint under `alg` -19, an unknown claim such as `iat`, an otherwise permitted protected header label that `crit` does not name, a supported `crit` list, and a `cadence` of 0 or an invalid one. A checkpoint whose claims are not in deterministic CBOR order, as the checkpointed-local-log crate 0.2.0 and earlier signed them, is refused as `checkpoint_signature_malformed`: **its signature holds; this is the encoding, not a sign of tampering.** A finding of its own follows checkpointed-local-log#299.
 
 - **Breaking**, check 6 (Python, Go, TypeScript): an object in the store counts
   as a chain parent only when its content matches the `capsule_id` it carries.
