@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
+  buildEvidenceBundle,
   buildVerifiedBundleContext,
   verifyBundle,
   type ClaimResult,
@@ -16,6 +17,7 @@ import {
   verificationCheckLists,
   verificationCheckWords,
 } from "../src/verification-page.js";
+import { makeLog, Records } from "./producer-log.js";
 
 type Case = {
   id: string;
@@ -169,6 +171,56 @@ describe("an unchecked checkpoint on a page", () => {
       bundle.records.map(() => "checkpoint_not_checked"),
     );
     expect(page.checkLists.page).not.toContain("checkpoint-signature");
+  });
+
+  // Neither signature can be checked: the record's names a key nobody gave the
+  // page. Its row says so, and the record is still shown (#1066).
+  it("shows a record whose ML-DSA signature has no key, as not checked", async () => {
+    const { cases } = JSON.parse(
+      readFileSync(
+        resolve(
+          import.meta.dirname,
+          "../../vectors/pq-mldsa/record/vectors.json",
+        ),
+        "utf8",
+      ),
+    ) as { cases: { name: string; record: Record<string, unknown> }[] };
+    const { signature, key_id, ...body } = cases.find(
+      (c) => c.name === "mldsa65-key-unresolved",
+    )!.record;
+    const id = body.capsule_id as string;
+    const records = new Records();
+    records.put(body, false);
+    const bundle = (await buildEvidenceBundle(await makeLog([id], records), {
+      root: id,
+      intervalFrom: 1,
+    })) as unknown as { records: Record<string, unknown>[] };
+    // Neither member is part of the capsule ID, so the proofs still hold.
+    Object.assign(bundle.records[0]!, { signature, key_id });
+
+    const context = await buildVerifiedBundleContext(bundle, {
+      checkpointKeys: [],
+    });
+    expect(context.strict!.verdict).toBe("INCOMPLETE");
+    expect(context.strict!.records.map((r) => r.signature)).toEqual([
+      "unchecked",
+    ]);
+    expect(bundleVerified(context.verification)).toBe(false);
+    expect(bundleDrawable(context.verification)).toBe(true);
+    const banner = verificationBanner(context, []);
+    expect(banner.state).toBe("incomplete");
+    expect(banner.refusal).toBeUndefined();
+    const page = buildVerificationPageModel(
+      context.bundle,
+      context.verification,
+      undefined,
+      { strict: context.strict! },
+    );
+    expect(page.records.map((r) => [r.capsuleId, r.status])).toEqual([
+      [id, "checkpoint_not_checked"],
+    ]);
+    expect(page.checkLists.notChecked).toContain("producer-signatures");
+    expect(banner.detail).toContain("producer_signature_unchecked");
   });
 
   it("shows nothing when something else failed", async () => {

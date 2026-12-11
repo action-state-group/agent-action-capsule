@@ -3,11 +3,13 @@
 package bundle
 
 import (
+	"crypto"
 	"encoding/json"
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -73,4 +75,33 @@ func TestDrawableShowsAnUncheckedCheckpoint(t *testing.T) {
 	options := Options{CheckpointKeys: []checkpoint.TrustedSigner{}}
 	assert.Equal(t, VerdictInvalid, VerifyStrict(unbound, StrictOptions{Options: options}).Verdict)
 	assert.False(t, Drawable(VerifyBundleForPageWithOptions(unbound, options)))
+}
+
+// Neither signature can be checked: the record's names a key nobody gave the
+// page. It reads "not checked", and the record is still shown (#1066).
+func TestDrawableShowsARecordWhoseKeyIsMissing(t *testing.T) {
+	signer := newMLDSASigner(t, envelope.COSEAlgorithmMLDSA65, 1)
+	signed := signer.record(t, "a", crypto.SHA256)
+	body := map[string]interface{}{}
+	for name, value := range signed {
+		if name != "signature" && name != "key_id" {
+			body[name] = value
+		}
+	}
+	records := newRecords()
+	records.put(t, body, false)
+	built, err := BuildEvidenceBundle(t.Context(), makeLog(t, ids(body), records, -1), BuildOptions{Root: cid(body), IntervalFrom: 1})
+	require.NoError(t, err)
+	// Neither member is part of the capsule ID, so the proofs still hold.
+	record := built["records"].([]interface{})[0].(map[string]interface{})
+	record["signature"], record["key_id"] = signed["signature"], signed["key_id"]
+
+	options := Options{CheckpointKeys: []checkpoint.TrustedSigner{}}
+	strict := VerifyStrict(built, StrictOptions{Options: options})
+	assert.Equal(t, VerdictIncomplete, strict.Verdict)
+	require.Len(t, strict.Records, 1)
+	assert.Equal(t, envelope.Unchecked, strict.Records[0].Signature)
+	page := VerifyBundleForPageWithOptions(built, options)
+	assert.False(t, Verified(page))
+	assert.True(t, Drawable(page))
 }
