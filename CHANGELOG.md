@@ -18,13 +18,14 @@ Tag `python/v0.21.0`. Everything after `python/v0.20.0`. The Rust crates keep th
 
 ### Breaking and verdict changes
 
-- **Breaking**, checkpoints: this release builds on checkpointed-local-log 0.12.0, which refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a checkpoint whose claims are not in deterministic CBOR order, as the checkpointed-local-log crate 0.2.0 and earlier signed them, and an `issued_at` that is not an RFC 3339 date-time with upper-case `T` and `Z`. The full list is in the checkpointed-local-log changelog.
+- **Breaking**, checkpoints: this release builds on checkpointed-local-log 0.12.0, which refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a checkpoint whose claims are not in deterministic CBOR order, as the checkpointed-local-log crate 0.2.0 and earlier signed them, and an `issued_at` that is not an RFC 3339 date-time with upper-case `T` and `Z`. The full list is in the checkpointed-local-log changelog. checkpointed-local-log 0.12.0 does not install on Python 3.9.0 or 3.9.1.
 
 - **Breaking**, check 6 (Python, Go, TypeScript): an object in the store counts
   as a chain parent only when its content matches the `capsule_id` it carries.
   One that does not (altered after sealing, or an id with nothing behind it) is
   the new error `chain_parent_invalid`, so a child that verified before can now
-  fail. A parent that matches its id but fails another check still counts. A
+  fail, and a `duplicates` child of such a parent is no longer collapsed. A parent
+  that matches its id but fails another check still counts. A
   bare id string in the store is accepted as asserted by the caller
   ([#338](https://github.com/action-state-group/agent-action-capsule/issues/338)).
 
@@ -66,7 +67,6 @@ Tag `python/v0.21.0`. Everything after `python/v0.20.0`. The Rust crates keep th
   - The message is `producer envelope key not resolved (envelope_key_unresolved): ...` in every language.
   - `envelope_key_mismatch` (a candidate that matches `kid` but has another `kty` or `alg`) stays `invalid`, now worded `producer envelope key error (envelope_key_mismatch): ...`. A signature that fails under the matching key also stays `invalid`.
   - Strict Bundle verification reports `producer_signature_unchecked:<capsule_id>`. The `signatures` claim is withheld, so the verdict is `INCOMPLETE`, or fails (`INVALID`) with `require_signature`. An honest ML-DSA Bundle opened without its producer's keys no longer reads as a forgery.
-  - Go gains `envelope.Unchecked`, a new value of the record grade: a caller that handles every grade sees one more. `cross_language signature` exits 4 for it.
   - `BuildUnprovenBundle`, `build_unproven_bundle` and `buildUnprovenBundle` now carry such a record (unchecked, never a pass) instead of refusing it. The log-backed producers still refuse an envelope that does not verify under the given keys.
   - The verification page names the key such a record names (`producer_signature_unchecked`) instead of calling the record unsigned ([#860](https://github.com/action-state-group/agent-action-capsule/issues/860)).
   - Bundle -04 gains one sentence separating "no candidate matched" from "does not verify".
@@ -92,7 +92,7 @@ Tag `python/v0.21.0`. Everything after `python/v0.20.0`. The Rust crates keep th
 
 - `shelf-forms-v0` stands on its own (agent-action-capsule#865): its text is normative for the shelf forms, and the evidencebook library is named only as a reference implementation whose citations are informative. Sentences that described the library's behavior now state the document's own rule or leave the question open. Where the text and the reference implementation disagreed, the text now says what the implementation does: a stamp proof covers records once the counted prefix reaches the book checkpoint's number of entries (not its MMR size), offers are dropped to meet the sender's bounds before the total ones, and the stamp proof check of the fact's form checks members and types, not §3.2's value rules. Section 5.3 states the root and inclusion check it used to take from CLL's Go module; a new open point SF-10 records that the checkpoint statement form is CLL Go v0.4.0's, which departs from the CLL drafts. Section 3.6 fixes the order of facts with the same `book_id` (by `log_id`), and section 1 defines "book fact" and the journal. The nouns "book fact" and "shelf" and every wire name stay.
 
-- Python Evidence Bundle verification and building take the caller's checkpoint keys, so a Bundle whose log signs checkpoints with ML-DSA-65 or ML-DSA-87 can be verified: `verify_bundle` and `build_evidence_bundle` accept `checkpoint_keys`, `ComposedOptions` and `verify_parent_log_witness` take them too (`cll.checkpoint.sigprofile.TrustedKey`; needs `checkpointed-local-log>=0.12.0`). Without them nothing changes; with them a Bundle checkpoint verifies only under a listed key for its log, while a carried History's anchor checkpoint stays Ed25519 as its profile fixes (#883).
+- Python Evidence Bundle verification and building take the caller's checkpoint keys, so a Bundle whose log signs checkpoints with ML-DSA-65 or ML-DSA-87 can be verified: `verify_bundle` and `build_evidence_bundle` accept `checkpoint_keys`, `ComposedOptions` and `verify_parent_log_witness` take them too (`cll.checkpoint.sigprofile.TrustedKey`; needs `checkpointed-local-log>=0.12.0`). Without them an Ed25519 checkpoint still verifies under its own key, subject to the new checkpoint refusals and verdicts above; with them a Bundle checkpoint verifies only under a listed key for its log, while a carried History's anchor checkpoint stays Ed25519 as its profile fixes (#883).
 
 - Release workflows: the Python and TypeScript publishers check out the triggering event's full tag ref
   and SHA, and Release · Tag dispatches them on `refs/tags/<tag>`, so a branch named like a release tag
@@ -135,14 +135,15 @@ Tag `ts/v0.19.0`. Everything after `ts/v0.18.0`. The Rust crates keep their own 
 
 ### Breaking and verdict changes
 
-- **Breaking**, checkpoints: this release builds on checkpointed-local-log 0.6.0 (`@action-state-group/cll`, the exact peer pin), which refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a protected header not in its shortest encoding, which was accepted when no key list was given, and an `issued_at` that is not an RFC 3339 date-time with upper-case `T` and `Z`. The full list is in the checkpointed-local-log changelog.
+- **Breaking**, checkpoints: this release builds on checkpointed-local-log 0.6.0 (`@action-state-group/cll`, the exact peer pin), which refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a protected header not in its shortest encoding, which was accepted when no key list was given; a `log_size` of 2^50 or more; and a content type, `iss` or `sub` that matched only because a leading byte order mark was dropped. The full list is in the checkpointed-local-log changelog. It also accepts some statements it refused: with no key list an Ed25519 checkpoint under `alg` -19, an unknown claim such as `iat`, a protected header label that `crit` does not name, a supported `crit` list, and a `cadence` of 0 or an invalid one.
 - **Breaking**: `@action-state-group/cll` 0.6.0 no longer installs the storage drivers. A project that imports one of its stores installs that store's driver itself (`pg`, `mysql2`, `better-sqlite3` or `fs-ext`).
 
 - **Breaking**, check 6 (Python, Go, TypeScript): an object in the store counts
   as a chain parent only when its content matches the `capsule_id` it carries.
   One that does not (altered after sealing, or an id with nothing behind it) is
   the new error `chain_parent_invalid`, so a child that verified before can now
-  fail. A parent that matches its id but fails another check still counts. A
+  fail, and a `duplicates` child of such a parent is no longer collapsed. A parent
+  that matches its id but fails another check still counts. A
   bare id string in the store is accepted as asserted by the caller
   ([#338](https://github.com/action-state-group/agent-action-capsule/issues/338)).
 
@@ -181,7 +182,7 @@ Tag `ts/v0.19.0`. Everything after `ts/v0.18.0`. The Rust crates keep their own 
 
 - Evidence Bundle page gate (TypeScript `bundleVerified` and `bundleDrawable`,
   Go `bundle.Verified` and `bundle.Drawable`): false for every Bundle whose
-  strict verdict is `INVALID`, including a failure only the strict checks make
+  strict verdict is `INVALID` (one exception, in the next entry), including a failure only the strict checks make
   (a producer signature, the signed checkpoint, a witness receipt, the
   parent-log witness, a category coverage property). Such a page now refuses the
   records instead of drawing them under a failed banner, and says which checks
@@ -204,7 +205,6 @@ Tag `ts/v0.19.0`. Everything after `ts/v0.18.0`. The Rust crates keep their own 
   - The message is `producer envelope key not resolved (envelope_key_unresolved): ...` in every language.
   - `envelope_key_mismatch` (a candidate that matches `kid` but has another `kty` or `alg`) stays `invalid`, now worded `producer envelope key error (envelope_key_mismatch): ...`. A signature that fails under the matching key also stays `invalid`.
   - Strict Bundle verification reports `producer_signature_unchecked:<capsule_id>`. The `signatures` claim is withheld, so the verdict is `INCOMPLETE`, or fails (`INVALID`) with `require_signature`. An honest ML-DSA Bundle opened without its producer's keys no longer reads as a forgery.
-  - Go gains `envelope.Unchecked`, a new value of the record grade: a caller that handles every grade sees one more. `cross_language signature` exits 4 for it.
   - `BuildUnprovenBundle`, `build_unproven_bundle` and `buildUnprovenBundle` now carry such a record (unchecked, never a pass) instead of refusing it. The log-backed producers still refuse an envelope that does not verify under the given keys.
   - The verification page names the key such a record names (`producer_signature_unchecked`) instead of calling the record unsigned ([#860](https://github.com/action-state-group/agent-action-capsule/issues/860)).
   - Bundle -04 gains one sentence separating "no candidate matched" from "does not verify".
@@ -315,19 +315,22 @@ Tag `ts/v0.19.0`. Everything after `ts/v0.18.0`. The Rust crates keep their own 
 
 - `schemas/judge/evaluation-report-v1.json`: the descriptions now match the schema. A report carries one `judge_pin` for all cases and each case carries `method`; there is no per-case `basis`. No constraint changed.
 
+- TypeScript: a per-record `disclosures` entry that is not an object is no longer read as withheld, so it can fail a calibration claim.
+
 ## go 0.28.0 — 2026-12-11
 
 Tag `go/v0.28.0`. Everything after `go/v0.27.0`. The Rust crates keep their own changelogs.
 
 ### Breaking and verdict changes
 
-- **Breaking**, checkpoints: this release builds on checkpointed-local-log Go v0.6.0, which refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a protected header not in its shortest encoding, which was accepted when no key list was given, and an `issued_at` that is not an RFC 3339 date-time with upper-case `T` and `Z`. The full list is in the checkpointed-local-log changelog.
+- **Breaking**, checkpoints: this release builds on checkpointed-local-log Go v0.6.0, which refuses more checkpoint statements than earlier releases, so a Bundle that verified before can now fail. Among them: a protected header not in its shortest encoding, which was accepted when no key list was given; an `issued_at` with a comma fraction, a one-digit hour or an offset such as `+24:00`; and a `log_size` of 2^50 or more. The full list is in the checkpointed-local-log changelog. It also accepts some statements it refused: with no key list an Ed25519 checkpoint under `alg` -19, an unknown claim such as `iat`, a protected header label that `crit` does not name, a supported `crit` list, and a `cadence` of 0 or an invalid one.
 
 - **Breaking**, check 6 (Python, Go, TypeScript): an object in the store counts
   as a chain parent only when its content matches the `capsule_id` it carries.
   One that does not (altered after sealing, or an id with nothing behind it) is
   the new error `chain_parent_invalid`, so a child that verified before can now
-  fail. A parent that matches its id but fails another check still counts. A
+  fail, and a `duplicates` child of such a parent is no longer collapsed. A parent
+  that matches its id but fails another check still counts. A
   bare id string in the store is accepted as asserted by the caller
   ([#338](https://github.com/action-state-group/agent-action-capsule/issues/338)).
 
@@ -371,7 +374,7 @@ Tag `go/v0.28.0`. Everything after `go/v0.27.0`. The Rust crates keep their own 
 
 - Evidence Bundle page gate (TypeScript `bundleVerified` and `bundleDrawable`,
   Go `bundle.Verified` and `bundle.Drawable`): false for every Bundle whose
-  strict verdict is `INVALID`, including a failure only the strict checks make
+  strict verdict is `INVALID` (one exception, in the next entry), including a failure only the strict checks make
   (a producer signature, the signed checkpoint, a witness receipt, the
   parent-log witness, a category coverage property). Such a page now refuses the
   records instead of drawing them under a failed banner, and says which checks
@@ -418,7 +421,7 @@ Tag `go/v0.28.0`. Everything after `go/v0.27.0`. The Rust crates keep their own 
 
 - Without keys, the CLL upgrade also changes results in Go, TypeScript and Rust: a same-size checkpoint with equal commitments and no consistency proof now verifies (CLL -02 check 7), where Go and TypeScript 0.4.0 refused it; in Rust, crate 0.6.0 and 0.6.1 refused it, and 0.6.2 and later already accept it.
 
-- Go: `bundle.VerifyBundleForPageWithOptions` verifies a page under caller `Options`, such as `CheckpointKeys` and the ML-DSA `CandidateKeys` the TypeScript context takes; `VerifyBundleForPage` is unchanged ([#903](https://github.com/action-state-group/agent-action-capsule/issues/903)).
+- Go: `bundle.VerifyBundleForPageWithOptions` verifies a page under caller `Options`, such as `CheckpointKeys` and the ML-DSA `CandidateKeys` the TypeScript context takes; `VerifyBundleForPage` keeps its signature ([#903](https://github.com/action-state-group/agent-action-capsule/issues/903)).
 
 - Pages: `bundleVerified` (TypeScript) and `Verified` (Go) stay false for such a
   checkpoint. The new `bundleDrawable` and `Drawable` say whether a page may show
@@ -465,7 +468,7 @@ Tag `go/v0.28.0`. Everything after `go/v0.27.0`. The Rust crates keep their own 
 
 ## ts 0.18.0 — 2026-12-09
 
-Everything after `ts/v0.17.1`. The entries that touched Python or Go also shipped in `python/v0.20.0` or `go/v0.27.0`, under those headings, except the Evidence Bundle producers entry below: its Python half is not in a Python release yet. The Rust crates keep their own changelogs.
+Everything after `ts/v0.17.1`. The entries that touched Python or Go also shipped in `python/v0.20.0` or `go/v0.27.0`, under those headings, except the Evidence Bundle producers entry below: its Python half shipped in `python/v0.21.0`. The Rust crates keep their own changelogs.
 
 - Spec: `spec/verification-display-v0.md` §6.2 lets a Result page draw the Result's aggregate before the verification banner with any notice that qualifies it (for example, that all its records are backfilled) (agent-action-capsule#734). Text only; no wire, vector or verifier change. Superseded in this release: the aggregate is now drawn after the banner, in the strip (the entry on the verification banner as the one trust statement, below).
 
