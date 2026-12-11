@@ -245,3 +245,11 @@ describe("verificationBanner: direct witness receipts", () => {
     });
   });
 });
+
+describe("VERIFICATION_BANNER_LINES.witnessCheckedByVerifier", () => {
+  it("is the fixed wording a host shows when the owner's verifier checked the witness", () => {
+    expect(LINES.witnessCheckedByVerifier).toBe(
+      "A witness vouched for this log; your verifier checked it, not this page",
+    );
+  });
+});

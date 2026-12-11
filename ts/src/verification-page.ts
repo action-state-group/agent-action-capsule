@@ -594,6 +594,11 @@ export const VERIFICATION_BANNER_LINES = Object.freeze({
   witnessUnchecked:
     "A witness receipt came with this log, but this page could not check it",
   witnessPartial: "An outside witness has vouched for only part of this log",
+  // This library never selects this line: it cannot know it holds. A host
+  // does, on an owner's page whose own verifier checked the witness answer
+  // that the page itself did not check.
+  witnessCheckedByVerifier:
+    "A witness vouched for this log; your verifier checked it, not this page",
   failed: "✗ A check failed: do not rely on this page",
   refused: "✗ This bundle did not verify: do not rely on it",
   unable: "Couldn't check this page here: check it with a full verifier",

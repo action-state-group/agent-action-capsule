@@ -115,6 +115,8 @@ adds the public CLL reference that checks the MMR proofs:
 pip install 'agent-action-capsule[bundle]'
 ```
 
+On the 3.9 line the extra needs Python 3.9.2 or later.
+
 Without it those two claims fail closed as `completeness_verifier_unavailable`.
 That finding means this installation could not check the proofs. It does not
 mean the certificate is invalid.
@@ -164,7 +166,8 @@ key, and it checks the result with `verify_bundle(strict=True)` and your
 `candidate_keys` before returning it, refusing anything that verifier calls
 INVALID. A log that signs checkpoints with ML-DSA-65 or ML-DSA-87 needs
 `checkpoint_keys=[TrustedKey(log_id, alg, public_key)]`
-(`cll.checkpoint.sigprofile`, checkpointed-local-log 0.11 or later), here and
+(`cll.checkpoint.sigprofile`; the `bundle` extra installs
+checkpointed-local-log 0.12.0 or later), here and
 in `verify_bundle`; when keys are given, a Bundle checkpoint verifies only under
 one of them for its log (a carried History's anchor checkpoint stays Ed25519, as
 its profile fixes). `proof_source_from_cll(backend, records)` makes a

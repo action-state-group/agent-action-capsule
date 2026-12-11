@@ -68,7 +68,7 @@ A log that signs checkpoints with ML-DSA-65 or ML-DSA-87 needs its key too:
 `verify_composed_with_checkpoint_keys`,
 `verify_parent_log_witness_with_checkpoint_keys` and
 `build_evidence_bundle_with_checkpoint_keys` take `bundle::TrustedKey` values
-(checkpointed-local-log 0.7), each trusted for one log. A checkpoint then
+(checkpointed-local-log 0.8), each trusted for one log. A checkpoint then
 verifies only under a key trusted for its log, an empty list included, never
 under the key its `kid` names; the other entry points accept an Ed25519
 checkpoint as before. A carried History's anchor checkpoint stays Ed25519.
