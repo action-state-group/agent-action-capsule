@@ -380,21 +380,9 @@ func VerifyCheckpointWithKeys(bundle map[string]interface{}, trusted []checkpoin
 		// anything but the parse above.
 		switch checkpoint.StatementOutcome(cose, trusted) {
 		case checkpoint.OutcomeNoCoveringKey:
-			// A missing member is wrong whether or not the signature is
-			// checked, and so are two stated log_ids that are not the same
-			// string. A Bundle with no certificate (an empty History) states
-			// only one.
-			var wrong []string
-			certificate, _ := bundle["completeness_certificate"].(map[string]interface{})
-			if value, states := stated["log_id"]; states && len(certificate) != 0 {
-				ours, oursOK := value.(string)
-				theirs, theirsOK := certificate["log_id"].(string)
-				if !oursOK || !theirsOK || ours != theirs {
-					wrong = append(wrong, "checkpoint_field_mismatch:log_id")
-				}
-			}
-			if wrong = append(wrong, missingCheckpointFields(stated)...); len(wrong) != 0 {
-				return ClaimResult{Status: "fail", Findings: wrong}, nil, nil
+			// A missing member is wrong whether or not the signature is checked.
+			if missing := missingCheckpointFields(stated); len(missing) != 0 {
+				return ClaimResult{Status: "fail", Findings: missing}, nil, nil
 			}
 			return ClaimResult{Status: "withheld", Findings: []string{"checkpoint_unverified"}}, nil, nil
 		case checkpoint.OutcomeMalformed:

@@ -933,26 +933,11 @@ async function strictCheckpoint(
     .map((name) => `checkpoint_field_missing:${name}`);
   if (signed === undefined) {
     const refusal = await checkpointRefusal(cose, checkpointKeys);
-    // Two stated log_ids that are not the same string are wrong whether or not
-    // the signature is checked. A Bundle with no certificate (an empty
-    // History) states only one.
-    const differs =
-      Object.hasOwn(stated, "log_id") &&
-      Object.keys(certificate).length > 0 &&
-      !(
-        typeof stated.log_id === "string" &&
-        certificate.log_id === stated.log_id
-      );
-    const wrong = [
-      ...(differs ? ["checkpoint_field_mismatch:log_id"] : []),
-      ...missing,
-    ];
     if (refusal === "no-covering-key")
       return {
-        // A missing member, or two stated log_ids that disagree, is wrong
-        // whether or not the signature is checked.
-        claim: wrong.length
-          ? fail(...wrong)
+        // A missing member is wrong whether or not the signature is checked.
+        claim: missing.length
+          ? fail(...missing)
           : { status: "withheld", findings: ["checkpoint_unverified"] },
       };
     return {
