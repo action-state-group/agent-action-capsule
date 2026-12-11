@@ -172,8 +172,10 @@ An ML-DSA record key is a `keys[]` entry in the public JWK form of RFC 9964:
 - `kid` is only the name `record_kids` uses. It is not the record's `key_id`
   ([section 6](#6-what-the-records-commit-to)).
 
-A reader that implements only Ed25519 record keys does not attribute an ML-DSA record. A
-merchant that moves to ML-DSA needs its readers to implement this form first.
+An earlier text of this note allowed only Ed25519 record keys, and a reader built to it does not
+attribute an ML-DSA record. It may also reject the whole `config` of a profile whose
+`record_kids` names an ML-DSA key, which affects the merchant's Ed25519 records too. A merchant
+lists an ML-DSA key only once the readers it relies on implement this form.
 
 ## 4. The checkout member
 
