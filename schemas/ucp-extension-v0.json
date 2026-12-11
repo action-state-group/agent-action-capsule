@@ -83,7 +83,7 @@
       "required": ["record_kids", "sealed_terms"],
       "properties": {
         "record_kids": {
-          "description": "kids of entries in the profile's keys[] whose OKP Ed25519 keys sign the business's capsules. An old key stays listed after a routine rotation; removing a key revokes it.",
+          "description": "kids of entries in the profile's keys[] whose keys sign the business's capsules: OKP Ed25519 keys, or ML-DSA keys as RFC 9964 public JWKs (kty AKP, alg ML-DSA-65 or ML-DSA-87). An old key stays listed after a routine rotation; removing a key revokes it.",
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
           "minItems": 1,
