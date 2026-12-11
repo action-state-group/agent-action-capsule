@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Selection rules of check_touched.py, against this repository's tree."""
+import os
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -118,38 +120,48 @@ def test_the_cll_snapshot_choice_runs_every_language():
     assert any("python -m pytest -q -p no:cacheprovider" in c for c in run)
 
 
-def test_asg_check_base_narrows_the_selection_but_not_the_dco_range(tmp_path, monkeypatch, capsys):
+def test_asg_check_base_narrows_the_selection_but_not_the_whole_branch_gates(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)  # no signing or hooks of this machine's
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
     def git(*args):
         identity = ["-c", "user.name=t", "-c", "user.email=t@example.test"]
         return subprocess.run(["git", *identity, *args], cwd=tmp_path, check=True,
                               stdout=subprocess.PIPE, text=True).stdout.strip()
 
-    def commit(name):
+    def commit(name, allowlist=None):
         (tmp_path / name).write_text("x\n")
+        if allowlist:
+            (tmp_path / ".github/neutrality-dependencies.json").write_text(allowlist)
         git("add", "-A")
         git("commit", "-qm", name)
         return git("rev-parse", "HEAD")
 
+    # The merge base, origin/main and the passed commit each hold their own allowlist.
     git("init", "-q")
     (tmp_path / ".github").mkdir()
-    (tmp_path / ".github/neutrality-dependencies.json").write_text("{}\n")
-    main = commit("base.txt")
-    git("update-ref", "refs/remotes/origin/main", main)
-    first = commit("first.sh")
+    fork = commit("base.txt", "merge base")
+    git("update-ref", "refs/remotes/origin/main", commit("moved.txt", "origin/main"))
+    git("checkout", "-q", "-b", "work", fork)
+    first = commit("first.sh", "passed")
     commit("second.sh")
     monkeypatch.setattr(ct, "ROOT", tmp_path)
-    planned = []  # (changed files, the base the DCO check reads from)
-    monkeypatch.setattr(ct, "plan", lambda root, files, base, *rest: planned.append((files, base)) or [])
+    planned = []  # (changed files, the DCO check's base, the allowlist read)
+    monkeypatch.setattr(ct, "plan", lambda root, files, base, allowlist, *rest: planned.append(
+        ([f for f in files if f.endswith(".sh")], base, Path(allowlist).read_text())) or [])
 
     monkeypatch.delenv("ASG_CHECK_BASE", raising=False)
     assert ct.main(["--list"]) == 0
-    assert planned[-1] == (["first.sh", "second.sh"], main)
+    assert planned[-1] == (["first.sh", "second.sh"], fork, "origin/main")
 
     monkeypatch.setenv("ASG_CHECK_BASE", first)
     assert ct.main(["--list"]) == 0
-    assert planned[-1] == (["second.sh"], main)
+    assert planned[-1] == (["second.sh"], fork, "origin/main")
     assert "1 changed files since " + first in capsys.readouterr().out
 
     monkeypatch.setenv("ASG_CHECK_BASE", "0" * 40)
     with pytest.raises(subprocess.CalledProcessError):
         ct.main(["--list"])
+    # A base given by hand wins: the variable is not even read.
+    assert ct.main(["--list", fork]) == 0
+    assert planned[-1] == (["first.sh", "second.sh"], fork, "merge base")

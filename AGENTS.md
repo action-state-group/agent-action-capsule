@@ -29,16 +29,15 @@ older. [`scripts/check_touched.py`](scripts/check_touched.py) and
 
 ## Before every push
 
-Where `asg-local-check` is installed, run it as
-`asg-local-check python3 scripts/check_touched.py`: after a pass, only what
-changed since then selects tests.
-
 ```bash
-python3 scripts/check_touched.py
+asg-local-check python3 scripts/check_touched.py
 ```
 
-It runs lint, vet, format and the tests your change touches, taking the change
-to be every commit since the merge base with `origin/main`: the DCO, changelog
+Without `asg-local-check`, run `python3 scripts/check_touched.py` alone. It runs
+lint, vet, format and the tests your change touches. The change is every commit
+since the merge base with `origin/main`; once a commit has passed under
+`asg-local-check`, only what changed since then selects tests, while the DCO and
+dependency allowlist checks still judge the whole branch. It runs: the DCO, changelog
 fragment and dependency allowlist checks always; Go tests, also under `-race`,
 for the touched packages; the Python suite when library code changes, else the
 touched test files; the related TypeScript tests; the touched Rust crates; and
