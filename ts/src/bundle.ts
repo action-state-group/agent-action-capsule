@@ -933,13 +933,15 @@ async function strictCheckpoint(
     .map((name) => `checkpoint_field_missing:${name}`);
   if (signed === undefined) {
     const refusal = await checkpointRefusal(cose, checkpointKeys);
-    // Compared as strings: a value of another type must not throw here.
+    // Compared as JSON text, so 1 and 2 differ and a BigInt does not throw.
+    const text = (value: unknown) =>
+      JSON.stringify(value, (_key, v: unknown) =>
+        typeof v === "bigint" ? `${v}n` : v,
+      );
     const differs =
       Object.hasOwn(stated, "log_id") &&
       Object.hasOwn(certificate, "log_id") &&
-      stated.log_id !== certificate.log_id &&
-      (typeof stated.log_id === "string" ||
-        typeof certificate.log_id === "string");
+      text(stated.log_id) !== text(certificate.log_id);
     const wrong = [
       ...(differs ? ["checkpoint_field_mismatch:log_id"] : []),
       ...missing,

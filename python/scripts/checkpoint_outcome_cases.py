@@ -260,6 +260,16 @@ def build_cases() -> list[dict]:
             "interval_coverage": UNVERIFIED, "per_record_membership": UNVERIFIED,
             "plain": {"interval_coverage": UNVERIFIED, "per_record_membership": UNVERIFIED},
         })
+    numbers = copy.deepcopy(eddsa)
+    numbers["checkpoint"]["log_id"] = 1
+    numbers["completeness_certificate"]["log_id"] = 2
+    numbers["completeness"]["selection"] = "a-selection-nobody-defines"
+    add("eddsa-empty-key-list-numeric-log-ids-differ",
+        "No key, and the two stated log_ids are different numbers.", numbers, [], {
+            "verdict": "INVALID", "checkpoint": claim("fail", "checkpoint_field_mismatch:log_id"),
+            "interval_coverage": claim("withheld", "certificate_mode_unsupported", "checkpoint_unverified"),
+            "per_record_membership": claim("withheld", "certificate_mode_unsupported", "checkpoint_unverified"),
+        })
     other_log = copy.deepcopy(eddsa)
     other_log["checkpoint"]["log_id"] = "log:another"
     add("eddsa-empty-key-list-log-ids-differ",

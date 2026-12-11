@@ -164,12 +164,16 @@ def rust_on(src):
         raise Failed("patching the Rust workspace: %s exists; run rust-off first" % CARGO_CONFIG.parent)
     CARGO_CONFIG.parent.mkdir(exist_ok=True)
     # Creating the config claims the workspace: a second run fails here, before
-    # it reads a lock file the first may have changed.
+    # it reads a lock file the first may have changed. It appears only
+    # complete, so rust-off always recognises it.
+    draft = CARGO_CONFIG.with_name("%s.%d" % (CARGO_CONFIG.name, os.getpid()))
+    draft.write_text("%s{ path = %s }\n" % (PATCH, json.dumps(str(crate))))
     try:
-        with CARGO_CONFIG.open("x") as config:
-            config.write("%s{ path = %s }\n" % (PATCH, json.dumps(str(crate))))
+        os.link(draft, CARGO_CONFIG)
     except FileExistsError:
         raise Failed("patching the Rust workspace: %s exists; run rust-off first" % CARGO_CONFIG)
+    finally:
+        draft.unlink()
     try:
         # rust-off restores whatever holds this name, so it appears only complete.
         partial = LOCK_BACKUP.with_name(LOCK_BACKUP.name + ".part")
