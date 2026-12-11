@@ -1389,10 +1389,23 @@ fn signed_checkpoint(
         // anything but the verification above.
         _ => {
             use cll::checkpoint::CheckpointOutcome::{Malformed, NoCoveringKey};
+            // A Bundle with no certificate (an empty History) states only one
+            // log_id.
+            let differs = !certificate.is_empty()
+                && stated.get("log_id").is_some_and(|ours| {
+                    !ours.is_string() || certificate.get("log_id") != Some(ours)
+                });
             return match cll::checkpoint::checkpoint_outcome(&cose, trusted) {
-                // A missing member is wrong whether or not the signature is
+                // A missing member, or two stated log_ids that are not the
+                // same string, is wrong whether or not the signature is
                 // checked.
-                NoCoveringKey if !missing.is_empty() => (ClaimResult::fail(missing), None),
+                NoCoveringKey if differs || !missing.is_empty() => {
+                    let mut wrong = missing;
+                    if differs {
+                        wrong.insert(0, "checkpoint_field_mismatch:log_id".to_string());
+                    }
+                    (ClaimResult::fail(wrong), None)
+                }
                 NoCoveringKey => (
                     ClaimResult {
                         status: "withheld".to_string(),
