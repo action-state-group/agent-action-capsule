@@ -7,8 +7,9 @@ below; nothing in the generator runs the verifier. Rewrite the file with::
 
     python tests/test_settlement_mldsa.py
 
-(ML-DSA signatures are randomized, so a rewrite changes the signature bytes
-and nothing else.)
+(ML-DSA signatures are randomized, so a rewrite changes the signature bytes,
+and in the cases that wrap an ML-DSA-signed object also that object's digest
+and the Capsule IDs that commit to it.)
 
 A case carries the leg records, the candidate COSE keys (hex), the key policy,
 and ``expect``: ``conforming``, ``failures``, ``settlements`` and ``keys``
@@ -42,12 +43,14 @@ def run(case: dict, keys: list | None = None) -> dict:
         key_policy=case["key_policy"],
         keys=[cosekey.parse(bytes.fromhex(k)) for k in case["keys"]] if keys is None else keys,
     )
+    # A record id is "<capsule_id>:<key>"; callers look it up whole.
+    assert all(rid.split(":", 1)[1] == key for rid, key in report.keys.items())
     return {
         "conforming": report.conforming,
         "failures": [{"records": [labels[r] for r in f["records"]], "code": f["code"]} for f in report.failures],
         "settlements": [{**{k: v for k, v in s.items() if k != "iso20022"}, "terms": labels[s["terms"]]}
                         for s in report.settlements],
-        "keys": sorted(f"{labels[rid.split(':')[0]]}:{key}" for rid, key in report.keys.items()),
+        "keys": sorted(f"{labels[cid]}:{key}" for cid, key in (rid.split(":", 1) for rid in report.keys)),
     }
 
 

@@ -1,4 +1,5 @@
-- **The settlement check verifies ML-DSA legs** (#911). Go
+- **The settlement check verifies ML-DSA legs** (#911), an extension following
+  AAC -07 (the settlement draft cites -06, which has Ed25519 only). Go
   `settlement.VerifyWithKeys(in, candidates)`, Python
   `verify_settlements(..., keys=...)`, TypeScript
   `verifySettlements(capsules, { keys })` and Rust

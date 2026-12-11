@@ -71,7 +71,12 @@ fn observed(case: &Value, report: &SettlementReport) -> Value {
     let mut keys: Vec<String> = report
         .keys
         .iter()
-        .map(|(rid, key)| format!("{}:{key}", label(rid.split(':').next().unwrap())))
+        .map(|(rid, key)| {
+            // The record id is "<capsule_id>:<key>"; callers look it up whole.
+            let (cid, suffix) = rid.split_once(':').unwrap();
+            assert_eq!(suffix, key);
+            format!("{}:{suffix}", label(cid))
+        })
         .collect();
     keys.sort();
     json!({

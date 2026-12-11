@@ -72,8 +72,10 @@ func (c mldsaCase) observed(t *testing.T, report settlement.Result) map[string]i
 	}
 	keys := []string{}
 	for rid, key := range report.Keys {
-		cid, _, _ := strings.Cut(rid, ":")
-		keys = append(keys, c.Labels[cid]+":"+key)
+		// The record id is "<capsule_id>:<key>"; callers look it up whole.
+		cid, suffix, _ := strings.Cut(rid, ":")
+		require.Equal(t, key, suffix)
+		keys = append(keys, c.Labels[cid]+":"+suffix)
 	}
 	slices.Sort(keys)
 	data, err := json.Marshal(map[string]interface{}{

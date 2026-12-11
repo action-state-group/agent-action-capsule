@@ -192,8 +192,10 @@ wrapped_objects=..., keys=...)` derives the payment and delivery states of
 passes every case in [`vectors/settlement/`](../vectors/settlement/). It needs
 the `envelope` extra.
 
-A leg signed with ML-DSA names its key only by thumbprint, so pass the signers'
-public keys as `keys` (`cosekey.parse`). The report and `key_policy` name such
+It also verifies legs signed with ML-DSA, an extension following
+`draft-mih-scitt-agent-action-capsule-07`: the settlement draft itself cites
+-06, which has Ed25519 only. Such a leg names its key only by thumbprint, so
+pass the signers' public keys as `keys` (`cosekey.parse`). The report and `key_policy` name such
 a key by the hex SHA-256 COSE Key Thumbprint,
 `cosekey.thumbprint(key, "sha256").hex()`. A leg no key covers is
 `envelope_key_unresolved`, and counts toward no payment.
