@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY = "https://github.com/action-state-group/checkpointed-local-log.git"
 # "main", except while this repository needs a commit that is only on a
 # checkpointed-local-log branch: then that commit.
-DEFAULT_REF = "3839bc5a5eedbdcde4dc2a39a6aa528ff8815cf4"
+DEFAULT_REF = "main"
 GO_MODULE = "github.com/action-state-group/checkpointed-local-log/go"
 CRATE = "checkpointed-local-log"
 CARGO_CONFIG = ROOT / ".cargo" / "config.toml"
