@@ -15,7 +15,7 @@ import pytest
 pytest.importorskip("cll.checkpoint.index")
 cll_checkpoint = pytest.importorskip("cll.checkpoint")
 if "trusted_keys" not in inspect.signature(cll_checkpoint.verify_checkpoint_cose_offline).parameters:
-    pytest.skip("needs checkpointed-local-log>=0.11", allow_module_level=True)
+    pytest.skip("needs checkpointed-local-log>=0.12.0", allow_module_level=True)
 mldsa = pytest.importorskip("cryptography.hazmat.primitives.asymmetric.mldsa")
 import cbor2  # noqa: E402
 from cll.checkpoint import (  # noqa: E402
@@ -147,13 +147,13 @@ def test_a_cll_without_trusted_keys_refuses_them_and_still_verifies_ed25519(monk
     real = cll_checkpoint.verify_checkpoint_cose_offline
     monkeypatch.setattr(cll_checkpoint, "verify_checkpoint_cose_offline", lambda cose_bytes: real(cose_bytes))
     assert _checkpoint_status(bundle, None) == "pass"
-    with pytest.raises(ValueError, match="0.11"):
+    with pytest.raises(ValueError, match=r"0\.12\.0"):
         verify_bundle(bundle, checkpoint_keys=[ED25519])
-    with pytest.raises(ValueError, match="0.11"):
+    with pytest.raises(ValueError, match=r"0\.12\.0"):
         verify_composed({}, ComposedOptions(checkpoint_keys=[ED25519]))
-    with pytest.raises(ValueError, match="0.11"):
+    with pytest.raises(ValueError, match=r"0\.12\.0"):
         record_logged_under_checkpoint(bundle, bundle["root"], [ED25519])
-    with pytest.raises(BundleBuildError, match="0.11"):
+    with pytest.raises(BundleBuildError, match=r"0\.12\.0"):
         build_evidence_bundle(source, root=root, interval_from=1, checkpoint_keys=[ED25519])
 
 

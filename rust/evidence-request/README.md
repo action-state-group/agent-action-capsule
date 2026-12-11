@@ -29,9 +29,16 @@ checkpointed-local-log dependency; `receipt` enables `receipt`; `acceptance`
 enables `acceptance`, with no new dependency; `controller-binding` enables
 `controller_binding` and the k256 dependency, for BIP-340.
 
+For the protocol core:
+
 ```toml
-evidence-request = "0.8"                                     # protocol core
-evidence-request = { version = "0.8", features = ["cll"] }  # and CLL material checks
+evidence-request = "0.8"
+```
+
+Or, with the CLL material checks:
+
+```toml
+evidence-request = { version = "0.8", features = ["cll"] }
 ```
 
 ```rust
