@@ -89,7 +89,8 @@ func VerifyBundleForPage(value interface{}) VerificationResult {
 // The result carries no record signature verdicts (VerifyStrict's Records do).
 // Options.CandidateKeys, the caller's own, decide composed/v1 joins and
 // whether a producer selection holding an ML-DSA record is refused: with no
-// matching key the signature is unchecked, which refuses nothing.
+// matching key, a well formed envelope whose key_id could name its kid's key is
+// unchecked, which refuses nothing (any other is invalid, key or no key).
 func VerifyBundleForPageWithOptions(value interface{}, opts Options) VerificationResult {
 	result := VerifyBundleWithOptions(value, opts)
 	// Given the plain result, so the caller's verification callbacks run once.
