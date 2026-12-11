@@ -389,9 +389,10 @@ them. A verifier that can establish no binding for a record's key reports the re
 unattributed, not as failed.
 
 **Matching a record to a key.** The extension adds no matching rule of its own. A reader checks
-the producer signature and `key_id` as AAC does (`draft-mih-scitt-agent-action-capsule-07`
-§Signature algorithms; record verdicts in `vectors/pq-mldsa/record/`). In AAC, `key_id` is the
-hex of:
+the producer signature and `key_id` as AAC does (§Signature algorithms of
+`draft-mih-scitt-agent-action-capsule-07`, which is in this repository as
+`spec/draft-mih-scitt-agent-action-capsule-07.md` and not yet posted; record verdicts in
+`vectors/pq-mldsa/record/`). In AAC, `key_id` is the hex of:
 
 | Signing key | `key_id` |
 |---|---|
