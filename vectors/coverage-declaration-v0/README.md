@@ -1,7 +1,8 @@
 # Coverage declaration v0: conformance vectors
 
-These vectors exercise the coverage declaration of `spec/interop-profile-v0.md`
-(`evidence-interop/0`, cited as IP) §6.7. They cover:
+These vectors exercise the coverage declaration of the Minimum Evidence Interoperability Profile
+(cited as IP) §6.7. Their exchanges are `evidence-interop/0`; `spec/interop-profile-v2.md` §6.7
+states the same rules. They cover:
 
 - the three coverage kinds;
 - the rule that a valid signature never implies completeness;
@@ -14,12 +15,13 @@ Every case cites the sections its expected values come from.
 ## Derivation
 
 **Everything is built from one run.** That run is
-`vectors/personal-history-basic-v0/responder-run.json`: a holder stream of four deals, answered by an
-IP responder for one recipient (see that corpus's README). The run file is not copied here. `run` in
-`vectors.json` and `manifest.json` names it with its SHA-256.
+`responder-run.json` in this directory: a holder stream of four deals, answered by an IP responder for
+one recipient. It is a frozen input, a byte copy of the run of the personal-agent History Basic
+level, and nothing here rewrites it. `run` in `vectors.json` and `manifest.json` names it with its
+SHA-256.
 
-`python/scripts/generate_coverage_declaration_v0_vectors.py` writes every file except this README.
-It reads the run, uses no repository implementation, and states every expected status by hand from
+`python/scripts/generate_coverage_declaration_v0_vectors.py` writes every file except this README and
+`responder-run.json`, which must be kept: it reads the run through `python/scripts/coverage_declaration_run.py`, uses no repository implementation, and states every expected status by hand from
 the profile text. Each case's `source` says where its octets come from:
 
 - `responder`: the run's requests and replies, unchanged;

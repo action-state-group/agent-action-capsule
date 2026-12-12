@@ -60,7 +60,7 @@ same-commit files in CI.
   not a URI;
   `python/scripts/generate_evidence_layer_retention_vectors.py` regenerates
   them.
-- `cll-material/`: profile `evidence-interop/0` §6.2.1 CLL proof encodings: a
+- `cll-material/`: `spec/interop-profile-v2.md` §6.2.1 CLL proof encodings: a
   responder's inputs and the exact `cll-inclusion-proof` and
   `cll-consistency-proof` octets, including the §10.1 worked example's;
   `python/scripts/generate_cll_material_vectors.py` regenerates them.
@@ -157,7 +157,7 @@ same-commit files in CI.
   IP responder at a pinned commit (`responder-run.json`, reproduced by `producer/main.go`), the
   nine mutants of the §6.4 table and a refusal to another requester;
   `python/scripts/generate_personal_history_basic_v0_vectors.py` regenerates them from the run.
-- `coverage-declaration-v0/`: the coverage declaration of `spec/interop-profile-v0.md` §6.7: one
+- `coverage-declaration-v0/`: the coverage declaration of `spec/interop-profile-v2.md` §6.7: one
   positive per coverage kind, the cherry-picked and record-missing negatives, an aggregate
   declaring more than its evidence, two source negatives, and two pairs of agreeing halves for
   issuer independence. Built from the personal-history run;

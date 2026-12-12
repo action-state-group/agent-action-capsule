@@ -1,5 +1,5 @@
 {
-  "spec": "spec/interop-profile-v0.md",
+  "spec": "spec/interop-profile-v2.md",
   "section": "§6.2.1",
   "provenance": "spec-derived",
   "rules": {

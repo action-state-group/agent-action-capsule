@@ -383,7 +383,7 @@ def ed25519_verify_hex(key_hex: Any, sig_hex: Any, message: bytes) -> bool:
 
 
 # §6.2: the members covered by the envelope signature, when present. One list for every profile
-# identifier: v1 and v2 change no envelope signing input (v2 "How to read this revision", item 4).
+# identifier: v1 and v2 change no envelope signing input (v2 §6.2).
 ENVELOPE_SIGNED = ("profile", "request_digest", "subject", "derivation", "anchor", "artifact_digest",
                    "verification", "responder", "issued_at")
 

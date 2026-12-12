@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Generate the coverage declaration vectors of the Minimum Evidence Interoperability Profile.
 
-The profile is ``spec/interop-profile-v0.md``; its §6.7 defines the coverage declaration and §6.7.6
-lists these cases. They are built from the personal-agent History run in
-``vectors/personal-history-basic-v0/responder-run.json``, which this script reads and never
+The cases are ``evidence-interop/0``. ``spec/interop-profile-v2.md`` §6.7 states the same rules for the
+coverage declaration, and its §6.7.6 lists these cases. They are built from the personal-agent History run in
+``vectors/coverage-declaration-v0/responder-run.json``, which this script reads and never
 rewrites:
 
 - one positive per coverage kind: the Basic level History as it was answered (``holder_selected``),
@@ -25,8 +25,8 @@ in ``source``; those replies are re-signed by the holder key.
 
 Output: ``vectors/coverage-declaration-v0/`` (or ``--out DIR``). Deterministic: no clock, no
 randomness. ``README.md`` is never rewritten; every file in the directory is listed in
-``SHA256SUMS``. Dependencies: the standard library, ``cryptography`` (Ed25519 only) and the two
-generators beside this script, for their encodings, keys and statuses.
+``SHA256SUMS``. Dependencies: the standard library, ``cryptography`` (Ed25519 only), the interop
+profile generator for its encodings and statuses, and ``coverage_declaration_run`` for the run.
 """
 from __future__ import annotations
 
@@ -35,13 +35,9 @@ import json
 from pathlib import Path
 from typing import Any
 
-import generate_personal_history_basic_v0_vectors as history_vectors
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-from generate_interop_profile_v0_vectors import EC_SCHEMA, KINDS, PROFILE, jcs, json_digest, sha, shx
-from generate_personal_history_basic_v0_vectors import (
+import coverage_declaration_run as history_vectors
+from coverage_declaration_run import (
     HISTORY,
-    RUN,
     answered,
     artifact_of,
     carried,
@@ -50,11 +46,15 @@ from generate_personal_history_basic_v0_vectors import (
     load_run,
     resign,
 )
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from generate_interop_profile_v0_vectors import EC_SCHEMA, KINDS, PROFILE, jcs, json_digest, sha, shx
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "vectors" / "coverage-declaration-v0"
+RUN = DEFAULT_OUT / "responder-run.json"
 SET = "aac-coverage-declaration-v0"
-SPEC = "spec/interop-profile-v0.md"
+SPEC = "spec/interop-profile-v2.md"
 STATUS = ("Conformance vectors for the coverage declaration of the informational Minimum Evidence "
           "Interoperability Profile v0 (evidence-interop/0, §6.7). Every key is a test key derived from a "
           "public seed; never use one for anything else.")
@@ -433,7 +433,7 @@ def build(run: dict, run_sha256: str) -> dict[str, bytes]:
     all_cases = cases(run)
     ids = [c["id"] for c in all_cases]
     assert len(ids) == len(set(ids)), "duplicate case id"
-    run_ref = {"path": "personal-history-basic-v0/responder-run.json", "sha256": run_sha256}
+    run_ref = {"path": "coverage-declaration-v0/responder-run.json", "sha256": run_sha256}
     labels = {**history_vectors.SEED_LABELS, **SEED_LABELS}
     keys = {**history_vectors.PUB, **PUB}
     corpus = {

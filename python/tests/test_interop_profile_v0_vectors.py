@@ -43,7 +43,6 @@ V = f"v{VERSION}"
 VECTORS = ROOT / "vectors" / f"interop-profile-{V}"
 SPEC = ROOT / "spec" / f"interop-profile-{V}.md"
 # v2 is v1 with one change (v2 P-69), so v1's text holds the pins and the §10.1 bytes it keeps.
-BASE_SPEC = ROOT / "spec" / "interop-profile-v1.md" if VERSION == 2 else SPEC
 # Each set the generator writes, by its --set name: its directory and its root manifest key.
 SETS = {"interop-profile-v0": (VECTORS, f"interop_profile_{V}"),
         "requirement-facts": (ROOT / "vectors" / f"interop-profile-{V}-requirement-facts",
@@ -1145,7 +1144,7 @@ def test_contract_pin_shape():
     assert shx(c["document_jcs"].encode()) == c["contract_digest"]
     assert c["contract_ref"] == f"{c['document']['id']}@{c['document']['version']}"
     assert HEX64.match(c["schema"]["sha256"]) and c["schema"]["name"] == "evidence-contract-v0.json"
-    ec_row = next(line for line in BASE_SPEC.read_text(encoding="utf-8")
+    ec_row = next(line for line in SPEC.read_text(encoding="utf-8")
                   .splitlines() if line.startswith("| EC |"))
     assert c["schema"]["sha256"] in ec_row, "the recorded schema is the one the profile pins as EC"
     for r in c["document"]["requirements"]:
@@ -1168,14 +1167,13 @@ def test_every_case_pins_policy_contract_time_and_cites(case):
 
 
 def test_section_10_1_bytes_are_reused():
-    profile, base = SPEC.read_text(encoding="utf-8"), BASE_SPEC.read_text(encoding="utf-8")
+    profile = SPEC.read_text(encoding="utf-8")
     valid = next(c for c in CASES if c["id"] == "valid-exchange")
     assert valid["inputs"]["request"]["octets_text"] in profile
     env = strict_json(valid["inputs"]["replies"][0]["octets_text"])
     assert env["sig"] in profile
-    # The log material names no identifier, so v2 keeps v1's printed bytes for it.
-    assert all(t in base for t in env["verification_content"])
-    assert DATA["logs"]["log-1"]["checkpoint_hex"] in base
+    assert all(t in profile for t in env["verification_content"])
+    assert DATA["logs"]["log-1"]["checkpoint_hex"] in profile
 
 
 def test_invariance_case_shape():

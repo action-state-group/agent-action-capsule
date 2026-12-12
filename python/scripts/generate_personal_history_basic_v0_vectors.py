@@ -24,21 +24,34 @@ statuses.
 from __future__ import annotations
 
 import argparse
-import base64
 import json
 from pathlib import Path
 from typing import Any
 
 import history_frame
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from coverage_declaration_run import (  # noqa: F401  (the Outcome generator reads some through here)
+    ACCEPTED_PROPS,
+    HISTORY,
+    HISTORY_PROPS,
+    PRIV,
+    PUB,
+    REQUIREMENT,
+    SEED_LABELS,
+    SIGNED,
+    answered,
+    artifact_of,
+    carried,
+    decode,
+    history_props,
+    load_run,
+    resign,
+)
 from generate_interop_profile_v0_vectors import (
     KINDS,
     PROFILE,
     REFUSAL_PROPS,
     b64u,
     cbor,
-    env_props,
     hash_pospair64,
     included_root,
     inclusion_path,
@@ -69,7 +82,6 @@ SPEC = "spec/personal-agent-history-profile-v0.md"
 STATUS = ("Conformance vectors for the informational Personal-Agent History Profile v0, Basic level, "
           "over evidence-interop/0. Every key is a test key derived from a public seed; never use one "
           "for anything else.")
-HISTORY = "personal_history_basic/1"
 J = "application/json"
 
 # The responder that produced responder-run.json, and the commit it ran at.
@@ -78,21 +90,6 @@ RESPONDER = {
     "commit": "14049a70ddb19d7010624e740d97b5e62ddad17b",
     "entry_point": "Book.Respond, driven by producer/main.go from the repository's test/interop/ directory",
 }
-
-SEED_LABELS = {
-    "holder": "personal-agent-history-profile-v0 conformance vectors: holder key",
-    "holder-log": "personal-agent-history-profile-v0 conformance vectors: holder log key",
-    "second-holder": "personal-agent-history-profile-v0 conformance vectors: second holder key",
-}
-PRIV = {name: Ed25519PrivateKey.from_private_bytes(sha(label.encode())) for name, label in SEED_LABELS.items()}
-PUB = {name: k.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex() for name, k in PRIV.items()}
-
-# §6.2: the envelope members its signature covers, when present (IP §6.2).
-SIGNED = ("profile", "request_digest", "subject", "derivation", "anchor", "artifact_digest", "verification",
-          "responder", "issued_at")
-
-HISTORY_PROPS = ["definition_form", "definition_binding", "selection_coverage", "single_signer",
-                 "single_anchor", "artifact_form", "record_kinds"]
 
 # The recipient requirement a Basic level answer is the only evidence for (§6.1).
 CONTRACT = {
@@ -106,7 +103,6 @@ CONTRACT = {
 }
 CONTRACT_REF = f"{CONTRACT['id']}@{CONTRACT['version']}"
 CONTRACT_DIGEST = json_digest(CONTRACT)
-REQUIREMENT = "r-deal-steps"
 EVAL = "2026-10-15T01:00:00Z"
 
 # §2's anchors for a History over several streams. Each is a label digest, not a real checkpoint: at
@@ -168,42 +164,6 @@ ANCHOR_TICK = tick_checkpoint(TICK_ROOTS, 3, "2026-10-15T00:25:00Z")
 ANCHOR_TICK_DIGEST = shx(ANCHOR_TICK["checkpoint"])
 
 
-def load_run(path: Path) -> dict:
-    run = json.loads(path.read_text(encoding="utf-8"))
-    if run["holder_key"] != PUB["holder"] or run["checkpoints"][0]["log_key"]["kid"] != PUB["holder-log"]:
-        raise SystemExit(f"{path}: the run's keys are not this corpus's test keys")
-    return run
-
-
-# ---------------------------------------------------------------------------
-# Envelopes
-# ---------------------------------------------------------------------------
-
-
-def decode(reply: dict) -> dict:
-    return json.loads(reply["octets_text"])
-
-
-def artifact_of(env: dict) -> dict:
-    a = env["artifact"]
-    return json.loads(base64.urlsafe_b64decode(a + "=" * (-len(a) % 4)))
-
-
-def resign(env: dict, key: str, *, artifact: dict | None = None, octets: bytes | None = None, **members: Any) -> dict:
-    """The envelope with ``members`` replaced (and ``artifact``, as JCS octets, or the Artifact
-    ``octets`` as given), signed by ``key``."""
-    out = {k: v for k, v in env.items() if k != "sig"}
-    out.update(members)
-    out["responder"] = PUB[key]
-    if artifact is not None:
-        octets = jcs(artifact).encode()
-    if octets is not None:
-        out["artifact"], out["artifact_digest"] = b64u(octets), shx(octets)
-    body = {k: out[k] for k in SIGNED if k in out}
-    out["sig"] = PRIV[key].sign(jcs(body).encode()).hex()
-    return out
-
-
 def multi_stream(exchange: dict, env: dict, anchor: str) -> tuple[dict, dict]:
     """One deal of the run moved to a stream of its own (§2) and answered at ``anchor``: the request
     names ``anchor``, and the reply is re-signed by the holder key over that request."""
@@ -220,10 +180,6 @@ def multi_stream(exchange: dict, env: dict, anchor: str) -> tuple[dict, dict]:
     return req, carried(reply)
 
 
-def carried(env: dict) -> dict:
-    return {"media_type": J, "octets_text": jcs(env)}
-
-
 def request_digest(exchange: dict) -> str:
     return shx(exchange["request"]["octets_text"].encode())
 
@@ -231,24 +187,6 @@ def request_digest(exchange: dict) -> str:
 # ---------------------------------------------------------------------------
 # Expected values
 # ---------------------------------------------------------------------------
-
-ACCEPTED_PROPS = env_props(verification_binding="NOT_PRESENT", anchor_inclusion="NOT_CHECKED")
-
-
-def answered(env: dict, **over: str) -> dict:
-    """One envelope's IP result (§6.1): its properties, its §6.1 acceptance and its IP §8 row."""
-    props = dict(ACCEPTED_PROPS, **over)
-    accepted = not over
-    return {"message_type": "envelope", "subject": env["subject"], "properties": props, "accepted": accepted,
-            "requirements": {REQUIREMENT: mapped("envelope-4" if accepted else "envelope-2")},
-            "claim": {"evidence": [ref(env["artifact_digest"])], "proofs": []}}
-
-
-def history_props(**over: str) -> dict:
-    props = dict.fromkeys(HISTORY_PROPS, "PASS")
-    props.update(over)
-    return props
-
 
 FAILED, COMPLETED, NO_STEP = ("with a recorded failed step", "with recorded completed steps only",
                               "with no recorded step")
