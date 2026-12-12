@@ -93,19 +93,19 @@ Table of Contents
      4.5.  The Three-State Discipline  . . . . . . . . . . . . . . .  17
      4.6.  Mapping to a Requirement-Satisfaction Status  . . . . . .  18
      4.7.  Unavailable-Window Statements . . . . . . . . . . . . . .  19
-   5.  Caller Invariance . . . . . . . . . . . . . . . . . . . . . .  20
-   6.  The Symmetric Ask . . . . . . . . . . . . . . . . . . . . . .  21
-     6.1.  Recording the Exchange  . . . . . . . . . . . . . . . . .  22
-   7.  Derivation-Scoped Disclosure  . . . . . . . . . . . . . . . .  22
-     7.1.  The History Card  . . . . . . . . . . . . . . . . . . . .  22
-       7.1.1.  history_card/1  . . . . . . . . . . . . . . . . . . .  23
-       7.1.2.  history_card/2  . . . . . . . . . . . . . . . . . . .  23
-       7.1.3.  Checkpoints Between Listed Entries  . . . . . . . . .  25
-   8.  Retention Commitments . . . . . . . . . . . . . . . . . . . .  26
-   9.  Responder Keys  . . . . . . . . . . . . . . . . . . . . . . .  27
-   10. Bindings  . . . . . . . . . . . . . . . . . . . . . . . . . .  28
-     10.1.  Carriage Rules . . . . . . . . . . . . . . . . . . . . .  28
-     10.2.  HTTP API . . . . . . . . . . . . . . . . . . . . . . . .  29
+   5.  Caller Invariance . . . . . . . . . . . . . . . . . . . . . .  21
+   6.  The Symmetric Ask . . . . . . . . . . . . . . . . . . . . . .  22
+     6.1.  Recording the Exchange  . . . . . . . . . . . . . . . . .  23
+   7.  Derivation-Scoped Disclosure  . . . . . . . . . . . . . . . .  23
+     7.1.  The History Card  . . . . . . . . . . . . . . . . . . . .  23
+       7.1.1.  history_card/1  . . . . . . . . . . . . . . . . . . .  24
+       7.1.2.  history_card/2  . . . . . . . . . . . . . . . . . . .  24
+       7.1.3.  Checkpoints Between Listed Entries  . . . . . . . . .  26
+   8.  Retention Commitments . . . . . . . . . . . . . . . . . . . .  27
+   9.  Responder Keys  . . . . . . . . . . . . . . . . . . . . . . .  28
+   10. Bindings  . . . . . . . . . . . . . . . . . . . . . . . . . .  29
+     10.1.  Carriage Rules . . . . . . . . . . . . . . . . . . . . .  29
+     10.2.  HTTP API . . . . . . . . . . . . . . . . . . . . . . . .  30
 
 
 
@@ -114,32 +114,32 @@ Mih                       Expires 15 June 2027                  [Page 2]
 Internet-Draft              Evidence Request               December 2026
 
 
-       10.2.1.  Discovery: the Manifest  . . . . . . . . . . . . . .  29
-       10.2.2.  Asking . . . . . . . . . . . . . . . . . . . . . . .  31
-       10.2.3.  Retries and Replay . . . . . . . . . . . . . . . . .  32
-       10.2.4.  Pending and Polling (Optional) . . . . . . . . . . .  32
-       10.2.5.  Caching  . . . . . . . . . . . . . . . . . . . . . .  33
-     10.3.  A2A Binding  . . . . . . . . . . . . . . . . . . . . . .  33
-     10.4.  MCP Binding  . . . . . . . . . . . . . . . . . . . . . .  34
-     10.5.  Wake . . . . . . . . . . . . . . . . . . . . . . . . . .  35
-   11. Requester Authentication (Optional) . . . . . . . . . . . . .  36
-   12. Security Considerations . . . . . . . . . . . . . . . . . . .  37
-   13. Privacy Considerations  . . . . . . . . . . . . . . . . . . .  39
-   14. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  40
-     14.1.  Evidence Request Refusal Reasons . . . . . . . . . . . .  40
-     14.2.  Evidence Request Derivations . . . . . . . . . . . . . .  42
-     14.3.  Well-Known URI . . . . . . . . . . . . . . . . . . . . .  42
-   15. References  . . . . . . . . . . . . . . . . . . . . . . . . .  42
-     15.1.  Normative References . . . . . . . . . . . . . . . . . .  43
-     15.2.  Informative References . . . . . . . . . . . . . . . . .  44
-   Appendix A.  Other Carriages (Informative)  . . . . . . . . . . .  46
-     A.1.  Relay Mailbox . . . . . . . . . . . . . . . . . . . . . .  46
-     A.2.  Peer-to-Peer Stream . . . . . . . . . . . . . . . . . . .  47
-     A.3.  A Route Resolved Through Delegated Routing  . . . . . . .  47
-   Appendix B.  Worked Example: An Unavailable Window  . . . . . . .  47
-   Changes from -03  . . . . . . . . . . . . . . . . . . . . . . . .  48
-   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  49
-   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  49
+       10.2.1.  Discovery: the Manifest  . . . . . . . . . . . . . .  30
+       10.2.2.  Asking . . . . . . . . . . . . . . . . . . . . . . .  32
+       10.2.3.  Retries and Replay . . . . . . . . . . . . . . . . .  33
+       10.2.4.  Pending and Polling (Optional) . . . . . . . . . . .  33
+       10.2.5.  Caching  . . . . . . . . . . . . . . . . . . . . . .  34
+     10.3.  A2A Binding  . . . . . . . . . . . . . . . . . . . . . .  34
+     10.4.  MCP Binding  . . . . . . . . . . . . . . . . . . . . . .  35
+     10.5.  Wake . . . . . . . . . . . . . . . . . . . . . . . . . .  36
+   11. Requester Authentication (Optional) . . . . . . . . . . . . .  37
+   12. Security Considerations . . . . . . . . . . . . . . . . . . .  38
+   13. Privacy Considerations  . . . . . . . . . . . . . . . . . . .  40
+   14. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  41
+     14.1.  Evidence Request Refusal Reasons . . . . . . . . . . . .  42
+     14.2.  Evidence Request Derivations . . . . . . . . . . . . . .  44
+     14.3.  Well-Known URI . . . . . . . . . . . . . . . . . . . . .  44
+   15. References  . . . . . . . . . . . . . . . . . . . . . . . . .  44
+     15.1.  Normative References . . . . . . . . . . . . . . . . . .  45
+     15.2.  Informative References . . . . . . . . . . . . . . . . .  46
+   Appendix A.  Other Carriages (Informative)  . . . . . . . . . . .  48
+     A.1.  Relay Mailbox . . . . . . . . . . . . . . . . . . . . . .  48
+     A.2.  Peer-to-Peer Stream . . . . . . . . . . . . . . . . . . .  49
+     A.3.  A Route Resolved Through Delegated Routing  . . . . . . .  49
+   Appendix B.  Worked Example: An Unavailable Window  . . . . . . .  49
+   Changes from -03  . . . . . . . . . . . . . . . . . . . . . . . .  50
+   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  51
+   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  51
 
 1.  Introduction
 
@@ -595,8 +595,8 @@ Internet-Draft              Evidence Request               December 2026
    The coverage field carries *exactly one* of two members.  A responder
    first checks that each member present has a conforming value,
    refusing a non-conforming one with request_malformed; a request
-   carrying both members, or neither, is then refused with
-   coverage_unsatisfiable.
+   carrying both members, or neither, is then malformed, and the
+   responder MUST refuse it with coverage_unsatisfiable.
 
    *expected_pin (digest):* the requester already holds, obtained out of
    band, a specific anchor (for example a published checkpoint) and
@@ -681,9 +681,10 @@ Internet-Draft              Evidence Request               December 2026
    (Appendix A.3).  It is a hint for the binding: it MUST NOT influence
    the artifact, it is not a subject, and it is not identity.  A
    responder is authenticated by its signature on the reply, never by
-   the route (Section 9).  The field exists so that the route attempted
-   is part of the requester's record of asking, and of any absence it
-   records.
+   the route: a requester MUST NOT treat a route as the responder's
+   identity, and MUST authenticate every reply under a responder key
+   (Section 9).  The field exists so that the route attempted is part of
+   the requester's record of asking, and of any absence it records.
 
 3.7.  Principal Reference
 
@@ -724,7 +725,6 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-
 Mih                       Expires 15 June 2027                 [Page 13]
 
 Internet-Draft              Evidence Request               December 2026
@@ -756,8 +756,9 @@ Internet-Draft              Evidence Request               December 2026
    neither subject, coverage, nor the records served.  A declaration is
    what the responder says it offers, not proof (Section 12).  A
    responder that does not implement the field ignores it, malformed or
-   not, and its artifact carries no declaration; a requester MUST NOT
-   read a missing declaration as a statement about any category.
+   not, and its artifact carries no declaration.  A requester MUST NOT
+   rely on categories being understood, and MUST NOT read a missing
+   declaration as a statement about any category.
 
 4.  Interaction Outcomes
 
@@ -777,7 +778,6 @@ Internet-Draft              Evidence Request               December 2026
 
    1.  *The artifact:* the evidence bytes, or a derivation result
        (Section 3.3), identified by digest.
-
 
 
 
@@ -853,8 +853,9 @@ Internet-Draft              Evidence Request               December 2026
        or answer, a full replay cache, a transient fault), whoever
        asked, so that policy_declined and not_authorized remain
        statements about policy. request_unauthenticated states that the
-       request carries a requester authentication (Section 11) that does
-       not verify.
+       request's requester authentication (Section 11) fails: its
+       signature, the binding of its key, its time window, or its replay
+       check.
 
    3.  *An issuance time,* which MUST be present and covered by the
        signature, so a recorded refusal cannot be presented as current
@@ -892,7 +893,6 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-
 Mih                       Expires 15 June 2027                 [Page 16]
 
 Internet-Draft              Evidence Request               December 2026
@@ -906,17 +906,17 @@ Internet-Draft              Evidence Request               December 2026
    route and binding attempted, and the window in which no answer came.
    A network partition, a crashed responder, an intermediary that
    dropped the reply, and a responder ignoring the request produce
-   identical absences, and the record SHOULD NOT embellish an absence
-   with inferred intent.
+   identical absences, and the requester MUST NOT infer intent from an
+   absence or embellish its record with one.
 
-   An absence record SHOULD cite any retention commitment the requester
-   holds for the subject.  Absence inside an outstanding commitment is
-   chargeable to the responder that signed it; absence without one is
-   evidence only of the attempt.  A commitment changes whom the absence
-   is evidence _against_, not what it is.  A later unavailable-window
-   statement (Section 4.7) does not alter, retract, or annotate the
-   absence record; it changes only how a reader that holds both shows
-   it.
+   An absence record SHOULD cite the route attempted and any retention
+   commitment the requester holds for the subject.  Absence inside an
+   outstanding commitment is chargeable to the responder that signed it;
+   absence without one is evidence only of the attempt.  A commitment
+   changes whom the absence is evidence _against_, not what it is.  A
+   later unavailable-window statement (Section 4.7) does not alter,
+   retract, or annotate the absence record; it changes only how a reader
+   that holds both shows it.
 
 4.5.  The Three-State Discipline
 
@@ -930,20 +930,20 @@ Internet-Draft              Evidence Request               December 2026
       intermediary's page, a task failure or an error flag is never a
       refusal, and no party (requester, intermediary, gateway or
       recording system) may manufacture a refusal from one or from a
-      timeout.  A refusal exists only if the responder signed one.
+      timeout.  A refusal exists only if the responder signed one, and a
+      requester's records MUST keep "they refused" (their signature,
+      their reason) and "they did not answer" (my attempt, my window) as
+      distinct facts.
 
    *  *Refusal is never degraded into absence.* A requester that
       receives a valid refusal SHOULD record it as such.
 
    *  *An unverifiable artifact is not a fourth outcome.* It is recorded
-      as a reply received that failed verification, never as a grant.
+      as a reply received that failed verification, and requesters
+      SHOULD NOT record it as a grant.
 
    *  *Pending is never recorded as absence* until the window closes.
 
-   *  *Neither a retention commitment nor an unavailable-window
-      statement converts an absence into a refusal.* Both are signed,
-      but neither answers a request.  A reader that holds a covering
-      statement MUST NOT show the absence as if no statement existed.
 
 
 
@@ -954,11 +954,61 @@ Mih                       Expires 15 June 2027                 [Page 17]
 Internet-Draft              Evidence Request               December 2026
 
 
+   *  *Neither a retention commitment nor an unavailable-window
+      statement converts an absence into a refusal.* Both are signed,
+      but neither answers a request.  A reader that holds a covering
+      statement MUST NOT show the absence as if no statement existed.
+
 4.6.  Mapping to a Requirement-Satisfaction Status
 
    This document defines no requirement-satisfaction vocabulary.  A
    deployment composing it with an evidence-contract layer typically
    derives one; the mapping shape is informative:
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Mih                       Expires 15 June 2027                 [Page 18]
+
+Internet-Draft              Evidence Request               December 2026
+
 
     +===========================+=====================================+
     | Outcome                   | Typically maps to (illustrative)    |
@@ -999,17 +1049,6 @@ Internet-Draft              Evidence Request               December 2026
 
                                   Table 4
 
-
-
-
-
-
-
-Mih                       Expires 15 June 2027                 [Page 18]
-
-Internet-Draft              Evidence Request               December 2026
-
-
 4.7.  Unavailable-Window Statements
 
    A responder that cannot answer for a period, for example because it
@@ -1017,6 +1056,15 @@ Internet-Draft              Evidence Request               December 2026
    an absence it can show only as silence.  A responder MAY instead seal
    an *unavailable-window statement* into one of its own evidence
    streams, carrying:
+
+
+
+
+
+Mih                       Expires 15 June 2027                 [Page 19]
+
+Internet-Draft              Evidence Request               December 2026
+
 
    1.  start and end: the period the responder states it was
        unavailable, as times in the representation used for deadline.
@@ -1059,18 +1107,20 @@ Internet-Draft              Evidence Request               December 2026
    MUST NOT show any other member as the reason.  The list changes only
    with a revision of this document; it is not a registry.
 
-
-
-Mih                       Expires 15 June 2027                 [Page 19]
-
-Internet-Draft              Evidence Request               December 2026
-
-
    A statement *covers* an absence when it is signed by the key a reply
    to the absent request would have been authenticated by (Section 9),
    is registered and well formed, and its period from start to end, both
    included, shares at least one instant with the absence's waiting
    window.  A reader that holds an absence and a statement covering it:
+
+
+
+
+
+Mih                       Expires 15 June 2027                 [Page 20]
+
+Internet-Draft              Evidence Request               December 2026
+
 
    1.  MUST show the absence as "no answer; holder states
        unavailability", with the reason_class and the stated period, and
@@ -1117,7 +1167,13 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-Mih                       Expires 15 June 2027                 [Page 20]
+
+
+
+
+
+
+Mih                       Expires 15 June 2027                 [Page 21]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -1173,7 +1229,7 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-Mih                       Expires 15 June 2027                 [Page 21]
+Mih                       Expires 15 June 2027                 [Page 22]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -1229,7 +1285,7 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-Mih                       Expires 15 June 2027                 [Page 22]
+Mih                       Expires 15 June 2027                 [Page 23]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -1285,7 +1341,7 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-Mih                       Expires 15 June 2027                 [Page 23]
+Mih                       Expires 15 June 2027                 [Page 24]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -1341,7 +1397,7 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-Mih                       Expires 15 June 2027                 [Page 24]
+Mih                       Expires 15 June 2027                 [Page 25]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -1397,7 +1453,7 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-Mih                       Expires 15 June 2027                 [Page 25]
+Mih                       Expires 15 June 2027                 [Page 26]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -1453,7 +1509,7 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-Mih                       Expires 15 June 2027                 [Page 26]
+Mih                       Expires 15 June 2027                 [Page 27]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -1509,16 +1565,18 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-Mih                       Expires 15 June 2027                 [Page 27]
+Mih                       Expires 15 June 2027                 [Page 28]
 
 Internet-Draft              Evidence Request               December 2026
 
 
    A stranger therefore climbs a short ladder without any negotiation
-   protocol: public static resources first (the manifest, checkpoints
-   and history card, checked against a key from source 3), then the
-   counterparty key it recorded from a first exchange (source 1), then
-   enrolment (source 2).
+   protocol.  First, what any requester may have: the unsigned manifest
+   says how to ask, and checkpoints and a history card verify under a
+   key from source 3.  Then a first exchange: its reply's key is self-
+   asserted, and becomes source 1 for later exchanges only once the
+   requester has checked it otherwise or accepts it on first use, which
+   is its policy.  Then enrolment (source 2).
 
 10.  Bindings
 
@@ -1563,9 +1621,7 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-
-
-Mih                       Expires 15 June 2027                 [Page 28]
+Mih                       Expires 15 June 2027                 [Page 29]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -1574,7 +1630,9 @@ Internet-Draft              Evidence Request               December 2026
        carriage decides whether a responder answers, never what a given
        subject under a given anchor yields.  A responder that declines
        puts a signed refusal in the reply position, or sends no reply.
-       A carriage error is never a refusal (Section 4.5).
+       A carriage error, task failure or error flag is never a refusal,
+       and a responder MUST NOT present one as its refusal
+       (Section 4.5).
 
    6.  *Classified by the reply bytes.* A requester classifies what it
        receives by the reply bytes alone.  Status codes, task states,
@@ -1619,9 +1677,7 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-
-
-Mih                       Expires 15 June 2027                 [Page 29]
+Mih                       Expires 15 June 2027                 [Page 30]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -1644,8 +1700,8 @@ Internet-Draft              Evidence Request               December 2026
    |                |            | responder answers (Section 3.1)     |
    +----------------+------------+-------------------------------------+
    | bindings       | REQUIRED   | binding tokens: http, a2a, mcp, and |
-   |                |            | the token of any other carriage the |
-   |                |            | responder offers                    |
+   |                |            | any token a listed profile defines  |
+   |                |            | for another carriage                |
    +----------------+------------+-------------------------------------+
    | profiles       | OPTIONAL   | identifiers of deployment profiles  |
    |                |            | the responder implements            |
@@ -1677,7 +1733,7 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-Mih                       Expires 15 June 2027                 [Page 30]
+Mih                       Expires 15 June 2027                 [Page 31]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -1687,20 +1743,20 @@ Internet-Draft              Evidence Request               December 2026
    a text string or a non-empty array of text strings sorted by code
    point with no duplicates.  The manifest has no number, boolean or
    nested map, so a count or a structure has no place to go, and two
-   honest manifests are byte-equal under JCS.  A responder MUST NOT
-   include members or tokens beyond those defined by this document and
-   by the profiles it lists; a requester ignores a member or token it
-   does not know.
+   honest copies of one responder's manifest are byte-equal under JCS.
+   No stream identifier is listed, since no request member names a
+   stream.  A responder MUST NOT include members or tokens beyond those
+   defined by this document and by the profiles it lists; a requester
+   ignores a member or token it does not know.
 
    The response body is the JCS serialization of the manifest, with
-   media type application/json.  The resource is static and carries no
-   envelope.  A responder MUST serve the same manifest to every
-   requester, authenticated or not, and the same value over every
-   binding that carries one (the A2A extension params, the MCP
-   evidence_manifest tool): a manifest tailored to its caller is a per-
-   audience statement.  The manifest is unsigned; nothing in it,
-   including any key it mentions, is evidence of the responder's
-   identity (Section 9).
+   media type application/json.  The manifest carries no envelope.  A
+   responder MUST serve the same manifest to every requester,
+   authenticated or not, and the same value over every binding that
+   carries one (the A2A extension params, the MCP evidence_manifest
+   tool): a manifest tailored to its caller is a per-audience statement.
+   The manifest is unsigned; nothing in it, including any key it
+   mentions, is evidence of the responder's identity (Section 9).
 
    How a requester learns the origin is outside this document, and
    nothing here depends on any directory.  Directories are one way: an
@@ -1733,7 +1789,7 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-Mih                       Expires 15 June 2027                 [Page 31]
+Mih                       Expires 15 June 2027                 [Page 32]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -1766,14 +1822,16 @@ Internet-Draft              Evidence Request               December 2026
 
    HTTP clients and intermediaries retry POSTs.  A request whose bytes
    are identical to one the responder has already answered is a retry,
-   never a replay.  A responder that checks replays keeps, for its
+   never a replay.  A responder that checks replays MUST keep, for its
    replay window, the reply it returned for each request digest, and
-   answers identical bytes with that stored reply, byte for byte.  Only
-   different request bytes that reuse a nonce the responder has seen
-   from the same authenticated requester within the window are a replay,
-   refused with request_unauthenticated.  A responder that keeps no
-   stored reply answers a retry afresh.  Every request that is
-   authenticated carries a nonce (Section 3.5).
+   MUST answer identical bytes within that window with the stored reply,
+   byte for byte, without checking the retry's authentication time
+   window again.  Only different request bytes that reuse a nonce the
+   responder has seen from the same authenticated requester within the
+   window are a replay, refused with request_unauthenticated (or
+   uniformly policy_declined).  A responder that checks no replays
+   answers a retry afresh.  Every authenticated request carries a nonce
+   (Section 3.5).
 
 10.2.4.  Pending and Polling (Optional)
 
@@ -1782,20 +1840,23 @@ Internet-Draft              Evidence Request               December 2026
    naming a status resource.  The Location URL is opaque and chosen by
    the server: it MUST NOT be derivable from the request bytes or their
    digest alone, since a digest of a low-entropy request can be guessed.
-   A retry of the same request bytes MUST receive the same Location.  A
-   GET of the status resource MUST carry the same authentication as the
-   POST, if the POST carried any.  While the request is pending the GET
-   answers 204 (No Content), and once answered it returns the reply as a
+   A retry of the same request bytes MUST receive the same Location.
+   When the POST was authenticated, a GET of the status resource MUST
 
 
 
-Mih                       Expires 15 June 2027                 [Page 32]
+Mih                       Expires 15 June 2027                 [Page 33]
 
 Internet-Draft              Evidence Request               December 2026
 
 
-   200 response would to the POST.  A 202 is not a reply and records
-   nothing; any other response to the GET is not a reply.
+   carry an HTTP Message Signature under the same key, covering @method
+   and @target-uri (Section 11), and the server answers no other GET of
+   it; otherwise the unguessable Location is the only control.  While
+   the request is pending the GET answers 204 (No Content), and once
+   answered it returns the reply as a 200 response would to the POST.  A
+   202 is not a reply and records nothing; any other response to the GET
+   is not a reply.
 
    A responder without inbound reachability MAY be served by a gateway
    that answers the POST with 202 and an opaque Location, relays the
@@ -1805,6 +1866,9 @@ Internet-Draft              Evidence Request               December 2026
    reply undetected, because the requester verifies the reply under the
    responder's key (Section 9), not the gateway's.  A gateway that
    cannot reach the responder sends no reply; it never sends a refusal.
+   A gateway relays only the request bytes, so a requester signature
+   (Section 11) reaches the responder only if the two agree on how the
+   gateway checks it; this document does not define that.
 
 10.2.5.  Caching
 
@@ -1813,10 +1877,11 @@ Internet-Draft              Evidence Request               December 2026
    cached reply served for another request would carry the wrong request
    digest, and a cached "pending" would hide an answer.  A pinned static
    resource is the same bytes for every client by construction and MAY
-   be served with Cache-Control: immutable ([RFC8246]).  Nothing else
-   this API serves is cacheable: the manifest, problem details and every
-   other response carry Cache-Control: no-store.  A requester may keep a
-   manifest it fetched for its own use.
+   be served with a freshness lifetime and Cache-Control: immutable
+   ([RFC8246]).  Nothing else this API serves is cacheable: the
+   manifest, problem details and every other response carry Cache-
+   Control: no-store.  A requester may keep a manifest it fetched for
+   its own use.
 
 10.3.  A2A Binding
 
@@ -1829,8 +1894,17 @@ Internet-Draft              Evidence Request               December 2026
    exactly https://datatracker.ietf.org/doc/draft-mih-agent-evidence-
    request/, required set to false, and the manifest (Section 10.2.1) as
    params.  A responder MUST NOT advertise this binding under any other
-   URI.  The Agent Card SHOULD list application/json and application/
-   cbor among its default input and output modes.
+   URI.  The Agent Card SHOULD list application/json, and application/
+   cbor when the responder accepts it, among its default input and
+   output modes.
+
+
+
+
+Mih                       Expires 15 June 2027                 [Page 34]
+
+Internet-Draft              Evidence Request               December 2026
+
 
    *Request.* The request is one Message with role user, whose parts
    hold exactly one Part whose raw is the request bytes and whose
@@ -1842,14 +1916,6 @@ Internet-Draft              Evidence Request               December 2026
    starts its own task.  If the requester sets accepted output modes,
    they MUST include the request's media type.  A Message that holds the
    request in any other form (a data or text part, metadata, or a raw
-
-
-
-Mih                       Expires 15 June 2027                 [Page 33]
-
-Internet-Draft              Evidence Request               December 2026
-
-
    part of another media type) carries no request bytes to digest; it is
    not a request, and the responder MUST NOT answer it with an artifact
    response or a refusal.
@@ -1888,6 +1954,14 @@ Internet-Draft              Evidence Request               December 2026
    request, the request bytes in base64url without padding (Section 5 of
    [RFC4648]), and media_type, one of the two media types of
    Section 10.1.  The input schema admits no other member.  The request
+
+
+
+Mih                       Expires 15 June 2027                 [Page 35]
+
+Internet-Draft              Evidence Request               December 2026
+
+
    member MUST NOT be annotated to be copied into an HTTP header, which
    would expose it to intermediaries (Section 13).  Arguments without
    this form (a member missing or extra, request not base64url, another
@@ -1895,16 +1969,6 @@ Internet-Draft              Evidence Request               December 2026
    them with an artifact response or a refusal.  Arguments with this
    form that decode to bytes that are not a well-formed request are a
    request, refused request_malformed.
-
-
-
-
-
-
-Mih                       Expires 15 June 2027                 [Page 34]
-
-Internet-Draft              Evidence Request               December 2026
-
 
    *Reply.* Both an artifact response and a refusal are returned as a
    complete tool result, with the error flag false, whose
@@ -1946,27 +2010,28 @@ Internet-Draft              Evidence Request               December 2026
    of this exchange: it is not a request, a reply, a refusal or an
    absence, it is covered by no signature this document defines, and the
    carriage rules are unchanged.  The party fetches the bytes over the
+
+
+
+Mih                       Expires 15 June 2027                 [Page 36]
+
+Internet-Draft              Evidence Request               December 2026
+
+
    carriage and handles them as if no wake had been sent.  A forged or
    replayed wake costs a needless fetch, and a suppressed one can delay
    a party past a deadline, so a requester checks the carriage itself
    before it records an absence.
 
-   *Binding to MCP Events.* A wake is delivered under the MCP Events
-   extension (io.modelcontextprotocol/events, [MCP-EVENTS]) as an event
-   type named evidence_request.arrived, listed for poll or push
-
-
-
-Mih                       Expires 15 June 2027                 [Page 35]
-
-Internet-Draft              Evidence Request               December 2026
-
-
-   delivery, or both.  Its inputSchema admits no arguments, its
-   payloadSchema admits exactly the members above, and the event's data
-   is the wake.  Where a carriage_id exists, the server also uses it as
-   the event's eventId, so that a repeated event is recognized.  An
-   example occurrence in a poll result, with illustrative values:
+   *Binding to MCP Events.* A party that sends a wake to an MCP client
+   MUST deliver it under the MCP Events extension
+   (io.modelcontextprotocol/events, [MCP-EVENTS]) as an event type named
+   evidence_request.arrived, listed for poll or push delivery, or both.
+   Its inputSchema admits no arguments, its payloadSchema admits exactly
+   the members above, and the event's data is the wake.  Where a
+   carriage_id exists, the server also uses it as the event's eventId,
+   so that a repeated event is recognized.  An example occurrence in a
+   poll result, with illustrative values:
 
    {
      "eventId": "c-0001",
@@ -1980,21 +2045,35 @@ Internet-Draft              Evidence Request               December 2026
    }
 
    Other push paths (for example, webhooks) may deliver the same
-   pointer; this document does not specify them.
+   pointer; this document does not specify them.  A webhook needs a
+   callback the party can be reached at, which a party without inbound
+   reachability lacks.
 
 11.  Requester Authentication (Optional)
 
    Nothing in the core of this document authenticates a requester.  A
    responder MAY require it, and this section defines the one mechanism
    for the HTTP API.  Over A2A and MCP, the carriage's own
-   authentication serves, and this document adds none.  Whatever the
-   binding, authentication decides *whether* a responder answers, never
-   *what* a given subject under a given anchor yields (Section 5).
+   authentication serves, and this document adds none.  A request is
+   *authenticated* when the responder checks a requester authentication
+   bound to it: over HTTP, the signature below; over A2A or MCP, the
+   carriage's.  An authenticated request without a nonce is refused
+   request_malformed.  Whatever the binding, authentication decides
+   *whether* a responder answers, never *what* a given subject under a
+   given anchor yields (Section 5).
 
    A requester authenticates a POST with an HTTP Message Signature
    [RFC9421].  The signature MUST cover the @method and @target-uri
    derived components and the Content-Digest field [RFC9530] computed
    over the request bytes, and its parameters MUST include created and
+
+
+
+Mih                       Expires 15 June 2027                 [Page 37]
+
+Internet-Draft              Evidence Request               December 2026
+
+
    keyid.  The signature and the Content-Digest field are carriage
    (Section 10.1 rule 4): they are not part of the request, not covered
    by the request digest, and never recorded in the artifact.  An
@@ -2006,17 +2085,11 @@ Internet-Draft              Evidence Request               December 2026
    accepts or requires authentication, so a stranger knows what it needs
    before it asks; it never lists accepted keys.  A responder that does
    not accept a request's authentication (a signature that does not
-   verify, an unknown or unaccepted key, a created outside its window, a
+   verify, a key it does not know, a created outside its window, a
    replayed nonce) refuses with request_unauthenticated, or uniformly
-   with policy_declined (Section 4.2).  An authentication challenge from
-   an intermediary is not a reply (Section 10.2.2).
-
-
-
-Mih                       Expires 15 June 2027                 [Page 36]
-
-Internet-Draft              Evidence Request               December 2026
-
+   with policy_declined (Section 4.2).  A known requester its policy
+   does not serve is refused not_authorized.  An authentication
+   challenge from an intermediary is not a reply (Section 10.2.2).
 
 12.  Security Considerations
 
@@ -2049,6 +2122,14 @@ Internet-Draft              Evidence Request               December 2026
    *Integrity is not coverage.* The exchange establishes that an
    artifact verifies against an anchor and is the same for every asker.
    It never proves that the responder's evidence is complete: a
+
+
+
+Mih                       Expires 15 June 2027                 [Page 38]
+
+Internet-Draft              Evidence Request               December 2026
+
+
    responder that never recorded an event, or keeps a second stream it
    is never asked about, produces verifiable, invariant answers with the
    event absent.  Counterparty-held records are the complement
@@ -2064,15 +2145,6 @@ Internet-Draft              Evidence Request               December 2026
    be wrong, stale or adversarial; a reply signed by a key other than
    the responder's is not a reply from the responder, whatever route or
    gateway it arrived by.
-
-
-
-
-
-Mih                       Expires 15 June 2027                 [Page 37]
-
-Internet-Draft              Evidence Request               December 2026
-
 
    *Intermediaries and gateways.* Proxies, gateways and event
    infrastructure can drop, delay or replay bytes, and can answer with
@@ -2092,17 +2164,28 @@ Internet-Draft              Evidence Request               December 2026
    Authorization stays responder policy; signed refusals make the
    pattern demonstrable from the accumulated records of the refused.  A
    signed refusal is a statement the responder may later be confronted
-   with, including a no_such_subject for a subject it later serves.
+   with, including a no_such_subject for a subject it later serves, and
+   responders SHOULD choose reason tokens with the care they give any
+   signed statement.
 
-   *A retention commitment is a promise, not availability,* and the
-   symmetric ask closes omission, not fabrication: a counterparty's half
-   proves that an exchange existed and what each side committed to, not
-   that the content either recorded is true.
+   *A retention commitment is a promise, not availability:* deployments
+   SHOULD NOT present one as a guarantee that the evidence will be
+   there.  The symmetric ask closes omission, not fabrication: a
+   counterparty's half proves that an exchange existed and what each
+   side committed to, not that the content either recorded is true.
 
    *An unavailable-window statement is the responder's word.* A
    responder can state a window it was never in, or a flattering class;
    the statement is attributable because it is signed and registered,
    and a counterparty's records can contradict it.  A statement
+
+
+
+Mih                       Expires 15 June 2027                 [Page 39]
+
+Internet-Draft              Evidence Request               December 2026
+
+
    registered after an absence may have been written to explain it away,
    which the "stated afterwards" label shows; the label holds only
    because the registration time comes from a receipt by a service the
@@ -2122,14 +2205,6 @@ Internet-Draft              Evidence Request               December 2026
    posture does not extend to load shedding.  Load shedding MUST NOT
    take the form of caller-variant artifacts.  Because capacity_exceeded
    never breaches a retention commitment, flooding cannot manufacture
-
-
-
-Mih                       Expires 15 June 2027                 [Page 38]
-
-Internet-Draft              Evidence Request               December 2026
-
-
    broken commitments; the converse is that a responder can withhold a
    committed subject indefinitely by answering capacity_exceeded, and a
    requester can only retry and treat the status as unknown
@@ -2158,6 +2233,15 @@ Internet-Draft              Evidence Request               December 2026
    requires deployments to have one wherever digests are relied on to
    conceal enumerable content.
 
+
+
+
+
+Mih                       Expires 15 June 2027                 [Page 40]
+
+Internet-Draft              Evidence Request               December 2026
+
+
    *Reason tokens, coverage probes and history cards leak.* The
    difference between no_such_subject and not_authorized reveals whether
    the subject exists.  A size-based min_freshness is a threshold query:
@@ -2176,15 +2260,6 @@ Internet-Draft              Evidence Request               December 2026
    exchange request learns that the two parties interacted, and an
    identifier naming a person leaks that name to every party that sees
    the request.
-
-
-
-
-
-Mih                       Expires 15 June 2027                 [Page 39]
-
-Internet-Draft              Evidence Request               December 2026
-
 
    *The ask itself leaks interest.* Asking about a subject reveals that
    the requester cares about it, to the responder and to intermediaries.
@@ -2209,6 +2284,19 @@ Internet-Draft              Evidence Request               December 2026
    disclosed to every reader of its stream.
 
 14.  IANA Considerations
+
+
+
+
+
+
+
+
+
+Mih                       Expires 15 June 2027                 [Page 41]
+
+Internet-Draft              Evidence Request               December 2026
+
 
 14.1.  Evidence Request Refusal Reasons
 
@@ -2237,7 +2325,31 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-Mih                       Expires 15 June 2027                 [Page 40]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Mih                       Expires 15 June 2027                 [Page 42]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -2293,7 +2405,7 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-Mih                       Expires 15 June 2027                 [Page 41]
+Mih                       Expires 15 June 2027                 [Page 43]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -2335,7 +2447,7 @@ Internet-Draft              Evidence Request               December 2026
 
    Change controller:  IETF
 
-   Specification document(s):  This document, Section 10.2.1
+   Specification document(s):  This document, Section 10.2
 
    Status:  provisional
 
@@ -2349,7 +2461,7 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-Mih                       Expires 15 June 2027                 [Page 42]
+Mih                       Expires 15 June 2027                 [Page 44]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -2405,7 +2517,7 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-Mih                       Expires 15 June 2027                 [Page 43]
+Mih                       Expires 15 June 2027                 [Page 45]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -2461,7 +2573,7 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-Mih                       Expires 15 June 2027                 [Page 44]
+Mih                       Expires 15 June 2027                 [Page 46]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -2517,7 +2629,7 @@ Internet-Draft              Evidence Request               December 2026
 
 
 
-Mih                       Expires 15 June 2027                 [Page 45]
+Mih                       Expires 15 June 2027                 [Page 47]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -2573,7 +2685,7 @@ A.1.  Relay Mailbox
 
 
 
-Mih                       Expires 15 June 2027                 [Page 46]
+Mih                       Expires 15 June 2027                 [Page 48]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -2629,7 +2741,7 @@ Appendix B.  Worked Example: An Unavailable Window
 
 
 
-Mih                       Expires 15 June 2027                 [Page 47]
+Mih                       Expires 15 June 2027                 [Page 49]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -2685,7 +2797,7 @@ Changes from -03
 
 
 
-Mih                       Expires 15 June 2027                 [Page 48]
+Mih                       Expires 15 June 2027                 [Page 50]
 
 Internet-Draft              Evidence Request               December 2026
 
@@ -2707,10 +2819,13 @@ Internet-Draft              Evidence Request               December 2026
       Repeated prose on silence, errors and stale caches is merged into
       Section 4.5 and Section 10.1.
 
-   *  No change to the request map, the subject forms, the refusal and
-      derivation registries' tokens, the history cards, the unavailable-
-      window statements, the retention commitments, or the A2A and MCP
-      message shapes.
+   *  The manifest lists no stream identifiers, which -03 suggested: no
+      request member names a stream.
+
+   *  No change to the request map other than the nonce rule above, the
+      subject forms, the refusal and derivation registries' tokens, the
+      history cards, the unavailable-window statements, the retention
+      commitments, or the A2A and MCP message shapes.
 
 Acknowledgments
 
@@ -2738,7 +2853,4 @@ Author's Address
 
 
 
-
-
-
-Mih                       Expires 15 June 2027                 [Page 49]
+Mih                       Expires 15 June 2027                 [Page 51]

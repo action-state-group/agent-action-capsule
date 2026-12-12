@@ -420,7 +420,8 @@ record is still checked against the anchor.</t>
         <t>The <tt>coverage</tt> field carries <strong>exactly one</strong> of two members. A responder
 first checks that each member present has a conforming value, refusing a
 non-conforming one with <tt>request_malformed</tt>; a request carrying both
-members, or neither, is then refused with <tt>coverage_unsatisfiable</tt>.</t>
+members, or neither, is then malformed, and the responder <bcp14>MUST</bcp14> refuse it
+with <tt>coverage_unsatisfiable</tt>.</t>
         <t><strong><tt>expected_pin</tt> (digest):</strong> the requester already holds, obtained out of
 band, a specific anchor (for example a published checkpoint) and requires
 the response to verify against exactly that anchor. This is the strongest
@@ -479,8 +480,9 @@ retry from a replay (<xref target="http-retries"/>). It <bcp14>MUST NOT</bcp14> 
 can be reached: a URL, a resolver name, a peer identifier
 (<xref target="route-example"/>). It is a hint for the binding: it <bcp14>MUST NOT</bcp14> influence
 the artifact, it is not a subject, and it is not identity. A responder is
-authenticated by its signature on the reply, never by the route
-(<xref target="responder-keys"/>). The field exists so that the route attempted is part
+authenticated by its signature on the reply, never by the route: a
+requester <bcp14>MUST NOT</bcp14> treat a route as the responder's identity, and <bcp14>MUST</bcp14>
+authenticate every reply under a responder key (<xref target="responder-keys"/>). The field exists so that the route attempted is part
 of the requester's record of asking, and of any absence it records.</t>
       </section>
       <section anchor="principal">
@@ -554,8 +556,9 @@ an empty or duplicated <tt>names</tt>; names compare as exact strings. The field
 asks for a declaration only: it changes neither <tt>subject</tt>, <tt>coverage</tt>, nor
 the records served. A declaration is what the responder says it offers,
 not proof (<xref target="security"/>). A responder that does not implement the field
-ignores it, malformed or not, and its artifact carries no declaration; a
-requester <bcp14>MUST NOT</bcp14> read a missing declaration as a statement about any
+ignores it, malformed or not, and its artifact carries no declaration. A
+requester <bcp14>MUST NOT</bcp14> rely on <tt>categories</tt> being understood, and <bcp14>MUST NOT</bcp14>
+read a missing declaration as a statement about any
 category.</t>
       </section>
     </section>
@@ -638,8 +641,9 @@ as never having held the evidence. <tt>capacity_exceeded</tt> states a limit of
 the responder's own (load, a size limit on the request or answer, a
 full replay cache, a transient fault), whoever asked, so that
 <tt>policy_declined</tt> and <tt>not_authorized</tt> remain statements about policy.
-<tt>request_unauthenticated</tt> states that the request carries a requester
-authentication (<xref target="requester-auth"/>) that does not verify.</t>
+<tt>request_unauthenticated</tt> states that the request's requester
+authentication (<xref target="requester-auth"/>) fails: its signature, the binding
+of its key, its time window, or its replay check.</t>
           </li>
           <li>
             <t><strong>An issuance time,</strong> which <bcp14>MUST</bcp14> be present and covered by the
@@ -679,10 +683,10 @@ waiting window (its <tt>deadline</tt>, or its local timeout). Nobody sends it; t
 requester records it: the request digest, the route and binding attempted,
 and the window in which no answer came. A network partition, a crashed
 responder, an intermediary that dropped the reply, and a responder
-ignoring the request produce identical absences, and the record <bcp14>SHOULD
-NOT</bcp14> embellish an absence with inferred intent.</t>
-        <t>An absence record <bcp14>SHOULD</bcp14> cite any retention commitment the requester holds
-for the subject. Absence inside an outstanding commitment is chargeable to
+ignoring the request produce identical absences, and the requester <bcp14>MUST
+NOT</bcp14> infer intent from an absence or embellish its record with one.</t>
+        <t>An absence record <bcp14>SHOULD</bcp14> cite the <tt>route</tt> attempted and any retention
+commitment the requester holds for the subject. Absence inside an outstanding commitment is chargeable to
 the responder that signed it; absence without one is evidence only of the
 attempt. A commitment changes whom the absence is evidence <em>against</em>, not
 what it is. A later unavailable-window statement (<xref target="unavailable-window"/>)
@@ -702,7 +706,9 @@ a reply (<xref target="http-request"/>), a problem details object, an intermedia
 page, a task failure or an error flag is never a refusal, and no party
 (requester, intermediary, gateway or recording system) may manufacture a
 refusal from one or from a timeout. A refusal exists only if the
-responder signed one.</t>
+responder signed one, and a requester's records <bcp14>MUST</bcp14> keep "they
+refused" (their signature, their reason) and "they did not answer" (my
+attempt, my window) as distinct facts.</t>
           </li>
           <li>
             <t><strong>Refusal is never degraded into absence.</strong> A requester that receives a
@@ -710,7 +716,8 @@ valid refusal <bcp14>SHOULD</bcp14> record it as such.</t>
           </li>
           <li>
             <t><strong>An unverifiable artifact is not a fourth outcome.</strong> It is recorded as
-a reply received that failed verification, never as a grant.</t>
+a reply received that failed verification, and requesters <bcp14>SHOULD NOT</bcp14>
+record it as a grant.</t>
           </li>
           <li>
             <t><strong>Pending is never recorded as absence</strong> until the window closes.</t>
@@ -1216,10 +1223,12 @@ key records it as such. A requester that holds no accepted key still
 records the reply bytes as received; it can verify them once it obtains a
 key.</t>
       <t>A stranger therefore climbs a short ladder without any negotiation
-protocol: public static resources first (the manifest, checkpoints and
-history card, checked against a key from source 3), then the counterparty
-key it recorded from a first exchange (source 1), then enrolment
-(source 2).</t>
+protocol. First, what any requester may have: the unsigned manifest says
+how to ask, and checkpoints and a history card verify under a key from
+source 3. Then a first exchange: its reply's key is self-asserted, and
+becomes source 1 for later exchanges only once the requester has checked
+it otherwise or accepts it on first use, which is its policy. Then
+enrolment (source 2).</t>
     </section>
     <section anchor="transports">
       <name>Bindings</name>
@@ -1267,7 +1276,8 @@ it may influence the artifact (<xref target="invariance"/>).</t>
 carriage decides whether a responder answers, never what a given
 subject under a given anchor yields. A responder that declines puts a
 signed refusal in the reply position, or sends no reply. A carriage
-error is never a refusal (<xref target="discipline"/>).</t>
+error, task failure or error flag is never a refusal, and a responder
+<bcp14>MUST NOT</bcp14> present one as its refusal (<xref target="discipline"/>).</t>
           </li>
           <li>
             <t><strong>Classified by the reply bytes.</strong> A requester classifies what it
@@ -1332,7 +1342,7 @@ knows only the origin fetches it with GET. The manifest is a JSON object:</t>
                   <tt>bindings</tt></td>
                 <td align="left">
                   <bcp14>REQUIRED</bcp14></td>
-                <td align="left">binding tokens: <tt>http</tt>, <tt>a2a</tt>, <tt>mcp</tt>, and the token of any other carriage the responder offers</td>
+                <td align="left">binding tokens: <tt>http</tt>, <tt>a2a</tt>, <tt>mcp</tt>, and any token a listed profile defines for another carriage</td>
               </tr>
               <tr>
                 <td align="left">
@@ -1377,12 +1387,13 @@ knows only the origin fetches it with GET. The manifest is a JSON object:</t>
 forms its request under a listed revision or profile. Every value is a
 text string or a non-empty array of text strings sorted by code point with
 no duplicates. The manifest has no number, boolean or nested map, so a
-count or a structure has no place to go, and two honest manifests are
-byte-equal under JCS. A responder <bcp14>MUST NOT</bcp14> include members or tokens
+count or a structure has no place to go, and two honest copies of one
+responder's manifest are byte-equal under JCS. No stream identifier is
+listed, since no request member names a stream. A responder <bcp14>MUST NOT</bcp14> include members or tokens
 beyond those defined by this document and by the profiles it lists; a
 requester ignores a member or token it does not know.</t>
           <t>The response body is the JCS serialization of the manifest, with media
-type <tt>application/json</tt>. The resource is static and carries no envelope.
+type <tt>application/json</tt>. The manifest carries no envelope.
 A responder <bcp14>MUST</bcp14> serve the same manifest to every requester, authenticated
 or not, and the same value over every binding that carries one (the A2A
 extension <tt>params</tt>, the MCP <tt>evidence_manifest</tt> tool): a manifest
@@ -1445,14 +1456,15 @@ specify that mapping.</t>
           <name>Retries and Replay</name>
           <t>HTTP clients and intermediaries retry POSTs. A request whose bytes are
 identical to one the responder has already answered is a retry, never a
-replay. A responder that checks replays keeps, for its replay window, the
-reply it returned for each request digest, and answers identical bytes
-with that stored reply, byte for byte. Only different request bytes that
-reuse a <tt>nonce</tt> the responder has seen from the same authenticated
-requester within the window are a replay, refused with
-<tt>request_unauthenticated</tt>. A responder that keeps no stored reply answers a
-retry afresh. Every request that is authenticated carries a <tt>nonce</tt>
-(<xref target="nonce"/>).</t>
+replay. A responder that checks replays <bcp14>MUST</bcp14> keep, for its replay window,
+the reply it returned for each request digest, and <bcp14>MUST</bcp14> answer identical
+bytes within that window with the stored reply, byte for byte, without
+checking the retry's authentication time window again. Only different
+request bytes that reuse a <tt>nonce</tt> the responder has seen from the same
+authenticated requester within the window are a replay, refused with
+<tt>request_unauthenticated</tt> (or uniformly <tt>policy_declined</tt>). A responder
+that checks no replays answers a retry afresh. Every authenticated request
+carries a <tt>nonce</tt> (<xref target="nonce"/>).</t>
         </section>
         <section anchor="http-pending">
           <name>Pending and Polling (Optional)</name>
@@ -1461,9 +1473,11 @@ retry afresh. Every request that is authenticated carries a <tt>nonce</tt>
 naming a status resource. The <tt>Location</tt> URL is opaque and chosen by the
 server: it <bcp14>MUST NOT</bcp14> be derivable from the request bytes or their digest
 alone, since a digest of a low-entropy request can be guessed. A retry of
-the same request bytes <bcp14>MUST</bcp14> receive the same <tt>Location</tt>. A GET of the
-status resource <bcp14>MUST</bcp14> carry the same authentication as the POST, if the
-POST carried any. While the request is pending the GET answers 204 (No
+the same request bytes <bcp14>MUST</bcp14> receive the same <tt>Location</tt>. When the POST
+was authenticated, a GET of the status resource <bcp14>MUST</bcp14> carry an HTTP Message
+Signature under the same key, covering <tt>@method</tt> and <tt>@target-uri</tt>
+(<xref target="requester-auth"/>), and the server answers no other GET of it;
+otherwise the unguessable <tt>Location</tt> is the only control. While the request is pending the GET answers 204 (No
 Content), and once answered it returns the reply as a 200 response would
 to the POST. A 202 is not a reply and records nothing; any other response
 to the GET is not a reply.</t>
@@ -1474,7 +1488,10 @@ serves the reply at the <tt>Location</tt> once it arrives. The gateway is a
 carriage. It signs nothing, and it cannot alter the reply undetected,
 because the requester verifies the reply under the responder's key
 (<xref target="responder-keys"/>), not the gateway's. A gateway that cannot reach the
-responder sends no reply; it never sends a refusal.</t>
+responder sends no reply; it never sends a refusal. A gateway relays only
+the request bytes, so a requester signature (<xref target="requester-auth"/>) reaches
+the responder only if the two agree on how the gateway checks it; this
+document does not define that.</t>
         </section>
         <section anchor="http-caching">
           <name>Caching</name>
@@ -1482,8 +1499,8 @@ responder sends no reply; it never sends a refusal.</t>
 carry <tt>Cache-Control: no-store</tt> (<xref section="5.2.2.5" sectionFormat="of" target="RFC9111"/>): a cached
 reply served for another request would carry the wrong request digest, and
 a cached "pending" would hide an answer. A pinned static resource is the
-same bytes for every client by construction and <bcp14>MAY</bcp14> be served with
-<tt>Cache-Control: immutable</tt> (<xref target="RFC8246"/>). Nothing else this API serves is
+same bytes for every client by construction and <bcp14>MAY</bcp14> be served with a
+freshness lifetime and <tt>Cache-Control: immutable</tt> (<xref target="RFC8246"/>). Nothing else this API serves is
 cacheable: the manifest, problem details and every other response carry
 <tt>Cache-Control: no-store</tt>. A requester may keep a manifest it fetched for
 its own use.</t>
@@ -1499,8 +1516,8 @@ extension in its Agent Card's <tt>capabilities.extensions</tt>, with <tt>uri</tt
 exactly <tt>https://datatracker.ietf.org/doc/draft-mih-agent-evidence-request/</tt>,
 <tt>required</tt> set to <tt>false</tt>, and the manifest (<xref target="manifest"/>) as <tt>params</tt>. A
 responder <bcp14>MUST NOT</bcp14> advertise this binding under any other URI. The Agent
-Card <bcp14>SHOULD</bcp14> list <tt>application/json</tt> and <tt>application/cbor</tt> among its
-default input and output modes.</t>
+Card <bcp14>SHOULD</bcp14> list <tt>application/json</tt>, and <tt>application/cbor</tt> when the
+responder accepts it, among its default input and output modes.</t>
         <t><strong>Request.</strong> The request is one <tt>Message</tt> with role user, whose <tt>parts</tt>
 hold exactly one <tt>Part</tt> whose <tt>raw</tt> is the request bytes and whose
 <tt>mediaType</tt> is one of the two media types of <xref target="carriage"/>, and whose
@@ -1594,7 +1611,8 @@ The party fetches the bytes over the carriage and handles them as if no
 wake had been sent. A forged or replayed wake costs a needless fetch, and a
 suppressed one can delay a party past a <tt>deadline</tt>, so a requester checks
 the carriage itself before it records an absence.</t>
-        <t><strong>Binding to MCP Events.</strong> A wake is delivered under the MCP Events
+        <t><strong>Binding to MCP Events.</strong> A party that sends a wake to an MCP client
+<bcp14>MUST</bcp14> deliver it under the MCP Events
 extension (<tt>io.modelcontextprotocol/events</tt>, <xref target="MCP-EVENTS"/>) as an event
 type named <tt>evidence_request.arrived</tt>, listed for poll or push delivery,
 or both. Its <tt>inputSchema</tt> admits no arguments, its <tt>payloadSchema</tt> admits
@@ -1615,7 +1633,8 @@ result, with illustrative values:</t>
 }
 ]]></sourcecode>
         <t>Other push paths (for example, webhooks) may deliver the same pointer;
-this document does not specify them.</t>
+this document does not specify them. A webhook needs a callback the party
+can be reached at, which a party without inbound reachability lacks.</t>
       </section>
     </section>
     <section anchor="requester-auth">
@@ -1623,7 +1642,10 @@ this document does not specify them.</t>
       <t>Nothing in the core of this document authenticates a requester. A
 responder <bcp14>MAY</bcp14> require it, and this section defines the one mechanism for
 the HTTP API. Over A2A and MCP, the carriage's own authentication serves,
-and this document adds none. Whatever the binding, authentication decides
+and this document adds none. A request is <strong>authenticated</strong> when the
+responder checks a requester authentication bound to it: over HTTP, the
+signature below; over A2A or MCP, the carriage's. An authenticated request
+without a <tt>nonce</tt> is refused <tt>request_malformed</tt>. Whatever the binding, authentication decides
 <strong>whether</strong> a responder answers, never <strong>what</strong> a given subject under a
 given anchor yields (<xref target="invariance"/>).</t>
       <t>A requester authenticates a POST with an HTTP Message Signature
@@ -1639,10 +1661,11 @@ not anything this document or the manifest defines. The manifest <bcp14>MAY</bcp
 through <tt>requester_auth</tt> that the responder accepts or requires
 authentication, so a stranger knows what it needs before it asks; it never
 lists accepted keys. A responder that does not accept a request's
-authentication (a signature that does not verify, an unknown or
-unaccepted key, a <tt>created</tt> outside its window, a replayed nonce)
-refuses with <tt>request_unauthenticated</tt>, or uniformly with
-<tt>policy_declined</tt> (<xref target="refusal"/>). An authentication challenge from an
+authentication (a signature that does not verify, a key it does not know,
+a <tt>created</tt> outside its window, a replayed nonce) refuses with
+<tt>request_unauthenticated</tt>, or uniformly with
+<tt>policy_declined</tt> (<xref target="refusal"/>). A known requester its policy does not
+serve is refused <tt>not_authorized</tt>. An authentication challenge from an
 intermediary is not a reply (<xref target="http-request"/>).</t>
     </section>
     <section anchor="security">
@@ -1700,8 +1723,10 @@ per-audience view through the pattern of refusals. Authorization stays
 responder policy; signed refusals make the pattern demonstrable from the
 accumulated records of the refused. A signed refusal is a statement the
 responder may later be confronted with, including a <tt>no_such_subject</tt>
-for a subject it later serves.</t>
-      <t><strong>A retention commitment is a promise, not availability,</strong> and the
+for a subject it later serves, and responders <bcp14>SHOULD</bcp14> choose reason tokens
+with the care they give any signed statement.</t>
+      <t><strong>A retention commitment is a promise, not availability:</strong> deployments
+<bcp14>SHOULD NOT</bcp14> present one as a guarantee that the evidence will be there. The
 symmetric ask closes omission, not fabrication: a counterparty's half
 proves that an exchange existed and what each side committed to, not that
 the content either recorded is true.</t>
@@ -1913,7 +1938,7 @@ reference to it, and a reference. The initial contents are:</t>
           </dd>
           <dt>Specification document(s):</dt>
           <dd>
-            <t>This document, <xref target="manifest"/></t>
+            <t>This document, <xref target="http-api"/></t>
           </dd>
           <dt>Status:</dt>
           <dd>
@@ -2352,7 +2377,7 @@ action. This document makes no other requests of IANA.</t>
         </reference>
       </references>
     </references>
-    <?line 1685?>
+    <?line 1710?>
 
 <section anchor="other-carriages">
       <name>Other Carriages (Informative)</name>
@@ -2498,7 +2523,12 @@ prose on silence, errors and stale caches is merged into
 <xref target="discipline"/> and <xref target="carriage"/>.</t>
         </li>
         <li>
-          <t>No change to the request map, the subject forms, the refusal and
+          <t>The manifest lists no stream identifiers, which -03 suggested: no
+request member names a stream.</t>
+        </li>
+        <li>
+          <t>No change to the request map other than the <tt>nonce</tt> rule above, the
+subject forms, the refusal and
 derivation registries' tokens, the history cards, the unavailable-window
 statements, the retention commitments, or the A2A and MCP message
 shapes.</t>

@@ -448,7 +448,8 @@ record is still checked against the anchor.
 The `coverage` field carries **exactly one** of two members. A responder
 first checks that each member present has a conforming value, refusing a
 non-conforming one with `request_malformed`; a request carrying both
-members, or neither, is then refused with `coverage_unsatisfiable`.
+members, or neither, is then malformed, and the responder MUST refuse it
+with `coverage_unsatisfiable`.
 
 **`expected_pin` (digest):** the requester already holds, obtained out of
 band, a specific anchor (for example a published checkpoint) and requires
@@ -510,8 +511,9 @@ The `route` field carries the requester's belief about where the responder
 can be reached: a URL, a resolver name, a peer identifier
 ({{route-example}}). It is a hint for the binding: it MUST NOT influence
 the artifact, it is not a subject, and it is not identity. A responder is
-authenticated by its signature on the reply, never by the route
-({{responder-keys}}). The field exists so that the route attempted is part
+authenticated by its signature on the reply, never by the route: a
+requester MUST NOT treat a route as the responder's identity, and MUST
+authenticate every reply under a responder key ({{responder-keys}}). The field exists so that the route attempted is part
 of the requester's record of asking, and of any absence it records.
 
 ## Principal Reference {#principal}
@@ -569,8 +571,9 @@ an empty or duplicated `names`; names compare as exact strings. The field
 asks for a declaration only: it changes neither `subject`, `coverage`, nor
 the records served. A declaration is what the responder says it offers,
 not proof ({{security}}). A responder that does not implement the field
-ignores it, malformed or not, and its artifact carries no declaration; a
-requester MUST NOT read a missing declaration as a statement about any
+ignores it, malformed or not, and its artifact carries no declaration. A
+requester MUST NOT rely on `categories` being understood, and MUST NOT
+read a missing declaration as a statement about any
 category.
 
 # Interaction Outcomes {#response}
@@ -641,8 +644,9 @@ A refusal is an answer, not an error. It carries:
    the responder's own (load, a size limit on the request or answer, a
    full replay cache, a transient fault), whoever asked, so that
    `policy_declined` and `not_authorized` remain statements about policy.
-   `request_unauthenticated` states that the request carries a requester
-   authentication ({{requester-auth}}) that does not verify.
+   `request_unauthenticated` states that the request's requester
+   authentication ({{requester-auth}}) fails: its signature, the binding
+   of its key, its time window, or its replay check.
 3. **An issuance time,** which MUST be present and covered by the
    signature, so a recorded refusal cannot be presented as current policy
    nor replayed against a fresh request.
@@ -678,11 +682,11 @@ waiting window (its `deadline`, or its local timeout). Nobody sends it; the
 requester records it: the request digest, the route and binding attempted,
 and the window in which no answer came. A network partition, a crashed
 responder, an intermediary that dropped the reply, and a responder
-ignoring the request produce identical absences, and the record SHOULD
-NOT embellish an absence with inferred intent.
+ignoring the request produce identical absences, and the requester MUST
+NOT infer intent from an absence or embellish its record with one.
 
-An absence record SHOULD cite any retention commitment the requester holds
-for the subject. Absence inside an outstanding commitment is chargeable to
+An absence record SHOULD cite the `route` attempted and any retention
+commitment the requester holds for the subject. Absence inside an outstanding commitment is chargeable to
 the responder that signed it; absence without one is evidence only of the
 attempt. A commitment changes whom the absence is evidence *against*, not
 what it is. A later unavailable-window statement ({{unavailable-window}})
@@ -701,11 +705,14 @@ any synthesis forges the stronger from the weaker.
   page, a task failure or an error flag is never a refusal, and no party
   (requester, intermediary, gateway or recording system) may manufacture a
   refusal from one or from a timeout. A refusal exists only if the
-  responder signed one.
+  responder signed one, and a requester's records MUST keep "they
+  refused" (their signature, their reason) and "they did not answer" (my
+  attempt, my window) as distinct facts.
 - **Refusal is never degraded into absence.** A requester that receives a
   valid refusal SHOULD record it as such.
 - **An unverifiable artifact is not a fourth outcome.** It is recorded as
-  a reply received that failed verification, never as a grant.
+  a reply received that failed verification, and requesters SHOULD NOT
+  record it as a grant.
 - **Pending is never recorded as absence** until the window closes.
 - **Neither a retention commitment nor an unavailable-window statement
   converts an absence into a refusal.** Both are signed, but neither
@@ -1094,10 +1101,12 @@ records the reply bytes as received; it can verify them once it obtains a
 key.
 
 A stranger therefore climbs a short ladder without any negotiation
-protocol: public static resources first (the manifest, checkpoints and
-history card, checked against a key from source 3), then the counterparty
-key it recorded from a first exchange (source 1), then enrolment
-(source 2).
+protocol. First, what any requester may have: the unsigned manifest says
+how to ask, and checkpoints and a history card verify under a key from
+source 3. Then a first exchange: its reply's key is self-asserted, and
+becomes source 1 for later exchanges only once the requester has checked
+it otherwise or accepts it on first use, which is its policy. Then
+enrolment (source 2).
 
 # Bindings {#transports}
 
@@ -1138,7 +1147,8 @@ These rules apply to every binding, normative or not.
    carriage decides whether a responder answers, never what a given
    subject under a given anchor yields. A responder that declines puts a
    signed refusal in the reply position, or sends no reply. A carriage
-   error is never a refusal ({{discipline}}).
+   error, task failure or error flag is never a refusal, and a responder
+   MUST NOT present one as its refusal ({{discipline}}).
 6. **Classified by the reply bytes.** A requester classifies what it
    receives by the reply bytes alone. Status codes, task states, error
    flags and human-readable text never make a reply an artifact response
@@ -1169,7 +1179,7 @@ knows only the origin fetches it with GET. The manifest is a JSON object:
 | `request_url` | REQUIRED when `bindings` lists `http` | the URL the requester POSTs requests to ({{http-request}}) |
 | `drafts` | REQUIRED | the Internet-Draft names, with revision, whose request map the responder accepts, for example `draft-mih-agent-evidence-request-04` |
 | `subject_forms` | REQUIRED | the subject form tokens the responder answers ({{subject}}) |
-| `bindings` | REQUIRED | binding tokens: `http`, `a2a`, `mcp`, and the token of any other carriage the responder offers |
+| `bindings` | REQUIRED | binding tokens: `http`, `a2a`, `mcp`, and any token a listed profile defines for another carriage |
 | `profiles` | OPTIONAL | identifiers of deployment profiles the responder implements |
 | `derivations` | OPTIONAL | derivation identifiers any requester may name |
 | `refusal_policy` | OPTIONAL | `uniform` or `specific` ({{refusal}}) |
@@ -1180,13 +1190,14 @@ knows only the origin fetches it with GET. The manifest is a JSON object:
 forms its request under a listed revision or profile. Every value is a
 text string or a non-empty array of text strings sorted by code point with
 no duplicates. The manifest has no number, boolean or nested map, so a
-count or a structure has no place to go, and two honest manifests are
-byte-equal under JCS. A responder MUST NOT include members or tokens
+count or a structure has no place to go, and two honest copies of one
+responder's manifest are byte-equal under JCS. No stream identifier is
+listed, since no request member names a stream. A responder MUST NOT include members or tokens
 beyond those defined by this document and by the profiles it lists; a
 requester ignores a member or token it does not know.
 
 The response body is the JCS serialization of the manifest, with media
-type `application/json`. The resource is static and carries no envelope.
+type `application/json`. The manifest carries no envelope.
 A responder MUST serve the same manifest to every requester, authenticated
 or not, and the same value over every binding that carries one (the A2A
 extension `params`, the MCP `evidence_manifest` tool): a manifest
@@ -1246,14 +1257,15 @@ specify that mapping.
 
 HTTP clients and intermediaries retry POSTs. A request whose bytes are
 identical to one the responder has already answered is a retry, never a
-replay. A responder that checks replays keeps, for its replay window, the
-reply it returned for each request digest, and answers identical bytes
-with that stored reply, byte for byte. Only different request bytes that
-reuse a `nonce` the responder has seen from the same authenticated
-requester within the window are a replay, refused with
-`request_unauthenticated`. A responder that keeps no stored reply answers a
-retry afresh. Every request that is authenticated carries a `nonce`
-({{nonce}}).
+replay. A responder that checks replays MUST keep, for its replay window,
+the reply it returned for each request digest, and MUST answer identical
+bytes within that window with the stored reply, byte for byte, without
+checking the retry's authentication time window again. Only different
+request bytes that reuse a `nonce` the responder has seen from the same
+authenticated requester within the window are a replay, refused with
+`request_unauthenticated` (or uniformly `policy_declined`). A responder
+that checks no replays answers a retry afresh. Every authenticated request
+carries a `nonce` ({{nonce}}).
 
 ### Pending and Polling (Optional) {#http-pending}
 
@@ -1262,9 +1274,11 @@ A responder MAY defer an answer. It then answers the POST with 202
 naming a status resource. The `Location` URL is opaque and chosen by the
 server: it MUST NOT be derivable from the request bytes or their digest
 alone, since a digest of a low-entropy request can be guessed. A retry of
-the same request bytes MUST receive the same `Location`. A GET of the
-status resource MUST carry the same authentication as the POST, if the
-POST carried any. While the request is pending the GET answers 204 (No
+the same request bytes MUST receive the same `Location`. When the POST
+was authenticated, a GET of the status resource MUST carry an HTTP Message
+Signature under the same key, covering `@method` and `@target-uri`
+({{requester-auth}}), and the server answers no other GET of it;
+otherwise the unguessable `Location` is the only control. While the request is pending the GET answers 204 (No
 Content), and once answered it returns the reply as a 200 response would
 to the POST. A 202 is not a reply and records nothing; any other response
 to the GET is not a reply.
@@ -1276,7 +1290,10 @@ serves the reply at the `Location` once it arrives. The gateway is a
 carriage. It signs nothing, and it cannot alter the reply undetected,
 because the requester verifies the reply under the responder's key
 ({{responder-keys}}), not the gateway's. A gateway that cannot reach the
-responder sends no reply; it never sends a refusal.
+responder sends no reply; it never sends a refusal. A gateway relays only
+the request bytes, so a requester signature ({{requester-auth}}) reaches
+the responder only if the two agree on how the gateway checks it; this
+document does not define that.
 
 ### Caching {#http-caching}
 
@@ -1284,8 +1301,8 @@ A response to the POST, and every response to a status resource, MUST
 carry `Cache-Control: no-store` ({{Section 5.2.2.5 of RFC9111}}): a cached
 reply served for another request would carry the wrong request digest, and
 a cached "pending" would hide an answer. A pinned static resource is the
-same bytes for every client by construction and MAY be served with
-`Cache-Control: immutable` ({{RFC8246}}). Nothing else this API serves is
+same bytes for every client by construction and MAY be served with a
+freshness lifetime and `Cache-Control: immutable` ({{RFC8246}}). Nothing else this API serves is
 cacheable: the manifest, problem details and every other response carry
 `Cache-Control: no-store`. A requester may keep a manifest it fetched for
 its own use.
@@ -1301,8 +1318,8 @@ extension in its Agent Card's `capabilities.extensions`, with `uri`
 exactly `https://datatracker.ietf.org/doc/draft-mih-agent-evidence-request/`,
 `required` set to `false`, and the manifest ({{manifest}}) as `params`. A
 responder MUST NOT advertise this binding under any other URI. The Agent
-Card SHOULD list `application/json` and `application/cbor` among its
-default input and output modes.
+Card SHOULD list `application/json`, and `application/cbor` when the
+responder accepts it, among its default input and output modes.
 
 **Request.** The request is one `Message` with role user, whose `parts`
 hold exactly one `Part` whose `raw` is the request bytes and whose
@@ -1398,7 +1415,8 @@ wake had been sent. A forged or replayed wake costs a needless fetch, and a
 suppressed one can delay a party past a `deadline`, so a requester checks
 the carriage itself before it records an absence.
 
-**Binding to MCP Events.** A wake is delivered under the MCP Events
+**Binding to MCP Events.** A party that sends a wake to an MCP client
+MUST deliver it under the MCP Events
 extension (`io.modelcontextprotocol/events`, {{MCP-EVENTS}}) as an event
 type named `evidence_request.arrived`, listed for poll or push delivery,
 or both. Its `inputSchema` admits no arguments, its `payloadSchema` admits
@@ -1421,14 +1439,18 @@ result, with illustrative values:
 ~~~
 
 Other push paths (for example, webhooks) may deliver the same pointer;
-this document does not specify them.
+this document does not specify them. A webhook needs a callback the party
+can be reached at, which a party without inbound reachability lacks.
 
 # Requester Authentication (Optional) {#requester-auth}
 
 Nothing in the core of this document authenticates a requester. A
 responder MAY require it, and this section defines the one mechanism for
 the HTTP API. Over A2A and MCP, the carriage's own authentication serves,
-and this document adds none. Whatever the binding, authentication decides
+and this document adds none. A request is **authenticated** when the
+responder checks a requester authentication bound to it: over HTTP, the
+signature below; over A2A or MCP, the carriage's. An authenticated request
+without a `nonce` is refused `request_malformed`. Whatever the binding, authentication decides
 **whether** a responder answers, never **what** a given subject under a
 given anchor yields ({{invariance}}).
 
@@ -1446,10 +1468,11 @@ not anything this document or the manifest defines. The manifest MAY state
 through `requester_auth` that the responder accepts or requires
 authentication, so a stranger knows what it needs before it asks; it never
 lists accepted keys. A responder that does not accept a request's
-authentication (a signature that does not verify, an unknown or
-unaccepted key, a `created` outside its window, a replayed nonce)
-refuses with `request_unauthenticated`, or uniformly with
-`policy_declined` ({{refusal}}). An authentication challenge from an
+authentication (a signature that does not verify, a key it does not know,
+a `created` outside its window, a replayed nonce) refuses with
+`request_unauthenticated`, or uniformly with
+`policy_declined` ({{refusal}}). A known requester its policy does not
+serve is refused `not_authorized`. An authentication challenge from an
 intermediary is not a reply ({{http-request}}).
 
 # Security Considerations {#security}
@@ -1513,9 +1536,11 @@ per-audience view through the pattern of refusals. Authorization stays
 responder policy; signed refusals make the pattern demonstrable from the
 accumulated records of the refused. A signed refusal is a statement the
 responder may later be confronted with, including a `no_such_subject`
-for a subject it later serves.
+for a subject it later serves, and responders SHOULD choose reason tokens
+with the care they give any signed statement.
 
-**A retention commitment is a promise, not availability,** and the
+**A retention commitment is a promise, not availability:** deployments
+SHOULD NOT present one as a guarantee that the evidence will be there. The
 symmetric ask closes omission, not fabrication: a counterparty's half
 proves that an exchange existed and what each side committed to, not that
 the content either recorded is true.
@@ -1652,7 +1677,7 @@ Change controller:
 : IETF
 
 Specification document(s):
-: This document, {{manifest}}
+: This document, {{http-api}}
 
 Status:
 : provisional
@@ -1785,7 +1810,10 @@ API, with no new wire protocol, and folds in a review of that design.
   flooded-responder example stays as {{unavailable-example}}. Repeated
   prose on silence, errors and stale caches is merged into
   {{discipline}} and {{carriage}}.
-- No change to the request map, the subject forms, the refusal and
+- The manifest lists no stream identifiers, which -03 suggested: no
+  request member names a stream.
+- No change to the request map other than the `nonce` rule above, the
+  subject forms, the refusal and
   derivation registries' tokens, the history cards, the unavailable-window
   statements, the retention commitments, or the A2A and MCP message
   shapes.
