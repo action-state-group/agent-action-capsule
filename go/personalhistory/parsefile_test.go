@@ -3,6 +3,7 @@
 package personalhistory_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
@@ -77,10 +78,30 @@ func TestParseFileRefusesWhatIsNotTheContainer(t *testing.T) {
 	assert.NoError(t, err, "the container itself")
 }
 
-// The tick path check (PH §8.3) decides at the first step that fails: an
-// anchor tick that is not the History's anchor, a stream no accepted
-// Artifact names, an earlier tick that is the anchor tick itself, a tick of
+// A History file carries tick_paths when present (PH §8.2) and round-trips it exactly.
+func TestFileTickPathsRoundTrip(t *testing.T) {
+	raw := []byte(`{"anchor_tick":"00","paths":[{"consistency":"00","evidence_stream":"s","tick":"00"}]}`)
+	tp, err := personalhistory.ParseTickPaths(raw)
+	require.NoError(t, err)
+	msg := evidencerequest.Message{Octets: []byte(`{"a":1}`), MediaType: evidencerequest.MediaTypeJSON}
+	f := personalhistory.File{Definition: map[string]any{"holder": "h"}, TickPaths: &tp,
+		Exchanges: []personalhistory.FileExchange{{Request: msg, Reply: msg}}}
+	encoded, err := personalhistory.EncodeFile(f)
+	require.NoError(t, err)
+	back, err := personalhistory.ParseFile(encoded)
+	require.NoError(t, err)
+	require.NotNil(t, back.TickPaths)
+	assert.Equal(t, tp, *back.TickPaths)
+	value, err := evidencerequest.DecodeJSON(raw)
+	require.NoError(t, err)
+	want, err := evidencerequest.EncodeJCS(value)
+	require.NoError(t, err)
+	var file map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(encoded, &file))
+	assert.JSONEq(t, string(want), string(file["tick_paths"]))
+}
 
+// A tick_paths member not of the PH §8.3 form is refused, alone and inside a file.
 func TestParseRefusesInvalidTickPaths(t *testing.T) {
 	path := `{"consistency":"00","evidence_stream":"s","tick":"00"}`
 	for name, text := range map[string]string{

@@ -245,6 +245,12 @@ The `vectors/vX.Y.Z` release workflow archives this directory directly. The
 release asset is a deterministic snapshot at the selected commit; consumers
 must pin the printed SHA-256 digest.
 
+Moved sets: `personal-history-basic-v0/` now lives at the company home (evidencebook
+`testdata/personal-history-basic-v0/`). The frozen `spec/interop-profile-v0.md` §6.7.6 and
+`spec/interop-profile-v1.md` §6.7.6 still name it as the coverage declaration set's generation input;
+read that as history: the set is generated from its own `coverage-declaration-v0/responder-run.json`.
+`scripts/check_moved_to_company.py` keeps the moved sets out of this directory.
+
 ## Provenance
 
 Each case may carry a `provenance` field in both its `vectors.json` entry and

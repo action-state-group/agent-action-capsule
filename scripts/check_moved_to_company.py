@@ -38,6 +38,9 @@ MOVED_SPEC_PATHS = ["spec/%s.md" % s for s in MOVED_SPECS] + ["spec/check-verifi
 MOVED_FILES = [
     "python/scripts/generate_personal_history_basic_v0_vectors.py",
     "python/scripts/history_frame.py",
+    "python/tests/test_history_frame_docs_dir.py",
+    "python/tests/test_personal_history_basic_v0_vectors.py",
+    "go/personalhistory/vectors_test.go",
     "spec/history-frame",
     "schemas/_judge_types.py",
     "schemas/check_judge_record_examples.py",
