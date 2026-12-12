@@ -152,11 +152,6 @@ same-commit files in CI.
   present, absent, tampered, stripped, unsigned and malformed, and a `evidence-interop/1` refusal
   that still verifies; `python/scripts/generate_interop_profile_v0_vectors.py --profile 2`
   regenerates them.
-- `personal-history-basic-v0/`: the acceptance run of
-  `spec/personal-agent-history-profile-v0.md` §6.4 (Basic level): one History answered by an
-  IP responder at a pinned commit (`responder-run.json`, reproduced by `producer/main.go`), the
-  nine mutants of the §6.4 table and a refusal to another requester;
-  `python/scripts/generate_personal_history_basic_v0_vectors.py` regenerates them from the run.
 - `coverage-declaration-v0/`: the coverage declaration of `spec/interop-profile-v2.md` §6.7: one
   positive per coverage kind, the cherry-picked and record-missing negatives, an aggregate
   declaring more than its evidence, two source negatives, and two pairs of agreeing halves for

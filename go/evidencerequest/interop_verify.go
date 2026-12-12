@@ -316,7 +316,7 @@ type VerifyOptions struct {
 // to Evidence Result claims (§8). It mirrors the profile's Python reference
 // verifier (agent_action_capsule.interop_profile.InteropVerifier), and the
 // vectors of vectors/interop-profile-v0 and
-// vectors/personal-history-basic-v0 are its tests.
+// the company copy of the Basic corpus (evidencebook testdata/personal-history-basic-v0) are its tests.
 //
 // It is offline by construction: it reads no clock and opens no
 // connection. Trust in a responder's key is checked as of the message's own

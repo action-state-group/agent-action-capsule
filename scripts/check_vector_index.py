@@ -121,7 +121,6 @@ COUNTERS = {
     "vectors/interop-profile-v1-requirement-facts/": lambda: cases("vectors/interop-profile-v1-requirement-facts/vectors.json"),
     "vectors/interop-profile-v2/": lambda: cases("vectors/interop-profile-v2/vectors.json"),
     "vectors/interop-profile-v2-requirement-facts/": lambda: cases("vectors/interop-profile-v2-requirement-facts/vectors.json"),
-    "vectors/personal-history-basic-v0/": lambda: cases("vectors/personal-history-basic-v0/vectors.json"),
     "vectors/coverage-declaration-v0/": lambda: cases("vectors/coverage-declaration-v0/vectors.json"),
     "vectors/controller-binding-v0/": lambda: cases("vectors/controller-binding-v0/vectors.json"),
     "vectors/person-signature-v0/": lambda: cases("vectors/person-signature-v0/vectors.json"),

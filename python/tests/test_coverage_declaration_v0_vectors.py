@@ -618,14 +618,14 @@ def test_generator_is_deterministic_and_reproduces_every_file(tmp_path):
         assert (a / name).read_bytes() == (b / name).read_bytes() == (VECTORS / name).read_bytes(), name
 
 
-def test_generator_needs_nothing_of_the_basic_set(tmp_path):
-    """The set regenerates in a tree without the Basic level's generator, vectors, History frame or table pack."""
+def test_generator_regenerates_in_a_copied_tree(tmp_path):
+    """The set regenerates from its own run and the scripts beside the generator alone."""
     scripts = tmp_path / "python" / "scripts"
     out = tmp_path / "vectors" / "coverage-declaration-v0"
     out.mkdir(parents=True)
     shutil.copytree(
         GENERATOR.parent, scripts,
-        ignore=shutil.ignore_patterns("generate_personal_history_*", "history_frame.py", "__pycache__"),
+        ignore=shutil.ignore_patterns("__pycache__"),
     )
     for name in HAND_WRITTEN:
         shutil.copyfile(VECTORS / name, out / name)

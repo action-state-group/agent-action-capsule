@@ -26,6 +26,7 @@ MOVED_SPECS = [
     "judge-record-family-v1",
     "judgment-extension-v1",
     "personal-agent-history-outcome-v0",
+    "personal-agent-history-profile-v0",
     "presentation-builder-v0",
     "presentation-contract-v0",
     "standard-history-v0",
@@ -35,6 +36,9 @@ MOVED_SPEC_PATHS = ["spec/%s.md" % s for s in MOVED_SPECS] + ["spec/check-verifi
 # The judge record family's tooling and the schemas no donated validation reads. The close/v1,
 # calibration-summary/v1, human-rating/v1 and evaluation-report/v1 schemas stay: donated checks read them.
 MOVED_FILES = [
+    "python/scripts/generate_personal_history_basic_v0_vectors.py",
+    "python/scripts/history_frame.py",
+    "spec/history-frame",
     "schemas/_judge_types.py",
     "schemas/check_judge_record_examples.py",
     "schemas/generate_judge_examples.py",
@@ -56,14 +60,12 @@ MOVED_VECTOR_SETS = [
     "inference-service-history-verdicts-v0",
     "judge",
     "judgment",
+    "personal-history-basic-v0",
     "personal-history-outcome-v0",
     "standard-history-reader",
     "standard-history-v0",
     "viewer-core-text",
 ]
-# Company-side documents still here because staying files are generated from, or tested against,
-# them (issue #853); they may name the specs that moved.
-HELD_COMPANY_SPECS = {"personal-agent-history-profile-v0.md"}
 HELD_AT_COMPANY = re.compile(r"company copy|company-held|company home", re.IGNORECASE)
 
 
@@ -86,7 +88,7 @@ def problems(root=ROOT):
     pattern = re.compile(r"(?<![\w-])(%s)\.md" % "|".join(map(re.escape, MOVED_SPECS)))
     link = re.compile(r"\]\(<?(?:\.\./|\./)*(?:spec/)?(?:%s)\.md" % "|".join(map(re.escape, MOVED_SPECS)))
     for path in sorted((root / "spec").rglob("*.md")):
-        if path.name.startswith("draft-") or path.name in HELD_COMPANY_SPECS:
+        if path.name.startswith("draft-"):
             continue
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if link.search(line):

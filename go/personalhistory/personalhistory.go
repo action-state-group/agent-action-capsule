@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package personalhistory evaluates a History at the Basic level of the
-// Personal-Agent History Profile v0 (spec/personal-agent-history-profile-v0.md,
-// personal_history_basic/1, cited as PH): the definition document and its
+// Personal-Agent History Profile v0 (the company copy of
+// personal-agent-history-profile-v0.md, personal_history_basic/1, cited as PH): the definition document and its
 // identifier (PH §4.1, §4.2), the acceptance of each answer under the
 // Minimum Evidence Interoperability Profile (PH §6.1), the seven History
 // properties (PH §6.2), the deal states (PH §5), and the one-file History
@@ -10,7 +10,8 @@
 //
 // Each exchange is verified by evidencerequest.Verifier. The History
 // properties are checked only over the envelopes PH §6.1 accepts. The
-// vectors of vectors/personal-history-basic-v0 are the package's tests.
+// company copy of the Basic corpus (evidencebook testdata/personal-history-basic-v0) is the
+// package's corpus test; parsefile_test.go here keeps the tests that need no corpus.
 package personalhistory
 
 import (
