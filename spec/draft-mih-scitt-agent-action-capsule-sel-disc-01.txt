@@ -4,8 +4,8 @@
 
 SCITT                                                             S. Mih
 Internet-Draft                                  Action State Group, Inc.
-Intended status: Standards Track                         6 December 2026
-Expires: 9 June 2027
+Intended status: Standards Track                        12 December 2026
+Expires: 15 June 2027
 
 
          Selective Disclosure Profile for Agent Action Capsules
@@ -46,14 +46,14 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 9 June 2027.
+   This Internet-Draft will expire on 15 June 2027.
 
 
 
 
 
 
-Mih                        Expires 9 June 2027                  [Page 1]
+Mih                       Expires 15 June 2027                  [Page 1]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -109,7 +109,7 @@ Table of Contents
 
 
 
-Mih                        Expires 9 June 2027                  [Page 2]
+Mih                       Expires 15 June 2027                  [Page 2]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -165,7 +165,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                  [Page 3]
+Mih                       Expires 15 June 2027                  [Page 3]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -221,7 +221,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                  [Page 4]
+Mih                       Expires 15 June 2027                  [Page 4]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -277,7 +277,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                  [Page 5]
+Mih                       Expires 15 June 2027                  [Page 5]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -333,7 +333,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                  [Page 6]
+Mih                       Expires 15 June 2027                  [Page 6]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -389,7 +389,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                  [Page 7]
+Mih                       Expires 15 June 2027                  [Page 7]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -445,7 +445,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                  [Page 8]
+Mih                       Expires 15 June 2027                  [Page 8]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -501,7 +501,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                  [Page 9]
+Mih                       Expires 15 June 2027                  [Page 9]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -557,7 +557,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                 [Page 10]
+Mih                       Expires 15 June 2027                 [Page 10]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -613,7 +613,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                 [Page 11]
+Mih                       Expires 15 June 2027                 [Page 11]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -669,7 +669,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                 [Page 12]
+Mih                       Expires 15 June 2027                 [Page 12]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -725,7 +725,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                 [Page 13]
+Mih                       Expires 15 June 2027                 [Page 13]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -781,7 +781,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                 [Page 14]
+Mih                       Expires 15 June 2027                 [Page 14]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -837,7 +837,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                 [Page 15]
+Mih                       Expires 15 June 2027                 [Page 15]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -893,7 +893,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                 [Page 16]
+Mih                       Expires 15 June 2027                 [Page 16]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -949,7 +949,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                 [Page 17]
+Mih                       Expires 15 June 2027                 [Page 17]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -1005,7 +1005,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                 [Page 18]
+Mih                       Expires 15 June 2027                 [Page 18]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -1061,7 +1061,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                 [Page 19]
+Mih                       Expires 15 June 2027                 [Page 19]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -1117,7 +1117,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                 [Page 20]
+Mih                       Expires 15 June 2027                 [Page 20]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -1173,7 +1173,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                 [Page 21]
+Mih                       Expires 15 June 2027                 [Page 21]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -1229,7 +1229,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                 [Page 22]
+Mih                       Expires 15 June 2027                 [Page 22]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -1285,7 +1285,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                 [Page 23]
+Mih                       Expires 15 June 2027                 [Page 23]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -1341,7 +1341,7 @@ Internet-Draft          AAC Selective Disclosure           December 2026
 
 
 
-Mih                        Expires 9 June 2027                 [Page 24]
+Mih                       Expires 15 June 2027                 [Page 24]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -1397,7 +1397,7 @@ Change Log
 
 
 
-Mih                        Expires 9 June 2027                 [Page 25]
+Mih                       Expires 15 June 2027                 [Page 25]
 
 Internet-Draft          AAC Selective Disclosure           December 2026
 
@@ -1453,4 +1453,4 @@ Author's Address
 
 
 
-Mih                        Expires 9 June 2027                 [Page 26]
+Mih                       Expires 15 June 2027                 [Page 26]

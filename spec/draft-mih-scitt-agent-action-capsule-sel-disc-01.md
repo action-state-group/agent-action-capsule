@@ -2,7 +2,7 @@
 title: "Selective Disclosure Profile for Agent Action Capsules"
 abbrev: "AAC Selective Disclosure"
 docname: draft-mih-scitt-agent-action-capsule-sel-disc-01
-date: 2026-12-06
+date: 2026-12-12
 category: std
 submissiontype: IETF
 ipr: trust200902
