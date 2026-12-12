@@ -2690,7 +2690,7 @@ Rules:
   invariance forbids for artifacts [ER §5]. Two manifests are the same when their JCS
   serializations are equal.
 - Over the HTTP binding the manifest is served at one fixed path, `/.well-known/evidence-manifest`,
-  relative to the origin of the responder's HTTP binding [ER §10; P-70]. A requester that knows only
+  relative to the origin of the responder's HTTP binding [ER §10; P-70; P-71]. A requester that knows only
   that origin fetches it with `GET`. The response body is the JCS serialization of the manifest and
   its media type is `application/json` (parameters such as `charset` do not change the media type
   [RFC 9110 §8.3.1]), so its octets equal the JCS serialization of the A2A `params` value and of the
@@ -3527,7 +3527,18 @@ changed, P-66 what it deferred, P-68 the strict Ed25519 rule, and P-69 and P-70 
   URIs" registry [RFC 8615]. It is not registered; until it is the name is this profile's own, and
   a later draft revision that adopts the path would carry the registration request. Also left
   open: a requester has no fixed path for a responder that shares its origin with another
-  responder, since the path belongs to the origin.
+  responder, since the path belongs to the origin. ER -04, unposted at this writing, adopts the path
+  and carries that registration request (P-71).
+- **P-71** ER -04 (`spec/draft-mih-agent-evidence-request-04.md`, unposted at this writing) moves
+  the manifest and its well-known path into the draft, requests the `evidence-manifest`
+  registration, and adds two manifest members: `request_url`, the URL a requester POSTs to, REQUIRED
+  when `bindings` lists `http`, and `requester_auth`, OPTIONAL, `accepted` or `required`. It also
+  makes `profiles` OPTIONAL in ER, where this profile keeps it REQUIRED. This profile still pins
+  ER -02 (§3.2), so neither member is defined by `evidence-interop/2`: a responder that lists only
+  this profile in `profiles` omits both (§11.4.2), and the conformance vectors are unchanged. The
+  path rule of §11.4.2 stays this profile's own (P-70) until a profile revision re-pins ER to a
+  posted revision that carries it, which would adopt both members and take a new identifier
+  (§3.1).
 
 ## References
 
