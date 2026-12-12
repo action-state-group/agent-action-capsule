@@ -59,14 +59,14 @@ normative:
         name: Steven Mih
         organization: Action State Group, Inc.
   I-D.mih-agent-evidence-request:
-    title: "An Interaction Model for Requesting Verifiable Evidence"
+    title: "Requesting Verifiable Evidence: Messages and an HTTP API"
     seriesinfo:
-      Internet-Draft: draft-mih-agent-evidence-request-03
+      Internet-Draft: draft-mih-agent-evidence-request-04
     author:
       - ins: S. Mih
         name: Steven Mih
         organization: Action State Group, Inc.
-    date: 2026-11-21
+    date: 2026-12-12
   I-D.mih-scitt-checkpointed-local-log:
     title: "The Checkpointed Local Log (CLL)"
     seriesinfo:
@@ -1093,8 +1093,9 @@ reports it as what it is.
 
 ### Carried Signature Profiles {#composed-signature-profiles}
 
-{{I-D.mih-agent-evidence-request}} leaves the signature format of a refusal
-and of an artifact response to the deployment. This section defines three
+{{I-D.mih-agent-evidence-request}} fixes one signature format for a refusal
+and one for an artifact response; its refusal format is
+`three-member-refusal/v1` below. This section defines three
 signature profiles in which a verifier MAY check a carried `refusal` or
 `response`. A verifier is not required to implement any of them. One that
 implements a profile follows this section for it, and one that reports which
@@ -1194,8 +1195,8 @@ and answered by its own request, one subject per request.
 A History member carries, as its body, `history`:
 
 - `envelope`: the artifact response ({{I-D.mih-agent-evidence-request}},
-  "The Artifact Response") as received, artifact octets included. ER lets a
-  deployment profile name the envelope's members. This document reads the
+  "The Artifact Response") as received, artifact octets included. ER names
+  the envelope's members as {{EVIDENCE-INTEROP}} does. This document reads the
   members as the Minimum Evidence Interoperability Profile {{EVIDENCE-INTEROP}}
   names them, under its profile identifiers `evidence-interop/0`,
   `evidence-interop/1` and `evidence-interop/2`: `profile`, `request_digest`,

@@ -408,7 +408,8 @@ as received, an issuance time, and the responder's signature over at least those
 digest and the resolved anchor [ER §4.1 items 4–6]. It requires the artifact to be byte-identical
 for every requester for the same (subject, resolved anchor, derivation) [ER §5]. It names no
 members and no signature format for the envelope, and lets a deployment profile fix them [ER §4.1;
-ERV A12]. This profile pins them [P-7].
+ERV A12]. This profile pins them [P-7]. ER -04, unposted at this writing, defines the same members
+and signing input itself; this table stays this profile's own until a revision re-pins ER (P-72).
 
 **The response object.**
 
@@ -741,7 +742,8 @@ The report is `{property, status, receipts, witness, witnessed_time}`, with each
 
 The refusal object is pinned exactly as the existing conformance vectors fix it, so that the
 existing cross-implementation refusal vector (`vectors/evidence-request/refusal-imported.json`)
-verifies unchanged [ER §4.2; ERV A7], with one optional member added [P-69]:
+verifies unchanged [ER §4.2; ERV A7], with one optional member added [P-69]. ER -04, unposted at
+this writing, defines the same members and signing input without `policy_digest` (P-72):
 
 | Member | Signed | Value |
 |---|---|---|
@@ -3036,8 +3038,8 @@ Each negative half changes one thing:
 
 #### 11.4.9 Not filled in this revision
 
-Still unspecified: the shape of a carried retention commitment (the envelope's `retention`,
-§6.2); verification-material kinds beyond §6.2.1 and §6.2.2 (P-13); stream addressing (P-23);
+Still unspecified here: the shape of a carried retention commitment (the envelope's `retention`,
+§6.2), which ER -04 defines (P-72); verification-material kinds beyond §6.2.1 and §6.2.2 (P-13); stream addressing (P-23);
 and MCP's tasks extension. Filling any of them only adds objects, rows and properties, so it keeps the identifier (§3.1) [P-1].
 
 ### 11.5 Conformance vectors
@@ -3539,6 +3541,31 @@ changed, P-66 what it deferred, P-68 the strict Ed25519 rule, and P-69 and P-70 
   path rule of §11.4.2 stays this profile's own (P-70) until a profile revision re-pins ER to a
   posted revision that carries it, which would adopt both members and take a new identifier
   (§3.1).
+- **P-72** ER -04 (`spec/draft-mih-agent-evidence-request-04.md`, unposted at this writing) defines
+  in the draft what this profile pins as its own: the value conventions of §5.2, the request digest
+  rule of §5.1, the envelope's members and signing input (§6.2, P-7), the refusal's members and
+  signing input without `policy_digest` (§6.3, P-6), and a retention commitment's members and
+  signing input, which §11.4.9 leaves unfilled: `evidence_stream`, `subject` (`record`, `exchange`
+  or `range`), `until`, optional `answers_within`, `route` and `principal`, and `responder` and `sig`,
+  signed over every member but `sig`. Its signing inputs are those of §5.1, so every envelope in
+  `vectors/evidence-request/` and `vectors/interop-profile-v2/`, and every refusal there that does
+  not sign `policy_digest`, verifies under either text unchanged. A refusal that signs
+  `policy_digest` (`refusal-policy-digest-signed`,
+  `refusal-unimplemented-identifier-policy-digest-signed`) verifies under ER -04 only for a
+  verifier that implements `evidence-interop/2`: ER -04 accepts a signature over the input of a
+  profile the verifier implements, as §6.3 does, and a verifier implementing ER alone checks the
+  three ERV A7 members. It also drops the manifest's `retention` member and adds `answers_within`, and
+  ties a chargeable absence to the commitment's answer time.
+
+  Nothing changes in `evidence-interop/2`: it still pins ER -02 (§3.2), §5.2, §6.2 and §6.3 stay as
+  written, and the vectors are unchanged. When a profile revision re-pins ER to a posted revision
+  that carries these sections, it replaces the §5.2 rows, the §6.2 and §6.3 member tables and the
+  request digest row of §5.1 with citations of that revision, keeping `policy_digest` (P-69) and
+  `profile` as its own additions, and adopts the commitment shape and the manifest changes. Under
+  §3.1 and §3.2 that re-pin takes a new identifier: `evidence-interop/2` is published (release notes
+  in `CHANGELOG.md`), adopting a new ER revision is a new identifier after first publication
+  (§3.2), and dropping the manifest's `retention` member changes a member name (§3.1). Replacing a
+  restated table with a citation of the same bytes would not on its own.
 
 ## References
 

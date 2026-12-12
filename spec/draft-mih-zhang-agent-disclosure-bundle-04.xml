@@ -1131,8 +1131,9 @@ reports it as what it is.</t>
         </section>
         <section anchor="composed-signature-profiles">
           <name>Carried Signature Profiles</name>
-          <t><xref target="I-D.mih-agent-evidence-request"/> leaves the signature format of a refusal
-and of an artifact response to the deployment. This section defines three
+          <t><xref target="I-D.mih-agent-evidence-request"/> fixes one signature format for a refusal
+and one for an artifact response; its refusal format is
+<tt>three-member-refusal/v1</tt> below. This section defines three
 signature profiles in which a verifier MAY check a carried <tt>refusal</tt> or
 <tt>response</tt>. A verifier is not required to implement any of them. One that
 implements a profile follows this section for it, and one that reports which
@@ -1260,8 +1261,8 @@ and answered by its own request, one subject per request.</t>
           <ul spacing="normal">
             <li>
               <t><tt>envelope</tt>: the artifact response (<xref target="I-D.mih-agent-evidence-request"/>,
-"The Artifact Response") as received, artifact octets included. ER lets a
-deployment profile name the envelope's members. This document reads the
+"The Artifact Response") as received, artifact octets included. ER names
+the envelope's members as <xref target="EVIDENCE-INTEROP"/> does. This document reads the
 members as the Minimum Evidence Interoperability Profile <xref target="EVIDENCE-INTEROP"/>
 names them, under its profile identifiers <tt>evidence-interop/0</tt>,
 <tt>evidence-interop/1</tt> and <tt>evidence-interop/2</tt>: <tt>profile</tt>, <tt>request_digest</tt>,
@@ -2860,13 +2861,13 @@ the same values and policy.</t>
         </reference>
         <reference anchor="I-D.mih-agent-evidence-request">
           <front>
-            <title>An Interaction Model for Requesting Verifiable Evidence</title>
+            <title>Requesting Verifiable Evidence: Messages and an HTTP API</title>
             <author initials="S." surname="Mih" fullname="Steven Mih">
               <organization>Action State Group, Inc.</organization>
             </author>
-            <date year="2026" month="November" day="21"/>
+            <date year="2026" month="December" day="12"/>
           </front>
-          <seriesInfo name="Internet-Draft" value="draft-mih-agent-evidence-request-03"/>
+          <seriesInfo name="Internet-Draft" value="draft-mih-agent-evidence-request-04"/>
         </reference>
         <reference anchor="I-D.mih-scitt-checkpointed-local-log">
           <front>
@@ -2976,7 +2977,7 @@ disclosure of JSON Web Token (JWT) claims.</t>
         </reference>
       </references>
     </references>
-    <?line 2395?>
+    <?line 2396?>
 
 <section numbered="false" anchor="change-log">
       <name>Change Log</name>

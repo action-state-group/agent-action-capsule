@@ -24,6 +24,9 @@ author:
 normative:
   RFC2119:
   RFC8174:
+  RFC3339:
+  RFC8032:
+  RFC8259:
   RFC8785:
   RFC8949:
   RFC4648:
@@ -606,8 +609,7 @@ envelope carries:
 4. **The request identified:** the digest of the request bytes as
    received ({{carriage}}).
 5. **An issuance time.**
-6. **A signature:** by the responder, in the signature format of the
-   deployment's evidence mechanism, covering at least items 4 and 5, the
+6. **A signature:** by the responder, covering at least items 4 and 5, the
    artifact's digest, and the identification of the resolved anchor.
 
 Items 4 to 6 MUST be present; they bind one answer to one instance of
@@ -616,8 +618,8 @@ same artifact digest; envelopes answering different request bytes differ
 in the request digest. The artifact is caller-invariant ({{invariance}});
 the envelope is not. An envelope whose request digest is not the digest of
 the requester's own request bytes does not answer that request, however
-well it verifies otherwise. A deployment profile MAY fix the member names
-and signature format; this document fixes only what the signature covers.
+well it verifies otherwise. {{envelope-members}} fixes the members, the
+signing input and the one signature format.
 
 For the `checkpoints` and `checkpoint_range` subjects and the history
 cards, the artifact *is* the verification material: implementations MUST
@@ -650,9 +652,9 @@ A refusal is an answer, not an error. It carries:
 3. **An issuance time,** which MUST be present and covered by the
    signature, so a recorded refusal cannot be presented as current policy
    nor replayed against a fresh request.
-4. **A signature** by the responder, in the deployment's signature format,
-   so that the requester can later show a third party that this responder
-   refused this request for this reason.
+4. **A signature** by the responder ({{refusal-members}}), so that the
+   requester can later show a third party that this responder refused this
+   request for this reason.
 
 Human-readable detail MAY accompany the token; the token is the answer.
 The refusal says why, never what to bring next: what a requester needs in
@@ -678,7 +680,9 @@ bookkeeping.
 ## Recorded Absence {#absence}
 
 Absence is the outcome in which no reply arrives within the requester's
-waiting window (its `deadline`, or its local timeout). Nobody sends it; the
+waiting window (its `deadline`, or its local timeout), nor, for a request
+answered with 202, by the read of the `Location` after the window closes
+({{http-pending}}). Nobody sends it; the
 requester records it: the request digest, the route and binding attempted,
 and the window in which no answer came. A network partition, a crashed
 responder, an intermediary that dropped the reply, and a responder
@@ -686,9 +690,11 @@ ignoring the request produce identical absences, and the requester MUST
 NOT infer intent from an absence or embellish its record with one.
 
 An absence record SHOULD cite the `route` attempted and any retention
-commitment the requester holds for the subject. Absence inside an outstanding commitment is chargeable to
-the responder that signed it; absence without one is evidence only of the
-attempt. A commitment changes whom the absence is evidence *against*, not
+commitment the requester holds for the subject. Absence inside an
+outstanding commitment is chargeable to the responder that signed it when
+the waiting window was at least the answer time the commitment states
+({{retention}}); absence on a shorter window, or without a commitment, is
+evidence only of the attempt. A commitment changes whom the absence is evidence *against*, not
 what it is. A later unavailable-window statement ({{unavailable-window}})
 does not alter, retract, or annotate the absence record; it changes only
 how a reader that holds both shows it.
@@ -750,7 +756,13 @@ carrying:
    as times in the representation used for `deadline`. `end` MUST NOT be
    earlier than `start`.
 2. `reason_class`: exactly one token from the closed list below.
-3. The responder's signature over items 1 and 2.
+3. The responder's signature over items 1 and 2: members `key_id` and
+   `sig` as a refusal's, over the signing input of {{signing-input}} made of
+   `end`, `reason_class` and `start`.
+
+The statement is an object of {{encoding}} with exactly the members
+`start`, `end`, `reason_class`, `key_id` and `sig`, and the values of
+{{values}}.
 
 The statement is **registered**, for a given reader, when a checkpoint
 whose coverage includes it carries at least one receipt {{RFC9942}} that
@@ -795,6 +807,186 @@ cites: a statement does not lapse, suspend or discharge a commitment. How a
 relying party weighs a statement is its policy. A request that received a
 reply has no absence for a statement to cover. {{unavailable-example}}
 works an example.
+
+# Reply Encoding {#encoding}
+
+This section fixes the bytes of the two replies, of a retention
+commitment, and of the request digest, so that a requester can build and
+check each one from this document alone. There is one signature format,
+Ed25519, over one signing input.
+
+Each object is a JSON object ({{RFC8259}}) with the members listed for
+it. Where the request was CBOR ({{carriage}} rule 3), the reply is the same
+members as a CBOR map in deterministic encoding ({{Section 4.2 of
+RFC8949}}), with the same text keys and the same values; only opaque bytes
+differ in form ({{values}}). In both encodings the signature is over the
+same octets ({{signing-input}}), so one signature verifies in either.
+
+## Values {#values}
+
+| Value | Form |
+|---|---|
+| digest | SHA-256 output as 64 lowercase hexadecimal characters, a text string |
+| time | {{RFC3339}} in UTC with `Z`, seconds precision and no fraction: `YYYY-MM-DDTHH:MM:SSZ` |
+| duration | a text string matching `"P" [n "D"] ["T" [n "H"] [n "M"] [n "S"]]`, where n is one or more decimal digits, with at least one n present and no `T` without a part after it; for example `PT1H`. Its length in seconds is 86400 D + 3600 H + 60 M + S, an absent part counting 0 |
+| key identifier | the raw 32-byte Ed25519 public key as 64 lowercase hexadecimal characters |
+| signature | an Ed25519 signature ({{RFC8032}}), 64 bytes, as 128 lowercase hexadecimal characters |
+| subject | a map with exactly one member, named by the form token ({{subject}}): `null` for `full_history` and `checkpoints`; a digest for `record` and `exchange`; `[a, b]`, two unsigned integers with a no greater than b, for `range` and `checkpoint_range`; a text string for `correlation` |
+| coverage | `{"expected_pin": <digest>}` or `{"min_freshness": <unsigned integer log size, or time>}` |
+| derivation | a token from the registry of {{iana}}, or the digest of a definition |
+| integer | an unsigned integer from 0 to 2^53 - 1; no object of this document carries a floating-point value |
+| bytes | in JSON, base64url without padding ({{Section 5 of RFC4648}}); in CBOR, a byte string |
+
+`deadline` is a time; `nonce` and `route` are text strings. An object with
+a duplicate member name is not well formed: a request is refused
+`request_malformed`, and a reply is a reply that failed verification
+({{discipline}}).
+
+A signature is verified as {{Section 5.1.7 of RFC8032}} specifies, with
+the cofactorless equation that section permits, and is rejected when the public key or R is not
+a canonical encoding or is of small order, or when S is not less than the
+group order.
+
+## Request Digest {#request-digest}
+
+The request digest is a digest (SHA-256) of the request octets as the
+responder received them. It is never computed over text, a
+re-serialization or a re-canonicalized form: where a carriage writes the
+bytes as text, the octets are those obtained by decoding that text
+({{carriage}} rule 1). The requester computes it over the octets it
+transmitted. So the JCS and the CBOR encoding of one request map are two
+requests with two digests, and a request received with another member
+order or white space has the digest of the bytes received. Deterministic
+encoding is RECOMMENDED ({{request-recording}}); a profile MAY require it,
+and MAY restrict the values a CBOR request carries or bound its nesting,
+so that one request map has one digest whoever encodes it.
+
+## Signing Input {#signing-input}
+
+The signing input of a signed object is the UTF-8 octets of the JCS
+{{RFC8785}} serialization of a JSON object made of that object's signed
+members that are present, with the values received. The signature is
+Ed25519 over those octets, by the key the object names. Every signed value
+is `null`, a text string, an integer, an array or a map, so its JSON and
+CBOR forms have one JCS serialization; opaque bytes are never signed
+directly, only through their digest.
+
+A member this document does not define is outside the signature of an
+envelope or a refusal, unless a profile that the request names, in a
+request member that profile defines (this document defines none), defines
+it as signed. A verifier that does not implement the profile the request
+names accepts the signature when it verifies over the members defined
+here, or over the signing input of a profile the verifier implements.
+
+## Telling the Replies Apart {#reply-type}
+
+A reply carrying `artifact_digest` is an artifact response, and one
+carrying `reason` is a signed refusal. One carrying both is a reply that
+failed verification. Bytes carrying neither are not a reply ({{carriage}}
+rule 6).
+
+## Artifact Envelope Members {#envelope-members}
+
+| Member | Presence | Signed | Value |
+|---|---|---|---|
+| `profile` | OPTIONAL | yes | the identifier of a profile the request named ({{signing-input}}), when the responder answers under it |
+| `request_digest` | REQUIRED | yes | the request digest ({{request-digest}}) |
+| `subject` | REQUIRED | yes | the request's `subject`, by value |
+| `derivation` | when the request has one | yes | the request's `derivation` |
+| `anchor` | REQUIRED | yes | a map: `digest`, the digest of the resolved anchor's octets; under `min_freshness` also `freshness`, the log size or time the anchor attains, in the type the request used |
+| `artifact_digest` | REQUIRED | yes | the digest of the artifact octets |
+| `verification` | when material is sent | yes | an array of maps, one per item of verification material: `kind`, a text string naming its proof format, and `digest`, the digest of its octets |
+| `responder` | REQUIRED | yes | the key identifier of the signing key |
+| `issued_at` | REQUIRED | yes | the time the envelope was issued |
+| `sig` | REQUIRED | no | the signature by `responder` over the signing input |
+| `artifact` | REQUIRED | no | the artifact octets, as bytes |
+| `verification_content` | when `verification` is present | no | an array of bytes: the octets of each item, in the order of `verification` |
+| `retention` | OPTIONAL | no | a retention commitment ({{commitment-members}}), signed by its own issuer |
+
+The signing input is that of {{signing-input}} over the members marked
+signed. Kinds belong to the evidence mechanism or to a profile; this
+document defines no `kind` value and no registry of them. For the
+subjects whose artifact is the verification material ({{artifact}}),
+`verification` and `verification_content` are absent.
+
+A requester checks an envelope, in order:
+
+1. Every REQUIRED member is present and of its form, and no member name
+   is duplicated. `anchor.freshness` is absent under `expected_pin`, and
+   `verification_content` is present exactly when `verification` is.
+2. `request_digest` is the digest of the octets it transmitted.
+3. `sig` verifies under `responder`, and `responder` is a key it accepts
+   for the responder ({{responder-keys}}).
+4. `artifact_digest` is the digest of `artifact`; `verification` and
+   `verification_content` have the same length, and each `digest` is the
+   digest of the item at the same index.
+5. `subject` and `derivation` are those it sent. Under `expected_pin`,
+   `anchor.digest` is the pin; under `min_freshness`, `anchor.freshness`
+   meets the requested freshness.
+6. The material verifies the artifact against the anchor under the
+   evidence mechanism.
+
+An envelope that fails any check is a reply that failed verification
+({{discipline}}). One whose material is of a kind the requester does not
+implement is not verified against the anchor, and is recorded as such.
+
+## Signed Refusal Members {#refusal-members}
+
+| Member | Presence | Signed | Value |
+|---|---|---|---|
+| `request_digest` | REQUIRED | yes | the request digest ({{request-digest}}) |
+| `reason` | REQUIRED | yes | exactly one token from the registry of {{iana}}, compared as an exact string |
+| `issued_at` | REQUIRED | yes | the time the refusal was issued |
+| `key_id` | REQUIRED | no | the key identifier of the signing key |
+| `sig` | REQUIRED | no | the signature by `key_id` over the signing input |
+| `detail` | OPTIONAL | no | human-readable text; the token, not the text, is the answer |
+
+The signing input is that of {{signing-input}} over `issued_at`, `reason`
+and `request_digest`. `key_id` is outside it, and the signature verifies
+under no other key. For example, a refusal with `issued_at`
+`2026-09-26T12:00:00Z`, `reason` `no_such_subject` and a `request_digest`
+of `ab` repeated 32 times (64 characters) is signed over these octets,
+shown here on three lines; the octets contain no line break:
+
+~~~
+{"issued_at":"2026-09-26T12:00:00Z","reason":"no_such_subject",
+"request_digest":"abababababababababababababababab
+abababababababababababababababab"}
+~~~
+
+A requester checks a refusal, in order:
+
+1. Every REQUIRED member is present and of its form, and no member name
+   is duplicated.
+2. `request_digest` is the digest of the octets it transmitted.
+3. `sig` verifies under `key_id`, and `key_id` is a key it accepts for the
+   responder ({{responder-keys}}).
+4. `reason` is exactly one registered token.
+
+A refusal that passes all four is conforming. A signature
+over an unregistered, miscased or doubled reason is still the responder's
+signed act, but the refusal is not conforming: the requester records a
+reply that failed verification, never an absence ({{discipline}}).
+
+## Retention Commitment Members {#commitment-members}
+
+| Member | Presence | Value |
+|---|---|---|
+| `evidence_stream` | REQUIRED | a non-empty text string naming the evidence stream the subject belongs to |
+| `subject` | REQUIRED | a subject of the form `record`, `exchange` or `range` ({{retention}}) |
+| `until` | REQUIRED | the time after which the commitment lapses |
+| `answers_within` | OPTIONAL | a duration: the answer time ({{retention}}) |
+| `route` | OPTIONAL | a text string: where the responder expects to be reachable |
+| `principal` | OPTIONAL | a text string: a principal reference ({{principal}}) naming who is answerable, when that differs from the signer |
+| `responder` | REQUIRED | the key identifier of the signing key |
+| `sig` | REQUIRED | the signature by `responder` |
+
+Every member but `sig` is signed: the signing input is that of
+{{signing-input}} over every member present except `sig`. A commitment
+whose `evidence_stream`, `subject` or `until` is missing or not of its form
+is malformed, whatever its signature. A well-formed commitment binds its
+signer only when `sig` verifies under `responder` and the requester
+accepts that key for the responder ({{responder-keys}}).
 
 # Caller Invariance {#invariance}
 
@@ -1033,14 +1225,19 @@ A responder MAY issue a **retention commitment**: a signed statement that
 a named subject stays answerable under this exchange until a stated time.
 It carries:
 
-1. the subject, in a form of {{subject}}, and the evidence stream it
-   belongs to;
+1. the subject, in the form `record`, `exchange` or `range`
+   ({{subject}}), and the evidence stream it belongs to;
 2. `until`: the time after which the commitment lapses, covered by the
    signature;
-3. optionally, a `route` at which the responder expects to be reachable,
+3. optionally, `answers_within`: the **answer time**, the shortest waiting
+   window under which the responder accepts that an absence counts against
+   it;
+4. optionally, a `route` at which the responder expects to be reachable,
    and a principal reference naming who is answerable, when that differs
    from the signer;
-4. the responder's signature.
+5. the responder's signature.
+
+{{commitment-members}} gives its members and signing input.
 
 A commitment promises *answerability*. It says nothing about whether the
 bytes exist elsewhere and does not make the subject available; it makes a
@@ -1052,14 +1249,23 @@ by anything other than a digest or a position under a checkpoint is
 malformed: the digest stays the identity.
 
 Within `until`, an absence for the subject is recorded citing the
-commitment ({{absence}}). A refusal carrying `not_authorized`,
+commitment ({{absence}}). It is chargeable to the signer only when the
+requester's waiting window, from transmitting the request to the close of
+the window, was at least the commitment's `answers_within`; an absence on a
+shorter window is evidence only of the attempt, so a requester cannot
+manufacture a chargeable absence with a short `deadline`. A commitment
+that states no answer time makes every absence within `until` chargeable.
+Likewise, a `deadline_unmet` refusal of a request whose `deadline` fell
+less than `answers_within` after the responder received it is not a breach.
+A responder MAY state the same value in its manifest ({{manifest}}). A
+refusal carrying `not_authorized`,
 `coverage_unsatisfiable`, `request_malformed`, `request_unauthenticated`
 or `derivation_unsupported` reflects the request or the responder's
 capabilities and is not a breach. `capacity_exceeded` is never a breach,
 within `until` or after: anyone can load a responder, so counting it would
 let any requester manufacture broken commitments. Any other reason
 (`no_such_subject`, `policy_declined`, `deadline_unmet`) within `until`
-is a broken commitment, and because the refusal is signed, the breach
+is a broken commitment, except a `deadline_unmet` refusal exempted above, and because the refusal is signed, the breach
 documents itself. After `until`, the correct refusal is
 `retention_expired`.
 
@@ -1077,20 +1283,33 @@ commitment names who is answerable for the first, and until when.
 Every reply is authenticated by the responder's signature, and verifying
 it needs a key for the responder that the requester obtained independently
 of that reply. This document defines no key list and no key-discovery
-protocol. A requester accepts a responder key from one of these sources:
+protocol. A requester accepts a key from one of these sources. Sources 1
+and 2 can give a responder key or a checkpoint key; source 3 gives only a
+checkpoint key:
 
 1. **Its own record of a prior exchange:** a key under which it already
-   verified and recorded a reply, or the responder's checkpoints, from the
-   party it means to ask. This source cannot serve a first exchange.
+   verified and recorded a reply (a responder key), or the responder's
+   checkpoints (a checkpoint key), from the party it means to ask. This
+   source cannot serve a first exchange.
 2. **An enrolment:** a key the parties exchanged out of band under an
    agreement or by configuration, as a log verifier obtains a log's key
    "by a means outside" the log's specification
    ({{I-D.mih-scitt-checkpointed-local-log}}).
-3. **A witness or log publication:** a key published for the responder's
-   log identity by a party the requester accepts as independent of the
-   responder, such as a witness that countersigns the responder's
-   checkpoints or a Transparency Service that registered them under that
-   key. This document cites such publications and adds nothing to them.
+3. **A witness or log publication:** a checkpoint key published for a log
+   identity by a party the requester accepts as independent of the
+   responder, such as a witness that countersigns the log's checkpoints or
+   a Transparency Service that registered them under that key. This
+   document cites such publications and adds nothing to them.
+
+Two keys are in play, and they need not be the same. A reply (an envelope
+or a refusal) verifies under the **responder key**, the key it names in
+`responder` or `key_id` ({{envelope-members}}, {{refusal-members}}). A history card and the
+checkpoints in an answer verify under the **checkpoint key** of the log
+they come from. Source 3 gives a checkpoint key: a card that verifies
+under it shows a log's history, not whose log it is. A requester MUST NOT
+treat a checkpoint key as the responder's, or a responder key as the log's,
+unless the two are the same key, a record signed under both keys binds
+them, or the requester pinned the pair itself (source 1 or 2).
 
 A key read from the manifest, an Agent Card, a tool listing, a directory
 entry, or any reply is **self-asserted**: it lets the requester check that
@@ -1102,8 +1321,9 @@ key.
 
 A stranger therefore climbs a short ladder without any negotiation
 protocol. First, what any requester may have: the unsigned manifest says
-how to ask, and checkpoints and a history card verify under a key from
-source 3. Then a first exchange: its reply's key is self-asserted, and
+how to ask, and checkpoints and a history card verify under a checkpoint
+key from source 3, which shows the history of some log, not yet the
+responder's. Then a first exchange: its reply's key is self-asserted, and
 becomes source 1 for later exchanges only once the requester has checked
 it otherwise or accepts it on first use, which is its policy. Then
 enrolment (source 2).
@@ -1183,7 +1403,7 @@ knows only the origin fetches it with GET. The manifest is a JSON object:
 | `profiles` | OPTIONAL | identifiers of deployment profiles the responder implements |
 | `derivations` | OPTIONAL | derivation identifiers any requester may name |
 | `refusal_policy` | OPTIONAL | `uniform` or `specific` ({{refusal}}) |
-| `retention` | OPTIONAL | a URL where the responder's retention commitments can be fetched |
+| `answers_within` | OPTIONAL | a duration ({{values}}): the answer time the responder states in its retention commitments ({{retention}}) |
 | `requester_auth` | OPTIONAL | `accepted` or `required` ({{requester-auth}}); absent means the responder authenticates no requester |
 
 `drafts` and `profiles` are the version signal of the API: a requester
@@ -1194,7 +1414,11 @@ count or a structure has no place to go, and two honest copies of one
 responder's manifest are byte-equal under JCS. No stream identifier is
 listed, since no request member names a stream. A responder MUST NOT include members or tokens
 beyond those defined by this document and by the profiles it lists; a
-requester ignores a member or token it does not know.
+requester ignores a member or token it does not know. `answers_within` in
+a manifest binds nothing: the value in a commitment governs
+({{retention}}). The manifest does not point at commitments, which travel
+with an artifact response ({{envelope-members}}) or wherever the responder
+publishes them.
 
 The response body is the JCS serialization of the manifest, with media
 type `application/json`. The manifest carries no envelope.
@@ -1282,6 +1506,20 @@ otherwise the unguessable `Location` is the only control. While the request is p
 Content), and once answered it returns the reply as a 200 response would
 to the POST. A 202 is not a reply and records nothing; any other response
 to the GET is not a reply.
+
+A 202 and a 204 SHOULD carry a `Retry-After` field ({{Section 10.2.3 of
+RFC9110}}). A requester MUST NOT GET the `Location` again before the time
+it states, and without one MUST apply exponential backoff with jitter, the
+retry rule of {{Section 5.1 of I-D.ietf-scitt-scrapi}}, and cap its
+number of retries. Once the reply is
+stored, the server MUST return it at the `Location`, byte for byte, until
+at least 24 hours after the later of the time it was stored and the
+request's `deadline`; afterwards a GET MAY be answered 404 (Not Found),
+which is not a reply. Before it records an absence for a request answered
+with 202, a requester MUST GET the `Location` once after its window
+closes, whatever `Retry-After` states. A reply it receives then is the
+outcome of the exchange, classified as any reply, and no absence is
+recorded; its `issued_at` shows when it was issued.
 
 A responder without inbound reachability MAY be served by a gateway that
 answers the POST with 202 and an opaque `Location`, relays the request to
@@ -1755,7 +1993,9 @@ requesters, A and B, ask about while a dispute is open. From 10:00 to
 
 Neither reader shows a refusal or an attack. Both absences remain A's and
 B's own records, still citing the commitment; how a relying party weighs
-them is its policy.
+them is its policy. The commitment states no answer time, so both are
+chargeable to the responder; had it stated an `answers_within` of `PT30M`,
+neither window (ten and fifteen minutes) would be ({{retention}}).
 
 # Changes from -03 {#changes-03}
 {:numbered="false"}
@@ -1811,11 +2051,30 @@ API, with no new wire protocol, and folds in a review of that design.
   prose on silence, errors and stale caches is merged into
   {{discipline}} and {{carriage}}.
 - The manifest lists no stream identifiers, which -03 suggested: no
-  request member names a stream.
-- No change to the request map other than the `nonce` rule above, the
-  subject forms, the refusal and
-  derivation registries' tokens, the history cards, the unavailable-window
-  statements, the retention commitments, or the A2A and MCP message
+  request member names a stream. Its `retention` member is dropped, since
+  a commitment travels with the artifact response; an optional
+  `answers_within` is added.
+- New {{encoding}}: the members, value encodings and signing input of the
+  artifact envelope ({{envelope-members}}), the signed refusal
+  ({{refusal-members}}) and the retention commitment
+  ({{commitment-members}}), and the request digest rule
+  ({{request-digest}}), taken from the repository's interoperability
+  profile with the same signing input, so existing envelopes, and refusals
+  that do not sign the profile's `policy_digest`, verify unchanged. One signature format, Ed25519 over JCS; no format is
+  left to a deployment, and unavailable-window statements are signed as
+  refusals are. CBOR carries the same members.
+- {{responder-keys}}: the responder key and the checkpoint key need not be
+  the same; a card shows a log's history, not whose log it is.
+- {{retention}} and {{absence}}: a commitment MAY state an answer time
+  (`answers_within`); an absence on a shorter window is not chargeable.
+- {{http-pending}}: `Retry-After` on 202 and 204 with the SCRAPI retry
+  rule; how long a stored reply stays at the `Location`; one read of the
+  `Location` after the window closes, before an absence is recorded.
+- No change to the request map other than the `nonce` rule above and
+  the wire form of its values ({{values}}), the subject forms, the refusal
+  and derivation registries' tokens, the history cards, the
+  unavailable-window statements other than their signature, the retention
+  commitments other than `answers_within`, or the A2A and MCP message
   shapes.
 
 # Acknowledgments {#acknowledgments}

@@ -25,7 +25,7 @@
     <keyword>evidence</keyword>
     <keyword>HTTP API</keyword>
     <abstract>
-      <?line 150?>
+      <?line 153?>
 
 <t>This document defines how one party asks another for verifiable evidence,
 and what counts as an answer: request and response messages, and an HTTP
@@ -41,7 +41,7 @@ policy is defined.</t>
     </abstract>
   </front>
   <middle>
-    <?line 164?>
+    <?line 167?>
 
 <section anchor="intro">
       <name>Introduction</name>
@@ -601,8 +601,7 @@ received (<xref target="carriage"/>).</t>
             <t><strong>An issuance time.</strong></t>
           </li>
           <li>
-            <t><strong>A signature:</strong> by the responder, in the signature format of the
-deployment's evidence mechanism, covering at least items 4 and 5, the
+            <t><strong>A signature:</strong> by the responder, covering at least items 4 and 5, the
 artifact's digest, and the identification of the resolved anchor.</t>
           </li>
         </ol>
@@ -612,8 +611,8 @@ same artifact digest; envelopes answering different request bytes differ
 in the request digest. The artifact is caller-invariant (<xref target="invariance"/>);
 the envelope is not. An envelope whose request digest is not the digest of
 the requester's own request bytes does not answer that request, however
-well it verifies otherwise. A deployment profile <bcp14>MAY</bcp14> fix the member names
-and signature format; this document fixes only what the signature covers.</t>
+well it verifies otherwise. <xref target="envelope-members"/> fixes the members, the
+signing input and the one signature format.</t>
         <t>For the <tt>checkpoints</tt> and <tt>checkpoint_range</tt> subjects and the history
 cards, the artifact <em>is</em> the verification material: implementations <bcp14>MUST
 NOT</bcp14> serve an empty artifact alongside proofs, and caller invariance binds
@@ -651,9 +650,9 @@ signature, so a recorded refusal cannot be presented as current policy
 nor replayed against a fresh request.</t>
           </li>
           <li>
-            <t><strong>A signature</strong> by the responder, in the deployment's signature format,
-so that the requester can later show a third party that this responder
-refused this request for this reason.</t>
+            <t><strong>A signature</strong> by the responder (<xref target="refusal-members"/>), so that the
+requester can later show a third party that this responder refused this
+request for this reason.</t>
           </li>
         </ol>
         <t>Human-readable detail <bcp14>MAY</bcp14> accompany the token; the token is the answer.
@@ -679,16 +678,20 @@ bookkeeping.</t>
       <section anchor="absence">
         <name>Recorded Absence</name>
         <t>Absence is the outcome in which no reply arrives within the requester's
-waiting window (its <tt>deadline</tt>, or its local timeout). Nobody sends it; the
+waiting window (its <tt>deadline</tt>, or its local timeout), nor, for a request
+answered with 202, by the read of the <tt>Location</tt> after the window closes
+(<xref target="http-pending"/>). Nobody sends it; the
 requester records it: the request digest, the route and binding attempted,
 and the window in which no answer came. A network partition, a crashed
 responder, an intermediary that dropped the reply, and a responder
 ignoring the request produce identical absences, and the requester <bcp14>MUST
 NOT</bcp14> infer intent from an absence or embellish its record with one.</t>
         <t>An absence record <bcp14>SHOULD</bcp14> cite the <tt>route</tt> attempted and any retention
-commitment the requester holds for the subject. Absence inside an outstanding commitment is chargeable to
-the responder that signed it; absence without one is evidence only of the
-attempt. A commitment changes whom the absence is evidence <em>against</em>, not
+commitment the requester holds for the subject. Absence inside an
+outstanding commitment is chargeable to the responder that signed it when
+the waiting window was at least the answer time the commitment states
+(<xref target="retention"/>); absence on a shorter window, or without a commitment, is
+evidence only of the attempt. A commitment changes whom the absence is evidence <em>against</em>, not
 what it is. A later unavailable-window statement (<xref target="unavailable-window"/>)
 does not alter, retract, or annotate the absence record; it changes only
 how a reader that holds both shows it.</t>
@@ -802,9 +805,14 @@ earlier than <tt>start</tt>.</t>
             <t><tt>reason_class</tt>: exactly one token from the closed list below.</t>
           </li>
           <li>
-            <t>The responder's signature over items 1 and 2.</t>
+            <t>The responder's signature over items 1 and 2: members <tt>key_id</tt> and
+<tt>sig</tt> as a refusal's, over the signing input of <xref target="signing-input"/> made of
+<tt>end</tt>, <tt>reason_class</tt> and <tt>start</tt>.</t>
           </li>
         </ol>
+        <t>The statement is an object of <xref target="encoding"/> with exactly the members
+<tt>start</tt>, <tt>end</tt>, <tt>reason_class</tt>, <tt>key_id</tt> and <tt>sig</tt>, and the values of
+<xref target="values"/>.</t>
         <t>The statement is <strong>registered</strong>, for a given reader, when a checkpoint
 whose coverage includes it carries at least one receipt <xref target="RFC9942"/> that
 attests a time and comes from a transparency service the reader accepts as
@@ -876,6 +884,440 @@ cites: a statement does not lapse, suspend or discharge a commitment. How a
 relying party weighs a statement is its policy. A request that received a
 reply has no absence for a statement to cover. <xref target="unavailable-example"/>
 works an example.</t>
+      </section>
+    </section>
+    <section anchor="encoding">
+      <name>Reply Encoding</name>
+      <t>This section fixes the bytes of the two replies, of a retention
+commitment, and of the request digest, so that a requester can build and
+check each one from this document alone. There is one signature format,
+Ed25519, over one signing input.</t>
+      <t>Each object is a JSON object (<xref target="RFC8259"/>) with the members listed for
+it. Where the request was CBOR (<xref target="carriage"/> rule 3), the reply is the same
+members as a CBOR map in deterministic encoding (<xref section="4.2" sectionFormat="of" target="RFC8949"/>), with the same text keys and the same values; only opaque bytes
+differ in form (<xref target="values"/>). In both encodings the signature is over the
+same octets (<xref target="signing-input"/>), so one signature verifies in either.</t>
+      <section anchor="values">
+        <name>Values</name>
+        <table>
+          <thead>
+            <tr>
+              <th align="left">Value</th>
+              <th align="left">Form</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td align="left">digest</td>
+              <td align="left">SHA-256 output as 64 lowercase hexadecimal characters, a text string</td>
+            </tr>
+            <tr>
+              <td align="left">time</td>
+              <td align="left">
+                <xref target="RFC3339"/> in UTC with <tt>Z</tt>, seconds precision and no fraction: <tt>YYYY-MM-DDTHH:MM:SSZ</tt></td>
+            </tr>
+            <tr>
+              <td align="left">duration</td>
+              <td align="left">a text string matching <tt>"P" [n "D"] ["T" [n "H"] [n "M"] [n "S"]]</tt>, where n is one or more decimal digits, with at least one n present and no <tt>T</tt> without a part after it; for example <tt>PT1H</tt>. Its length in seconds is 86400 D + 3600 H + 60 M + S, an absent part counting 0</td>
+            </tr>
+            <tr>
+              <td align="left">key identifier</td>
+              <td align="left">the raw 32-byte Ed25519 public key as 64 lowercase hexadecimal characters</td>
+            </tr>
+            <tr>
+              <td align="left">signature</td>
+              <td align="left">an Ed25519 signature (<xref target="RFC8032"/>), 64 bytes, as 128 lowercase hexadecimal characters</td>
+            </tr>
+            <tr>
+              <td align="left">subject</td>
+              <td align="left">a map with exactly one member, named by the form token (<xref target="subject"/>): <tt>null</tt> for <tt>full_history</tt> and <tt>checkpoints</tt>; a digest for <tt>record</tt> and <tt>exchange</tt>; <tt>[a, b]</tt>, two unsigned integers with a no greater than b, for <tt>range</tt> and <tt>checkpoint_range</tt>; a text string for <tt>correlation</tt></td>
+            </tr>
+            <tr>
+              <td align="left">coverage</td>
+              <td align="left">
+                <tt>{"expected_pin": &lt;digest&gt;}</tt> or <tt>{"min_freshness": &lt;unsigned integer log size, or time&gt;}</tt></td>
+            </tr>
+            <tr>
+              <td align="left">derivation</td>
+              <td align="left">a token from the registry of <xref target="iana"/>, or the digest of a definition</td>
+            </tr>
+            <tr>
+              <td align="left">integer</td>
+              <td align="left">an unsigned integer from 0 to 2^53 - 1; no object of this document carries a floating-point value</td>
+            </tr>
+            <tr>
+              <td align="left">bytes</td>
+              <td align="left">in JSON, base64url without padding (<xref section="5" sectionFormat="of" target="RFC4648"/>); in CBOR, a byte string</td>
+            </tr>
+          </tbody>
+        </table>
+        <t><tt>deadline</tt> is a time; <tt>nonce</tt> and <tt>route</tt> are text strings. An object with
+a duplicate member name is not well formed: a request is refused
+<tt>request_malformed</tt>, and a reply is a reply that failed verification
+(<xref target="discipline"/>).</t>
+        <t>A signature is verified as <xref section="5.1.7" sectionFormat="of" target="RFC8032"/> specifies, with
+the cofactorless equation that section permits, and is rejected when the public key or R is not
+a canonical encoding or is of small order, or when S is not less than the
+group order.</t>
+      </section>
+      <section anchor="request-digest">
+        <name>Request Digest</name>
+        <t>The request digest is a digest (SHA-256) of the request octets as the
+responder received them. It is never computed over text, a
+re-serialization or a re-canonicalized form: where a carriage writes the
+bytes as text, the octets are those obtained by decoding that text
+(<xref target="carriage"/> rule 1). The requester computes it over the octets it
+transmitted. So the JCS and the CBOR encoding of one request map are two
+requests with two digests, and a request received with another member
+order or white space has the digest of the bytes received. Deterministic
+encoding is <bcp14>RECOMMENDED</bcp14> (<xref target="request-recording"/>); a profile <bcp14>MAY</bcp14> require it,
+and <bcp14>MAY</bcp14> restrict the values a CBOR request carries or bound its nesting,
+so that one request map has one digest whoever encodes it.</t>
+      </section>
+      <section anchor="signing-input">
+        <name>Signing Input</name>
+        <t>The signing input of a signed object is the UTF-8 octets of the JCS
+<xref target="RFC8785"/> serialization of a JSON object made of that object's signed
+members that are present, with the values received. The signature is
+Ed25519 over those octets, by the key the object names. Every signed value
+is <tt>null</tt>, a text string, an integer, an array or a map, so its JSON and
+CBOR forms have one JCS serialization; opaque bytes are never signed
+directly, only through their digest.</t>
+        <t>A member this document does not define is outside the signature of an
+envelope or a refusal, unless a profile that the request names, in a
+request member that profile defines (this document defines none), defines
+it as signed. A verifier that does not implement the profile the request
+names accepts the signature when it verifies over the members defined
+here, or over the signing input of a profile the verifier implements.</t>
+      </section>
+      <section anchor="reply-type">
+        <name>Telling the Replies Apart</name>
+        <t>A reply carrying <tt>artifact_digest</tt> is an artifact response, and one
+carrying <tt>reason</tt> is a signed refusal. One carrying both is a reply that
+failed verification. Bytes carrying neither are not a reply (<xref target="carriage"/>
+rule 6).</t>
+      </section>
+      <section anchor="envelope-members">
+        <name>Artifact Envelope Members</name>
+        <table>
+          <thead>
+            <tr>
+              <th align="left">Member</th>
+              <th align="left">Presence</th>
+              <th align="left">Signed</th>
+              <th align="left">Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td align="left">
+                <tt>profile</tt></td>
+              <td align="left">
+                <bcp14>OPTIONAL</bcp14></td>
+              <td align="left">yes</td>
+              <td align="left">the identifier of a profile the request named (<xref target="signing-input"/>), when the responder answers under it</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>request_digest</tt></td>
+              <td align="left">
+                <bcp14>REQUIRED</bcp14></td>
+              <td align="left">yes</td>
+              <td align="left">the request digest (<xref target="request-digest"/>)</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>subject</tt></td>
+              <td align="left">
+                <bcp14>REQUIRED</bcp14></td>
+              <td align="left">yes</td>
+              <td align="left">the request's <tt>subject</tt>, by value</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>derivation</tt></td>
+              <td align="left">when the request has one</td>
+              <td align="left">yes</td>
+              <td align="left">the request's <tt>derivation</tt></td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>anchor</tt></td>
+              <td align="left">
+                <bcp14>REQUIRED</bcp14></td>
+              <td align="left">yes</td>
+              <td align="left">a map: <tt>digest</tt>, the digest of the resolved anchor's octets; under <tt>min_freshness</tt> also <tt>freshness</tt>, the log size or time the anchor attains, in the type the request used</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>artifact_digest</tt></td>
+              <td align="left">
+                <bcp14>REQUIRED</bcp14></td>
+              <td align="left">yes</td>
+              <td align="left">the digest of the artifact octets</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>verification</tt></td>
+              <td align="left">when material is sent</td>
+              <td align="left">yes</td>
+              <td align="left">an array of maps, one per item of verification material: <tt>kind</tt>, a text string naming its proof format, and <tt>digest</tt>, the digest of its octets</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>responder</tt></td>
+              <td align="left">
+                <bcp14>REQUIRED</bcp14></td>
+              <td align="left">yes</td>
+              <td align="left">the key identifier of the signing key</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>issued_at</tt></td>
+              <td align="left">
+                <bcp14>REQUIRED</bcp14></td>
+              <td align="left">yes</td>
+              <td align="left">the time the envelope was issued</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>sig</tt></td>
+              <td align="left">
+                <bcp14>REQUIRED</bcp14></td>
+              <td align="left">no</td>
+              <td align="left">the signature by <tt>responder</tt> over the signing input</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>artifact</tt></td>
+              <td align="left">
+                <bcp14>REQUIRED</bcp14></td>
+              <td align="left">no</td>
+              <td align="left">the artifact octets, as bytes</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>verification_content</tt></td>
+              <td align="left">when <tt>verification</tt> is present</td>
+              <td align="left">no</td>
+              <td align="left">an array of bytes: the octets of each item, in the order of <tt>verification</tt></td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>retention</tt></td>
+              <td align="left">
+                <bcp14>OPTIONAL</bcp14></td>
+              <td align="left">no</td>
+              <td align="left">a retention commitment (<xref target="commitment-members"/>), signed by its own issuer</td>
+            </tr>
+          </tbody>
+        </table>
+        <t>The signing input is that of <xref target="signing-input"/> over the members marked
+signed. Kinds belong to the evidence mechanism or to a profile; this
+document defines no <tt>kind</tt> value and no registry of them. For the
+subjects whose artifact is the verification material (<xref target="artifact"/>),
+<tt>verification</tt> and <tt>verification_content</tt> are absent.</t>
+        <t>A requester checks an envelope, in order:</t>
+        <ol spacing="normal" type="1"><li>
+            <t>Every <bcp14>REQUIRED</bcp14> member is present and of its form, and no member name
+is duplicated. <tt>anchor.freshness</tt> is absent under <tt>expected_pin</tt>, and
+<tt>verification_content</tt> is present exactly when <tt>verification</tt> is.</t>
+          </li>
+          <li>
+            <t><tt>request_digest</tt> is the digest of the octets it transmitted.</t>
+          </li>
+          <li>
+            <t><tt>sig</tt> verifies under <tt>responder</tt>, and <tt>responder</tt> is a key it accepts
+for the responder (<xref target="responder-keys"/>).</t>
+          </li>
+          <li>
+            <t><tt>artifact_digest</tt> is the digest of <tt>artifact</tt>; <tt>verification</tt> and
+<tt>verification_content</tt> have the same length, and each <tt>digest</tt> is the
+digest of the item at the same index.</t>
+          </li>
+          <li>
+            <t><tt>subject</tt> and <tt>derivation</tt> are those it sent. Under <tt>expected_pin</tt>,
+<tt>anchor.digest</tt> is the pin; under <tt>min_freshness</tt>, <tt>anchor.freshness</tt>
+meets the requested freshness.</t>
+          </li>
+          <li>
+            <t>The material verifies the artifact against the anchor under the
+evidence mechanism.</t>
+          </li>
+        </ol>
+        <t>An envelope that fails any check is a reply that failed verification
+(<xref target="discipline"/>). One whose material is of a kind the requester does not
+implement is not verified against the anchor, and is recorded as such.</t>
+      </section>
+      <section anchor="refusal-members">
+        <name>Signed Refusal Members</name>
+        <table>
+          <thead>
+            <tr>
+              <th align="left">Member</th>
+              <th align="left">Presence</th>
+              <th align="left">Signed</th>
+              <th align="left">Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td align="left">
+                <tt>request_digest</tt></td>
+              <td align="left">
+                <bcp14>REQUIRED</bcp14></td>
+              <td align="left">yes</td>
+              <td align="left">the request digest (<xref target="request-digest"/>)</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>reason</tt></td>
+              <td align="left">
+                <bcp14>REQUIRED</bcp14></td>
+              <td align="left">yes</td>
+              <td align="left">exactly one token from the registry of <xref target="iana"/>, compared as an exact string</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>issued_at</tt></td>
+              <td align="left">
+                <bcp14>REQUIRED</bcp14></td>
+              <td align="left">yes</td>
+              <td align="left">the time the refusal was issued</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>key_id</tt></td>
+              <td align="left">
+                <bcp14>REQUIRED</bcp14></td>
+              <td align="left">no</td>
+              <td align="left">the key identifier of the signing key</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>sig</tt></td>
+              <td align="left">
+                <bcp14>REQUIRED</bcp14></td>
+              <td align="left">no</td>
+              <td align="left">the signature by <tt>key_id</tt> over the signing input</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>detail</tt></td>
+              <td align="left">
+                <bcp14>OPTIONAL</bcp14></td>
+              <td align="left">no</td>
+              <td align="left">human-readable text; the token, not the text, is the answer</td>
+            </tr>
+          </tbody>
+        </table>
+        <t>The signing input is that of <xref target="signing-input"/> over <tt>issued_at</tt>, <tt>reason</tt>
+and <tt>request_digest</tt>. <tt>key_id</tt> is outside it, and the signature verifies
+under no other key. For example, a refusal with <tt>issued_at</tt>
+          <tt>2026-09-26T12:00:00Z</tt>, <tt>reason</tt> <tt>no_such_subject</tt> and a <tt>request_digest</tt>
+of <tt>ab</tt> repeated 32 times (64 characters) is signed over these octets,
+shown here on three lines; the octets contain no line break:</t>
+        <artwork><![CDATA[
+{"issued_at":"2026-09-26T12:00:00Z","reason":"no_such_subject",
+"request_digest":"abababababababababababababababab
+abababababababababababababababab"}
+]]></artwork>
+        <t>A requester checks a refusal, in order:</t>
+        <ol spacing="normal" type="1"><li>
+            <t>Every <bcp14>REQUIRED</bcp14> member is present and of its form, and no member name
+is duplicated.</t>
+          </li>
+          <li>
+            <t><tt>request_digest</tt> is the digest of the octets it transmitted.</t>
+          </li>
+          <li>
+            <t><tt>sig</tt> verifies under <tt>key_id</tt>, and <tt>key_id</tt> is a key it accepts for the
+responder (<xref target="responder-keys"/>).</t>
+          </li>
+          <li>
+            <t><tt>reason</tt> is exactly one registered token.</t>
+          </li>
+        </ol>
+        <t>A refusal that passes all four is conforming. A signature
+over an unregistered, miscased or doubled reason is still the responder's
+signed act, but the refusal is not conforming: the requester records a
+reply that failed verification, never an absence (<xref target="discipline"/>).</t>
+      </section>
+      <section anchor="commitment-members">
+        <name>Retention Commitment Members</name>
+        <table>
+          <thead>
+            <tr>
+              <th align="left">Member</th>
+              <th align="left">Presence</th>
+              <th align="left">Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td align="left">
+                <tt>evidence_stream</tt></td>
+              <td align="left">
+                <bcp14>REQUIRED</bcp14></td>
+              <td align="left">a non-empty text string naming the evidence stream the subject belongs to</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>subject</tt></td>
+              <td align="left">
+                <bcp14>REQUIRED</bcp14></td>
+              <td align="left">a subject of the form <tt>record</tt>, <tt>exchange</tt> or <tt>range</tt> (<xref target="retention"/>)</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>until</tt></td>
+              <td align="left">
+                <bcp14>REQUIRED</bcp14></td>
+              <td align="left">the time after which the commitment lapses</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>answers_within</tt></td>
+              <td align="left">
+                <bcp14>OPTIONAL</bcp14></td>
+              <td align="left">a duration: the answer time (<xref target="retention"/>)</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>route</tt></td>
+              <td align="left">
+                <bcp14>OPTIONAL</bcp14></td>
+              <td align="left">a text string: where the responder expects to be reachable</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>principal</tt></td>
+              <td align="left">
+                <bcp14>OPTIONAL</bcp14></td>
+              <td align="left">a text string: a principal reference (<xref target="principal"/>) naming who is answerable, when that differs from the signer</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>responder</tt></td>
+              <td align="left">
+                <bcp14>REQUIRED</bcp14></td>
+              <td align="left">the key identifier of the signing key</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>sig</tt></td>
+              <td align="left">
+                <bcp14>REQUIRED</bcp14></td>
+              <td align="left">the signature by <tt>responder</tt></td>
+            </tr>
+          </tbody>
+        </table>
+        <t>Every member but <tt>sig</tt> is signed: the signing input is that of
+<xref target="signing-input"/> over every member present except <tt>sig</tt>. A commitment
+whose <tt>evidence_stream</tt>, <tt>subject</tt> or <tt>until</tt> is missing or not of its form
+is malformed, whatever its signature. A well-formed commitment binds its
+signer only when <tt>sig</tt> verifies under <tt>responder</tt> and the requester
+accepts that key for the responder (<xref target="responder-keys"/>).</t>
       </section>
     </section>
     <section anchor="invariance">
@@ -1146,12 +1588,17 @@ it names a history card. The other reasons apply as to any request.</t>
 a named subject stays answerable under this exchange until a stated time.
 It carries:</t>
       <ol spacing="normal" type="1"><li>
-          <t>the subject, in a form of <xref target="subject"/>, and the evidence stream it
-belongs to;</t>
+          <t>the subject, in the form <tt>record</tt>, <tt>exchange</tt> or <tt>range</tt>
+(<xref target="subject"/>), and the evidence stream it belongs to;</t>
         </li>
         <li>
           <t><tt>until</tt>: the time after which the commitment lapses, covered by the
 signature;</t>
+        </li>
+        <li>
+          <t>optionally, <tt>answers_within</tt>: the <strong>answer time</strong>, the shortest waiting
+window under which the responder accepts that an absence counts against
+it;</t>
         </li>
         <li>
           <t>optionally, a <tt>route</tt> at which the responder expects to be reachable,
@@ -1162,6 +1609,7 @@ from the signer;</t>
           <t>the responder's signature.</t>
         </li>
       </ol>
+      <t><xref target="commitment-members"/> gives its members and signing input.</t>
       <t>A commitment promises <em>answerability</em>. It says nothing about whether the
 bytes exist elsewhere and does not make the subject available; it makes a
 later failure to answer attributable to the party that promised. It <bcp14>MAY</bcp14> be
@@ -1171,14 +1619,23 @@ block. It <bcp14>MUST NOT</bcp14> appear in a request. A commitment that names a
 by anything other than a digest or a position under a checkpoint is
 malformed: the digest stays the identity.</t>
       <t>Within <tt>until</tt>, an absence for the subject is recorded citing the
-commitment (<xref target="absence"/>). A refusal carrying <tt>not_authorized</tt>,
+commitment (<xref target="absence"/>). It is chargeable to the signer only when the
+requester's waiting window, from transmitting the request to the close of
+the window, was at least the commitment's <tt>answers_within</tt>; an absence on a
+shorter window is evidence only of the attempt, so a requester cannot
+manufacture a chargeable absence with a short <tt>deadline</tt>. A commitment
+that states no answer time makes every absence within <tt>until</tt> chargeable.
+Likewise, a <tt>deadline_unmet</tt> refusal of a request whose <tt>deadline</tt> fell
+less than <tt>answers_within</tt> after the responder received it is not a breach.
+A responder <bcp14>MAY</bcp14> state the same value in its manifest (<xref target="manifest"/>). A
+refusal carrying <tt>not_authorized</tt>,
 <tt>coverage_unsatisfiable</tt>, <tt>request_malformed</tt>, <tt>request_unauthenticated</tt>
 or <tt>derivation_unsupported</tt> reflects the request or the responder's
 capabilities and is not a breach. <tt>capacity_exceeded</tt> is never a breach,
 within <tt>until</tt> or after: anyone can load a responder, so counting it would
 let any requester manufacture broken commitments. Any other reason
 (<tt>no_such_subject</tt>, <tt>policy_declined</tt>, <tt>deadline_unmet</tt>) within <tt>until</tt>
-is a broken commitment, and because the refusal is signed, the breach
+is a broken commitment, except a <tt>deadline_unmet</tt> refusal exempted above, and because the refusal is signed, the breach
 documents itself. After <tt>until</tt>, the correct refusal is
 <tt>retention_expired</tt>.</t>
       <t>Retention is declared up front, subject by subject. A responder that has
@@ -1195,11 +1652,14 @@ commitment names who is answerable for the first, and until when.</t>
       <t>Every reply is authenticated by the responder's signature, and verifying
 it needs a key for the responder that the requester obtained independently
 of that reply. This document defines no key list and no key-discovery
-protocol. A requester accepts a responder key from one of these sources:</t>
+protocol. A requester accepts a key from one of these sources. Sources 1
+and 2 can give a responder key or a checkpoint key; source 3 gives only a
+checkpoint key:</t>
       <ol spacing="normal" type="1"><li>
           <t><strong>Its own record of a prior exchange:</strong> a key under which it already
-verified and recorded a reply, or the responder's checkpoints, from the
-party it means to ask. This source cannot serve a first exchange.</t>
+verified and recorded a reply (a responder key), or the responder's
+checkpoints (a checkpoint key), from the party it means to ask. This
+source cannot serve a first exchange.</t>
         </li>
         <li>
           <t><strong>An enrolment:</strong> a key the parties exchanged out of band under an
@@ -1208,13 +1668,22 @@ agreement or by configuration, as a log verifier obtains a log's key
 (<xref target="I-D.mih-scitt-checkpointed-local-log"/>).</t>
         </li>
         <li>
-          <t><strong>A witness or log publication:</strong> a key published for the responder's
-log identity by a party the requester accepts as independent of the
-responder, such as a witness that countersigns the responder's
-checkpoints or a Transparency Service that registered them under that
-key. This document cites such publications and adds nothing to them.</t>
+          <t><strong>A witness or log publication:</strong> a checkpoint key published for a log
+identity by a party the requester accepts as independent of the
+responder, such as a witness that countersigns the log's checkpoints or
+a Transparency Service that registered them under that key. This
+document cites such publications and adds nothing to them.</t>
         </li>
       </ol>
+      <t>Two keys are in play, and they need not be the same. A reply (an envelope
+or a refusal) verifies under the <strong>responder key</strong>, the key it names in
+<tt>responder</tt> or <tt>key_id</tt> (<xref target="envelope-members"/>, <xref target="refusal-members"/>). A history card and the
+checkpoints in an answer verify under the <strong>checkpoint key</strong> of the log
+they come from. Source 3 gives a checkpoint key: a card that verifies
+under it shows a log's history, not whose log it is. A requester <bcp14>MUST NOT</bcp14>
+treat a checkpoint key as the responder's, or a responder key as the log's,
+unless the two are the same key, a record signed under both keys binds
+them, or the requester pinned the pair itself (source 1 or 2).</t>
       <t>A key read from the manifest, an Agent Card, a tool listing, a directory
 entry, or any reply is <strong>self-asserted</strong>: it lets the requester check that
 later replies come from the holder of that key, not that the key is the
@@ -1224,8 +1693,9 @@ records the reply bytes as received; it can verify them once it obtains a
 key.</t>
       <t>A stranger therefore climbs a short ladder without any negotiation
 protocol. First, what any requester may have: the unsigned manifest says
-how to ask, and checkpoints and a history card verify under a key from
-source 3. Then a first exchange: its reply's key is self-asserted, and
+how to ask, and checkpoints and a history card verify under a checkpoint
+key from source 3, which shows the history of some log, not yet the
+responder's. Then a first exchange: its reply's key is self-asserted, and
 becomes source 1 for later exchanges only once the requester has checked
 it otherwise or accepts it on first use, which is its policy. Then
 enrolment (source 2).</t>
@@ -1368,10 +1838,10 @@ knows only the origin fetches it with GET. The manifest is a JSON object:</t>
               </tr>
               <tr>
                 <td align="left">
-                  <tt>retention</tt></td>
+                  <tt>answers_within</tt></td>
                 <td align="left">
                   <bcp14>OPTIONAL</bcp14></td>
-                <td align="left">a URL where the responder's retention commitments can be fetched</td>
+                <td align="left">a duration (<xref target="values"/>): the answer time the responder states in its retention commitments (<xref target="retention"/>)</td>
               </tr>
               <tr>
                 <td align="left">
@@ -1391,7 +1861,11 @@ count or a structure has no place to go, and two honest copies of one
 responder's manifest are byte-equal under JCS. No stream identifier is
 listed, since no request member names a stream. A responder <bcp14>MUST NOT</bcp14> include members or tokens
 beyond those defined by this document and by the profiles it lists; a
-requester ignores a member or token it does not know.</t>
+requester ignores a member or token it does not know. <tt>answers_within</tt> in
+a manifest binds nothing: the value in a commitment governs
+(<xref target="retention"/>). The manifest does not point at commitments, which travel
+with an artifact response (<xref target="envelope-members"/>) or wherever the responder
+publishes them.</t>
           <t>The response body is the JCS serialization of the manifest, with media
 type <tt>application/json</tt>. The manifest carries no envelope.
 A responder <bcp14>MUST</bcp14> serve the same manifest to every requester, authenticated
@@ -1481,6 +1955,18 @@ otherwise the unguessable <tt>Location</tt> is the only control. While the reque
 Content), and once answered it returns the reply as a 200 response would
 to the POST. A 202 is not a reply and records nothing; any other response
 to the GET is not a reply.</t>
+          <t>A 202 and a 204 <bcp14>SHOULD</bcp14> carry a <tt>Retry-After</tt> field (<xref section="10.2.3" sectionFormat="of" target="RFC9110"/>). A requester <bcp14>MUST NOT</bcp14> GET the <tt>Location</tt> again before the time
+it states, and without one <bcp14>MUST</bcp14> apply exponential backoff with jitter, the
+retry rule of <xref section="5.1" sectionFormat="of" target="I-D.ietf-scitt-scrapi"/>, and cap its
+number of retries. Once the reply is
+stored, the server <bcp14>MUST</bcp14> return it at the <tt>Location</tt>, byte for byte, until
+at least 24 hours after the later of the time it was stored and the
+request's <tt>deadline</tt>; afterwards a GET <bcp14>MAY</bcp14> be answered 404 (Not Found),
+which is not a reply. Before it records an absence for a request answered
+with 202, a requester <bcp14>MUST</bcp14> GET the <tt>Location</tt> once after its window
+closes, whatever <tt>Retry-After</tt> states. A reply it receives then is the
+outcome of the exchange, classified as any reply, and no absence is
+recorded; its <tt>issued_at</tt> shows when it was issued.</t>
           <t>A responder without inbound reachability <bcp14>MAY</bcp14> be served by a gateway that
 answers the POST with 202 and an opaque <tt>Location</tt>, relays the request to
 the responder (for example over a mailbox carriage, <xref target="mailbox"/>), and
@@ -1986,6 +2472,46 @@ action. This document makes no other requests of IANA.</t>
           <seriesInfo name="RFC" value="8174"/>
           <seriesInfo name="DOI" value="10.17487/RFC8174"/>
         </reference>
+        <reference anchor="RFC3339">
+          <front>
+            <title>Date and Time on the Internet: Timestamps</title>
+            <author fullname="G. Klyne" initials="G." surname="Klyne"/>
+            <author fullname="C. Newman" initials="C." surname="Newman"/>
+            <date month="July" year="2002"/>
+            <abstract>
+              <t>This document defines a date and time format for use in Internet protocols that is a profile of the ISO 8601 standard for representation of dates and times using the Gregorian calendar.</t>
+            </abstract>
+          </front>
+          <seriesInfo name="RFC" value="3339"/>
+          <seriesInfo name="DOI" value="10.17487/RFC3339"/>
+        </reference>
+        <reference anchor="RFC8032">
+          <front>
+            <title>Edwards-Curve Digital Signature Algorithm (EdDSA)</title>
+            <author fullname="S. Josefsson" initials="S." surname="Josefsson"/>
+            <author fullname="I. Liusvaara" initials="I." surname="Liusvaara"/>
+            <date month="January" year="2017"/>
+            <abstract>
+              <t>This document describes elliptic curve signature scheme Edwards-curve Digital Signature Algorithm (EdDSA). The algorithm is instantiated with recommended parameters for the edwards25519 and edwards448 curves. An example implementation and test vectors are provided.</t>
+            </abstract>
+          </front>
+          <seriesInfo name="RFC" value="8032"/>
+          <seriesInfo name="DOI" value="10.17487/RFC8032"/>
+        </reference>
+        <reference anchor="RFC8259">
+          <front>
+            <title>The JavaScript Object Notation (JSON) Data Interchange Format</title>
+            <author fullname="T. Bray" initials="T." role="editor" surname="Bray"/>
+            <date month="December" year="2017"/>
+            <abstract>
+              <t>JavaScript Object Notation (JSON) is a lightweight, text-based, language-independent data interchange format. It was derived from the ECMAScript Programming Language Standard. JSON defines a small set of formatting rules for the portable representation of structured data.</t>
+              <t>This document removes inconsistencies with other specifications of JSON, repairs specification errors, and offers experience-based interoperability guidance.</t>
+            </abstract>
+          </front>
+          <seriesInfo name="STD" value="90"/>
+          <seriesInfo name="RFC" value="8259"/>
+          <seriesInfo name="DOI" value="10.17487/RFC8259"/>
+        </reference>
         <reference anchor="RFC8785">
           <front>
             <title>JSON Canonicalization Scheme (JCS)</title>
@@ -2377,7 +2903,7 @@ action. This document makes no other requests of IANA.</t>
         </reference>
       </references>
     </references>
-    <?line 1710?>
+    <?line 1948?>
 
 <section anchor="other-carriages">
       <name>Other Carriages (Informative)</name>
@@ -2449,7 +2975,9 @@ afterwards".</t>
       </ul>
       <t>Neither reader shows a refusal or an attack. Both absences remain A's and
 B's own records, still citing the commitment; how a relying party weighs
-them is its policy.</t>
+them is its policy. The commitment states no answer time, so both are
+chargeable to the responder; had it stated an <tt>answers_within</tt> of <tt>PT30M</tt>,
+neither window (ten and fifteen minutes) would be (<xref target="retention"/>).</t>
     </section>
     <section numbered="false" anchor="changes-03">
       <name>Changes from -03</name>
@@ -2524,13 +3052,40 @@ prose on silence, errors and stale caches is merged into
         </li>
         <li>
           <t>The manifest lists no stream identifiers, which -03 suggested: no
-request member names a stream.</t>
+request member names a stream. Its <tt>retention</tt> member is dropped, since
+a commitment travels with the artifact response; an optional
+<tt>answers_within</tt> is added.</t>
         </li>
         <li>
-          <t>No change to the request map other than the <tt>nonce</tt> rule above, the
-subject forms, the refusal and
-derivation registries' tokens, the history cards, the unavailable-window
-statements, the retention commitments, or the A2A and MCP message
+          <t>New <xref target="encoding"/>: the members, value encodings and signing input of the
+artifact envelope (<xref target="envelope-members"/>), the signed refusal
+(<xref target="refusal-members"/>) and the retention commitment
+(<xref target="commitment-members"/>), and the request digest rule
+(<xref target="request-digest"/>), taken from the repository's interoperability
+profile with the same signing input, so existing envelopes, and refusals
+that do not sign the profile's <tt>policy_digest</tt>, verify unchanged. One signature format, Ed25519 over JCS; no format is
+left to a deployment, and unavailable-window statements are signed as
+refusals are. CBOR carries the same members.</t>
+        </li>
+        <li>
+          <t><xref target="responder-keys"/>: the responder key and the checkpoint key need not be
+the same; a card shows a log's history, not whose log it is.</t>
+        </li>
+        <li>
+          <t><xref target="retention"/> and <xref target="absence"/>: a commitment <bcp14>MAY</bcp14> state an answer time
+(<tt>answers_within</tt>); an absence on a shorter window is not chargeable.</t>
+        </li>
+        <li>
+          <t><xref target="http-pending"/>: <tt>Retry-After</tt> on 202 and 204 with the SCRAPI retry
+rule; how long a stored reply stays at the <tt>Location</tt>; one read of the
+<tt>Location</tt> after the window closes, before an absence is recorded.</t>
+        </li>
+        <li>
+          <t>No change to the request map other than the <tt>nonce</tt> rule above and
+the wire form of its values (<xref target="values"/>), the subject forms, the refusal
+and derivation registries' tokens, the history cards, the
+unavailable-window statements other than their signature, the retention
+commitments other than <tt>answers_within</tt>, or the A2A and MCP message
 shapes.</t>
         </li>
       </ul>
