@@ -14,7 +14,7 @@ What this enforces:
      as EC. Any other edit changes the digest and fails here.
   2. VECTORS: every vectors/*/vectors.json carrying a `contract.document`
      names evidence-contract-v0.json, its document validates, and its pinned
-     `contract.schema.sha256` is ENGINE_SHA256 unless OLDER_PINS lists it.
+     `contract.schema.sha256` is ENGINE_SHA256.
 """
 from __future__ import annotations
 
@@ -30,12 +30,6 @@ SCHEMA_PATH = SCHEMAS_DIR / "evidence-contract-v0.json"
 SCHEMA_ID = "https://agentactioncapsule.org/schemas/evidence-contract-v0.json"
 ENGINE_ID = "https://github.com/action-state-group/capsule-engine/blob/main/schemas/evidence-contract-v0.json"
 ENGINE_SHA256 = "6b969610e6f120a9f5b98555aa5045644c62665f14075bb83fb9e78bab21b770"
-# Corpora generated against capsule-engine's older copy of the schema (no
-# out_of_scope). Their documents still validate here; re-pinning them is a
-# vectors change, not this checker's.
-OLDER_PINS = {
-    "personal-history-basic-v0": "6d10d5eb97e15421db0ab922b5f6d1f0a2e9f453fb64e52fb45306ba029ad480",
-}
 
 
 def _id_line(value: str) -> bytes:
@@ -86,19 +80,14 @@ def main() -> int:
         if schema_pin.get("name") != SCHEMA_PATH.name:
             findings.append(f"VECTOR-SCHEMA-NAME {corpus}: names {schema_pin.get('name')!r}")
             continue
-        expected = OLDER_PINS.get(corpus, ENGINE_SHA256)
+        expected = ENGINE_SHA256
         if schema_pin.get("sha256") != expected:
             findings.append(f"VECTOR-SCHEMA-PIN {corpus}: pins {schema_pin.get('sha256')}, expected {expected}")
         errors = list(validator.iter_errors(contract["document"]))
         if errors:
             findings.append(f"VECTOR-CONTRACT-REJECTED {corpus}: {errors[0].message}")
-        elif corpus in OLDER_PINS:
-            print(f"OK  contract.document in {corpus} (NOTE: pinned to the older schema {expected})")
         else:
             print(f"OK  contract.document in {corpus}")
-    for corpus in OLDER_PINS:
-        if not (REPO / "vectors" / corpus / "vectors.json").is_file():
-            findings.append(f"HARNESS: OLDER_PINS names {corpus}, which has no vectors.json")
     if corpora == 0:
         findings.append("HARNESS: no vector corpus carries an Evidence Contract")
 

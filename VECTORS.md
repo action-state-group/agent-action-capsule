@@ -136,7 +136,6 @@ its 12 `record_signatures`.
 | `vectors/coverage-declaration-v0/` | `spec/interop-profile-v2.md` §6.7 | evaluate, verify | 13 |
 | `vectors/controller-binding-v0/` | `spec/controller-binding-v0.md` | verify | 42 |
 | `vectors/person-signature-v0/` | `spec/person-signature-v0.md` | verify | 55 |
-| `vectors/personal-history-basic-v0/` | `spec/personal-agent-history-profile-v0.md` §6.4 (Basic) | respond, verify | 23 |
 
 ## Evaluate, judge and report
 
