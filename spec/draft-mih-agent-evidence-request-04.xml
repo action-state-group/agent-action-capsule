@@ -18,7 +18,7 @@
         <email>spec@actionstate.ai</email>
       </address>
     </author>
-    <date year="2026" month="November" day="30"/>
+    <date year="2026" month="December" day="03"/>
     <area>Security</area>
     <keyword>transparency</keyword>
     <keyword>audit</keyword>
@@ -2498,8 +2498,9 @@ Presentations 1.0 and DCQL with this interaction.</t>
 test vectors.</t>
         </li>
         <li>
-          <t>Acknowledgments: a placeholder for an acknowledgment, pending a naming
-decision.</t>
+          <t>Acknowledgments: credit for an independent implementation built from
+the specification text and published test vectors, and for reporting
+the caller-invariance gap this revision closes (<xref target="invariance"/>).</t>
         </li>
       </ul>
     </section>
@@ -2631,8 +2632,9 @@ cited by the text added in <xref target="carries"/>, are new.</t>
       <name>Acknowledgments</name>
       <t>The author thanks the participants in early discussions that helped
 shape this model.</t>
-      <t>[[Editor's note: acknowledgment pending; naming pending Steven. Remove
-this note before submission.]]</t>
+      <t>Beau Gieskens built an independent implementation from the specification
+text and published test vectors, and reported the caller-invariance gap
+that this revision closes.</t>
       <t>The evidence formats this interaction carries, and the transparency
 mechanisms its anchors lean on, are the work of the SCITT and COSE
 communities (<xref target="RFC9943"/>, <xref target="RFC9942"/>); this document exists because those
