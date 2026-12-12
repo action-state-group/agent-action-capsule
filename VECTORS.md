@@ -150,7 +150,7 @@ its 12 `record_signatures`.
 | `vectors/ucp-extension/` | none: non-normative example (the UCP extension design note, `docs/interop/ucp-extension.md` §12) | record, verify | 4 |
 | `vectors/adapters/erc-8183/` | `spec/adapters/erc-8183-v0.md` §10 | verify | 25 |
 | `vectors/adapters/nostr-mailbox/` | `spec/bindings/nostr-mailbox-v0.md` §9 (experimental) | verify | 15 |
-| `vectors/adapters/evidence-commitment-carriers/` | `spec/bindings/evidence-commitment-carriers-v0.md` §10 (experimental) | verify | 36 |
+| `vectors/adapters/evidence-commitment-carriers/` | `spec/bindings/evidence-commitment-carriers-v0.md` §10 (experimental) | verify | 37 |
 
 ## Verbs with no corpus
 

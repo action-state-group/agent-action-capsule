@@ -136,16 +136,18 @@ def staple(stream: str, cps: list) -> dict:
 
 
 def commitment(issued_at: str, streams: list[tuple[str, list]], *, key: str = "responder",
-               key_id: str | None = None, nostr: bool = True, bad_staple: bool = False) -> dict:
+               key_id: str | None = None, nostr: bool = True, bad_staple: bool = False,
+               empty_checkpoint: bool = False) -> dict:
     """An ``evidence-commitment/1``. Members beyond those §3 reads are fixed placeholders.
 
     ``key_id`` differs from ``key``'s own only to forge one (V2, ``key_id_spki``); ``bad_staple``
-    signs a card digest that is not its bytes' (V3)."""
+    signs a card digest that is not its bytes' (V3); ``empty_checkpoint`` signs empty
+    checkpoint bytes with their digest (V3)."""
     cards = [staple(s, cps) for s, cps in sorted(streams)]
     if bad_staple:
         cards[0]["sha256"] = ip.shx(b"evidence-commitment-carriers-v0 vectors: not the card")
     first = card(*sorted(streams)[0])["history"][-1]["checkpoint"]
-    cp_bytes = ip.jcs(first).encode()
+    cp_bytes = b"" if empty_checkpoint else ip.jcs(first).encode()
     ask: dict[str, Any] = {"bindings": ["http"], "endpoint": f"{HOST}/evidence"}
     if nostr:
         ask["nostr"] = {"mailbox_key": NOSTR_PUB["mailbox"], "relays": [RELAY]}
@@ -398,6 +400,15 @@ def build_cases() -> list[dict]:
          {"carriers": [carrier_result("directory", bad_staple)],
           "commitments": [refused(bad_staple, "staple_digest")]},
          uris=served(**{URI_CUR: bad_staple}))
+
+    empty_cp = octets_of(commitment(T2, [("book-a", LATER)], empty_checkpoint=True))
+    case("empty-checkpoint",
+         "a commitment, signed as it is, whose checkpoint bytes are empty and carry their SHA-256: refused",
+         ["§6 V3"],
+         [directory(URI_CUR, sha_tag(empty_cp))],
+         {"carriers": [carrier_result("directory", empty_cp)],
+          "commitments": [refused(empty_cp, "staple_digest")]},
+         uris=served(**{URI_CUR: empty_cp}))
 
     other_key = octets_of(commitment(T2, [("book-a", LATER)], key="impostor"))
     case("answer-key-mismatch",

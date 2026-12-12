@@ -10,9 +10,10 @@ token. It builds on the experimental Nostr mailbox carriage
 
 **Answer in one paragraph.** A responder that answers evidence requests can say so to strangers
 by publishing one signed **evidence commitment**: how to ask it, what it answers, its signed
-disclosure-policy digest, how long an asker should wait, its latest checkpoint and one stapled
-history card per evidence stream. It carries no counts of its own: the only numbers in it are the
-`log_size` of a log inside the checkpoint and cards it staples, signed artifacts carried whole. This document puts the same commitment
+disclosure-policy digest, how long an asker should wait, one stapled history card per evidence
+stream, and the checkpoint one of those cards is anchored at. It carries no counts of its own:
+the only numbers in it are the `log_size` of a log inside the checkpoint and cards it staples,
+signed artifacts carried whole. This document puts the same commitment
 octets on four carriers: an attestation entry in a directory record (an ARD file or a NANDA Index
 record), an extension entry in an A2A Agent Card, an addressable Nostr event, and a service entry
 in an ERC-8004 agent registration file.
@@ -76,11 +77,24 @@ other member rule.
 | `key_id` | 64 lowercase hex: the responder's Ed25519 public key, raw. The commitment's key (§6, V2 and V5) |
 | `spki` | base64: the same key as DER SubjectPublicKeyInfo |
 | `issued_at` | `YYYY-MM-DDTHH:MM:SSZ`: when the responder signed it (§6, V4) |
-| `checkpoint.bytes`, `checkpoint.sha256` | the latest checkpoint, base64, and its SHA-256 in 64 lowercase hex (V3) |
+| `checkpoint.bytes`, `checkpoint.sha256` | the checkpoint one stapled card is anchored at (below), base64, and its SHA-256 in 64 lowercase hex (V3) |
 | `history_cards[]` (`/1`) | one stapled card per stream: `stream`, `checkpoint_key` (base64url DER SPKI, optional), `bytes` (base64), `sha256` (V3, V6) |
 | `history_card` (`/0`) | one stapled card; read as a list of one |
 | `ask.nostr` (`/1`, optional) | the Nostr route (below) |
 | `sig` | `{"alg": "Ed25519", "canon": "jcs", "value": <base64url>}` |
+
+**Which checkpoint.** `checkpoint` is the checkpoint at which one of the commitment's stapled
+cards is anchored: the checkpoint that the `coverage` of the request the card answers resolved
+[ER], which is the last checkpoint the card lists (in a `history_card/2`, that of the last entry
+of its `history`). It is a checkpoint of that card's own stream. A commitment that staples one
+card carries that card's anchor. One that staples cards of several streams carries the anchor of
+one of them, chosen by the responder; the other cards are anchored on their own logs, and their
+anchors need not equal it. A responder MUST carry such a checkpoint, and MUST NOT carry a
+checkpoint of a log that no stapled card covers. The profile fixes how `bytes` encodes
+the checkpoint, for example by wrapping the signed statement in an attestation; this paragraph
+names which checkpoint is carried, not its octets. A verifier of this document checks only that
+`checkpoint.bytes` is not empty and that `checkpoint.sha256` is its digest (V3), and compares it
+with no card; V6 hands the cards to the admission pack, which judges them by its own terms (§7).
 
 **Signing.** The signed octets are the commitment without `sig`, in JCS (RFC 8785). The signature
 is Ed25519 (RFC 8032) over them, verified under the key in `spki` with strict Ed25519 as the
@@ -117,9 +131,10 @@ A **commitment digest** is SHA-256 over the commitment octets exactly as served,
 re-serialization. A directory entry, an A2A entry and an ERC-8004 entry write it `sha256:`
 followed by 64 lowercase hex. The Nostr `x` tag writes the 64 lowercase hex alone, as NIP-94 does.
 
-The commitment embeds the latest checkpoint, so its octets change at every checkpoint. A digest in
-a carrier names one version and goes stale. A digest that does not match the octets is a carrier
-fact, never a reason to reject octets that verify (V1).
+The commitment's octets change each time the responder re-issues it, with a new `issued_at`, and
+possibly a new card or checkpoint (§3). A digest in a carrier names one version and goes stale. A
+digest that does not match the octets is a carrier fact, never a reason to reject octets that
+verify (V1).
 
 ## 5. Carriers
 
@@ -242,7 +257,7 @@ read the list. Absent or empty, ERC-8004 calls itself discovery only, which is V
 still list values for other purposes. A verifier also reads nothing else in the file or the
 registry: the token's owner, `agentWallet`, on-chain metadata, `active`, the other `services[]`
 entries and the registry's events. The commitment digest is not put in on-chain metadata: it names
-one version and goes stale at every checkpoint (§4).
+one version and goes stale each time the commitment is re-issued (§4).
 
 The registration file is found as ERC-8004 says: *agentURI* resolves it whatever its scheme
 (`https:`, `ipfs:` or a `data:` URI), and an agent's domain may also serve it at
@@ -271,9 +286,9 @@ that fails names the result.
   under `spki`. Failures:
   `commitment_form`, `key_id_spki`, `commitment_signature`. A commitment that fails here is
   refused, whichever carrier brought it.
-- **V3, staples.** `checkpoint.sha256` and every card's `sha256` are the SHA-256 of their decoded
-  `bytes`. Failure: `staple_digest`. This document reads the top-level `checkpoint` for nothing
-  else.
+- **V3, staples.** `checkpoint.bytes` decodes to at least one octet, and `checkpoint.sha256` and
+  every card's `sha256` are the SHA-256 of their decoded `bytes`. Failure: `staple_digest`. This
+  document reads the top-level `checkpoint` for nothing else.
 - **V4, newest wins.** A commitment whose `issued_at` is later than the time at which the verifier
   read the carriers plus the clock skew it configures is **future_dated** (one dated exactly at that
   time plus skew is not) and takes no part in this step, so a commitment
@@ -336,8 +351,8 @@ the company copy of `inference-service-history-profile-v0.md` §9: a card
 ## 9. Privacy considerations
 
 Publishing a commitment discloses, to everyone, what IP keeps out of discovery: that the
-responder keeps evidence streams, their latest checkpoint, its history cards with their witnesses
-and timing, and its routes. That is why publishing is opt-in and off by default (§1). The card is
+responder keeps evidence streams, their history cards with their witnesses and timing, the
+checkpoint one card is anchored at, and its routes. That is why publishing is opt-in and off by default (§1). The card is
 safe to serve under the digests-only tier [ER §8.1], but it is history, and a responder that would
 not publish its history MUST NOT publish a commitment. Over Nostr the announce event, its relays
 and the mailbox key are public [NMB §8].
@@ -363,6 +378,7 @@ every step and, once V5 binds the commitment, the cards V6 hands on.
 | `forged-key-id` | a commitment signed under one key whose `key_id` names the responder: refused, `key_id_spki` | §6 V2 |
 | `stale-digest` | a directory entry whose digest names an older version: `digest_mismatch`, the octets verify | §4, §6 V1 |
 | `staple-digest-mismatch` | a commitment, signed as it is, whose card digest is not its card bytes' SHA-256: refused, `staple_digest` | §6 V3 |
+| `empty-checkpoint` | a commitment, signed as it is, whose checkpoint bytes are empty and carry their SHA-256: refused, `staple_digest` | §6 V3 |
 | `answer-key-mismatch` | a valid commitment under another key, and an answer signed by the responder: `key_mismatch` | §6 V5 |
 | `older-beside-newer` | two valid commitments under one key from two carriers: the later `issued_at` is current, the other superseded | §6 V4 |
 | `same-issued-at-conflict` | two valid commitments with one `issued_at` and different octets: conflicting, none current | §6 V4 |
