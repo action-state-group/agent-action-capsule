@@ -2083,8 +2083,9 @@ API, with no new wire protocol, and folds in a review of that design.
 The author thanks the participants in early discussions that helped shape
 this model.
 
-[[Editor's note: acknowledgment pending; naming pending Steven. Remove this
-note before submission.]]
+The author thanks Henk Birkholz and Manu Sheel Gupta, whose advice to
+build the ask as an HTTP API over existing carriage rather than a new wire
+protocol shaped this revision.
 
 The evidence formats this exchange carries, and the transparency
 mechanisms its anchors lean on, are the work of the SCITT and COSE

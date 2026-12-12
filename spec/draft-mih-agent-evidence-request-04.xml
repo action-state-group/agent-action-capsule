@@ -3094,8 +3094,9 @@ shapes.</t>
       <name>Acknowledgments</name>
       <t>The author thanks the participants in early discussions that helped shape
 this model.</t>
-      <t>[[Editor's note: acknowledgment pending; naming pending Steven. Remove this
-note before submission.]]</t>
+      <t>The author thanks Henk Birkholz and Manu Sheel Gupta, whose advice to
+build the ask as an HTTP API over existing carriage rather than a new wire
+protocol shaped this revision.</t>
       <t>The evidence formats this exchange carries, and the transparency
 mechanisms its anchors lean on, are the work of the SCITT and COSE
 communities (<xref target="RFC9943"/>, <xref target="RFC9942"/>); this document exists because those
