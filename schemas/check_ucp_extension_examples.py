@@ -79,6 +79,7 @@ sys.path.insert(0, str(ROOT / "schemas"))
 try:
     import generate_ucp_extension_examples as gen
     import jsonschema
+    from agent_action_capsule import cosekey
     from agent_action_capsule._ed25519_strict import verify_strict
     from agent_action_capsule.canonical import compute_capsule_id, jcs, json_digest
     from agent_action_capsule.producer_envelope import verify_record_signature
@@ -158,6 +159,83 @@ def es256_ok(jwk: dict, message: bytes, signature: bytes) -> bool:
 
 def key_by_kid(keys: list[dict], kid: str) -> dict | None:
     return next((k for k in keys if k.get("kid") == kid), None)
+
+
+# ML-DSA record keys (note section 3): the JWK `alg` names, with the length of `pub` each fixes.
+MLDSA_RECORD_KEYS = {"ML-DSA-65": (cosekey.ALG_MLDSA65, 1952), "ML-DSA-87": (cosekey.ALG_MLDSA87, 2592)}
+
+
+def ed25519_record_key(key: dict) -> bool:
+    return key.get("kty") == "OKP" and key.get("crv") == "Ed25519"
+
+
+def mldsa_record_key(key: dict) -> cosekey.Key | None:
+    """The COSE Key of an ML-DSA record key of the form of note section 3, or None: `kty` AKP,
+    `alg` ML-DSA-65 or ML-DSA-87, `pub` base64url of the matching length, no `priv`, and a `use`
+    and `key_ops`, when present, that allow verifying (`use` "sig", `key_ops` an array with
+    "verify"). Anything else is passed over, never an error (section 6)."""
+    alg = key.get("alg")
+    spec = MLDSA_RECORD_KEYS.get(alg) if key.get("kty") == "AKP" and isinstance(alg, str) else None
+    ops = key.get("key_ops", ["verify"])
+    if spec is None or "priv" in key or key.get("use", "sig") != "sig" \
+            or not (isinstance(ops, list) and "verify" in ops):
+        return None
+    try:
+        pub = b64u_decode(key["pub"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return cosekey.Key(cosekey.KTY_AKP, spec[0], 0, pub) if len(pub) == spec[1] else None
+
+
+def mldsa_record_key_form(key: dict) -> bool:
+    """Whether a `keys[]` entry is an AKP entry for an ML-DSA algorithm, a candidate or not."""
+    return key.get("kty") == "AKP" and key.get("alg") in MLDSA_RECORD_KEYS
+
+
+def record_kid_findings(keys: list[dict], record_kids: list[str]) -> list[str]:
+    """What check 2 asks of `record_kids`: each names an entry of `keys[]` that is an Ed25519 key
+    or an AKP ML-DSA entry. An AKP entry that is not a candidate (its `use` or `key_ops` do not
+    allow verifying, say) is passed over by readers, so it does not make the profile invalid."""
+    out = []
+    for kid in record_kids:
+        key = key_by_kid(keys, kid)
+        if not key or not (ed25519_record_key(key) or mldsa_record_key_form(key)):
+            out.append(f"record_kids names {kid}, not an Ed25519 or ML-DSA record key in the business keys[]")
+    return out
+
+
+def record_key_candidates(keys: list[dict], record_kids: list[str]) -> tuple[set[str], list[cosekey.Key]]:
+    """The record keys `record_kids` names in `keys[]`: the hex of each Ed25519 key's raw bytes, and
+    the ML-DSA keys as the candidates AAC's check is given (note section 6, matching a record)."""
+    ed25519, mldsa = set(), []
+    for kid in record_kids:
+        key = key_by_kid(keys, kid)
+        if key and ed25519_record_key(key):
+            ed25519.add(b64u_decode(key["x"]).hex())
+        elif key and (candidate := mldsa_record_key(key)):
+            mldsa.append(candidate)
+    return ed25519, mldsa
+
+
+def record_attribution_finding(cap: dict, keys: list[dict], record_kids: list[str]) -> str | None:
+    """Why a record is not attributed to a record key of the profile, or None when it is: AAC's
+    producer-signature verdict is `authored` with the ML-DSA record keys as candidates, and its
+    `key_id` names a listed Ed25519 key or a listed ML-DSA key."""
+    ed25519, mldsa = record_key_candidates(keys, record_kids)
+    verdict, messages = verify_record_signature(cap, mldsa)
+    if verdict != "authored":
+        return f"producer signature does not verify ({verdict}{': ' + messages[0] if messages else ''})"
+    key_id = cap.get("key_id")
+    try:
+        key_id_bytes = bytes.fromhex(key_id)
+    except (TypeError, ValueError):
+        key_id_bytes = b""
+    # AAC reads key_id's hex either case and has already checked it against the signing key's
+    # thumbprint, under the hash its length selects; here it must also be a listed key's.
+    named_mldsa = any(key_id_bytes == cosekey.thumbprint(k, h) for k in mldsa for h in ("sha256", "sha384"))
+    if key_id not in ed25519 and not named_mldsa:
+        return "capsule is not signed by a record key the business profile names"
+    return None
 
 
 def jws_es256_findings(label: str, header_b64: str, message: bytes, sig_b64: str, keys: list[dict]) -> list[str]:
@@ -360,10 +438,7 @@ def check_2_profiles(world: World, v: Validator | None) -> list[str]:
         out.append(f"business config fails $defs/business_config: {errors[0].message}")
     if "config" in platform["ucp"]["capabilities"][EXT][0]:
         out.append("platform profile carries a config for the extension")
-    for kid in (config or {}).get("record_kids", []):
-        key = key_by_kid(business["keys"], kid)
-        if not key or key.get("kty") != "OKP" or key.get("crv") != "Ed25519":
-            out.append(f"record_kids names {kid}, not an Ed25519 key in the business keys[]")
+    out += record_kid_findings(business["keys"], (config or {}).get("record_kids", []))
     return out
 
 
@@ -667,8 +742,6 @@ def check_8_records(world: World, _v: Validator | None) -> list[str]:
     out, ex = [], world["ex"]
     business = ex["business-profile.json"]
     config = business["ucp"]["capabilities"][EXT][0]["config"]
-    record_keys = {b64u_decode(k["x"]).hex() for kid in config["record_kids"]
-                   if (k := key_by_kid(business["keys"], kid)) and k.get("kty") == "OKP"}
     for label, role, ref in capsule_refs(world):
         cap = served_json(world, ref["uri"])
         if cap is None:
@@ -678,10 +751,8 @@ def check_8_records(world: World, _v: Validator | None) -> list[str]:
             out.append(f"{label}: capsule_id, carried id and reference disagree")
         if not verify(cap).ok:
             out.append(f"{label}: capsule fails Class 1 verification")
-        if verify_record_signature(cap)[0] != "authored":
-            out.append(f"{label}: producer signature does not verify")
-        if cap.get("key_id") not in record_keys:
-            out.append(f"{label}: capsule is not signed by a record key the business profile names")
+        if (why := record_attribution_finding(cap, business["keys"], config["record_kids"])) is not None:
+            out.append(f"{label}: {why}")
         out += role_findings(label, role, cap, world)
         if role == "terms":
             doc = served_json(world, ref.get("document_uri", ""))
@@ -712,6 +783,75 @@ def check_8_records(world: World, _v: Validator | None) -> list[str]:
     return out
 
 
+MLDSA_RECORD_VECTORS = ROOT / "vectors" / "pq-mldsa" / "record" / "vectors.json"
+
+
+def mldsa_profile_keys(cose_keys: list[str]) -> tuple[list[dict], list[str]]:
+    """`keys[]` entries in the JWK form of note section 3 for COSE Keys given as hex, and the
+    `record_kids` naming them."""
+    keys = []
+    for i, hex_key in enumerate(cose_keys):
+        key = cosekey.parse(bytes.fromhex(hex_key))
+        name = next(n for n, (alg, _) in MLDSA_RECORD_KEYS.items() if alg == key.alg)
+        keys.append({"kid": f"records-{i}", "kty": "AKP", "alg": name, "use": "sig", "pub": gen.b64u(key.pub)})
+    return keys, [k["kid"] for k in keys]
+
+
+def check_8b_mldsa_records(_world: World, _v: Validator | None) -> list[str]:
+    """Checks 2 and 8's key handling for ML-DSA record keys, on the pq-mldsa record vectors: for
+    each of ML-DSA-65 and ML-DSA-87 a right key attributes the record (whichever hash the
+    signature's `kid` and the record's `key_id` use, and whichever case the `key_id` hex is
+    in), and a wrong key or no key does not (the signature is unchecked, so the example check
+    fails); an entry that is not a candidate is passed over by check 2, not refused."""
+    if not cosekey.mldsa_available():
+        return ["no ML-DSA backend (cryptography >= 48): ML-DSA record keys cannot be checked"]
+    out = []
+    cases = {c["name"]: c for c in json.loads(MLDSA_RECORD_VECTORS.read_text())["cases"]}
+    rights = {"ML-DSA-65": ["mldsa65-kid-sha256-keyid-sha256-signer"],
+              "ML-DSA-87": ["mldsa87-kid-sha256-keyid-sha256-signer", "mldsa87-kid-sha256-keyid-sha384-signer",
+                            "mldsa87-kid-sha384-keyid-sha256-signer", "mldsa87-kid-sha384-keyid-sha384-signer"]}
+    wrongs = {"ML-DSA-65": "mldsa65-key-unresolved-wrong-candidate", "ML-DSA-87": "mldsa65-kid-sha256-keyid-sha256-signer"}
+    for alg, names in rights.items():
+        for name in names:
+            case = cases[name]
+            keys, kids = mldsa_profile_keys(case["keys"])
+            if findings := record_kid_findings(keys, kids):
+                out.append(f"{alg} record {name}, its own key listed: {findings[0]}")
+            for label, record in (("", case["record"]),
+                                  (" with an upper-case key_id", dict(case["record"], key_id=case["record"]["key_id"].upper()))):
+                if (why := record_attribution_finding(record, keys, kids)) is not None:
+                    out.append(f"{alg} record {name}{label}, its own key listed: {why}")
+        case = cases[names[0]]
+        for label, listed in (("a wrong key", cases[wrongs[alg]]["keys"]), ("no key", [])):
+            keys, kids = mldsa_profile_keys(listed)
+            why = record_attribution_finding(case["record"], keys, kids)
+            if why is None or "unchecked" not in why:
+                out.append(f"{alg} record, {label} listed: reported {why!r}, not an unchecked signature")
+        keys, kids = mldsa_profile_keys(case["keys"])
+        if record_attribution_finding(case["record"], keys, []) is None:
+            out.append(f"{alg} record, key in keys[] but not in record_kids: attributed")
+        entry = keys[0]
+        for label, change in (("with priv", {"priv": "AA"}), ("with use enc", {"use": "enc"}),
+                              ("with key_ops sign", {"key_ops": ["sign"]}), ("with key_ops null", {"key_ops": None}),
+                              ("with key_ops a string", {"key_ops": "verify"}),
+                              ("with key_ops an object", {"key_ops": {"verify": False}}),
+                              ("with a short pub", {"pub": "AAAA"}),
+                              ("of another alg", {"alg": "ML-DSA-65" if alg == "ML-DSA-87" else "ML-DSA-87"})):
+            if mldsa_record_key(dict(entry, **change)) is not None:
+                out.append(f"{alg} record key {label} is accepted as a candidate")
+        if mldsa_record_key(dict(entry, key_ops=["verify"])) is None or mldsa_record_key(entry) is None:
+            out.append(f"{alg} record key of section 3 is not accepted as a candidate")
+        # A profile that lists an entry that is not a candidate, beside a right Ed25519 key and
+        # this key, stays valid (check 2), and the right key still attributes the record.
+        passed_over = dict(entry, kid="passed-over", key_ops=["sign"])
+        mixed = keys + [passed_over]
+        if findings := record_kid_findings(mixed, kids + ["passed-over"]):
+            out.append(f"{alg} profile with a passed-over entry is refused: {findings[0]}")
+        if (why := record_attribution_finding(case["record"], mixed, kids + ["passed-over"])) is not None:
+            out.append(f"{alg} record, beside a passed-over entry: {why}")
+    return out
+
+
 CHECKS: list[tuple[str, Callable[[World, Validator | None], list[str]]]] = [
     ("1 schema pattern", check_1_schema),
     ("2 profiles and authority", check_2_profiles),
@@ -721,6 +861,7 @@ CHECKS: list[tuple[str, Callable[[World, Validator | None], list[str]]]] = [
     ("6 webhooks", check_6_webhooks),
     ("7 order member", check_7_order),
     ("8 records, ARD, card", check_8_records),
+    ("8b ML-DSA record keys", check_8b_mldsa_records),
 ]
 
 

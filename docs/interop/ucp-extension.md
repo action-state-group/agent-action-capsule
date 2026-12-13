@@ -623,8 +623,12 @@ defines, and this note did not read that specification (AP2 lines 234-237).
    member carriers §5.1 lists;
 9. each check fails on a mutation made for it, with every other input left valid.
 
-The example signs its capsules with Ed25519 only, and the checker refuses a `record_kids` entry
-that is not an Ed25519 key. Its passing says nothing about ML-DSA record keys.
+The example signs its capsules with Ed25519 only. The checker accepts a `record_kids` entry that
+is an Ed25519 key or an ML-DSA record key of the form of [section 3](#ml-dsa-record-keys), and
+attributes a record as [section 6](#6-what-the-records-commit-to) says. Check 8b runs that
+attribution for ML-DSA-65 and ML-DSA-87 on the records of `vectors/pq-mldsa/record/`: a right key
+attributes the record, a wrong key or no key leaves the signature unchecked, and an entry that is
+not of the form of section 3 is not a record key.
 
 ## 13. Boundary and open points
 

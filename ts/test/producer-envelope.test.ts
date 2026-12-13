@@ -16,6 +16,7 @@ import {
   verifyRecordSignature,
   type CoseKey,
 } from "../src/index.js";
+import { verifyWithKey } from "../src/cosekey.js";
 import { probeMlDsa } from "../src/json.js";
 import {
   concat,
@@ -645,5 +646,57 @@ describe("an ML-DSA record whose key_id and kid use different thumbprint hashes"
   mldsa("a -49 record refuses a SHA-384 key_id", async () => {
     const { record, keys } = await mixed("SHA-256", "SHA-384", -49);
     expect(await grade(record, keys)).toBe("invalid");
+  });
+});
+
+// #322: a small-order key verifies a forged signature over any message, and
+// whether WebCrypto refuses it depends on the runtime, so the refusal is
+// local: a WebCrypto that accepts everything must not change the verdict.
+describe("small-order Ed25519 producer keys", () => {
+  const p1 = Uint8Array.of(0xee, ...new Array(30).fill(0xff), 0x7f);
+  const keys: Record<string, Uint8Array> = {
+    identity: Uint8Array.of(1, ...new Array(31).fill(0)),
+    "identity y = p + 1": p1,
+    "order 2": Uint8Array.of(0xec, ...new Array(30).fill(0xff), 0x7f),
+    "order 4": new Uint8Array(32),
+  };
+  for (const [name, key] of Object.entries(keys))
+    it(`refuses ${name} before WebCrypto`, async () => {
+      const capsuleId = "20".repeat(32);
+      const entries = [
+        concat(Uint8Array.of(0x01), cint(-8)),
+        concat(Uint8Array.of(0x03), ctext(CT)),
+        concat(Uint8Array.of(0x04), cbytes(key)),
+      ];
+      const protectedBytes = concat(head(5, entries.length), ...entries);
+      const forged = new Uint8Array(64);
+      forged[0] = 1;
+      const envelope = encodeProducerEnvelope(
+        protectedBytes,
+        hexToBytes(capsuleId),
+        forged,
+      );
+      const verify = vi
+        .spyOn(globalThis.crypto.subtle, "verify")
+        .mockResolvedValue(true);
+      const result = await verifyProducerEnvelope(capsuleId, envelope);
+      expect(result.ok).toBe(false);
+      expect(result.findings.map((f) => f.code)).toEqual([
+        "envelope_signature_invalid",
+      ]);
+      expect(verify).not.toHaveBeenCalled();
+    });
+
+  it("verifyWithKey refuses a small-order Ed25519 key", async () => {
+    const forged = new Uint8Array(64);
+    forged[0] = 1;
+    expect(
+      await verifyWithKey(
+        { kty: 1, alg: -8, crv: 6, pub: keys.identity! },
+        -8,
+        new TextEncoder().encode("any message"),
+        forged,
+      ),
+    ).toBe(false);
   });
 });

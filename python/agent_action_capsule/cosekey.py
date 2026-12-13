@@ -18,6 +18,8 @@ import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from ._ed25519_strict import small_order_key
+
 KTY_OKP = 1
 KTY_AKP = 7
 CRV_ED25519 = 6
@@ -292,7 +294,7 @@ def verify(key: Key, alg: int, message: bytes, signature: bytes) -> bool:
         from cryptography.exceptions import InvalidSignature
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-        if len(key.pub) != spec.public_key_size:
+        if len(key.pub) != spec.public_key_size or small_order_key(key.pub):
             return False
         try:
             Ed25519PublicKey.from_public_bytes(key.pub).verify(signature, message)

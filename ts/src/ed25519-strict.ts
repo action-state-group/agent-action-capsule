@@ -33,6 +33,29 @@ function strictPoint(encoded: Uint8Array): boolean {
 }
 
 /**
+ * Whether a 32-octet Ed25519 public key encodes a point of small order in any
+ * encoding: the sign bit is ignored, and the non-canonical aliases of the
+ * identity and of the order-4 point (y = p + 1 and y = p) count. A key of
+ * small order verifies a forged signature over any message (#322), and
+ * whether WebCrypto refuses it depends on the runtime, so every path that
+ * verifies Ed25519 under a key it did not pin by signature checks this first.
+ */
+export function smallOrderEd25519Key(publicKey: Uint8Array): boolean {
+  if (publicKey.length !== 32) return false;
+  const y = Uint8Array.from(publicKey);
+  y[31]! &= 0x7f;
+  if (
+    y[0]! >= 0xed &&
+    y.subarray(1, 31).every((b) => b === 0xff) &&
+    y[31] === 0x7f
+  )
+    // y = p + k for k < 19; only k = 0 and 1 land on a small-order y.
+    return y[0]! <= 0xee;
+  const hex = Array.from(y, (b) => b.toString(16).padStart(2, "0")).join("");
+  return SMALL_ORDER_Y.includes(hex);
+}
+
+/**
  * The strict Ed25519 conditions of checkpointed-local-log's
  * `ed25519-vectors.json` that do not need the message: A and R canonical
  * (y < p) and not of small order, and S < L. Whether WebCrypto refuses a

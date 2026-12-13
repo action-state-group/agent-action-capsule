@@ -247,11 +247,15 @@ pub fn verify(key: &Key, alg: i64, message: &[u8], signature: &[u8]) -> bool {
             ) else {
                 return false;
             };
-            // RFC 8032 cofactorless verification, as Go's ed25519.Verify.
+            // RFC 8032 cofactorless verification, as Go's ed25519.Verify, but
+            // a key of small order (in any encoding, which `from_bytes`
+            // reduces) verifies a forged signature over any message, so it
+            // is refused (#322).
             VerifyingKey::from_bytes(&public)
                 .map(|k| {
-                    k.verify(message, &Signature::from_bytes(&signature))
-                        .is_ok()
+                    !k.is_weak()
+                        && k.verify(message, &Signature::from_bytes(&signature))
+                            .is_ok()
                 })
                 .unwrap_or(false)
         }

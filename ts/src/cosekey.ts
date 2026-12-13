@@ -3,6 +3,7 @@
 // algorithms. Mirrors go/cosekey and python/agent_action_capsule/cosekey.py.
 // Two key types are known: OKP with crv Ed25519 (RFC 9053) and AKP for ML-DSA-65
 // and ML-DSA-87 (RFC 9964). Nothing here imports Node, so it runs in a browser.
+import { smallOrderEd25519Key } from "./ed25519-strict.js";
 import { sha256 } from "./sha256.js";
 import { concat, producerPublicKeySpki } from "./producer-envelope-wire.js";
 
@@ -370,6 +371,7 @@ export async function verifyWithKey(
   )
     return false;
   if (algSpec.webCrypto === undefined) {
+    if (smallOrderEd25519Key(key.pub)) return false;
     if (subtle === undefined)
       throw new SignatureNotChecked("this runtime has no WebCrypto");
     const imported = await subtle.importKey(

@@ -3,6 +3,7 @@
 package cosekey
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ed25519"
 	"crypto/mldsa"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/action-state-group/agent-action-capsule/go/internal/ed25519strict/ed25519stricttest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -139,4 +141,26 @@ func TestVerifyHoldsAlgToKeyType(t *testing.T) {
 	assert.NotPanics(t, func() { assert.False(t, Verify(short, AlgEdDSA, message, make([]byte, 64))) }, "31-byte OKP key")
 	shortAKP := Key{Kty: KtyAKP, Alg: AlgMLDSA65, Pub: key.Pub[:100]}
 	assert.NotPanics(t, func() { assert.False(t, Verify(shortAKP, AlgMLDSA65, message, signature)) }, "short AKP pub")
+}
+
+// #322: a small-order Ed25519 key, in any encoding, verifies a forged
+// signature over any message under the cofactorless equation, so Verify
+// refuses the key itself.
+func TestVerifyRefusesSmallOrderEd25519Key(t *testing.T) {
+	forgery := ed25519stricttest.IdentityKeyForgery()
+	for name, pub := range map[string][]byte{
+		"identity":           ed25519stricttest.IdentityKey,
+		"identity y = p + 1": append([]byte{0xee}, append(bytes.Repeat([]byte{0xff}, 30), 0x7f)...),
+		"order 4 y = 0":      make([]byte, 32),
+		"order 4 y = p":      append([]byte{0xed}, append(bytes.Repeat([]byte{0xff}, 30), 0x7f)...),
+		"order 2 y = p - 1":  append([]byte{0xec}, append(bytes.Repeat([]byte{0xff}, 30), 0x7f)...),
+		"identity, sign bit": append(append([]byte{1}, make([]byte, 30)...), 0x80),
+	} {
+		key := Key{Kty: KtyOKP, Crv: CrvEd25519, Alg: AlgEdDSA, Pub: pub}
+		assert.False(t, Verify(key, AlgEdDSA, []byte("any message"), forgery), name)
+	}
+	seed := bytes.Repeat([]byte{7}, ed25519.SeedSize)
+	private := ed25519.NewKeyFromSeed(seed)
+	key := Key{Kty: KtyOKP, Crv: CrvEd25519, Alg: AlgEdDSA, Pub: private.Public().(ed25519.PublicKey)}
+	assert.True(t, Verify(key, AlgEdDSA, []byte("m"), ed25519.Sign(private, []byte("m"))))
 }
