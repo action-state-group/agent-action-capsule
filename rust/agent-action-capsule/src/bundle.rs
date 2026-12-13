@@ -1393,7 +1393,7 @@ fn signed_checkpoint(
 ) {
     let fail = |finding: &str| (ClaimResult::fail(vec![finding.to_string()]), None);
     let encoded = match stated.get("cose") {
-        None | Some(Value::Null) => {
+        None => {
             return (
                 ClaimResult {
                     status: "withheld".to_string(),
@@ -1403,6 +1403,8 @@ fn signed_checkpoint(
             )
         }
         Some(Value::String(s)) if is_b64url(s) => s,
+        // A present null states a signature and supplies none: malformed, as
+        // the plain checks read it, never an unsigned checkpoint.
         Some(_) => return fail("checkpoint_signature_malformed"),
     };
     let cose = match B64.decode(encoded) {

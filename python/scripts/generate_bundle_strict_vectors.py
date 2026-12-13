@@ -1284,11 +1284,11 @@ def build_cases() -> list[dict]:
     cose_null["checkpoint"]["cose"] = None
     cases.append(case(
         "neg-checkpoint-cose-null",
-        "checkpoint.cose is JSON null: the strict checkpoint claim reads it as absent; the plain verifier's "
-        "proof claims refuse it as an authenticator that is present but not a string.",
+        "checkpoint.cose is JSON null: present and not a string, so the strict checkpoint claim fails it as "
+        "malformed, and the plain verifier's proof claims refuse it the same way.",
         cose_null,
         {"verdict": "INVALID", "claims": claims(
-            checkpoint=claim("withheld", "checkpoint_signature_absent"),
+            checkpoint=claim("fail", "checkpoint_signature_malformed"),
             interval_coverage=claim("fail", "checkpoint_authentication_invalid"),
             per_record_membership=claim("fail", "checkpoint_authentication_invalid")),
          "witnesses": ABSENT, "records": records_expect(cose_null),
@@ -1669,11 +1669,35 @@ def outcome_cases() -> list[dict]:
     })
     nulled = copy.deepcopy(eddsa)
     nulled["checkpoint"]["cose"] = None
-    add("checkpoint-cose-null", "checkpoint.cose is null, which is not absent: the plain proof claims fail.",
+    malformed = claim("fail", "checkpoint_signature_malformed")
+    add("checkpoint-cose-null",
+        "checkpoint.cose is null, which is not absent: the strict checkpoint claim is malformed and the plain "
+        "proof claims fail.",
         nulled, None, {
-            "verdict": "INVALID", "checkpoint": absent, "interval_coverage": AUTH_INVALID,
+            "verdict": "INVALID", "checkpoint": malformed, "interval_coverage": AUTH_INVALID,
             "per_record_membership": AUTH_INVALID,
             "plain": {"interval_coverage": AUTH_INVALID, "per_record_membership": AUTH_INVALID},
+        })
+    # An undefined selection withholds both proof claims, so only the
+    # checkpoint claim can fail a null (#950).
+    undefined = copy.deepcopy(nulled)
+    undefined["completeness"]["selection"] = "a-selection-nobody-defines"
+    undefined_claim = claim("withheld", "certificate_mode_unsupported", "checkpoint_unverified")
+    add("checkpoint-cose-null-unknown-selection",
+        "checkpoint.cose is null and the selection is one nobody defines: the checkpoint claim alone fails it.",
+        undefined, None, {
+            "verdict": "INVALID", "checkpoint": malformed, "interval_coverage": undefined_claim,
+            "per_record_membership": undefined_claim,
+        })
+    # Producer-selected: a null cose takes the path of any other malformed
+    # cose, so the bad proof no longer reads as an authenticator failure.
+    broken_null, broken_null_id = bad_proof(selected(nulled))
+    add("checkpoint-cose-null-selected-bad-proof",
+        "Producer-selected, checkpoint.cose is null and a record's inclusion proof does not hold.",
+        broken_null, None, {
+            "verdict": "INVALID", "checkpoint": malformed,
+            "interval_coverage": claim("withheld", "selection_not_checkable", "checkpoint_unverified"),
+            "per_record_membership": claim("withheld", "checkpoint_unverified"),
         })
     unplaced = stripped(eddsa)
     extra = signed(capsule("outcome-4"))

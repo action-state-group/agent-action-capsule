@@ -979,11 +979,15 @@ async function strictCheckpoint(
   /** No key here covers the checkpoint, so its signature was not checked. */
   uncovered?: true;
 }> {
-  const encoded = stated.cose;
-  if (encoded === undefined || encoded === null)
+  if (!Object.hasOwn(stated, "cose"))
     return {
       claim: { status: "withheld", findings: ["checkpoint_signature_absent"] },
     };
+  const encoded = stated.cose;
+  // A present null states a signature and supplies none: malformed, as the
+  // plain checks read it, never an unsigned checkpoint.
+  if (encoded === null)
+    return { claim: fail("checkpoint_signature_malformed") };
   const checkpointMetadata = await loadCheckpointMetadata();
   if (!checkpointMetadata)
     return {

@@ -700,9 +700,13 @@ def _strict_checkpoint(
     """Verify ``checkpoint.cose`` and hold the JSON copy, and the completeness
     certificate's ``log_id`` when stated, to it. Returns the claim and, when it
     passed, the signed fields and the COSE bytes."""
-    encoded = stated.get("cose")
-    if encoded is None:
+    if "cose" not in stated:
         return ClaimResult("withheld", ("checkpoint_signature_absent",)), {}, None
+    encoded = stated["cose"]
+    if encoded is None:
+        # A present null states a signature and supplies none: malformed, as
+        # the plain checks read it, never an unsigned checkpoint.
+        return ClaimResult("fail", ("checkpoint_signature_malformed",)), {}, None
     try:
         import cll.checkpoint  # noqa: F401
     except ImportError:
