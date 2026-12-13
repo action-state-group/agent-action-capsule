@@ -422,8 +422,10 @@ in this repository:
   `unjoined`. EB `-02` holds every key identifier in a binding record to 64 hexadecimal
   characters, and a verifier checks that form before it asks whether it implements a key type. A
   record that names a `p256` key is therefore malformed under EB `-02`, whatever key types the
-  verifier implements, and the join derives `unjoined`, never `not_derivable`. An EB `-02` member's
-  key is never a P-256 key in any case, so such a record could bind no pair of members.
+  verifier implements: where the join reaches its binding record (each member has a key, as the
+  next item says for an empty-history member), it derives `unjoined`, not `not_derivable`. An
+  EB `-02` member's key is never a P-256 key in any case, so such a record could bind no pair of
+  members.
 - A member may be an EB `-02` *empty-history Bundle*: no records and no root, a stream with no
   history (never started, or cleared by starting a new stream with a new `log_id` under the same
   key). The join still derives. That member's key is the one that signed its `checkpoint.cose`,
