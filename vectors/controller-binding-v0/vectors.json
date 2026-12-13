@@ -97,7 +97,7 @@
     "controller_binding_revocation",
     "controller_binding_credential"
   ],
-  "count": 62,
+  "count": 65,
   "cases": [
     {
       "id": "valid-same-controller",
@@ -4351,7 +4351,7 @@
         ],
         "binding": {
           "media_type": "application/json",
-          "octets_text": "{\"binding_version\":\"controller-binding/0\",\"claim\":\"same_controller_asserted\",\"issued_at\":\"2026-10-01T00:00:00Z\",\"key_types\":[\"p256\",\"bip340\"],\"keys\":[\"02770d9b577e482f1d8d82c1d4aab4e926e88291515dc52a860d63fa442f5e7214\",\"7865159584c6329b8b1d52cda7468eb0041baeccd09e3dd81e708718930d0b68\"],\"method\":\"dual_signature/0\",\"nonce\":\"e77e050d7b3e5cf367a0a85923565ccae503d786\",\"not_after\":\"2027-10-01T00:00:00Z\",\"not_before\":\"2026-10-01T00:00:00Z\",\"revocation\":\"revocation_statement/0\",\"sigs\":[{\"key_id\":\"02770d9b577e482f1d8d82c1d4aab4e926e88291515dc52a860d63fa442f5e7214\",\"sig\":\"39400332d1461ceb8af9a9664ee382c70c6e0a24d8ad3d9d18da7501e7ab149778731abe68a0909be59b8fc23a38ad79126f5a4cc2311f7a2c02a1fb422d6c01\"},{\"key_id\":\"7865159584c6329b8b1d52cda7468eb0041baeccd09e3dd81e708718930d0b68\",\"sig\":{\"created_at\":1790812800,\"sig\":\"bdc6b201fffd2d6c7eb1cbedd3443e36f947f6cd67fa8e51e4912df38d5448c67ef6a1a6548905786d2130cdec2a5511a4dc069e2760ab83c5c3b1bf98204b65\"}}]}"
+          "octets_text": "{\"binding_version\":\"controller-binding/0\",\"claim\":\"same_controller_asserted\",\"issued_at\":\"2026-10-01T00:00:00Z\",\"key_types\":[\"p256\",\"bip340\"],\"keys\":[\"02770d9b577e482f1d8d82c1d4aab4e926e88291515dc52a860d63fa442f5e7214\",\"7865159584c6329b8b1d52cda7468eb0041baeccd09e3dd81e708718930d0b68\"],\"method\":\"dual_signature/0\",\"nonce\":\"e77e050d7b3e5cf367a0a85923565cca\",\"not_after\":\"2027-10-01T00:00:00Z\",\"not_before\":\"2026-10-01T00:00:00Z\",\"revocation\":\"revocation_statement/0\",\"sigs\":[{\"key_id\":\"02770d9b577e482f1d8d82c1d4aab4e926e88291515dc52a860d63fa442f5e7214\",\"sig\":\"b43af62fbbc94f23928e18c58b09c5411d470954d7b69d24be11549594a77f95256ab2b14ab3000b847b85d0ddd7bcce7f6faa7a366cbf894efa5e7ca596d9c7\"},{\"key_id\":\"7865159584c6329b8b1d52cda7468eb0041baeccd09e3dd81e708718930d0b68\",\"sig\":{\"created_at\":1790812800,\"sig\":\"ef2bd29bc23f79a0572acd3df934c1e30c396ce27ecc69d9828007133ecedaf70bce62fe0b660682fd8b9681619278b85ac56d60f0cee706ece0de5d7008805c\"}}]}"
         }
       },
       "expected": {
@@ -4364,7 +4364,7 @@
         },
         "binding": {
           "claim": "same_controller_asserted",
-          "binding_digest": "c626e4baa97be00e189b9c36442b16cc168946a400c72ed4e93b267e49cfd139",
+          "binding_digest": "8024c88316721b237eee6951169e8600992334c0155f9e774f40582401041850",
           "properties": {
             "controller_binding_form": "PASS",
             "controller_binding_signatures": "PASS",
@@ -4528,7 +4528,7 @@
         ],
         "binding": {
           "media_type": "application/json",
-          "octets_text": "{\"binding_version\":\"controller-binding/0\",\"claim\":\"same_controller_asserted\",\"issued_at\":\"2026-10-01T00:00:00Z\",\"key_types\":[\"p256\",\"ed25519\"],\"keys\":[\"0348cf813ffe81239637376d4fab07d3a00a3abad1575d3094c54f99dbf40c3a4e\",\"8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f\"],\"method\":\"dual_signature/0\",\"nonce\":\"1a84047130a4ca9c5e086c03db4d27d1b602397c\",\"not_after\":\"2027-10-01T00:00:00Z\",\"not_before\":\"2026-10-01T00:00:00Z\",\"revocation\":\"revocation_statement/0\",\"sigs\":[{\"key_id\":\"0348cf813ffe81239637376d4fab07d3a00a3abad1575d3094c54f99dbf40c3a4e\",\"sig\":\"a5ffb4635de4f558dbd8c522e62bc37903322c231d26e86685d7f59e9b3eb00627c5a8057e6ff983fdbb63b61d6d3fd335b8feddac853490e2a0b29fea9083f7\"},{\"key_id\":\"8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f\",\"sig\":\"ed0dc31a74b29eb01c39b690b006101b9f0bec8dbc501eb9a80971b04a778f72594cb4294e788a0ca17d3bf8a57005195b2ef1b5535e739b583c7d913f250703\"}]}"
+          "octets_text": "{\"binding_version\":\"controller-binding/0\",\"claim\":\"same_controller_asserted\",\"issued_at\":\"2026-10-01T00:00:00Z\",\"key_types\":[\"p256\",\"ed25519\"],\"keys\":[\"0348cf813ffe81239637376d4fab07d3a00a3abad1575d3094c54f99dbf40c3a4e\",\"8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f\"],\"method\":\"dual_signature/0\",\"nonce\":\"1a84047130a4ca9c5e086c03db4d27d1b602397c\",\"not_after\":\"2027-10-01T00:00:00Z\",\"not_before\":\"2026-10-01T00:00:00Z\",\"revocation\":\"revocation_statement/0\",\"sigs\":[{\"key_id\":\"0348cf813ffe81239637376d4fab07d3a00a3abad1575d3094c54f99dbf40c3a4e\",\"sig\":\"cd35d2e384641f83e6d3a66c9b789e6bd88e606a510d57cb2dec35d295462a97272c4623844ad227718787893ed5ed23b32a7bd9dea216b1fd7628a56a025aa3\"},{\"key_id\":\"8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f\",\"sig\":\"ed0dc31a74b29eb01c39b690b006101b9f0bec8dbc501eb9a80971b04a778f72594cb4294e788a0ca17d3bf8a57005195b2ef1b5535e739b583c7d913f250703\"}]}"
         }
       },
       "expected": {
@@ -4617,6 +4617,93 @@
         "binding": {
           "media_type": "application/json",
           "octets_text": "{\"binding_version\":\"controller-binding/0\",\"claim\":\"same_controller_asserted\",\"issued_at\":\"2026-10-01T00:00:00Z\",\"key_types\":[\"p256\",\"ed25519\"],\"keys\":[\"0348cf813ffe81239637376d4fab07d3a00a3abad1575d3094c54f99dbf40c3a4e\",\"8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f\"],\"method\":\"dual_signature/0\",\"nonce\":\"1a84047130a4ca9c5e086c03db4d27d1b602397c\",\"not_after\":\"2027-10-01T00:00:00Z\",\"not_before\":\"2026-10-01T00:00:00Z\",\"revocation\":\"revocation_statement/0\",\"sigs\":[{\"key_id\":\"0348cf813ffe81239637376d4fab07d3a00a3abad1575d3094c54f99dbf40c3a4e\",\"sig\":\"e8a5a13a4d90cfebb1c3c8d06c8428422f5110aba8952592fc965610845879b6afb7d08e995c25ed10daa790c01b00dc0ba6fb229b1243dec5fef363bc52fc79\"},{\"key_id\":\"8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f\",\"sig\":\"ed0dc31a74b29eb01c39b690b006101b9f0bec8dbc501eb9a80971b04a778f72594cb4294e788a0ca17d3bf8a57005195b2ef1b5535e739b583c7d913f250703\"}]}"
+        }
+      },
+      "expected": {
+        "halves": {
+          "signatures": [
+            "PASS",
+            "PASS"
+          ],
+          "agree": true
+        },
+        "binding": {
+          "claim": "same_controller_asserted",
+          "binding_digest": "4a53c6465d3148e632629bad4f5900de3837869dd8b316264d376e52ae474ad8",
+          "properties": {
+            "controller_binding_form": "PASS",
+            "controller_binding_signatures": "FAIL",
+            "controller_binding_window": "PASS",
+            "controller_binding_revocation": "NOT_CHECKED"
+          },
+          "binds_pair": false,
+          "applies": false,
+          "proves": []
+        },
+        "issuer_independence": {
+          "status": "NOT_CHECKED",
+          "shown_as": "not corroborating",
+          "reason": null,
+          "satisfied_becomes": {
+            "r-corroborated": "UNKNOWN"
+          }
+        },
+        "fails": [
+          "controller_binding_signatures"
+        ]
+      }
+    },
+    {
+      "id": "p256-sig-uppercase",
+      "title": "The valid p256 signature in uppercase hex",
+      "cites": [
+        "CB §4.1",
+        "CB §6.1"
+      ],
+      "source": "derived: two producer records (IP §11.5) and a binding record (CB §3)",
+      "mode": "presented",
+      "pins": {
+        "trust_policy": {
+          "foreign_keys": [
+            "8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f",
+            "c335e5ce206c20bd0b1bc029673f37690823b4e4d7539f817dacbe6635ea429a",
+            "f0e8b3356ce3f2a41a4c5583c3a6c30dfa24f0a09a24d166422d09341e391f0c"
+          ],
+          "credential_issuers": [
+            "41dd7d76a30e6dd180077fdc3af17b819942a5e26b00cebdcd764c683520d99d"
+          ]
+        },
+        "verification_policy": {
+          "online": false,
+          "profiles_implemented": [
+            "evidence-interop/0"
+          ],
+          "binding_methods_implemented": [
+            "dual_signature/0",
+            "dual_signature_credential/0"
+          ],
+          "credential_methods_implemented": [
+            "Ed25519 over UTF-8 of JCS of the credential's other members (controller-binding-v0 §10, vectors only)"
+          ]
+        },
+        "contract_ref": "C@1",
+        "contract_digest": "d47423f0a358f62b9904cc6331188bbd6e0aaf6a0daaecb8b577ad3bfc0a2ae3",
+        "evaluation_time": "2026-10-19T01:00:00Z"
+      },
+      "inputs": {
+        "halves": [
+          {
+            "media_type": "application/json",
+            "octets_text": "{\"claim\":\"the deal's step was completed\",\"issued_at\":\"2026-10-15T00:00:20Z\",\"producer\":\"8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f\",\"sig\":\"f4a36b07365197e386ecd0f86481ffed4475f7544964389bc73b978d0d559a4bb46138f852b646ce64bd711bb97a639a2a44fe6b2aed84b53c7d5cc662b0910f\"}"
+          },
+          {
+            "media_type": "application/json",
+            "octets_text": "{\"claim\":\"the deal's step was completed\",\"issued_at\":\"2026-10-15T00:00:21Z\",\"producer\":\"f0e8b3356ce3f2a41a4c5583c3a6c30dfa24f0a09a24d166422d09341e391f0c\",\"sig\":\"ae0e5d303da94b884f4dff1be4f07a3b3478ef88b6f92f4cddcae4d851bdd805a00c0a8469a981c8e663ad06fa8d801b77ef8b157bc1bef8520989e3e24a7e0b\"}"
+          }
+        ],
+        "binding": {
+          "media_type": "application/json",
+          "octets_text": "{\"binding_version\":\"controller-binding/0\",\"claim\":\"same_controller_asserted\",\"issued_at\":\"2026-10-01T00:00:00Z\",\"key_types\":[\"p256\",\"ed25519\"],\"keys\":[\"0348cf813ffe81239637376d4fab07d3a00a3abad1575d3094c54f99dbf40c3a4e\",\"8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f\"],\"method\":\"dual_signature/0\",\"nonce\":\"1a84047130a4ca9c5e086c03db4d27d1b602397c\",\"not_after\":\"2027-10-01T00:00:00Z\",\"not_before\":\"2026-10-01T00:00:00Z\",\"revocation\":\"revocation_statement/0\",\"sigs\":[{\"key_id\":\"0348cf813ffe81239637376d4fab07d3a00a3abad1575d3094c54f99dbf40c3a4e\",\"sig\":\"E8A5A13A4D90CFEBB1C3C8D06C8428422F5110ABA8952592FC965610845879B650482F7066A3DA13EF25586F3FE4FF23B13FFF8B0C055AA62DBAD75F401028D8\"},{\"key_id\":\"8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f\",\"sig\":\"ed0dc31a74b29eb01c39b690b006101b9f0bec8dbc501eb9a80971b04a778f72594cb4294e788a0ca17d3bf8a57005195b2ef1b5535e739b583c7d913f250703\"}]}"
         }
       },
       "expected": {
@@ -5606,7 +5693,7 @@
     },
     {
       "id": "p256-nonce-short",
-      "title": "A binding with a p256 key whose nonce is not 32 hex characters",
+      "title": "A binding with a p256 key whose nonce is 31 lowercase hex characters",
       "cites": [
         "CB §3.1",
         "CB §9.5",
@@ -5655,7 +5742,7 @@
         ],
         "binding": {
           "media_type": "application/json",
-          "octets_text": "{\"binding_version\":\"controller-binding/0\",\"claim\":\"same_controller_asserted\",\"issued_at\":\"2026-10-01T00:00:00Z\",\"key_types\":[\"p256\",\"ed25519\"],\"keys\":[\"0348cf813ffe81239637376d4fab07d3a00a3abad1575d3094c54f99dbf40c3a4e\",\"8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f\"],\"method\":\"dual_signature/0\",\"nonce\":\"ceremony-1\",\"not_after\":\"2027-10-01T00:00:00Z\",\"not_before\":\"2026-10-01T00:00:00Z\",\"revocation\":\"revocation_statement/0\",\"sigs\":[{\"key_id\":\"0348cf813ffe81239637376d4fab07d3a00a3abad1575d3094c54f99dbf40c3a4e\",\"sig\":\"8ac6ce070018778d8a3b05817a0cc34d5a47b70e83083c123e9c4d82ce2811492125f2d1e95f7a00a35536f59e8a55c3291ecef07a7cae38b88c2f55d5bb9015\"},{\"key_id\":\"8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f\",\"sig\":\"6c19443b2f33f6e361a6c5ba2ff698b8df2684751773b4fdf4aff39b40a4ff3f5aa13844706b3c01d61cd692257048ec87fa99628781bedf3f7cf93f8f274507\"}]}"
+          "octets_text": "{\"binding_version\":\"controller-binding/0\",\"claim\":\"same_controller_asserted\",\"issued_at\":\"2026-10-01T00:00:00Z\",\"key_types\":[\"p256\",\"ed25519\"],\"keys\":[\"0348cf813ffe81239637376d4fab07d3a00a3abad1575d3094c54f99dbf40c3a4e\",\"8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f\"],\"method\":\"dual_signature/0\",\"nonce\":\"e77e050d7b3e5cf367a0a85923565cc\",\"not_after\":\"2027-10-01T00:00:00Z\",\"not_before\":\"2026-10-01T00:00:00Z\",\"revocation\":\"revocation_statement/0\",\"sigs\":[{\"key_id\":\"0348cf813ffe81239637376d4fab07d3a00a3abad1575d3094c54f99dbf40c3a4e\",\"sig\":\"877036902f0b16fee19562b3a546cd04e6d84c204bccac92372e68c6a42d3661500e8aeda1f933b33155fa23498d04735b973ce123dc920ed018aa9d1e86f15f\"},{\"key_id\":\"8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f\",\"sig\":\"0e953dc88c503e12d62479438e3e941196225d23d288cb258c54a115a709e2e1e62c786282e45e5823663e950a50fd806ba851ce81ecabb9af87797d22503901\"}]}"
         }
       },
       "expected": {
@@ -5668,7 +5755,7 @@
         },
         "binding": {
           "claim": "same_controller_asserted",
-          "binding_digest": "6f3e9716b321a08969bbcd96723000283b0b652d603bf0c23a4013f9ffe2a5eb",
+          "binding_digest": "b244a6b6e5d22c36392bb61820f8f28105c3f3cf6eec650883b5d169d469f68a",
           "properties": {
             "controller_binding_form": "FAIL"
           },
@@ -5845,6 +5932,193 @@
         "binding": {
           "claim": "same_controller_asserted",
           "binding_digest": "4a53c6465d3148e632629bad4f5900de3837869dd8b316264d376e52ae474ad8",
+          "properties": {
+            "controller_binding_form": "PASS",
+            "controller_binding_signatures": "PASS",
+            "controller_binding_window": "PASS",
+            "controller_binding_revocation": "FAIL"
+          },
+          "binds_pair": false,
+          "applies": false,
+          "proves": [
+            "control of both keys at the ceremony",
+            "both key holders state that one controller holds both keys"
+          ]
+        },
+        "issuer_independence": {
+          "status": "NOT_CHECKED",
+          "shown_as": "not corroborating",
+          "reason": null,
+          "satisfied_becomes": {
+            "r-corroborated": "UNKNOWN"
+          }
+        },
+        "fails": [
+          "controller_binding_revocation"
+        ]
+      }
+    },
+    {
+      "id": "valid-p256-pair",
+      "title": "Two p256 keys bound to each other, the second in the second slot: neither is a half's key",
+      "cites": [
+        "CB §3.3",
+        "CB §4.1",
+        "CB §6.1",
+        "CB §6.2"
+      ],
+      "source": "derived: two producer records (IP §11.5) and a binding record (CB §3)",
+      "mode": "presented",
+      "pins": {
+        "trust_policy": {
+          "foreign_keys": [
+            "8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f",
+            "c335e5ce206c20bd0b1bc029673f37690823b4e4d7539f817dacbe6635ea429a",
+            "f0e8b3356ce3f2a41a4c5583c3a6c30dfa24f0a09a24d166422d09341e391f0c"
+          ],
+          "credential_issuers": [
+            "41dd7d76a30e6dd180077fdc3af17b819942a5e26b00cebdcd764c683520d99d"
+          ]
+        },
+        "verification_policy": {
+          "online": false,
+          "profiles_implemented": [
+            "evidence-interop/0"
+          ],
+          "binding_methods_implemented": [
+            "dual_signature/0",
+            "dual_signature_credential/0"
+          ],
+          "credential_methods_implemented": [
+            "Ed25519 over UTF-8 of JCS of the credential's other members (controller-binding-v0 §10, vectors only)"
+          ]
+        },
+        "contract_ref": "C@1",
+        "contract_digest": "d47423f0a358f62b9904cc6331188bbd6e0aaf6a0daaecb8b577ad3bfc0a2ae3",
+        "evaluation_time": "2026-10-19T01:00:00Z"
+      },
+      "inputs": {
+        "halves": [
+          {
+            "media_type": "application/json",
+            "octets_text": "{\"claim\":\"the deal's step was completed\",\"issued_at\":\"2026-10-15T00:00:20Z\",\"producer\":\"8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f\",\"sig\":\"f4a36b07365197e386ecd0f86481ffed4475f7544964389bc73b978d0d559a4bb46138f852b646ce64bd711bb97a639a2a44fe6b2aed84b53c7d5cc662b0910f\"}"
+          },
+          {
+            "media_type": "application/json",
+            "octets_text": "{\"claim\":\"the deal's step was completed\",\"issued_at\":\"2026-10-15T00:00:21Z\",\"producer\":\"f0e8b3356ce3f2a41a4c5583c3a6c30dfa24f0a09a24d166422d09341e391f0c\",\"sig\":\"ae0e5d303da94b884f4dff1be4f07a3b3478ef88b6f92f4cddcae4d851bdd805a00c0a8469a981c8e663ad06fa8d801b77ef8b157bc1bef8520989e3e24a7e0b\"}"
+          }
+        ],
+        "binding": {
+          "media_type": "application/json",
+          "octets_text": "{\"binding_version\":\"controller-binding/0\",\"claim\":\"same_controller_asserted\",\"issued_at\":\"2026-10-01T00:00:00Z\",\"key_types\":[\"p256\",\"p256\"],\"keys\":[\"02770d9b577e482f1d8d82c1d4aab4e926e88291515dc52a860d63fa442f5e7214\",\"0348cf813ffe81239637376d4fab07d3a00a3abad1575d3094c54f99dbf40c3a4e\"],\"method\":\"dual_signature/0\",\"nonce\":\"1a84047130a4ca9c5e086c03db4d27d1b602397c\",\"not_after\":\"2027-10-01T00:00:00Z\",\"not_before\":\"2026-10-01T00:00:00Z\",\"revocation\":\"revocation_statement/0\",\"sigs\":[{\"key_id\":\"02770d9b577e482f1d8d82c1d4aab4e926e88291515dc52a860d63fa442f5e7214\",\"sig\":\"2fa36543c0db4a9065b8c3e844f26f92cfe216e02d911a84d71b35fd9269eb9c1424710d98a4c9f66c04ab7a0b612c5fc22f0ceae28c03411c6dd002de4b27ca\"},{\"key_id\":\"0348cf813ffe81239637376d4fab07d3a00a3abad1575d3094c54f99dbf40c3a4e\",\"sig\":\"e65fa6b8285fbc267952c0d382053374dc1ed00eb3251cf8c05339ef0c25508d7912e7c1614d076f6904638355f2f0fa1f2484ed23045b844a431c61eaa227ec\"}]}"
+        }
+      },
+      "expected": {
+        "halves": {
+          "signatures": [
+            "PASS",
+            "PASS"
+          ],
+          "agree": true
+        },
+        "binding": {
+          "claim": "same_controller_asserted",
+          "binding_digest": "e3a252e32bb6c85234d3853e6986f28345b5849420fc2d03ca947e90881927c2",
+          "properties": {
+            "controller_binding_form": "PASS",
+            "controller_binding_signatures": "PASS",
+            "controller_binding_window": "PASS",
+            "controller_binding_revocation": "NOT_CHECKED"
+          },
+          "binds_pair": false,
+          "applies": false,
+          "proves": [
+            "control of both keys at the ceremony",
+            "both key holders state that one controller holds both keys"
+          ]
+        },
+        "issuer_independence": {
+          "status": "NOT_CHECKED",
+          "shown_as": "not corroborating",
+          "reason": null,
+          "satisfied_becomes": {
+            "r-corroborated": "UNKNOWN"
+          }
+        },
+        "fails": []
+      }
+    },
+    {
+      "id": "p256-revoked-second-key",
+      "title": "A revocation by the p256 key in the second slot, before the halves",
+      "cites": [
+        "CB §4.1",
+        "CB §5",
+        "CB §6.1"
+      ],
+      "source": "derived: two producer records (IP §11.5) and a binding record (CB §3)",
+      "mode": "presented",
+      "pins": {
+        "trust_policy": {
+          "foreign_keys": [
+            "8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f",
+            "c335e5ce206c20bd0b1bc029673f37690823b4e4d7539f817dacbe6635ea429a",
+            "f0e8b3356ce3f2a41a4c5583c3a6c30dfa24f0a09a24d166422d09341e391f0c"
+          ],
+          "credential_issuers": [
+            "41dd7d76a30e6dd180077fdc3af17b819942a5e26b00cebdcd764c683520d99d"
+          ]
+        },
+        "verification_policy": {
+          "online": false,
+          "profiles_implemented": [
+            "evidence-interop/0"
+          ],
+          "binding_methods_implemented": [
+            "dual_signature/0",
+            "dual_signature_credential/0"
+          ],
+          "credential_methods_implemented": [
+            "Ed25519 over UTF-8 of JCS of the credential's other members (controller-binding-v0 §10, vectors only)"
+          ]
+        },
+        "contract_ref": "C@1",
+        "contract_digest": "d47423f0a358f62b9904cc6331188bbd6e0aaf6a0daaecb8b577ad3bfc0a2ae3",
+        "evaluation_time": "2026-10-19T01:00:00Z"
+      },
+      "inputs": {
+        "halves": [
+          {
+            "media_type": "application/json",
+            "octets_text": "{\"claim\":\"the deal's step was completed\",\"issued_at\":\"2026-10-15T00:00:20Z\",\"producer\":\"8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f\",\"sig\":\"f4a36b07365197e386ecd0f86481ffed4475f7544964389bc73b978d0d559a4bb46138f852b646ce64bd711bb97a639a2a44fe6b2aed84b53c7d5cc662b0910f\"}"
+          },
+          {
+            "media_type": "application/json",
+            "octets_text": "{\"claim\":\"the deal's step was completed\",\"issued_at\":\"2026-10-15T00:00:21Z\",\"producer\":\"f0e8b3356ce3f2a41a4c5583c3a6c30dfa24f0a09a24d166422d09341e391f0c\",\"sig\":\"ae0e5d303da94b884f4dff1be4f07a3b3478ef88b6f92f4cddcae4d851bdd805a00c0a8469a981c8e663ad06fa8d801b77ef8b157bc1bef8520989e3e24a7e0b\"}"
+          }
+        ],
+        "binding": {
+          "media_type": "application/json",
+          "octets_text": "{\"binding_version\":\"controller-binding/0\",\"claim\":\"same_controller_asserted\",\"issued_at\":\"2026-10-01T00:00:00Z\",\"key_types\":[\"p256\",\"p256\"],\"keys\":[\"02770d9b577e482f1d8d82c1d4aab4e926e88291515dc52a860d63fa442f5e7214\",\"0348cf813ffe81239637376d4fab07d3a00a3abad1575d3094c54f99dbf40c3a4e\"],\"method\":\"dual_signature/0\",\"nonce\":\"1a84047130a4ca9c5e086c03db4d27d1b602397c\",\"not_after\":\"2027-10-01T00:00:00Z\",\"not_before\":\"2026-10-01T00:00:00Z\",\"revocation\":\"revocation_statement/0\",\"sigs\":[{\"key_id\":\"02770d9b577e482f1d8d82c1d4aab4e926e88291515dc52a860d63fa442f5e7214\",\"sig\":\"2fa36543c0db4a9065b8c3e844f26f92cfe216e02d911a84d71b35fd9269eb9c1424710d98a4c9f66c04ab7a0b612c5fc22f0ceae28c03411c6dd002de4b27ca\"},{\"key_id\":\"0348cf813ffe81239637376d4fab07d3a00a3abad1575d3094c54f99dbf40c3a4e\",\"sig\":\"e65fa6b8285fbc267952c0d382053374dc1ed00eb3251cf8c05339ef0c25508d7912e7c1614d076f6904638355f2f0fa1f2484ed23045b844a431c61eaa227ec\"}]}"
+        },
+        "revocations": [
+          {
+            "media_type": "application/json",
+            "octets_text": "{\"binding\":\"e3a252e32bb6c85234d3853e6986f28345b5849420fc2d03ca947e90881927c2\",\"key_id\":\"0348cf813ffe81239637376d4fab07d3a00a3abad1575d3094c54f99dbf40c3a4e\",\"revocation_version\":\"controller-binding-revocation/0\",\"revoked_at\":\"2026-10-12T00:00:00Z\",\"sig\":\"5fffee25bec95f8077187a3f1c11558573870f5f98095699507a33365a15fa2150756212a3b4f0b5ba879c0c827b36c1041f8d303794d5ec6517ca2c68c2d7f6\"}"
+          }
+        ]
+      },
+      "expected": {
+        "halves": {
+          "signatures": [
+            "PASS",
+            "PASS"
+          ],
+          "agree": true
+        },
+        "binding": {
+          "claim": "same_controller_asserted",
+          "binding_digest": "e3a252e32bb6c85234d3853e6986f28345b5849420fc2d03ca947e90881927c2",
           "properties": {
             "controller_binding_form": "PASS",
             "controller_binding_signatures": "PASS",

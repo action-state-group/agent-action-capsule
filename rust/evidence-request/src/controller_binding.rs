@@ -759,20 +759,24 @@ fn verify_p256_hex(key: &str, sig: &Value, message: &[u8]) -> bool {
     verify_p256(&raw_key, message, &raw_sig)
 }
 
+/// The key a SEC 1 compressed `key` names (SEC 1 §2.3.4), or `None` when
+/// the octets are not one: a wrong length or prefix, x >= p (never reduced),
+/// or an x with no point. `from_sec1_bytes` refuses the last two.
+fn decode_p256(key: &[u8]) -> Option<P256Key> {
+    if key.len() != 33 || !matches!(key[0], 2 | 3) {
+        return None;
+    }
+    P256Key::from_sec1_bytes(key).ok()
+}
+
 /// A `p256` signature (CB §4.1): ECDSA on P-256 with SHA-256 over `message`,
 /// under the SEC 1 compressed `key`, with `signature` r || s in 64 octets,
 /// 1 <= r, s < n and s <= n/2. A key that is not a point on P-256, x >= p
 /// included, verifies nothing.
 pub fn verify_p256(key: &[u8], message: &[u8], signature: &[u8]) -> bool {
-    if key.len() != 33 || !matches!(key[0], 2 | 3) {
-        return false;
-    }
-    // from_sec1_bytes refuses x >= p and an x with no point; from_slice
-    // refuses r or s of zero or at least n.
-    let (Ok(public), Ok(parsed)) = (
-        P256Key::from_sec1_bytes(key),
-        P256Signature::from_slice(signature),
-    ) else {
+    // from_slice refuses r or s of zero or at least n.
+    let (Some(public), Ok(parsed)) = (decode_p256(key), P256Signature::from_slice(signature))
+    else {
         return false;
     };
     // p256 accepts a high-S signature; CB §4.1 does not.
@@ -988,6 +992,23 @@ fn credential_status(c: &Credential, keys: &[String; 2], opts: &Options) -> Stat
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The decoder itself, apart from any signature: x = 5 is on P-256, and
+    /// x = p + 5, which reduced mod p is 5, is refused (CB §4.1).
+    #[test]
+    fn decode_p256_never_reduces_x() {
+        let five =
+            hex::decode("020000000000000000000000000000000000000000000000000000000000000005")
+                .unwrap();
+        assert!(decode_p256(&five).is_some());
+        let reduced =
+            hex::decode("02ffffffff00000001000000000000000000000001000000000000000000000004")
+                .unwrap();
+        assert!(decode_p256(&reduced).is_none());
+        let mut uncompressed_prefix = five.clone();
+        uncompressed_prefix[0] = 4;
+        assert!(decode_p256(&uncompressed_prefix).is_none());
+    }
 
     #[test]
     fn a_record_that_is_not_an_object_is_malformed() {

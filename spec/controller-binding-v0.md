@@ -102,6 +102,11 @@ this section or §3.2 does not list for its claim type, or a value outside its f
 `method` is defined in §3.2 for another claim type, and a record whose two `keys` are the same key:
 a key bound to itself is redundant, and binding it states nothing.
 
+Ascending order is the order of the two key identifiers as text: compared character by character
+as lowercase hexadecimal, a shorter one that is a prefix of the longer coming first. It is not
+numeric order: a 66-character `p256` key identifier starting `03` comes before a 64-character
+one starting `89` (the vector `valid-p256-key`).
+
 A verifier reads `key_types` first, and then each entry of `keys` in the form of the key type at
 its position. A key identifier is 64 lowercase hexadecimal characters for an `ed25519` or a
 `bip340` key and for a key type §3.3 does not list, and 66 for a `p256` key (§3.3). Whether a key
@@ -414,10 +419,11 @@ in this repository:
   apply, but a verifier that cannot check the signatures cannot derive the join either, and a
   method it lacks must not fail a block a verifier with the method passes. A record that is
   malformed, signed by one key, outside its window or revoked does not apply, and the join derives
-  `unjoined`. An EB `-02` member's key is an Ed25519 key of 64 hexadecimal characters, so a
-  record that binds a `p256` key binds no pair of members, and the join derives `unjoined`: a
-  verifier that implements `p256` finds the record's keys are not the members' keys, and one that
-  does not reads the 66-character key identifier as malformed (§3.3).
+  `unjoined`. EB `-02` holds every key identifier in a binding record to 64 hexadecimal
+  characters, and a verifier checks that form before it asks whether it implements a key type. A
+  record that names a `p256` key is therefore malformed under EB `-02`, whatever key types the
+  verifier implements, and the join derives `unjoined`, never `not_derivable`. An EB `-02` member's
+  key is never a P-256 key in any case, so such a record could bind no pair of members.
 - A member may be an EB `-02` *empty-history Bundle*: no records and no root, a stream with no
   history (never started, or cleared by starting a new stream with a new `log_id` under the same
   key). The join still derives. That member's key is the one that signed its `checkpoint.cose`,
@@ -595,6 +601,7 @@ These formats are fixed for the vectors only and are not registered:
 | `p256-wrong-key` | the `p256` key's `sig` is a valid signature over the record by another P-256 key: signatures `FAIL` |
 | `p256-other-record` | the `p256` key's `sig` is its valid signature over another record of the same keys (another `nonce`): signatures `FAIL` |
 | `p256-high-s` | the `p256` signature with s replaced by n − s, which ECDSA alone accepts: signatures `FAIL` (§4.1, §9.5) |
+| `p256-sig-uppercase` | the valid `p256` signature in uppercase hexadecimal: signatures `FAIL` |
 | `p256-sig-der` | the `p256` signature DER-encoded, as hexadecimal: signatures `FAIL` |
 | `p256-sig-r-zero` | a `p256` signature whose r is 0: signatures `FAIL` |
 | `p256-sig-s-zero` | a `p256` signature whose s is 0: signatures `FAIL` |
@@ -606,9 +613,11 @@ These formats are fixed for the vectors only and are not registered:
 | `p256-key-prefix-04` | a `p256` key of 66 characters starting `04`: form `FAIL` |
 | `p256-key-uppercase` | a `p256` key in uppercase hexadecimal: form `FAIL` |
 | `p256-key-read-as-ed25519` | an Ed25519 and a `p256` key with no `key_types`, so both are read as `ed25519`: the 66-character key is not in that form, form `FAIL` |
-| `p256-nonce-short` | a binding with a `p256` key whose `nonce` is `ceremony-1`: form `FAIL` (§3.1, §9.5) |
+| `p256-nonce-short` | a binding with a `p256` key whose `nonce` is 31 lowercase hexadecimal characters: form `FAIL` (§3.1, §9.5). `valid-p256-nostr`'s `nonce` has exactly 32 |
 | `p256-nonce-uppercase` | a binding with a `p256` key whose `nonce` is uppercase hexadecimal: form `FAIL` |
 | `p256-revoked` | a revocation by the `p256` key before the halves: revocation `FAIL` |
+| `valid-p256-pair` | two `p256` keys bound to each other, so a `p256` key is in the second slot: form, signatures and window `PASS`, it binds neither half's key, `NOT_CHECKED` |
+| `p256-revoked-second-key` | a revocation by the `p256` key in the second slot of `valid-p256-pair`'s record, before the halves: revocation `FAIL` |
 | `p256-revoked-high-s` | the same revocation with its signature's s replaced by n − s: it does not apply, revocation `NOT_CHECKED` |
 
 No case reaches `issuer_independence` `PASS`. Nothing in this revision gives it (IP P-60).

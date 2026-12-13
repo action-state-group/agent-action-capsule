@@ -526,7 +526,7 @@ def comparable(expected: dict) -> dict:
 
 
 def test_corpus_shape_and_pins():
-    assert DATA["count"] == len(CASES) == 62
+    assert DATA["count"] == len(CASES) == 65
     assert sha(DATA["contract"]["document_jcs"].encode()) == DATA["contract"]["contract_digest"]
     for case in CASES:
         assert case["pins"]["contract_digest"] == DATA["contract"]["contract_digest"]
@@ -661,10 +661,11 @@ def test_every_defective_evaluator_is_caught(name):
 def test_a_binding_naming_neither_half_is_the_case_that_catches_membership_agreement():
     """no-half-key-bound is the case a port deciding binds_pair by whether the record names both halves' keys
     alike fails on (agent-action-capsule#468): other-keys names one of them, so it does not tell.
-    valid-p256-nostr, the other valid binding of two keys neither half is under, fails it too."""
+    The p256 cases over two keys neither half is under (valid-p256-nostr, valid-p256-pair and the
+    revocation of the latter) fail it too."""
     rules = DEFECTS["a pair is bound when the record names both or neither"]
     caught = [c["id"] for c in CASES if evaluate(c, rules) != comparable(c["expected"])]
-    assert caught == ["no-half-key-bound", "valid-p256-nostr"]
+    assert caught == ["no-half-key-bound", "valid-p256-nostr", "valid-p256-pair", "p256-revoked-second-key"]
 
 
 def test_revocation_is_pass_only_under_a_declaration_that_counts():

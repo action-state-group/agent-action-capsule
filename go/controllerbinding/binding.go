@@ -586,6 +586,13 @@ func verifyP256Hex(key string, sig any, message []byte) bool {
 	return VerifyP256(public, message, raw)
 }
 
+// decodeP256 is the point a SEC 1 compressed key names (SEC 1 §2.3.4), or
+// nil when the octets are not one: a wrong length or prefix, x >= p (never
+// reduced), or an x with no point. UnmarshalCompressed refuses all three.
+func decodeP256(key []byte) (x, y *big.Int) {
+	return elliptic.UnmarshalCompressed(elliptic.P256(), key)
+}
+
 // VerifyP256 checks a p256 signature (CB §4.1): ECDSA on P-256 with SHA-256
 // over message, under the SEC 1 compressed key, with signature r || s in 64
 // octets, 1 <= r < n and 1 <= s <= n/2. A key that is not a point on P-256,
@@ -595,8 +602,7 @@ func VerifyP256(key, message, signature []byte) bool {
 		return false
 	}
 	curve := elliptic.P256()
-	// UnmarshalCompressed refuses x >= p and an x with no point.
-	x, y := elliptic.UnmarshalCompressed(curve, key)
+	x, y := decodeP256(key)
 	if x == nil {
 		return false
 	}

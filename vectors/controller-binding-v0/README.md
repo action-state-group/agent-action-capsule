@@ -136,6 +136,7 @@ already. No case reaches it, as in `vectors/coverage-declaration-v0/`.
 | `p256-wrong-key` | the `p256` key's `sig` is by another P-256 key | `controller_binding_signatures` | `NOT_CHECKED` |
 | `p256-other-record` | the `p256` key's `sig` is over another record of the same keys | `controller_binding_signatures` | `NOT_CHECKED` |
 | `p256-high-s` | the `p256` signature with s replaced by n − s | `controller_binding_signatures` | `NOT_CHECKED` |
+| `p256-sig-uppercase` | the valid `p256` signature in uppercase hex | `controller_binding_signatures` | `NOT_CHECKED` |
 | `p256-sig-der` | the `p256` signature DER-encoded | `controller_binding_signatures` | `NOT_CHECKED` |
 | `p256-sig-r-zero` | r is 0 | `controller_binding_signatures` | `NOT_CHECKED` |
 | `p256-sig-s-zero` | s is 0 | `controller_binding_signatures` | `NOT_CHECKED` |
@@ -147,9 +148,11 @@ already. No case reaches it, as in `vectors/coverage-declaration-v0/`.
 | `p256-key-prefix-04` | 66 characters starting `04` | `controller_binding_form` | `NOT_CHECKED` |
 | `p256-key-uppercase` | the key in uppercase hex | `controller_binding_form` | `NOT_CHECKED` |
 | `p256-key-read-as-ed25519` | no `key_types`, so the 66-character key is read as `ed25519` | `controller_binding_form` | `NOT_CHECKED` |
-| `p256-nonce-short` | a `p256` binding whose `nonce` is `ceremony-1` | `controller_binding_form` | `NOT_CHECKED` |
+| `p256-nonce-short` | a `p256` binding whose `nonce` is 31 hex characters | `controller_binding_form` | `NOT_CHECKED` |
 | `p256-nonce-uppercase` | a `p256` binding whose `nonce` is uppercase hex | `controller_binding_form` | `NOT_CHECKED` |
 | `p256-revoked` | revoked by the `p256` key before the halves | `controller_binding_revocation` | `NOT_CHECKED` |
+| `valid-p256-pair` | two `p256` keys, so one is in the second slot; it names neither half's key | nothing; it does not bind the pair | `NOT_CHECKED` |
+| `p256-revoked-second-key` | revoked by the `p256` key in the second slot | `controller_binding_revocation` | `NOT_CHECKED` |
 | `p256-revoked-high-s` | the same revocation with a high-S signature: it does not apply | nothing | `NOT_CHECKED` |
 
 No case shows `issuer_independence` `PASS`. A binding never gives it (CB §7), and this revision

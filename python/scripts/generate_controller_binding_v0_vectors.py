@@ -164,9 +164,9 @@ for _name, _key in P256_PRIV.items():
     PUB[_name] = _key.public_key().public_bytes(Encoding.X962, PublicFormat.CompressedPoint).hex()
 # The valid cases use both prefixes of the compressed form.
 assert {PUB["agent-p256"][:2], PUB["device-p256"][:2]} == {"02", "03"}
-# CB §9.5: a record with a p256 key carries a nonce of 128 random bits; fixed here, and longer than
-# the 32-character minimum.
-P256_NONCES = [shx(f"controller-binding-v0 vectors: p256 nonce {i}".encode())[:40] for i in (1, 2)]
+# CB §9.5: a record with a p256 key carries a nonce of 128 random bits; fixed here. The first is
+# longer than the 32-character minimum and the second is exactly 32.
+P256_NONCES = [shx(f"controller-binding-v0 vectors: p256 nonce {i}".encode())[:n] for i, n in ((1, 40), (2, 32))]
 
 # The key type of each key that is not ed25519.
 KEY_TYPE = {NOSTR: "bip340", **{name: "p256" for name in P256_LABELS}}
@@ -677,6 +677,9 @@ def p256_cases() -> list[dict]:
     add("p256-high-s", "The p256 signature with s replaced by n - s: valid ECDSA, but not the low-S form",
         ["CB §4.1", "CB §6.1", "CB §9.5"], with_p256_sig(base, agent, rs_hex(r_ok, P256_N - s_ok)), sig_fail)
 
+    add("p256-sig-uppercase", "The valid p256 signature in uppercase hex",
+        ["CB §4.1", "CB §6.1"], with_p256_sig(base, agent, rs_hex(r_ok, s_ok).upper()), sig_fail)
+
     add("p256-sig-der", "The p256 signature in DER, as hex, instead of r || s",
         ["CB §4.1", "CB §6.1"], with_p256_sig(base, agent, encode_dss_signature(r_ok, s_ok).hex()), sig_fail)
 
@@ -718,8 +721,8 @@ def p256_cases() -> list[dict]:
     add("p256-key-read-as-ed25519", "A p256 key and an Ed25519 key with no key_types: both are read as ed25519",
         ["CB §3.1", "CB §3.3", "CB §6.1"], binding("same_controller_asserted", aa, typed=False, nonce=m1), form_fail)
 
-    add("p256-nonce-short", "A binding with a p256 key whose nonce is not 32 hex characters",
-        ["CB §3.1", "CB §9.5", "CB §6.1"], binding("same_controller_asserted", aa, nonce="ceremony-1"), form_fail)
+    add("p256-nonce-short", "A binding with a p256 key whose nonce is 31 lowercase hex characters",
+        ["CB §3.1", "CB §9.5", "CB §6.1"], binding("same_controller_asserted", aa, nonce=m2[:31]), form_fail)
 
     add("p256-nonce-uppercase", "A binding with a p256 key whose nonce is uppercase hex",
         ["CB §3.1", "CB §9.5", "CB §6.1"], binding("same_controller_asserted", aa, nonce=m1.upper()), form_fail)
@@ -731,6 +734,16 @@ def p256_cases() -> list[dict]:
     statement = revocation(base, agent, "2026-10-12T00:00:00Z")
     rs = bytes.fromhex(statement["sig"])
     statement["sig"] = rs_hex(int.from_bytes(rs[:32], "big"), P256_N - int.from_bytes(rs[32:], "big"))
+    # Two p256 keys: the device key (02) sorts first, so the agent key is in the second slot.
+    pair = binding("same_controller_asserted", ("device-p256", agent), nonce=m1)
+    assert pair["keys"][1] == PUB[agent] and pair["key_types"] == ["p256", "p256"]
+    add("valid-p256-pair", "Two p256 keys bound to each other, the second in the second slot: neither is a half's key",
+        ["CB §3.3", "CB §4.1", "CB §6.1", "CB §6.2"], pair, ok())
+
+    add("p256-revoked-second-key", "A revocation by the p256 key in the second slot, before the halves",
+        ["CB §4.1", "CB §5", "CB §6.1"], pair, ok(controller_binding_revocation="FAIL"),
+        revocations=[revocation(pair, agent, "2026-10-12T00:00:00Z")])
+
     add("p256-revoked-high-s", "The same revocation with its signature's s replaced by n - s: it does not apply",
         ["CB §4.1", "CB §5", "CB §6.1", "CB §9.5"], base, ok(), revocations=[statement])
     return out
