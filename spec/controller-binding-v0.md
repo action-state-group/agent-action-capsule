@@ -647,4 +647,4 @@ them gives every result it gave before.
 |---|---|
 | agent-action-capsule#458 | the `bip340` key type and how it signs (§3.3, §4.1, §9.3), the optional `key_types` member, and CB-8 and CB-9 |
 | agent-action-capsule#482 | a revocation list a using profile declares complete (§5.1, §9.4), under which `controller_binding_revocation` can be `PASS` (§6.1); CB-1 narrowed |
-| agent-action-capsule#948 | the `p256` key type (ECDSA P-256), its key identifier form and how it signs (§3.1, §3.3, §4.1, §9.5) |
+| agent-action-capsule#948 | the `p256` key type (ECDSA P-256), its key identifier form and how it signs (§3.1, §3.3, §4.1, §9.5). Verifiers released before it report `controller_binding_form` `FAIL` on a record with a `p256` key, since its 66-character key identifier is not their 64-character form, and so never apply such a record; the version stays `controller-binding/0` |
