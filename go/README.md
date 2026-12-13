@@ -44,8 +44,8 @@ TypeScript `bundleVerified`). It is false for any Bundle whose strict verdict is
 `INVALID`, and `StrictFailures` on the result (and on `VerifyStrict`'s) names the
 checks that failed, so a page can say which. One `INVALID` is still accepted,
 with `StrictFailures` empty: nothing failed but records that claim no log
-position (not yet checkpointed), under a checkpoint that was authenticated or is
-not signed. A page shows that as incomplete. Under a checkpoint that is not
+position (not yet checkpointed), under a checkpoint that was authenticated. A
+page shows that as incomplete. Under a checkpoint that is not
 signed, or that no key here covers, interval coverage and per-record membership
 are `withheld` with `checkpoint_unverified`, so `Verified` is false whatever the
 records; `bundle.Drawable` says whether a page may still show them. The strict verdict used is the one

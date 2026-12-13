@@ -88,8 +88,8 @@ context's `verification` and on a strict `verifyBundle` result alike;
 `strict.refusals` names the checks that failed, the banner's `detail` states
 them, and the page draws a refusal instead of the records. One `INVALID` is
 still accepted, with `refusals` empty: nothing failed but records that claim no
-log position (not yet checkpointed), under a checkpoint that was authenticated
-or is not signed. Its banner reads `incomplete`. A bundle whose checkpoint is not
+log position (not yet checkpointed), under a checkpoint that was authenticated.
+Its banner reads `incomplete`. A bundle whose checkpoint is not
 signed is never accepted by `bundleVerified`, whatever its records, because
 interval coverage and per-record membership are withheld. `bundleDrawable` says whether the page may show its records: it
 also allows a bundle whose only shortfall is a checkpoint that was not checked,
