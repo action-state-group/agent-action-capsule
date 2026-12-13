@@ -2307,18 +2307,16 @@ function readSelection(
     };
   // A signed checkpoint nobody checked is shown only when nothing else failed,
   // whatever the failure is. An unsigned one keeps what its proofs gave: a
-  // refusal, or the failed claim itself, closes both gates. Without a strict
-  // verdict a failed coverage property has nothing else to close them.
-  const signed =
+  // refusal, or the failed claim itself, closes both gates.
+  const rejectedUnchecked =
     object(bundle) &&
     object(bundle.checkpoint) &&
-    Object.hasOwn(bundle.checkpoint, "cose");
-  const rejectedUnchecked =
+    Object.hasOwn(bundle.checkpoint, "cose") &&
     plain.intervalCoverage.status === "withheld" &&
     plain.intervalCoverage.findings.includes("checkpoint_unverified") &&
     (strict === undefined
-      ? coverageFails || (signed && plain.perRecordMembership.status === "fail")
-      : signed && refusals.length > 0);
+      ? coverageFails || plain.perRecordMembership.status === "fail"
+      : refusals.length > 0);
   return isProducerSelection(plain) || rejectedUnchecked
     ? {
         ...plain,

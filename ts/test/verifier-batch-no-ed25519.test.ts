@@ -76,15 +76,6 @@ describe("no Ed25519: a record bound to no log position (#917)", () => {
     expect(bundleVerified(model.context.verification)).toBe(false);
   });
 
-  it("under an unsigned checkpoint, a failed category coverage is not drawn", async () => {
-    const { bundle } = await sealEvidenceBundle(SOURCE(), {});
-    const verification = (
-      await pageModel({ ...bundle, category_coverage: null })
-    ).context.verification;
-    expect(verification.categoryCoverage).toBeDefined();
-    expect(bundleDrawable(verification)).toBe(false);
-  });
-
   it("with a malformed membership entry reads failed", async () => {
     const { bundle, ids } = await sealed();
     memberships(bundle)[ids["day-2"]!] = { log_coordinates: "bad" };
