@@ -410,12 +410,24 @@ def test_bundle_mismatch_changes_only_the_altered_capsule():
            {k: v for k, v in bad["sd_jwt_presentations"].items() if k != pricing}
 
 
-def test_bundle_not_registered_is_qualified():
+def test_bundle_not_registered_is_withheld():
     exp = _case("bundle-not-registered")["expected"]
     bundle = _case("bundle-not-registered")["input"]["bundle"]
     assert "cose" not in bundle["checkpoint"] and "receipts" not in bundle["checkpoint"]
     for claim in ("interval_coverage", "per_record_membership"):
-        assert exp[claim] == {"status": "pass", "findings": ["checkpoint_unverified"]}
+        assert exp[claim] == {"status": "withheld", "findings": ["checkpoint_unverified"]}
+
+
+@pytest.mark.parametrize("name", BUNDLES)
+def test_bundle_is_accepted_by_strict_verification(name):
+    """The signed checkpoints state what they sign, so only a real defect refuses one."""
+    if not _cll_available():
+        pytest.skip("needs checkpointed-local-log")
+    result = verify_bundle(_case(name)["input"]["bundle"], strict=True)
+    failed = [n for n, claim in result.claims if claim.status == "fail"]
+    assert failed == (["disclosures"] if name == "bundle-mismatch" else [])
+    # INCOMPLETE: the records carry no embedded producer signature.
+    assert result.verdict == ("INVALID" if name == "bundle-mismatch" else "INCOMPLETE")
 
 
 def _record_values() -> Iterator[str]:

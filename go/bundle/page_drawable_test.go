@@ -16,9 +16,7 @@ import (
 )
 
 // A page shows a Bundle whose only shortfall is a checkpoint nobody checked,
-// signed or not, and accepts only the signed one it could not check as
-// nothing: the unsigned one still reads as Verified until
-// agent-action-capsule#910.
+// signed or not, and verifies neither.
 func TestDrawableShowsAnUncheckedCheckpoint(t *testing.T) {
 	cases := loadOutcomeCases(t)
 	byID := map[string]outcomeCase{}
@@ -31,19 +29,20 @@ func TestDrawableShowsAnUncheckedCheckpoint(t *testing.T) {
 		return value
 	}
 	for _, c := range []struct {
-		name     string
-		bundle   interface{}
-		verified bool
+		name   string
+		bundle interface{}
 	}{
-		{"uncovered range", byID["ml-dsa-no-key-list"].Bundle, false},
-		{"uncovered producer selection", byID["selected-ml-dsa-no-key"].Bundle, false},
-		{"unsigned range", unsigned("eddsa-no-key-list"), true},
-		{"unsigned producer selection", unsigned("selected-ml-dsa-no-key"), false},
+		{"uncovered range", byID["ml-dsa-no-key-list"].Bundle},
+		{"uncovered producer selection", byID["selected-ml-dsa-no-key"].Bundle},
+		{"unsigned range", unsigned("eddsa-no-key-list")},
+		{"unsigned producer selection", unsigned("selected-ml-dsa-no-key")},
+		{"unsigned range, a record not yet checkpointed", byID["stripped-signature-record-not-checkpointed"].Bundle},
 	} {
 		page := VerifyBundleForPage(c.bundle)
 		assert.True(t, Drawable(page), c.name)
-		assert.Equal(t, c.verified, Verified(page), c.name)
+		assert.False(t, Verified(page), c.name)
 	}
+	assert.False(t, Drawable(VerifyBundleForPage(byID["stripped-signature-bad-proof"].Bundle)))
 
 	// Something else failing shows nothing.
 	forged := roundTrip(t, byID["ml-dsa-no-key-list"].Bundle)

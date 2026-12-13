@@ -129,41 +129,41 @@
     },
     {
       "name": "bundle-not-registered",
-      "description": "The checkpoint is present but carries no signature and is not registered with a Transparency Service: interval coverage and membership are qualified checkpoint_unverified."
+      "description": "The checkpoint is present but carries no signature and is not registered with a Transparency Service: interval coverage and membership are withheld, checkpoint_unverified."
     }
   ],
   "files": [
     {
       "path": "bundle-external-auditor/expected.json",
-      "sha256": "f7fc824bedd8a352611c2726a81bd7455d0556210853ee182e06c8e95e06346a"
+      "sha256": "2caabebf80ccabd84b9b16e0babb8f952405bec84e05506d5ecd560cc90d5562"
     },
     {
       "path": "bundle-external-auditor/input.json",
-      "sha256": "cec4464c25b2109acf511a28a3be44b884bd787f68a3d0e8c279ebe831feb571"
+      "sha256": "5af84fbf59e2397e6db4271357bd19e4ce7f9d39be65ceaa3024dc8e32c0192b"
     },
     {
       "path": "bundle-internal-audit/expected.json",
-      "sha256": "f89bd2ffb068d661c7a6eb476d05691aeab02e179ee88fb38ebb005225e97218"
+      "sha256": "77aa13c4b79875b7415ccd4b680cbf70bcabf48ba75b844fad7db33e99fbcc50"
     },
     {
       "path": "bundle-internal-audit/input.json",
-      "sha256": "632ffa74d1e724495bebfcc37a39494601866979748670e132e7eb5c7f45e96f"
+      "sha256": "3a7287354041217f25c5f6be2324777ecc5837b8f5b2b395be2bc24c66eb1a10"
     },
     {
       "path": "bundle-mismatch/expected.json",
-      "sha256": "e5b65bae155d2fd044ab026868004f72c1eb5f770251b190ce66733ae9caadf6"
+      "sha256": "eade0cbf4e89c89a44e0a6c6ba1b239cff74ca57c9e89d6457981291b1c86abd"
     },
     {
       "path": "bundle-mismatch/input.json",
-      "sha256": "5888459aac5a8b577b13f5c3e36d9df67ccd23fe01483389b2815fff1abe889a"
+      "sha256": "1edd02cd9228fbf42194e7435dc3e24952af2a733badc3b1c932175465ed6948"
     },
     {
       "path": "bundle-not-registered/expected.json",
-      "sha256": "f24b09c197c3514baf77a4fb64637c8ea83ab4e5b0cf49f36825bffbdbdb26fa"
+      "sha256": "8d51c84c5d25bd3d5366ae58c537cef5562528a24b028e3b11c963058ae17e02"
     },
     {
       "path": "bundle-not-registered/input.json",
-      "sha256": "c6cba555e8323eea4106bd846994013d5a930e36f3f4e1fcc76ed63c75b352de"
+      "sha256": "e72c180b4b12c1e440ce6c861e43d17cdd8ab7782ecb35ae65ee2bc2dba3d910"
     },
     {
       "path": "capsule-audit/expected.json",

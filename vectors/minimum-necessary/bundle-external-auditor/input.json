@@ -282,8 +282,13 @@
       }
     },
     "checkpoint": {
+      "log_id": "https://log.example.org/agent-actions",
       "mmr_size": 3,
       "root": "9ad4dd80cdc58d2e897cd392ec9d3877b2893fdc621dcd175be040489fef4f5f",
+      "key_id": "a77e2614012656096d170c7ea52dbdeec71fa994807000874d0d39265ee40be5",
+      "timestamp": "2026-09-15T14:10:00Z",
+      "prev_size": 0,
+      "prev_root": "",
       "cose": "0oRYnKQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCCnfiYUASZWCW0XDH6lLb3uxx-plIBwAIdNDTkmXuQL5Q-iAXglaHR0cHM6Ly9sb2cuZXhhbXBsZS5vcmcvYWdlbnQtYWN0aW9ucwJ4J2h0dHBzOi8vbG9nLmV4YW1wbGUub3JnL2FnZW50LWFjdGlvbnMjM6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMDktMTVUMTQ6MTA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggmtTdgM3FjS6JfNOS7J04d7KJP9xiHc0XW-BASJ_vT19vcHJldl9jb21taXRtZW50QFhA2JIo4CzmbYkXbzrjxnNp5E223qay82J_4HkMX_ztLnObwHUP5HvmBaSXB9sdLQQg3nVWk9-5x-iLlZAiGE1sBA"
     }
   }

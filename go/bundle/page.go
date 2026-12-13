@@ -155,9 +155,9 @@ func VerifyBundleForPageWithOptions(value interface{}, opts Options) Verificatio
 	case proofsHold:
 	case producerSelection(result),
 		// An unchecked checkpoint is shown only when nothing else failed,
-		// whatever the failure is. Coverage is withheld this way only for a
-		// signed checkpoint nobody checked.
-		strict.Verdict == VerdictInvalid && uncheckedCheckpoint(result.IntervalCoverage):
+		// whatever the failure is. Records that only claim no log position
+		// under an unsigned checkpoint are not a strict refusal.
+		len(strict.StrictFailures) != 0 && uncheckedCheckpoint(result.IntervalCoverage):
 		// No findings: Verified never reads this failure as records the
 		// certificate left unbound.
 		result.PerRecordMembership = ClaimResult{Status: "fail", Findings: []string{}}

@@ -585,9 +585,12 @@ def bundle(*, disclosures: dict[str, dict[str, Any]] | None, suppressed: list[st
         "range_proof": LOG["range_proof"],
         "memberships": LOG["memberships"],
     }
-    checkpoint: dict[str, Any] = {"mmr_size": LOG["mmr_size"], "root": LOG["root"]}
+    checkpoint: dict[str, Any] = {"log_id": LOG["log_id"], "mmr_size": LOG["mmr_size"], "root": LOG["root"]}
     if signed_checkpoint:
-        checkpoint["cose"] = LOG["checkpoint_cose"]
+        # The other fields the signature states, so strict verification can
+        # hold the JSON copy to it.
+        checkpoint.update(key_id=LOG_KEY.public.hex(), timestamp=CHECKPOINT_ISSUED_AT, prev_size=0, prev_root="",
+                          cose=LOG["checkpoint_cose"])
     b["checkpoint"] = checkpoint
     return b
 
@@ -647,8 +650,9 @@ def expected_bundle(b: dict[str, Any], description: str) -> dict[str, Any]:
         "description": description,
         "bundle_digest": json_digest(canonical),
         "graph_closure": {"status": "pass", "findings": []},
-        "interval_coverage": {"status": "pass", "findings": qualifier},
-        "per_record_membership": {"status": "pass", "findings": qualifier},
+        # A checkpoint with no signature was not checked: nothing over it passes.
+        "interval_coverage": {"status": "withheld" if qualifier else "pass", "findings": qualifier},
+        "per_record_membership": {"status": "withheld" if qualifier else "pass", "findings": qualifier},
         "disclosures": disclosures,
         "extensions": sorted(b["extensions"]),
         "policy_decisions": policy,
@@ -747,7 +751,7 @@ def cases() -> list[tuple[str, str, dict[str, Any], dict[str, Any]]]:
          "agent_input revealed with one Disclosure value altered: disclosure_mismatch on that Capsule, nothing else changes."),
         ("bundle-not-registered", unregistered,
          "The checkpoint is present but carries no signature and is not registered with a Transparency Service: "
-         "interval coverage and membership are qualified checkpoint_unverified."),
+         "interval coverage and membership are withheld, checkpoint_unverified."),
     ):
         out.append((name, desc, {"bundle": b}, expected_bundle(b, desc)))
     return out

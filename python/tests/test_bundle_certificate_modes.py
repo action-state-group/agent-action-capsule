@@ -45,10 +45,10 @@ def test_plain_producer_selected_is_not_a_failure():
     assert _plain(bundle) == (("withheld", ("selection_not_checkable",)), ("pass", ()))
 
 
-def test_plain_producer_selected_without_cose_is_qualified():
+def test_plain_producer_selected_without_cose_is_withheld():
     bundle = _case("certificate-mode", "incomplete-producer-selected-padded-log")
     del bundle["checkpoint"]["cose"]
-    assert _plain(bundle)[1] == ("pass", ("checkpoint_unverified",))
+    assert _plain(bundle)[1] == ("withheld", ("checkpoint_unverified",))
 
 
 def test_plain_producer_selected_with_a_bad_cose_fails():

@@ -64,6 +64,18 @@ describe("no Ed25519: a record bound to no log position (#917)", () => {
     ).toBe("uncheckpointed");
   });
 
+  it("under an unsigned checkpoint is drawn, and not verified (#910)", async () => {
+    const { bundle } = await sealEvidenceBundle(SOURCE(), {
+      uncheckpointed: ["day-2"],
+    });
+    const model = await pageModel(bundle);
+    expect(model.context.strict).toBeUndefined();
+    expect(model.banner.state).toBe("incomplete");
+    expect(model.banner.refusal).toBeUndefined();
+    expect(bundleDrawable(model.context.verification)).toBe(true);
+    expect(bundleVerified(model.context.verification)).toBe(false);
+  });
+
   it("with a malformed membership entry reads failed", async () => {
     const { bundle, ids } = await sealed();
     memberships(bundle)[ids["day-2"]!] = { log_coordinates: "bad" };

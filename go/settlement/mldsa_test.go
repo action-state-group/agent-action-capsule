@@ -29,7 +29,7 @@ func mldsaCases(t *testing.T) []mldsaCase {
 	var file struct {
 		Cases []mldsaCase `json:"cases"`
 	}
-	decode(t, filepath.Join(vectorDir(), "..", "..", "python", "tests", "testdata", "settlement-mldsa-cases.json"), &file)
+	decode(t, filepath.Join(vectorDir(), "mldsa-cases.json"), &file)
 	require.NotEmpty(t, file.Cases)
 	return file.Cases
 }

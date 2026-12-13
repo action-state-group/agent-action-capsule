@@ -479,16 +479,12 @@ func completeness(bundle map[string]interface{}, records map[string]map[string]i
 	return interval, checkpointClaim(authentication)
 }
 
-// checkpointClaim is what a proof that holds says, by what is known of its
-// checkpoint. An unsigned one is qualified; a signed one that was not checked
-// shows nothing, so a caller that reads only the status does not take it as
-// passed.
+// checkpointClaim is what a proof that holds says, by whether its checkpoint
+// was checked. One that was not, signed or not, shows nothing, so a caller
+// that reads only the status does not take it as passed.
 func checkpointClaim(authentication string) ClaimResult {
-	switch authentication {
-	case "verified":
+	if authentication == "verified" {
 		return ClaimResult{Status: "pass"}
-	case "unsigned":
-		return ClaimResult{Status: "pass", Findings: []string{"checkpoint_unverified"}}
 	}
 	return ClaimResult{Status: "withheld", Findings: []string{"checkpoint_unverified"}}
 }
@@ -506,8 +502,7 @@ func selectionOf(bundle map[string]interface{}) (interface{}, bool) {
 
 // plainSelected reads a producer-selected Bundle without strict mode: no
 // interval to check; each record's own proof against the stated checkpoint,
-// reported as a range Bundle's is when the checkpoint is unsigned or
-// unchecked.
+// reported as a range Bundle's is when the checkpoint is unchecked.
 func plainSelected(bundle, stated map[string]interface{}, trusted []checkpoint.TrustedSigner) (ClaimResult, ClaimResult) {
 	interval := ClaimResult{Status: "withheld", Findings: []string{"selection_not_checkable"}}
 	membership := selectedMembership(bundle, stated["root"], stated["mmr_size"], stated["log_id"])
@@ -522,7 +517,7 @@ func plainSelected(bundle, stated map[string]interface{}, trusted []checkpoint.T
 	if size >= 0 {
 		authentication = authenticateCheckpoint(stated, stated["log_id"].(string), root, uint64(size), trusted)
 	} else if _, present := stated["cose"]; !present {
-		authentication = "unsigned"
+		authentication = "unchecked"
 	}
 	if authentication == "invalid" {
 		return interval, ClaimResult{Status: "fail", Findings: []string{"checkpoint_authentication_invalid"}}
@@ -533,7 +528,7 @@ func plainSelected(bundle, stated map[string]interface{}, trusted []checkpoint.T
 func authenticateCheckpoint(checkpointValue map[string]interface{}, logID string, root []byte, size uint64, trusted []checkpoint.TrustedSigner) string {
 	raw, present := checkpointValue["cose"]
 	if !present {
-		return "unsigned"
+		return "unchecked"
 	}
 	encoded, ok := raw.(string)
 	if !ok || !b64url.MatchString(encoded) {

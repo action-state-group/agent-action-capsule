@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """``verify_settlements`` over ML-DSA legs: the cases every implementation runs.
 
-``testdata/settlement-mldsa-cases.json`` is read by this file and by the Go,
+``vectors/settlement/mldsa-cases.json`` is read by this file and by the Go,
 TypeScript and Rust settlement tests. Each expected result is written by hand
 below; nothing in the generator runs the verifier. Rewrite the file with::
 
@@ -32,7 +32,7 @@ from agent_action_capsule import cosekey  # noqa: E402
 from agent_action_capsule.settlement import verify_settlements  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-CASES_FILE = HERE / "testdata" / "settlement-mldsa-cases.json"
+CASES_FILE = HERE.parents[1] / "vectors" / "settlement" / "mldsa-cases.json"
 CASES = {c["id"]: c for c in json.loads(CASES_FILE.read_text())["cases"]} if CASES_FILE.exists() else {}
 
 

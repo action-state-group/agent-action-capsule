@@ -1,19 +1,19 @@
 {
   "provenance": "spec-derived",
-  "description": "The checkpoint is present but carries no signature and is not registered with a Transparency Service: interval coverage and membership are qualified checkpoint_unverified.",
-  "bundle_digest": "23334cfb86c61acd50db909b59c83db3864d4d16bfdd086f39da6fd60603f886",
+  "description": "The checkpoint is present but carries no signature and is not registered with a Transparency Service: interval coverage and membership are withheld, checkpoint_unverified.",
+  "bundle_digest": "443dd087ce93b272a117eb23edd1c66f4f66c7d6b26a778d00327a2414310301",
   "graph_closure": {
     "status": "pass",
     "findings": []
   },
   "interval_coverage": {
-    "status": "pass",
+    "status": "withheld",
     "findings": [
       "checkpoint_unverified"
     ]
   },
   "per_record_membership": {
-    "status": "pass",
+    "status": "withheld",
     "findings": [
       "checkpoint_unverified"
     ]

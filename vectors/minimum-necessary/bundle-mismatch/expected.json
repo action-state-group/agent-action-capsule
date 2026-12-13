@@ -1,7 +1,7 @@
 {
   "provenance": "spec-derived",
   "description": "agent_input revealed with one Disclosure value altered: disclosure_mismatch on that Capsule, nothing else changes.",
-  "bundle_digest": "bd6e69a22e78ce75114db3c3cf3b7ca99c2ee881d752f16087da8f09384d81e2",
+  "bundle_digest": "4e7d1276e378482b6a3e40fe9d4d3f42fad9d11dd8fadbebb1bb7543134590b0",
   "graph_closure": {
     "status": "pass",
     "findings": []

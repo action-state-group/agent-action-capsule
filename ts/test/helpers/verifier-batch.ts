@@ -14,7 +14,7 @@ const parsed = (...path: string[]) =>
   ) as Obj;
 
 export const batchCases = () =>
-  parsed("go", "bundle", "testdata", "verifier_batch_cases.json") as {
+  parsed("vectors", "bundle", "verifier-batch", "vectors.json") as {
     empty_history_strict: {
       id: string;
       require_signature: boolean;

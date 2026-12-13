@@ -326,16 +326,17 @@ fn strict_mode_passes_the_keys_to_the_parent_witness() {
     }
 }
 
-/// The case file the Python, Go and TypeScript tests read too
-/// (`python/scripts/checkpoint_outcome_cases.py` writes it).
+/// The strict vector set's `checkpoint_outcomes` section, which the Python, Go
+/// and TypeScript tests read too.
 #[test]
 fn checkpoint_outcome_cases() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../python/tests/testdata/bundle-checkpoint-outcome-cases.json"
+        "/../../vectors/bundle/strict/vectors.json"
     );
-    let file: Value =
+    let vectors: Value =
         serde_json::from_str(&std::fs::read_to_string(path).expect("cases")).expect("JSON");
+    let file = &vectors["checkpoint_outcomes"];
     let claim = |c: &ClaimResult| json!({"status": c.status, "findings": c.findings});
     let cases = file["cases"].as_array().unwrap();
     assert!(!cases.is_empty());

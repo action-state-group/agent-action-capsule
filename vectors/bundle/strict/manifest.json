@@ -2,9 +2,10 @@
   "format_version": "1",
   "files": {
     "vectors.json": {
-      "sha256": "14b8472db2582896b3d484a621e429fd850486de72f167867a595b6c35c163e6"
+      "sha256": "f8d64ecb78760d885611d963f788d8063a86f2e3f858e7b217091662ca1f2eaf"
     }
   },
   "case_count": 102,
-  "record_signature_count": 12
+  "record_signature_count": 12,
+  "checkpoint_outcome_count": 50
 }

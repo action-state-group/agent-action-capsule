@@ -245,6 +245,7 @@ interface ChainCase {
   store: ParsedJson[];
   expect: string | null;
 }
+// The chain_parent list of vectors/bundle/verifier-batch/.
 const chainCases = () =>
   (
     decodeStrictJson(
@@ -253,10 +254,10 @@ const chainCases = () =>
           import.meta.dirname,
           "..",
           "..",
-          "go",
+          "vectors",
           "bundle",
-          "testdata",
-          "verifier_batch_cases.json",
+          "verifier-batch",
+          "vectors.json",
         ),
       ),
     ) as unknown as { chain_parent: ChainCase[] }

@@ -144,7 +144,7 @@ def test_malformed_missing_does_not_crash():
     for junk in ([{}, 7, None], None, "not-a-list", 5):
         bundle["completeness"]["missing"] = junk
         result = verify_bundle(bundle)  # must not raise for non-list or non-string entries
-        assert result.per_record_membership.status in {"pass", "fail"}
+        assert result.per_record_membership.status in {"withheld", "fail"}
 
 
 def test_interval_rejects_sub_tip_range():

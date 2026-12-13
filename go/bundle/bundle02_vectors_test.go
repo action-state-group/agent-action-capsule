@@ -156,7 +156,7 @@ func TestPlainProducerSelected(t *testing.T) {
 
 	unsigned := selected()
 	delete(unsigned["checkpoint"].(map[string]interface{}), "cose")
-	require.Equal(t, claim("pass", "checkpoint_unverified"), plainClaims(unsigned)[1])
+	require.Equal(t, claim("withheld", "checkpoint_unverified"), plainClaims(unsigned)[1])
 
 	badCose := selected()
 	cose := badCose["checkpoint"].(map[string]interface{})["cose"].(string)

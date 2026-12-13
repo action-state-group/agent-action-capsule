@@ -1,7 +1,7 @@
 {
   "provenance": "spec-derived",
   "description": "Both Capsules, both policy decisions, agent_input and agent_output revealed for both: every check passes.",
-  "bundle_digest": "4af13419e999b975992fdb92ecf69e674d8b217dbaebfe52d0a5efe2d8f62f14",
+  "bundle_digest": "da1bc1268a6f624970882166da83ca6187451928fb32e55e5433d117f2e13afa",
   "graph_closure": {
     "status": "pass",
     "findings": []

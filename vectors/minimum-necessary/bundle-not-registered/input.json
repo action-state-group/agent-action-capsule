@@ -1,5 +1,5 @@
 {
-  "description": "The checkpoint is present but carries no signature and is not registered with a Transparency Service: interval coverage and membership are qualified checkpoint_unverified.",
+  "description": "The checkpoint is present but carries no signature and is not registered with a Transparency Service: interval coverage and membership are withheld, checkpoint_unverified.",
   "bundle": {
     "bundle_version": "2",
     "bundle_kind": "evidence-bundle/v2",
@@ -324,6 +324,7 @@
       }
     },
     "checkpoint": {
+      "log_id": "https://log.example.org/agent-actions",
       "mmr_size": 3,
       "root": "9ad4dd80cdc58d2e897cd392ec9d3877b2893fdc621dcd175be040489fef4f5f"
     }

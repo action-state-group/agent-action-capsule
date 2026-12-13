@@ -293,7 +293,9 @@ def test_verify_bundle_passes_the_keys_to_the_earlier_and_parent_checkpoints():
     assert (child_only.status, child_only.findings) == ("withheld", ("checkpoint_unverified",))
 
 
-CASES = json.loads((Path(__file__).parent / "testdata" / "bundle-checkpoint-outcome-cases.json").read_text())
+CASES = json.loads(
+    (Path(__file__).parents[2] / "vectors" / "bundle" / "strict" / "vectors.json").read_text(encoding="utf-8")
+)["checkpoint_outcomes"]
 
 
 def _claim(result) -> dict:

@@ -150,7 +150,11 @@ describe("checkpoint coverage (records outside any checkpoint)", () => {
         `membership_record_unbound:${ids["act-late"]}`,
       ].sort(),
     );
-    expect(verified.intervalCoverage.status).toBe("pass");
+    // withheld for the unsigned checkpoint alone
+    expect(verified.intervalCoverage).toEqual({
+      status: "withheld",
+      findings: ["checkpoint_unverified"],
+    });
     expect(verified.graphClosure.status).toBe("pass");
     expect([...unboundRecordIds(verified)].sort()).toEqual(
       [ids["act-backfilled"], ids["act-late"]].sort(),

@@ -860,6 +860,10 @@ def _dump(value: Any) -> bytes:
     return (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
+def _count(doc: dict) -> int | None:
+    return doc.get("count", len(doc["cases"]) if "cases" in doc else None)
+
+
 def build() -> dict[str, bytes]:
     case_list = cases()
     files: dict[str, bytes] = {
@@ -877,11 +881,14 @@ def build() -> dict[str, bytes]:
             "cases": case_list,
         }),
     }
+    # ML-DSA signatures are randomized, so these cases are frozen: the set lists
+    # the committed bytes (python/tests/test_settlement_mldsa.py wrote them).
+    files["mldsa-cases.json"] = (DEFAULT_OUT / "mldsa-cases.json").read_bytes()
     files["manifest.json"] = _dump({
         "draft": SPEC,
         "provenance": "spec-derived",
         "generator": "python/scripts/generate_settlement_vectors.py",
-        "files": [{"path": name, "sha256": sha256_hex(data), "count": json.loads(data).get("count")}
+        "files": [{"path": name, "sha256": sha256_hex(data), "count": _count(json.loads(data)) if name.endswith(".json") else None}
                   for name, data in sorted(files.items())],
     })
     return files

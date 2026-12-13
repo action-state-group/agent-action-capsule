@@ -1,7 +1,7 @@
 {
   "provenance": "spec-derived",
   "description": "Both Capsules and both policy decisions; agent_input and agent_output withheld: no record field value anywhere.",
-  "bundle_digest": "32bc479420ccf155142921866f95fecff6131cc9a844ff4a28a1045e9791c25b",
+  "bundle_digest": "ac8a16365f2b98445e435831d9da9b280d122c99be86df229fd1ea044be247ee",
   "graph_closure": {
     "status": "pass",
     "findings": []

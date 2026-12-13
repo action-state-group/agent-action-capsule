@@ -68,7 +68,7 @@ when the log reference is installed).
 | `bundle-internal-audit` | Both Capsules, both decisions, `agent_input` and `agent_output` revealed | Every check passes; each Disclosure set equals its `revealed` list |
 | `bundle-external-auditor` | The same, both members withheld | Closure, coverage, membership and the policy-decision digests pass; no record field value appears anywhere in the Bundle |
 | `bundle-mismatch` | `agent_input` revealed with one Disclosure value altered | `disclosure_mismatch` on that Capsule only; its SD-JWT check is not evaluated |
-| `bundle-not-registered` | The checkpoint carries no signature and is not registered with a Transparency Service | Interval coverage and membership qualified `checkpoint_unverified` |
+| `bundle-not-registered` | The checkpoint carries no signature and is not registered with a Transparency Service | Interval coverage and membership `withheld`, `checkpoint_unverified` |
 
 The external-auditor Bundle withholds `agent_output` as well as `agent_input`:
 the audit finding names the procedure code, which is a record value.

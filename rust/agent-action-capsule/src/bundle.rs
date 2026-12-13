@@ -626,7 +626,7 @@ fn authenticate_checkpoint(
     trusted: TrustedKeys,
 ) -> &'static str {
     let encoded = match checkpoint.get("cose") {
-        None => return "unsigned",
+        None => return "unchecked",
         Some(Value::String(s)) => s,
         Some(_) => return "invalid",
     };
@@ -968,24 +968,22 @@ fn completeness(
     (interval.clone(), interval)
 }
 
-/// What a proof that holds says, by what is known of its checkpoint. An
-/// unsigned one is qualified; a signed one that was not checked shows nothing,
-/// so a caller that reads only the status does not take it as passed.
+/// What a proof that holds says, by whether its checkpoint was checked. One
+/// that was not, signed or not, shows nothing, so a caller that reads only the
+/// status does not take it as passed.
 fn checkpoint_claim(authentication: &str) -> ClaimResult {
-    let status = match authentication {
-        "verified" => return ClaimResult::pass(),
-        "unsigned" => "pass",
-        _ => "withheld",
-    };
+    if authentication == "verified" {
+        return ClaimResult::pass();
+    }
     ClaimResult {
-        status: status.to_string(),
+        status: "withheld".to_string(),
         findings: vec!["checkpoint_unverified".to_string()],
     }
 }
 
 /// A producer-selected Bundle without strict mode: no interval to check;
 /// each record's own proof against the stated checkpoint, reported as a range
-/// Bundle's is when the checkpoint is unsigned or unchecked.
+/// Bundle's is when the checkpoint is unchecked.
 fn plain_selected(
     bundle: &Map<String, Value>,
     checkpoint: &Map<String, Value>,
@@ -1012,7 +1010,7 @@ fn plain_selected(
     let size = as_bundle_int(Some(stated("mmr_size"))).unwrap_or_default();
     let authentication = match u64::try_from(size) {
         Ok(size) => authenticate_checkpoint(checkpoint, log_id, &root, size, trusted),
-        Err(_) if !checkpoint.contains_key("cose") => "unsigned",
+        Err(_) if !checkpoint.contains_key("cose") => "unchecked",
         Err(_) => "invalid",
     };
     let membership = match authentication {

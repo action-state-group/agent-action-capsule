@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// outcomeCasesPath is the case file the Python, Rust and TypeScript tests read
-// too (python/scripts/checkpoint_outcome_cases.py writes it).
-const outcomeCasesPath = "../../python/tests/testdata/bundle-checkpoint-outcome-cases.json"
+// outcomeCasesPath is the strict vector set, whose checkpoint_outcomes section
+// the Python, Rust and TypeScript tests read too.
+const outcomeCasesPath = "../../vectors/bundle/strict/vectors.json"
 
 type outcomeCase struct {
 	ID             string                 `json:"id"`
@@ -39,8 +39,11 @@ func loadOutcomeCases(t *testing.T) outcomeCases {
 	require.NoError(t, err)
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
-	var cases outcomeCases
-	require.NoError(t, decoder.Decode(&cases))
+	var file struct {
+		Outcomes outcomeCases `json:"checkpoint_outcomes"`
+	}
+	require.NoError(t, decoder.Decode(&file))
+	cases := file.Outcomes
 	require.NotEmpty(t, cases.Cases)
 	return cases
 }
@@ -115,7 +118,9 @@ func TestCheckpointOutcomeCases(t *testing.T) {
 				assert.True(t, Drawable(page))
 			default:
 				assert.False(t, Verified(page))
-				assert.Equal(t, strict.Verdict != VerdictInvalid, Drawable(page))
+				// Records that only claim no log position leave the verdict
+				// INVALID and refuse nothing.
+				assert.Equal(t, len(strict.StrictFailures) == 0, Drawable(page))
 			}
 		})
 	}

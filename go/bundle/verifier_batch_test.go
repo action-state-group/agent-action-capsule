@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The cases testdata/verifier_batch_cases.json shares with the Python,
+// The cases vectors/bundle/verifier-batch/vectors.json shares with the Python,
 // TypeScript and Rust tests. Its chain_parent section is read by package
 // verify.
 
@@ -44,7 +44,7 @@ type verifierBatchCases struct {
 
 func loadVerifierBatchCases(t *testing.T) verifierBatchCases {
 	t.Helper()
-	data, err := os.ReadFile("testdata/verifier_batch_cases.json")
+	data, err := os.ReadFile("../../vectors/bundle/verifier-batch/vectors.json")
 	require.NoError(t, err)
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()

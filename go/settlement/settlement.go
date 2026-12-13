@@ -447,7 +447,8 @@ func envelopeSigner(capsule map[string]interface{}, cid string, candidates []cos
 	result := envelope.VerifyWithKeys(cid, data, candidates)
 	if !result.OK {
 		// No candidate has the key kid names: the signature was not checked,
-		// which AAC -07 Key discovery reports apart from an invalid one.
+		// which the AAC draft's Key discovery section (next revision) reports
+		// apart from an invalid one.
 		if len(result.Findings) > 0 && result.Findings[0].Code == "envelope_key_unresolved" {
 			return signer{}, "envelope_key_unresolved"
 		}

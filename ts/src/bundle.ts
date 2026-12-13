@@ -157,10 +157,10 @@ export interface ProducerSelfReport {
   readonly status: "producer_self_report";
 }
 /**
- * The result of {@link verifyBundle}. With `strict`, `intervalCoverage` and
- * `perRecordMembership` are the strict readings (with no signed checkpoint, a
- * claim that did not fail is `withheld`, `checkpoint_unverified`), and
- * `strict` carries the strict claims and the verdict.
+ * The result of {@link verifyBundle}. Unless the checkpoint was authenticated,
+ * an `intervalCoverage` or `perRecordMembership` that did not fail is
+ * `withheld`, `checkpoint_unverified`. With `strict`, the two are the strict
+ * readings, and `strict` carries the strict claims and the verdict.
  */
 export interface BundleVerificationResult {
   readonly bundleDigest?: string;
@@ -1402,25 +1402,22 @@ async function completeness(
     ];
   return [interval, checkpointClaim(checkpointStatus)];
 }
-type CheckpointStatus = "verified" | "unsigned" | "unchecked" | "invalid";
+type CheckpointStatus = "verified" | "unchecked" | "invalid";
 /**
- * What a proof that holds says, by what is known of its checkpoint. An
- * unsigned one is qualified; a signed one that was not checked shows nothing,
- * so a caller that reads only the status does not take it as passed.
+ * What a proof that holds says, by whether its checkpoint was checked. One
+ * that was not, signed or not, shows nothing, so a caller that reads only the
+ * status does not take it as passed.
  */
 function checkpointClaim(
   status: Exclude<CheckpointStatus, "invalid">,
 ): ClaimResult {
   if (status === "verified") return pass();
-  return {
-    status: status === "unsigned" ? "pass" : "withheld",
-    findings: ["checkpoint_unverified"],
-  };
+  return { status: "withheld", findings: ["checkpoint_unverified"] };
 }
 /**
  * A producer-selected Bundle without strict mode: no interval to check; each
  * record's own proof against the stated checkpoint, reported as a range
- * Bundle's is when the checkpoint is unsigned or unchecked.
+ * Bundle's is when the checkpoint is unchecked.
  */
 async function plainSelected(
   bundle: Bundle,
@@ -1458,7 +1455,7 @@ async function authenticateCheckpoint(
   size: number,
   checkpointKeys?: readonly TrustedKey[],
 ): Promise<CheckpointStatus> {
-  if (!Object.hasOwn(checkpoint, "cose")) return "unsigned";
+  if (!Object.hasOwn(checkpoint, "cose")) return "unchecked";
   if (
     typeof checkpoint.cose !== "string" ||
     !/^[A-Za-z0-9_-]*$/u.test(checkpoint.cose)
@@ -2215,10 +2212,11 @@ function deepFreeze<T>(value: T): T {
  * ({@link bundleVerified}) is false for it; its claims keep their readings.
  */
 function readForViewer(
+  bundle: unknown,
   plain: BundleVerificationResult,
   strict: StrictBundleVerificationResult | undefined,
 ): BundleVerificationResult {
-  const read = readSelection(plain, strict);
+  const read = readSelection(bundle, plain, strict);
   return strict !== undefined && strict.strict.refusals.length > 0
     ? { ...read, strict: strict.strict }
     : read;
@@ -2246,6 +2244,7 @@ function readForViewer(
  * reading and is not listed as failed beside what did fail (#917).
  */
 function readSelection(
+  bundle: unknown,
   plain: BundleVerificationResult,
   strict: StrictBundleVerificationResult | undefined,
 ): BundleVerificationResult {
@@ -2283,14 +2282,21 @@ function readSelection(
       },
     };
   // An unchecked checkpoint is shown only when nothing else failed, whatever
-  // the failure is. Coverage is withheld this way only for a signed
-  // checkpoint nobody checked.
+  // the failure is. Records that only claim no log position under an unsigned
+  // checkpoint are not a refusal.
+  const unsignedNotYetCheckpointed =
+    object(bundle) &&
+    object(bundle.checkpoint) &&
+    !Object.hasOwn(bundle.checkpoint, "cose") &&
+    claimNoPosition(bundle, plain.perRecordMembership.findings);
   const rejectedUnchecked =
     plain.intervalCoverage.status === "withheld" &&
     plain.intervalCoverage.findings.includes("checkpoint_unverified") &&
     (strict === undefined
-      ? coverageFails || plain.perRecordMembership.status === "fail"
-      : strict.strict.verdict === "INVALID");
+      ? coverageFails ||
+        (plain.perRecordMembership.status === "fail" &&
+          !unsignedNotYetCheckpointed)
+      : refusals.length > 0);
   return isProducerSelection(plain) || rejectedUnchecked
     ? {
         ...plain,
@@ -2354,7 +2360,7 @@ export async function buildVerifiedBundleContext(
   });
   return contextFrom(
     owned,
-    readForViewer(plain, strict),
+    readForViewer(owned, plain, strict),
     strict?.strict,
     options.countersigners === undefined
       ? undefined

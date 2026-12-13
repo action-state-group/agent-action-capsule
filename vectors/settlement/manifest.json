@@ -9,6 +9,11 @@
       "count": 26
     },
     {
+      "path": "mldsa-cases.json",
+      "sha256": "594a0444cc686d12086ddaed403e09a0ac21de9dc7a5c7424081bcd34d9b75fd",
+      "count": 18
+    },
+    {
       "path": "registry.json",
       "sha256": "7c16f614c2b5a2cf7d946c6a12d97a1a1218bcd3ffeaa0413cf20f8612691416",
       "count": null

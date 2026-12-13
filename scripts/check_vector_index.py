@@ -61,9 +61,20 @@ def cross_language_count():
 
 
 def strict_count():
-    # The checkpoint, bundle and witness cases plus the producer signature cases.
+    # The checkpoint, bundle and witness cases, the producer signature cases and
+    # the checkpoint outcome cases.
     doc = jload("vectors/bundle/strict/vectors.json")
-    return len(doc["cases"]) + len(doc["record_signatures"])
+    return len(doc["cases"]) + len(doc["record_signatures"]) + len(doc["checkpoint_outcomes"]["cases"])
+
+
+def settlement_count():
+    # The settlement cases plus the frozen ML-DSA ones.
+    return cases("vectors/settlement/cases.json") + cases("vectors/settlement/mldsa-cases.json")
+
+
+def verifier_batch_count():
+    doc = jload("vectors/bundle/verifier-batch/vectors.json")
+    return sum(len(value) for value in doc.values() if isinstance(value, list))
 
 
 def profile_count():
@@ -100,10 +111,11 @@ COUNTERS = {
     "vectors/bundle/producer-key/": lambda: cases("vectors/bundle/producer-key/vectors.json"),
     "vectors/bundle/report-single-record.json": lambda: cases("vectors/bundle/report-single-record.json"),
     "vectors/bundle/strict/": strict_count,
+    "vectors/bundle/verifier-batch/": verifier_batch_count,
     "vectors/bundle/fragment/": lambda: cases("vectors/bundle/fragment/vectors.json"),
     "vectors/interop/": lambda: glob_count("vectors/interop/*/[pn]*-*", dirs=True),
     "vectors/evidence-request/": request_count,
-    "vectors/settlement/": lambda: cases("vectors/settlement/cases.json"),
+    "vectors/settlement/": settlement_count,
     "vectors/record-push-v0/": lambda: cases("vectors/record-push-v0/carriage.json"),
     "vectors/checkpoint-consistency/": lambda: cases("vectors/checkpoint-consistency/vectors.json"),
     "vectors/evidence-layer/padding/": lambda: cases("vectors/evidence-layer/padding/cases.json"),
