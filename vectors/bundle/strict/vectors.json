@@ -35940,6 +35940,21 @@
             "findings": [
               "checkpoint_unverified"
             ]
+          },
+          "plain": {
+            "interval_coverage": {
+              "status": "withheld",
+              "findings": [
+                "selection_not_checkable",
+                "checkpoint_unverified"
+              ]
+            },
+            "per_record_membership": {
+              "status": "fail",
+              "findings": [
+                "membership_proof_invalid:f98e9d3a339a1aed1981b06b21af9d206d182190019c4824d2f12f267cbfbf24"
+              ]
+            }
           }
         }
       },

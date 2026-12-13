@@ -149,6 +149,12 @@ verifier's claims, with two changes:
     `size` is not the signed `mmr_size`, or it does not verify;
   - then `membership_record_unknown:<id>` for each membership whose record is
     not in the Bundle.
+  - When the checkpoint claim fails (a present `null` or other malformed
+    `cose`, or a signature that does not verify), no record is checked
+    against it: membership is `withheld` (`checkpoint_unverified`), or `fail`
+    (`completeness_certificate_invalid`) when the certificate carries a range
+    member without a range. The plain verifier still reports a bad proof
+    (`checkpoint-cose-null-selected-bad-proof`).
 - **Unanchored proofs.** When the checkpoint is not authenticated, a claim
   that did not fail becomes `withheld`, with `checkpoint_unverified` appended
   to its findings (once).

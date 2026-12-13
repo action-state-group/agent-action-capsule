@@ -569,8 +569,8 @@ async function verifyPlain(
     } else if (
       graphClosure.findings.includes("checkpoint_authentication_invalid")
     ) {
-      // A `cose` of null reads as absent to the checkpoint check; the form
-      // refused it, so the page names the checkpoint as what failed.
+      // A `cose` of null fails the strict checkpoint claim as malformed; the
+      // form refused it as an authenticator, and the page names that.
       historyCheckpoint = fail("checkpoint_authentication_invalid");
     }
   } else {
@@ -979,11 +979,11 @@ async function strictCheckpoint(
   /** No key here covers the checkpoint, so its signature was not checked. */
   uncovered?: true;
 }> {
-  if (!Object.hasOwn(stated, "cose"))
+  const encoded = stated.cose;
+  if (encoded === undefined)
     return {
       claim: { status: "withheld", findings: ["checkpoint_signature_absent"] },
     };
-  const encoded = stated.cose;
   // A present null states a signature and supplies none: malformed, as the
   // plain checks read it, never an unsigned checkpoint.
   if (encoded === null)

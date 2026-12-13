@@ -1690,14 +1690,18 @@ def outcome_cases() -> list[dict]:
             "per_record_membership": undefined_claim,
         })
     # Producer-selected: a null cose takes the path of any other malformed
-    # cose, so the bad proof no longer reads as an authenticator failure.
+    # cose: strict withholds the proof claim, while the plain verifier still
+    # reports the bad proof.
     broken_null, broken_null_id = bad_proof(selected(nulled))
+    plain_selected = claim("withheld", "selection_not_checkable", "checkpoint_unverified")
     add("checkpoint-cose-null-selected-bad-proof",
         "Producer-selected, checkpoint.cose is null and a record's inclusion proof does not hold.",
         broken_null, None, {
             "verdict": "INVALID", "checkpoint": malformed,
             "interval_coverage": claim("withheld", "selection_not_checkable", "checkpoint_unverified"),
             "per_record_membership": claim("withheld", "checkpoint_unverified"),
+            "plain": {"interval_coverage": plain_selected,
+                      "per_record_membership": claim("fail", f"membership_proof_invalid:{broken_null_id}")},
         })
     unplaced = stripped(eddsa)
     extra = signed(capsule("outcome-4"))
