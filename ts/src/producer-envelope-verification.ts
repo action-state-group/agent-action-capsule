@@ -9,6 +9,7 @@ import {
   verifyWithKey,
   type CoseKey,
 } from "./cosekey.js";
+import { smallOrderEd25519Key } from "./ed25519-strict.js";
 import { digestCapability, jcs, JsonNumber, sha256Hex } from "./json.js";
 import { nestedTooDeep } from "./nesting.js";
 import {
@@ -354,6 +355,13 @@ export async function verifyProducerEnvelope(
           : `signature MUST be ${algSpec.signatureSize} bytes for alg ${alg}`,
       );
     if (alg === ALG_EDDSA) {
+      // A small-order key verifies a forged signature over any message, and
+      // WebCrypto's verdict on it depends on the runtime (#322).
+      if (smallOrderEd25519Key(kid))
+        return fail(
+          "envelope_signature_invalid",
+          "Ed25519 key is of small order",
+        );
       const key = await globalThis.crypto.subtle.importKey(
         "spki",
         producerPublicKeySpki(kid) as BufferSource,

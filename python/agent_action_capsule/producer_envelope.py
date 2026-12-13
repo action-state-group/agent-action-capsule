@@ -23,6 +23,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from scitt_cose.cose_sign1 import CoseError, strict_decode, verify_sign1
 
 from . import cosekey
+from ._ed25519_strict import small_order_key
 from .canonical import too_deep
 from .media_types import CAPSULE_ID_MEDIA_TYPE
 
@@ -230,6 +231,8 @@ def verify_producer_envelope(
         )
 
     if algorithm == COSE_ALGORITHM_EDDSA:
+        if small_order_key(kid):
+            return _failed(result, "envelope_signature_invalid", "Ed25519 key is of small order")
         try:
             pem = Ed25519PublicKey.from_public_bytes(kid).public_bytes(
                 encoding=serialization.Encoding.PEM,

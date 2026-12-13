@@ -8,6 +8,8 @@ import (
 	"encoding/hex"
 	"fmt"
 	"slices"
+
+	"github.com/action-state-group/agent-action-capsule/go/internal/ed25519strict"
 )
 
 // Verification-material kinds (profile §6.2.1). They name the Checkpointed
@@ -359,13 +361,16 @@ func (e Envelope) Verify() error {
 }
 
 // VerifySignature checks an Ed25519 signature under a key given as the
-// lowercase hex of its raw 32 octets.
+// lowercase hex of its raw 32 octets, under strict Ed25519 (A and R canonical
+// and not of small order, S < L), as ProfileIDv2 requires and as the Python
+// and Rust implementations verify. crypto/ed25519 alone accepts a small-order
+// key, which verifies a forged signature over any message (#322).
 func VerifySignature(publicKeyHex string, message, signature []byte) error {
 	public, err := hex.DecodeString(publicKeyHex)
 	if err != nil || len(public) != ed25519.PublicKeySize {
 		return fmt.Errorf("%w: key_id is not an Ed25519 public key", ErrInvalid)
 	}
-	if !ed25519.Verify(public, message, signature) {
+	if !ed25519strict.Verify(public, message, signature) {
 		return fmt.Errorf("%w: signature does not verify", ErrInvalid)
 	}
 	return nil

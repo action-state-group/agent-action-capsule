@@ -355,3 +355,44 @@ def test_record_key_mismatch_stays_invalid_and_says_key_error() -> None:
     assert "producer envelope key error (envelope_key_mismatch)" in messages[0]
     # with no candidates the same record is unresolved
     assert pe.verify_record_signature(record)[0] == pe.UNCHECKED
+
+
+# #322: a small-order key verifies a forged signature over any message, so a
+# verifier must refuse the key itself. Key = signature R = the identity point,
+# S = 0.
+_IDENTITY = b"\x01" + bytes(31)
+# The same point as y = p + 1 (a non-canonical alias of the identity) and the
+# order-2 point y = p - 1.
+_IDENTITY_ALIAS = bytes.fromhex("eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f")
+_ORDER_2 = bytes.fromhex("ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f")
+
+
+def _forged(key: bytes) -> tuple[str, bytes]:
+    import cbor2
+
+    payload = bytes(range(32, 64))
+    protected = cbor2.dumps({1: -8, 3: CONTENT_TYPE, 4: key})
+    return payload.hex(), cbor2.dumps(cbor2.CBORTag(18, [protected, {}, payload, _IDENTITY + bytes(32)]))
+
+
+@pytest.mark.parametrize("key", [_IDENTITY, _IDENTITY_ALIAS, _ORDER_2, bytes(32)])
+def test_verify_producer_envelope_refuses_small_order_key(key: bytes) -> None:
+    capsule_id, encoded = _forged(key)
+    result = verify_producer_envelope(capsule_id, encoded)
+    assert not result.ok
+    assert [f.code for f in result.findings] == ["envelope_signature_invalid"]
+
+
+def test_small_order_key_predicate_and_cosekey_verify() -> None:
+    from agent_action_capsule import cosekey
+    from agent_action_capsule._ed25519_strict import small_order_key
+
+    assert all(small_order_key(k) for k in (_IDENTITY, _IDENTITY_ALIAS, _ORDER_2, bytes(32)))
+    assert not small_order_key(_public_key(_key()))
+    # y = p is the order-4 point's alias, the sign bit is ignored, and only 32 octets are a key.
+    y_p = bytes.fromhex("edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f")
+    assert small_order_key(y_p) and small_order_key(y_p[:31] + b"\xff")
+    assert small_order_key(_IDENTITY[:31] + b"\x80")
+    assert not small_order_key(bytes(31)) and not small_order_key(bytes(33)) and not small_order_key(b"")
+    forged = cosekey.Key(kty=cosekey.KTY_OKP, pub=_IDENTITY, crv=cosekey.CRV_ED25519, alg=cosekey.ALG_EDDSA)
+    assert not cosekey.verify(forged, cosekey.ALG_EDDSA, b"any message", _IDENTITY + bytes(32))

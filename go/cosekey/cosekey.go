@@ -17,6 +17,8 @@ import (
 	"fmt"
 
 	"github.com/fxamacker/cbor/v2"
+
+	"github.com/action-state-group/agent-action-capsule/go/internal/ed25519strict"
 )
 
 // COSE key types, curves and algorithms this package handles.
@@ -210,6 +212,11 @@ func Select(kid []byte, candidates []Key) (key Key, found bool) {
 func Verify(key Key, alg int64, message, signature []byte) bool {
 	switch {
 	case key.Kty == KtyOKP && alg == AlgEdDSA && len(key.Pub) == ed25519.PublicKeySize:
+		// A small-order key verifies a forged signature over any message
+		// under the cofactorless equation (#322).
+		if ed25519strict.SmallOrderKey(key.Pub) {
+			return false
+		}
 		return ed25519.Verify(ed25519.PublicKey(key.Pub), message, signature)
 	case key.Kty == KtyAKP && key.Alg == alg:
 		params := mldsa.MLDSA65()

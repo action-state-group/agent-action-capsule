@@ -16,6 +16,17 @@ _SMALL_ORDER_Y = frozenset({0, 1, _P25519 - 1, _Y8, _P25519 - _Y8})
 _ED25519_L = (1 << 252) + 27742317777372353535851937790883648493
 
 
+def small_order_key(public_key: bytes) -> bool:
+    """Whether a 32-byte Ed25519 public key encodes a point of small order, in
+    any encoding of it: the sign bit is ignored and y is reduced mod p, so the
+    non-canonical aliases of the order-4 point and of the identity (y = p, p + 1) count.
+    Such a key verifies a forged signature over any message (#322)."""
+    if len(public_key) != 32:
+        return False
+    y = int.from_bytes(public_key, "little") & ((1 << 255) - 1)
+    return y % _P25519 in _SMALL_ORDER_Y
+
+
 def strict_encoding(public_key: bytes, signature: bytes) -> bool:
     """The strict conditions that do not need the message: A and R canonical
     and not of small order, and S < L."""

@@ -35,3 +35,59 @@ fn producer_envelope_corpus() {
         assert_eq!(hex::encode(&result.public_key), key, "{dir:?}");
     }
 }
+
+/// #322: a key of small order verifies a forged signature over any message
+/// under the cofactorless equation (R = the identity, S = 0 under the identity
+/// key), so a producer envelope under one is refused, whatever its encoding.
+#[test]
+fn producer_envelope_refuses_small_order_key() {
+    use agent_action_capsule::cosekey::{self, Key};
+    use coset::{iana, CoseSign1Builder, HeaderBuilder, TaggedCborSerializable};
+
+    let mut identity = vec![1u8];
+    identity.extend([0u8; 31]);
+    let mut p_plus_1 = vec![0xeeu8];
+    p_plus_1.extend([0xffu8; 30]);
+    p_plus_1.push(0x7f);
+    let mut order_2 = p_plus_1.clone();
+    order_2[0] = 0xec;
+    let mut forged_signature = identity.clone();
+    forged_signature.extend([0u8; 32]);
+    let payload: Vec<u8> = (32u8..64).collect();
+
+    for (name, key) in [
+        ("identity", identity),
+        ("identity y = p + 1", p_plus_1),
+        ("order 2", order_2),
+        ("order 4", vec![0u8; 32]),
+    ] {
+        let k = Key {
+            kty: cosekey::KTY_OKP,
+            alg: cosekey::ALG_EDDSA,
+            crv: cosekey::CRV_ED25519,
+            public: key.clone(),
+        };
+        assert!(
+            !cosekey::verify(&k, cosekey::ALG_EDDSA, b"any message", &forged_signature),
+            "{name}"
+        );
+
+        let envelope = CoseSign1Builder::new()
+            .protected(
+                HeaderBuilder::new()
+                    .algorithm(iana::Algorithm::EdDSA)
+                    .content_type(agent_action_capsule::envelope::CONTENT_TYPE.to_string())
+                    .key_id(key)
+                    .build(),
+            )
+            .payload(payload.clone())
+            .signature(forged_signature.clone())
+            .build()
+            .to_tagged_vec()
+            .expect("encode");
+        let result = verify(&hex::encode(&payload), &envelope);
+        assert!(!result.ok, "{name}");
+        let codes: Vec<&str> = result.findings.iter().map(|f| f.code.as_str()).collect();
+        assert_eq!(codes, ["envelope_signature_invalid"], "{name}");
+    }
+}

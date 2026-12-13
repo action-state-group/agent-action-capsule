@@ -51,6 +51,25 @@ func smallOrder(encoded []byte) bool {
 	return false
 }
 
+// SmallOrderKey reports whether a 32-byte public key encodes a point of small
+// order in any encoding: the sign bit is ignored, and the non-canonical
+// aliases of the identity and of the order-4 point (y = p + 1 and y = p) count. A key of
+// small order verifies a forged signature over any message (#322), so a
+// verifier that does not apply the full strict rule still refuses it.
+func SmallOrderKey(public []byte) bool {
+	if len(public) != 32 {
+		return false
+	}
+	y := append([]byte(nil), public...)
+	y[31] &= 0x7f
+	if y[0] >= 0xed && bytes.Count(y[1:31], []byte{0xff}) == 30 && y[31] == 0x7f {
+		// y = p + k for k < 19: reduce mod p; only k = 0 and 1 land on a
+		// small-order y.
+		return y[0] == 0xed || y[0] == 0xee
+	}
+	return smallOrder(y)
+}
+
 // belowL reports whether a little-endian scalar is less than L.
 func belowL(s []byte) bool {
 	for i := 31; i >= 0; i-- {

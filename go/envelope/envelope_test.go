@@ -126,3 +126,19 @@ func sequence(start, length int) []byte {
 	}
 	return value
 }
+
+// #322: a producer envelope under a small-order key and the identity forgery
+// is refused, whatever the message.
+func TestVerifyProducerEnvelopeRefusesSmallOrderKey(t *testing.T) {
+	payload := sequence(32, 32)
+	identity := append([]byte{1}, make([]byte, 31)...)
+	protected, err := cbor.Marshal(map[int64]interface{}{1: int64(-8), 3: envelope.ContentType, 4: identity})
+	require.NoError(t, err)
+	forged, err := cbor.Marshal(cbor.Tag{Number: 18, Content: []interface{}{
+		protected, map[interface{}]interface{}{}, payload, append(append([]byte(nil), identity...), make([]byte, 32)...),
+	}})
+	require.NoError(t, err)
+	result := envelope.Verify(hex.EncodeToString(payload), forged)
+	require.False(t, result.OK)
+	require.Equal(t, "envelope_signature_invalid", result.Findings[0].Code)
+}
