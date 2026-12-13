@@ -252,7 +252,9 @@ implementation or raise an erratum.
 
 ## Rules for changes
 
-- Before adding a new component, format or pin, name the existing one it
+- Before adding a new component, page (such as capsule-viewer's
+  [verification page](ts/README.md)), pack (such as the contract-report
+  [wording pack](spec/REGISTRY.md)), format or pin, name the existing one it
   extends. If none fits, open an issue first and say why: a new kind of thing
   is a significant change and needs the maintainers' agreement
   ([GOVERNANCE.md](GOVERNANCE.md)).
