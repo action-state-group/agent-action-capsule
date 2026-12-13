@@ -52,7 +52,7 @@ func unboundRecords(result VerificationResult) int {
 // the same way.
 func Verified(result VerificationResult) bool {
 	membership := result.PerRecordMembership
-	if len(result.StrictFailures) != 0 || result.GraphClosure.Status != "pass" ||
+	if len(result.StrictFailures) != 0 || coverageFails(result.CategoryCoverage) || result.GraphClosure.Status != "pass" ||
 		(result.IntervalCoverage.Status != "pass" && !producerSelection(result)) ||
 		(producerSelection(result) && slices.Contains(result.IntervalCoverage.Findings, "checkpoint_unverified")) {
 		return false
@@ -99,9 +99,9 @@ func Drawable(result VerificationResult) bool {
 		result.PerRecordMembership = ClaimResult{Status: "pass"}
 	}
 	// What can fail an empty history and Verified does not read: its
-	// checkpoint, the coverage and extension results of a plain reading, and a
-	// Bundle with no digest.
-	if empty && (result.historyCheckpointFails || result.BundleDigest == nil || coverageFails(result.CategoryCoverage) ||
+	// checkpoint, the extension results of a plain reading, and a Bundle with no
+	// digest.
+	if empty && (result.historyCheckpointFails || result.BundleDigest == nil ||
 		slices.ContainsFunc(result.Extensions, func(e ExtensionResult) bool { return e.Status == "fail" })) {
 		return false
 	}

@@ -308,6 +308,8 @@ export function bundleVerified(result: BundleVerificationResult): boolean {
   const selected = isProducerSelection(result);
   return (
     (result.strict?.refusals.length ?? 0) === 0 &&
+    // Read here too: a page without Ed25519 has no strict refusal.
+    !categoryCoverageFails(result.categoryCoverage) &&
     result.graphClosure.status === "pass" &&
     (selected
       ? !result.intervalCoverage.findings.includes("checkpoint_unverified")
@@ -348,12 +350,10 @@ function showsNoHistory(result: BundleVerificationResult): boolean {
     bundleVerified(overNoRecords(result)) &&
     // Not read by that gate: the checkpoint (an empty history has no proof
     // claim that would carry its failure, and without Ed25519 there is no
-    // strict refusal), the bundle digest, a composed/v1 block and the
-    // category coverage.
+    // strict refusal), the bundle digest and a composed/v1 block.
     result.historyCheckpoint?.status !== "fail" &&
     result.bundleDigest !== undefined &&
-    result.extensions.every((e) => e.composed?.status !== "fail") &&
-    !categoryCoverageFails(result.categoryCoverage)
+    result.extensions.every((e) => e.composed?.status !== "fail")
   );
 }
 
@@ -425,7 +425,6 @@ function notYetCheckpointedHere(
       object(bundle) ?? {},
       result.perRecordMembership.findings,
     ) &&
-    !categoryCoverageFails(result.categoryCoverage) &&
     bundleDrawable(result)
   );
 }
@@ -794,11 +793,18 @@ function bannerWords(
           : stated.findings.includes("checkpoint_signature_absent")
             ? "absent"
             : "unverified";
+  const failedCoverage = Object.entries(verification.categoryCoverage ?? {})
+    .filter(([, status]) => status === "FAIL")
+    .map(([name]) => name);
+  const coverageSentence = `the category coverage does not hold (category_coverage: ${failedCoverage.join(", ")})`;
   if (!rendered && (strict?.refusals.length ?? 0) === 0)
     return {
       verdict: "invalid",
       checkpoint,
-      detail: "",
+      detail:
+        strict === undefined && failedCoverage.length > 0
+          ? `What failed: ${coverageSentence}.`
+          : "",
     };
   const uncheckpointed = `${coverage.uncheckpointed} of ${recordsWord(coverage.total)} are uncheckpointed (bound to no log position), so per-record membership fails.`;
   const notYet = `${coverage.uncheckpointed} of ${recordsWord(coverage.total)} ${coverage.uncheckpointed === 1 ? "is" : "are"} sealed, not yet checkpointed (bound to no log position).`;
@@ -921,13 +927,8 @@ function bannerWords(
             : `the witness receipt over the parent log's checkpoint is malformed or does not verify (${findingNames(parent.findings).join(", ")})`,
         );
       }
-      const properties = Object.entries(verification.categoryCoverage ?? {})
-        .filter(([, status]) => status === "FAIL")
-        .map(([name]) => name);
       if (strict.refusals.includes("category_coverage"))
-        named.push(
-          `the category coverage does not hold (category_coverage: ${properties.join(", ")})`,
-        );
+        named.push(coverageSentence);
       sentences.push(`What failed: ${named.join("; ")}.`);
     }
   }

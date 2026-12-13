@@ -2289,11 +2289,8 @@ function readSelection(
     plain.perRecordMembership.status !== "fail"
   )
     return plain;
-  // Without a strict verdict, a failed coverage property is still known.
-  const coverageFails = categoryCoverageFails(plain.categoryCoverage);
   if (
     strict === undefined &&
-    !coverageFails &&
     isProducerSelection(plain) &&
     plain.perRecordMembership.status !== "fail" &&
     plain.perRecordMembership.findings.includes("checkpoint_unverified")
@@ -2315,7 +2312,7 @@ function readSelection(
     plain.intervalCoverage.status === "withheld" &&
     plain.intervalCoverage.findings.includes("checkpoint_unverified") &&
     (strict === undefined
-      ? coverageFails || plain.perRecordMembership.status === "fail"
+      ? plain.perRecordMembership.status === "fail"
       : refusals.length > 0);
   return isProducerSelection(plain) || rejectedUnchecked
     ? {
