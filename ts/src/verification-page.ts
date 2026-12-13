@@ -1343,6 +1343,9 @@ export function verificationCheckLists(
     ran("range", !stopped || range.status === "pass");
     if (stopped || checkpointInvalid) {
       outcome.set("membership", "notChecked");
+    } else if (proofs.perRecordMembership.status === "withheld") {
+      // A leaf type this verifier does not know: not established, not failed.
+      outcome.set("membership", "notChecked");
     } else {
       // A record bound to no log position fails per-record membership: the
       // rows still render, but the page's verdict calls it a failure.

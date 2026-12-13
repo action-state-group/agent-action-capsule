@@ -141,6 +141,21 @@ describe("the verification page's check lists", () => {
     expect(after.failed).toContain("membership");
   });
 
+  it("an unsigned checkpoint over a leaf of an unknown type: membership is not checked, not failed", async () => {
+    const found = (
+      vector("bundle", "non-record-leaves", "vectors.json").cases as {
+        id: string;
+        bundle: Obj;
+      }[]
+    ).find((c) => c.id === "incomplete-unknown-leaf-type-unsigned-checkpoint")!;
+    const lists = verificationCheckLists(
+      found.bundle,
+      await verifyBundle(found.bundle),
+    );
+    expect(lists.notChecked).toContain("membership");
+    expect(lists.failed).not.toContain("membership");
+  });
+
   it("a countersigned bundle: the countersignature's signature is checked on the page", async () => {
     const { page, notChecked } = await show(
       await derivedFixture("week-bundle-directory-countersigned.json"),
