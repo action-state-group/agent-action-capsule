@@ -357,4 +357,21 @@ describe("a present null checkpoint.cose (#950)", () => {
     });
     expect(await checkpointClaim()).toEqual(expected);
   });
+
+  it("reads an explicit undefined, or a null only the prototype carries, as absent", async () => {
+    const absent = {
+      name: "checkpoint",
+      status: "withheld",
+      findings: ["checkpoint_signature_absent"],
+    };
+    const claimOf = async (checkpoint: Obj) => {
+      const result = await verifyBundle(
+        { ...emptyHistory(), checkpoint },
+        { strict: true },
+      );
+      return result.strict!.claims.find((c) => c.name === "checkpoint");
+    };
+    expect(await claimOf({ cose: undefined })).toEqual(absent);
+    expect(await claimOf(Object.create({ cose: null }))).toEqual(absent);
+  });
 });

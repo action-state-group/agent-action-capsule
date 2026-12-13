@@ -980,14 +980,15 @@ async function strictCheckpoint(
   uncovered?: true;
 }> {
   const encoded = stated.cose;
-  if (encoded === undefined)
+  // A present null states a signature and supplies none: malformed, as the
+  // plain checks read it, never an unsigned checkpoint. Only the Bundle's own
+  // member counts, as it does in the plain checks.
+  if (encoded === null && Object.hasOwn(stated, "cose"))
+    return { claim: fail("checkpoint_signature_malformed") };
+  if (encoded === undefined || encoded === null)
     return {
       claim: { status: "withheld", findings: ["checkpoint_signature_absent"] },
     };
-  // A present null states a signature and supplies none: malformed, as the
-  // plain checks read it, never an unsigned checkpoint.
-  if (encoded === null)
-    return { claim: fail("checkpoint_signature_malformed") };
   const checkpointMetadata = await loadCheckpointMetadata();
   if (!checkpointMetadata)
     return {
