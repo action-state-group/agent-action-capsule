@@ -1,7 +1,34 @@
-# agent-action-capsule
+<p align="center">
+  <img src="docs/assets/aac-mark.svg" alt="Agent Action Capsule mark" width="120">
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/assets/aac-secretary-bird.svg" alt="secretary bird" title="secretary bird" width="132">
+</p>
 
-[![CI](https://github.com/action-state-group/agent-action-capsule/actions/workflows/python.yml/badge.svg)](https://github.com/action-state-group/agent-action-capsule/actions/workflows/python.yml)
-[![Conformance](https://github.com/action-state-group/agent-action-capsule/actions/workflows/conformance.yml/badge.svg)](https://github.com/action-state-group/agent-action-capsule/actions/workflows/conformance.yml)
+<h1 align="center">agent-action-capsule</h1>
+
+<p align="center">The capsule format and the Evidence Request, with verifiers in Python, TypeScript, Go and Rust and the conformance vectors they all pass.</p>
+
+<p align="center">
+  <a href="https://pypi.org/project/agent-action-capsule/"><img alt="PyPI agent-action-capsule" src="https://img.shields.io/pypi/v/agent-action-capsule?label=PyPI&color=0B8F6C"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/action-state-group/agent-action-capsule"></a>
+  <a href="https://github.com/action-state-group/agent-action-capsule/actions/workflows/python.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/action-state-group/agent-action-capsule/python.yml?branch=main&label=build"></a>
+  <a href="https://github.com/action-state-group/agent-action-capsule/actions/workflows/conformance.yml"><img alt="Conformance" src="https://img.shields.io/github/actions/workflow/status/action-state-group/agent-action-capsule/conformance.yml?branch=main&label=conformance"></a>
+</p>
+
+<p align="center">
+  <a href="https://agentactioncapsule.org">agentactioncapsule.org</a> ·
+  <a href="https://agentactioncapsule.org/docs/specifications.html">Read the drafts</a> ·
+  <a href="https://agentactioncapsule.org/docs/verify-a-capsule.html">Verify a capsule</a>
+</p>
+
+## Part of Agent Action Capsule
+
+Agent Action Capsule is [proposed to AAIF](https://github.com/aaif/project-proposals/issues/80)
+as one project with four verbs: **RECORD** what an agent did, **ASK** another party for exactly
+the records you need, **VERIFY** them offline without trusting the sender, and **SHOW** them to
+a person.
+
+This repository serves **ASK** and **VERIFY**: the capsule format, the Evidence Request, the verifiers and the conformance vectors.
 
 An **open specification** for recording and independently verifying what an
 AI agent did. An Agent Action Capsule is a JSON record of one agent action with a
