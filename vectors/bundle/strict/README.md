@@ -101,11 +101,13 @@ unclaimed or unchecked and the caller passed `require_signature`. It is
 - When `cose` is present and is not unpadded canonical base64url, the claim
   fails (`checkpoint_signature_malformed`). A present JSON `null` is such a
   value: it states a signature and supplies none, so it is not an absent
-  signature. This holds whatever the Bundle's `completeness.selection` and
-  whether or not a checkpoint verifier is installed. (The plain verifier's
-  interval and membership claims read a `null` `cose` the same way, as
-  present and not a string, and fail with
-  `checkpoint_authentication_invalid` where they run; see
+  signature. A present `null` fails this way whatever the Bundle's
+  `completeness.selection` and whether or not a checkpoint verifier is
+  installed. (The plain verifier's interval and membership claims read a
+  `null` `cose` the same way, as present and not a string; they name it
+  `checkpoint_authentication_invalid` because they report the failed
+  authentication of the proofs, where this claim reports the signature
+  itself, and they fail with it where they run; see
   `neg-checkpoint-cose-null` and, in `checkpoint_outcomes`,
   `checkpoint-cose-null`, `checkpoint-cose-null-unknown-selection` and
   `checkpoint-cose-null-selected-bad-proof`.)
