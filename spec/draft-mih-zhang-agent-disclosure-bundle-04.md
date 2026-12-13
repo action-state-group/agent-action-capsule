@@ -24,7 +24,7 @@ author:
    email: spec@actionstate.ai
  - ins: Y. Zhang
    name: Yiqun Zhang
-   organization: Independent
+   organization: Action State Group, Inc.
    email: zhangyiqun9164@gmail.com
 
 normative:

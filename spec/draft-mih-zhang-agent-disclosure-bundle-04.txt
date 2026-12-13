@@ -3,10 +3,9 @@
 
 
 SCITT                                                             S. Mih
-Internet-Draft                                  Action State Group, Inc.
-Intended status: Standards Track                                Y. Zhang
-Expires: 15 June 2027                                        Independent
-                                                        12 December 2026
+Internet-Draft                                                  Y. Zhang
+Intended status: Standards Track                Action State Group, Inc.
+Expires: 15 June 2027                                   12 December 2026
 
 
                           AAC Evidence Bundle
@@ -50,6 +49,7 @@ Copyright Notice
 
    Copyright (c) 2026 IETF Trust and the persons identified as the
    document authors.  All rights reserved.
+
 
 
 
@@ -3487,7 +3487,7 @@ Authors' Addresses
 
 
    Yiqun Zhang
-   Independent
+   Action State Group, Inc.
    Email: zhangyiqun9164@gmail.com
 
 
