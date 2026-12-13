@@ -92,6 +92,11 @@ func TestVerifiedGate(t *testing.T) {
 	}
 	assert.True(t, bundle.Verified(base()))
 
+	// A failed coverage property closes the gate with no strict refusal beside it.
+	uncovered := base()
+	uncovered.CategoryCoverage = []bundle.CategoryProperty{{Name: "category_coverage_form", Value: bundle.CoverageFail}}
+	assert.False(t, bundle.Verified(uncovered))
+
 	unbound := base()
 	unbound.PerRecordMembership = bundle.ClaimResult{Status: "fail", Findings: []string{"membership_record_unbound:b"}}
 	assert.True(t, bundle.Verified(unbound), "an unbound record is coverage, not a broken proof")

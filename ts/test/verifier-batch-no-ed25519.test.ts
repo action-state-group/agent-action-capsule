@@ -93,6 +93,33 @@ describe("no Ed25519: a record bound to no log position (#917)", () => {
     },
   );
 
+  it("under a checkpoint nothing here can check, names category coverage and keeps membership (#951)", async () => {
+    const { bundle } = (
+      JSON.parse(
+        readFileSync(
+          resolve(
+            process.cwd(),
+            "..",
+            "vectors",
+            "bundle",
+            "strict",
+            "vectors.json",
+          ),
+          "utf8",
+        ),
+      ) as { checkpoint_outcomes: { cases: { id: string; bundle: Obj }[] } }
+    ).checkpoint_outcomes.cases.find((c) => c.id === "ml-dsa-no-key-list")!;
+    const model = await pageModel({ ...bundle, category_coverage: null });
+    const { verification } = model.context;
+    expect(verification.perRecordMembership).toEqual({
+      status: "withheld",
+      findings: ["checkpoint_unverified"],
+    });
+    expect(bundleDrawable(verification)).toBe(false);
+    expect(model.banner.detail).toContain("category_coverage");
+    expect(model.page.checkLists.failed).not.toContain("membership");
+  });
+
   it("with a malformed membership entry reads failed", async () => {
     const { bundle, ids } = await sealed();
     memberships(bundle)[ids["day-2"]!] = { log_coordinates: "bad" };
