@@ -165,11 +165,11 @@ class BundleVerificationResult:
 
     The fields after ``capsule_results`` are filled only by
     ``verify_bundle(..., strict=True)`` and stay ``None`` or empty otherwise.
-    In strict mode ``interval_coverage`` and ``per_record_membership`` are the
-    strict readings: with no signed checkpoint, a claim that did not fail is
-    ``withheld`` (``checkpoint_unverified``). A ``checkpoint.cose`` that no
-    key here covers is such a case: it was not checked, so the ``checkpoint``
-    claim is ``withheld`` (``checkpoint_unverified``), not failed.
+    In both modes, ``interval_coverage`` and ``per_record_membership`` that did
+    not fail are ``withheld`` (``checkpoint_unverified``) unless the checkpoint
+    was authenticated: an unsigned one is not, and neither is a
+    ``checkpoint.cose`` that no key here covers, which was not checked, so the
+    strict ``checkpoint`` claim is ``withheld`` too, not failed.
     """
 
     bundle_digest: str | None
@@ -1109,35 +1109,53 @@ def _plain_selected(
 ) -> tuple[ClaimResult, ClaimResult]:
     """A producer-selected Bundle without strict mode: no interval to check;
     each record's own proof against the stated checkpoint, reported as a range
-    Bundle's is when the checkpoint is unsigned or unchecked."""
-    interval = ClaimResult("withheld", ("selection_not_checkable",))
+    Bundle's is when the checkpoint is unchecked. Interval coverage also carries
+    ``checkpoint_unverified`` unless the checkpoint was authenticated, whatever
+    the proofs give, as in strict mode."""
     membership = _selected_membership(bundle, checkpoint.get("root"), checkpoint.get("mmr_size"), checkpoint.get("log_id"))
+    authentication = _selected_authentication(checkpoint, checkpoint_keys)
+    unverified = () if authentication == "verified" else ("checkpoint_unverified",)
+    interval = ClaimResult("withheld", ("selection_not_checkable",) + unverified)
     if membership.status != "pass":
         return interval, membership
-    root_hex = checkpoint["root"]
-    authentication = _authenticate_checkpoint(checkpoint, checkpoint.get("log_id"), bytes.fromhex(root_hex), checkpoint.get("mmr_size"), checkpoint_keys)
     if authentication == "invalid":
         return interval, ClaimResult("fail", ("checkpoint_authentication_invalid",))
     return interval, _checkpoint_claim(authentication)
 
 
+def _selected_authentication(checkpoint: Mapping[str, Any], checkpoint_keys: Sequence[Any] | None) -> str:
+    """Authenticate the stated checkpoint of a producer-selected Bundle; one
+    stating no usable root, log_id or mmr_size cannot be what its signature
+    covers."""
+    if "cose" not in checkpoint:
+        return "unchecked"
+    root_hex, log_id, size = checkpoint.get("root"), checkpoint.get("log_id"), checkpoint.get("mmr_size")
+    try:
+        root = bytes.fromhex(root_hex)
+    except (TypeError, ValueError):
+        return "invalid"
+    if len(root) != 32 or not isinstance(log_id, str) or type(size) is not int or size < 0:
+        return "invalid"
+    return _authenticate_checkpoint(checkpoint, log_id, root, size, checkpoint_keys)
+
+
 def _checkpoint_claim(authentication: str) -> ClaimResult:
-    """What a proof that holds says, by what is known of its checkpoint. An
-    unsigned one is qualified; a signed one that was not checked shows nothing,
-    so a caller that reads only the status does not take it as passed."""
+    """What a proof that holds says, by whether its checkpoint was checked. One
+    that was not, signed or not, shows nothing, so a caller that reads only the
+    status does not take it as passed."""
     if authentication == "verified":
         return ClaimResult("pass")
-    return ClaimResult("pass" if authentication == "unsigned" else "withheld", ("checkpoint_unverified",))
+    return ClaimResult("withheld", ("checkpoint_unverified",))
 
 
 def _authenticate_checkpoint(
     checkpoint: Mapping[str, Any], log_id: str, root: bytes, size: int, checkpoint_keys: Sequence[Any] | None
 ) -> str:
     """Verify an optional portable CLL COSE checkpoint; never trust its presence.
-    ``unsigned`` when there is none; ``unchecked`` when no key here covers it
-    or this runtime cannot check it; else ``verified`` or ``invalid``."""
+    ``unchecked`` when there is none, no key here covers it or this runtime
+    cannot check it; else ``verified`` or ``invalid``."""
     if "cose" not in checkpoint:
-        return "unsigned"
+        return "unchecked"
     encoded = checkpoint["cose"]
     if not isinstance(encoded, str) or not _B64URL.fullmatch(encoded):
         return "invalid"

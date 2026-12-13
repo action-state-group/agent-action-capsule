@@ -1,5 +1,5 @@
 // The case file the Python, Go and Rust tests read too
-// (python/scripts/checkpoint_outcome_cases.py writes it).
+// (the checkpoint_outcomes section of vectors/bundle/strict/vectors.json).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -27,13 +27,10 @@ type Case = {
 };
 const file = JSON.parse(
   readFileSync(
-    resolve(
-      import.meta.dirname,
-      "../../python/tests/testdata/bundle-checkpoint-outcome-cases.json",
-    ),
+    resolve(import.meta.dirname, "../../vectors/bundle/strict/vectors.json"),
     "utf8",
   ),
-) as {
+).checkpoint_outcomes as {
   keys: Record<string, { log_id: string; public_key_hex: string }>;
   cases: Case[];
 };
@@ -85,7 +82,11 @@ describe.each(file.cases)("$id", (c) => {
   // still shown, as incomplete, unless something else failed.
   it("shows as failed on a page only when INVALID", async () => {
     const context = await buildVerifiedBundleContext(c.bundle, options);
-    const invalid = c.expect.verdict === "INVALID";
+    // Records that only claim no log position leave the verdict INVALID and are
+    // still shown; only the case named here.
+    const invalid =
+      c.expect.verdict === "INVALID" &&
+      !c.id.endsWith("stripped-signature-record-not-checkpointed");
     const banner = verificationBanner(context, []);
     expect(banner.state === "failed").toBe(invalid);
     const checked = (c.expect.checkpoint as ClaimResult).status === "pass";
@@ -96,9 +97,8 @@ describe.each(file.cases)("$id", (c) => {
   });
 
   const { checkpoint } = c.expect as { checkpoint?: ClaimResult };
-  it.runIf(checkpoint?.findings.includes("checkpoint_unverified"))(
-    "never lists an unverified checkpoint as checked",
-    async () => {
+  if (checkpoint?.findings.includes("checkpoint_unverified"))
+    it("never lists an unverified checkpoint as checked", async () => {
       const context = await buildVerifiedBundleContext(c.bundle, options);
       const lists = verificationCheckLists(
         context.bundle,
@@ -114,8 +114,7 @@ describe.each(file.cases)("$id", (c) => {
         expect(
           verificationCheckWords("checkpoint-signature", "notChecked", lists),
         ).toContain("a checkpoint the producer asserted");
-    },
-  );
+    });
 });
 
 // A page whose only shortfall is a checkpoint nobody checked keeps showing its
@@ -145,8 +144,7 @@ describe("an unchecked checkpoint on a page", () => {
       false,
       /checkpoint signature/u,
     ],
-    // Accepted until agent-action-capsule#910 changes the unsigned claims.
-    ["unsigned", unsigned("eddsa-no-key-list"), true, /not signed/u],
+    ["unsigned", unsigned("eddsa-no-key-list"), false, /not signed/u],
     [
       "unsigned, producer-selected",
       unsigned("selected-ml-dsa-no-key"),

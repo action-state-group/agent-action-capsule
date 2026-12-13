@@ -79,7 +79,12 @@ describe("the browser entry without a crypto global", () => {
   it("passes the same ten checks as with WebCrypto", async () => {
     const expected = await checks(runtime(true));
     expect(expected).toHaveLength(10);
-    expect(expected.every((c) => c.status === "pass")).toBe(true);
+    // The fixture's checkpoint is not signed, so the two proof claims over it
+    // are withheld.
+    expect(expected.filter((c) => c.status !== "pass")).toEqual([
+      { name: "Interval coverage", status: "withheld" },
+      { name: "Per-record membership", status: "withheld" },
+    ]);
     const eg = runtime(false);
     expect(eg.digestCapability()).toBe("fallback");
     expect(await checks(eg)).toEqual(expected);

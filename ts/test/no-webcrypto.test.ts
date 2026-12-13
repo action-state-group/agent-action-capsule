@@ -77,8 +77,9 @@ describe("without SubtleCrypto", () => {
     const expected = await verifyBundle(bundle);
     expect(expected.bundleDigest).toMatch(/^[0-9a-f]{64}$/);
     expect(expected.graphClosure.status).toBe("pass");
-    expect(expected.intervalCoverage.status).toBe("pass");
-    expect(expected.perRecordMembership.status).toBe("pass");
+    // the fixture's checkpoint is not signed
+    expect(expected.intervalCoverage.status).toBe("withheld");
+    expect(expected.perRecordMembership.status).toBe("withheld");
     withoutWebCrypto();
     expect(await verifyBundle(bundle)).toEqual(expected);
   });

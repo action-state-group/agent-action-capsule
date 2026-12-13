@@ -532,7 +532,8 @@ async function envelopeSigner(
     if (result.signatureNotChecked && result.alg !== ALG_EDDSA)
       return "envelope_unchecked";
     // No candidate has the key kid names: the signature was not checked,
-    // which AAC -07 Key discovery reports apart from an invalid one.
+    // which the AAC draft's Key discovery section (next revision) reports
+    // apart from an invalid one.
     return result.findings[0]?.code === "envelope_key_unresolved"
       ? "envelope_key_unresolved"
       : "envelope_invalid";

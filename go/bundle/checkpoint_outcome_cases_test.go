@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
@@ -13,9 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// outcomeCasesPath is the case file the Python, Rust and TypeScript tests read
-// too (python/scripts/checkpoint_outcome_cases.py writes it).
-const outcomeCasesPath = "../../python/tests/testdata/bundle-checkpoint-outcome-cases.json"
+// outcomeCasesPath is the strict vector set, whose checkpoint_outcomes section
+// the Python, Rust and TypeScript tests read too.
+const outcomeCasesPath = "../../vectors/bundle/strict/vectors.json"
 
 type outcomeCase struct {
 	ID             string                 `json:"id"`
@@ -39,8 +40,11 @@ func loadOutcomeCases(t *testing.T) outcomeCases {
 	require.NoError(t, err)
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
-	var cases outcomeCases
-	require.NoError(t, decoder.Decode(&cases))
+	var file struct {
+		Outcomes outcomeCases `json:"checkpoint_outcomes"`
+	}
+	require.NoError(t, decoder.Decode(&file))
+	cases := file.Outcomes
 	require.NotEmpty(t, cases.Cases)
 	return cases
 }
@@ -74,6 +78,11 @@ func claimShape(status string, findings []string) map[string]interface{} {
 		out = append(out, finding)
 	}
 	return map[string]interface{}{"status": status, "findings": out}
+}
+
+var notYetCheckpointedCases = []string{
+	"stripped-signature-record-not-checkpointed",
+	"selected-stripped-signature-record-not-checkpointed",
 }
 
 func TestCheckpointOutcomeCases(t *testing.T) {
@@ -115,7 +124,9 @@ func TestCheckpointOutcomeCases(t *testing.T) {
 				assert.True(t, Drawable(page))
 			default:
 				assert.False(t, Verified(page))
-				assert.Equal(t, strict.Verdict != VerdictInvalid, Drawable(page))
+				// Records that only claim no log position leave the verdict
+				// INVALID and are still drawn; only the case named here.
+				assert.Equal(t, strict.Verdict != VerdictInvalid || slices.Contains(notYetCheckpointedCases, c.ID), Drawable(page))
 			}
 		})
 	}

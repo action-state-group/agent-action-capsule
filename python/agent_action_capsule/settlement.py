@@ -331,7 +331,8 @@ def _envelope_signer(capsule: dict, keys: Sequence[cosekey.Key]) -> _Signer | st
     if not env.signature_checked:
         return "envelope_unchecked"
     # No candidate has the key kid names: the signature was not checked, which
-    # AAC -07 Key discovery reports apart from an invalid one.
+    # the AAC draft's Key discovery section (next revision) reports apart from
+    # an invalid one.
     if env.findings and env.findings[0].code == "envelope_key_unresolved":
         return "envelope_key_unresolved"
     return "envelope_invalid"

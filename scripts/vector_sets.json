@@ -22,7 +22,40 @@
   "vectors/bundle/parent-log-witness/": {"python": ["test_bundle_parent_witness_vectors.py"], "ts": ["bundle-parent-witness-vectors.test.ts"], "go": ["./bundle"], "rust": ["agent-action-capsule:bundle_parent_witness_vectors"]},
   "vectors/bundle/producer-key/": {"python": ["test_bundle_producer_key_vectors.py"], "ts": ["bundle-producer-key-vector.test.ts"]},
   "vectors/bundle/report-single-record.json": {"python": ["test_bundle_report_vector.py"], "ts": ["bundle-report-vector.test.ts"]},
-  "vectors/bundle/strict/": {"python": ["test_bundle_strict_vectors.py"], "ts": ["bundle-strict-vectors.test.ts"], "go": ["./bundle"], "rust": ["agent-action-capsule:bundle_strict_vectors"]},
+  "vectors/bundle/verifier-batch/": {
+    "python": [
+      "test_verifier_batch.py"
+    ],
+    "ts": [
+      "verifier-batch.test.ts",
+      "verifier-batch-result.test.ts",
+      "verifier-batch-no-ed25519.test.ts"
+    ],
+    "go": [
+      "./bundle",
+      "./verify"
+    ],
+    "rust": [
+      "agent-action-capsule:verifier_batch"
+    ]
+  },
+  "vectors/bundle/strict/": {
+    "python": [
+      "test_bundle_strict_vectors.py",
+      "test_bundle_checkpoint_keys.py"
+    ],
+    "ts": [
+      "bundle-strict-vectors.test.ts",
+      "checkpoint-outcome-cases.test.ts"
+    ],
+    "go": [
+      "./bundle"
+    ],
+    "rust": [
+      "agent-action-capsule:bundle_strict_vectors",
+      "agent-action-capsule:bundle_checkpoint_keys"
+    ]
+  },
   "vectors/checkpoint-consistency/": {"ts": ["retained-head-vectors.test.ts"]},
   "vectors/bundle/fragment/": {"ts": ["fragment-vectors.test.ts"], "go": ["./bundle"]},
   "vectors/minimum-necessary/": {"python": ["test_min_necessary_vectors.py"]},
@@ -30,7 +63,23 @@
   "vectors/evidence-layer/retention/": {"python": ["test_evidence_layer_retention_vectors.py"]},
   "vectors/registry-conformance/": {"python": ["test_registry_conformance.py"], "go": ["./registries"]},
   "vectors/evidence-request/": {"python": ["test_evidence_request_vectors.py"], "go": ["./evidencerequest"], "rust": ["evidence-request:vectors"]},
-  "vectors/settlement/": {"python": ["test_settlement_vectors.py"], "ts": ["settlement-vectors.test.ts"], "go": ["./settlement"], "rust": ["agent-action-capsule:settlement_vectors"]},
+  "vectors/settlement/": {
+    "python": [
+      "test_settlement_vectors.py",
+      "test_settlement_mldsa.py"
+    ],
+    "ts": [
+      "settlement-vectors.test.ts",
+      "pq-mldsa-vectors.test.ts"
+    ],
+    "go": [
+      "./settlement"
+    ],
+    "rust": [
+      "agent-action-capsule:settlement_vectors",
+      "agent-action-capsule:settlement_mldsa"
+    ]
+  },
   "vectors/interop/": {"python": ["test_ran_under_vectors.py"]},
   "vectors/interop-profile-v0/": {"python": ["test_interop_profile_v0_vectors.py"], "go": ["./evidencerequest"], "rust": ["evidence-request:acceptance_vectors"]},
   "vectors/interop-profile-v0-requirement-facts/": {"python": ["test_interop_profile_v0_vectors.py"], "go": ["./evidencerequest"]},

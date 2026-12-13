@@ -26,7 +26,7 @@ type chainParentCase struct {
 // share (#338).
 func chainParentCases(t *testing.T) map[string]chainParentCase {
 	t.Helper()
-	data, err := os.ReadFile("../bundle/testdata/verifier_batch_cases.json")
+	data, err := os.ReadFile("../../vectors/bundle/verifier-batch/vectors.json")
 	require.NoError(t, err)
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()

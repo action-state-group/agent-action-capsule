@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //! `settlement::verify_settlements_with_keys` over ML-DSA legs: every case of
-//! `python/tests/testdata/settlement-mldsa-cases.json`, which Go, Python and
+//! `vectors/settlement/mldsa-cases.json`, which Go, Python and
 //! TypeScript run too.
 
 use agent_action_capsule::cosekey;
@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 fn cases() -> Vec<Value> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../python/tests/testdata/settlement-mldsa-cases.json"
+        "/../../vectors/settlement/mldsa-cases.json"
     );
     let file = decode_capsule_json(&std::fs::read(path).expect(path)).expect("valid JSON");
     file["cases"].as_array().unwrap().clone()

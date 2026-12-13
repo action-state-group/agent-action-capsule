@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Cases shared with the Go, TypeScript and Rust tests
-(``go/bundle/testdata/verifier_batch_cases.json``), and the strict reading of
+(``vectors/bundle/verifier-batch/vectors.json``), and the strict reading of
 an unsigned producer selection."""
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from agent_action_capsule.canonical import compute_capsule_id
 from agent_action_capsule.verify import verify, verify_store
 
 ROOT = Path(__file__).resolve().parents[2]
-SHARED = json.loads((ROOT / "go" / "bundle" / "testdata" / "verifier_batch_cases.json").read_text(encoding="utf-8"))
+SHARED = json.loads((ROOT / "vectors" / "bundle" / "verifier-batch" / "vectors.json").read_text(encoding="utf-8"))
 STRICT = {
     c["id"]: c
     for c in json.loads((ROOT / "vectors" / "bundle" / "strict" / "vectors.json").read_text(encoding="utf-8"))["cases"]

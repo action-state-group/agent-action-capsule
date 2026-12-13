@@ -245,11 +245,11 @@ describe("Bundle -02 certificate modes, plain", () => {
     ]);
   });
 
-  it("without cose it is qualified; a bad cose fails", async () => {
+  it("without cose it is withheld; a bad cose fails", async () => {
     const unsigned = selected();
     delete (unsigned.checkpoint as Obj).cose;
     expect((await plainClaims(unsigned))[1]).toEqual(
-      claim("pass", "checkpoint_unverified"),
+      claim("withheld", "checkpoint_unverified"),
     );
     const bad = selected();
     const cose = (bad.checkpoint as Obj).cose as string;

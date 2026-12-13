@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //! Cases shared with the Go, Python and TypeScript tests
-//! (`go/bundle/testdata/verifier_batch_cases.json`), the type of
+//! (`vectors/bundle/verifier-batch/vectors.json`), the type of
 //! `provenance_mode`, and the strict reading of an unsigned producer
 //! selection.
 
@@ -15,7 +15,7 @@ fn read(path: &str) -> Value {
 }
 
 fn section(name: &str) -> Vec<Value> {
-    let cases = read("go/bundle/testdata/verifier_batch_cases.json")[name]
+    let cases = read("vectors/bundle/verifier-batch/vectors.json")[name]
         .as_array()
         .unwrap_or_else(|| panic!("{name}"))
         .clone();

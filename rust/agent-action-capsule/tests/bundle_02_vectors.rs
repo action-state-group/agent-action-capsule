@@ -345,7 +345,7 @@ fn a_plain_producer_selected_bundle_is_not_a_failure() {
         .remove("cose");
     assert_eq!(
         plain(&unsigned).1,
-        claim("pass", &["checkpoint_unverified"])
+        claim("withheld", &["checkpoint_unverified"])
     );
 
     let mut bad = selected();

@@ -30,6 +30,7 @@ independent reading of the draft.
 | File | What it pins |
 |---|---|
 | `cases.json` | The cases. Each has the leg records (`capsule`, `capsule_id`, `envelope_hex`, `envelope_kid`), the wrapped objects' octets (`wrapped_objects`), the verifier's key policy (`key_policy`), and `expect`. Also carries the five fixed keys (seed and public key) and the envelope profile. |
+| `mldsa-cases.json` | The settlement check over ML-DSA legs, read by all four implementations: the leg records, the candidate COSE keys, the key policy, `expect`, and `expect_without_mldsa` for a runtime that cannot check ML-DSA. ML-DSA signatures are randomized, so the file is frozen: `python/tests/test_settlement_mldsa.py` writes it, and the generator above lists the committed bytes. |
 | `registry.json` | The closed sets and registries of -01 (unchanged from -00): legs, sealer roles, statuses, delivery directions, payment and delivery states, failure codes, the payment reference types with their qualifiers and whether a receive fee may apply, the wrapped object types with their issuer role, the members each leg carries, and the ISO 20022 status map. |
 | `manifest.json` | SHA-256 and case count of every generated file. |
 | `SHA256SUMS` | SHA-256 of every file in this directory except itself. |

@@ -781,7 +781,7 @@ describe("ML-DSA records through the Bundle producers", () => {
   );
 });
 
-// python/tests/testdata/settlement-mldsa-cases.json: the settlement check over
+// vectors/settlement/mldsa-cases.json: the settlement check over
 // ML-DSA legs, the same cases Go, Python and Rust run.
 describe("settlement over ML-DSA legs", () => {
   interface SettlementCase {
@@ -799,10 +799,9 @@ describe("settlement over ML-DSA legs", () => {
         import.meta.dirname,
         "..",
         "..",
-        "python",
-        "tests",
-        "testdata",
-        "settlement-mldsa-cases.json",
+        "vectors",
+        "settlement",
+        "mldsa-cases.json",
       ),
       "utf8",
     ),

@@ -1,5 +1,5 @@
 {
- "description": "Cases the Go, Python, TypeScript and Rust tests share (issues 925, 399, 338). Not part of the published vector set.",
+ "description": "Cases the Go, Python, TypeScript and Rust tests share (issues 925, 399, 338).",
  "empty_history_strict": [
   {
    "id": "empty-history",

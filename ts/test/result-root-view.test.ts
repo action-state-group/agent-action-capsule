@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
 import {
-  bundleVerified,
+  bundleDrawable,
   buildResultRoot,
   carriesResultDocument,
   type ResultClaim,
@@ -45,7 +45,7 @@ const RESULT = "result";
 // What AAC decides for the page: the gate, then whether the root carries a
 // Result. Which built-in page draws it is capsule-viewer's registry.
 const showable = (context: VerifiedBundleContext): string =>
-  !bundleVerified(context.verification)
+  !bundleDrawable(context.verification)
     ? "<refusal>"
     : carriesResultDocument(context)
       ? RESULT

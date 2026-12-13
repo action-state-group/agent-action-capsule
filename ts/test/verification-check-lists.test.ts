@@ -120,6 +120,42 @@ describe("the verification page's check lists", () => {
     expect(lists.notChecked).toEqual(["producer-signatures"]);
   });
 
+  it("an unsigned checkpoint, plain reading: the proofs are listed by how they went", async () => {
+    const bundle = await sealed("result-root-close-bundle.json");
+    const verified = await verifyBundle(bundle);
+    expect(verified.intervalCoverage.status).toBe("withheld");
+    const lists = verificationCheckLists(bundle, verified);
+    expect(lists.page).toEqual(expect.arrayContaining(["range", "membership"]));
+
+    const broken = structuredClone(bundle) as {
+      completeness_certificate: {
+        memberships: Record<
+          string,
+          { inclusion_proof: { leaf_index: number } }
+        >;
+      };
+    };
+    const [first] = Object.values(broken.completeness_certificate.memberships);
+    first!.inclusion_proof.leaf_index += 1;
+    const after = verificationCheckLists(broken, await verifyBundle(broken));
+    expect(after.failed).toContain("membership");
+  });
+
+  it("an unsigned checkpoint over a leaf of an unknown type: membership is not checked, not failed", async () => {
+    const found = (
+      vector("bundle", "non-record-leaves", "vectors.json").cases as {
+        id: string;
+        bundle: Obj;
+      }[]
+    ).find((c) => c.id === "incomplete-unknown-leaf-type-unsigned-checkpoint")!;
+    const lists = verificationCheckLists(
+      found.bundle,
+      await verifyBundle(found.bundle),
+    );
+    expect(lists.notChecked).toContain("membership");
+    expect(lists.failed).not.toContain("membership");
+  });
+
   it("a countersigned bundle: the countersignature's signature is checked on the page", async () => {
     const { page, notChecked } = await show(
       await derivedFixture("week-bundle-directory-countersigned.json"),
@@ -290,9 +326,7 @@ describe("a tampered bundle", () => {
       vector("minimum-necessary", "bundle-mismatch", "input.json").bundle,
     );
     expect(page).not.toContain("disclosures");
-    // The strict checkpoint claim fails too: the checkpoint's JSON copy
-    // states no log_id (checkpoint_field_missing:log_id).
-    expect(failed).toEqual(["checkpoint-signature", "disclosures"]);
+    expect(failed).toEqual(["disclosures"]);
   });
 
   it("an edited countersignature moves the countersignature check out of the page list", async () => {

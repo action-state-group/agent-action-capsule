@@ -108,11 +108,11 @@
    },
    "expected": {
     "graph_closure": "pass",
-    "interval_coverage": "pass",
+    "interval_coverage": "withheld",
     "interval_findings": [
      "checkpoint_unverified"
     ],
-    "per_record_membership": "pass",
+    "per_record_membership": "withheld",
     "membership_findings": [
      "checkpoint_unverified"
     ]
@@ -358,7 +358,7 @@
    },
    "expected": {
     "graph_closure": "pass",
-    "interval_coverage": "pass",
+    "interval_coverage": "withheld",
     "interval_findings": [
      "checkpoint_unverified"
     ],

@@ -26,7 +26,7 @@ only a witness receipt that fails changes the verdict.
 
 | File | What it pins |
 |---|---|
-| `vectors.json` | `cases`: Bundles with their options and expected strict results. `record_signatures`: single records and their producer-signature verdict. `witness_directory`: the directory the witness cases use. `keys`: the public test keys. |
+| `vectors.json` | `cases`: Bundles with their options and expected strict results. `record_signatures`: single records and their producer-signature verdict. `witness_directory`: the directory the witness cases use. `keys`: the public test keys. `checkpoint_outcomes`: cases, with their own `keys`, for what a checkpoint gives under each way of trusting a key, in strict and plain verification. |
 | `manifest.json` | SHA-256 of `vectors.json`, and the case counts. |
 | `SHA256SUMS` | SHA-256 of every file in this directory except itself. |
 
@@ -34,7 +34,9 @@ only a witness receipt that fails changes the verdict.
 except this README, byte for byte. Each expected result is written by hand in
 the generator; the generator runs no verifier. Every key is a fixed test seed
 and every signature is deterministic: Ed25519, and RFC 6979 ECDSA P-256 for
-the Rekor key. None of these keys is a production key.
+the Rekor key. ML-DSA signatures are randomized, so those of
+`checkpoint_outcomes` are frozen in
+`python/scripts/bundle_checkpoint_outcome_mldsa_inputs.json`. None of these keys is a production key.
 
 ## The rules
 

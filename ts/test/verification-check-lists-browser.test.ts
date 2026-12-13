@@ -134,6 +134,7 @@ describe.skipIf(executablePath === undefined)(
         "bundle-internal-audit",
         "input.json",
       ).bundle;
+      delete (bundle as { checkpoint: Obj }).checkpoint.log_id;
       const shown = await open(bundle);
       // The signed checkpoint covers a log_id the stated one omits: the
       // signature was checked, so the page refuses it rather than say less.

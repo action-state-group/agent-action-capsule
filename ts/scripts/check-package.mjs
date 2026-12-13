@@ -173,7 +173,7 @@ try {
     }
     // A checkpoint no key covers is unverified, and alg -19 needs no key list:
     // both need a CLL that says why a checkpoint did not verify.
-    const outcomes = JSON.parse(readFileSync(${JSON.stringify(join(root, "..", "python", "tests", "testdata", "bundle-checkpoint-outcome-cases.json"))}, "utf8"));
+    const outcomes = strictVectors.checkpoint_outcomes;
     for (const id of ["ml-dsa-no-key-list", "ed25519-19-no-key-list"]) {
       const testCase = outcomes.cases.find((c) => c.id === id);
       assert(testCase, "missing case " + id);

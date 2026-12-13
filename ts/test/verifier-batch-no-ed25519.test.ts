@@ -64,6 +64,62 @@ describe("no Ed25519: a record bound to no log position (#917)", () => {
     ).toBe("uncheckpointed");
   });
 
+  it("under an unsigned checkpoint is drawn, and not verified (#910)", async () => {
+    const { bundle } = await sealEvidenceBundle(SOURCE(), {
+      uncheckpointed: ["day-2"],
+    });
+    const model = await pageModel(bundle);
+    expect(model.context.strict).toBeUndefined();
+    expect(model.banner.state).toBe("incomplete");
+    expect(model.banner.refusal).toBeUndefined();
+    expect(bundleDrawable(model.context.verification)).toBe(true);
+    expect(bundleVerified(model.context.verification)).toBe(false);
+  });
+
+  it.each([
+    ["an unsigned", false],
+    ["a signed", true],
+  ])(
+    "under %s checkpoint, a failed category coverage refuses and names itself (#951)",
+    async (_name, signCheckpoint) => {
+      const { bundle } = await sealEvidenceBundle(SOURCE(), { signCheckpoint });
+      const model = await pageModel({ ...bundle, category_coverage: null });
+      const { verification } = model.context;
+      expect(bundleDrawable(verification)).toBe(false);
+      expect(bundleVerified(verification)).toBe(false);
+      expect(model.banner.state).toBe("failed");
+      expect(model.banner.detail).toContain("category_coverage");
+      expect(model.page.checkLists.failed).not.toContain("membership");
+    },
+  );
+
+  it("under a checkpoint nothing here can check, names category coverage and keeps membership (#951)", async () => {
+    const { bundle } = (
+      JSON.parse(
+        readFileSync(
+          resolve(
+            process.cwd(),
+            "..",
+            "vectors",
+            "bundle",
+            "strict",
+            "vectors.json",
+          ),
+          "utf8",
+        ),
+      ) as { checkpoint_outcomes: { cases: { id: string; bundle: Obj }[] } }
+    ).checkpoint_outcomes.cases.find((c) => c.id === "ml-dsa-no-key-list")!;
+    const model = await pageModel({ ...bundle, category_coverage: null });
+    const { verification } = model.context;
+    expect(verification.perRecordMembership).toEqual({
+      status: "withheld",
+      findings: ["checkpoint_unverified"],
+    });
+    expect(bundleDrawable(verification)).toBe(false);
+    expect(model.banner.detail).toContain("category_coverage");
+    expect(model.page.checkLists.failed).not.toContain("membership");
+  });
+
   it("with a malformed membership entry reads failed", async () => {
     const { bundle, ids } = await sealed();
     memberships(bundle)[ids["day-2"]!] = { log_coordinates: "bad" };

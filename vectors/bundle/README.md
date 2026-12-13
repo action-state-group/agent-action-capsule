@@ -38,8 +38,8 @@ because the reference verifier returns it.
 Literal bundles, not rebuilt by the test: the shape of the rendered report
 bundles (one root Capsule, `closure_depth` 0, `seq` 1 at `leaf_index` 0 in a
 size-1 MMR, a full `body_digests` range proof, an unsigned checkpoint). The
-positive passes interval coverage and per-record membership, both qualified
-`checkpoint_unverified`. The two negatives separate a certificate that is
+positive has interval coverage and per-record membership `withheld` with
+`checkpoint_unverified`: its proofs hold, over a checkpoint nobody signed. The two negatives separate a certificate that is
 wrong from one a verifier cannot check: `checkpoint.root` differing from
 `range_root` is `completeness_certificate_invalid`, and `leaf_index = seq`
 (the zero-based misreading of `seq`) fails per-record membership only.

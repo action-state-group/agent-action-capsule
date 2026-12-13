@@ -219,14 +219,14 @@ describe("the two stated log_ids under a checkpoint no key covers", () => {
       resolve(
         process.cwd(),
         "..",
-        "python",
-        "tests",
-        "testdata",
-        "bundle-checkpoint-outcome-cases.json",
+        "vectors",
+        "bundle",
+        "strict",
+        "vectors.json",
       ),
       "utf8",
     ),
-  ) as { cases: Case[] };
+  ).checkpoint_outcomes as { cases: Case[] };
 
   it.each([
     "log-ids-same-number",

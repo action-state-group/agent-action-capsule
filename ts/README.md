@@ -62,7 +62,8 @@ block's. With
 than through the caller's member verifier, which takes no keys. When
 it is given, even empty, a checkpoint verifies only under a key trusted for its
 log; without it an Ed25519 checkpoint verifies as before, and a carried
-History's anchor checkpoint stays Ed25519. A checkpoint that no key covers was
+History's anchor checkpoint stays Ed25519. A checkpoint that no key covers, like
+an unsigned one (no `checkpoint.cose`), was
 not checked: plain verification gives interval coverage and per-record
 membership `withheld` with `checkpoint_unverified`, and the strict verdict is
 `INCOMPLETE`. A browser build takes Ed25519 keys and an empty list; an ML-DSA
@@ -87,11 +88,10 @@ context's `verification` and on a strict `verifyBundle` result alike;
 `strict.refusals` names the checks that failed, the banner's `detail` states
 them, and the page draws a refusal instead of the records. One `INVALID` is
 still accepted, with `refusals` empty: nothing failed but records that claim no
-log position (not yet checkpointed), under a checkpoint that was authenticated
-or is not signed. Its banner reads `incomplete`. A strict result for an unsigned
-range bundle is not accepted when passed straight to `bundleVerified`, whatever
-its records, because it withholds interval coverage; read such a bundle through
-the page context. `bundleDrawable` says whether the page may show its records: it
+log position (not yet checkpointed), under a checkpoint that was authenticated.
+Its banner reads `incomplete`. A bundle whose checkpoint is not
+signed is never accepted by `bundleVerified`, whatever its records, because
+interval coverage and per-record membership are withheld. `bundleDrawable` says whether the page may show its records: it
 also allows a bundle whose only shortfall is a checkpoint that was not checked,
 which the banner states as `incomplete` and whose rows read
 `checkpoint_not_checked`, never `checkpointed`. Decide whether to rely on a
