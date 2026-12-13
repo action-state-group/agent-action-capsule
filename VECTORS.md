@@ -101,7 +101,7 @@ of any positive vector's `input.json`, run the language's command, then
 | `vectors/bundle/parent-log-witness/` | `draft-mih-zhang-agent-disclosure-bundle-03` (`parent-log-witness/v1`) | verify | 36 |
 | `vectors/bundle/producer-key/` | `draft-mih-zhang-agent-disclosure-bundle-01` (`producer-key/v1`); -03 strict `countersign/v1` (#677) | pack, verify | 10 |
 | `vectors/bundle/report-single-record.json` | `draft-mih-zhang-agent-disclosure-bundle-00` (report of one record) | report | 3 |
-| `vectors/bundle/strict/` | Evidence Bundle strict verification | verify | 164 |
+| `vectors/bundle/strict/` | Evidence Bundle strict verification | verify | 165 |
 | `vectors/bundle/verifier-batch/` | Evidence Bundle verification: empty history, repeated `seq`, `chain.parent_capsule_id` | verify | 21 |
 | `vectors/bundle/fragment/` | `draft-mih-zhang-agent-disclosure-bundle` (Fragment Codec) | pack, report | 7 |
 | `vectors/minimum-necessary/` | `spec/REGISTRY.md` §10, §14, §16 (provisional entries) | pack, verify | 15 |
@@ -115,7 +115,7 @@ of any positive vector's `input.json`, run the language's command, then
 Counts that are not a set's own case list: `vectors/cross-language/` is the 54
 Ed25519 and 14 COSE cases of `cll-ed25519-vectors.json` plus one case for each
 of its five other input files; `vectors/bundle/strict/` is its 102 `cases` plus
-its 12 `record_signatures` and its 50 `checkpoint_outcomes` cases;
+its 12 `record_signatures` and its 51 `checkpoint_outcomes` cases;
 `vectors/settlement/` is the 26 cases of `cases.json` plus the 18 of
 `mldsa-cases.json`; `vectors/bundle/verifier-batch/` is its three case lists
 together.

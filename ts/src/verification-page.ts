@@ -309,7 +309,9 @@ export function bundleVerified(result: BundleVerificationResult): boolean {
   return (
     (result.strict?.refusals.length ?? 0) === 0 &&
     result.graphClosure.status === "pass" &&
-    (selected || result.intervalCoverage.status === "pass") &&
+    (selected
+      ? !result.intervalCoverage.findings.includes("checkpoint_unverified")
+      : result.intervalCoverage.status === "pass") &&
     membershipProvenOrUnbound(result) &&
     Object.values(result.capsuleResults).every((capsule) => capsule.ok) &&
     result.disclosures.every(
@@ -387,7 +389,15 @@ function overStatedCheckpoint(
       : claim;
   return {
     ...result,
-    intervalCoverage: read(result.intervalCoverage),
+    // A producer selection has no interval to read, only that note on it.
+    intervalCoverage: isProducerSelection(result)
+      ? {
+          ...result.intervalCoverage,
+          findings: result.intervalCoverage.findings.filter(
+            (finding) => finding !== "checkpoint_unverified",
+          ),
+        }
+      : read(result.intervalCoverage),
     perRecordMembership: read(result.perRecordMembership),
   };
 }
@@ -1091,10 +1101,12 @@ export function verificationBanner(
     verification.perRecordMembership.findings.includes(
       SELECTION_NOT_CHECKED_HERE,
     ) &&
-    bundleVerified({
-      ...verification,
-      perRecordMembership: { status: "pass", findings: [] },
-    });
+    bundleVerified(
+      overStatedCheckpoint({
+        ...verification,
+        perRecordMembership: { status: "pass", findings: [] },
+      }),
+    );
   const records = fields(bundle).records;
   const coverage = {
     uncheckpointed: unboundRecordIds(verification).length,
@@ -1309,10 +1321,17 @@ export function verificationCheckLists(
 
   // Range, membership and the checkpoint signature run only when the bundle
   // carries a completeness certificate and a checkpoint.
-  const range = verified.intervalCoverage;
   const signed =
     typeof object(top.checkpoint)?.cose === "string" &&
     object(top.checkpoint)!.cose !== "";
+  // Proofs over a checkpoint with no signature ran, and are listed by how
+  // they went.
+  const proofs =
+    object(top.checkpoint) !== undefined &&
+    !Object.hasOwn(object(top.checkpoint)!, "cose")
+      ? overStatedCheckpoint(verified)
+      : verified;
+  const range = proofs.intervalCoverage;
   let passedWithoutCheckpoint = false;
   if (range.status !== "withheld") {
     const stopped = range.findings.some((f) =>
@@ -1329,7 +1348,7 @@ export function verificationCheckLists(
       // rows still render, but the page's verdict calls it a failure.
       ran(
         "membership",
-        coverageStatement(verified).status === "established" &&
+        coverageStatement(proofs).status === "established" &&
           unboundRecordIds(verified).length === 0,
       );
     }
@@ -1347,7 +1366,7 @@ export function verificationCheckLists(
     // A producer selection (bundle.ts readSelection): no interval to check;
     // each record's own inclusion proof, read against the signed
     // checkpoint, unless that checkpoint could not be authenticated here.
-    const membership = verified.perRecordMembership;
+    const membership = proofs.perRecordMembership;
     if (membership.status === "withheld")
       outcome.set("membership", "notChecked");
     else ran("membership", membership.status === "pass");

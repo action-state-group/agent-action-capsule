@@ -45,14 +45,16 @@ func unboundRecords(result VerificationResult) int {
 // refuse the Bundle (StrictFailures) is never verified.
 //
 // A producer-selected Bundle, as VerifyBundleForPage reads it, has no
-// interval to check, so its interval coverage is exempt; each record's own
-// inclusion proof is gated like any Bundle's membership. This is the
+// interval to check, so its interval coverage is exempt unless it says the
+// checkpoint was not authenticated; each record's own inclusion proof is gated
+// like any Bundle's membership. This is the
 // TypeScript gate (bundleVerified), so both languages decide the same Bundle
 // the same way.
 func Verified(result VerificationResult) bool {
 	membership := result.PerRecordMembership
 	if len(result.StrictFailures) != 0 || result.GraphClosure.Status != "pass" ||
-		(result.IntervalCoverage.Status != "pass" && !producerSelection(result)) {
+		(result.IntervalCoverage.Status != "pass" && !producerSelection(result)) ||
+		(producerSelection(result) && slices.Contains(result.IntervalCoverage.Findings, "checkpoint_unverified")) {
 		return false
 	}
 	if membership.Status != "pass" &&
@@ -88,6 +90,10 @@ func Drawable(result VerificationResult) bool {
 	}
 	if withheldOnlyFor(result.IntervalCoverage, shortfall) {
 		result.IntervalCoverage = ClaimResult{Status: "pass"}
+	}
+	if producerSelection(result) {
+		result.IntervalCoverage.Findings = slices.DeleteFunc(slices.Clone(result.IntervalCoverage.Findings),
+			func(finding string) bool { return finding == "checkpoint_unverified" })
 	}
 	if withheldOnlyFor(result.PerRecordMembership, shortfall) {
 		result.PerRecordMembership = ClaimResult{Status: "pass"}
@@ -154,15 +160,23 @@ func VerifyBundleForPageWithOptions(value interface{}, opts Options) Verificatio
 		result.PerRecordMembership = strict.PerRecordMembership
 	case proofsHold:
 	case producerSelection(result),
-		// An unchecked checkpoint is shown only when nothing else failed,
-		// whatever the failure is. Records that only claim no log position
-		// under an unsigned checkpoint are not a strict refusal.
-		len(strict.StrictFailures) != 0 && uncheckedCheckpoint(result.IntervalCoverage):
+		// A signed checkpoint nobody checked is shown only when nothing else
+		// failed, whatever the failure is. An unsigned one keeps what its
+		// proofs gave; a refusal closes both gates by itself.
+		len(strict.StrictFailures) != 0 && signed(value) && uncheckedCheckpoint(result.IntervalCoverage):
 		// No findings: Verified never reads this failure as records the
 		// certificate left unbound.
 		result.PerRecordMembership = ClaimResult{Status: "fail", Findings: []string{}}
 	}
 	return result
+}
+
+// signed reports whether value's checkpoint carries a cose member.
+func signed(value interface{}) bool {
+	bundle, _ := value.(map[string]interface{})
+	stated, _ := bundle["checkpoint"].(map[string]interface{})
+	_, present := stated["cose"]
+	return present
 }
 
 // producerSelection reports whether result reads its Bundle as a producer

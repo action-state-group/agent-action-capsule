@@ -1626,10 +1626,10 @@ def outcome_cases() -> list[dict]:
             "plain": {"interval_coverage": UNVERIFIED, "per_record_membership": UNVERIFIED},
         })
 
-    not_checkable = claim("withheld", "selection_not_checkable")
+    not_checkable = claim("withheld", "selection_not_checkable", "checkpoint_unverified")
     add("selected-ml-dsa-no-key", "Producer-selected, an ML-DSA-65 checkpoint and no key.", selected(mldsa), None, {
         "verdict": "INCOMPLETE", "checkpoint": UNVERIFIED,
-        "interval_coverage": claim("withheld", "selection_not_checkable", "checkpoint_unverified"),
+        "interval_coverage": not_checkable,
         "per_record_membership": UNVERIFIED,
         "plain": {"interval_coverage": not_checkable, "per_record_membership": UNVERIFIED},
     })
@@ -1637,7 +1637,7 @@ def outcome_cases() -> list[dict]:
     proof_fails = claim("fail", f"membership_proof_invalid:{broken_id}")
     add("selected-ml-dsa-no-key-bad-proof", "The same with a record's inclusion proof edited.", broken, None, {
         "verdict": "INVALID", "checkpoint": UNVERIFIED,
-        "interval_coverage": claim("withheld", "selection_not_checkable", "checkpoint_unverified"),
+        "interval_coverage": not_checkable,
         "per_record_membership": proof_fails,
         "plain": {"interval_coverage": not_checkable, "per_record_membership": proof_fails},
     })
@@ -1656,10 +1656,9 @@ def outcome_cases() -> list[dict]:
     add("selected-stripped-signature", "Producer-selected, and the checkpoint's cose member is removed.",
         stripped(selected(eddsa)), None, {
             "verdict": "INCOMPLETE", "checkpoint": absent,
-            "interval_coverage": claim("withheld", "selection_not_checkable", "checkpoint_unverified"),
+            "interval_coverage": not_checkable,
             "per_record_membership": UNVERIFIED,
-            "plain": {"interval_coverage": claim("withheld", "selection_not_checkable"),
-                      "per_record_membership": UNVERIFIED},
+            "plain": {"interval_coverage": not_checkable, "per_record_membership": UNVERIFIED},
         })
     broken, broken_id = bad_proof(stripped(eddsa))
     proof_fails = claim("fail", f"membership_proof_invalid:{broken_id}")
@@ -1686,6 +1685,18 @@ def outcome_cases() -> list[dict]:
             "verdict": "INVALID", "checkpoint": absent, "interval_coverage": UNVERIFIED,
             "per_record_membership": unbound,
             "plain": {"interval_coverage": UNVERIFIED, "per_record_membership": unbound},
+        })
+
+    unplaced = stripped(selected(eddsa))
+    extra = signed(capsule("outcome-4"))
+    unplaced["records"].append(extra)
+    unbound = claim("fail", f"membership_record_unbound:{extra['capsule_id']}")
+    add("selected-stripped-signature-record-not-checkpointed",
+        "Producer-selected, no signature, and one record claims no log position: shown, and not verified.",
+        unplaced, None, {
+            "verdict": "INVALID", "checkpoint": absent, "interval_coverage": not_checkable,
+            "per_record_membership": unbound,
+            "plain": {"interval_coverage": not_checkable, "per_record_membership": unbound},
         })
 
     add("parent-witness-covered", "The parent checkpoint verifies; it carries no receipt.", witnessed,

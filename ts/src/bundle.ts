@@ -1424,30 +1424,54 @@ async function plainSelected(
   checkpoint: Bundle,
   checkpointKeys?: readonly TrustedKey[],
 ): Promise<[ClaimResult, ClaimResult]> {
-  const interval: ClaimResult = {
-    status: "withheld",
-    findings: ["selection_not_checkable"],
-  };
   const membership = await selectedMembership(
     bundle,
     checkpoint.root,
     checkpoint.mmr_size,
     checkpoint.log_id,
   );
+  const status = await selectedAuthentication(checkpoint, checkpointKeys);
+  const interval: ClaimResult = {
+    status: "withheld",
+    findings: [
+      "selection_not_checkable",
+      ...(status === "verified" ? [] : ["checkpoint_unverified"]),
+    ],
+  };
   if (membership.status !== "pass") return [interval, membership];
-  // selectedMembership passed, so these are a string, 64 hex digits and a
-  // safe integer.
-  const status = await authenticateCheckpoint(
-    checkpoint,
-    checkpoint.log_id as string,
-    hex(checkpoint.root as string),
-    checkpoint.mmr_size as number,
-    checkpointKeys,
-  );
   if (status === "invalid")
     return [interval, fail("checkpoint_authentication_invalid")];
   return [interval, checkpointClaim(status)];
 }
+
+/**
+ * Authenticates the stated checkpoint of a producer-selected Bundle; one
+ * stating no usable root, log_id or mmr_size cannot be what its signature
+ * covers.
+ */
+async function selectedAuthentication(
+  checkpoint: Bundle,
+  checkpointKeys?: readonly TrustedKey[],
+): Promise<CheckpointStatus> {
+  if (!Object.hasOwn(checkpoint, "cose")) return "unchecked";
+  const { root, log_id: logId, mmr_size: size } = checkpoint;
+  if (
+    typeof root !== "string" ||
+    !/^[0-9a-fA-F]{64}$/u.test(root) ||
+    typeof logId !== "string" ||
+    !Number.isSafeInteger(size) ||
+    (size as number) < 0
+  )
+    return "invalid";
+  return authenticateCheckpoint(
+    checkpoint,
+    logId,
+    hex(root),
+    size as number,
+    checkpointKeys,
+  );
+}
+
 async function authenticateCheckpoint(
   checkpoint: Bundle,
   logId: string,
@@ -2281,21 +2305,17 @@ function readSelection(
         findings: [SELECTION_NOT_CHECKED_HERE],
       },
     };
-  // An unchecked checkpoint is shown only when nothing else failed, whatever
-  // the failure is. Records that only claim no log position under an unsigned
-  // checkpoint are not a refusal.
-  const unsignedNotYetCheckpointed =
+  // A signed checkpoint nobody checked is shown only when nothing else failed,
+  // whatever the failure is. An unsigned one keeps what its proofs gave: a
+  // refusal, or the failed claim itself, closes both gates.
+  const rejectedUnchecked =
     object(bundle) &&
     object(bundle.checkpoint) &&
-    !Object.hasOwn(bundle.checkpoint, "cose") &&
-    claimNoPosition(bundle, plain.perRecordMembership.findings);
-  const rejectedUnchecked =
+    Object.hasOwn(bundle.checkpoint, "cose") &&
     plain.intervalCoverage.status === "withheld" &&
     plain.intervalCoverage.findings.includes("checkpoint_unverified") &&
     (strict === undefined
-      ? coverageFails ||
-        (plain.perRecordMembership.status === "fail" &&
-          !unsignedNotYetCheckpointed)
+      ? coverageFails || plain.perRecordMembership.status === "fail"
       : refusals.length > 0);
   return isProducerSelection(plain) || rejectedUnchecked
     ? {

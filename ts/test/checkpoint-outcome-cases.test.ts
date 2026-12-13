@@ -82,10 +82,11 @@ describe.each(file.cases)("$id", (c) => {
   // still shown, as incomplete, unless something else failed.
   it("shows as failed on a page only when INVALID", async () => {
     const context = await buildVerifiedBundleContext(c.bundle, options);
-    // Records that only claim no log position leave the verdict INVALID and
-    // refuse nothing.
+    // Records that only claim no log position leave the verdict INVALID and are
+    // still shown; only the case named here.
     const invalid =
-      c.expect.verdict === "INVALID" && context.strict!.refusals.length > 0;
+      c.expect.verdict === "INVALID" &&
+      !c.id.endsWith("stripped-signature-record-not-checkpointed");
     const banner = verificationBanner(context, []);
     expect(banner.state === "failed").toBe(invalid);
     const checked = (c.expect.checkpoint as ClaimResult).status === "pass";

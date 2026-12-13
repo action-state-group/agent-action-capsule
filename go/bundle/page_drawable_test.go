@@ -37,12 +37,18 @@ func TestDrawableShowsAnUncheckedCheckpoint(t *testing.T) {
 		{"unsigned range", unsigned("eddsa-no-key-list")},
 		{"unsigned producer selection", unsigned("selected-ml-dsa-no-key")},
 		{"unsigned range, a record not yet checkpointed", byID["stripped-signature-record-not-checkpointed"].Bundle},
+		{"unsigned selection, a record not yet checkpointed",
+			byID["selected-stripped-signature-record-not-checkpointed"].Bundle},
 	} {
 		page := VerifyBundleForPage(c.bundle)
 		assert.True(t, Drawable(page), c.name)
 		assert.False(t, Verified(page), c.name)
 	}
-	assert.False(t, Drawable(VerifyBundleForPage(byID["stripped-signature-bad-proof"].Bundle)))
+	// The page keeps the finding that names the record whose proof fails.
+	broken := byID["stripped-signature-bad-proof"].Bundle
+	page := VerifyBundleForPage(broken)
+	assert.False(t, Drawable(page))
+	assert.Equal(t, VerifyStrict(broken, StrictOptions{}).PerRecordMembership, page.PerRecordMembership)
 
 	// Something else failing shows nothing.
 	forged := roundTrip(t, byID["ml-dsa-no-key-list"].Bundle)

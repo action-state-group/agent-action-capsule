@@ -120,6 +120,27 @@ describe("the verification page's check lists", () => {
     expect(lists.notChecked).toEqual(["producer-signatures"]);
   });
 
+  it("an unsigned checkpoint, plain reading: the proofs are listed by how they went", async () => {
+    const bundle = await sealed("result-root-close-bundle.json");
+    const verified = await verifyBundle(bundle);
+    expect(verified.intervalCoverage.status).toBe("withheld");
+    const lists = verificationCheckLists(bundle, verified);
+    expect(lists.page).toEqual(expect.arrayContaining(["range", "membership"]));
+
+    const broken = structuredClone(bundle) as {
+      completeness_certificate: {
+        memberships: Record<
+          string,
+          { inclusion_proof: { leaf_index: number } }
+        >;
+      };
+    };
+    const [first] = Object.values(broken.completeness_certificate.memberships);
+    first!.inclusion_proof.leaf_index += 1;
+    const after = verificationCheckLists(broken, await verifyBundle(broken));
+    expect(after.failed).toContain("membership");
+  });
+
   it("a countersigned bundle: the countersignature's signature is checked on the page", async () => {
     const { page, notChecked } = await show(
       await derivedFixture("week-bundle-directory-countersigned.json"),

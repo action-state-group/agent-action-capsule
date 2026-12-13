@@ -502,27 +502,40 @@ func selectionOf(bundle map[string]interface{}) (interface{}, bool) {
 
 // plainSelected reads a producer-selected Bundle without strict mode: no
 // interval to check; each record's own proof against the stated checkpoint,
-// reported as a range Bundle's is when the checkpoint is unchecked.
+// reported as a range Bundle's is when the checkpoint is unchecked. Interval
+// coverage also carries checkpoint_unverified unless the checkpoint was
+// authenticated, whatever the proofs give, as in strict mode.
 func plainSelected(bundle, stated map[string]interface{}, trusted []checkpoint.TrustedSigner) (ClaimResult, ClaimResult) {
 	interval := ClaimResult{Status: "withheld", Findings: []string{"selection_not_checkable"}}
 	membership := selectedMembership(bundle, stated["root"], stated["mmr_size"], stated["log_id"])
+	authentication := selectedAuthentication(stated, trusted)
+	if authentication != "verified" {
+		interval.Findings = append(interval.Findings, "checkpoint_unverified")
+	}
 	if membership.Status != "pass" {
 		return interval, membership
-	}
-	// selectedMembership passed, so root is 64 hex digits, log_id a string
-	// and mmr_size a safe integer.
-	root, _ := hex.DecodeString(stated["root"].(string))
-	size, _ := integer(stated["mmr_size"])
-	authentication := "invalid"
-	if size >= 0 {
-		authentication = authenticateCheckpoint(stated, stated["log_id"].(string), root, uint64(size), trusted)
-	} else if _, present := stated["cose"]; !present {
-		authentication = "unchecked"
 	}
 	if authentication == "invalid" {
 		return interval, ClaimResult{Status: "fail", Findings: []string{"checkpoint_authentication_invalid"}}
 	}
 	return interval, checkpointClaim(authentication)
+}
+
+// selectedAuthentication authenticates the stated checkpoint of a
+// producer-selected Bundle; one stating no usable root, log_id or mmr_size
+// cannot be what its signature covers.
+func selectedAuthentication(stated map[string]interface{}, trusted []checkpoint.TrustedSigner) string {
+	if _, present := stated["cose"]; !present {
+		return "unchecked"
+	}
+	encoded, _ := stated["root"].(string)
+	root, err := hex.DecodeString(encoded)
+	logID, isString := stated["log_id"].(string)
+	size, isInteger := integer(stated["mmr_size"])
+	if err != nil || len(root) != 32 || !isString || !isInteger || size < 0 {
+		return "invalid"
+	}
+	return authenticateCheckpoint(stated, logID, root, uint64(size), trusted)
 }
 
 func authenticateCheckpoint(checkpointValue map[string]interface{}, logID string, root []byte, size uint64, trusted []checkpoint.TrustedSigner) string {

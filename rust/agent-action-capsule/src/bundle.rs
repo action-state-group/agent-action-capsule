@@ -989,35 +989,49 @@ fn plain_selected(
     checkpoint: &Map<String, Value>,
     trusted: TrustedKeys,
 ) -> (ClaimResult, ClaimResult) {
-    let interval = ClaimResult {
-        status: "withheld".to_string(),
-        findings: vec!["selection_not_checkable".to_string()],
-    };
     let null = Value::Null;
     let stated = |name: &str| checkpoint.get(name).unwrap_or(&null);
     let membership =
         selected_membership(bundle, stated("root"), stated("mmr_size"), stated("log_id"));
+    let authentication = selected_authentication(checkpoint, trusted);
+    let mut findings = vec!["selection_not_checkable".to_string()];
+    if authentication != "verified" {
+        findings.push("checkpoint_unverified".to_string());
+    }
+    let interval = ClaimResult {
+        status: "withheld".to_string(),
+        findings,
+    };
     if membership.status != "pass" {
         return (interval, membership);
     }
-    // selected_membership passed, so these are a string, 64 hex digits and a
-    // safe integer.
-    let log_id = stated("log_id").as_str().unwrap_or_default();
-    let root: [u8; 32] = hex::decode(stated("root").as_str().unwrap_or_default())
-        .ok()
-        .and_then(|r| r.try_into().ok())
-        .unwrap_or_default();
-    let size = as_bundle_int(Some(stated("mmr_size"))).unwrap_or_default();
-    let authentication = match u64::try_from(size) {
-        Ok(size) => authenticate_checkpoint(checkpoint, log_id, &root, size, trusted),
-        Err(_) if !checkpoint.contains_key("cose") => "unchecked",
-        Err(_) => "invalid",
-    };
     let membership = match authentication {
         "invalid" => ClaimResult::fail(vec!["checkpoint_authentication_invalid".to_string()]),
         _ => checkpoint_claim(authentication),
     };
     (interval, membership)
+}
+
+/// Authenticates the stated checkpoint of a producer-selected Bundle; one
+/// stating no usable root, log_id or mmr_size cannot be what its signature
+/// covers.
+fn selected_authentication(checkpoint: &Map<String, Value>, trusted: TrustedKeys) -> &'static str {
+    if !checkpoint.contains_key("cose") {
+        return "unchecked";
+    }
+    let root: Option<[u8; 32]> = checkpoint
+        .get("root")
+        .and_then(Value::as_str)
+        .and_then(|r| hex::decode(r).ok())
+        .and_then(|r| r.try_into().ok());
+    let log_id = checkpoint.get("log_id").and_then(Value::as_str);
+    let size = as_bundle_int(checkpoint.get("mmr_size")).and_then(|s| u64::try_from(s).ok());
+    match (root, log_id, size) {
+        (Some(root), Some(log_id), Some(size)) => {
+            authenticate_checkpoint(checkpoint, log_id, &root, size, trusted)
+        }
+        _ => "invalid",
+    }
 }
 
 /// Each record's inclusion proof against `root_hex` and `size`, for a

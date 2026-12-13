@@ -1109,16 +1109,34 @@ def _plain_selected(
 ) -> tuple[ClaimResult, ClaimResult]:
     """A producer-selected Bundle without strict mode: no interval to check;
     each record's own proof against the stated checkpoint, reported as a range
-    Bundle's is when the checkpoint is unchecked."""
-    interval = ClaimResult("withheld", ("selection_not_checkable",))
+    Bundle's is when the checkpoint is unchecked. Interval coverage also carries
+    ``checkpoint_unverified`` unless the checkpoint was authenticated, whatever
+    the proofs give, as in strict mode."""
     membership = _selected_membership(bundle, checkpoint.get("root"), checkpoint.get("mmr_size"), checkpoint.get("log_id"))
+    authentication = _selected_authentication(checkpoint, checkpoint_keys)
+    unverified = () if authentication == "verified" else ("checkpoint_unverified",)
+    interval = ClaimResult("withheld", ("selection_not_checkable",) + unverified)
     if membership.status != "pass":
         return interval, membership
-    root_hex = checkpoint["root"]
-    authentication = _authenticate_checkpoint(checkpoint, checkpoint.get("log_id"), bytes.fromhex(root_hex), checkpoint.get("mmr_size"), checkpoint_keys)
     if authentication == "invalid":
         return interval, ClaimResult("fail", ("checkpoint_authentication_invalid",))
     return interval, _checkpoint_claim(authentication)
+
+
+def _selected_authentication(checkpoint: Mapping[str, Any], checkpoint_keys: Sequence[Any] | None) -> str:
+    """Authenticate the stated checkpoint of a producer-selected Bundle; one
+    stating no usable root, log_id or mmr_size cannot be what its signature
+    covers."""
+    if "cose" not in checkpoint:
+        return "unchecked"
+    root_hex, log_id, size = checkpoint.get("root"), checkpoint.get("log_id"), checkpoint.get("mmr_size")
+    try:
+        root = bytes.fromhex(root_hex)
+    except (TypeError, ValueError):
+        return "invalid"
+    if len(root) != 32 or not isinstance(log_id, str) or type(size) is not int or size < 0:
+        return "invalid"
+    return _authenticate_checkpoint(checkpoint, log_id, root, size, checkpoint_keys)
 
 
 def _checkpoint_claim(authentication: str) -> ClaimResult:
