@@ -252,8 +252,11 @@ implementation or raise an erratum.
 
 ## Rules for changes
 
-- Before adding a new component, format or pin, name the existing one it
-  extends. If none fits, open an issue first and say why: a new kind of thing
+- Before adding a new component, page (such as a capsule-viewer page, which
+  this repository does not draw; see [ts/README.md](ts/README.md)), pack (such
+  as the rendering module's wording pack that
+  [spec/REGISTRY.md](spec/REGISTRY.md) names; packs are not kept in this
+  repository), format or pin, name the existing one it extends. If none fits, open an issue first and say why: a new kind of thing
   is a significant change and needs the maintainers' agreement
   ([GOVERNANCE.md](GOVERNANCE.md)).
 - Pull requests that change `spec/` or `vectors/`, or are used to cut a release
