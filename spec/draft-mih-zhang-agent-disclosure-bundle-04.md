@@ -2,7 +2,7 @@
 title: "AAC Evidence Bundle"
 abbrev: "AAC Evidence Bundle"
 docname: draft-mih-zhang-agent-disclosure-bundle-04
-date: 2026-11-25
+date: 2026-12-12
 category: std
 submissiontype: IETF
 ipr: trust200902
@@ -24,7 +24,7 @@ author:
    email: spec@actionstate.ai
  - ins: Y. Zhang
    name: Yiqun Zhang
-   organization: Independent
+   organization: Action State Group, Inc.
    email: zhangyiqun9164@gmail.com
 
 normative:
@@ -1070,7 +1070,11 @@ refusal's or absence's own `request_digest` does. The response's signature is
 verified under the deployment's signature profile, exactly as a refusal's is
 ({{composed-signature-profiles}}). A verifier that does not implement that
 profile reports the response as signature-unverified, which is neither failed
-nor absent. `response` is not part of the composed digest
+nor absent. A response that is an artifact envelope of
+{{I-D.mih-agent-evidence-request}} carrying `responder` is checked, by a
+verifier that implements that document, under its signing input (Section 5.3
+of {{I-D.mih-agent-evidence-request}}), and is not reported as
+signature-unverified. `response` is not part of the composed digest
 ({{composed-digest}}).
 
 An artifact that fails verification is still an `artifact` member. The

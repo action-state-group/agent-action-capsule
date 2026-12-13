@@ -19,12 +19,12 @@
       </address>
     </author>
     <author initials="Y." surname="Zhang" fullname="Yiqun Zhang">
-      <organization>Independent</organization>
+      <organization>Action State Group, Inc.</organization>
       <address>
         <email>zhangyiqun9164@gmail.com</email>
       </address>
     </author>
-    <date year="2026" month="November" day="25"/>
+    <date year="2026" month="December" day="12"/>
     <area>Security</area>
     <workgroup>SCITT</workgroup>
     <keyword>SCITT</keyword>
@@ -1112,7 +1112,11 @@ refusal's or absence's own <tt>request_digest</tt> does. The response's signatur
 verified under the deployment's signature profile, exactly as a refusal's is
 (<xref target="composed-signature-profiles"/>). A verifier that does not implement that
 profile reports the response as signature-unverified, which is neither failed
-nor absent. <tt>response</tt> is not part of the composed digest
+nor absent. A response that is an artifact envelope of
+<xref target="I-D.mih-agent-evidence-request"/> carrying <tt>responder</tt> is checked, by a
+verifier that implements that document, under its signing input (Section 5.3
+of <xref target="I-D.mih-agent-evidence-request"/>), and is not reported as
+signature-unverified. <tt>response</tt> is not part of the composed digest
 (<xref target="composed-digest"/>).</t>
           <t>An artifact that fails verification is still an <tt>artifact</tt> member. The
 verifier reports the failure on that member. It is not a fourth outcome, and
@@ -2977,7 +2981,7 @@ disclosure of JSON Web Token (JWT) claims.</t>
         </reference>
       </references>
     </references>
-    <?line 2396?>
+    <?line 2400?>
 
 <section numbered="false" anchor="change-log">
       <name>Change Log</name>
