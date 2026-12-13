@@ -22,6 +22,11 @@ credential. CB §10 lists the cases:
 - ``key_types`` holding one token (form ``FAIL``) and naming an unlisted token (signatures
   ``NOT_CHECKED``, and a revocation by that key does not apply);
 - a valid binding that names neither half's key: it does not bind the pair;
+- bindings with a ``p256`` key (CB §3.3, §4.1, §9.5): an Ed25519 key bound to it and a ``p256`` key
+  bound to the ``bip340`` key (valid, both prefixes); signatures that fail (another key, another
+  record, high-S, DER, r or s out of range, the point at infinity, a key in its form off the curve
+  or with x >= p); keys and nonces not in their form (form ``FAIL``); and a revocation by the
+  ``p256`` key, which applies, and its high-S twin, which does not. None binds the pair;
 - a revocation list a using profile declared complete (CB §5.1): ones that count (revocation
   ``PASS``), including one under a ``max_age`` of 10^10 seconds and one that holds a statement by a
   key the binding does not bind (ignored); ones that hold a statement that applies (``FAIL``), under
@@ -36,9 +41,10 @@ fixed for these vectors only and are not registered (CB §10).
 
 Output: ``vectors/controller-binding-v0/`` (or ``--out DIR``). Deterministic: no clock, no
 randomness. ``README.md`` is never rewritten; every file in the directory is listed in
-``SHA256SUMS``. Dependencies: the standard library, ``cryptography`` (Ed25519 only) and the
+``SHA256SUMS``. Dependencies: the standard library, ``cryptography`` (Ed25519 and P-256) and the
 generators beside this script, for their encodings, keys, halves and contract. BIP-340 signing is
 written here from BIP-340 itself, with the all-zero ``aux_rand``, so it is deterministic too.
+P-256 signing is ``cryptography``'s RFC 6979 deterministic ECDSA, normalised to low-S.
 """
 from __future__ import annotations
 
@@ -49,7 +55,10 @@ from pathlib import Path
 from typing import Any
 
 import generate_coverage_declaration_v0_vectors as coverage_vectors
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature, encode_dss_signature
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from generate_coverage_declaration_v0_vectors import CONTRACT, CONTRACT_DIGEST, CONTRACT_REF, half
 from generate_interop_profile_v0_vectors import EC_SCHEMA, PROFILE, jcs, sha, shx
@@ -140,6 +149,44 @@ CREATED_AT = 1790812800  # ISSUED, as the signer's clock gives it; nothing check
 NOSTR_NONCES = [shx(f"controller-binding-v0 vectors: nonce {i}".encode())[:32] for i in (1, 2)]
 
 
+# CB §3.3 and §4.1: ``p256`` keys. Each private scalar is SHA-256(seed_label) mod (n - 1) + 1.
+P256_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+P256_P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
+P256_B = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
+P256_LABELS = {
+    "agent-p256": "controller-binding-v0 vectors: an agent's P-256 key (p256)",
+    "device-p256": "controller-binding-v0 vectors: a device's P-256 key (p256)",
+    "stranger-p256": "controller-binding-v0 vectors: a P-256 key the binding does not name (p256)",
+}
+P256_PRIV = {name: ec.derive_private_key(int.from_bytes(sha(label.encode()), "big") % (P256_N - 1) + 1,
+                                        ec.SECP256R1()) for name, label in P256_LABELS.items()}
+for _name, _key in P256_PRIV.items():
+    PUB[_name] = _key.public_key().public_bytes(Encoding.X962, PublicFormat.CompressedPoint).hex()
+# The valid cases use both prefixes of the compressed form.
+assert {PUB["agent-p256"][:2], PUB["device-p256"][:2]} == {"02", "03"}
+# CB §9.5: a record with a p256 key carries a nonce of 128 random bits; fixed here, and longer than
+# the 32-character minimum.
+P256_NONCES = [shx(f"controller-binding-v0 vectors: p256 nonce {i}".encode())[:40] for i in (1, 2)]
+
+# The key type of each key that is not ed25519.
+KEY_TYPE = {NOSTR: "bip340", **{name: "p256" for name in P256_LABELS}}
+
+
+def p256_rs(name: str, data: bytes) -> tuple[int, int]:
+    """RFC 6979 deterministic ECDSA P-256 with SHA-256 over ``data``, low-S (CB §4.1)."""
+    r, s = decode_dss_signature(P256_PRIV[name].sign(data, ec.ECDSA(hashes.SHA256(), deterministic_signing=True)))
+    return r, min(s, P256_N - s)
+
+
+def rs_hex(r: int, s: int) -> str:
+    return (r.to_bytes(32, "big") + s.to_bytes(32, "big")).hex()
+
+
+def p256_sig(name: str, data: bytes) -> str:
+    """CB §4.1: a ``p256`` sig, r || s in 128 lowercase hex characters."""
+    return rs_hex(*p256_rs(name, data))
+
+
 def nostr_sig(version: str, signed_octets: bytes, *, kind: int = NOSTR_KIND, digest: str | None = None,
               created_at: Any = CREATED_AT) -> dict:
     """CB §4.1: the signing event's BIP-340 signature, with its ``created_at``."""
@@ -175,10 +222,18 @@ NOT_AFTER = "2027-10-01T00:00:00Z"
 EVAL = "2026-10-19T01:00:00Z"
 
 
-def signed(body: dict, signer: str) -> dict:
+def sign_as(signer: str, version: str, data: bytes) -> Any:
+    """``signer``'s sig over ``data`` as its key type signs (CB §4.1)."""
     if signer == NOSTR:
-        return dict(body, sig=nostr_sig(body["revocation_version"], jcs(body).encode()))
-    return dict(body, sig=PRIV[signer].sign(jcs(body).encode()).hex())
+        return nostr_sig(version, data)
+    if KEY_TYPE.get(signer) == "p256":
+        return p256_sig(signer, data)
+    return PRIV[signer].sign(data).hex()
+
+
+def signed(body: dict, signer: str) -> dict:
+    version = body.get("revocation_version", "")
+    return dict(body, sig=sign_as(signer, version, jcs(body).encode()))
 
 
 def octets(value: dict) -> dict:
@@ -190,21 +245,20 @@ def binding(claim: str, holders: tuple[str, str], *, signers: tuple[str, ...] | 
             typed: bool | None = None, types: list[Any] | None = None, **added: Any) -> dict:
     """A binding record over the two named keys (CB §3), signed by ``signers`` (default: both keys,
     in the order of ``keys``) over the record without ``sigs`` (CB §4), each key as its type signs
-    (CB §4.1). ``key_types`` is present when a key is the ``bip340`` key, unless ``typed`` is
-    False; ``types`` sets it as given."""
+    (CB §4.1). ``key_types`` is present when a key is the ``bip340`` or a ``p256`` key, unless
+    ``typed`` is False; ``types`` sets it as given."""
     keys = sorted(PUB[h] for h in holders)
     by_key = {PUB[h]: h for h in holders}
     body = {"binding_version": "controller-binding/0", "claim": claim, "method": method or METHODS[claim],
             "keys": keys, "issued_at": ISSUED, "not_before": ISSUED, "not_after": not_after,
             "revocation": "revocation_statement/0", "nonce": nonce, **added}
-    if typed if typed is not None else NOSTR in holders:
-        body["key_types"] = ["bip340" if by_key[k] == NOSTR else "ed25519" for k in keys]
+    if typed if typed is not None else any(h in KEY_TYPE for h in holders):
+        body["key_types"] = [KEY_TYPE.get(by_key[k], "ed25519") for k in keys]
     if types is not None:
         body["key_types"] = types
     names = signers if signers is not None else tuple(by_key[k] for k in keys)
     data = jcs(body).encode()
-    return dict(body, sigs=[{"key_id": PUB[n], "sig": nostr_sig("controller-binding/0", data) if n == NOSTR
-                             else PRIV[n].sign(data).hex()} for n in names])
+    return dict(body, sigs=[{"key_id": PUB[n], "sig": sign_as(n, "controller-binding/0", data)} for n in names])
 
 
 def binding_digest(record: dict) -> str:
@@ -548,6 +602,137 @@ def cases() -> list[dict]:
     listed("complete-list-malformed-revoked",
            "A malformed declaration beside a list that holds a statement by a bound key before the halves",
            r, declared(r, [revocation(r, "producer-b", "2026-10-12T00:00:00Z")], extra=sig), False, "FAIL")
+
+    out += p256_cases()
+    return out
+
+
+def resigned(record: dict, p256: str, *, key: str | None = None, sig: Any = None, nonce: str | None = None,
+             signed_by: str | None = None) -> dict:
+    """``record`` with its ``p256`` key's identifier replaced by ``key`` (keys re-sorted, key_types
+    following), its nonce by ``nonce``, and its ``p256`` entry's sig by ``sig`` (default: a valid sig
+    by ``signed_by``, by default that key, over the new signing input). Every other key signs the new
+    record again, so only the p256 side can fail (CB §4)."""
+    old = PUB[p256]
+    key = key or old
+    pairs = sorted(zip(record["keys"], record["key_types"]), key=lambda kt: key if kt[0] == old else kt[0])
+    body = {k: v for k, v in record.items() if k != "sigs"}
+    body["keys"] = [key if k == old else k for k, _ in pairs]
+    body["key_types"] = [t for _, t in pairs]
+    if nonce is not None:
+        body["nonce"] = nonce
+    data = jcs(body).encode()
+    names = {PUB[n]: n for n in PUB}
+    sigs = []
+    for k in body["keys"]:
+        if k == key:
+            entry = sig if sig is not None else sign_as(signed_by or p256, "controller-binding/0", data)
+        else:
+            entry = sign_as(names[k], "controller-binding/0", data)
+        sigs.append({"key_id": k, "sig": entry})
+    return dict(body, sigs=sigs)
+
+
+def with_p256_sig(record: dict, p256: str, sig: str) -> dict:
+    """``record`` with the ``p256`` key's sig replaced by ``sig``."""
+    return dict(record, sigs=[dict(e, sig=sig) if e["key_id"] == PUB[p256] else e for e in record["sigs"]])
+
+
+def p256_cases() -> list[dict]:
+    """CB §3.3 and §4.1: the ``p256`` key type. None of these binds the pair, whose keys are both
+    Ed25519; they pin each key's form, the signature's form and the ECDSA verification."""
+    out = []
+    agent = "agent-p256"
+    aa = ("producer-a", agent)
+    m1, m2 = P256_NONCES
+    sig_fail = ok(controller_binding_signatures="FAIL")
+    form_fail = {"controller_binding_form": "FAIL"}
+
+    def add(cid: str, title: str, cites: list[str], record: dict, props: dict, **kw: Any) -> None:
+        fails = [p for p, v in props.items() if v == "FAIL"]
+        out.append(case(cid, title, cites, record, props, binds_pair=False, applies=False,
+                        independence="NOT_CHECKED", reason=None, fails=fails, **kw))
+
+    base = binding("same_controller_asserted", aa, nonce=m1)
+    signing_input = jcs({k: v for k, v in base.items() if k != "sigs"}).encode()
+    r_ok, s_ok = p256_rs(agent, signing_input)
+
+    add("valid-p256-key", "A half's Ed25519 key bound to a p256 key, each signing as its type signs",
+        ["CB §3.3", "CB §4.1", "CB §6.1", "CB §6.2", "IP §6.7.4"], base, ok())
+
+    r = binding("same_controller_asserted", ("device-p256", NOSTR), nonce=m2)
+    add("valid-p256-nostr", "A p256 key bound to a bip340 (Nostr) key: neither is a half's key",
+        ["CB §3.3", "CB §4.1", "CB §6.1", "CB §6.2"], r, ok())
+
+    add("p256-wrong-key", "The p256 key's sig is a valid signature over the record by another P-256 key",
+        ["CB §4", "CB §4.1", "CB §6.1"], with_p256_sig(base, agent, p256_sig("stranger-p256", signing_input)),
+        sig_fail)
+
+    other = binding("same_controller_asserted", aa, nonce=m2)
+    add("p256-other-record", "The p256 key's sig is over another record of the same keys (another nonce)",
+        ["CB §4", "CB §4.1", "CB §6.1"],
+        with_p256_sig(base, agent, p256_sig(agent, jcs({k: v for k, v in other.items() if k != "sigs"}).encode())),
+        sig_fail)
+
+    add("p256-high-s", "The p256 signature with s replaced by n - s: valid ECDSA, but not the low-S form",
+        ["CB §4.1", "CB §6.1", "CB §9.5"], with_p256_sig(base, agent, rs_hex(r_ok, P256_N - s_ok)), sig_fail)
+
+    add("p256-sig-der", "The p256 signature in DER, as hex, instead of r || s",
+        ["CB §4.1", "CB §6.1"], with_p256_sig(base, agent, encode_dss_signature(r_ok, s_ok).hex()), sig_fail)
+
+    for cid, rr, ss, what in [("p256-sig-r-zero", 0, s_ok, "r is 0"),
+                              ("p256-sig-s-zero", r_ok, 0, "s is 0"),
+                              ("p256-sig-r-is-n", P256_N, s_ok, "r is n, the order of P-256")]:
+        add(cid, f"A p256 signature whose {what}", ["CB §4.1", "CB §6.1"],
+            with_p256_sig(base, agent, rs_hex(rr, ss)), sig_fail)
+
+    # r and s chosen so that u1*G + u2*Q is the point at infinity: with d the key's scalar,
+    # u1 + u2*d = (e + r*d) / s = 0 when r = -e / d mod n.
+    e = int.from_bytes(sha(signing_input), "big")
+    d = P256_PRIV[agent].private_numbers().private_value
+    r_inf = (-e * pow(d, -1, P256_N)) % P256_N
+    add("p256-sig-infinity", "A p256 signature for which the verification sum is the point at infinity",
+        ["CB §4.1", "CB §6.1"], with_p256_sig(base, agent, rs_hex(r_inf, 1)), sig_fail)
+
+    # A compressed key whose x has no y on P-256.
+    x = 1
+    while True:
+        rhs = (pow(x, 3, P256_P) - 3 * x + P256_B) % P256_P
+        if pow(rhs, (P256_P - 1) // 2, P256_P) not in (0, 1):
+            break
+        x += 1
+    add("p256-key-off-curve", "A p256 key in its form whose x is not on P-256",
+        ["CB §3.1", "CB §4.1", "CB §6.1"], resigned(base, agent, key="02" + x.to_bytes(32, "big").hex()), sig_fail)
+
+    # x = 5 is on P-256, so a verifier that reduced p + 5 mod p would decode a point.
+    add("p256-key-x-too-large", "A p256 key in its form whose x is p + 5, not below p",
+        ["CB §3.1", "CB §4.1", "CB §6.1"], resigned(base, agent, key="02" + (P256_P + 5).to_bytes(32, "big").hex()),
+        sig_fail)
+
+    uncompressed = P256_PRIV[agent].public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint).hex()
+    for cid, key, what in [("p256-key-uncompressed", uncompressed, "in the uncompressed SEC 1 form (130 characters)"),
+                           ("p256-key-prefix-04", "04" + PUB[agent][2:], "of 66 characters starting 04"),
+                           ("p256-key-uppercase", PUB[agent].upper(), "in uppercase hexadecimal")]:
+        add(cid, f"A p256 key {what}", ["CB §3.1", "CB §3.3", "CB §6.1"], resigned(base, agent, key=key), form_fail)
+
+    add("p256-key-read-as-ed25519", "A p256 key and an Ed25519 key with no key_types: both are read as ed25519",
+        ["CB §3.1", "CB §3.3", "CB §6.1"], binding("same_controller_asserted", aa, typed=False, nonce=m1), form_fail)
+
+    add("p256-nonce-short", "A binding with a p256 key whose nonce is not 32 hex characters",
+        ["CB §3.1", "CB §9.5", "CB §6.1"], binding("same_controller_asserted", aa, nonce="ceremony-1"), form_fail)
+
+    add("p256-nonce-uppercase", "A binding with a p256 key whose nonce is uppercase hex",
+        ["CB §3.1", "CB §9.5", "CB §6.1"], binding("same_controller_asserted", aa, nonce=m1.upper()), form_fail)
+
+    add("p256-revoked", "A revocation by the p256 key, before the halves",
+        ["CB §4.1", "CB §5", "CB §6.1"], base, ok(controller_binding_revocation="FAIL"),
+        revocations=[revocation(base, agent, "2026-10-12T00:00:00Z")])
+
+    statement = revocation(base, agent, "2026-10-12T00:00:00Z")
+    rs = bytes.fromhex(statement["sig"])
+    statement["sig"] = rs_hex(int.from_bytes(rs[:32], "big"), P256_N - int.from_bytes(rs[32:], "big"))
+    add("p256-revoked-high-s", "The same revocation with its signature's s replaced by n - s: it does not apply",
+        ["CB §4.1", "CB §5", "CB §6.1", "CB §9.5"], base, ok(), revocations=[statement])
     return out
 
 
@@ -572,10 +757,13 @@ def build() -> dict[str, bytes]:
         "spec": SPEC,
         "test_keys": {
             "note": ("TEST-ONLY. Each private key is the 32-byte Ed25519 seed SHA-256(seed_label), except "
-                     "operator-nostr, whose BIP-340 secret key is SHA-256(seed_label)."),
+                     "operator-nostr, whose BIP-340 secret key is SHA-256(seed_label), and the p256 keys, whose "
+                     "P-256 scalar is SHA-256(seed_label) mod (n - 1) + 1."),
             "keys": {**{name: {"seed_label": labels[name], "public": PUB[name]}
                         for name in ("producer-a", "producer-b", "producer-c", "credential-issuer", "other-issuer")},
-                     NOSTR: {"seed_label": NOSTR_LABEL, "public": PUB[NOSTR], "key_type": "bip340"}},
+                     NOSTR: {"seed_label": NOSTR_LABEL, "public": PUB[NOSTR], "key_type": "bip340"},
+                     **{name: {"seed_label": label, "public": PUB[name], "key_type": "p256"}
+                        for name, label in P256_LABELS.items()}},
         },
         "contract": {"document": CONTRACT, "document_jcs": jcs(CONTRACT), "contract_ref": CONTRACT_REF,
                      "contract_digest": CONTRACT_DIGEST, "schema": EC_SCHEMA},

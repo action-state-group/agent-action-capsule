@@ -66,7 +66,8 @@
 //! Features: `cll` enables `cll_material` and depends on
 //! checkpointed-local-log; `receipt` enables `receipt`; `acceptance` enables
 //! `acceptance`, with no new dependency; `controller-binding` enables
-//! `controller_binding` and depends on k256 for BIP-340. With no features the
+//! `controller_binding` and depends on k256 for BIP-340 and p256 for ECDSA
+//! P-256. With no features the
 //! crate is the protocol core above, with no checkpointed-local-log
 //! dependency.
 //!

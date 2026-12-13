@@ -529,6 +529,7 @@ with the NIPs (that document's CB-8). Conformance vectors:
 |---|---|
 | `ed25519` | Key type. The key identifier is a raw Ed25519 public key (RFC 8032); the key signs with Ed25519 over the signed octets. |
 | `bip340` | Key type. The key identifier is a BIP-340 x-only secp256k1 public key, as a Nostr identity is; the key signs a Nostr event (NIP-01) of kind 3374, with no tags, whose `content` is the signed object's version and the SHA-256 of its signed octets (`<version>:<digest>`); `sig` carries the event's `created_at` and its BIP-340 signature. |
+| `p256` | Key type. The key identifier is a P-256 public key in the SEC 1 compressed form, 66 lowercase hexadecimal characters starting `02` or `03`; the key signs with ECDSA P-256 and SHA-256 over the signed octets, and `sig` is r and s, 32 octets each, as 128 lowercase hexadecimal characters, with s at most n/2 (low-S). |
 | `3374` | Nostr event kind of the `bip340` signing event. Its events are signatures over one binding record or revocation statement, and are not published. |
 
 ### Provisional: person signature key types

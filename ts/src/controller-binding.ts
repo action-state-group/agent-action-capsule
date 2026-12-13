@@ -1,5 +1,6 @@
 import { verifyBip340 } from "./bip340.js";
 import { verifyEd25519Strict } from "./ed25519-strict.js";
+import { verifyP256 } from "./p256.js";
 import {
   asJsonObject,
   decodeStrictJson,
@@ -42,6 +43,7 @@ export const METHOD_DUAL_SIGNATURE_CREDENTIAL = "dual_signature_credential/0";
 
 export const KEY_ED25519 = "ed25519";
 export const KEY_BIP340 = "bip340";
+export const KEY_P256 = "p256";
 const NOSTR_KIND = 3374;
 /** The largest `created_at` a bip340 signature may carry: 2^53 - 1. */
 const MAX_CREATED_AT = 2n ** 53n - 1n;
@@ -99,7 +101,9 @@ const COMMON = [
 
 const HEX128 = /^[0-9a-f]{128}$/u;
 const HEX64 = /^[0-9a-f]{64}$/u;
-/** The nonce of a record naming a bip340 key (CB §3.1, §9.3). */
+/** A p256 key identifier: the SEC 1 compressed point (CB §3.3). */
+const P256_KEY = /^0[23][0-9a-f]{64}$/u;
+/** The nonce of a record naming a bip340 or p256 key (CB §3.1, §9.3, §9.5). */
 const NONCE32 = /^[0-9a-f]{32,}$/u;
 const PROFILE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/u;
 const RECORD_TIME =
@@ -166,6 +170,15 @@ const isObject = (value: unknown): value is Obj =>
   asJsonObject(value as ParsedJson) !== undefined;
 const isKey = (value: unknown): value is string =>
   typeof value === "string" && HEX64.test(value);
+
+/**
+ * A key identifier in its key type's form (CB §3.1, §3.3): 66 lowercase hex
+ * starting 02 or 03 for p256, 64 lowercase hex for every other type.
+ */
+const isKeyOf = (value: unknown, keyType: string): value is string =>
+  keyType === KEY_P256
+    ? typeof value === "string" && P256_KEY.test(value)
+    : isKey(value);
 
 function hasMembers(value: Obj, names: readonly string[]): boolean {
   const own = Object.keys(value);
@@ -379,12 +392,26 @@ function wellFormed(r: Obj): boolean {
   if (typeof method !== "string") return false;
   for (const other of Object.values(CLAIMS))
     if (other.method === method && method !== spec.method) return false;
+  // key_types first, then each key in the form of the type at its position
+  // (§3.1).
+  let types: readonly [string, string] = [KEY_ED25519, KEY_ED25519];
+  if (Object.hasOwn(r, "key_types")) {
+    const list = r.key_types;
+    if (
+      !Array.isArray(list) ||
+      list.length !== 2 ||
+      typeof list[0] !== "string" ||
+      typeof list[1] !== "string"
+    )
+      return false;
+    types = [list[0], list[1]];
+  }
   const keys = r.keys;
   if (
     !Array.isArray(keys) ||
     keys.length !== 2 ||
-    !isKey(keys[0]) ||
-    !isKey(keys[1]) ||
+    !isKeyOf(keys[0], types[0]) ||
+    !isKeyOf(keys[1], types[1]) ||
     keys[0] >= keys[1]
   )
     return false; // ascending, so also distinct
@@ -402,19 +429,13 @@ function wellFormed(r: Obj): boolean {
   if (r.revocation !== REVOCATION_METHOD) return false;
   const nonce = r.nonce;
   if (typeof nonce !== "string") return false;
-  if (Object.hasOwn(r, "key_types")) {
-    const list = r.key_types;
-    if (
-      !Array.isArray(list) ||
-      list.length !== 2 ||
-      typeof list[0] !== "string" ||
-      typeof list[1] !== "string"
-    )
-      return false;
-    // A bip340 key is often a public Nostr identity, so the nonce alone keeps
-    // a listed binding digest from being matched to guessed keys.
-    if (list.includes(KEY_BIP340) && !NONCE32.test(nonce)) return false;
-  }
+  // A bip340 or p256 key is often a published key, so the nonce alone keeps
+  // a listed binding digest from being matched to guessed keys (§9.3, §9.5).
+  if (
+    (types.includes(KEY_BIP340) || types.includes(KEY_P256)) &&
+    !NONCE32.test(nonce)
+  )
+    return false;
   if (!Array.isArray(r.sigs)) return false;
   for (const entry of r.sigs)
     if (!isObject(entry) || !hasMembers(entry, ["key_id", "sig"])) return false;
@@ -478,6 +499,17 @@ function verifyNostr(
   return verifyBip340(key, sha256(encoder.encode(event)), text);
 }
 
+/** Check a p256 key's hex sig, r || s, low-S (CB §4.1). */
+function verifyP256Hex(
+  key: string,
+  sig: unknown,
+  message: Uint8Array,
+): boolean {
+  if (typeof sig !== "string" || !HEX128.test(sig) || !P256_KEY.test(key))
+    return false;
+  return verifyP256(hexToBytes(key), message, hexToBytes(sig));
+}
+
 /** A key type §3.3 does not list never verifies (CB §4.1). */
 async function verifySig(
   key: string,
@@ -488,6 +520,7 @@ async function verifySig(
 ): Promise<boolean> {
   if (keyType === KEY_ED25519) return verifyHex(key, sig, signed);
   if (keyType === KEY_BIP340) return verifyNostr(key, sig, version, signed);
+  if (keyType === KEY_P256) return verifyP256Hex(key, sig, signed);
   return false;
 }
 
@@ -499,7 +532,8 @@ async function signatures(
 ): Promise<string> {
   if (r.method !== CLAIMS[r.claim as string]!.method) return STATUS_NOT_CHECKED;
   for (const t of types)
-    if (t !== KEY_ED25519 && t !== KEY_BIP340) return STATUS_NOT_CHECKED;
+    if (t !== KEY_ED25519 && t !== KEY_BIP340 && t !== KEY_P256)
+      return STATUS_NOT_CHECKED;
   let input: Uint8Array;
   try {
     input = jcs(without(r, "sigs"));

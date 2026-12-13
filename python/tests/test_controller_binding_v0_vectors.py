@@ -6,7 +6,8 @@ Every case is run from its inputs alone, by an evaluator written here from
 
 - the halves' signatures and agreement;
 - the binding properties of CB §6.1, with each key signing as its type says (CB §3.3, §4.1): an
-  ``ed25519`` key with Ed25519, a ``bip340`` key with a Nostr event checked here under BIP-340;
+  ``ed25519`` key with Ed25519, a ``bip340`` key with a Nostr event checked here under BIP-340, a
+  ``p256`` key with ECDSA P-256 checked by ``cryptography`` plus the low-S and range rules here;
 - a revocation list a using profile declared complete, and whether its declaration counts
   (CB §5.1);
 - whether the binding binds the pair and applies to it (CB §6.2);
@@ -38,7 +39,10 @@ import pytest
 pytest.importorskip("cryptography")
 
 from cryptography.exceptions import InvalidSignature  # noqa: E402
+from cryptography.hazmat.primitives import hashes  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric import ec  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature  # noqa: E402
 
 from agent_action_capsule.canonical import jcs  # noqa: E402
 
@@ -61,6 +65,7 @@ REVOCATION_MEMBERS = {"revocation_version", "binding", "key_id", "revoked_at", "
 CREDENTIAL_MEMBERS = {"issued_at", "issuer", "keys", "organization", "sig"}
 HEX64 = re.compile(r"[0-9a-f]{64}")
 HEX128 = re.compile(r"[0-9a-f]{128}")
+P256_KEY = re.compile(r"0[23][0-9a-f]{64}")
 NONCE = re.compile(r"[0-9a-f]{32,}")
 TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 
@@ -157,7 +162,25 @@ def bip340_ok(key: bytes, msg: bytes, sig: bytes) -> bool:
 
 # CB §4.1.
 NOSTR_KIND = 3374
-KEY_TYPES = {"ed25519", "bip340"}
+KEY_TYPES = {"ed25519", "bip340", "p256"}
+P256_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+
+
+def p256_ok(key_hex: str, sig: Any, data: bytes, rules: Rules) -> bool:
+    """CB §4.1: ``sig`` is r || s in 128 lowercase hex, 1 <= r < n, 1 <= s <= n/2, and ECDSA P-256
+    with SHA-256 over ``data`` verifies under the compressed key; ``cryptography`` decodes the key
+    (refusing one not on the curve) and checks the signature."""
+    if not (isinstance(sig, str) and HEX128.fullmatch(sig)):
+        return False
+    r, s = int.from_bytes(bytes.fromhex(sig[:64]), "big"), int.from_bytes(bytes.fromhex(sig[64:]), "big")
+    if not (1 <= r < P256_N and 1 <= s < P256_N) or (rules.p256_low_s and s > P256_N // 2):
+        return False
+    try:
+        key = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), bytes.fromhex(key_hex))
+        key.verify(encode_dss_signature(r, s), data, ec.ECDSA(hashes.SHA256()))
+    except (InvalidSignature, ValueError, TypeError):
+        return False
+    return True
 MAX_CREATED_AT = 2**53 - 1
 
 
@@ -191,6 +214,8 @@ def sig_ok(key_hex: str, key_type: str, sig: Any, version: str, signed_octets: b
         return nostr_ok(key_hex, sig, version, signed_octets, rules)
     if key_type == "ed25519":
         return isinstance(sig, str) and HEX128.fullmatch(sig) is not None and ed25519_ok(key_hex, sig, signed_octets)
+    if key_type == "p256":
+        return p256_ok(key_hex, sig, signed_octets, rules)
     return False  # §3.3: a key type the verifier does not know never verifies
 
 
@@ -241,6 +266,9 @@ class Rules:
     event_kind: bool = True                 # §4.1: the signing event is of kind 3374
     created_at_form: bool = True            # §4.1: created_at is an integer in 0..2^53-1
     bip340_nonce: bool = True               # §3.1, §9.3: a bip340 binding's nonce is 32+ hex
+    p256_nonce: bool = True                 # §3.1, §9.5: a p256 binding's nonce is 32+ hex
+    p256_key_form: bool = True              # §3.1, §3.3: a p256 key is 66 lowercase hex, 02 or 03 first
+    p256_low_s: bool = True                 # §4.1, §9.5: only the low-S encoding is a p256 signature
     list_declared: bool = True              # §5.1: PASS only under a declaration that counts
     list_covers_t: bool = True              # §5.1: as_of is not earlier than any T
     list_max_age: bool = True               # §5.1: E is at most max_age seconds after as_of
@@ -268,11 +296,24 @@ def form_ok(r: Any, rules: Rules) -> bool:
     if (rules.bip340_nonce and "bip340" in r.get("key_types", [])
             and not (isinstance(r["nonce"], str) and NONCE.fullmatch(r["nonce"]))):
         return False  # §3.1, §9.3
+    if (rules.p256_nonce and "p256" in r.get("key_types", [])
+            and not (isinstance(r["nonce"], str) and NONCE.fullmatch(r["nonce"]))):
+        return False  # §3.1, §9.5
     other_claims = {m for c, (m, _) in CLAIMS.items() if c != r["claim"]} - {method}
     if not isinstance(r["method"], str) or r["method"] in other_claims:
         return False
     keys = r["keys"]
-    if not (isinstance(keys, list) and len(keys) == 2 and all(is_hex64(k) for k in keys) and keys == sorted(keys)):
+    types = r.get("key_types", ["ed25519", "ed25519"])
+
+    def key_form(k: Any, t: str) -> bool:  # §3.1: each key in its type's form
+        if t != "p256":
+            return is_hex64(k)
+        if not rules.p256_key_form:  # the defect: any SEC 1 encoding, in any case
+            return isinstance(k, str) and re.fullmatch(r"(0[23][0-9a-fA-F]{64}|04[0-9a-fA-F]{128})", k) is not None
+        return isinstance(k, str) and P256_KEY.fullmatch(k) is not None
+
+    if not (isinstance(keys, list) and len(keys) == 2 and all(key_form(k, t) for k, t in zip(keys, types))
+            and keys == sorted(keys)):
         return False
     if rules.distinct_keys and keys[0] == keys[1]:
         return False
@@ -485,7 +526,7 @@ def comparable(expected: dict) -> dict:
 
 
 def test_corpus_shape_and_pins():
-    assert DATA["count"] == len(CASES) == 42
+    assert DATA["count"] == len(CASES) == 62
     assert sha(DATA["contract"]["document_jcs"].encode()) == DATA["contract"]["contract_digest"]
     for case in CASES:
         assert case["pins"]["contract_digest"] == DATA["contract"]["contract_digest"]
@@ -503,6 +544,11 @@ def test_test_keys_derive_from_their_labels():
         secret = hashlib.sha256(k["seed_label"].encode()).digest()
         if k.get("key_type") == "bip340":
             assert _mul(_G, int.from_bytes(secret, "big"))[0].to_bytes(32, "big").hex() == k["public"]
+            continue
+        if k.get("key_type") == "p256":
+            scalar = int.from_bytes(secret, "big") % (P256_N - 1) + 1
+            public = ec.derive_private_key(scalar, ec.SECP256R1()).public_key()
+            assert public.public_bytes(Encoding.X962, PublicFormat.CompressedPoint).hex() == k["public"]
             continue
         priv = Ed25519PrivateKey.from_private_bytes(secret)
         assert priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex() == k["public"]
@@ -590,6 +636,9 @@ DEFECTS = {
     "a Nostr event of any kind signs": replace(SPEC, event_kind=False),
     "any nonce with a bip340 key": replace(SPEC, bip340_nonce=False),
     "any created_at": replace(SPEC, created_at_form=False),
+    "any nonce with a p256 key": replace(SPEC, p256_nonce=False),
+    "a p256 key in any SEC 1 encoding or case": replace(SPEC, p256_key_form=False),
+    "a high-S p256 signature verifies": replace(SPEC, p256_low_s=False),
     "no declaration needed: PASS when nothing received applies": replace(SPEC, list_declared=False),
     "a list counts whatever T": replace(SPEC, list_covers_t=False),
     "no freshness bound": replace(SPEC, list_max_age=False),
@@ -611,10 +660,11 @@ def test_every_defective_evaluator_is_caught(name):
 
 def test_a_binding_naming_neither_half_is_the_case_that_catches_membership_agreement():
     """no-half-key-bound is the case a port deciding binds_pair by whether the record names both halves' keys
-    alike fails on (agent-action-capsule#468): other-keys names one of them, so it does not tell."""
+    alike fails on (agent-action-capsule#468): other-keys names one of them, so it does not tell.
+    valid-p256-nostr, the other valid binding of two keys neither half is under, fails it too."""
     rules = DEFECTS["a pair is bound when the record names both or neither"]
     caught = [c["id"] for c in CASES if evaluate(c, rules) != comparable(c["expected"])]
-    assert caught == ["no-half-key-bound"]
+    assert caught == ["no-half-key-bound", "valid-p256-nostr"]
 
 
 def test_revocation_is_pass_only_under_a_declaration_that_counts():
@@ -762,3 +812,22 @@ BIP340_ROWS = [
 def test_the_bip340_check_agrees_with_the_bips_vectors(row):
     key, msg, sig, valid = BIP340_ROWS[row]
     assert bip340_ok(bytes.fromhex(key), bytes.fromhex(msg), bytes.fromhex(sig)) is valid
+
+
+# CB §4.1: x(R) can lie in [n, p), so a verifier compares x(R) mod n with r. The key was solved
+# from the signature (Q = u2^-1 (R - u1 G), R the point with the least x >= n), so nobody holds its
+# private key. The same triple is in each implementation's p256 unit tests.
+X_R_WRAPS = {
+    "key": "023779ece93630d3ecb41ca8f3f81dafb23ceb56e8e48fe1b28f013da5184eb640",
+    "message": b"controller-binding-v0: x(R) >= n known-answer test",
+    "sig": "00" * 31 + "03" + "00" * 31 + "01",
+}
+
+
+def test_p256_x_of_r_wraps_past_n():
+    k = X_R_WRAPS
+    assert p256_ok(k["key"], k["sig"], k["message"], SPEC)
+    from agent_action_capsule.controller_binding import verify_p256
+
+    assert verify_p256(bytes.fromhex(k["key"]), k["message"], bytes.fromhex(k["sig"]))
+    assert not verify_p256(bytes.fromhex(k["key"]), k["message"] + b".", bytes.fromhex(k["sig"]))
