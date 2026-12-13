@@ -39,12 +39,12 @@ func bindingCases(t *testing.T) map[string]bindingCase {
 		Cases []bindingCase `json:"cases"`
 	}
 	require.NoError(t, decoder.Decode(&file))
-	require.Equal(t, json.Number("14"), file.Count)
+	require.Equal(t, json.Number("15"), file.Count)
 	cases := map[string]bindingCase{}
 	for _, c := range file.Cases {
 		cases[c.ID] = c
 	}
-	require.Len(t, cases, 14)
+	require.Len(t, cases, 15)
 	return cases
 }
 

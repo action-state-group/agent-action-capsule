@@ -243,7 +243,7 @@ def test_generator_reproduces_every_file_byte_for_byte(tmp_path):
 def test_the_three_required_join_states_are_present():
     derived = {c["expect"]["joins"][0]["derived"] for c in CASES.values()}
     assert {"agree", "unjoined", None, "one_sided"} <= derived
-    assert DATA["count"] == len(CASES) == 14
+    assert DATA["count"] == len(CASES) == 15
 
 
 def test_an_empty_member_whose_checkpoint_does_not_verify_has_no_key():

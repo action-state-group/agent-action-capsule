@@ -1,5 +1,5 @@
 // The composed/v1 controller_binding join (draft-mih-zhang-agent-disclosure-bundle-02,
-// "Controller Binding Records" and "Joins"): the 14 cases of
+// "Controller Binding Records" and "Joins"): the 15 cases of
 // vectors/bundle/composed-controller-binding/, read as go/bundle's
 // TestComposedControllerBindingVectors reads them. The delivered binding
 // records and revocation statements are options beside the Bundle.
@@ -131,9 +131,9 @@ function expectShape(
 }
 
 describe("composed controller_binding vectors", () => {
-  it("has 14 cases", () => {
-    expect(FILE.count).toBe(14);
-    expect(FILE.cases).toHaveLength(14);
+  it("has 15 cases", () => {
+    expect(FILE.count).toBe(15);
+    expect(FILE.cases).toHaveLength(15);
   });
   for (const c of FILE.cases)
     it(c.id, async () => {

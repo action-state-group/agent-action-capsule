@@ -143,7 +143,7 @@ def _options(case: dict) -> c.ComposedOptions:
 
 @pytest.mark.parametrize("case", BINDING, ids=[x["id"] for x in BINDING])
 def test_controller_binding_vectors(case):
-    assert len(BINDING) == 14
+    assert len(BINDING) == 15
     block = _block(case["container"])
     assert c.composed_digest_preimage(block).decode() == case["expect"]["canonical_preimage"]
     composed = _composed(verify_bundle(case["container"], composed_options=_options(case)))
