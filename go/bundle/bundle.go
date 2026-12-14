@@ -271,7 +271,8 @@ func EmptyHistory(bundle map[string]interface{}) bool {
 // emptyHistoryForm is graph closure for an empty-history Bundle: nothing to
 // close, so it passes when the Bundle is well formed. records_mode is
 // complete, payloads_mode none, no certificate, disclosures or disclosure
-// record is carried, and a checkpoint does not state its cose as null.
+// record is carried, and a checkpoint, when present, is an object that does
+// not state its cose as null.
 func emptyHistoryForm(bundle map[string]interface{}) ClaimResult {
 	var findings []string
 	if bundle["bundle_version"] != "2" || bundle["bundle_kind"] != "evidence-bundle/v2" {

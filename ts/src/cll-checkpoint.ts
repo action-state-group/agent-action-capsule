@@ -146,7 +146,7 @@ export async function requireCheckpointKeySupport(
     (verify.length < 2 && (await loadCheckpointOutcome()) === undefined)
   )
     throw new Error(
-      "checkpointKeys needs @action-state-group/cll 0.6.0 or later; ML-DSA keys also need its Node entry",
+      "checkpointKeys needs @action-state-group/cll 0.6.0 or later (0.7.0 or later for ML-DSA keys in a browser)",
     );
 }
 

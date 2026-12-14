@@ -89,6 +89,20 @@ describe("an empty history in the strict reading (#925), shared cases", () => {
 });
 
 describe("an empty history on a page (#925)", () => {
+  // #960: a checkpoint that is no object has no signature to call failed.
+  it.each(
+    batchCases()
+      .empty_history_strict.filter((c) =>
+        /^empty-records-with-(string|null|array)-checkpoint$/.test(c.id),
+      )
+      .map((c) => [c.id, c] as const),
+  )("%s: refused, with no signature check listed as failed", async (_id, c) => {
+    const { banner, model } = await page(c.bundle);
+    expect(banner.verdict).toBe("invalid");
+    expect(model.checkLists.failed).not.toContain("checkpoint-signature");
+    expect(model.checkLists.page).not.toContain("checkpoint-signature");
+  });
+
   it("unsigned: no history, with no date, not failed", async () => {
     const { context, banner, model } = await page(emptyHistory());
     expect(bundleDrawable(context.verification)).toBe(true);

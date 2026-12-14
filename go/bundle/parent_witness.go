@@ -59,7 +59,9 @@ func uintValue(value interface{}) (uint64, bool) {
 // the caller trusts. Its outcome is malformed when the value is not unpadded
 // canonical base64url or does not decode as a checkpoint, no-covering-key
 // when no signer covers it, and signature-invalid when it otherwise does not
-// verify; the signed fields and octets come only with verified.
+// verify; the signed fields and octets come only with verified. A statement
+// whose signature holds but whose claims are out of key order is malformed
+// here, as it was before CLL named that case.
 func signedCheckpointOf(stated interface{}, trusted []checkpoint.TrustedSigner) (witness.SignedCheckpoint, []byte, checkpoint.Outcome) {
 	none := witness.SignedCheckpoint{}
 	object, _ := stated.(map[string]interface{})

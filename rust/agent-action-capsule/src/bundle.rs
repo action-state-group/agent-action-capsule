@@ -1661,7 +1661,8 @@ fn is_empty_history(bundle: &Map<String, Value>) -> bool {
 /// Graph closure for an empty-history Bundle: nothing to close, so it passes
 /// when the Bundle is well formed. `records_mode` is `complete`,
 /// `payloads_mode` `none`, no certificate, disclosures or disclosure record
-/// is carried, and a `checkpoint.cose` member is not `null`.
+/// is carried, and a `checkpoint`, when present, is an object whose `cose`
+/// member is not `null`.
 fn empty_history_form(bundle: &Map<String, Value>) -> ClaimResult {
     let mut findings = Vec::new();
     if !is_str(bundle.get("bundle_version"), "2")

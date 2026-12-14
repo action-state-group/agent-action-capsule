@@ -567,10 +567,12 @@ async function verifyPlain(
       history = { state: "none", since: signed?.timestamp ?? null };
       historyCheckpoint = claim;
     } else if (
+      object(bundle.checkpoint) &&
       graphClosure.findings.includes("checkpoint_authentication_invalid")
     ) {
       // A `cose` of null fails the strict checkpoint claim as malformed; the
-      // form refused it as an authenticator, and the page names that.
+      // form refused it as an authenticator, and the page names that. A
+      // checkpoint that is no object has no signature to call failed.
       historyCheckpoint = fail("checkpoint_authentication_invalid");
     }
   } else {

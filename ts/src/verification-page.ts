@@ -661,6 +661,16 @@ const CLAIM_WORDS: Readonly<Record<StrictClaimName, string>> = {
 };
 
 // A finding's name, without the record or member it is about.
+/** The strict verdict refused a checkpoint whose signature holds but whose claims are not in deterministic CBOR order. */
+const checkpointOutOfOrder = (
+  strict: StrictBundleResult | undefined,
+): boolean =>
+  strict?.claims.some(
+    (entry) =>
+      entry.name === "checkpoint" &&
+      entry.findings.includes("checkpoint_claims_not_deterministic"),
+  ) === true;
+
 /** Sherlock2's line for a checkpoint whose signature holds but whose claims are not in deterministic CBOR order. */
 const CHECKPOINT_CLAIMS_NOT_DETERMINISTIC =
   "Not valid: the signature holds, but the checkpoint's claims are not in deterministic CBOR order, as the format requires. checkpointed-local-log (Rust) 0.2.0 and earlier wrote this order. Nothing here shows the content was changed after signing.";
@@ -1492,6 +1502,12 @@ export function verificationCheckLists(
     if (notYetCheckpointed(strict)) outcome.set("membership", "notChecked");
     else if (claim("per_record_membership")?.status === "fail")
       ran("membership", false);
+    // A signed checkpoint out of key order: its signature holds, so none of
+    // the checks that rest on it is listed as failed; the banner says why the
+    // Bundle is refused.
+    if (checkpointOutOfOrder(strict))
+      for (const id of ["checkpoint-signature", "range", "membership"] as const)
+        outcome.delete(id);
     // The receipts in `checkpoint.witnesses`, as the strict verdict read
     // them: checked only when every one verified.
     const witnesses = strict.witnesses;
@@ -1684,10 +1700,16 @@ export function buildVerificationPageModel(
       verified.bundleDigest === undefined ? "fail" : "pass",
     ),
     summarize("Graph closure", verified.graphClosure.status),
-    summarize("Interval coverage", verified.intervalCoverage.status),
+    summarize(
+      "Interval coverage",
+      checkpointOutOfOrder(checkInputs.strict)
+        ? "not_checked"
+        : verified.intervalCoverage.status,
+    ),
     summarize(
       "Per-record membership",
-      notYetCheckpointed(checkInputs.strict) ||
+      checkpointOutOfOrder(checkInputs.strict) ||
+        notYetCheckpointed(checkInputs.strict) ||
         (checkInputs.strict === undefined &&
           notYetCheckpointedHere(bundle, verified))
         ? "not_checked"

@@ -115,7 +115,7 @@ of any positive vector's `input.json`, run the language's command, then
 Counts that are not a set's own case list: `vectors/cross-language/` is the 54
 Ed25519 and 14 COSE cases of `cll-ed25519-vectors.json` plus one case for each
 of its five other input files; `vectors/bundle/strict/` is its 102 `cases` plus
-its 12 `record_signatures` and its 53 `checkpoint_outcomes` cases;
+its 12 `record_signatures` and its 57 `checkpoint_outcomes` cases;
 `vectors/settlement/` is the 26 cases of `cases.json` plus the 18 of
 `mldsa-cases.json`; `vectors/bundle/verifier-batch/` is its three case lists
 together.

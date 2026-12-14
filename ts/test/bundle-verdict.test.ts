@@ -262,6 +262,16 @@ describe("the banner never claims more than was checked", () => {
       "Not valid: the signature holds, but the checkpoint's claims are not in deterministic CBOR order, as the format requires. checkpointed-local-log (Rust) 0.2.0 and earlier wrote this order. Nothing here shows the content was changed after signing.",
     );
     expect(words).not.toMatch(/tamper|malformed|signature (failed|does not)/i);
+    // Nothing else on the page calls the signature or its proofs failed.
+    expect(checks(model, "failed")).not.toContain("checkpoint-signature");
+    expect(checks(model, "failed")).not.toContain("range");
+    expect(checks(model, "failed")).not.toContain("membership");
+    expect(checks(model, "page")).not.toContain("checkpoint-signature");
+    const rows = Object.fromEntries(
+      model.page.checks.map((entry) => [entry.name, entry.status]),
+    );
+    expect(rows["Interval coverage"]).toBe("not_checked");
+    expect(rows["Per-record membership"]).toBe("not_checked");
   });
 
   it("sets data-verdict on every page, and says passed only when it is valid", async () => {

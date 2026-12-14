@@ -678,8 +678,8 @@ def _checkpoint_keys(checkpoint_keys: Sequence[Any] | None) -> tuple[Any, ...] |
 def _refusal(cose: bytes, checkpoint_keys: Sequence[Any] | None) -> str | None:
     """Why CLL's verifier did not accept a statement, asked only after it did
     not: CLL's ``checkpoint_outcome`` (``no-covering-key``,
-    ``signature-invalid``, ``malformed``, or ``verified`` where its verifiers
-    differ), ``unavailable`` when a covering key exists and this runtime
+    ``signature-invalid``, ``malformed``, ``claims-not-deterministic``, or
+    ``verified`` where its verifiers differ), ``unavailable`` when a covering key exists and this runtime
     cannot verify its algorithm, or ``None`` when the installed CLL cannot
     say."""
     try:
@@ -963,7 +963,8 @@ def _empty_history_form(bundle: Mapping[str, Any]) -> ClaimResult:
     """Graph closure for an empty-history Bundle: nothing to close, so it
     passes when the Bundle is well formed. ``records_mode`` is ``complete``,
     ``payloads_mode`` ``none``, no certificate, disclosures or disclosure
-    record is carried, and a ``checkpoint.cose`` member is not ``null``."""
+    record is carried, and a ``checkpoint``, when present, is an object whose
+    ``cose`` member is not ``null``."""
     findings = []
     if bundle.get("bundle_version") != "2" or bundle.get("bundle_kind") != "evidence-bundle/v2":
         findings.append("bundle_version_or_kind_invalid")
