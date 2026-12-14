@@ -111,6 +111,9 @@ type bindingCase struct {
 		Credential *struct {
 			OctetsText string `json:"octets_text"`
 		} `json:"credential"`
+		JWKs []struct {
+			OctetsText string `json:"octets_text"`
+		} `json:"jwks"`
 		RevocationList *struct {
 			Declaration map[string]any `json:"declaration"`
 			OctetsText  string         `json:"octets_text"`
@@ -118,7 +121,8 @@ type bindingCase struct {
 	} `json:"inputs"`
 	Expected struct {
 		Binding struct {
-			BindingDigest  string            `json:"binding_digest"`
+			BindingDigest  *string           `json:"binding_digest"`
+			Keys           []string          `json:"keys"`
 			Properties     map[string]string `json:"properties"`
 			RevocationList map[string]any    `json:"revocation_list"`
 		} `json:"binding"`
@@ -134,7 +138,7 @@ func bindingCases(t *testing.T) []bindingCase {
 		Cases []bindingCase `json:"cases"`
 	}
 	require.NoError(t, json.Unmarshal(data, &vectors))
-	require.Len(t, vectors.Cases, 65)
+	require.Len(t, vectors.Cases, 95)
 	return vectors.Cases
 }
 
@@ -182,6 +186,13 @@ func TestBindingVectors(t *testing.T) {
 			if c.Inputs.Credential != nil {
 				input["credential"] = c.Inputs.Credential.OctetsText
 			}
+			var jwks []any
+			for _, k := range c.Inputs.JWKs {
+				jwks = append(jwks, k.OctetsText)
+			}
+			if jwks != nil {
+				input["jwks"] = jwks
+			}
 			if l := c.Inputs.RevocationList; l != nil {
 				input["revocation_list"] = map[string]any{"declaration": l.Declaration, "list": l.OctetsText,
 					"evaluated_at": c.Pins.EvaluationTime}
@@ -205,12 +216,20 @@ func TestBindingVectors(t *testing.T) {
 				want[p] = s
 			}
 			require.Equal(t, want, report["properties"])
-			require.Equal(t, c.Expected.Binding.BindingDigest, report["binding_digest"])
+			if d := c.Expected.Binding.BindingDigest; d != nil {
+				require.Equal(t, *d, report["binding_digest"])
+			} else {
+				require.NotContains(t, report, "binding_digest") // a malformed JWT binding (CB §3.4)
+			}
 
 			var record struct {
 				Keys []string `json:"keys"`
 			}
-			require.NoError(t, json.Unmarshal([]byte(c.Inputs.Binding.OctetsText), &record))
+			if c.Expected.Binding.Keys != nil { // a JWT binding names its P-256 key by thumbprint (CB §3.4)
+				record.Keys = c.Expected.Binding.Keys
+			} else if json.Valid([]byte(c.Inputs.Binding.OctetsText)) {
+				require.NoError(t, json.Unmarshal([]byte(c.Inputs.Binding.OctetsText), &record))
+			}
 			p := c.Expected.Binding.Properties
 			fail := !slices.Contains(record.Keys, key)
 			for _, name := range []string{"controller_binding_form", "controller_binding_signatures",
