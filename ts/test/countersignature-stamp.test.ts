@@ -649,7 +649,7 @@ describe("bundleProducerKeys", () => {
     expect(await reading).toEqual([TEST_KEYS.a]);
   });
 
-  it("keeps another key's countersignature out of not-independent, as resolved or unresolved-signer by listing alone (#929)", async () => {
+  it("does not mark another key's countersignature not-independent (#929)", async () => {
     const bundle = await countersigned(await record(), "c");
     expect(await stamps(bundle)).toEqual(["resolved"]);
     const unlisted = await pageModel(bundle, {});

@@ -71,6 +71,8 @@ export interface CountersignStatementView {
  * - "resolved": the same, and the key is in a countersigner listing; the
  *   name comes from the caller's countersigner source, never the bundle. It
  *   names the key and claims no independence.
+ *
+ * The absence of "not-independent" is not a finding of independence.
  */
 export type CountersignatureStamp =
   | { readonly kind: "hollow" }
@@ -330,8 +332,9 @@ async function classifyCountersignV1(
   };
   // Step 3: the signer key is matched here against the producer's keys; no
   // entry member (e.g. a self-reported `independent`) and no countersigner
-  // listing can change it. A key that matches nothing is only "not tied to
-  // any record key in this Bundle", never "independent" (#929).
+  // listing can change it. This is key equality only: no binding is read, so
+  // a key that matches no producer key is "not tied to any record key in this
+  // Bundle", never "independent" (#929).
   if (producerKeys.has(keyId))
     return { kind: "not-independent", keyId, statement: view };
   const name = countersignerNames.get(keyId);
