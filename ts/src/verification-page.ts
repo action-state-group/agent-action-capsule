@@ -660,7 +660,6 @@ const CLAIM_WORDS: Readonly<Record<StrictClaimName, string>> = {
   disclosures: "the disclosed values",
 };
 
-// A finding's name, without the record or member it is about.
 /** The strict verdict refused a checkpoint whose signature holds but whose claims are not in deterministic CBOR order. */
 const checkpointOutOfOrder = (
   strict: StrictBundleResult | undefined,
@@ -690,10 +689,11 @@ const blockedByOrder = (
     strict?.claims.find((entry) => entry.name === name)?.findings ?? [],
   );
 
-/** Sherlock2's line for a checkpoint whose signature holds but whose claims are not in deterministic CBOR order. */
+/** The #939 ruling's line for a checkpoint whose signature holds but whose claims are not in deterministic CBOR order. */
 const CHECKPOINT_CLAIMS_NOT_DETERMINISTIC =
   "Not valid: the signature holds, but the checkpoint's claims are not in deterministic CBOR order, as the format requires. checkpointed-local-log (Rust) 0.2.0 and earlier wrote this order. Nothing here shows the content was changed after signing.";
 
+// A finding's name, without the record or member it is about.
 const findingNames = (findings: readonly string[]): string[] => [
   ...new Set(findings.map((finding) => finding.split(":", 1)[0]!)),
 ];
@@ -893,7 +893,7 @@ function bannerWords(
       const failed = strict.claims.filter((entry) => entry.status === "fail");
       // A signed checkpoint out of key order: the signature holds, so the
       // reader is told it is the encoding, never "tampered", "malformed" or
-      // "signature failed" (Sherlock2's ruling, agent-action-capsule#939). The
+      // "signature failed" (the #939 ruling). The
       // proof claims that rest on it say nothing more.
       const oldOrder = failed.some(
         (entry) =>
