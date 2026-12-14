@@ -378,12 +378,13 @@ describe("verifyBundle beside a failed computation", () => {
       ...bundle,
       records: [{ ...first, key_id: TEST_KEYS.b }, second],
     };
-    const result = await failing(digestOf('"action_id":"first"'), () =>
+    const { strict } = await failing(digestOf('"action_id":"first"'), () =>
       verifyBundle(swapped, { strict: true }),
-    ).catch((error: unknown) => error);
-    if (result instanceof ComputationFailedError) return;
-    const strict = (result as Awaited<ReturnType<typeof verifyBundle>>).strict!;
+    );
     expect(strict.verdict).toBe("INVALID");
+    expect(strict.claims.flatMap((claim) => claim.findings)).toContain(
+      `producer_signature_invalid:${ids.first}`,
+    );
     expect(strict.records.map((r) => r.capsuleId)).not.toContain(ids.first);
   });
 
