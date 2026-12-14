@@ -57,7 +57,8 @@ def _run(case):
         keys.append(parsed["producer"])
         times.append(_time(parsed["issued_at"]))
     inputs = case["inputs"]
-    opts = cb.Options(revocations=[r["octets_text"].encode() for r in inputs.get("revocations") or []])
+    opts = cb.Options(revocations=[r["octets_text"].encode() for r in inputs.get("revocations") or []],
+                      jwks=[k["octets_text"].encode() for k in inputs.get("jwks") or []])
     if inputs.get("credential"):
         opts.credential = inputs["credential"]["octets_text"].encode()
     if inputs.get("revocation_list"):
@@ -72,15 +73,18 @@ def _run(case):
 
 
 def test_corpus_size():
-    assert len(CASES) == 66
+    assert len(CASES) == 96
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c["id"] for c in CASES])
 def test_vectors(case):
     report, keys = _run(case)
     want = case["expected"]["binding"]
-    assert report.claim == want["claim"]
-    assert report.binding_digest == want["binding_digest"]
+    # A malformed JWT binding (CB §3.4) names no claim and has no digest: null in the vectors.
+    assert (report.claim or None) == want["claim"]
+    assert (report.binding_digest or None) == want["binding_digest"]
+    if "keys" in want:
+        assert list(report.keys) == want["keys"]
     assert report.properties == want["properties"]
     assert report.binds_pair(*keys) == want["binds_pair"]
     assert report.applies_to(*keys) == want["applies"]

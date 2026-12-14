@@ -21,6 +21,7 @@ P-256 ECDSA are verified here in pure Python.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import re
@@ -42,6 +43,10 @@ CLAIM_DELEGATED_BY = "delegated_by"
 CLAIM_SAME_ORGANIZATION = "same_organization_credentialed"
 METHOD_DUAL_SIGNATURE = "dual_signature/0"
 METHOD_DUAL_SIGNATURE_CREDIT = "dual_signature_credential/0"
+#: The method of a JWT binding (CB §3.4).
+METHOD_JWT_ES256_POP = "jwt_es256_pop/0"
+#: The ``typ`` values a JWT binding may carry (CB §3.4).
+JWT_TYPES = ("capsule-key-binding+jwt", "arbiter-key-binding+jwt")
 
 KEY_ED25519 = "ed25519"
 KEY_BIP340 = "bip340"
@@ -85,6 +90,11 @@ _HEX64 = re.compile(r"[0-9a-f]{64}")
 _HEX128 = re.compile(r"[0-9a-f]{128}")
 _P256_KEY = re.compile(r"0[23][0-9a-f]{64}")
 _NONCE32 = re.compile(r"[0-9a-f]{32,}")
+# A JWT binding: three base64url segments joined by "." (CB §3.4).
+_JWT = re.compile(rb"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
+_B64URL = re.compile(r"[A-Za-z0-9_-]*")
+# The largest NumericDate a JWT binding carries: 9999-12-31T23:59:59Z (CB §3.4).
+_MAX_NUMERIC_DATE = 253402300799
 _PROFILE_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
 #: An instant: ``(epoch_seconds, nanoseconds)``, which orders as time does.
@@ -294,11 +304,20 @@ def verify_p256(key: bytes, message: bytes, signature: bytes) -> bool:
     """A ``p256`` signature (CB §4.1): ECDSA P-256 with SHA-256 over
     ``message``, ``signature`` r || s in 64 octets, low-S only."""
     point = p256_point(key)
-    if point is None or len(signature) != 64:
+    if point is None:
+        return False
+    return _ecdsa_p256(point, message, signature, low_s=True)
+
+
+def _ecdsa_p256(point: tuple[int, int], message: bytes, signature: bytes, *, low_s: bool) -> bool:
+    """ECDSA P-256 with SHA-256 under ``point``, r || s in 64 octets. A ``p256``
+    signature is low-S (CB §4.1); a JWT binding's ES256 signature need not be
+    (§3.4)."""
+    if len(signature) != 64:
         return False
     n = _P256_N
     r, s = int.from_bytes(signature[:32], "big"), int.from_bytes(signature[32:], "big")
-    if not (1 <= r < n and 1 <= s <= n // 2):
+    if not (1 <= r < n and 1 <= s <= (n // 2 if low_s else n - 1)):
         return False
     e = int.from_bytes(hashlib.sha256(message).digest(), "big")  # 256 bits: no truncation
     w = pow(s, n - 2, n)
@@ -464,6 +483,10 @@ class Options:
     #: Checks a credential by its ``credential.method``; a method with no
     #: entry is not implemented: ``NOT_CHECKED``.
     credential_verifiers: Mapping[str, CredentialVerifier] = field(default_factory=dict)
+    #: JSON Web Keys delivered beside a JWT binding, as received (CB §3.4).
+    #: The one whose RFC 7638 thumbprint is the JWT's ``kid`` is its P-256
+    #: key. Which key to accept for a past time is the caller's trust policy.
+    jwks: Sequence[bytes] = ()
 
 
 @dataclass
@@ -616,7 +639,7 @@ def _signatures(r: Mapping[str, Any], keys: tuple[str, str], types: tuple[str, s
     return STATUS_PASS
 
 
-def _revocation(digest: str, keys: tuple[str, str], types: tuple[str, str], times: list[Instant],
+def _revocation(digest: str, keys: tuple[str, ...], types: tuple[str, ...], times: list[Instant],
                 statements: Sequence[bytes]) -> str:
     """``controller_binding_revocation`` (CB §5, §6.1) before any declaration:
     FAIL when a received statement applies with ``revoked_at`` at or before
@@ -632,7 +655,7 @@ def _revocation(digest: str, keys: tuple[str, str], types: tuple[str, str], time
             or s["key_id"] not in keys
         ):
             continue
-        key_type = types[1] if s["key_id"] == keys[1] else types[0]
+        key_type = types[keys.index(s["key_id"])]
         signed = _jcs(_without(s, "sig"))
         if signed is None or not _verify_sig(s["key_id"], key_type, s["sig"], REVOCATION_VERSION, signed):
             continue
@@ -706,12 +729,159 @@ def _credential(c: Credential, keys: tuple[str, str], opts: Options) -> str:
     return STATUS_FAIL  # a verifier that returns no status vouches for nothing
 
 
+def _window_and_revocation(report: Report, keys: tuple[str, ...], types: tuple[str, ...], not_before: Instant,
+                           not_after: Instant, instants: list[Instant], opts: Options) -> None:
+    """``controller_binding_window`` and ``controller_binding_revocation``
+    (CB §5, §5.1, §6.1), the same for both encodings."""
+    report.properties[PROPERTY_WINDOW] = STATUS_PASS if instants else STATUS_NOT_CHECKED
+    for t in instants:
+        if t < not_before or not t < not_after:
+            report.properties[PROPERTY_WINDOW] = STATUS_FAIL
+    statements = list(opts.revocations)
+    if opts.revocation_list is not None:
+        statements += _list_entries(opts.revocation_list.list) or []
+    report.properties[PROPERTY_REVOCATION] = _revocation(report.binding_digest, keys, types, instants, statements)
+    if opts.revocation_list is not None:
+        report.revocation_list = _list_report(opts.revocation_list, report.binding_digest, instants)
+        if report.revocation_list.counts and report.properties[PROPERTY_REVOCATION] != STATUS_FAIL:
+            report.properties[PROPERTY_REVOCATION] = STATUS_PASS
+
+
+# --- the JWT encoding (CB §3.4) ----------------------------------------------
+
+
+def _b64url(segment: str) -> bytes | None:
+    """Unpadded base64url that encodes back to itself (CB §3.4), or None."""
+    if _B64URL.fullmatch(segment) is None or len(segment) % 4 == 1:
+        return None
+    raw = base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4))
+    return raw if _b64url_text(raw) == segment else None
+
+
+def _b64url_text(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def _numeric_date(value: Any) -> int | None:
+    if not isinstance(value, _Token) or not 0 <= value <= _MAX_NUMERIC_DATE:
+        return None
+    return int(value)
+
+
+def _jwt_parts(record: bytes) -> tuple[dict, dict, bytes, bytes] | None:
+    """The header, payload, signing input and signature of a well-formed JWT
+    binding (CB §3.4), or None when it is malformed."""
+    text = record.decode("ascii")
+    segments = text.split(".")
+    raw = [_b64url(segment) for segment in segments]
+    if any(part is None for part in raw):
+        return None
+    header, payload = _decode_or_none(raw[0]), _decode_or_none(raw[1])
+    if not isinstance(header, dict) or not _has_members(header, ("alg", "typ", "kid")):
+        return None
+    if header["alg"] != "ES256" or header["typ"] not in JWT_TYPES:
+        return None
+    kid = header["kid"]
+    if not isinstance(kid, str) or len(kid) != 43 or _b64url(kid) is None:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    names = ("iss", "sub", "kid", "iat", "exp", "pop") + (("cnf",) if "cnf" in payload else ())
+    if not _has_members(payload, names):
+        return None
+    iss, sub = payload["iss"], payload["sub"]
+    if not isinstance(iss, str) or iss == "" or not _is_key(sub) or payload["kid"] != kid:
+        return None
+    iat, exp = _numeric_date(payload["iat"]), _numeric_date(payload["exp"])
+    if iat is None or exp is None or not iat < exp:
+        return None
+    if not isinstance(payload["pop"], str) or _HEX128.fullmatch(payload["pop"]) is None:
+        return None
+    if "cnf" in payload:
+        cnf = payload["cnf"]
+        jwk = cnf.get("jwk") if isinstance(cnf, dict) and _has_members(cnf, ("jwk",)) else None
+        if not isinstance(jwk, dict) or jwk != {"kty": "OKP", "crv": "Ed25519", "x": _b64url_text(bytes.fromhex(sub))}:
+            return None
+    return header, payload, f"{segments[0]}.{segments[1]}".encode("ascii"), raw[2]
+
+
+def _jwk_point(octets: bytes, kid: str) -> tuple[int, int] | None | bool:
+    """The P-256 point of a delivered JWK whose RFC 7638 thumbprint is
+    ``kid``: the point, False when it is that JWK but not a point on P-256,
+    or None when it is not that JWK (CB §3.4)."""
+    jwk = _decode_or_none(octets)
+    if not isinstance(jwk, dict) or jwk.get("kty") != "EC" or jwk.get("crv") != "P-256":
+        return None
+    x, y = jwk.get("x"), jwk.get("y")
+    if not isinstance(x, str) or not isinstance(y, str):
+        return None
+    thumbprint = jcs({"crv": "P-256", "kty": "EC", "x": x, "y": y})
+    if _b64url_text(hashlib.sha256(thumbprint).digest()) != kid:
+        return None
+    rx, ry = _b64url(x), _b64url(y)
+    if rx is None or ry is None or len(rx) != 32 or len(ry) != 32:
+        return False
+    px, py = int.from_bytes(rx, "big"), int.from_bytes(ry, "big")
+    p = _P256_P
+    if px >= p or py >= p or (py * py - (pow(px, 3, p) - 3 * px + _P256_B)) % p != 0:
+        return False
+    return px, py
+
+
+def _rfc3339(seconds: int) -> str:
+    return datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _verify_jwt(record: bytes, instants: list[Instant], opts: Options) -> Report:
+    """A JWT binding (CB §3.4), reported as a binding record is."""
+    report = Report()
+    parts = _jwt_parts(record)
+    if parts is None:
+        report.properties[PROPERTY_FORM] = STATUS_FAIL
+        return report
+    header, payload, signing_input, signature = parts
+    report.properties[PROPERTY_FORM] = STATUS_PASS
+    report.claim = CLAIM_SAME_CONTROLLER
+    report.binding_digest = _sha256_hex(signing_input)
+    report.not_before, report.not_after = _rfc3339(payload["iat"]), _rfc3339(payload["exp"])
+    sub = payload["sub"]
+    point: Any = None
+    for octets in opts.jwks:
+        point = _jwk_point(octets, header["kid"])
+        if point is not None:
+            break
+    keys: tuple[str, ...]
+    types: tuple[str, ...]
+    if point is None:
+        # No delivered key is the JWT's: which P-256 key it binds is unknown.
+        keys, types = (sub,), (KEY_ED25519,)
+        report.properties[PROPERTY_SIGNATURES] = STATUS_NOT_CHECKED
+    elif point is False:
+        keys, types = (sub,), (KEY_ED25519,)
+        report.properties[PROPERTY_SIGNATURES] = STATUS_FAIL
+    else:
+        p256 = f"{2 + point[1] % 2:02x}{point[0]:064x}"
+        keys, types = (p256, sub), (KEY_P256, KEY_ED25519)
+        if sub < p256:
+            keys, types = (sub, p256), (KEY_ED25519, KEY_P256)
+        pop_input = jcs({name: payload[name] for name in ("iss", "sub", "kid", "iat", "exp")})
+        ok = _ecdsa_p256(point, signing_input, signature, low_s=False) and _verify_hex(sub, payload["pop"], pop_input)
+        report.properties[PROPERTY_SIGNATURES] = STATUS_PASS if ok else STATUS_FAIL
+    report.keys = keys
+    _window_and_revocation(report, keys, types, (int(payload["iat"]), 0), (int(payload["exp"]), 0), instants, opts)
+    if report.properties[PROPERTY_SIGNATURES] == STATUS_PASS:
+        report.proves += [_PROVES_CONTROL, _CLAIMS[CLAIM_SAME_CONTROLLER][2]]
+    return report
+
+
 def verify(record: bytes, times: Sequence[_Time] = (), opts: Options | None = None) -> Report:
     """Check one binding record, given as the octets received, at ``times``:
     for a pair under IP §6.7.4, each member's ``issued_at``. With no time the
     window is NOT_CHECKED, so the binding does not apply."""
     opts = opts or Options()
     instants = [instant_of(t) for t in times]
+    if _JWT.fullmatch(record) is not None:
+        return _verify_jwt(record, instants, opts)
     report = Report()
     r = _decode_or_none(record)
     if not isinstance(r, dict):
@@ -738,19 +908,8 @@ def verify(record: bytes, times: Sequence[_Time] = (), opts: Options | None = No
 
     types = _key_types(r)
     report.properties[PROPERTY_SIGNATURES] = _signatures(r, keys, types)
-    report.properties[PROPERTY_WINDOW] = STATUS_PASS if instants else STATUS_NOT_CHECKED
-    not_before, not_after = _instant(report.not_before), _instant(report.not_after)
-    for t in instants:
-        if t < not_before or not t < not_after:
-            report.properties[PROPERTY_WINDOW] = STATUS_FAIL
-    statements = list(opts.revocations)
-    if opts.revocation_list is not None:
-        statements += _list_entries(opts.revocation_list.list) or []
-    report.properties[PROPERTY_REVOCATION] = _revocation(report.binding_digest, keys, types, instants, statements)
-    if opts.revocation_list is not None:
-        report.revocation_list = _list_report(opts.revocation_list, report.binding_digest, instants)
-        if report.revocation_list.counts and report.properties[PROPERTY_REVOCATION] != STATUS_FAIL:
-            report.properties[PROPERTY_REVOCATION] = STATUS_PASS
+    _window_and_revocation(report, keys, types, _instant(report.not_before), _instant(report.not_after),
+                           instants, opts)
     if report.claim == CLAIM_SAME_ORGANIZATION:
         c = r["credential"]
         report.properties[PROPERTY_CREDENTIAL] = _credential(
@@ -764,6 +923,7 @@ def verify(record: bytes, times: Sequence[_Time] = (), opts: Options | None = No
 
 
 __all__ = [
+    "JWT_TYPES", "METHOD_JWT_ES256_POP",
     "Credential", "CredentialVerifier", "Declaration", "ListReport", "Options", "Report", "RevocationList",
     "instant_of", "pair_independence", "parse_declaration", "verify", "verify_bip340",
     "verify_p256",
