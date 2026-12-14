@@ -867,7 +867,9 @@ def _verify_jwt(record: bytes, instants: list[Instant], opts: Options) -> Report
         pop_input = jcs({name: payload[name] for name in ("iss", "sub", "kid", "iat", "exp")})
         ok = _ecdsa_p256(point, signing_input, signature, low_s=False) and _verify_hex(sub, payload["pop"], pop_input)
         report.properties[PROPERTY_SIGNATURES] = STATUS_PASS if ok else STATUS_FAIL
-    report.keys = keys
+    # Until the P-256 key is known the binding names no pair (CB §3.4); a
+    # revocation by sub is still read.
+    report.keys = keys if len(keys) == 2 else ()
     _window_and_revocation(report, keys, types, (int(payload["iat"]), 0), (int(payload["exp"]), 0), instants, opts)
     if report.properties[PROPERTY_SIGNATURES] == STATUS_PASS:
         report.proves += [_PROVES_CONTROL, _CLAIMS[CLAIM_SAME_CONTROLLER][2]]

@@ -1,6 +1,6 @@
 import { verifyBip340 } from "./bip340.js";
 import { verifyEd25519Strict } from "./ed25519-strict.js";
-import { verifyP256 } from "./p256.js";
+import { compressP256, p256Point, verifyEs256, verifyP256 } from "./p256.js";
 import {
   asJsonObject,
   decodeStrictJson,
@@ -40,6 +40,13 @@ export const CLAIM_DELEGATED_BY = "delegated_by";
 export const CLAIM_SAME_ORGANIZATION = "same_organization_credentialed";
 export const METHOD_DUAL_SIGNATURE = "dual_signature/0";
 export const METHOD_DUAL_SIGNATURE_CREDENTIAL = "dual_signature_credential/0";
+/** The method of a JWT binding (CB §3.4). */
+export const METHOD_JWT_ES256_POP = "jwt_es256_pop/0";
+/** The `typ` values a JWT binding may carry (CB §3.4). */
+export const JWT_TYPES: readonly string[] = [
+  "capsule-key-binding+jwt",
+  "arbiter-key-binding+jwt",
+];
 
 export const KEY_ED25519 = "ed25519";
 export const KEY_BIP340 = "bip340";
@@ -350,6 +357,12 @@ export interface BindingOptions {
   readonly credential?: Uint8Array | string;
   /** Checks a credential by its `credential.method`; a method with no entry is NOT_CHECKED. */
   readonly credentialVerifiers?: Readonly<Record<string, CredentialVerifier>>;
+  /**
+   * JSON Web Keys delivered beside a JWT binding, as received (CB §3.4). The
+   * one whose RFC 7638 thumbprint is the JWT's `kid` is its P-256 key; which
+   * key to accept for a past time is the caller's trust policy.
+   */
+  readonly jwks?: readonly (Uint8Array | string)[];
 }
 
 /** How a verifier reports a declaration (CB §5.1). */
@@ -560,8 +573,8 @@ async function signatures(
  */
 async function revocation(
   digest: string,
-  keys: readonly [string, string],
-  types: readonly [string, string],
+  keys: readonly string[],
+  types: readonly string[],
   ts: readonly Instant[],
   statements: readonly Uint8Array[],
 ): Promise<string> {
@@ -583,10 +596,11 @@ async function revocation(
       ]) ||
       s.revocation_version !== REVOCATION_VERSION ||
       s.binding !== digest ||
-      (s.key_id !== keys[0] && s.key_id !== keys[1])
+      typeof s.key_id !== "string" ||
+      !keys.includes(s.key_id)
     )
       continue;
-    const keyType = s.key_id === keys[1] ? types[1] : types[0];
+    const keyType = types[keys.indexOf(s.key_id)]!;
     let signed: Uint8Array;
     try {
       signed = jcs(without(s, "sig"));
@@ -707,6 +721,8 @@ export async function verifyBinding(
   ts: readonly Instant[],
   opts: BindingOptions = {},
 ): Promise<BindingReport> {
+  if (JWT_FORM.test(typeof record === "string" ? record : latin1(record)))
+    return verifyJwt(toBytes(record), ts, opts);
   const properties: Record<string, string> = {};
   const proves: string[] = [];
   let value: ParsedJson;
@@ -755,33 +771,16 @@ export async function verifyBinding(
 
   const types = keyTypes(r);
   properties[PROPERTY_SIGNATURES] = await signatures(r, keys, types);
-  properties[PROPERTY_WINDOW] =
-    ts.length === 0 ? STATUS_NOT_CHECKED : STATUS_PASS;
-  const notBefore = parseProfileTime(notBeforeText)!;
-  const notAfter = parseProfileTime(notAfterText)!;
-  for (const t of ts)
-    if (t < notBefore || !(t < notAfter))
-      properties[PROPERTY_WINDOW] = STATUS_FAIL;
-
-  let statements = (opts.revocations ?? []).map(toBytes);
-  if (opts.revocationList !== undefined)
-    statements = [
-      ...statements,
-      ...(listEntries(opts.revocationList.list) ?? []),
-    ];
-  properties[PROPERTY_REVOCATION] = await revocation(
+  const list = await windowAndRevocation(
+    properties,
     bindingDigest ?? "",
     keys,
     types,
+    parseProfileTime(notBeforeText)!,
+    parseProfileTime(notAfterText)!,
     ts,
-    statements,
+    opts,
   );
-  let list: ListReport | undefined;
-  if (opts.revocationList !== undefined) {
-    list = listReport(opts.revocationList, bindingDigest ?? "", ts);
-    if (list.counts && properties[PROPERTY_REVOCATION] !== STATUS_FAIL)
-      properties[PROPERTY_REVOCATION] = STATUS_PASS;
-  }
   if (claim === CLAIM_SAME_ORGANIZATION) {
     const c = r.credential as Obj;
     properties[PROPERTY_CREDENTIAL] = await credentialStatus(
@@ -804,6 +803,268 @@ export async function verifyBinding(
     ...(delegator === undefined ? {} : { delegator }),
     notBefore: notBeforeText,
     notAfter: notAfterText,
+    properties,
+    proves,
+    ...(list === undefined ? {} : { revocationList: list }),
+  };
+}
+
+/**
+ * controller_binding_window and controller_binding_revocation (CB §5, §5.1,
+ * §6.1), the same for both encodings (§3.4). Returns the declared list's
+ * report, if a list was given.
+ */
+async function windowAndRevocation(
+  properties: Record<string, string>,
+  digest: string,
+  keys: readonly string[],
+  types: readonly string[],
+  notBefore: Instant,
+  notAfter: Instant,
+  ts: readonly Instant[],
+  opts: BindingOptions,
+): Promise<ListReport | undefined> {
+  properties[PROPERTY_WINDOW] =
+    ts.length === 0 ? STATUS_NOT_CHECKED : STATUS_PASS;
+  for (const t of ts)
+    if (t < notBefore || !(t < notAfter))
+      properties[PROPERTY_WINDOW] = STATUS_FAIL;
+  let statements = (opts.revocations ?? []).map(toBytes);
+  if (opts.revocationList !== undefined)
+    statements = [
+      ...statements,
+      ...(listEntries(opts.revocationList.list) ?? []),
+    ];
+  properties[PROPERTY_REVOCATION] = await revocation(
+    digest,
+    keys,
+    types,
+    ts,
+    statements,
+  );
+  if (opts.revocationList === undefined) return undefined;
+  const list = listReport(opts.revocationList, digest, ts);
+  if (list.counts && properties[PROPERTY_REVOCATION] !== STATUS_FAIL)
+    properties[PROPERTY_REVOCATION] = STATUS_PASS;
+  return list;
+}
+
+// --- the JWT encoding (CB §3.4) ----------------------------------------------
+
+/** A JWT binding: three base64url segments joined by "." (CB §3.4). */
+const JWT_FORM = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u;
+const B64URL =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+/** The largest iat or exp: 9999-12-31T23:59:59Z, a time of IP §5.2. */
+const MAX_NUMERIC_DATE = 253402300799n;
+const POP_MEMBERS = ["iss", "sub", "kid", "iat", "exp"] as const;
+
+const latin1 = (bytes: Uint8Array): string =>
+  Array.from(bytes, (b) => String.fromCharCode(b)).join("");
+
+function b64urlEncode(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n =
+      (bytes[i]! << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+    const chars = Math.min(4, Math.ceil(((bytes.length - i) * 8) / 6));
+    for (let c = 0; c < chars; c++) out += B64URL[(n >> (18 - 6 * c)) & 63];
+  }
+  return out;
+}
+
+/** Unpadded base64url that encodes back to itself (CB §3.4), or undefined. */
+function b64url(segment: string): Uint8Array | undefined {
+  if (!/^[A-Za-z0-9_-]*$/u.test(segment) || segment.length % 4 === 1)
+    return undefined;
+  const out = new Uint8Array(Math.floor((segment.length * 6) / 8));
+  let bits = 0,
+    acc = 0,
+    j = 0;
+  for (const ch of segment) {
+    acc = (acc << 6) | B64URL.indexOf(ch);
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out[j++] = (acc >> bits) & 0xff;
+    }
+  }
+  return b64urlEncode(out) === segment ? out : undefined;
+}
+
+function numericDate(value: unknown): bigint | undefined {
+  if (!(value instanceof JsonNumber) || !/^[0-9]+$/u.test(value.raw))
+    return undefined;
+  const n = BigInt(value.raw);
+  return n <= MAX_NUMERIC_DATE ? n : undefined;
+}
+
+interface Jwt {
+  readonly kid: string;
+  readonly sub: string;
+  readonly iat: bigint;
+  readonly exp: bigint;
+  readonly payload: Obj;
+  readonly signingInput: Uint8Array;
+  readonly signature: Uint8Array;
+}
+
+function decodeObject(raw: Uint8Array): Obj | undefined {
+  try {
+    const value = decodeStrictJson(raw);
+    return isObject(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The JWT binding in `text`, or undefined when it is malformed (CB §3.4). */
+function parseJwt(text: string): Jwt | undefined {
+  const segments = text.split(".");
+  const raw = segments.map(b64url);
+  if (raw.some((part) => part === undefined)) return undefined;
+  const header = decodeObject(raw[0]!);
+  if (
+    header === undefined ||
+    !hasMembers(header, ["alg", "typ", "kid"]) ||
+    header.alg !== "ES256" ||
+    typeof header.typ !== "string" ||
+    !JWT_TYPES.includes(header.typ)
+  )
+    return undefined;
+  const kid = header.kid;
+  if (typeof kid !== "string" || kid.length !== 43 || b64url(kid) === undefined)
+    return undefined;
+  const payload = decodeObject(raw[1]!);
+  if (payload === undefined) return undefined;
+  const names = ["iss", "sub", "kid", "iat", "exp", "pop"];
+  if (Object.hasOwn(payload, "cnf")) names.push("cnf");
+  if (!hasMembers(payload, names) || payload.kid !== kid) return undefined;
+  const { iss, sub, pop } = payload;
+  const iat = numericDate(payload.iat);
+  const exp = numericDate(payload.exp);
+  if (
+    typeof iss !== "string" ||
+    iss === "" ||
+    !isKey(sub) ||
+    typeof pop !== "string" ||
+    !HEX128.test(pop) ||
+    iat === undefined ||
+    exp === undefined ||
+    iat >= exp
+  )
+    return undefined;
+  if (Object.hasOwn(payload, "cnf") && !cnfIsSub(payload.cnf, sub))
+    return undefined;
+  return {
+    kid,
+    sub,
+    iat,
+    exp,
+    payload,
+    signingInput: encoder.encode(`${segments[0]}.${segments[1]}`),
+    signature: raw[2]!,
+  };
+}
+
+/** Whether `cnf` is exactly {"jwk": {"kty": "OKP", "crv": "Ed25519", "x": sub}}. */
+function cnfIsSub(cnf: unknown, sub: string): boolean {
+  if (!isObject(cnf) || !hasMembers(cnf, ["jwk"])) return false;
+  const k = cnf.jwk;
+  return (
+    isObject(k) &&
+    hasMembers(k, ["kty", "crv", "x"]) &&
+    k.kty === "OKP" &&
+    k.crv === "Ed25519" &&
+    k.x === b64urlEncode(hexToBytes(sub))
+  );
+}
+
+/**
+ * The delivered JWK whose RFC 7638 thumbprint is `kid` (CB §3.4): its point,
+ * null when that JWK is not a point on P-256, or undefined when none is.
+ */
+function jwkFor(
+  jwks: readonly (Uint8Array | string)[],
+  kid: string,
+): readonly [bigint, bigint] | null | undefined {
+  for (const octets of jwks) {
+    const k = decodeObject(toBytes(octets));
+    if (k === undefined || k.kty !== "EC" || k.crv !== "P-256") continue;
+    const { x, y } = k;
+    if (typeof x !== "string" || typeof y !== "string") continue;
+    // RFC 7638 §3.2: the required members in lexicographic order, no
+    // whitespace. x and y are tested as base64url before use, and a JSON
+    // string of other characters would not have this thumbprint.
+    const thumb = sha256(jcs({ crv: "P-256", kty: "EC", x, y }));
+    if (b64urlEncode(thumb) !== kid) continue;
+    const rx = b64url(x),
+      ry = b64url(y);
+    if (rx === undefined || ry === undefined) return null;
+    return p256Point(rx, ry);
+  }
+  return undefined;
+}
+
+const secondsText = (seconds: bigint): string =>
+  new Date(Number(seconds) * 1000).toISOString().replace(/\.\d{3}Z$/u, "Z");
+
+/** A JWT binding (CB §3.4), reported as a binding record is. */
+async function verifyJwt(
+  record: Uint8Array,
+  ts: readonly Instant[],
+  opts: BindingOptions,
+): Promise<BindingReport> {
+  const properties: Record<string, string> = {};
+  const proves: string[] = [];
+  const j = parseJwt(latin1(record));
+  if (j === undefined) {
+    properties[PROPERTY_FORM] = STATUS_FAIL;
+    return { properties, proves };
+  }
+  properties[PROPERTY_FORM] = STATUS_PASS;
+  const bindingDigest = hex(sha256(j.signingInput));
+  // Until the P-256 key is known, the binding names no pair; a revocation by
+  // sub is still read.
+  let keys: readonly string[] = [j.sub];
+  let types: readonly string[] = [KEY_ED25519];
+  let bound: readonly [string, string] | undefined;
+  const point = jwkFor(opts.jwks ?? [], j.kid);
+  if (point === undefined) {
+    // No delivered key is the JWT's: which P-256 key it binds is unknown.
+    properties[PROPERTY_SIGNATURES] = STATUS_NOT_CHECKED;
+  } else if (point === null) {
+    properties[PROPERTY_SIGNATURES] = STATUS_FAIL;
+  } else {
+    const key = compressP256(point);
+    bound = j.sub < key ? [j.sub, key] : [key, j.sub];
+    keys = bound;
+    types = j.sub < key ? [KEY_ED25519, KEY_P256] : [KEY_P256, KEY_ED25519];
+    const over: Obj = {};
+    for (const name of POP_MEMBERS) over[name] = j.payload[name]!;
+    const good =
+      verifyEs256(point, j.signingInput, j.signature) &&
+      (await verifyHex(j.sub, j.payload.pop, jcs(over)));
+    properties[PROPERTY_SIGNATURES] = good ? STATUS_PASS : STATUS_FAIL;
+  }
+  const list = await windowAndRevocation(
+    properties,
+    bindingDigest,
+    keys,
+    types,
+    j.iat * NS,
+    j.exp * NS,
+    ts,
+    opts,
+  );
+  if (properties[PROPERTY_SIGNATURES] === STATUS_PASS)
+    proves.push(PROVES_CONTROL, CLAIMS[CLAIM_SAME_CONTROLLER]!.states);
+  return {
+    claim: CLAIM_SAME_CONTROLLER,
+    ...(bound === undefined ? {} : { keys: bound }),
+    bindingDigest,
+    notBefore: secondsText(j.iat),
+    notAfter: secondsText(j.exp),
     properties,
     proves,
     ...(list === undefined ? {} : { revocationList: list }),

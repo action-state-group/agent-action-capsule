@@ -99,10 +99,52 @@ export function verifyP256(
   signature: Uint8Array,
 ): boolean {
   const q = decompress(key);
-  if (q === null || signature.length !== 64) return false;
+  return q !== null && verifyEcdsa(q, message, signature, true);
+}
+
+/**
+ * The P-256 point (x, y) given as two 32-octet big-endian integers, or null
+ * when it is not on the curve (x or y >= p included), for a JSON Web Key
+ * (CB §3.4).
+ */
+export function p256Point(x: Uint8Array, y: Uint8Array): Point {
+  if (x.length !== 32 || y.length !== 32) return null;
+  const px = big(x),
+    py = big(y);
+  return px < P && py < P && (py * py) % P === rhs(px) ? [px, py] : null;
+}
+
+/** The SEC 1 compressed form of a point, as lowercase hex (CB §3.3). */
+export function compressP256(point: readonly [bigint, bigint]): string {
+  return (
+    (point[1] & 1n ? "03" : "02") + point[0].toString(16).padStart(64, "0")
+  );
+}
+
+/**
+ * A JWT binding's ES256 signature (CB §3.4): ECDSA on P-256 with SHA-256
+ * over `message` under `point`, r || s in 64 octets, 1 <= r, s < n. Unlike
+ * a `p256` signature, the high-S encoding is accepted.
+ */
+export function verifyEs256(
+  point: readonly [bigint, bigint],
+  message: Uint8Array,
+  signature: Uint8Array,
+): boolean {
+  return verifyEcdsa(point, message, signature, false);
+}
+
+function verifyEcdsa(
+  q: readonly [bigint, bigint],
+  message: Uint8Array,
+  signature: Uint8Array,
+  lowS: boolean,
+): boolean {
+  if (signature.length !== 64) return false;
   const r = big(signature.subarray(0, 32));
   const s = big(signature.subarray(32));
-  if (r < 1n || r >= N || s < 1n || s > N / 2n) return false;
+  if (r < 1n || r >= N || s < 1n || s >= N || (lowS && s > N / 2n))
+    return false;
   const e = big(sha256(message)); // 256 bits: no truncation
   const w = invert(s, N);
   const sum = add(multiply(G, (e * w) % N), multiply(q, (r * w) % N));

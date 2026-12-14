@@ -596,8 +596,11 @@ def jwt_binding(case: dict, times: list[str], rules: Rules) -> dict:
              "controller_binding_revocation": revocation_status(r, case, times, rules)}
     proves = [PROVES, STATES["same_controller_asserted"]] if sigs == "PASS" else []
     applies = False  # its halves are under two Ed25519 keys; a JWT binding names one
-    return {"claim": "same_controller_asserted", "binding_digest": digest, "properties": props,
-            "binds_pair": False, "applies": applies, "proves": proves, "keys": keys}
+    out = {"claim": "same_controller_asserted", "binding_digest": digest, "properties": props,
+           "binds_pair": False, "applies": applies, "proves": proves}
+    if len(keys) == 2:  # until the P-256 key is known, no pair is named
+        out["keys"] = keys
+    return out
 
 
 def evaluate(case: dict, rules: Rules = SPEC) -> dict:

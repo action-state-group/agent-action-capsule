@@ -37,11 +37,13 @@ interface Case {
     revocations?: { octets_text: string }[];
     credential?: { octets_text: string };
     revocation_list?: { declaration: Obj; octets_text: string };
+    jwks?: { octets_text: string }[];
   };
   expected: {
     binding: {
-      claim: string;
-      binding_digest: string;
+      claim: string | null;
+      binding_digest: string | null;
+      keys?: string[];
       properties: Record<string, string>;
       binds_pair: boolean;
       applies: boolean;
@@ -131,12 +133,13 @@ function inputs(c: Case): {
 }
 
 describe("controller-binding-v0 vectors", () => {
-  it("has 65 cases", () => expect(corpus.cases).toHaveLength(65));
+  it("has 95 cases", () => expect(corpus.cases).toHaveLength(95));
   for (const c of corpus.cases)
     it(c.id, async () => {
       const { keys, times } = inputs(c);
       const options: BindingOptions = {
         revocations: (c.inputs.revocations ?? []).map((r) => r.octets_text),
+        jwks: (c.inputs.jwks ?? []).map((k) => k.octets_text),
         ...(c.inputs.credential === undefined
           ? {}
           : { credential: c.inputs.credential.octets_text }),
@@ -167,8 +170,11 @@ describe("controller-binding-v0 vectors", () => {
         options,
       );
       const want = c.expected.binding;
-      expect(report.claim).toBe(want.claim);
-      expect(report.bindingDigest).toBe(want.binding_digest);
+      // A malformed JWT binding (CB §3.4) names no claim and has no digest:
+      // null in the vectors, absent here.
+      expect(report.claim ?? null).toBe(want.claim);
+      expect(report.bindingDigest ?? null).toBe(want.binding_digest);
+      if (want.keys !== undefined) expect(report.keys).toEqual(want.keys);
       expect(report.properties).toEqual(want.properties);
       expect(bindingBindsPair(report, keys[0], keys[1])).toBe(want.binds_pair);
       expect(bindingAppliesTo(report, keys[0], keys[1])).toBe(want.applies);

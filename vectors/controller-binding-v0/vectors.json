@@ -6779,10 +6779,7 @@
           },
           "binds_pair": false,
           "applies": false,
-          "proves": [],
-          "keys": [
-            "8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f"
-          ]
+          "proves": []
         },
         "issuer_independence": {
           "status": "NOT_CHECKED",
@@ -6874,10 +6871,7 @@
           },
           "binds_pair": false,
           "applies": false,
-          "proves": [],
-          "keys": [
-            "8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f"
-          ]
+          "proves": []
         },
         "issuer_independence": {
           "status": "NOT_CHECKED",
@@ -7072,10 +7066,7 @@
           },
           "binds_pair": false,
           "applies": false,
-          "proves": [],
-          "keys": [
-            "8934da1869ca4dd634e362e4959e029bf4175f5dc9ea28f573a5e4f1835cfc0f"
-          ]
+          "proves": []
         },
         "issuer_independence": {
           "status": "NOT_CHECKED",
