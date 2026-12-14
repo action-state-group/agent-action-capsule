@@ -649,10 +649,11 @@ describe("bundleProducerKeys", () => {
     expect(await reading).toEqual([TEST_KEYS.a]);
   });
 
-  it("leaves another key's countersignature independent", async () => {
-    expect(await stamps(await countersigned(await record(), "c"))).toEqual([
-      "resolved",
-    ]);
+  it("keeps another key's countersignature out of not-independent, as resolved or unresolved-signer by listing alone (#929)", async () => {
+    const bundle = await countersigned(await record(), "c");
+    expect(await stamps(bundle)).toEqual(["resolved"]);
+    const unlisted = await pageModel(bundle, {});
+    expect(unlisted.stamps.map((s) => s.kind)).toEqual(["unresolved-signer"]);
   });
 
   it("is the union with a declared key, and ignores a malformed declaration", async () => {

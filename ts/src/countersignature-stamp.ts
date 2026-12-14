@@ -25,7 +25,9 @@ export interface CountersignCheck {
 /**
  * One countersigner the caller recognises: a name and the full 64-hex
  * Ed25519 public keys it signs under (more than one after a rotation).
- * Independence is never taken from a listing; it is computed per entry.
+ * A listing only names a key. It says nothing about independence, which is
+ * never taken from a listing; a key that matches no record key is not
+ * independent by being listed.
  */
 export interface CountersignerListing {
   readonly name: string;
@@ -61,10 +63,14 @@ export interface CountersignStatementView {
  *   result.
  * - "invalid": a countersign/v1 entry that is malformed, signs a different
  *   bundle digest, or whose signature fails. Its checks are never shown.
- * - "not-independent": the signer key is the producer's own key.
- * - "unresolved-signer": independent, but the key is in no countersigner listing.
- * - "resolved": independent, and the key is in a countersigner listing;
- *   the name comes from the caller's countersigner source, never the bundle.
+ * - "not-independent": the signer key is the producer's own key, or one that
+ *   signs a record of the Bundle.
+ * - "unresolved-signer": a verified signature by a key not tied to any record
+ *   key in this Bundle, and the key is in no countersigner listing. Key
+ *   matching can only downgrade a label, so this claims no independence.
+ * - "resolved": the same, and the key is in a countersigner listing; the
+ *   name comes from the caller's countersigner source, never the bundle. It
+ *   names the key and claims no independence.
  */
 export type CountersignatureStamp =
   | { readonly kind: "hollow" }
@@ -322,9 +328,10 @@ async function classifyCountersignV1(
     recomputedAt: statement.recomputed_at,
     receipt: entry.receipt === undefined ? "absent" : "unverified",
   };
-  // Step 3: independence is computed here from the signer key; no entry
-  // member (e.g. a self-reported `independent`) and no countersigner
-  // listing can change it.
+  // Step 3: the signer key is matched here against the producer's keys; no
+  // entry member (e.g. a self-reported `independent`) and no countersigner
+  // listing can change it. A key that matches nothing is only "not tied to
+  // any record key in this Bundle", never "independent" (#929).
   if (producerKeys.has(keyId))
     return { kind: "not-independent", keyId, statement: view };
   const name = countersignerNames.get(keyId);
@@ -390,7 +397,8 @@ export async function bundleProducerKeys(bundle: unknown): Promise<string[]> {
  *
  * `producerKeys` are the producer's Ed25519 public keys (64 hex) the viewer
  * holds, {@link bundleProducerKeys} among them; `countersigners` is the caller's countersigner source (undefined
- * when none was consulted, which leaves every independent signer unresolved).
+ * when none was consulted, which leaves every signer not tied to a record key
+ * unresolved).
  */
 export async function classifyCountersignatures(
   entries: readonly unknown[],
