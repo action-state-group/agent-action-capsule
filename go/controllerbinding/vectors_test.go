@@ -170,7 +170,8 @@ func TestVectors(t *testing.T) {
 			// digest: null in the vectors, empty here.
 			assert.Equal(t, deref(want.Claim), report.Claim)
 			assert.Equal(t, deref(want.BindingDigest), report.BindingDigest)
-			if want.Keys != nil {
+			if want.Keys != nil || !json.Valid([]byte(c.Inputs.Binding.OctetsText)) {
+				// A JWT binding names its keys only once its P-256 key is known (CB §3.4).
 				assert.Equal(t, want.Keys, report.Keys)
 			}
 			assert.Equal(t, want.Properties, report.Properties)

@@ -83,8 +83,8 @@ def test_vectors(case):
     # A malformed JWT binding (CB §3.4) names no claim and has no digest: null in the vectors.
     assert (report.claim or None) == want["claim"]
     assert (report.binding_digest or None) == want["binding_digest"]
-    if "keys" in want:
-        assert list(report.keys) == want["keys"]
+    if case["inputs"]["binding"]["media_type"] == "application/jwt":
+        assert list(report.keys) == want.get("keys", [])  # none until the P-256 key is known (CB §3.4)
     assert report.properties == want["properties"]
     assert report.binds_pair(*keys) == want["binds_pair"]
     assert report.applies_to(*keys) == want["applies"]

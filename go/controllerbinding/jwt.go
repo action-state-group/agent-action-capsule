@@ -212,7 +212,11 @@ func verifyJWT(record []byte, ts []time.Time, opts Options) Report {
 			report.Properties[PropertySignatures] = evidencerequest.StatusPass
 		}
 	}
-	report.Keys = keys
+	// Until the P-256 key is known the binding names no pair (CB §3.4); a
+	// revocation by sub is still read.
+	if len(keys) == 2 {
+		report.Keys = keys
+	}
 	windowAndRevocation(&report, keys, types, notBefore, notAfter, ts, opts)
 	if report.Properties[PropertySignatures] == evidencerequest.StatusPass {
 		report.Proves = append(report.Proves, provesControl, claims[ClaimSameController].states)
