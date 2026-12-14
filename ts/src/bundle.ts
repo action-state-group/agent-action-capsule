@@ -945,8 +945,20 @@ async function strict(
     (authenticated ||
       checkpoint.claim.findings.includes("checkpoint_signature_absent")) &&
     claimNoPosition(bundle, perRecordMembership.findings);
+  // The plain claims were settled before the strict checks computed: a failure
+  // there takes their pass too.
+  const { history, historyCheckpoint, ...rest } = plain;
   return {
-    ...plain,
+    ...rest,
+    graphClosure: unpassed(plain.graphClosure, computations),
+    ...(history === undefined || computations.failure !== undefined
+      ? {}
+      : { history }),
+    ...(historyCheckpoint === undefined
+      ? {}
+      : {
+          historyCheckpoint: unpassed(historyCheckpoint, computations),
+        }),
     ...(parentWitness === null
       ? {}
       : {
@@ -961,8 +973,8 @@ async function strict(
                 : extension,
           ),
         }),
-    intervalCoverage,
-    perRecordMembership,
+    intervalCoverage: unpassed(intervalCoverage, computations),
+    perRecordMembership: unpassed(perRecordMembership, computations),
     strict: {
       // A parent-log-witness checkpoint that no key covers is also
       // something not shown.

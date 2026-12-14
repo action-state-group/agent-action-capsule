@@ -373,6 +373,28 @@ describe("verifyBundle beside a failed computation", () => {
     );
   });
 
+  it("takes the plain pass too when only a strict check fails", async () => {
+    const { bundle } = await sealed();
+    const [first, second] = records(bundle) as [Obj, Obj];
+    const wrong = {
+      ...bundle,
+      records: [{ ...first, key_id: TEST_KEYS.b }, second],
+    };
+    // Only the signature checks verify, and they run after the plain claims.
+    const result = await failing(every("verify"), () =>
+      verifyBundle(wrong, { strict: true }),
+    );
+    expect(result.strict.verdict).toBe("INVALID");
+    for (const claim of [
+      result.graphClosure,
+      result.intervalCoverage,
+      result.perRecordMembership,
+    ]) {
+      expect(claim.status).toBe("withheld");
+      expect(claim.findings.join()).toContain("not checked: ");
+    }
+  });
+
   it("states no identity for a record it could not compute", async () => {
     const { bundle, ids } = await sealed();
     const [first, second] = records(bundle) as [Obj, Obj];
