@@ -272,6 +272,17 @@ describe("the banner never claims more than was checked", () => {
     );
     expect(rows["Interval coverage"]).toBe("not_checked");
     expect(rows["Per-record membership"]).toBe("not_checked");
+
+    // A proof that fails for its own reason is still listed failed.
+    const broken = structuredClone(old) as Obj;
+    const certificate = broken.completeness_certificate as {
+      body_digests: string[];
+    };
+    certificate.body_digests = certificate.body_digests.slice(1);
+    const both = await libraryModel(broken);
+    expect(detail(both)).toContain("range_proof_invalid");
+    expect(checks(both, "failed")).toContain("range");
+    expect(checks(both, "failed")).not.toContain("checkpoint-signature");
   });
 
   it("sets data-verdict on every page, and says passed only when it is valid", async () => {
