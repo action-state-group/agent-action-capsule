@@ -347,6 +347,8 @@ describe("verifyBundle", () => {
     expect(result.capsuleResults[ids.first!]).toBeUndefined();
     for (const claim of result.strict.claims)
       expect(claim.status, claim.name).not.toBe("pass");
+    // What would have passed says it was not checked.
+    expect(findings.some((f) => f.startsWith("not checked: "))).toBe(true);
   });
 });
 

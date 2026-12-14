@@ -29,6 +29,7 @@ import {
   snapshotCheckpointKeys,
   uint,
   verifyProof,
+  peerCall,
 } from "./cll-checkpoint.js";
 import { isHex64, jcs, sha256Hex, rethrowComputationFailure } from "./json.js";
 import {
@@ -209,7 +210,9 @@ export async function verifyParentLogWitness(
         proof === undefined ||
         proof.oldSize !== BigInt(known.mmr_size) ||
         proof.newSize !== BigInt(signed.mmr_size) ||
-        !(await verifyConsistency(hex(known.root), hex(signed.root), proof))
+        !(await peerCall("consistency proof hash", () =>
+          verifyConsistency(hex(known.root), hex(signed.root), proof),
+        ))
       )
         return failed("parent_witness_earlier_checkpoint_not_a_prefix");
     }

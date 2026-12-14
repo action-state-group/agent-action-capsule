@@ -571,13 +571,24 @@ function provenWrong(plain: BundleVerificationResult): boolean {
     )
   );
 }
-/** With a failed computation, no claim reads as a pass. */
+/**
+ * With a failed computation, no claim reads as a pass: one that would have is
+ * `withheld`, and says it was not checked.
+ */
 function unpassed<T extends ClaimResult>(
   claim: T,
   computations: Computations,
 ): T {
-  return computations.failure !== undefined && claim.status === "pass"
-    ? { ...claim, status: "withheld" }
+  const failure = computations.failure;
+  return failure !== undefined && claim.status === "pass"
+    ? {
+        ...claim,
+        status: "withheld",
+        findings: [
+          ...claim.findings,
+          `not checked: ${failure.operation} could not be computed`,
+        ],
+      }
     : claim;
 }
 async function verifyPlain(
@@ -925,6 +936,8 @@ async function strict(
       : []),
   ];
   const shown = claims.map((claim) => unpassed(claim, computations));
+  const parentShown =
+    parentWitness === null ? null : unpassed(parentWitness, computations);
   const failed = failures.length > 0;
   const notYetCheckpointed =
     failures.length === 1 &&
@@ -942,7 +955,7 @@ async function strict(
               extension.kind === PARENT_LOG_WITNESS_KIND
                 ? {
                     kind: PARENT_LOG_WITNESS_KIND,
-                    status: parentWitness.status,
+                    status: parentShown!.status,
                     integrityCovered: extension.integrityCovered,
                   }
                 : extension,
@@ -961,11 +974,7 @@ async function strict(
           : "INCOMPLETE",
       kindOk: true,
       claims: shown,
-      witnesses: {
-        status: unpassed(witnesses, computations).status,
-        findings: witnesses.findings,
-        receipts: witnesses.receipts,
-      },
+      witnesses: unpassed(witnesses, computations),
       // identityOk is a boolean: a record whose identity was not computed is
       // left out. Its signature finding, if any, is in the claims.
       records: records.filter((r) => !identityUncomputed.has(r)),
@@ -984,7 +993,7 @@ async function strict(
         checkpointKey && records.length
           ? records.every((r) => r.keyId === checkpointKey)
           : null,
-      parentWitness,
+      parentWitness: parentShown,
       refusals: notYetCheckpointed ? [] : failures,
       ...(checkpoint.uncovered === true ? { checkpointUncovered: true } : {}),
     },

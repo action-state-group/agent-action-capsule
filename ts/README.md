@@ -204,10 +204,16 @@ That is not a failed check. `verifyClass1`, `verifyStore`,
 `ComputationFailedError`, unless the input is already proven wrong without that
 call, in which case they return the negative result and report nothing that
 could not be computed as a pass or a failure. So a returned pass rests only on
-computations that ran, and a returned failure rests on a check that ran. That
-negative result does not say which checks were not computed, so a check with no
-finding in it is not a pass. Catch the error and show "not checked"; do not show
-it as invalid.
+computations that ran, and a returned failure rests on a check that ran. After a
+failed computation, no claim in a returned result reads pass. A claim that would
+have passed reads `withheld` with the finding
+`not checked: <operation> could not be computed`, which here means not checked,
+not hidden from the reader. Checks elsewhere in the result are not marked, so a
+check with no finding is not a pass.
+`checkpointed-local-log` rejects with `HashFailureError` when its own hash
+fails; this library turns that into `ComputationFailedError`, with the original
+as its `cause`. Catch the error and say that the input could not be checked here;
+do not show it as invalid.
 
 ## Release
 
