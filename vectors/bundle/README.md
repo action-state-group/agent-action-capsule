@@ -32,15 +32,18 @@ Capsule ID that it proves.
 - [`pos-closure-depth-max-safe`](bundles/pos-closure-depth-max-safe.json)
 - [`neg-closure-depth-unsafe`](bundles/neg-closure-depth-unsafe.json)
 
-A file is the Bundle written by Python's `json.dumps(bundle, sort_keys=True)`
-(default separators) followed by one newline, UTF-8. Parse the file, run the
+A file is the Bundle written by Python's
+`json.dumps(bundle, sort_keys=True, ensure_ascii=False)` followed by one
+newline: UTF-8, keys sorted, `", "` and `": "` as separators, no other
+whitespace. Parse the file, run the
 verifier on it and compare with the case's `expected`. `neg-closure-depth-unsafe`
 carries `closure_depth` 9007199254740992 (2^53). It is valid JSON, but the
 Python JCS encoder in this repository refuses that integer, so the file has no
 canonical form here; the case pins that a verifier fails graph closure with
 `closure_depth_invalid`. `neg-producer-asserted-checkpoint` and `pos-valid-bundle`
-are the same Bundle: the unsigned checkpoint is the builder's default, and the
-case pins how that Bundle is reported.
+are the same Bundle (the unsigned checkpoint is the builder's default); the two
+`expected` results agree where both state one, and `neg-producer-asserted-checkpoint`
+is kept to pin that an unsigned producer root is reported as `checkpoint_unverified`.
 
 `python/tests/test_bundle_vectors.py` fails when a file differs by one byte
 from what the reference builder produces, when the parsed file gives a result
