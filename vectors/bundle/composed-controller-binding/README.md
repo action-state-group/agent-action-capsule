@@ -52,6 +52,7 @@ their keys are not independent issuers.
 | `controller-binding-empty-member-revoked` | the binding, a revocation before both times; responder-b empty | `unjoined` | `unjoined` | `pass` | not applicable |
 | `controller-binding-empty-member-declared-agree` | the binding; responder-b empty | `agree` | `one_sided` | `fail` (`join_state_mismatch`) | not applicable |
 | `controller-binding-empty-member-no-checkpoint` | the binding; responder-b empty, with no checkpoint | `one_sided` | not derivable | `withheld` | not applicable |
+| `controller-binding-p256-key-unjoined` | a binding, valid under Controller Binding v0, of responder-a's key and a `p256` key; its 66-character key identifier is malformed under -02 | `unjoined` | `unjoined` | `pass` | not applicable |
 
 The observers are in separate custody domains and the root records carry
 different keys in every case, so in `controller-binding-linked` only the

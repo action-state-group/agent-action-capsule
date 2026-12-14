@@ -91,7 +91,7 @@ of any positive vector's `input.json`, run the language's command, then
 | `vectors/cross-language/` | Class-1 and Evidence Bundle inputs shared by every implementation | record, pack, verify | 73 |
 | `vectors/bundle/vectors.json` | `draft-mih-zhang-agent-disclosure-bundle-00` | pack, verify | 14 |
 | `vectors/bundle/composed/` | `draft-mih-zhang-agent-disclosure-bundle-01` (`composed/v1`); -02 for the join order | pack, verify | 9 |
-| `vectors/bundle/composed-controller-binding/` | `draft-mih-zhang-agent-disclosure-bundle-02` (`composed/v1` `controller_binding`, empty-history members) | verify | 14 |
+| `vectors/bundle/composed-controller-binding/` | `draft-mih-zhang-agent-disclosure-bundle-02` (`composed/v1` `controller_binding`, empty-history members) | verify | 15 |
 | `vectors/bundle/composed-history/` | `draft-mih-zhang-agent-disclosure-bundle-03` (`composed/v1` History members, `same_key`) | verify | 30 |
 | `vectors/bundle/composed-key-source/` | `draft-mih-zhang-agent-disclosure-bundle-03` (`composed/v1` member keys, #663) | verify | 18 |
 | `vectors/bundle/composed-signature-profiles/` | `draft-mih-zhang-agent-disclosure-bundle-03` (`composed/v1` carried signature profiles, #676) | verify | 50 |
@@ -138,7 +138,7 @@ together.
 | `vectors/cll-material/` | `spec/interop-profile-v2.md` §6.2.1 | respond, verify | 184 |
 | `vectors/anchor-witness-v1/` | `spec/interop-profile-v1.md` §6.2.2 | verify | 69 |
 | `vectors/coverage-declaration-v0/` | `spec/interop-profile-v2.md` §6.7 | evaluate, verify | 13 |
-| `vectors/controller-binding-v0/` | `spec/controller-binding-v0.md` | verify | 42 |
+| `vectors/controller-binding-v0/` | `spec/controller-binding-v0.md` | verify | 65 |
 | `vectors/person-signature-v0/` | `spec/person-signature-v0.md` | verify | 55 |
 
 ## Evaluate, judge and report

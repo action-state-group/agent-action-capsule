@@ -1,5 +1,5 @@
 //! The Controller Binding v0 conformance vectors
-//! (`vectors/controller-binding-v0/vectors.json`, all 42 cases), read in
+//! (`vectors/controller-binding-v0/vectors.json`, all 65 cases), read in
 //! place and checked against the directory's `SHA256SUMS` first.
 //!
 //! Every case runs from its inputs alone, and every member of its
@@ -14,8 +14,8 @@ use std::path::PathBuf;
 
 use ed25519_dalek::{Signature, VerifyingKey};
 use evidence_request::controller_binding::{
-    pair_independence, parse_declaration, verify, Credential, CredentialVerifier, DeclarationError,
-    Options, Report, RevocationList, PROPERTY_CREDENTIAL,
+    pair_independence, parse_declaration, verify, verify_p256, Credential, CredentialVerifier,
+    DeclarationError, Options, Report, RevocationList, PROPERTY_CREDENTIAL,
 };
 use evidence_request::jcs;
 use evidence_request::status::Status;
@@ -23,7 +23,7 @@ use evidence_request::time::{parse_utc, UtcTime};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-const CASES: usize = 42;
+const CASES: usize = 65;
 
 fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vectors/controller-binding-v0")
@@ -531,4 +531,65 @@ fn an_unsafe_integer_gives_no_binding_digest() {
         );
         assert_eq!(report.binding_digest.is_some(), has_digest, "{x}");
     }
+}
+
+// x(R) >= n (CB §4.1): the key is solved from the signature, Q = u2^-1 (R -
+// u1 G) with R the point of least x >= n, so nobody holds its private key.
+// The same triple is in the Go, Python and TypeScript p256 tests, and the
+// Python test confirms it with an independent ECDSA implementation.
+const X_R_WRAPS_KEY: &str = "023779ece93630d3ecb41ca8f3f81dafb23ceb56e8e48fe1b28f013da5184eb640";
+const X_R_WRAPS_MSG: &[u8] = b"controller-binding-v0: x(R) >= n known-answer test";
+const X_R_WRAPS_SIG: &str = "0000000000000000000000000000000000000000000000000000000000000003\
+                             0000000000000000000000000000000000000000000000000000000000000001";
+
+#[test]
+fn p256_compares_x_of_r_mod_n() {
+    let key = hex::decode(X_R_WRAPS_KEY).unwrap();
+    let sig = hex::decode(X_R_WRAPS_SIG).unwrap();
+    assert!(verify_p256(&key, X_R_WRAPS_MSG, &sig));
+    assert!(!verify_p256(
+        &key,
+        b"controller-binding-v0: x(R) >= n known-answer test.",
+        &sig
+    ));
+}
+
+#[test]
+fn p256_refuses_what_is_not_a_compressed_point() {
+    let key = hex::decode(X_R_WRAPS_KEY).unwrap();
+    let sig = hex::decode(X_R_WRAPS_SIG).unwrap();
+    let mut prefix_04 = key.clone();
+    prefix_04[0] = 4;
+    assert!(!verify_p256(&prefix_04, X_R_WRAPS_MSG, &sig));
+    assert!(!verify_p256(&key[..32], X_R_WRAPS_MSG, &sig));
+    // x = p + 5 is not below p: it is refused, never reduced (x = 5 is on the
+    // curve, so a verifier that reduced it would decode a point).
+    let too_large =
+        hex::decode("02ffffffff00000001000000000000000000000001000000000000000000000004").unwrap();
+    assert!(!verify_p256(&too_large, X_R_WRAPS_MSG, &sig));
+}
+
+/// valid-p256-key binds a half's Ed25519 key to the p256 key: through the pair
+/// API, the binding applies to those two keys, a revocation by the p256 key
+/// stops it, and the same revocation with a high-S signature does not (CB §6.2).
+#[test]
+fn a_p256_binding_applies_to_its_own_two_keys() {
+    let corpus = corpus();
+    let method = text(&corpus, "credential_method").to_owned();
+    let valid = find(&corpus, "valid-p256-key");
+    let record: Value = serde_json::from_slice(&octets(&valid["inputs"]["binding"])).unwrap();
+    let keys: Vec<&str> = record["keys"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| k.as_str().unwrap())
+        .collect();
+    let report = run(valid, &method).report;
+    assert!(report.binds_pair(keys[0], keys[1]));
+    assert!(report.applies_to(keys[1], keys[0]));
+    let report = run(find(&corpus, "p256-revoked"), &method).report;
+    assert!(report.binds_pair(keys[0], keys[1]));
+    assert!(!report.applies_to(keys[0], keys[1]));
+    let report = run(find(&corpus, "p256-revoked-high-s"), &method).report;
+    assert!(report.applies_to(keys[0], keys[1]));
 }

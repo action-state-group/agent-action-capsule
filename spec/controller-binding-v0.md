@@ -27,6 +27,8 @@ adopts (§8).
 | EB | `draft-mih-zhang-agent-disclosure-bundle` -02 (`spec/draft-mih-zhang-agent-disclosure-bundle-02.md`; -01 posted 2026-10-20) | the `composed/v1` block, its joins and its redundancy rule ("The composed/v1 Extension") |
 | BIP-340 | Bitcoin Improvement Proposal 340, "Schnorr Signatures for secp256k1" | x-only public keys and signature verification, for the `bip340` key type (§3.3, §4.1) |
 | NIP-01 | Nostr Implementation Possibilities 01, "Basic protocol flow description" | the event, its serialization and its id, for the `bip340` key type (§4.1) |
+| SEC 1 | SEC 1 v2, "Elliptic Curve Cryptography" | the compressed encoding of an elliptic curve point (§2.3.3) and its decoding (§2.3.4), for the `p256` key type (§3.3) |
+| FIPS 186-5 | NIST FIPS 186-5, "Digital Signature Standard" | the P-256 curve and ECDSA signature verification, for the `p256` key type (§4.1) |
 
 **Interop profile revision.** This profile stays on `evidence-interop/0`: IP is
 `spec/interop-profile-v0.md` as of commit `1456285979bd759b7828fd3ccc4a24296074e552`, which is
@@ -86,19 +88,30 @@ A binding record is a JSON object with exactly these members, plus the ones its 
 | `binding_version` | the text string `controller-binding/0` |
 | `claim` | one claim type of §3.2 |
 | `method` | a verification method token: one of §3.2 for that claim type, or one this revision does not define |
-| `keys` | an array of exactly two distinct key identifiers, in ascending order |
+| `keys` | an array of exactly two distinct key identifiers, in ascending order, each in the form its key type gives (§3.3) |
 | `key_types` | OPTIONAL: an array of exactly two key type tokens (§3.3), one per entry of `keys` and in its order. When it is absent, both keys are `ed25519` |
 | `issued_at` | a time: the ceremony, as the signers state it |
 | `not_before` | a time, not later than `issued_at`. An earlier `not_before` is the signers' statement about records signed before the ceremony, and nothing checks it |
 | `not_after` | a time, later than `issued_at` |
 | `revocation` | the revocation method; this revision defines one, `revocation_statement/0` (§5) |
-| `nonce` | a text string chosen for this ceremony, so that two ceremonies over the same keys and times give two records. When `key_types` names a `bip340` key, at least 32 lowercase hexadecimal characters (§9.3) |
+| `nonce` | a text string chosen for this ceremony, so that two ceremonies over the same keys and times give two records. When `key_types` names a `bip340` or a `p256` key, at least 32 lowercase hexadecimal characters (§9.3, §9.5) |
 | `sigs` | an array of exactly two objects `{key_id, sig}`, one per bound key, in the order of `keys` (§4) |
 
 A binding record with a duplicate member name, a missing member other than `key_types`, a member
 this section or §3.2 does not list for its claim type, or a value outside its form is malformed. So is a record whose
 `method` is defined in §3.2 for another claim type, and a record whose two `keys` are the same key:
 a key bound to itself is redundant, and binding it states nothing.
+
+Ascending order is the order of the two key identifiers as text: compared character by character
+as lowercase hexadecimal, a shorter one that is a prefix of the longer coming first. It is not
+numeric order: a 66-character `p256` key identifier starting `03` comes before a 64-character
+one starting `89` (the vector `valid-p256-key`).
+
+A verifier reads `key_types` first, and then each entry of `keys` in the form of the key type at
+its position. A key identifier is 64 lowercase hexadecimal characters for an `ed25519` or a
+`bip340` key and for a key type §3.3 does not list, and 66 for a `p256` key (§3.3). Whether a key
+identifier in its form is a valid key is not a question of form: a key that is not one verifies no
+signature (§4.1).
 
 ### 3.2 Claim types and their verification methods
 
@@ -136,14 +149,22 @@ neither key holder can change the other key's type without that key's signature.
 |---|---|---|
 | `ed25519` | a raw Ed25519 public key (RFC 8032) | Ed25519 over the signed octets |
 | `bip340` | a BIP-340 x-only secp256k1 public key, the key a Nostr identity (NIP-01) is | a Nostr event over the signed octets' digest (§4.1) |
+| `p256` | a P-256 (FIPS 186-5) public key in the SEC 1 compressed form: 33 octets, the first `02` or `03`, written as 66 lowercase hexadecimal characters | ECDSA with SHA-256 over the signed octets (§4.1) |
 
 A record whose `key_types` holds a token this table does not list is well formed. A verifier
 reports its `controller_binding_signatures` as `NOT_CHECKED`, as for a method it does not
 implement (§3.2), and the record is then not used (§6.2). A verifier that implements this revision
-implements both tokens.
+implements every token in this table.
 
 A key type is a statement about the key, not about who holds it. A `bip340` key is often a Nostr
 identity, and binding it links that identity to the other key wherever the record is shown (§9.3).
+A `p256` key is often published too, for example in DNS or in a key registry, and the same holds
+for it (§9.5).
+
+A `p256` key identifier has one spelling. The uncompressed SEC 1 form, a JSON Web Key and any
+other encoding of the same key are not key identifiers of this type: a record that uses one is
+malformed (§3.1). A record whose `keys` holds a 66-character key identifier is malformed to a
+verifier of a revision without the `p256` type, whatever its `key_types` says.
 
 ## 4. Signature coverage
 
@@ -185,6 +206,21 @@ record, `controller-binding-revocation/0` for a revocation statement, §5) and i
   octets, in lowercase hexadecimal. A verifier rebuilds the event id as NIP-01 defines it, the
   SHA-256 of the UTF-8 octets of `[0,"<pubkey>",<created_at>,3374,[],"<content>"]` with no
   whitespace, and verifies `sig` over that id under BIP-340.
+
+- **`p256`:** `sig` is 128 lowercase hexadecimal characters: the ECDSA signature (FIPS 186-5)
+  over the signed octets with SHA-256, as the two integers r and s, each in 32 octets, big-endian,
+  r first. It is never DER. Of the two encodings (r, s) and (r, n − s) of one ECDSA signature, where
+  n is the order of P-256, only the one with s ≤ n / 2 is a `p256` signature. A verifier checks
+  that the key identifier decodes to a point on P-256 (SEC 1 §2.3.4), that 1 ≤ r < n and
+  1 ≤ s ≤ n / 2, and that the signature verifies under FIPS 186-5. Any of these failing is a
+  signature that does not verify. A signer whose tool returns s > n / 2 replaces s with n − s,
+  which is a valid signature over the same octets.
+
+The `p256` form is ES256's signature (RFC 7518 §3.4) over the signed octets themselves. A key
+holder makes it with any tool that signs given octets with ECDSA P-256 and SHA-256: a key
+management service, a hardware security module, a platform key store or a JOSE library. A
+signature the key made over other octets, such as a JWS signing input or a WebAuthn assertion,
+does not verify over the signed octets, and the key holder signs the record again.
 
 The `bip340` form exists so that a key holder signs with the tools that already hold a Nostr
 key, which sign events and not arbitrary octets. The event is never published (§9.3), and
@@ -383,7 +419,13 @@ in this repository:
   apply, but a verifier that cannot check the signatures cannot derive the join either, and a
   method it lacks must not fail a block a verifier with the method passes. A record that is
   malformed, signed by one key, outside its window or revoked does not apply, and the join derives
-  `unjoined`.
+  `unjoined`. EB `-02` holds every key identifier in a binding record to 64 hexadecimal
+  characters, and a verifier checks that form before it asks whether it implements a key type. A
+  record that names a `p256` key is therefore malformed under EB `-02`, whatever key types the
+  verifier implements: where the join reaches its binding record (each member has a key, as the
+  next item says for an empty-history member), it derives `unjoined`, not `not_derivable`. An
+  EB `-02` member's key is never a P-256 key in any case, so such a record could bind no pair of
+  members.
 - A member may be an EB `-02` *empty-history Bundle*: no records and no root, a stream with no
   history (never started, or cleared by starting a new stream with a new `log_id` under the same
   key). The join still derives. That member's key is the one that signed its `checkpoint.cose`,
@@ -480,6 +522,20 @@ count, or a list that cannot be read, gives `NOT_CHECKED`, never `FAIL`. Only a 
 applies gives `FAIL`, so a party that can corrupt a list's delivery cannot use it to stop a binding
 from applying.
 
+### 9.5 A `p256` key
+
+A `p256` key is often a published key: an agent's key in DNS, a key in a registry, or a hardware
+key whose public half its holder shows to many parties. Anyone who has it can match a listed
+binding digest to it as for a `bip340` key (§9.3). A binding record whose `key_types` names a
+`p256` key MUST carry a `nonce` of at least 32 lowercase hexadecimal characters, and its key
+holders MUST draw it from at least 128 bits of a cryptographically secure random source. A
+verifier checks the form (§3.1) and cannot check the randomness.
+
+ECDSA lets anyone who sees a signature (r, s) make a second valid one, (r, n − s), over the same
+octets. Only the low-S encoding is a `p256` signature (§4.1), so a binding record or revocation
+statement whose `p256` signature was changed this way does not verify, and a signature has one
+spelling wherever it is compared or stored.
+
 ## 10. Vectors
 
 The vectors are in `vectors/controller-binding-v0/`.
@@ -542,6 +598,29 @@ These formats are fixed for the vectors only and are not registered:
 | `complete-list-max-age-too-large` | `max_age` is 2^53: malformed, `NOT_CHECKED` |
 | `complete-list-as-of-malformed` | `as_of` is 30 February, which names no instant: malformed, `NOT_CHECKED` |
 | `complete-list-malformed-revoked` | a malformed declaration beside a list holding a statement by a bound key before the halves: the entry is still a received statement, revocation `FAIL`, the binding does not apply |
+| `valid-p256-key` | a `same_controller_asserted` binding of a half's Ed25519 key to a `p256` key, each signing as its type signs (§4.1): form, signatures and window `PASS`. It does not bind the pair: `NOT_CHECKED` |
+| `valid-p256-nostr` | a valid binding of a `p256` key to a `bip340` key, naming neither half's key: form, signatures and window `PASS`, it does not bind the pair, `NOT_CHECKED`. With `valid-p256-key` it uses both prefixes, `02` and `03` |
+| `p256-wrong-key` | the `p256` key's `sig` is a valid signature over the record by another P-256 key: signatures `FAIL` |
+| `p256-other-record` | the `p256` key's `sig` is its valid signature over another record of the same keys (another `nonce`): signatures `FAIL` |
+| `p256-high-s` | the `p256` signature with s replaced by n − s, which ECDSA alone accepts: signatures `FAIL` (§4.1, §9.5) |
+| `p256-sig-uppercase` | the valid `p256` signature in uppercase hexadecimal: signatures `FAIL` |
+| `p256-sig-der` | the `p256` signature DER-encoded, as hexadecimal: signatures `FAIL` |
+| `p256-sig-r-zero` | a `p256` signature whose r is 0: signatures `FAIL` |
+| `p256-sig-s-zero` | a `p256` signature whose s is 0: signatures `FAIL` |
+| `p256-sig-r-is-n` | a `p256` signature whose r is n: signatures `FAIL` |
+| `p256-sig-infinity` | a `p256` signature whose r and s make the verification sum the point at infinity: signatures `FAIL` |
+| `p256-key-off-curve` | a `p256` key in its form whose x has no point on P-256, with the Ed25519 key's valid signature: signatures `FAIL`, not form |
+| `p256-key-x-too-large` | a `p256` key in its form whose x is p + 5, which reduced mod p would be a point: signatures `FAIL`, not form |
+| `p256-key-uncompressed` | a `p256` key in the uncompressed SEC 1 form, 130 characters: form `FAIL` |
+| `p256-key-prefix-04` | a `p256` key of 66 characters starting `04`: form `FAIL` |
+| `p256-key-uppercase` | a `p256` key in uppercase hexadecimal: form `FAIL` |
+| `p256-key-read-as-ed25519` | an Ed25519 and a `p256` key with no `key_types`, so both are read as `ed25519`: the 66-character key is not in that form, form `FAIL` |
+| `p256-nonce-short` | a binding with a `p256` key whose `nonce` is 31 lowercase hexadecimal characters: form `FAIL` (§3.1, §9.5). `valid-p256-nostr`'s `nonce` has exactly 32 |
+| `p256-nonce-uppercase` | a binding with a `p256` key whose `nonce` is uppercase hexadecimal: form `FAIL` |
+| `p256-revoked` | a revocation by the `p256` key before the halves: revocation `FAIL` |
+| `valid-p256-pair` | two `p256` keys bound to each other, so a `p256` key is in the second slot: form, signatures and window `PASS`, it binds neither half's key, `NOT_CHECKED` |
+| `p256-revoked-second-key` | a revocation by the `p256` key in the second slot of `valid-p256-pair`'s record, before the halves: revocation `FAIL` |
+| `p256-revoked-high-s` | the same revocation with its signature's s replaced by n − s: it does not apply, revocation `NOT_CHECKED` |
 
 No case reaches `issuer_independence` `PASS`. Nothing in this revision gives it (IP P-60).
 
@@ -568,3 +647,4 @@ them gives every result it gave before.
 |---|---|
 | agent-action-capsule#458 | the `bip340` key type and how it signs (§3.3, §4.1, §9.3), the optional `key_types` member, and CB-8 and CB-9 |
 | agent-action-capsule#482 | a revocation list a using profile declares complete (§5.1, §9.4), under which `controller_binding_revocation` can be `PASS` (§6.1); CB-1 narrowed |
+| agent-action-capsule#948 | the `p256` key type (ECDSA P-256), its key identifier form and how it signs (§3.1, §3.3, §4.1, §9.5). Verifiers released before it report `controller_binding_form` `FAIL` on a record with a `p256` key, since its 66-character key identifier is not their 64-character form, and so never apply such a record; the version stays `controller-binding/0` |

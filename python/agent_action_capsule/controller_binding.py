@@ -16,8 +16,8 @@ credential issuer or credential verifier ships: no credential format is
 registered (CB-3), and accepting an issuer is the caller's trust policy.
 
 Ed25519 signatures need the ``cryptography`` package (as the strict Ed25519
-check in :mod:`agent_action_capsule._ed25519_strict` does); BIP-340 is
-verified here in pure Python.
+check in :mod:`agent_action_capsule._ed25519_strict` does); BIP-340 and
+P-256 ECDSA are verified here in pure Python.
 """
 from __future__ import annotations
 
@@ -45,6 +45,7 @@ METHOD_DUAL_SIGNATURE_CREDIT = "dual_signature_credential/0"
 
 KEY_ED25519 = "ed25519"
 KEY_BIP340 = "bip340"
+KEY_P256 = "p256"
 NOSTR_KIND = 3374
 MAX_CREATED_AT = (1 << 53) - 1
 
@@ -82,6 +83,7 @@ _COMMON = (
 )
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 _HEX128 = re.compile(r"[0-9a-f]{128}")
+_P256_KEY = re.compile(r"0[23][0-9a-f]{64}")
 _NONCE32 = re.compile(r"[0-9a-f]{32,}")
 _PROFILE_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
@@ -159,6 +161,14 @@ def _is_key(value: Any) -> bool:
     return isinstance(value, str) and _HEX64.fullmatch(value) is not None
 
 
+def _is_key_of(value: Any, key_type: str) -> bool:
+    """A key identifier in its key type's form (CB §3.1, §3.3): 66 lowercase hex
+    starting 02 or 03 for p256, 64 lowercase hex for every other type."""
+    if key_type == KEY_P256:
+        return isinstance(value, str) and _P256_KEY.fullmatch(value) is not None
+    return _is_key(value)
+
+
 def _instant(value: Any) -> Instant | None:
     """A §5.2 time: RFC 3339 UTC, seconds precision, a real calendar instant."""
     if not isinstance(value, str) or _PROFILE_TIME.fullmatch(value) is None:
@@ -227,6 +237,76 @@ def verify_bip340(key: bytes, message: bytes, signature: bytes) -> bool:
     return rr is not None and rr[1] % 2 == 0 and rr[0] == r
 
 
+# --- P-256 ECDSA (FIPS 186-5), verification only, with public inputs only ----
+
+_P256_P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
+_P256_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+_P256_B = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
+_P256_G = (
+    0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296,
+    0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5,
+)
+
+
+def _p256_add(a: Any, b: Any) -> Any:
+    if a is None or b is None:
+        return a or b
+    p = _P256_P
+    if a[0] == b[0] and (a[1] + b[1]) % p == 0:
+        return None
+    if a == b:
+        lam = (3 * a[0] * a[0] - 3) * pow(2 * a[1], p - 2, p) % p  # a = -3
+    else:
+        lam = (b[1] - a[1]) * pow(b[0] - a[0], p - 2, p) % p
+    x = (lam * lam - a[0] - b[0]) % p
+    return x, (lam * (a[0] - x) - a[1]) % p
+
+
+def _p256_mul(point: Any, n: int) -> Any:
+    result = None
+    while n:
+        if n & 1:
+            result = _p256_add(result, point)
+        point = _p256_add(point, point)
+        n >>= 1
+    return result
+
+
+def p256_point(key: bytes) -> tuple[int, int] | None:
+    """Decode a SEC 1 compressed P-256 point (SEC 1 §2.3.4), or None when the
+    octets are not one: a wrong length or prefix, x >= p, or no y for x."""
+    if len(key) != 33 or key[0] not in (2, 3):
+        return None
+    p = _P256_P
+    x = int.from_bytes(key[1:], "big")
+    if x >= p:
+        return None
+    y_squared = (pow(x, 3, p) - 3 * x + _P256_B) % p
+    y = pow(y_squared, (p + 1) // 4, p)  # p = 3 mod 4
+    if y * y % p != y_squared:
+        return None
+    if y % 2 != key[0] - 2:
+        y = p - y
+    return x, y
+
+
+def verify_p256(key: bytes, message: bytes, signature: bytes) -> bool:
+    """A ``p256`` signature (CB §4.1): ECDSA P-256 with SHA-256 over
+    ``message``, ``signature`` r || s in 64 octets, low-S only."""
+    point = p256_point(key)
+    if point is None or len(signature) != 64:
+        return False
+    n = _P256_N
+    r, s = int.from_bytes(signature[:32], "big"), int.from_bytes(signature[32:], "big")
+    if not (1 <= r < n and 1 <= s <= n // 2):
+        return False
+    e = int.from_bytes(hashlib.sha256(message).digest(), "big")  # 256 bits: no truncation
+    w = pow(s, n - 2, n)
+    rr = _p256_add(_p256_mul(_P256_G, e * w % n), _p256_mul(point, r * w % n))
+    # x(R) is reduced mod n before the comparison: it may lie in [n, p).
+    return rr is not None and rr[0] % n == r
+
+
 # --- signatures --------------------------------------------------------------
 
 
@@ -254,11 +334,20 @@ def _verify_nostr(key: str, sig: Any, version: str, signed: bytes) -> bool:
     return verify_bip340(bytes.fromhex(key), hashlib.sha256(event.encode()).digest(), bytes.fromhex(text))
 
 
+def _verify_p256(key: str, sig: Any, message: bytes) -> bool:
+    """A p256 key's hex sig, r || s, low-S (CB §4.1)."""
+    if not isinstance(sig, str) or _HEX128.fullmatch(sig) is None or _P256_KEY.fullmatch(key) is None:
+        return False
+    return verify_p256(bytes.fromhex(key), message, bytes.fromhex(sig))
+
+
 def _verify_sig(key: str, key_type: str, sig: Any, version: str, signed: bytes) -> bool:
     if key_type == KEY_ED25519:
         return _verify_hex(key, sig, signed)
     if key_type == KEY_BIP340:
         return _verify_nostr(key, sig, version, signed)
+    if key_type == KEY_P256:
+        return _verify_p256(key, sig, signed)
     return False  # a key type §3.3 does not list never verifies
 
 
@@ -456,8 +545,21 @@ def _well_formed(r: Mapping[str, Any]) -> bool:
         return False
     if any(other[0] == method and method != method_for_claim for other in _CLAIMS.values()):
         return False
+    types: tuple[str, str] = (KEY_ED25519, KEY_ED25519)
+    if "key_types" in r:
+        listed = r["key_types"]
+        if not isinstance(listed, list) or len(listed) != 2 or not all(isinstance(t, str) for t in listed):
+            return False
+        types = (listed[0], listed[1])
+    # Each key in the form of the key type at its position (§3.1).
     keys = r["keys"]
-    if not isinstance(keys, list) or len(keys) != 2 or not _is_key(keys[0]) or not _is_key(keys[1]) or keys[0] >= keys[1]:
+    if (
+        not isinstance(keys, list)
+        or len(keys) != 2
+        or not _is_key_of(keys[0], types[0])
+        or not _is_key_of(keys[1], types[1])
+        or keys[0] >= keys[1]
+    ):
         return False  # ascending, so also distinct
     issued, not_before, not_after = (_instant(r[n]) for n in ("issued_at", "not_before", "not_after"))
     if issued is None or not_before is None or not_after is None or not_before > issued or not issued < not_after:
@@ -467,14 +569,10 @@ def _well_formed(r: Mapping[str, Any]) -> bool:
     nonce = r["nonce"]
     if not isinstance(nonce, str):
         return False
-    if "key_types" in r:
-        types = r["key_types"]
-        if not isinstance(types, list) or len(types) != 2 or not all(isinstance(t, str) for t in types):
-            return False
-        # A bip340 key is often a public Nostr identity, so the nonce alone
-        # keeps a listed binding digest from being matched to guessed keys.
-        if KEY_BIP340 in types and _NONCE32.fullmatch(nonce) is None:
-            return False
+    # A bip340 or p256 key is often a published key, so the nonce alone keeps
+    # a listed binding digest from being matched to guessed keys (§9.3, §9.5).
+    if (KEY_BIP340 in types or KEY_P256 in types) and _NONCE32.fullmatch(nonce) is None:
+        return False
     sigs = r["sigs"]
     if not isinstance(sigs, list):
         return False
@@ -506,7 +604,7 @@ def _signatures(r: Mapping[str, Any], keys: tuple[str, str], types: tuple[str, s
     """``controller_binding_signatures`` (CB §4)."""
     if r["method"] != _CLAIMS[r["claim"]][0]:
         return STATUS_NOT_CHECKED  # a method this revision does not define
-    if any(t not in (KEY_ED25519, KEY_BIP340) for t in types):
+    if any(t not in (KEY_ED25519, KEY_BIP340, KEY_P256) for t in types):
         return STATUS_NOT_CHECKED  # a key type §3.3 does not list
     signing_input = _jcs(_without(r, "sigs"))
     sigs = r["sigs"]
@@ -668,4 +766,5 @@ def verify(record: bytes, times: Sequence[_Time] = (), opts: Options | None = No
 __all__ = [
     "Credential", "CredentialVerifier", "Declaration", "ListReport", "Options", "Report", "RevocationList",
     "instant_of", "pair_independence", "parse_declaration", "verify", "verify_bip340",
+    "verify_p256",
 ]

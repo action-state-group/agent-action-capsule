@@ -72,7 +72,7 @@ def _run(case):
 
 
 def test_corpus_size():
-    assert len(CASES) == 42
+    assert len(CASES) == 65
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c["id"] for c in CASES])
@@ -144,3 +144,65 @@ def test_not_json_is_a_form_failure():
     report = cb.verify(b"not json")
     assert report.properties == {cb.PROPERTY_FORM: cb.STATUS_FAIL}
     assert report.binding_digest == ""
+
+
+# --- p256 (CB §3.3, §4.1) ----------------------------------------------------
+
+P256_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+P256_P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
+
+# x(R) >= n: the key is solved from the signature, so nobody holds its private key. The same
+# triple is in the Go, TypeScript and Rust p256 tests.
+X_R_WRAPS = (
+    "023779ece93630d3ecb41ca8f3f81dafb23ceb56e8e48fe1b28f013da5184eb640",
+    b"controller-binding-v0: x(R) >= n known-answer test",
+    "00" * 31 + "03" + "00" * 31 + "01",
+)
+
+
+def test_p256_compares_x_of_r_mod_n():
+    key, message, sig = X_R_WRAPS
+    assert cb.verify_p256(bytes.fromhex(key), message, bytes.fromhex(sig))
+    assert not cb.verify_p256(bytes.fromhex(key), message + b".", bytes.fromhex(sig))
+
+
+def test_p256_x_of_r_wraps_agrees_with_cryptography():
+    pytest.importorskip("cryptography")
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+
+    key, message, sig = X_R_WRAPS
+    public = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), bytes.fromhex(key))
+    public.verify(encode_dss_signature(int(sig[:64], 16), int(sig[64:], 16)), message, ec.ECDSA(hashes.SHA256()))
+
+
+def test_p256_point_refuses_what_is_not_a_compressed_point():
+    key = bytes.fromhex(X_R_WRAPS[0])
+    assert cb.p256_point(key) is not None
+    assert cb.p256_point(b"\x04" + key[1:]) is None  # wrong prefix
+    assert cb.p256_point(key[:-1]) is None  # wrong length
+    # x = p + 5 is refused, never reduced: x = 5 is on the curve.
+    assert cb.p256_point(b"\x02" + (5).to_bytes(32, "big")) is not None
+    assert cb.p256_point(b"\x02" + (P256_P + 5).to_bytes(32, "big")) is None
+
+
+def _case(cid):
+    return next(c for c in CASES if c["id"] == cid)
+
+
+def _bound_keys(case):
+    return json.loads(case["inputs"]["binding"]["octets_text"])["keys"]
+
+
+def test_a_p256_binding_applies_to_its_own_two_keys():
+    """CB §6.2 through the pair API: valid-p256-key binds the half's Ed25519 key to the p256 key;
+    for that pair it applies, a revocation by the p256 key stops it, and the same revocation with a
+    high-S signature does not."""
+    report, _ = _run(_case("valid-p256-key"))
+    a, b = _bound_keys(_case("valid-p256-key"))
+    assert report.binds_pair(a, b) and report.applies_to(b, a)
+    report, _ = _run(_case("p256-revoked"))
+    assert report.binds_pair(a, b) and not report.applies_to(a, b)
+    report, _ = _run(_case("p256-revoked-high-s"))
+    assert report.applies_to(a, b)

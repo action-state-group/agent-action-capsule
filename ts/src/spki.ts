@@ -5,51 +5,17 @@
 // check in python/agent_action_capsule/witness.py and
 // vectors/bundle/strict/README.md.
 
+import { onP256 } from "./p256.js";
+
 const hex = (value: string): Uint8Array =>
   Uint8Array.from(value.match(/../gu)!, (byte) => Number.parseInt(byte, 16));
 const equal = (a: Uint8Array, b: Uint8Array): boolean =>
   a.length === b.length && a.every((byte, i) => byte === b[i]);
-const big = (bytes: Uint8Array): bigint =>
-  bytes.reduce((value, byte) => (value << 8n) | BigInt(byte), 0n);
 
 // AlgorithmIdentifier contents: id-Ed25519 with no parameters, and
 // id-ecPublicKey with the named curve prime256v1.
 const ED25519_ALGORITHM = hex("06032b6570");
 const P256_ALGORITHM = hex("06072a8648ce3d020106082a8648ce3d030107");
-
-// P-256: y^2 = x^3 - 3x + b over GF(p).
-const P = 2n ** 256n - 2n ** 224n + 2n ** 192n + 2n ** 96n - 1n;
-const B = 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604bn;
-
-function modPow(base: bigint, exponent: bigint): bigint {
-  let result = 1n;
-  base %= P;
-  while (exponent > 0n) {
-    if (exponent & 1n) result = (result * base) % P;
-    base = (base * base) % P;
-    exponent >>= 1n;
-  }
-  return result;
-}
-
-/** Whether a SEC 1 point (uncompressed or compressed) is on P-256. */
-function onP256(point: Uint8Array): boolean {
-  const rhs = (x: bigint) => (((x * x * x - 3n * x + B) % P) + P) % P;
-  if (point[0] === 0x04 && point.length === 65) {
-    const x = big(point.subarray(1, 33)),
-      y = big(point.subarray(33));
-    return x < P && y < P && (y * y) % P === rhs(x);
-  }
-  if ((point[0] === 0x02 || point[0] === 0x03) && point.length === 33) {
-    const x = big(point.subarray(1));
-    if (x >= P) return false;
-    // Some y exists when the right-hand side is zero or a quadratic residue
-    // (Euler's criterion).
-    const value = rhs(x);
-    return value === 0n || modPow(value, (P - 1n) / 2n) === 1n;
-  }
-  return false;
-}
 
 /** One DER TLV at `at`: its tag, contents and end, or undefined. */
 function element(

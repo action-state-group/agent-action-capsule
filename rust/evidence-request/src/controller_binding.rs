@@ -18,7 +18,8 @@
 //!
 //! An `ed25519` key verifies with `verify_strict`. A `bip340` (Nostr) key
 //! verifies the BIP-340 signature over the id of its NIP-01 signing event
-//! (§4.1), with k256.
+//! (§4.1), with k256. A `p256` key verifies ECDSA P-256 with SHA-256 over
+//! the signed octets, low-S only (§4.1), with p256.
 //!
 //! Records, statements and lists are read with a strict decoder: a
 //! duplicate member name, invalid UTF-8 or an unpaired surrogate makes them
@@ -36,6 +37,8 @@ use std::collections::BTreeMap;
 
 use ed25519_dalek::{Signature as EdSignature, VerifyingKey as EdKey};
 use k256::schnorr::{Signature as SchnorrSignature, VerifyingKey as SchnorrKey};
+use p256::ecdsa::signature::Verifier as _;
+use p256::ecdsa::{Signature as P256Signature, VerifyingKey as P256Key};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -63,6 +66,8 @@ pub const METHOD_DUAL_SIGNATURE_CREDENTIAL: &str = "dual_signature_credential/0"
 /// The key types of CB §3.3.
 pub const KEY_ED25519: &str = "ed25519";
 pub const KEY_BIP340: &str = "bip340";
+/// The `p256` key type (CB §3.3): a P-256 key in the SEC 1 compressed form.
+pub const KEY_P256: &str = "p256";
 /// The kind of the Nostr event a `bip340` key signs with (CB §4.1),
 /// provisional under CB-8.
 pub const NOSTR_KIND: u32 = 3374;
@@ -552,6 +557,23 @@ fn is_key(v: Option<&Value>) -> bool {
     v.and_then(Value::as_str).is_some_and(is_digest)
 }
 
+/// A `p256` key identifier: 66 lowercase hex characters starting `02` or
+/// `03`, the SEC 1 compressed point (CB §3.3).
+fn is_p256_key(s: &str) -> bool {
+    is_lower_hex(s, 66) && (s.starts_with("02") || s.starts_with("03"))
+}
+
+/// A key identifier in the form of `key_type` (CB §3.1, §3.3): a `p256` key
+/// as [`is_p256_key`], and 64 lowercase hex characters for every other type,
+/// one §3.3 does not list included.
+fn is_key_of(v: &Value, key_type: &str) -> bool {
+    match v.as_str() {
+        Some(s) if key_type == KEY_P256 => is_p256_key(s),
+        Some(s) => is_digest(s),
+        None => false,
+    }
+}
+
 /// A §5.2 time naming a real calendar instant.
 fn instant(s: Option<&str>) -> Option<UtcTime> {
     s.filter(|s| is_profile_time(s)).and_then(parse_utc)
@@ -582,8 +604,17 @@ fn well_formed(r: &Map<String, Value>) -> bool {
     if CLAIMS.iter().any(|c| c.method == method) && method != spec.method {
         return false;
     }
+    // `key_types` first, then each key in the form of the type at its
+    // position (§3.1).
+    let types: [&str; 2] = match r.get("key_types") {
+        None => [KEY_ED25519, KEY_ED25519],
+        Some(listed) => match listed.as_array().map(Vec::as_slice) {
+            Some([Value::String(a), Value::String(b)]) => [a.as_str(), b.as_str()],
+            _ => return false,
+        },
+    };
     let keys = match r["keys"].as_array().map(Vec::as_slice) {
-        Some([a, b]) if is_key(Some(a)) && is_key(Some(b)) => {
+        Some([a, b]) if is_key_of(a, types[0]) && is_key_of(b, types[1]) => {
             [a.as_str().unwrap(), b.as_str().unwrap()]
         }
         _ => return false,
@@ -608,23 +639,15 @@ fn well_formed(r: &Map<String, Value>) -> bool {
     let Some(nonce) = r["nonce"].as_str() else {
         return false;
     };
-    if let Some(types) = r.get("key_types") {
-        let Some(list) = types.as_array() else {
-            return false;
-        };
-        if list.len() != 2 || !list.iter().all(Value::is_string) {
-            return false;
-        }
-        // A bip340 key is often a public Nostr identity, so the nonce alone
-        // keeps a listed binding digest from being matched to guessed keys
-        // (§9.3).
-        let nonce_ok = nonce.len() >= 32
-            && nonce
-                .bytes()
-                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-        if list.iter().any(|t| t == KEY_BIP340) && !nonce_ok {
-            return false;
-        }
+    // A bip340 or p256 key is often a published key, so the nonce alone
+    // keeps a listed binding digest from being matched to guessed keys
+    // (§9.3, §9.5).
+    let nonce_ok = nonce.len() >= 32
+        && nonce
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    if types.iter().any(|t| *t == KEY_BIP340 || *t == KEY_P256) && !nonce_ok {
+        return false;
     }
     let Some(sigs) = r["sigs"].as_array() else {
         return false;
@@ -676,7 +699,10 @@ fn signatures(
     if r["method"].as_str() != Some(spec.method) {
         return Status::NotChecked; // a method this revision does not define
     }
-    if !types.iter().all(|t| t == KEY_ED25519 || t == KEY_BIP340) {
+    if !types
+        .iter()
+        .all(|t| t == KEY_ED25519 || t == KEY_BIP340 || t == KEY_P256)
+    {
         return Status::NotChecked; // a key type §3.3 does not list
     }
     let sigs = r["sigs"].as_array().expect("well formed");
@@ -714,8 +740,50 @@ fn verify_sig(key: &str, key_type: &str, sig: &Value, version: &str, signed: &[u
     match key_type {
         KEY_ED25519 => verify_ed25519(key, sig, signed),
         KEY_BIP340 => verify_nostr(key, sig, version, signed),
+        KEY_P256 => verify_p256_hex(key, sig, signed),
         _ => false,
     }
+}
+
+/// A `p256` key's hex `sig`, r || s (CB §4.1).
+fn verify_p256_hex(key: &str, sig: &Value, message: &[u8]) -> bool {
+    let Some(sig) = sig.as_str().filter(|s| is_lower_hex(s, 128)) else {
+        return false;
+    };
+    if !is_p256_key(key) {
+        return false;
+    }
+    let (Ok(raw_key), Ok(raw_sig)) = (hex::decode(key), hex::decode(sig)) else {
+        return false;
+    };
+    verify_p256(&raw_key, message, &raw_sig)
+}
+
+/// The key a SEC 1 compressed `key` names (SEC 1 §2.3.4), or `None` when
+/// the octets are not one: a wrong length or prefix, x >= p (never reduced),
+/// or an x with no point. `from_sec1_bytes` refuses the last two.
+fn decode_p256(key: &[u8]) -> Option<P256Key> {
+    if key.len() != 33 || !matches!(key[0], 2 | 3) {
+        return None;
+    }
+    P256Key::from_sec1_bytes(key).ok()
+}
+
+/// A `p256` signature (CB §4.1): ECDSA on P-256 with SHA-256 over `message`,
+/// under the SEC 1 compressed `key`, with `signature` r || s in 64 octets,
+/// 1 <= r, s < n and s <= n/2. A key that is not a point on P-256, x >= p
+/// included, verifies nothing.
+pub fn verify_p256(key: &[u8], message: &[u8], signature: &[u8]) -> bool {
+    // from_slice refuses r or s of zero or at least n.
+    let (Some(public), Ok(parsed)) = (decode_p256(key), P256Signature::from_slice(signature))
+    else {
+        return false;
+    };
+    // p256 accepts a high-S signature; CB §4.1 does not.
+    if parsed.normalize_s().is_some() {
+        return false;
+    }
+    public.verify(message, &parsed).is_ok()
 }
 
 /// Ed25519 under `verify_strict`: a small-order key or a non-canonical `R`
@@ -924,6 +992,23 @@ fn credential_status(c: &Credential, keys: &[String; 2], opts: &Options) -> Stat
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The decoder itself, apart from any signature: x = 5 is on P-256, and
+    /// x = p + 5, which reduced mod p is 5, is refused (CB §4.1).
+    #[test]
+    fn decode_p256_never_reduces_x() {
+        let five =
+            hex::decode("020000000000000000000000000000000000000000000000000000000000000005")
+                .unwrap();
+        assert!(decode_p256(&five).is_some());
+        let reduced =
+            hex::decode("02ffffffff00000001000000000000000000000001000000000000000000000004")
+                .unwrap();
+        assert!(decode_p256(&reduced).is_none());
+        let mut uncompressed_prefix = five.clone();
+        uncompressed_prefix[0] = 4;
+        assert!(decode_p256(&uncompressed_prefix).is_none());
+    }
 
     #[test]
     fn a_record_that_is_not_an_object_is_malformed() {

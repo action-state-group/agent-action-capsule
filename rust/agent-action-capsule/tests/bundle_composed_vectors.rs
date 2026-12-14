@@ -301,7 +301,7 @@ fn composed_vectors() {
 
 #[test]
 fn composed_controller_binding_vectors() {
-    for case in cases("composed-controller-binding", 14) {
+    for case in cases("composed-controller-binding", 15) {
         let id = case["id"].as_str().unwrap();
         let container = &case["container"];
         let expect = &case["expect"];
@@ -332,7 +332,7 @@ fn composed_controller_binding_vectors() {
 /// derivable: the basis never derives from the block alone.
 #[test]
 fn controller_binding_needs_the_delivered_record() {
-    for case in cases("composed-controller-binding", 14) {
+    for case in cases("composed-controller-binding", 15) {
         let id = case["id"].as_str().unwrap();
         let result = verify_bundle_with_options(&case["container"], &BundleOptions::default());
         let composed = composed_of(&result);
@@ -355,7 +355,7 @@ fn a_malformed_block_reports_no_composition() {
 }
 
 fn linked_case() -> Value {
-    cases("composed-controller-binding", 14)
+    cases("composed-controller-binding", 15)
         .into_iter()
         .find(|c| c["id"] == json!("controller-binding-linked"))
         .unwrap()

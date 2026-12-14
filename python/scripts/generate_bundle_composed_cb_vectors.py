@@ -41,6 +41,11 @@ Cases:
   ``key_types`` naming ``ed25519`` for both keys; ``agree``, as without it.
 * ``controller-binding-key-type-not-implemented``: ``key_types`` names a key
   type this revision does not define; ``not_derivable``.
+* ``controller-binding-p256-key-unjoined``: a record, valid under Controller
+  Binding v0 (agent-action-capsule#948), binding responder-a's key to a
+  ``p256`` key. -02 holds a key identifier to 64 hexadecimal characters, so the
+  66-character ``p256`` key makes the record malformed whatever key types a
+  verifier implements: ``unjoined``, not ``not_derivable``.
 
 Empty-history members ("Empty-History Bundles"): responder-b's member is an
 empty-history Bundle, its stream's first checkpoint signed by responder-b's
@@ -71,6 +76,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import generate_bundle_composed_vectors as composed  # noqa: E402
+import generate_controller_binding_v0_vectors as cb_v0  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "vectors" / "bundle" / "composed-controller-binding"
@@ -114,6 +120,22 @@ def binding(holders: tuple[composed.Key, composed.Key], *, not_after: str = NOT_
     data = composed.jcs(body)
     return dict(body, sigs=[{"key_id": key_id, "sig": maker.private.sign(data).hex()}
                             for key_id, maker in zip(keys, makers)])
+
+
+def p256_binding(holder: composed.Key, p256: str) -> dict:
+    """A record valid under Controller Binding v0 binding ``holder``'s Ed25519
+    key to the ``p256`` key ``p256`` names in its corpus (CB §3.3, §4.1, §9.5):
+    keys in text order, ``key_types`` in step, a 32-character hex nonce."""
+    by_hex = {holder.public_hex: "ed25519", cb_v0.PUB[p256]: "p256"}
+    keys = sorted(by_hex)
+    body = {"binding_version": "controller-binding/0", "claim": "same_controller_asserted",
+            "method": "dual_signature/0", "keys": keys, "issued_at": ISSUED, "not_before": ISSUED,
+            "not_after": NOT_AFTER, "revocation": "revocation_statement/0",
+            "nonce": composed.sha256_hex(b"composed-controller-binding vectors: p256 nonce")[:32],
+            "key_types": [by_hex[k] for k in keys]}
+    data = composed.jcs(body)
+    return dict(body, sigs=[{"key_id": k, "sig": holder.private.sign(data).hex() if by_hex[k] == "ed25519"
+                             else cb_v0.p256_sig(p256, data)} for k in keys])
 
 
 def binding_digest(record: dict) -> str:
@@ -233,6 +255,7 @@ def cases() -> list[dict]:
     unknown = binding((A, B), method="x-example-method/0")
     typed = binding((A, B), key_types=["ed25519", "ed25519"])
     other_type = binding((A, B), key_types=["ed25519", "x-example-type"])
+    p256 = p256_binding(A, "agent-p256")
     return [
         case("controller-binding-linked",
              "The two responders' keys are bound by a same_controller_asserted record both keys signed, in effect "
@@ -307,6 +330,14 @@ def cases() -> list[dict]:
              "history, and is neither failed nor an absence, but it has no key to bind: not_derivable.",
              record, declared="one_sided", derived=None, status="withheld", corroboration=NOT_APPLICABLE,
              bindings=[record], empty_b=(None,)),
+        case("controller-binding-p256-key-unjoined",
+             "A record both keys signed, valid under Controller Binding v0, binding responder-a's key to a p256 "
+             "key. -02 holds every key identifier to 64 hexadecimal characters, and a verifier checks that form "
+             "before it asks whether it implements a key type, so the 66-character p256 key makes the record "
+             "malformed for every verifier: unjoined, as declared, never not_derivable. No -02 member's key is "
+             "a P-256 key, so no such record links two members.",
+             p256, declared="unjoined", derived="unjoined", status="pass", corroboration=NOT_APPLICABLE,
+             bindings=[p256]),
     ]
 
 

@@ -22,10 +22,13 @@
 package controllerbinding
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math/big"
 	"regexp"
 	"slices"
 	"strconv"
@@ -59,6 +62,7 @@ const (
 const (
 	KeyEd25519 = "ed25519"
 	KeyBIP340  = "bip340"
+	KeyP256    = "p256"
 	NostrKind  = 3374
 )
 
@@ -99,7 +103,11 @@ var common = []string{"binding_version", "claim", "method", "keys", "issued_at",
 
 var (
 	hex128 = regexp.MustCompile(`^[0-9a-f]{128}$`)
-	// nonce32 is the nonce of a record naming a bip340 key (CB §3.1, §9.3).
+	// p256Key is a p256 key identifier: the SEC 1 compressed point, 66
+	// lowercase hex characters (CB §3.3).
+	p256Key = regexp.MustCompile(`^0[23][0-9a-f]{64}$`)
+	// nonce32 is the nonce of a record naming a bip340 or p256 key (CB §3.1,
+	// §9.3, §9.5).
 	nonce32 = regexp.MustCompile(`^[0-9a-f]{32,}$`)
 )
 
@@ -410,6 +418,17 @@ func isKey(v any) bool {
 	return ok && evidencerequest.IsDigest(s)
 }
 
+// isKeyOf reports whether v is a key identifier in the form of keyType
+// (CB §3.1, §3.3): 66 lowercase hex starting 02 or 03 for p256, and 64
+// lowercase hex for every other type, one §3.3 does not list included.
+func isKeyOf(v any, keyType string) bool {
+	if keyType == KeyP256 {
+		s, ok := v.(string)
+		return ok && p256Key.MatchString(s)
+	}
+	return isKey(v)
+}
+
 // wellFormed is controller_binding_form (CB §3.1, §3.2).
 func wellFormed(r map[string]any) bool {
 	claim, ok := r["claim"].(string)
@@ -438,8 +457,25 @@ func wellFormed(r map[string]any) bool {
 			return false
 		}
 	}
+	// key_types first, then each key in the form of the type at its
+	// position (§3.1).
+	types := [2]string{KeyEd25519, KeyEd25519}
+	if listed, present := r["key_types"]; present {
+		list, ok := listed.([]any)
+		if !ok || len(list) != 2 {
+			return false
+		}
+		for i, t := range list {
+			text, ok := t.(string)
+			if !ok {
+				return false
+			}
+			types[i] = text
+		}
+	}
 	keys, ok := r["keys"].([]any)
-	if !ok || len(keys) != 2 || !isKey(keys[0]) || !isKey(keys[1]) || keys[0].(string) >= keys[1].(string) {
+	if !ok || len(keys) != 2 || !isKeyOf(keys[0], types[0]) || !isKeyOf(keys[1], types[1]) ||
+		keys[0].(string) >= keys[1].(string) {
 		return false // ascending, so also distinct: a key bound to itself states nothing
 	}
 	issued, ok1 := instant(r["issued_at"])
@@ -455,21 +491,10 @@ func wellFormed(r map[string]any) bool {
 	if !ok {
 		return false
 	}
-	if types, present := r["key_types"]; present {
-		list, ok := types.([]any)
-		if !ok || len(list) != 2 {
-			return false
-		}
-		for _, t := range list {
-			if _, ok := t.(string); !ok {
-				return false
-			}
-		}
-		// A bip340 key is often a public Nostr identity, so the nonce alone
-		// keeps a listed binding digest from being matched to guessed keys.
-		if slices.Contains(list, any(KeyBIP340)) && !nonce32.MatchString(nonce) {
-			return false
-		}
+	// A bip340 or p256 key is often a published key, so the nonce alone keeps
+	// a listed binding digest from being matched to guessed keys (§9.3, §9.5).
+	if (slices.Contains(types[:], KeyBIP340) || slices.Contains(types[:], KeyP256)) && !nonce32.MatchString(nonce) {
+		return false
 	}
 	sigs, ok := r["sigs"].([]any)
 	if !ok {
@@ -513,7 +538,7 @@ func signatures(r map[string]any, keys, types [2]string) string {
 		return evidencerequest.StatusNotChecked // a method this revision does not define
 	}
 	for _, t := range types {
-		if t != KeyEd25519 && t != KeyBIP340 {
+		if t != KeyEd25519 && t != KeyBIP340 && t != KeyP256 {
 			return evidencerequest.StatusNotChecked // a key type §3.3 does not list
 		}
 	}
@@ -540,8 +565,54 @@ func verifySig(key, keyType string, sig any, version string, signed []byte) bool
 		return verifyHex(key, sig, signed)
 	case KeyBIP340:
 		return verifyNostr(key, sig, version, signed)
+	case KeyP256:
+		return verifyP256Hex(key, sig, signed)
 	}
 	return false
+}
+
+// p256HalfN is n/2 for the order n of P-256: a p256 signature's s is at
+// most this (CB §4.1).
+var p256HalfN = new(big.Int).Rsh(elliptic.P256().Params().N, 1)
+
+// verifyP256Hex checks a p256 key's hex sig, r || s (CB §4.1).
+func verifyP256Hex(key string, sig any, message []byte) bool {
+	text, ok := sig.(string)
+	if !ok || !hex128.MatchString(text) || !p256Key.MatchString(key) {
+		return false
+	}
+	public, _ := hex.DecodeString(key)
+	raw, _ := hex.DecodeString(text)
+	return VerifyP256(public, message, raw)
+}
+
+// decodeP256 is the point a SEC 1 compressed key names (SEC 1 §2.3.4), or
+// nil when the octets are not one: a wrong length or prefix, x >= p (never
+// reduced), or an x with no point. UnmarshalCompressed refuses all three.
+func decodeP256(key []byte) (x, y *big.Int) {
+	return elliptic.UnmarshalCompressed(elliptic.P256(), key)
+}
+
+// VerifyP256 checks a p256 signature (CB §4.1): ECDSA on P-256 with SHA-256
+// over message, under the SEC 1 compressed key, with signature r || s in 64
+// octets, 1 <= r < n and 1 <= s <= n/2. A key that is not a point on P-256,
+// x >= p included, verifies nothing.
+func VerifyP256(key, message, signature []byte) bool {
+	if len(key) != 33 || (key[0] != 2 && key[0] != 3) || len(signature) != 64 {
+		return false
+	}
+	curve := elliptic.P256()
+	x, y := decodeP256(key)
+	if x == nil {
+		return false
+	}
+	r := new(big.Int).SetBytes(signature[:32])
+	s := new(big.Int).SetBytes(signature[32:])
+	if r.Sign() <= 0 || r.Cmp(curve.Params().N) >= 0 || s.Sign() <= 0 || s.Cmp(p256HalfN) > 0 {
+		return false
+	}
+	digest := sha256.Sum256(message)
+	return ecdsa.Verify(&ecdsa.PublicKey{Curve: curve, X: x, Y: y}, digest[:], r, s)
 }
 
 // verifyHex checks an ed25519 key's hex sig with strict Ed25519. A caller
