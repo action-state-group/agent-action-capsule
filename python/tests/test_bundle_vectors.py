@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -116,11 +117,12 @@ def _bundle_bytes(name):
 
 
 if os.environ.get("AAC_WRITE_VECTORS") == "1":  # regenerate vectors/bundle/bundles/
+    _built = {_entry["name"] + ".json": _bundle_bytes(_entry["name"]) for _entry in MANIFEST["cases"]}
     BUNDLES.mkdir(exist_ok=True)
     for _stale in BUNDLES.iterdir():
         _stale.unlink()
-    for _entry in MANIFEST["cases"]:
-        (BUNDLES / (_entry["name"] + ".json")).write_bytes(_bundle_bytes(_entry["name"]))
+    for _file, _raw in _built.items():
+        (BUNDLES / _file).write_bytes(_raw)
 
 
 def test_published_bundles_are_exactly_the_14_cases():
@@ -147,6 +149,21 @@ def test_published_bundle_file_is_what_the_verdict_is_computed_over(case):
     # Byte for byte: a changed digit, number spelling or newline is a different file.
     assert raw == _bundle_bytes(case["name"])
     _assert_expected(verify_bundle(json.loads(raw)), case["expected"])
+
+
+def test_bundle_sha256sums_list_every_published_file():
+    # test_vectors_sha256sums.py skips every SHA256SUMS file, so the per-directory list is checked here.
+    listed = dict(reversed(line.split("  ", 1)) for line in (VECTORS / "SHA256SUMS").read_text().splitlines())
+    published = {"bundles/" + c["name"] + ".json" for c in MANIFEST["cases"]}
+    assert published <= set(listed)
+    for name in published:
+        assert listed[name] == hashlib.sha256((VECTORS / name).read_bytes()).hexdigest()
+
+
+def test_unsafe_closure_depth_file_fails_closure_for_that_reason():
+    result = verify_bundle(json.loads((BUNDLES / "neg-closure-depth-unsafe.json").read_bytes()))
+    assert result.graph_closure.status == "fail"
+    assert "closure_depth_invalid" in result.graph_closure.findings
 
 
 def test_readme_values_of_the_valid_bundle_are_those_of_its_file():
