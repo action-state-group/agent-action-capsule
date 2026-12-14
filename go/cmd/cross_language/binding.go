@@ -16,9 +16,10 @@ import (
 // binding record as transmitted, as text; revocations and credential are
 // what was received beside it; revocation_list is a revocation list a using
 // profile declared complete (CB §5.1); at is the times T; key is the key the
-// binding must name, such as a node's advertised evidence key.
+// binding must name, such as a node's advertised evidence key; jwks are the
+// JSON Web Keys delivered beside a JWT binding (CB §3.4), as text.
 var bindingMembers = map[string]bool{"binding": true, "revocations": false, "revocation_list": false,
-	"credential": false, "at": true, "key": false}
+	"credential": false, "at": true, "key": false, "jwks": false}
 
 // revocationListMembers are the members of revocation_list, each with whether
 // it is required: declaration is the declaration's JSON object (CB §5.1), list
@@ -121,6 +122,19 @@ func readBindingInput(raw []byte) ([]byte, []time.Time, string, controllerbindin
 				return nil, nil, "", opts, fmt.Errorf("a revocation is not a statement's text")
 			}
 			opts.Revocations = append(opts.Revocations, []byte(text))
+		}
+	}
+	if jwks, present := input["jwks"]; present {
+		list, ok := jwks.([]any)
+		if !ok {
+			return nil, nil, "", opts, fmt.Errorf("jwks is not an array")
+		}
+		for _, item := range list {
+			text, ok := item.(string)
+			if !ok {
+				return nil, nil, "", opts, fmt.Errorf("a jwk is not a JWK's text")
+			}
+			opts.JWKs = append(opts.JWKs, []byte(text))
 		}
 	}
 	if rl, present := input["revocation_list"]; present {
