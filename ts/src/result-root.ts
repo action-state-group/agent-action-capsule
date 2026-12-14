@@ -1,5 +1,11 @@
 import { bundleDigest } from "./bundle.js";
-import { isHex64, jsonDigest, probeEd25519, sha256Hex } from "./json.js";
+import {
+  isHex64,
+  jsonDigest,
+  probeEd25519,
+  rethrowComputationFailure,
+  sha256Hex,
+} from "./json.js";
 import {
   AGENT_INPUT_ORIGINALS_EXTENSION,
   BOOK_PAYLOADS_EXTENSION,
@@ -1391,7 +1397,8 @@ async function keyVerifies(
   let recomputed: string;
   try {
     recomputed = await computeCapsuleId(record as never);
-  } catch {
+  } catch (error) {
+    rethrowComputationFailure(error);
     return false;
   }
   if (recomputed !== record.capsule_id) return false;
@@ -1604,7 +1611,8 @@ async function carriedCapsuleId(
     if (id !== capsule.capsule_id || id !== header.subject_ref)
       return undefined;
     return { capsule, id };
-  } catch {
+  } catch (error) {
+    rethrowComputationFailure(error);
     return undefined;
   }
 }
@@ -1671,7 +1679,8 @@ export async function resolveCarriedInput(
       capsule as unknown as RecordWithId,
       "agent_input",
     );
-  } catch {
+  } catch (error) {
+    rethrowComputationFailure(error);
     return { state: "disclosure_mismatch" };
   }
   if (!isHex64(committed)) return { state: "withheld" };
@@ -1696,7 +1705,8 @@ export async function resolveCarriedInput(
     let digestOfValue: string | undefined;
     try {
       digestOfValue = await jsonDigest(value);
-    } catch {
+    } catch (error) {
+      rethrowComputationFailure(error);
       digestOfValue = undefined; /* JCS cannot render it */
     }
     if (digestOfValue === committed) {
@@ -1719,7 +1729,8 @@ export async function resolveCarriedInput(
       const value: unknown = JSON.parse(utf8.decode(bytes));
       if ((await jsonDigest(value)) === committed)
         return { state: "disclosed", payload: value };
-    } catch {
+    } catch (error) {
+      rethrowComputationFailure(error);
       /* not JSON, or JCS cannot render it */
     }
     return { state: "disclosure_mismatch" };

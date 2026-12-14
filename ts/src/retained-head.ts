@@ -14,8 +14,14 @@
  * `vectors/checkpoint-consistency/`.
  */
 import { requireCll, type Cll } from "./cll.js";
-import { consistencyProof, hex, integer, object } from "./cll-checkpoint.js";
-import { isHex64 } from "./json.js";
+import {
+  consistencyProof,
+  hex,
+  integer,
+  object,
+  peerCall,
+} from "./cll-checkpoint.js";
+import { isHex64, rethrowComputationFailure } from "./json.js";
 
 /**
  * A log head: the MMR size (the checkpoint's `mmr_size`, a size an MMR can
@@ -130,10 +136,14 @@ export async function verifyRetainedHead(
   )
     return result("fail", "consistency_proof_sizes_differ");
   try {
-    return (await verifyConsistency(hex(old.root), hex(now.root), parsed))
+    return (await peerCall("consistency proof hash", () =>
+      verifyConsistency(hex(old.root), hex(now.root), parsed),
+    ))
       ? result("pass", null)
       : result("fail", "retained_head_not_a_prefix");
-  } catch {
+  } catch (error) {
+    // A hash that could not run says nothing about the proof.
+    rethrowComputationFailure(error);
     return result("fail", "consistency_proof_malformed");
   }
 }
