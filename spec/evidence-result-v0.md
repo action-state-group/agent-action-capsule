@@ -112,7 +112,8 @@ The rule above allows any of `GAP`, `INSUFFICIENT` and `UNKNOWN` on a `not_evalu
 producer writes the one its evaluation of the requirement reached. A requirement claim whose
 evaluation found records the requirement needs, but whose rule or judge could not decide on them,
 MUST carry `INSUFFICIENT`. A requirement claim whose evaluation established that no record the
-requirement needs was found MUST carry `GAP`, the reading §2 gives `NOT_FOUND`. `UNKNOWN` stays the
+requirement needs was found MUST carry `GAP`, the value `NOT_FOUND` projects to (§7.1's status
+mapping; the interop profiles' §8 tables). `UNKNOWN` stays the
 value for an evaluation that could not establish whether such records exist, such as a request that
 ended in a recorded absence (§11, `pos-example-org-recorded-absence-result.json`). This paragraph
 changes no value a mapping already fixes: `WITHHELD` and `NOT_COMMITTED` still project to `GAP`
