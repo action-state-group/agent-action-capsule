@@ -34,6 +34,52 @@ func counts(t *testing.T, pc any) map[string]any {
 	return pc.(map[string]any)
 }
 
+// ISH §5.3 makes verdict counts period counts, so period_fixed holds for the
+// verdict_counts member as it does for period_counts.
+func TestPeriodFixedCoversVerdictCounts(t *testing.T) {
+	cell := func(v uint64) any {
+		return map[string]any{"unit": "referee_verdicts", "label": "checker", "dimension": nil, "value": v}
+	}
+	pc := map[string]any{"periods": []any{}}
+	at := checkpoint("2026-10-02T00:00:00Z", 3)
+	later := checkpoint("2026-10-03T00:00:00Z", 4)
+	build := func(verdicts any, anchor any) map[string]any {
+		env := envWith(pc, anchor)
+		if verdicts != nil {
+			env["artifact"].(map[string]any)["verdict_counts"] = verdicts
+		}
+		return env
+	}
+	member := func(v uint64) any {
+		return map[string]any{"periods": []any{period("2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z", cell(v))}}
+	}
+	empty := map[string]any{"periods": []any{}}
+	a, same, changed := build(member(5), at), build(member(5), at), build(member(6), at)
+
+	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{a, same}))
+	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, changed}))
+	// A period, or the whole member, published earlier and gone later fails.
+	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, build(empty, at)}))
+	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, build(nil, at)}))
+	// A member that neither History, or only the later one, carries breaks nothing.
+	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{build(nil, at), build(nil, at)}))
+	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{build(nil, at), build(member(5), later)}))
+	// The whole cell list is compared: the same total split differently over
+	// two model hashes is a change.
+	split := func(x, y uint64) any {
+		hash := func(h string, v uint64) any {
+			return map[string]any{"unit": "referee_verdicts", "label": "checker", "dimension": h, "value": v}
+		}
+		return map[string]any{"periods": []any{period("2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z",
+			hash("sha256:aa", x), hash("sha256:bb", y), cell(x+y))}}
+	}
+	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{build(split(2, 3), at), build(split(2, 3), at)}))
+	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{build(split(2, 3), at), build(split(3, 2), at)}))
+	// At a later anchor the earlier answer's cells are still carried.
+	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{a, build(member(5), later)}))
+	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, build(member(6), later)}))
+}
+
 func TestMalformedPeriodCountsFailClosed(t *testing.T) {
 	d := map[string]any{"period_policy": policy()}
 	for name, periods := range map[string][]any{

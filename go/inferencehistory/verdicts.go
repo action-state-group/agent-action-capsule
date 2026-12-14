@@ -10,6 +10,7 @@ import "github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 // hash order and then the result's total; each result is a table of its own
 // under the floor. It is read as the Rust inference_history module reads it.
 const (
+	periodCounts  = "period_counts"
 	verdictCounts = "verdict_counts"
 	verdictUnit   = "referee_verdicts"
 	verdictCheck  = "referee_verdict"
