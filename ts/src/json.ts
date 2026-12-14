@@ -333,7 +333,8 @@ export class ComputationFailedError extends Error {
 
 /**
  * A platform call whose rejection is a {@link ComputationFailedError}. A
- * DataError is about the input the call was given, so it passes through.
+ * DataError (about the input) and a NotSupportedError (the runtime has no
+ * such algorithm) are answers, not failures, and pass through.
  */
 export async function platformCall<T>(
   operation: string,
@@ -342,7 +343,8 @@ export async function platformCall<T>(
   try {
     return await run();
   } catch (error) {
-    if (errorName(error) === "DataError") throw error;
+    const name = errorName(error);
+    if (name === "DataError" || name === "NotSupportedError") throw error;
     throw new ComputationFailedError(operation, error);
   }
 }
@@ -440,11 +442,12 @@ export async function probeEd25519(): Promise<boolean> {
       );
       supported = true;
     } catch (error) {
-      // Only NotSupportedError is an answer; anything else is a call that
-      // failed, which is not remembered.
-      if (errorName(error) !== "NotSupportedError")
+      // NotSupportedError and DataError are answers; anything else is a call
+      // that failed, which is not remembered.
+      const reason = errorName(error);
+      if (reason !== "NotSupportedError" && reason !== "DataError")
         throw new ComputationFailedError("Ed25519 key import", error);
-      supported = false;
+      supported = reason === "DataError";
     }
     ed25519Probes.set(subtle, supported);
   }

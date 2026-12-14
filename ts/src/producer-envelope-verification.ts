@@ -378,10 +378,12 @@ export async function verifyProducerEnvelope(
           "envelope_signature_invalid",
           "Ed25519 key is of small order",
         );
+      // Read before the calls: no SubtleCrypto at all is not a failed one.
+      const subtle = globalThis.crypto.subtle;
       let verified: boolean;
       try {
         const key = await platformCall("Ed25519 key import", () =>
-          globalThis.crypto.subtle.importKey(
+          subtle.importKey(
             "spki",
             producerPublicKeySpki(kid) as BufferSource,
             { name: "Ed25519" },
@@ -390,7 +392,7 @@ export async function verifyProducerEnvelope(
           ),
         );
         verified = await platformCall("Ed25519 verify", () =>
-          globalThis.crypto.subtle.verify(
+          subtle.verify(
             { name: "Ed25519" },
             key,
             signature as BufferSource,
