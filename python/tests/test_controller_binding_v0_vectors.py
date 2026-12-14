@@ -22,6 +22,7 @@ which must disagree with at least one case.
 from __future__ import annotations
 
 import ast
+import base64
 import copy
 import hashlib
 import json
@@ -30,7 +31,7 @@ import shutil
 import subprocess
 import sys
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -235,7 +236,10 @@ def parse(octets_text: str) -> Any:
 
 
 def digest_of(r: dict) -> str:
-    """CB §4: the binding digest is SHA-256 of the signing input, the record without ``sigs``."""
+    """CB §4: the binding digest is SHA-256 of the signing input, the record without ``sigs``; a
+    JWT binding's is SHA-256 of its JWS signing input (CB §3.4), carried as ``jwt_digest``."""
+    if "jwt_digest" in r:
+        return r["jwt_digest"]
     return sha(jcs(without(r, "sigs")))
 
 
@@ -279,6 +283,11 @@ class Rules:
     list_unreadable_fails: bool = False     # §9.4: a list that cannot be read gives NOT_CHECKED, never FAIL
     list_max_age_overflows: bool = False    # §5.1: max_age up to 2^53 - 1 seconds, as a 64-bit nanosecond Duration overflows
     list_form_drops_entries: bool = False   # §5.1: a malformed declaration's list entries are still received
+    jwt_high_s: bool = True                 # §3.4, §9.6: a JWT binding's ES256 signature may be high-S
+    jwt_pop_five: bool = True               # §3.4: pop signs iss, sub, kid, iat and exp, nothing else
+    jwt_key_by_kid: bool = True             # §3.4: the delivered JWK whose thumbprint is kid
+    jwt_cnf_is_sub: bool = True             # §3.4: cnf.jwk names sub
+    jwt_digest_signing_input: bool = True   # §3.4: the digest leaves the JWS signature out
 
 
 SPEC = Rules()
@@ -469,6 +478,128 @@ def binding_properties(r: Any, case: dict, times: list[str], rules: Rules) -> di
     return props
 
 
+# ---------------------------------------------------------------------------
+# The JWT encoding, CB §3.4
+# ---------------------------------------------------------------------------
+
+JWT = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
+JWT_TYPES = {"capsule-key-binding+jwt", "arbiter-key-binding+jwt"}
+JWT_METHOD = "jwt_es256_pop/0"
+MAX_NUMERIC_DATE = 253402300799  # 9999-12-31T23:59:59Z
+
+
+def b64url(segment: str) -> bytes | None:
+    """Unpadded base64url that encodes back to itself, or None."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]*", segment) or len(segment) % 4 == 1:
+        return None
+    raw = base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4))
+    return raw if base64.urlsafe_b64encode(raw).rstrip(b"=").decode() == segment else None
+
+
+def b64(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def numeric_date(v: Any) -> bool:
+    return type(v) is int and 0 <= v <= MAX_NUMERIC_DATE
+
+
+def jwt_parts(token: str, rules: Rules) -> tuple[dict, dict, bytes] | None:
+    """CB §3.4's form: the header, the payload and the signature octets, or None."""
+    if not JWT.fullmatch(token):
+        return None  # neither a JWT nor, for these cases, a JSON object
+    segments = token.split(".")
+    raw = [b64url(x) for x in segments]
+    if any(x is None for x in raw):
+        return None
+    try:
+        header, payload = parse(raw[0].decode()), parse(raw[1].decode())
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if not (isinstance(header, dict) and set(header) == {"alg", "typ", "kid"} and header["alg"] == "ES256"
+            and header["typ"] in JWT_TYPES and isinstance(header["kid"], str) and len(header["kid"]) == 43
+            and b64url(header["kid"]) is not None):
+        return None
+    if not (isinstance(payload, dict) and set(payload) - {"cnf"} == {"iss", "sub", "kid", "iat", "exp", "pop"}):
+        return None
+    if not (isinstance(payload["iss"], str) and payload["iss"] and is_hex64(payload["sub"])
+            and payload["kid"] == header["kid"] and numeric_date(payload["iat"]) and numeric_date(payload["exp"])
+            and payload["iat"] < payload["exp"] and isinstance(payload["pop"], str)
+            and HEX128.fullmatch(payload["pop"])):
+        return None
+    if rules.jwt_cnf_is_sub and "cnf" in payload and payload["cnf"] != {
+            "jwk": {"kty": "OKP", "crv": "Ed25519", "x": b64(bytes.fromhex(payload["sub"]))}}:
+        return None
+    return header, payload, raw[2]
+
+
+def jwk_key(case: dict, kid: str, rules: Rules) -> Any:
+    """CB §3.4: the delivered JWK whose RFC 7638 thumbprint is kid, as (x, y, key or None)."""
+    for o in case["inputs"].get("jwks", []):
+        j = parse(o["octets_text"])
+        if j.get("kty") != "EC" or j.get("crv") != "P-256":
+            continue
+        thumb = b64(hashlib.sha256(jcs({k: j[k] for k in ("crv", "kty", "x", "y")})).digest())
+        if thumb != kid and rules.jwt_key_by_kid:
+            continue
+        x, y = b64url(j["x"]), b64url(j["y"])
+        try:
+            key = ec.EllipticCurvePublicNumbers(int.from_bytes(x, "big"), int.from_bytes(y, "big"),
+                                                ec.SECP256R1()).public_key()
+        except (ValueError, TypeError):
+            key = None  # not a point on P-256
+        return x, y, key
+    return None
+
+
+def jwt_binding(case: dict, times: list[str], rules: Rules) -> dict:
+    """A JWT binding's binding block (CB §3.4, §6, §7)."""
+    token = case["inputs"]["binding"]["octets_text"]
+    parts = jwt_parts(token, rules)
+    if parts is None:
+        return {"claim": None, "binding_digest": None, "properties": {"controller_binding_form": "FAIL"},
+                "binds_pair": False, "applies": False, "proves": []}
+    header, payload, sig = parts
+    signing_input = token.rsplit(".", 1)[0].encode()
+    digest = sha(signing_input if rules.jwt_digest_signing_input else token.encode())
+    found = jwk_key(case, header["kid"], rules)
+    sub = payload["sub"]
+    keys, types = [sub], ["ed25519"]
+    if found is None:
+        sigs = "NOT_CHECKED"
+    elif found[2] is None:
+        sigs = "FAIL"
+    else:
+        x, y, key = found
+        p256 = ("03" if y[-1] % 2 else "02") + x.hex()
+        keys, types = (([p256, sub], ["p256", "ed25519"]) if p256 < sub else ([sub, p256], ["ed25519", "p256"]))
+        r, s = int.from_bytes(sig[:32], "big"), int.from_bytes(sig[32:], "big")
+        es256 = (len(sig) == 64 and 1 <= r < P256_N and 1 <= s < P256_N
+                 and (rules.jwt_high_s or s <= P256_N // 2))
+        if es256:
+            try:
+                key.verify(encode_dss_signature(r, s), signing_input, ec.ECDSA(hashes.SHA256()))
+            except InvalidSignature:
+                es256 = False
+        over = ({k: payload[k] for k in ("iss", "sub", "kid", "iat", "exp")} if rules.jwt_pop_five
+                else without(payload, "pop"))
+        sigs = "PASS" if es256 and ed25519_ok(sub, payload["pop"], jcs(over)) else "FAIL"
+    if rules.method_implemented and JWT_METHOD not in case["pins"]["verification_policy"][
+            "binding_methods_implemented"]:
+        sigs = "NOT_CHECKED"
+    nb = datetime.fromtimestamp(payload["iat"], timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    na = datetime.fromtimestamp(payload["exp"], timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    # The record a verifier reads in place of §3.1's (CB §3.4), for window and revocation.
+    r = {"keys": keys, "key_types": types, "not_before": nb, "not_after": na, "jwt_digest": digest}
+    props = {"controller_binding_form": "PASS", "controller_binding_signatures": sigs,
+             "controller_binding_window": "PASS" if not rules.window or all(nb <= t < na for t in times) else "FAIL",
+             "controller_binding_revocation": revocation_status(r, case, times, rules)}
+    proves = [PROVES, STATES["same_controller_asserted"]] if sigs == "PASS" else []
+    applies = False  # its halves are under two Ed25519 keys; a JWT binding names one
+    return {"claim": "same_controller_asserted", "binding_digest": digest, "properties": props,
+            "binds_pair": False, "applies": applies, "proves": proves, "keys": keys}
+
+
 def evaluate(case: dict, rules: Rules = SPEC) -> dict:
     trusted = set(case["pins"]["trust_policy"]["foreign_keys"])
     halves = [parse(h["octets_text"]) for h in case["inputs"]["halves"]]
@@ -477,6 +608,13 @@ def evaluate(case: dict, rules: Rules = SPEC) -> dict:
     pair = sorted(h["producer"] for h in halves)
     times = [h["issued_at"] for h in halves]
 
+    if case["inputs"]["binding"]["media_type"] == "application/jwt":
+        status, reason = ("FAIL", "same key") if pair[0] == pair[1] else ("NOT_CHECKED", None)
+        shown, becomes = SHOWN[status]
+        return {"halves": {"signatures": sigs, "agree": halves[0]["claim"] == halves[1]["claim"]},
+                "binding": jwt_binding(case, times, rules),
+                "issuer_independence": {"status": status, "shown_as": shown, "reason": reason,
+                                        "satisfied_becomes": {"r-corroborated": becomes}}}
     r = parse(case["inputs"]["binding"]["octets_text"])
     props = binding_properties(r, case, times, rules)
     keys = r.get("keys") if isinstance(r.get("keys"), list) else []
@@ -526,13 +664,16 @@ def comparable(expected: dict) -> dict:
 
 
 def test_corpus_shape_and_pins():
-    assert DATA["count"] == len(CASES) == 65
+    assert DATA["count"] == len(CASES) == 95
     assert sha(DATA["contract"]["document_jcs"].encode()) == DATA["contract"]["contract_digest"]
     for case in CASES:
         assert case["pins"]["contract_digest"] == DATA["contract"]["contract_digest"]
         assert case["pins"]["verification_policy"]["online"] is False
         assert case["source"].startswith("derived: ")
-        for o in [*case["inputs"]["halves"], case["inputs"]["binding"], *case["inputs"].get("revocations", [])]:
+        jwt = case["inputs"]["binding"]["media_type"] == "application/jwt"
+        assert jwt == bool(JWT.fullmatch(case["inputs"]["binding"]["octets_text"])) or case["id"] == "jwt-padded"
+        objects = [*case["inputs"]["halves"], *case["inputs"].get("revocations", []), *case["inputs"].get("jwks", [])]
+        for o in objects + ([] if jwt else [case["inputs"]["binding"]]):
             assert o["octets_text"].encode() == jcs(parse(o["octets_text"])), case["id"]
 
 
@@ -584,6 +725,8 @@ def test_both_keys_sign_the_same_bytes():
     """CB §4: wherever signatures are expected to pass, both entries name the keys in order and
     verify over the one signing input."""
     for case in CASES:
+        if case["inputs"]["binding"]["media_type"] == "application/jwt":
+            continue  # CB §3.4: each key signs its own octets
         r = json.loads(case["inputs"]["binding"]["octets_text"])
         if case["expected"]["binding"]["properties"].get("controller_binding_signatures") != "PASS":
             continue
@@ -649,6 +792,11 @@ DEFECTS = {
     "an unreadable list gives FAIL": replace(SPEC, list_unreadable_fails=True),
     "max_age as nanoseconds in 64 bits": replace(SPEC, list_max_age_overflows=True),
     "a malformed declaration drops the list's entries": replace(SPEC, list_form_drops_entries=True),
+    "a JWT binding's ES256 signature must be low-S": replace(SPEC, jwt_high_s=False),
+    "pop signs the whole payload but pop": replace(SPEC, jwt_pop_five=False),
+    "the first delivered JWK is the JWT's key": replace(SPEC, jwt_key_by_kid=False),
+    "cnf is not compared with sub": replace(SPEC, jwt_cnf_is_sub=False),
+    "a JWT binding's digest covers its signature": replace(SPEC, jwt_digest_signing_input=False),
 }
 
 
