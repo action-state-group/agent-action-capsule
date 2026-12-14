@@ -744,6 +744,12 @@ def _strict_checkpoint(
             return ClaimResult("withheld", (finding,)), {}, None
         if refusal == "malformed":
             return ClaimResult("fail", ("checkpoint_signature_malformed",)), {}, None
+        if refusal == "claims-not-deterministic":
+            # The signature holds; only the claims' CBOR key order is wrong
+            # (written by checkpointed-local-log (Rust) 0.2.0 and earlier).
+            # Still refused, and named so the reader is told it is the
+            # encoding, not damage.
+            return ClaimResult("fail", ("checkpoint_claims_not_deterministic",)), {}, None
         return ClaimResult("fail", ("checkpoint_signature_invalid",)), {}, None
     signed = {name: getattr(verified.decoded, name) for name in _SIGNED_CHECKPOINT_FIELDS}
     mismatched = tuple(
@@ -974,8 +980,12 @@ def _empty_history_form(bundle: Mapping[str, Any]) -> ClaimResult:
         for name in ("completeness_certificate", "disclosures", "disclosure_record")
         if name in bundle
     ]
+    # A present checkpoint that is not an object (draft-mih-zhang-agent-
+    # disclosure-bundle-03 s3.1, s6.4) is malformed, not an absent one.
     checkpoint = bundle.get("checkpoint")
-    if isinstance(checkpoint, Mapping) and "cose" in checkpoint and checkpoint["cose"] is None:
+    if "checkpoint" in bundle and not isinstance(checkpoint, Mapping):
+        findings.append("checkpoint_authentication_invalid")
+    elif isinstance(checkpoint, Mapping) and "cose" in checkpoint and checkpoint["cose"] is None:
         findings.append("checkpoint_authentication_invalid")
     return ClaimResult("fail", tuple(findings)) if findings else ClaimResult("pass")
 

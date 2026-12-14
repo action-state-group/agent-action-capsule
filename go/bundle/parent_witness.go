@@ -78,6 +78,11 @@ func signedCheckpointOf(stated interface{}, trusted []checkpoint.TrustedSigner) 
 		if outcome == checkpoint.OutcomeVerified {
 			outcome = checkpoint.OutcomeSignatureInvalid
 		}
+		// Refused as malformed before CLL named this case, and still: a
+		// witnessed checkpoint out of key order is not read as unchecked.
+		if outcome == checkpoint.OutcomeClaimsNotDeterministic {
+			outcome = checkpoint.OutcomeMalformed
+		}
 		if outcome == checkpoint.OutcomeNoCoveringKey {
 			// The octets are still what a leaf commits to.
 			return none, cose, outcome

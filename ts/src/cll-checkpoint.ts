@@ -86,7 +86,11 @@ type CheckpointOutcome = (
   cose: Uint8Array,
   trustedKeys?: readonly TrustedKey[],
 ) => Promise<
-  "verified" | "no-covering-key" | "signature-invalid" | "malformed"
+  | "verified"
+  | "no-covering-key"
+  | "signature-invalid"
+  | "malformed"
+  | "claims-not-deterministic"
 >;
 async function loadCheckpointOutcome(): Promise<CheckpointOutcome | undefined> {
   const module = (await loadCll()) as

@@ -23,6 +23,7 @@ export const batchCases = () =>
         verdict: string;
         history_state: string | null;
         since?: string | null;
+        plain_graph_closure_findings?: string[];
         claims?: Record<string, { status: string; findings: string[] }>;
       };
     }[];

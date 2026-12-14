@@ -929,12 +929,15 @@ function emptyHistoryForm(bundle: Bundle): ClaimResult {
   ])
     if (Object.hasOwn(bundle, name))
       findings.push(`empty_history_carries:${name}`);
-  // `"cose": null` states a signature and supplies none. Read as absent it
+  // A present checkpoint that is not an object (draft-mih-zhang-agent-
+  // disclosure-bundle-03 s3.1, s6.4) is malformed, not an absent one. And
+  // `"cose": null` states a signature and supplies none: read as absent it
   // would let a stripped checkpoint pass as an unsigned one.
   if (
-    object(bundle.checkpoint) &&
-    Object.hasOwn(bundle.checkpoint, "cose") &&
-    bundle.checkpoint.cose === null
+    (Object.hasOwn(bundle, "checkpoint") && !object(bundle.checkpoint)) ||
+    (object(bundle.checkpoint) &&
+      Object.hasOwn(bundle.checkpoint, "cose") &&
+      bundle.checkpoint.cose === null)
   )
     findings.push("checkpoint_authentication_invalid");
   return findings.length > 0 ? fail(...findings) : pass();
@@ -1032,6 +1035,11 @@ async function strictCheckpoint(
           : { status: "withheld", findings: ["checkpoint_unverified"] },
         uncovered: true,
       };
+    // The signature holds; only the claims' CBOR key order is wrong (written
+    // by checkpointed-local-log (Rust) 0.2.0 and earlier). Still refused, and
+    // named so the reader is told it is the encoding, not damage.
+    if (refusal === "claims-not-deterministic")
+      return { claim: fail("checkpoint_claims_not_deterministic") };
     return {
       claim: fail(
         refusal === "malformed"
@@ -2064,10 +2072,10 @@ export interface VerifiedBundleContextOptions {
    * The keys the caller trusts to sign checkpoints, as in
    * {@link VerifyBundleOptions.checkpointKeys}. Given, empty included, a
    * checkpoint verifies only under a key trusted for its log; an ML-DSA
-   * checkpoint needs its key here. A browser build takes Ed25519 keys only,
-   * so there an ML-DSA checkpoint is never checked. A checkpoint no key
-   * covers reads as unverified, not as failed. A builder handed a raw bundle has no keys: build the context first and pass
-   * it on.
+   * checkpoint needs its key here. A browser build verifies under the keys
+   * its CLL entry takes (Ed25519, ML-DSA-65 and ML-DSA-87 as of CLL 0.7.0).
+   * A checkpoint no key covers reads as unverified, not as failed. A builder
+   * handed a raw bundle has no keys: build the context first and pass it on.
    */
   readonly checkpointKeys?: readonly TrustedKey[];
   readonly countersigners?: CountersignerSource;

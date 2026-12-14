@@ -85,6 +85,7 @@ The draft states them; in short:
 | `neg-earlier-checkpoint-malformed` | `earlier.checkpoint.cose` is not base64url | INVALID, `parent_witness_earlier_checkpoint_malformed` |
 | `neg-earlier-not-an-object` | `earlier` is `null` | INVALID, `parent_witness_earlier_checkpoint_malformed` |
 | `neg-earlier-checkpoint-signature-invalid` | one signature bit flipped | INVALID, `parent_witness_earlier_checkpoint_signature_invalid` |
+| `neg-earlier-checkpoint-claims-out-of-order` | the earlier checkpoint's signature holds, its claims are not in deterministic key order | INVALID, `parent_witness_earlier_checkpoint_malformed` (as before checkpointed-local-log named the case; never unchecked) |
 | `neg-earlier-checkpoint-other-key` | the earlier checkpoint is signed by another key | INVALID, `parent_witness_earlier_checkpoint_not_this_log` |
 | `neg-earlier-checkpoint-not-earlier` | `earlier` carries the Bundle's own checkpoint | INVALID, `parent_witness_earlier_checkpoint_not_this_log` |
 | `neg-earlier-not-a-prefix` | a consistency-proof peak edited | INVALID, `parent_witness_earlier_checkpoint_not_a_prefix` |
@@ -98,6 +99,7 @@ The draft states them; in short:
 | `neg-leaf-index-out-of-range` | `index` is 16 with a path of four | INVALID, `parent_witness_leaf_malformed` |
 | `neg-leaf-index-boolean` | `index` is `true` | INVALID, `parent_witness_leaf_malformed` |
 | `neg-parent-checkpoint-malformed` | `parent.checkpoint.cose` is padded | INVALID, `parent_witness_parent_checkpoint_malformed` |
+| `neg-parent-checkpoint-claims-out-of-order` | the parent checkpoint's signature holds, its claims are not in deterministic key order | INVALID, `parent_witness_parent_checkpoint_malformed` (as before checkpointed-local-log named the case; never unchecked) |
 | `neg-parent-missing` | no `parent` | INVALID, `parent_witness_parent_checkpoint_malformed` |
 | `neg-parent-checkpoint-signature-invalid` | one signature bit flipped | INVALID, `parent_witness_parent_checkpoint_signature_invalid` |
 | `neg-parent-signer-differs` | the parent log is signed by another key | INVALID, `parent_witness_parent_signer_differs` |

@@ -1401,7 +1401,33 @@ class _OutcomeSigner:
         return cbor2.dumps(cbor2.CBORTag(18, [protected, {}, payload, signature]), canonical=True)
 
 
+def claims_out_of_order(payload: bytes) -> bytes:
+    """``payload``'s map with its keys in reverse deterministic order, as
+    checkpointed-local-log (Rust) 0.2.0 and earlier wrote them."""
+    pairs = sorted(cbor2.dumps({k: v}, canonical=True)[1:] for k, v in cbor2.loads(payload).items())
+    assert len(pairs) < 24
+    return bytes([0xA0 + len(pairs)]) + b"".join(reversed(pairs))
+
+
+class _UnorderedStatementSigner(_StatementSigner):
+    """A SCITT statement signer writing the claims out of key order."""
+
+    def sign_cose_statement(self, payload, **kwargs):
+        return super().sign_cose_statement(claims_out_of_order(payload), **kwargs)
+
+
+class _UnorderedSigner(_OutcomeSigner):
+    """Signs the claims map with its keys in reverse deterministic order, as
+    checkpointed-local-log (Rust) 0.2.0 and earlier wrote them: the signature
+    holds, the order is wrong."""
+
+    def sign_cose_statement(self, payload, *, content_type, issuer, subject, extra_cwt_claims=None):
+        return super().sign_cose_statement(
+            claims_out_of_order(payload), content_type=content_type, issuer=issuer, subject=subject, extra_cwt_claims=extra_cwt_claims)
+
+
 EDDSA = _OutcomeSigner(ALG_ED25519, LOG_KEY)
+EDDSA_UNORDERED = _UnorderedSigner(ALG_ED25519, LOG_KEY)
 ED25519_19 = _OutcomeSigner(ALG_ED25519_FULLY_SPECIFIED, LOG_KEY)
 OTHER_EDDSA = _OutcomeSigner(ALG_ED25519, OTHER)
 MLDSA = _OutcomeSigner(ALG_ML_DSA_65, None)
@@ -1560,6 +1586,18 @@ def outcome_cases() -> list[dict]:
         refused("checkpoint_signature_malformed"))
     add("cose-undecodable-empty-key-list", "The same, whatever keys are given.", undecodable, [],
         refused("checkpoint_signature_malformed"))
+    # checkpointed-local-log#299: a signature that holds, with the claims out
+    # of deterministic key order, is named for the order (and only then).
+    unordered = bundle_over(records, signer=EDDSA_UNORDERED)
+    not_deterministic = "checkpoint_claims_not_deterministic"
+    add("eddsa-claims-out-of-order-no-key-list", "Claims out of key order, signature holding under the kid.",
+        unordered, None, refused(not_deterministic))
+    add("eddsa-claims-out-of-order-covering-key", "The same under the key trusted for its log.", unordered,
+        ["eddsa"], refused(not_deterministic))
+    add("eddsa-claims-out-of-order-empty-key-list", "The claims are checked before any key: with nothing trusted "
+        "the statement is malformed, not named.", unordered, [], refused("checkpoint_signature_malformed"))
+    add("eddsa-claims-out-of-order-bad-signature", "Out of order and a flipped signature: the signature does not "
+        "hold, so the order is not named.", flip_signature(unordered), None, refused("checkpoint_signature_malformed"))
     add("ml-dsa-no-key-list", "An ML-DSA-65 checkpoint and no key.", mldsa, None, uncovered())
     add("ml-dsa-empty-key-list", "An ML-DSA-65 checkpoint and an empty key list.", mldsa, [], uncovered())
     add("ml-dsa-key-for-the-wrong-algorithm", "An ML-DSA-65 checkpoint and only an EdDSA key.", mldsa, ["eddsa"],

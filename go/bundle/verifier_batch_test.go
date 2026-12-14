@@ -25,8 +25,10 @@ type verifierBatchCases struct {
 		Expect           struct {
 			Verdict      string  `json:"verdict"`
 			HistoryState *string `json:"history_state"`
-			Since        *string `json:"since"`
-			Claims       map[string]struct {
+			// The plain graph-closure findings, where the case pins them.
+			PlainGraphClosure []string `json:"plain_graph_closure_findings"`
+			Since             *string  `json:"since"`
+			Claims            map[string]struct {
 				Status   string   `json:"status"`
 				Findings []string `json:"findings"`
 			} `json:"claims"`
@@ -80,6 +82,12 @@ func TestStrictEmptyHistoryCases(t *testing.T) {
 				require.NotNil(t, claim, name)
 				assert.Equal(t, want.Status, claim.Status, name)
 				assert.ElementsMatch(t, want.Findings, claim.Findings, name)
+			}
+			if c.Expect.PlainGraphClosure != nil {
+				plain := VerifyBundle(c.Bundle)
+				assert.Equal(t, "fail", plain.GraphClosure.Status)
+				assert.Equal(t, c.Expect.PlainGraphClosure, plain.GraphClosure.Findings)
+				assert.Nil(t, plain.History)
 			}
 			page := VerifyBundleForPage(c.Bundle)
 			assert.False(t, Verified(page))

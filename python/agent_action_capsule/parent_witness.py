@@ -109,7 +109,9 @@ def _signed_checkpoint(stated: Any, checkpoint_keys: Any = None) -> tuple[str | 
         refusal = _refusal(cose, checkpoint_keys)
         if refusal in ("no-covering-key", "unavailable"):
             return "unverified", {}, cose
-        return "malformed" if refusal == "malformed" else "invalid", {}, b""
+        # CLL names a checkpoint out of key order; it was read as malformed
+        # before that, and still is, never as unchecked.
+        return "malformed" if refusal in ("malformed", "claims-not-deterministic") else "invalid", {}, b""
     return None, {name: getattr(verified.decoded, name) for name in _SIGNED_FIELDS}, cose
 
 

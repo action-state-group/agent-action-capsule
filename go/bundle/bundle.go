@@ -291,8 +291,11 @@ func emptyHistoryForm(bundle map[string]interface{}) ClaimResult {
 	}
 	// A stated null is not an absent signature: with no record and no
 	// certificate, nothing else would read the checkpoint as wrong.
-	stated, _ := bundle["checkpoint"].(map[string]interface{})
-	if cose, present := stated["cose"]; present && cose == nil {
+	// A present checkpoint that is not an object (draft-mih-zhang-agent-
+	// disclosure-bundle-03 s3.1, s6.4) is malformed, not an absent one.
+	stated, isObject := bundle["checkpoint"].(map[string]interface{})
+	_, checkpointPresent := bundle["checkpoint"]
+	if cose, present := stated["cose"]; (checkpointPresent && !isObject) || (present && cose == nil) {
 		findings = append(findings, "checkpoint_authentication_invalid")
 	}
 	if len(findings) != 0 {

@@ -136,7 +136,11 @@ async function signedCheckpoint(
   if (signed !== undefined) return { signed, cose };
   const refusal = await checkpointRefusal(cose, checkpointKeys);
   if (refusal === "no-covering-key") return { signed: undefined, cose };
-  return refusal === "malformed" ? "malformed" : "invalid";
+  // Refused as malformed before cll named a claims order, and still: a
+  // witnessed checkpoint out of key order is not read as unchecked.
+  return refusal === "malformed" || refusal === "claims-not-deterministic"
+    ? "malformed"
+    : "invalid";
 }
 
 /** A checkpoint the block depends on was not checked. */

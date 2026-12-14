@@ -661,6 +661,10 @@ const CLAIM_WORDS: Readonly<Record<StrictClaimName, string>> = {
 };
 
 // A finding's name, without the record or member it is about.
+/** Sherlock2's line for a checkpoint whose signature holds but whose claims are not in deterministic CBOR order. */
+const CHECKPOINT_CLAIMS_NOT_DETERMINISTIC =
+  "Not valid: the signature holds, but the checkpoint's claims are not in deterministic CBOR order, as the format requires. checkpointed-local-log (Rust) 0.2.0 and earlier wrote this order. Nothing here shows the content was changed after signing.";
+
 const findingNames = (findings: readonly string[]): string[] => [
   ...new Set(findings.map((finding) => finding.split(":", 1)[0]!)),
 ];
@@ -858,39 +862,61 @@ function bannerWords(
     } else if (verdict === "invalid") {
       // The page refuses the records: say every check that failed.
       const failed = strict.claims.filter((entry) => entry.status === "fail");
-      const named = failed.map((entry) => {
-        const invalid = entry.findings.filter((f) =>
-          f.startsWith("producer_signature_invalid:"),
-        ).length;
-        // A count, as the uncheckpointed line gives one: never "the
-        // records' signatures" when only some failed.
-        if (entry.name === "signatures" && invalid > 0)
-          return coverage.total === 1
-            ? "the record's producer signature does not verify (producer_signature_invalid)"
-            : `${invalid} of ${coverage.total} records' producer signatures do not verify (producer_signature_invalid)`;
-        // What went wrong with the checkpoint, not only which object.
-        if (entry.name === "checkpoint") {
-          const names = findingNames(entry.findings);
-          const words = [
-            ...(names.includes("checkpoint_field_mismatch")
-              ? [
-                  // With no key, nothing was compared with the signature:
-                  // only the two stated log_ids with each other.
-                  strict.checkpointUncovered === true
-                    ? "the checkpoint's log_id and the completeness certificate's must both be strings and equal (checkpoint_field_mismatch)"
-                    : "the checkpoint's fields do not match its signature (checkpoint_field_mismatch)",
-                ]
-              : []),
-            ...(names.includes("checkpoint_field_missing")
-              ? [
-                  "the checkpoint is missing fields its signature covers (checkpoint_field_missing)",
-                ]
-              : []),
-          ];
-          if (words.length > 0) return words.join("; ");
-        }
-        return `${CLAIM_WORDS[entry.name]} (${findingNames(entry.findings).join(", ")})`;
-      });
+      // A signed checkpoint out of key order: the signature holds, so the
+      // reader is told it is the encoding, never "tampered", "malformed" or
+      // "signature failed" (Sherlock2's ruling, agent-action-capsule#939). The
+      // proof claims that rest on it say nothing more.
+      const oldOrder = failed.some(
+        (entry) =>
+          entry.name === "checkpoint" &&
+          entry.findings.includes("checkpoint_claims_not_deterministic"),
+      );
+      const named = failed
+        .filter(
+          (entry) =>
+            !oldOrder ||
+            (entry.name !== "checkpoint" &&
+              !(
+                (entry.name === "interval_coverage" ||
+                  entry.name === "per_record_membership") &&
+                entry.findings.every(
+                  (f) => f === "checkpoint_authentication_invalid",
+                )
+              )),
+        )
+        .map((entry) => {
+          const invalid = entry.findings.filter((f) =>
+            f.startsWith("producer_signature_invalid:"),
+          ).length;
+          // A count, as the uncheckpointed line gives one: never "the
+          // records' signatures" when only some failed.
+          if (entry.name === "signatures" && invalid > 0)
+            return coverage.total === 1
+              ? "the record's producer signature does not verify (producer_signature_invalid)"
+              : `${invalid} of ${coverage.total} records' producer signatures do not verify (producer_signature_invalid)`;
+          // What went wrong with the checkpoint, not only which object.
+          if (entry.name === "checkpoint") {
+            const names = findingNames(entry.findings);
+            const words = [
+              ...(names.includes("checkpoint_field_mismatch")
+                ? [
+                    // With no key, nothing was compared with the signature:
+                    // only the two stated log_ids with each other.
+                    strict.checkpointUncovered === true
+                      ? "the checkpoint's log_id and the completeness certificate's must both be strings and equal (checkpoint_field_mismatch)"
+                      : "the checkpoint's fields do not match its signature (checkpoint_field_mismatch)",
+                  ]
+                : []),
+              ...(names.includes("checkpoint_field_missing")
+                ? [
+                    "the checkpoint is missing fields its signature covers (checkpoint_field_missing)",
+                  ]
+                : []),
+            ];
+            if (words.length > 0) return words.join("; ");
+          }
+          return `${CLAIM_WORDS[entry.name]} (${findingNames(entry.findings).join(", ")})`;
+        });
       // Only the receipts that failed, counted; one not checked is not a
       // failure.
       if (strict.witnesses?.status === "fail") {
@@ -929,7 +955,9 @@ function bannerWords(
       }
       if (strict.refusals.includes("category_coverage"))
         named.push(coverageSentence);
-      sentences.push(`What failed: ${named.join("; ")}.`);
+      if (oldOrder) sentences.push(CHECKPOINT_CLAIMS_NOT_DETERMINISTIC);
+      if (named.length > 0 || !oldOrder)
+        sentences.push(`What failed: ${named.join("; ")}.`);
     }
   }
   // The proof claims as this page read them: the strict ones, or the plain

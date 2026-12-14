@@ -49,6 +49,13 @@ describe("an empty history in the strict reading (#925), shared cases", () => {
         requireSignature: c.require_signature,
       });
       expect(result.strict.verdict).toBe(c.expect.verdict);
+      if (c.expect.plain_graph_closure_findings !== undefined) {
+        expect(result.graphClosure.status).toBe("fail");
+        expect(result.graphClosure.findings).toEqual(
+          c.expect.plain_graph_closure_findings,
+        );
+        expect(result.history).toBeUndefined();
+      }
       if (c.expect.history_state === null) {
         expect(result.history).toBeUndefined();
         expect(result.strict.refusals).not.toEqual([]);

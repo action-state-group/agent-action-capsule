@@ -348,10 +348,8 @@ describe("an Ed25519 checkpoint", () => {
 });
 
 // The browser entry as a page bundles it: CLL resolves to its browser
-// condition. Whether that verifies an ML-DSA checkpoint depends on the
-// installed CLL (0.6.0 does not; a later one does), so the expected verdict is
-// what CLL's own browser entry says. It becomes VALID outright once such a
-// release is pinned (agent-action-capsule#902).
+// condition. CLL 0.7.0's browser entry verifies an ML-DSA checkpoint under the
+// caller's key, so a page given the key reads it VALID (agent-action-capsule#902).
 describe("the browser entry", () => {
   it("takes Ed25519 keys, and reads an ML-DSA checkpoint as its CLL does", async () => {
     const result = await build({
@@ -408,16 +406,11 @@ describe("the browser entry", () => {
       Buffer.from((mlDsa.bundle.checkpoint as Obj).cose as string, "base64url"),
       [trusted(mlDsa)],
     );
-    // The checkpoint is good: a CLL that does not verify it must say only that
-    // it has no key it can use.
-    expect(["verified", "no-covering-key"]).toContain(outcome);
+    expect(outcome).toBe("verified");
     const cases: [VerifyBundleOptions, string][] = [
       [{}, "INCOMPLETE"],
       [{ checkpointKeys: [] }, "INCOMPLETE"],
-      [
-        { checkpointKeys: [trusted(mlDsa)] },
-        outcome === "verified" ? "VALID" : "INCOMPLETE",
-      ],
+      [{ checkpointKeys: [trusted(mlDsa)] }, "VALID"],
     ];
     for (const [options, verdict] of cases)
       expect(

@@ -239,6 +239,31 @@ describe("the banner never claims more than was checked", () => {
     expect(banner(await libraryModel(garbled)).verdict).toBe("invalid");
   });
 
+  // A checkpoint signed with its claims out of key order (checkpointed-local-
+  // log (Rust) 0.2.0 and earlier) is refused, and the reader is told it is
+  // the encoding (agent-action-capsule#939), never damage.
+  it("tells the reader an old-order checkpoint is the encoding, not tampering", async () => {
+    const outcomes = JSON.parse(
+      readFileSync(
+        resolve(
+          import.meta.dirname,
+          "../../vectors/bundle/strict/vectors.json",
+        ),
+        "utf8",
+      ),
+    ).checkpoint_outcomes.cases as { id: string; bundle: Obj }[];
+    const old = outcomes.find(
+      (c) => c.id === "eddsa-claims-out-of-order-no-key-list",
+    )!.bundle;
+    const model = await libraryModel(old);
+    expect(banner(model).verdict).toBe("invalid");
+    const words = detail(model);
+    expect(words).toBe(
+      "Not valid: the signature holds, but the checkpoint's claims are not in deterministic CBOR order, as the format requires. checkpointed-local-log (Rust) 0.2.0 and earlier wrote this order. Nothing here shows the content was changed after signing.",
+    );
+    expect(words).not.toMatch(/tamper|malformed|signature (failed|does not)/i);
+  });
+
   it("sets data-verdict on every page, and says passed only when it is valid", async () => {
     const { bundle: unsignedCheckpoint } = await sealEvidenceBundle(SOURCE());
     const cases: unknown[] = [
