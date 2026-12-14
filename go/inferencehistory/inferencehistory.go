@@ -1089,12 +1089,13 @@ func coverageReport(d any, env map[string]any) Coverage {
 
 // periodFixed is ISH §6.1 item 4: every period a History carries is
 // carried, with the same cells, by every History at the same or a later
-// anchor.
+// anchor. Verdict counts are period counts too (ISH §5.3), so the rule holds
+// for the verdict_counts member as for period_counts.
 func periodFixed(envs []map[string]any) string {
 	type key struct{ from, to string }
-	periods := func(env map[string]any) map[key]string {
+	periods := func(env map[string]any, member string) map[key]string {
 		out := map[key]string{}
-		for _, p := range list(get(get(env["artifact"], "period_counts"), "periods")) {
+		for _, p := range list(get(get(env["artifact"], member), "periods")) {
 			out[key{str(get(p, "from")), str(get(p, "to"))}] = string(jcs(get(p, "cells")))
 		}
 		return out
@@ -1109,10 +1110,12 @@ func periodFixed(envs []map[string]any) string {
 	for i, earlier := range envs {
 		for j, later := range envs {
 			if i != j && !answeredAt(later).Before(answeredAt(earlier)) {
-				have := periods(later)
-				for k, v := range periods(earlier) {
-					if have[k] != v {
-						return evidencerequest.StatusFail
+				for _, member := range []string{"period_counts", verdictCounts} {
+					have := periods(later, member)
+					for k, v := range periods(earlier, member) {
+						if have[k] != v {
+							return evidencerequest.StatusFail
+						}
 					}
 				}
 			}

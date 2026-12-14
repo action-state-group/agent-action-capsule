@@ -104,6 +104,33 @@ describe("buildEvidenceGraph", () => {
     );
   });
 
+  it("reads a Bundle with no disclosures member as one with none", async () => {
+    const bundle = (await fixture("week-bundle.json")) as WeekBundle &
+      Record<string, unknown>;
+    const empty = { ...bundle, disclosures: {} };
+    const omitted: Record<string, unknown> = { ...bundle };
+    delete omitted.disclosures;
+
+    const expected = await buildEvidenceGraph(empty).catch(
+      (error: unknown) => error,
+    );
+    const actual = await buildEvidenceGraph(omitted).catch(
+      (error: unknown) => error,
+    );
+    expect(actual).toBeInstanceOf(EvidenceGraphError);
+    expect((actual as Error).message).toBe((expected as Error).message);
+    expect((actual as Error).message).toMatch(/root aggregate payload/);
+  });
+
+  it("still refuses a present disclosures member that is not an object", async () => {
+    const bundle = (await fixture("week-bundle.json")) as WeekBundle;
+    for (const disclosures of [null, [], "x"]) {
+      await expect(
+        buildEvidenceGraph({ ...bundle, disclosures }),
+      ).rejects.toThrow(EvidenceGraphError);
+    }
+  });
+
   it("uses only reports and acts reached through acted_on references", async () => {
     const bundle = (await fixture("week-bundle.json")) as {
       root: string;

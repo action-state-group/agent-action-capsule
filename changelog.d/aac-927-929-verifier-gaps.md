@@ -1,0 +1,2 @@
+- Go `inferencehistory`: `period_fixed` now also compares the `verdict_counts` member between Histories at the same or a later anchor, as ISH §5.3 counts verdicts as period counts; a verdict period published earlier and changed or gone later fails (#927).
+- TypeScript `buildEvidenceGraph`: a Bundle with no `disclosures` member is read as one with none, as the verifier and the Result-root gate read it, instead of failing as malformed; a present `disclosures` that is not an object still fails (#927).

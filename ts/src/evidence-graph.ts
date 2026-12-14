@@ -318,10 +318,12 @@ export async function buildEvidenceGraph(
 ): Promise<EvidenceGraph> {
   const context = await verifiedBundleContext(input);
   const bundle = context.bundle;
+  // An absent `disclosures` is an empty one, as the producer writes it and the
+  // verifier reads it (result-root-gate.ts); a present one must be an object.
   if (
     !isObject(bundle) ||
     !Array.isArray(bundle.records) ||
-    !isObject(bundle.disclosures)
+    (Object.hasOwn(bundle, "disclosures") && !isObject(bundle.disclosures))
   ) {
     throw new EvidenceGraphError("bundle must contain records and disclosures");
   }
