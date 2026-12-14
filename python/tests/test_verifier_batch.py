@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import copy
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -213,6 +214,20 @@ def test_an_unsigned_selection_is_incomplete():
     assert result.checkpoint.findings == ("checkpoint_signature_absent",)
     assert result.per_record_membership.findings == ("checkpoint_unverified",)
     assert result.verdict == "INCOMPLETE"
+
+
+def test_a_null_checkpoint_cose_fails_the_strict_claim_as_malformed(monkeypatch):
+    # A present null is not an absent signature (#950), with or without a
+    # checkpoint verifier installed: the check runs before it is loaded.
+    bundle = _unsigned_selection()
+    bundle["checkpoint"]["cose"] = None
+    with_cll = verify_bundle(bundle, strict=True)
+    monkeypatch.setitem(sys.modules, "cll.checkpoint", None)
+    without_cll = verify_bundle(bundle, strict=True)
+    for result in (with_cll, without_cll):
+        assert result.checkpoint.status == "fail"
+        assert result.checkpoint.findings == ("checkpoint_signature_malformed",)
+        assert result.verdict == "INVALID"
 
 
 def test_an_unsigned_selection_with_a_broken_proof_is_invalid():

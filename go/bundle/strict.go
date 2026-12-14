@@ -423,9 +423,14 @@ func VerifyCheckpoint(bundle map[string]interface{}) (ClaimResult, *witness.Sign
 // trusts (see Options.CheckpointKeys).
 func VerifyCheckpointWithKeys(bundle map[string]interface{}, trusted []checkpoint.TrustedSigner) (ClaimResult, *witness.SignedCheckpoint, []byte) {
 	stated, _ := bundle["checkpoint"].(map[string]interface{})
-	encodedValue := stated["cose"]
-	if encodedValue == nil {
+	encodedValue, present := stated["cose"]
+	if !present {
 		return ClaimResult{Status: "withheld", Findings: []string{"checkpoint_signature_absent"}}, nil, nil
+	}
+	if encodedValue == nil {
+		// A present null states a signature and supplies none: malformed, as
+		// the plain checks read it, never an unsigned checkpoint.
+		return ClaimResult{Status: "fail", Findings: []string{"checkpoint_signature_malformed"}}, nil, nil
 	}
 	encoded, isString := encodedValue.(string)
 	if !isString || !b64url.MatchString(encoded) {

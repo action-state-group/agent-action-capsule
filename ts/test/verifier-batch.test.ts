@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildVerifiedBundleContext, verifyBundle } from "../src/bundle.js";
 import { decodeStrictJson, type ParsedJson } from "../src/json.js";
 import {
@@ -329,5 +329,49 @@ describe("an empty history whose checkpoint.cose is null (#925)", () => {
         strict: context.strict!,
       }).failed,
     ).toContain("checkpoint-signature");
+  });
+});
+
+describe("a present null checkpoint.cose (#950)", () => {
+  afterEach(() => {
+    vi.doUnmock("@action-state-group/cll");
+    vi.resetModules();
+  });
+
+  it("fails the strict checkpoint claim as malformed, with or without the checkpoint verifier", async () => {
+    const bundle = { ...emptyHistory(), checkpoint: { cose: null } };
+    const checkpointClaim = async () => {
+      const { verifyBundle: verify } = await import("../src/bundle.js");
+      const result = await verify(bundle, { strict: true });
+      return result.strict!.claims.find((c) => c.name === "checkpoint");
+    };
+    const expected = {
+      name: "checkpoint",
+      status: "fail",
+      findings: ["checkpoint_signature_malformed"],
+    };
+    expect(await checkpointClaim()).toEqual(expected);
+    vi.resetModules();
+    vi.doMock("@action-state-group/cll", () => {
+      throw new Error("Cannot find package '@action-state-group/cll'");
+    });
+    expect(await checkpointClaim()).toEqual(expected);
+  });
+
+  it("reads an explicit undefined, or a null only the prototype carries, as absent", async () => {
+    const absent = {
+      name: "checkpoint",
+      status: "withheld",
+      findings: ["checkpoint_signature_absent"],
+    };
+    const claimOf = async (checkpoint: Obj) => {
+      const result = await verifyBundle(
+        { ...emptyHistory(), checkpoint },
+        { strict: true },
+      );
+      return result.strict!.claims.find((c) => c.name === "checkpoint");
+    };
+    expect(await claimOf({ cose: undefined })).toEqual(absent);
+    expect(await claimOf(Object.create({ cose: null }))).toEqual(absent);
   });
 });

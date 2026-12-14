@@ -96,13 +96,21 @@ unclaimed or unchecked and the caller passed `require_signature`. It is
 
 **`checkpoint`.**
 
-- With no `checkpoint.cose`, or `cose` JSON `null`, the claim is `withheld`
-  (`checkpoint_signature_absent`). (The plain verifier's interval and
-  membership claims still read a `null` `cose` as present and not a string,
-  and fail with `checkpoint_authentication_invalid`; see
-  `neg-checkpoint-cose-null`.)
-- When `cose` is not unpadded canonical base64url, the claim fails
-  (`checkpoint_signature_malformed`).
+- With no `checkpoint.cose` member, the claim is `withheld`
+  (`checkpoint_signature_absent`).
+- When `cose` is present and is not unpadded canonical base64url, the claim
+  fails (`checkpoint_signature_malformed`). A present JSON `null` is such a
+  value: it states a signature and supplies none, so it is not an absent
+  signature. A present `null` fails this way whatever the Bundle's
+  `completeness.selection` and whether or not a checkpoint verifier is
+  installed. (The plain verifier's interval and membership claims read a
+  `null` `cose` the same way, as present and not a string; they name it
+  `checkpoint_authentication_invalid` because they report the failed
+  authentication of the proofs, where this claim reports the signature
+  itself, and they fail with it where they run; see
+  `neg-checkpoint-cose-null` and, in `checkpoint_outcomes`,
+  `checkpoint-cose-null`, `checkpoint-cose-null-unknown-selection` and
+  `checkpoint-cose-null-selected-bad-proof`.)
 - When the bytes are not a CLL COSE checkpoint that verifies under its own key,
   the claim fails (`checkpoint_signature_invalid`).
 - Otherwise, the JSON copy is held to the signed statement. Each of `log_id`,
@@ -143,6 +151,12 @@ verifier's claims, with two changes:
     `size` is not the signed `mmr_size`, or it does not verify;
   - then `membership_record_unknown:<id>` for each membership whose record is
     not in the Bundle.
+  - When the checkpoint claim fails (a present `null` or other malformed
+    `cose`, or a signature that does not verify), no record is checked
+    against it: membership is `withheld` (`checkpoint_unverified`), or `fail`
+    (`completeness_certificate_invalid`) when the certificate carries a range
+    member without a range. The plain verifier still reports a bad proof
+    (`checkpoint-cose-null-selected-bad-proof`).
 - **Unanchored proofs.** When the checkpoint is not authenticated, a claim
   that did not fail becomes `withheld`, with `checkpoint_unverified` appended
   to its findings (once).
