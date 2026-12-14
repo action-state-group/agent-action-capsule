@@ -1,8 +1,8 @@
 // A hash that cll could not run is not a verdict on a retained head: the check
 // rejects with ComputationFailedError, where a proof that is wrong still reads
-// as a failure (#968). cll 0.7.0 forwards a rejected WebCrypto digest as the
-// DOMException it got; newer cll raises HashFailureError. A plain Error from
-// 0.7.0 cannot be told from a malformed-proof Error, so it stays malformed.
+// as a failure (#968). cll 0.7.0 wraps a failed platform hash in
+// HashFailureError; peerCall also reads a bare DOMException as a failed hash,
+// for a cll that lets one through. Any other cll error is not a failed hash.
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -19,14 +19,10 @@ vi.mock("@action-state-group/cll", async (importOriginal) => {
   ) => Promise<boolean>;
   return {
     ...real,
-    verifyConsistency: Object.defineProperty(
-      async (...args: unknown[]) => {
-        if (stub.error !== undefined) throw stub.error;
-        return verifyConsistency(...args);
-      },
-      "length",
-      { value: verifyConsistency.length },
-    ),
+    verifyConsistency: async (...args: unknown[]) => {
+      if (stub.error !== undefined) throw stub.error;
+      return verifyConsistency(...args);
+    },
   };
 });
 
@@ -66,10 +62,10 @@ const hashFailure = (): Error =>
 describe("verifyRetainedHead when the hash fails inside cll", () => {
   it.each([
     [
-      "a rejected WebCrypto digest (cll 0.7.0)",
+      "a bare rejected WebCrypto digest",
       () => new DOMException("x", "OperationError"),
     ],
-    ["a HashFailureError (newer cll)", hashFailure],
+    ["a HashFailureError (what cll 0.7.0 raises)", hashFailure],
   ])("rejects for %s", async (_name, error) => {
     stub.error = error();
     const rejection = await run("pos-grow-3-to-4").then(

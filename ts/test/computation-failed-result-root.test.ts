@@ -1,7 +1,8 @@
 // A WebCrypto call that rejects is not a verdict on a Result root's records:
 // the paths below reject with ComputationFailedError, where an input wrong
 // without the call still reads as it did before (#968). Each sweep fails every
-// SubtleCrypto call of one run in turn, so every catch on the path is reached.
+// SubtleCrypto call of one run in turn and expects a rejection each time; the
+// run fails if any catch on the path reads a failed call as a verdict.
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";

@@ -10,8 +10,9 @@ const realSubtle = globalThis.crypto.subtle;
 
 /**
  * Runs `run` over a fresh SubtleCrypto (nothing cached from an earlier run
- * answers for it) whose call number `fails` returns an error for rejects with
- * it. `fails` sees the method, the call's index among all calls and its args.
+ * answers for it). A call rejects with the error `fails` returns for it, and
+ * proceeds when it returns undefined. `fails` sees the method, the call's
+ * index among all calls and its args.
  */
 export async function failing<T>(
   fails: (method: Method, call: number, args: unknown[]) => unknown,
