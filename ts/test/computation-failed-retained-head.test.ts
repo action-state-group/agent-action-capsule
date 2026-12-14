@@ -65,7 +65,7 @@ describe("verifyRetainedHead when the hash fails inside cll", () => {
       "a bare rejected WebCrypto digest",
       () => new DOMException("x", "OperationError"),
     ],
-    ["a HashFailureError (what cll 0.7.0 raises)", hashFailure],
+    ["a HashFailureError (cll with checkpointed-local-log#311)", hashFailure],
   ])("rejects for %s", async (_name, error) => {
     stub.error = error();
     const rejection = await run("pos-grow-3-to-4").then(
