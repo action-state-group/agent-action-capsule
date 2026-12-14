@@ -1,2 +1,0 @@
-- `spec/interop-profile-v2.md` now states `evidence-interop/2` in full instead of as a difference from `spec/interop-profile-v1.md`. No rule, signing input, byte rule, member or token changes (agent-action-capsule#864).
-- `vectors/coverage-declaration-v0/` has its own copy of the History run it is built from, and no longer needs the personal-history Basic set; its expected results are unchanged. It and `vectors/cll-material/` name `spec/interop-profile-v2.md` (agent-action-capsule#863, #864).

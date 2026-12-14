@@ -1,6 +1,6 @@
 {
   "name": "@action-state-group/agent-action-capsule",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "description": "TypeScript reference for Agent Action Capsule format 4",
   "license": "BSD-3-Clause",
   "type": "module",
@@ -53,7 +53,7 @@
     "check:package": "node scripts/check-package.mjs"
   },
   "devDependencies": {
-    "@action-state-group/cll": "0.7.0",
+    "@action-state-group/cll": "0.8.0",
     "@types/node": "22.20.2",
     "ajv": "8.20.0",
     "esbuild": "0.28.2",
@@ -64,7 +64,7 @@
     "vitest": "4.1.11"
   },
   "peerDependencies": {
-    "@action-state-group/cll": "0.7.0"
+    "@action-state-group/cll": "0.8.0"
   },
   "peerDependenciesMeta": {
     "@action-state-group/cll": {

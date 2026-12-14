@@ -1,6 +1,6 @@
 // A hash that cll could not run is not a verdict on a retained head: the check
 // rejects with ComputationFailedError, where a proof that is wrong still reads
-// as a failure (#968). cll 0.7.0 wraps a failed platform hash in
+// as a failure (#968). cll 0.8.0 wraps a failed platform hash in
 // HashFailureError; peerCall also reads a bare DOMException as a failed hash,
 // for a cll that lets one through. Any other cll error is not a failed hash.
 
