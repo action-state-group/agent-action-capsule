@@ -90,7 +90,7 @@ const BASE = decode(
 
 /**
  * Whether `signature` is `publicKey`'s over `message` under the conditions
- * above. Throws only what SubtleCrypto's SHA-512 throws.
+ * above. Throws only ComputationFailedError, when the SHA-512 digest is rejected.
  */
 export async function verifyEd25519Cofactored(
   publicKey: Uint8Array,
@@ -111,8 +111,10 @@ export async function verifyEd25519Cofactored(
   const k =
     littleEndian(
       new Uint8Array(
-        await platformCall("SHA-512 digest", () =>
-          globalThis.crypto.subtle.digest("SHA-512", input),
+        await platformCall(
+          "SHA-512 digest",
+          () => globalThis.crypto.subtle.digest("SHA-512", input),
+          [],
         ),
       ),
     ) % L;

@@ -334,17 +334,18 @@ export class ComputationFailedError extends Error {
 /**
  * A platform call whose rejection is a {@link ComputationFailedError}. A
  * DataError (about the input) and a NotSupportedError (the runtime has no
- * such algorithm) are answers, not failures, and pass through.
+ * such algorithm) are answers, not failures, and pass through. A digest has
+ * no answer to give about its input, so a digest call passes no `answers`.
  */
 export async function platformCall<T>(
   operation: string,
   run: () => Promise<T>,
+  answers: readonly string[] = ["DataError", "NotSupportedError"],
 ): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    const name = errorName(error);
-    if (name === "DataError" || name === "NotSupportedError") throw error;
+    if (answers.includes(errorName(error) as string)) throw error;
     throw new ComputationFailedError(operation, error);
   }
 }
@@ -532,8 +533,10 @@ export async function sha256Hex(value: Uint8Array): Promise<string> {
   let digest: Uint8Array;
   if (subtle !== undefined)
     digest = new Uint8Array(
-      await platformCall("SHA-256 digest", () =>
-        subtle.digest("SHA-256", value as BufferSource),
+      await platformCall(
+        "SHA-256 digest",
+        () => subtle.digest("SHA-256", value as BufferSource),
+        [],
       ),
     );
   else if (sha256Fallback) digest = sha256(value);
