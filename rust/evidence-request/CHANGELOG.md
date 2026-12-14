@@ -6,7 +6,7 @@
 
 Tag `crates/evidence-request-v0.9.0`.
 
-- `controller_binding` (feature `controller-binding`) verifies the `p256` key type of Controller Binding v0 (agent-action-capsule#948, #949): `KEY_P256`, a key identifier that is a SEC 1 compressed point of 66 lowercase hexadecimal characters starting `02` or `03`, and an ECDSA P-256 signature over SHA-256 of the same signed octets an `ed25519` key signs, `r || s` in 128 lowercase hexadecimal characters with low-S; DER and the high-S twin do not verify. A `p256` record carries the same 32-hex `nonce` as a `bip340` one. The feature now depends on `p256` 0.13 (`ecdsa`) as well as `k256`; a key in another form is malformed and a bad curve point or signature fails `controller_binding_signatures`.
+- `controller_binding` (feature `controller-binding`) verifies the `p256` key type of Controller Binding v0 (agent-action-capsule#948, #949): `KEY_P256`, a key identifier that is a SEC 1 compressed point of 66 lowercase hexadecimal characters starting `02` or `03`, and an ECDSA P-256 signature over SHA-256 of the same signed octets an `ed25519` key signs, `r || s` in 128 lowercase hexadecimal characters with low-S; DER and the high-S twin do not verify. A `p256` record carries a `nonce` of at least 32 lowercase hexadecimal characters, as a `bip340` one does. The feature now depends on `p256` 0.13 (`ecdsa`) as well as `k256`; a key in another form is malformed and a bad curve point or signature fails `controller_binding_signatures`.
 - The `cll` feature depends on checkpointed-local-log 0.9 (was 0.8).
 
 ## 0.8.2 — 2026-12-11
