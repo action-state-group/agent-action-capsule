@@ -271,7 +271,9 @@ const bytes = (b: Uint8Array): Uint8Array => concat(head(2, b.length), b);
  * of the deterministically encoded map of the key type's required parameters,
  * kty, crv and x for OKP and kty, alg and pub for AKP (RFC 9964 section 6),
  * keys in bytewise order of their encodings: 1, 3, -1, -2. Undefined when this
- * runtime has no digest for the hash (SHA-384 needs SubtleCrypto).
+ * runtime has no way to compute the hash at all (SHA-384 needs SubtleCrypto).
+ * Rejects with ComputationFailedError when SubtleCrypto rejects the digest,
+ * also for a hash it does not support.
  */
 export async function coseKeyThumbprint(
   key: CoseKey,
