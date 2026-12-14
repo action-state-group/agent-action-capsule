@@ -397,7 +397,7 @@ export async function bundleProducerKeys(bundle: unknown): Promise<string[]> {
  *
  * `producerKeys` are the producer's Ed25519 public keys (64 hex) the viewer
  * holds, {@link bundleProducerKeys} among them; `countersigners` is the caller's countersigner source (undefined
- * when none was consulted, which leaves every signer not tied to a record key
+ * when none was consulted, which leaves every signer that matches no producer key
  * unresolved).
  */
 export async function classifyCountersignatures(
