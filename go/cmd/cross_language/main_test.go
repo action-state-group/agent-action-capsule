@@ -138,7 +138,7 @@ func bindingCases(t *testing.T) []bindingCase {
 		Cases []bindingCase `json:"cases"`
 	}
 	require.NoError(t, json.Unmarshal(data, &vectors))
-	require.Len(t, vectors.Cases, 103)
+	require.Len(t, vectors.Cases, 104)
 	return vectors.Cases
 }
 

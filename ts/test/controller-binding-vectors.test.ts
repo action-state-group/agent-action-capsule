@@ -133,7 +133,7 @@ function inputs(c: Case): {
 }
 
 describe("controller-binding-v0 vectors", () => {
-  it("has 103 cases", () => expect(corpus.cases).toHaveLength(103));
+  it("has 104 cases", () => expect(corpus.cases).toHaveLength(104));
   for (const c of corpus.cases)
     it(c.id, async () => {
       const { keys, times } = inputs(c);
@@ -188,6 +188,7 @@ describe("controller-binding-v0 vectors", () => {
           p.controller_binding_revocation !== STATUS_FAIL;
         const [k0, k1] = want.keys as [string, string];
         expect(bindingBindsPair(report, k1, k0)).toBe(true);
+        expect(bindingBindsPair(report, k0, k1)).toBe(true);
         expect(bindingAppliesTo(report, k1, k0)).toBe(own);
         expect(bindingAppliesTo(report, k0, k1)).toBe(own);
       }

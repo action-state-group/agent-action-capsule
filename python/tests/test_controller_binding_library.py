@@ -73,7 +73,7 @@ def _run(case):
 
 
 def test_corpus_size():
-    assert len(CASES) == 103
+    assert len(CASES) == 104
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c["id"] for c in CASES])

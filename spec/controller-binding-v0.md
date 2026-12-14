@@ -202,8 +202,8 @@ other octets are malformed.
   | `pop` | 128 lowercase hexadecimal characters: the Ed25519 key's signature (below) |
   | `cnf` | OPTIONAL: exactly `{"jwk": {"kty": "OKP", "crv": "Ed25519", "x": <x>}}` (RFC 7800 §3.2), where `<x>` is the unpadded base64url of the 32 octets of `sub` |
 
-- Each decoded segment is UTF-8 JSON (RFC 8259) with no byte order mark, and neither object has a
-  duplicate member name.
+- The decoded header and payload are each UTF-8 JSON (RFC 8259) with no byte order mark and no
+  unpaired surrogate, and neither has a duplicate member name. The decoded signature is octets.
 
 | `typ` | Accepted |
 |---|---|
@@ -215,7 +215,9 @@ give the same claim and method, and a verifier reports no difference between the
 
 **The P-256 key.** The JWT names the P-256 key only by its thumbprint. The key itself is delivered
 beside the JWT as a JSON Web Key (RFC 7517) with `kty` `EC`, `crv` `P-256` and `x` and `y` each the
-unpadded base64url of 32 octets; other members are ignored, whatever JSON values they hold. How it is delivered, and which key a
+unpadded base64url of 32 octets; other members are ignored, whatever JSON values they hold. A
+delivered JWK that is not UTF-8 JSON free of duplicate member names and unpaired surrogates is not
+considered. How it is delivered, and which key a
 verifier accepts for a past time, is the using profile's choice: this document defines no trust
 policy and no key registry. A verifier uses the delivered JWK whose RFC 7638 thumbprint is `kid`.
 Its key identifier is that point in the SEC 1 compressed form of the `p256` key type (§3.3).
@@ -756,7 +758,8 @@ These formats are fixed for the vectors only and are not registered:
 | `jwt-sub-sorts-first` | a JWT binding whose Ed25519 key sorts before its P-256 key, so `keys` lists `sub` first: `PASS` |
 | `jwt-iat-negative-zero` | `iat` is written `-0`, which is 0: form, signatures and window `PASS` |
 | `jwt-exp-max` | `exp` is 253402300799, 9999-12-31T23:59:59Z: `PASS` |
-| `jwt-key-extra-members` | the delivered JWK carries `ext`, `key_ops` and a member whose number no double holds, all ignored: `PASS` |
+| `jwt-key-extra-members` | the delivered JWK carries `ext`, `key_ops`, a member whose number no double holds and one with a 5000-digit integer, all ignored: `PASS` |
+| `jwt-key-lone-surrogate` | the only delivered JWK, otherwise the JWT's, carries a member holding an unpaired surrogate: it is not considered, signatures `NOT_CHECKED` |
 | `jwt-valid-arbiter` | a JWT binding with `typ` `arbiter-key-binding+jwt` and no `cnf`: `PASS` |
 | `jwt-window-bounds` | `iat` is the first half's time and `exp` one second after the second's: window `PASS` |
 | `jwt-key-missing` | no JWK is delivered: signatures `NOT_CHECKED`, and no bound keys are reported |

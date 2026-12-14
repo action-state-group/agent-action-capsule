@@ -140,6 +140,13 @@ def _decode(data: bytes) -> Any:
         parse_float=_json_float,
         parse_constant=_reject_constant,
     )
+    _encodable(value)
+    return value
+
+
+def _encodable(value: Any) -> None:
+    """Raise UnicodeEncodeError when a string in ``value`` holds an unpaired
+    surrogate, which is not UTF-8."""
     stack = [value]
     while stack:
         item = stack.pop()
@@ -150,7 +157,6 @@ def _decode(data: bytes) -> Any:
         elif isinstance(item, dict):
             stack.extend(item)
             stack.extend(item.values())
-    return value
 
 
 def _decode_or_none(data: bytes) -> Any:
@@ -818,11 +824,14 @@ def _jwk_point(octets: bytes, kid: str) -> tuple[int, int] | None | bool:
     ``kid``: the point, False when it is that JWK but not a point on P-256,
     or None when it is not that JWK (CB §3.4)."""
     try:
-        # Members other than kty, crv, x and y are ignored whatever they hold,
-        # a number no double can hold included (CB §3.4).
+        # Members other than kty, crv, x and y are ignored whatever number they
+        # hold, one no double or int holds included; a JWK that is not strict
+        # JSON (a duplicate member, an unpaired surrogate) is none (CB §3.4).
         jwk = json.loads(octets.decode("utf-8"), object_pairs_hook=_json_object,
-                         parse_float=lambda _: None, parse_constant=_reject_constant)
-    except (ValueError, TypeError):
+                         parse_int=lambda _: None, parse_float=lambda _: None,
+                         parse_constant=_reject_constant)
+        _encodable(jwk)
+    except (ValueError, TypeError):  # UnicodeEncodeError is a ValueError
         jwk = None
     if not isinstance(jwk, dict) or jwk.get("kty") != "EC" or jwk.get("crv") != "P-256":
         return None

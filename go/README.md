@@ -152,11 +152,18 @@ credential is `NOT_CHECKED` unless the caller passes a verifier for its
 method in `opts.CredentialVerifiers`, which holds the caller's own trust
 policy. It runs `../vectors/controller-binding-v0/`.
 
+A binding given as a JWT (CB section 3.4) goes in as `record` too, as the
+compact JWS octets. Its P-256 key goes in `opts.JWKs`, each the text of a JSON
+Web Key as received: the one whose RFC 7638 thumbprint is the JWT's `kid` is
+used, and which key to accept for a past time is the caller's trust policy.
+With no such JWK the signatures are `NOT_CHECKED` and `Report.Keys` is empty.
+
 `cross_language binding` is the same check on stdin and stdout. Stdin is one
 JSON object: `binding` (the record's text as received, or a JWT binding's
 compact JWS), `at` (the times, in the form `YYYY-MM-DDTHH:MM:SSZ`), and
 optionally `revocations` (statements' text), `credential` (its text), `jwks`
-(the text of each JSON Web Key delivered beside a JWT binding, CB section 3.4),
+(an array of strings, the text of each JSON Web Key delivered beside a JWT
+binding, CB section 3.4),
 `key` (a key identifier the binding must name, such as a node's evidence key)
 and `revocation_list`. That is an object with
 `declaration` (the CB section 5.1 declaration, a JSON object), `list` (the
@@ -170,7 +177,7 @@ exit 2. Stdout is the report as JSON with `applies`.
 |---|---|
 | 0 | The binding applies: form, signatures and window `PASS` at every time, revocation not `FAIL`, and it names `key` when one is given |
 | 1 | It does not apply: a property is `FAIL`, or it does not name `key` |
-| 3 | It does not apply because its method is not implemented (signatures `NOT_CHECKED`) |
+| 3 | It does not apply because its signatures are `NOT_CHECKED`: its method is not implemented, or no delivered JWK is a JWT binding's P-256 key. Such a JWT binding names no keys, so with `key` given it exits 1 |
 | 2 | Bad input, or a report that could not be written |
 
 Exit 0 is not a trust verdict. It says that whoever held each key signed the
