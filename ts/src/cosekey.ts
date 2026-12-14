@@ -301,8 +301,10 @@ export async function coseKeyThumbprint(
     ?.subtle;
   if (typeof subtle?.digest === "function")
     return new Uint8Array(
-      await platformCall(`${hash} digest`, () =>
-        subtle.digest(hash, input as BufferSource),
+      await platformCall(
+        `${hash} digest`,
+        () => subtle.digest(hash, input as BufferSource),
+        [],
       ),
     );
   return hash === "SHA-256" ? sha256(input) : undefined;
