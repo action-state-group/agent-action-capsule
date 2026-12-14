@@ -21,7 +21,15 @@ import {
   type ReceiptVerification,
 } from "./cose-receipt.js";
 import { strictEd25519, verifyEd25519Strict } from "./ed25519-strict.js";
-import { decodeStrictJson, JsonNumber, sha256Hex } from "./json.js";
+import {
+  decodeStrictJson,
+  JsonNumber,
+  sha256Hex,
+  ComputationFailedError,
+  errorName,
+  platformCall,
+  rethrowComputationFailure,
+} from "./json.js";
 import { nestedTooDeep } from "./nesting.js";
 import {
   concat,
@@ -371,7 +379,7 @@ async function verifyCll(
  * COSE Receipt (RFC 9162) over the leaf SHA-256(`checkpointCose`), signed
  * under `servicePublicKeySpki` (DER SubjectPublicKeyInfo). Without a key
  * nothing is checked. The grade is the receipt's label -65537, and no label or
- * an unknown one reads as `observed-only`. Never throws.
+ * an unknown one reads as `observed-only`. Never throws, except ComputationFailedError.
  */
 export async function verifyScrapiReceipt(
   receipt: Uint8Array,
@@ -398,6 +406,7 @@ export async function verifyScrapiReceipt(
       ...registrationTimeOf(result.protectedHeaders),
     };
   } catch (error) {
+    rethrowComputationFailure(error);
     return failed(`unreadable receipt: ${String(error)}`);
   }
 }
@@ -474,7 +483,7 @@ function ed25519Pem(raw: Uint8Array): string {
  * the entry's `payloadHash` is algorithm `sha256` with the value SHA-256 of
  * `checkpointCose`, and its only
  * verifier key is the Ed25519 key `checkpointKeyId` names. Every base64 field
- * is canonical standard base64. Never throws.
+ * is canonical standard base64. Never throws, except ComputationFailedError.
  */
 export async function verifyRekorReceipt(
   receipt: unknown,
@@ -503,7 +512,10 @@ export async function verifyRekorReceipt(
       false,
       ["verify"],
     );
-  } catch {
+  } catch (error) {
+    const name = errorName(error);
+    if (name !== "DataError" && name !== "NotSupportedError")
+      throw new ComputationFailedError("Rekor key import", error);
     return fail("the Rekor key is not an ECDSA P-256 key");
   }
   try {
@@ -525,12 +537,15 @@ export async function verifyRekorReceipt(
     const signed = new TextEncoder().encode(
       `{"body":${JSON.stringify(receipt.body)},"integratedTime":${integratedTime},"logID":${JSON.stringify(receipt.logID)},"logIndex":${logIndex}}`,
     );
+    const stamp = p1363(base64Canonical(timestamp));
     if (
-      !(await subtle.verify(
-        { name: "ECDSA", hash: "SHA-256" },
-        rekorKey,
-        p1363(base64Canonical(timestamp)) as BufferSource,
-        signed as BufferSource,
+      !(await platformCall("ECDSA verify", () =>
+        subtle.verify(
+          { name: "ECDSA", hash: "SHA-256" },
+          rekorKey,
+          stamp as BufferSource,
+          signed as BufferSource,
+        ),
       ))
     )
       return fail("signedEntryTimestamp does not verify under the Rekor key");
@@ -577,7 +592,8 @@ export async function verifyRekorReceipt(
       registrationTimeReason: "binding_without_iat",
     };
   } catch (error) {
-    // Verification degrades to "no", never throws.
+    rethrowComputationFailure(error);
+    // Verification degrades to "no"; only a failed computation is thrown.
     return fail(`unreadable receipt: ${String(error)}`);
   }
 }
@@ -586,7 +602,7 @@ export async function verifyRekorReceipt(
  * One receipt (a CLL `WitnessRecord` object) under one key (DER
  * SubjectPublicKeyInfo, as {@link witnessRowKeys} returns), for the
  * checkpoint whose signed fields are `signed` and whose COSE statement is
- * `checkpointCose`. The binding comes from `record.ts_url`. Never throws.
+ * `checkpointCose`. The binding comes from `record.ts_url`. Never throws, except ComputationFailedError.
  */
 export async function verifyReceipt(
   signed: SignedCheckpointFields,
@@ -654,7 +670,8 @@ const isRecord = (entry: unknown): entry is Row => {
  * against the SIGNED checkpoint (`signed`, undefined when it did not verify)
  * and its COSE bytes, under the keys of `directory` (undefined trusts no
  * witness). `status` is `fail` when an entry is malformed or a receipt does
- * not verify, else `pass` when one verifies, else `withheld`. Never throws.
+ * not verify, else `pass` when one verifies, else `withheld`. It rejects only
+ * with ComputationFailedError, when a computation failed.
  */
 export async function verifyWitnessReceipts(
   receipts: unknown,
@@ -684,80 +701,92 @@ export async function verifyWitnessReceipts(
   );
   const malformed = findings.length > 0;
   const results: WitnessReceiptResult[] = [];
+  let failure: ComputationFailedError | undefined;
   for (const record of receipts) {
     if (!isRecord(record)) continue;
-    const tsUrl = record.ts_url as string;
-    const row = witnessRowFor(directory, tsUrl);
-    let outcome: ReceiptOutcome | undefined,
-      withheld: string | undefined,
-      keyId: string | null = null;
-    if (record.is_stub === true)
-      withheld = "stub receipt (never reached a witness)";
-    else if (row === undefined)
-      withheld = "not checked: no directory row for this witness";
-    else {
-      let keys: Uint8Array[] = [];
-      try {
-        keys = await witnessRowKeys(row);
-      } catch (error) {
-        withheld = `not checked: unusable key in directory row (${String(error)})`;
-      }
-      for (const [index, key] of keys.entries()) {
-        outcome = await verifyReceipt(signed, record, key, cose);
-        if (outcome.ok) {
-          // witnessRowKeys returns one key per key id, in order.
-          keyId = (row.key_ids as string[])[index]!;
-          break;
+    // A receipt that could not be computed is left out, so that it does not
+    // hide what another receipt proves.
+    try {
+      const tsUrl = record.ts_url as string;
+      const row = witnessRowFor(directory, tsUrl);
+      let outcome: ReceiptOutcome | undefined,
+        withheld: string | undefined,
+        keyId: string | null = null;
+      if (record.is_stub === true)
+        withheld = "stub receipt (never reached a witness)";
+      else if (row === undefined)
+        withheld = "not checked: no directory row for this witness";
+      else {
+        let keys: Uint8Array[] = [];
+        try {
+          keys = await witnessRowKeys(row);
+        } catch (error) {
+          rethrowComputationFailure(error);
+          withheld = `not checked: unusable key in directory row (${String(error)})`;
         }
+        for (const [index, key] of keys.entries()) {
+          outcome = await verifyReceipt(signed, record, key, cose);
+          if (outcome.ok) {
+            // witnessRowKeys returns one key per key id, in order.
+            keyId = (row.key_ids as string[])[index]!;
+            break;
+          }
+        }
+        // A check that could not run at all withholds the receipt.
+        if (outcome !== undefined && !outcome.ok && outcome.notChecked) {
+          withheld = outcome.reason;
+          outcome = undefined;
+        }
+        if (outcome === undefined)
+          withheld ??=
+            "not checked: no key in the directory row for this witness";
       }
-      // A check that could not run at all withholds the receipt.
-      if (outcome !== undefined && !outcome.ok && outcome.notChecked) {
-        withheld = outcome.reason;
-        outcome = undefined;
+      const binding = bindingOf(tsUrl);
+      if (outcome?.ok) {
+        results.push({
+          tsUrl,
+          binding,
+          status: "pass",
+          reason: outcome.reason,
+          grade: outcome.grade,
+          keyId,
+          registrationTime: outcome.registrationTime,
+          registrationTimeReason: outcome.registrationTimeReason,
+        });
+      } else if (outcome === undefined) {
+        findings.push(`witness_unverified:${tsUrl}`);
+        results.push({
+          tsUrl,
+          binding,
+          status: "withheld",
+          reason: withheld ?? "not checked",
+          grade: null,
+          keyId: null,
+          registrationTime: null,
+          registrationTimeReason: "receipt_not_passed",
+        });
+      } else {
+        findings.push(`witness_receipt_invalid:${tsUrl}`);
+        results.push({
+          tsUrl,
+          binding,
+          status: "fail",
+          reason: outcome.reason,
+          grade: null,
+          keyId: null,
+          registrationTime: null,
+          registrationTimeReason: "receipt_not_passed",
+        });
       }
-      if (outcome === undefined)
-        withheld ??=
-          "not checked: no key in the directory row for this witness";
-    }
-    const binding = bindingOf(tsUrl);
-    if (outcome?.ok) {
-      results.push({
-        tsUrl,
-        binding,
-        status: "pass",
-        reason: outcome.reason,
-        grade: outcome.grade,
-        keyId,
-        registrationTime: outcome.registrationTime,
-        registrationTimeReason: outcome.registrationTimeReason,
-      });
-    } else if (outcome === undefined) {
-      findings.push(`witness_unverified:${tsUrl}`);
-      results.push({
-        tsUrl,
-        binding,
-        status: "withheld",
-        reason: withheld ?? "not checked",
-        grade: null,
-        keyId: null,
-        registrationTime: null,
-        registrationTimeReason: "receipt_not_passed",
-      });
-    } else {
-      findings.push(`witness_receipt_invalid:${tsUrl}`);
-      results.push({
-        tsUrl,
-        binding,
-        status: "fail",
-        reason: outcome.reason,
-        grade: null,
-        keyId: null,
-        registrationTime: null,
-        registrationTimeReason: "receipt_not_passed",
-      });
+    } catch (error) {
+      if (!(error instanceof ComputationFailedError)) throw error;
+      failure = error;
     }
   }
   const statuses = new Set(results.map((result) => result.status));
+  // Only a failure is proven without the receipt that was not computed.
+  if (failure !== undefined && !malformed && !statuses.has("fail"))
+    throw failure;
   return {
     status:
       malformed || statuses.has("fail")
@@ -966,7 +995,7 @@ function anchorPolicyKeys(policy: unknown): {
  * digest is `anchorDigest` (64 lowercase hex characters). The signature is
  * checked by {@link verifyCoseReceipt} with the anchor digest's 32 octets as
  * the leaf entry. A runtime that cannot verify the Receipt's algorithm
- * reports it `NOT_CHECKED`. Never throws.
+ * reports it `NOT_CHECKED`. Never throws, except ComputationFailedError.
  */
 export async function checkAnchorReceipt(
   anchorDigest: string,
@@ -990,7 +1019,7 @@ export async function checkAnchorReceipt(
  * Steps 1 to 5 of profile v1 §6.2.2 for one Receipt whose leaf entry is
  * `entry` (32 octets): the anchor digest for `anchor_witnessed`, a card
  * statement's entry for `card_registered` (standard-history-v0 §13.2). The
- * passing key's name is reported as `witness`. Never throws.
+ * passing key's name is reported as `witness`. Never throws, except ComputationFailedError.
  */
 async function receiptOverEntry(
   entry: Uint8Array,
@@ -1049,7 +1078,7 @@ function earliest<T extends { readonly registration_time: number | null }>(
  * §6.2.2). The anchor's witnessed time is the earliest registration time of a
  * passing Receipt, with that Receipt's witness; the first received wins a
  * tie. With no timed passing Receipt, the first passing one names the
- * witness. A failing Receipt takes nothing from a passing one. Never throws.
+ * witness. A failing Receipt takes nothing from a passing one. Never throws, except ComputationFailedError.
  */
 export async function checkAnchorWitnessed(
   anchorDigest: string,
@@ -1205,7 +1234,7 @@ const bytesEqual = (a: Uint8Array, b: Uint8Array): boolean =>
  * identifier `holder` (the envelope's `responder`, 64 lowercase hex), the
  * anchor `anchor` (the envelope's `anchor.digest`) and the relying party's
  * transparency `policy` (profile v1 §6.2.2's witness policy form). A runtime
- * without Ed25519 reports a statement in the form `NOT_CHECKED`. Never throws.
+ * without Ed25519 reports a statement in the form `NOT_CHECKED`. Never throws, except ComputationFailedError.
  */
 export async function checkCardStatement(
   card: Uint8Array,
@@ -1241,8 +1270,9 @@ export async function checkCardStatement(
   let verified: boolean;
   try {
     verified = await verifyEd25519Strict(key, statement.signature, message);
-  } catch {
-    // verifyEd25519Strict throws only when this runtime has no Ed25519.
+  } catch (error) {
+    rethrowComputationFailure(error);
+    // Otherwise verifyEd25519Strict throws only when there is no Ed25519.
     return report("NOT_CHECKED");
   }
   if (!verified) return report("FAIL");
@@ -1265,7 +1295,7 @@ export async function checkCardStatement(
  * identifier `holder`, the anchor `anchor` (the envelope's `anchor.digest`)
  * and the relying party's transparency `policy` (standard-history-v0 §13.3). The card's registration time and service come
  * from one passing statement, chosen as profile v1 §6.2.2 chooses a witnessed
- * time. A failing statement takes nothing from a passing one. Never throws.
+ * time. A failing statement takes nothing from a passing one. Never throws, except ComputationFailedError.
  */
 export async function checkCardRegistered(
   card: Uint8Array,

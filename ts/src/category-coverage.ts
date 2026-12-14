@@ -24,6 +24,7 @@ import {
   JsonNumber,
   probeEd25519,
   sha256Hex,
+  rethrowComputationFailure,
 } from "./json.js";
 import { strictEd25519, verifyEd25519Strict } from "./ed25519-strict.js";
 import { hexToBytes } from "./producer-envelope-wire.js";
@@ -189,7 +190,8 @@ async function signature(
     return (await verifyEd25519Strict(key, sig, signingInput))
       ? "PASS"
       : "FAIL";
-  } catch {
+  } catch (error) {
+    rethrowComputationFailure(error);
     return "FAIL";
   }
 }

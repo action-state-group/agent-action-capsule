@@ -10,7 +10,15 @@ import {
   type CoseKey,
 } from "./cosekey.js";
 import { smallOrderEd25519Key } from "./ed25519-strict.js";
-import { digestCapability, jcs, JsonNumber, sha256Hex } from "./json.js";
+import {
+  ComputationFailedError,
+  digestCapability,
+  jcs,
+  JsonNumber,
+  platformCall,
+  rethrowComputationFailure,
+  sha256Hex,
+} from "./json.js";
 import { nestedTooDeep } from "./nesting.js";
 import {
   CONTENT_TYPE,
@@ -241,6 +249,14 @@ function protectedHeaderMap(data: Uint8Array): Map<bigint, HeaderValue> {
  */
 const kidAlgs = new WeakMap<EnvelopeVerificationResult, number>();
 
+/** What an envelope whose signature check failed to run says about its key. */
+interface UnverifiedKey {
+  readonly alg: number;
+  readonly kid: Uint8Array;
+  readonly publicKey?: Uint8Array;
+}
+const unverified = new WeakMap<ComputationFailedError, UnverifiedKey>();
+
 /**
  * Whether an unresolved ML-DSA envelope's `keyId` could name the key its
  * `kid` names, with no key to check: a thumbprint length its alg allows
@@ -362,21 +378,37 @@ export async function verifyProducerEnvelope(
           "envelope_signature_invalid",
           "Ed25519 key is of small order",
         );
-      const key = await globalThis.crypto.subtle.importKey(
-        "spki",
-        producerPublicKeySpki(kid) as BufferSource,
-        { name: "Ed25519" },
-        false,
-        ["verify"],
-      );
-      if (
-        !(await globalThis.crypto.subtle.verify(
-          { name: "Ed25519" },
-          key,
-          signature as BufferSource,
-          producerEnvelopeSigningBytes(protectedBytes, payload) as BufferSource,
-        ))
-      )
+      // Read before the calls: no SubtleCrypto at all is not a failed one.
+      const subtle = globalThis.crypto.subtle;
+      let verified: boolean;
+      try {
+        const key = await platformCall("Ed25519 key import", () =>
+          subtle.importKey(
+            "spki",
+            producerPublicKeySpki(kid) as BufferSource,
+            { name: "Ed25519" },
+            false,
+            ["verify"],
+          ),
+        );
+        verified = await platformCall("Ed25519 verify", () =>
+          subtle.verify(
+            { name: "Ed25519" },
+            key,
+            signature as BufferSource,
+            producerEnvelopeSigningBytes(
+              protectedBytes,
+              payload,
+            ) as BufferSource,
+          ),
+        );
+      } catch (error) {
+        // Which key the envelope names is known without the signature check.
+        if (error instanceof ComputationFailedError)
+          unverified.set(error, { alg, kid: Uint8Array.from(kid) });
+        throw error;
+      }
+      if (!verified)
         return fail(
           "envelope_signature_invalid",
           "Ed25519 signature verification failed",
@@ -474,6 +506,12 @@ export async function verifyProducerEnvelope(
     } catch (error) {
       if (error instanceof SignatureNotChecked)
         return notChecked(error.message, [selected]);
+      if (error instanceof ComputationFailedError)
+        unverified.set(error, {
+          alg,
+          kid: kidCopy,
+          publicKey: Uint8Array.from(selected.pub),
+        });
       throw error;
     }
     return {
@@ -485,6 +523,7 @@ export async function verifyProducerEnvelope(
       kid: kidCopy,
     };
   } catch (error) {
+    rethrowComputationFailure(error);
     return fail("envelope_malformed", String(error));
   }
 }
@@ -579,7 +618,9 @@ async function namesKey(
  * `key_id` could name that key: a check that could not run, never a pass. A
  * candidate of the wrong `kty` or `alg` (`envelope_key_mismatch`) is
  * `invalid`. The carried `capsule_id` is not read. `messages` is empty unless
- * `invalid` or `unchecked`. Never throws.
+ * `invalid` or `unchecked`. It rejects only with
+ * {@link ComputationFailedError}: a computation failed, and `key_id` was not
+ * already shown to name another key than the envelope's.
  */
 export async function verifyRecordSignature(
   record: unknown,
@@ -596,12 +637,29 @@ export async function verifyRecordSignature(
   try {
     return await gradeRecordSignature(record, keys);
   } catch (error) {
+    rethrowComputationFailure(error);
     // Input this verifier cannot read at all (nested beyond the stack, say)
     // is an invalid claim, never a rejected promise.
     return {
       verdict: "invalid",
       messages: [`unreadable record: ${errorText(error)}`],
     };
+  }
+}
+
+/** Whether `keyId` certainly names another key than the envelope's. */
+async function namesAnotherKey(
+  keyId: Uint8Array,
+  { alg, kid, publicKey }: UnverifiedKey,
+): Promise<boolean> {
+  if (alg === ALG_EDDSA) return !equalBytes(keyId, kid);
+  if (publicKey === undefined) return false;
+  try {
+    const keys = [{ kty: KTY_AKP, alg, crv: 0, pub: publicKey }];
+    return (await namesKey(keyId, kid, alg, keys)) === false;
+  } catch (error) {
+    if (error instanceof ComputationFailedError) return false;
+    throw error;
   }
 }
 
@@ -618,6 +676,23 @@ function idText(record: Record<string, unknown>): string {
   if (typeof id === "string") return id;
   if (id === undefined) return "<none>";
   return `<${id === null ? "null" : Array.isArray(id) ? "array" : typeof id}>`;
+}
+
+/** The attached payload of a COSE_Sign1, as hex; "" when there is none. */
+function envelopePayload(data: Uint8Array): string {
+  try {
+    const reader = new Reader(data);
+    reader.byte();
+    reader.length(4);
+    reader.bytes();
+    reader.byte();
+    return Array.from(reader.bytes(), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("");
+  } catch {
+    // verifyProducerEnvelope refuses the envelope itself.
+    return "";
+  }
 }
 
 async function gradeRecordSignature(
@@ -648,11 +723,18 @@ async function gradeRecordSignature(
   try {
     const signature = digitPairs(record.signature, "signature");
     keyId = digitPairs(record.key_id, "key_id");
-    result = await verifyProducerEnvelope(
-      await recordCapsuleId(record),
-      signature,
-      keys,
-    );
+    // Without a Capsule ID, the envelope is still checked against the payload
+    // it carries: what is wrong there is wrong for any Capsule ID.
+    let capsuleId: string;
+    let uncomputed: ComputationFailedError | undefined;
+    try {
+      capsuleId = await recordCapsuleId(record);
+    } catch (error) {
+      if (!(error instanceof ComputationFailedError)) throw error;
+      uncomputed = error;
+      capsuleId = envelopePayload(signature);
+    }
+    result = await verifyProducerEnvelope(capsuleId, signature, keys);
     // -8 names its key by the raw key itself; -49 and -50 by a thumbprint of it.
     const { alg, kid, publicKey } = result;
     let keyMatches: boolean | undefined = false;
@@ -667,6 +749,10 @@ async function gradeRecordSignature(
           ? (uncheckedKeys.get(result) ?? [])
           : [{ kty: KTY_AKP, alg, crv: 0, pub: publicKey }],
       );
+    if (uncomputed !== undefined) {
+      const wrong = !result.ok && result.signatureNotChecked === undefined;
+      if (!wrong && keyMatches !== false) throw uncomputed;
+    }
     if (result.ok && keyMatches === true)
       return { verdict: "authored", messages: [] };
     if (result.signatureNotChecked !== undefined && keyMatches !== false)
@@ -677,6 +763,23 @@ async function gradeRecordSignature(
         ],
       };
   } catch (error) {
+    if (error instanceof ComputationFailedError) {
+      // A key_id that names another key is wrong whether or not the signature
+      // or the Capsule ID could be computed.
+      const named = unverified.get(error);
+      if (
+        named !== undefined &&
+        keyId !== undefined &&
+        (await namesAnotherKey(keyId, named))
+      )
+        return {
+          verdict: "invalid",
+          messages: [
+            `capsule_id=${id}: key_id does not name the envelope's key`,
+          ],
+        };
+      throw error;
+    }
     return {
       verdict: "invalid",
       messages: [

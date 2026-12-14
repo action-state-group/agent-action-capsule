@@ -4,6 +4,7 @@
 // Two key types are known: OKP with crv Ed25519 (RFC 9053) and AKP for ML-DSA-65
 // and ML-DSA-87 (RFC 9964). Nothing here imports Node, so it runs in a browser.
 import { smallOrderEd25519Key } from "./ed25519-strict.js";
+import { ComputationFailedError, errorName, platformCall } from "./json.js";
 import { sha256 } from "./sha256.js";
 import { concat, producerPublicKeySpki } from "./producer-envelope-wire.js";
 
@@ -299,7 +300,11 @@ export async function coseKeyThumbprint(
   const subtle = (globalThis as { crypto?: { subtle?: SubtleCrypto } }).crypto
     ?.subtle;
   if (typeof subtle?.digest === "function")
-    return new Uint8Array(await subtle.digest(hash, input as BufferSource));
+    return new Uint8Array(
+      await platformCall(`${hash} digest`, () =>
+        subtle.digest(hash, input as BufferSource),
+      ),
+    );
   return hash === "SHA-256" ? sha256(input) : undefined;
 }
 
@@ -374,18 +379,30 @@ export async function verifyWithKey(
     if (smallOrderEd25519Key(key.pub)) return false;
     if (subtle === undefined)
       throw new SignatureNotChecked("this runtime has no WebCrypto");
-    const imported = await subtle.importKey(
-      "spki",
-      producerPublicKeySpki(key.pub) as BufferSource,
-      { name: "Ed25519" },
-      false,
-      ["verify"],
-    );
-    return subtle.verify(
-      { name: "Ed25519" },
-      imported,
-      signature as BufferSource,
-      message as BufferSource,
+    let ed25519: CryptoKey;
+    try {
+      ed25519 = await subtle.importKey(
+        "spki",
+        producerPublicKeySpki(key.pub) as BufferSource,
+        { name: "Ed25519" },
+        false,
+        ["verify"],
+      );
+    } catch (error) {
+      if (errorName(error) === "DataError") return false;
+      if (errorName(error) === "NotSupportedError")
+        throw new SignatureNotChecked(
+          "this runtime's WebCrypto has no Ed25519",
+        );
+      throw new ComputationFailedError("Ed25519 key import", error);
+    }
+    return platformCall("Ed25519 verify", () =>
+      subtle.verify(
+        { name: "Ed25519" },
+        ed25519,
+        signature as BufferSource,
+        message as BufferSource,
+      ),
     );
   }
   if (key.alg !== alg) return false;
@@ -403,20 +420,24 @@ export async function verifyWithKey(
       ["verify"],
     );
   } catch (error) {
-    // A runtime with ML-DSA rejects a malformed key with a DataError. Anything
-    // else (Node 22 throws a TypeError for the raw-public format, others a
-    // NotSupportedError for the algorithm name) means it cannot check ML-DSA.
-    if ((error as { name?: unknown } | null)?.name === "DataError")
-      return false;
-    throw new SignatureNotChecked(
-      `this runtime's WebCrypto has no ${algSpec.name}`,
-    );
+    // A runtime with ML-DSA rejects a malformed key with a DataError. Node 22
+    // throws a TypeError for the raw-public format, others a NotSupportedError
+    // for the algorithm name: they cannot check ML-DSA.
+    const reason = errorName(error);
+    if (reason === "DataError") return false;
+    if (reason === "NotSupportedError" || reason === "TypeError")
+      throw new SignatureNotChecked(
+        `this runtime's WebCrypto has no ${algSpec.name}`,
+      );
+    throw new ComputationFailedError(`${algSpec.name} key import`, error);
   }
-  return subtle.verify(
-    { name: algSpec.webCrypto },
-    imported,
-    signature as BufferSource,
-    message as BufferSource,
+  return platformCall(`${algSpec.name} verify`, () =>
+    subtle.verify(
+      { name: algSpec.webCrypto! },
+      imported,
+      signature as BufferSource,
+      message as BufferSource,
+    ),
   );
 }
 

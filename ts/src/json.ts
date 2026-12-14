@@ -305,6 +305,95 @@ export class Sha256UnavailableError extends Error {
   }
 }
 
+/**
+ * A platform computation (a WebCrypto call) was rejected, so a check did not
+ * run. It says nothing about the record: it is neither a pass nor a failure.
+ *
+ * The verification entry points (`verifyClass1`, `verifyStore`,
+ * `verifyRecordSignature`, `verifyProducerEnvelope`, `verifyBundle`,
+ * `verifyDisclosureEnvelope`) reject with it when nothing else already proves
+ * the input invalid. When something does, they return that negative verdict,
+ * and what could not be computed is never reported as a pass or a failure.
+ * So a returned pass means every computation it rests on ran, and a returned failure is
+ * proven without the one that did not.
+ */
+export class ComputationFailedError extends Error {
+  public constructor(
+    /** The platform call that was rejected. */
+    public readonly operation: string,
+    cause: unknown,
+  ) {
+    super(
+      `${operation} could not be computed: ${cause instanceof Error ? `${cause.name}: ${cause.message}` : typeof cause}`,
+      { cause },
+    );
+    this.name = "ComputationFailedError";
+  }
+}
+
+/**
+ * A platform call whose rejection is a {@link ComputationFailedError}. A
+ * DataError (about the input) and a NotSupportedError (the runtime has no
+ * such algorithm) are answers, not failures, and pass through.
+ */
+export async function platformCall<T>(
+  operation: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    const name = errorName(error);
+    if (name === "DataError" || name === "NotSupportedError") throw error;
+    throw new ComputationFailedError(operation, error);
+  }
+}
+
+/** For a catch that turns errors into a verdict: lets a failed computation through. */
+export function rethrowComputationFailure(error: unknown): void {
+  if (error instanceof ComputationFailedError) throw error;
+}
+
+/** The computations that failed during one verification. */
+export class Computations {
+  #failure: ComputationFailedError | undefined;
+
+  /** The `capsule_id` of each record whose identity could not be computed. */
+  public readonly uncomputedRecords = new Set<string>();
+
+  /** The first failure, or undefined while every computation has run. */
+  public get failure(): ComputationFailedError | undefined {
+    return this.#failure;
+  }
+
+  /** `run`'s result, or `fallback` when a computation in it failed. */
+  public async attempt<T, F = undefined>(
+    run: () => Promise<T>,
+    fallback?: F,
+  ): Promise<T | F> {
+    try {
+      return await run();
+    } catch (error) {
+      if (!(error instanceof ComputationFailedError)) throw error;
+      this.record(error);
+      return fallback as F;
+    }
+  }
+
+  public record(error: ComputationFailedError | undefined): void {
+    this.#failure ??= error;
+  }
+
+  /** Rejects when a computation failed and nothing else is proven wrong. */
+  public rejectUnless(proven: boolean): void {
+    if (this.#failure !== undefined && !proven) throw this.#failure;
+  }
+}
+
+/** The `name` of a rejection, when it has one. */
+export const errorName = (error: unknown): unknown =>
+  (error as { name?: unknown } | null)?.name;
+
 let sha256Fallback = true;
 
 /**
@@ -353,8 +442,12 @@ export async function probeEd25519(): Promise<boolean> {
       );
       supported = true;
     } catch (error) {
-      supported =
-        (error as { name?: unknown } | null)?.name !== "NotSupportedError";
+      // NotSupportedError and DataError are answers; anything else is a call
+      // that failed, which is not remembered.
+      const reason = errorName(error);
+      if (reason !== "NotSupportedError" && reason !== "DataError")
+        throw new ComputationFailedError("Ed25519 key import", error);
+      supported = reason === "DataError";
     }
     ed25519Probes.set(subtle, supported);
   }
@@ -406,8 +499,11 @@ export async function probeMlDsa(): Promise<boolean> {
         // A DataError means ML-DSA is there and rejected the all-zero key;
         // a TypeError (Node 22: no raw-public format) or a NotSupportedError
         // means it is not.
-        if ((error as { name?: unknown } | null)?.name !== "DataError")
+        const reason = errorName(error);
+        if (reason === "NotSupportedError" || reason === "TypeError")
           supported = false;
+        else if (reason !== "DataError")
+          throw new ComputationFailedError(`${name} key import`, error);
       }
     }
     mldsaProbes.set(subtle, supported);
@@ -428,14 +524,17 @@ export function mldsaAvailable(): boolean {
 /**
  * SHA-256 with the platform WebCrypto implementation, or the plain one
  * where the page has no SubtleCrypto. Throws {@link Sha256UnavailableError}
- * when neither is available.
+ * when neither is available, and {@link ComputationFailedError} when
+ * WebCrypto rejects the call.
  */
 export async function sha256Hex(value: Uint8Array): Promise<string> {
   const subtle = webCrypto();
   let digest: Uint8Array;
   if (subtle !== undefined)
     digest = new Uint8Array(
-      await subtle.digest("SHA-256", value as BufferSource),
+      await platformCall("SHA-256 digest", () =>
+        subtle.digest("SHA-256", value as BufferSource),
+      ),
     );
   else if (sha256Fallback) digest = sha256(value);
   else throw new Sha256UnavailableError();

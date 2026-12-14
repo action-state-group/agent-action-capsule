@@ -21,7 +21,13 @@ import {
   type CborValue,
 } from "./cose-receipt.js";
 import { verifyEd25519Strict } from "./ed25519-strict.js";
-import { isHex64, jcs, jsonDigest, sha256Hex } from "./json.js";
+import {
+  isHex64,
+  jcs,
+  jsonDigest,
+  sha256Hex,
+  rethrowComputationFailure,
+} from "./json.js";
 import { recordLoggedUnderCheckpoint, verifyBundle } from "./bundle.js";
 import type { TrustedKey } from "@action-state-group/cll";
 import { verifyRecordSignature } from "./producer-envelope-verification.js";
@@ -879,7 +885,8 @@ async function bindingReport(
     delete subject.key_types;
     try {
       formReport = await verifyBinding(jcs(subject), [], {});
-    } catch {
+    } catch (error) {
+      rethrowComputationFailure(error);
       return { report, wellFormed: false };
     }
   }
@@ -900,7 +907,8 @@ async function bindingDigest(
   const { sigs: _sigs, ...rest } = record;
   try {
     return await sha256Hex(jcs(rest));
-  } catch {
+  } catch (error) {
+    rethrowComputationFailure(error);
     return undefined;
   }
 }
@@ -1500,7 +1508,8 @@ async function verifyMember(
   } else {
     try {
       computed = await jsonDigest(m.body);
-    } catch {
+    } catch (error) {
+      rethrowComputationFailure(error);
       computed = undefined;
     }
     if (m.body.request_digest !== m.requestDigest) {
@@ -1635,7 +1644,8 @@ async function verifyHistory(m: Member): Promise<{
   let computed: string | undefined;
   try {
     computed = await jsonDigest(env);
-  } catch {
+  } catch (error) {
+    rethrowComputationFailure(error);
     computed = undefined;
   }
   let envelopeSignature: HistoryMemberResult["envelopeSignature"] =
@@ -1662,7 +1672,8 @@ async function verifyHistory(m: Member): Promise<{
         ))
           ? "verified"
           : "invalid";
-      } catch {
+      } catch (error) {
+        rethrowComputationFailure(error);
         // Only SubtleCrypto throws here (no Ed25519): the signature is not
         // checked, which is neither failed nor absent.
         envelopeSignature = "signature_unverified";
@@ -1760,7 +1771,8 @@ export async function verifyComposed(
   let recomputed = "";
   try {
     recomputed = await composedDigest(raw);
-  } catch {
+  } catch (error) {
+    rethrowComputationFailure(error);
     recomputed = "";
   }
   const composedDigestResult: ComposedDigestResult = {

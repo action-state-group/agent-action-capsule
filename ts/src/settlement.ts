@@ -29,7 +29,12 @@ import {
   type CoseKey,
 } from "./cosekey.js";
 import { verifyEd25519Cofactored } from "./ed25519-cofactored.js";
-import { JsonNumber, sha256Hex, type ParsedJson } from "./json.js";
+import {
+  JsonNumber,
+  sha256Hex,
+  type ParsedJson,
+  rethrowComputationFailure,
+} from "./json.js";
 import { nestedTooDeep } from "./nesting.js";
 import { verifyProducerEnvelope } from "./producer-envelope-verification.js";
 import { verifyClass1 } from "./verify.js";
@@ -537,7 +542,8 @@ async function envelopeSigner(
     return result.findings[0]?.code === "envelope_key_unresolved"
       ? "envelope_key_unresolved"
       : "envelope_invalid";
-  } catch {
+  } catch (error) {
+    rethrowComputationFailure(error);
     // A malformed envelope is a failure, not a crash.
     return "envelope_invalid";
   }
@@ -601,7 +607,8 @@ async function jwsVerifies(
     return signer.mldsa
       ? await verifyWithKey(signer.mldsa, signer.mldsa.alg, signed, signature)
       : await verifyEd25519Cofactored(fromHex(signer.id), signature, signed);
-  } catch {
+  } catch (error) {
+    rethrowComputationFailure(error);
     return false;
   }
 }
@@ -884,7 +891,8 @@ export async function verifySettlements(
       ok =
         typeof cid === "string" &&
         (await verifyClass1(capsule as ParsedJson)).ok;
-    } catch {
+    } catch (error) {
+      rethrowComputationFailure(error);
       ok = false;
     }
     if (!ok) ownFailures.push("capsule_invalid");

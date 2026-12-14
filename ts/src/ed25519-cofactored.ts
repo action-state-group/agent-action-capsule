@@ -12,6 +12,7 @@
 // extended coordinates (RFC 8032, Section 5.1.4). It handles public values
 // only and is not constant-time.
 
+import { platformCall } from "./json.js";
 import { hexToBytes } from "./producer-envelope-wire.js";
 
 const P = (1n << 255n) - 19n;
@@ -109,7 +110,11 @@ export async function verifyEd25519Cofactored(
   input.set(message, 64);
   const k =
     littleEndian(
-      new Uint8Array(await globalThis.crypto.subtle.digest("SHA-512", input)),
+      new Uint8Array(
+        await platformCall("SHA-512 digest", () =>
+          globalThis.crypto.subtle.digest("SHA-512", input),
+        ),
+      ),
     ) % L;
   return isIdentity(mul(8n, add(mul(s, BASE), neg(add(r, mul(k, a))))));
 }

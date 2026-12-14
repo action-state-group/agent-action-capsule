@@ -2,6 +2,8 @@ import { referenceFindings } from "./references.js";
 import { registries as known } from "./registries.js";
 import {
   asJsonObject,
+  ComputationFailedError,
+  Computations,
   isHex64,
   decodeStrictJson,
   JcsFloatError,
@@ -219,6 +221,7 @@ async function recomputing(
   candidates: readonly RecordValue[],
   id: string,
 ): Promise<RecordValue | undefined> {
+  let failure: ComputationFailedError | undefined;
   for (const candidate of candidates) {
     if (
       candidate.format_version !== "4" ||
@@ -227,10 +230,13 @@ async function recomputing(
       continue;
     try {
       if ((await computeCapsuleId(candidate)) === id) return candidate;
-    } catch {
-      // an uncomputable candidate is not the parent
+    } catch (error) {
+      // An uncomputable candidate is not the parent. One whose digest failed
+      // may be: no verdict on the parent unless another candidate is it.
+      if (error instanceof ComputationFailedError) failure = error;
     }
   }
+  if (failure !== undefined) throw failure;
   return undefined;
 }
 
@@ -384,7 +390,9 @@ async function deferralBindingFindings(
 }
 
 /**
- * AAC Class 1 verification. It always returns a structured result.
+ * AAC Class 1 verification. It returns a structured result, and rejects only
+ * with {@link ComputationFailedError}: a computation failed and no error
+ * finding stands without it.
  *
  * `store` is what check 6 resolves the chain parent in. An object in it counts
  * as the parent only when its `capsule_id` recomputes from its content
@@ -398,19 +406,51 @@ export async function verifyClass1(
   store?: readonly (ParsedJson | string)[] | Set<string>,
   extensions: Readonly<Record<string, ReadonlySet<string>>> = {},
 ): Promise<VerificationResult> {
-  return verifyOne(
-    capsule,
-    store === undefined ? undefined : new StoreIndex(store),
-    extensions,
+  return settled(
+    await class1(
+      capsule,
+      store === undefined ? undefined : new StoreIndex(store),
+      extensions,
+    ),
   );
 }
 
+/** A Class 1 result, and the computation that failed while reaching it. */
+export interface Class1Outcome {
+  readonly result: VerificationResult;
+  readonly failure?: ComputationFailedError;
+}
+
+/**
+ * {@link verifyClass1} for a verifier that nests it and decides about a failed
+ * computation itself: it never rejects for one. `result` leaves out whatever
+ * depends on the failed computation.
+ *
+ * @internal
+ */
+export async function verifyClass1Outcome(
+  capsule: ParsedJson,
+): Promise<Class1Outcome> {
+  return class1(capsule, undefined, {});
+}
+
+/** The result, unless a computation failed and no error stands without it. */
+function settled({ result, failure }: Class1Outcome): VerificationResult {
+  if (
+    failure !== undefined &&
+    !result.findings.some((finding) => finding.severity === "error")
+  )
+    throw failure;
+  return result;
+}
+
 /** {@link verifyClass1} over an index already built from the store. */
-async function verifyOne(
+async function class1(
   capsule: ParsedJson,
   index: StoreIndex | undefined,
   extensions: Readonly<Record<string, ReadonlySet<string>>>,
-): Promise<VerificationResult> {
+): Promise<Class1Outcome> {
+  const computations = new Computations();
   const findings: Finding[] = [];
   const add = (
     code: string,
@@ -427,29 +467,33 @@ async function verifyOne(
   // Refused before any check walks it, as Go, Python and Rust refuse it.
   if (nestedTooDeep(capsule))
     return {
-      ok: false,
-      findings: [
-        {
-          code: "verifier_internal_error",
-          detail: "Capsule is nested too deeply or contains itself",
-          severity: "error",
-        },
-      ],
-      assurance: {},
+      result: {
+        ok: false,
+        findings: [
+          {
+            code: "verifier_internal_error",
+            detail: "Capsule is nested too deeply or contains itself",
+            severity: "error",
+          },
+        ],
+        assurance: {},
+      },
     };
   const top = object(capsule);
   if (top === undefined)
     return {
-      ok: false,
-      findings: [
-        {
-          code: "not_an_object",
-          detail: "Capsule is not a JSON object",
-          severity: "error",
-          check: 1,
-        },
-      ],
-      assurance: {},
+      result: {
+        ok: false,
+        findings: [
+          {
+            code: "not_an_object",
+            detail: "Capsule is not a JSON object",
+            severity: "error",
+            check: 1,
+          },
+        ],
+        assurance: {},
+      },
     };
   // Keep external-reference diagnostics within their existing check groups.
   const references = referenceFindings(
@@ -640,7 +684,8 @@ async function verifyOne(
           2,
         );
     } catch (error) {
-      if (
+      if (error instanceof ComputationFailedError) computations.record(error);
+      else if (
         !(error instanceof JcsFloatError) &&
         !(error instanceof JcsUnsafeIntegerError)
       )
@@ -738,36 +783,41 @@ async function verifyOne(
     // are its own result's. A bare id string in the store is accepted as
     // asserted by the caller.
     const parentId = chain.parent_capsule_id;
-    if (index === undefined)
-      add(
-        "chain_check_store_level",
-        "chain parent-existence and concurrent-supersedes are store-level checks (§6); not run without store",
-        6,
-        "info",
-      );
-    else if (typeof parentId === "string") {
-      const error = await index.parentError(parentId);
-      if (error === "chain_parent_missing")
-        add(error, `chain parent ${parentId} not found in store (§6)`, 6);
-      else if (error === "chain_parent_invalid")
+    // A parent or anchor whose digest failed gives no check-6 finding.
+    await computations.attempt(async () => {
+      if (index === undefined)
         add(
-          error,
-          `chain parent ${parentId} is in the store but its content does not match that capsule_id (§6)`,
+          "chain_check_store_level",
+          "chain parent-existence and concurrent-supersedes are store-level checks (§6); not run without store",
           6,
+          "info",
         );
-      else if (chain.relation === "supersedes") {
-        const parent = await index.capsule(parentId);
-        if (parent === undefined)
+      else if (typeof parentId === "string") {
+        const error = await index.parentError(parentId);
+        if (error === "chain_parent_missing")
+          add(error, `chain parent ${parentId} not found in store (§6)`, 6);
+        else if (error === "chain_parent_invalid")
           add(
-            "deferral_binding_not_evaluated",
-            `chain parent ${parentId} is in the store only as an identifier or does not recompute; the deferral binding rule was not evaluated (§5.4.4)`,
+            error,
+            `chain parent ${parentId} is in the store but its content does not match that capsule_id (§6)`,
             6,
-            "info",
           );
-        else
-          findings.push(...(await deferralBindingFindings(top, parent, index)));
+        else if (chain.relation === "supersedes") {
+          const parent = await index.capsule(parentId);
+          if (parent === undefined)
+            add(
+              "deferral_binding_not_evaluated",
+              `chain parent ${parentId} is in the store only as an identifier or does not recompute; the deferral binding rule was not evaluated (§5.4.4)`,
+              6,
+              "info",
+            );
+          else
+            findings.push(
+              ...(await deferralBindingFindings(top, parent, index)),
+            );
+        }
       }
-    }
+    });
   }
   findings.push(...references.filter((finding) => finding.check === 6));
 
@@ -886,11 +936,18 @@ async function verifyOne(
   findings.push(...references.filter((finding) => finding.check === 8));
   provenanceModeFindings(top, add, assurance);
 
+  const failure = computations.failure;
   return {
-    ok: !findings.some((finding) => finding.severity === "error"),
-    findings,
-    assurance,
-    ...(recomputed === undefined ? {} : { capsuleId: recomputed }),
+    result: {
+      // Never ok with a check that did not run.
+      ok:
+        failure === undefined &&
+        !findings.some((finding) => finding.severity === "error"),
+      findings,
+      assurance,
+      ...(recomputed === undefined ? {} : { capsuleId: recomputed }),
+    },
+    ...(failure === undefined ? {} : { failure }),
   };
 }
 
@@ -1016,9 +1073,11 @@ export async function verifyStore(
   // The Capsules themselves are the store, indexed once so each parent is
   // validated once.
   const index = new StoreIndex(capsules);
-  const results = await Promise.all(
-    capsules.map((capsule) => verifyOne(capsule, index, extensions)),
-  );
+  const results = (
+    await Promise.all(
+      capsules.map((capsule) => class1(capsule, index, extensions)),
+    )
+  ).map(settled);
   // A supersedes that violates the deferral binding rule, or names a parent
   // that does not recompute, does not close its parent, so it is not a
   // candidate for the earliest authoritative one.

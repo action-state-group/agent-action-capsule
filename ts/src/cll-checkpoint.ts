@@ -7,7 +7,13 @@ import type {
 } from "@action-state-group/cll";
 import type { TrustedKey } from "@action-state-group/cll";
 import { loadCll, requireCll } from "./cll.js";
-import { isHex64, JsonNumber } from "./json.js";
+import {
+  isHex64,
+  JsonNumber,
+  ComputationFailedError,
+  errorName,
+  rethrowComputationFailure,
+} from "./json.js";
 import type { SignedCheckpointFields } from "./witness.js";
 
 // A JsonNumber (a decoded number kept with its spelling) is a value, not a
@@ -111,8 +117,11 @@ export async function checkpointRefusal(
 ): Promise<Awaited<ReturnType<CheckpointOutcome>> | undefined> {
   const outcome = await loadCheckpointOutcome();
   try {
-    return await outcome?.(cose, trustedKeys);
-  } catch {
+    return await peerCall("checkpoint hash", async () =>
+      outcome?.(cose, trustedKeys),
+    );
+  } catch (error) {
+    rethrowComputationFailure(error);
     return undefined;
   }
 }
@@ -164,8 +173,11 @@ export async function signedCheckpointFields(
   if (verify === undefined) return undefined;
   let metadata: Awaited<ReturnType<CheckpointMetadata>>;
   try {
-    metadata = await verify(cose, trustedKeys);
-  } catch {
+    metadata = await peerCall("checkpoint hash", () =>
+      verify(cose, trustedKeys),
+    );
+  } catch (error) {
+    rethrowComputationFailure(error);
     return undefined;
   }
   return metadata === undefined
@@ -236,6 +248,31 @@ export function parseProof(raw: unknown): MmrInclusionProof | undefined {
  * Whether `proof` proves the leaf of `identity` (hex) at `leafIndex` under
  * `root`. Throws CllUnavailableError without cll: callers check first.
  */
+/**
+ * A call into cll that hashes. cll rejects with a `HashFailureError` when the
+ * platform hash fails, and one that lets the platform's own DOMException
+ * through means the same: the computation did not run. DataError and
+ * NotSupportedError are answers, as in platformCall.
+ */
+export async function peerCall<T>(
+  operation: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    const name = errorName(error);
+    if (
+      name === "HashFailureError" ||
+      (error instanceof DOMException &&
+        name !== "DataError" &&
+        name !== "NotSupportedError")
+    )
+      throw new ComputationFailedError(operation, error);
+    throw error;
+  }
+}
+
 export async function verifyProof(
   root: Uint8Array,
   identity: string,
@@ -246,16 +283,18 @@ export async function verifyProof(
     "verifying an inclusion proof",
   );
   const flattened = proof.witness.map(hex);
-  if (proof.peaks_right.length)
-    flattened.push(await rootFromPeaks(proof.peaks_right.map(hex)));
-  flattened.push(...proof.peaks_left.map(hex).toReversed());
-  return verifyHexInclusion(
-    root,
-    BigInt(proof.size),
-    BigInt(leafIndex),
-    identity,
-    flattened,
-  );
+  return peerCall("inclusion proof hash", async () => {
+    if (proof.peaks_right.length)
+      flattened.push(await rootFromPeaks(proof.peaks_right.map(hex)));
+    flattened.push(...proof.peaks_left.map(hex).toReversed());
+    return verifyHexInclusion(
+      root,
+      BigInt(proof.size),
+      BigInt(leafIndex),
+      identity,
+      flattened,
+    );
+  });
 }
 
 export const uint = (value: unknown): value is number =>
