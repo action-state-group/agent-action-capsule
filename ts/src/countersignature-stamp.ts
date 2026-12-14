@@ -63,11 +63,12 @@ export interface CountersignStatementView {
  *   result.
  * - "invalid": a countersign/v1 entry that is malformed, signs a different
  *   bundle digest, or whose signature fails. Its checks are never shown.
- * - "not-independent": the signer key is the producer's own key, or one that
- *   signs a record of the Bundle.
+ * - "not-independent": the signer key is the producer's own key, or one whose
+ *   record signature in this Bundle verifies.
  * - "unresolved-signer": a verified signature by a key not tied to any record
- *   key in this Bundle, and the key is in no countersigner listing. Key
- *   matching can only downgrade a label, so this claims no independence.
+ *   key in this Bundle, and the key is in no countersigner listing. A
+ *   key match can only make a stamp not-independent; no match proves nothing,
+ *   so this claims no independence.
  * - "resolved": the same, and the key is in a countersigner listing; the
  *   name comes from the caller's countersigner source, never the bundle. It
  *   names the key and claims no independence.
