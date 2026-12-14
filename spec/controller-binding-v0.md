@@ -233,7 +233,9 @@ Its key identifier is that point in the SEC 1 compressed form of the `p256` key 
 
 When no delivered JWK has the thumbprint `kid`, the verifier cannot tell which P-256 key the JWT
 binds. `controller_binding_signatures` is then `NOT_CHECKED`, as for a key type it does not
-implement (§3.3), the record is not used (§6.2), and the verifier reports only `sub` of its keys.
+implement (§3.3), and the record is not used (§6.2). A delivered JWK whose thumbprint is `kid` but
+which is not a point on P-256 makes it `FAIL`. In either case the verifier names no bound keys,
+since it does not know the P-256 key identifier.
 
 **`jwt_es256_pop/0`.** Both signatures verify:
 
@@ -747,7 +749,7 @@ These formats are fixed for the vectors only and are not registered:
 | `jwt-valid-high-s` | the same JWT with its ES256 s replaced by n − s: signatures `PASS`, and the same binding digest (§9.6) |
 | `jwt-valid-arbiter` | a JWT binding with `typ` `arbiter-key-binding+jwt` and no `cnf`: `PASS` |
 | `jwt-window-bounds` | `iat` is the first half's time and `exp` one second after the second's: window `PASS` |
-| `jwt-key-missing` | no JWK is delivered: signatures `NOT_CHECKED`, and only `sub` is reported of its keys |
+| `jwt-key-missing` | no JWK is delivered: signatures `NOT_CHECKED`, and no bound keys are reported |
 | `jwt-key-other` | only another P-256 key's JWK is delivered, whose thumbprint is not `kid`: signatures `NOT_CHECKED` |
 | `jwt-key-chosen-by-kid` | two JWKs are delivered, the JWT's second: the one whose thumbprint is `kid` is used, `PASS` |
 | `jwt-key-off-curve` | the delivered JWK's thumbprint is `kid`, but its point is not on P-256: signatures `FAIL` |

@@ -861,7 +861,7 @@ def jwt_case(cid: str, title: str, cites: list[str], token: str, props: dict, *,
                                         "binding_digest": jwt_digest(token) if formed else None,
                                         "properties": props, "binds_pair": False, "applies": False,
                                         "proves": proves}
-    if formed:
+    if formed and keys != []:
         binding_expected["keys"] = keys if keys is not None else jwt_keys(token)
     fails = [p for p, v in props.items() if v == "FAIL"]
     return {"id": cid, "title": title, "cites": cites,
@@ -900,15 +900,14 @@ def jwt_cases() -> list[dict]:
 
     # The P-256 key delivered beside the JWT.
     add("jwt-key-missing", "No JWK is delivered: which P-256 key the JWT binds is unknown",
-        good, ok(controller_binding_signatures="NOT_CHECKED"), jwks=[], keys=[PUB["producer-a"]])
+        good, ok(controller_binding_signatures="NOT_CHECKED"), jwks=[], keys=[])
     add("jwt-key-other", "Only another P-256 key's JWK is delivered, whose thumbprint is not kid",
-        good, ok(controller_binding_signatures="NOT_CHECKED"), jwks=[jwk_of("device-p256")],
-        keys=[PUB["producer-a"]])
+        good, ok(controller_binding_signatures="NOT_CHECKED"), jwks=[jwk_of("device-p256")], keys=[])
     add("jwt-key-chosen-by-kid", "Two JWKs are delivered; the one whose thumbprint is kid is used",
         good, ok(), jwks=[jwk_of("device-p256"), jwk_of(agent)])
     off = jwk_of(agent, y_delta=1)
     add("jwt-key-off-curve", "The delivered JWK's thumbprint is kid, but its point is not on P-256",
-        jwt(kid=thumbprint(off)), sig_fail, jwks=[off], keys=[PUB["producer-a"]])
+        jwt(kid=thumbprint(off)), sig_fail, jwks=[off], keys=[])
 
     # The two signatures.
     add("jwt-es256-wrong-key", "The JWS is signed by another P-256 key under the agent key's kid",
