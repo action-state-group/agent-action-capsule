@@ -73,7 +73,7 @@ def _run(case):
 
 
 def test_corpus_size():
-    assert len(CASES) == 95
+    assert len(CASES) == 103
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c["id"] for c in CASES])
@@ -85,6 +85,14 @@ def test_vectors(case):
     assert (report.binding_digest or None) == want["binding_digest"]
     if case["inputs"]["binding"]["media_type"] == "application/jwt":
         assert list(report.keys) == want.get("keys", [])  # none until the P-256 key is known (CB §3.4)
+        if "keys" in want:
+            # The halves are under two Ed25519 keys, so check the JWT's own pair (a p256 key and
+            # an ed25519 key) in both orders: it applies exactly when the properties say so (§6.2).
+            p, (k0, k1) = want["properties"], want["keys"]
+            own = (p["controller_binding_form"] == p["controller_binding_signatures"]
+                   == p["controller_binding_window"] == "PASS" and p["controller_binding_revocation"] != "FAIL")
+            assert report.binds_pair(k1, k0) and report.binds_pair(k0, k1)
+            assert report.applies_to(k1, k0) == report.applies_to(k0, k1) == own
     assert report.properties == want["properties"]
     assert report.binds_pair(*keys) == want["binds_pair"]
     assert report.applies_to(*keys) == want["applies"]

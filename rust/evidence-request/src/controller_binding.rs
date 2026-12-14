@@ -557,8 +557,9 @@ fn window_and_revocation(
 
 /// The largest `iat` or `exp`: 9999-12-31T23:59:59Z, a time of IP §5.2.
 const MAX_NUMERIC_DATE: u64 = 253_402_300_799;
-/// The payload members `pop` signs (CB §3.4).
-const POP_MEMBERS: [&str; 5] = ["iss", "sub", "kid", "iat", "exp"];
+/// The payload members `pop` signs (the first five), and with `pop` the
+/// members the binding digest covers (CB §3.4).
+const DIGEST_MEMBERS: [&str; 6] = ["iss", "sub", "kid", "iat", "exp", "pop"];
 
 /// Three base64url segments joined by `.` (CB §3.4). Octets that are not
 /// are read as a binding record.
@@ -743,9 +744,21 @@ fn verify_jwt(record: &[u8], times: &[UtcTime], opts: &Options) -> Report {
         report.properties.insert(PROPERTY_FORM, Status::Fail);
         return report;
     };
+    let subset = |names: &[&str]| -> Option<String> {
+        let members: Map<String, Value> = names
+            .iter()
+            .map(|n| ((*n).to_owned(), j.payload[*n].clone()))
+            .collect();
+        canonical(&Value::Object(members))
+    };
+    // Every member was checked in parse_jwt, so each has a JCS form.
+    let Some(digest_input) = subset(&DIGEST_MEMBERS) else {
+        report.properties.insert(PROPERTY_FORM, Status::Fail);
+        return report;
+    };
+    let digest = sha256_hex(&digest_input);
     report.properties.insert(PROPERTY_FORM, Status::Pass);
     report.claim = Some(CLAIM_SAME_CONTROLLER.to_owned());
-    let digest = sha256_hex(&j.signing_input);
     report.binding_digest = Some(digest.clone());
     report.not_before = Some(format_utc(j.iat));
     report.not_after = Some(format_utc(j.exp));
@@ -770,11 +783,7 @@ fn verify_jwt(record: &[u8], times: &[UtcTime], opts: &Options) -> Report {
             // signature is accepted here (CB §3.4, §9.6).
             let es256 = P256Signature::from_slice(&j.signature)
                 .is_ok_and(|sig| key.verify(&j.signing_input, &sig).is_ok());
-            let over: Map<String, Value> = POP_MEMBERS
-                .iter()
-                .map(|n| ((*n).to_owned(), j.payload[*n].clone()))
-                .collect();
-            let pop = canonical(&Value::Object(over))
+            let pop = subset(&DIGEST_MEMBERS[..5])
                 .is_some_and(|input| verify_ed25519(&j.sub, &j.payload["pop"], input.as_bytes()));
             if es256 && pop {
                 Status::Pass

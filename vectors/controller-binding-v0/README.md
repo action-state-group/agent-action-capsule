@@ -163,11 +163,15 @@ already. No case reaches it, as in `vectors/coverage-declaration-v0/`.
 | `p256-revoked-high-s` | the same revocation with a high-S signature: it does not apply | nothing | `NOT_CHECKED` |
 | `jwt-valid` | a JWT binding (§3.4) of a half's Ed25519 key to a `p256` key, with `cnf`, its JWK delivered: form, signatures and window `PASS`. It does not bind the pair: `NOT_CHECKED` | nothing | `NOT_CHECKED` |
 | `jwt-valid-high-s` | the same JWT with its ES256 s replaced by n − s: signatures `PASS`, and the same binding digest (§9.6) | nothing | `NOT_CHECKED` |
+| `jwt-sub-sorts-first` | a JWT binding whose Ed25519 key sorts before its P-256 key, so `keys` lists `sub` first: `PASS` | nothing | `NOT_CHECKED` |
+| `jwt-iat-negative-zero` | `iat` is written `-0`, which is 0: form, signatures and window `PASS` | nothing | `NOT_CHECKED` |
+| `jwt-exp-max` | `exp` is 253402300799, 9999-12-31T23:59:59Z: `PASS` | nothing | `NOT_CHECKED` |
 | `jwt-valid-arbiter` | a JWT binding with `typ` `arbiter-key-binding+jwt` and no `cnf`: `PASS` | nothing | `NOT_CHECKED` |
 | `jwt-window-bounds` | `iat` is the first half's time and `exp` one second after the second's: window `PASS` | nothing | `NOT_CHECKED` |
 | `jwt-key-missing` | no JWK is delivered: signatures `NOT_CHECKED`, and no bound keys are reported | nothing | `NOT_CHECKED` |
 | `jwt-key-other` | only another P-256 key's JWK is delivered, whose thumbprint is not `kid`: signatures `NOT_CHECKED` | nothing | `NOT_CHECKED` |
 | `jwt-key-chosen-by-kid` | two JWKs are delivered, the JWT's second: the one whose thumbprint is `kid` is used, `PASS` | nothing | `NOT_CHECKED` |
+| `jwt-key-extra-members` | the delivered JWK carries `ext`, `key_ops` and a member whose number no double holds, all ignored: `PASS` | nothing | `NOT_CHECKED` |
 | `jwt-key-off-curve` | the delivered JWK's thumbprint is `kid`, but its point is not on P-256: signatures `FAIL` | `controller_binding_signatures` | `NOT_CHECKED` |
 | `jwt-es256-wrong-key` | the JWS is signed by another P-256 key under the JWT's `kid`: signatures `FAIL` | `controller_binding_signatures` | `NOT_CHECKED` |
 | `jwt-pop-covers-typ` | `pop` signs the five members plus `typ`: signatures `FAIL` | `controller_binding_signatures` | `NOT_CHECKED` |
@@ -176,6 +180,7 @@ already. No case reaches it, as in `vectors/coverage-declaration-v0/`.
 | `jwt-sig-der` | the JWS signature is DER, not r and s in 64 octets: signatures `FAIL` | `controller_binding_signatures` | `NOT_CHECKED` |
 | `jwt-alg-es384` | the header's `alg` is `ES384`: form `FAIL` | `controller_binding_form` | `NOT_CHECKED` |
 | `jwt-typ-unknown` | the header's `typ` is `JWT`: form `FAIL` | `controller_binding_form` | `NOT_CHECKED` |
+| `jwt-typ-not-text` | the header's `typ` is an array holding an accepted value: form `FAIL` | `controller_binding_form` | `NOT_CHECKED` |
 | `jwt-header-extra-member` | the header carries `cty`: form `FAIL` | `controller_binding_form` | `NOT_CHECKED` |
 | `jwt-kid-mismatch` | the payload's `kid` is not the header's: form `FAIL` | `controller_binding_form` | `NOT_CHECKED` |
 | `jwt-cnf-mismatch` | `cnf.jwk` names another key than `sub`: form `FAIL` | `controller_binding_form` | `NOT_CHECKED` |
@@ -184,11 +189,14 @@ already. No case reaches it, as in `vectors/coverage-declaration-v0/`.
 | `jwt-iat-not-before-exp` | `iat` equals `exp`: form `FAIL` | `controller_binding_form` | `NOT_CHECKED` |
 | `jwt-iat-fractional` | `iat` is written with a fraction: form `FAIL` | `controller_binding_form` | `NOT_CHECKED` |
 | `jwt-iat-text` | `iat` is a text string: form `FAIL` | `controller_binding_form` | `NOT_CHECKED` |
+| `jwt-exp-past-max` | `exp` is 253402300800, after 9999-12-31T23:59:59Z: form `FAIL` | `controller_binding_form` | `NOT_CHECKED` |
+| `jwt-payload-bom` | the payload's JSON starts with a UTF-8 byte order mark: form `FAIL` | `controller_binding_form` | `NOT_CHECKED` |
 | `jwt-sub-uppercase` | `sub` is uppercase hexadecimal: form `FAIL` | `controller_binding_form` | `NOT_CHECKED` |
 | `jwt-padded` | the signature segment carries base64 padding, so the octets are neither a JWT nor a JSON object: form `FAIL` | `controller_binding_form` | `NOT_CHECKED` |
 | `jwt-segment-noncanonical` | the signature segment's last character sets bits base64url leaves unused: form `FAIL` | `controller_binding_form` | `NOT_CHECKED` |
 | `jwt-revoked-p256` | a revocation by the `p256` key naming `jwt-valid`'s digest, before the halves, given beside `jwt-valid-high-s`: revocation `FAIL`, since the two are one binding (§9.6) | `controller_binding_revocation` | `NOT_CHECKED` |
 | `jwt-revoked-ed25519` | a revocation by the Ed25519 key, before the halves: revocation `FAIL` | `controller_binding_revocation` | `NOT_CHECKED` |
+| `jwt-revoked-reissued` | the P-256 key signs a new JWT over `jwt-valid`'s `pop`, with `typ` `arbiter-key-binding+jwt` and no `cnf`; the Ed25519 key's revocation of `jwt-valid` withdraws it: revocation `FAIL` (§9.6) | `controller_binding_revocation` | `NOT_CHECKED` |
 | `jwt-revoked-high-s` | a revocation by the `p256` key whose signature is high-S: it does not apply (§4.1), revocation `NOT_CHECKED` | nothing | `NOT_CHECKED` |
 | `jwt-expired` | `exp` is the second half's time, so T < `exp` fails for it: window `FAIL` | `controller_binding_window` | `NOT_CHECKED` |
 

@@ -101,6 +101,8 @@ _JWT = re.compile(rb"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 _B64URL = re.compile(r"[A-Za-z0-9_-]*")
 # The largest NumericDate a JWT binding carries: 9999-12-31T23:59:59Z (CB §3.4).
 _MAX_NUMERIC_DATE = 253402300799
+# What pop signs (the first five), and pop: the binding digest's members (CB §3.4).
+_JWT_DIGEST_MEMBERS = ("iss", "sub", "kid", "iat", "exp", "pop")
 _PROFILE_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
 #: An instant: ``(epoch_seconds, nanoseconds)``, which orders as time does.
@@ -815,7 +817,13 @@ def _jwk_point(octets: bytes, kid: str) -> tuple[int, int] | None | bool:
     """The P-256 point of a delivered JWK whose RFC 7638 thumbprint is
     ``kid``: the point, False when it is that JWK but not a point on P-256,
     or None when it is not that JWK (CB §3.4)."""
-    jwk = _decode_or_none(octets)
+    try:
+        # Members other than kty, crv, x and y are ignored whatever they hold,
+        # a number no double can hold included (CB §3.4).
+        jwk = json.loads(octets.decode("utf-8"), object_pairs_hook=_json_object,
+                         parse_float=lambda _: None, parse_constant=_reject_constant)
+    except (ValueError, TypeError):
+        jwk = None
     if not isinstance(jwk, dict) or jwk.get("kty") != "EC" or jwk.get("crv") != "P-256":
         return None
     x, y = jwk.get("x"), jwk.get("y")
@@ -848,7 +856,8 @@ def _verify_jwt(record: bytes, instants: list[Instant], opts: Options) -> Report
     header, payload, signing_input, signature = parts
     report.properties[PROPERTY_FORM] = STATUS_PASS
     report.claim = CLAIM_SAME_CONTROLLER
-    report.binding_digest = _sha256_hex(signing_input)
+    # The binding digest covers what pop signs, and pop (CB §3.4).
+    report.binding_digest = _sha256_hex(jcs({name: payload[name] for name in _JWT_DIGEST_MEMBERS}))
     report.not_before, report.not_after = _rfc3339(payload["iat"]), _rfc3339(payload["exp"])
     sub = payload["sub"]
     point: Any = None
@@ -870,7 +879,7 @@ def _verify_jwt(record: bytes, instants: list[Instant], opts: Options) -> Report
         keys, types = (p256, sub), (KEY_P256, KEY_ED25519)
         if sub < p256:
             keys, types = (sub, p256), (KEY_ED25519, KEY_P256)
-        pop_input = jcs({name: payload[name] for name in ("iss", "sub", "kid", "iat", "exp")})
+        pop_input = jcs({name: payload[name] for name in _JWT_DIGEST_MEMBERS[:5]})
         ok = _ecdsa_p256(point, signing_input, signature, low_s=False) and _verify_hex(sub, payload["pop"], pop_input)
         report.properties[PROPERTY_SIGNATURES] = STATUS_PASS if ok else STATUS_FAIL
     # Until the P-256 key is known the binding names no pair (CB §3.4); a

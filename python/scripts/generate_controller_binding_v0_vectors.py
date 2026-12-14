@@ -27,12 +27,14 @@ credential. CB §10 lists the cases:
   record, high-S, DER, r or s out of range, the point at infinity, a key in its form off the curve
   or with x >= p); keys and nonces not in their form (form ``FAIL``); and a revocation by the
   ``p256`` key, which applies, and its high-S twin, which does not. None binds the pair;
-- bindings given as a JWT (CB §3.4): valid ones (low-S and high-S ES256, each ``typ``, the window's
-  bounds, the key chosen by ``kid``); a P-256 key not delivered (signatures ``NOT_CHECKED``, no
-  keys named) or off the curve; signatures that fail (ES256 by another key, ``pop`` over other
-  members or by another key, r of 0, DER); headers and payloads not in their form (form ``FAIL``);
-  revocations by either key naming the JWT's digest, one high-S; and one expired. None binds the
-  pair;
+- bindings given as a JWT (CB §3.4): valid ones (low-S and high-S ES256, each ``typ``, ``sub``
+  sorting first, ``iat`` written ``-0``, the largest ``exp``, the window's bounds, the key chosen by
+  ``kid``, a JWK with members to ignore); a P-256 key not delivered (signatures ``NOT_CHECKED``,
+  no keys named) or off the curve; signatures that fail (ES256 by another key, ``pop`` over other
+  members or by another key, r of 0, DER); headers and payloads not in their form (form ``FAIL``),
+  a byte order mark and an ``exp`` past 9999 included; revocations by either key naming the
+  binding digest, one high-S and one reaching a JWT signed again around the same ``pop``; and one
+  expired. None binds the pair;
 - a revocation list a using profile declared complete (CB §5.1): ones that count (revocation
   ``PASS``), including one under a ``max_age`` of 10^10 seconds and one that holds a statement by a
   key the binding does not bind (ignored); ones that hold a statement that applies (``FAIL``), under
@@ -59,6 +61,7 @@ import base64
 import hashlib
 import json
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any
 
 import generate_coverage_declaration_v0_vectors as coverage_vectors
@@ -83,6 +86,8 @@ SEED_LABELS = {
     "producer-c": "controller-binding-v0 vectors: a third producer key",
     "credential-issuer": "controller-binding-v0 vectors: credential issuer key",
     "other-issuer": "controller-binding-v0 vectors: key that is not the credential issuer",
+    # The first of these labels whose key's hex starts below 03, so it sorts before a p256 key.
+    "jwt-ed25519": "controller-binding-v0 vectors: an Ed25519 key that sorts first (233)",
 }
 PRIV = {name: Ed25519PrivateKey.from_private_bytes(sha(label.encode())) for name, label in SEED_LABELS.items()}
 PRIV |= {name: coverage_vectors.PRIV[name] for name in ("producer-a", "producer-b")}
@@ -792,16 +797,19 @@ def thumbprint(jwk: dict) -> str:
 
 
 def jwt(*, p256: str = "agent-p256", ed: str = "producer-a", typ: str = "capsule-key-binding+jwt",
-        iss: str = JWT_ISS, iat: str = ISSUED, exp: str = NOT_AFTER, cnf: bool = True,
+        iss: str = JWT_ISS, iat: str | int = ISSUED, exp: str | int = NOT_AFTER, cnf: bool = True,
         header: dict | None = None, payload: dict | None = None, pop_over: dict | None = None,
         pop_by: str | None = None, kid: str | None = None, signer: str | None = None, high_s: bool = False,
-        sig: bytes | None = None, payload_text: str | None = None) -> str:
+        sig: bytes | None = None, payload_text: str | None = None,
+        respell: Callable[[str], str] | None = None) -> str:
     """A JWT binding (CB §3.4) of ``p256`` and ``ed``. ``header`` and ``payload`` add or replace
     members; ``pop_over`` replaces the object ``pop`` signs and ``pop_by`` its signer; ``kid``
     replaces the thumbprint; ``signer`` signs the JWS in place of ``p256``; ``high_s`` gives the
-    (r, n - s) encoding; ``sig`` replaces the signature octets; ``payload_text`` the payload's JSON."""
+    (r, n - s) encoding; ``sig`` replaces the signature octets; ``payload_text`` the payload's JSON,
+    and ``respell`` rewrites it. ``iat`` and ``exp`` are times or NumericDates."""
     kid = kid or thumbprint(jwk_of(p256))
-    body = {"iss": iss, "sub": PUB[ed], "kid": kid, "iat": epoch(iat), "exp": epoch(exp)}
+    body = {"iss": iss, "sub": PUB[ed], "kid": kid, "iat": iat if isinstance(iat, int) else epoch(iat),
+            "exp": exp if isinstance(exp, int) else epoch(exp)}
     pop = PRIV[pop_by or ed].sign(jcs(pop_over if pop_over is not None else body).encode()).hex()
     full = dict(body, pop=pop)
     if cnf:
@@ -809,6 +817,8 @@ def jwt(*, p256: str = "agent-p256", ed: str = "producer-a", typ: str = "capsule
     full |= payload or {}
     head = {"alg": "ES256", "typ": typ, "kid": kid} | (header or {})
     text = payload_text if payload_text is not None else jcs(full)
+    if respell is not None:
+        text = respell(text)
     signing_input = f"{b64(jcs(head).encode())}.{b64(text.encode())}"
     if sig is None:
         r, s = p256_rs(signer or p256, signing_input.encode())
@@ -817,8 +827,11 @@ def jwt(*, p256: str = "agent-p256", ed: str = "producer-a", typ: str = "capsule
 
 
 def jwt_digest(token: str) -> str:
-    """CB §3.4: SHA-256 of the JWS signing input, ``<header>.<payload>``."""
-    return shx(token.rsplit(".", 1)[0].encode())
+    """CB §3.4: SHA-256 of JCS of the payload's iss, sub, kid, iat, exp and pop: what pop signs, and
+    pop. It leaves out the header, cnf, the payload's spelling and the JWS signature."""
+    pay = token.split(".")[1]
+    payload = json.loads(base64.urlsafe_b64decode(pay + "=" * (-len(pay) % 4)).decode("utf-8"))
+    return shx(jcs({k: payload[k] for k in ("iss", "sub", "kid", "iat", "exp", "pop")}).encode())
 
 
 def jwt_keys(token: str, p256: str = "agent-p256", ed: str = "producer-a") -> list[str]:
@@ -837,7 +850,7 @@ def jwt_revocation(token: str, by: str, revoked_at: str, *, high_s: bool = False
 
 def jwt_case(cid: str, title: str, cites: list[str], token: str, props: dict, *,
              jwks: list[dict] | None = None, keys: list[str] | None = None,
-             revocations: list[dict] | None = None) -> dict:
+             revocations: list[dict] | None = None, jwk_texts: list[str] | None = None) -> dict:
     """A case whose binding is a JWT binding (CB §3.4), with the JWKs delivered beside it. It never
     binds the pair, whose halves are both under Ed25519 keys."""
     halves = [half(CLAIM, HALF_TIMES[0], "producer-a"), half(CLAIM, HALF_TIMES[1], "producer-b")]
@@ -845,8 +858,9 @@ def jwt_case(cid: str, title: str, cites: list[str], token: str, props: dict, *,
     if props.get("controller_binding_form") == "PASS" and props.get("controller_binding_signatures") == "PASS":
         proves = [PROVES, STATES["same_controller_asserted"]]
     inputs: dict[str, Any] = {"halves": halves, "binding": {"media_type": JWT, "octets_text": token},
-                              "jwks": [{"media_type": JWK, "octets_text": jcs(k)} for k in
-                                       (jwks if jwks is not None else [jwk_of("agent-p256")])]}
+                              "jwks": [{"media_type": JWK, "octets_text": t} for t in
+                                       (jwk_texts if jwk_texts is not None else
+                                        [jcs(k) for k in (jwks if jwks is not None else [jwk_of("agent-p256")])])]}
     if revocations is not None:
         inputs["revocations"] = [octets(r) for r in revocations]
     formed = props.get("controller_binding_form") == "PASS"
@@ -886,6 +900,13 @@ def jwt_cases() -> list[dict]:
     assert jwt_digest(high) == jwt_digest(good) and high != good
     add("jwt-valid-high-s", "The same JWT with its ES256 s replaced by n - s: accepted, same binding digest",
         high, ok(), ["CB §9.6"])
+    first = jwt(ed="jwt-ed25519")
+    assert PUB["jwt-ed25519"] < PUB[agent]
+    add("jwt-sub-sorts-first", "A JWT binding whose Ed25519 key sorts before its P-256 key: keys lists sub first",
+        first, ok(), keys=[PUB["jwt-ed25519"], PUB[agent]])
+    add("jwt-iat-negative-zero", "iat is written -0, which is 0: pop signs it as 0",
+        jwt(iat=0, respell=lambda t: t.replace('"iat":0,', '"iat":-0,', 1)), ok())
+    add("jwt-exp-max", "exp is 253402300799, 9999-12-31T23:59:59Z", jwt(exp=253402300799), ok())
     add("jwt-valid-arbiter", "A JWT binding with typ arbiter-key-binding+jwt and no cnf",
         jwt(typ="arbiter-key-binding+jwt", iss=JWT_ARBITER_ISS, cnf=False), ok())
     add("jwt-window-bounds", "iat is the first half's time and exp one second after the second's: in the window",
@@ -899,6 +920,10 @@ def jwt_cases() -> list[dict]:
     add("jwt-key-chosen-by-kid", "Two JWKs are delivered; the one whose thumbprint is kid is used",
         good, ok(), jwks=[jwk_of("device-p256"), jwk_of(agent)])
     off = jwk_of(agent, y_delta=1)
+    extra = jcs(jwk_of(agent))[:-1] + ',"ext":true,"key_ops":["verify"],"n":1e400}'
+    out.append(jwt_case("jwt-key-extra-members", "The delivered JWK carries ext, key_ops and a number no double "
+                        "holds; members other than kty, crv, x and y are ignored", cites, good, ok(),
+                        jwk_texts=[extra]))
     add("jwt-key-off-curve", "The delivered JWK's thumbprint is kid, but its point is not on P-256",
         jwt(kid=thumbprint(off)), sig_fail, jwks=[off], keys=[])
 
@@ -918,6 +943,8 @@ def jwt_cases() -> list[dict]:
     # Form.
     add("jwt-alg-es384", "The header's alg is ES384", jwt(header={"alg": "ES384"}), form_fail)
     add("jwt-typ-unknown", "The header's typ is JWT, which CB §3.4 does not list", jwt(typ="JWT"), form_fail)
+    add("jwt-typ-not-text", "The header's typ is an array holding an accepted value",
+        jwt(header={"typ": ["capsule-key-binding+jwt"]}), form_fail)
     add("jwt-header-extra-member", "The header carries a fourth member, cty", jwt(header={"cty": "JWT"}), form_fail)
     add("jwt-kid-mismatch", "The payload's kid is not the header's",
         jwt(payload={"kid": thumbprint(jwk_of("device-p256"))}), form_fail)
@@ -936,6 +963,9 @@ def jwt_cases() -> list[dict]:
     add("jwt-iat-fractional", "iat is written with a fraction",
         jwt(payload_text=payload_text.replace(iat, iat + ".5")), form_fail)
     add("jwt-iat-text", "iat is a text string", jwt(payload={"iat": str(epoch(ISSUED))}), form_fail)
+    add("jwt-exp-past-max", "exp is 253402300800, after 9999-12-31T23:59:59Z", jwt(exp=253402300800), form_fail)
+    add("jwt-payload-bom", "The payload's JSON starts with a UTF-8 byte order mark",
+        jwt(respell=lambda t: "\ufeff" + t), form_fail)
     add("jwt-sub-uppercase", "sub is in uppercase hexadecimal", jwt(payload={"sub": PUB["producer-a"].upper()}),
         form_fail)
     add("jwt-padded", "The signature segment carries base64 padding", f"{head}.{pay}.{sig}==", form_fail)
@@ -952,6 +982,12 @@ def jwt_cases() -> list[dict]:
         revocations=[jwt_revocation(good, agent, "2026-10-12T00:00:00Z")])
     add("jwt-revoked-ed25519", "A revocation by the Ed25519 key, before the halves", good,
         ok(controller_binding_revocation="FAIL"), ["CB §5"],
+        revocations=[jwt_revocation(good, "producer-a", "2026-10-12T00:00:00Z")])
+    reissued = jwt(typ="arbiter-key-binding+jwt", cnf=False, respell=lambda t: json.dumps(json.loads(t), indent=1))
+    assert jwt_digest(reissued) == jwt_digest(good) and reissued.split(".")[1] != good.split(".")[1]
+    add("jwt-revoked-reissued", "The P-256 key signs a new JWT over jwt-valid's pop, with another typ, no cnf and "
+        "another spelling; the Ed25519 key's revocation of jwt-valid withdraws it", reissued,
+        ok(controller_binding_revocation="FAIL"), ["CB §5", "CB §9.6"],
         revocations=[jwt_revocation(good, "producer-a", "2026-10-12T00:00:00Z")])
     add("jwt-revoked-high-s", "A revocation by the p256 key whose signature is high-S: it does not apply", good,
         ok(), ["CB §4.1", "CB §5"],

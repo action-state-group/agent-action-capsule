@@ -78,7 +78,7 @@ func readCorpus(t *testing.T) corpus {
 	require.NoError(t, err)
 	var c corpus
 	require.NoError(t, json.Unmarshal(data, &c))
-	require.Len(t, c.Cases, 95)
+	require.Len(t, c.Cases, 103)
 	return c
 }
 
@@ -173,6 +173,17 @@ func TestVectors(t *testing.T) {
 			if want.Keys != nil || !json.Valid([]byte(c.Inputs.Binding.OctetsText)) {
 				// A JWT binding names its keys only once its P-256 key is known (CB §3.4).
 				assert.Equal(t, want.Keys, report.Keys)
+			}
+			if len(want.Keys) == 2 {
+				// The halves are under two Ed25519 keys, so check the JWT's own pair in both
+				// orders: it applies exactly when the properties say so (CB §6.2).
+				p := want.Properties
+				own := p[cb.PropertyForm] == er.StatusPass && p[cb.PropertySignatures] == er.StatusPass &&
+					p[cb.PropertyWindow] == er.StatusPass && p[cb.PropertyRevocation] != er.StatusFail
+				k0, k1 := want.Keys[0], want.Keys[1]
+				assert.True(t, report.BindsPair(k1, k0) && report.BindsPair(k0, k1))
+				assert.Equal(t, own, report.AppliesTo(k1, k0))
+				assert.Equal(t, own, report.AppliesTo(k0, k1))
 			}
 			assert.Equal(t, want.Properties, report.Properties)
 			assert.Equal(t, want.BindsPair, report.BindsPair(keys[0], keys[1]))
