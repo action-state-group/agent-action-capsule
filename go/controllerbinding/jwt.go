@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"fmt"
 	"math/big"
 	"regexp"
 	"slices"
@@ -35,8 +34,12 @@ var (
 	b64Form = regexp.MustCompile(`^[A-Za-z0-9_-]*$`)
 )
 
-// jwtPopMembers are the payload members pop signs (CB §3.4).
-var jwtPopMembers = []string{"iss", "sub", "kid", "iat", "exp"}
+// jwtPopMembers are the payload members pop signs, and jwtDigestMembers
+// those the binding digest covers: what pop signs, and pop (CB §3.4).
+var (
+	jwtPopMembers    = []string{"iss", "sub", "kid", "iat", "exp"}
+	jwtDigestMembers = []string{"iss", "sub", "kid", "iat", "exp", "pop"}
+)
 
 // b64url decodes unpadded base64url that encodes back to itself (CB §3.4).
 func b64url(segment string) ([]byte, bool) {
@@ -50,7 +53,8 @@ func b64url(segment string) ([]byte, bool) {
 	return raw, true
 }
 
-// numericDate reads an integer NumericDate from 0 to 9999-12-31T23:59:59Z.
+// numericDate reads an integer NumericDate from 0 to 9999-12-31T23:59:59Z;
+// -0 is 0 (CB §3.4).
 func numericDate(v any) (int64, bool) {
 	number, ok := v.(evidencerequest.JSONNumber)
 	if !ok {
@@ -89,7 +93,7 @@ func parseJWT(record []byte) (j jwt, ok bool) {
 	}
 	typ, _ := header["typ"].(string)
 	kid, _ := header["kid"].(string)
-	if !slices.Contains(JWTTypes, typ) || len(kid) != 43 {
+	if !slices.Contains(JWTTypes, typ) || len(kid) != 43 { // a typ that is not text is ""
 		return j, false
 	}
 	if _, ok := b64url(kid); !ok {
@@ -151,9 +155,10 @@ func jwkFor(jwks [][]byte, kid string) (x, y *big.Int, found bool) {
 			continue
 		}
 		// RFC 7638 §3.2: the required members in lexicographic order, no
-		// whitespace. x and y are base64url, so nothing in them is escaped.
-		thumb := sha256.Sum256([]byte(fmt.Sprintf(`{"crv":"P-256","kty":"EC","x":"%s","y":"%s"}`, xs, ys)))
-		if base64.RawURLEncoding.EncodeToString(thumb[:]) != kid {
+		// whitespace: their JCS, which escapes x and y as JSON does.
+		members, err := evidencerequest.EncodeJCS(map[string]any{"crv": "P-256", "kty": "EC", "x": xs, "y": ys})
+		thumb := sha256.Sum256(members)
+		if err != nil || base64.RawURLEncoding.EncodeToString(thumb[:]) != kid {
 			continue
 		}
 		rx, okx := b64url(xs)
@@ -184,9 +189,14 @@ func verifyJWT(record []byte, ts []time.Time, opts Options) Report {
 		report.Properties[PropertyForm] = evidencerequest.StatusFail
 		return report
 	}
+	digestInput, err := evidencerequest.EncodeJCS(subset(j.payload, jwtDigestMembers))
+	if err != nil { // every member was checked in parseJWT, so this does not happen
+		report.Properties[PropertyForm] = evidencerequest.StatusFail
+		return report
+	}
 	report.Properties[PropertyForm] = evidencerequest.StatusPass
 	report.Claim = ClaimSameController
-	report.BindingDigest = evidencerequest.Digest(j.signingInput)
+	report.BindingDigest = evidencerequest.Digest(digestInput)
 	notBefore, notAfter := time.Unix(j.iat, 0).UTC(), time.Unix(j.exp, 0).UTC()
 	report.NotBefore, report.NotAfter = notBefore.Format(time.RFC3339), notAfter.Format(time.RFC3339)
 
