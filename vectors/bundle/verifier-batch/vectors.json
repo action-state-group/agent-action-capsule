@@ -1,5 +1,5 @@
 {
- "description": "Cases the Go, Python, TypeScript and Rust tests share (issues 925, 399, 338).",
+ "description": "Cases the Go, Python, TypeScript and Rust tests share (issues 925, 399, 338, 960).",
  "empty_history_strict": [
   {
    "id": "empty-history",
@@ -258,7 +258,79 @@
    },
    "expect": {
     "verdict": "INVALID",
-    "history_state": null
+    "history_state": null,
+    "plain_graph_closure_findings": [
+     "checkpoint_authentication_invalid"
+    ]
+   }
+  },
+  {
+   "id": "empty-records-with-string-checkpoint",
+   "require_signature": false,
+   "bundle": {
+    "bundle_version": "2",
+    "bundle_kind": "evidence-bundle/v2",
+    "records": [],
+    "completeness": {
+     "records_mode": "complete",
+     "payloads_mode": "none",
+     "missing": [],
+     "closure_depth": 2
+    },
+    "checkpoint": "broken"
+   },
+   "expect": {
+    "verdict": "INVALID",
+    "history_state": null,
+    "plain_graph_closure_findings": [
+     "checkpoint_authentication_invalid"
+    ]
+   }
+  },
+  {
+   "id": "empty-records-with-null-checkpoint",
+   "require_signature": false,
+   "bundle": {
+    "bundle_version": "2",
+    "bundle_kind": "evidence-bundle/v2",
+    "records": [],
+    "completeness": {
+     "records_mode": "complete",
+     "payloads_mode": "none",
+     "missing": [],
+     "closure_depth": 2
+    },
+    "checkpoint": null
+   },
+   "expect": {
+    "verdict": "INVALID",
+    "history_state": null,
+    "plain_graph_closure_findings": [
+     "checkpoint_authentication_invalid"
+    ]
+   }
+  },
+  {
+   "id": "empty-records-with-array-checkpoint",
+   "require_signature": false,
+   "bundle": {
+    "bundle_version": "2",
+    "bundle_kind": "evidence-bundle/v2",
+    "records": [],
+    "completeness": {
+     "records_mode": "complete",
+     "payloads_mode": "none",
+     "missing": [],
+     "closure_depth": 2
+    },
+    "checkpoint": []
+   },
+   "expect": {
+    "verdict": "INVALID",
+    "history_state": null,
+    "plain_graph_closure_findings": [
+     "checkpoint_authentication_invalid"
+    ]
    }
   }
  ],

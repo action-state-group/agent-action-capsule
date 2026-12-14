@@ -660,6 +660,39 @@ const CLAIM_WORDS: Readonly<Record<StrictClaimName, string>> = {
   disclosures: "the disclosed values",
 };
 
+/** The strict verdict refused a checkpoint whose signature holds but whose claims are not in deterministic CBOR order. */
+const checkpointOutOfOrder = (
+  strict: StrictBundleResult | undefined,
+): boolean =>
+  strict?.claims.some(
+    (entry) =>
+      entry.name === "checkpoint" &&
+      entry.findings.includes("checkpoint_claims_not_deterministic"),
+  ) === true;
+
+/** Only `checkpoint_authentication_invalid`: nothing else, and at least that. */
+const onlyAuthenticationInvalid = (findings: readonly string[]): boolean =>
+  findings.length > 0 &&
+  findings.every((f) => f === "checkpoint_authentication_invalid");
+
+/**
+ * A proof claim that failed only because the checkpoint it rests on was
+ * refused for its claims order: that finding alone. A proof that failed for
+ * its own reason is never hidden by it.
+ */
+const blockedByOrder = (
+  strict: StrictBundleResult | undefined,
+  name: "interval_coverage" | "per_record_membership",
+): boolean =>
+  checkpointOutOfOrder(strict) &&
+  onlyAuthenticationInvalid(
+    strict?.claims.find((entry) => entry.name === name)?.findings ?? [],
+  );
+
+/** The #939 ruling's line for a checkpoint whose signature holds but whose claims are not in deterministic CBOR order. */
+const CHECKPOINT_CLAIMS_NOT_DETERMINISTIC =
+  "Not valid: the signature holds, but the checkpoint's claims are not in deterministic CBOR order, as the format requires. checkpointed-local-log (Rust) 0.2.0 and earlier wrote this order. Nothing here shows the content was changed after signing.";
+
 // A finding's name, without the record or member it is about.
 const findingNames = (findings: readonly string[]): string[] => [
   ...new Set(findings.map((finding) => finding.split(":", 1)[0]!)),
@@ -858,39 +891,59 @@ function bannerWords(
     } else if (verdict === "invalid") {
       // The page refuses the records: say every check that failed.
       const failed = strict.claims.filter((entry) => entry.status === "fail");
-      const named = failed.map((entry) => {
-        const invalid = entry.findings.filter((f) =>
-          f.startsWith("producer_signature_invalid:"),
-        ).length;
-        // A count, as the uncheckpointed line gives one: never "the
-        // records' signatures" when only some failed.
-        if (entry.name === "signatures" && invalid > 0)
-          return coverage.total === 1
-            ? "the record's producer signature does not verify (producer_signature_invalid)"
-            : `${invalid} of ${coverage.total} records' producer signatures do not verify (producer_signature_invalid)`;
-        // What went wrong with the checkpoint, not only which object.
-        if (entry.name === "checkpoint") {
-          const names = findingNames(entry.findings);
-          const words = [
-            ...(names.includes("checkpoint_field_mismatch")
-              ? [
-                  // With no key, nothing was compared with the signature:
-                  // only the two stated log_ids with each other.
-                  strict.checkpointUncovered === true
-                    ? "the checkpoint's log_id and the completeness certificate's must both be strings and equal (checkpoint_field_mismatch)"
-                    : "the checkpoint's fields do not match its signature (checkpoint_field_mismatch)",
-                ]
-              : []),
-            ...(names.includes("checkpoint_field_missing")
-              ? [
-                  "the checkpoint is missing fields its signature covers (checkpoint_field_missing)",
-                ]
-              : []),
-          ];
-          if (words.length > 0) return words.join("; ");
-        }
-        return `${CLAIM_WORDS[entry.name]} (${findingNames(entry.findings).join(", ")})`;
-      });
+      // A signed checkpoint out of key order: the signature holds, so the
+      // reader is told it is the encoding, never "tampered", "malformed" or
+      // "signature failed" (the #939 ruling). The
+      // proof claims that rest on it say nothing more.
+      const oldOrder = failed.some(
+        (entry) =>
+          entry.name === "checkpoint" &&
+          entry.findings.includes("checkpoint_claims_not_deterministic"),
+      );
+      const named = failed
+        .filter(
+          (entry) =>
+            !oldOrder ||
+            (entry.name !== "checkpoint" &&
+              !(
+                (entry.name === "interval_coverage" ||
+                  entry.name === "per_record_membership") &&
+                onlyAuthenticationInvalid(entry.findings)
+              )),
+        )
+        .map((entry) => {
+          const invalid = entry.findings.filter((f) =>
+            f.startsWith("producer_signature_invalid:"),
+          ).length;
+          // A count, as the uncheckpointed line gives one: never "the
+          // records' signatures" when only some failed.
+          if (entry.name === "signatures" && invalid > 0)
+            return coverage.total === 1
+              ? "the record's producer signature does not verify (producer_signature_invalid)"
+              : `${invalid} of ${coverage.total} records' producer signatures do not verify (producer_signature_invalid)`;
+          // What went wrong with the checkpoint, not only which object.
+          if (entry.name === "checkpoint") {
+            const names = findingNames(entry.findings);
+            const words = [
+              ...(names.includes("checkpoint_field_mismatch")
+                ? [
+                    // With no key, nothing was compared with the signature:
+                    // only the two stated log_ids with each other.
+                    strict.checkpointUncovered === true
+                      ? "the checkpoint's log_id and the completeness certificate's must both be strings and equal (checkpoint_field_mismatch)"
+                      : "the checkpoint's fields do not match its signature (checkpoint_field_mismatch)",
+                  ]
+                : []),
+              ...(names.includes("checkpoint_field_missing")
+                ? [
+                    "the checkpoint is missing fields its signature covers (checkpoint_field_missing)",
+                  ]
+                : []),
+            ];
+            if (words.length > 0) return words.join("; ");
+          }
+          return `${CLAIM_WORDS[entry.name]} (${findingNames(entry.findings).join(", ")})`;
+        });
       // Only the receipts that failed, counted; one not checked is not a
       // failure.
       if (strict.witnesses?.status === "fail") {
@@ -929,7 +982,9 @@ function bannerWords(
       }
       if (strict.refusals.includes("category_coverage"))
         named.push(coverageSentence);
-      sentences.push(`What failed: ${named.join("; ")}.`);
+      if (oldOrder) sentences.push(CHECKPOINT_CLAIMS_NOT_DETERMINISTIC);
+      if (named.length > 0 || !oldOrder)
+        sentences.push(`What failed: ${named.join("; ")}.`);
     }
   }
   // The proof claims as this page read them: the strict ones, or the plain
@@ -1464,6 +1519,15 @@ export function verificationCheckLists(
     if (notYetCheckpointed(strict)) outcome.set("membership", "notChecked");
     else if (claim("per_record_membership")?.status === "fail")
       ran("membership", false);
+    // A signed checkpoint out of key order: its signature holds, so none of
+    // the checks that rest on it is listed as failed; the banner says why the
+    // Bundle is refused.
+    if (checkpointOutOfOrder(strict))
+      outcome.set("checkpoint-signature", "notChecked");
+    if (blockedByOrder(strict, "interval_coverage"))
+      outcome.set("range", "notChecked");
+    if (blockedByOrder(strict, "per_record_membership"))
+      outcome.set("membership", "notChecked");
     // The receipts in `checkpoint.witnesses`, as the strict verdict read
     // them: checked only when every one verified.
     const witnesses = strict.witnesses;
@@ -1656,10 +1720,16 @@ export function buildVerificationPageModel(
       verified.bundleDigest === undefined ? "fail" : "pass",
     ),
     summarize("Graph closure", verified.graphClosure.status),
-    summarize("Interval coverage", verified.intervalCoverage.status),
+    summarize(
+      "Interval coverage",
+      blockedByOrder(checkInputs.strict, "interval_coverage")
+        ? "not_checked"
+        : verified.intervalCoverage.status,
+    ),
     summarize(
       "Per-record membership",
-      notYetCheckpointed(checkInputs.strict) ||
+      blockedByOrder(checkInputs.strict, "per_record_membership") ||
+        notYetCheckpointed(checkInputs.strict) ||
         (checkInputs.strict === undefined &&
           notYetCheckpointedHere(bundle, verified))
         ? "not_checked"

@@ -337,6 +337,11 @@ mod strict {
                 expect["since"],
                 "{id}"
             );
+            if let Some(want) = expect.get("plain_graph_closure_findings") {
+                assert_eq!(result.base.graph_closure.status, "fail", "{id}");
+                assert_eq!(json!(result.base.graph_closure.findings), *want, "{id}");
+                assert!(history.is_none(), "{id}");
+            }
             let Some(claims) = expect.get("claims").and_then(Value::as_object) else {
                 continue;
             };

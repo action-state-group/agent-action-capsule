@@ -271,7 +271,8 @@ func EmptyHistory(bundle map[string]interface{}) bool {
 // emptyHistoryForm is graph closure for an empty-history Bundle: nothing to
 // close, so it passes when the Bundle is well formed. records_mode is
 // complete, payloads_mode none, no certificate, disclosures or disclosure
-// record is carried, and a checkpoint does not state its cose as null.
+// record is carried, and a checkpoint, when present, is an object that does
+// not state its cose as null.
 func emptyHistoryForm(bundle map[string]interface{}) ClaimResult {
 	var findings []string
 	if bundle["bundle_version"] != "2" || bundle["bundle_kind"] != "evidence-bundle/v2" {
@@ -291,8 +292,11 @@ func emptyHistoryForm(bundle map[string]interface{}) ClaimResult {
 	}
 	// A stated null is not an absent signature: with no record and no
 	// certificate, nothing else would read the checkpoint as wrong.
-	stated, _ := bundle["checkpoint"].(map[string]interface{})
-	if cose, present := stated["cose"]; present && cose == nil {
+	// A present checkpoint that is not an object (draft-mih-zhang-agent-
+	// disclosure-bundle-03 s3.1, s6.4) is malformed, not an absent one.
+	stated, isObject := bundle["checkpoint"].(map[string]interface{})
+	_, checkpointPresent := bundle["checkpoint"]
+	if cose, present := stated["cose"]; (checkpointPresent && !isObject) || (present && cose == nil) {
 		findings = append(findings, "checkpoint_authentication_invalid")
 	}
 	if len(findings) != 0 {

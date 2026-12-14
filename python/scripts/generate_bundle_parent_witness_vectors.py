@@ -66,7 +66,9 @@ DIRECTORY = {
 # -- logs and the tree --------------------------------------------------------
 
 
-def signed_checkpoint(values: list[bytes], key: Any, log_id: str, *, prior_after: int | None = None) -> dict:
+def signed_checkpoint(
+    values: list[bytes], key: Any, log_id: str, *, prior_after: int | None = None, unordered: bool = False
+) -> dict:
     """A CLL log over ``values`` (leaf values, 32 bytes each) and its signed
     checkpoint: ``{"fields", "cose", "store"}``. With ``prior_after``, the
     checkpoint follows a prior one taken after that many values."""
@@ -80,7 +82,7 @@ def signed_checkpoint(values: list[bytes], key: Any, log_id: str, *, prior_after
         add_leaf(store, leaf_hash(value))
     size = store.size()
     peak_hashes = [store.node(p) for p in peaks(size)]
-    signer = strict._StatementSigner(key)
+    signer = (strict._UnorderedStatementSigner if unordered else strict._StatementSigner)(key)
     fields = {
         "log_id": log_id, "mmr_size": size, "root": root_from_peaks(peak_hashes).hex(), "prev_size": prev_size,
         "prev_root": prev_root, "key_id": signer.key_id, "timestamp": strict.TIMESTAMP,
@@ -127,6 +129,8 @@ IDS = [bytes.fromhex(r["capsule_id"]) for r in RECORDS]
 BASE = strict.bundle_over(RECORDS)
 BUNDLE_LOG = signed_checkpoint(IDS, strict.LOG_KEY, strict.LOG_ID)
 EARLIER_LOG = signed_checkpoint(IDS[:2], strict.LOG_KEY, strict.LOG_ID)
+# Signed in insertion order, as checkpointed-local-log (Rust) 0.2.0 and earlier wrote it: the signature holds.
+EARLIER_UNORDERED = signed_checkpoint(IDS[:2], strict.LOG_KEY, strict.LOG_ID, unordered=True)
 assert strict.b64u(BUNDLE_LOG["cose"]) == BASE["checkpoint"]["cose"]
 
 
@@ -137,6 +141,7 @@ def chain(
     position: int = POSITION,
     salt: str = SALT,
     parent_key: Any = strict.LOG_KEY,
+    parent_unordered: bool = False,
     receipts: list[dict] | None = None,
 ) -> dict:
     """A block covering ``covered`` (the Bundle's checkpoint, or the earlier
@@ -144,7 +149,8 @@ def chain(
     root (entry 0 is another tree's), witnessed by the CLL witness."""
     leaf = tree_leaf(covered["fields"]["log_id"], covered["fields"]["mmr_size"], covered["cose"], salt)
     root, path = tree(leaf, depth, position)
-    parent = signed_checkpoint([hashlib.sha256(b"earlier tree").digest(), root], parent_key, PARENT_LOG_ID)
+    parent = signed_checkpoint(
+        [hashlib.sha256(b"earlier tree").digest(), root], parent_key, PARENT_LOG_ID, unordered=parent_unordered)
     if receipts is None:
         receipts = [strict.cll_receipt(strict.entry_hash(parent["fields"]), iat=IAT)]
     block: dict[str, Any] = {
@@ -259,6 +265,9 @@ def build_cases() -> list[dict]:
         ("neg-earlier-checkpoint-signature-invalid", "One bit of the earlier checkpoint's signature flipped.",
          edited(part, (earlier_cose, flip_last(part["earlier"]["checkpoint"]["cose"]))),
          "parent_witness_earlier_checkpoint_signature_invalid"),
+        ("neg-earlier-checkpoint-claims-out-of-order",
+         "The earlier checkpoint's signature holds but its claims are out of key order: read as malformed, never "
+         "as unchecked.", chain(covered=EARLIER_UNORDERED), "parent_witness_earlier_checkpoint_malformed"),
         ("neg-earlier-checkpoint-other-key", "The earlier checkpoint is signed by another key.",
          chain(covered=other_log), "parent_witness_earlier_checkpoint_not_this_log"),
         ("neg-earlier-checkpoint-not-earlier", "earlier carries the Bundle's own checkpoint, which is not below it.",
@@ -288,6 +297,9 @@ def build_cases() -> list[dict]:
         ("neg-parent-checkpoint-malformed", "parent.checkpoint.cose is padded.",
          edited(whole, (parent_cose, whole["parent"]["checkpoint"]["cose"] + "=")),
          "parent_witness_parent_checkpoint_malformed"),
+        ("neg-parent-checkpoint-claims-out-of-order",
+         "The parent checkpoint's signature holds but its claims are out of key order: read as malformed, never "
+         "as unchecked.", chain(parent_unordered=True), "parent_witness_parent_checkpoint_malformed"),
         ("neg-parent-missing", "No parent member.",
          edited(whole, (("parent",), ...)), "parent_witness_parent_checkpoint_malformed"),
         ("neg-parent-checkpoint-signature-invalid", "One bit of the parent checkpoint's signature flipped.",

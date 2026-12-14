@@ -41,6 +41,11 @@ def test_empty_history_strict(case):
     history = result.history or {}
     assert history.get("state") == expect["history_state"]
     assert history.get("since") == expect.get("since")
+    if "plain_graph_closure_findings" in expect:
+        plain = verify_bundle(case["bundle"])
+        assert plain.graph_closure.status == "fail"
+        assert list(plain.graph_closure.findings) == expect["plain_graph_closure_findings"]
+        assert plain.history is None
     if "claims" in expect:
         claims = dict(result.claims)
         # The shared claims leave out the checkpoint, which these Bundles lack.

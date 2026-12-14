@@ -239,6 +239,55 @@ describe("the banner never claims more than was checked", () => {
     expect(banner(await libraryModel(garbled)).verdict).toBe("invalid");
   });
 
+  // A checkpoint signed with its claims out of key order (checkpointed-local-
+  // log (Rust) 0.2.0 and earlier) is refused, and the reader is told it is
+  // the encoding (agent-action-capsule#939), never damage.
+  it("tells the reader an old-order checkpoint is the encoding, not tampering", async () => {
+    const outcomes = JSON.parse(
+      readFileSync(
+        resolve(
+          import.meta.dirname,
+          "../../vectors/bundle/strict/vectors.json",
+        ),
+        "utf8",
+      ),
+    ).checkpoint_outcomes.cases as { id: string; bundle: Obj }[];
+    const old = outcomes.find(
+      (c) => c.id === "eddsa-claims-out-of-order-no-key-list",
+    )!.bundle;
+    const model = await libraryModel(old);
+    expect(banner(model).verdict).toBe("invalid");
+    const words = detail(model);
+    expect(words).toBe(
+      "Not valid: the signature holds, but the checkpoint's claims are not in deterministic CBOR order, as the format requires. checkpointed-local-log (Rust) 0.2.0 and earlier wrote this order. Nothing here shows the content was changed after signing.",
+    );
+    expect(words).not.toMatch(/tamper|malformed|signature (failed|does not)/i);
+    // Nothing else on the page calls the signature or its proofs failed.
+    expect(checks(model, "failed")).not.toContain("checkpoint-signature");
+    expect(checks(model, "failed")).not.toContain("range");
+    expect(checks(model, "failed")).not.toContain("membership");
+    expect(checks(model, "page")).not.toContain("checkpoint-signature");
+    // Each is named as not checked, never absent from the lists.
+    for (const id of ["checkpoint-signature", "range", "membership"])
+      expect(checks(model, "not-checked")).toContain(id);
+    const rows = Object.fromEntries(
+      model.page.checks.map((entry) => [entry.name, entry.status]),
+    );
+    expect(rows["Interval coverage"]).toBe("not_checked");
+    expect(rows["Per-record membership"]).toBe("not_checked");
+
+    // A proof that fails for its own reason is still listed failed.
+    const broken = structuredClone(old) as Obj;
+    const certificate = broken.completeness_certificate as {
+      body_digests: string[];
+    };
+    certificate.body_digests = certificate.body_digests.slice(1);
+    const both = await libraryModel(broken);
+    expect(detail(both)).toContain("range_proof_invalid");
+    expect(checks(both, "failed")).toContain("range");
+    expect(checks(both, "failed")).not.toContain("checkpoint-signature");
+  });
+
   it("sets data-verdict on every page, and says passed only when it is valid", async () => {
     const { bundle: unsignedCheckpoint } = await sealEvidenceBundle(SOURCE());
     const cases: unknown[] = [

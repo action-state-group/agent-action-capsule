@@ -142,7 +142,10 @@ fn signed_checkpoint(
     match verified.decoded {
         Some(decoded) if verified.ok => Ok((SignedCheckpoint::from(&decoded), cose)),
         _ => Err(match cll::checkpoint::checkpoint_outcome(&cose, trusted) {
-            cll::checkpoint::CheckpointOutcome::Malformed => SignedError::Malformed,
+            // A claims order cll names was read as malformed before it did,
+            // and still is: never as unchecked.
+            cll::checkpoint::CheckpointOutcome::Malformed
+            | cll::checkpoint::CheckpointOutcome::ClaimsNotDeterministic => SignedError::Malformed,
             cll::checkpoint::CheckpointOutcome::NoCoveringKey => SignedError::Uncovered(cose),
             _ => SignedError::Invalid,
         }),

@@ -86,7 +86,11 @@ type CheckpointOutcome = (
   cose: Uint8Array,
   trustedKeys?: readonly TrustedKey[],
 ) => Promise<
-  "verified" | "no-covering-key" | "signature-invalid" | "malformed"
+  | "verified"
+  | "no-covering-key"
+  | "signature-invalid"
+  | "malformed"
+  | "claims-not-deterministic"
 >;
 async function loadCheckpointOutcome(): Promise<CheckpointOutcome | undefined> {
   const module = (await loadCll()) as
@@ -142,7 +146,7 @@ export async function requireCheckpointKeySupport(
     (verify.length < 2 && (await loadCheckpointOutcome()) === undefined)
   )
     throw new Error(
-      "checkpointKeys needs @action-state-group/cll 0.6.0 or later; ML-DSA keys also need its Node entry",
+      "checkpointKeys needs @action-state-group/cll 0.6.0 or later (0.7.0 or later for ML-DSA keys in a browser)",
     );
 }
 

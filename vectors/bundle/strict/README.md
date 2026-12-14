@@ -111,6 +111,16 @@ unclaimed or unchecked and the caller passed `require_signature`. It is
   `neg-checkpoint-cose-null` and, in `checkpoint_outcomes`,
   `checkpoint-cose-null`, `checkpoint-cose-null-unknown-selection` and
   `checkpoint-cose-null-selected-bad-proof`.)
+- When the signature holds under the key that covers it but the statement's
+  claims are not in deterministic CBOR key order, and nothing else is wrong, the
+  claim fails (`checkpoint_claims_not_deterministic`). checkpointed-local-log
+  (Rust) 0.2.0 and earlier wrote this order, so a reader is told it is the
+  encoding the format forbids, and that nothing shows the content was changed
+  after signing; it is never reported as tampered, malformed or a failed
+  signature. The statement is refused all the same. With an empty key list, or
+  a signature that does not hold, the claim is `checkpoint_signature_malformed`
+  as before (see the `eddsa-claims-out-of-order-*` cases of
+  `checkpoint_outcomes`).
 - When the bytes are not a CLL COSE checkpoint that verifies under its own key,
   the claim fails (`checkpoint_signature_invalid`).
 - Otherwise, the JSON copy is held to the signed statement. Each of `log_id`,

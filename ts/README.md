@@ -66,9 +66,9 @@ History's anchor checkpoint stays Ed25519. A checkpoint that no key covers, like
 an unsigned one (no `checkpoint.cose`), was
 not checked: plain verification gives interval coverage and per-record
 membership `withheld` with `checkpoint_unverified`, and the strict verdict is
-`INCOMPLETE`. A browser build takes Ed25519 keys and an empty list; an ML-DSA
-checkpoint reads as unchecked there. With a CLL that cannot take keys in a
-browser, `checkpointKeys` throws instead of being ignored.
+`INCOMPLETE`. A browser build verifies under the keys its CLL entry takes
+(CLL 0.7.0: Ed25519, ML-DSA-65 and ML-DSA-87) and an empty list. With a CLL
+that cannot take keys in a browser, `checkpointKeys` throws instead of being ignored.
 
 The Bundle producers take the same `candidateKeys` option. `buildEvidenceBundle`
 refuses a stored ML-DSA record that does not verify under one of them (or that

@@ -465,6 +465,12 @@ func VerifyCheckpointWithKeys(bundle map[string]interface{}, trusted []checkpoin
 			return ClaimResult{Status: "withheld", Findings: []string{"checkpoint_unverified"}}, nil, nil
 		case checkpoint.OutcomeMalformed:
 			return ClaimResult{Status: "fail", Findings: []string{"checkpoint_signature_malformed"}}, nil, nil
+		case checkpoint.OutcomeClaimsNotDeterministic:
+			// The signature holds; only the claims' CBOR key order is wrong
+			// (written by checkpointed-local-log (Rust) 0.2.0 and earlier).
+			// Still refused, and named so the reader is told it is the
+			// encoding, not damage.
+			return ClaimResult{Status: "fail", Findings: []string{"checkpoint_claims_not_deterministic"}}, nil, nil
 		}
 		return ClaimResult{Status: "fail", Findings: []string{"checkpoint_signature_invalid"}}, nil, nil
 	}

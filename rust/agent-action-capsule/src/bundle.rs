@@ -1422,7 +1422,9 @@ fn signed_checkpoint(
         // Asked only after a refusal, so signed fields never come from
         // anything but the verification above.
         _ => {
-            use cll::checkpoint::CheckpointOutcome::{Malformed, NoCoveringKey};
+            use cll::checkpoint::CheckpointOutcome::{
+                ClaimsNotDeterministic, Malformed, NoCoveringKey,
+            };
             // A Bundle with no certificate (an empty History) states only one
             // log_id.
             let differs = !certificate.is_empty()
@@ -1448,6 +1450,11 @@ fn signed_checkpoint(
                     None,
                 ),
                 Malformed => fail("checkpoint_signature_malformed"),
+                // The signature holds; only the claims' CBOR key order is
+                // wrong (written by checkpointed-local-log (Rust) 0.2.0 and
+                // earlier). Still refused, and named so the reader is told it
+                // is the encoding, not damage.
+                ClaimsNotDeterministic => fail("checkpoint_claims_not_deterministic"),
                 _ => fail("checkpoint_signature_invalid"),
             };
         }
@@ -1654,7 +1661,8 @@ fn is_empty_history(bundle: &Map<String, Value>) -> bool {
 /// Graph closure for an empty-history Bundle: nothing to close, so it passes
 /// when the Bundle is well formed. `records_mode` is `complete`,
 /// `payloads_mode` `none`, no certificate, disclosures or disclosure record
-/// is carried, and a `checkpoint.cose` member is not `null`.
+/// is carried, and a `checkpoint`, when present, is an object whose `cose`
+/// member is not `null`.
 fn empty_history_form(bundle: &Map<String, Value>) -> ClaimResult {
     let mut findings = Vec::new();
     if !is_str(bundle.get("bundle_version"), "2")
@@ -1683,8 +1691,11 @@ fn empty_history_form(bundle: &Map<String, Value>) -> ClaimResult {
             findings.push(format!("empty_history_carries:{name}"));
         }
     }
-    let cose = bundle.get("checkpoint").and_then(|c| c.get("cose"));
-    if cose.is_some_and(Value::is_null) {
+    // A present checkpoint that is not an object (draft-mih-zhang-agent-
+    // disclosure-bundle-03 s3.1, s6.4) is malformed, not an absent one.
+    let checkpoint = bundle.get("checkpoint");
+    let cose = checkpoint.and_then(|c| c.get("cose"));
+    if checkpoint.is_some_and(|c| !c.is_object()) || cose.is_some_and(Value::is_null) {
         findings.push("checkpoint_authentication_invalid".to_string());
     }
     if findings.is_empty() {
