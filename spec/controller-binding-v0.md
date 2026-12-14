@@ -186,15 +186,15 @@ other octets are malformed.
 
 - It is a JWS in the compact serialization (RFC 7515 §7.1): `<header>.<payload>.<signature>`, each
   segment unpadded base64url (RFC 7515 §2) that decoding and encoding again give back unchanged.
-- The header is a JSON object with exactly the members `alg`, the text string `ES256`; `typ`, one
-  of the values of the table below; and `kid`, the RFC 7638 SHA-256 thumbprint of the P-256 key,
+- The header is a JSON object with exactly the members `alg`, the text string `ES256`; `typ`, the text
+  string `capsule-key-binding+jwt` or `arbiter-key-binding+jwt`; and `kid`, the RFC 7638 SHA-256 thumbprint of the P-256 key,
   43 base64url characters.
 - The payload is a JSON object with exactly the members `iss`, `sub`, `kid`, `iat`, `exp` and
   `pop`, and OPTIONALLY `cnf`:
 
   | Member | Value |
   |---|---|
-  | `iss` | a non-empty text string: the issuer as the signers state it. A verifier compares it with nothing |
+  | `iss` | a non-empty text string: the issuer as the signers state it. A verifier compares it with nothing: a JWT binding says nothing about who its issuer is, only that the holders of both keys signed |
   | `sub` | the Ed25519 key, as an `ed25519` key identifier (§3.3) |
   | `kid` | the header's `kid`, the same text |
   | `iat` | a NumericDate (RFC 7519 §2) written as an integer (no fraction or exponent; `-0` is 0), from 0 to 253402300799: seconds since 1970-01-01T00:00:00Z, leap seconds ignored. The bound is 9999-12-31T23:59:59Z, so each is a time of IP §5.2 |
@@ -205,13 +205,9 @@ other octets are malformed.
 - The decoded header and payload are each UTF-8 JSON (RFC 8259) with no byte order mark and no
   unpaired surrogate, and neither has a duplicate member name. The decoded signature is octets.
 
-| `typ` | Accepted |
-|---|---|
-| `capsule-key-binding+jwt` | a P-256 agent key binding an Ed25519 capsule signing key |
-| `arbiter-key-binding+jwt` | a P-256 report key binding an Ed25519 arbiter key |
-
-A `typ` this table does not list, or one that is not a text string, is malformed. Both values
-give the same claim and method, and a verifier reports no difference between them.
+`typ` is a label the issuer chooses between those two values. A verifier gives both the same
+meaning, the same claim and method, and reports no difference between them. Any other `typ`, or
+one that is not a text string, is malformed.
 
 **The P-256 key.** The JWT names the P-256 key only by its thumbprint. The key itself is delivered
 beside the JWT as a JSON Web Key (RFC 7517) with `kty` `EC`, `crv` `P-256` and `x` and `y` each the
@@ -256,7 +252,7 @@ since it does not know the P-256 key identifier.
 
 Each key signs the other's identifier: the P-256 key signs `sub`, and the Ed25519 key signs `kid`,
 the thumbprint of the P-256 key. `pop` does not cover `typ` or `cnf`; only the P-256 key signs
-those.
+those, and the binding digest leaves them out too, so neither changes which binding a JWT is.
 
 **Binding digest.** The binding digest of a JWT binding is the SHA-256 of the UTF-8 octets of the
 JCS serialization of the JSON object of the payload's members `iss`, `sub`, `kid`, `iat`, `exp`
@@ -808,7 +804,7 @@ No case reaches `issuer_independence` `PASS`. Nothing in this revision gives it 
 | CB-7 | A revocation the producer of a `composed/v1` block did not have makes a declared `agree` a `join_state_mismatch` (§8.3). A later EB revision may report that join as `not_derivable`, or as a finding on the join alone, rather than failing the block. |
 | CB-8 | The Nostr event kind of §4.1, 3374, is chosen from the kinds no NIP lists. It is provisional in `REGISTRY.md` and not registered with the NIPs. |
 | CB-9 | Showing a `bip340` key. Whether a using profile lists a binding record, or only its digest, where anyone can read it is the using profile's choice (§9.3). A binding verifies the same either way. |
-| CB-10 | The JWT encoding (§3.4). Open with the issuers of this form: whether the JWS signature must be low-S; the exact members `pop` signs, and whether it should cover `typ` and `cnf`; the accepted `typ` values; and how a verifier gets the P-256 key that held at a past time, when the key's published proof is short-lived. Each of these may change §3.4 and its vectors. |
+| CB-10 | The JWT encoding (§3.4). Open: whether the JWS signature must be low-S; the exact members `pop` signs, and whether it should cover `typ` and `cnf`; the accepted `typ` values; and how a verifier gets the P-256 key that held at a past time, when the proof that the key was held may be shorter-lived than the binding. Each of these may change §3.4 and its vectors. |
 
 ## 12. Changes
 
@@ -820,4 +816,4 @@ them gives every result it gave before.
 | agent-action-capsule#458 | the `bip340` key type and how it signs (§3.3, §4.1, §9.3), the optional `key_types` member, and CB-8 and CB-9 |
 | agent-action-capsule#482 | a revocation list a using profile declares complete (§5.1, §9.4), under which `controller_binding_revocation` can be `PASS` (§6.1); CB-1 narrowed |
 | agent-action-capsule#948 | the `p256` key type (ECDSA P-256), its key identifier form and how it signs (§3.1, §3.3, §4.1, §9.5). Verifiers released before it report `controller_binding_form` `FAIL` on a record with a `p256` key, since its 66-character key identifier is not their 64-character form, and so never apply such a record; the version stays `controller-binding/0` |
-| agent-action-capsule#957 | the JWT encoding of a binding between a `p256` and an `ed25519` key, its method `jwt_es256_pop/0` and its binding digest (§3.4, §9.6), and CB-10. Verifiers released before it report `controller_binding_form` `FAIL` on a JWT binding, which is not a JSON object |
+| agent-action-capsule#957 | the JWT encoding of a binding between a `p256` and an `ed25519` key, its method `jwt_es256_pop/0` and its binding digest (§3.4, §9.6), and CB-10. Verifiers released before it report `controller_binding_form` `FAIL` on a JWT binding, which is not a JSON object, and so never apply it |

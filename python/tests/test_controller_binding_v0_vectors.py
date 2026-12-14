@@ -538,12 +538,15 @@ def jwk_key(case: dict, kid: str, rules: Rules) -> Any:
     for o in case["inputs"].get("jwks", []):
         # Other members are ignored whatever number they hold; a JWK with an unpaired surrogate
         # is not UTF-8 JSON and is not considered.
-        j = json.loads(o["octets_text"], object_pairs_hook=_no_duplicates, parse_int=str, parse_float=str)
-        try:
+        try:  # a number is kept as None, so it never passes as a coordinate
+            j = json.loads(o["octets_text"], object_pairs_hook=_no_duplicates, parse_int=lambda _: None,
+                           parse_float=lambda _: None)
             json.dumps(j, ensure_ascii=False).encode("utf-8")
-        except UnicodeEncodeError:
+        except ValueError:  # a duplicate member, or an unpaired surrogate (UnicodeEncodeError)
             continue
-        if j.get("kty") != "EC" or j.get("crv") != "P-256":
+        if not isinstance(j, dict) or j.get("kty") != "EC" or j.get("crv") != "P-256":
+            continue
+        if not isinstance(j.get("x"), str) or not isinstance(j.get("y"), str):
             continue
         thumb = b64(hashlib.sha256(jcs({k: j[k] for k in ("crv", "kty", "x", "y")})).digest())
         if thumb != kid and rules.jwt_key_by_kid:
