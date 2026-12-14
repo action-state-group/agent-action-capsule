@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
+import os
 from pathlib import Path
 
 import pytest
 
-from agent_action_capsule.bundle import decode_fragment, encode_fragment, verify_bundle
+from agent_action_capsule.bundle import bundle_digest, decode_fragment, encode_fragment, verify_bundle
 from agent_action_capsule.canonical import compute_capsule_id, json_digest
 
 cll = pytest.importorskip("cll.checkpoint")
@@ -106,13 +108,30 @@ def _case(name):
     return bundle
 
 
-@pytest.mark.parametrize("case", MANIFEST["cases"], ids=lambda c: c["name"])
-def test_bundle_vector(case):
-    bundle = _case(case["name"])
-    if case["name"] != "neg-closure-depth-unsafe":  # JCS refuses an unsafe integer
-        assert decode_fragment(encode_fragment(bundle)) == bundle
-    result = verify_bundle(bundle)
-    expected = case["expected"]
+BUNDLES = VECTORS / "bundles"
+
+
+def _bundle_bytes(name):
+    """The published bytes of a case's Bundle: sorted keys, one trailing newline."""
+    return (json.dumps(_case(name), sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+if os.environ.get("AAC_WRITE_VECTORS") == "1":  # regenerate vectors/bundle/bundles/
+    _built = {_entry["name"] + ".json": _bundle_bytes(_entry["name"]) for _entry in MANIFEST["cases"]}
+    BUNDLES.mkdir(exist_ok=True)
+    for _stale in BUNDLES.iterdir():
+        _stale.unlink()
+    for _file, _raw in _built.items():
+        (BUNDLES / _file).write_bytes(_raw)
+
+
+def test_published_bundles_are_exactly_the_14_cases():
+    names = {c["name"] for c in MANIFEST["cases"]}
+    assert len(names) == len(MANIFEST["cases"]) == 14
+    assert {p.name for p in BUNDLES.iterdir()} == {name + ".json" for name in names}
+
+
+def _assert_expected(result, expected):
     assert result.graph_closure.status == expected["graph_closure"]
     assert result.interval_coverage.status == expected["interval_coverage"]
     assert result.per_record_membership.status == expected["per_record_membership"]
@@ -122,6 +141,44 @@ def test_bundle_vector(case):
         assert sorted(result.per_record_membership.findings) == sorted(expected["membership_findings"])
     if "disclosures" in expected:
         assert sorted(item.status for item in result.disclosures) == sorted(expected["disclosures"])
+
+
+@pytest.mark.parametrize("case", MANIFEST["cases"], ids=lambda c: c["name"])
+def test_published_bundle_file_is_what_the_verdict_is_computed_over(case):
+    raw = (BUNDLES / (case["name"] + ".json")).read_bytes()
+    # Byte for byte: a changed digit, number spelling or newline is a different file.
+    assert raw == _bundle_bytes(case["name"])
+    _assert_expected(verify_bundle(json.loads(raw)), case["expected"])
+
+
+def test_bundle_sha256sums_list_every_published_file():
+    # test_vectors_sha256sums.py skips every SHA256SUMS file, so the per-directory list is checked here.
+    listed = dict(reversed(line.split("  ", 1)) for line in (VECTORS / "SHA256SUMS").read_text().splitlines())
+    published = {"bundles/" + c["name"] + ".json" for c in MANIFEST["cases"]}
+    assert published <= set(listed)
+    for name in published:
+        assert listed[name] == hashlib.sha256((VECTORS / name).read_bytes()).hexdigest()
+
+
+def test_unsafe_closure_depth_file_fails_closure_for_that_reason():
+    result = verify_bundle(json.loads((BUNDLES / "neg-closure-depth-unsafe.json").read_bytes()))
+    assert result.graph_closure.status == "fail"
+    assert "closure_depth_invalid" in result.graph_closure.findings
+
+
+def test_readme_values_of_the_valid_bundle_are_those_of_its_file():
+    readme = (VECTORS / "README.md").read_text(encoding="utf-8")
+    bundle = json.loads((BUNDLES / "pos-valid-bundle.json").read_bytes())
+    for value in (bundle["root"], bundle_digest(bundle), bundle["completeness_certificate"]["range_root"]):
+        assert value in readme
+
+
+@pytest.mark.parametrize("case", MANIFEST["cases"], ids=lambda c: c["name"])
+def test_bundle_vector(case):
+    bundle = _case(case["name"])
+    if case["name"] != "neg-closure-depth-unsafe":  # JCS refuses an unsafe integer
+        assert decode_fragment(encode_fragment(bundle)) == bundle
+    _assert_expected(verify_bundle(bundle), case["expected"])
 
 
 def test_interval_coverage_rejects_altered_interior_body_digest():
