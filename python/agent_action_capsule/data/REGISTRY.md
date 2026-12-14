@@ -525,6 +525,12 @@ Nostr event kind is chosen from the kinds no NIP lists and is not registered
 with the NIPs (that document's CB-8). Conformance vectors:
 `vectors/controller-binding-v0/`.
 
+The entries below describe the binding record (§3.1). A binding may instead be
+given as a JWT under the method `jwt_es256_pop/0` (§3.4): an ES256 JWS by a
+P-256 key, whose payload carries a `pop` signature by an Ed25519 key. Its
+`typ` values and the key it names are defined there and are not listed here,
+and its ES256 signature, unlike a `p256` `sig`, may be high-S.
+
 | Value | Semantics |
 |---|---|
 | `ed25519` | Key type. The key identifier is a raw Ed25519 public key (RFC 8032); the key signs with Ed25519 over the signed octets. |

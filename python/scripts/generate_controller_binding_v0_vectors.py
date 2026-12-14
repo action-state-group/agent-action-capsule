@@ -27,6 +27,12 @@ credential. CB §10 lists the cases:
   record, high-S, DER, r or s out of range, the point at infinity, a key in its form off the curve
   or with x >= p); keys and nonces not in their form (form ``FAIL``); and a revocation by the
   ``p256`` key, which applies, and its high-S twin, which does not. None binds the pair;
+- bindings given as a JWT (CB §3.4): valid ones (low-S and high-S ES256, each ``typ``, the window's
+  bounds, the key chosen by ``kid``); a P-256 key not delivered (signatures ``NOT_CHECKED``, no
+  keys named) or off the curve; signatures that fail (ES256 by another key, ``pop`` over other
+  members or by another key, r of 0, DER); headers and payloads not in their form (form ``FAIL``);
+  revocations by either key naming the JWT's digest, one high-S; and one expired. None binds the
+  pair;
 - a revocation list a using profile declared complete (CB §5.1): ones that count (revocation
   ``PASS``), including one under a ``max_age`` of 10^10 seconds and one that holds a statement by a
   key the binding does not bind (ignored); ones that hold a statement that applies (``FAIL``), under
