@@ -5,7 +5,13 @@
 // payload. WebCrypto only, so it runs wherever SubtleCrypto does.
 
 import { strictEd25519 } from "./ed25519-strict.js";
-import { sha256Hex } from "./json.js";
+import {
+  sha256Hex,
+  ComputationFailedError,
+  errorName,
+  platformCall,
+  rethrowComputationFailure,
+} from "./json.js";
 import {
   concat,
   hexToBytes,
@@ -384,7 +390,7 @@ export type ReceiptVerification =
  * tag-18 COSE_Sign1 with a detached payload, protected `vds` 1
  * (RFC9162_SHA256) and `alg` EdDSA (-8) or ES256 (-7), and the alg fixes the
  * key type (ES256 only under a P-256 key, EdDSA only under Ed25519), as
- * vectors/bundle/strict/README.md "COSE Receipts" states. Never throws.
+ * vectors/bundle/strict/README.md "COSE Receipts" states. Never throws, except ComputationFailedError.
  */
 export async function verifyCoseReceipt(
   receipt: Uint8Array,
@@ -482,6 +488,7 @@ export async function verifyCoseReceipt(
     }
     return fail("receipt signature did not verify under the key");
   } catch (error) {
+    rethrowComputationFailure(error);
     return fail(`unreadable receipt: ${String(error)}`);
   }
 }
@@ -517,7 +524,8 @@ async function verifySignature(
       false,
       ["verify"],
     );
-  } catch {
+  } catch (error) {
+    refusalOnly(error);
     // The key type already matches the algorithm. If this runtime imports a
     // known-good key of that type, the refusal is about this key (an
     // Ed25519 key that is not a curve point, say): nothing verifies under
@@ -526,16 +534,24 @@ async function verifySignature(
       ? false
       : "unavailable";
   }
-  try {
-    return await subtle.verify(
+  return platformCall("receipt signature verify", () =>
+    subtle.verify(
       verifyAlgorithm,
       key,
       signature as BufferSource,
       signed as BufferSource,
-    );
-  } catch {
-    return false;
-  }
+    ),
+  );
+}
+
+/**
+ * Lets an import failure through only when it is about the key or the
+ * algorithm (DataError, NotSupportedError); anything else is a failed call.
+ */
+function refusalOnly(error: unknown): void {
+  const name = errorName(error);
+  if (name !== "DataError" && name !== "NotSupportedError")
+    throw new ComputationFailedError("receipt key import", error);
 }
 
 // Valid public keys, one per algorithm, to tell a runtime that lacks the
@@ -570,7 +586,8 @@ async function canImport(
       ["verify"],
     );
     return true;
-  } catch {
+  } catch (error) {
+    refusalOnly(error);
     return false;
   }
 }

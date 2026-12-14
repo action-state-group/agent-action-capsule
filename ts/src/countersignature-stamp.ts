@@ -1,5 +1,12 @@
 import { strictEd25519 } from "./ed25519-strict.js";
-import { jcs, probeEd25519, sha256Hex } from "./json.js";
+import {
+  jcs,
+  probeEd25519,
+  sha256Hex,
+  ComputationFailedError,
+  errorName,
+  platformCall,
+} from "./json.js";
 import { verifyRecordSignature } from "./producer-envelope-verification.js";
 import { hexToBytes, producerPublicKeySpki } from "./producer-envelope-wire.js";
 
@@ -263,24 +270,23 @@ async function checkCountersignV1Signature(
       ["verify"],
     );
   } catch (error) {
-    return (error as { name?: unknown } | null)?.name === "NotSupportedError"
-      ? undefined
-      : false;
+    const name = errorName(error);
+    if (name === "NotSupportedError") return undefined;
+    if (name === "DataError") return false;
+    throw new ComputationFailedError("Ed25519 key import", error);
   }
   // Strict Ed25519 first: a countersigner listing resolves the key to a
   // name, and a small-order key would verify a forgery over any entry.
   const signature = hexToBytes(signatureHex);
   if (!strictEd25519(hexToBytes(keyId), signature)) return false;
-  try {
-    return await globalThis.crypto.subtle.verify(
+  return platformCall("Ed25519 verify", () =>
+    globalThis.crypto.subtle.verify(
       { name: "Ed25519" },
       key,
       signature as BufferSource,
       countersignV1SigningInput(entry) as BufferSource,
-    );
-  } catch {
-    return false;
-  }
+    ),
+  );
 }
 
 async function classifyCountersignV1(

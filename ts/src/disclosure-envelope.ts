@@ -1,15 +1,17 @@
 import {
   asJsonObject,
+  Computations,
   isHex64,
   jsonDigest,
   JsonNumber,
+  rethrowComputationFailure,
   setMember,
   type ParsedJson,
 } from "./json.js";
 import { compareCodePoints, resolveDisclosurePath } from "./disclosure-path.js";
 import { disclosureEligibleFields } from "./registries.js";
 import { MAX_NESTING_DEPTH } from "./nesting.js";
-import { verifyClass1, type VerificationResult } from "./verify.js";
+import { verifyClass1Outcome, type VerificationResult } from "./verify.js";
 
 export const DISCLOSURE_MATCH = "disclosure_match";
 export const DISCLOSURE_MISMATCH = "disclosure_mismatch";
@@ -156,7 +158,8 @@ export async function buildDisclosureEnvelope(
     let computed: string | undefined;
     try {
       if (value !== undefined) computed = await jsonDigest(value);
-    } catch {
+    } catch (error) {
+      rethrowComputationFailure(error);
       computed = undefined;
     }
     if (computed !== committed) {
@@ -191,7 +194,9 @@ export async function verifyDisclosureEnvelope(
   // As in Go and Python, a missing `capsule` member is verified as null and
   // fails; an envelope object is never read as its own Capsule.
   const capsule = wrapper === undefined ? envelope : (wrapper.capsule ?? null);
-  const capsuleResult = await verifyClass1(capsule);
+  const computations = new Computations();
+  const { result: capsuleResult, failure } = await verifyClass1Outcome(capsule);
+  computations.record(failure);
   const disclosures = asJsonObject(wrapper?.disclosures);
   const findings: DisclosureFinding[] = [];
   const capsuleObject = asJsonObject(capsule);
@@ -217,13 +222,16 @@ export async function verifyDisclosureEnvelope(
         findings.push({ member, code: DISCLOSURE_NO_COMMITTED_DIGEST });
         continue;
       }
-      let matches = false;
+      let matches: boolean | undefined = false;
       try {
-        const computed = await jsonDigest(value);
-        matches = computed === committed;
+        matches = await computations.attempt(
+          async () => (await jsonDigest(value)) === committed,
+        );
       } catch {
         matches = false;
       }
+      // A member whose digest failed was not compared: it gets no finding.
+      if (matches === undefined) continue;
       findings.push({
         member,
         code: matches ? DISCLOSURE_MATCH : DISCLOSURE_MISMATCH,
@@ -231,11 +239,17 @@ export async function verifyDisclosureEnvelope(
     }
   }
 
+  computations.rejectUnless(
+    capsuleResult.findings.some((finding) => finding.severity === "error") ||
+      findings.some((finding) => finding.code !== DISCLOSURE_MATCH),
+  );
+
   const matched = findings.filter(
     (finding) => finding.code === DISCLOSURE_MATCH,
   ).length;
   return {
     ok:
+      computations.failure === undefined &&
       capsuleResult.ok &&
       findings.every((finding) => finding.code === DISCLOSURE_MATCH),
     capsuleResult,

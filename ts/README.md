@@ -188,6 +188,18 @@ Digest-dependent APIs are async: await `sha256Hex`, `jsonDigest`,
 `verifyDisclosureEnvelope`, `sealCapsule`, and `parseCapsule`.
 `verifyProducerEnvelope` is also async on both entry points.
 
+### A computation that failed
+
+A WebCrypto call can be rejected for reasons that say nothing about the input.
+That is not a failed check. `verifyClass1`, `verifyStore`,
+`verifyRecordSignature`, `verifyProducerEnvelope`, `verifyBundle`,
+`buildVerifiedBundleContext` and `verifyDisclosureEnvelope` then reject with
+`ComputationFailedError`, unless the input is already proven wrong without that
+call, in which case they return the negative result and report nothing that
+could not be computed as a pass or a failure. So a returned pass means every
+computation ran, and a returned failure is proven. Catch the error and show
+"not checked"; do not show it as invalid.
+
 ```bash
 npm ci
 npm run check

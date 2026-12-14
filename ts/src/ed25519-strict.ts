@@ -2,6 +2,7 @@
 // WebCrypto's `subtle.verify` when it checks a signature under a pinned,
 // registered or trusted key.
 
+import { ComputationFailedError, errorName, platformCall } from "./json.js";
 import { hexToBytes } from "./producer-envelope-wire.js";
 
 // The y coordinates, little-endian, of the eight small-order points of
@@ -83,8 +84,9 @@ export function strictEd25519(
 /**
  * Whether `signature` is a strict Ed25519 signature by the raw 32-octet
  * `publicKey` over `message`: {@link strictEd25519}, then WebCrypto's
- * `subtle.verify`. Throws only what SubtleCrypto throws (for example no
- * Ed25519 support); a malformed key or signature is false.
+ * `subtle.verify`. Throws what SubtleCrypto throws for no Ed25519 support,
+ * and ComputationFailedError when a call is rejected for any other reason; a
+ * malformed key or signature is false.
  */
 export async function verifyEd25519Strict(
   publicKey: Uint8Array,
@@ -93,17 +95,26 @@ export async function verifyEd25519Strict(
 ): Promise<boolean> {
   if (!strictEd25519(publicKey, signature)) return false;
   const subtle = globalThis.crypto.subtle;
-  const key = await subtle.importKey(
-    "raw",
-    publicKey as BufferSource,
-    { name: "Ed25519" },
-    false,
-    ["verify"],
-  );
-  return await subtle.verify(
-    { name: "Ed25519" },
-    key,
-    signature as BufferSource,
-    message as BufferSource,
+  let key: CryptoKey;
+  try {
+    key = await subtle.importKey(
+      "raw",
+      publicKey as BufferSource,
+      { name: "Ed25519" },
+      false,
+      ["verify"],
+    );
+  } catch (error) {
+    if (errorName(error) === "DataError") return false;
+    if (errorName(error) === "NotSupportedError") throw error;
+    throw new ComputationFailedError("Ed25519 key import", error);
+  }
+  return platformCall("Ed25519 verify", () =>
+    subtle.verify(
+      { name: "Ed25519" },
+      key,
+      signature as BufferSource,
+      message as BufferSource,
+    ),
   );
 }

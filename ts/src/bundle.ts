@@ -18,6 +18,9 @@ import {
   JsonNumber,
   setMember,
   Sha256UnavailableError,
+  ComputationFailedError,
+  Computations,
+  rethrowComputationFailure,
   sha256Hex,
   type ParsedJson,
 } from "./json.js";
@@ -32,6 +35,7 @@ import {
   loadCheckpointMetadata,
   object,
   parseProof,
+  peerCall,
   signedCheckpointFields,
   verifyProof,
   type CheckpointMetadata,
@@ -71,7 +75,11 @@ import {
   type ParentWitnessResult,
 } from "./parent-witness.js";
 import { disclosureEligibleFields } from "./registries.js";
-import { verifyClass1, type VerificationResult } from "./verify.js";
+import {
+  verifyClass1,
+  verifyClass1Outcome,
+  type VerificationResult,
+} from "./verify.js";
 import {
   verifyWitnessReceipts,
   type SignedCheckpointFields,
@@ -454,9 +462,24 @@ export async function verifyBundle(
   // Every check below hashes. With no SHA-256 nothing can be checked, and a
   // result here would read as a failed check, so there is none.
   if (digestCapability() === "none") throw new Sha256UnavailableError();
-  if (options.strict === true && !(await probeEd25519()))
+  const computations = new Computations();
+  if (
+    options.strict === true &&
+    !(await computations.attempt(probeEd25519, true))
+  )
     throw new Ed25519UnavailableError();
-  const { plain, strict } = await verifyPlainAndStrict(bundle, options);
+  const { plain, strict } = await verifyPlainAndStrict(
+    bundle,
+    options,
+    computations,
+  );
+  // With a failed computation the result stands only if it already says the
+  // Bundle is wrong.
+  computations.rejectUnless(
+    strict === undefined
+      ? provenWrong(plain)
+      : strict.strict.verdict === "INVALID",
+  );
   return strict ?? plain;
 }
 /**
@@ -466,6 +489,7 @@ export async function verifyBundle(
 async function verifyPlainAndStrict(
   bundle: unknown,
   options: VerifyBundleOptions,
+  computations: Computations,
 ): Promise<{
   plain: BundleVerificationResult;
   strict?: StrictBundleVerificationResult;
@@ -477,7 +501,7 @@ async function verifyPlainAndStrict(
       throw new RangeError(
         `Bundle nests more than ${MAX_NESTING_DEPTH} levels`,
       );
-    const plain = await verifyPlain(bundle, options);
+    const plain = await verifyPlain(bundle, options, computations);
     return options.strict === true
       ? {
           plain,
@@ -485,6 +509,7 @@ async function verifyPlainAndStrict(
             plain,
             object(bundle) ? bundle : undefined,
             options,
+            computations,
           ),
         }
       : { plain };
@@ -530,18 +555,45 @@ function malformedBundle(): BundleVerificationResult {
     categoryCoverage: null,
   };
 }
+/** Whether a plain result says something in the Bundle is wrong. */
+function provenWrong(plain: BundleVerificationResult): boolean {
+  return (
+    [
+      plain.graphClosure,
+      plain.intervalCoverage,
+      plain.perRecordMembership,
+      plain.historyCheckpoint,
+    ].some((claim) => claim?.status === "fail") ||
+    plain.disclosures.some(
+      (d) => d.status !== DISCLOSURE_MATCH && d.status !== "withheld",
+    ) ||
+    Object.values(plain.capsuleResults).some((result) =>
+      result.findings.some((finding) => finding.severity === "error"),
+    )
+  );
+}
+/** With a failed computation, no claim reads as a pass. */
+function unpassed<T extends ClaimResult>(
+  claim: T,
+  computations: Computations,
+): T {
+  return computations.failure !== undefined && claim.status === "pass"
+    ? { ...claim, status: "withheld" }
+    : claim;
+}
 async function verifyPlain(
   bundle: unknown,
   options: VerifyBundleOptions,
+  computations: Computations,
 ): Promise<BundleVerificationResult> {
   if (!object(bundle)) return malformedBundle();
   let digest: string | undefined;
   try {
-    digest = await bundleDigest(bundle);
+    digest = await computations.attempt(() => bundleDigest(bundle));
   } catch {
     /* claims remain independently reportable */
   }
-  const collected = await collectRecords(bundle.records);
+  const collected = await collectRecords(bundle.records, computations);
   let graphClosure: ClaimResult;
   let intervalCoverage: ClaimResult;
   let perRecordMembership: ClaimResult;
@@ -557,6 +609,7 @@ async function verifyPlain(
         ? bundle.completeness_certificate
         : {},
       options.checkpointKeys,
+      computations,
     );
     if (signed !== undefined)
       emptyHistoryCheckpoint = {
@@ -581,8 +634,32 @@ async function verifyPlain(
       bundle,
       collected.records,
       options.checkpointKeys,
+      computations,
     );
   }
+  const checkedDisclosures = await disclosures(
+    Object.hasOwn(bundle, "disclosures") ? bundle.disclosures : {},
+    collected.records,
+    computations,
+  );
+  const extensionResults = await extensions(
+    bundle,
+    digest !== undefined,
+    options,
+    computations,
+  );
+  const categoryCoverage = await computations.attempt(
+    () => checkCategoryCoverage(bundle, options),
+    null,
+  );
+  // Everything that computes has run: nothing below may still pass if one
+  // computation failed.
+  graphClosure = unpassed(graphClosure, computations);
+  intervalCoverage = unpassed(intervalCoverage, computations);
+  perRecordMembership = unpassed(perRecordMembership, computations);
+  if (historyCheckpoint !== undefined)
+    historyCheckpoint = unpassed(historyCheckpoint, computations);
+  if (computations.failure !== undefined) history = undefined;
   return {
     ...(digest === undefined ? {} : { bundleDigest: digest }),
     graphClosure,
@@ -591,11 +668,8 @@ async function verifyPlain(
     ...(history === undefined ? {} : { history }),
     ...(historyCheckpoint === undefined ? {} : { historyCheckpoint }),
     ...(emptyHistoryCheckpoint === undefined ? {} : { emptyHistoryCheckpoint }),
-    disclosures: await disclosures(
-      Object.hasOwn(bundle, "disclosures") ? bundle.disclosures : {},
-      collected.records,
-    ),
-    extensions: await extensions(bundle, digest !== undefined, options),
+    disclosures: checkedDisclosures,
+    extensions: extensionResults,
     countersignatures: Array.isArray(bundle.countersignatures)
       ? bundle.countersignatures.map((value) => ({
           value,
@@ -611,7 +685,7 @@ async function verifyPlain(
         }
       : {}),
     capsuleResults: collected.results,
-    categoryCoverage: await checkCategoryCoverage(bundle, options),
+    categoryCoverage,
   };
 }
 // The checkpoint fields a signed COSE checkpoint states; in strict mode the
@@ -647,6 +721,7 @@ async function strict(
   plain: BundleVerificationResult,
   bundle: Bundle | undefined,
   options: VerifyBundleOptions,
+  computations: Computations,
 ): Promise<StrictBundleVerificationResult> {
   if (
     bundle === undefined ||
@@ -670,18 +745,27 @@ async function strict(
   const seqs = membershipSeqs(bundle);
   const records: StrictRecordResult[] = [];
   const seen = new Set<string>();
+  // Records whose identity or signature could not be computed: neither is a
+  // failure of that record.
+  const identityUncomputed = new Set<StrictRecordResult>(),
+    signatureUncomputed = new Set<StrictRecordResult>();
   for (const record of Array.isArray(bundle.records) ? bundle.records : []) {
     if (!object(record)) continue;
     const id = capsuleIdOf(record);
-    const { verdict, messages, kid } = await verifyRecordSignature(
-      record,
-      options.candidateKeys,
+    const graded = await computations.attempt(() =>
+      verifyRecordSignature(record, options.candidateKeys),
     );
+    const { verdict, messages, kid } = graded ?? {
+      verdict: "unchecked" as const,
+      messages: [`capsule_id=${id}: signature not checked: computation failed`],
+      kid: undefined,
+    };
     // A repeated capsule_id is a second record the plain verifier skipped.
     const result =
       !seen.has(id) && Object.hasOwn(plain.capsuleResults, id)
         ? plain.capsuleResults[id]
         : undefined;
+    const uncomputed = !seen.has(id) && computations.uncomputedRecords.has(id);
     seen.add(id);
     records.push({
       capsuleId: id,
@@ -692,9 +776,11 @@ async function strict(
       seq: seqs.get(id) ?? null,
       messages,
     });
+    if (uncomputed) identityUncomputed.add(records.at(-1)!);
+    if (graded === undefined) signatureUncomputed.add(records.at(-1)!);
   }
   const identityFindings = records
-    .filter((r) => !r.identityOk)
+    .filter((r) => !r.identityOk && !identityUncomputed.has(r))
     .map((r) => `record_identity_invalid:${r.capsuleId}`);
   // Only a well-formed empty history: it has nothing to judge, which is not
   // a failure. Any other Bundle with no records fails below.
@@ -710,7 +796,9 @@ async function strict(
   const invalidSignatures = records.filter((r) => r.signature === "invalid"),
     unclaimed = records.filter((r) => r.signature === "unclaimed"),
     // A signature this runtime cannot check is never a pass.
-    unchecked = records.filter((r) => r.signature === "unchecked");
+    unchecked = records.filter(
+      (r) => r.signature === "unchecked" && !signatureUncomputed.has(r),
+    );
   const signatureFindings = [
     ...invalidSignatures.map(
       (r) => `producer_signature_invalid:${r.capsuleId}`,
@@ -726,7 +814,10 @@ async function strict(
         !records.length
       ? fail(...signatureFindings)
       : {
-          status: unclaimed.length || unchecked.length ? "withheld" : "pass",
+          status:
+            unclaimed.length || unchecked.length || signatureUncomputed.size
+              ? "withheld"
+              : "pass",
           findings: signatureFindings,
         };
 
@@ -737,6 +828,7 @@ async function strict(
       ? bundle.completeness_certificate
       : {},
     options.checkpointKeys,
+    computations,
   );
   const authenticated = checkpoint.signed !== undefined;
 
@@ -759,6 +851,7 @@ async function strict(
         checkpoint.signed.root,
         checkpoint.signed.mmr_size,
         checkpoint.signed.log_id,
+        computations,
       );
     else if (checkpoint.claim.status === "fail")
       // A signed checkpoint the stated copies contradict anchors nothing
@@ -796,21 +889,29 @@ async function strict(
     });
   }
 
-  const witnesses = await verifyWitnessReceipts(
-    stated.witnesses,
-    checkpoint.signed,
-    checkpoint.cose,
-    options.witnessDirectory,
+  const witnesses = await computations.attempt(
+    () =>
+      verifyWitnessReceipts(
+        stated.witnesses,
+        checkpoint.signed,
+        checkpoint.cose,
+        options.witnessDirectory,
+      ),
+    { status: "withheld" as const, findings: [], receipts: [] },
   );
   const parentWitness =
     object(bundle.extensions) &&
     Object.hasOwn(bundle.extensions, PARENT_LOG_WITNESS_KIND)
-      ? await verifyParentLogWitness(
-          bundle.extensions[PARENT_LOG_WITNESS_KIND],
-          checkpoint.signed,
-          checkpoint.cose,
-          options.witnessDirectory,
-          options.checkpointKeys,
+      ? await computations.attempt(
+          () =>
+            verifyParentLogWitness(
+              (bundle.extensions as Bundle)[PARENT_LOG_WITNESS_KIND],
+              checkpoint.signed,
+              checkpoint.cose,
+              options.witnessDirectory,
+              options.checkpointKeys,
+            ),
+          null,
         )
       : null;
   const checkpointKey = checkpoint.signed?.key_id;
@@ -824,6 +925,7 @@ async function strict(
       ? (["category_coverage"] as const)
       : []),
   ];
+  const shown = claims.map((claim) => unpassed(claim, computations));
   const failed = failures.length > 0;
   const notYetCheckpointed =
     failures.length === 1 &&
@@ -859,13 +961,15 @@ async function strict(
           ? "VALID"
           : "INCOMPLETE",
       kindOk: true,
-      claims,
+      claims: shown,
       witnesses: {
-        status: witnesses.status,
+        status: unpassed(witnesses, computations).status,
         findings: witnesses.findings,
         receipts: witnesses.receipts,
       },
-      records,
+      records: records.filter(
+        (r) => !identityUncomputed.has(r) || r.signature === "invalid",
+      ),
       checkpointAuthenticated: authenticated,
       ...(checkpoint.signed === undefined
         ? {}
@@ -976,7 +1080,8 @@ const sameJson = (stated: unknown, signed: string | number): boolean =>
 async function strictCheckpoint(
   stated: Bundle,
   certificate: Bundle,
-  checkpointKeys?: readonly TrustedKey[],
+  checkpointKeys: readonly TrustedKey[] | undefined,
+  computations: Computations,
 ): Promise<{
   claim: ClaimResult;
   signed?: SignedCheckpointFields;
@@ -1005,16 +1110,21 @@ async function strictCheckpoint(
   const cose = decodeCose(encoded);
   if (cose === undefined)
     return { claim: fail("checkpoint_signature_malformed") };
-  const signed = await signedCheckpointFields(
-    cose,
-    checkpointMetadata,
-    checkpointKeys,
+  const signed = await computations.attempt(() =>
+    signedCheckpointFields(cose, checkpointMetadata, checkpointKeys),
   );
   const missing = (["log_id", "mmr_size", "root"] as const)
     .filter((name) => !Object.hasOwn(stated, name))
     .map((name) => `checkpoint_field_missing:${name}`);
   if (signed === undefined) {
-    const refusal = await checkpointRefusal(cose, checkpointKeys);
+    // A check that could not run says what an uncovered key says: not shown.
+    const refusal =
+      computations.failure === undefined
+        ? await computations.attempt(
+            () => checkpointRefusal(cose, checkpointKeys),
+            "no-covering-key" as const,
+          )
+        : "no-covering-key";
     // Two stated log_ids that are not the same string are wrong whether or not
     // the signature is checked. A Bundle with no certificate (an empty
     // History) states only one.
@@ -1089,6 +1199,7 @@ async function selectedMembership(
   rootHex: unknown,
   size: unknown,
   logId: unknown,
+  computations: Computations,
 ): Promise<ClaimResult> {
   const certificate = bundle.completeness_certificate;
   const members = object(certificate) ? certificate.memberships : undefined;
@@ -1143,7 +1254,10 @@ async function selectedMembership(
       !isHex64(id) ||
       proof.size !== size ||
       proof.leaf_index !== index ||
-      !(await verifyProof(root, id, proof, index))
+      !(await computations.attempt(
+        () => verifyProof(root, id, proof, index),
+        true,
+      ))
     )
       findings.push(`membership_proof_invalid:${id}`);
   }
@@ -1175,7 +1289,14 @@ export async function recordLoggedUnderCheckpoint(
   const stated = bundle.checkpoint;
   const certificate = bundle.completeness_certificate;
   if (!object(stated) || !object(certificate)) return undefined;
-  const { claim, signed } = await strictCheckpoint(stated, certificate, keys);
+  const computations = new Computations();
+  const { claim, signed } = await strictCheckpoint(
+    stated,
+    certificate,
+    keys,
+    computations,
+  );
+  computations.rejectUnless(claim.status === "fail");
   if (claim.status !== "pass" || signed === undefined) return undefined;
   if (!isHex64(capsuleId) || !Array.isArray(bundle.records)) return undefined;
   const record = bundle.records.find(
@@ -1211,7 +1332,8 @@ export async function recordLoggedUnderCheckpoint(
   try {
     if (!(await verifyProof(hex(root), capsuleId, proof, index)))
       return undefined;
-  } catch {
+  } catch (error) {
+    rethrowComputationFailure(error);
     return undefined;
   }
   return signed;
@@ -1230,7 +1352,10 @@ function membershipSeqs(bundle: Bundle): Map<string, number> {
     }
   return out;
 }
-async function collectRecords(raw: unknown): Promise<{
+async function collectRecords(
+  raw: unknown,
+  computations: Computations,
+): Promise<{
   records: Map<string, Bundle>;
   results: Record<string, VerificationResult>;
   findings: string[];
@@ -1254,9 +1379,20 @@ async function collectRecords(raw: unknown): Promise<{
       findings.push(`record_duplicate:${id}`);
       continue;
     }
-    const result = await verifyClass1(record as ParsedJson);
+    const { result, failure } = await verifyClass1Outcome(record as ParsedJson);
+    computations.record(failure);
+    // Identity not shown either way: the record stays in the graph, so that
+    // nothing reads as missing, and gets no result.
+    if (
+      failure !== undefined &&
+      !result.findings.some((finding) => finding.severity === "error")
+    ) {
+      computations.uncomputedRecords.add(id);
+      records.set(id, record);
+      continue;
+    }
     results[id] = result;
-    if (!result.ok || result.capsuleId !== id) {
+    if (!result.ok || (failure === undefined && result.capsuleId !== id)) {
       findings.push(`record_identity_invalid:${id}`);
       continue;
     }
@@ -1339,7 +1475,8 @@ function citations(record: Bundle): string[] {
 async function completeness(
   bundle: Bundle,
   records: Map<string, Bundle>,
-  checkpointKeys?: readonly TrustedKey[],
+  checkpointKeys: readonly TrustedKey[] | undefined,
+  computations: Computations,
 ): Promise<[ClaimResult, ClaimResult]> {
   if (!object(bundle.completeness_certificate) || !object(bundle.checkpoint)) {
     const absent: ClaimResult = {
@@ -1354,7 +1491,12 @@ async function completeness(
     Object.hasOwn(bundle.completeness, "selection")
   ) {
     if (bundle.completeness.selection === SELECTION_PRODUCER_SELECTED)
-      return plainSelected(bundle, bundle.checkpoint, checkpointKeys);
+      return plainSelected(
+        bundle,
+        bundle.checkpoint,
+        checkpointKeys,
+        computations,
+      );
     // A certificate mode this verifier does not implement: not shown, and
     // never a failure (Bundle -02).
     const unsupported: ClaimResult = {
@@ -1377,21 +1519,30 @@ async function completeness(
       fail(COMPLETENESS_VERIFIER_UNAVAILABLE),
     ];
   if (
-    !(await rangeValid(
-      parsed.root,
-      parsed.firstSeq,
-      parsed.lastSeq,
-      certificate,
-      parsed.rangeProof,
+    !(await computations.attempt(
+      () =>
+        rangeValid(
+          parsed.root,
+          parsed.firstSeq,
+          parsed.lastSeq,
+          certificate,
+          parsed.rangeProof,
+        ),
+      true,
     ))
   )
     return [fail("range_proof_invalid"), fail("range_proof_invalid")];
-  const checkpointStatus = await authenticateCheckpoint(
-    bundle.checkpoint,
-    parsed.logId,
-    parsed.root,
-    parsed.rangeProof.size,
-    checkpointKeys,
+  const checkpoint = bundle.checkpoint;
+  const checkpointStatus = await computations.attempt(
+    () =>
+      authenticateCheckpoint(
+        checkpoint,
+        parsed.logId,
+        parsed.root,
+        parsed.rangeProof.size,
+        checkpointKeys,
+      ),
+    "unchecked" as const,
   );
   if (checkpointStatus === "invalid")
     return [
@@ -1407,6 +1558,7 @@ async function completeness(
     records,
     bundle.completeness,
     parsed.rangeProof.size,
+    computations,
   );
   const interval = checkpointClaim(checkpointStatus);
   if (failed) return [interval, fail(...findings)];
@@ -1437,15 +1589,20 @@ function checkpointClaim(
 async function plainSelected(
   bundle: Bundle,
   checkpoint: Bundle,
-  checkpointKeys?: readonly TrustedKey[],
+  checkpointKeys: readonly TrustedKey[] | undefined,
+  computations: Computations,
 ): Promise<[ClaimResult, ClaimResult]> {
   const membership = await selectedMembership(
     bundle,
     checkpoint.root,
     checkpoint.mmr_size,
     checkpoint.log_id,
+    computations,
   );
-  const status = await selectedAuthentication(checkpoint, checkpointKeys);
+  const status = await computations.attempt(
+    () => selectedAuthentication(checkpoint, checkpointKeys),
+    "unchecked" as const,
+  );
   const interval: ClaimResult = {
     status: "withheld",
     findings: [
@@ -1506,7 +1663,9 @@ async function authenticateCheckpoint(
   if (!checkpointMetadata) return "unchecked";
   try {
     const cose = base64UrlDecode(checkpoint.cose);
-    const metadata = await checkpointMetadata(cose, checkpointKeys);
+    const metadata = await peerCall("checkpoint hash", () =>
+      checkpointMetadata(cose, checkpointKeys),
+    );
     // A checkpoint no key covers was not checked.
     if (
       metadata === undefined &&
@@ -1520,7 +1679,8 @@ async function authenticateCheckpoint(
         Array.from(root, (byte) => byte.toString(16).padStart(2, "0")).join("")
       ? "verified"
       : "invalid";
-  } catch {
+  } catch (error) {
+    rethrowComputationFailure(error);
     return "invalid";
   }
 }
@@ -1657,13 +1817,15 @@ async function rangeValid(
     !raw.every(isHex64)
   )
     return false;
-  return verifyRange(
-    root,
-    BigInt(proof.size),
-    BigInt(proof.fromIndex),
-    BigInt(proof.toIndex),
-    raw.map(hex),
-    proof.proof,
+  return peerCall("range proof hash", () =>
+    verifyRange(
+      root,
+      BigInt(proof.size),
+      BigInt(proof.fromIndex),
+      BigInt(proof.toIndex),
+      raw.map(hex),
+      proof.proof,
+    ),
   );
 }
 /**
@@ -1684,6 +1846,7 @@ async function memberships(
   records: Map<string, Bundle>,
   completeness: unknown,
   checkpointSize: number,
+  computations: Computations,
 ): Promise<{ findings: string[]; failed: boolean }> {
   const raw = certificate.memberships;
   if (!object(raw)) return { findings: ["memberships_absent"], failed: true };
@@ -1735,7 +1898,10 @@ async function memberships(
       !proof ||
       proof.leaf_index !== leaf ||
       proof.size !== checkpointSize ||
-      !(await verifyProof(root, id, proof, leaf))
+      !(await computations.attempt(
+        () => verifyProof(root, id, proof, leaf),
+        true,
+      ))
     )
       findings.push(`membership_proof_invalid:${id}`);
   }
@@ -1748,6 +1914,7 @@ async function memberships(
       last,
       certificate.body_digests,
       statedSeqs(raw),
+      computations,
     );
     findings.push(...leaves.findings);
     leafSeqs = leaves.accounted;
@@ -1805,6 +1972,7 @@ async function nonRecordLeaves(
   last: number,
   bodyDigests: unknown,
   recordSeqs: Set<number>,
+  computations: Computations,
 ): Promise<{ findings: string[]; accounted: Set<number> }> {
   const accounted = new Set<number>();
   if (!Array.isArray(raw))
@@ -1850,8 +2018,11 @@ async function nonRecordLeaves(
       findings.push(`non_record_leaf_malformed:${seq}`);
       continue;
     }
-    const leaf = await paddingLeaf(content);
-    if (leaf !== content.capsule_id || leaf !== digests[seq - first])
+    const leaf = await computations.attempt(() => paddingLeaf(content));
+    if (
+      leaf !== undefined &&
+      (leaf !== content.capsule_id || leaf !== digests[seq - first])
+    )
       findings.push(`non_record_leaf_mismatch:${seq}`);
   }
   return { findings, accounted };
@@ -1867,6 +2038,7 @@ async function paddingLeaf(content: Bundle): Promise<string> {
 async function disclosures(
   raw: unknown,
   records: Map<string, Bundle>,
+  computations: Computations,
 ): Promise<DisclosureResult[]> {
   if (raw === undefined) raw = {};
   if (!object(raw))
@@ -1916,13 +2088,18 @@ async function disclosures(
         });
         continue;
       }
-      let status = DISCLOSURE_MISMATCH;
+      let status: string | undefined = DISCLOSURE_MISMATCH;
       try {
-        if ((await jsonDigest(members[member])) === committed)
-          status = DISCLOSURE_MATCH;
+        status = await computations.attempt(async () =>
+          (await jsonDigest(members[member])) === committed
+            ? DISCLOSURE_MATCH
+            : DISCLOSURE_MISMATCH,
+        );
       } catch {
         /* mismatch */
       }
+      // A member whose digest failed was not compared: it gets no finding.
+      if (status === undefined) continue;
       findings.push({ capsuleId: id, member, status });
     }
   }
@@ -1932,6 +2109,7 @@ async function extensions(
   bundle: Bundle,
   covered: boolean,
   options: VerifyBundleOptions,
+  computations: Computations,
 ): Promise<ExtensionResult[]> {
   const raw = bundle.extensions;
   if (!object(raw)) return [];
@@ -1940,10 +2118,10 @@ async function extensions(
     const interpreter = extensionInterpreter(kind, bundle);
     // composed/v1 is verified here, its member bundles recursively by this
     // same verifier (go/bundle/bundle.go extensions -> VerifyComposed).
-    const composed =
+    const verified =
       kind === COMPOSED_KIND
-        ? {
-            composed: await verifyComposed(
+        ? await computations.attempt(() =>
+            verifyComposed(
               raw[kind],
               (member) => verifyBundle(member, { ...options, strict: false }),
               {
@@ -1961,8 +2139,9 @@ async function extensions(
                   : { responseSignature: options.responseSignature }),
               },
             ),
-          }
-        : {};
+          )
+        : undefined;
+    const composed = verified === undefined ? {} : { composed: verified };
     results.push(
       interpreter === undefined
         ? {
@@ -2382,15 +2561,28 @@ export async function buildVerifiedBundleContext(
   // Every check hashes; with no SHA-256 there is no result (verifyBundle).
   if (digestCapability() === "none") throw new Sha256UnavailableError();
   // Settles ed25519Available() for every reader of this context.
-  const ed25519 = await probeEd25519();
-  const { plain, strict } = await verifyPlainAndStrict(owned, {
-    strict: ed25519,
-    candidateKeys,
-    ...checkpointKeys,
-    ...(options.witnessDirectory === undefined
-      ? {}
-      : { witnessDirectory: deepFreeze(ownedCopy(options.witnessDirectory)) }),
-  });
+  const computations = new Computations();
+  const ed25519 = await computations.attempt(probeEd25519, true);
+  const { plain, strict } = await verifyPlainAndStrict(
+    owned,
+    {
+      strict: ed25519,
+      candidateKeys,
+      ...checkpointKeys,
+      ...(options.witnessDirectory === undefined
+        ? {}
+        : {
+            witnessDirectory: deepFreeze(ownedCopy(options.witnessDirectory)),
+          }),
+    },
+    computations,
+  );
+  // As verifyBundle: a context over a failed computation only says "wrong".
+  computations.rejectUnless(
+    strict === undefined
+      ? provenWrong(plain)
+      : strict.strict.verdict === "INVALID",
+  );
   return contextFrom(
     owned,
     readForViewer(owned, plain, strict),
@@ -2613,7 +2805,8 @@ export const resolveDisclosure = async (
     try {
       if ((await jsonDigest(entry[field])) === committed)
         return { state: "disclosed", payload: entry[field] };
-    } catch {
+    } catch (error) {
+      rethrowComputationFailure(error);
       /* a value JCS cannot render cannot be the committed preimage */
     }
   }
@@ -3277,9 +3470,12 @@ export async function buildEvidenceBundle(
   try {
     signed =
       cose instanceof Uint8Array
-        ? await checkpointMetadata(cose, checkpointKeys)
+        ? await peerCall("checkpoint hash", () =>
+            checkpointMetadata(cose, checkpointKeys),
+          )
         : undefined;
-  } catch {
+  } catch (error) {
+    rethrowComputationFailure(error);
     signed = undefined;
   }
   const tipCount =

@@ -30,7 +30,7 @@ import {
   uint,
   verifyProof,
 } from "./cll-checkpoint.js";
-import { isHex64, jcs, sha256Hex } from "./json.js";
+import { isHex64, jcs, sha256Hex, rethrowComputationFailure } from "./json.js";
 import {
   verifyWitnessReceipts,
   type SignedCheckpointFields,
@@ -158,7 +158,8 @@ const unverified = (): ParentWitnessResult => ({
  * over the parent checkpoint under `directory` (undefined trusts no
  * witness). The links are checked in the draft's order and the first that
  * fails is the result. Never throws on its input; throws CllUnavailableError
- * when the optional peer `@action-state-group/cll` is not installed.
+ * when the optional peer `@action-state-group/cll` is not installed, and
+ * ComputationFailedError when a computation failed.
  * `checkpointKeys`, as in `verifyBundle`, are what the block's earlier and
  * parent checkpoints verify under; given them where cll cannot take keys (a
  * browser build of a cll without `checkpointOutcome`), it throws.
@@ -244,7 +245,8 @@ export async function verifyParentLogWitness(
   let leaf: Uint8Array;
   try {
     leaf = await treeLeaf(logId, size, coveredCose, salt);
-  } catch {
+  } catch (error) {
+    rethrowComputationFailure(error);
     // A salt JCS cannot render (an unpaired surrogate) is no salt.
     return failed("parent_witness_leaf_malformed");
   }
