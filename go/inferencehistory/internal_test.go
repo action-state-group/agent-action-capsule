@@ -64,6 +64,17 @@ func TestPeriodFixedCoversVerdictCounts(t *testing.T) {
 	// A member that neither History, or only the later one, carries breaks nothing.
 	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{build(nil, at), build(nil, at)}))
 	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{build(nil, at), build(member(5), later)}))
+	// The whole cell list is compared: the same total split differently over
+	// two model hashes is a change.
+	split := func(x, y uint64) any {
+		hash := func(h string, v uint64) any {
+			return map[string]any{"unit": "referee_verdicts", "label": "checker", "dimension": h, "value": v}
+		}
+		return map[string]any{"periods": []any{period("2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z",
+			hash("sha256:aa", x), hash("sha256:bb", y), cell(x+y))}}
+	}
+	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{build(split(2, 3), at), build(split(2, 3), at)}))
+	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{build(split(2, 3), at), build(split(3, 2), at)}))
 	// At a later anchor the earlier answer's cells are still carried.
 	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{a, build(member(5), later)}))
 	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, build(member(6), later)}))

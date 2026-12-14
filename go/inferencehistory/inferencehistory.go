@@ -1110,7 +1110,7 @@ func periodFixed(envs []map[string]any) string {
 	for i, earlier := range envs {
 		for j, later := range envs {
 			if i != j && !answeredAt(later).Before(answeredAt(earlier)) {
-				for _, member := range []string{"period_counts", verdictCounts} {
+				for _, member := range []string{periodCounts, verdictCounts} {
 					have := periods(later, member)
 					for k, v := range periods(earlier, member) {
 						if have[k] != v {

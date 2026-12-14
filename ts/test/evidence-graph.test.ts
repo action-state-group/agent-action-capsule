@@ -127,7 +127,7 @@ describe("buildEvidenceGraph", () => {
     for (const disclosures of [null, [], "x"]) {
       await expect(
         buildEvidenceGraph({ ...bundle, disclosures }),
-      ).rejects.toThrow(EvidenceGraphError);
+      ).rejects.toThrow(/disclosures must be an object when present/);
     }
   });
 

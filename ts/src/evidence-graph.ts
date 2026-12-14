@@ -325,7 +325,9 @@ export async function buildEvidenceGraph(
     !Array.isArray(bundle.records) ||
     (Object.hasOwn(bundle, "disclosures") && !isObject(bundle.disclosures))
   ) {
-    throw new EvidenceGraphError("bundle must contain records and disclosures");
+    throw new EvidenceGraphError(
+      "bundle must contain a records array, and disclosures must be an object when present",
+    );
   }
   const records = context.records;
   const rootRecord =
