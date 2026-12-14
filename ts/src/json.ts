@@ -314,7 +314,7 @@ export class Sha256UnavailableError extends Error {
  * `verifyDisclosureEnvelope`) reject with it when nothing else already proves
  * the input invalid. When something does, they return that negative verdict,
  * and what could not be computed is never reported as a pass or a failure.
- * So a returned pass means every computation ran, and a returned failure is
+ * So a returned pass means every computation it rests on ran, and a returned failure is
  * proven without the one that did not.
  */
 export class ComputationFailedError extends Error {

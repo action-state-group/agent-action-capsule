@@ -18,7 +18,6 @@ import {
   JsonNumber,
   setMember,
   Sha256UnavailableError,
-  ComputationFailedError,
   Computations,
   rethrowComputationFailure,
   sha256Hex,
@@ -967,9 +966,9 @@ async function strict(
         findings: witnesses.findings,
         receipts: witnesses.receipts,
       },
-      records: records.filter(
-        (r) => !identityUncomputed.has(r) || r.signature === "invalid",
-      ),
+      // identityOk is a boolean: a record whose identity was not computed is
+      // left out. Its signature finding, if any, is in the claims.
+      records: records.filter((r) => !identityUncomputed.has(r)),
       checkpointAuthenticated: authenticated,
       ...(checkpoint.signed === undefined
         ? {}
@@ -1110,16 +1109,18 @@ async function strictCheckpoint(
   const cose = decodeCose(encoded);
   if (cose === undefined)
     return { claim: fail("checkpoint_signature_malformed") };
-  const signed = await computations.attempt(() =>
+  const own = new Computations();
+  const signed = await own.attempt(() =>
     signedCheckpointFields(cose, checkpointMetadata, checkpointKeys),
   );
+  computations.record(own.failure);
   const missing = (["log_id", "mmr_size", "root"] as const)
     .filter((name) => !Object.hasOwn(stated, name))
     .map((name) => `checkpoint_field_missing:${name}`);
   if (signed === undefined) {
     // A check that could not run says what an uncovered key says: not shown.
     const refusal =
-      computations.failure === undefined
+      own.failure === undefined
         ? await computations.attempt(
             () => checkpointRefusal(cose, checkpointKeys),
             "no-covering-key" as const,

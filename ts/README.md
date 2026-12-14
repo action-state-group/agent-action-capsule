@@ -196,8 +196,8 @@ That is not a failed check. `verifyClass1`, `verifyStore`,
 `buildVerifiedBundleContext` and `verifyDisclosureEnvelope` then reject with
 `ComputationFailedError`, unless the input is already proven wrong without that
 call, in which case they return the negative result and report nothing that
-could not be computed as a pass or a failure. So a returned pass means every
-computation ran, and a returned failure is proven. Catch the error and show
+could not be computed as a pass or a failure. So a returned pass rests only on
+computations that ran, and a returned failure is proven. Catch the error and show
 "not checked"; do not show it as invalid.
 
 ```bash

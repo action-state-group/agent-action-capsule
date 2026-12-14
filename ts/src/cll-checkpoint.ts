@@ -251,7 +251,8 @@ export function parseProof(raw: unknown): MmrInclusionProof | undefined {
 /**
  * A call into cll that hashes. cll rejects with a `HashFailureError` when the
  * platform hash fails, and one that lets the platform's own DOMException
- * through means the same: the computation did not run.
+ * through means the same: the computation did not run. DataError and
+ * NotSupportedError are answers, as in platformCall.
  */
 export async function peerCall<T>(
   operation: string,
@@ -260,9 +261,12 @@ export async function peerCall<T>(
   try {
     return await run();
   } catch (error) {
+    const name = errorName(error);
     if (
-      errorName(error) === "HashFailureError" ||
-      error instanceof DOMException
+      name === "HashFailureError" ||
+      (error instanceof DOMException &&
+        name !== "DataError" &&
+        name !== "NotSupportedError")
     )
       throw new ComputationFailedError(operation, error);
     throw error;

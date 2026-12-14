@@ -678,6 +678,23 @@ function idText(record: Record<string, unknown>): string {
   return `<${id === null ? "null" : Array.isArray(id) ? "array" : typeof id}>`;
 }
 
+/** The attached payload of a COSE_Sign1, as hex; "" when there is none. */
+function envelopePayload(data: Uint8Array): string {
+  try {
+    const reader = new Reader(data);
+    reader.byte();
+    reader.length(4);
+    reader.bytes();
+    reader.byte();
+    return Array.from(reader.bytes(), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("");
+  } catch {
+    // verifyProducerEnvelope refuses the envelope itself.
+    return "";
+  }
+}
+
 async function gradeRecordSignature(
   record: unknown,
   keys: readonly CoseKey[],
@@ -706,11 +723,18 @@ async function gradeRecordSignature(
   try {
     const signature = digitPairs(record.signature, "signature");
     keyId = digitPairs(record.key_id, "key_id");
-    result = await verifyProducerEnvelope(
-      await recordCapsuleId(record),
-      signature,
-      keys,
-    );
+    // Without a Capsule ID, the envelope is still checked against the payload
+    // it carries: what is wrong there is wrong for any Capsule ID.
+    let capsuleId: string;
+    let uncomputed: ComputationFailedError | undefined;
+    try {
+      capsuleId = await recordCapsuleId(record);
+    } catch (error) {
+      if (!(error instanceof ComputationFailedError)) throw error;
+      uncomputed = error;
+      capsuleId = envelopePayload(signature);
+    }
+    result = await verifyProducerEnvelope(capsuleId, signature, keys);
     // -8 names its key by the raw key itself; -49 and -50 by a thumbprint of it.
     const { alg, kid, publicKey } = result;
     let keyMatches: boolean | undefined = false;
@@ -725,6 +749,10 @@ async function gradeRecordSignature(
           ? (uncheckedKeys.get(result) ?? [])
           : [{ kty: KTY_AKP, alg, crv: 0, pub: publicKey }],
       );
+    if (uncomputed !== undefined) {
+      const wrong = !result.ok && result.signatureNotChecked === undefined;
+      if (!wrong && keyMatches !== false) throw uncomputed;
+    }
     if (result.ok && keyMatches === true)
       return { verdict: "authored", messages: [] };
     if (result.signatureNotChecked !== undefined && keyMatches !== false)

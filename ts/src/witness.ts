@@ -701,81 +701,92 @@ export async function verifyWitnessReceipts(
   );
   const malformed = findings.length > 0;
   const results: WitnessReceiptResult[] = [];
+  let failure: ComputationFailedError | undefined;
   for (const record of receipts) {
     if (!isRecord(record)) continue;
-    const tsUrl = record.ts_url as string;
-    const row = witnessRowFor(directory, tsUrl);
-    let outcome: ReceiptOutcome | undefined,
-      withheld: string | undefined,
-      keyId: string | null = null;
-    if (record.is_stub === true)
-      withheld = "stub receipt (never reached a witness)";
-    else if (row === undefined)
-      withheld = "not checked: no directory row for this witness";
-    else {
-      let keys: Uint8Array[] = [];
-      try {
-        keys = await witnessRowKeys(row);
-      } catch (error) {
-        rethrowComputationFailure(error);
-        withheld = `not checked: unusable key in directory row (${String(error)})`;
-      }
-      for (const [index, key] of keys.entries()) {
-        outcome = await verifyReceipt(signed, record, key, cose);
-        if (outcome.ok) {
-          // witnessRowKeys returns one key per key id, in order.
-          keyId = (row.key_ids as string[])[index]!;
-          break;
+    // A receipt that could not be computed is left out, so that it does not
+    // hide what another receipt proves.
+    try {
+      const tsUrl = record.ts_url as string;
+      const row = witnessRowFor(directory, tsUrl);
+      let outcome: ReceiptOutcome | undefined,
+        withheld: string | undefined,
+        keyId: string | null = null;
+      if (record.is_stub === true)
+        withheld = "stub receipt (never reached a witness)";
+      else if (row === undefined)
+        withheld = "not checked: no directory row for this witness";
+      else {
+        let keys: Uint8Array[] = [];
+        try {
+          keys = await witnessRowKeys(row);
+        } catch (error) {
+          rethrowComputationFailure(error);
+          withheld = `not checked: unusable key in directory row (${String(error)})`;
         }
+        for (const [index, key] of keys.entries()) {
+          outcome = await verifyReceipt(signed, record, key, cose);
+          if (outcome.ok) {
+            // witnessRowKeys returns one key per key id, in order.
+            keyId = (row.key_ids as string[])[index]!;
+            break;
+          }
+        }
+        // A check that could not run at all withholds the receipt.
+        if (outcome !== undefined && !outcome.ok && outcome.notChecked) {
+          withheld = outcome.reason;
+          outcome = undefined;
+        }
+        if (outcome === undefined)
+          withheld ??=
+            "not checked: no key in the directory row for this witness";
       }
-      // A check that could not run at all withholds the receipt.
-      if (outcome !== undefined && !outcome.ok && outcome.notChecked) {
-        withheld = outcome.reason;
-        outcome = undefined;
+      const binding = bindingOf(tsUrl);
+      if (outcome?.ok) {
+        results.push({
+          tsUrl,
+          binding,
+          status: "pass",
+          reason: outcome.reason,
+          grade: outcome.grade,
+          keyId,
+          registrationTime: outcome.registrationTime,
+          registrationTimeReason: outcome.registrationTimeReason,
+        });
+      } else if (outcome === undefined) {
+        findings.push(`witness_unverified:${tsUrl}`);
+        results.push({
+          tsUrl,
+          binding,
+          status: "withheld",
+          reason: withheld ?? "not checked",
+          grade: null,
+          keyId: null,
+          registrationTime: null,
+          registrationTimeReason: "receipt_not_passed",
+        });
+      } else {
+        findings.push(`witness_receipt_invalid:${tsUrl}`);
+        results.push({
+          tsUrl,
+          binding,
+          status: "fail",
+          reason: outcome.reason,
+          grade: null,
+          keyId: null,
+          registrationTime: null,
+          registrationTimeReason: "receipt_not_passed",
+        });
       }
-      if (outcome === undefined)
-        withheld ??=
-          "not checked: no key in the directory row for this witness";
-    }
-    const binding = bindingOf(tsUrl);
-    if (outcome?.ok) {
-      results.push({
-        tsUrl,
-        binding,
-        status: "pass",
-        reason: outcome.reason,
-        grade: outcome.grade,
-        keyId,
-        registrationTime: outcome.registrationTime,
-        registrationTimeReason: outcome.registrationTimeReason,
-      });
-    } else if (outcome === undefined) {
-      findings.push(`witness_unverified:${tsUrl}`);
-      results.push({
-        tsUrl,
-        binding,
-        status: "withheld",
-        reason: withheld ?? "not checked",
-        grade: null,
-        keyId: null,
-        registrationTime: null,
-        registrationTimeReason: "receipt_not_passed",
-      });
-    } else {
-      findings.push(`witness_receipt_invalid:${tsUrl}`);
-      results.push({
-        tsUrl,
-        binding,
-        status: "fail",
-        reason: outcome.reason,
-        grade: null,
-        keyId: null,
-        registrationTime: null,
-        registrationTimeReason: "receipt_not_passed",
-      });
+    } catch (error) {
+      if (!(error instanceof ComputationFailedError)) throw error;
+      failure = error;
     }
   }
   const statuses = new Set(results.map((result) => result.status));
+  // Only a failure is proven without the receipt that was not computed.
+  if (failure !== undefined && !malformed && !statuses.has("fail"))
+    throw failure;
   return {
     status:
       malformed || statuses.has("fail")

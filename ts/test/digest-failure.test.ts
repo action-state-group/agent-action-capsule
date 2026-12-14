@@ -3,8 +3,10 @@
 // (ComputationFailedError), and a record that is wrong without that call must
 // still read as wrong.
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { verifyBundle } from "../src/bundle.js";
+import { buildVerifiedBundleContext, verifyBundle } from "../src/bundle.js";
 import { peerCall } from "../src/cll-checkpoint.js";
 import { verifyDisclosureEnvelope } from "../src/disclosure-envelope.js";
 import {
@@ -74,6 +76,13 @@ const digestOf =
     new TextDecoder().decode(args[1] as Uint8Array).includes(text)
       ? operationError()
       : undefined;
+
+/** Every platform call one run makes. */
+async function calls(run: () => Promise<unknown>): Promise<number> {
+  let count = 0;
+  await failing(() => void count++, run);
+  return count;
+}
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -169,11 +178,25 @@ describe("verifyRecordSignature", () => {
   it("reads a key_id naming another key invalid beside a failed verify", async () => {
     const { bundle } = await sealed();
     const record = { ...records(bundle)[0]!, key_id: TEST_KEYS.b };
-    for (const method of ["importKey", "verify"] as const) {
+    for (const method of ["digest", "importKey", "verify"] as const) {
       const graded = await failing(every(method), () =>
         verifyRecordSignature(record),
       );
       expect(graded.verdict, method).toBe("invalid");
+    }
+  });
+
+  it("reads a broken envelope invalid beside a failed digest", async () => {
+    const { bundle } = await sealed();
+    const record = records(bundle)[0]!;
+    const signature = record.signature as string;
+    const flipped =
+      signature.slice(0, -2) + (signature.endsWith("00") ? "01" : "00");
+    for (const broken of [flipped, "d28440a0"]) {
+      const graded = await failing(every("digest"), () =>
+        verifyRecordSignature({ ...record, signature: broken }),
+      );
+      expect(graded.verdict, broken).toBe("invalid");
     }
   });
 
@@ -249,13 +272,6 @@ describe("verifyDisclosureEnvelope", () => {
 });
 
 describe("verifyBundle", () => {
-  /** Every platform call one run makes. */
-  async function calls(run: () => Promise<unknown>): Promise<number> {
-    let count = 0;
-    await failing(() => void count++, run);
-    return count;
-  }
-
   it("verifies the fixture when nothing fails", async () => {
     const { bundle } = await sealed();
     const result = await verifyBundle(bundle, { strict: true });
@@ -299,20 +315,26 @@ describe("verifyBundle", () => {
     };
     const run = () => verifyBundle(altered, { strict: true });
     const total = await calls(run);
-    let returned = 0;
     for (let failed = 0; failed < total; failed++) {
-      const result = await failing(
-        (_method, call) => (call === failed ? operationError() : undefined),
-        run,
-      ).catch((error: unknown) => {
+      // Only the altered record's own digest is needed to prove it altered.
+      let needed = false;
+      const result = await failing((method, call, args) => {
+        if (call !== failed) return undefined;
+        if (method === "digest") {
+          const text = new TextDecoder().decode(args[1] as Uint8Array);
+          needed =
+            text.includes('"action_id":"second"') &&
+            !text.includes('"action_id":"first"');
+        }
+        return operationError();
+      }, run).catch((error: unknown) => {
         expect(error).toBeInstanceOf(ComputationFailedError);
         return undefined;
       });
-      if (result === undefined) continue;
-      returned++;
-      expect(result.strict.verdict, `call ${failed}`).toBe("INVALID");
+      if (result === undefined)
+        expect(needed, `call ${failed} of ${total} rejected`).toBe(true);
+      else expect(result.strict.verdict, `call ${failed}`).toBe("INVALID");
     }
-    expect(returned).toBeGreaterThan(0);
 
     // The other record's digest fails: the altered one still reads altered,
     // and the one that could not be computed is not called wrong.
@@ -325,6 +347,84 @@ describe("verifyBundle", () => {
     expect(result.capsuleResults[ids.first!]).toBeUndefined();
     for (const claim of result.strict.claims)
       expect(claim.status, claim.name).not.toBe("pass");
+  });
+});
+
+describe("verifyBundle beside a failed computation", () => {
+  it("still finds a bad checkpoint signature", async () => {
+    const { bundle } = await sealed();
+    const checkpoint = bundle.checkpoint as Obj;
+    const cose = Buffer.from(checkpoint.cose as string, "base64url");
+    cose[cose.length - 1]! ^= 1;
+    const result = await failing(digestOf("first-input"), () =>
+      verifyBundle(
+        {
+          ...bundle,
+          checkpoint: { ...checkpoint, cose: cose.toString("base64url") },
+        },
+        { strict: true },
+      ),
+    );
+    expect(result.strict.verdict).toBe("INVALID");
+    expect(result.strict.claims.flatMap((claim) => claim.findings)).toContain(
+      "checkpoint_signature_invalid",
+    );
+  });
+
+  it("states no identity for a record it could not compute", async () => {
+    const { bundle, ids } = await sealed();
+    const [first, second] = records(bundle) as [Obj, Obj];
+    const swapped = {
+      ...bundle,
+      records: [{ ...first, key_id: TEST_KEYS.b }, second],
+    };
+    const result = await failing(digestOf('"action_id":"first"'), () =>
+      verifyBundle(swapped, { strict: true }),
+    ).catch((error: unknown) => error);
+    if (result instanceof ComputationFailedError) return;
+    const strict = (result as Awaited<ReturnType<typeof verifyBundle>>).strict!;
+    expect(strict.verdict).toBe("INVALID");
+    expect(strict.records.map((r) => r.capsuleId)).not.toContain(ids.first);
+  });
+
+  it("builds a context only when it says the Bundle is wrong", async () => {
+    const { bundle } = await sealed();
+    await expect(
+      failing(every("digest"), () => buildVerifiedBundleContext(bundle)),
+    ).rejects.toBeInstanceOf(ComputationFailedError);
+  });
+
+  it("stays invalid on a malformed witness receipt, whatever fails", async () => {
+    const vectors = JSON.parse(
+      readFileSync(
+        resolve(process.cwd(), "../vectors/bundle/strict/vectors.json"),
+        "utf8",
+      ),
+    ) as { witness_directory: unknown; cases: { id: string; bundle: Obj }[] };
+    const { bundle } = vectors.cases.find(
+      (testCase) => testCase.id === "pos-witness-cll",
+    )!;
+    const checkpoint = bundle.checkpoint as Obj;
+    const [receipt] = checkpoint.witnesses as unknown[];
+    for (const witnesses of [
+      [receipt, 1],
+      [1, receipt],
+    ]) {
+      const run = () =>
+        verifyBundle(
+          { ...bundle, checkpoint: { ...checkpoint, witnesses } },
+          { strict: true, witnessDirectory: vectors.witness_directory },
+        );
+      const total = await calls(run);
+      for (let failed = 0; failed < total; failed++) {
+        const result = await failing(
+          (_method, call) => (call === failed ? operationError() : undefined),
+          run,
+        );
+        expect(result.strict.verdict, `call ${failed}`).toBe("INVALID");
+        expect(result.strict.witnesses?.status, `call ${failed}`).toBe("fail");
+      }
+    }
   });
 });
 
@@ -352,9 +452,13 @@ describe("a failed hash inside cll", () => {
       await expect(
         peerCall("hash", () => Promise.reject(error)),
       ).rejects.toBeInstanceOf(ComputationFailedError);
-    const other = new TypeError("not a proof");
-    await expect(peerCall("hash", () => Promise.reject(other))).rejects.toBe(
-      other,
-    );
+    for (const other of [
+      new TypeError("not a proof"),
+      new DOMException("bad key", "DataError"),
+      new DOMException("no algorithm", "NotSupportedError"),
+    ])
+      await expect(peerCall("hash", () => Promise.reject(other))).rejects.toBe(
+        other,
+      );
   });
 });
