@@ -138,7 +138,7 @@ together.
 | `vectors/cll-material/` | `spec/interop-profile-v3.md` §6.2.1 | respond, verify | 184 |
 | `vectors/anchor-witness-v1/` | `spec/interop-profile-v3.md` §6.2.2 | verify | 74 |
 | `vectors/coverage-declaration-v0/` | `spec/interop-profile-v3.md` §6.7 | evaluate, verify | 13 |
-| `vectors/controller-binding-v0/` | `spec/controller-binding-v0.md` | verify | 96 |
+| `vectors/controller-binding-v0/` | `spec/controller-binding-v0.md` | verify | 104 |
 | `vectors/person-signature-v0/` | `spec/person-signature-v0.md` | verify | 55 |
 
 ## Evaluate, judge and report

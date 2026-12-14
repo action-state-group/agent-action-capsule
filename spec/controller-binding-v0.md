@@ -85,7 +85,7 @@ A binding record is a JSON object with exactly these members, plus the ones its 
 |---|---|
 | `binding_version` | the text string `controller-binding/0` |
 | `claim` | one claim type of §3.2 |
-| `method` | a verification method token: one of §3.2 for that claim type, or one this revision does not define |
+| `method` | a verification method token: one of §3.2 for that claim type, or one this revision does not define for a binding record. `jwt_es256_pop/0` is defined only for the JWT form (§3.4), so a binding record that names it is well formed and its signatures are `NOT_CHECKED`, as under any method a verifier does not implement |
 | `keys` | an array of exactly two distinct key identifiers, in ascending order, each in the form its key type gives (§3.3) |
 | `key_types` | OPTIONAL: an array of exactly two key type tokens (§3.3), one per entry of `keys` and in its order. When it is absent, both keys are `ed25519` |
 | `issued_at` | a time: the ceremony, as the signers state it |
@@ -194,24 +194,25 @@ other octets are malformed.
   | `iss` | a non-empty text string: the issuer as the signers state it. A verifier compares it with nothing |
   | `sub` | the Ed25519 key, as an `ed25519` key identifier (§3.3) |
   | `kid` | the header's `kid`, the same text |
-  | `iat` | a NumericDate (RFC 7519 §2) written as an integer, from 0 to 253402300799: seconds since 1970-01-01T00:00:00Z, leap seconds ignored. The bound is 9999-12-31T23:59:59Z, so each is a time of IP §5.2 |
+  | `iat` | a NumericDate (RFC 7519 §2) written as an integer (no fraction or exponent; `-0` is 0), from 0 to 253402300799: seconds since 1970-01-01T00:00:00Z, leap seconds ignored. The bound is 9999-12-31T23:59:59Z, so each is a time of IP §5.2 |
   | `exp` | a NumericDate in the same form, greater than `iat` |
   | `pop` | 128 lowercase hexadecimal characters: the Ed25519 key's signature (below) |
   | `cnf` | OPTIONAL: exactly `{"jwk": {"kty": "OKP", "crv": "Ed25519", "x": <x>}}` (RFC 7800 §3.2), where `<x>` is the unpadded base64url of the 32 octets of `sub` |
 
-- Neither object has a duplicate member name.
+- Each decoded segment is UTF-8 JSON (RFC 8259) with no byte order mark, and neither object has a
+  duplicate member name.
 
 | `typ` | Accepted |
 |---|---|
 | `capsule-key-binding+jwt` | a P-256 agent key binding an Ed25519 capsule signing key |
 | `arbiter-key-binding+jwt` | a P-256 report key binding an Ed25519 arbiter key |
 
-A `typ` this table does not list is malformed. Both values name the same binding, and a verifier
-reports no difference between them.
+A `typ` this table does not list, or one that is not a text string, is malformed. Both values
+give the same claim and method, and a verifier reports no difference between them.
 
 **The P-256 key.** The JWT names the P-256 key only by its thumbprint. The key itself is delivered
 beside the JWT as a JSON Web Key (RFC 7517) with `kty` `EC`, `crv` `P-256` and `x` and `y` each the
-unpadded base64url of 32 octets; other members are ignored. How it is delivered, and which key a
+unpadded base64url of 32 octets; other members are ignored, whatever JSON values they hold. How it is delivered, and which key a
 verifier accepts for a past time, is the using profile's choice: this document defines no trust
 policy and no key registry. A verifier uses the delivered JWK whose RFC 7638 thumbprint is `kid`.
 Its key identifier is that point in the SEC 1 compressed form of the `p256` key type (§3.3).
@@ -252,11 +253,13 @@ Each key signs the other's identifier: the P-256 key signs `sub`, and the Ed2551
 the thumbprint of the P-256 key. `pop` does not cover `typ` or `cnf`; only the P-256 key signs
 those.
 
-**Binding digest.** The binding digest of a JWT binding is the SHA-256 of the ASCII octets of
-`<header>.<payload>`. It covers `pop` but not the JWS signature, so it is the same for both
-encodings of that signature and for a JWT the P-256 key signs again. It never equals the digest
-of a binding record: a binding record's signing input starts with `{`, and a JWT's with a
-base64url character. A revocation statement (§5) and a declared list (§5.1) name a JWT binding by
+**Binding digest.** The binding digest of a JWT binding is the SHA-256 of the UTF-8 octets of the
+JCS serialization of the JSON object of the payload's members `iss`, `sub`, `kid`, `iat`, `exp`
+and `pop`: what `pop` signs, and `pop`. It covers neither the header nor `cnf` nor the JWS
+signature, and it does not depend on how the payload is spelled. So every JWT the P-256 key signs
+over the same `pop`, whatever its `typ`, `cnf`, member order or signature encoding, is the same
+binding, and one revocation statement withdraws them all. It never equals the digest of a binding
+record, whose signed object has the member `binding_version`. A revocation statement (§5) and a declared list (§5.1) name a JWT binding by
 this digest, as they name a binding record, and each statement's `sig` is made as §4.1 gives for
 its `key_id`'s type.
 
@@ -637,17 +640,18 @@ spelling wherever it is compared or stored.
 
 ### 9.6 A JWT binding
 
-A JWT binding carries no `nonce`. Its binding digest (§3.4) depends only on the two keys, `typ`,
-`iss`, `iat`, `exp` and `cnf`, which a party that has the P-256 key and a list of candidate
-Ed25519 keys can guess, the times to the second. A listed digest of a JWT binding can therefore be
-matched to its keys, which a `nonce` prevents for a binding record (§9.3, §9.5). A key holder that
-wants the link kept to the parties it shows the binding to SHOULD use a binding record with a
-`nonce` instead.
+A JWT binding carries no `nonce`. Its binding digest (§3.4) covers `pop`, which only the Ed25519
+key holder can make, so a party that has only the two keys cannot compute it. But Ed25519
+signatures are deterministic (RFC 8032): anyone who has seen the JWT, or any JWT with the same
+`iss`, `sub`, `kid`, `iat` and `exp`, has `pop` and can match a listed digest to its keys. A
+binding record's `nonce` stays secret where the record is not shown (§9.3, §9.5); a JWT's `pop`
+travels in every copy of the JWT. A key holder that wants the link kept to the parties it shows the
+binding to SHOULD use a binding record with a `nonce` instead.
 
-Two JWT bindings with the same header and payload have the same digest, whichever P-256 signature
-each carries, and they are one binding: one revocation statement withdraws both. Ed25519
-signatures are deterministic (RFC 8032), so `pop` is the same in both. A key holder that means two
-separate bindings gives them different times.
+The P-256 key holder can sign a new JWT around an existing `pop` alone: another `typ`, no `cnf`,
+another spelling of the payload. The digest leaves all of these out, so the new JWT is the same
+binding, and a revocation statement by either key withdraws it too. A key holder that means two
+separate bindings gives them different times, which changes `pop`.
 
 ECDSA lets anyone who sees a JWS signature (r, s) make (r, n − s), which also verifies. The JWT
 form accepts both, because a JOSE library does not normalize s, and nothing a verifier compares
@@ -747,6 +751,10 @@ These formats are fixed for the vectors only and are not registered:
 | `p256-revoked-high-s` | the same revocation with its signature's s replaced by n − s: it does not apply, revocation `NOT_CHECKED` |
 | `jwt-valid` | a JWT binding (§3.4) of a half's Ed25519 key to a `p256` key, with `cnf`, its JWK delivered: form, signatures and window `PASS`. It does not bind the pair: `NOT_CHECKED` |
 | `jwt-valid-high-s` | the same JWT with its ES256 s replaced by n − s: signatures `PASS`, and the same binding digest (§9.6) |
+| `jwt-sub-sorts-first` | a JWT binding whose Ed25519 key sorts before its P-256 key, so `keys` lists `sub` first: `PASS` |
+| `jwt-iat-negative-zero` | `iat` is written `-0`, which is 0: form, signatures and window `PASS` |
+| `jwt-exp-max` | `exp` is 253402300799, 9999-12-31T23:59:59Z: `PASS` |
+| `jwt-key-extra-members` | the delivered JWK carries `ext`, `key_ops` and a member whose number no double holds, all ignored: `PASS` |
 | `jwt-valid-arbiter` | a JWT binding with `typ` `arbiter-key-binding+jwt` and no `cnf`: `PASS` |
 | `jwt-window-bounds` | `iat` is the first half's time and `exp` one second after the second's: window `PASS` |
 | `jwt-key-missing` | no JWK is delivered: signatures `NOT_CHECKED`, and no bound keys are reported |
@@ -760,6 +768,7 @@ These formats are fixed for the vectors only and are not registered:
 | `jwt-sig-der` | the JWS signature is DER, not r and s in 64 octets: signatures `FAIL` |
 | `jwt-alg-es384` | the header's `alg` is `ES384`: form `FAIL` |
 | `jwt-typ-unknown` | the header's `typ` is `JWT`: form `FAIL` |
+| `jwt-typ-not-text` | the header's `typ` is an array holding an accepted value: form `FAIL` |
 | `jwt-header-extra-member` | the header carries `cty`: form `FAIL` |
 | `jwt-kid-mismatch` | the payload's `kid` is not the header's: form `FAIL` |
 | `jwt-cnf-mismatch` | `cnf.jwk` names another key than `sub`: form `FAIL` |
@@ -768,11 +777,14 @@ These formats are fixed for the vectors only and are not registered:
 | `jwt-iat-not-before-exp` | `iat` equals `exp`: form `FAIL` |
 | `jwt-iat-fractional` | `iat` is written with a fraction: form `FAIL` |
 | `jwt-iat-text` | `iat` is a text string: form `FAIL` |
+| `jwt-exp-past-max` | `exp` is 253402300800, after 9999-12-31T23:59:59Z: form `FAIL` |
+| `jwt-payload-bom` | the payload's JSON starts with a UTF-8 byte order mark: form `FAIL` |
 | `jwt-sub-uppercase` | `sub` is uppercase hexadecimal: form `FAIL` |
 | `jwt-padded` | the signature segment carries base64 padding, so the octets are neither a JWT nor a JSON object: form `FAIL` |
 | `jwt-segment-noncanonical` | the signature segment's last character sets bits base64url leaves unused: form `FAIL` |
 | `jwt-revoked-p256` | a revocation by the `p256` key naming `jwt-valid`'s digest, before the halves, given beside `jwt-valid-high-s`: revocation `FAIL`, since the two are one binding (§9.6) |
 | `jwt-revoked-ed25519` | a revocation by the Ed25519 key, before the halves: revocation `FAIL` |
+| `jwt-revoked-reissued` | the P-256 key signs a new JWT over `jwt-valid`'s `pop`, with `typ` `arbiter-key-binding+jwt` and no `cnf`; the Ed25519 key's revocation of `jwt-valid` withdraws it: revocation `FAIL` (§9.6) |
 | `jwt-revoked-high-s` | a revocation by the `p256` key whose signature is high-S: it does not apply (§4.1), revocation `NOT_CHECKED` |
 | `jwt-expired` | `exp` is the second half's time, so T < `exp` fails for it: window `FAIL` |
 

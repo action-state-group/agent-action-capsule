@@ -160,10 +160,12 @@ method in `opts.CredentialVerifiers`, which holds the caller's own trust
 policy. It runs `../vectors/controller-binding-v0/`.
 
 `cross_language binding` is the same check on stdin and stdout. Stdin is one
-JSON object: `binding` (the record's text as received), `at` (the times, in
-the form `YYYY-MM-DDTHH:MM:SSZ`), and optionally `revocations` (statements'
-text), `credential` (its text), `key` (a key the binding must name, such as
-a node's evidence key) and `revocation_list`. That is an object with
+JSON object: `binding` (the record's text as received, or a JWT binding's
+compact JWS), `at` (the times, in the form `YYYY-MM-DDTHH:MM:SSZ`), and
+optionally `revocations` (statements' text), `credential` (its text), `jwks`
+(the text of each JSON Web Key delivered beside a JWT binding, CB section 3.4),
+`key` (a key identifier the binding must name, such as a node's evidence key)
+and `revocation_list`. That is an object with
 `declaration` (the CB section 5.1 declaration, a JSON object), `list` (the
 list's text as received) and optionally `evaluated_at` (the evaluation time;
 the current time when absent). A declaration that is a JSON object but not in

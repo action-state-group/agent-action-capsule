@@ -287,7 +287,7 @@ class Rules:
     jwt_pop_five: bool = True               # §3.4: pop signs iss, sub, kid, iat and exp, nothing else
     jwt_key_by_kid: bool = True             # §3.4: the delivered JWK whose thumbprint is kid
     jwt_cnf_is_sub: bool = True             # §3.4: cnf.jwk names sub
-    jwt_digest_signing_input: bool = True   # §3.4: the digest leaves the JWS signature out
+    jwt_digest_pop_members: bool = True     # §3.4: the digest is of what pop signs, and pop
 
 
 SPEC = Rules()
@@ -517,7 +517,7 @@ def jwt_parts(token: str, rules: Rules) -> tuple[dict, dict, bytes] | None:
     except (ValueError, UnicodeDecodeError):
         return None
     if not (isinstance(header, dict) and set(header) == {"alg", "typ", "kid"} and header["alg"] == "ES256"
-            and header["typ"] in JWT_TYPES and isinstance(header["kid"], str) and len(header["kid"]) == 43
+            and isinstance(header["typ"], str) and header["typ"] in JWT_TYPES and isinstance(header["kid"], str) and len(header["kid"]) == 43
             and b64url(header["kid"]) is not None):
         return None
     if not (isinstance(payload, dict) and set(payload) - {"cnf"} == {"iss", "sub", "kid", "iat", "exp", "pop"}):
@@ -561,7 +561,8 @@ def jwt_binding(case: dict, times: list[str], rules: Rules) -> dict:
                 "binds_pair": False, "applies": False, "proves": []}
     header, payload, sig = parts
     signing_input = token.rsplit(".", 1)[0].encode()
-    digest = sha(signing_input if rules.jwt_digest_signing_input else token.encode())
+    digest = sha(jcs({k: payload[k] for k in ("iss", "sub", "kid", "iat", "exp", "pop")})
+                 if rules.jwt_digest_pop_members else signing_input)
     found = jwk_key(case, header["kid"], rules)
     sub = payload["sub"]
     keys, types = [sub], ["ed25519"]
@@ -667,7 +668,7 @@ def comparable(expected: dict) -> dict:
 
 
 def test_corpus_shape_and_pins():
-    assert DATA["count"] == len(CASES) == 96
+    assert DATA["count"] == len(CASES) == 104
     assert sha(DATA["contract"]["document_jcs"].encode()) == DATA["contract"]["contract_digest"]
     for case in CASES:
         assert case["pins"]["contract_digest"] == DATA["contract"]["contract_digest"]
@@ -675,7 +676,9 @@ def test_corpus_shape_and_pins():
         assert case["source"].startswith("derived: ")
         jwt = case["inputs"]["binding"]["media_type"] == "application/jwt"
         assert jwt == bool(JWT.fullmatch(case["inputs"]["binding"]["octets_text"])) or case["id"] == "jwt-padded"
-        objects = [*case["inputs"]["halves"], *case["inputs"].get("revocations", []), *case["inputs"].get("jwks", [])]
+        # jwt-key-extra-members' JWK holds 1e400, which has no JCS form.
+        jwks = [] if case["id"] == "jwt-key-extra-members" else case["inputs"].get("jwks", [])
+        objects = [*case["inputs"]["halves"], *case["inputs"].get("revocations", []), *jwks]
         for o in objects + ([] if jwt else [case["inputs"]["binding"]]):
             text = o["octets_text"]
             if case["id"] == "nostr-created-at-negative-zero" and o is case["inputs"]["binding"]:
@@ -804,7 +807,7 @@ DEFECTS = {
     "pop signs the whole payload but pop": replace(SPEC, jwt_pop_five=False),
     "the first delivered JWK is the JWT's key": replace(SPEC, jwt_key_by_kid=False),
     "cnf is not compared with sub": replace(SPEC, jwt_cnf_is_sub=False),
-    "a JWT binding's digest covers its signature": replace(SPEC, jwt_digest_signing_input=False),
+    "a JWT binding's digest is its JWS signing input": replace(SPEC, jwt_digest_pop_members=False),
 }
 
 

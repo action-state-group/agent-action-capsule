@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"regexp"
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/controllerbinding"
@@ -18,6 +19,9 @@ import (
 // profile declared complete (CB §5.1); at is the times T; key is the key the
 // binding must name, such as a node's advertised evidence key; jwks are the
 // JSON Web Keys delivered beside a JWT binding (CB §3.4), as text.
+// p256Key is a p256 key identifier, the SEC 1 compressed point (CB §3.3).
+var p256Key = regexp.MustCompile(`^0[23][0-9a-f]{64}$`)
+
 var bindingMembers = map[string]bool{"binding": true, "revocations": false, "revocation_list": false,
 	"credential": false, "at": true, "key": false, "jwks": false}
 
@@ -167,8 +171,9 @@ func readBindingInput(raw []byte) ([]byte, []time.Time, string, controllerbindin
 	var key string
 	if k, present := input["key"]; present {
 		key, ok = k.(string)
-		if !ok || !evidencerequest.IsDigest(key) {
-			return nil, nil, "", opts, fmt.Errorf("key is not 64 lowercase hex characters")
+		// A p256 key identifier (CB §3.3) is 66 lowercase hex characters.
+		if !ok || (!evidencerequest.IsDigest(key) && !p256Key.MatchString(key)) {
+			return nil, nil, "", opts, fmt.Errorf("key is not a key identifier: 64 lowercase hex characters, or 66 starting 02 or 03")
 		}
 	}
 	return []byte(record), ts, key, opts, nil

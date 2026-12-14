@@ -859,7 +859,9 @@ const B64URL =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 /** The largest iat or exp: 9999-12-31T23:59:59Z, a time of IP §5.2. */
 const MAX_NUMERIC_DATE = 253402300799n;
+/** What `pop` signs, and with `pop` the binding digest's members (CB §3.4). */
 const POP_MEMBERS = ["iss", "sub", "kid", "iat", "exp"] as const;
+const DIGEST_MEMBERS = [...POP_MEMBERS, "pop"] as const;
 
 const latin1 = (bytes: Uint8Array): string =>
   Array.from(bytes, (b) => String.fromCharCode(b)).join("");
@@ -894,11 +896,12 @@ function b64url(segment: string): Uint8Array | undefined {
   return b64urlEncode(out) === segment ? out : undefined;
 }
 
+/** An integer NumericDate from 0 to 9999-12-31T23:59:59Z; -0 is 0 (CB §3.4). */
 function numericDate(value: unknown): bigint | undefined {
-  if (!(value instanceof JsonNumber) || !/^[0-9]+$/u.test(value.raw))
+  if (!(value instanceof JsonNumber) || !/^-?[0-9]+$/u.test(value.raw))
     return undefined;
   const n = BigInt(value.raw);
-  return n <= MAX_NUMERIC_DATE ? n : undefined;
+  return n >= 0n && n <= MAX_NUMERIC_DATE ? n : undefined;
 }
 
 interface Jwt {
@@ -912,6 +915,8 @@ interface Jwt {
 }
 
 function decodeObject(raw: Uint8Array): Obj | undefined {
+  // A byte order mark is not JSON (CB §3.4); TextDecoder would drop it.
+  if (raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf) return undefined;
   try {
     const value = decodeStrictJson(raw);
     return isObject(value) ? value : undefined;
@@ -1025,7 +1030,9 @@ async function verifyJwt(
     return { properties, proves };
   }
   properties[PROPERTY_FORM] = STATUS_PASS;
-  const bindingDigest = hex(sha256(j.signingInput));
+  const digested: Obj = {};
+  for (const name of DIGEST_MEMBERS) digested[name] = j.payload[name]!;
+  const bindingDigest = hex(sha256(jcs(digested)));
   // Until the P-256 key is known, the binding names no pair; a revocation by
   // sub is still read.
   let keys: readonly string[] = [j.sub];

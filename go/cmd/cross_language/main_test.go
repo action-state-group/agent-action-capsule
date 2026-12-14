@@ -138,7 +138,7 @@ func bindingCases(t *testing.T) []bindingCase {
 		Cases []bindingCase `json:"cases"`
 	}
 	require.NoError(t, json.Unmarshal(data, &vectors))
-	require.Len(t, vectors.Cases, 96)
+	require.Len(t, vectors.Cases, 104)
 	return vectors.Cases
 }
 
@@ -407,4 +407,37 @@ func TestBindingMalformedDeclarationDoesNotCount(t *testing.T) {
 	code, report = run(c.Inputs.RevocationList.OctetsText)
 	require.Equal(t, 1, code, "an entry that applies still revokes")
 	require.Equal(t, "FAIL", report["properties"].(map[string]any)["controller_binding_revocation"])
+}
+
+// A p256 key identifier (CB §3.3) is a key the binding may be asked to name:
+// a JWT binding applies under its P-256 key, and an expired one does not.
+func TestBindingP256Key(t *testing.T) {
+	for id, wantCode := range map[string]int{"jwt-valid": 0, "jwt-expired": 1} {
+		t.Run(id, func(t *testing.T) {
+			i := slices.IndexFunc(bindingCases(t), func(c bindingCase) bool { return c.ID == id })
+			require.GreaterOrEqual(t, i, 0)
+			c := bindingCases(t)[i]
+			var key string
+			for _, k := range c.Expected.Binding.Keys {
+				if len(k) == 66 {
+					key = k
+				}
+			}
+			require.NotEmpty(t, key)
+			var at, jwks []any
+			for _, h := range c.Inputs.Halves {
+				var half struct {
+					IssuedAt string `json:"issued_at"`
+				}
+				require.NoError(t, json.Unmarshal([]byte(h.OctetsText), &half))
+				at = append(at, half.IssuedAt)
+			}
+			for _, k := range c.Inputs.JWKs {
+				jwks = append(jwks, k.OctetsText)
+			}
+			code, _, errText := runBinding(t, map[string]any{"binding": c.Inputs.Binding.OctetsText, "at": at,
+				"key": key, "jwks": jwks})
+			require.Equal(t, wantCode, code, errText)
+		})
+	}
 }
