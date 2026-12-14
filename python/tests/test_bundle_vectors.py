@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -104,6 +105,44 @@ def _case(name):
         # binding (not just the two endpoints) must reject it.
         bundle["completeness_certificate"]["body_digests"][1] = "aa" * 32
     return bundle
+
+
+BUNDLES = VECTORS / "bundles"
+
+
+def _bundle_bytes(name):
+    """The published bytes of a case's Bundle: sorted keys, one trailing newline."""
+    return (json.dumps(_case(name), sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+if os.environ.get("AAC_WRITE_VECTORS") == "1":  # regenerate vectors/bundle/bundles/
+    BUNDLES.mkdir(exist_ok=True)
+    for _entry in MANIFEST["cases"]:
+        (BUNDLES / (_entry["name"] + ".json")).write_bytes(_bundle_bytes(_entry["name"]))
+
+
+def test_published_bundles_are_exactly_the_14_cases():
+    names = {c["name"] for c in MANIFEST["cases"]}
+    assert len(names) == len(MANIFEST["cases"]) == 14
+    assert {p.name for p in BUNDLES.iterdir()} == {name + ".json" for name in names}
+
+
+@pytest.mark.parametrize("case", MANIFEST["cases"], ids=lambda c: c["name"])
+def test_published_bundle_file_is_what_the_verdict_is_computed_over(case):
+    raw = (BUNDLES / (case["name"] + ".json")).read_bytes()
+    # Byte for byte: a changed digit, number spelling or newline is a different file.
+    assert raw == _bundle_bytes(case["name"])
+    result = verify_bundle(json.loads(raw))
+    expected = case["expected"]
+    assert result.graph_closure.status == expected["graph_closure"]
+    assert result.interval_coverage.status == expected["interval_coverage"]
+    assert result.per_record_membership.status == expected["per_record_membership"]
+    if "interval_findings" in expected:
+        assert sorted(result.interval_coverage.findings) == sorted(expected["interval_findings"])
+    if "membership_findings" in expected:
+        assert sorted(result.per_record_membership.findings) == sorted(expected["membership_findings"])
+    if "disclosures" in expected:
+        assert sorted(item.status for item in result.disclosures) == sorted(expected["disclosures"])
 
 
 @pytest.mark.parametrize("case", MANIFEST["cases"], ids=lambda c: c["name"])

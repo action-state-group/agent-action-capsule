@@ -1,0 +1,1 @@
+- `vectors/bundle/bundles/` publishes the Bundle of each of the 14 cases of `vectors/bundle/vectors.json` as a JSON file, so an implementer no longer builds them from the case descriptions; `test_bundle_vectors.py` fails when a file differs by a byte from the reference builder or gives a result other than the case's `expected` (agent-action-capsule#954).

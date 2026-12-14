@@ -12,6 +12,23 @@ proof shape in `completeness_certificate`: endpoint `range_proof` plus a
 detached `memberships` map. The latter prevents an MMR proof from changing the
 Capsule ID that it proves.
 
+## The 14 Bundles (`bundles/`)
+
+`bundles/<case name>.json` is the Bundle that the case of the same name in
+`vectors.json` is verified over, one file per case. A file is the Bundle
+written by Python's `json.dumps(bundle, sort_keys=True)` (default separators)
+followed by one newline, UTF-8. Parse the file, run the verifier on it and
+compare with the case's `expected`. `neg-closure-depth-unsafe` carries
+`closure_depth` 9007199254740992 (2^53), which JCS refuses, so that file is
+JSON but not JCS input. `neg-producer-asserted-checkpoint` and `pos-valid-bundle`
+are the same Bundle: the unsigned checkpoint is the builder's default, and the
+case pins how that Bundle is reported.
+
+`python/tests/test_bundle_vectors.py` fails when a file differs by one byte
+from what the reference builder produces, or when the parsed file gives a
+result other than `expected`. Regenerate the files by running that test with
+`AAC_WRITE_VECTORS=1`. `SHA256SUMS` lists every file.
+
 ## Independent derivation
 
 For the valid case, the root Capsule canonical preimage is:

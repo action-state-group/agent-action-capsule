@@ -20,6 +20,9 @@ INDEX = os.path.join(ROOT, "VECTORS.md")
 # Directories under vectors/ that only group sets: each child needs its own row.
 # `bundle` also holds sets of its own, so its direct files are rows too.
 CONTAINERS = ("adapters", "bundle", "evidence-layer")
+# Directories that hold the inputs of a row already listed, not a set of their own:
+# the Bundles of the 14 cases of vectors/bundle/vectors.json.
+INPUT_DIRS = ("bundle/bundles",)
 
 
 def jload(rel):
@@ -183,6 +186,8 @@ def required_paths():
             continue
         if name in CONTAINERS:
             for child in sorted(os.listdir(full)):
+                if f"{name}/{child}" in INPUT_DIRS:
+                    continue
                 if os.path.isdir(os.path.join(full, child)):
                     need.append(f"vectors/{name}/{child}/")
         else:
