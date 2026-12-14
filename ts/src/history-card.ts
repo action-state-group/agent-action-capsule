@@ -14,7 +14,7 @@ import {
   type CborValue,
 } from "./cose-receipt.js";
 import { verifyEd25519Strict } from "./ed25519-strict.js";
-import { jcs } from "./json.js";
+import { jcs, rethrowComputationFailure } from "./json.js";
 import { sha256 } from "./sha256.js";
 
 /** The bounded history card (§8.1.2). */
@@ -363,7 +363,8 @@ async function readCheckpoint(
       signature,
       sigStructure(protectedHeader, payload),
     );
-  } catch {
+  } catch (error) {
+    rethrowComputationFailure(error);
     verified = false;
   }
   return { key: kid, logSize, prevSize, commitment, verified };
@@ -392,7 +393,8 @@ async function receiptCovers(
       signature,
       jcs({ checkpoint: covered, witness }),
     );
-  } catch {
+  } catch (error) {
+    rethrowComputationFailure(error);
     return false;
   }
 }
