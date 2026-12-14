@@ -107,6 +107,19 @@ explains a `not_evaluable` claim takes the reason from that claim's `sufficiency
 `not_evaluable` outcome reached with `SATISFIED` sufficiency, so the rule above refuses that pair.
 Allowing it would change the ruled reading and the wire, and needs a new ruling.
 
+**Which sufficiency a `not_evaluable` claim carries (2026-12-13 ruling, agent-action-capsule#756).**
+The rule above allows any of `GAP`, `INSUFFICIENT` and `UNKNOWN` on a `not_evaluable` claim; the
+producer writes the one its evaluation of the requirement reached. A requirement claim whose
+evaluation found records the requirement needs, but whose rule or judge could not decide on them,
+MUST carry `INSUFFICIENT`. A requirement claim whose evaluation established that no record the
+requirement needs was found MUST carry `GAP`, the reading §2 gives `NOT_FOUND`. `UNKNOWN` stays the
+value for an evaluation that could not establish whether such records exist, such as a request that
+ended in a recorded absence (§11, `pos-example-org-recorded-absence-result.json`). This paragraph
+changes no value a mapping already fixes: `WITHHELD` and `NOT_COMMITTED` still project to `GAP`
+(§2), a reconcile claim's sufficiency is still derived from its counts (§4.1), and a profile's own
+status projection still decides the claims it produces. A verifier cannot tell these cases apart
+from the document alone, so it does not check them.
+
 Every claim also carries:
 
 - `tier` (`recomputed | judged`) — how the claim's evidence was resolved and its verdict
