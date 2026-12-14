@@ -1,5 +1,5 @@
 //! The Controller Binding v0 conformance vectors
-//! (`vectors/controller-binding-v0/vectors.json`, all 104 cases), read in
+//! (`vectors/controller-binding-v0/vectors.json`, all 105 cases), read in
 //! place and checked against the directory's `SHA256SUMS` first.
 //!
 //! Every case runs from its inputs alone, and every member of its
@@ -23,7 +23,7 @@ use evidence_request::time::{parse_utc, UtcTime};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-const CASES: usize = 104;
+const CASES: usize = 105;
 
 fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vectors/controller-binding-v0")

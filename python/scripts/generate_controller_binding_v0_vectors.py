@@ -30,7 +30,7 @@ credential. CB §10 lists the cases:
 - bindings given as a JWT (CB §3.4): valid ones (low-S and high-S ES256, each ``typ``, ``sub``
   sorting first, ``iat`` written ``-0``, the largest ``exp``, the window's bounds, the key chosen by
   ``kid``, a JWK with members to ignore); a P-256 key not delivered (signatures ``NOT_CHECKED``,
-  no keys named) or off the curve; signatures that fail (ES256 by another key, ``pop`` over other
+  no keys named), delivered only in a JWK with an unpaired surrogate, or off the curve; signatures that fail (ES256 by another key, ``pop`` over other
   members or by another key, r of 0, DER); headers and payloads not in their form (form ``FAIL``),
   a byte order mark and an ``exp`` past 9999 included; revocations by either key naming the
   binding digest, one high-S and one reaching a JWT signed again around the same ``pop``; and one
@@ -60,8 +60,8 @@ import argparse
 import base64
 import hashlib
 import json
-from pathlib import Path
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import generate_coverage_declaration_v0_vectors as coverage_vectors
@@ -933,10 +933,14 @@ def jwt_cases() -> list[dict]:
     add("jwt-key-chosen-by-kid", "Two JWKs are delivered; the one whose thumbprint is kid is used",
         good, ok(), jwks=[jwk_of("device-p256"), jwk_of(agent)])
     off = jwk_of(agent, y_delta=1)
-    extra = jcs(jwk_of(agent))[:-1] + ',"ext":true,"key_ops":["verify"],"n":1e400}'
-    out.append(jwt_case("jwt-key-extra-members", "The delivered JWK carries ext, key_ops and a number no double "
-                        "holds; members other than kty, crv, x and y are ignored", cites, good, ok(),
-                        jwk_texts=[extra]))
+    extra = jcs(jwk_of(agent))[:-1] + ',"e":' + "9" * 5000 + ',"ext":true,"key_ops":["verify"],"n":1e400}'
+    out.append(jwt_case("jwt-key-extra-members", "The delivered JWK carries ext, key_ops, a number no double "
+                        "holds and a 5000-digit integer; members other than kty, crv, x and y are ignored",
+                        cites, good, ok(), jwk_texts=[extra]))
+    lone = jcs(jwk_of(agent))[:-1] + ',"use":"\\ud800"}'
+    out.append(jwt_case("jwt-key-lone-surrogate", "The only delivered JWK carries a member holding an unpaired "
+                        "surrogate: it is not strict JSON and is not considered", cites, good,
+                        ok(controller_binding_signatures="NOT_CHECKED"), keys=[], jwk_texts=[lone]))
     add("jwt-key-off-curve", "The delivered JWK's thumbprint is kid, but its point is not on P-256",
         jwt(kid=thumbprint(off)), sig_fail, jwks=[off], keys=[])
 

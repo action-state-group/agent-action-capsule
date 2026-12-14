@@ -172,7 +172,8 @@ already. No case reaches it, as in `vectors/coverage-declaration-v0/`.
 | `jwt-key-missing` | no JWK is delivered: signatures `NOT_CHECKED`, and no bound keys are reported | nothing | `NOT_CHECKED` |
 | `jwt-key-other` | only another P-256 key's JWK is delivered, whose thumbprint is not `kid`: signatures `NOT_CHECKED` | nothing | `NOT_CHECKED` |
 | `jwt-key-chosen-by-kid` | two JWKs are delivered, the JWT's second: the one whose thumbprint is `kid` is used, `PASS` | nothing | `NOT_CHECKED` |
-| `jwt-key-extra-members` | the delivered JWK carries `ext`, `key_ops` and a member whose number no double holds, all ignored: `PASS` | nothing | `NOT_CHECKED` |
+| `jwt-key-extra-members` | the delivered JWK carries `ext`, `key_ops`, a member whose number no double holds and one with a 5000-digit integer, all ignored: `PASS` | nothing | `NOT_CHECKED` |
+| `jwt-key-lone-surrogate` | the only delivered JWK, otherwise the JWT's, carries a member holding an unpaired surrogate: it is not considered, signatures `NOT_CHECKED` | nothing | `NOT_CHECKED` |
 | `jwt-key-off-curve` | the delivered JWK's thumbprint is `kid`, but its point is not on P-256: signatures `FAIL` | `controller_binding_signatures` | `NOT_CHECKED` |
 | `jwt-es256-wrong-key` | the JWS is signed by another P-256 key under the JWT's `kid`: signatures `FAIL` | `controller_binding_signatures` | `NOT_CHECKED` |
 | `jwt-pop-covers-typ` | `pop` signs the five members plus `typ`: signatures `FAIL` | `controller_binding_signatures` | `NOT_CHECKED` |

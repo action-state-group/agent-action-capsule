@@ -536,7 +536,13 @@ def jwt_parts(token: str, rules: Rules) -> tuple[dict, dict, bytes] | None:
 def jwk_key(case: dict, kid: str, rules: Rules) -> Any:
     """CB §3.4: the delivered JWK whose RFC 7638 thumbprint is kid, as (x, y, key or None)."""
     for o in case["inputs"].get("jwks", []):
-        j = parse(o["octets_text"])
+        # Other members are ignored whatever number they hold; a JWK with an unpaired surrogate
+        # is not UTF-8 JSON and is not considered.
+        j = json.loads(o["octets_text"], object_pairs_hook=_no_duplicates, parse_int=str, parse_float=str)
+        try:
+            json.dumps(j, ensure_ascii=False).encode("utf-8")
+        except UnicodeEncodeError:
+            continue
         if j.get("kty") != "EC" or j.get("crv") != "P-256":
             continue
         thumb = b64(hashlib.sha256(jcs({k: j[k] for k in ("crv", "kty", "x", "y")})).digest())
@@ -668,7 +674,7 @@ def comparable(expected: dict) -> dict:
 
 
 def test_corpus_shape_and_pins():
-    assert DATA["count"] == len(CASES) == 104
+    assert DATA["count"] == len(CASES) == 105
     assert sha(DATA["contract"]["document_jcs"].encode()) == DATA["contract"]["contract_digest"]
     for case in CASES:
         assert case["pins"]["contract_digest"] == DATA["contract"]["contract_digest"]
@@ -676,8 +682,8 @@ def test_corpus_shape_and_pins():
         assert case["source"].startswith("derived: ")
         jwt = case["inputs"]["binding"]["media_type"] == "application/jwt"
         assert jwt == bool(JWT.fullmatch(case["inputs"]["binding"]["octets_text"])) or case["id"] == "jwt-padded"
-        # jwt-key-extra-members' JWK holds 1e400, which has no JCS form.
-        jwks = [] if case["id"] == "jwt-key-extra-members" else case["inputs"].get("jwks", [])
+        # jwt-key-extra-members' and jwt-key-lone-surrogate's JWKs have no JCS form.
+        jwks = [] if case["id"] in ("jwt-key-extra-members", "jwt-key-lone-surrogate") else case["inputs"].get("jwks", [])
         objects = [*case["inputs"]["halves"], *case["inputs"].get("revocations", []), *jwks]
         for o in objects + ([] if jwt else [case["inputs"]["binding"]]):
             text = o["octets_text"]
