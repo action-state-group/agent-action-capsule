@@ -10,6 +10,12 @@ a credential through a verifier the caller passes. It reports the binding
 properties of §6.1 in the profile's §7.1 vocabulary, what the binding proves
 (§7 item 2) and whether it applies to a pair of keys (§6.2).
 
+A binding given as a JWT (§3.4) is read too: an ES256 signature by a P-256
+key, found among the caller's ``Options.jwks`` by its RFC 7638 thumbprint,
+with high-S accepted, and a ``pop`` by the Ed25519 key ``sub``. It is reported
+as a ``same_controller_asserted`` binding and names no keys until its P-256
+key is known.
+
 A binding shows only that whoever held each private key signed the record.
 Nothing here establishes who controls a key. No trust anchor, accepted
 credential issuer or credential verifier ships: no credential format is

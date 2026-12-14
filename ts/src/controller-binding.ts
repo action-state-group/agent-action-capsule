@@ -17,7 +17,9 @@ import { sha256 } from "./sha256.js";
  * §4.1), its window, the revocation statements the caller received (§5), a
  * revocation list a using profile declared complete (§5.1), and, for
  * `same_organization_credentialed`, a credential through a verifier the caller
- * passes. It reports the binding properties of §6.1, what the binding proves
+ * passes. A binding given as a JWT (§3.4), ES256 by a P-256 key found among
+ * `jwks` by its RFC 7638 thumbprint and `pop` by an Ed25519 key, is read too,
+ * and names no keys until its P-256 key is known. It reports the binding properties of §6.1, what the binding proves
  * (§7 item 2), whether it applies to a pair of keys (§6.2) and the
  * `issuer_independence` that gives (§7 item 4).
  *
