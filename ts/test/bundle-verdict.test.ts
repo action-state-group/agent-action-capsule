@@ -267,6 +267,9 @@ describe("the banner never claims more than was checked", () => {
     expect(checks(model, "failed")).not.toContain("range");
     expect(checks(model, "failed")).not.toContain("membership");
     expect(checks(model, "page")).not.toContain("checkpoint-signature");
+    // Each is named as not checked, never absent from the lists.
+    for (const id of ["checkpoint-signature", "range", "membership"])
+      expect(checks(model, "not-checked")).toContain(id);
     const rows = Object.fromEntries(
       model.page.checks.map((entry) => [entry.name, entry.status]),
     );

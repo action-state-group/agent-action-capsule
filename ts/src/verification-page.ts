@@ -671,6 +671,11 @@ const checkpointOutOfOrder = (
       entry.findings.includes("checkpoint_claims_not_deterministic"),
   ) === true;
 
+/** Only `checkpoint_authentication_invalid`: nothing else, and at least that. */
+const onlyAuthenticationInvalid = (findings: readonly string[]): boolean =>
+  findings.length > 0 &&
+  findings.every((f) => f === "checkpoint_authentication_invalid");
+
 /**
  * A proof claim that failed only because the checkpoint it rests on was
  * refused for its claims order: that finding alone. A proof that failed for
@@ -681,10 +686,9 @@ const blockedByOrder = (
   name: "interval_coverage" | "per_record_membership",
 ): boolean =>
   checkpointOutOfOrder(strict) &&
-  (strict?.claims
-    .find((entry) => entry.name === name)
-    ?.findings.every((f) => f === "checkpoint_authentication_invalid") ??
-    false);
+  onlyAuthenticationInvalid(
+    strict?.claims.find((entry) => entry.name === name)?.findings ?? [],
+  );
 
 /** Sherlock2's line for a checkpoint whose signature holds but whose claims are not in deterministic CBOR order. */
 const CHECKPOINT_CLAIMS_NOT_DETERMINISTIC =
@@ -904,9 +908,7 @@ function bannerWords(
               !(
                 (entry.name === "interval_coverage" ||
                   entry.name === "per_record_membership") &&
-                entry.findings.every(
-                  (f) => f === "checkpoint_authentication_invalid",
-                )
+                onlyAuthenticationInvalid(entry.findings)
               )),
         )
         .map((entry) => {
@@ -1520,10 +1522,12 @@ export function verificationCheckLists(
     // A signed checkpoint out of key order: its signature holds, so none of
     // the checks that rest on it is listed as failed; the banner says why the
     // Bundle is refused.
-    if (checkpointOutOfOrder(strict)) outcome.delete("checkpoint-signature");
-    if (blockedByOrder(strict, "interval_coverage")) outcome.delete("range");
+    if (checkpointOutOfOrder(strict))
+      outcome.set("checkpoint-signature", "notChecked");
+    if (blockedByOrder(strict, "interval_coverage"))
+      outcome.set("range", "notChecked");
     if (blockedByOrder(strict, "per_record_membership"))
-      outcome.delete("membership");
+      outcome.set("membership", "notChecked");
     // The receipts in `checkpoint.witnesses`, as the strict verdict read
     // them: checked only when every one verified.
     const witnesses = strict.witnesses;
