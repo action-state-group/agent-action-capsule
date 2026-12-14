@@ -2032,8 +2032,9 @@ export interface VerifiedBundleContext {
   /** The verifier's countersignature results (each `unverified` at this layer). */
   readonly countersignatures: readonly CountersignatureResult[];
   /**
-   * The caller's countersigner source, the only thing that ever names an
-   * independent countersigner. Never read from the bundle.
+   * The caller's countersigner source, the only thing that ever puts a
+   * name to a countersigner's key; a name claims no independence. Never read
+   * from the bundle.
    */
   readonly countersigners: CountersignerSource | undefined;
   /** The verifier's extension results. */

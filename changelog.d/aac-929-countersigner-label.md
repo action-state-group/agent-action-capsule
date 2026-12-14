@@ -1,0 +1,1 @@
+- TypeScript: the documentation of the `unresolved-signer` and `resolved` countersignature stamps no longer calls the signer "independent". Both mean a verified signature by a key not tied to any record key in this Bundle; a countersigner listing only names the key. Classification and the exported stamp kinds are unchanged (#929).
