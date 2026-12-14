@@ -188,6 +188,13 @@ Digest-dependent APIs are async: await `sha256Hex`, `jsonDigest`,
 `verifyDisclosureEnvelope`, `sealCapsule`, and `parseCapsule`.
 `verifyProducerEnvelope` is also async on both entry points.
 
+```bash
+npm ci
+npm run check
+```
+
+The tests consume the same-commit corpora under `../vectors/`.
+
 ### A computation that failed
 
 A WebCrypto call can be rejected for reasons that say nothing about the input.
@@ -197,15 +204,10 @@ That is not a failed check. `verifyClass1`, `verifyStore`,
 `ComputationFailedError`, unless the input is already proven wrong without that
 call, in which case they return the negative result and report nothing that
 could not be computed as a pass or a failure. So a returned pass rests only on
-computations that ran, and a returned failure is proven. Catch the error and show
-"not checked"; do not show it as invalid.
-
-```bash
-npm ci
-npm run check
-```
-
-The tests consume the same-commit corpora under `../vectors/`.
+computations that ran, and a returned failure rests on a check that ran. That
+negative result does not say which checks were not computed, so a check with no
+finding in it is not a pass. Catch the error and show "not checked"; do not show
+it as invalid.
 
 ## Release
 
