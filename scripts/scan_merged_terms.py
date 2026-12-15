@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Count term hits in pull requests that no leak check has covered, without printing any.
+"""Count term hits in a listed set of pull requests, without printing any.
 
 Run by .github/workflows/scan-merged-terms.yml (workflow_dispatch only). The two secret term
 lists arrive in the LEAK_LINT_TERMS and NEUTRALITY_TERMS environment variables; the pull

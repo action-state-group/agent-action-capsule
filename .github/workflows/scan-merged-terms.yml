@@ -12,7 +12,7 @@
 # already read the secrets through any workflow. THE REVIEWER OF A CHANGE TO THIS FILE MUST
 # READ IT.
 #
-# The pull requests to scan are the `inventory` input, not a file: the audit's scope is not
+# The pull requests to scan are the `inventory` input, not a file: the list is a run input, not
 # repository content. See the header of scripts/scan_merged_terms.py for its syntax.
 name: Scan listed pull requests for secret terms
 
