@@ -371,7 +371,11 @@ fn a_3_artifact_with_verdicts_carries_witness_named_too() {
 // ---------------------------------------------------------------------
 
 fn kinds_definition(referee: bool, audit: bool) -> Result<Definition, String> {
-    let mut d = definition(PROFILE_3, &[]);
+    kinds_definition_at(PROFILE_3, referee, audit)
+}
+
+fn kinds_definition_at(profile: &str, referee: bool, audit: bool) -> Result<Definition, String> {
+    let mut d = definition(profile, &[]);
     let members = d["members"].as_array_mut().unwrap();
     if referee {
         members.push(json!({
@@ -390,7 +394,9 @@ fn kinds_definition(referee: bool, audit: bool) -> Result<Definition, String> {
     if audit {
         reads.push(json!("node: audits"));
     }
-    reads.push(json!(WITNESS_READ));
+    if profile == PROFILE_3 {
+        reads.push(json!(WITNESS_READ));
+    }
     Definition::from_document(&d)
 }
 
@@ -613,4 +619,152 @@ fn the_older_entry_points_refuse_a_definition_that_also_counts_audits() {
         artifact_witnessed(&both, &r.card, r.counts, Some(true), ANCHOR, STREAM, 4),
         Err(Refusal::CapacityExceeded)
     );
+}
+
+// What a referee-only definition built, digested and refused before the list of
+// kinds, taken from f83c10c4 (the parent of this change) for the same inputs.
+#[test]
+fn a_referee_only_definition_keeps_its_digest_artifact_and_diagnostics() {
+    use sha2::{Digest, Sha256};
+    let d = kinds_definition(true, false).unwrap();
+    assert_eq!(
+        d.digest(),
+        "01d387de450f6a9155d36e05f700dee145f67d4bdd8a8335deb1caa8b001cb2f"
+    );
+    let octets = built(&d, vec![(&REFEREE_VERDICT, referee_member(&d))]).unwrap();
+    assert_eq!(
+        hex::encode(Sha256::digest(&octets)),
+        "77516aafe942c7dcc87034049b1f1ea79c41e54a452ef75b3966bc9bdaac798b"
+    );
+
+    // The diagnostics a referee-only definition's refusals have always had.
+    let mut other = definition(PROFILE_3, &[]);
+    other["members"].as_array_mut().unwrap().push(json!({
+        "name": "other_counts", "required": true, "reads": [],
+        "units": [{"where": "periods[].cells[]", "unit": "referee_verdicts"}]}));
+    other["reads"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!(WITNESS_READ));
+    assert_eq!(
+        Definition::from_document(&other).unwrap_err(),
+        "definition_form: members are not a required history_card and a required period_counts counting exchanges_served, with an optional verdict_counts"
+    );
+    let mut art = parsed(&octets);
+    art["verdict_counts"]["periods"][0]["cells"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"dimension": {"result": "other"}}));
+    assert_eq!(
+        check_artifact(&d, &art, &CHAIN, ANCHOR, STREAM).unwrap_err(),
+        "artifact_form: verdict_counts: a cell is for no result of a referee verdict, or out of order"
+    );
+    let mut art = parsed(&octets);
+    art["verdict_counts"]["signed_by"] = json!("node");
+    assert_eq!(
+        check_artifact(&d, &art, &CHAIN, ANCHOR, STREAM).unwrap_err(),
+        "artifact_form: verdict_counts: not a count of referee verdicts signed by the checker"
+    );
+}
+
+#[test]
+fn audit_counts_are_counted_per_model_and_result_above_the_floor() {
+    // 24 leaves over two periods: the first holds leaves 0..12, the second 12..24.
+    let chain = [
+        Cut {
+            timestamp: "2026-10-02T00:00:00Z",
+            leaves: 12,
+        },
+        Cut {
+            timestamp: "2026-10-03T00:00:00Z",
+            leaves: 24,
+        },
+    ];
+    let (a, b) = ("a".repeat(64), "b".repeat(64));
+    let held = |i: u64| match i {
+        0..=5 => Some((a.clone(), "passed".to_string())),
+        6..=11 => Some((b.clone(), "failed".to_string())),
+        12..=16 => Some((a.clone(), "passed".to_string())),
+        _ => Some((a.clone(), "failed".to_string())),
+    };
+    for profile in [PROFILE_2, PROFILE_3] {
+        let d = kinds_definition_at(profile, false, true).unwrap();
+        let card = run(&d).card;
+        let counts = period_counts(&d, &chain, &|_| Some("m1".to_string())).unwrap();
+        let member = receipt_audit_counts(&d, &chain, &held).unwrap();
+        // An earlier revision takes no witness state; /3 refuses an answer without it.
+        let witness = (profile == PROFILE_3).then_some(true);
+        let octets = artifact_with_members(
+            &d,
+            &card,
+            counts.clone(),
+            vec![(&RECEIPT_AUDIT, member.clone())],
+            witness,
+            ANCHOR,
+            STREAM,
+            24,
+        )
+        .unwrap();
+        let checked = check_artifact(&d, &parsed(&octets), &chain, ANCHOR, STREAM).unwrap();
+        let cells: Vec<Vec<(String, Option<String>, Result<u64, String>)>> = checked
+            .audits
+            .unwrap()
+            .iter()
+            .map(|p| {
+                p.cells
+                    .iter()
+                    .map(|c| (c.result.clone(), c.model_hash.clone(), c.value.clone()))
+                    .collect()
+            })
+            .collect();
+        let cell = |r: &str, m: Option<&String>, n: u64| (r.to_string(), m.cloned(), Ok(n));
+        assert_eq!(
+            cells,
+            vec![
+                vec![
+                    cell("passed", Some(&a), 6),
+                    cell("passed", None, 6),
+                    cell("failed", Some(&b), 6),
+                    cell("failed", None, 6)
+                ],
+                vec![
+                    cell("passed", Some(&a), 5),
+                    cell("passed", None, 5),
+                    cell("failed", Some(&a), 7),
+                    cell("failed", None, 7)
+                ],
+            ],
+            "{profile}"
+        );
+        if profile == PROFILE_3 {
+            assert_eq!(
+                artifact_with_members(
+                    &d,
+                    &card,
+                    counts,
+                    vec![(&RECEIPT_AUDIT, member)],
+                    None,
+                    ANCHOR,
+                    STREAM,
+                    24
+                ),
+                Err(Refusal::PolicyDeclined)
+            );
+        } else {
+            let r = run(&d);
+            assert_eq!(
+                artifact_with_members(
+                    &d,
+                    &r.card,
+                    r.counts,
+                    vec![(&RECEIPT_AUDIT, audit_member(&d))],
+                    Some(true),
+                    ANCHOR,
+                    STREAM,
+                    4
+                ),
+                Err(Refusal::CapacityExceeded)
+            );
+        }
+    }
 }

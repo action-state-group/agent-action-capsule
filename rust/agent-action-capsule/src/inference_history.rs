@@ -32,6 +32,16 @@
 //! a total. The member names its kind of check (`referee_verdict`) and that the
 //! checker signs it. Which verdicts qualify is the caller's, from its own log.
 //!
+//! **Check kinds.** The count members are a closed list, [`KINDS`]: the referee
+//! verdicts above and, beside them, the receipt audits of the member
+//! `receipt_audit_counts` ([`receipt_audit_counts`] derives it), which count in
+//! their own unit and results, are signed by the auditor and are never added to
+//! the referee count. A definition carries either member or both;
+//! [`artifact_with_members`] builds the artifact of any such definition, and
+//! [`artifact_with_verdicts`] only that of one carrying `verdict_counts` alone.
+//! A member names exactly its own kind's check and signer, and any other kind
+//! is refused.
+//!
 //! **Which period a record is in.** The one the first checkpoint covering it
 //! commits into (ISH §6.1). A checkpoint commits into the period holding its
 //! time, except the first checkpoint at a boundary, which commits into the
@@ -186,6 +196,8 @@ pub struct CheckKind {
     pub results: &'static [&'static str],
     /// What the member counts, for a refusal's words.
     what: &'static str,
+    /// What one cell is a result of, for a refusal's words.
+    cell_of: &'static str,
 }
 
 /// The four results of a referee verdict, in the order cells are listed
@@ -209,6 +221,7 @@ pub const REFEREE_VERDICT: CheckKind = CheckKind {
     unit: "referee_verdicts",
     results: &VERDICT_RESULTS,
     what: "referee verdicts signed by the checker",
+    cell_of: "a referee verdict",
 };
 
 /// The receipt audit results a node holds, counted separately from the
@@ -220,6 +233,7 @@ pub const RECEIPT_AUDIT: CheckKind = CheckKind {
     unit: "receipt_audits",
     results: &AUDIT_RESULTS,
     what: "receipt audits signed by the auditor",
+    cell_of: "a receipt audit",
 };
 
 /// The closed list of kinds a definition may count, in the order their
@@ -344,7 +358,8 @@ impl Definition {
             }
         }
         // This module derives and checks the form with exactly these two
-        // members (the counts members' shapes are the host's, ISH §4.3), the
+        // members and the count member of each kind of check the definition
+        // counts (the counts members' shapes are the host's, ISH §4.3), the
         // counts declaring their one unit.
         let mut sorted = names.clone();
         sorted.sort_unstable();
@@ -359,9 +374,11 @@ impl Definition {
                 .find(|m| m["name"] == json!(COUNTS))
                 .is_none_or(|m| m["units"] != counts_unit || m["required"] != json!(true))
         {
-            return Err(bad(
-                "members are not a required history_card and a required period_counts counting exchanges_served, with an optional count member for each kind of check",
-            ));
+            return Err(bad(if kinds.is_empty() || kinds == [&REFEREE_VERDICT] {
+                "members are not a required history_card and a required period_counts counting exchanges_served, with an optional verdict_counts"
+            } else {
+                "members are not a required history_card and a required period_counts counting exchanges_served, with an optional count member for each kind of check"
+            }));
         }
         for kind in &kinds {
             if !members.iter().any(|m| {
@@ -955,10 +972,11 @@ pub fn artifact_witnessed(
     )
 }
 
-/// [`artifact`] for a definition that carries `verdict_counts`: `verdicts` is
-/// that member (see [`verdict_counts`]). `capacity_exceeded` when the
-/// definition carries no such member, so one artifact never declares a member
-/// its definition does not.
+/// [`artifact`] for a definition that carries `verdict_counts` and no other
+/// count member: `verdicts` is that member (see [`verdict_counts`]).
+/// `capacity_exceeded` when the definition carries no such member or carries
+/// another besides (use [`artifact_with_members`]), so one artifact never
+/// declares a member its definition does not.
 pub fn artifact_with_verdicts(
     def: &Definition,
     card: &[u8],
@@ -1016,8 +1034,9 @@ pub fn artifact_with_verdicts_witnessed(
 /// [`verdict_counts`] and [`receipt_audit_counts`]), in any order, so that one
 /// artifact never declares a member its definition does not nor omits one it
 /// does (`capacity_exceeded` otherwise). `witness_named` is as
-/// [`artifact_witnessed`] takes it: given exactly for a [`PROFILE_3`]
-/// definition.
+/// [`artifact_witnessed`] takes it: `None` for a [`PROFILE_3`] definition is
+/// `policy_declined` (ISH §8.4), and any value for an earlier revision is
+/// `capacity_exceeded`.
 #[allow(clippy::too_many_arguments)]
 pub fn artifact_with_members(
     def: &Definition,
@@ -1033,7 +1052,7 @@ pub fn artifact_with_members(
     given.sort_unstable_by_key(|k| k.member);
     if def.kinds.is_empty()
         || given != def.kinds
-        || (def.profile == PROFILE_3) != witness_named.is_some()
+        || (def.profile != PROFILE_3 && witness_named.is_some())
     {
         return Err(Refusal::CapacityExceeded);
     }
@@ -1422,7 +1441,7 @@ fn check_kind(
         {
             return Err(bad(&format!(
                 "a cell is for no result of {}, or out of order",
-                kind.what
+                kind.cell_of
             )));
         }
         out.push(VerdictPeriod {
