@@ -51,7 +51,7 @@ def remote(tmp_path, monkeypatch):
     base = commit(repo, {"README.md": "clean\n"}, "base")
     bad = commit(repo, {SECRET_PATH: f"a line with {LEAK_TERM} in it\n"}, "bad")
     later = commit(repo, {"other.md": "also clean\n"}, "later")
-    monkeypatch.setattr(smt, "clone_url", lambda r: str(repo))
+    monkeypatch.setattr(smt, "clone_url", lambda r: repo.as_uri())
     return {"base": base, "bad": bad, "later": later, "repo": repo}
 
 
@@ -131,7 +131,7 @@ def test_unscannable_input_reports_type_only(remote, monkeypatch, capfd):
     assert "NOT SCANNED" in out and "total: scanned 0 of 1" in out
     assert_quiet(out)
     # a sha the clone does not have
-    monkeypatch.setattr(smt, "clone_url", lambda r: str(remote["repo"]))
+    monkeypatch.setattr(smt, "clone_url", lambda r: remote["repo"].as_uri())
     assert smt.main(env_for(f"{SELF}#1@{'c' * 40}")) == 2
     assert_quiet("".join(capfd.readouterr()))
 
@@ -164,7 +164,10 @@ def test_pins_cover_every_foreign_repository():
     assert all(len(p) == 40 for p in smt.PINS.values())
 
 
-def test_open_pr_head_only_on_its_pull_ref(remote, capfd):
+def test_open_pr_head_only_on_its_pull_ref(remote, monkeypatch, capfd):
+    calls = []
+    real_run = smt.run
+    monkeypatch.setattr(smt, "run", lambda *a, **k: (calls.append(a), real_run(*a, **k))[1])
     repo = remote["repo"]
     git(repo, "checkout", "-q", "-b", "side", remote["base"])
     head = commit(repo, {"side.md": f"has {LEAK_TERM}\n"}, "side")
@@ -174,6 +177,7 @@ def test_open_pr_head_only_on_its_pull_ref(remote, capfd):
     assert smt.main(env_for(f"{SELF}#77@{head}:{remote['base']}")) == 1
     out = "".join(capfd.readouterr())
     assert "1 file(s) with a hit in 1 pull request(s)" in out
+    assert any(c[:2] == ("git", "fetch") and c[-1] == "refs/pull/77/head" for c in calls)
     assert_quiet(out, "side.md", "77@")
 
 
@@ -220,3 +224,19 @@ def test_scanner_that_exits_reveals_nothing(remote, monkeypatch, capfd):
     out = "".join(capfd.readouterr())
     assert "NOT SCANNED (SystemExit)" in out
     assert_quiet(out)
+
+
+def test_a_clean_change_is_not_blamed_for_a_longer_tracked_name(remote, capfd):
+    repo = remote["repo"]
+    git(repo, "checkout", "-q", remote["later"])
+    commit(repo, {"docs/a.md:old.md": f"has {LEAK_TERM}\n"}, "longer name, already on main")
+    only_a = commit(repo, {"docs/a.md": "clean\n"}, "touch only the short name")
+    git(repo, "checkout", "-q", "-B", "main")
+    assert smt.main(env_for(f"{SELF}#6@{only_a}")) == 0
+    out = "".join(capfd.readouterr())
+    assert "0 file(s) with a hit in 0 pull request(s)" in out
+
+
+def test_leak_list_may_use_allow_phrases_as_a_class_name():
+    env = {smt.LEAK: json.dumps({"allow_phrases": ["Synthetic"]}), smt.NEUTRALITY: NEUT_JSON}
+    assert "Synthetic" in smt.all_terms(env)
