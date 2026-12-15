@@ -130,7 +130,8 @@ def all_terms(env=None):
     strings = []
     for var in SECRETS:
         cfg = _config(env, var)
-        if not [t for t in _walk_strings(cfg) if t]:
+        # allow_phrases are not terms for the neutrality scanner only; leak-lint accepts it as a class
+        if not [t for t in _walk_strings(cfg, skip_allow=var == NEUTRALITY) if t]:
             raise ValueError("no terms")
         strings += [t for t in _walk_strings(cfg, skip_allow=False) if t]
     return strings
@@ -203,10 +204,14 @@ def scan_change(repo, trusted, snapshot, base, sha, key, secrets):
     entries = []
     for kind in SCANNERS[repo]:
         entries += hit_paths(kind, trusted, snapshot, key, secrets)
-    # A path may itself hold ":12:", so entries are matched against the changed paths, never
-    # parsed. A file whose name is a prefix of a hit file's name can count as a hit too: the
-    # count errs high, never low.
-    found = {path for path in changed if any(e.startswith(path + ":") for e in entries)}
+    # A path may itself hold ":12:", so each entry is resolved to the longest tracked path that
+    # it starts with, followed by ":<digit>", never parsed.
+    tracked = {os.fsdecode(p) for p in run("git", "ls-files", "-z", cwd=snapshot).split(b"\0") if p}
+    found = set()
+    for entry in entries:
+        owners = [entry[:m.start()] for m in re.finditer(r":\d", entry) if entry[:m.start()] in tracked]
+        if owners and max(owners, key=len) in changed:
+            found.add(max(owners, key=len))
     return changed, found
 
 
