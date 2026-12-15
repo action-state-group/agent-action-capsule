@@ -677,6 +677,46 @@ describe("ML-DSA records through the Bundle producers", () => {
     );
   });
 
+  // A record whose key IS given but whose ML-DSA signature cannot be checked
+  // here (no WebCrypto ML-DSA) gets the browser-level reason, singular and
+  // plural, not the missing-key one.
+  it.runIf(capable).each([
+    [1, "the producer signature of 1 of 3 records"],
+    [3, "the producer signatures of 3 of 3 records"],
+  ] as const)(
+    "the page says this browser cannot check ML-DSA (%i signed)",
+    async (signed, lead) => {
+      const strictCases = readJson("bundle/strict/vectors.json") as {
+        cases: { id: string; bundle: { records: Record<string, unknown>[] } }[];
+      };
+      const bundle = structuredClone(
+        strictCases.cases.find(
+          (c) => c.id === "incomplete-mldsa-record-key-unresolved",
+        )!.bundle,
+      );
+      const keys: CoseKey[] = [];
+      for (const record of bundle.records.slice(0, signed)) {
+        const { envelope, key, kid } = await mldsaSign(
+          record.capsule_id as string,
+          -49,
+        );
+        record.signature = Buffer.from(envelope).toString("hex");
+        record.key_id = kid;
+        keys.push(key);
+      }
+      noMlDsa();
+      const detail = (
+        await pageModel(
+          await buildVerifiedBundleContext(bundle, { candidateKeys: keys }),
+        )
+      ).banner.detail;
+      expect(detail).toContain(
+        `This page did not check ${lead}, because this browser cannot check ML-DSA signatures (producer_signature_unchecked).`,
+      );
+      expect(detail).not.toContain("no ML-DSA verifier");
+    },
+  );
+
   it.runIf(capable).each([
     [-49, "SHA-256"],
     [-50, "SHA-256"],
