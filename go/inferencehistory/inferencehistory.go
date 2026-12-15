@@ -48,9 +48,29 @@ const Profile1 = "inference-service-history/1"
 // the two leave one value (ISH §6.2 item 6, SH-8).
 const Profile2 = "inference-service-history/2"
 
-// revision is the number of the profile revision a definition names: 0, 1 or 2.
+// Profile3 is /2 with the artifact member witness_named (ISH §8.2), the
+// node's signed statement of whether its witness configuration named a
+// witness, a definition reads that ends with WitnessRead (§4.1), and the
+// witness receipts a reply carries beside the envelope (§5.2). Every rule of
+// Profile2 applies to it.
+const Profile3 = "inference-service-history/3"
+
+// WitnessRead is the last entry of a Profile3 definition's reads, what
+// witness_named reads (ISH §4.1).
+const WitnessRead = "node: witness configuration when each checkpoint was cut"
+
+// The wording pack keys of the line a History that carries no witness receipt
+// is shown under (ISH §5.2, §8.5 item 3).
+const (
+	NoWitness      = "card.no_witness"
+	WitnessPending = "card.witness_pending"
+)
+
+// revision is the number of the profile revision a definition names: 0 to 3.
 func revision(d any) int {
 	switch get(d, "profile") {
+	case Profile3:
+		return 3
 	case Profile1:
 		return 1
 	case Profile2:
@@ -112,6 +132,11 @@ type Pins struct {
 type Exchange struct {
 	Request evidencerequest.Message
 	Reply   evidencerequest.Message
+	// WitnessReceipts are the witness receipts the reply carries beside the
+	// envelope, in the card's receipt shape (decoded JSON objects). They are
+	// outside the signed envelope and are read only under Profile3 (ISH
+	// §5.2).
+	WitnessReceipts []any
 }
 
 // ExchangeResult is the verifier's result for one exchange as ISH §8.1
@@ -131,12 +156,22 @@ type WitnessShown struct {
 	Checkpoints        int
 	ReceiptsCounted    int
 	ReceiptsNotCounted []NotCounted
+	// Revision is the profile revision the definition names (0 to 3). The
+	// two members below are set only from Profile3.
+	Revision int
+	// WitnessNamed is the artifact's witness_named as carried (nil when
+	// absent, not a bool when malformed, which artifact_form fails).
+	WitnessNamed any
+	// NoReceipt is the wording pack key of the line shown where the History
+	// carries no receipt, WitnessPending or NoWitness, and empty where it
+	// carries one (ISH §5.2, §8.5 item 3).
+	NoReceipt string
 }
 
 // NotCounted is one receipt left out of the count, with the checkpoint's
-// position in the card.
+// position in the card, nil for a receipt that covers no checkpoint of it.
 type NotCounted struct {
-	Checkpoint int
+	Checkpoint *int
 	Reason     string
 }
 
@@ -263,7 +298,7 @@ func Evaluate(v *evidencerequest.Verifier, pins Pins, definition any, x Exchange
 	d := jsonModel(definition)
 	out.Properties = historyProperties(pins, d, ex.env)
 	out.Coverage = coverageReport(d, ex.env)
-	out.Witness = witnessShown(pins, ex.env)
+	out.Witness = witnessShown(pins, d, ex.env, jsonModel(x.WitnessReceipts).([]any))
 	if str(get(d, "level")) == Detailed {
 		out.Exchanges = exchangesShown(pins, ex.env)
 	}
@@ -363,7 +398,7 @@ func definitionForm(d any) bool {
 	default:
 		return false
 	}
-	if (m["profile"] != Profile && m["profile"] != Profile1 && m["profile"] != Profile2) || m["kind"] != "projection" || !equal(m["embeds"], []any{"history_card/1"}) ||
+	if (m["profile"] != Profile && m["profile"] != Profile1 && m["profile"] != Profile2 && m["profile"] != Profile3) || m["kind"] != "projection" || !equal(m["embeds"], []any{"history_card/1"}) ||
 		!equal(m["subjects"], []any{"full_history"}) {
 		return false
 	}
@@ -388,7 +423,7 @@ func definitionForm(d any) bool {
 			return false
 		}
 		memberName := string(jcs(mem["name"]))
-		if seen[memberName] {
+		if seen[memberName] || (revision(m) >= 3 && mem["name"] == "witness_named") {
 			return false
 		}
 		seen[memberName] = true
@@ -418,6 +453,9 @@ func definitionForm(d any) bool {
 				union = append(union, r)
 			}
 		}
+	}
+	if revision(m) >= 3 {
+		union = append(union, WitnessRead)
 	}
 	if !hasCard || !equal(m["reads"], nonNil(union)) {
 		return false
@@ -471,6 +509,15 @@ func artifactForm(d any, env map[string]any) bool {
 	want := slices.Clone(artifactFixed)
 	if str(get(d, "level")) == Standard {
 		want = append(want, "coverage_declaration")
+	}
+	if revision(d) >= 3 {
+		// ISH §8.2: a boolean at both levels, never declared (declared holds
+		// only members the definition lists, and /3 definitions list none
+		// named witness_named).
+		if _, isBool := a["witness_named"].(bool); !isBool || slices.Contains(ds, "witness_named") {
+			return false
+		}
+		want = append(want, "witness_named")
 	}
 	for _, n := range ds {
 		if !slices.Contains(want, n) {
@@ -644,19 +691,97 @@ func cutOf(h any) (at any, size any, ok bool) {
 	return nil, nil, false
 }
 
-func witnessShown(pins Pins, env map[string]any) WitnessShown {
+// witnessShown is what a verifier shows of witness receipts (ISH §5.2). Under
+// Profile3 a receipt in the card or beside the envelope counts only once it
+// covers a checkpoint of the card and verifies, and is taken once per
+// checkpoint and witness key whatever order its copies come in; one that does
+// not is shown not counted, with its reason, and fails nothing.
+func witnessShown(pins Pins, d any, env map[string]any, beside []any) WitnessShown {
 	history := list(get(get(env["artifact"], "history_card"), "history"))
-	out := WitnessShown{Checkpoints: len(history)}
-	for i, h := range history {
-		for _, r := range list(get(h, "receipts")) {
-			if slices.Contains(pins.WitnessKeys, str(get(r, "witness"))) {
-				out.ReceiptsCounted++
-			} else {
-				out.ReceiptsNotCounted = append(out.ReceiptsNotCounted, NotCounted{Checkpoint: i, Reason: "witness key not configured"})
+	out := WitnessShown{Checkpoints: len(history), Revision: revision(d)}
+	if out.Revision < 3 {
+		for i, h := range history {
+			for _, r := range list(get(h, "receipts")) {
+				if slices.Contains(pins.WitnessKeys, str(get(r, "witness"))) {
+					out.ReceiptsCounted++
+				} else {
+					at := i
+					out.ReceiptsNotCounted = append(out.ReceiptsNotCounted, NotCounted{Checkpoint: &at, Reason: "witness key not configured"})
+				}
 			}
+		}
+		return out
+	}
+	// The first position of each checkpoint digest: a lookup, not a scan, since
+	// the receipts beside the envelope are unsigned and may be many.
+	position := map[string]int{}
+	var all []any
+	for i, h := range history {
+		if d, ok := checkpointDigest(get(h, "checkpoint")).(string); ok {
+			if _, dup := position[d]; !dup {
+				position[d] = i
+			}
+		}
+		all = append(all, list(get(h, "receipts"))...)
+	}
+	carried := len(all) > 0
+	all = append(all, beside...)
+	seen := map[string]bool{}
+	for _, r := range all {
+		at, covers := position[str(get(r, "checkpoint"))]
+		switch {
+		case !covers:
+			out.ReceiptsNotCounted = append(out.ReceiptsNotCounted, NotCounted{Reason: "covers no checkpoint of the card"})
+			continue
+		case !signedOKAny(r, "witness"):
+			carried = true
+			out.ReceiptsNotCounted = append(out.ReceiptsNotCounted, NotCounted{Checkpoint: &at, Reason: "signature does not verify"})
+			continue
+		}
+		carried = true
+		key := string(jcs([]any{r.(map[string]any)["checkpoint"], r.(map[string]any)["witness"]}))
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if slices.Contains(pins.WitnessKeys, str(get(r, "witness"))) {
+			out.ReceiptsCounted++
+		} else {
+			out.ReceiptsNotCounted = append(out.ReceiptsNotCounted, NotCounted{Checkpoint: &at, Reason: "witness key not configured"})
+		}
+	}
+	out.WitnessNamed = get(env["artifact"], "witness_named")
+	if !carried {
+		out.NoReceipt = NoWitness
+		if out.WitnessNamed == true {
+			out.NoReceipt = WitnessPending
 		}
 	}
 	return out
+}
+
+// checkpointDigest is the digest a receipt names a card entry's checkpoint
+// by: of the JCS of a checkpoint object, or of the octets of a hex
+// cll-checkpoint statement. nil when there is none.
+func checkpointDigest(cp any) any {
+	if statement, ok := cp.(string); ok {
+		octets, err := hex.DecodeString(statement)
+		if err != nil {
+			return nil
+		}
+		return evidencerequest.Digest(octets)
+	}
+	body := jcs(cp)
+	if body == nil {
+		return nil
+	}
+	return evidencerequest.Digest(body)
+}
+
+// signedOKAny is signedOK for a value that may not be an object.
+func signedOKAny(v any, member string) bool {
+	o, ok := v.(map[string]any)
+	return ok && signedOK(o, member)
 }
 
 // cells are the cells of every period, and false when period_counts is
@@ -947,13 +1072,13 @@ func floorOK(d any, env map[string]any) bool {
 
 // tableOK is ISH §6.2 items 3 and 5 over one table, its dimension cells and its
 // total: a published total never stands beside exactly one withheld cell.
-// Under Profile1 and Profile2 a cell is listed only when counted, so each withheld cell
+// Under Profile1 to Profile3 a cell is listed only when counted, so each withheld cell
 // holds at least 1 (and, below the floor, at most floor-1) and the published
 // ones never exceed the total, equalling it when none is withheld; a published total whose rest (the total less the
 // published cells) is the number of two or more cells withheld, all
 // below_floor, or that number times floor-1 fixes each of them; and a total
 // is withheld complementary only beside two or more cells withheld
-// below_floor. Under Profile2 also (item 6): beside exactly one cell withheld
+// below_floor. Under Profile2 and Profile3 also (item 6): beside exactly one cell withheld
 // below_floor and one complementary, a published total leaves the first two
 // or more values, and a total may be withheld complementary there.
 func tableOK(parts []map[string]any, total map[string]any, floor uint64, rev int) bool {
@@ -974,7 +1099,7 @@ func tableOK(parts []map[string]any, total map[string]any, floor uint64, rev int
 		}
 	}
 	oneAndPartner := hidden == 2 && below == 1 && complementary == 1
-	// Under Profile1 and Profile2 a listed cell holds at least 1, which a floor of 1
+	// Under Profile1 to Profile3 a listed cell holds at least 1, which a floor of 1
 	// never withholds.
 	if revision1 && floor <= 1 && anyBelow {
 		return false

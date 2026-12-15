@@ -54,6 +54,13 @@ pub const PROFILE_1: &str = "inference-service-history/1";
 /// the floor and its partner where the bounds on the two leave one value
 /// (ISH §6.2 item 6, SH-8).
 pub const PROFILE_2: &str = "inference-service-history/2";
+/// `/2` with the artifact member `witness_named` (ISH §8.2) and a definition
+/// `reads` that ends with [`WITNESS_READ`] (§4.1). Every rule of `/2`
+/// applies.
+pub const PROFILE_3: &str = "inference-service-history/3";
+/// The last entry of a [`PROFILE_3`] definition's `reads`, what
+/// `witness_named` reads (ISH §4.1).
+pub const WITNESS_READ: &str = "node: witness configuration when each checkpoint was cut";
 
 /// Why a History cannot be derived at this anchor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -249,7 +256,7 @@ impl Definition {
         {
             return Err(bad("not exactly the members of a Standard definition"));
         }
-        let profile = [PROFILE_0, PROFILE_1, PROFILE_2]
+        let profile = [PROFILE_0, PROFILE_1, PROFILE_2, PROFILE_3]
             .into_iter()
             .find(|p| d["profile"] == json!(p));
         if profile.is_none()
@@ -327,6 +334,10 @@ impl Definition {
         }) {
             return Err(bad("history_card is not a required member"));
         }
+        let witness_read = json!(WITNESS_READ);
+        if profile == Some(PROFILE_3) {
+            union.push(&witness_read);
+        }
         if d["reads"].as_array().map(|r| r.iter().collect::<Vec<_>>()) != Some(union) {
             return Err(bad("reads is not the union of the members' reads"));
         }
@@ -353,7 +364,7 @@ impl Definition {
     }
 
     /// The profile revision the definition names: [`PROFILE_0`],
-    /// [`PROFILE_1`] or [`PROFILE_2`].
+    /// [`PROFILE_1`], [`PROFILE_2`] or [`PROFILE_3`].
     pub fn profile(&self) -> &'static str {
         self.profile
     }
@@ -362,7 +373,7 @@ impl Definition {
     /// items 3, 5 and 6): `verdicts` for a verdict result's table.
     fn rule(&self, verdicts: bool) -> Rule {
         match (self.profile, verdicts) {
-            (PROFILE_2, _) => Rule::OnePair,
+            (PROFILE_2 | PROFILE_3, _) => Rule::OnePair,
             (PROFILE_1, _) => Rule::Pinned,
             (_, true) => Rule::Verdicts0,
             (_, false) => Rule::Plain,
@@ -809,6 +820,10 @@ fn verdict_cells(
 /// the records the anchor covers. `capacity_exceeded` when the card's octets
 /// are not its own canonical form, so the embedded card could not be the
 /// direct one.
+///
+/// A [`PROFILE_3`] definition needs the node's `witness_named` value for the
+/// anchor: use [`artifact_witnessed`]. Here it is `policy_declined`, the node
+/// never guessing the value (ISH §8.4).
 pub fn artifact(
     def: &Definition,
     card: &[u8],
@@ -820,7 +835,36 @@ pub fn artifact(
     if def.verdicts {
         return Err(Refusal::CapacityExceeded);
     }
-    build_artifact(def, card, counts, None, anchor, stream, log_size)
+    build_artifact(def, card, counts, None, None, anchor, stream, log_size)
+}
+
+/// [`artifact`] for a [`PROFILE_3`] definition: `witness_named` is the node's
+/// statement of whether its witness configuration, in effect when it cut the
+/// anchor's checkpoint, named a witness (ISH §8.2), `None` where the node does
+/// not hold that value, which is `policy_declined` (§8.4). `capacity_exceeded`
+/// for a definition of an earlier revision, which has no such member.
+pub fn artifact_witnessed(
+    def: &Definition,
+    card: &[u8],
+    counts: Value,
+    witness_named: Option<bool>,
+    anchor: &str,
+    stream: &str,
+    log_size: u64,
+) -> Result<Vec<u8>, Refusal> {
+    if def.verdicts || def.profile != PROFILE_3 {
+        return Err(Refusal::CapacityExceeded);
+    }
+    build_artifact(
+        def,
+        card,
+        counts,
+        None,
+        witness_named,
+        anchor,
+        stream,
+        log_size,
+    )
 }
 
 /// [`artifact`] for a definition that carries `verdict_counts`: `verdicts` is
@@ -839,18 +883,62 @@ pub fn artifact_with_verdicts(
     if !def.verdicts {
         return Err(Refusal::CapacityExceeded);
     }
-    build_artifact(def, card, counts, Some(verdicts), anchor, stream, log_size)
+    build_artifact(
+        def,
+        card,
+        counts,
+        Some(verdicts),
+        None,
+        anchor,
+        stream,
+        log_size,
+    )
 }
 
+/// [`artifact_with_verdicts`] for a [`PROFILE_3`] definition, with
+/// `witness_named` as [`artifact_witnessed`] takes it.
+#[allow(clippy::too_many_arguments)]
+pub fn artifact_with_verdicts_witnessed(
+    def: &Definition,
+    card: &[u8],
+    counts: Value,
+    verdicts: Value,
+    witness_named: Option<bool>,
+    anchor: &str,
+    stream: &str,
+    log_size: u64,
+) -> Result<Vec<u8>, Refusal> {
+    if !def.verdicts || def.profile != PROFILE_3 {
+        return Err(Refusal::CapacityExceeded);
+    }
+    build_artifact(
+        def,
+        card,
+        counts,
+        Some(verdicts),
+        witness_named,
+        anchor,
+        stream,
+        log_size,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
 fn build_artifact(
     def: &Definition,
     card: &[u8],
     counts: Value,
     verdicts: Option<Value>,
+    witness_named: Option<bool>,
     anchor: &str,
     stream: &str,
     log_size: u64,
 ) -> Result<Vec<u8>, Refusal> {
+    // `witness_named` is a /3 member and a /3 artifact always has it (ISH
+    // §8.2); a /3 answer without the value is refused whole (§8.4).
+    if def.profile == PROFILE_3 && witness_named.is_none() {
+        return Err(Refusal::PolicyDeclined);
+    }
     let card_value: Value = serde_json::from_slice(card).map_err(|_| Refusal::CapacityExceeded)?;
     if jcs_text(&card_value)
         .map_err(|_| Refusal::CapacityExceeded)?
@@ -878,6 +966,9 @@ fn build_artifact(
     });
     if let Some(verdicts) = verdicts {
         art[VERDICTS] = verdicts;
+    }
+    if let Some(named) = witness_named {
+        art["witness_named"] = json!(named);
     }
     jcs_text(&art)
         .map(String::into_bytes)
@@ -942,6 +1033,10 @@ pub struct Counts {
     pub periods: Vec<Period>,
     /// The verdict counts, when the definition carries them.
     pub verdicts: Option<Vec<VerdictPeriod>>,
+    /// The artifact's `witness_named` under [`PROFILE_3`] (ISH §8.2): the
+    /// node's own statement, never a receipt (§5.2); `None` under an earlier
+    /// revision, which has no such member.
+    pub witness_named: Option<bool>,
 }
 
 /// Check a Service History artifact `art` against its embedded card, already
@@ -970,6 +1065,17 @@ pub fn check_artifact(
         (&KEYS, &DECLARED)
     };
     let mut want_sorted = want_keys.to_vec();
+    // ISH §8.2: under /3 a boolean `witness_named`, outside `declared`.
+    let witness_named = if def.profile == PROFILE_3 {
+        want_sorted.push("witness_named");
+        Some(
+            art.get("witness_named")
+                .and_then(Value::as_bool)
+                .ok_or("artifact_form: witness_named is not a boolean")?,
+        )
+    } else {
+        None
+    };
     want_sorted.sort_unstable();
     if keys != want_sorted || art.get("declared") != Some(&json!(want_declared)) {
         return Err(
@@ -1009,6 +1115,7 @@ pub fn check_artifact(
     if def.verdicts {
         counts.verdicts = Some(check_verdicts(def, &art[VERDICTS], chain)?);
     }
+    counts.witness_named = witness_named;
     Ok(counts)
 }
 
@@ -1082,6 +1189,7 @@ fn check_counts(def: &Definition, counts: &Value, chain: &[Cut<'_>]) -> Result<C
     Ok(Counts {
         periods: out,
         verdicts: None,
+        witness_named: None,
     })
 }
 
