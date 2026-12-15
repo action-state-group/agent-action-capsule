@@ -1,8 +1,9 @@
 // The standard_history card check of the company copy of standard-history-v0.md (SH): the
-// six card properties of SH §6 for the tokens standard_history/1 to /5, and
+// six card properties of SH §6 for the tokens standard_history/1 to /6, and
 // the two per-deal rules a page that lists a holder's deals needs. A port of
 // the Python reference `agent_action_capsule.standard_history` (`check_card`,
-// `is_standard`, `_check_entry`, `_in_window`); Go's `standardhistory.CheckAs`
+// `is_standard`, `_check_entry`, `_in_window`), which reads /1 to /5, and for
+// /6 of the company's `evidencebook.standard_history`; Go's `standardhistory.CheckAs`
 // gives the same results. The company-held standard-history-v0 and
 // standard-history-reader vectors are its tests in every language.
 //
@@ -28,12 +29,19 @@ export const STANDARD_HISTORY_3 = "standard_history/3";
 export const STANDARD_HISTORY_4 = "standard_history/4";
 /** SH §14: /5 is /4 except that it counts every deal in the window, shop purchases included. */
 export const STANDARD_HISTORY_5 = "standard_history/5";
+/**
+ * SH §15: /6 is /5 with the counts by kind added: returns by who recorded
+ * them, condition claims lost, deliveries by who confirmed them, and rows
+ * whose kind is not stated.
+ */
+export const STANDARD_HISTORY_6 = "standard_history/6";
 const DERIVATIONS = [
   STANDARD_HISTORY_1,
   STANDARD_HISTORY_2,
   STANDARD_HISTORY_3,
   STANDARD_HISTORY_4,
   STANDARD_HISTORY_5,
+  STANDARD_HISTORY_6,
 ] as const;
 /** Every token this check reads, in order (frozen; the check keeps its own copy). */
 export const STANDARD_HISTORY_DERIVATIONS: typeof DERIVATIONS = Object.freeze([
@@ -88,7 +96,7 @@ export interface StandardHistoryCheckInputs {
   /** `{digest, window}` (SH §5.1); without it `window_from_policy` is NOT_CHECKED. */
   readonly policy?: unknown;
   /**
-   * `{anchor, anchor_time, first_checkpoint_time}`, and under /3 to /5 also
+   * `{anchor, anchor_time, first_checkpoint_time}`, and under /3 to /6 also
    * `coverage_start_time` (SH §11.7), from a context the caller trusts;
    * without it `as_of` and `counts_recompute` are NOT_CHECKED.
    */
@@ -106,7 +114,10 @@ const SHELF: readonly string[] = [
   STANDARD_HISTORY_3,
   STANDARD_HISTORY_4,
   STANDARD_HISTORY_5,
+  STANDARD_HISTORY_6,
 ];
+/** The tokens that count every deal in the window, shop purchases included (SH §14, §15). */
+const COUNTS_ALL: readonly string[] = [STANDARD_HISTORY_5, STANDARD_HISTORY_6];
 const COUNTERPARTY_CLASSES = ["person_agent", "business_agent", "shop_preauth"];
 const NOT_COUNTED = "shop_preauth";
 const HOLDER_KINDS = ["person", "node"];
@@ -147,6 +158,38 @@ const DISPUTE_OUTCOMES = [
   "withdrawn",
 ];
 const FORUMS = ["auto", "network", "rail", "external"];
+// SH §15.1, §15.2: a /6 row result's kind (not_stated for a row agreed
+// without one), whose statements its status rests on, and a return result's
+// sides and conditions.
+const ROW_KINDS = [
+  "delivery",
+  "condition",
+  "warranty",
+  "payment",
+  "other",
+  "not_stated",
+];
+const STATED_BY = ["none", "holder", "counterparty", "both"];
+const STATED_BY_STATUS: Readonly<Record<string, readonly string[]>> = {
+  not_due: ["none"],
+  no_statement: ["none"],
+  waiting: ["holder", "counterparty"],
+  uncontested: ["holder", "counterparty"],
+  agreed_so_far: ["both"],
+  agreed: ["both"],
+};
+const RETURN_SIDES = ["both", "buyer", "seller"];
+const RETURN_CONDITIONS = ["used", "unused", "differs"];
+const RETURN_MEMBERS = ["at", "recorded_by", "condition"];
+// SH §15.3: the /6 tallies' parts.
+const RETURN_PARTS = [
+  "both",
+  "buyer_only",
+  "seller_only",
+  "used_both",
+  "condition_differs",
+];
+const DELIVERY_PARTS = ["confirmed_by_buyer", "seller_only", "other"];
 
 // SH §4: each tally's parts. `of` is every tally's denominator.
 const TALLIES: readonly (readonly [string, readonly string[]])[] = [
@@ -182,6 +225,15 @@ const MEMBERS: Readonly<Record<string, readonly string[]>> = {
   [STANDARD_HISTORY_3]: [...CARD_MEMBERS, ...SHELF_MEMBERS, "not_counted"],
   [STANDARD_HISTORY_4]: [...CARD_MEMBERS, ...SHELF_MEMBERS],
   [STANDARD_HISTORY_5]: [...CARD_MEMBERS, ...SHELF_MEMBERS, "shop_preauth"],
+  [STANDARD_HISTORY_6]: [
+    ...CARD_MEMBERS,
+    ...SHELF_MEMBERS,
+    "shop_preauth",
+    "returns",
+    "condition_claims",
+    "deliveries",
+    "kind_not_stated",
+  ],
 };
 const BAND_KEYS = ["currency", "decade"];
 const MAX_COUNT = Number.MAX_SAFE_INTEGER;
@@ -291,7 +343,14 @@ function tallies(derivation: string): (readonly [string, readonly string[]])[] {
       ["not_honoured", ["count"]],
       ["local_times", ["count"]],
     );
-  if (derivation === STANDARD_HISTORY_5) t.push(["shop_preauth", ["count"]]);
+  if (COUNTS_ALL.includes(derivation)) t.push(["shop_preauth", ["count"]]);
+  if (derivation === STANDARD_HISTORY_6)
+    t.push(
+      ["returns", RETURN_PARTS],
+      ["condition_claims", ["lost"]],
+      ["deliveries", DELIVERY_PARTS],
+      ["kind_not_stated", ["count"]],
+    );
   return t;
 }
 
@@ -408,12 +467,32 @@ const ENTRY_MEMBERS = [
   "disputes",
 ];
 const ROW_MEMBERS = ["owed_by", "status", "value", "remedy", "local"];
+const ROW_MEMBERS_6 = [...ROW_MEMBERS, "kind", "stated_by"];
 
-/** SH §11.2: a row result, with `value` and `remedy` exactly where its status carries them. */
-function checkRow(ref: string, row: unknown): void {
-  if (!isObj(row) || !Object.keys(row).every((k) => ROW_MEMBERS.includes(k)))
+/**
+ * SH §11.2: a row result, with `value` and `remedy` exactly where its status
+ * carries them; under /6 (SH §15.2) also its `kind` and `stated_by`.
+ */
+function checkRow(ref: string, row: unknown, derivation: string): void {
+  const six = derivation === STANDARD_HISTORY_6;
+  const members = six ? ROW_MEMBERS_6 : ROW_MEMBERS;
+  if (!isObj(row) || !Object.keys(row).every((k) => members.includes(k)))
     inputError(`deal ${ref}: malformed row result ${show(row)}`);
   const status = get(row, "status");
+  if (six) {
+    const statedBy = get(row, "stated_by");
+    if (
+      !oneOf(get(row, "kind"), ROW_KINDS) ||
+      !oneOf(statedBy, STATED_BY) ||
+      !oneOf(
+        statedBy,
+        typeof status === "string" && has(STATED_BY_STATUS, status)
+          ? STATED_BY_STATUS[status]!
+          : STATED_BY,
+      )
+    )
+      inputError(`deal ${ref}: row kind or stated_by ${show(row)}`);
+  }
   if (!oneOf(get(row, "owed_by"), OWED_BY) || !oneOf(status, ROW_STATUSES))
     inputError(`deal ${ref}: malformed row result ${show(row)}`);
   if (
@@ -434,7 +513,7 @@ function checkRow(ref: string, row: unknown): void {
 }
 
 /**
- * The deal entry's form (SH §5.2; under /3, §11.2; under /4 and /5, §12). A
+ * The deal entry's form (SH §5.2; under /3, §11.2; under /4 to /6, §12). A
  * malformed entry is the caller's error, never a count. `amount` may be
  * absent except under /1.
  */
@@ -446,9 +525,13 @@ function checkEntry(deal: unknown, derivation: string): asserts deal is Obj {
   const shelf = SHELF.includes(derivation);
   const extra =
     derivation === STANDARD_HISTORY_3 ? "left_out" : "no_witness_time";
+  const six = derivation === STANDARD_HISTORY_6;
   if (
     shelf &&
-    !Object.keys(deal).every((k) => ENTRY_MEMBERS.includes(k) || k === extra)
+    !Object.keys(deal).every(
+      (k) =>
+        ENTRY_MEMBERS.includes(k) || k === extra || (six && k === "returns"),
+    )
   )
     inputError(`deal ${ref}: a member a ${derivation} entry does not have`);
   time(get(deal, "agreed_at"));
@@ -473,7 +556,7 @@ function checkEntry(deal: unknown, derivation: string): asserts deal is Obj {
     const rows = get(deal, "rows");
     if (!Array.isArray(rows) || rows.length === 0)
       inputError(`deal ${ref}: rows is not a non-empty array`);
-    for (const row of rows) checkRow(ref, row);
+    for (const row of rows) checkRow(ref, row, derivation);
   }
   if (has(deal, "amount") || derivation === STANDARD_HISTORY_1) {
     const amount = get(deal, "amount");
@@ -493,6 +576,27 @@ function checkEntry(deal: unknown, derivation: string): asserts deal is Obj {
       !oneOf(get(d, "forum"), FORUMS)
     )
       inputError(`deal ${ref}: malformed dispute ${show(d)}`);
+  if (six) {
+    for (const d of disputes as Obj[])
+      if (!oneOf(get(d, "row_kind"), ROW_KINDS))
+        inputError(`deal ${ref}: dispute row_kind ${show(d)}`);
+    const returns = get(deal, "returns");
+    if (!Array.isArray(returns))
+      inputError(`deal ${ref}: returns is not an array`);
+    for (const x of returns) {
+      if (
+        !isObj(x) ||
+        !sameKeys(x, RETURN_MEMBERS) ||
+        !oneOf(x.recorded_by, RETURN_SIDES) ||
+        !oneOf(x.condition, RETURN_CONDITIONS)
+      )
+        inputError(`deal ${ref}: malformed return result ${show(x)}`);
+      // SH §15.2: a return one side recorded alone states one condition.
+      if (x.condition === "differs" && x.recorded_by !== "both")
+        inputError(`deal ${ref}: a return recorded by one side cannot differ`);
+      if (x.at !== null) time(x.at);
+    }
+  }
 }
 
 type Row = Obj & {
@@ -500,6 +604,8 @@ type Row = Obj & {
   status: string;
   value?: string;
   remedy?: string;
+  stated_by?: string;
+  kind?: string;
 };
 
 /**
@@ -542,11 +648,11 @@ function outcome(
   return ["held", null];
 }
 
-/** Whether the token counts an in-window deal (SH §5.3, §11.2, §12, §14). */
+/** Whether the token counts an in-window deal (SH §5.3, §11.2, §12, §14, §15). */
 function counted(deal: Obj, derivation: string): boolean {
   const shop = get(deal, "counterparty_class") === NOT_COUNTED;
   return !(
-    (shop && derivation !== STANDARD_HISTORY_5) ||
+    (shop && !COUNTS_ALL.includes(derivation)) ||
     (derivation === STANDARD_HISTORY_3 && has(deal, "left_out"))
   );
 }
@@ -554,6 +660,41 @@ function counted(deal: Obj, derivation: string): boolean {
 type Tally = Record<string, number>;
 const zero = (parts: readonly string[]): Tally =>
   Object.fromEntries([["of", 0], ...parts.map((p) => [p, 0])]);
+
+/** SH §15.3: the class of a delivery row the holder owed as a seller. */
+function deliveryClass(row: Row): string {
+  if (row.value === "met" && ["agreed", "agreed_so_far"].includes(row.status))
+    return "confirmed_by_buyer";
+  if (
+    row.value === "met" &&
+    ["waiting", "uncontested"].includes(row.status) &&
+    row.stated_by === "holder"
+  )
+    return "seller_only";
+  return "other";
+}
+
+/**
+ * SH §15.3 `returns`: a bought deal's return results whose own time is in the
+ * window, whatever the deal's agreed_at; a return with no time is in the
+ * window (SH §11.1).
+ */
+function countReturns(
+  t: Tally,
+  returns: readonly Obj[],
+  window: Window,
+  anchor: Instant,
+): void {
+  for (const x of returns) {
+    if (x.at !== null && !inWindow(time(x.at), window, anchor)) continue;
+    t.of! += 1;
+    if (x.recorded_by === "both") {
+      t.both! += 1;
+      if (x.condition === "used") t.used_both! += 1;
+      if (x.condition === "differs") t.condition_differs! += 1;
+    } else t[`${x.recorded_by as string}_only`]! += 1;
+  }
+}
 
 /** The tallies SH §5 derives from the deal entries, for the token's card. */
 function counts(
@@ -583,6 +724,10 @@ function counts(
     };
   for (const deal of deals) {
     checkEntry(deal, derivation);
+    // SH §15.3: a return counts by its own time, so a deal agreed before the
+    // window is read for its returns too.
+    if (derivation === STANDARD_HISTORY_6 && deal.role === "bought")
+      countReturns(t.returns!, deal.returns as Obj[], window, anchor);
     if (!inWindow(time(deal.agreed_at), window, anchor)) continue;
     t.in_window!.of! += 1;
     if (!counted(deal, derivation)) {
@@ -600,10 +745,29 @@ function counts(
     t.in_window!.counted! += 1;
     t.class_missing!.of! += 1;
     if (!has(deal, "counterparty_class")) t.class_missing!.count! += 1;
-    if (derivation === STANDARD_HISTORY_5) {
+    if (COUNTS_ALL.includes(derivation)) {
       t.shop_preauth!.of! += 1;
       if (get(deal, "counterparty_class") === NOT_COUNTED)
         t.shop_preauth!.count! += 1;
+    }
+    if (derivation === STANDARD_HISTORY_6) {
+      for (const row of deal.rows as Row[]) {
+        t.kind_not_stated!.of! += 1;
+        if (row.kind === "not_stated") t.kind_not_stated!.count! += 1;
+        if (
+          deal.role === "provided" &&
+          row.owed_by === "holder" &&
+          row.kind === "delivery"
+        ) {
+          t.deliveries!.of! += 1;
+          t.deliveries![deliveryClass(row)]! += 1;
+        }
+      }
+      for (const d of deal.disputes as Obj[])
+        if (d.side === "raised" && d.row_kind === "condition") {
+          t.condition_claims!.of! += 1;
+          if (d.outcome === "against") t.condition_claims!.lost! += 1;
+        }
     }
     let result: string;
     if (SHELF.includes(derivation)) {
@@ -616,7 +780,7 @@ function counts(
           if (detail === name) t[name]!.count! += 1;
         }
       t.local_times!.of! += 1;
-      // SH §12: under /4 and /5 a deal with no witnessed time is in local_times whatever its rows say.
+      // SH §12: under /4 to /6 a deal with no witnessed time is in local_times whatever its rows say.
       if (
         rows.some((row) => get(row, "local") === true) ||
         deal.no_witness_time === true
@@ -814,7 +978,7 @@ function partitions(t: Obj, parts: readonly string[]): boolean {
   );
 }
 
-/** SH §4 "Denominators" (§11.6 under /3 and /4, §14 under /5), on a card whose form and counts PASS. */
+/** SH §4 "Denominators" (§11.6 under /3 and /4, §14 under /5, §15 under /6), on a card whose form and counts PASS. */
 function denominator(card: Obj, derivation: string): boolean {
   const tally = (name: string): Obj => card[name] as Obj;
   for (const [name, parts] of tallies(derivation)) {
@@ -827,9 +991,19 @@ function denominator(card: Obj, derivation: string): boolean {
         "not_honoured",
         "local_times",
         "shop_preauth",
+        "kind_not_stated",
       ].includes(name)
     ) {
       if (big(t.count) > big(t.of)) return false;
+    } else if (name === "returns") {
+      // SH §15.3: three parts partition it; used_both and condition_differs are among both.
+      if (
+        !partitions(t, RETURN_PARTS.slice(0, 3)) ||
+        big(t.used_both) + big(t.condition_differs) > big(t.both)
+      )
+        return false;
+    } else if (name === "condition_claims") {
+      if (big(t.lost) > big(t.of)) return false;
     } else if (!partitions(t, parts)) return false;
   }
   const countedDeals = big(tally("in_window").counted);
@@ -849,14 +1023,21 @@ function denominator(card: Obj, derivation: string): boolean {
     big(tally("not_counted").of) !== big(tally("in_window").not_counted)
   )
     return false;
-  // SH §14: /5 counts every deal in the window, so none is not counted, and a
+  // SH §14: /5 and /6 count every deal in the window, so none is not counted, and a
   // deal with the class shop_preauth carries a class, so it is never in class_missing.
   if (
-    derivation === STANDARD_HISTORY_5 &&
+    COUNTS_ALL.includes(derivation) &&
     (big(tally("in_window").not_counted) !== 0n ||
       big(tally("shop_preauth").of) !== countedDeals ||
       big(tally("shop_preauth").count) + big(tally("class_missing").count) >
         countedDeals)
+  )
+    return false;
+  // SH §15.3: a condition claim the holder raised is one of its raised disputes.
+  if (
+    derivation === STANDARD_HISTORY_6 &&
+    big(tally("condition_claims").of) >
+      big(((card.disputes as Obj).raised as Obj).of)
   )
     return false;
   const bands = card.bands as Obj[];
@@ -1010,7 +1191,7 @@ export function isStandardHistoryCard(
 
 /**
  * Whether a deal entry has the form the token's recount reads (SH §5.2; under
- * /3, §11.2; under /4 and /5, §12). A page that lists a holder's entries
+ * /3, §11.2; under /4 to /6, §12). A page that lists a holder's entries
  * applies it before drawing one, since the recount runs only with the
  * material {@link checkStandardHistoryCard} needs. Throws
  * {@link StandardHistoryInputError} only for an unknown token.
