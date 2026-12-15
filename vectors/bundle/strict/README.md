@@ -117,7 +117,12 @@ unclaimed or unchecked and the caller passed `require_signature`. It is
   (Rust) 0.2.0 and earlier wrote this order, so a reader is told it is the
   encoding the format forbids, and that nothing shows the content was changed
   after signing; it is never reported as tampered, malformed or a failed
-  signature. The statement is refused all the same. With an empty key list, or
+  signature. The statement is refused all the same. The stated copies and the
+  certificate's `log_id` are still held to the claims it carries, so a copy that
+  differs or is missing is named (`checkpoint_field_mismatch:<name>`,
+  `checkpoint_field_missing:<name>`) and the order is reported only when every
+  copy matches (the `eddsa-claims-out-of-order-root-changed*`,
+  `-copy-missing` and `-certificate-log-id` cases). With an empty key list, or
   a signature that does not hold, the claim is `checkpoint_signature_malformed`
   as before (see the `eddsa-claims-out-of-order-*` cases of
   `checkpoint_outcomes`).

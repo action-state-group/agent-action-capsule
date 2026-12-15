@@ -694,6 +694,32 @@ def _refusal(cose: bytes, checkpoint_keys: Sequence[Any] | None) -> str | None:
         return "unavailable"
 
 
+def _order_only_claims(cose: bytes, checkpoint_keys: Sequence[Any] | None) -> Any:
+    """The claims CLL decoded from a statement it refused only for the order of
+    its claims, or ``None`` when it returns none. Raises :class:`ValueError`
+    when the installed CLL cannot return them, so an older CLL never reports
+    the order for a Bundle whose copies differ."""
+    try:
+        from cll.checkpoint import checkpoint_outcome_detail
+    except ImportError as exc:
+        raise ValueError("reading an out-of-order checkpoint needs a checkpointed-local-log that has checkpoint_outcome_detail") from exc
+    return checkpoint_outcome_detail(cose, trusted_keys=checkpoint_keys).claims
+
+
+def _checkpoint_copy_findings(stated: Mapping[str, Any], certificate: Mapping[str, Any], claims: Any) -> tuple[str, ...]:
+    """The ``checkpoint_field_mismatch`` findings for each stated copy that
+    differs from the signed claims, and for the certificate's ``log_id``."""
+    signed = {name: getattr(claims, name) for name in _SIGNED_CHECKPOINT_FIELDS}
+    return tuple(
+        f"checkpoint_field_mismatch:{name}"
+        for name in _SIGNED_CHECKPOINT_FIELDS
+        if (name in stated and not _same_json(stated[name], signed[name]))
+        # The certificate's log_id is a second stated copy of the signed one
+        # (bundle -01 §Completeness): either copy differing is one mismatch.
+        or (name == "log_id" and "log_id" in certificate and not _same_json(certificate["log_id"], signed[name]))
+    )
+
+
 def _strict_checkpoint(
     stated: Mapping[str, Any], certificate: Mapping[str, Any], checkpoint_keys: Sequence[Any] | None = None
 ) -> tuple[ClaimResult, dict[str, Any], bytes | None]:
@@ -747,19 +773,18 @@ def _strict_checkpoint(
         if refusal == "claims-not-deterministic":
             # The signature holds; only the claims' CBOR key order is wrong
             # (written by checkpointed-local-log (Rust) 0.2.0 and earlier).
-            # Still refused, and named so the reader is told it is the
-            # encoding, not damage.
+            # The copies are still held to the claims CLL read from it, so a
+            # changed or missing copy is named as such; only when they all
+            # match is it the encoding, not damage, that is reported. It is
+            # never a passing statement: no signed fields or COSE are returned.
+            claims = _order_only_claims(cose, checkpoint_keys)
+            found = _checkpoint_copy_findings(stated, certificate, claims) if claims is not None else ()
+            if found or missing:
+                return ClaimResult("fail", found + missing), {}, None
             return ClaimResult("fail", ("checkpoint_claims_not_deterministic",)), {}, None
         return ClaimResult("fail", ("checkpoint_signature_invalid",)), {}, None
     signed = {name: getattr(verified.decoded, name) for name in _SIGNED_CHECKPOINT_FIELDS}
-    mismatched = tuple(
-        f"checkpoint_field_mismatch:{name}"
-        for name in _SIGNED_CHECKPOINT_FIELDS
-        if (name in stated and not _same_json(stated[name], signed[name]))
-        # The certificate's log_id is a second stated copy of the signed one
-        # (bundle -01 §Completeness): either copy differing is one mismatch.
-        or (name == "log_id" and "log_id" in certificate and not _same_json(certificate["log_id"], signed[name]))
-    )
+    mismatched = _checkpoint_copy_findings(stated, certificate, verified.decoded)
     if mismatched or missing:
         return ClaimResult("fail", mismatched + missing), {}, None
     return ClaimResult("pass"), signed, cose

@@ -1,0 +1,2 @@
+<!-- changelog: rust/agent-action-capsule/CHANGELOG.md -->
+- Bundle strict verification: a checkpoint that checkpointed-local-log refuses only for the key order of its claims now has its stated copies, and the completeness certificate's `log_id`, held to the signed claims as a verified checkpoint's are. Only a Bundle whose copies match still reads `checkpoint_claims_not_deterministic`; a copy that differs or is missing gets `checkpoint_field_mismatch:<name>` or `checkpoint_field_missing:<name>`. Needs checkpointed-local-log's `checkpoint_outcome_detail` (#978).

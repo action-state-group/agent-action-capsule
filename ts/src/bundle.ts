@@ -7,6 +7,7 @@ import {
   requireCheckpointKeySupport,
   snapshotCheckpointKeys,
   checkpointRefusal,
+  orderOnlyClaims,
 } from "./cll-checkpoint.js";
 import {
   decodeStrictJson,
@@ -1093,6 +1094,26 @@ const sameJson = (stated: unknown, signed: string | number): boolean =>
   typeof stated === typeof signed && stated === signed;
 
 /**
+ * The `checkpoint_field_mismatch` findings for each stated copy that differs
+ * from the signed claims, and for the certificate's `log_id`.
+ */
+function checkpointCopyFindings(
+  stated: Bundle,
+  certificate: Bundle,
+  signed: SignedCheckpointFields,
+): string[] {
+  return SIGNED_CHECKPOINT_FIELDS.filter(
+    (name) =>
+      (Object.hasOwn(stated, name) && !sameJson(stated[name], signed[name])) ||
+      // The certificate's log_id is a second stated copy of the signed one
+      // (bundle -01 §Completeness): either copy differing is one mismatch.
+      (name === "log_id" &&
+        Object.hasOwn(certificate, "log_id") &&
+        !sameJson(certificate.log_id, signed.log_id)),
+  ).map((name) => `checkpoint_field_mismatch:${name}`);
+}
+
+/**
  * Verify `checkpoint.cose` and hold the JSON copy, and the completeness
  * certificate's `log_id` when stated, to it. The signed fields
  * and the COSE bytes are returned only when the claim passed.
@@ -1170,10 +1191,27 @@ async function strictCheckpoint(
         uncovered: true,
       };
     // The signature holds; only the claims' CBOR key order is wrong (written
-    // by checkpointed-local-log (Rust) 0.2.0 and earlier). Still refused, and
-    // named so the reader is told it is the encoding, not damage.
-    if (refusal === "claims-not-deterministic")
-      return { claim: fail("checkpoint_claims_not_deterministic") };
+    // by checkpointed-local-log (Rust) 0.2.0 and earlier). The copies are
+    // still held to the claims cll read from it, so a changed or missing copy
+    // is named as such; only when they all match is it the encoding, not
+    // damage, that is reported. It is never a passing statement: no signed
+    // fields or COSE are returned.
+    if (refusal === "claims-not-deterministic") {
+      const claims = await computations.attempt(() =>
+        orderOnlyClaims(cose, checkpointKeys),
+      );
+      const found = [
+        ...(claims === undefined
+          ? []
+          : checkpointCopyFindings(stated, certificate, claims)),
+        ...missing,
+      ];
+      return {
+        claim: found.length
+          ? fail(...found)
+          : fail("checkpoint_claims_not_deterministic"),
+      };
+    }
     return {
       claim: fail(
         refusal === "malformed"
@@ -1183,16 +1221,7 @@ async function strictCheckpoint(
     };
   }
   const findings = [
-    ...SIGNED_CHECKPOINT_FIELDS.filter(
-      (name) =>
-        (Object.hasOwn(stated, name) &&
-          !sameJson(stated[name], signed[name])) ||
-        // The certificate's log_id is a second stated copy of the signed one
-        // (bundle -01 §Completeness): either copy differing is one mismatch.
-        (name === "log_id" &&
-          Object.hasOwn(certificate, "log_id") &&
-          !sameJson(certificate.log_id, signed.log_id)),
-    ).map((name) => `checkpoint_field_mismatch:${name}`),
+    ...checkpointCopyFindings(stated, certificate, signed),
     ...missing,
   ];
   if (findings.length) return { claim: fail(...findings) };

@@ -468,12 +468,37 @@ func VerifyCheckpointWithKeys(bundle map[string]interface{}, trusted []checkpoin
 		case checkpoint.OutcomeClaimsNotDeterministic:
 			// The signature holds; only the claims' CBOR key order is wrong
 			// (written by checkpointed-local-log (Rust) 0.2.0 and earlier).
-			// Still refused, and named so the reader is told it is the
-			// encoding, not damage.
+			// The copies are still held to the claims CLL read from it, so a
+			// changed or missing copy is named as such; only when they all
+			// match is it the encoding, not damage, that is reported. It is
+			// never a passing statement: no signed fields or COSE are returned.
+			var wrong []string
+			if detail := checkpoint.StatementOutcomeDetail(cose, trusted); detail.Claims != nil {
+				claims := witness.SignedCheckpoint{
+					LogID: detail.Claims.LogID, MMRSize: detail.Claims.MMRSize, Root: detail.Claims.Root,
+					KeyID: detail.Claims.KeyID, Timestamp: detail.ClaimsIssuedAt,
+					PrevSize: detail.Claims.PrevSize, PrevRoot: detail.Claims.PrevRoot,
+				}
+				wrong = checkpointCopyFindings(bundle, stated, claims)
+			}
+			if wrong = append(wrong, missingCheckpointFields(stated)...); len(wrong) != 0 {
+				return ClaimResult{Status: "fail", Findings: wrong}, nil, nil
+			}
 			return ClaimResult{Status: "fail", Findings: []string{"checkpoint_claims_not_deterministic"}}, nil, nil
 		}
 		return ClaimResult{Status: "fail", Findings: []string{"checkpoint_signature_invalid"}}, nil, nil
 	}
+	findings := checkpointCopyFindings(bundle, stated, signed)
+	findings = append(findings, missingCheckpointFields(stated)...)
+	if len(findings) != 0 {
+		return ClaimResult{Status: "fail", Findings: findings}, nil, nil
+	}
+	return ClaimResult{Status: "pass"}, &signed, cose
+}
+
+// checkpointCopyFindings names each stated copy that differs from the signed
+// claims, and the certificate's log_id when it does.
+func checkpointCopyFindings(bundle, stated map[string]interface{}, signed witness.SignedCheckpoint) []string {
 	fields := []struct {
 		name string
 		same func(interface{}) bool
@@ -501,11 +526,7 @@ func VerifyCheckpointWithKeys(bundle map[string]interface{}, trusted []checkpoin
 			findings = append(findings, "checkpoint_field_mismatch:"+field.name)
 		}
 	}
-	findings = append(findings, missingCheckpointFields(stated)...)
-	if len(findings) != 0 {
-		return ClaimResult{Status: "fail", Findings: findings}, nil, nil
-	}
-	return ClaimResult{Status: "pass"}, &signed, cose
+	return findings
 }
 
 // missingCheckpointFields names the members a stated checkpoint must carry
