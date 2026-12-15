@@ -1531,6 +1531,7 @@ def parent_witness(bundle: dict, *, earlier_signer: _OutcomeSigner | None = None
 PASSED = claim("pass")
 UNVERIFIED = claim("withheld", "checkpoint_unverified")
 AUTH_INVALID = claim("fail", "checkpoint_authentication_invalid")
+CERT_INVALID = claim("fail", "completeness_certificate_invalid")
 
 
 def verified(verdict: str = "VALID", **extra: Any) -> dict:
@@ -1551,6 +1552,14 @@ def refused(finding: str) -> dict:
         "verdict": "INVALID", "checkpoint": claim("fail", finding), "interval_coverage": AUTH_INVALID,
         "per_record_membership": AUTH_INVALID,
         "plain": {"interval_coverage": AUTH_INVALID, "per_record_membership": AUTH_INVALID},
+    }
+
+
+def refused_with(finding: str, proofs: dict) -> dict:
+    """``refused`` where the proof claims fail for another reason."""
+    return {
+        "verdict": "INVALID", "checkpoint": claim("fail", finding), "interval_coverage": proofs,
+        "per_record_membership": proofs, "plain": {"interval_coverage": proofs, "per_record_membership": proofs},
     }
 
 
@@ -1598,6 +1607,23 @@ def outcome_cases() -> list[dict]:
         "the statement is malformed, not named.", unordered, [], refused("checkpoint_signature_malformed"))
     add("eddsa-claims-out-of-order-bad-signature", "Out of order and a flipped signature: the signature does not "
         "hold, so the order is not named.", flip_signature(unordered), None, refused("checkpoint_signature_malformed"))
+    # AAC#978: the stated copies are held to the claims of an order-only
+    # statement as for a verified one, so only a Bundle whose copies match
+    # reads as the encoding.
+    root_changed = copy.deepcopy(unordered)
+    root_changed["checkpoint"]["root"] = "0" * 64
+    add("eddsa-claims-out-of-order-root-changed", "Claims out of key order, and the stated root is not the signed one.",
+        root_changed, None, refused_with("checkpoint_field_mismatch:root", CERT_INVALID))
+    add("eddsa-claims-out-of-order-root-changed-covering-key", "The same under the key trusted for its log.",
+        root_changed, ["eddsa"], refused_with("checkpoint_field_mismatch:root", CERT_INVALID))
+    size_missing = copy.deepcopy(unordered)
+    del size_missing["checkpoint"]["mmr_size"]
+    add("eddsa-claims-out-of-order-copy-missing", "Claims out of key order, and checkpoint.mmr_size is missing.",
+        size_missing, None, refused_with("checkpoint_field_missing:mmr_size", CERT_INVALID))
+    other_certificate = copy.deepcopy(unordered)
+    other_certificate["completeness_certificate"]["log_id"] = "log:another"
+    add("eddsa-claims-out-of-order-certificate-log-id", "Claims out of key order, and the certificate's log_id is "
+        "not the signed one.", other_certificate, None, refused("checkpoint_field_mismatch:log_id"))
     add("ml-dsa-no-key-list", "An ML-DSA-65 checkpoint and no key.", mldsa, None, uncovered())
     add("ml-dsa-empty-key-list", "An ML-DSA-65 checkpoint and an empty key list.", mldsa, [], uncovered())
     add("ml-dsa-key-for-the-wrong-algorithm", "An ML-DSA-65 checkpoint and only an EdDSA key.", mldsa, ["eddsa"],

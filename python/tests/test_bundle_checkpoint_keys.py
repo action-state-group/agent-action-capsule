@@ -374,6 +374,14 @@ def test_a_covering_key_this_runtime_cannot_check_is_unavailable(monkeypatch):
     assert verify_bundle(bundle, checkpoint_keys=keys).per_record_membership.findings == ("checkpoint_unverified",)
 
 
+def test_a_cll_without_the_claims_of_an_order_only_statement_refuses_to_read_it(monkeypatch):
+    # An older CLL would name only the order, even for a changed root.
+    case = next(c for c in CASES["cases"] if c["id"] == "eddsa-claims-out-of-order-root-changed")
+    monkeypatch.delattr(cll_checkpoint, "checkpoint_outcome_detail")
+    with pytest.raises(ValueError, match="checkpoint_outcome_detail"):
+        verify_bundle(case["bundle"], strict=True)
+
+
 def test_a_cll_that_cannot_say_why_still_fails_a_refused_checkpoint(monkeypatch):
     bundle = _build(ED25519_SIGNER)
     monkeypatch.delattr(cll_checkpoint, "checkpoint_outcome")

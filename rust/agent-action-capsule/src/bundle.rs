@@ -1380,6 +1380,38 @@ pub(crate) fn record_logged_under_checkpoint(
     Some(signed)
 }
 
+/// The `checkpoint_field_mismatch` findings for each stated copy that differs
+/// from the signed claims, and for the certificate's `log_id`.
+fn checkpoint_copy_findings(
+    stated: &Map<String, Value>,
+    certificate: &Map<String, Value>,
+    signed: &cll::checkpoint::DecodedCheckpointCose,
+) -> Vec<String> {
+    SIGNED_CHECKPOINT_FIELDS
+        .iter()
+        .filter(|name| {
+            // The certificate's log_id is a second stated copy of the signed
+            // one (bundle -01 §Completeness): either copy differing is one
+            // mismatch.
+            let certificate_differs = **name == "log_id"
+                && certificate
+                    .get("log_id")
+                    .is_some_and(|value| !same_string(value, &signed.log_id));
+            certificate_differs
+                || stated.get(**name).is_some_and(|value| match **name {
+                    "log_id" => !same_string(value, &signed.log_id),
+                    "mmr_size" => !same_integer(value, signed.mmr_size),
+                    "root" => !same_string(value, &signed.root),
+                    "key_id" => !same_string(value, &signed.key_id),
+                    "timestamp" => !same_string(value, &signed.timestamp),
+                    "prev_size" => !same_integer(value, signed.prev_size),
+                    _ => !same_string(value, &signed.prev_root),
+                })
+        })
+        .map(|name| format!("checkpoint_field_mismatch:{name}"))
+        .collect()
+}
+
 /// Verifies `checkpoint.cose` and holds the JSON copy, and the completeness
 /// certificate's `log_id` when stated, to it. Returns the claim and, when it
 /// passed, the signed fields and the COSE bytes.
@@ -1452,36 +1484,28 @@ fn signed_checkpoint(
                 Malformed => fail("checkpoint_signature_malformed"),
                 // The signature holds; only the claims' CBOR key order is
                 // wrong (written by checkpointed-local-log (Rust) 0.2.0 and
-                // earlier). Still refused, and named so the reader is told it
-                // is the encoding, not damage.
-                ClaimsNotDeterministic => fail("checkpoint_claims_not_deterministic"),
+                // earlier). The copies are still held to the claims CLL read
+                // from it, so a changed or missing copy is named as such; only
+                // when they all match is it the encoding, not damage, that is
+                // reported. It is never a passing statement: no signed fields
+                // or COSE are returned.
+                ClaimsNotDeterministic => {
+                    let mut wrong = cll::checkpoint::checkpoint_outcome_detail(&cose, trusted)
+                        .claims
+                        .map(|claims| checkpoint_copy_findings(stated, certificate, &claims))
+                        .unwrap_or_default();
+                    wrong.extend(missing);
+                    if wrong.is_empty() {
+                        fail("checkpoint_claims_not_deterministic")
+                    } else {
+                        (ClaimResult::fail(wrong), None)
+                    }
+                }
                 _ => fail("checkpoint_signature_invalid"),
             };
         }
     };
-    let mut findings: Vec<String> = SIGNED_CHECKPOINT_FIELDS
-        .iter()
-        .filter(|name| {
-            // The certificate's log_id is a second stated copy of the signed
-            // one (bundle -01 §Completeness): either copy differing is one
-            // mismatch.
-            let certificate_differs = **name == "log_id"
-                && certificate
-                    .get("log_id")
-                    .is_some_and(|value| !same_string(value, &signed.log_id));
-            certificate_differs
-                || stated.get(**name).is_some_and(|value| match **name {
-                    "log_id" => !same_string(value, &signed.log_id),
-                    "mmr_size" => !same_integer(value, signed.mmr_size),
-                    "root" => !same_string(value, &signed.root),
-                    "key_id" => !same_string(value, &signed.key_id),
-                    "timestamp" => !same_string(value, &signed.timestamp),
-                    "prev_size" => !same_integer(value, signed.prev_size),
-                    _ => !same_string(value, &signed.prev_root),
-                })
-        })
-        .map(|name| format!("checkpoint_field_mismatch:{name}"))
-        .collect();
+    let mut findings = checkpoint_copy_findings(stated, certificate, &signed);
     findings.extend(missing);
     if !findings.is_empty() {
         return (ClaimResult::fail(findings), None);

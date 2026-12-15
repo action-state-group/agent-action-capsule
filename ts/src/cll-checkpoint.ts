@@ -180,17 +180,52 @@ export async function signedCheckpointFields(
     rethrowComputationFailure(error);
     return undefined;
   }
-  return metadata === undefined
-    ? undefined
-    : {
-        log_id: metadata.logId,
-        mmr_size: Number(metadata.size),
-        root: metadata.root,
-        key_id: metadata.keyId,
-        timestamp: metadata.timestamp,
-        prev_size: Number(metadata.previousSize),
-        prev_root: metadata.previousRoot,
-      };
+  return metadata === undefined ? undefined : signedFields(metadata);
+}
+
+type SignedMetadata = NonNullable<Awaited<ReturnType<CheckpointMetadata>>>;
+const signedFields = (metadata: SignedMetadata): SignedCheckpointFields => ({
+  log_id: metadata.logId,
+  mmr_size: Number(metadata.size),
+  root: metadata.root,
+  key_id: metadata.keyId,
+  timestamp: metadata.timestamp,
+  prev_size: Number(metadata.previousSize),
+  prev_root: metadata.previousRoot,
+});
+
+type CheckpointOutcomeDetail = (
+  cose: Uint8Array,
+  trustedKeys?: readonly TrustedKey[],
+) => Promise<{ outcome: string; claims?: SignedMetadata }>;
+
+/**
+ * The claims cll decoded from a statement it refused only for the order of its
+ * claims, or undefined when it returns none. Throws when the loaded cll cannot
+ * return them, so an older cll never reports the order for a Bundle whose
+ * copies differ.
+ */
+export async function orderOnlyClaims(
+  cose: Uint8Array,
+  trustedKeys?: readonly TrustedKey[],
+): Promise<SignedCheckpointFields | undefined> {
+  const module = (await loadCll()) as
+    | { checkpointOutcomeDetail?: CheckpointOutcomeDetail }
+    | undefined;
+  const detail = module?.checkpointOutcomeDetail;
+  if (typeof detail !== "function")
+    throw new Error(
+      "reading an out-of-order checkpoint needs an @action-state-group/cll that has checkpointOutcomeDetail",
+    );
+  try {
+    const { claims } = await peerCall("checkpoint hash", () =>
+      detail(cose, trustedKeys),
+    );
+    return claims === undefined ? undefined : signedFields(claims);
+  } catch (error) {
+    rethrowComputationFailure(error);
+    return undefined;
+  }
 }
 
 /**
