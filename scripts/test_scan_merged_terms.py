@@ -82,64 +82,67 @@ def test_parse_inventory():
 
 
 def test_all_terms_and_masks():
-    env = {smt.LEAK: json.dumps(json.dumps({"c": ["Aa", "multi\nline"]})), smt.NEUTRALITY: NEUT_JSON}
-    terms = smt.all_terms(env)
-    assert sorted(terms) == sorted(["Aa", "multi\nline", NEUT_TERM])  # allow_phrases skipped
-    lines = smt.mask_lines(terms)
+    env = {smt.LEAK: json.dumps(json.dumps({"cls": ["Aa", "multi\nline", "50%"]})), smt.NEUTRALITY: NEUT_JSON}
+    strings = smt.all_terms(env)
+    # terms, class names and allow phrases are all masked
+    assert {"Aa", "multi\nline", "50%", "cls", NEUT_TERM, "substring", "Allowedphrase"} <= set(strings)
+    lines = smt.mask_lines(strings)
     assert "::add-mask::Aa" in lines and "::add-mask::aa" in lines
     assert f"::add-mask::{NEUT_TERM}" in lines and f"::add-mask::{NEUT_TERM.lower()}" in lines
-    assert not any("\n" in line for line in lines)
+    assert "::add-mask::multi%0Aline" in lines and "::add-mask::50%25" in lines
+    assert not any("\n" in line or "\r" in line for line in lines)
     for bad in ({smt.LEAK: "{}", smt.NEUTRALITY: NEUT_JSON}, {smt.LEAK: "[]", smt.NEUTRALITY: NEUT_JSON},
-                {smt.LEAK: "not json", smt.NEUTRALITY: NEUT_JSON}, {smt.NEUTRALITY: NEUT_JSON}):
+                {smt.LEAK: "not json", smt.NEUTRALITY: NEUT_JSON}, {smt.NEUTRALITY: NEUT_JSON},
+                {smt.LEAK: LEAK_JSON, smt.NEUTRALITY: json.dumps({"allow_phrases": ["x"]})}):
         with pytest.raises(Exception):
             smt.all_terms(bad)
 
 
-def test_hit_in_merged_pr_is_counted_and_nothing_is_revealed(remote, capsys):
+def test_hit_in_merged_pr_is_counted_and_nothing_is_revealed(remote, capfd):
     inv = f"{SELF}#4242@{remote['bad']}"
     assert smt.main(env_for(inv)) == 1
-    out = capsys.readouterr().out
+    out = "".join(capfd.readouterr())
     assert f"::add-mask::{LEAK_TERM}" in out and f"::add-mask::{LEAK_TERM.lower()}" in out
     assert "scanned 1 of 1 pull requests, 1 changed files, 1 file(s) with a hit in 1 pull request(s)" in out
     assert "total: scanned 1 of 1 pull requests, 1 file(s) with a hit in 1 pull request(s), 0 not scanned" in out
     assert_quiet(out, "4242", remote["bad"])
 
 
-def test_clean_pr_exits_zero(remote, capsys):
+def test_clean_pr_exits_zero(remote, capfd):
     assert smt.main(env_for(f"{SELF}#5@{remote['later']}")) == 0
-    out = capsys.readouterr().out
+    out = "".join(capfd.readouterr())
     assert "0 file(s) with a hit in 0 pull request(s)" in out
     assert_quiet(out)
 
 
-def test_open_pr_uses_the_frozen_base_after_main_advances(remote, capsys):
+def test_open_pr_uses_the_frozen_base_after_main_advances(remote, capfd):
     # main (later) already contains the head; a base recomputed from main would give an empty diff.
     inv = f"{SELF}#9@{remote['bad']}:{remote['base']}"
     assert smt.main(env_for(inv)) == 1
-    out = capsys.readouterr().out
+    out = "".join(capfd.readouterr())
     assert "1 changed files, 1 file(s) with a hit in 1 pull request(s)" in out
     assert_quiet(out, "9@")
 
 
-def test_unscannable_input_reports_type_only(remote, monkeypatch, capsys):
+def test_unscannable_input_reports_type_only(remote, monkeypatch, capfd):
     monkeypatch.setattr(smt, "clone_url", lambda r: "/nonexistent/path")
     assert smt.main(env_for(f"{SELF}#1@{remote['bad']}")) == 2
-    out = capsys.readouterr().out
+    out = "".join(capfd.readouterr())
     assert "NOT SCANNED" in out and "total: scanned 0 of 1" in out
     assert_quiet(out)
     # a sha the clone does not have
     monkeypatch.setattr(smt, "clone_url", lambda r: str(remote["repo"]))
     assert smt.main(env_for(f"{SELF}#1@{'c' * 40}")) == 2
-    assert_quiet(capsys.readouterr().out)
+    assert_quiet("".join(capfd.readouterr()))
 
 
-def test_bad_input_is_rejected_before_any_clone(monkeypatch, capsys):
+def test_bad_input_is_rejected_before_any_clone(monkeypatch, capfd):
     def boom(*a, **k):
         raise AssertionError("cloned")
     monkeypatch.setattr(smt, "prepare", boom)
     assert smt.main(env_for("other/repo#1@" + "a" * 40)) == 2
     assert smt.main({"INVENTORY": f"{SELF}#1@{'a' * 40}", smt.LEAK: "oops", smt.NEUTRALITY: NEUT_JSON}) == 2
-    out = capsys.readouterr().out
+    out = "".join(capfd.readouterr())
     assert "Bad input" in out and "oops" not in out
 
 
@@ -159,3 +162,61 @@ def test_pins_cover_every_foreign_repository():
     foreign = set(smt.SCANNERS) - {SELF}
     assert foreign == set(smt.PINS)
     assert all(len(p) == 40 for p in smt.PINS.values())
+
+
+def test_open_pr_head_only_on_its_pull_ref(remote, capfd):
+    repo = remote["repo"]
+    git(repo, "checkout", "-q", "-b", "side", remote["base"])
+    head = commit(repo, {"side.md": f"has {LEAK_TERM}\n"}, "side")
+    git(repo, "update-ref", "refs/pull/77/head", head)
+    git(repo, "checkout", "-q", "main")
+    git(repo, "branch", "-q", "-D", "side")  # the head is now reachable only through refs/pull/77/head
+    assert smt.main(env_for(f"{SELF}#77@{head}:{remote['base']}")) == 1
+    out = "".join(capfd.readouterr())
+    assert "1 file(s) with a hit in 1 pull request(s)" in out
+    assert_quiet(out, "side.md", "77@")
+
+
+def test_path_holding_a_line_marker_is_still_counted(remote, capfd):
+    odd = "docs/note:12:rev.md"
+    repo = remote["repo"]
+    git(repo, "checkout", "-q", remote["later"])
+    odd_commit = commit(repo, {odd: f"has {LEAK_TERM}\n"}, "odd")
+    git(repo, "checkout", "-q", "-B", "main")
+    assert smt.main(env_for(f"{SELF}#3@{odd_commit}")) == 1
+    out = "".join(capfd.readouterr())
+    assert "1 file(s) with a hit in 1 pull request(s)" in out
+    assert_quiet(out, "note:12")
+
+
+def test_scanner_that_prints_a_term_and_fails_reveals_nothing(remote, monkeypatch, capfd):
+    class Noisy:
+        def load_terms(self):
+            return {}
+
+        def scan(self, root, terms):
+            print(f"matched {LEAK_TERM} in {SECRET_PATH}")
+            print(f"stderr {NEUT_TERM}", file=sys.stderr)
+            raise RuntimeError(f"{LEAK_TERM} {SECRET_PATH}")
+
+    monkeypatch.setattr(smt, "load", lambda path, name: Noisy())
+    assert smt.main(env_for(f"{SELF}#1@{remote['bad']}")) == 2
+    out = "".join(capfd.readouterr())
+    assert "NOT SCANNED (RuntimeError)" in out
+    assert_quiet(out)
+
+
+def test_scanner_that_exits_reveals_nothing(remote, monkeypatch, capfd):
+    class Exits:
+        def load_terms(self):
+            print(f"bad list {LEAK_TERM}", file=sys.stderr)
+            raise SystemExit(2)
+
+        def scan(self, root, terms):
+            raise AssertionError("unreachable")
+
+    monkeypatch.setattr(smt, "load", lambda path, name: Exits())
+    assert smt.main(env_for(f"{SELF}#1@{remote['bad']}")) == 2
+    out = "".join(capfd.readouterr())
+    assert "NOT SCANNED (SystemExit)" in out
+    assert_quiet(out)

@@ -100,47 +100,55 @@ def parse_inventory(text):
     return entries
 
 
-def _walk_strings(value):
+def _walk_strings(value, skip_allow=True):
     if isinstance(value, str):
         yield value
     elif isinstance(value, dict):
         for key, item in value.items():
-            if key != "allow_phrases":
-                yield from _walk_strings(item)
+            if not skip_allow:
+                yield str(key)
+            if not (skip_allow and key == "allow_phrases"):
+                yield from _walk_strings(item, skip_allow)
     elif isinstance(value, list):
         for item in value:
-            yield from _walk_strings(item)
+            yield from _walk_strings(item, skip_allow)
+
+
+def _config(env, var):
+    cfg = json.loads(env[var])
+    if isinstance(cfg, str):
+        cfg = json.loads(cfg)
+    if not isinstance(cfg, dict):
+        raise ValueError("bad list")
+    return cfg
 
 
 def all_terms(env=None):
-    """Every term of both lists, in its original spelling. Raises ValueError, never echoing."""
+    """Every string of both lists worth masking: terms, class names and allow phrases, in their
+    original spelling. Raises ValueError, never echoing; each list must hold a term."""
     env = os.environ if env is None else env
-    terms = []
+    strings = []
     for var in SECRETS:
-        cfg = json.loads(env[var])
-        if isinstance(cfg, str):
-            cfg = json.loads(cfg)
-        if not isinstance(cfg, dict):
-            raise ValueError("bad list")
-        found = [t for t in _walk_strings(cfg) if t]
-        if not found:
+        cfg = _config(env, var)
+        if not [t for t in _walk_strings(cfg) if t]:
             raise ValueError("no terms")
-        terms += found
-    return terms
+        strings += [t for t in _walk_strings(cfg, skip_allow=False) if t]
+    return strings
+
+
+def escape_data(text):
+    """A workflow command's data escaping, as the Actions toolkit does it."""
+    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
 def mask_lines(terms):
-    """::add-mask:: commands for each term in its original and lowercase spelling.
-
-    A command is one line, so a term holding a line break is left to the runner's masking of
-    the whole secret.
-    """
+    """::add-mask:: commands for each string in its original and lowercase spelling."""
     seen = []
     for term in terms:
         for spelling in (term, term.lower()):
-            if spelling not in seen and "\n" not in spelling and "\r" not in spelling:
+            if spelling not in seen:
                 seen.append(spelling)
-    return [f"::add-mask::{s}" for s in seen]
+    return [f"::add-mask::{escape_data(s)}" for s in seen]
 
 
 def load(path, name):
@@ -166,12 +174,8 @@ def only_secret(var, secrets):
                 os.environ[v] = value
 
 
-def location_path(entry):
-    return re.match(r"(.*?):\d+(?::|$)", entry, re.S).group(1)
-
-
 def hit_paths(kind, trusted, snapshot, key, secrets):
-    """The paths of *snapshot* on which the trusted scanner matches a term."""
+    """The raw hit locations ("path:line...") the trusted scanner reports for *snapshot*."""
     var = NEEDS[kind]
     sink = io.StringIO()
     with only_secret(var, secrets), contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
@@ -187,7 +191,7 @@ def hit_paths(kind, trusted, snapshot, key, secrets):
             env = clean_env()
             env[var] = secrets[var]
             found = json.loads(run("node", "--input-type=module", "-e", NODE, script, str(snapshot), env=env))
-    return {location_path(entry) for entry in found}
+    return list(found)
 
 
 def scan_change(repo, trusted, snapshot, base, sha, key, secrets):
@@ -196,9 +200,13 @@ def scan_change(repo, trusted, snapshot, base, sha, key, secrets):
     changed = {os.fsdecode(p) for p in run(
         "git", "diff", "--name-only", "-z", "--no-renames", "--diff-filter=d",
         base, sha, cwd=snapshot).split(b"\0") if p}
-    found = set()
+    entries = []
     for kind in SCANNERS[repo]:
-        found |= hit_paths(kind, trusted, snapshot, key, secrets) & changed
+        entries += hit_paths(kind, trusted, snapshot, key, secrets)
+    # A path may itself hold ":12:", so entries are matched against the changed paths, never
+    # parsed. A file whose name is a prefix of a hit file's name can count as a hit too: the
+    # count errs high, never low.
+    found = {path for path in changed if any(e.startswith(path + ":") for e in entries)}
     return changed, found
 
 
@@ -217,11 +225,22 @@ def prepare(repo, tmp):
     return clone, snapshot
 
 
+def ensure_commit(snapshot, number, sha):
+    """Make *sha* available: an open pull request's head may live only on its pull ref."""
+    try:
+        run("git", "cat-file", "-e", f"{sha}^{{commit}}", cwd=snapshot)
+    except RuntimeError:
+        run("git", "fetch", "-q", "origin", f"refs/pull/{number}/head", cwd=snapshot)
+        run("git", "cat-file", "-e", f"{sha}^{{commit}}", cwd=snapshot)
+
+
 def scan_repo(repo, entries, trusted, snapshot, secrets):
     """Counts for one repository: (scanned, failed, changed files, hit files, hit pull requests)."""
     scanned = failed = files = hit_files = hit_prs = 0
     for number, sha, base in entries:
         try:
+            if base:
+                ensure_commit(snapshot, number, sha)
             changed, here = scan_change(repo, trusted, snapshot, base or f"{sha}^1", sha, f"{number}", secrets)
         except BaseException as exc:  # a scanner exits on a bad list; never echo its text
             if isinstance(exc, KeyboardInterrupt):
