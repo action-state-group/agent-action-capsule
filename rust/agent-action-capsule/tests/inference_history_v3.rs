@@ -667,6 +667,8 @@ fn a_referee_only_definition_keeps_its_digest_artifact_and_diagnostics() {
     );
 }
 
+type AuditCell = (String, Option<String>, Result<u64, String>);
+
 #[test]
 fn audit_counts_are_counted_per_model_and_result_above_the_floor() {
     // 24 leaves over two periods: the first holds leaves 0..12, the second 12..24.
@@ -706,7 +708,7 @@ fn audit_counts_are_counted_per_model_and_result_above_the_floor() {
         )
         .unwrap();
         let checked = check_artifact(&d, &parsed(&octets), &chain, ANCHOR, STREAM).unwrap();
-        let cells: Vec<Vec<(String, Option<String>, Result<u64, String>)>> = checked
+        let cells: Vec<Vec<AuditCell>> = checked
             .audits
             .unwrap()
             .iter()
