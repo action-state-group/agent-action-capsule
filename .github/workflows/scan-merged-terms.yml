@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: Apache-2.0
+# Scan listed pull requests for the leak-lint and neutrality secret terms and print counts only.
+#
+# This repository holds both term secrets (LEAK_LINT_TERMS, NEUTRALITY_TERMS) and its Actions
+# logs are public. The job therefore prints nothing but aggregate counts per repository and a
+# total (scripts/scan_merged_terms.py): never a pull request number, path, term or line. It
+# also registers every parsed term with ::add-mask::.
+#
+# WHO MAY DISPATCH: anyone with write access to this repository, as for any workflow_dispatch.
+# The job refuses every ref but main. A writer could push a branch that edits this file and
+# dispatch it; leak-lint.yml and neutrality.yml accept the same trust model, and a writer can
+# already read the secrets through any workflow. THE REVIEWER OF A CHANGE TO THIS FILE MUST
+# READ IT.
+#
+# The pull requests to scan are the `inventory` input, not a file: the audit's scope is not
+# repository content. See the header of scripts/scan_merged_terms.py for its syntax.
+name: Scan listed pull requests for secret terms
+
+on:
+  workflow_dispatch:
+    inputs:
+      inventory:
+        description: "Entries repo#number@merge-sha (merged) or repo#number@head-sha:base-sha (open), separated by spaces"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+
+      - name: Run id
+        run: echo "run id ${{ github.run_id }}"
+
+      - name: Scan (counts only)
+        env:
+          INVENTORY: ${{ inputs.inventory }}
+          LEAK_LINT_TERMS: ${{ secrets.LEAK_LINT_TERMS }}
+          NEUTRALITY_TERMS: ${{ secrets.NEUTRALITY_TERMS }}
+        run: python scripts/scan_merged_terms.py
