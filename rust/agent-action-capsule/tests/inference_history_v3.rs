@@ -5,8 +5,9 @@
 #![cfg(feature = "inference-history")]
 
 use agent_action_capsule::inference_history::{
-    artifact, artifact_witnessed, check_artifact, period_counts, Cut, Definition, Refusal,
-    PROFILE_2, PROFILE_3, WITNESS_READ,
+    artifact, artifact_with_verdicts, artifact_with_verdicts_witnessed, artifact_witnessed,
+    check_artifact, period_counts, verdict_counts, Cut, Definition, Refusal, PROFILE_2, PROFILE_3,
+    WITNESS_READ,
 };
 use serde_json::{json, Map, Value};
 
@@ -272,4 +273,95 @@ fn a_3_keeps_the_floor_rules_of_2() {
         let err = answer(table(9, 15)).unwrap_err();
         assert!(err.starts_with("period_floor"), "{profile}: {err}");
     }
+}
+
+fn verdict_definition(profile: &str, tail: &[&str]) -> Definition {
+    let mut d = definition(profile, &[]);
+    d["members"].as_array_mut().unwrap().push(json!({
+        "name": "verdict_counts", "required": true, "reads": ["node: verdicts"],
+        "units": [{"where": "periods[].cells[]", "unit": "referee_verdicts"}]}));
+    d["reads"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!("node: verdicts"));
+    d["reads"]
+        .as_array_mut()
+        .unwrap()
+        .extend(tail.iter().map(|r| json!(r)));
+    Definition::from_document(&d).unwrap()
+}
+
+#[test]
+fn a_3_artifact_with_verdicts_carries_witness_named_too() {
+    let hash = "a".repeat(64);
+    let d = verdict_definition(PROFILE_3, &[WITNESS_READ]);
+    let r = run(&d);
+    let verdicts = verdict_counts(&d, &CHAIN, &|_| {
+        Some((hash.clone(), "corroborated".to_string()))
+    })
+    .unwrap();
+    let built = |named| {
+        artifact_with_verdicts_witnessed(
+            &d,
+            &r.card,
+            r.counts.clone(),
+            verdicts.clone(),
+            named,
+            ANCHOR,
+            STREAM,
+            4,
+        )
+    };
+    let art = parsed(&built(Some(true)).unwrap());
+    assert_eq!(art["witness_named"], json!(true));
+    assert_eq!(
+        art["declared"],
+        json!(["history_card", "period_counts", "verdict_counts"])
+    );
+    let checked = check_artifact(&d, &art, &CHAIN, ANCHOR, STREAM).unwrap();
+    assert_eq!(checked.witness_named, Some(true));
+    assert!(checked.verdicts.is_some());
+    // No value held: refused whole, by either entry point of a /3 definition.
+    assert_eq!(built(None), Err(Refusal::PolicyDeclined));
+    assert_eq!(
+        artifact_with_verdicts(
+            &d,
+            &r.card,
+            r.counts.clone(),
+            verdicts.clone(),
+            ANCHOR,
+            STREAM,
+            4
+        ),
+        Err(Refusal::PolicyDeclined)
+    );
+    // An earlier revision, or a definition without verdict_counts, is not this entry point's.
+    let d2 = verdict_definition(PROFILE_2, &[]);
+    assert_eq!(
+        artifact_with_verdicts_witnessed(
+            &d2,
+            &r.card,
+            r.counts.clone(),
+            verdicts.clone(),
+            Some(true),
+            ANCHOR,
+            STREAM,
+            4
+        ),
+        Err(Refusal::CapacityExceeded)
+    );
+    let plain = def(PROFILE_3, &[WITNESS_READ]).unwrap();
+    assert_eq!(
+        artifact_with_verdicts_witnessed(
+            &plain,
+            &r.card,
+            r.counts.clone(),
+            verdicts,
+            Some(true),
+            ANCHOR,
+            STREAM,
+            4
+        ),
+        Err(Refusal::CapacityExceeded)
+    );
 }

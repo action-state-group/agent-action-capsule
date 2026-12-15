@@ -712,19 +712,25 @@ func witnessShown(pins Pins, d any, env map[string]any, beside []any) WitnessSho
 		}
 		return out
 	}
-	digests := make([]any, len(history))
+	// The first position of each checkpoint digest: a lookup, not a scan, since
+	// the receipts beside the envelope are unsigned and may be many.
+	position := map[string]int{}
 	var all []any
 	for i, h := range history {
-		digests[i] = checkpointDigest(get(h, "checkpoint"))
+		if d, ok := checkpointDigest(get(h, "checkpoint")).(string); ok {
+			if _, dup := position[d]; !dup {
+				position[d] = i
+			}
+		}
 		all = append(all, list(get(h, "receipts"))...)
 	}
 	carried := len(all) > 0
 	all = append(all, beside...)
 	seen := map[string]bool{}
 	for _, r := range all {
-		at := slices.IndexFunc(digests, func(x any) bool { return x != nil && equal(get(r, "checkpoint"), x) })
+		at, covers := position[str(get(r, "checkpoint"))]
 		switch {
-		case at < 0:
+		case !covers:
 			out.ReceiptsNotCounted = append(out.ReceiptsNotCounted, NotCounted{Reason: "covers no checkpoint of the card"})
 			continue
 		case !signedOKAny(r, "witness"):

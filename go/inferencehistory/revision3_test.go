@@ -204,3 +204,39 @@ func TestRevision3WitnessShown(t *testing.T) {
 		assert.Equal(t, NoWitness, shown(d3, false, nil).NoReceipt)
 	})
 }
+
+// A card of cll-checkpoint statements (ER §8.1) carries no receipts; a receipt
+// beside the envelope names a checkpoint by the digest of the statement's
+// octets, as the anchor does, and not by that of its hex text.
+func TestRevision3BesideReceiptsOverACLLCard(t *testing.T) {
+	_, env := realEnv(t)
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	pins := Pins{WitnessKeys: []string{hex.EncodeToString(key.Public().(ed25519.PublicKey))}}
+	statement := entries(env)[0].(map[string]any)["checkpoint"].(string)
+	octets, err := hex.DecodeString(statement)
+	require.NoError(t, err)
+	env["artifact"].(map[string]any)["witness_named"] = true
+	d3 := map[string]any{"profile": Profile3}
+
+	s := witnessShown(pins, d3, env, []any{signedReceipt(t, key, evidencerequest.Digest(octets))})
+	assert.Equal(t, 1, s.ReceiptsCounted)
+	assert.Empty(t, s.NoReceipt)
+
+	s = witnessShown(pins, d3, env, []any{signedReceipt(t, key, dig(statement))})
+	assert.Zero(t, s.ReceiptsCounted)
+	assert.Equal(t, []NotCounted{{Reason: "covers no checkpoint of the card"}}, s.ReceiptsNotCounted)
+	assert.Equal(t, WitnessPending, s.NoReceipt)
+}
+
+// Many unsigned receipts beside the envelope cost a lookup each, not a scan
+// of the card (ISH §5.2: they are outside the signed envelope).
+func TestRevision3BesideReceiptsManyAreCheap(t *testing.T) {
+	_, env := realEnv(t)
+	beside := make([]any, 20000)
+	for i := range beside {
+		beside[i] = map[string]any{"checkpoint": dig(i), "witness": "00", "sig": "00"}
+	}
+	s := witnessShown(Pins{}, map[string]any{"profile": Profile3}, env, beside)
+	assert.Len(t, s.ReceiptsNotCounted, len(beside))
+}
