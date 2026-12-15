@@ -240,3 +240,26 @@ def test_a_clean_change_is_not_blamed_for_a_longer_tracked_name(remote, capfd):
 def test_leak_list_may_use_allow_phrases_as_a_class_name():
     env = {smt.LEAK: json.dumps({"allow_phrases": ["Synthetic"]}), smt.NEUTRALITY: NEUT_JSON}
     assert "Synthetic" in smt.all_terms(env)
+
+
+def test_ambiguous_hit_location_fails_the_scan_instead_of_reporting_zero(remote, monkeypatch, capfd):
+    class Reports:  # a scanner whose entry "docs/a.md:1:2: ..." fits two tracked names
+        def load_terms(self):
+            return {}
+
+        def _load_config(self):
+            return None, ()
+
+        def scan(self, root, terms, *rest, **kw):
+            return [], ["docs/a.md:1:2: text"]
+
+    monkeypatch.setattr(smt, "load", lambda path, name: Reports())
+    repo = remote["repo"]
+    git(repo, "checkout", "-q", remote["later"])
+    commit(repo, {"docs/a.md:1": "clean\n"}, "a name that looks like a line marker")
+    bad = commit(repo, {"docs/a.md": f"x\nhas {LEAK_TERM}\n"}, "short name with a hit")
+    git(repo, "checkout", "-q", "-B", "main")
+    assert smt.main(env_for(f"{SELF}#8@{bad}")) == 2
+    out = "".join(capfd.readouterr())
+    assert "NOT SCANNED (RuntimeError)" in out
+    assert_quiet(out)
