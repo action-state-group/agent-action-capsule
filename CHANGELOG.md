@@ -12,6 +12,18 @@ each says which tags it matches.
 
 ## Unreleased
 
+- Result v0 (`spec/evidence-result-v0.md` §1) now says which sufficiency a `not_evaluable` claim carries: `INSUFFICIENT` when the evaluation found the records a requirement needs but its rule or judge could not decide, `GAP` when it established that no such record was found, and `UNKNOWN`, as before, when it could not establish whether such records exist. Existing mappings (`WITHHELD`/`NOT_COMMITTED` to `GAP`, the reconcile derivation, profile projections) are unchanged, and no schema, vector or verifier output changes (#756).
+
+## ts 0.20.1 — 2026-12-15
+
+Tag `ts/v0.20.1`. Everything after `ts/v0.20.0`. The Rust crates keep their own changelogs.
+
+- TypeScript: a SubtleCrypto digest rejected with `NotSupportedError` or `DataError` is now a
+  `ComputationFailedError`, like any other rejected digest. Before, a runtime without the hash
+  could read a valid record as invalid, or a matching disclosure as a mismatch (#975).
+
+- Result v0 (`spec/evidence-result-v0.md` §1) now says which sufficiency a `not_evaluable` claim carries: `INSUFFICIENT` when the evaluation found the records a requirement needs but its rule or judge could not decide, `GAP` when it established that no such record was found, and `UNKNOWN`, as before, when it could not establish whether such records exist. Existing mappings (`WITHHELD`/`NOT_COMMITTED` to `GAP`, the reconcile derivation, profile projections) are unchanged, and no schema, vector or verifier output changes (#756).
+
 ## python 0.22.0 — 2026-12-14
 
 Tag `python/v0.22.0`. Everything after `python/v0.21.0`. The Rust crates keep their own changelogs.
