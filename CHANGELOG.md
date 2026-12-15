@@ -12,7 +12,37 @@ each says which tags it matches.
 
 ## Unreleased
 
+## ts 0.21.0 — 2026-12-15
+
+Tag `ts/v0.21.0`. Everything after `ts/v0.20.1`. The Rust crates keep their own changelogs.
+
+- Bundle strict verification (Go, Python, TypeScript and the Rust crate, #978): a checkpoint that checkpointed-local-log refuses only for the key order of its claims (`claims-not-deterministic`) now has its stated copies (`log_id`, `mmr_size`, `root`, `key_id`, `timestamp`, `prev_size`, `prev_root`, and the completeness certificate's `log_id`) held to the signed claims, as a verified checkpoint's are. Only a Bundle whose copies match still reads `checkpoint_claims_not_deterministic`; one whose copy differs or is missing now gets `checkpoint_field_mismatch:<name>` or `checkpoint_field_missing:<name>`. The refusal itself and the finding code are unchanged, and the statement is still never a passing checkpoint. Needs checkpointed-local-log Python 0.16.0, TypeScript 0.9.0, Go 0.8.0 or Rust 0.10.0, which return an order-only statement's claims (`checkpoint_outcome_detail`, `checkpointOutcomeDetail`, `StatementOutcomeDetail`): Python and TypeScript raise when the installed one has none, so an older one never reports the order for a Bundle whose copies differ.
+
+- Vectors: `vectors/bundle/strict` `checkpoint_outcomes` gains four reordered-statement cases (a changed `root` under no key list and a covering key, a missing `mmr_size`, another certificate `log_id`).
+
+## python 0.23.0 — 2026-12-15
+
+Tag `python/v0.23.0`. Everything after `python/v0.22.0`. The Rust crates keep their own changelogs.
+
 - Result v0 (`spec/evidence-result-v0.md` §1) now says which sufficiency a `not_evaluable` claim carries: `INSUFFICIENT` when the evaluation found the records a requirement needs but its rule or judge could not decide, `GAP` when it established that no such record was found, and `UNKNOWN`, as before, when it could not establish whether such records exist. Existing mappings (`WITHHELD`/`NOT_COMMITTED` to `GAP`, the reconcile derivation, profile projections) are unchanged, and no schema, vector or verifier output changes (#756).
+
+- Bundle strict verification (Go, Python, TypeScript and the Rust crate, #978): a checkpoint that checkpointed-local-log refuses only for the key order of its claims (`claims-not-deterministic`) now has its stated copies (`log_id`, `mmr_size`, `root`, `key_id`, `timestamp`, `prev_size`, `prev_root`, and the completeness certificate's `log_id`) held to the signed claims, as a verified checkpoint's are. Only a Bundle whose copies match still reads `checkpoint_claims_not_deterministic`; one whose copy differs or is missing now gets `checkpoint_field_mismatch:<name>` or `checkpoint_field_missing:<name>`. The refusal itself and the finding code are unchanged, and the statement is still never a passing checkpoint. Needs checkpointed-local-log Python 0.16.0, TypeScript 0.9.0, Go 0.8.0 or Rust 0.10.0, which return an order-only statement's claims (`checkpoint_outcome_detail`, `checkpointOutcomeDetail`, `StatementOutcomeDetail`): Python and TypeScript raise when the installed one has none, so an older one never reports the order for a Bundle whose copies differ.
+
+- Vectors: `vectors/bundle/strict` `checkpoint_outcomes` gains four reordered-statement cases (a changed `root` under no key list and a covering key, a missing `mmr_size`, another certificate `log_id`).
+
+## go 0.30.0 — 2026-12-15
+
+Tag `go/v0.30.0`. Everything after `go/v0.29.0`. The Rust crates keep their own changelogs.
+
+- Result v0 (`spec/evidence-result-v0.md` §1) now says which sufficiency a `not_evaluable` claim carries: `INSUFFICIENT` when the evaluation found the records a requirement needs but its rule or judge could not decide, `GAP` when it established that no such record was found, and `UNKNOWN`, as before, when it could not establish whether such records exist. Existing mappings (`WITHHELD`/`NOT_COMMITTED` to `GAP`, the reconcile derivation, profile projections) are unchanged, and no schema, vector or verifier output changes (#756).
+
+- Go (`inferencehistory`) and Rust (`inference_history`): `inference-service-history/3` (evidencebook `spec/inference-service-history-profile-v0.md` §4.1, §5.2, §8.2, §8.4, §8.5), `/2` plus the artifact member `witness_named`, with every rule of `/2` kept (#977). A `/3` definition's `reads` ends with `WitnessRead` and it lists no member named `witness_named`; a `/3` artifact carries `witness_named` as a boolean outside `declared`, and a `/2` or earlier artifact carrying a `witness_named` its definition does not list fails `artifact_form`.
+
+- **Breaking**, Go: `Profile3`, `WitnessRead`, `NoWitness` and `WitnessPending` are new; `Exchange.WitnessReceipts` takes the receipts a reply carries beside the envelope, which a `/3` History counts once per checkpoint and witness key only when they cover a checkpoint of the card and verify; `WitnessShown` gains `Revision`, `WitnessNamed` and `NoReceipt` (the pack key shown where no receipt is carried); and `NotCounted.Checkpoint` is now a `*int`, nil for a receipt that covers no checkpoint of the card, which is shown not counted and does not count as carried.
+
+- Bundle strict verification (Go, Python, TypeScript and the Rust crate, #978): a checkpoint that checkpointed-local-log refuses only for the key order of its claims (`claims-not-deterministic`) now has its stated copies (`log_id`, `mmr_size`, `root`, `key_id`, `timestamp`, `prev_size`, `prev_root`, and the completeness certificate's `log_id`) held to the signed claims, as a verified checkpoint's are. Only a Bundle whose copies match still reads `checkpoint_claims_not_deterministic`; one whose copy differs or is missing now gets `checkpoint_field_mismatch:<name>` or `checkpoint_field_missing:<name>`. The refusal itself and the finding code are unchanged, and the statement is still never a passing checkpoint. Needs checkpointed-local-log Python 0.16.0, TypeScript 0.9.0, Go 0.8.0 or Rust 0.10.0, which return an order-only statement's claims (`checkpoint_outcome_detail`, `checkpointOutcomeDetail`, `StatementOutcomeDetail`): Python and TypeScript raise when the installed one has none, so an older one never reports the order for a Bundle whose copies differ.
+
+- Vectors: `vectors/bundle/strict` `checkpoint_outcomes` gains four reordered-statement cases (a changed `root` under no key list and a covering key, a missing `mmr_size`, another certificate `log_id`).
 
 ## ts 0.20.1 — 2026-12-15
 
