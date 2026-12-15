@@ -1,0 +1,1 @@
+- ts: the verification page's "not checked" sentence for an ML-DSA record now says "because this browser cannot check ML-DSA signatures (producer_signature_unchecked)" instead of "no ML-DSA verifier is available here"; the reason code is unchanged (#985).

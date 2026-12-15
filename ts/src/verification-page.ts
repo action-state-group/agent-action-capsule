@@ -746,8 +746,8 @@ function notShownWords(
     if (noVerifier > 0)
       parts.push(
         noVerifier === 1
-          ? `the producer signature of 1 of ${recordsWord(records)}, because no ML-DSA verifier is available here (producer_signature_unchecked)`
-          : `the producer signatures of ${noVerifier} of ${recordsWord(records)}, because no ML-DSA verifier is available here (producer_signature_unchecked)`,
+          ? `the producer signature of 1 of ${recordsWord(records)}, because this browser cannot check ML-DSA signatures (producer_signature_unchecked)`
+          : `the producer signatures of ${noVerifier} of ${recordsWord(records)}, because this browser cannot check ML-DSA signatures (producer_signature_unchecked)`,
       );
     const unsigned = named("producer_signature_unclaimed").length;
     if (unsigned > 0)
