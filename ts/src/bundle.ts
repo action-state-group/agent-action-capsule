@@ -1200,10 +1200,17 @@ async function strictCheckpoint(
       const claims = await computations.attempt(() =>
         orderOnlyClaims(cose, checkpointKeys),
       );
+      // Claims that could not be read (a failed hash) show nothing about the
+      // copies, so the order is not reported: what is proven wrong still is.
+      if (claims === undefined)
+        return {
+          claim: wrong.length
+            ? fail(...wrong)
+            : { status: "withheld", findings: ["checkpoint_unverified"] },
+          uncovered: true,
+        };
       const found = [
-        ...(claims === undefined
-          ? []
-          : checkpointCopyFindings(stated, certificate, claims)),
+        ...checkpointCopyFindings(stated, certificate, claims),
         ...missing,
       ];
       return {
