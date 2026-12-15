@@ -109,7 +109,7 @@ var (
 	artifactFixed = []string{"anchor", "declared", "derivation", "evidence_stream", "history_card",
 		"history_card_digest", "subject"}
 	units = []string{"exchanges_served", "exchanges_requested", "exchanges_unattributed", "checkpoints",
-		"witness_receipts", "referee_verdicts", "records"}
+		"witness_receipts", "referee_verdicts", "receipt_audits", "records"}
 	rank     = map[string]int{SelfReported: 0, PeerConfirmed: 1, Corroborated: 2}
 	roleUnit = map[string]string{"served": "exchanges_served", "requested": "exchanges_requested"}
 	mustPass = []string{"profile_version", "envelope_signature", "responder_trust", "issued_at_form",
@@ -527,8 +527,10 @@ func artifactForm(d any, env map[string]any) bool {
 	if !hasKeys(a, want) {
 		return false
 	}
-	if _, ok := verdictTables(env); !ok {
-		return false
+	for _, kind := range checkKinds {
+		if _, ok := kindTables(env, kind); !ok {
+			return false
+		}
 	}
 	anchor, _ := env["anchor"].(map[string]any)
 	if !equal(a["anchor"], anchor["digest"]) || !equal(a["derivation"], env["derivation"]) || !equal(a["subject"], env["subject"]) {
@@ -830,14 +832,16 @@ func unitsOK(d any, env map[string]any) bool {
 			return false
 		}
 	}
-	verdicts, wellFormed := verdictTables(env)
-	if !wellFormed {
-		return false
-	}
-	for _, table := range verdicts {
-		for _, c := range table.cells() {
-			if c["unit"] != verdictUnit || !byMember[verdictCounts][verdictUnit] {
-				return false
+	for _, kind := range checkKinds {
+		tables, wellFormed := kindTables(env, kind)
+		if !wellFormed {
+			return false
+		}
+		for _, table := range tables {
+			for _, c := range table.cells() {
+				if c["unit"] != kind.unit || !byMember[kind.member][kind.unit] {
+					return false
+				}
 			}
 		}
 	}
@@ -913,14 +917,16 @@ func labelsOK(pins Pins, env map[string]any) bool {
 			return false
 		}
 	}
-	verdicts, wellFormed := verdictTables(env)
-	if !wellFormed {
-		return false
-	}
-	for _, table := range verdicts {
-		for _, c := range table.cells() {
-			if c["label"] != SelfReported {
-				return false
+	for _, kind := range checkKinds {
+		tables, wellFormed := kindTables(env, kind)
+		if !wellFormed {
+			return false
+		}
+		for _, table := range tables {
+			for _, c := range table.cells() {
+				if c["label"] != SelfReported {
+					return false
+				}
 			}
 		}
 	}
@@ -1215,9 +1221,14 @@ func coverageReport(d any, env map[string]any) Coverage {
 // periodFixed is ISH §6.1 item 4: every period a History carries is
 // carried, with the same cells, by every History at the same or a later
 // anchor. Verdict counts are period counts too (ISH §5.3), so the rule holds
-// for the verdict_counts member as for period_counts.
+// for each kind's count member as for period_counts: a later answer that
+// changes or drops a published audit cell fails it as a referee cell would.
 func periodFixed(envs []map[string]any) string {
 	type key struct{ from, to string }
+	members := []string{periodCounts}
+	for _, kind := range checkKinds {
+		members = append(members, kind.member)
+	}
 	periods := func(env map[string]any, member string) map[key]string {
 		out := map[key]string{}
 		for _, p := range list(get(get(env["artifact"], member), "periods")) {
@@ -1235,7 +1246,7 @@ func periodFixed(envs []map[string]any) string {
 	for i, earlier := range envs {
 		for j, later := range envs {
 			if i != j && !answeredAt(later).Before(answeredAt(earlier)) {
-				for _, member := range []string{periodCounts, verdictCounts} {
+				for _, member := range members {
 					have := periods(later, member)
 					for k, v := range periods(earlier, member) {
 						if have[k] != v {

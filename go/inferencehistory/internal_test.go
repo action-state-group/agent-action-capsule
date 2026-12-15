@@ -241,3 +241,33 @@ func TestTableOKUnderRevision2(t *testing.T) {
 		assert.Equal(t, tc.rev2, tableOK(tc.parts, tc.total, tc.floor, 2), "/2 %s", tc.name)
 	}
 }
+
+// period_fixed holds for the receipt audit member as for the referee one: a
+// later answer that changes or drops a published audit cell fails it.
+func TestPeriodFixedCoversReceiptAuditCounts(t *testing.T) {
+	cell := func(v uint64) any {
+		return map[string]any{"unit": "receipt_audits", "label": "self_reported", "dimension": nil, "value": v}
+	}
+	pc := map[string]any{"periods": []any{}}
+	at := checkpoint("2026-10-02T00:00:00Z", 3)
+	later := checkpoint("2026-10-03T00:00:00Z", 4)
+	build := func(audits any, anchor any) map[string]any {
+		env := envWith(pc, anchor)
+		if audits != nil {
+			env["artifact"].(map[string]any)["receipt_audit_counts"] = audits
+		}
+		return env
+	}
+	member := func(v uint64) any {
+		return map[string]any{"periods": []any{period("2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z", cell(v))}}
+	}
+	a := build(member(5), at)
+	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{a, build(member(5), at)}))
+	// Changed, emptied or dropped later: fails.
+	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, build(member(6), at)}))
+	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, build(map[string]any{"periods": []any{}}, at)}))
+	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, build(nil, at)}))
+	// At a later anchor the earlier answer's cells are still carried.
+	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{a, build(member(5), later)}))
+	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, build(member(6), later)}))
+}

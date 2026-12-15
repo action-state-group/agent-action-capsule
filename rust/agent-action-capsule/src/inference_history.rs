@@ -168,12 +168,26 @@ const COUNTS: &str = "period_counts";
 const UNIT: &str = "exchanges_served";
 const LABEL: &str = "self_reported";
 
-/// The optional verdict counts member (ISH §4.3, §5.3), its unit and the one
-/// kind of check it counts today.
-const VERDICTS: &str = "verdict_counts";
-const VERDICT_UNIT: &str = "referee_verdicts";
-const VERDICT_CHECK: &str = "referee_verdict";
-const VERDICT_SIGNER: &str = "checker";
+/// One kind of check an optional count member counts (ISH §4.3, §5.3): the
+/// member, the check it names, who signs it, its unit and its results, each
+/// result a floor table of its own. The closed list of kinds is [`KINDS`]; a
+/// member names exactly its own kind, so no kind is accepted in another's slot.
+#[derive(Debug, PartialEq, Eq)]
+pub struct CheckKind {
+    /// The artifact member and the definition member that count it.
+    pub member: &'static str,
+    /// The `check` the member names.
+    pub check: &'static str,
+    /// The `signed_by` the member names.
+    pub signed_by: &'static str,
+    /// The unit its cells count in.
+    pub unit: &'static str,
+    /// What its cells are of, in the order they are listed.
+    pub results: &'static [&'static str],
+    /// What the member counts, for a refusal's words.
+    what: &'static str,
+}
+
 /// The four results of a referee verdict, in the order cells are listed
 /// (ISH §5.3).
 pub const VERDICT_RESULTS: [&str; 4] = [
@@ -183,35 +197,62 @@ pub const VERDICT_RESULTS: [&str; 4] = [
     "not_comparable",
 ];
 
-/// The members an artifact declares, sorted: with or without the verdict
-/// counts its definition carries.
-const DECLARED: [&str; 2] = ["history_card", COUNTS];
-const DECLARED_WITH_VERDICTS: [&str; 3] = ["history_card", COUNTS, VERDICTS];
+/// The results of a receipt audit, in the order cells are listed.
+pub const AUDIT_RESULTS: [&str; 2] = ["passed", "failed"];
 
-/// The keys of every artifact, sorted.
-const KEYS: [&str; 9] = [
-    "anchor",
-    "coverage_declaration",
-    "declared",
-    "derivation",
-    "evidence_stream",
-    "history_card",
-    "history_card_digest",
-    COUNTS,
-    "subject",
-];
-const KEYS_WITH_VERDICTS: [&str; 10] = [
-    "anchor",
-    "coverage_declaration",
-    "declared",
-    "derivation",
-    "evidence_stream",
-    "history_card",
-    "history_card_digest",
-    COUNTS,
-    "subject",
-    VERDICTS,
-];
+/// The referee verdicts a node holds (ISH §4.3, §5.3): the member `/4` and
+/// `/6` definitions have always had, unchanged.
+pub const REFEREE_VERDICT: CheckKind = CheckKind {
+    member: "verdict_counts",
+    check: "referee_verdict",
+    signed_by: "checker",
+    unit: "referee_verdicts",
+    results: &VERDICT_RESULTS,
+    what: "referee verdicts signed by the checker",
+};
+
+/// The receipt audit results a node holds, counted separately from the
+/// referee verdicts and never added to them.
+pub const RECEIPT_AUDIT: CheckKind = CheckKind {
+    member: "receipt_audit_counts",
+    check: "receipt_audit",
+    signed_by: "auditor",
+    unit: "receipt_audits",
+    results: &AUDIT_RESULTS,
+    what: "receipt audits signed by the auditor",
+};
+
+/// The closed list of kinds a definition may count, in the order their
+/// members sort after `period_counts`. A member naming any other kind is
+/// refused.
+pub const KINDS: [&CheckKind; 2] = [&RECEIPT_AUDIT, &REFEREE_VERDICT];
+
+/// The members an artifact declares, sorted: the card, the counts and each
+/// count member its definition carries.
+fn declared_members(kinds: &[&CheckKind]) -> Vec<&'static str> {
+    let mut out = vec!["history_card", COUNTS];
+    out.extend(kinds.iter().map(|k| k.member));
+    out.sort_unstable();
+    out
+}
+
+/// The keys of every artifact, sorted, with each count member it carries.
+fn artifact_keys(kinds: &[&CheckKind]) -> Vec<&'static str> {
+    let mut out = vec![
+        "anchor",
+        "coverage_declaration",
+        "declared",
+        "derivation",
+        "evidence_stream",
+        "history_card",
+        "history_card_digest",
+        COUNTS,
+        "subject",
+    ];
+    out.extend(kinds.iter().map(|k| k.member));
+    out.sort_unstable();
+    out
+}
 
 /// The most periods one answer lists: over 190 years of weeks. A stream
 /// whose first checkpoint is older is refused, never answered in part.
@@ -221,7 +262,9 @@ const MAX_PERIODS: i64 = 10_000;
 /// policy.
 #[derive(Debug)]
 pub struct Definition {
-    verdicts: bool,
+    /// The count members beyond `period_counts` the definition carries, a
+    /// subset of [`KINDS`] in that order.
+    kinds: Vec<&'static CheckKind>,
     profile: &'static str,
     policy: Policy,
     digest: String,
@@ -306,27 +349,31 @@ impl Definition {
         let mut sorted = names.clone();
         sorted.sort_unstable();
         let counts_unit = json!([{"where": "periods[].cells[]", "unit": UNIT}]);
-        let verdicts = sorted == ["history_card", COUNTS, VERDICTS];
-        if !(verdicts || sorted == ["history_card", COUNTS])
+        let kinds: Vec<&'static CheckKind> = KINDS
+            .into_iter()
+            .filter(|k| names.contains(&k.member))
+            .collect();
+        if sorted != declared_members(&kinds)
             || members
                 .iter()
                 .find(|m| m["name"] == json!(COUNTS))
                 .is_none_or(|m| m["units"] != counts_unit || m["required"] != json!(true))
         {
             return Err(bad(
-                "members are not a required history_card and a required period_counts counting exchanges_served, with an optional verdict_counts",
+                "members are not a required history_card and a required period_counts counting exchanges_served, with an optional count member for each kind of check",
             ));
         }
-        if verdicts
-            && !members.iter().any(|m| {
-                m["name"] == json!(VERDICTS)
+        for kind in &kinds {
+            if !members.iter().any(|m| {
+                m["name"] == json!(kind.member)
                     && m["required"] == json!(true)
-                    && m["units"] == json!([{"where": "periods[].cells[]", "unit": VERDICT_UNIT}])
-            })
-        {
-            return Err(bad(
-                "verdict_counts is not a required member counting referee_verdicts",
-            ));
+                    && m["units"] == json!([{"where": "periods[].cells[]", "unit": kind.unit}])
+            }) {
+                return Err(bad(&format!(
+                    "{} is not a required member counting {}",
+                    kind.member, kind.unit
+                )));
+            }
         }
         let history_card = members.iter().find(|m| m["name"] == json!("history_card"));
         if !history_card.is_some_and(|m| {
@@ -348,7 +395,7 @@ impl Definition {
                 .map_err(|_| bad("not canonicalizable"))
         };
         Ok(Definition {
-            verdicts,
+            kinds,
             profile: profile.unwrap_or(PROFILE_0),
             policy,
             digest: digest_of(document)?,
@@ -387,7 +434,16 @@ impl Definition {
 
     /// Whether the definition carries the `verdict_counts` member (ISH §4.3).
     pub fn has_verdict_counts(&self) -> bool {
-        self.verdicts
+        self.has(&REFEREE_VERDICT)
+    }
+
+    /// Whether the definition carries the `receipt_audit_counts` member.
+    pub fn has_receipt_audit_counts(&self) -> bool {
+        self.has(&RECEIPT_AUDIT)
+    }
+
+    fn has(&self, kind: &CheckKind) -> bool {
+        self.kinds.contains(&kind)
     }
 
     /// The digest of the definition's `period_policy`, which the counts name.
@@ -494,12 +550,34 @@ pub fn verdict_counts(
     chain: &[Cut<'_>],
     verdict: &dyn Fn(u64) -> Option<(String, String)>,
 ) -> Result<Value, Refusal> {
-    let keyed = |leaf: u64| verdict(leaf).filter(|(_, r)| VERDICT_RESULTS.contains(&r.as_str()));
+    kind_counts(&REFEREE_VERDICT, def, chain, verdict)
+}
+
+/// The `receipt_audit_counts` member at the anchor `chain.last()`, as
+/// [`verdict_counts`] derives its own: `audit(i)` is the `(model_hash,
+/// result)` the receipt audit held at leaf `i` gives, `None` for a record that
+/// is no qualifying audit; `result` is one of [`AUDIT_RESULTS`], and a record
+/// naming another is not counted. Never added to the referee verdicts.
+pub fn receipt_audit_counts(
+    def: &Definition,
+    chain: &[Cut<'_>],
+    audit: &dyn Fn(u64) -> Option<(String, String)>,
+) -> Result<Value, Refusal> {
+    kind_counts(&RECEIPT_AUDIT, def, chain, audit)
+}
+
+fn kind_counts(
+    kind: &CheckKind,
+    def: &Definition,
+    chain: &[Cut<'_>],
+    held: &dyn Fn(u64) -> Option<(String, String)>,
+) -> Result<Value, Refusal> {
+    let keyed = |leaf: u64| held(leaf).filter(|(_, r)| kind.results.contains(&r.as_str()));
     let (first_period, counted) = count_periods(def, chain, &keyed)?;
     let rows = counted
         .iter()
         .map(|by| {
-            VERDICT_RESULTS
+            kind.results
                 .iter()
                 .flat_map(|result| {
                     let models: std::collections::BTreeMap<String, u64> = by
@@ -507,14 +585,14 @@ pub fn verdict_counts(
                         .filter(|((_, r), _)| r == result)
                         .map(|((m, _), &n)| (m.clone(), n))
                         .collect();
-                    verdict_cells(&models, def.policy.floor, result, def.rule(true))
+                    verdict_cells(&models, def.policy.floor, result, kind.unit, def.rule(true))
                 })
                 .collect()
         })
         .collect();
     let mut member = period_list(def, first_period, rows)?;
-    member["check"] = json!(VERDICT_CHECK);
-    member["signed_by"] = json!(VERDICT_SIGNER);
+    member["check"] = json!(kind.check);
+    member["signed_by"] = json!(kind.signed_by);
     Ok(member)
 }
 
@@ -801,6 +879,7 @@ fn verdict_cells(
     by_model: &std::collections::BTreeMap<String, u64>,
     floor: u64,
     result: &str,
+    unit: &str,
     rule: Rule,
 ) -> Vec<Value> {
     suppress(by_model, floor, rule)
@@ -810,7 +889,7 @@ fn verdict_cells(
                 Some(m) => json!({"model_hash": m, "result": result}),
                 None => json!({"result": result}),
             };
-            cell_json(dimension, VERDICT_UNIT, n, why)
+            cell_json(dimension, unit, n, why)
         })
         .collect()
 }
@@ -832,10 +911,19 @@ pub fn artifact(
     stream: &str,
     log_size: u64,
 ) -> Result<Vec<u8>, Refusal> {
-    if def.verdicts {
+    if !def.kinds.is_empty() {
         return Err(Refusal::CapacityExceeded);
     }
-    build_artifact(def, card, counts, None, None, anchor, stream, log_size)
+    build_artifact(
+        def,
+        card,
+        counts,
+        Vec::new(),
+        None,
+        anchor,
+        stream,
+        log_size,
+    )
 }
 
 /// [`artifact`] for a [`PROFILE_3`] definition: `witness_named` is the node's
@@ -852,14 +940,14 @@ pub fn artifact_witnessed(
     stream: &str,
     log_size: u64,
 ) -> Result<Vec<u8>, Refusal> {
-    if def.verdicts || def.profile != PROFILE_3 {
+    if !def.kinds.is_empty() || def.profile != PROFILE_3 {
         return Err(Refusal::CapacityExceeded);
     }
     build_artifact(
         def,
         card,
         counts,
-        None,
+        Vec::new(),
         witness_named,
         anchor,
         stream,
@@ -880,14 +968,14 @@ pub fn artifact_with_verdicts(
     stream: &str,
     log_size: u64,
 ) -> Result<Vec<u8>, Refusal> {
-    if !def.verdicts {
+    if def.kinds != [&REFEREE_VERDICT] {
         return Err(Refusal::CapacityExceeded);
     }
     build_artifact(
         def,
         card,
         counts,
-        Some(verdicts),
+        vec![(&REFEREE_VERDICT, verdicts)],
         None,
         anchor,
         stream,
@@ -908,14 +996,52 @@ pub fn artifact_with_verdicts_witnessed(
     stream: &str,
     log_size: u64,
 ) -> Result<Vec<u8>, Refusal> {
-    if !def.verdicts || def.profile != PROFILE_3 {
+    if def.kinds != [&REFEREE_VERDICT] || def.profile != PROFILE_3 {
         return Err(Refusal::CapacityExceeded);
     }
     build_artifact(
         def,
         card,
         counts,
-        Some(verdicts),
+        vec![(&REFEREE_VERDICT, verdicts)],
+        witness_named,
+        anchor,
+        stream,
+        log_size,
+    )
+}
+
+/// [`artifact`] for a definition that carries any of the [`KINDS`]' count
+/// members: `members` is one member per kind the definition carries (see
+/// [`verdict_counts`] and [`receipt_audit_counts`]), in any order, so that one
+/// artifact never declares a member its definition does not nor omits one it
+/// does (`capacity_exceeded` otherwise). `witness_named` is as
+/// [`artifact_witnessed`] takes it: given exactly for a [`PROFILE_3`]
+/// definition.
+#[allow(clippy::too_many_arguments)]
+pub fn artifact_with_members(
+    def: &Definition,
+    card: &[u8],
+    counts: Value,
+    members: Vec<(&'static CheckKind, Value)>,
+    witness_named: Option<bool>,
+    anchor: &str,
+    stream: &str,
+    log_size: u64,
+) -> Result<Vec<u8>, Refusal> {
+    let mut given: Vec<&CheckKind> = members.iter().map(|(k, _)| *k).collect();
+    given.sort_unstable_by_key(|k| k.member);
+    if def.kinds.is_empty()
+        || given != def.kinds
+        || (def.profile == PROFILE_3) != witness_named.is_some()
+    {
+        return Err(Refusal::CapacityExceeded);
+    }
+    build_artifact(
+        def,
+        card,
+        counts,
+        members,
         witness_named,
         anchor,
         stream,
@@ -928,7 +1054,7 @@ fn build_artifact(
     def: &Definition,
     card: &[u8],
     counts: Value,
-    verdicts: Option<Value>,
+    members: Vec<(&'static CheckKind, Value)>,
     witness_named: Option<bool>,
     anchor: &str,
     stream: &str,
@@ -948,11 +1074,8 @@ fn build_artifact(
         return Err(Refusal::CapacityExceeded);
     }
     let card_text = jcs_text(&card_value).map_err(|_| Refusal::CapacityExceeded)?;
-    let declared: &[&str] = if verdicts.is_some() {
-        &DECLARED_WITH_VERDICTS
-    } else {
-        &DECLARED
-    };
+    let kinds: Vec<&CheckKind> = members.iter().map(|(k, _)| *k).collect();
+    let declared = declared_members(&kinds);
     let mut art = json!({
         "anchor": anchor,
         "coverage_declaration": coverage_declaration(anchor, stream, log_size),
@@ -964,8 +1087,8 @@ fn build_artifact(
         COUNTS: counts,
         "subject": {"full_history": null},
     });
-    if let Some(verdicts) = verdicts {
-        art[VERDICTS] = verdicts;
+    for (kind, member) in members {
+        art[kind.member] = member;
     }
     if let Some(named) = witness_named {
         art["witness_named"] = json!(named);
@@ -1011,7 +1134,7 @@ pub struct Period {
 /// model hash it counts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VerdictCell {
-    /// One of [`VERDICT_RESULTS`].
+    /// One of the kind's results ([`VERDICT_RESULTS`] or [`AUDIT_RESULTS`]).
     pub result: String,
     /// The model hash the verdicts state, `None` for the result's total.
     pub model_hash: Option<String>,
@@ -1033,6 +1156,9 @@ pub struct Counts {
     pub periods: Vec<Period>,
     /// The verdict counts, when the definition carries them.
     pub verdicts: Option<Vec<VerdictPeriod>>,
+    /// The receipt audit counts, when the definition carries them. Each cell's
+    /// `result` is one of [`AUDIT_RESULTS`].
+    pub audits: Option<Vec<VerdictPeriod>>,
     /// The artifact's `witness_named` under [`PROFILE_3`] (ISH §8.2): the
     /// node's own statement, never a receipt (§5.2); `None` under an earlier
     /// revision, which has no such member.
@@ -1059,12 +1185,8 @@ pub fn check_artifact(
 ) -> Result<Counts, String> {
     let mut keys: Vec<&str> = art.keys().map(String::as_str).collect();
     keys.sort_unstable();
-    let (want_keys, want_declared): (&[&str], &[&str]) = if def.verdicts {
-        (&KEYS_WITH_VERDICTS, &DECLARED_WITH_VERDICTS)
-    } else {
-        (&KEYS, &DECLARED)
-    };
-    let mut want_sorted = want_keys.to_vec();
+    let want_declared = declared_members(&def.kinds);
+    let mut want_sorted = artifact_keys(&def.kinds);
     // ISH §8.2: under /3 a boolean `witness_named`, outside `declared`.
     let witness_named = if def.profile == PROFILE_3 {
         want_sorted.push("witness_named");
@@ -1112,8 +1234,21 @@ pub fn check_artifact(
         return Err("period_anchor: the anchor's time is not a period boundary".into());
     }
     let mut counts = check_counts(def, &art[COUNTS], chain)?;
-    if def.verdicts {
-        counts.verdicts = Some(check_verdicts(def, &art[VERDICTS], chain)?);
+    if def.has(&REFEREE_VERDICT) {
+        counts.verdicts = Some(check_kind(
+            &REFEREE_VERDICT,
+            def,
+            &art[REFEREE_VERDICT.member],
+            chain,
+        )?);
+    }
+    if def.has(&RECEIPT_AUDIT) {
+        counts.audits = Some(check_kind(
+            &RECEIPT_AUDIT,
+            def,
+            &art[RECEIPT_AUDIT.member],
+            chain,
+        )?);
     }
     counts.witness_named = witness_named;
     Ok(counts)
@@ -1189,30 +1324,32 @@ fn check_counts(def: &Definition, counts: &Value, chain: &[Cut<'_>]) -> Result<C
     Ok(Counts {
         periods: out,
         verdicts: None,
+        audits: None,
         witness_named: None,
     })
 }
 
-/// The same checks over `verdict_counts`: it names the one kind of check and
-/// its signer; each period lists, for each result of [`VERDICT_RESULTS`] in
-/// order, its cells (one per model hash, then the result's total), each result
-/// under `period_floor` as a table of its own, in the unit `referee_verdicts`.
-fn check_verdicts(
+/// The same checks over one kind's count member: it names the kind's check
+/// and its signer and no other; each period lists, for each of the kind's
+/// results in order, its cells (one per model hash, then the result's total),
+/// each result under `period_floor` as a table of its own, in the kind's unit.
+fn check_kind(
+    kind: &CheckKind,
     def: &Definition,
     member: &Value,
     chain: &[Cut<'_>],
 ) -> Result<Vec<VerdictPeriod>, String> {
-    let bad = |why: &str| format!("artifact_form: verdict_counts: {why}");
-    if member.get("check") != Some(&json!(VERDICT_CHECK))
-        || member.get("signed_by") != Some(&json!(VERDICT_SIGNER))
+    let bad = |why: &str| format!("artifact_form: {}: {why}", kind.member);
+    if member.get("check") != Some(&json!(kind.check))
+        || member.get("signed_by") != Some(&json!(kind.signed_by))
     {
-        return Err(bad("not a count of referee verdicts signed by the checker"));
+        return Err(bad(&format!("not a count of {}", kind.what)));
     }
     let mut out = Vec::new();
     for (from, to, cells) in check_periods(def, member, &["check", "signed_by"], chain)? {
         let list = cells.as_array().ok_or_else(|| bad("cells is not a list"))?;
         let mut checked = Vec::with_capacity(list.len());
-        for result in VERDICT_RESULTS {
+        for &result in kind.results {
             // This result's cells as the plain counts' cells, which the one
             // floor check reads; a cell with another dimension shape is
             // not one of its results' and fails the result's own check.
@@ -1264,7 +1401,7 @@ fn check_verdicts(
             let cells = check_cells(
                 &Value::Array(plain),
                 def.policy.floor,
-                VERDICT_UNIT,
+                kind.unit,
                 def.rule(true),
             )
             .map_err(|e| format!("{e} (in the {result} verdicts)"))?;
@@ -1283,9 +1420,10 @@ fn check_verdicts(
                 .zip(list)
                 .any(|(c, raw)| raw["dimension"]["result"] != json!(c.result))
         {
-            return Err(bad(
-                "a cell is for no result of a referee verdict, or out of order",
-            ));
+            return Err(bad(&format!(
+                "a cell is for no result of {}, or out of order",
+                kind.what
+            )));
         }
         out.push(VerdictPeriod {
             from,

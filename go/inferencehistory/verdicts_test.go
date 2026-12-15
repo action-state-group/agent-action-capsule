@@ -7,6 +7,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 
@@ -50,10 +52,25 @@ func publishedTable() []any {
 	}
 }
 
+// countMember is one count member a test adds to the real history: its name,
+// unit, check and signer, each period's cells, and a change that may alter the
+// member before it is signed.
+type countMember struct {
+	name, unit, check, signer string
+	cells                     []any
+	change                    func(member obj)
+}
+
 // withVerdicts evaluates testdata/real-history-card.json with a verdict_counts
 // member over its periods, re-signed by a key of this test: cells is each
 // period's, and change may alter the member before it is signed.
 func withVerdicts(t *testing.T, profile string, cells []any, change func(member obj)) inferencehistory.Result {
+	t.Helper()
+	return withMembers(t, profile, countMember{"verdict_counts", "referee_verdicts", "referee_verdict", "checker", cells, change})
+}
+
+// withMembers is withVerdicts for any members of the closed list of check kinds.
+func withMembers(t *testing.T, profile string, members ...countMember) inferencehistory.Result {
 	t.Helper()
 	c := loadReal(t)
 	object := func(data []byte) obj {
@@ -68,10 +85,15 @@ func withVerdicts(t *testing.T, profile string, cells []any, change func(member 
 	}
 	definition := object(c.Definition)
 	definition["profile"] = profile
-	reads := "record: referee verdict held by this node"
-	definition["members"] = append(definition["members"].([]any), obj{"name": "verdict_counts", "required": true,
-		"reads": []any{reads}, "units": []any{obj{"where": "periods[].cells[]", "unit": "referee_verdicts"}}})
-	definition["reads"] = append(definition["reads"].([]any), reads)
+	declared := []string{"history_card", "period_counts"}
+	for _, m := range members {
+		reads := "record held by this node: " + m.check
+		definition["members"] = append(definition["members"].([]any), obj{"name": m.name, "required": true,
+			"reads": []any{reads}, "units": []any{obj{"where": "periods[].cells[]", "unit": m.unit}}})
+		definition["reads"] = append(definition["reads"].([]any), reads)
+		declared = append(declared, m.name)
+	}
+	sort.Strings(declared)
 	digest := evidencerequest.Digest(encode(definition))
 
 	reply := object([]byte(c.Reply))
@@ -79,20 +101,22 @@ func withVerdicts(t *testing.T, profile string, cells []any, change func(member 
 	require.NoError(t, err)
 	artifact := object(octets)
 	counts := artifact["period_counts"].(obj)
-	var periods []any
-	for _, p := range counts["periods"].([]any) {
-		periods = append(periods, obj{"from": p.(obj)["from"], "to": p.(obj)["to"], "cells": cells})
+	for _, m := range members {
+		var periods []any
+		for _, p := range counts["periods"].([]any) {
+			periods = append(periods, obj{"from": p.(obj)["from"], "to": p.(obj)["to"], "cells": m.cells})
+		}
+		require.NotEmpty(t, periods)
+		member := obj{"check": m.check, "signed_by": m.signer,
+			"policy": evidencerequest.Digest(encode(definition["period_policy"])), "periods": periods}
+		// A copy, so change cannot reach the caller's cells.
+		member = object(encode(member))
+		if m.change != nil {
+			m.change(member)
+		}
+		artifact[m.name] = member
 	}
-	require.NotEmpty(t, periods)
-	member := obj{"check": "referee_verdict", "signed_by": "checker",
-		"policy": evidencerequest.Digest(encode(definition["period_policy"])), "periods": periods}
-	// A copy, so change cannot reach the caller's cells.
-	member = object(encode(member))
-	if change != nil {
-		change(member)
-	}
-	artifact["verdict_counts"] = member
-	artifact["declared"] = []any{"history_card", "period_counts", "verdict_counts"}
+	artifact["declared"] = slices.Clone(toAny(declared))
 	artifact["derivation"] = digest
 
 	request := object([]byte(c.Request))
@@ -223,5 +247,104 @@ func TestLaterRevisionVerdictTables(t *testing.T) {
 	for _, profile := range []string{inferencehistory.Profile1, inferencehistory.Profile2} {
 		assert.Equal(t, []string{"period_floor"}, failedProperties(withVerdicts(t, profile, heldVerdicts(pinned...), nil)), profile)
 		assert.Empty(t, failedProperties(withVerdicts(t, profile, heldVerdicts(withheld...), nil)), profile)
+	}
+}
+
+func toAny(in []string) []any {
+	out := make([]any, len(in))
+	for i, v := range in {
+		out[i] = v
+	}
+	return out
+}
+
+func auditCell(result, hash string, value any, why string) obj {
+	c := verdictCell(result, hash, value, why)
+	c["unit"] = "receipt_audits"
+	return c
+}
+
+// heldAudits is one period's cells that break no rule: the passed table
+// given, then an empty table for failed.
+func heldAudits(passed ...any) []any {
+	return append(append([]any{}, passed...), auditCell("failed", "", nil, "below_floor"))
+}
+
+func publishedAudits() []any {
+	return []any{
+		auditCell("passed", hashA, uint64(6), ""),
+		auditCell("passed", hashB, uint64(7), ""),
+		auditCell("passed", "", uint64(13), ""),
+	}
+}
+
+func refereeMember(change func(obj)) countMember {
+	return countMember{"verdict_counts", "referee_verdicts", "referee_verdict", "checker", heldVerdicts(publishedTable()...), change}
+}
+
+func auditMember(change func(obj)) countMember {
+	return countMember{"receipt_audit_counts", "receipt_audits", "receipt_audit", "auditor", heldAudits(publishedAudits()...), change}
+}
+
+// An audit-only history and an audit-plus-referee history are read, and adding
+// the audit counts leaves the referee count's checks as they were.
+func TestReceiptAuditCountsAreRead(t *testing.T) {
+	for _, profile := range []string{inferencehistory.Profile, inferencehistory.Profile1, inferencehistory.Profile2} {
+		only := withMembers(t, profile, auditMember(nil))
+		assert.Empty(t, failedProperties(only), profile)
+		assert.True(t, only.Accepted, profile)
+		both := withMembers(t, profile, refereeMember(nil), auditMember(nil))
+		assert.Empty(t, failedProperties(both), profile)
+		assert.True(t, both.Accepted, profile)
+		referee := withMembers(t, profile, refereeMember(nil))
+		assert.Equal(t, referee.Properties, both.Properties, profile)
+	}
+}
+
+// Each kind's member names exactly its own check and signer, unit, results and
+// floor rules: a kind is never read in another's slot, and the checks that
+// read the referee member read the audit member the same way.
+func TestReceiptAuditCountsFailEachCheck(t *testing.T) {
+	for _, c := range []struct {
+		name, property string
+		members        func() []countMember
+	}{
+		{"the audit's content in the referee slot", "artifact_form", func() []countMember {
+			m := auditMember(nil)
+			m.name, m.unit = "verdict_counts", "referee_verdicts"
+			return []countMember{m}
+		}},
+		{"the referee's content in the audit slot", "artifact_form", func() []countMember {
+			m := refereeMember(nil)
+			m.name, m.unit = "receipt_audit_counts", "receipt_audits"
+			return []countMember{m}
+		}},
+		{"a foreign signer", "artifact_form", func() []countMember {
+			return []countMember{auditMember(func(m obj) { m["signed_by"] = "checker" })}
+		}},
+		{"another check", "artifact_form", func() []countMember {
+			return []countMember{auditMember(func(m obj) { m["check"] = "referee_verdict" })}
+		}},
+		{"a referee result in the audit member", "artifact_form", func() []countMember {
+			return []countMember{auditMember(func(m obj) { firstCell(m)["dimension"].(obj)["result"] = "corroborated" })}
+		}},
+		{"another unit", "units", func() []countMember {
+			return []countMember{auditMember(func(m obj) { firstCell(m)["unit"] = "referee_verdicts" })}
+		}},
+		{"a stronger label", "labels", func() []countMember {
+			return []countMember{auditMember(func(m obj) { firstCell(m)["label"] = "peer_confirmed" })}
+		}},
+		{"a period left out", "period_alignment", func() []countMember {
+			return []countMember{auditMember(func(m obj) { m["periods"] = []any{} })}
+		}},
+		{"a value under the floor", "period_floor", func() []countMember {
+			return []countMember{auditMember(func(m obj) { firstCell(m)["value"] = uint64(4) })}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := withMembers(t, inferencehistory.Profile, c.members()...)
+			assert.Equal(t, []string{c.property}, failedProperties(r))
+			assert.False(t, r.Accepted)
+		})
 	}
 }
