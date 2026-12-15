@@ -204,14 +204,16 @@ def scan_change(repo, trusted, snapshot, base, sha, key, secrets):
     entries = []
     for kind in SCANNERS[repo]:
         entries += hit_paths(kind, trusted, snapshot, key, secrets)
-    # A path may itself hold ":12:", so each entry is resolved to the longest tracked path that
-    # it starts with, followed by ":<digit>", never parsed.
+    # A path may itself hold ":12:", so each entry is resolved to the one tracked path that it
+    # starts with, followed by ":<digit>", never parsed; two candidates fail the scan.
     tracked = {os.fsdecode(p) for p in run("git", "ls-files", "-z", cwd=snapshot).split(b"\0") if p}
     found = set()
     for entry in entries:
         owners = [entry[:m.start()] for m in re.finditer(r":\d", entry) if entry[:m.start()] in tracked]
-        if owners and max(owners, key=len) in changed:
-            found.add(max(owners, key=len))
+        if len(owners) > 1:  # "a.md" and "a.md:1" both tracked: which file hit is unknowable
+            raise RuntimeError("ambiguous hit location")
+        if owners and owners[0] in changed:
+            found.add(owners[0])
     return changed, found
 
 
