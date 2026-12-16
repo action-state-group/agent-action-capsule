@@ -409,7 +409,7 @@ enum Algorithm {
 /// An inclusion proof: `tree_size`, `leaf_index` and the audit path.
 type InclusionProof = (u64, u64, Vec<Vec<u8>>);
 
-/// A COSE Receipt decoded under the receipt encoding rule of profile v1
+/// A COSE Receipt decoded under the receipt encoding rule of profile v2
 /// §6.2.2 (`strict_receipt_item`), which the strict Bundle check shares.
 struct DecodedReceipt {
     alg: Algorithm,
@@ -1893,7 +1893,7 @@ mod tests {
 }
 
 /// The verification-material kind of a witness Receipt over a Checkpointed
-/// Local Log anchor (`spec/interop-profile-v1.md` §6.2.2).
+/// Local Log anchor (`spec/interop-profile-v2.md` §6.2.2).
 pub const ANCHOR_WITNESS_KIND: &str = "cll-witness-receipt";
 /// The check §6.2.2 defines. It is not an envelope property and never enters
 /// the profile's §8 mapping.
@@ -1967,7 +1967,7 @@ fn anchor_policy_keys(policy: &Value) -> Vec<(String, Algorithm, Vec<u8>)> {
     out
 }
 
-/// A CBOR item under the receipt encoding rule of profile v1 §6.2.2, which
+/// A CBOR item under the receipt encoding rule of profile v2 §6.2.2, which
 /// the strict Bundle check (`cose_receipt`) and the anchor check share.
 #[derive(Debug, PartialEq)]
 enum ReceiptItem {
@@ -2104,7 +2104,7 @@ fn receipt_path_length(mut size: u64, mut index: u64) -> usize {
     count
 }
 
-/// Step 1 of profile v1 §6.2.2: the Receipt's `alg` and registration time,
+/// Step 1 of profile v2 §6.2.2: the Receipt's `alg` and registration time,
 /// or `None` when the octets are not in the one form.
 fn parse_anchor_receipt(receipt: &[u8]) -> Option<(Algorithm, Option<u64>)> {
     if receipt.is_empty() || receipt.len() > MAX_RECEIPT_OCTETS {
@@ -2194,7 +2194,7 @@ fn parse_anchor_receipt(receipt: &[u8]) -> Option<(Algorithm, Option<u64>)> {
     Some((alg, time))
 }
 
-/// Steps 1 to 5 of profile v1 §6.2.2 for one Receipt over the anchor whose
+/// Steps 1 to 5 of profile v2 §6.2.2 for one Receipt over the anchor whose
 /// digest is `anchor` (64 lowercase hex characters), under the relying
 /// party's witness `policy`. The signature is checked as a `scrapi` Receipt
 /// is, with the anchor digest's 32 octets as the leaf entry.
@@ -2212,7 +2212,7 @@ pub fn check_anchor_receipt(anchor: &str, receipt: &[u8], policy: &Value) -> Anc
     }
 }
 
-/// Steps 1 to 5 of profile v1 §6.2.2 for one Receipt whose leaf entry is
+/// Steps 1 to 5 of profile v2 §6.2.2 for one Receipt whose leaf entry is
 /// `leaf` (32 octets): the anchor digest for `anchor_witnessed`, a card
 /// statement's entry for `card_registered` (standard-history-v0 §13.2).
 fn receipt_over_entry(leaf: &[u8], receipt: &[u8], policy: &Value) -> AnchorReceiptReport {
@@ -2240,7 +2240,7 @@ fn receipt_over_entry(leaf: &[u8], receipt: &[u8], policy: &Value) -> AnchorRece
 }
 
 /// `anchor_witnessed` over `receipts`, in the order received, for the anchor
-/// `anchor` under `policy` (profile v1 §6.2.2). The anchor's witnessed time
+/// `anchor` under `policy` (profile v2 §6.2.2). The anchor's witnessed time
 /// is the earliest registration time of a passing Receipt, with that
 /// Receipt's witness; the first received wins a tie. With no timed passing
 /// Receipt, the first passing one names the witness.
@@ -2274,7 +2274,7 @@ pub fn check_anchor_witnessed(
     }
 }
 
-/// Profile v1 §6.2.2's choice over passing results, in the order received:
+/// Profile v2 §6.2.2's choice over passing results, in the order received:
 /// the earliest registration time, the first received of equal times, and
 /// with no time the first passing one.
 fn earliest<'a, T>(
@@ -2337,7 +2337,7 @@ struct CardStatement {
 }
 
 /// Step 1 of standard-history-v0 §13.3: the card statement in the one form
-/// of §13.1, decoded under the receipt encoding rule of profile v1 §6.2.2,
+/// of §13.1, decoded under the receipt encoding rule of profile v2 §6.2.2,
 /// or `None`.
 fn parse_card_statement(octets: &[u8]) -> Option<CardStatement> {
     if octets.is_empty() || octets.len() > MAX_RECEIPT_OCTETS {
@@ -2410,7 +2410,7 @@ fn parse_card_statement(octets: &[u8]) -> Option<CardStatement> {
 /// `card` (the card octets, hashed and never parsed), under the holder key
 /// identifier `holder` (the envelope's `responder`, 64 lowercase hex
 /// characters), the anchor `anchor` (the envelope's `anchor.digest`) and the
-/// relying party's transparency `policy` (profile v1 §6.2.2's witness policy
+/// relying party's transparency `policy` (profile v2 §6.2.2's witness policy
 /// form).
 pub fn check_card_statement(
     card: &[u8],
