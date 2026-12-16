@@ -28,6 +28,8 @@ const HDR_VDP = 396n;
 const VDP_INCLUSION_PROOFS = -1n;
 const VDS_RFC9162_SHA256 = 1n;
 const ALG_EDDSA = -8n;
+// RFC 9864 fully specified Ed25519, accepted beside -8 on receipts.
+const ALG_ED25519 = -19n;
 const ALG_ES256 = -7n;
 /** Private-use protected label of a witness's receipt grade. */
 export const HDR_GRADE = -65537n;
@@ -388,8 +390,9 @@ export type ReceiptVerification =
  * RFC 6962 leaf hash) under `publicKeySpki` (DER SubjectPublicKeyInfo, an
  * Ed25519 key for EdDSA or a P-256 key for ES256). The receipt must be a
  * tag-18 COSE_Sign1 with a detached payload, protected `vds` 1
- * (RFC9162_SHA256) and `alg` EdDSA (-8) or ES256 (-7), and the alg fixes the
- * key type (ES256 only under a P-256 key, EdDSA only under Ed25519), as
+ * (RFC9162_SHA256) and `alg` EdDSA (-8), Ed25519 (-19) or ES256 (-7), and the alg
+ * fixes the key type (ES256 only under a P-256 key, EdDSA and Ed25519 only
+ * under an Ed25519 key, both checked strictly), as
  * vectors/bundle/strict/README.md "COSE Receipts" states. Never throws, except ComputationFailedError.
  */
 export async function verifyCoseReceipt(
@@ -429,15 +432,15 @@ export async function verifyCoseReceipt(
     if (headers.get(HDR_VDS) !== VDS_RFC9162_SHA256)
       return fail("receipt vds is not RFC9162_SHA256 (1)");
     const alg = headers.get(HDR_ALG);
-    if (alg !== ALG_EDDSA && alg !== ALG_ES256)
-      return fail("receipt alg is not EdDSA (-8) or ES256 (-7)");
+    if (alg !== ALG_EDDSA && alg !== ALG_ED25519 && alg !== ALG_ES256)
+      return fail("receipt alg is not EdDSA (-8), Ed25519 (-19) or ES256 (-7)");
     // The algorithm fixes the key type, read from the key itself so that a
     // key WebCrypto cannot import (secp256k1, say) fails rather than going
     // unchecked.
     const keyType = spkiKeyType(publicKeySpki);
     if (alg === ALG_ES256 && keyType !== "p256")
       return fail("receipt alg ES256 needs an ECDSA P-256 key");
-    if (alg === ALG_EDDSA && keyType !== "ed25519")
+    if (isEd25519Alg(alg) && keyType !== "ed25519")
       return fail("receipt alg EdDSA needs an Ed25519 key");
     if (headers.has(HDR_CRIT)) {
       const crit = headers.get(HDR_CRIT);
@@ -493,26 +496,30 @@ export async function verifyCoseReceipt(
   }
 }
 
+/** EdDSA (-8) and Ed25519 (-19) are both Ed25519 under the strict check. */
+function isEd25519Alg(alg: bigint): boolean {
+  return alg === ALG_EDDSA || alg === ALG_ED25519;
+}
+
 async function verifySignature(
   alg: bigint,
   spki: Uint8Array,
   signature: Uint8Array,
   signed: Uint8Array,
 ): Promise<boolean | "unavailable"> {
-  if (alg === ALG_EDDSA && !strictEd25519(spki.subarray(-32), signature))
+  if (isEd25519Alg(alg) && !strictEd25519(spki.subarray(-32), signature))
     return false;
   const subtle = (globalThis as { crypto?: { subtle?: SubtleCrypto } }).crypto
     ?.subtle;
   if (subtle === undefined) return "unavailable";
-  const [importAlgorithm, verifyAlgorithm] =
-    alg === ALG_EDDSA
-      ? [{ name: "Ed25519" }, { name: "Ed25519" }]
-      : alg === ALG_ES256 && signature.length === 64
-        ? [
-            { name: "ECDSA", namedCurve: "P-256" },
-            { name: "ECDSA", hash: "SHA-256" },
-          ]
-        : [];
+  const [importAlgorithm, verifyAlgorithm] = isEd25519Alg(alg)
+    ? [{ name: "Ed25519" }, { name: "Ed25519" }]
+    : alg === ALG_ES256 && signature.length === 64
+      ? [
+          { name: "ECDSA", namedCurve: "P-256" },
+          { name: "ECDSA", hash: "SHA-256" },
+        ]
+      : [];
   if (importAlgorithm === undefined || verifyAlgorithm === undefined)
     return false;
   let key: CryptoKey;
@@ -557,6 +564,13 @@ function refusalOnly(error: unknown): void {
 // Valid public keys, one per algorithm, to tell a runtime that lacks the
 // algorithm from a key the runtime refuses.
 const REFERENCE_KEYS: ReadonlyMap<bigint, Uint8Array> = new Map([
+  [
+    ALG_ED25519,
+    // The same Ed25519 reference key serves -8 and -19.
+    hexToBytes(
+      "302a300506032b6570032100d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+    ),
+  ],
   [
     ALG_EDDSA,
     // RFC 8032 section 7.1, TEST 1 public key.

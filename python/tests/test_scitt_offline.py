@@ -44,7 +44,10 @@ def _entry_preimage(stmt_bytes: bytes, scheme: str | None) -> bytes:
 class _InProcessTS:
     """Minimal SCITT TS stub: accepts Signed Statements, mints COSE Receipts."""
 
-    def __init__(self, *, scheme: str | None = "sig_structure", receipt_claims: dict | None = None) -> None:
+    def __init__(
+        self, *, scheme: str | None = "sig_structure", receipt_claims: dict | None = None, receipt_alg: str = "EdDSA",
+        small_order: bool = False,
+    ) -> None:
         """``scheme`` is the ``entry_hash_scheme`` the stub hashes under and
         declares (``None``: hashes the statement bytes and omits the field, as
         a service from before the field). ``receipt_claims`` are the
@@ -54,6 +57,12 @@ class _InProcessTS:
         import time
 
         self.scheme = scheme
+        # "EdDSA" writes receipt alg -8, "Ed25519" writes -19 (RFC 9864). With
+        # small_order the log key is the identity point and each receipt's
+        # signature is R = the identity, S = 0, which only the strict Ed25519
+        # check refuses.
+        self.receipt_alg = receipt_alg
+        self.small_order = small_order
         self.receipt_claims = (
             receipt_claims
             if receipt_claims is not None
@@ -71,7 +80,7 @@ class _InProcessTS:
         self._priv_pem: bytes = priv.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption())
         self._pub_pem: bytes = priv.public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo)
         raw_pub: bytes = priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
-        self._pubkey_hex: str = raw_pub.hex()
+        self._pubkey_hex: str = ("01" + "00" * 31) if small_order else raw_pub.hex()
 
         self._log: list[str] = []
         self._lock = threading.Lock()
@@ -112,10 +121,17 @@ class _InProcessTS:
                         leaf_entry_hex=entry_hash,
                         leaf_index=leaf_idx,
                         tree_entries_hex=log_snapshot,
-                        alg="EdDSA",
+                        alg=ts.receipt_alg,
                         log_private_key_pem=ts._priv_pem,
                         **ts.receipt_claims,
                     )
+                    if ts.small_order:
+                        import cbor2
+
+                        outer = cbor2.loads(receipt_bytes)
+                        parts = list(outer.value)
+                        parts[3] = bytes([1]) + bytes(63)
+                        receipt_bytes = cbor2.dumps(cbor2.CBORTag(18, parts))
                     answer = {
                         "receipt_b64": base64.b64encode(receipt_bytes).decode(),
                         "entry_hash": entry_hash,
@@ -674,3 +690,33 @@ def test_anchor_url_env_var_redirects(ts_stub, monkeypatch):
     monkeypatch.setenv("AAC_ANCHOR_URL", ts_stub.url)
     result = submit_anchor(hashlib.sha256(b"aac-env-test").hexdigest())
     assert result.ts_url == ts_stub.url
+
+
+@pytest.mark.parametrize("receipt_alg,alg", [("EdDSA", -8), ("Ed25519", -19)])
+def test_anchor_accepts_a_genuine_receipt_under_alg_8_and_19(receipt_alg, alg):
+    """The anchor client verifies a -8 receipt as before and a -19 receipt
+    (Ed25519, RFC 9864), both under the strict Ed25519 check."""
+    import cbor2
+
+    from agent_action_capsule.anchor import submit_anchor
+
+    ts = _InProcessTS(receipt_alg=receipt_alg).start()
+    try:
+        result = submit_anchor(hashlib.sha256(b"alg-19").hexdigest(), ts_url=ts.url)
+    finally:
+        ts.stop()
+    assert cbor2.loads(cbor2.loads(result.receipt).value[0])[1] == alg
+
+
+@pytest.mark.parametrize("receipt_alg", ["EdDSA", "Ed25519"])
+def test_anchor_refuses_a_small_order_key_receipt_under_alg_8_and_19(receipt_alg):
+    """scitt-cose accepts a receipt forged under the identity key; the anchor
+    client's strict check refuses it, for -8 and -19 alike."""
+    from agent_action_capsule.anchor import submit_anchor
+
+    ts = _InProcessTS(receipt_alg=receipt_alg, small_order=True).start()
+    try:
+        with pytest.raises(ValueError, match="not strict Ed25519"):
+            submit_anchor(hashlib.sha256(b"alg-19-forged").hexdigest(), ts_url=ts.url)
+    finally:
+        ts.stop()

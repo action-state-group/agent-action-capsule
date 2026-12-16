@@ -397,8 +397,9 @@ pub fn checkpoint_digest(signed: &SignedCheckpoint) -> String {
     .digest()
 }
 
-/// The two signature algorithms a receipt may declare: COSE `alg` -8 (EdDSA,
-/// Ed25519 here) and -7 (ES256).
+/// The signature algorithms a receipt may declare: COSE `alg` -8 (EdDSA,
+/// Ed25519 here) or -19 (Ed25519, RFC 9864), both read as `EdDSA`, and -7
+/// (ES256).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Algorithm {
     EdDSA,
@@ -422,7 +423,7 @@ struct DecodedReceipt {
 /// reads it: at most 10,485,760 octets, one CBOR item under the receipt
 /// encoding rule, a tag-18 COSE_Sign1 with a detached (null) payload, so its
 /// signature covers the rebuilt Merkle root, protected `vds` (label 395) 1
-/// (RFC9162_SHA256) and `alg` EdDSA (-8) or ES256 (-7). A header label the
+/// (RFC9162_SHA256) and `alg` EdDSA (-8), Ed25519 (-19) or ES256 (-7). A header label the
 /// check does not read is ignored whatever its value.
 fn decode_receipt(receipt: &[u8]) -> Result<DecodedReceipt, String> {
     if receipt.is_empty() || receipt.len() > MAX_RECEIPT_OCTETS {
@@ -464,9 +465,10 @@ fn decode_receipt(receipt: &[u8]) -> Result<DecodedReceipt, String> {
         return Err("receipt vds is not RFC9162_SHA256 (1)".into());
     }
     let alg = match headers.get(1) {
-        Some(ReceiptItem::Int(-8)) => Algorithm::EdDSA,
+        // -19 is RFC 9864 Ed25519: the same key type and strict check as -8.
+        Some(ReceiptItem::Int(-8 | -19)) => Algorithm::EdDSA,
         Some(ReceiptItem::Int(-7)) => Algorithm::ES256,
-        _ => return Err("receipt alg is not EdDSA (-8) or ES256 (-7)".into()),
+        _ => return Err("receipt alg is not EdDSA (-8), Ed25519 (-19) or ES256 (-7)".into()),
     };
     check_critical(&headers)?;
     Ok(DecodedReceipt {
@@ -1208,20 +1210,31 @@ mod tests {
     /// A receipt for `leaf` in a one-leaf tree (RFC 9162: the root is
     /// SHA-256(0x00 || leaf)), signed with `alg` by `sign`.
     fn signed_receipt(alg: Algorithm, leaf: &[u8], sign: impl Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
-        use coset::{CoseSign1Builder, HeaderBuilder, TaggedCborSerializable};
+        signed_receipt_as(
+            match alg {
+                Algorithm::EdDSA => -8,
+                Algorithm::ES256 => -7,
+            },
+            leaf,
+            sign,
+        )
+    }
+
+    /// A one-leaf receipt whose protected `alg` is the integer `alg`.
+    fn signed_receipt_as(alg: i64, leaf: &[u8], sign: impl Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+        use coset::{
+            CoseSign1Builder, HeaderBuilder, RegisteredLabelWithPrivate, TaggedCborSerializable,
+        };
         let root = Sha256::digest([&[0u8][..], leaf].concat());
         let proof = cbor(&Cbor::Array(vec![
             Cbor::Integer(1.into()),
             Cbor::Integer(0.into()),
             Cbor::Array(vec![]),
         ]));
-        let protected = HeaderBuilder::new()
-            .algorithm(match alg {
-                Algorithm::EdDSA => coset::iana::Algorithm::EdDSA,
-                Algorithm::ES256 => coset::iana::Algorithm::ES256,
-            })
+        let mut protected = HeaderBuilder::new()
             .value(395, Cbor::Integer(1.into()))
             .build();
+        protected.alg = Some(RegisteredLabelWithPrivate::PrivateUse(alg));
         let unprotected = HeaderBuilder::new()
             .value(
                 396,
@@ -1367,6 +1380,45 @@ mod tests {
         });
         let err = cose_receipt(&forged, b"any leaf", &ed25519_spki(&identity)).unwrap_err();
         assert!(err.contains("strict Ed25519"), "{err}");
+    }
+
+    /// Alg -19 (Ed25519, RFC 9864) is accepted beside -8 under the same key
+    /// type and the same strict check; a malformed -19 receipt is refused.
+    #[test]
+    fn alg_19_is_accepted_beside_eddsa_and_held_to_the_strict_check() {
+        use ed25519_dalek::Signer as _;
+        let leaf = b"leaf entry";
+        let ed = ed25519_dalek::SigningKey::from_bytes(&[6; 32]);
+        let ed_der = ed25519_spki(&ed.verifying_key().to_bytes());
+        let ec = p256::ecdsa::SigningKey::from_slice(&[8; 32]).unwrap();
+        let ec_der = ec
+            .verifying_key()
+            .to_public_key_der()
+            .unwrap()
+            .as_bytes()
+            .to_vec();
+        for alg in [-8, -19] {
+            let good = signed_receipt_as(alg, leaf, |tbs| ed.sign(tbs).to_bytes().to_vec());
+            assert!(cose_receipt(&good, leaf, &ed_der).is_ok(), "alg {alg}");
+            assert!(
+                cose_receipt(&good, leaf, &ec_der).is_err(),
+                "alg {alg} needs Ed25519"
+            );
+            let flipped = signed_receipt_as(alg, leaf, |tbs| {
+                let mut signature = ed.sign(tbs).to_bytes().to_vec();
+                signature[0] ^= 1;
+                signature
+            });
+            assert!(
+                cose_receipt(&flipped, leaf, &ed_der).is_err(),
+                "alg {alg} flipped"
+            );
+            let mut identity = [0u8; 32];
+            identity[0] = 1;
+            let forged = signed_receipt_as(alg, b"any leaf", |_| [identity, [0u8; 32]].concat());
+            let err = cose_receipt(&forged, b"any leaf", &ed25519_spki(&identity)).unwrap_err();
+            assert!(err.contains("strict Ed25519"), "alg {alg}: {err}");
+        }
     }
 
     #[test]
@@ -2079,7 +2131,7 @@ fn parse_anchor_receipt(receipt: &[u8]) -> Option<(Algorithm, Option<u64>)> {
     let mut time = None;
     for (label, value) in pairs {
         let ok = match (label, value) {
-            (ReceiptItem::Int(1), ReceiptItem::Int(alg)) => *alg == -8 || *alg == -7,
+            (ReceiptItem::Int(1), ReceiptItem::Int(alg)) => *alg == -8 || *alg == -19 || *alg == -7,
             (ReceiptItem::Int(395), ReceiptItem::Int(vds)) => *vds == 1,
             (ReceiptItem::Int(4), ReceiptItem::Bytes(_)) => true,
             (ReceiptItem::Int(15), claims @ ReceiptItem::Map(_)) => {
@@ -2096,7 +2148,7 @@ fn parse_anchor_receipt(receipt: &[u8]) -> Option<(Algorithm, Option<u64>)> {
         }
     }
     let alg = match (headers.get(1)?, headers.get(395)?) {
-        (ReceiptItem::Int(-8), _) => Algorithm::EdDSA,
+        (ReceiptItem::Int(-8 | -19), _) => Algorithm::EdDSA,
         _ => Algorithm::ES256,
     };
     let ReceiptItem::Map(outer) = unprotected else {

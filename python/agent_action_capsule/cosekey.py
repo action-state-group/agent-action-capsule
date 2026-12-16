@@ -25,6 +25,9 @@ KTY_AKP = 7
 CRV_ED25519 = 6
 
 ALG_EDDSA = -8
+# RFC 9864 fully specified Ed25519. A receipt may carry it beside -8; it is not
+# in ALGORITHMS, which is the Producer Envelope table and stays at -8.
+ALG_ED25519 = -19
 ALG_MLDSA65 = -49
 ALG_MLDSA87 = -50
 
@@ -185,8 +188,8 @@ def parse(data: bytes) -> Key:
         x = raw.get(_LABEL_M2)
         if not isinstance(x, bytes) or len(x) != 32:
             raise ValueError("OKP COSE_Key x (-2) is not 32 bytes")
-        if alg not in (0, ALG_EDDSA):
-            raise ValueError("OKP COSE_Key alg is not EdDSA (-8)")
+        if alg not in (0, ALG_EDDSA, ALG_ED25519):
+            raise ValueError("OKP COSE_Key alg is not EdDSA (-8) or Ed25519 (-19)")
         return Key(KTY_OKP, alg, CRV_ED25519, x)
     if kty == KTY_AKP:
         if _LABEL_M2 in raw:
@@ -282,11 +285,13 @@ def verify(key: Key, alg: int, message: bytes, signature: bytes) -> bool:
     """Whether ``signature`` over ``message`` verifies under ``key`` for ``alg``.
 
     False, never an error, when ``alg`` does not fit the key: an OKP key
-    verifies only EdDSA (-8) and an AKP key only its own alg. ML-DSA uses the
+    verifies only EdDSA (-8) or Ed25519 (-19) and an AKP key only its own alg. ML-DSA uses the
     empty context. A key or signature of the wrong length is False.
     Raises :class:`BackendUnavailable` only when the runtime cannot check the
     algorithm at all, which is not the same as a signature that fails.
     """
+    # -19 is an Ed25519 receipt alg; it verifies as -8 does.
+    alg = ALG_EDDSA if alg == ALG_ED25519 else alg
     spec = ALGORITHMS.get(alg)
     if spec is None or key.kty != spec.kty:
         return False

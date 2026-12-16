@@ -73,5 +73,5 @@ func TestVerifyCOSEReceiptUnderHoldsAlgToKey(t *testing.T) {
 
 	// The anchor-witness entry point still refuses an ML-DSA receipt.
 	_, err = VerifyCOSEReceipt(receipt, leaf[:], nil)
-	assert.ErrorContains(t, err, "is not EdDSA (-8) or ES256 (-7)")
+	assert.ErrorContains(t, err, "is not EdDSA (-8), Ed25519 (-19) or ES256 (-7)")
 }

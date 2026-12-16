@@ -175,3 +175,51 @@ def test_transparent_receipt_is_strict(tmp_path):
     assert report.receipt_verified is False
     assert report.attestation_tier == "self_attested"
     assert "receipt EdDSA signature is not strict Ed25519" in report.substrate_errors
+
+
+def test_transparent_receipt_alg_19_is_strict_too(tmp_path):
+    """alg -19 (Ed25519, RFC 9864) is held to the same strict check as -8:
+    a genuine -19 receipt anchors the statement, a small-order forgery under
+    -19 does not (``scitt_cose`` 0.6.0 alone accepts the forgery)."""
+    pytest.importorskip("scitt_cose")
+    pytest.importorskip("cll.checkpoint")
+    import sys
+
+    from scitt_cose import verify_receipt
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import generate_bundle_strict_vectors as g
+
+    leaf = "ab" * 32
+    forged = base64.b64decode(g.small_order_receipt(leaf, "https://small-order-witness.example", alg=-19)["receipt_b64"])
+    log_pem = _ed25519_pem(IDENTITY)
+    assert verify_receipt(forged, leaf_entry_hex=leaf, log_public_key_pem=log_pem).ok
+    report = _transparent(tmp_path, _statement(KEY.sign, {394: [forged]}), _ed25519_pem(KEY_RAW), log_pem, leaf)
+    assert report.receipt_verified is False
+    assert "receipt EdDSA signature is not strict Ed25519" in report.substrate_errors
+
+    # A complete -19 receipt (RFC 9943 headers) anchors the statement, and a
+    # -19 receipt with a flipped signature does not.
+    from scitt_cose.receipt import build_receipt
+
+    from agent_action_capsule.transparent import LEGACY_RECEIPT_IAT_CUTOFF
+
+    witness_pem = _ed25519_pem(g.raw_public(g.CLL_WITNESS))
+    common = {
+        "leaf_entry_hex": leaf, "leaf_index": 0, "tree_entries_hex": [leaf], "alg": "Ed25519",
+        "log_private_key_pem": g.private_pem(g.CLL_WITNESS), "iss": "did:web:ts.example", "sub": "s",
+        "kid": b"k", "iat": LEGACY_RECEIPT_IAT_CUTOFF + 1,
+    }
+    genuine = build_receipt(**common)
+    assert verify_receipt(genuine, leaf_entry_hex=leaf, log_public_key_pem=witness_pem).ok
+    report = _transparent(tmp_path, _statement(KEY.sign, {394: [genuine]}), _ed25519_pem(KEY_RAW), witness_pem, leaf)
+    assert report.receipt_verified is True
+    assert report.attestation_tier == "anchored"
+    import cbor2
+
+    parts = list(cbor2.loads(genuine).value)
+    parts[3] = bytes([parts[3][0] ^ 1]) + parts[3][1:]
+    flipped = cbor2.dumps(cbor2.CBORTag(18, parts))
+    assert not verify_receipt(flipped, leaf_entry_hex=leaf, log_public_key_pem=witness_pem).ok
+    report = _transparent(tmp_path, _statement(KEY.sign, {394: [flipped]}), _ed25519_pem(KEY_RAW), witness_pem, leaf)
+    assert report.receipt_verified is False

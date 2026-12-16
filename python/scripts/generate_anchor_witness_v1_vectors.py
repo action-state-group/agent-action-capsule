@@ -297,6 +297,11 @@ def cases() -> list[dict]:
     r_point = Ed25519PrivateKey.from_private_bytes(seed).public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
     small_sig = r_point + s_scalar.to_bytes(32, "little")
     small_policy = {"witnesses": [{"name": "witness-small", "keys": [SMALL_ORDER_SPKI.hex()]}]}
+    # The same three signatures under alg -19 (Ed25519, RFC 9864), over its own protected header.
+    p19 = {1: -19, 395: 1, 15: {6: T1}}
+    sig19 = ed_a.sign(sig_structure(cbor(p19), root))
+    big_s19 = sig19[:32] + (int.from_bytes(sig19[32:], "little") + _L).to_bytes(32, "little")
+    bad19 = sig19[:-1] + bytes([sig19[-1] ^ 1])
     dup_protected = b"\xa3" + cbor(1) + cbor(-8) + cbor(395) + cbor(1) + cbor(1) + cbor(-8)
     seventeen = [proof()] * 17
     path_short = cbor([len(ENTRIES), ANCHOR_INDEX, path(ANCHOR_INDEX, ENTRIES)[:-1]])
@@ -362,6 +367,17 @@ def cases() -> list[dict]:
              [receipt(KEY_A, iat=T1, signature=big_s)], [status("FAIL")]),
         case("eddsa-small-order-key", "an identity key in the policy verifies any message without the strict check",
              [receipt(KEY_A, iat=T1, signature=small_sig)], [status("FAIL")], policy=small_policy),
+        case("pass-ed25519-19-time", "alg -19 (Ed25519) beside -8: one Receipt with a protected iat, same key type",
+             [receipt(KEY_A, protected=p19)], [passed("witness-a", T1)]),
+        case("ed25519-19-bad-signature", "alg -19 with one signature bit flipped",
+             [receipt(KEY_A, protected=p19, signature=bad19)], [status("FAIL")]),
+        case("ed25519-19-s-not-reduced", "alg -19 with a signature S + L: the strict check runs for -19 too",
+             [receipt(KEY_A, protected=p19, signature=big_s19)], [status("FAIL")]),
+        case("ed25519-19-small-order-key", "alg -19 under an identity key in the policy: the strict check refuses it",
+             [receipt(KEY_A, protected=p19, signature=small_sig)], [status("FAIL")], policy=small_policy),
+        case("ed25519-19-es256-key-only", "alg -19 and a policy listing only a P-256 key: no key of the type alg needs",
+             [receipt(KEY_A, protected=p19)], [status("NOT_CHECKED")],
+             policy={"witnesses": [{"name": "witness-b", "keys": [KEY_B.spki().hex()]}]}),
         # FAIL: not of the form (step 1), whatever the policy
         case("form-checked-before-policy", "trailing octets and an empty policy: FAIL, not NOT_CHECKED",
              [good + b"\x00"], [status("FAIL")], policy={"witnesses": []}),

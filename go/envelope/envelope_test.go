@@ -55,6 +55,14 @@ func TestVerifyProducerEnvelopeRejectsWrongProfile(t *testing.T) {
 			wantCode:    "envelope_algorithm_mismatch",
 		},
 		{
+			name: "Ed25519 -19 is a receipt alg, not an envelope alg",
+			protected: map[int64]interface{}{
+				1: int64(-19), 3: envelope.ContentType, 4: []byte(publicKey),
+			},
+			unprotected: map[interface{}]interface{}{},
+			wantCode:    "envelope_algorithm_mismatch",
+		},
+		{
 			name: "wrong content type",
 			protected: map[int64]interface{}{
 				1: int64(-8), 3: "application/octet-stream", 4: []byte(publicKey),

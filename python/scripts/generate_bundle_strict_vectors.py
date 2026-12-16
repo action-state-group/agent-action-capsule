@@ -403,7 +403,22 @@ def resigned_receipt(leaf: str, protected_overrides: dict[int, Any]) -> dict:
 SMALL_ORDER_KEY = bytes([1]) + bytes(31)
 
 
-def small_order_receipt(leaf: str, ts_url: str) -> dict:
+def alg19_receipt(leaf: str, *, flip_signature: bool = False) -> dict:
+    """A ``cll`` receipt for ``leaf`` declaring alg -19 (Ed25519, RFC 9864),
+    signed over the right root by the listed key; with ``flip_signature`` one
+    bit of the signature is flipped, so it is malformed under -19."""
+    import cbor2
+
+    genuine = resigned_receipt(leaf, {1: -19})
+    if not flip_signature:
+        return genuine
+    outer = cbor2.loads(base64.b64decode(genuine["receipt_b64"]))
+    signature = bytes([outer.value[3][0] ^ 1]) + outer.value[3][1:]
+    flipped = cbor2.dumps(cbor2.CBORTag(18, [outer.value[0], outer.value[1], None, signature]))
+    return {**genuine, "receipt_b64": b64(flipped)}
+
+
+def small_order_receipt(leaf: str, ts_url: str, alg: int = -8) -> dict:
     """A ``cll`` receipt for ``leaf`` whose signature is R = the identity and
     S = 0. Under the identity key (``SMALL_ORDER_KEY``) the cofactorless
     equation holds for every message, so anyone can make this receipt without
@@ -412,7 +427,10 @@ def small_order_receipt(leaf: str, ts_url: str) -> dict:
 
     genuine = cll_receipt(leaf, ts_url=ts_url)
     outer = cbor2.loads(base64.b64decode(genuine["receipt_b64"]))
-    forged = cbor2.dumps(cbor2.CBORTag(18, [outer.value[0], outer.value[1], None, SMALL_ORDER_KEY + bytes(32)]))
+    protected = outer.value[0]
+    if alg != -8:
+        protected = cbor2.dumps({**cbor2.loads(protected), 1: alg}, canonical=True)
+    forged = cbor2.dumps(cbor2.CBORTag(18, [protected, outer.value[1], None, SMALL_ORDER_KEY + bytes(32)]))
     return {**genuine, "receipt_b64": b64(forged)}
 
 
@@ -1097,6 +1115,13 @@ def build_cases() -> list[dict]:
         witness_case(case_id, f"A receipt carrying {description}: it verifies.",
                      witnessed(raw_receipt(leaf, protected_extra=edit.get("p", []), unprotected_extra=edit.get("u", []))),
                      {"status": "pass", "findings": [], "receipts": [receipt_expect(CLL_URL, "cll", "pass", "mmr-verified")]})
+    witness_case("pos-witness-cll-alg-19", "A CLL witness receipt declaring alg -19 (Ed25519, RFC 9864) verifies "
+                 "under the directory's key, as a -8 receipt does.", witnessed(alg19_receipt(leaf)),
+                 {"status": "pass", "findings": [], "receipts": [receipt_expect(CLL_URL, "cll", "pass", "mmr-verified")]})
+    witness_case("neg-witness-cll-alg-19-bad-signature", "A receipt declaring alg -19 whose signature has one bit "
+                 "flipped: it does not verify.", witnessed(alg19_receipt(leaf, flip_signature=True)),
+                 {"status": "fail", "findings": [f"witness_receipt_invalid:{CLL_URL}"],
+                  "receipts": [receipt_expect(CLL_URL, "cll", "fail")]}, verdict="INVALID")
     for case_id, description, overrides in (
         ("neg-witness-cll-vds-ccf", "A receipt signed over the right root that declares vds 2 (CCF).", {395: 2}),
         ("neg-witness-cll-alg-unsupported", "A receipt signed over the right root that declares alg -257.",
@@ -1126,6 +1151,12 @@ def build_cases() -> list[dict]:
                  "R = the identity, S = 0: it satisfies the cofactorless equation for any root, and strict Ed25519 "
                  "refuses it.",
                  witnessed(small_order_receipt(leaf, small_order)),
+                 {"status": "fail", "findings": [f"witness_receipt_invalid:{small_order}"],
+                  "receipts": [receipt_expect(small_order, "cll", "fail")]}, verdict="INVALID")
+    witness_case("neg-witness-cll-alg-19-small-order-key",
+                 "The same small-order key and forged signature under alg -19 (Ed25519): the strict check "
+                 "runs for -19 as for -8, and refuses it.",
+                 witnessed(small_order_receipt(leaf, small_order, alg=-19)),
                  {"status": "fail", "findings": [f"witness_receipt_invalid:{small_order}"],
                   "receipts": [receipt_expect(small_order, "cll", "fail")]}, verdict="INVALID")
     two_key = "https://two-key-witness.example"

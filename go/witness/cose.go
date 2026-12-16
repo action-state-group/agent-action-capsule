@@ -38,6 +38,7 @@ const (
 	vdpInclusion    = -1
 	vdsRFC9162      = 1
 	algEdDSA        = -8
+	algEd25519      = -19 // RFC 9864 fully specified Ed25519, accepted beside -8 on receipts
 	algES256        = -7
 	maxReceiptBytes = 10 << 20
 	maxProofs       = 16
@@ -78,7 +79,7 @@ type COSEReceipt struct {
 // VerifyCOSEReceipt verifies an RFC 9162 COSE Receipt (draft-ietf-cose-
 // merkle-tree-proofs) for leaf under key (ed25519.PublicKey or
 // *ecdsa.PublicKey). The receipt must be a strictly encoded tag-18
-// COSE_Sign1 with a detached payload, protected vds 1 and alg EdDSA (-8) or
+// COSE_Sign1 with a detached payload, protected vds 1 and alg EdDSA (-8), Ed25519 (-19) or
 // ES256 (-7), and an unprotected vdp map whose -1 entry is a non-empty array
 // of inclusion proofs, each CBOR [tree_size, leaf_index, [audit_path...]];
 // every entry must decode. It verifies when, for some proof, the root
@@ -88,8 +89,8 @@ type COSEReceipt struct {
 // Protected-header claims are reported only after the signature verified.
 func VerifyCOSEReceipt(receipt, leaf []byte, key crypto.PublicKey) (COSEReceipt, error) {
 	return verifyCOSEReceipt(receipt, leaf, receiptSigner{
-		admits:  func(alg int64) bool { return alg == algEdDSA || alg == algES256 },
-		algRule: "receipt alg is not EdDSA (-8) or ES256 (-7)",
+		admits:  func(alg int64) bool { return isEdDSA(alg) || alg == algES256 },
+		algRule: "receipt alg is not EdDSA (-8), Ed25519 (-19) or ES256 (-7)",
 		check:   func(alg int64) error { return checkKeyType(alg, key) },
 		verify:  func(alg int64, message, signature []byte) bool { return verifySignature(alg, key, message, signature) },
 	})
@@ -97,25 +98,25 @@ func VerifyCOSEReceipt(receipt, leaf []byte, key crypto.PublicKey) (COSEReceipt,
 
 // VerifyCOSEReceiptUnder is VerifyCOSEReceipt for a receipt in a Re-anchor
 // chain (draft-mih-scitt-agent-action-capsule-07, Cross-algorithm
-// re-anchoring): its alg is EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50),
-// and key is a COSE_Key whose type the alg fixes, an OKP Ed25519 key for -8
+// re-anchoring): its alg is EdDSA (-8), Ed25519 (-19), ML-DSA-65 (-49) or ML-DSA-87 (-50),
+// and key is a COSE_Key whose type the alg fixes, an OKP Ed25519 key for -8 or -19
 // (verified strictly) or an AKP key of that alg for ML-DSA. Selecting key
 // from the receipt's kid is the caller's step; see ReceiptHeader.
 func VerifyCOSEReceiptUnder(receipt, leaf []byte, key cosekey.Key) (COSEReceipt, error) {
 	return verifyCOSEReceipt(receipt, leaf, receiptSigner{
 		admits: func(alg int64) bool {
-			return alg == algEdDSA || alg == cosekey.AlgMLDSA65 || alg == cosekey.AlgMLDSA87
+			return isEdDSA(alg) || alg == cosekey.AlgMLDSA65 || alg == cosekey.AlgMLDSA87
 		},
-		algRule: "receipt alg is not EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50)",
+		algRule: "receipt alg is not EdDSA (-8), Ed25519 (-19), ML-DSA-65 (-49) or ML-DSA-87 (-50)",
 		check: func(alg int64) error {
 			okp := key.Kty == cosekey.KtyOKP && key.Crv == cosekey.CrvEd25519 && len(key.Pub) == ed25519.PublicKeySize
-			if alg == algEdDSA && !okp || alg != algEdDSA && (key.Kty != cosekey.KtyAKP || key.Alg != alg) {
+			if isEdDSA(alg) && !okp || !isEdDSA(alg) && (key.Kty != cosekey.KtyAKP || key.Alg != alg) {
 				return fmt.Errorf("receipt alg %d does not fit a key of kty %d alg %d", alg, key.Kty, key.Alg)
 			}
 			return nil
 		},
 		verify: func(alg int64, message, signature []byte) bool {
-			if alg == algEdDSA {
+			if isEdDSA(alg) {
 				return ed25519strict.Verify(ed25519.PublicKey(key.Pub), message, signature)
 			}
 			return cosekey.Verify(key, alg, message, signature)
@@ -290,6 +291,19 @@ func registrationTime(protected map[interface{}]interface{}) (*int64, string) {
 	return nil, ReasonIatInvalid
 }
 
+// isEdDSA reports whether alg is an Ed25519 receipt alg: EdDSA (-8) or the
+// fully specified Ed25519 (-19). Both are held to the strict Ed25519 check.
+func isEdDSA(alg int64) bool { return alg == algEdDSA || alg == algEd25519 }
+
+// keyFamily maps -19 to -8 so a policy Ed25519 key matches a receipt with
+// either alg; every other alg is its own family.
+func keyFamily(alg int64) int64 {
+	if alg == algEd25519 {
+		return algEdDSA
+	}
+	return alg
+}
+
 // checkKeyType holds the key to the type the receipt's alg fixes: ES256 is
 // ECDSA over P-256 only, and EdDSA is Ed25519.
 func checkKeyType(alg int64, key crypto.PublicKey) error {
@@ -298,7 +312,7 @@ func checkKeyType(alg int64, key crypto.PublicKey) error {
 		if public, isECDSA := key.(*ecdsa.PublicKey); !isECDSA || public.Curve != elliptic.P256() {
 			return errors.New("receipt alg ES256 needs an ECDSA P-256 key")
 		}
-	case algEdDSA:
+	case algEdDSA, algEd25519:
 		if public, isEd25519 := key.(ed25519.PublicKey); !isEd25519 || len(public) != ed25519.PublicKeySize {
 			return errors.New("receipt alg EdDSA needs an Ed25519 key")
 		}
@@ -435,7 +449,7 @@ func nodeHash(left, right []byte) []byte {
 
 func verifySignature(alg int64, key crypto.PublicKey, message, signature []byte) bool {
 	switch alg {
-	case algEdDSA:
+	case algEdDSA, algEd25519:
 		public, isEd25519 := key.(ed25519.PublicKey)
 		return isEd25519 && ed25519strict.Verify(public, message, signature)
 	case algES256:

@@ -12,6 +12,11 @@ export const KTY_OKP = 1;
 export const KTY_AKP = 7;
 export const CRV_ED25519 = 6;
 export const ALG_EDDSA = -8;
+/**
+ * RFC 9864 fully specified Ed25519: a receipt alg beside -8. It is not in
+ * ALGORITHMS, the Producer Envelope table, which stays at -8.
+ */
+export const ALG_ED25519 = -19;
 export const ALG_MLDSA65 = -49;
 export const ALG_MLDSA87 = -50;
 
@@ -227,8 +232,10 @@ export function parseCoseKey(data: Uint8Array): CoseKey {
     const x = labels.get(-2n);
     if (!(x instanceof Uint8Array) || x.length !== 32)
       throw new TypeError("OKP COSE_Key x (-2) is not 32 bytes");
-    if (alg !== 0n && alg !== BigInt(ALG_EDDSA))
-      throw new TypeError("OKP COSE_Key alg is not EdDSA (-8)");
+    if (alg !== 0n && alg !== BigInt(ALG_EDDSA) && alg !== BigInt(ALG_ED25519))
+      throw new TypeError(
+        "OKP COSE_Key alg is not EdDSA (-8) or Ed25519 (-19)",
+      );
     return { kty: KTY_OKP, alg: Number(alg), crv: CRV_ED25519, pub: x };
   }
   if (kty === BigInt(KTY_AKP)) {
@@ -370,7 +377,8 @@ export async function verifyWithKey(
   message: Uint8Array,
   signature: Uint8Array,
 ): Promise<boolean> {
-  const algSpec = ALGORITHMS.get(alg);
+  // -19 is an Ed25519 receipt alg; it verifies as -8 does.
+  const algSpec = ALGORITHMS.get(alg === ALG_ED25519 ? ALG_EDDSA : alg);
   const subtle = (globalThis as { crypto?: { subtle?: SubtleCrypto } }).crypto
     ?.subtle;
   if (algSpec === undefined || key.kty !== algSpec.kty) return false;

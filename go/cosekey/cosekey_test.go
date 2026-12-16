@@ -103,6 +103,15 @@ func TestParse(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, Key{Kty: KtyOKP, Crv: CrvEd25519, Pub: edPub}, key)
 
+	// An OKP key may carry alg -8 or -19, and either verifies under both.
+	for _, alg := range []int64{AlgEdDSA, AlgEd25519} {
+		key, err = Parse(encodeKey(1, 1, 3, int(alg), -1, 6, -2, edPub))
+		require.NoError(t, err)
+		assert.Equal(t, Key{Kty: KtyOKP, Alg: alg, Crv: CrvEd25519, Pub: edPub}, key)
+	}
+	_, err = Parse(encodeKey(1, 1, 3, -7, -1, 6, -2, edPub))
+	assert.Error(t, err, "OKP with ES256")
+
 	refused := map[string][]byte{
 		"AKP private seed":         encodeKey(1, 7, 3, -49, -1, pub, -2, make([]byte, 32)),
 		"AKP pub of the wrong alg": encodeKey(1, 7, 3, -50, -1, pub),
@@ -163,4 +172,18 @@ func TestVerifyRefusesSmallOrderEd25519Key(t *testing.T) {
 	private := ed25519.NewKeyFromSeed(seed)
 	key := Key{Kty: KtyOKP, Crv: CrvEd25519, Alg: AlgEdDSA, Pub: private.Public().(ed25519.PublicKey)}
 	assert.True(t, Verify(key, AlgEdDSA, []byte("m"), ed25519.Sign(private, []byte("m"))))
+}
+
+func TestVerifyEd25519BesideEdDSA(t *testing.T) {
+	public, private, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	message := []byte("message")
+	signature := ed25519.Sign(private, message)
+	key := Key{Kty: KtyOKP, Crv: CrvEd25519, Pub: public}
+	for _, alg := range []int64{AlgEdDSA, AlgEd25519} {
+		assert.True(t, Verify(key, alg, message, signature), alg)
+		assert.False(t, Verify(key, alg, message, signature[:63]), "truncated")
+		assert.False(t, Verify(key, alg, []byte("other"), signature), "other message")
+	}
+	assert.Equal(t, ed25519.SignatureSize, SignatureSize(AlgEd25519))
 }

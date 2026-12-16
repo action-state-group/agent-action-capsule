@@ -137,6 +137,53 @@ describe("COSE Receipt", () => {
     });
   });
 
+  it("accepts alg -19 (Ed25519) beside -8, held to the same checks", async () => {
+    const headers = "a2013219018b01"; // {1: -19, 395: 1}
+    const key = spki(ed25519.publicKey);
+    const good = receipt(headers, ed25519.privateKey, { es256: false });
+    expect((await verifyCoseReceipt(good, leaf, key)).ok).toBe(true);
+    // A -8 receipt still verifies.
+    const eight = receipt(
+      "a20127190 18b01".replace(" ", ""),
+      ed25519.privateKey,
+      {
+        es256: false,
+      },
+    );
+    expect((await verifyCoseReceipt(eight, leaf, key)).ok).toBe(true);
+    // A malformed -19 signature is refused.
+    const flipped = good.slice();
+    flipped[flipped.length - 1] = flipped.at(-1)! ^ 1;
+    expect((await verifyCoseReceipt(flipped, leaf, key)).ok).toBe(false);
+    // -19 fixes an Ed25519 key, as -8 does.
+    expect(
+      await verifyCoseReceipt(good, leaf, spki(p256.publicKey)),
+    ).toMatchObject({ ok: false, reason: expect.stringContaining("Ed25519") });
+    // The strict check runs for -19: the identity key and a forged signature
+    // satisfy the cofactorless equation but are refused.
+    const identity = new Uint8Array(32);
+    identity[0] = 1;
+    const protectedBytes = hexToBytes(headers);
+    const forged = concat(
+      Uint8Array.of(0xd2, 0x84, 0x40 + protectedBytes.length),
+      protectedBytes,
+      unprotected,
+      hexToBytes("f6"),
+      Uint8Array.of(0x58, 64),
+      identity,
+      new Uint8Array(32),
+    );
+    expect(
+      (
+        await verifyCoseReceipt(
+          forged,
+          leaf,
+          concat(ED25519_SPKI_PREFIX, identity),
+        )
+      ).ok,
+    ).toBe(false);
+  });
+
   it("pre-checks Ed25519 as checkpointed-local-log's strict vectors do", () => {
     // vectors/cross-language/cll-ed25519-vectors.json, a verbatim copy. The
     // pre-check followed by OpenSSL's verify accepts exactly the valid cases.

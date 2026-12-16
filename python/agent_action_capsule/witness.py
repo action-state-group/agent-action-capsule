@@ -347,8 +347,8 @@ def _receipt_shape_error(receipt: bytes, key_pem: bytes | str | None = None) -> 
     vds, alg = (protected.get(395), protected.get(1)) if isinstance(protected, dict) else (None, None)
     if type(vds) is not int or vds != 1:
         return "receipt vds is not RFC9162_SHA256 (1)"
-    if type(alg) is not int or alg not in (-8, -7):
-        return "receipt alg is not EdDSA (-8) or ES256 (-7)"
+    if type(alg) is not int or alg not in (-8, -19, -7):
+        return "receipt alg is not EdDSA (-8), Ed25519 (-19) or ES256 (-7)"
     if key_pem is not None:
         # The algorithm fixes the key type: ES256 is ECDSA over P-256 only and
         # EdDSA is Ed25519 here. scitt_cose checks neither curve nor type.
@@ -362,9 +362,9 @@ def _receipt_shape_error(receipt: bytes, key_pem: bytes | str | None = None) -> 
             return "the key is not a usable public key"
         if alg == -7 and not (isinstance(key, ec.EllipticCurvePublicKey) and isinstance(key.curve, ec.SECP256R1)):
             return "receipt alg ES256 needs an ECDSA P-256 key"
-        if alg == -8 and not isinstance(key, Ed25519PublicKey):
+        if alg in (-8, -19) and not isinstance(key, Ed25519PublicKey):
             return "receipt alg EdDSA needs an Ed25519 key"
-        if alg == -8:
+        if alg in (-8, -19):
             from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
             raw = key.public_bytes(Encoding.Raw, PublicFormat.Raw)
@@ -661,6 +661,7 @@ _PASS, _FAIL, _NOT_PRESENT, _NOT_CHECKED = "PASS", "FAIL", "NOT_PRESENT", "NOT_C
 _ANCHOR_DIGEST = re.compile(r"[0-9a-f]{64}")
 
 _ALG_EDDSA, _ALG_ES256 = -8, -7
+_ALG_ED25519 = -19  # RFC 9864; admitted on receipts beside -8
 _METHOD = "RFC 9942 Receipt (RFC9162_SHA256) over the CLL-01 anchor digest (§6.2.2)"
 
 
@@ -821,7 +822,7 @@ def _anchor_parse(octets: Any) -> tuple[int, bytes, list[tuple[int, int, list[by
     if not isinstance(headers, dict):
         raise _NotTheForm("the protected header is not a map")
     for label, value in headers.items():
-        known = {1: lambda v: v in (_ALG_EDDSA, _ALG_ES256), 395: lambda v: v == 1,
+        known = {1: lambda v: v in (_ALG_EDDSA, _ALG_ED25519, _ALG_ES256), 395: lambda v: v == 1,
                  4: lambda v: isinstance(v, bytes), 15: lambda v: isinstance(v, dict)}
         if _int(label) and label in known:
             if not (_int(value) or label in (4, 15)) or not known[label](value):
@@ -870,7 +871,7 @@ def _anchor_verify(alg: int, spki: bytes, signature: bytes, message: bytes) -> b
 
     from ._ed25519_strict import verify_strict
 
-    if alg == _ALG_EDDSA:
+    if alg in (_ALG_EDDSA, _ALG_ED25519):
         return verify_strict(spki[-32:], message, signature)
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.asymmetric import ec
@@ -900,7 +901,7 @@ def _receipt_over_entry(entry: bytes, octets: Any, policy: Any, role: str) -> An
         alg, protected, proofs, signature, time = _anchor_parse(octets)
     except _NotTheForm as exc:
         return AnchorReceiptReport(_FAIL, detail=str(exc))
-    wanted = "ed25519" if alg == _ALG_EDDSA else "p256"
+    wanted = "ed25519" if alg in (_ALG_EDDSA, _ALG_ED25519) else "p256"
     keys = [(name, spki) for name, spki in _anchor_policy_keys(policy) if _anchor_key_type(spki) == wanted]
     if not keys:
         return AnchorReceiptReport(_NOT_CHECKED, detail=f"the {role} policy lists no {wanted} key")

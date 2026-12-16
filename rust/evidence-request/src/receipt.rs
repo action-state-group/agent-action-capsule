@@ -21,6 +21,9 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use sha2::{Digest, Sha256};
 
 const ALG_EDDSA: i64 = -8;
+/// RFC 9864 fully specified Ed25519, accepted beside -8; the signature check
+/// below is the strict Ed25519 one for both.
+const ALG_ED25519: i64 = -19;
 const HDR_VDS: i64 = 395;
 const HDR_VDP: i64 = 396;
 const VDP_INCLUSION_PROOFS: i64 = -1;
@@ -66,8 +69,8 @@ fn parse(receipt: &[u8]) -> Result<Parsed, ReceiptError> {
         Some(RegisteredLabelWithPrivate::PrivateUse(i)) => *i,
         _ => return Err(Malformed("no integer alg")),
     };
-    if alg != ALG_EDDSA {
-        return Err(Malformed("alg is not EdDSA"));
+    if alg != ALG_EDDSA && alg != ALG_ED25519 {
+        return Err(Malformed("alg is not EdDSA or Ed25519"));
     }
     let vds = sign1
         .protected
