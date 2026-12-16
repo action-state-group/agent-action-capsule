@@ -4,6 +4,7 @@ package bundle
 import (
 	"testing"
 
+	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/fxamacker/cbor/v2"
 	"github.com/stretchr/testify/require"
 
@@ -18,11 +19,35 @@ import (
 // refuses it first; against checkpointed-local-log main (CI) only this check
 // does.
 func TestACheckpointWithAnUnprotectedHeaderEntryIsNotWellFormed(t *testing.T) {
+	genuine, altered := checkpointWithUnprotectedEntry(t)
+	_, err := witness.ParseSignedCheckpoint(genuine)
+	require.NoError(t, err, "the unchanged checkpoint parses")
+
+	_, err = witness.ParseSignedCheckpoint(altered)
+	require.ErrorIs(t, err, witness.ErrCheckpointUnprotectedHeader)
+}
+
+// Both bundle callers report it as malformed, not as an invalid signature
+// (a key covers it) and not as withheld (no key covers it).
+func TestBundleCallersReadAnUnprotectedHeaderEntryAsMalformed(t *testing.T) {
+	_, altered := checkpointWithUnprotectedEntry(t)
+	stated := map[string]interface{}{"checkpoint": map[string]interface{}{"cose": strictB64URL.EncodeToString(altered)}}
+	for _, trusted := range [][]checkpoint.TrustedSigner{nil, {}} {
+		claim, _, _ := VerifyCheckpointWithKeys(stated, trusted)
+		require.Equal(t, ClaimResult{Status: "fail", Findings: []string{"checkpoint_signature_malformed"}}, claim)
+		_, _, outcome := signedCheckpointOf(map[string]interface{}{"checkpoint": stated["checkpoint"]}, trusted)
+		require.Equal(t, checkpoint.OutcomeMalformed, outcome)
+	}
+}
+
+// checkpointWithUnprotectedEntry returns a genuine checkpoint and the same
+// statement with one unprotected header entry (the signature does not cover
+// that header).
+func checkpointWithUnprotectedEntry(t *testing.T) (genuine, altered []byte) {
+	t.Helper()
 	source, _, _ := testChain(t)
 	genuine, err := source.Checkpoint(t.Context())
 	require.NoError(t, err)
-	_, err = witness.ParseSignedCheckpoint(genuine)
-	require.NoError(t, err, "the unchanged checkpoint parses")
 
 	var tagged cbor.Tag
 	require.NoError(t, cbor.Unmarshal(genuine, &tagged))
@@ -31,9 +56,7 @@ func TestACheckpointWithAnUnprotectedHeaderEntryIsNotWellFormed(t *testing.T) {
 	require.True(t, ok)
 	require.Len(t, parts, 4)
 	parts[1] = map[interface{}]interface{}{"x-note": "added"}
-	altered, err := cbor.Marshal(cbor.Tag{Number: 18, Content: parts})
+	altered, err = cbor.Marshal(cbor.Tag{Number: 18, Content: parts})
 	require.NoError(t, err)
-
-	_, err = witness.ParseSignedCheckpoint(altered)
-	require.Error(t, err)
+	return genuine, altered
 }

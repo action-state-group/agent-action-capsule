@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"strconv"
 
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
@@ -77,6 +78,9 @@ func signedCheckpointOf(stated interface{}, trusted []checkpoint.TrustedSigner) 
 	signed, err := witness.ParseSignedCheckpointWithKeys(cose, trusted)
 	if err != nil {
 		outcome := checkpoint.StatementOutcome(cose, trusted)
+		if errors.Is(err, witness.ErrCheckpointUnprotectedHeader) {
+			return none, nil, checkpoint.OutcomeMalformed
+		}
 		if outcome == checkpoint.OutcomeVerified {
 			outcome = checkpoint.OutcomeSignatureInvalid
 		}

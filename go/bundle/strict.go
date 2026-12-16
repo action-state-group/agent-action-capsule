@@ -4,6 +4,7 @@ package bundle
 import (
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"math/big"
 	"slices"
 	"sort"
@@ -444,7 +445,11 @@ func VerifyCheckpointWithKeys(bundle map[string]interface{}, trusted []checkpoin
 	if err != nil {
 		// Asked only after a refusal, so signed fields never come from
 		// anything but the parse above.
-		switch checkpoint.StatementOutcome(cose, trusted) {
+		outcome := checkpoint.StatementOutcome(cose, trusted)
+		if errors.Is(err, witness.ErrCheckpointUnprotectedHeader) {
+			outcome = checkpoint.OutcomeMalformed
+		}
+		switch outcome {
 		case checkpoint.OutcomeNoCoveringKey:
 			// A missing member is wrong whether or not the signature is
 			// checked, and so are two stated log_ids that are not the same

@@ -3,6 +3,7 @@ package witness
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -26,6 +27,22 @@ type SignedCheckpoint struct {
 	PrevRoot  string
 }
 
+// ErrCheckpointUnprotectedHeader is the refusal of a checkpoint whose COSE
+// unprotected header is not empty. The cll-checkpoint kind is one fixed form,
+// tag 18 and an empty unprotected header (interop profile v2, "cll-checkpoint"
+// and the well-formedness rule), so such a statement is malformed whatever its
+// signature says. The signature does not cover that header, and
+// checkpointed-local-log main accepts content there, so this verifier checks
+// it itself, before the signature.
+var ErrCheckpointUnprotectedHeader = errors.New("checkpoint statement has a non-empty unprotected header")
+
+// HasUnprotectedHeader reports whether a decodable COSE_Sign1 statement
+// carries an unprotected header entry.
+func HasUnprotectedHeader(statement []byte) bool {
+	var message cose.Sign1Message
+	return message.UnmarshalCBOR(statement) == nil && len(message.Headers.Unprotected) != 0
+}
+
 // ParseSignedCheckpoint reads a CLL COSE checkpoint statement and verifies it
 // under its own key (the protected kid). It proves which key signed the
 // statement, not who holds that key.
@@ -38,6 +55,9 @@ func ParseSignedCheckpoint(statement []byte) (SignedCheckpoint, error) {
 // non-nil one, empty included, verifies the statement only under a signer
 // trusted for its log (Ed25519 or ML-DSA), never under the key its kid names.
 func ParseSignedCheckpointWithKeys(statement []byte, trusted []checkpoint.TrustedSigner) (SignedCheckpoint, error) {
+	if HasUnprotectedHeader(statement) {
+		return SignedCheckpoint{}, ErrCheckpointUnprotectedHeader
+	}
 	record, err := checkpoint.ParseRecord(statement)
 	if err != nil {
 		return SignedCheckpoint{}, err
@@ -50,14 +70,6 @@ func ParseSignedCheckpointWithKeys(statement []byte, trusted []checkpoint.Truste
 	var message cose.Sign1Message
 	if err := message.UnmarshalCBOR(statement); err != nil {
 		return SignedCheckpoint{}, fmt.Errorf("decode checkpoint statement: %w", err)
-	}
-	// The cll-checkpoint kind is one fixed form: tag 18 and an empty
-	// unprotected header (interop profile v2, "cll-checkpoint" and the
-	// well-formedness rule). The signature does not cover that header, so a
-	// checkpoint library may accept content there (checkpointed-local-log
-	// 0.9+ does); this verifier must not.
-	if len(message.Headers.Unprotected) != 0 {
-		return SignedCheckpoint{}, fmt.Errorf("checkpoint statement has a non-empty unprotected header")
 	}
 	var claims struct {
 		IssuedAt string `cbor:"issued_at"`
