@@ -713,8 +713,9 @@ defines, and this note did not read that specification (AP2 lines 234-237).
     JSON Schema (`schemas/vendor/acp/`) at the extension's member and nowhere else, and pass with
     its location admitted (section 15); the order inside the completed session carries no deal
     reference; an order event whose `checkout_session_id` or order `id` differs is not joined; the
-    records are attributed with the merchant's retained profile and unattributed without it; and
-    a record whose names disagree with the linking entry's version matches neither version.
+    records are attributed with the merchant's retained profile and unattributed without it; a
+    `2026-12-06` deal with an order entry record made after the upgrade, read under a `2026-12-16`
+    profile, passes; and a deal whose records mix the two sets of names matches neither version.
 
 The example signs its capsules with Ed25519 only. The checker accepts a `record_kids` entry that
 is an Ed25519 key or an ML-DSA record key of the form of [section 3](#ml-dsa-record-keys), and
@@ -944,12 +945,14 @@ the only signed account of the deal, and a third party checks them as section 6 
 
 The `2026-12-06` schema is unchanged and stays published. A record keeps the names it was made
 with: a capsule's `effect.type` is part of its `capsule_id`, so renaming would make it another
-record. When the reader holds the profile entry that linked the record, the entry's version and
-the record's names agree, or the record matches neither version. When it no longer holds that
-entry, for example after the merchant's profile moved to `2026-12-16`, the names themselves say
-which rules apply: a `ucp.*` record is read by the `2026-12-06` rules. A record whose names and shape do not
-match each other, such as `commerce.deal` with the mandate in `request_digest`, matches neither
-version.
+record. The record's own signed names and shape say which rules apply: a `ucp.*` record is read
+by the `2026-12-06` rules and a `commerce.*` record by the `2026-12-16` rules, whatever version
+the merchant's profile entry now names. A different version in that entry is not a failure: an
+order open when the merchant upgraded still links its earlier records. A deal finishes under the
+version it started with, so the order entry records of a `ucp.deal` stay `ucp.order_entry`, also
+after the upgrade. A record whose names and shape do not match each other, such as
+`commerce.deal` with the mandate in `request_digest`, matches neither version, and so does a
+deal whose records mix the two sets of names.
 
 ## 17. Boundary and open points
 
