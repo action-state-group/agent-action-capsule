@@ -6,7 +6,7 @@ import {
   KTY_AKP,
   selectKey,
   SignatureNotChecked,
-  verifyWithKey,
+  verifyWithKeyChecked,
   type CoseKey,
 } from "./cosekey.js";
 import { smallOrderEd25519Key } from "./ed25519-strict.js";
@@ -18,6 +18,7 @@ import {
   platformCall,
   rethrowComputationFailure,
   sha256Hex,
+  type SignatureChecker,
 } from "./json.js";
 import { nestedTooDeep } from "./nesting.js";
 import {
@@ -61,6 +62,12 @@ export interface EnvelopeVerificationResult {
    * failed signature.
    */
   readonly signatureNotChecked?: string;
+  /**
+   * Which verifier checked an ML-DSA signature on an accepted envelope: the
+   * runtime's `webcrypto`, or the pure-JavaScript `noble-post-quantum`
+   * fallback (not independently audited), so a page can say which it used.
+   */
+  readonly checker?: SignatureChecker;
 }
 
 /** Envelope bytes at most; an ML-DSA-87 envelope is 4746 bytes, 4762 with a SHA-384 kid. */
@@ -490,15 +497,16 @@ export async function verifyProducerEnvelope(
         "envelope_key_mismatch",
         `the key kid selects is kty ${selected.kty} alg ${selected.alg}; alg ${alg} needs an AKP key with that alg`,
       );
+    let checker: SignatureChecker | undefined;
     try {
-      if (
-        !(await verifyWithKey(
-          selected,
-          alg,
-          producerEnvelopeSigningBytes(protectedBytes, payload),
-          signature,
-        ))
-      )
+      const checked = await verifyWithKeyChecked(
+        selected,
+        alg,
+        producerEnvelopeSigningBytes(protectedBytes, payload),
+        signature,
+      );
+      checker = checked.checker;
+      if (!checked.valid)
         return failAfterKid(
           "envelope_signature_invalid",
           `signature verification failed for alg ${alg}`,
@@ -521,6 +529,7 @@ export async function verifyProducerEnvelope(
       publicKey: Uint8Array.from(selected.pub),
       alg,
       kid: kidCopy,
+      ...(checker !== undefined && { checker }),
     };
   } catch (error) {
     rethrowComputationFailure(error);
