@@ -763,8 +763,8 @@ the relying party's own knowledge of who runs a witness or countersigner can say
   locator. A file whose `record` is not the reference that links to it is about another record.
 - `stamps` and `countersignatures` (each optional, possibly empty): the entries below. Base64url
   is RFC 4648 §5 without padding.
-- No other member, at any level. The file holds only digests, signatures, the merchant's log
-  identity and the times the signers state. It holds no deal contents, amounts, items, names or
+- No other member, at any level, and no member name twice in one object. The file holds only
+  digests, signatures, the merchant's log identity and the times the signers state. It holds no deal contents, amounts, items, names or
   addresses.
 
 ### 13.2 A witness stamp
@@ -775,14 +775,17 @@ form, with this note's own rule for the logged entry:
 - `checkpoint`: a `cll-checkpoint` in the one form of interop-profile-v2 §6.2.1, signed by the
   merchant's log key. For a public file its protected header carries `alg` EdDSA (-8), `kid` (the
   32 octets of the log's Ed25519 public key) and CWT_Claims with only `iss` and `sub`, the
-  merchant's log identity, and its payload only the claims of CLL's Table 1.
+  merchant's log identity, and its payload only the claims of CLL's Table 1. `iss` is the
+  merchant's HTTPS origin (`https://` and a host, with no path, query or fragment) and `sub` a log
+  name of 1 to 64 lowercase letters, digits, `.`, `_` or `-`. `issued_at` is the profile's time
+  form (interop-profile-v2 §5.2), and `cadence`, when present, a positive integer.
 - `inclusion_proof`: a `cll-inclusion-proof` (§6.2.1) for the entry E, the 32 raw octets of the
   record's `capsule_id`. This is this note's rule, not §6.2.1's: there the entry is an
   artifact's digest. The leaf is SHA-256(0x00 || E), as there.
 - `receipts`: one or more `cll-witness-receipt` (§6.2.2), each a Receipt over the anchor digest
   of `checkpoint`, SHA-256 over its octets. For a public file each carries in its protected header
-  only `alg`, `vds`, optionally `kid` (32 octets) and optionally CWT_Claims holding only `iat`, and
-  no private-use label.
+  only `alg`, `vds`, optionally `kid` (32 octets) and optionally CWT_Claims holding only `iat`, a
+  non-negative integer, and no private-use label.
 
 The checkpoint shows the merchant's log size, so a reader can roughly tell how busy the
 merchant is. That is the cost of a public stamp, and a merchant that minds it publishes stamps
@@ -798,7 +801,8 @@ A reader checks a stamp as follows, against its own witness policy (the form of 
    Receipt restrictions above. A Receipt that breaks them fails on its own. The stamp is
    **verified** when one or more Receipts pass, **does not verify** when none passes and one or
    more fail, and **not checked** otherwise (the policy lists no key for them). A Receipt that
-   fails takes nothing from one that passes.
+   fails, including one that is not base64url, takes nothing from one that passes. A stamp with
+   no Receipt does not verify.
 4. A verified stamp names each passing Receipt's witness and its registration time, the CWT
    `iat`. A passing Receipt with no `iat` is "witnessed, no time", and cannot meet a rule that
    needs a time. The checkpoint's own `issued_at` is the merchant's claim and is never reported
@@ -817,7 +821,8 @@ ordering evidence. Here `profile` is `record-proofs/1` and `acceptance_digest` i
 `capsule_id`. The member's name comes from the reused form: here it holds the record's
 `capsule_id` and never means acceptance of the deal or agreement with the record. `receiver` is
 the countersigner's key identifier (§5.2: the raw 32-byte Ed25519 key, 64 lowercase hex),
-`received_at` the time it states it saw the record, and `sig` its Ed25519 signature, verified
+`received_at` the time it states it saw the record, in the profile's time form (interop-profile-v2
+§5.2), and `sig` its Ed25519 signature, verified
 strictly, over UTF-8 of JCS of the other four members. It carries the meaning of the Evidence
 Layer `acknowledges` link and the `acknowledged` predicate (`spec/REGISTRY.md` §18, §19): its
 author has seen and holds the target, receipt only. The disclosure bundle's `countersign/v1` is
@@ -825,7 +830,7 @@ not used. It signs a statement of checks a countersigner recomputed over a whole
 saying "saw this record" does not establish.
 
 A reader checks that `profile` is `record-proofs/1`, that `acceptance_digest` is this record's
-`capsule_id` and that `sig` verifies under `receiver`. If any fails, the countersignature
+`capsule_id`, that `received_at` is of the time form and that `sig` verifies under `receiver`. If any fails, the countersignature
 **does not verify**, for example one copied from another record's file. If all hold, it is
 **verified**, and the reader names the signer from its own directory of keys, or reports the key
 as unknown. A `receiver` that is one of the merchant's record keys is reported as the merchant's
@@ -838,8 +843,8 @@ For each record the order links, a reader reports one of:
 
 - **no proof file**: the reference carries no `proofs`;
 - **could not fetch it**: the fetch fails;
-- **proof file not usable**, with the reason: what was fetched is not JSON, not of the form of
-  section 13.1, or about another record; or
+- **proof file not usable**, with the reason: what was fetched is not JSON, repeats a member
+  name, is not of the form of section 13.1, or is about another record; or
 - the file's stamps and countersignatures, each **verified**, **does not verify** or **not
   checked** as above.
 
@@ -863,7 +868,9 @@ merchant answers Evidence Requests for more than the card. Either can be present
 other.
 
 `history_card.uri` serves the card's signed answer as an Evidence Request answer carries it: the
-response object of interop-profile-v2 §6.2, with the card as its `artifact`. A buyer takes the
+response object of interop-profile-v2 §6.2, with the card as its `artifact`. A response that is
+not JSON, repeats a member name, or lacks the §6.2 members or `profile` `evidence-interop/2` is
+no card; the same holds for a live answer. A buyer takes the
 card as this merchant's only when all of these hold:
 
 1. the response's `sig` verifies under its `responder` key;

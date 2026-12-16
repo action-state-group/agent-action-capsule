@@ -749,7 +749,13 @@ def record_findings(label: str, role: str, cap: dict, ctx: dict) -> list[str]:
     if any(r.get("citation_purpose") != "acted_on" for r in cap.get("references", [])):
         out.append(f"{label}: a reference is not cited acted_on")
     if role == "terms" and ctx["sealed"] is None:
-        pass  # no profile retained from the checkout's time: "sealed terms not checked" (note, section 16)
+        # No profile retained from the checkout's time (note, section 16): only the comparison with
+        # sealed_terms is skipped, and the reader says so.
+        ctx.setdefault("notes", []).append(f"{label}: sealed terms not checked")
+        if "external_ref" in eff and eff["external_ref"] != ctx["deal_id"]:
+            out.append(f"{label}: terms capsule names another deal")
+        if "request_digest" in eff:
+            out.append(f"{label}: terms capsule carries a request_digest")
     elif role == "terms":
         standing = cap.get("capsule_id") == ctx["sealed"]
         if standing and ("external_ref" in eff or cited):
@@ -961,6 +967,9 @@ COUNTERSIGNATURE_MEMBERS = {"profile", "acceptance_digest", "received_at", "rece
 CLL_CLAIMS = {"kind", "log_size", "prev_size", "issued_at", "cadence", "commitment", "prev_commitment"}
 
 
+LOG_NAME = re.compile(r"[a-z0-9._-]{1,64}")
+
+
 def strict_json(data: bytes) -> Any:
     """JSON with no repeated member name at any level; raises ValueError otherwise."""
     def pairs(items: list[tuple[str, Any]]) -> dict:
@@ -986,7 +995,8 @@ def checkpoint_public_failure(octets: bytes) -> str | None:
     if set(header[15]) != {1, 2}:
         return "checkpoint CWT_Claims carry more than iss and sub"
     if not isinstance(header[15][1], str) or https_origin(header[15][1]) is None \
-            or not isinstance(header[15][2], str) or not header[15][2]:
+            or urlsplit(header[15][1])[2:] != ("", "", "") or "@" in header[15][1] \
+            or not isinstance(header[15][2], str) or not LOG_NAME.fullmatch(header[15][2]):
         return "checkpoint iss is not the merchant's HTTPS origin, or sub is not a log name"
     if set(cp.claims) - CLL_CLAIMS:
         return "checkpoint carries a claim outside CLL's Table 1"
@@ -1157,7 +1167,7 @@ def answer_tie_failure(env: Any, record_keys: set[str]) -> str | None:
     required = {"profile", "request_digest", "subject", "anchor", "artifact_digest", "responder", "issued_at", "sig",
                 "artifact"}
     if not isinstance(env, dict) or not required <= set(env) or set(env) - required - {"derivation", "verification",
-                                                                                         "verification_content"}:
+                                                                                         "verification_content", "retention"}:
         return "not an Evidence Request answer (interop-profile-v2 6.2 members)"
     if env["profile"] != gen.ENVELOPE_PROFILE or not all(isinstance(env[k], str) for k in ("responder", "sig")) \
             or not is_profile_time(env["issued_at"]):
@@ -1237,8 +1247,13 @@ def check_11_card(world: World, _v: Validator | None) -> list[str]:
     if config.get("evidence_requests") is not None:
         # request_digest is over the octets the buyer transmitted, never a re-encoding of them.
         sent = world["vec"]["evidence-request.json"]
-        request, env = json.loads(sent), vec_json(world, "evidence-answer.json")
-        if env.get("request_digest") != hashlib.sha256(sent).hexdigest():
+        try:
+            request, env = strict_json(sent), strict_json(world["vec"]["evidence-answer.json"])
+        except ValueError:
+            request = env = None
+        if not isinstance(request, dict) or not isinstance(env, dict):
+            out.append("live answer: the request or answer is not JSON, or repeats a member name")
+        elif env.get("request_digest") != hashlib.sha256(sent).hexdigest():
             out.append("live answer: it answers another request (request_digest)")
         elif env.get("subject") != request.get("subject"):
             out.append("live answer: its subject is not the request's")
@@ -1425,15 +1440,20 @@ def check_12_acp_legacy(world: World, _v: Validator | None) -> list[str]:
             "terms": completed[EXT]["terms"]["digest"], "completed": completed, "protocol": "ucp.checkout",
             "mandate": vec_json(world, "legacy/ap2-checkout-mandate.json")["checkout_mandate"],
             "deal": lm.get("deal", {}).get("digest")}
+    # Its records are attributed by the keys of that retained profile, as its sealed terms are (note, 6, 16).
+    rkeys, rkids = retained["keys"], retained_entry["config"]["record_kids"]
     out += linked_records(world, "2026-12-06 deal", lm, completed[EXT]["terms"], lctx, ucp_entries(order),
-                          lambda t: entry_of(order, t), keys, kids)
+                          lambda t: entry_of(order, t), rkeys, rkids)
     # Against today's sealed terms the old deal would fail; with no retained profile it is not checked.
     if not linked_records(world, "x", lm, completed[EXT]["terms"], dict(lctx, sealed=sealed_now), ucp_entries(order),
-                          lambda t: entry_of(order, t), keys, kids):
+                          lambda t: entry_of(order, t), rkeys, rkids):
         out.append("the 2026-12-06 deal passes against today's sealed terms: the retained profile is not what decides")
-    if (got := linked_records(world, "2026-12-06 deal without a retained profile", lm, completed[EXT]["terms"],
-                              dict(lctx, sealed=None), ucp_entries(order), lambda t: entry_of(order, t), keys, kids)):
-        out.append(f"without a retained profile the sealed terms fail instead of going unchecked: {got[0]}")
+    unretained = dict(lctx, sealed=None)
+    got = linked_records(world, "2026-12-06 deal without a retained profile", lm, completed[EXT]["terms"], unretained,
+                         ucp_entries(order), lambda t: entry_of(order, t), rkeys, rkids)
+    out += got  # with no retained profile, every check but the sealed_terms comparison still applies
+    if unretained.get("notes") != ["2026-12-06 deal without a retained profile terms: sealed terms not checked"]:
+        out.append(f"without a retained profile the reader does not say 'sealed terms not checked': {unretained.get('notes')}")
     return out
 
 
@@ -1935,8 +1955,7 @@ def m_card_profile(w: World) -> None:
     """A card answer without profile, re-signed by the record key."""
     env = vec_json(w, "history-card.json")
     del env["profile"]
-    unsigned = {k: v for k, v in env.items() if k not in ("sig", "artifact")}
-    env["sig"] = gen.record_key().sign(jcs(unsigned)).hex()
+    env["sig"] = gen.record_key().sign(envelope_signing_input(env)).hex()
     w["vec"]["history-card.json"] = json.dumps(env).encode()
 
 
@@ -2015,13 +2034,57 @@ def m_live_anchor(w: World) -> None:
     """A live answer under another anchor than the request pinned, re-signed by the record key."""
     env = vec_json(w, "evidence-answer.json")
     env["anchor"] = {"digest": "1" * 64}
-    unsigned = {k: v for k, v in env.items() if k not in ("sig", "artifact")}
-    env["sig"] = gen.record_key().sign(jcs(unsigned)).hex()
+    env["sig"] = gen.record_key().sign(envelope_signing_input(env)).hex()
     w["vec"]["evidence-answer.json"] = json.dumps(env).encode()
+
+
+def m_checkpoint_sub(w: World) -> None:
+    restamp(w, cwt_extra={2: "J. Smith, 12 Elm St"})
+
+
+def m_checkpoint_iss_query(w: World) -> None:
+    restamp(w, cwt_extra={1: "https://shop.example/?to=12-elm-st"})
+
+
+def m_live_duplicate_anchor(w: World) -> None:
+    """A conflicting anchor ahead of the signed one: a lenient parser keeps the last and still verifies."""
+    text = w["vec"]["evidence-answer.json"].decode()
+    w["vec"]["evidence-answer.json"] = ('{"anchor": {"digest": "' + "2" * 64 + '"}, ' + text.lstrip()[1:]).encode()
+
+
+def m_live_not_json(w: World) -> None:
+    w["vec"]["evidence-answer.json"] = b"<html>answer</html>"
+
+
+def m_retained_key_rotated(w: World) -> None:
+    """The retained profile no longer names the key the 2026-12-06 records were signed with."""
+    p = vec_json(w, "legacy/business-profile.json")
+    p["ucp"]["capabilities"][EXT][0]["config"]["record_kids"] = ["records-rotated"]
+    w["vec"]["legacy/business-profile.json"] = json.dumps(p).encode()
+
+
+def m_unretained_terms_request_digest(w: World) -> None:
+    """The legacy terms capsule re-made with a request_digest: refused even with no retained profile."""
+    old = vec_json(w, "capsules/legacy-terms-standing.json")
+    fields = {k: v for k, v in old["effect"].items() if k not in ("status", "effect_attestation")}
+    cap = gen.capsule("legacy-terms-standing-rd", old["timestamp"], {**fields, "request_digest": "3" * 64},
+                      old.get("references", []))
+    terms_ref = add_capsule(w, "legacy-terms-standing-rd", cap)
+    completed = vec_json(w, "legacy/04-complete-checkout-response.json")
+    completed[EXT]["terms"] = {**completed[EXT]["terms"], **terms_ref}
+    w["vec"]["legacy/04-complete-checkout-response.json"] = json.dumps(completed).encode()
 
 
 def m_card_not_json(w: World) -> None:
     w["vec"]["history-card.json"] = b"<html>card</html>"
+
+
+def v_card_retention(w: World) -> None:
+    """A card answer carrying the optional retention commitment (interop-profile-v2 6.2), re-signed."""
+    env = vec_json(w, "history-card.json")
+    env["retention"] = {"digest": "4" * 64}
+    env["sig"] = gen.record_key().sign(envelope_signing_input(env)).hex()
+    w["vec"]["history-card.json"] = json.dumps(env).encode()
 
 
 def v_card_only(w: World) -> None:
@@ -2173,6 +2236,14 @@ MUTANTS: list[tuple[str, Callable[[World], None], str, str]] = [
     ("live answer to another request", m_live_other_request, "11 merchant card", "answers another request"),
     ("live request re-encoded with whitespace", m_request_reencoded, "11 merchant card", "answers another request"),
     ("live answer under another anchor, re-signed", m_live_anchor, "11 merchant card", "anchor is not the request's expected_pin"),
+    ("checkpoint sub carries an address", m_checkpoint_sub, "10 proof files", "sub is not a log name"),
+    ("checkpoint iss carries a query", m_checkpoint_iss_query, "10 proof files", "iss is not the merchant's HTTPS origin"),
+    ("live answer with a repeated anchor", m_live_duplicate_anchor, "11 merchant card", "repeats a member name"),
+    ("live answer that is not JSON", m_live_not_json, "11 merchant card", "live answer: the request or answer is not JSON"),
+    ("retained profile no longer names the 2026-12-06 signer", m_retained_key_rotated, "12 ACP and 2026-12-06 deals",
+     "not signed by a record key the business profile names"),
+    ("2026-12-06 terms capsule with a request_digest", m_unretained_terms_request_digest, "12 ACP and 2026-12-06 deals",
+     "without a retained profile terms: terms capsule carries a request_digest"),
     ("History card that is not JSON", m_card_not_json, "11 merchant card", "history card: no card (not an Evidence Request answer"),
     ("card answer without profile, re-signed", m_card_profile, "11 merchant card", "6.2 members"),
     ("card answer with a repeated member", m_card_duplicate_member, "11 merchant card", "not an Evidence Request answer"),
@@ -2223,6 +2294,7 @@ def v_query_target(w: World) -> None:
 
 # Valid variants: the named check must still pass on each.
 POSITIVES: list[tuple[str, Callable[[World], None], str]] = [
+    ("card answer with a retention commitment", v_card_retention, "11 merchant card"),
     ("query-bearing webhook target signed over @query", v_query_target, "6 webhooks"),
     ("deal with no approval proof", v_approval_absent, "8 records, ARD, card"),
     ("deal citing an approval proof of an unaccepted type", v_approval_other_type, "8 records, ARD, card"),
