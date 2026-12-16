@@ -3578,8 +3578,9 @@ changed, P-66 what it deferred, P-68 the strict Ed25519 rule, and P-69, P-70 and
   name, status or §8 mapping changes, so this keeps `evidence-interop/2` (§3.1). The checkpoint
   statement's `alg` rule (§6.2.1 step 8, `NOT_CHECKED` for any `alg` but -8) and the Producer
   Envelope's algorithm set are unchanged, and neither admits -19.
-  `evidence-interop/2` was already published when this entry was added. A verifier built before it
-  reports `FAIL` for a Receipt with `alg` -19, where one built after it checks the signature.
+  `evidence-interop/2` was already published when this entry was added. A verifier implementing the
+  previous Receipt form reports `FAIL` for a Receipt with `alg` -19; one implementing this revision
+  applies §6.2.2 to it.
   `anchor_witnessed` is outside the §8 mapping, so the mapped result is the same under either. A
   witness SHOULD NOT issue -19 until the verifiers its relying parties use accept it.
 
