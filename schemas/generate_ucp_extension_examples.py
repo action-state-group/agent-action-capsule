@@ -563,6 +563,23 @@ def legacy_checkout(legacy_terms: dict) -> tuple[dict, str]:
         EXT_VERSION, EXT_SCHEMA = saved
 
 
+def legacy_profile(legacy_terms: dict) -> dict:
+    """The business profile as a reader retained it when the 2026-12-06 deal's checkout was made: the
+    extension at 2026-12-06, sealing the terms of that time, with neither 2026-12-16 member."""
+    global EXT_VERSION, EXT_SCHEMA
+    saved = EXT_VERSION, EXT_SCHEMA
+    EXT_VERSION, EXT_SCHEMA = EXT_VERSION_V0, f"https://agentactioncapsule.org/ucp/{EXT_VERSION_V0}/schemas/evidence_link.json"
+    try:
+        profile = business_profile(legacy_terms)
+    finally:
+        EXT_VERSION, EXT_SCHEMA = saved
+    config = profile["ucp"]["capabilities"][EXT][0]["config"]
+    config["sealed_terms"] = {**ref(legacy_terms, record_uri("legacy-terms-standing")),
+                              "document_uri": f"{SHOP}/terms/standing.json"}
+    del config["history_card"], config["evidence_requests"]
+    return profile
+
+
 def ard_entry(commitment_octets: bytes) -> dict:
     return {
         "identifier": "urn:air:shop.example:shopping:shop",
@@ -775,11 +792,13 @@ def build() -> tuple[dict[str, Any], dict[str, Any]]:
     vectors[f"proofs/{DEAL_ID}-evt_2.proofs.json"] = evt_proofs
     vectors["witness-policy.json"] = witness_policy()
     vectors["history-card.json"] = published
-    vectors["evidence-request.json"] = live_request
+    # The request as the buyer transmitted it: its digest is over these octets (interop-profile-v2 §6.2).
+    vectors["evidence-request.json"] = jcs(live_request)
     vectors["evidence-answer.json"] = live
     vectors["legacy/04-complete-checkout-response.json"] = legacy_completed
     vectors["legacy/ap2-checkout-mandate.json"] = {"checkout_mandate": legacy_mandate}
     vectors["legacy/order.json"] = legacy_order
+    vectors["legacy/business-profile.json"] = legacy_profile(legacy_terms)
     served = {record_uri(name): f"capsules/{name}.json" for name in capsules}
     served[f"{SHOP}/terms/standing.json"] = "terms-standing.json"
     served[f"{SHOP}/evidence/commitment.json"] = "commitment.json"

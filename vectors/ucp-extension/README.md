@@ -19,7 +19,7 @@ generator. Never use one for anything else.
 | `capsules/deal-7f3a1c-adj_1.json` | the record of adjustment `adj_1`, a completed return (`commerce.order_entry`) |
 | `capsules/acp-deal-7f3a1c.json`, `capsules/acp-deal-7f3a1c-evt_2.json` | the same purchase under ACP: the deal cites the `CheckoutSessionWithOrder` as `acp.checkout_session` and cites no approval proof, and the delivery record |
 | `capsules/legacy-*.json` | a deal begun under `2026-12-06`, which keeps the `ucp.*` names and the mandate in `request_digest`, with a return recorded after the merchant's profile moved to `2026-12-16` (note, section 16) |
-| `legacy/` | that deal's completed checkout, mandate and order |
+| `legacy/` | that deal's completed checkout, mandate and order, and the business profile as the reader retained it at that checkout (its `sealed_terms` are the terms the deal is checked against, note section 16) |
 | `proofs/deal-7f3a1c.proofs.json` | the deal's proof file (`record-proofs/1`): one stamp from witness A, timed, and the merchant's own countersignature (not independent) |
 | `proofs/deal-7f3a1c-evt_2.proofs.json` | the delivery's proof file: one stamp from witnesses A (timed) and B (no time), and a countersignature by another key (independence not shown). The return has no proof file |
 | `witness-policy.json` | the relying party's witness policy (interop-profile-v2 §6.2.2) that names witnesses A and B |

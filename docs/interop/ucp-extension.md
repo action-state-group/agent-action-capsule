@@ -405,7 +405,8 @@ platform of the checkout that names them, under that checkout's authentication. 
 sends checkout credentials to any other origin: a per-buyer `uri` or `document_uri` on another
 origin is unresolved. Before an order exists this checkout authorization is the only access
 rule. After it, the order rule below applies as well. A per-buyer terms capsule cites the standing
-one, and the reader checks that the cited capsule is the profile's `sealed_terms`.
+one, and the reader checks that the cited capsule is the profile's `sealed_terms`, in the profile as
+the reader retained it when the checkout was made ([section 16](#16-versions)).
 
 **Attribution.** A capsule that recomputes correctly and whose producer signature verifies is
 intact and authored by some key. It is the merchant's record only when its `key_id` names a key
@@ -943,7 +944,9 @@ the only signed account of the deal, and a third party checks them as section 6 
 | Proof files | none | `proofs` on the deal and on each order entry record (section 13) |
 | The merchant's card | none | `history_card` and `evidence_requests` in the profile `config` (section 14) |
 
-The `2026-12-06` schema is unchanged and stays published. A record keeps the names it was made
+The `2026-12-06` schema is unchanged and stays published, and so do its rules: the note as it
+stood at that version is
+[`docs/interop/ucp-extension.md` at `d1bbc847`](https://github.com/action-state-group/agent-action-capsule/blob/d1bbc847d38936ea3a82a45603b08fc084aa4897/docs/interop/ucp-extension.md). A record keeps the names it was made
 with: a capsule's `effect.type` is part of its `capsule_id`, so renaming would make it another
 record. The record's own signed names and shape say which rules apply: a `ucp.*` record is read
 by the `2026-12-06` rules and a `commerce.*` record by the `2026-12-16` rules, whatever version
@@ -955,6 +958,12 @@ deal's records. A checkout opened on `ucp.terms` that completes after the upgrad
 `2026-12-16` needs the merchant to issue `commerce.terms` first. A record whose names and shape do not match each other, such as
 `commerce.deal` with the mandate in `request_digest`, matches neither version, and so does a
 deal whose records mix the two sets of names.
+
+A deal's terms are checked against the `sealed_terms` of the profile the reader retained when
+the checkout was made, as its keys are (section 6). A merchant that changes its terms, or moves
+to `2026-12-16` with new terms, names a new standing terms capsule, and an older deal still
+checks against the one its checkout's profile named. A reader that holds no profile from that
+time reports "sealed terms not checked", never a failure.
 
 ## 17. Boundary and open points
 
