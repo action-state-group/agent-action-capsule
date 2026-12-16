@@ -598,7 +598,7 @@ message.
 | AAC ARD carrier (`evidence-commitment-carriers-v0.md` §5.1) | discovery |
 | AAC wrapped type octets `ucp.checkout` (adapter §6) | what the deal capsule's digest is over |
 | `cll-checkpoint`, `cll-inclusion-proof` (interop-profile-v2 §6.2.1) and `cll-witness-receipt` with its check (§6.2.2) | a witness stamp (section 13.2), with this note's own rule for the logged entry |
-| the acknowledgment receipt (interop-profile-v2 §11.1.4) and the meaning of `acknowledges` (`spec/REGISTRY.md` §18, §19) | a countersignature (section 13.3) |
+| the acceptance receipt (interop-profile-v2 §11.1.4) and the meaning of `acknowledges` (`spec/REGISTRY.md` §18, §19) | a countersignature (section 13.3) |
 | the Evidence Request answer (interop-profile-v2 §6.2) | the merchant's signed History card (section 14) |
 
 **New**, each with the gap in UCP it fills:
@@ -809,7 +809,7 @@ A reader checks a stamp as follows, against its own witness policy (the form of 
 
 ### 13.3 A countersignature
 
-A countersignature reuses the form and the signing of the acknowledgment receipt of
+A countersignature reuses the form and the signing of the acceptance receipt of
 interop-profile-v2 §11.1.4, with this note's own rule for what it names, as section 13.2 does
 for the logged entry. There the receipt is a proposer's, for an answer it received, used only as
 ordering evidence. Here `profile` is `record-proofs/1` and `acceptance_digest` is the record's

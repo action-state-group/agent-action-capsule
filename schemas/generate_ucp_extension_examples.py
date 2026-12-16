@@ -3,23 +3,28 @@
 """
 generate_ucp_extension_examples.py
 
-Generates the end-to-end example of docs/interop/ucp-extension.md: an ARD
-entry, the business and platform UCP profiles, a checkout from
-create_checkout to complete_checkout with the AP2 Mandates Extension and the
-evidence link extension, and two selected order webhooks (delivered, then
-returned), under schemas/examples/ucp-extension/; and the capsules, terms
-file, buyer card and evidence commitment they reference, under
+Generates the end-to-end example of docs/interop/ucp-extension.md (version
+2026-12-16): an ARD entry, the business and platform UCP profiles, a checkout
+from create_checkout to complete_checkout with the AP2 Mandates Extension and
+the evidence link extension, and two selected order webhooks (delivered, then
+returned), under schemas/examples/ucp-extension/; the same purchase under ACP,
+under schemas/examples/ucp-extension/acp/; and the capsules, terms file, buyer
+card, evidence commitment, proof files, the merchant's History card and the
+records of a deal begun under 2026-12-06 (legacy/), under
 vectors/ucp-extension/.
 
 Every key is a public test key: the business's AP2 and webhook key is the
 RFC 7515 Appendix A.3 P-256 key (the UCP adapter vectors' key); the platform
-key and the record key are derived from public labels. ES256 signatures use
+key, the record key, the two witness keys and the countersigner's key are
+derived from public labels. ES256 signatures use
 RFC 6979 nonces and Ed25519 is deterministic, so the run is a pure function of
 this file and the inputs it reads:
 
 - vectors/ucp-extension/buyer-card.json (the buyer's standard_history/5 card, kept as committed);
 - python/scripts/generate_ucp_adapter_vectors.py (ES256, AP2 signing input);
-- python/scripts/generate_evidence_commitment_carriers_vectors.py (the commitment).
+- python/scripts/generate_evidence_commitment_carriers_vectors.py (the commitment);
+- python/scripts/generate_interop_profile_v0_vectors.py (MMR helpers for the log checkpoint);
+- python/scripts/generate_anchor_witness_v1_vectors.py (the witness Receipt form).
 
 The checkout mandate is synthetic: a compact JWS signed with the platform
 profile's key whose payload is the JCS of the checkout response presented for
@@ -47,6 +52,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
 
 from agent_action_capsule.canonical import compute_capsule_id, jcs, json_digest  # noqa: E402
+from agent_action_capsule.interop_profile.cll import encode_inclusion  # noqa: E402
 from agent_action_capsule.media_types import CAPSULE_ID_MEDIA_TYPE  # noqa: E402
 from cryptography.hazmat.primitives import serialization  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
@@ -64,6 +70,9 @@ def _load(name: str):
 
 adapter = _load("generate_ucp_adapter_vectors")
 carriers = _load("generate_evidence_commitment_carriers_vectors")
+mmr = _load("generate_interop_profile_v0_vectors")
+cbor = mmr.cbor  # deterministic CBOR with integer and text map keys
+anchor_witness = _load("generate_anchor_witness_v1_vectors")
 
 EXAMPLES = ROOT / "schemas" / "examples" / "ucp-extension"
 VECTORS = ROOT / "vectors" / "ucp-extension"
@@ -78,8 +87,19 @@ CARD_SHA256 = "5541261dcf5420ccb11ef4a8bf1afbf4be9d30813f884276c011275e118d5ee0"
 UCP_VERSION = "2026-08-25"
 UCP_BASE = f"https://ucp.dev/{UCP_VERSION}"
 EXT = "org.agentactioncapsule.shopping.evidence_link"
-EXT_VERSION = "2026-12-06"
+EXT_VERSION = "2026-12-16"
 EXT_SCHEMA = f"https://agentactioncapsule.org/ucp/{EXT_VERSION}/schemas/evidence_link.json"
+# A deal begun under the first version keeps its ucp.* names (note, section 16).
+EXT_VERSION_V0 = "2026-12-06"
+# ACP's extension field pattern admits no dots in a member name (note, section 15).
+ACP_EXT = "org.agentactioncapsule.evidence_link"
+ACP_MEMBER = "evidence_link"
+ACP_EXTENDS = ["$.CheckoutSession.evidence_link", "$.Order.evidence_link"]
+ACP_SESSION_ID = "cs_7f3a1c"
+ACP_ORDER_ID = "ord_acp_7f3a1c"
+PROOFS_TYPE = "record-proofs/1"
+TYPES_V1 = {"terms": "commerce.terms", "deal": "commerce.deal", "entry": "commerce.order_entry"}
+TYPES_V0 = {"terms": "ucp.terms", "deal": "ucp.deal", "entry": "ucp.order_entry"}
 EXT_SPEC = "https://github.com/action-state-group/agent-action-capsule/blob/main/docs/interop/ucp-extension.md"
 AP2 = "dev.ucp.common.payment.ap2_mandate"
 CHECKOUT = "dev.ucp.shopping.checkout"
@@ -102,10 +122,24 @@ TERMS_SEALED = "2026-11-01T00:00:00Z"
 COMPLETED_AT = "2026-12-01T10:00:00Z"
 DELIVERED_AT = "2026-12-03T15:00:00Z"
 RETURNED_AT = "2026-12-05T09:00:00Z"
+CHECKPOINT_AT = "2026-12-05T12:00:00Z"
+STAMPED_AT = "2026-12-05T12:00:30Z"
+COUNTERSIGNED_AT = "2026-12-03T15:05:00Z"
+CARD_ANSWERED_AT = "2026-11-20T00:00:00Z"
+LOG_ISS, LOG_SUB = SHOP, "records"
 HANDLER = "com.example.test_tokenizer"
 HANDLER_ID = "test_tokenizer"
 
 RECORD_SEED = hashlib.sha256(b"ucp-extension example: record key").digest()
+
+
+def label_key(label: str) -> Ed25519PrivateKey:
+    """An Ed25519 test key derived from a public label."""
+    return Ed25519PrivateKey.from_private_bytes(hashlib.sha256(f"ucp-extension example: {label}".encode()).digest())
+
+
+WITNESS_A, WITNESS_B = label_key("witness a"), label_key("witness b")
+COUNTERSIGNER = label_key("countersigner")
 PLATFORM_SCALAR = int.from_bytes(hashlib.sha256(b"ucp-extension example: platform key").digest(), "big") % (adapter.N - 1) + 1
 
 
@@ -189,6 +223,115 @@ def cite(target: dict) -> dict:
             "citation_purpose": "acted_on"}
 
 
+def typed(artifact_type: str, digest: str) -> dict:
+    """A typed reference to an object outside the records (note, section 6): the protocol object a
+    deal commits to, or the approval proof."""
+    return {"type": artifact_type, "digest_alg": "SHA-256", "digest": digest, "citation_purpose": "acted_on"}
+
+
+def proofs_uri(name: str) -> str:
+    return f"{SHOP}/records/{name}.proofs.json"
+
+
+# ---------------------------------------------------------------------------
+# Proof files (note, section 13)
+# ---------------------------------------------------------------------------
+
+
+def spki_hex(key: Ed25519PrivateKey) -> str:
+    return key.public_key().public_bytes(serialization.Encoding.DER,
+                                         serialization.PublicFormat.SubjectPublicKeyInfo).hex()
+
+
+def record_log(entries: list[bytes], *, header_extra: dict | None = None, cwt_extra: dict | None = None,
+               claims_extra: dict | None = None, kid: bytes | None = None) -> dict:
+    """The merchant's Checkpointed Local Log over capsule ids (interop-profile-v2 section 6.2.1, with the
+    note's entry rule: E is the 32 raw octets of a capsule_id), and one cll-checkpoint of it signed by
+    the record key."""
+    db: list[bytes] = []
+    leaf_index: list[int] = []
+    for e in entries:
+        leaf_index.append(len(db))
+        db.append(hashlib.sha256(b"\x00" + e).digest())
+        g = 0
+        while mmr.index_height(len(db)) > g:
+            i = len(db)
+            db.append(mmr.hash_pospair64(i + 1, db[i - (2 << g)], db[i - 1]))
+            g += 1
+    commitment = [db[p] for p in mmr.mmr_peaks(len(db) - 1)]
+    key = record_key()
+    # The extras exist for the checker's mutants: a public checkpoint carries none of them.
+    protected = cbor({1: -8, 4: raw_public(key) if kid is None else kid, 15: {1: LOG_ISS, 2: LOG_SUB, **(cwt_extra or {})},
+                      **(header_extra or {})})
+    payload = cbor({"kind": "cll-checkpoint", "log_size": len(entries), "prev_size": 0,
+                    "issued_at": CHECKPOINT_AT, "cadence": 86400,
+                    "commitment": cbor(commitment), "prev_commitment": b"", **(claims_extra or {})})
+    signature = key.sign(cbor(["Signature1", protected, b"", payload]))
+    checkpoint = b"\xd2" + cbor([protected, {}, payload, signature])
+    inclusion = []
+    for n, i in enumerate(leaf_index):
+        path = [db[j] for j in mmr.inclusion_path(i, len(db) - 1)]
+        assert mmr.included_root(i, db[i], path) in commitment
+        inclusion.append(encode_inclusion(n, path))
+    return {"checkpoint": checkpoint, "inclusion": inclusion}
+
+
+def witness_receipt(key: Ed25519PrivateKey, checkpoint: bytes, position: int, others: int,
+                    iat: int | None, protected: dict | None = None) -> bytes:
+    """A cll-witness-receipt (interop-profile-v2 section 6.2.2) over the checkpoint's anchor digest, from
+    a witness log of ``others + 1`` entries with the anchor digest at ``position``."""
+    entries = [hashlib.sha256(f"witness log entry {i}".encode()).digest() for i in range(others + 1)]
+    entries[position] = hashlib.sha256(checkpoint).digest()
+    return anchor_witness.receipt(key, iat=iat, entries=entries, index=position, protected=protected)
+
+
+def stamp(log: dict, n: int, receipts: list[bytes]) -> dict:
+    return {"checkpoint": b64u(log["checkpoint"]), "inclusion_proof": b64u(log["inclusion"][n]),
+            "receipts": [b64u(r) for r in receipts]}
+
+
+def countersign(key: Ed25519PrivateKey, capsule_id: str, received_at: str, profile: str = PROOFS_TYPE) -> dict:
+    """The acceptance receipt form of interop-profile-v2 section 11.1.4, naming a record (note, 13.3)."""
+    body = {"profile": profile, "acceptance_digest": capsule_id, "received_at": received_at,
+            "receiver": raw_public(key).hex()}
+    return {**body, "sig": key.sign(jcs(body)).hex()}
+
+
+def proof_file(cap: dict, stamps: list[dict], countersignatures: list[dict]) -> dict:
+    return {"type": PROOFS_TYPE,
+            "record": {"type": "agent-action-capsule", "digest_alg": "SHA-256", "digest": cap["capsule_id"]},
+            "stamps": stamps, "countersignatures": countersignatures}
+
+
+def witness_policy() -> dict:
+    """The relying party's witness policy in the form of interop-profile-v2 section 6.2.2."""
+    return {"witnesses": [{"name": "witness-a", "keys": [spki_hex(WITNESS_A)]},
+                          {"name": "witness-b", "keys": [spki_hex(WITNESS_B)]}]}
+
+
+# ---------------------------------------------------------------------------
+# The merchant's History card (note, section 14)
+# ---------------------------------------------------------------------------
+
+ENVELOPE_PROFILE = "evidence-interop/2"
+
+
+def answer(request: dict, card: dict, key: Ed25519PrivateKey, issued_at: str) -> dict:
+    """An Evidence Request answer (interop-profile-v2 section 6.2, JSON frame) carrying the card as its
+    artifact, signed by ``key`` over JCS of its signed members."""
+    artifact = jcs(card)
+    body = {"profile": ENVELOPE_PROFILE, "request_digest": hashlib.sha256(jcs(request)).hexdigest(),
+            "subject": request["subject"], "anchor": {"digest": card["anchor"]},
+            "artifact_digest": hashlib.sha256(artifact).hexdigest(), "responder": raw_public(key).hex(),
+            "issued_at": issued_at}
+    return {**body, "sig": key.sign(jcs(body)).hex(), "artifact": b64u(artifact)}
+
+
+def card_request(card: dict, nonce: str) -> dict:
+    return {"profile": ENVELOPE_PROFILE, "coverage": {"expected_pin": card["anchor"]}, "nonce": nonce,
+            "subject": {"record": hashlib.sha256(jcs(card)).hexdigest()}}
+
+
 # ---------------------------------------------------------------------------
 # UCP objects
 # ---------------------------------------------------------------------------
@@ -241,6 +384,8 @@ def business_profile(terms_capsule: dict) -> dict:
         "card_forms": ["standard_history/5"],
         "sealed_terms": {**ref(terms_capsule, record_uri("terms-standing")),
                          "document_uri": f"{SHOP}/terms/standing.json"},
+        "history_card": {"form": "standard_history/5", "uri": f"{SHOP}/history/card.json"},
+        "evidence_requests": {"uri": f"{SHOP}/evidence"},
     }
     return {
         "ucp": {
@@ -403,6 +548,21 @@ def signature_base(method: str, target_uri: str, headers: dict, components: list
     return "\n".join(lines)
 
 
+def legacy_checkout(legacy_terms: dict) -> tuple[dict, str]:
+    """The completed checkout and mandate of a deal made under 2026-12-06: the same checkout, its member
+    naming the legacy terms capsule, and the extension entry at version 2026-12-06."""
+    global EXT_VERSION, EXT_SCHEMA
+    saved = EXT_VERSION, EXT_SCHEMA
+    EXT_VERSION, EXT_SCHEMA = EXT_VERSION_V0, f"https://agentactioncapsule.org/ucp/{EXT_VERSION_V0}/schemas/evidence_link.json"
+    try:
+        terms_ref = {**ref(legacy_terms, record_uri("legacy-terms-standing")), "document_uri": f"{SHOP}/terms/standing.json"}
+        member = {"deal_id": DEAL_ID, "terms": terms_ref}
+        mandate = sign_mandate(checkout_response("ready_for_complete", member, order=False))
+        return checkout_response("completed", member, order=True), mandate
+    finally:
+        EXT_VERSION, EXT_SCHEMA = saved
+
+
 def ard_entry(commitment_octets: bytes) -> dict:
     return {
         "identifier": "urn:air:shop.example:shopping:shop",
@@ -424,6 +584,62 @@ def ard_entry(commitment_octets: bytes) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# ACP (note, section 15): the same purchase, ACP 2026-04-17 at commit 7fdd78df
+# ---------------------------------------------------------------------------
+
+
+def acp_totals() -> list[dict]:
+    return [{"type": "subtotal", "display_text": "Subtotal", "amount": 5000},
+            {"type": "tax", "display_text": "Tax", "amount": 400},
+            {"type": "total", "display_text": "Total", "amount": 5400}]
+
+
+def acp_session(member: dict, order_member: dict) -> dict:
+    """The CheckoutSessionWithOrder that completeCheckoutSession returns."""
+    return {
+        "id": ACP_SESSION_ID,
+        "status": "completed",
+        "currency": "usd",
+        "line_items": [{"id": LINE_ITEM_ID, "item": {"id": "item_123", "name": "Widget", "unit_amount": 2500},
+                        "quantity": 2,
+                        "totals": [{"type": "subtotal", "display_text": "Subtotal", "amount": 5000},
+                                   {"type": "total", "display_text": "Total", "amount": 5000}]}],
+        "totals": acp_totals(),
+        "fulfillment_options": [],
+        "messages": [],
+        "links": [{"type": "terms_of_use", "url": f"{SHOP}/terms"}],
+        "capabilities": {"extensions": [{"name": ACP_EXT, "extends": ACP_EXTENDS, "spec": EXT_SPEC}]},
+        ACP_MEMBER: member,
+        "order": {"id": ACP_ORDER_ID, "checkout_session_id": ACP_SESSION_ID,
+                  "permalink_url": f"{SHOP}/orders/{ACP_ORDER_ID}", ACP_MEMBER: order_member},
+    }
+
+
+def acp_order_event(member: dict) -> dict:
+    """An order event the merchant POSTs by postOrderEvents (OAS-WH WebhookEvent, EventDataOrder)."""
+    return {"type": "order_update", "data": {
+        "type": "order", "id": ACP_ORDER_ID, "checkout_session_id": ACP_SESSION_ID,
+        "permalink_url": f"{SHOP}/orders/{ACP_ORDER_ID}", "status": "completed",
+        "fulfillments": [{"id": "ful_1", "type": "shipping", "status": "delivered",
+                          "events": [{"id": "evt_2", "type": "delivered", "occurred_at": DELIVERED_AT}]}],
+        "totals": acp_totals(),
+        ACP_MEMBER: member,
+    }}
+
+
+def acp_entry(event: dict, target: dict) -> dict:
+    """The entry a record target names in an ACP order: fulfillments[].events[] by id, or adjustments[]."""
+    data = event["data"]
+    if target["kind"] == "fulfillment_event":
+        pool = [e for f in data.get("fulfillments", []) for e in f.get("events", [])]
+    else:
+        pool = data.get("adjustments", [])
+    found = [e for e in pool if e.get("id") == target["id"]]
+    assert len(found) == 1
+    return found[0]
+
+
+# ---------------------------------------------------------------------------
 # Build
 # ---------------------------------------------------------------------------
 
@@ -431,7 +647,7 @@ def ard_entry(commitment_octets: bytes) -> dict:
 def build() -> tuple[dict[str, Any], dict[str, Any]]:
     """Returns (examples, vectors): file name -> JSON value, or bytes for raw files."""
     terms = terms_file()
-    terms_cap = capsule("terms-standing", TERMS_SEALED, {"type": "ucp.terms", "response_digest": json_digest(terms)})
+    terms_cap = capsule("terms-standing", TERMS_SEALED, {"type": TYPES_V1["terms"], "response_digest": json_digest(terms)})
     terms_ref = {**ref(terms_cap, record_uri("terms-standing")), "document_uri": f"{SHOP}/terms/standing.json"}
     card = buyer_card()
     pointer = card_pointer(card)
@@ -456,22 +672,23 @@ def build() -> tuple[dict[str, Any], dict[str, Any]]:
     }
     completed = checkout_response("completed", member, order=True)
 
-    deal_cap = capsule(DEAL_ID, COMPLETED_AT, {"type": "ucp.deal", "external_ref": DEAL_ID,
-                                 "request_digest": json_digest(mandate), "response_digest": json_digest(completed)},
-                       [cite(terms_cap)])
-    deal_ref = ref(deal_cap, record_uri(DEAL_ID))
+    deal_cap = capsule(DEAL_ID, COMPLETED_AT, {"type": TYPES_V1["deal"], "external_ref": DEAL_ID,
+                                 "response_digest": json_digest(completed)},
+                       [cite(terms_cap), typed("ucp.checkout", json_digest(completed)),
+                        typed("ap2.checkout_mandate", json_digest(mandate))])
+    deal_ref = {**ref(deal_cap, record_uri(DEAL_ID)), "proofs": proofs_uri(DEAL_ID)}
 
     delivered_snapshot = order_body({"deal_id": DEAL_ID, "deal": deal_ref, "records": []}, returned=False)
     delivered_event = delivered_snapshot["fulfillment"]["events"][0]
-    evt_cap = capsule(f"{DEAL_ID}-evt_2", "2026-12-03T15:00:05Z", {"type": "ucp.order_entry", "external_ref": DEAL_ID,
+    evt_cap = capsule(f"{DEAL_ID}-evt_2", "2026-12-03T15:00:05Z", {"type": TYPES_V1["entry"], "external_ref": DEAL_ID,
                                            "response_digest": json_digest(delivered_event)}, [cite(deal_cap)])
     evt_record = {"target": {"kind": "fulfillment_event", "id": "evt_2"},
-                  "record": ref(evt_cap, record_uri(f"{DEAL_ID}-evt_2"))}
+                  "record": {**ref(evt_cap, record_uri(f"{DEAL_ID}-evt_2")), "proofs": proofs_uri(f"{DEAL_ID}-evt_2")}}
     delivered = order_body({"deal_id": DEAL_ID, "deal": deal_ref, "records": [evt_record]}, returned=False)
 
     returned_snapshot = order_body({"deal_id": DEAL_ID, "deal": deal_ref, "records": []}, returned=True)
     adjustment = returned_snapshot["adjustments"][0]
-    adj_cap = capsule(f"{DEAL_ID}-adj_1", "2026-12-05T09:00:05Z", {"type": "ucp.order_entry", "external_ref": DEAL_ID,
+    adj_cap = capsule(f"{DEAL_ID}-adj_1", "2026-12-05T09:00:05Z", {"type": TYPES_V1["entry"], "external_ref": DEAL_ID,
                                            "response_digest": json_digest(adjustment)}, [cite(deal_cap)])
     adj_record = {"target": {"kind": "adjustment", "id": "adj_1"},
                   "record": ref(adj_cap, record_uri(f"{DEAL_ID}-adj_1"))}
@@ -479,6 +696,59 @@ def build() -> tuple[dict[str, Any], dict[str, Any]]:
                           returned=True)
 
     commitment_octets = carriers.CUR
+
+    # Proof files: one log checkpoint over the four records, stamped by two witnesses (B gives no time).
+    log = record_log([bytes.fromhex(c["capsule_id"]) for c in (terms_cap, deal_cap, evt_cap, adj_cap)])
+    t = unix(STAMPED_AT)
+    receipt_a = witness_receipt(WITNESS_A, log["checkpoint"], 2, 3, t)
+    receipt_b = witness_receipt(WITNESS_B, log["checkpoint"], 0, 1, None)
+    deal_proofs = proof_file(deal_cap, [stamp(log, 1, [receipt_a])],
+                             [countersign(record_key(), deal_cap["capsule_id"], COMPLETED_AT)])
+    evt_proofs = proof_file(evt_cap, [stamp(log, 2, [receipt_a, receipt_b])],
+                            [countersign(COUNTERSIGNER, evt_cap["capsule_id"], COUNTERSIGNED_AT)])
+
+    # The merchant's History card. The example reuses the corpus test card as the merchant's card: the
+    # checks tie the signed answer to the merchant and read no card contents.
+    published = answer(card_request(card, "history-card-publication"), card, record_key(), CARD_ANSWERED_AT)
+    live_request = card_request(card, "buyer.example/2026-11-30/1")
+    live = answer(live_request, card, record_key(), "2026-11-30T00:00:01Z")
+
+    # ACP: the same deal id, terms capsule, item and total; the order inside the completed session
+    # carries the deal id only.
+    acp_member = {"deal_id": DEAL_ID, "terms": terms_ref}
+    session = acp_session(acp_member, {"deal_id": DEAL_ID})
+    acp_deal = capsule(f"acp-{DEAL_ID}", COMPLETED_AT, {"type": TYPES_V1["deal"], "external_ref": DEAL_ID,
+                                                       "response_digest": json_digest(session)},
+                       [cite(terms_cap), typed("acp.checkout_session", json_digest(session))])
+    acp_deal_ref = ref(acp_deal, record_uri(f"acp-{DEAL_ID}"))
+    acp_target = {"kind": "fulfillment_event", "id": "evt_2"}
+    acp_snapshot = acp_order_event({"deal_id": DEAL_ID, "deal": acp_deal_ref, "records": []})
+    acp_evt = capsule(f"acp-{DEAL_ID}-evt_2", "2026-12-03T15:00:05Z",
+                      {"type": TYPES_V1["entry"], "external_ref": DEAL_ID,
+                       "response_digest": json_digest(acp_entry(acp_snapshot, acp_target))}, [cite(acp_deal)])
+    acp_event = acp_order_event({"deal_id": DEAL_ID, "deal": acp_deal_ref, "records": [
+        {"target": acp_target, "record": ref(acp_evt, record_uri(f"acp-{DEAL_ID}-evt_2"))}]})
+
+    # A deal begun under 2026-12-06 (note, section 16): ucp.* records, the mandate in request_digest,
+    # and a return recorded after the merchant's profile moved to 2026-12-16.
+    legacy_terms = capsule("legacy-terms-standing", "2026-10-01T00:00:00Z",
+                           {"type": TYPES_V0["terms"], "response_digest": json_digest(terms)})
+    legacy_completed, legacy_mandate = legacy_checkout(legacy_terms)
+    legacy_deal = capsule(f"legacy-{DEAL_ID}", COMPLETED_AT,
+                          {"type": TYPES_V0["deal"], "external_ref": DEAL_ID, "request_digest": json_digest(legacy_mandate),
+                           "response_digest": json_digest(legacy_completed)}, [cite(legacy_terms)])
+    legacy_deal_ref = ref(legacy_deal, record_uri(f"legacy-{DEAL_ID}"))
+    legacy_snapshot = order_body({"deal_id": DEAL_ID, "deal": legacy_deal_ref, "records": []}, returned=True)
+    legacy_adj = capsule(f"legacy-{DEAL_ID}-adj_1", "2026-12-17T09:00:05Z",
+                         {"type": TYPES_V0["entry"], "external_ref": DEAL_ID,
+                          "response_digest": json_digest(legacy_snapshot["adjustments"][0])}, [cite(legacy_deal)])
+    legacy_evt = capsule(f"legacy-{DEAL_ID}-evt_2", "2026-12-03T15:00:05Z",
+                         {"type": TYPES_V0["entry"], "external_ref": DEAL_ID,
+                          "response_digest": json_digest(legacy_snapshot["fulfillment"]["events"][0])}, [cite(legacy_deal)])
+    legacy_order = order_body({"deal_id": DEAL_ID, "deal": legacy_deal_ref, "records": [
+        {"target": {"kind": "fulfillment_event", "id": "evt_2"}, "record": ref(legacy_evt, record_uri(f"legacy-{DEAL_ID}-evt_2"))},
+        {"target": {"kind": "adjustment", "id": "adj_1"}, "record": ref(legacy_adj, record_uri(f"legacy-{DEAL_ID}-adj_1"))},
+    ]}, returned=True)
 
     examples: dict[str, Any] = {
         "ard-entry.json": ard_entry(commitment_octets),
@@ -490,22 +760,41 @@ def build() -> tuple[dict[str, Any], dict[str, Any]]:
         "04-complete-checkout-response.json": completed,
         "05-webhook-delivered.json": webhook(delivered, "whk_0001", unix(DELIVERED_AT)),
         "06-webhook-returned.json": webhook(returned, "whk_0002", unix(RETURNED_AT)),
+        "acp/01-complete-checkout-session-response.json": session,
+        "acp/02-order-event-delivered.json": acp_event,
     }
     capsules = {"terms-standing": terms_cap, DEAL_ID: deal_cap, f"{DEAL_ID}-evt_2": evt_cap,
-                f"{DEAL_ID}-adj_1": adj_cap}
+                f"{DEAL_ID}-adj_1": adj_cap, f"acp-{DEAL_ID}": acp_deal, f"acp-{DEAL_ID}-evt_2": acp_evt,
+                "legacy-terms-standing": legacy_terms, f"legacy-{DEAL_ID}": legacy_deal,
+                f"legacy-{DEAL_ID}-evt_2": legacy_evt, f"legacy-{DEAL_ID}-adj_1": legacy_adj}
     vectors: dict[str, Any] = {f"capsules/{name}.json": cap for name, cap in capsules.items()}
     vectors["terms-standing.json"] = terms
     vectors["buyer-card.json"] = card
     vectors["commitment.json"] = commitment_octets
+    vectors[f"proofs/{DEAL_ID}.proofs.json"] = deal_proofs
+    vectors[f"proofs/{DEAL_ID}-evt_2.proofs.json"] = evt_proofs
+    vectors["witness-policy.json"] = witness_policy()
+    vectors["history-card.json"] = published
+    vectors["evidence-request.json"] = live_request
+    vectors["evidence-answer.json"] = live
+    vectors["legacy/04-complete-checkout-response.json"] = legacy_completed
+    vectors["legacy/ap2-checkout-mandate.json"] = {"checkout_mandate": legacy_mandate}
+    vectors["legacy/order.json"] = legacy_order
     served = {record_uri(name): f"capsules/{name}.json" for name in capsules}
     served[f"{SHOP}/terms/standing.json"] = "terms-standing.json"
     served[f"{SHOP}/evidence/commitment.json"] = "commitment.json"
+    served[proofs_uri(DEAL_ID)] = f"proofs/{DEAL_ID}.proofs.json"
+    served[proofs_uri(f"{DEAL_ID}-evt_2")] = f"proofs/{DEAL_ID}-evt_2.proofs.json"
+    served[f"{SHOP}/history/card.json"] = "history-card.json"
     vectors["manifest.json"] = {
-        "set": "aac-ucp-extension-example-v0",
+        "set": "aac-ucp-extension-example-v1",
+        "version": EXT_VERSION,
         "note": "docs/interop/ucp-extension.md",
         "ucp_commit": "87dd4b1fcff9105d68173120897237fa784c74ef",
+        "acp_commit": "7fdd78df677a94dce04c770644b0fbbb1401272b",
         "served": dict(sorted(served.items())),
         "card_source": {"file": "buyer-card.json", "origin": CARD_ORIGIN},
+        "merchant_card": "history-card.json carries the same corpus test card as the merchant's card; the checks read only its signed answer",
     }
     return examples, vectors
 

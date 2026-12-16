@@ -3,10 +3,12 @@
 """
 check_ucp_extension_examples.py
 
-Checks the end-to-end example of docs/interop/ucp-extension.md (section 12):
-schemas/ucp-extension-v0.json, schemas/examples/ucp-extension/ and
-vectors/ucp-extension/, against UCP release v2026-08-25 at commit 87dd4b1f,
-vendored in schemas/vendor/ucp/.
+Checks the end-to-end example of docs/interop/ucp-extension.md (section 12),
+version 2026-12-16: schemas/ucp-extension-v1.json, schemas/examples/ucp-extension/
+and vectors/ucp-extension/, against UCP release v2026-08-25 at commit 87dd4b1f,
+vendored in schemas/vendor/ucp/, and ACP 2026-04-17 at commit 7fdd78df,
+vendored in schemas/vendor/acp/. The published 2026-12-06 schema,
+schemas/ucp-extension-v0.json, must stay byte for byte unchanged.
 
 Checks, numbered as the note's section 12 numbers them:
 
@@ -35,15 +37,29 @@ Checks, numbered as the note's section 12 numbers them:
      delivery in both snapshots and the completed return in the second, and
      each record's commitment to its entry as the same snapshot shows it;
   8. capsules (recomputed capsule_id, Class 1 verify, producer signature,
-     record key), each capsule's role in the note's section 6 table, the deal
-     capsule resolved through the order's reference, citations matched as
-     whole references, the terms chain, the
-     ARD entry and its commitment, and the buyer card;
-  9. every check above fails on a mutation made for it, with the expected
-     diagnostic (MUTANTS below), and passes on valid variants (POSITIVES).
+     record key), each capsule's role in the note's section 6 table by one
+     record function with no protocol branch (the record's own names choose
+     the 2026-12-16 or 2026-12-06 rules), the deal's one protocol reference
+     and its optional approval proof, the deal capsule resolved through the
+     order's reference, citations matched as whole references, the terms
+     chain, the ARD entry and its commitment, and the buyer card;
+  9. every check fails on a mutation made for it, with the expected
+     diagnostic (MUTANTS below), and passes on valid variants (POSITIVES);
+ 10. proof files: the record-proofs/1 form and nothing else, each witness
+     stamp (public checkpoint and Receipt restrictions, inclusion of the
+     record's capsule_id, each Receipt by interop-profile-v2 section 6.2.2
+     under the witness policy, the witnessed time only from a Receipt's iat)
+     and each countersignature, with the results section 13 defines;
+ 11. the merchant's History card and a live Evidence Request answer, tied to
+     the merchant by a record key (section 14);
+ 12. the ACP purchase: ACP's published schema rejects the member and nothing
+     else, and admits it once its location is admitted; the same purchase,
+     the ACP join and the same record function; and a deal begun under
+     2026-12-06 read under the 2026-12-16 profile.
 
-It also checks vectors/ucp-extension/SHA256SUMS and
-schemas/vendor/ucp/SHA256SUMS against the files present, and reruns the
+It also checks vectors/ucp-extension/SHA256SUMS,
+schemas/vendor/ucp/SHA256SUMS and schemas/vendor/acp/SHA256SUMS against the
+files present, and reruns the
 generator into a temporary directory to confirm the committed files are its
 exact output.
 
@@ -82,8 +98,12 @@ try:
     from agent_action_capsule import cosekey
     from agent_action_capsule._ed25519_strict import verify_strict
     from agent_action_capsule.canonical import compute_capsule_id, jcs, json_digest
+    from agent_action_capsule.interop_profile import cll
+    from agent_action_capsule.interop_profile._cbor import decode as cbor_decode
+    from agent_action_capsule.interop_profile._common import envelope_signing_input
     from agent_action_capsule.producer_envelope import verify_record_signature
     from agent_action_capsule.verify import verify
+    from agent_action_capsule.witness import check_anchor_receipt
     from cryptography.exceptions import InvalidSignature
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.asymmetric import ec
@@ -96,7 +116,11 @@ except ImportError as exc:  # pragma: no cover - harness error
 
 EXAMPLES = ROOT / "schemas" / "examples" / "ucp-extension"
 VECTORS = ROOT / "vectors" / "ucp-extension"
-SCHEMA = ROOT / "schemas" / "ucp-extension-v0.json"
+SCHEMA = ROOT / "schemas" / "ucp-extension-v1.json"
+# The 2026-12-06 schema stays published unchanged (note, section 16).
+SCHEMA_V0 = ROOT / "schemas" / "ucp-extension-v0.json"
+SCHEMA_V0_SHA256 = "d6762ca92eed702b01edfb077df0524f20086d7c8d3f88c605f1d067db06b7f8"
+ACP_VENDOR = ROOT / "schemas" / "vendor" / "acp"
 VENDOR = ROOT / "schemas" / "vendor" / "ucp"
 EXT, CHECKOUT, ORDER, AP2 = gen.EXT, gen.CHECKOUT, gen.ORDER, gen.AP2
 UCP_REMOTE = gen.UCP_BASE
@@ -115,7 +139,7 @@ World = dict[str, Any]
 
 
 def load_world() -> World:
-    examples = {p.name: json.loads(p.read_text()) for p in sorted(EXAMPLES.glob("*.json"))}
+    examples = {p.relative_to(EXAMPLES).as_posix(): json.loads(p.read_text()) for p in sorted(EXAMPLES.rglob("*.json"))}
     vectors = {p.relative_to(VECTORS).as_posix(): p.read_bytes() for p in sorted(VECTORS.rglob("*")) if p.is_file()}
     return {"schema": json.loads(SCHEMA.read_text()), "ex": examples, "vec": vectors}
 
@@ -391,6 +415,8 @@ class Validator:
 
 def check_1_schema(world: World, _v: Validator | None) -> list[str]:
     s, out = world["schema"], []
+    if hashlib.sha256(SCHEMA_V0.read_bytes()).hexdigest() != SCHEMA_V0_SHA256:
+        out.append("the published 2026-12-06 schema (ucp-extension-v0.json) changed")
     if s.get("$id") != gen.EXT_SCHEMA or s.get("name") != EXT or s.get("version") != gen.EXT_VERSION:
         out.append("schema $id, name or version differs from the note")
     req = s.get("requires", {})
@@ -675,43 +701,106 @@ def capsule_key(digest: str) -> tuple[str, str, str]:
     return ("agent-action-capsule", "SHA-256", digest)
 
 
-def role_findings(label: str, role: str, cap: dict, world: World) -> list[str]:
-    """The note's section 6 table: what each capsule commits to."""
+PROTOCOL_TYPES = ("ucp.checkout", "acp.checkout_session")
+APPROVAL_TYPES = ("ap2.checkout_mandate",)
+
+
+def record_version(cap: dict) -> str | None:
+    """The version whose names a record carries (note, section 16): its own signed names decide."""
+    t = cap.get("effect", {}).get("type")
+    if t in gen.TYPES_V1.values():
+        return gen.EXT_VERSION
+    if t in gen.TYPES_V0.values():
+        return gen.EXT_VERSION_V0
+    return None
+
+
+def approval(cap: dict, mandate: str | None) -> str:
+    """What a deal capsule says about the buyer's approval (note, section 6): never "approved" without a
+    proof that matches."""
+    proofs = [r for r in cap.get("references", []) if r.get("type") not in ("agent-action-capsule", *PROTOCOL_TYPES)]
+    if not proofs:
+        return "no approval proof"
+    if len(proofs) > 1:
+        return "more than one approval proof"
+    if proofs[0].get("type") not in APPROVAL_TYPES:
+        return f"unaccepted reference type {proofs[0].get('type')!r} (Unresolved, informational)"
+    if mandate is None or proofs[0].get("digest") != json_digest(mandate):
+        return "approval proof does not match the mandate"
+    return "approved by the AP2 checkout mandate"
+
+
+def record_findings(label: str, role: str, cap: dict, ctx: dict) -> list[str]:
+    """The note's section 6 table, for UCP and ACP alike: what each capsule commits to. ``ctx`` holds the
+    purchase it is checked against: deal_id, sealed (standing terms digest), terms (the checkout's terms
+    digest), completed (the protocol object the deal commits to), protocol (its artifact type), mandate
+    (or None) and deal (the deal capsule's digest, for entries). The record's names choose the rules."""
     out, eff = [], cap.get("effect", {})
-    completed = world["ex"][CHECKOUTS[1]]
-    deal_id = completed[EXT]["deal_id"]
-    sealed = world["ex"]["business-profile.json"]["ucp"]["capabilities"][EXT][0]["config"]["sealed_terms"]["digest"]
     cited = [(r.get("type"), r.get("digest_alg"), r.get("digest")) for r in cap.get("references", [])]
+    version = record_version(cap)
+    names = gen.TYPES_V1 if version == gen.EXT_VERSION else gen.TYPES_V0
     if cap.get("spec_version") != WIRE_VERSION:
         out.append(f"{label}: spec_version is not {WIRE_VERSION}")
     if eff.get("status") != "confirmed" or "response_digest" not in eff:
         out.append(f"{label}: effect is not a confirmed effect with a response_digest")
-    want_type = {"terms": "ucp.terms", "deal": "ucp.deal", "entry": "ucp.order_entry"}[role]
-    if eff.get("type") != want_type:
-        out.append(f"{label}: effect.type is {eff.get('type')!r}, not {want_type}")
+    if version is None or eff.get("type") != names[role]:
+        out.append(f"{label}: effect.type is {eff.get('type')!r}, not {gen.TYPES_V1[role]} or {gen.TYPES_V0[role]}")
+        return out
+    if any(r.get("citation_purpose") != "acted_on" for r in cap.get("references", [])):
+        out.append(f"{label}: a reference is not cited acted_on")
     if role == "terms":
-        standing = cap.get("capsule_id") == sealed
+        standing = cap.get("capsule_id") == ctx["sealed"]
         if standing and ("external_ref" in eff or cited):
             out.append(f"{label}: the standing terms capsule names a deal or cites a record")
-        if not standing and (eff.get("external_ref") != deal_id or cited != [capsule_key(sealed)]):
+        if not standing and (eff.get("external_ref") != ctx["deal_id"] or cited != [capsule_key(ctx["sealed"])]):
             out.append(f"{label}: per-buyer terms capsule does not name the deal and cite the sealed terms")
         if "request_digest" in eff:
             out.append(f"{label}: terms capsule carries a request_digest")
     elif role == "deal":
-        mandate = world["ex"]["03-complete-checkout-request.json"]["ap2"]["checkout_mandate"]
-        if eff.get("external_ref") != deal_id:
+        if eff.get("external_ref") != ctx["deal_id"]:
             out.append(f"{label}: deal capsule names another deal")
-        if eff.get("request_digest") != json_digest(mandate):
-            out.append(f"{label}: deal capsule request_digest is not the JSON digest of the mandate string")
-        if eff.get("response_digest") != json_digest(completed):
+        if eff.get("response_digest") != json_digest(ctx["completed"]):
             out.append(f"{label}: deal capsule does not commit to the completed checkout")
-        if capsule_key(completed[EXT]["terms"]["digest"]) not in cited:
+        if capsule_key(ctx["terms"]) not in cited:
             out.append(f"{label}: deal capsule does not cite the checkout's terms capsule")
+        if version == gen.EXT_VERSION:
+            protocol = [r for r in cap.get("references", []) if r.get("type") in PROTOCOL_TYPES]
+            if len(protocol) != 1:
+                out.append(f"{label}: deal capsule carries {len(protocol)} protocol references, not one")
+            elif protocol[0].get("digest") != eff.get("response_digest") or protocol[0].get("digest_alg") != "SHA-256":
+                out.append(f"{label}: protocol reference does not equal response_digest")
+            elif protocol[0].get("type") != ctx["protocol"]:
+                out.append(f"{label}: protocol reference names {protocol[0].get('type')}, not the carrying protocol")
+            if "request_digest" in eff:
+                out.append(f"{label}: a 2026-12-16 deal capsule carries a request_digest")
+            if approval(cap, ctx["mandate"]) == "approval proof does not match the mandate":
+                out.append(f"{label}: approval proof does not match the mandate")
+        else:
+            # 2026-12-06: the mandate in request_digest, no protocol reference (the names imply UCP).
+            if eff.get("request_digest") != json_digest(ctx["mandate"] or ""):
+                out.append(f"{label}: deal capsule request_digest is not the JSON digest of the mandate string")
+            if cited != [capsule_key(ctx["terms"])]:
+                out.append(f"{label}: a 2026-12-06 deal capsule cites more than its terms")
     else:
-        deal = body(world, WEBHOOKS[0])[EXT]["deal"]["digest"]
-        if eff.get("external_ref") != deal_id or "request_digest" in eff or capsule_key(deal) not in cited:
+        if eff.get("external_ref") != ctx["deal_id"] or "request_digest" in eff or capsule_key(ctx["deal"]) not in cited:
             out.append(f"{label}: order entry record does not name the deal and cite the deal capsule")
     return out
+
+
+def deal_version_findings(label: str, caps: list[dict]) -> list[str]:
+    """A deal finishes under the version it started with, beginning at its terms (note, section 16)."""
+    versions = {record_version(c) for c in caps}
+    return [] if len(versions) == 1 else [f"{label}: the deal's records mix the two sets of names, matching neither version"]
+
+
+def ucp_context(world: World) -> dict:
+    ex = world["ex"]
+    completed = ex[CHECKOUTS[1]]
+    return {"deal_id": completed[EXT]["deal_id"],
+            "sealed": ex["business-profile.json"]["ucp"]["capabilities"][EXT][0]["config"]["sealed_terms"]["digest"],
+            "terms": completed[EXT]["terms"]["digest"], "completed": completed, "protocol": "ucp.checkout",
+            "mandate": ex["03-complete-checkout-request.json"]["ap2"]["checkout_mandate"],
+            "deal": body(world, WEBHOOKS[0])[EXT]["deal"]["digest"]}
 
 
 def verify_commitment(data: bytes) -> str | None:
@@ -742,6 +831,7 @@ def check_8_records(world: World, _v: Validator | None) -> list[str]:
     out, ex = [], world["ex"]
     business = ex["business-profile.json"]
     config = business["ucp"]["capabilities"][EXT][0]["config"]
+    caps: list[dict] = []
     for label, role, ref in capsule_refs(world):
         cap = served_json(world, ref["uri"])
         if cap is None:
@@ -753,11 +843,17 @@ def check_8_records(world: World, _v: Validator | None) -> list[str]:
             out.append(f"{label}: capsule fails Class 1 verification")
         if (why := record_attribution_finding(cap, business["keys"], config["record_kids"])) is not None:
             out.append(f"{label}: {why}")
-        out += role_findings(label, role, cap, world)
+        out += record_findings(label, role, cap, ucp_context(world))
+        caps.append(cap)
+        if role == "deal":
+            want = world.get("expect_approval", "approved by the AP2 checkout mandate")
+            if (got := approval(cap, ucp_context(world)["mandate"])) != want:
+                out.append(f"{label}: approval reads {got!r}, not {want!r}")
         if role == "terms":
             doc = served_json(world, ref.get("document_uri", ""))
             if doc is None or cap.get("effect", {}).get("response_digest") != json_digest(doc):
                 out.append(f"{label}: terms file does not match the terms capsule")
+    out += deal_version_findings("UCP deal", caps)
     ard = ex["ard-entry.json"]
     if ard.get("url") != gen.BUSINESS_PROFILE_URL or ard.get("type") != "application/json":
         out.append("ARD entry's artifact is not the business profile")
@@ -852,6 +948,360 @@ def check_8b_mldsa_records(_world: World, _v: Validator | None) -> list[str]:
     return out
 
 
+# ---------------------------------------------------------------------------
+# Check 10: proof files (note, section 13)
+# ---------------------------------------------------------------------------
+
+PROOF_FILE_MEMBERS = {"type", "record", "stamps", "countersignatures"}
+STAMP_MEMBERS = {"checkpoint", "inclusion_proof", "receipts"}
+COUNTERSIGNATURE_MEMBERS = {"profile", "acceptance_digest", "received_at", "receiver", "sig"}
+# CLL's Table 1 claims, the only payload claims a public checkpoint carries (interop-profile-v2 6.2.1).
+CLL_CLAIMS = {"kind", "log_size", "prev_size", "issued_at", "cadence", "commitment", "prev_commitment"}
+
+
+def checkpoint_public_failure(octets: bytes) -> str | None:
+    """Why a checkpoint is not a public one (note, 13.2): the 6.2.1 form, alg EdDSA, kid the 32 octets of a
+    key, CWT_Claims with only iss and sub, and only CLL's claims."""
+    try:
+        cp = cll._decode_checkpoint(octets)
+    except cll._Malformed as exc:
+        return f"checkpoint: {exc}"
+    header = cbor_decode(cp.protected).value
+    if set(header) != {1, 4, 15} or header[1] != -8:
+        return "checkpoint header carries more than alg EdDSA, kid and CWT_Claims"
+    if not (isinstance(header[4], bytes) and len(header[4]) == 32):
+        return "checkpoint kid is not a key identifier"
+    if set(header[15]) != {1, 2}:
+        return "checkpoint CWT_Claims carry more than iss and sub"
+    if set(cp.claims) - CLL_CLAIMS:
+        return "checkpoint carries a claim outside CLL's Table 1"
+    return None
+
+
+def receipt_public_failure(octets: bytes) -> str | None:
+    """Why a Receipt breaks the public-file restrictions (note, 13.2), or None. Its own form is left to
+    the 6.2.2 check."""
+    try:
+        protected = cbor_decode(cbor_decode(octets).value.value[0]).value
+    except Exception:  # noqa: BLE001 -- a Receipt not in the form fails the 6.2.2 check instead
+        return None
+    if not isinstance(protected, dict):
+        return None
+    if set(protected) - {1, 4, 15, 395}:
+        return "a protected label outside alg, kid, CWT_Claims and vds"
+    if 4 in protected and not (isinstance(protected[4], bytes) and len(protected[4]) == 32):
+        return "kid is not a key identifier"
+    if 15 in protected and (not isinstance(protected[15], dict) or set(protected[15]) - {6}):
+        return "CWT_Claims carry more than iat"
+    return None
+
+
+def stamp_result(stamp: Any, capsule_id: str, record_keys: set[str], policy: dict) -> str:
+    """One witness stamp's result (note, 13.2): verified, does not verify or not checked, with the
+    witness and its time, the log signature, and each Receipt's own result."""
+    if not isinstance(stamp, dict) or set(stamp) != STAMP_MEMBERS or not isinstance(stamp["receipts"], list):
+        return "does not verify (not of the stamp form)"
+    try:
+        checkpoint, inclusion = b64u_decode(stamp["checkpoint"]), b64u_decode(stamp["inclusion_proof"])
+        receipts = [b64u_decode(r) for r in stamp["receipts"]]
+    except (TypeError, ValueError):
+        return "does not verify (not base64url)"
+    if (why := checkpoint_public_failure(checkpoint)) is not None:
+        return f"does not verify ({why})"
+    cp = cll._decode_checkpoint(checkpoint)
+    if (why := cll.inclusion_failure(cp.commitment, bytes.fromhex(capsule_id), inclusion)) is not None:
+        return f"does not verify (not a stamp of this record: {why})"
+    signed = cp.kid.hex() in record_keys and verify_strict(cp.kid, cll._sig_structure(cp.protected, cp.payload),
+                                                           cp.signature)
+    log_signature = "log signature by the merchant's record key" if signed else "log signature not attributed"
+    anchor = hashlib.sha256(checkpoint).hexdigest()
+    parts, passed, failed = [], [], False
+    for i, receipt in enumerate(receipts):
+        if (why := receipt_public_failure(receipt)) is not None:
+            parts.append(f"receipt {i} does not verify ({why})")
+            failed = True
+            continue
+        report = check_anchor_receipt(anchor, receipt, policy)
+        if report.status == "PASS":
+            time = report.registration_time
+            parts.append(f"receipt {i} {report.witness} verified " + (f"at {time}" if time is not None else "no time"))
+            passed.append(report)
+        elif report.status == "FAIL":
+            parts.append(f"receipt {i} does not verify")
+            failed = True
+        else:
+            parts.append(f"receipt {i} not checked")
+    if passed:
+        timed = [r for r in passed if r.registration_time is not None]
+        chosen = min(timed, key=lambda r: r.registration_time) if timed else passed[0]
+        head = f"verified ({chosen.witness}, " + (f"witnessed at {chosen.registration_time})" if timed
+                                                  else "witnessed, no time)")
+    else:
+        head = "does not verify" if failed else "not checked"
+    return "; ".join([head, log_signature, *parts])
+
+
+def countersignature_result(cs: Any, capsule_id: str, record_keys: set[str]) -> str:
+    """One countersignature's result (note, 13.3): never "checked", and never independent by key alone."""
+    if not isinstance(cs, dict) or set(cs) != COUNTERSIGNATURE_MEMBERS:
+        return "does not verify (not of the acceptance receipt form)"
+    if cs["profile"] != gen.PROOFS_TYPE:
+        return f"does not verify (profile {cs['profile']!r})"
+    if cs["acceptance_digest"] != capsule_id:
+        return "does not verify (names another record)"
+    if not re.fullmatch(r"[0-9a-f]{64}", str(cs["receiver"])) or not re.fullmatch(r"[0-9a-f]{128}", str(cs["sig"])):
+        return "does not verify (receiver or sig is not hex of the right length)"
+    unsigned = {k: cs[k] for k in COUNTERSIGNATURE_MEMBERS - {"sig"}}
+    if not verify_strict(bytes.fromhex(cs["receiver"]), jcs(unsigned), bytes.fromhex(cs["sig"])):
+        return "does not verify (signature)"
+    who = "the merchant's own key, not independent" if cs["receiver"] in record_keys else "independence not shown"
+    return f"verified, saw this record ({who})"
+
+
+def proof_link_result(world: World, ref: dict, record_keys: set[str]) -> str:
+    """The result for one record the order links (note, 13.4). None of them blocks the purchase."""
+    uri = ref.get("proofs")
+    if uri is None:
+        return "no proof file"
+    data = served(world, uri)
+    if data is None:
+        return "could not fetch it"
+    try:
+        f = json.loads(data)
+    except ValueError:
+        return "proof file not usable: not JSON"
+    if not isinstance(f, dict) or not {"type", "record"} <= set(f) or set(f) - PROOF_FILE_MEMBERS \
+            or f["type"] != gen.PROOFS_TYPE or not all(isinstance(f.get(k, []), list) for k in ("stamps", "countersignatures")):
+        return "proof file not usable: not of the record-proofs/1 form"
+    if f["record"] != {"type": "agent-action-capsule", "digest_alg": "SHA-256", "digest": ref["digest"]}:
+        return "proof file not usable: about another record"
+    policy = vec_json(world, "witness-policy.json")
+    parts = [f"stamp {i} {stamp_result(s, ref['digest'], record_keys, policy)}" for i, s in enumerate(f.get("stamps", []))]
+    parts += [f"countersignature {i} {countersignature_result(c, ref['digest'], record_keys)}"
+              for i, c in enumerate(f.get("countersignatures", []))]
+    return "; ".join(parts) or "proof file with no entries"
+
+
+def expected_proofs() -> dict[str, str]:
+    t = gen.unix(gen.STAMPED_AT)
+    head = f"stamp 0 verified (witness-a, witnessed at {t}); log signature by the merchant's record key; " \
+           f"receipt 0 witness-a verified at {t}"
+    return {
+        "deal": f"{head}; countersignature 0 verified, saw this record (the merchant's own key, not independent)",
+        "evt_2": f"{head}; receipt 1 witness-b verified no time; countersignature 0 verified, saw this record "
+                 "(independence not shown)",
+        "adj_1": "no proof file",
+    }
+
+
+def business_record_keys(world: World) -> set[str]:
+    business = world["ex"]["business-profile.json"]
+    return record_key_candidates(business["keys"], business["ucp"]["capabilities"][EXT][0]["config"]["record_kids"])[0]
+
+
+def check_10_proofs(world: World, _v: Validator | None) -> list[str]:
+    out, keys = [], business_record_keys(world)
+    member = body(world, WEBHOOKS[1])[EXT]
+    links = [("deal", member["deal"])] + [(r["target"]["id"], r["record"]) for r in member["records"]]
+    want = expected_proofs()
+    for name, ref in links:
+        got = proof_link_result(world, ref, keys)
+        if got != want.get(name):
+            out.append(f"{name}: {got}")
+    # A proof file is outside the order and the record: no capsule digests one.
+    digests = {hashlib.sha256(data).hexdigest() for n, data in world["vec"].items() if n.startswith("proofs/")}
+    for n, data in world["vec"].items():
+        if n.startswith("capsules/") and digests & set(re.findall(r"[0-9a-f]{64}", data.decode())):
+            out.append(f"{n} digests a proof file")
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Check 11: the merchant's History card (note, section 14)
+# ---------------------------------------------------------------------------
+
+
+def answer_tie_failure(env: Any, record_keys: set[str]) -> str | None:
+    """Why a signed answer is not tied to the merchant (note, 14, checks 1 to 3), or None."""
+    if not isinstance(env, dict) or not isinstance(env.get("responder"), str) or not isinstance(env.get("sig"), str):
+        return "not an Evidence Request answer"
+    message = envelope_signing_input(env)
+    try:
+        ok = message is not None and verify_strict(bytes.fromhex(env["responder"]), message, bytes.fromhex(env["sig"]))
+    except ValueError:
+        ok = False
+    if not ok:
+        return "its signature does not verify under its responder"
+    if env["responder"] not in record_keys:
+        return "its responder is not one of this merchant's record keys"
+    try:
+        artifact = b64u_decode(env.get("artifact", ""))
+    except ValueError:
+        return "its artifact is not base64url"
+    if hashlib.sha256(artifact).hexdigest() != env.get("artifact_digest"):
+        return "artifact_digest does not match the artifact"
+    return None
+
+
+def check_11_card(world: World, _v: Validator | None) -> list[str]:
+    out, keys = [], business_record_keys(world)
+    config = world["ex"]["business-profile.json"]["ucp"]["capabilities"][EXT][0]["config"]
+    if (card := config.get("history_card")) is not None:
+        data = served(world, card["uri"])
+        if data is None:
+            out.append("history card: no card (it could not be fetched)")
+        else:
+            env = json.loads(data)
+            if (why := answer_tie_failure(env, keys)) is not None:
+                out.append(f"history card: no card ({why})")
+            elif json.loads(b64u_decode(env["artifact"])).get("derivation") != card["form"]:
+                out.append("history card: no card (it is not of history_card.form)")
+    if config.get("evidence_requests") is not None:
+        request, env = vec_json(world, "evidence-request.json"), vec_json(world, "evidence-answer.json")
+        if env.get("request_digest") != hashlib.sha256(jcs(request)).hexdigest():
+            out.append("live answer: it answers another request (request_digest)")
+        elif env.get("subject") != request.get("subject"):
+            out.append("live answer: its subject is not the request's")
+        elif (why := answer_tie_failure(env, keys)) is not None:
+            out.append(f"live answer: not the merchant's ({why})")
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Check 12: the same purchase under ACP, and a deal begun under 2026-12-06 (note, sections 15, 16)
+# ---------------------------------------------------------------------------
+
+ACP_SESSION = "acp/01-complete-checkout-session-response.json"
+ACP_EVENT = "acp/02-order-event-delivered.json"
+# OAS-WH EventDataOrder: the checkout Order with these also required.
+EVENT_DATA_ORDER_REQUIRED = ("type", "checkout_session_id", "permalink_url", "status")
+
+
+def acp_errors(schema: dict, ref: str, instance: Any) -> list[tuple[str, str]]:
+    root = {"$ref": f"#/$defs/{ref}", "$defs": schema["$defs"]}
+    v = jsonschema.Draft202012Validator(root)
+    return sorted(("/".join(map(str, e.absolute_path)), e.message) for e in v.iter_errors(instance))
+
+
+def acp_schema_findings(session: dict, event: dict) -> list[str]:
+    out = []
+    published = json.loads((ACP_VENDOR / "schema.agentic_checkout.json").read_text())
+    admitted = copy.deepcopy(published)
+    for parent in ("CheckoutSessionBase", "Order"):
+        admitted["$defs"][parent]["properties"][gen.ACP_MEMBER] = {"type": "object"}
+    for ref, instance, places in (("CheckoutSessionWithOrder", session, {"", "order"}), ("Order", event["data"], {""})):
+        errors = acp_errors(published, ref, instance)
+        member = f"'{gen.ACP_MEMBER}' was unexpected"
+        others = [e for e in errors if member not in e[1]]
+        if others:
+            out.append(f"ACP's published schema rejects {ref} at {others[0][0] or '/'}: {others[0][1][:100]}")
+        if {e[0] for e in errors if member in e[1]} != places:
+            out.append(f"ACP's published schema does not reject the member of {ref} exactly where it is")
+        if acp_errors(admitted, ref, instance):
+            out.append(f"{ref} fails with the member's location admitted")
+    return out
+
+
+def acp_entry_of(data: dict, target: dict) -> list[dict]:
+    pool = [e for f in data.get("fulfillments", []) for e in f.get("events", [])] \
+        if target["kind"] == "fulfillment_event" else data.get("adjustments", [])
+    return [e for e in pool if e.get("id") == target["id"]]
+
+
+def linked_records(world: World, label: str, member: dict, ctx: dict, entry_of_snapshot: Callable[[dict], list[dict]],
+                   keys: list[dict], record_kids: list[str]) -> list[str]:
+    """The record check every purchase runs, whatever carried it: the deal, its terms and each order
+    entry record, with no protocol branch."""
+    out, caps = [], []
+    deal = served_json(world, member.get("deal", {}).get("uri", ""))
+    terms = served_json(world, member.get("terms_uri", "")) if member.get("terms_uri") else None
+    for role, cap, ref in (("deal", deal, member.get("deal")), ("terms", terms, None)):
+        if cap is None:
+            if role == "deal":
+                out.append(f"{label}: deal capsule does not resolve")
+            continue
+        want = ref.get("digest") if ref is not None else ctx["terms"]
+        if not (compute_capsule_id(cap) == cap.get("capsule_id") == want):
+            out.append(f"{label} {role}: capsule_id, carried id and reference disagree")
+        if (why := record_attribution_finding(cap, keys, record_kids)) is not None:
+            out.append(f"{label} {role}: {why}")
+        out += record_findings(f"{label} {role}", role, cap, ctx)
+        caps.append(cap)
+    for r in member.get("records", []):
+        cap = served_json(world, r["record"]["uri"])
+        found = entry_of_snapshot(r["target"])
+        if cap is None or len(found) != 1:
+            out.append(f"{label} record {r['target']['id']}: does not resolve to one capsule and one entry")
+            continue
+        if cap.get("effect", {}).get("response_digest") != json_digest(found[0]):
+            out.append(f"{label} record {r['target']['id']}: does not commit to the entry as shown")
+        if (why := record_attribution_finding(cap, keys, record_kids)) is not None:
+            out.append(f"{label} record {r['target']['id']}: {why}")
+        out += record_findings(f"{label} record {r['target']['id']}", "entry", cap, ctx)
+        caps.append(cap)
+    return out + deal_version_findings(label, caps)
+
+
+def check_12_acp_legacy(world: World, _v: Validator | None) -> list[str]:
+    out, ex = [], world["ex"]
+    business = ex["business-profile.json"]
+    keys, kids = business["keys"], business["ucp"]["capabilities"][EXT][0]["config"]["record_kids"]
+    session, event = ex[ACP_SESSION], ex[ACP_EVENT]
+    data, member = event["data"], session.get(gen.ACP_MEMBER, {})
+    out += acp_schema_findings(session, event)
+    decl = [e for e in session.get("capabilities", {}).get("extensions", []) if e.get("name") == gen.ACP_EXT]
+    if len(decl) != 1 or decl[0].get("extends") != gen.ACP_EXTENDS:
+        out.append("the ACP session does not declare the extension and its two paths")
+    if event.get("type") not in ("order_create", "order_update") or data.get("type") != "order" \
+            or any(k not in data for k in EVENT_DATA_ORDER_REQUIRED):
+        out.append("the ACP order event is not an OAS-WH WebhookEvent with an EventDataOrder")
+    embedded = session.get("order", {}).get(gen.ACP_MEMBER, {})
+    if "deal" in embedded or "records" in embedded:
+        out.append("the order embedded in the completed session carries a deal reference")
+    if embedded.get("deal_id") != member.get("deal_id"):
+        out.append("the embedded order's deal id is not the session's")
+    # The same purchase as the UCP one: deal id, terms capsule, item and total.
+    ucp = ex[CHECKOUTS[1]]
+    total = lambda totals: [t["amount"] for t in totals if t["type"] == "total"]  # noqa: E731
+    if member.get("deal_id") != ucp[EXT]["deal_id"] or member.get("terms") != ucp[EXT]["terms"] \
+            or session["line_items"][0]["item"]["id"] != ucp["line_items"][0]["item"]["id"] \
+            or total(session["totals"]) != total(ucp["totals"]):
+        out.append("the ACP purchase is not the UCP purchase (deal id, terms, item or total)")
+    # Joining under ACP (note, 15): checkout_session_id, the order id, the deal id.
+    om = data.get(gen.ACP_MEMBER, {})
+    if data.get("checkout_session_id") != session.get("id"):
+        out.append("the ACP order event's checkout_session_id is not the session's id")
+    if data.get("id") != session.get("order", {}).get("id"):
+        out.append("the ACP order event's order id is not the one the session named")
+    if om.get("deal_id") != member.get("deal_id"):
+        out.append("the ACP order event's deal id is not the session's")
+    ctx = {"deal_id": member.get("deal_id"), "sealed": member.get("terms", {}).get("digest"),
+           "terms": member.get("terms", {}).get("digest"), "completed": session, "protocol": "acp.checkout_session",
+           "mandate": None, "deal": om.get("deal", {}).get("digest")}
+    out += linked_records(world, "ACP", {**om, "terms_uri": member.get("terms", {}).get("uri")}, ctx,
+                          lambda t: acp_entry_of(data, t), keys, kids)
+    deal = served_json(world, om.get("deal", {}).get("uri", "")) or {}
+    if approval(deal, None) != "no approval proof":
+        out.append(f"the ACP deal reads {approval(deal, None)!r}, not 'no approval proof'")
+    # Whose records (note, 15): attributed with the retained profile, unattributed without one.
+    if deal and record_attribution_finding(deal, [], []) is None:
+        out.append("ACP records attribute without a retained merchant profile")
+    # A deal begun under 2026-12-06, read under the current 2026-12-16 profile (note, 16): it passes.
+    completed = vec_json(world, "legacy/04-complete-checkout-response.json")
+    order = vec_json(world, "legacy/order.json")
+    lm = order.get(EXT, {})
+    if order.get("checkout_id") != completed.get("id") or order.get("id") != completed.get("order", {}).get("id") \
+            or lm.get("deal_id") != completed[EXT]["deal_id"]:
+        out.append("the 2026-12-06 deal's order does not join its checkout")
+    lctx = {"deal_id": completed[EXT]["deal_id"], "sealed": completed[EXT]["terms"]["digest"],
+            "terms": completed[EXT]["terms"]["digest"], "completed": completed, "protocol": "ucp.checkout",
+            "mandate": vec_json(world, "legacy/ap2-checkout-mandate.json")["checkout_mandate"],
+            "deal": lm.get("deal", {}).get("digest")}
+    out += linked_records(world, "2026-12-06 deal", {**lm, "terms_uri": completed[EXT]["terms"]["uri"]}, lctx,
+                          lambda t: entry_of(order, t), keys, kids)
+    return out
+
+
 CHECKS: list[tuple[str, Callable[[World, Validator | None], list[str]]]] = [
     ("1 schema pattern", check_1_schema),
     ("2 profiles and authority", check_2_profiles),
@@ -862,6 +1312,9 @@ CHECKS: list[tuple[str, Callable[[World, Validator | None], list[str]]]] = [
     ("7 order member", check_7_order),
     ("8 records, ARD, card", check_8_records),
     ("8b ML-DSA record keys", check_8b_mldsa_records),
+    ("10 proof files", check_10_proofs),
+    ("11 merchant card", check_11_card),
+    ("12 ACP and 2026-12-06 deals", check_12_acp_legacy),
 ]
 
 
@@ -993,7 +1446,7 @@ def m_pending_record(w: World) -> None:
     pending = copy.deepcopy(body(w, WEBHOOKS[1])["adjustments"][0])
     pending["status"] = "pending"
     cap = gen.capsule(f"{gen.DEAL_ID}-adj_1-pending", "2026-12-05T09:00:01Z",
-                      {"type": "ucp.order_entry", "external_ref": gen.DEAL_ID, "response_digest": json_digest(pending)},
+                      {"type": "commerce.order_entry", "external_ref": gen.DEAL_ID, "response_digest": json_digest(pending)},
                       [gen.cite(vec_json(w, f"capsules/{gen.DEAL_ID}.json"))])
     ref = add_capsule(w, f"{gen.DEAL_ID}-adj_1-pending", cap)
 
@@ -1017,7 +1470,7 @@ def m_terms_not_sealed(w: World) -> None:
     """The checkout names a valid per-buyer terms capsule that does not cite the sealed terms."""
     terms_doc = vec_json(w, "terms-standing.json")
     cap = gen.capsule("terms-unlinked", gen.COMPLETED_AT,
-                      {"type": "ucp.terms", "external_ref": gen.DEAL_ID, "response_digest": json_digest(terms_doc)})
+                      {"type": "commerce.terms", "external_ref": gen.DEAL_ID, "response_digest": json_digest(terms_doc)})
     ref = {**add_capsule(w, "terms-unlinked", cap), "document_uri": f"{gen.SHOP}/terms/standing.json"}
     resign_checkouts(w, lambda c: c[EXT].__setitem__("terms", ref))
 
@@ -1039,17 +1492,97 @@ def m_wrong_type_citation(w: World) -> None:
 
 
 def deal_variant(w: World, name: str, **effect: str) -> None:
-    """Both webhooks point at a valid, signed ucp.deal capsule with one effect field changed."""
+    """Both webhooks point at a valid, signed deal capsule with its effect or references changed."""
     old = vec_json(w, f"capsules/{gen.DEAL_ID}.json")
-    fields = {k: old["effect"][k] for k in ("type", "external_ref", "request_digest", "response_digest")}
-    cap = gen.capsule(name, old["timestamp"], {**fields, **effect}, old["references"])
+    refs = effect.pop("references", old["references"])
+    fields = {k: v for k, v in old["effect"].items() if k in ("type", "external_ref", "request_digest", "response_digest")}
+    cap = gen.capsule(name, old["timestamp"], {k: v for k, v in {**fields, **effect}.items() if v is not None}, refs)
     ref = add_capsule(w, name, cap)
     for webhook_name in WEBHOOKS:
         resign_webhook(w, webhook_name, lambda b: b[EXT].__setitem__("deal", ref))
 
 
+def deal_refs(w: World, edit: Callable[[list[dict]], list[dict]]) -> list[dict]:
+    return edit(copy.deepcopy(vec_json(w, f"capsules/{gen.DEAL_ID}.json")["references"]))
+
+
 def m_deal_wrong_mandate(w: World) -> None:
-    deal_variant(w, "deal-wrong-mandate", request_digest=json_digest("another mandate"))
+    deal_variant(w, "deal-wrong-mandate", references=deal_refs(w, lambda rs: [
+        dict(r, digest=json_digest("another mandate")) if r["type"] == "ap2.checkout_mandate" else r for r in rs]))
+
+
+def m_protocol_mismatch(w: World) -> None:
+    deal_variant(w, "deal-protocol-mismatch", references=deal_refs(w, lambda rs: [
+        dict(r, digest="0" * 64) if r["type"] == "ucp.checkout" else r for r in rs]))
+
+
+def m_protocol_missing(w: World) -> None:
+    deal_variant(w, "deal-protocol-missing", references=deal_refs(w, lambda rs: [r for r in rs if r["type"] != "ucp.checkout"]))
+
+
+def m_protocol_doubled(w: World) -> None:
+    deal_variant(w, "deal-protocol-doubled", references=deal_refs(w, lambda rs: rs + [
+        dict(r, type="acp.checkout_session") for r in rs if r["type"] == "ucp.checkout"]))
+
+
+def m_protocol_other(w: World) -> None:
+    deal_variant(w, "deal-protocol-other", references=deal_refs(w, lambda rs: [
+        dict(r, type="acp.checkout_session") if r["type"] == "ucp.checkout" else r for r in rs]))
+
+
+def m_deal_request_digest(w: World) -> None:
+    mandate = w["ex"]["03-complete-checkout-request.json"]["ap2"]["checkout_mandate"]
+    deal_variant(w, "deal-request-digest", request_digest=json_digest(mandate))
+
+
+def m_mixed_names(w: World) -> None:
+    """A commerce.deal whose return record carries the 2026-12-06 name: the deal mixes the two sets."""
+    old = vec_json(w, f"capsules/{gen.DEAL_ID}-adj_1.json")
+    cap = gen.capsule(f"{gen.DEAL_ID}-adj_1-old-name", old["timestamp"],
+                      {**{k: old["effect"][k] for k in ("external_ref", "response_digest")}, "type": "ucp.order_entry"},
+                      old["references"])
+    ref = add_capsule(w, f"{gen.DEAL_ID}-adj_1-old-name", cap)
+
+    def edit(b: dict) -> None:
+        for r in b[EXT]["records"]:
+            if r["target"]["id"] == "adj_1":
+                r["record"] = ref
+
+    resign_webhook(w, WEBHOOKS[1], edit)
+
+
+def rechain_deal(w: World, name: str, refs: list[dict]) -> None:
+    """A valid deal capsule with other references, and every entry record re-made to cite it."""
+    old = vec_json(w, f"capsules/{gen.DEAL_ID}.json")
+    deal = gen.capsule(name, old["timestamp"], {k: v for k, v in old["effect"].items()
+                                                if k not in ("status", "effect_attestation")}, refs)
+    deal_ref = add_capsule(w, name, deal)
+    remade: dict[str, dict] = {}
+    for entry in ("evt_2", "adj_1"):
+        e = vec_json(w, f"capsules/{gen.DEAL_ID}-{entry}.json")
+        cap = gen.capsule(f"{name}-{entry}", e["timestamp"], {k: v for k, v in e["effect"].items()
+                                                              if k not in ("status", "effect_attestation")},
+                          [gen.cite(deal)])
+        remade[entry] = add_capsule(w, f"{name}-{entry}", cap)
+
+    def edit(b: dict) -> None:
+        b[EXT]["deal"] = deal_ref
+        for r in b[EXT]["records"]:
+            r["record"] = remade[r["target"]["id"]]
+
+    for webhook_name in WEBHOOKS:
+        resign_webhook(w, webhook_name, edit)
+
+
+def v_approval_absent(w: World) -> None:
+    rechain_deal(w, "deal-no-approval", deal_refs(w, lambda rs: [r for r in rs if r["type"] != "ap2.checkout_mandate"]))
+    w["expect_approval"] = "no approval proof"
+
+
+def v_approval_other_type(w: World) -> None:
+    rechain_deal(w, "deal-approval-other-type", deal_refs(w, lambda rs: [
+        dict(r, type="example.approval") if r["type"] == "ap2.checkout_mandate" else r for r in rs]))
+    w["expect_approval"] = "unaccepted reference type 'example.approval' (Unresolved, informational)"
 
 
 def m_deal_wrong_checkout(w: World) -> None:
@@ -1122,6 +1655,195 @@ def m_commitment_empty_checkpoint(w: World) -> None:
     w["ex"]["ard-entry.json"]["trustManifest"]["attestations"][0]["digest"] = "sha256:" + hashlib.sha256(data).hexdigest()
 
 
+def proof_name(entry: str) -> str:
+    return f"proofs/{gen.DEAL_ID}{'' if entry == 'deal' else '-' + entry}.proofs.json"
+
+
+def edit_proofs(w: World, entry: str, edit: Callable[[dict], None]) -> None:
+    f = vec_json(w, proof_name(entry))
+    edit(f)
+    w["vec"][proof_name(entry)] = json.dumps(f).encode()
+
+
+def restamp(w: World, *, receipts: Callable[[bytes, int], list[bytes]] | None = None, **log_extra: Any) -> None:
+    """The delivery record's stamp rebuilt over the same log, with the log or Receipt changes a mutant
+    makes; receipts get the new checkpoint and the stamped time."""
+    ids = [vec_json(w, f"capsules/{n}.json")["capsule_id"] for n in
+           ("terms-standing", gen.DEAL_ID, f"{gen.DEAL_ID}-evt_2", f"{gen.DEAL_ID}-adj_1")]
+    log = gen.record_log([bytes.fromhex(i) for i in ids], **log_extra)
+    t = gen.unix(gen.STAMPED_AT)
+    made = receipts(log["checkpoint"], t) if receipts else [
+        gen.witness_receipt(gen.WITNESS_A, log["checkpoint"], 2, 3, t),
+        gen.witness_receipt(gen.WITNESS_B, log["checkpoint"], 0, 1, None)]
+    edit_proofs(w, "evt_2", lambda f: f.__setitem__("stamps", [gen.stamp(log, 2, made)]))
+
+
+def flip_last(text: str) -> str:
+    raw = bytearray(b64u_decode(text))
+    raw[-1] ^= 1
+    return gen.b64u(bytes(raw))
+
+
+def m_stamp_changed(w: World) -> None:
+    edit_proofs(w, "evt_2", lambda f: f["stamps"][0].__setitem__("checkpoint", flip_last(f["stamps"][0]["checkpoint"])))
+
+
+def m_stamp_other_record(w: World) -> None:
+    deal = vec_json(w, proof_name("deal"))
+    edit_proofs(w, "evt_2", lambda f: f.__setitem__("stamps", deal["stamps"]))
+
+
+def m_receipt_damaged(w: World) -> None:
+    edit_proofs(w, "evt_2", lambda f: f["stamps"][0]["receipts"].__setitem__(1, flip_last(f["stamps"][0]["receipts"][1])))
+
+
+def m_untimed_only(w: World) -> None:
+    edit_proofs(w, "evt_2", lambda f: f["stamps"][0].__setitem__("receipts", f["stamps"][0]["receipts"][1:]))
+
+
+def m_receipt_private_label(w: World) -> None:
+    restamp(w, receipts=lambda cp, t: [gen.witness_receipt(gen.WITNESS_A, cp, 2, 3, t),
+                                       gen.witness_receipt(gen.WITNESS_B, cp, 0, 1, None, {1: -8, 395: 1, -65537: 1})])
+
+
+def m_receipt_extra_claim(w: World) -> None:
+    restamp(w, receipts=lambda cp, t: [gen.witness_receipt(gen.WITNESS_A, cp, 2, 3, t, {1: -8, 395: 1, 15: {6: t, 1: "x"}}),
+                                       gen.witness_receipt(gen.WITNESS_B, cp, 0, 1, None)])
+
+
+def m_receipt_kid(w: World) -> None:
+    restamp(w, receipts=lambda cp, t: [gen.witness_receipt(gen.WITNESS_A, cp, 2, 3, t, {1: -8, 395: 1, 4: b"witness-a"})])
+
+
+def m_checkpoint_extra_claim(w: World) -> None:
+    restamp(w, claims_extra={"merchant_note": "busy week"})
+
+
+def m_checkpoint_kid(w: World) -> None:
+    restamp(w, kid=b"records-2026")
+
+
+def m_checkpoint_cwt(w: World) -> None:
+    restamp(w, cwt_extra={6: 1797000000})
+
+
+def m_countersignature_copied(w: World) -> None:
+    deal = vec_json(w, proof_name("deal"))
+    edit_proofs(w, "evt_2", lambda f: f.__setitem__("countersignatures", deal["countersignatures"]))
+
+
+def m_countersign_v1(w: World) -> None:
+    cap = vec_json(w, f"capsules/{gen.DEAL_ID}-evt_2.json")
+    cs = gen.countersign(gen.COUNTERSIGNER, cap["capsule_id"], gen.COUNTERSIGNED_AT, profile="countersign/v1")
+    edit_proofs(w, "evt_2", lambda f: f.__setitem__("countersignatures", [cs]))
+
+
+def m_countersignature_forged(w: World) -> None:
+    edit_proofs(w, "evt_2", lambda f: f["countersignatures"][0].__setitem__("received_at", "2026-12-01T00:00:00Z"))
+
+
+def m_proof_file_other_record(w: World) -> None:
+    w["vec"][proof_name("evt_2")] = w["vec"][proof_name("deal")]
+
+
+def m_proof_file_malformed(w: World) -> None:
+    w["vec"][proof_name("evt_2")] = b"{"
+
+
+def m_proof_file_extra(w: World) -> None:
+    edit_proofs(w, "evt_2", lambda f: f.__setitem__("note", "delivered to the front door"))
+
+
+def m_proof_file_gone(w: World) -> None:
+    manifest = vec_json(w, "manifest.json")
+    del manifest["served"][gen.proofs_uri(f"{gen.DEAL_ID}-evt_2")]
+    w["vec"]["manifest.json"] = json.dumps(manifest).encode()
+
+
+def v_stamp_added(w: World) -> None:
+    """A witness stamp added later changes the proof file only: the order and the records are as they were."""
+    deal = vec_json(w, proof_name("deal"))
+    edit_proofs(w, "evt_2", lambda f: f["stamps"].append(deal["stamps"][0]))
+
+
+def card_config(w: World) -> dict:
+    return w["ex"]["business-profile.json"]["ucp"]["capabilities"][EXT][0]["config"]
+
+
+def m_card_other_seller(w: World) -> None:
+    card = gen.buyer_card()
+    w["vec"]["history-card.json"] = json.dumps(gen.answer(gen.card_request(card, "history-card-publication"), card,
+                                                          gen.label_key("another seller"), gen.CARD_ANSWERED_AT)).encode()
+
+
+def m_card_signature(w: World) -> None:
+    env = vec_json(w, "history-card.json")
+    env["issued_at"] = "2026-11-21T00:00:00Z"
+    w["vec"]["history-card.json"] = json.dumps(env).encode()
+
+
+def m_card_gone(w: World) -> None:
+    manifest = vec_json(w, "manifest.json")
+    del manifest["served"][card_config(w)["history_card"]["uri"]]
+    w["vec"]["manifest.json"] = json.dumps(manifest).encode()
+
+
+def m_live_other_request(w: World) -> None:
+    request = vec_json(w, "evidence-request.json")
+    request["nonce"] = "buyer.example/2026-11-30/2"
+    w["vec"]["evidence-request.json"] = json.dumps(request).encode()
+
+
+def v_card_only(w: World) -> None:
+    del card_config(w)["evidence_requests"]
+
+
+def v_evidence_only(w: World) -> None:
+    del card_config(w)["history_card"]
+
+
+def m_acp_embedded_deal(w: World) -> None:
+    w["ex"][ACP_SESSION]["order"][gen.ACP_MEMBER]["deal"] = w["ex"][ACP_EVENT]["data"][gen.ACP_MEMBER]["deal"]
+
+
+def m_acp_other_error(w: World) -> None:
+    w["ex"][ACP_SESSION]["status"] = "shipped"
+
+
+def m_acp_session_id(w: World) -> None:
+    w["ex"][ACP_EVENT]["data"]["checkout_session_id"] = "cs_other"
+
+
+def m_acp_order_id(w: World) -> None:
+    w["ex"][ACP_EVENT]["data"]["id"] = "ord_other"
+
+
+def m_acp_ucp_protocol(w: World) -> None:
+    """A valid ACP deal capsule whose protocol reference names UCP's checkout."""
+    old = vec_json(w, f"capsules/acp-{gen.DEAL_ID}.json")
+    refs = [dict(r, type="ucp.checkout") if r["type"] == "acp.checkout_session" else r for r in old["references"]]
+    cap = gen.capsule(f"acp-{gen.DEAL_ID}-ucp-typed", old["timestamp"],
+                      {k: v for k, v in old["effect"].items() if k not in ("status", "effect_attestation")}, refs)
+    w["ex"][ACP_EVENT]["data"][gen.ACP_MEMBER]["deal"] = add_capsule(w, f"acp-{gen.DEAL_ID}-ucp-typed", cap)
+
+
+def m_legacy_mixed(w: World) -> None:
+    """The 2026-12-06 deal's return recorded under the new name: the deal mixes the two sets."""
+    old = vec_json(w, f"capsules/legacy-{gen.DEAL_ID}-adj_1.json")
+    cap = gen.capsule(f"legacy-{gen.DEAL_ID}-adj_1-new-name", old["timestamp"],
+                      {"type": "commerce.order_entry", **{k: old["effect"][k] for k in ("external_ref", "response_digest")}},
+                      old["references"])
+    ref = add_capsule(w, f"legacy-{gen.DEAL_ID}-adj_1-new-name", cap)
+    order = vec_json(w, "legacy/order.json")
+    for r in order[EXT]["records"]:
+        if r["target"]["id"] == "adj_1":
+            r["record"] = ref
+    w["vec"]["legacy/order.json"] = json.dumps(order).encode()
+
+
+T = str(gen.unix(gen.STAMPED_AT))
+STAMP_A = f"verified (witness-a, witnessed at {T}); log signature by the merchant's record key; receipt 0 witness-a verified at {T}"
+
 MUTANTS: list[tuple[str, Callable[[World], None], str, str]] = [
     ("requires.capabilities declared", m_requires_caps, "1 schema pattern", "requires.capabilities"),
     ("extension schema URL on another host", m_wrong_host, "2 profiles and authority", "fails authority binding"),
@@ -1147,7 +1869,17 @@ MUTANTS: list[tuple[str, Callable[[World], None], str, str]] = [
      "does not commit to the entry"),
     ("return and its record removed, re-signed", m_return_removed, "7 order member", "completed return"),
     ("deal reference points at the terms capsule", m_deal_is_terms, "8 records, ARD, card", "effect.type"),
-    ("deal capsule over another mandate", m_deal_wrong_mandate, "8 records, ARD, card", "request_digest is not"),
+    ("deal cites another mandate as its approval proof", m_deal_wrong_mandate, "8 records, ARD, card",
+     "approval proof does not match"),
+    ("deal protocol reference differs from response_digest", m_protocol_mismatch, "8 records, ARD, card",
+     "does not equal response_digest"),
+    ("deal protocol reference missing", m_protocol_missing, "8 records, ARD, card", "0 protocol references"),
+    ("deal protocol reference doubled", m_protocol_doubled, "8 records, ARD, card", "2 protocol references"),
+    ("deal protocol reference names ACP for a UCP purchase", m_protocol_other, "8 records, ARD, card",
+     "not the carrying protocol"),
+    ("2026-12-16 deal with the mandate in request_digest", m_deal_request_digest, "8 records, ARD, card",
+     "carries a request_digest"),
+    ("commerce.deal with a ucp.order_entry return", m_mixed_names, "8 records, ARD, card", "matching neither version"),
     ("deal capsule over another checkout", m_deal_wrong_checkout, "8 records, ARD, card",
      "does not commit to the completed checkout"),
     ("return record cites the deal under another type", m_wrong_type_citation, "8 records, ARD, card",
@@ -1162,6 +1894,40 @@ MUTANTS: list[tuple[str, Callable[[World], None], str, str]] = [
      "checkpoint bytes are empty"),
     ("buyer card digest changed", m_card_digest, "8 records, ARD, card", "buyer card pointer"),
     ("terms file changed", m_terms_file, "8 records, ARD, card", "terms file"),
+    ("stamp's checkpoint changed", m_stamp_changed, "10 proof files", "evt_2: stamp 0 does not verify"),
+    ("stamp from another record's proof file", m_stamp_other_record, "10 proof files", "not a stamp of this record"),
+    ("damaged Receipt beside a passing one", m_receipt_damaged, "10 proof files", f"{STAMP_A}; receipt 1 does not verify;"),
+    ("only the untimed Receipt", m_untimed_only, "10 proof files", "stamp 0 verified (witness-b, witnessed, no time)"),
+    ("Receipt with a private-use label beside a passing one", m_receipt_private_label, "10 proof files",
+     f"{STAMP_A}; receipt 1 does not verify (a protected label"),
+    ("Receipt CWT_Claims carry more than iat", m_receipt_extra_claim, "10 proof files",
+     "receipt 0 does not verify (CWT_Claims carry more than iat)"),
+    ("Receipt kid not a key identifier", m_receipt_kid, "10 proof files", "kid is not a key identifier"),
+    ("checkpoint claim outside CLL's Table 1", m_checkpoint_extra_claim, "10 proof files", "outside CLL's Table 1"),
+    ("checkpoint kid not a key identifier", m_checkpoint_kid, "10 proof files", "checkpoint kid is not a key identifier"),
+    ("checkpoint CWT_Claims carry more than iss and sub", m_checkpoint_cwt, "10 proof files", "more than iss and sub"),
+    ("countersignature copied from another record", m_countersignature_copied, "10 proof files",
+     "countersignature 0 does not verify (names another record)"),
+    ("countersign/v1 offered as a countersignature", m_countersign_v1, "10 proof files", "does not verify (profile 'countersign/v1')"),
+    ("countersignature member changed after signing", m_countersignature_forged, "10 proof files", "does not verify (signature)"),
+    ("proof file about another record", m_proof_file_other_record, "10 proof files", "evt_2: proof file not usable: about another record"),
+    ("proof file not JSON", m_proof_file_malformed, "10 proof files", "evt_2: proof file not usable: not JSON"),
+    ("proof file with a free-text member", m_proof_file_extra, "10 proof files", "not of the record-proofs/1 form"),
+    ("proof file cannot be fetched", m_proof_file_gone, "10 proof files", "evt_2: could not fetch it"),
+    ("a valid card of another seller", m_card_other_seller, "11 merchant card", "not one of this merchant's record keys"),
+    ("card answer changed after signing", m_card_signature, "11 merchant card", "signature does not verify"),
+    ("card cannot be fetched", m_card_gone, "11 merchant card", "could not be fetched"),
+    ("live answer to another request", m_live_other_request, "11 merchant card", "answers another request"),
+    ("ACP embedded order carries a deal reference", m_acp_embedded_deal, "12 ACP and 2026-12-06 deals",
+     "carries a deal reference"),
+    ("ACP session invalid outside the member", m_acp_other_error, "12 ACP and 2026-12-06 deals",
+     "ACP's published schema rejects CheckoutSessionWithOrder"),
+    ("ACP order event names another session", m_acp_session_id, "12 ACP and 2026-12-06 deals", "checkout_session_id"),
+    ("ACP order event names another order", m_acp_order_id, "12 ACP and 2026-12-06 deals", "order id"),
+    ("ACP deal's protocol reference names UCP", m_acp_ucp_protocol, "12 ACP and 2026-12-06 deals",
+     "not the carrying protocol"),
+    ("2026-12-06 deal with a commerce.order_entry return", m_legacy_mixed, "12 ACP and 2026-12-06 deals",
+     "matching neither version"),
 ]
 
 
@@ -1178,6 +1944,12 @@ def v_query_target(w: World) -> None:
 # Valid variants: the named check must still pass on each.
 POSITIVES: list[tuple[str, Callable[[World], None], str]] = [
     ("query-bearing webhook target signed over @query", v_query_target, "6 webhooks"),
+    ("deal with no approval proof", v_approval_absent, "8 records, ARD, card"),
+    ("deal citing an approval proof of an unaccepted type", v_approval_other_type, "8 records, ARD, card"),
+    ("stamp added to a proof file: order unchanged", v_stamp_added, "7 order member"),
+    ("stamp added to a proof file: records unchanged", v_stamp_added, "8 records, ARD, card"),
+    ("History card without an Evidence Request endpoint", v_card_only, "11 merchant card"),
+    ("Evidence Request endpoint without a History card", v_evidence_only, "11 merchant card"),
 ]
 
 
@@ -1236,6 +2008,7 @@ def check_drift() -> list[str]:
 def main() -> int:
     findings: list[str] = []
     findings += check_sums(VENDOR, frozenset({"README.md"}))  # README.md is this repository's, not upstream's
+    findings += check_sums(ACP_VENDOR, frozenset({"README.md"}))
     findings += check_sums(VECTORS)
     findings += sums_self_test()
     findings += check_drift()
