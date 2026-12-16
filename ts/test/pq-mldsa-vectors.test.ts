@@ -22,7 +22,8 @@ import {
 } from "../src/bundle.js";
 import { composedDigest, verifyComposed } from "../src/composed.js";
 import { coseKeyThumbprint } from "../src/cosekey.js";
-import { mldsaAvailable, probeMlDsa } from "../src/json.js";
+import { mldsaAvailable, probeMlDsa, probeMlDsaNative } from "../src/json.js";
+import { fallback } from "./helpers/mldsa-fallback.js";
 import { verifySettlements } from "../src/settlement.js";
 import {
   CONTENT_TYPE,
@@ -69,12 +70,24 @@ const hex = (value: string): Uint8Array =>
 const keysOf = (item: { keys: string[] }): CoseKey[] =>
   item.keys.map((k) => parseCoseKey(hex(k)));
 const strict = process.env.AAC_REQUIRE_MLDSA === "1";
-const capable = await probeMlDsa();
+// Native WebCrypto ML-DSA gates the tests that sign with node:crypto and the
+// required CI job; the fallback is exercised on its own below.
+const capable = await probeMlDsaNative();
+// Either path: WebCrypto or the JavaScript fallback.
+const canVerify = await probeMlDsa();
 
-afterEach(() => vi.restoreAllMocks());
+vi.mock("@noble/post-quantum/ml-dsa.js", async () =>
+  (await import("./helpers/mldsa-fallback.js")).mockNoble(),
+);
 
-/** Simulate a runtime without WebCrypto ML-DSA until the mocks are restored. */
+afterEach(() => {
+  vi.restoreAllMocks();
+  fallback.mode = "real";
+});
+
+/** Simulate a runtime with neither WebCrypto ML-DSA nor the fallback until the mocks are restored. */
 function noMlDsa(): void {
+  fallback.mode = "unloadable";
   const real = globalThis.crypto.subtle.importKey.bind(
     globalThis.crypto.subtle,
   );
@@ -192,7 +205,7 @@ describe("pq-mldsa envelope vectors", () => {
       const reachesCrypto =
         item.name.startsWith("mldsa") &&
         (item.expected.ok || item.name === "mldsa65-bad-signature");
-      if (!capable && reachesCrypto) {
+      if (!canVerify && reachesCrypto) {
         expect(result.signatureNotChecked).toMatch(/no ML-DSA/);
         expect(strict).toBe(false);
         expect(result.ok).toBe(false);
@@ -214,6 +227,172 @@ describe("pq-mldsa envelope vectors", () => {
         expect(result.alg).toBeUndefined();
       }
     });
+});
+
+// The corpus through the JavaScript fallback alone: WebCrypto ML-DSA is made
+// to refuse (as Safari and Node 22 do), so every case reaching the signature
+// check goes to @noble/post-quantum and must answer exactly as the native path.
+describe("the JavaScript ML-DSA fallback", () => {
+  const refuseNative = (): void => {
+    const real = globalThis.crypto.subtle.importKey.bind(
+      globalThis.crypto.subtle,
+    );
+    vi.spyOn(globalThis.crypto.subtle, "importKey").mockImplementation(((
+      format: string,
+      ...rest: unknown[]
+    ) =>
+      format === "raw-public"
+        ? Promise.reject(
+            Object.assign(new Error("Unrecognized algorithm name"), {
+              name: "NotSupportedError",
+            }),
+          )
+        : (real as (...args: unknown[]) => Promise<CryptoKey>)(
+            format,
+            ...rest,
+          )) as never);
+  };
+  for (const item of corpus.cases)
+    it(`${item.name} answers as the native path`, async () => {
+      refuseNative();
+      const result = await verifyProducerEnvelope(
+        item.capsule_id,
+        hex(item.envelope),
+        keysOf(item),
+      );
+      expect(result.signatureNotChecked).toBeUndefined();
+      expect(result.ok).toBe(item.expected.ok);
+      expect(result.findings.map((f) => f.code)).toEqual(
+        item.expected.finding_codes,
+      );
+      const reachesCrypto =
+        item.name.startsWith("mldsa") &&
+        (item.expected.ok || item.name === "mldsa65-bad-signature");
+      if (reachesCrypto && item.expected.ok)
+        expect(result.checker).toBe("noble-post-quantum");
+      if (item.expected.ok)
+        expect(Buffer.from(result.publicKey!).toString("hex")).toBe(
+          item.expected.public_key_hex,
+        );
+    });
+  it("a forged signature is invalid, not unchecked", async () => {
+    refuseNative();
+    const item = corpus.cases.find((c) => c.name === "mldsa65-bad-signature")!;
+    const result = await verifyProducerEnvelope(
+      item.capsule_id,
+      hex(item.envelope),
+      keysOf(item),
+    );
+    expect(result.findings.map((f) => f.code)).toEqual([
+      "envelope_signature_invalid",
+    ]);
+    expect(result.signatureNotChecked).toBeUndefined();
+    expect(result.checker).toBe("noble-post-quantum");
+  });
+  it("a forged ML-DSA-87 signature is invalid, not unchecked", async () => {
+    refuseNative();
+    const item = corpus.cases.find((c) => c.name === "mldsa87-valid")!;
+    // The signature is the last bstr of the envelope: flip its last bit.
+    const forged = hex(item.envelope);
+    forged[forged.length - 1]! ^= 1;
+    const result = await verifyProducerEnvelope(
+      item.capsule_id,
+      forged,
+      keysOf(item),
+    );
+    expect(result.findings.map((f) => f.code)).toEqual([
+      "envelope_signature_invalid",
+    ]);
+    expect(result.checker).toBe("noble-post-quantum");
+  });
+  it("a signature checked with no SubtleCrypto at all goes through the library", async () => {
+    vi.stubGlobal("crypto", { subtle: undefined });
+    try {
+      const item = corpus.cases.find((c) => c.name === "mldsa87-cnsa-valid")!;
+      const result = await verifyProducerEnvelope(
+        item.capsule_id,
+        hex(item.envelope),
+        keysOf(item),
+      );
+      // The CNSA kid is a SHA-384 thumbprint, which needs SubtleCrypto: that
+      // stays "not checked", and the library is never asked.
+      expect(result.ok || result.signatureNotChecked !== undefined).toBe(true);
+      const sha256 = corpus.cases.find((c) => c.name === "mldsa65-valid")!;
+      const good = await verifyProducerEnvelope(
+        sha256.capsule_id,
+        hex(sha256.envelope),
+        keysOf(sha256),
+      );
+      expect(good.ok).toBe(true);
+      expect(good.checker).toBe("noble-post-quantum");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("a library that cannot load leaves the signature not checked, never verified", async () => {
+    refuseNative();
+    fallback.mode = "unloadable";
+    const item = corpus.cases.find((c) => c.name === "mldsa65-valid")!;
+    const result = await verifyProducerEnvelope(
+      item.capsule_id,
+      hex(item.envelope),
+      keysOf(item),
+    );
+    expect(result.ok).toBe(false);
+    expect(result.findings).toEqual([]);
+    expect(result.signatureNotChecked).toMatch(/could not be loaded/);
+  });
+  it("the probe counts the library only while it loads", async () => {
+    // A SubtleCrypto of its own (the probe caches per instance) with no ML-DSA.
+    const noNative = {
+      importKey: () =>
+        Promise.reject(
+          Object.assign(new Error("no"), { name: "NotSupportedError" }),
+        ),
+    };
+    vi.stubGlobal("crypto", { subtle: noNative });
+    try {
+      expect(await probeMlDsaNative()).toBe(false);
+      expect(await probeMlDsa()).toBe(true);
+      expect(mldsaAvailable()).toBe(true);
+      fallback.mode = "unloadable";
+      expect(await probeMlDsa()).toBe(false);
+      expect(mldsaAvailable()).toBe(false);
+      // A failure is not final: the library loads again once it can.
+      fallback.mode = "real";
+      expect(await probeMlDsa()).toBe(true);
+      expect(mldsaAvailable()).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("a library that throws leaves the signature not checked, never invalid", async () => {
+    refuseNative();
+    fallback.mode = "throws";
+    for (const name of ["mldsa65-valid", "mldsa65-bad-signature"]) {
+      const item = corpus.cases.find((c) => c.name === name)!;
+      const result = await verifyProducerEnvelope(
+        item.capsule_id,
+        hex(item.envelope),
+        keysOf(item),
+      );
+      expect(result.ok, name).toBe(false);
+      expect(result.findings, name).toEqual([]);
+      expect(result.signatureNotChecked, name).toMatch(/verifier failed/);
+    }
+  });
+  it.skipIf(!capable)("WebCrypto goes first where it can check", async () => {
+    // A library that would throw is never called when WebCrypto answers.
+    fallback.mode = "throws";
+    const item = corpus.cases.find((c) => c.name === "mldsa65-valid")!;
+    const result = await verifyProducerEnvelope(
+      item.capsule_id,
+      hex(item.envelope),
+      keysOf(item),
+    );
+    expect(result.ok).toBe(true);
+    expect(result.checker).toBe("webcrypto");
+  });
 });
 
 describe("without candidate keys, as Go Verify", () => {
@@ -334,7 +513,7 @@ describe("pq-mldsa record vectors", () => {
       );
       const want = item.expected.verdict;
       expect(verdict).toBe(
-        capable
+        canVerify
           ? want
           : want === "authored"
             ? "unchecked"

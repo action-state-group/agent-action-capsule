@@ -468,16 +468,49 @@ export function ed25519Available(): boolean {
 
 const mldsaProbes = new WeakMap<SubtleCrypto, boolean>();
 
+/** Which verifier checked a signature: the runtime's WebCrypto or, for ML-DSA only, the JavaScript library. */
+export type SignatureChecker = "webcrypto" | "noble-post-quantum";
+
+/** The verify functions of the JavaScript ML-DSA fallback, by COSE algorithm; nothing that signs. */
+export type MlDsaFallback = ReadonlyMap<
+  number,
+  (signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array) => boolean
+>;
+
+let mldsaFallbackFailed = false;
+
 /**
- * Whether this runtime can check an ML-DSA-65 and an ML-DSA-87 signature,
- * which a Producer Envelope with alg -49 or -50 needs: SubtleCrypto accepts a
- * raw ML-DSA public key (Node from 24.7; most browsers have no ML-DSA yet).
- * The answer is cached per SubtleCrypto. There is no pure-JS fallback, so a
- * signature this runtime cannot check is reported as not checked
- * (`signatureNotChecked` on the envelope result, the `unchecked` record
- * verdict), never as a failed signature.
+ * The pure-JavaScript ML-DSA verifier (`@noble/post-quantum`, verification
+ * only, not independently audited), loaded on first use so a runtime whose
+ * WebCrypto checks ML-DSA never fetches it. Undefined when it cannot be
+ * loaded (a blocked import, a failing module); a failure is not final, so a
+ * later call tries again. The module system caches a successful import.
  */
-export async function probeMlDsa(): Promise<boolean> {
+export async function loadMlDsaFallback(): Promise<MlDsaFallback | undefined> {
+  try {
+    const noble = await import("@noble/post-quantum/ml-dsa.js");
+    const dsa65 = noble.ml_dsa65;
+    const dsa87 = noble.ml_dsa87;
+    // The empty context, as the native path uses.
+    mldsaFallbackFailed = false;
+    return new Map([
+      [-49, (sig, msg, pub) => dsa65.verify(sig, msg, pub)],
+      [-50, (sig, msg, pub) => dsa87.verify(sig, msg, pub)],
+    ]);
+  } catch {
+    mldsaFallbackFailed = true;
+    return undefined;
+  }
+}
+
+/**
+ * Whether this runtime's own WebCrypto can check an ML-DSA-65 and an
+ * ML-DSA-87 signature, which a Producer Envelope with alg -49 or -50 needs:
+ * SubtleCrypto accepts a raw ML-DSA public key (Node from 24.7; most browsers
+ * have no ML-DSA yet). The answer is cached per SubtleCrypto. This is the
+ * native path alone; {@link probeMlDsa} also counts the JavaScript fallback.
+ */
+export async function probeMlDsaNative(): Promise<boolean> {
   const subtle = webCrypto();
   if (subtle === undefined) return false;
   let supported = mldsaProbes.get(subtle);
@@ -513,13 +546,28 @@ export async function probeMlDsa(): Promise<boolean> {
 }
 
 /**
+ * Whether this runtime can check an ML-DSA-65 and an ML-DSA-87 signature:
+ * through its own WebCrypto (used first, see {@link probeMlDsaNative}) or,
+ * where that has no ML-DSA (Safari, iOS), through the pure-JavaScript
+ * fallback in `@noble/post-quantum`, which is not independently audited. A
+ * signature neither path can check, such as one whose fallback cannot be
+ * loaded, is reported as not checked (`signatureNotChecked` on the envelope
+ * result, the `unchecked` record verdict), never as a failed signature.
+ */
+export async function probeMlDsa(): Promise<boolean> {
+  if (await probeMlDsaNative()) return true;
+  return (await loadMlDsaFallback()) !== undefined;
+}
+
+/**
  * The synchronous reading of {@link probeMlDsa}, as {@link ed25519Available}
- * reads its probe: false without SubtleCrypto or once a probe found no
- * ML-DSA, true otherwise (including before the first probe).
+ * reads its probe: false only once a probe found neither WebCrypto ML-DSA nor
+ * a loadable fallback, true otherwise (including before the first probe).
  */
 export function mldsaAvailable(): boolean {
   const subtle = webCrypto();
-  return subtle !== undefined && mldsaProbes.get(subtle) !== false;
+  if (subtle !== undefined && mldsaProbes.get(subtle) !== false) return true;
+  return !mldsaFallbackFailed;
 }
 
 /**

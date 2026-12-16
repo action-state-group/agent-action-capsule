@@ -17,7 +17,8 @@ import {
   type CoseKey,
 } from "../src/index.js";
 import { verifyWithKey } from "../src/cosekey.js";
-import { probeMlDsa } from "../src/json.js";
+import { probeMlDsaNative } from "../src/json.js";
+import { fallback } from "./helpers/mldsa-fallback.js";
 import {
   concat,
   encodeProducerEnvelope,
@@ -70,11 +71,18 @@ it("verifies an envelope produced by the Node signing path", async () => {
   expect((await verifyProducerEnvelope(capsuleId, envelope)).ok).toBe(true);
 });
 
+vi.mock("@noble/post-quantum/ml-dsa.js", async () =>
+  (await import("./helpers/mldsa-fallback.js")).mockNoble(),
+);
+
 // -- ML-DSA (-49, -50): candidate keys, thumbprint key_id, bounds, not-checked --
 
-const capable = await probeMlDsa();
+const capable = await probeMlDsaNative();
 const mldsa = it.skipIf(!capable);
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  fallback.mode = "real";
+});
 
 const head = (major: number, n: number): Uint8Array =>
   n < 24
@@ -418,6 +426,7 @@ describe("a runtime with no SubtleCrypto", () => {
         signature: Buffer.from(envelope).toString("hex"),
         key_id: Buffer.from(kid).toString("hex"),
       };
+      fallback.mode = "unloadable";
       vi.stubGlobal("crypto", { subtle: undefined });
       try {
         const withCandidate = await verifyProducerEnvelope(
@@ -509,6 +518,7 @@ describe("record-level ML-DSA signatures", () => {
     async () => {
       const s = signer(-49);
       const rec = await record(s);
+      fallback.mode = "unloadable";
       const real = globalThis.crypto.subtle.importKey.bind(
         globalThis.crypto.subtle,
       );
@@ -566,8 +576,10 @@ describe("an ML-DSA record whose key_id and kid use different thumbprint hashes"
   const grade = async (record: unknown, keys: CoseKey[]) =>
     (await verifyRecordSignature(record, keys)).verdict;
   /** importKey of an ML-DSA key fails as on Node 22, after running `during`. */
+  // No WebCrypto ML-DSA and no loadable JavaScript fallback.
   const noMlDsa = (during: () => void = () => {}) =>
     vi.spyOn(globalThis.crypto.subtle, "importKey").mockImplementation(() => {
+      fallback.mode = "unloadable";
       during();
       return Promise.reject(
         Object.assign(new Error("Unrecognized algorithm name"), {
@@ -594,6 +606,7 @@ describe("an ML-DSA record whose key_id and kid use different thumbprint hashes"
     });
     mldsa(`${name}: unchecked with no SubtleCrypto`, async () => {
       const { s, record, keys } = await mixed(kidHash, keyIdHash);
+      fallback.mode = "unloadable";
       vi.stubGlobal("crypto", { subtle: undefined });
       try {
         expect(await grade(record, keys)).toBe("unchecked");
@@ -626,6 +639,7 @@ describe("an ML-DSA record whose key_id and kid use different thumbprint hashes"
         ...forged,
         key_id: hexOf((await coseKeyThumbprint(empty, "SHA-256"))!),
       };
+      fallback.mode = "unloadable";
       vi.stubGlobal("crypto", { subtle: undefined });
       try {
         expect(await grade(forged, [s.key])).toBe("invalid");

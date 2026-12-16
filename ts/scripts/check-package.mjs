@@ -65,6 +65,11 @@ try {
     });
     assert((await core.verifyClass1(capsule)).ok);
     assert.equal(typeof core.jsonDigest, "function");
+    // The ML-DSA fallback is a dependency, so the install carries it and the
+    // verify-only function the verifier loads.
+    const noble = await import("@noble/post-quantum/ml-dsa.js");
+    assert.equal(typeof noble.ml_dsa65.verify, "function");
+    assert.equal(typeof noble.ml_dsa87.verify, "function");
     assert.equal(typeof core.verifyProducerEnvelope, "function");
     assert.equal("verifyBundle" in core, false);
     assert.equal("createEd25519Identity" in core, !process.execArgv.includes("--conditions=browser"));

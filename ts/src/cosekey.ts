@@ -4,7 +4,13 @@
 // Two key types are known: OKP with crv Ed25519 (RFC 9053) and AKP for ML-DSA-65
 // and ML-DSA-87 (RFC 9964). Nothing here imports Node, so it runs in a browser.
 import { smallOrderEd25519Key } from "./ed25519-strict.js";
-import { ComputationFailedError, errorName, platformCall } from "./json.js";
+import {
+  ComputationFailedError,
+  errorName,
+  loadMlDsaFallback,
+  platformCall,
+  type SignatureChecker,
+} from "./json.js";
 import { sha256 } from "./sha256.js";
 import { concat, producerPublicKeySpki } from "./producer-envelope-wire.js";
 
@@ -364,31 +370,40 @@ export class SignatureNotChecked extends Error {
   }
 }
 
+/** A signature check's answer and, when a verifier ran, which one. */
+export interface KeyVerification {
+  readonly valid: boolean;
+  /** Absent when the key, algorithm or lengths failed before any verifier ran. */
+  readonly checker?: SignatureChecker;
+}
+
 /**
- * Whether `signature` over `message` verifies under `key` for `alg`, with
- * WebCrypto. False, never a throw, when `alg` does not fit the key or the key
- * or signature has the wrong length. ML-DSA uses the empty context. Throws
- * {@link SignatureNotChecked} only when the runtime has no verifier for the
- * algorithm, which is not a failed signature.
+ * Whether `signature` over `message` verifies under `key` for `alg`: with the
+ * runtime's WebCrypto first and, for ML-DSA where WebCrypto cannot check it,
+ * with the pure-JavaScript verifier in `@noble/post-quantum`. `valid` is false,
+ * never a throw, when `alg` does not fit the key or the key or signature has
+ * the wrong length. ML-DSA uses the empty context. Throws
+ * {@link SignatureNotChecked} when no verifier is available or the fallback
+ * fails (cannot be loaded, or throws), which is not a failed signature.
  */
-export async function verifyWithKey(
+export async function verifyWithKeyChecked(
   key: CoseKey,
   alg: number,
   message: Uint8Array,
   signature: Uint8Array,
-): Promise<boolean> {
+): Promise<KeyVerification> {
   // -19 is an Ed25519 receipt alg; it verifies as -8 does.
   const algSpec = ALGORITHMS.get(alg === ALG_ED25519 ? ALG_EDDSA : alg);
   const subtle = (globalThis as { crypto?: { subtle?: SubtleCrypto } }).crypto
     ?.subtle;
-  if (algSpec === undefined || key.kty !== algSpec.kty) return false;
+  if (algSpec === undefined || key.kty !== algSpec.kty) return { valid: false };
   if (
     key.pub.length !== algSpec.publicKeySize ||
     signature.length !== algSpec.signatureSize
   )
-    return false;
+    return { valid: false };
   if (algSpec.webCrypto === undefined) {
-    if (smallOrderEd25519Key(key.pub)) return false;
+    if (smallOrderEd25519Key(key.pub)) return { valid: false };
     if (subtle === undefined)
       throw new SignatureNotChecked("this runtime has no WebCrypto");
     let ed25519: CryptoKey;
@@ -401,56 +416,90 @@ export async function verifyWithKey(
         ["verify"],
       );
     } catch (error) {
-      if (errorName(error) === "DataError") return false;
+      if (errorName(error) === "DataError") return { valid: false };
       if (errorName(error) === "NotSupportedError")
         throw new SignatureNotChecked(
           "this runtime's WebCrypto has no Ed25519",
         );
       throw new ComputationFailedError("Ed25519 key import", error);
     }
-    return platformCall("Ed25519 verify", () =>
-      subtle.verify(
-        { name: "Ed25519" },
-        ed25519,
-        signature as BufferSource,
-        message as BufferSource,
+    return {
+      valid: await platformCall("Ed25519 verify", () =>
+        subtle.verify(
+          { name: "Ed25519" },
+          ed25519,
+          signature as BufferSource,
+          message as BufferSource,
+        ),
       ),
-    );
+      checker: "webcrypto",
+    };
   }
-  if (key.alg !== alg) return false;
-  if (subtle === undefined)
-    throw new SignatureNotChecked("this runtime has no WebCrypto");
-  let imported: CryptoKey;
-  try {
-    imported = await subtle.importKey(
-      // Node and the WebCrypto ML-DSA draft name the raw public key format
-      // "raw-public"; the DOM typings do not list it yet.
-      "raw-public" as unknown as "raw",
-      key.pub as BufferSource,
-      { name: algSpec.webCrypto },
-      false,
-      ["verify"],
-    );
-  } catch (error) {
-    // A runtime with ML-DSA rejects a malformed key with a DataError. Node 22
-    // throws a TypeError for the raw-public format, others a NotSupportedError
-    // for the algorithm name: they cannot check ML-DSA.
-    const reason = errorName(error);
-    if (reason === "DataError") return false;
-    if (reason === "NotSupportedError" || reason === "TypeError")
-      throw new SignatureNotChecked(
-        `this runtime's WebCrypto has no ${algSpec.name}`,
+  if (key.alg !== alg) return { valid: false };
+  let imported: CryptoKey | undefined;
+  if (subtle !== undefined) {
+    try {
+      imported = await subtle.importKey(
+        // Node and the WebCrypto ML-DSA draft name the raw public key format
+        // "raw-public"; the DOM typings do not list it yet.
+        "raw-public" as unknown as "raw",
+        key.pub as BufferSource,
+        { name: algSpec.webCrypto },
+        false,
+        ["verify"],
       );
-    throw new ComputationFailedError(`${algSpec.name} key import`, error);
+    } catch (error) {
+      // A runtime with ML-DSA rejects a malformed key with a DataError. Node 22
+      // throws a TypeError for the raw-public format, others a
+      // NotSupportedError for the algorithm name: they have no native ML-DSA
+      // and fall back to the JavaScript verifier.
+      const reason = errorName(error);
+      if (reason === "DataError") return { valid: false };
+      if (reason !== "NotSupportedError" && reason !== "TypeError")
+        throw new ComputationFailedError(`${algSpec.name} key import`, error);
+    }
   }
-  return platformCall(`${algSpec.name} verify`, () =>
-    subtle.verify(
-      { name: algSpec.webCrypto! },
-      imported,
-      signature as BufferSource,
-      message as BufferSource,
-    ),
-  );
+  if (imported !== undefined) {
+    const native = imported;
+    return {
+      valid: await platformCall(`${algSpec.name} verify`, () =>
+        subtle!.verify(
+          { name: algSpec.webCrypto! },
+          native,
+          signature as BufferSource,
+          message as BufferSource,
+        ),
+      ),
+      checker: "webcrypto",
+    };
+  }
+  // Only a normal return is an answer: a failed load or any throw from the
+  // library leaves the signature not checked, never verified and never invalid.
+  const fallback = await loadMlDsaFallback();
+  const verify = fallback?.get(alg);
+  if (verify === undefined)
+    throw new SignatureNotChecked(
+      `this runtime's WebCrypto has no ${algSpec.name} and the JavaScript fallback could not be loaded`,
+    );
+  let valid: boolean;
+  try {
+    valid = verify(signature, message, key.pub);
+  } catch (error) {
+    throw new SignatureNotChecked(
+      `the JavaScript ${algSpec.name} verifier failed (${errorName(error)})`,
+    );
+  }
+  return { valid, checker: "noble-post-quantum" };
+}
+
+/** {@link verifyWithKeyChecked} without the checker, for callers that only need the answer. */
+export async function verifyWithKey(
+  key: CoseKey,
+  alg: number,
+  message: Uint8Array,
+  signature: Uint8Array,
+): Promise<boolean> {
+  return (await verifyWithKeyChecked(key, alg, message, signature)).valid;
 }
 
 /**

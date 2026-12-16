@@ -48,9 +48,22 @@ A record signed with ML-DSA (-49, -50) names its key only by thumbprint:
 COSE_Key public keys (`parseCoseKey`) from the caller, as does the
 `candidateKeys` option of `verifyComposed`. For such a record, `authored` means
 verified with a key the caller supplied: the signature matches that key, not that
-the key belongs to any named signer. A signature this runtime cannot check is
-`unchecked`, never a pass. The Bundle carries no ML-DSA public keys today;
+the key belongs to any named signer. A signature that neither of this
+runtime's verifiers can check is `unchecked`, never a pass. The Bundle carries no ML-DSA public keys today;
 whether it should is open (agent-action-capsule#842).
+
+ML-DSA-65 and ML-DSA-87 signatures are checked with the runtime's own WebCrypto
+first (Node from 24.7). Where WebCrypto has no ML-DSA, as in Safari and on iOS,
+the library falls back to the pure-JavaScript verifier in
+[`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum),
+pinned to an exact version and loaded only then. The fallback only verifies:
+no signing or key generation goes through it. `verifyProducerEnvelope` says
+which verifier checked: `result.checker` is `webcrypto` or
+`noble-post-quantum`, so a page can show it. A fallback that cannot be loaded,
+or that throws, leaves the signature not checked (`signatureNotChecked`, the
+`unchecked` verdict), never verified and never failed. `@noble/post-quantum`
+has not been independently audited; a deployment that does not accept that
+runs on a runtime with WebCrypto ML-DSA.
 
 A log that signs checkpoints with ML-DSA-65 or ML-DSA-87 needs its key too:
 the `checkpointKeys` option of `verifyBundle`, `buildVerifiedBundleContext`,
@@ -170,10 +183,11 @@ Bundle entry reuses AAC's existing verifier and CLL proof operations; it does
 not introduce another implementation. Development installs include CLL so the
 full Bundle and browser conformance suites continue to run.
 
-The Node entry requires Node.js 20 or newer. Bundlers using the `browser`
-condition resolve a WebCrypto-only verification entry; it excludes the
-Node-only Producer Envelope signing and key-creation APIs while retaining
-`verifyProducerEnvelope`.
+The Node entry requires Node.js 20.19 or newer (`@noble/post-quantum` needs
+it). Bundlers using the `browser` condition resolve a verification entry that
+uses no Node modules (WebCrypto, plus the pure-JavaScript ML-DSA fallback
+above); it excludes the Node-only Producer Envelope signing and key-creation
+APIs while retaining `verifyProducerEnvelope`.
 
 `buildOutcomeReportModel(result, { percentages, caseDays })` takes an optional
 `caseDays` map from the id of the case record a conversation's claims cite (for
