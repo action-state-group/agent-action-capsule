@@ -752,8 +752,14 @@ def record_findings(label: str, role: str, cap: dict, ctx: dict) -> list[str]:
         # No profile retained from the checkout's time (note, section 16): only the comparison with
         # sealed_terms is skipped, and the reader says so.
         ctx.setdefault("notes", []).append(f"{label}: sealed terms not checked")
+        capsule_refs = [c for c in cited if c[0] == "agent-action-capsule" and c[1] == "SHA-256"
+                        and isinstance(c[2], str) and re.fullmatch(r"[0-9a-f]{64}", c[2])]
         if "external_ref" in eff and eff["external_ref"] != ctx["deal_id"]:
             out.append(f"{label}: terms capsule names another deal")
+        elif "external_ref" in eff and (len(cited) != 1 or len(capsule_refs) != 1):
+            out.append(f"{label}: per-buyer terms capsule does not cite one standing terms capsule")
+        elif "external_ref" not in eff and cited:
+            out.append(f"{label}: the standing terms capsule cites a record")
         if "request_digest" in eff:
             out.append(f"{label}: terms capsule carries a request_digest")
     elif role == "terms":
@@ -1448,12 +1454,21 @@ def check_12_acp_legacy(world: World, _v: Validator | None) -> list[str]:
     if not linked_records(world, "x", lm, completed[EXT]["terms"], dict(lctx, sealed=sealed_now), ucp_entries(order),
                           lambda t: entry_of(order, t), rkeys, rkids):
         out.append("the 2026-12-06 deal passes against today's sealed terms: the retained profile is not what decides")
+    # With no profile retained from the checkout, the reader has only today's: its keys attribute the
+    # records while the old key stays listed (note, 6, Attribution), and every check but the
+    # sealed_terms comparison still applies.
     unretained = dict(lctx, sealed=None)
-    got = linked_records(world, "2026-12-06 deal without a retained profile", lm, completed[EXT]["terms"], unretained,
-                         ucp_entries(order), lambda t: entry_of(order, t), rkeys, rkids)
-    out += got  # with no retained profile, every check but the sealed_terms comparison still applies
+    out += linked_records(world, "2026-12-06 deal without a retained profile", lm, completed[EXT]["terms"], unretained,
+                          ucp_entries(order), lambda t: entry_of(order, t), keys, kids)
     if unretained.get("notes") != ["2026-12-06 deal without a retained profile terms: sealed terms not checked"]:
         out.append(f"without a retained profile the reader does not say 'sealed terms not checked': {unretained.get('notes')}")
+    # With no binding for the key at all, each record is unattributed, and nothing else fails.
+    unbound = linked_records(world, "2026-12-06 deal with no key binding", lm, completed[EXT]["terms"],
+                             dict(lctx, sealed=None), ucp_entries(order), lambda t: entry_of(order, t), [], [])
+    if len(unbound) != 2 + len(ucp_entries(order)) or \
+            any("not signed by a record key the business profile names" not in f for f in unbound):
+        out.append(f"with no key binding the records are not reported unattributed only: {unbound[:2]}")
+    return out
     return out
 
 
@@ -2059,6 +2074,8 @@ def m_live_not_json(w: World) -> None:
 def m_retained_key_rotated(w: World) -> None:
     """The retained profile no longer names the key the 2026-12-06 records were signed with."""
     p = vec_json(w, "legacy/business-profile.json")
+    okp = next(k for k in p["keys"] if k.get("kty") == "OKP")
+    okp.update(kid="records-rotated", x=gen.b64u(gen.raw_public(gen.label_key("rotated record key"))))
     p["ucp"]["capabilities"][EXT][0]["config"]["record_kids"] = ["records-rotated"]
     w["vec"]["legacy/business-profile.json"] = json.dumps(p).encode()
 
@@ -2072,6 +2089,17 @@ def m_unretained_terms_request_digest(w: World) -> None:
     terms_ref = add_capsule(w, "legacy-terms-standing-rd", cap)
     completed = vec_json(w, "legacy/04-complete-checkout-response.json")
     completed[EXT]["terms"] = {**completed[EXT]["terms"], **terms_ref}
+    w["vec"]["legacy/04-complete-checkout-response.json"] = json.dumps(completed).encode()
+
+
+def m_unretained_terms_cites(w: World) -> None:
+    """The standing 2026-12-06 terms capsule re-made citing a record: refused with no retained profile."""
+    old = vec_json(w, "capsules/legacy-terms-standing.json")
+    deal = vec_json(w, f"capsules/legacy-{gen.DEAL_ID}.json")
+    fields = {k: v for k, v in old["effect"].items() if k not in ("status", "effect_attestation")}
+    cap = gen.capsule("legacy-terms-standing-cites", old["timestamp"], fields, [gen.cite(deal)])
+    completed = vec_json(w, "legacy/04-complete-checkout-response.json")
+    completed[EXT]["terms"] = {**completed[EXT]["terms"], **add_capsule(w, "legacy-terms-standing-cites", cap)}
     w["vec"]["legacy/04-complete-checkout-response.json"] = json.dumps(completed).encode()
 
 
@@ -2244,6 +2272,8 @@ MUTANTS: list[tuple[str, Callable[[World], None], str, str]] = [
      "not signed by a record key the business profile names"),
     ("2026-12-06 terms capsule with a request_digest", m_unretained_terms_request_digest, "12 ACP and 2026-12-06 deals",
      "without a retained profile terms: terms capsule carries a request_digest"),
+    ("2026-12-06 standing terms citing a record", m_unretained_terms_cites, "12 ACP and 2026-12-06 deals",
+     "without a retained profile terms: the standing terms capsule cites a record"),
     ("History card that is not JSON", m_card_not_json, "11 merchant card", "history card: no card (not an Evidence Request answer"),
     ("card answer without profile, re-signed", m_card_profile, "11 merchant card", "6.2 members"),
     ("card answer with a repeated member", m_card_duplicate_member, "11 merchant card", "not an Evidence Request answer"),
