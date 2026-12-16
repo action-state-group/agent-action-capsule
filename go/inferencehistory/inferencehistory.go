@@ -140,8 +140,8 @@ type Exchange struct {
 	Reply   evidencerequest.Message
 	// WitnessReceipts are the witness receipts the reply carries beside the
 	// envelope, in the card's receipt shape (decoded JSON objects). They are
-	// outside the signed envelope and are read only under Profile3 (ISH
-	// §5.2).
+	// outside the signed envelope and are read only under Profile3 and
+	// Profile4 (ISH §5.2).
 	WitnessReceipts []any
 }
 
@@ -162,7 +162,7 @@ type WitnessShown struct {
 	Checkpoints        int
 	ReceiptsCounted    int
 	ReceiptsNotCounted []NotCounted
-	// Revision is the profile revision the definition names (0 to 3). The
+	// Revision is the profile revision the definition names (0 to 4). The
 	// two members below are set only from Profile3.
 	Revision int
 	// WitnessNamed is the artifact's witness_named as carried (nil when
@@ -328,6 +328,7 @@ func EvaluatePair(v *evidencerequest.Verifier, pins Pins, definitions []any, exc
 	}
 	var out PairResult
 	var envs []map[string]any
+	var revisions []int
 	out.Accepted = true
 	for i, x := range exchanges {
 		ex, err := ExchangeOf(v, x, requirements)
@@ -341,11 +342,12 @@ func EvaluatePair(v *evidencerequest.Verifier, pins Pins, definitions []any, exc
 			continue
 		}
 		envs = append(envs, ex.env)
+		revisions = append(revisions, revision(jsonModel(definitions[i])))
 		for _, s := range historyProperties(pins, jsonModel(definitions[i]), ex.env) {
 			out.Accepted = out.Accepted && s == evidencerequest.StatusPass
 		}
 	}
-	out.PeriodFixed = periodFixed(envs)
+	out.PeriodFixed = periodFixed(envs, revisions)
 	out.Accepted = out.Accepted && out.PeriodFixed == evidencerequest.StatusPass
 	return out, nil
 }
@@ -446,9 +448,14 @@ func definitionForm(d any) bool {
 			return false
 		}
 		for _, u := range us {
-			if !slices.Contains(units, str(get(u, "unit"))) {
+			unit := str(get(u, "unit"))
+			if !slices.Contains(units, unit) || (unit == receiptAudit.unit && revision(m) < receiptAudit.since) {
 				return false
 			}
+		}
+		// The receipt audit counts are the Standard level's (ISH §4.3, §5.4).
+		if mem["name"] == receiptAudit.member && revision(m) >= receiptAudit.since && level != Standard {
+			return false
 		}
 		reads, ok := mem["reads"].([]any)
 		if !ok {
@@ -1229,11 +1236,19 @@ func coverageReport(d any, env map[string]any) Coverage {
 // anchor. Verdict counts are period counts too (ISH §5.3), so the rule holds
 // for each kind's count member as for period_counts: a later answer that
 // changes or drops a published audit cell fails it as a referee cell would.
-func periodFixed(envs []map[string]any) string {
+// revisions[i] is the profile revision of envs[i]'s definition: an earlier
+// answer's member is a kind's only from the revision that has it, and before
+// that a member of the name is the host's own and is not compared.
+func periodFixed(envs []map[string]any, revisions []int) string {
 	type key struct{ from, to string }
-	members := []string{periodCounts}
-	for _, kind := range checkKinds {
-		members = append(members, kind.member)
+	membersOf := func(i int) []string {
+		members := []string{periodCounts}
+		for _, kind := range checkKinds {
+			if i < len(revisions) && revisions[i] >= kind.since || i >= len(revisions) && kind.since == 0 {
+				members = append(members, kind.member)
+			}
+		}
+		return members
 	}
 	periods := func(env map[string]any, member string) map[key]string {
 		out := map[key]string{}
@@ -1252,7 +1267,7 @@ func periodFixed(envs []map[string]any) string {
 	for i, earlier := range envs {
 		for j, later := range envs {
 			if i != j && !answeredAt(later).Before(answeredAt(earlier)) {
-				for _, member := range members {
+				for _, member := range membersOf(i) {
 					have := periods(later, member)
 					for k, v := range periods(earlier, member) {
 						if have[k] != v {

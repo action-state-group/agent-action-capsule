@@ -5,13 +5,15 @@ package inferencehistory
 import "github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 
 // The optional count members of the closed list of check kinds (ISH §4.3,
-// §5.3): the referee verdicts a node holds about itself, and its receipt
-// audits, each over the same periods as period_counts. Each period lists, for
-// each result of the kind in order, one cell per model hash in hash order and
-// then the result's total; each result is a table of its own under the floor.
-// They are read as the Rust inference_history module reads them. A member
-// names exactly its own kind's check and signer, so no kind is read in
-// another's slot.
+// §5.3, §5.4): the referee verdicts a node holds about itself, and, from
+// Profile4, its receipt audits, each over the same periods as period_counts.
+// Each period of the referee verdicts lists, for each result in order, one
+// cell per model hash in hash order and then the result's total, each result a
+// table of its own under the floor. Each period of the receipt audits lists
+// one cell per result, passed then failed, whose dimension is the result
+// alone: no model and no total, and only the floor acts. They are read as the
+// Rust inference_history module reads them. A member names exactly its own
+// kind's check and signer, so no kind is read in another's slot.
 const periodCounts = "period_counts"
 
 // checkKind is one kind of check a count member counts: the member, the check

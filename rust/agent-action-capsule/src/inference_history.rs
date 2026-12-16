@@ -970,7 +970,7 @@ fn verdict_cells(
 /// are not its own canonical form, so the embedded card could not be the
 /// direct one.
 ///
-/// A [`PROFILE_3`] definition needs the node's `witness_named` value for the
+/// A [`PROFILE_3`] or [`PROFILE_4`] definition needs the node's `witness_named` value for the
 /// anchor: use [`artifact_witnessed`]. Here it is `policy_declined`, the node
 /// never guessing the value (ISH §8.4).
 pub fn artifact(
@@ -996,7 +996,7 @@ pub fn artifact(
     )
 }
 
-/// [`artifact`] for a [`PROFILE_3`] definition: `witness_named` is the node's
+/// [`artifact`] for a [`PROFILE_3`] or [`PROFILE_4`] definition: `witness_named` is the node's
 /// statement of whether its witness configuration, in effect when it cut the
 /// anchor's checkpoint, named a witness (ISH §8.2), `None` where the node does
 /// not hold that value, which is `policy_declined` (§8.4). `capacity_exceeded`
@@ -1054,7 +1054,7 @@ pub fn artifact_with_verdicts(
     )
 }
 
-/// [`artifact_with_verdicts`] for a [`PROFILE_3`] definition, with
+/// [`artifact_with_verdicts`] for a [`PROFILE_3`] or [`PROFILE_4`] definition, with
 /// `witness_named` as [`artifact_witnessed`] takes it.
 #[allow(clippy::too_many_arguments)]
 pub fn artifact_with_verdicts_witnessed(
@@ -1087,7 +1087,7 @@ pub fn artifact_with_verdicts_witnessed(
 /// [`verdict_counts`] and [`receipt_audit_counts`]), in any order, so that one
 /// artifact never declares a member its definition does not nor omits one it
 /// does (`capacity_exceeded` otherwise). `witness_named` is as
-/// [`artifact_witnessed`] takes it: `None` for a [`PROFILE_3`] definition is
+/// [`artifact_witnessed`] takes it: `None` for a [`PROFILE_3`] or [`PROFILE_4`] definition is
 /// `policy_declined` (ISH §8.4), and any value for an earlier revision is
 /// `capacity_exceeded`.
 #[allow(clippy::too_many_arguments)]
@@ -1202,13 +1202,16 @@ pub struct Period {
     pub cells: Vec<Cell>,
 }
 
-/// One checked verdict cell: a result and, but for the result's total, the
-/// model hash it counts.
+/// One checked count cell of a verdict or audit member: a result and, but for
+/// the result's total, the model hash it counts. A receipt audit's cell is the
+/// result's one cell, with no model and no total, so its `model_hash` is
+/// `None` and it is not a total.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VerdictCell {
     /// One of the kind's results ([`VERDICT_RESULTS`] or [`AUDIT_RESULTS`]).
     pub result: String,
-    /// The model hash the verdicts state, `None` for the result's total.
+    /// The model hash the verdicts state, `None` for the result's total (and
+    /// for every receipt audit cell, which has neither model nor total).
     pub model_hash: Option<String>,
     /// The count, or why it is suppressed.
     pub value: Result<u64, String>,
@@ -1231,7 +1234,7 @@ pub struct Counts {
     /// The receipt audit counts, when the definition carries them. Each cell's
     /// `result` is one of [`AUDIT_RESULTS`].
     pub audits: Option<Vec<VerdictPeriod>>,
-    /// The artifact's `witness_named` under [`PROFILE_3`] (ISH §8.2): the
+    /// The artifact's `witness_named` under [`PROFILE_3`] or [`PROFILE_4`] (ISH §8.2): the
     /// node's own statement, never a receipt (§5.2); `None` under an earlier
     /// revision, which has no such member.
     pub witness_named: Option<bool>,

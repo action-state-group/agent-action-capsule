@@ -304,13 +304,28 @@ func TestReceiptAuditCountsAreRead(t *testing.T) {
 }
 
 // Before /4 a member named receipt_audit_counts is the host's own and is left
-// unread, so nothing in it can fail a check.
+// unread, so nothing in it can fail a check, under a unit of the host's choice;
+// the unit receipt_audits is /4's alone, and the member is the Standard level's.
 func TestReceiptAuditCountsBeforeRevision4AreTheHostsOwn(t *testing.T) {
-	r := withMembers(t, inferencehistory.Profile3, auditMember(func(m obj) {
-		m["signed_by"] = "anything"
-		m["host"] = "own"
-	}))
-	assert.Empty(t, failedProperties(r))
+	own := func(change func(obj)) countMember {
+		m := auditMember(change)
+		m.unit = "records"
+		for _, c := range m.cells {
+			c.(obj)["unit"] = "records"
+		}
+		return m
+	}
+	for _, profile := range []string{inferencehistory.Profile, inferencehistory.Profile1, inferencehistory.Profile2, inferencehistory.Profile3} {
+		r := withMembers(t, profile, own(func(m obj) {
+			m["signed_by"] = "anything"
+			m["host"] = "own"
+		}))
+		assert.Empty(t, failedProperties(r), profile)
+		assert.True(t, r.Accepted, profile)
+		// The /4 unit in an earlier definition is not a unit of that revision.
+		r = withMembers(t, profile, auditMember(nil))
+		assert.Equal(t, []string{"definition_form"}, failedProperties(r), profile)
+	}
 }
 
 // Each kind's member names exactly its own check and signer, unit, results and
