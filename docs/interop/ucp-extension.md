@@ -470,7 +470,10 @@ each `response_digest` is the observed object, as draft-06 requires. Every entry
 `type` names the protocol object its `response_digest` is over, and that entry's `digest` equals
 `response_digest`. AAC makes the type part of a reference's identity because it fixes what the
 digest was computed over (draft-06 §Cross-record references, "Digest as identity"). This note
-declares two such artifact types:
+names two such artifact types. They are this extension's own: a reader that implements the
+extension compares them as this section says. They are not a stable normative declaration in
+draft-06's sense, so a generic AAC verifier that has none reports these references Unresolved
+(informational), and that never makes the capsule invalid:
 
 | `type` | `digest_alg` | `digest` is |
 |---|---|---|
@@ -698,16 +701,20 @@ defines, and this note did not read that specification (AP2 lines 234-237).
 10. each proof file the order links is of the form of section 13.1 and holds nothing else, and
     its stamps and countersignatures give the results section 13 defines: two witnesses, one of
     them untimed, a damaged Receipt beside a passing one, a changed stamp, a stamp of another
-    record, a countersignature, one copied from another record, the merchant's own, no proof file
-    and an unfetchable one; adding a stamp leaves the order and the record byte for byte the
+    record, a Receipt with a forbidden protected-header label beside a passing one, a
+    countersignature, one copied from another record, the merchant's own, no proof file, an
+    unfetchable one, and a proof file not usable (malformed, and about another record); adding a stamp leaves the order and the record byte for byte the
     same;
 11. the merchant's History card is tied to the merchant as section 14 says, and is not when the
-    responder key is another merchant's or its signature fails;
+    responder key is another merchant's or its signature fails; a validly signed live answer to
+    another request fails;
 12. the ACP messages under `schemas/examples/ucp-extension/acp/` carry the same purchase (deal id,
     terms capsule, item and total) and pass the same record check; they fail ACP's published
     JSON Schema (`schemas/vendor/acp/`) at the extension's member and nowhere else, and pass with
     its location admitted (section 15); the order inside the completed session carries no deal
-    reference.
+    reference; an order event whose `checkout_session_id` or order `id` differs is not joined; the
+    records are attributed with the merchant's retained profile and unattributed without it; and
+    a record whose names disagree with the linking entry's version matches neither version.
 
 The example signs its capsules with Ed25519 only. The checker accepts a `record_kids` entry that
 is an Ed25519 key or an ML-DSA record key of the form of [section 3](#ml-dsa-record-keys), and
@@ -782,10 +789,11 @@ of checkpoints taken on a fixed schedule rather than at each record.
 A reader checks a stamp as follows, against its own witness policy (the form of §6.2.2):
 
 1. Decode the checkpoint by §6.2.1 step 7, and the inclusion proof. If either fails, or the
-   public-file restrictions above do not hold, the stamp does not verify.
+   checkpoint's public-file restrictions above do not hold, the stamp does not verify.
 2. Compute the root from E as §6.2.1 step 12 says. If it is not a peak of the checkpoint's
    `commitment`, the stamp does not verify: it is a stamp of another record.
-3. Check each Receipt by §6.2.2's procedure over the checkpoint's anchor digest. The stamp is
+3. Check each Receipt by §6.2.2's procedure over the checkpoint's anchor digest, and against the
+   Receipt restrictions above. A Receipt that breaks them fails on its own. The stamp is
    **verified** when one or more Receipts pass, **does not verify** when none passes and one or
    more fail, and **not checked** otherwise (the policy lists no key for them). A Receipt that
    fails takes nothing from one that passes.
@@ -800,8 +808,12 @@ A reader checks a stamp as follows, against its own witness policy (the form of 
 
 ### 13.3 A countersignature
 
-A countersignature is the acknowledgment receipt of interop-profile-v2 §11.1.4, reused as is,
-with `profile` `record-proofs/1` and `acceptance_digest` the record's `capsule_id`. `receiver` is
+A countersignature reuses the form and the signing of the acknowledgment receipt of
+interop-profile-v2 §11.1.4, with this note's own rule for what it names, as section 13.2 does
+for the logged entry. There the receipt is a proposer's, for an answer it received, used only as
+ordering evidence. Here `profile` is `record-proofs/1` and `acceptance_digest` is the record's
+`capsule_id`. The member's name comes from the reused form: here it holds the record's
+`capsule_id` and never means acceptance of the deal or agreement with the record. `receiver` is
 the countersigner's key identifier (§5.2: the raw 32-byte Ed25519 key, 64 lowercase hex),
 `received_at` the time it states it saw the record, and `sig` its Ed25519 signature, verified
 strictly, over UTF-8 of JCS of the other four members. It carries the meaning of the Evidence
@@ -823,7 +835,8 @@ own, not independent. A reader shows a verified countersignature as "saw this re
 For each record the order links, a reader reports one of:
 
 - **no proof file**: the reference carries no `proofs`;
-- **could not fetch it**: the fetch fails, or what it returns is not JSON, not of the form of
+- **could not fetch it**: the fetch fails;
+- **proof file not usable**, with the reason: what was fetched is not JSON, not of the form of
   section 13.1, or about another record; or
 - the file's stamps and countersignatures, each **verified**, **does not verify** or **not
   checked** as above.
@@ -834,6 +847,11 @@ changed stamp or signature fails its check against the witness's or countersigne
 The host can still drop an entry or take the file down. A buyer therefore saves a copy of the
 merchant's records and proof files when it checks them, and needs to host nothing itself.
 Fetches follow section 6's rules.
+
+**Ed25519 only, in this version.** The checkpoint's log key (13.2), a countersignature's
+`receiver` (13.3) and the History card's `responder` (section 14) are Ed25519 keys. A merchant
+whose `record_kids` name only ML-DSA keys can have no card tied to it, and its stamps cannot show
+its own log signature as attributed. Such a merchant also lists an Ed25519 key in `record_kids`.
 
 ## 14. The merchant's History card
 
@@ -852,7 +870,11 @@ card as this merchant's only when all of these hold:
 3. `artifact_digest` is the SHA-256 of the `artifact` octets, and the card is of
    `history_card.form`.
 
-An answer from `evidence_requests` is tied to the merchant the same way. A card that cannot be
+The published card is not an answer to the reader's own request: its `request_digest`, subject
+and anchor attest nothing to the reader, and these three checks tie the card to the merchant and
+nothing more. An answer from `evidence_requests` is a live answer to the reader's request. The
+reader checks it by interop-profile-v2 §6.2 (its request, subject, verification and anchor
+bindings among them), and ties its `responder` to the merchant by checks 1 and 2. A card that cannot be
 fetched, does not verify or is not tied to that merchant counts as no card. A card statement
 (the company copy of `standard-history-v0.md` §13) is an optional registration. A buyer that
 receives none says nothing about one. A statement that does not pass is reported as such, or not
@@ -893,6 +915,17 @@ agentic-commerce-protocol#340. The example therefore shows both: the ACP
 messages fail ACP's published schema at the extension's member and nowhere else, and pass once
 the member's location is admitted. Nothing in this section is ACP text.
 
+**Joining under ACP.** Section 5's join reads ACP's names: the order's `checkout_session_id` is
+the session's `id`, and an order event's order is its `data` member (`spec/adapters/acp-v0.md`
+§2.2), so the member is at `data.evidence_link`. An order whose `checkout_session_id` or `id`
+does not match is not joined.
+
+**Whose records they are.** ACP carries no business profile and no record key. A reader
+attributes the records by section 6's rule from the merchant's business profile, with this
+extension's `config.record_kids`, retained from the merchant's own origin (for example its UCP
+profile, or the profile its ARD entry names, section 7). A reader that holds no such profile
+reports the records as unattributed, never as the merchant's.
+
 **What ACP's objects prove.** ACP 2026-04-17 defines no signature by the merchant over the
 session or the order (`spec/adapters/acp-v0.md` §2, §3). The merchant's signed records are then
 the only signed account of the deal, and a third party checks them as section 6 says.
@@ -911,9 +944,10 @@ the only signed account of the deal, and a third party checks them as section 6 
 
 The `2026-12-06` schema is unchanged and stays published. A record keeps the names it was made
 with: a capsule's `effect.type` is part of its `capsule_id`, so renaming would make it another
-record. A reader that verifies a `ucp.*` record reads it by the `2026-12-06` rules, also when the
-merchant's profile has since moved to `2026-12-16` and the entry that linked the record is no
-longer there: the names themselves say which rules apply. A record whose names and shape do not
+record. When the reader holds the profile entry that linked the record, the entry's version and
+the record's names agree, or the record matches neither version. When it no longer holds that
+entry, for example after the merchant's profile moved to `2026-12-16`, the names themselves say
+which rules apply: a `ucp.*` record is read by the `2026-12-06` rules. A record whose names and shape do not
 match each other, such as `commerce.deal` with the mandate in `request_digest`, matches neither
 version.
 
@@ -933,9 +967,10 @@ Open points:
 - **Card holder binding** (section 4): tying a card's responder to the buyer is outside this
   extension.
 - **Effect types and artifact types** (section 6): registering `commerce.terms`,
-  `commerce.deal` and `commerce.order_entry`, and the artifact types `ucp.checkout`,
-  `acp.checkout_session` and `ap2.checkout_mandate`, would be AAC registry requests, a separate
-  step.
+  `commerce.deal` and `commerce.order_entry` would be an AAC registry request. AAC has no
+  artifact-type registry, so `ucp.checkout`, `acp.checkout_session` and `ap2.checkout_mandate`
+  would need a stable, versioned normative declaration for generic AAC verifiers to accept them.
+  Both are separate steps.
 - **ACP order field** (section 15): ACP names no extension target on the order, so the order
   member needs ACP's agreement (agentic-commerce-protocol#340).
 - **Who runs the witnesses** (section 13): a stamp is worth what the reader's trust in its
