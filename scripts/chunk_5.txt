@@ -1,0 +1,15 @@
+    for entry in entries:
+        owners = [entry[:m.start()] for m in re.finditer(r":\d", entry) if entry[:m.start()] in tracked]
+        if len(owners) > 1:  # "a.md" and "a.md:1" both tracked: which file hit is unknowable
+            raise RuntimeError("ambiguous hit location")
+        if owners and owners[0] in changed:
+            found.add(owners[0])
+    return changed, found
+
+
+def prepare(repo, tmp):
+    """Clone *repo*; return (trusted scanner checkout, detached snapshot worktree)."""
+    clone = Path(tmp).resolve() / repo.replace("/", "__")
+    run("git", "clone", "-q", clone_url(repo), str(clone))
+    snapshot = Path(f"{clone}__snapshot")
+    run("git", "worktree", "add", "-q", "--detach", str(snapshot), cwd=clone)
