@@ -19,6 +19,9 @@ pub const KTY_AKP: i64 = 7;
 pub const CRV_ED25519: i64 = 6;
 /// COSE algorithm EdDSA.
 pub const ALG_EDDSA: i64 = -8;
+/// COSE algorithm Ed25519 (RFC 9864), a receipt alg beside EdDSA (-8). It is
+/// not in the Producer Envelope algorithm table, which stays at -8.
+pub const ALG_ED25519: i64 = -19;
 /// COSE algorithm ML-DSA-65.
 pub const ALG_MLDSA65: i64 = -49;
 /// COSE algorithm ML-DSA-87.
@@ -158,8 +161,8 @@ pub fn parse(data: &[u8]) -> Result<Key, String> {
             let public = bytes(LABEL_M2)
                 .filter(|x| x.len() == 32)
                 .ok_or("OKP COSE_Key x (-2) is not 32 bytes")?;
-            if alg != 0 && alg != ALG_EDDSA {
-                return Err("OKP COSE_Key alg is not EdDSA (-8)".into());
+            if alg != 0 && alg != ALG_EDDSA && alg != ALG_ED25519 {
+                return Err("OKP COSE_Key alg is not EdDSA (-8) or Ed25519 (-19)".into());
             }
             Ok(Key {
                 kty,
@@ -226,10 +229,12 @@ pub fn select<'a>(kid: &[u8], candidates: &'a [Key]) -> Option<&'a Key> {
 }
 
 /// Checks `signature` over `message` under `key` for `alg`. False, never an
-/// error, when `alg` does not fit the key: an OKP key verifies only EdDSA and
+/// error, when `alg` does not fit the key: an OKP key verifies only EdDSA (-8 or -19) and
 /// an AKP key only its own alg. ML-DSA uses the empty context; a key or
 /// signature of the wrong length for `alg` is false, never a panic.
 pub fn verify(key: &Key, alg: i64, message: &[u8], signature: &[u8]) -> bool {
+    // -19 is an Ed25519 receipt alg; it verifies as -8 does.
+    let alg = if alg == ALG_ED25519 { ALG_EDDSA } else { alg };
     let Some(row) = algorithm(alg) else {
         return false;
     };

@@ -906,7 +906,7 @@ function parseAnchorReceipt(receipt: Uint8Array): AnchorReceipt | null {
     let time: number | null = null;
     for (const [label, value] of headers.entries) {
       if (label === 1n) {
-        if (value !== -8n && value !== -7n) return null;
+        if (value !== -8n && value !== -19n && value !== -7n) return null;
       } else if (label === 395n) {
         if (value !== 1n) return null;
       } else if (label === 4n) {
@@ -953,7 +953,11 @@ function parseAnchorReceipt(receipt: Uint8Array): AnchorReceipt | null {
         return null;
       proofs.push({ size, index, path: path as readonly Uint8Array[] });
     }
-    return { alg: alg === -8n ? "ed25519" : "p256", proofs, time };
+    return {
+      alg: alg === -8n || alg === -19n ? "ed25519" : "p256",
+      proofs,
+      time,
+    };
   } catch {
     return null;
   }

@@ -318,6 +318,12 @@ def submit_anchor(
     checked = verify_receipt(receipt_bytes, leaf_entry_hex=entry_hash, log_public_key_pem=log_pubkey_pem)
     if not checked.ok:
         raise ValueError(f"TS receipt does not verify for entry {entry_hash}: {checked.errors}")
+    from .transparent import _eddsa_not_strict
+
+    # scitt_cose verifies with cryptography, which accepts a small-order key;
+    # the strict Ed25519 check holds the receipt's -8 and -19 signatures to it.
+    if _eddsa_not_strict(receipt_bytes, log_pubkey_pem):
+        raise ValueError(f"TS receipt signature is not strict Ed25519 for entry {entry_hash}")
 
     transparent = attach_receipts(statement_bytes, [receipt_bytes])
 

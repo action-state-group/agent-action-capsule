@@ -700,3 +700,64 @@ describe("small-order Ed25519 producer keys", () => {
     ).toBe(false);
   });
 });
+
+describe("alg -19 (Ed25519, RFC 9864) is a receipt alg, not an envelope alg", () => {
+  const pair = generateKeyPairSync("ed25519");
+  const pub = new Uint8Array(
+    pair.publicKey.export({ format: "der", type: "spki" }),
+  ).slice(-32);
+
+  it("refuses a Producer Envelope carrying -19 though its signature is valid", async () => {
+    const capsuleId = "00".repeat(32);
+    const protectedBytes = concat(
+      head(5, 3),
+      cint(1),
+      cint(-19),
+      cint(3),
+      ctext(CT),
+      cint(4),
+      cbytes(pub),
+    );
+    const payload = new Uint8Array(32);
+    const signature = new Uint8Array(
+      nodeSign(
+        null,
+        producerEnvelopeSigningBytes(protectedBytes, payload),
+        pair.privateKey,
+      ),
+    );
+    const result = await verifyProducerEnvelope(
+      capsuleId,
+      encodeProducerEnvelope(protectedBytes, payload, signature),
+    );
+    expect(result.ok).toBe(false);
+    expect(result.findings[0]?.code).toBe("envelope_algorithm_mismatch");
+  });
+
+  it("verifyWithKey checks -19 as it checks -8", async () => {
+    const message = new TextEncoder().encode("message");
+    const signature = new Uint8Array(nodeSign(null, message, pair.privateKey));
+    const key: CoseKey = { kty: 1, alg: 0, crv: 6, pub };
+    for (const alg of [-8, -19]) {
+      expect(await verifyWithKey(key, alg, message, signature)).toBe(true);
+      expect(
+        await verifyWithKey(key, alg, new TextEncoder().encode("x"), signature),
+      ).toBe(false);
+    }
+    expect(
+      parseCoseKey(
+        concat(
+          head(5, 4),
+          cint(1),
+          cint(1),
+          cint(3),
+          cint(-19),
+          cint(-1),
+          cint(6),
+          cint(-2),
+          cbytes(pub),
+        ),
+      ),
+    ).toMatchObject({ kty: 1, alg: -19 });
+  });
+});

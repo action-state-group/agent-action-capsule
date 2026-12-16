@@ -237,7 +237,7 @@ func verifyReceipt(receipt, leaf []byte, trusted []cosekey.Key, kidRequired bool
 }
 
 func keyFits(key cosekey.Key, alg int64) bool {
-	if alg == cosekey.AlgEdDSA {
+	if alg == cosekey.AlgEdDSA || alg == cosekey.AlgEd25519 {
 		return key.Kty == cosekey.KtyOKP
 	}
 	return key.Kty == cosekey.KtyAKP && key.Alg == alg

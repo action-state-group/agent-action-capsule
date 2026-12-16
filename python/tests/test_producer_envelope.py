@@ -396,3 +396,36 @@ def test_small_order_key_predicate_and_cosekey_verify() -> None:
     assert not small_order_key(bytes(31)) and not small_order_key(bytes(33)) and not small_order_key(b"")
     forged = cosekey.Key(kty=cosekey.KTY_OKP, pub=_IDENTITY, crv=cosekey.CRV_ED25519, alg=cosekey.ALG_EDDSA)
     assert not cosekey.verify(forged, cosekey.ALG_EDDSA, b"any message", _IDENTITY + bytes(32))
+
+
+def test_ed25519_19_is_a_receipt_alg_not_an_envelope_alg() -> None:
+    """RFC 9864 alg -19 is accepted on receipts only: a Producer Envelope
+    carrying it is refused (AAC draft -07), though its signature is valid."""
+    import cbor2
+
+    key = _key()
+    payload = bytes(range(32, 64))
+    protected = cbor2.dumps({1: -19, 3: CONTENT_TYPE, 4: _public_key(key)}, canonical=True)
+    signature = key.sign(cbor2.dumps(["Signature1", protected, b"", payload]))
+    encoded = cbor2.dumps(cbor2.CBORTag(18, [protected, {}, payload, signature]))
+    result = verify_producer_envelope(payload.hex(), encoded)
+    assert not result.ok
+    assert result.findings[0].code == "envelope_algorithm_mismatch"
+
+
+def test_cosekey_ed25519_beside_eddsa() -> None:
+    """An OKP key may carry alg -8 or -19, and verifies under either; the
+    Producer Envelope table still lists -8 only."""
+    from agent_action_capsule import cosekey
+
+    key = _key()
+    public = _public_key(key)
+    message = b"message"
+    signature = key.sign(message)
+    okp = cosekey.Key(cosekey.KTY_OKP, 0, cosekey.CRV_ED25519, public)
+    for alg in (cosekey.ALG_EDDSA, cosekey.ALG_ED25519):
+        assert cosekey.verify(okp, alg, message, signature)
+        assert not cosekey.verify(okp, alg, b"other", signature)
+        assert not cosekey.verify(okp, alg, message, signature[:-1])
+    assert cosekey.ALG_ED25519 not in cosekey.ALGORITHMS
+    assert not cosekey.verify(okp, -7, message, signature)

@@ -470,10 +470,13 @@ checkpoint is signed by another, the log key.
 | `neg-witness-cll-crit-boolean` | a protected `crit` `[true]` | INVALID |
 | `neg-witness-cll-vds-ccf` | a receipt signed over the right root that declares `vds` 2 | INVALID |
 | `neg-witness-cll-alg-unsupported` | a receipt signed over the right root that declares `alg` -257 | INVALID |
+| `pos-witness-cll-alg-19` | a `cll` receipt declaring `alg` -19 (Ed25519, RFC 9864), signed over the right root by the listed key | VALID |
+| `neg-witness-cll-alg-19-bad-signature` | a receipt declaring `alg` -19 whose signature has one bit flipped | INVALID |
 | `pos-witness-cll-es256` | a `cll` receipt signed ES256 under the row's P-256 key | VALID |
 | `neg-witness-cll-es256-other-curve` | a receipt declaring ES256, signed with the secp256k1 key the row lists (skipped) | INVALID |
 | `neg-witness-cll-key-not-a-point` | the row's key id is 32 bytes that are not an Ed25519 point | INVALID |
 | `neg-witness-cll-small-order-key` | the row's key is the identity point, a small-order Ed25519 key, and the receipt's signature is R = the identity, S = 0 | INVALID |
+| `neg-witness-cll-alg-19-small-order-key` | the same small-order key and forged signature under `alg` -19: the strict check runs for -19 as for -8 | INVALID |
 | `pos-witness-cll-second-key` | the row's first key does not verify; its second does | VALID |
 | `pos-witness-row-binding-null` | the only row for the endpoint has `binding: null` | VALID, witnesses withheld |
 | `neg-witness-stub-not-boolean` | `is_stub: 1` on bytes that are not a receipt | INVALID |

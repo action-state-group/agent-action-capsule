@@ -84,7 +84,7 @@ def _read(path: str) -> bytes:
 
 
 def _eddsa_not_strict(cose: bytes, key_pem: bytes) -> bool:
-    """True when ``cose`` is a COSE_Sign1 signed EdDSA (-8) under the Ed25519
+    """True when ``cose`` is a COSE_Sign1 signed EdDSA (-8) or Ed25519 (-19) under the Ed25519
     ``key_pem`` and its signature fails strict Ed25519's conditions on A, R
     and S. ``scitt_cose`` verifies with ``cryptography``, which accepts a
     small-order key, and a small-order key verifies a forged signature over
@@ -101,9 +101,10 @@ def _eddsa_not_strict(cose: bytes, key_pem: bytes) -> bool:
         signature = value[3]
     except Exception:  # noqa: BLE001 -- scitt_cose has already judged what it could read
         return False
-    # scitt_cose (checked at 0.5.0) verifies an Ed25519 key only under alg -8
-    # (EdDSA) and raises for any other alg, so -8 is the only case to check.
-    if not isinstance(key, Ed25519PublicKey) or not isinstance(protected, dict) or protected.get(1) != -8:
+    # scitt_cose 0.6.0 verifies an Ed25519 key under alg -8 (EdDSA) or -19
+    # (Ed25519); 0.5.0 admitted only -8, so the dependency floor is 0.6.0.
+    # Any other alg is left to scitt_cose, which refuses it.
+    if not isinstance(key, Ed25519PublicKey) or not isinstance(protected, dict) or protected.get(1) not in (-8, -19):
         return False
     raw = key.public_bytes(Encoding.Raw, PublicFormat.Raw)
     return not (isinstance(signature, bytes) and strict_encoding(raw, signature))

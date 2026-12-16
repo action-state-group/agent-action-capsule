@@ -206,7 +206,7 @@ func protectedLabelOK(label, value interface{}, out *anchorReceipt) bool {
 	case uint64(labelAlg):
 		alg, isInt := value.(int64)
 		out.alg = alg
-		return isInt && (alg == algEdDSA || alg == algES256)
+		return isInt && (isEdDSA(alg) || alg == algES256)
 	case uint64(labelVDS):
 		vds, isUint := value.(uint64)
 		return isUint && vds == vdsRFC9162
@@ -325,7 +325,7 @@ func receiptOverEntry(entry, receipt []byte, policy AnchorWitnessPolicy, role st
 	}
 	var keys []policyKey
 	for _, key := range policy.keys() {
-		if key.alg == parsed.alg {
+		if key.alg == keyFamily(parsed.alg) {
 			keys = append(keys, key)
 		}
 	}

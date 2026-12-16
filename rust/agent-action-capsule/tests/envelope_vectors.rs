@@ -91,3 +91,57 @@ fn producer_envelope_refuses_small_order_key() {
         assert_eq!(codes, ["envelope_signature_invalid"], "{name}");
     }
 }
+
+/// Alg -19 (Ed25519, RFC 9864) is a receipt alg, not a Producer Envelope alg
+/// (AAC draft -07): an envelope carrying it is refused though its signature
+/// is valid. The same -19 verifies under an OKP key in `cosekey::verify`.
+#[test]
+fn alg_19_is_a_receipt_alg_not_an_envelope_alg() {
+    use agent_action_capsule::cosekey::{self, Key};
+    use coset::{
+        CoseSign1Builder, HeaderBuilder, RegisteredLabelWithPrivate, TaggedCborSerializable,
+    };
+    use ed25519_dalek::Signer as _;
+
+    let signing = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
+    let public = signing.verifying_key().to_bytes().to_vec();
+    let payload: Vec<u8> = (32u8..64).collect();
+    let mut protected = HeaderBuilder::new()
+        .content_type(agent_action_capsule::envelope::CONTENT_TYPE.to_string())
+        .key_id(public.clone())
+        .build();
+    protected.alg = Some(RegisteredLabelWithPrivate::PrivateUse(-19));
+    let envelope = CoseSign1Builder::new()
+        .protected(protected)
+        .payload(payload.clone())
+        .create_signature(&[], |tbs| signing.sign(tbs).to_bytes().to_vec())
+        .build()
+        .to_tagged_vec()
+        .expect("encode");
+    let result = verify(&hex::encode(&payload), &envelope);
+    assert!(!result.ok);
+    let codes: Vec<&str> = result.findings.iter().map(|f| f.code.as_str()).collect();
+    assert_eq!(codes, ["envelope_algorithm_mismatch"]);
+
+    let key = Key {
+        kty: cosekey::KTY_OKP,
+        alg: 0,
+        crv: cosekey::CRV_ED25519,
+        public,
+    };
+    let signature = signing.sign(b"message").to_bytes();
+    for alg in [cosekey::ALG_EDDSA, cosekey::ALG_ED25519] {
+        assert!(
+            cosekey::verify(&key, alg, b"message", &signature),
+            "alg {alg}"
+        );
+        assert!(
+            !cosekey::verify(&key, alg, b"other", &signature),
+            "alg {alg}"
+        );
+        assert!(
+            !cosekey::verify(&key, alg, b"message", &signature[..63]),
+            "alg {alg}"
+        );
+    }
+}

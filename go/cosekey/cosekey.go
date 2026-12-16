@@ -27,7 +27,10 @@ const (
 	KtyAKP     = int64(7)
 	CrvEd25519 = int64(6)
 
-	AlgEdDSA    = int64(-8)
+	AlgEdDSA = int64(-8)
+	// AlgEd25519 is the fully specified Ed25519 alg (RFC 9864). A receipt may
+	// carry it beside AlgEdDSA; a Producer Envelope still carries only -8.
+	AlgEd25519  = int64(-19)
 	AlgMLDSA65  = int64(-49)
 	AlgMLDSA87  = int64(-50)
 	maxKeyBytes = 8192
@@ -101,8 +104,8 @@ func Parse(data []byte) (Key, error) {
 		if key.Pub, ok = raw[labelM2].([]byte); !ok || len(key.Pub) != ed25519.PublicKeySize {
 			return Key{}, errors.New("OKP COSE_Key x (-2) is not 32 bytes")
 		}
-		if key.Alg != 0 && key.Alg != AlgEdDSA {
-			return Key{}, errors.New("OKP COSE_Key alg is not EdDSA (-8)")
+		if key.Alg != 0 && key.Alg != AlgEdDSA && key.Alg != AlgEd25519 {
+			return Key{}, errors.New("OKP COSE_Key alg is not EdDSA (-8) or Ed25519 (-19)")
 		}
 	case KtyAKP:
 		if _, private := raw[labelM2]; private {
@@ -135,7 +138,7 @@ func PublicKeySize(alg int64) int {
 // SignatureSize is the signature length alg fixes, or zero.
 func SignatureSize(alg int64) int {
 	switch alg {
-	case AlgEdDSA:
+	case AlgEdDSA, AlgEd25519:
 		return ed25519.SignatureSize
 	case AlgMLDSA65:
 		return mldsa.MLDSA65SignatureSize
@@ -207,11 +210,11 @@ func Select(kid []byte, candidates []Key) (key Key, found bool) {
 
 // Verify checks signature over message under key for alg. It returns false,
 // never an error, when alg does not fit the key: an OKP key verifies only
-// EdDSA (-8) and an AKP key only its own alg. ML-DSA uses the empty context.
+// EdDSA (-8) or Ed25519 (-19) and an AKP key only its own alg. ML-DSA uses the empty context.
 // A key or signature of the wrong length for alg is false, never a panic.
 func Verify(key Key, alg int64, message, signature []byte) bool {
 	switch {
-	case key.Kty == KtyOKP && alg == AlgEdDSA && len(key.Pub) == ed25519.PublicKeySize:
+	case key.Kty == KtyOKP && (alg == AlgEdDSA || alg == AlgEd25519) && len(key.Pub) == ed25519.PublicKeySize:
 		// A small-order key verifies a forged signature over any message
 		// under the cofactorless equation (#322).
 		if ed25519strict.SmallOrderKey(key.Pub) {

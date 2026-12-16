@@ -84,3 +84,14 @@ func TestReanchorVectors(t *testing.T) {
 		})
 	}
 }
+
+// A receipt with alg -19 (Ed25519) is held to an OKP key, as -8 is.
+func TestKeyFitsEd25519BesideEdDSA(t *testing.T) {
+	okp := cosekey.Key{Kty: cosekey.KtyOKP, Crv: cosekey.CrvEd25519, Pub: make([]byte, 32)}
+	akp := cosekey.Key{Kty: cosekey.KtyAKP, Alg: cosekey.AlgMLDSA65}
+	for _, alg := range []int64{cosekey.AlgEdDSA, cosekey.AlgEd25519} {
+		if !keyFits(okp, alg) || keyFits(akp, alg) {
+			t.Fatalf("alg %d must fit an OKP key and not an AKP key", alg)
+		}
+	}
+}

@@ -175,3 +175,35 @@ def test_transparent_receipt_is_strict(tmp_path):
     assert report.receipt_verified is False
     assert report.attestation_tier == "self_attested"
     assert "receipt EdDSA signature is not strict Ed25519" in report.substrate_errors
+
+
+def test_transparent_receipt_alg_19_is_strict_too(tmp_path):
+    """alg -19 (Ed25519, RFC 9864) is held to the same strict check as -8:
+    a genuine -19 receipt anchors the statement, a small-order forgery under
+    -19 does not (``scitt_cose`` 0.6.0 alone accepts the forgery)."""
+    pytest.importorskip("scitt_cose")
+    pytest.importorskip("cll.checkpoint")
+    import sys
+
+    from scitt_cose import verify_receipt
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import generate_bundle_strict_vectors as g
+
+    leaf = "ab" * 32
+    forged = base64.b64decode(g.small_order_receipt(leaf, "https://small-order-witness.example", alg=-19)["receipt_b64"])
+    log_pem = _ed25519_pem(IDENTITY)
+    assert verify_receipt(forged, leaf_entry_hex=leaf, log_public_key_pem=log_pem).ok
+    report = _transparent(tmp_path, _statement(KEY.sign, {394: [forged]}), _ed25519_pem(KEY_RAW), log_pem, leaf)
+    assert report.receipt_verified is False
+    assert "receipt EdDSA signature is not strict Ed25519" in report.substrate_errors
+
+    genuine = base64.b64decode(g.alg19_receipt(leaf)["receipt_b64"])
+    witness_pem = _ed25519_pem(g.raw_public(g.CLL_WITNESS))
+    assert verify_receipt(genuine, leaf_entry_hex=leaf, log_public_key_pem=witness_pem).ok
+    # The hand-made receipt lacks the RFC 9943 headers, so it is not anchored;
+    # what matters here is that the strict check passes it.
+    report = _transparent(tmp_path, _statement(KEY.sign, {394: [genuine]}), _ed25519_pem(KEY_RAW), witness_pem, leaf)
+    assert "receipt EdDSA signature is not strict Ed25519" not in report.substrate_errors
+    flipped = base64.b64decode(g.alg19_receipt(leaf, flip_signature=True)["receipt_b64"])
+    assert not verify_receipt(flipped, leaf_entry_hex=leaf, log_public_key_pem=witness_pem).ok
