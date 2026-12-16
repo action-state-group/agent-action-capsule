@@ -423,7 +423,7 @@ struct DecodedReceipt {
 /// reads it: at most 10,485,760 octets, one CBOR item under the receipt
 /// encoding rule, a tag-18 COSE_Sign1 with a detached (null) payload, so its
 /// signature covers the rebuilt Merkle root, protected `vds` (label 395) 1
-/// (RFC9162_SHA256) and `alg` EdDSA (-8) or ES256 (-7). A header label the
+/// (RFC9162_SHA256) and `alg` EdDSA (-8), Ed25519 (-19) or ES256 (-7). A header label the
 /// check does not read is ignored whatever its value.
 fn decode_receipt(receipt: &[u8]) -> Result<DecodedReceipt, String> {
     if receipt.is_empty() || receipt.len() > MAX_RECEIPT_OCTETS {
