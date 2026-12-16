@@ -51,6 +51,14 @@ func ParseSignedCheckpointWithKeys(statement []byte, trusted []checkpoint.Truste
 	if err := message.UnmarshalCBOR(statement); err != nil {
 		return SignedCheckpoint{}, fmt.Errorf("decode checkpoint statement: %w", err)
 	}
+	// The cll-checkpoint kind is one fixed form: tag 18 and an empty
+	// unprotected header (interop profile v2, "cll-checkpoint" and the
+	// well-formedness rule). The signature does not cover that header, so a
+	// checkpoint library may accept content there (checkpointed-local-log
+	// 0.9+ does); this verifier must not.
+	if len(message.Headers.Unprotected) != 0 {
+		return SignedCheckpoint{}, fmt.Errorf("checkpoint statement has a non-empty unprotected header")
+	}
 	var claims struct {
 		IssuedAt string `cbor:"issued_at"`
 	}
