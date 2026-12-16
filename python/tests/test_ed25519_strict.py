@@ -5,8 +5,9 @@ that verify under a pinned, registered or trusted key with it.
 Each path test uses the two kinds of signature ``cryptography`` accepts and
 strict Ed25519 refuses (``_ed25519_forgeries``: the "small-order A" and
 "identity R" cases of ``cll-ed25519-vectors.json``, over the path's own
-message), and checks first that ``cryptography`` does accept it, so the
-path's refusal is the strict check's doing."""
+message), and checks first that ``cryptography`` does accept it. Where a
+substrate (``scitt_cose`` 0.7.0) also refuses the forgery, that refusal is
+an accepted outcome; with a lenient substrate the strict check refuses it."""
 from __future__ import annotations
 
 import base64

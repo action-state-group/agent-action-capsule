@@ -60,7 +60,7 @@ class _InProcessTS:
         # "EdDSA" writes receipt alg -8, "Ed25519" writes -19 (RFC 9864). With
         # small_order the log key is the identity point and each receipt's
         # signature is R = the identity, S = 0, which only the strict Ed25519
-        # check refuses.
+        # check refuses (or, from scitt-cose 0.7.0, scitt-cose itself).
         self.receipt_alg = receipt_alg
         self.small_order = small_order
         self.receipt_claims = (
