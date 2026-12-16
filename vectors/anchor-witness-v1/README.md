@@ -1,6 +1,6 @@
 # Witness Receipts over an anchor: conformance vectors
 
-These vectors exercise `spec/interop-profile-v1.md` §6.2.2: the kind `cll-witness-receipt`, an
+These vectors exercise `spec/interop-profile-v2.md` §6.2.2: the kind `cll-witness-receipt`, an
 RFC 9942 COSE Receipt (RFC9162_SHA256) whose leaf entry is the 32 octets of an anchor digest, and
 the check `anchor_witnessed` over the Receipts beside one answer.
 

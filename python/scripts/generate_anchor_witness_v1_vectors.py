@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Generate the witness Receipt vectors of profile ``evidence-interop/1`` §6.2.2.
+"""Generate the witness Receipt vectors of profile ``evidence-interop/2`` §6.2.2.
 
 A ``cll-witness-receipt`` is an RFC 9942 COSE Receipt (RFC9162_SHA256) whose leaf entry is the
 32 octets of an anchor digest. Each case gives the anchor digest, the Receipts beside it in the
@@ -31,7 +31,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "vectors" / "anchor-witness-v1"
-SPEC = "spec/interop-profile-v1.md"
+SPEC = "spec/interop-profile-v2.md"
 
 
 def label_digest(text: str) -> bytes:

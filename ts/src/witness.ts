@@ -801,7 +801,7 @@ export async function verifyWitnessReceipts(
 
 /**
  * The verification-material kind of a witness Receipt over a Checkpointed
- * Local Log anchor, and the check over it (spec/interop-profile-v1.md
+ * Local Log anchor, and the check over it (spec/interop-profile-v2.md
  * §6.2.2). `anchor_witnessed` is not an envelope property and never enters
  * the profile's §8 mapping: it says when a witness the relying party accepts
  * registered the anchor, and nothing about any artifact under it.
@@ -878,7 +878,7 @@ function anchorPathLength(size: bigint, index: bigint): number {
   return count;
 }
 
-/** Step 1 of profile v1 §6.2.2, or null when the octets are not in the form. */
+/** Step 1 of profile v2 §6.2.2, or null when the octets are not in the form. */
 function parseAnchorReceipt(receipt: Uint8Array): AnchorReceipt | null {
   try {
     if (receipt.length === 0 || receipt.length > MAX_ANCHOR_RECEIPT_OCTETS)
@@ -995,7 +995,7 @@ function anchorPolicyKeys(policy: unknown): {
 }
 
 /**
- * Steps 1 to 5 of profile v1 §6.2.2 for one Receipt over the anchor whose
+ * Steps 1 to 5 of profile v2 §6.2.2 for one Receipt over the anchor whose
  * digest is `anchorDigest` (64 lowercase hex characters). The signature is
  * checked by {@link verifyCoseReceipt} with the anchor digest's 32 octets as
  * the leaf entry. A runtime that cannot verify the Receipt's algorithm
@@ -1020,7 +1020,7 @@ export async function checkAnchorReceipt(
 }
 
 /**
- * Steps 1 to 5 of profile v1 §6.2.2 for one Receipt whose leaf entry is
+ * Steps 1 to 5 of profile v2 §6.2.2 for one Receipt whose leaf entry is
  * `entry` (32 octets): the anchor digest for `anchor_witnessed`, a card
  * statement's entry for `card_registered` (standard-history-v0 §13.2). The
  * passing key's name is reported as `witness`. Never throws, except ComputationFailedError.
@@ -1056,7 +1056,7 @@ async function receiptOverEntry(
 }
 
 /**
- * Profile v1 §6.2.2's choice among passing reports: the earliest
+ * Profile v2 §6.2.2's choice among passing reports: the earliest
  * registration time, the first received of equal times, and with no timed
  * one the first passing one.
  */
@@ -1078,7 +1078,7 @@ function earliest<T extends { readonly registration_time: number | null }>(
 
 /**
  * `anchor_witnessed` over `receipts`, in the order received, for the anchor
- * `anchorDigest` under the relying party's witness `policy` (profile v1
+ * `anchorDigest` under the relying party's witness `policy` (profile v2
  * §6.2.2). The anchor's witnessed time is the earliest registration time of a
  * passing Receipt, with that Receipt's witness; the first received wins a
  * tie. With no timed passing Receipt, the first passing one names the
@@ -1153,7 +1153,7 @@ interface CardStatement {
 }
 
 /** Step 1 of §13.3: a card statement in the one form of §13.1, decoded
- * under the receipt encoding rule of profile v1 §6.2.2, or null. */
+ * under the receipt encoding rule of profile v2 §6.2.2, or null. */
 function parseCardStatement(octets: unknown): CardStatement | null {
   try {
     if (
@@ -1237,7 +1237,7 @@ const bytesEqual = (a: Uint8Array, b: Uint8Array): boolean =>
  * `card` (the card octets, hashed and never parsed), under the holder key
  * identifier `holder` (the envelope's `responder`, 64 lowercase hex), the
  * anchor `anchor` (the envelope's `anchor.digest`) and the relying party's
- * transparency `policy` (profile v1 §6.2.2's witness policy form). A runtime
+ * transparency `policy` (profile v2 §6.2.2's witness policy form). A runtime
  * without Ed25519 reports a statement in the form `NOT_CHECKED`. Never throws, except ComputationFailedError.
  */
 export async function checkCardStatement(
@@ -1298,7 +1298,7 @@ export async function checkCardStatement(
  * statement, in the order received) beside `card`, under the holder key
  * identifier `holder`, the anchor `anchor` (the envelope's `anchor.digest`)
  * and the relying party's transparency `policy` (standard-history-v0 §13.3). The card's registration time and service come
- * from one passing statement, chosen as profile v1 §6.2.2 chooses a witnessed
+ * from one passing statement, chosen as profile v2 §6.2.2 chooses a witnessed
  * time. A failing statement takes nothing from a passing one. Never throws, except ComputationFailedError.
  */
 export async function checkCardRegistered(

@@ -2,7 +2,7 @@
 package witness
 
 // The COSE Receipt check is vectors/bundle/strict/README.md ("COSE
-// Receipts"): a receipt decoded under the encoding rule of profile v1 §6.2.2
+// Receipts"): a receipt decoded under the encoding rule of profile v2 §6.2.2
 // (strictReceiptItem), a detached payload, vds 1 (RFC9162_SHA256) and alg
 // EdDSA or ES256; VerifyCOSEReceiptUnder admits EdDSA and ML-DSA for a
 // Re-anchor chain instead. Header labels it does not read are ignored.

@@ -292,16 +292,16 @@ A receipt verifies over a leaf when all of these hold:
   (`neg-witness-cll-attached-payload`). Only CBOR null (`0xf6`) is detached;
   undefined (`0xf7`) is refused (`neg-witness-cll-undefined-payload`);
 - its protected header has `vds` (395) equal to the integer 1
-  (RFC9162_SHA256) and an `alg` (1) of the integer -8 (EdDSA) or -7 (ES256).
+  (RFC9162_SHA256) and an `alg` (1) of the integer -8 (EdDSA), -19 (Ed25519, RFC 9864) or -7 (ES256).
   No other `vds` or `alg` is accepted, nor `true` or a float. The `alg`
-  fixes the key type: ES256 verifies only under an ECDSA P-256 key and EdDSA
-  only under an Ed25519 key, so a receipt checked under any other key fails
+  fixes the key type: ES256 verifies only under an ECDSA P-256 key and EdDSA and
+  Ed25519 only under an Ed25519 key, so a receipt checked under any other key fails
   (`neg-witness-cll-es256-other-curve`);
 - its unprotected `vdp` (396) map carries an array of one to 16 inclusion
   proofs under -1, each a byte string holding CBOR
   `[tree_size, leaf_index, [audit_path...]]`. Every entry must decode;
 - for some proof, the RFC 9162 root rebuilt from the leaf and that proof
-  verifies the signature under the key. EdDSA is verified strictly, as
+  verifies the signature under the key. EdDSA and Ed25519 (-19) are verified strictly, as
   checkpointed-local-log's `checkpoint-conformance-vectors/ed25519-vectors.json`
   pins it: the key A and the signature's R must be canonical encodings
   (y < p) and not of small order, S must be less than L, and the

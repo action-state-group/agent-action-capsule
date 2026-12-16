@@ -8,10 +8,11 @@ something no pinned document says, it states the requirement as its own and list
 [Open points](#13-open-points) (P-1, P-2, …), so a later draft revision can adopt it, change it, or
 drop it.
 
-This is revision v2, identified as `evidence-interop/2` (§3.1). It is `evidence-interop/1` with two
+This is revision v2, identified as `evidence-interop/2` (§3.1). It is `evidence-interop/1` with three
 changes: a refusal MAY carry `policy_digest`, the digest of the policy its responder declares, and
 the refusal's signature covers it when present (§6.3; P-69); and the HTTP binding serves the evidence
-manifest at one fixed path (§11.4.2; P-70), an additive rule that changes no signing input. This
+manifest at one fixed path (§11.4.2; P-70), an additive rule that changes no signing input; and a witness Receipt MAY carry `alg` -19 (Ed25519,
+RFC 9864) beside -8 (§6.2.2; P-73), held to the same key type and strict check. This
 document states `evidence-interop/2` in full. `evidence-interop/1` and `evidence-interop/0` keep
 their meaning: a responder or verifier that implements several identifiers checks each exchange under
 the identifier it names. The host profiles that cite `evidence-interop/0` or `evidence-interop/1`
@@ -641,7 +642,7 @@ form:
 - a CBOR tag-18 COSE_Sign1 (RFC 9052) `[protected, unprotected, payload, signature]` whose
   payload is `nil` (detached), so that the signature covers the root the inclusion proof
   rebuilds, and whose signature is a byte string of 64 octets;
-- `protected`, a non-empty byte string holding a map with `alg` (1) EdDSA (-8) or ES256 (-7) and
+- `protected`, a non-empty byte string holding a map with `alg` (1) EdDSA (-8), Ed25519 (-19, RFC 9864) or ES256 (-7) and
   `vds` (395) the integer 1, RFC9162_SHA256, and optionally `kid` (4) as a byte string,
   CWT_Claims (15, RFC 9597) as a map, and labels below -65536 (private use) with any value. It
   carries no other label, so no `crit` (2);
@@ -677,8 +678,8 @@ answer is the carrying profile's (P-13). Nothing in the answer signs it. A Recei
 itself, so a Receipt can add a witness but never take away one that another Receipt shows.
 
 **What the relying party must trust.** Its witness policy lists the witnesses it accepts, each with
-a name and the public keys the witness signs Receipts under: Ed25519 keys for EdDSA and ECDSA P-256
-keys for ES256. A relying party SHOULD list only witnesses it holds independent of the responder:
+a name and the public keys the witness signs Receipts under: Ed25519 keys for EdDSA (-8) and Ed25519 (-19) and
+ECDSA P-256 keys for ES256. A relying party SHOULD list only witnesses it holds independent of the responder:
 a witness the producer operates is a replica and confers no witnessed status [CLL §3.2 item 3;
 ER §4.7]. This profile does not decide which witnesses those are.
 
@@ -695,7 +696,7 @@ decides:
 3. For each listed key of that type, in policy order, and each inclusion proof, in order: rebuild
    the root from E and verify the signature under that key over the `Signature1` Sig_structure
    with the protected header, an empty external AAD and the root as payload (RFC 9052 §4.4). An
-   ES256 signature is the 64 octets `r || s`. EdDSA is verified strictly: the key and the
+   ES256 signature is the 64 octets `r || s`. EdDSA (-8) and Ed25519 (-19) are verified strictly: the key and the
    signature's R are canonical encodings of points not of small order, S is below the group
    order, and the cofactorless equation holds (RFC 8032 §5.1.7). The first key under which some
    proof verifies is the Receipt's witness. A verifier that cannot run the signature algorithm
@@ -3133,13 +3134,15 @@ a later draft revision.
 
 P-1 to P-64 are carried over from `evidence-interop/0`, and P-65 to P-68 from `evidence-interop/1`. Where one records how that revision came
 to be, as P-8, P-31 and P-64 do, it is kept as written. P-65 lists what `evidence-interop/1`
-changed, P-66 what it deferred, P-68 the strict Ed25519 rule, and P-69 and P-70 what this revision adds.
+changed, P-66 what it deferred, P-68 the strict Ed25519 rule, and P-69, P-70 and P-73 what this revision adds.
 
 - **P-1** The profile identifier names one exact revision. Before first publication, filling a §11
   placeholder that only adds objects, rows and properties keeps it. Any byte-level change requires a new
   identifier (§3.1, §3.2). Before first publication, a change has also kept the identifier when it is
   recorded as its own entry here that says so: P-8, P-31 and P-64. `evidence-interop/1` is the
   first change to take a new identifier (P-65), and `evidence-interop/2` the second (P-69).
+  After first publication, a change that §3.1 does not list, and that re-pins nothing (§3.2), keeps
+  the identifier only when it is recorded as its own entry here that says so: P-73.
 - **P-2** The `profile` request member and the `profiles` manifest member (§3.3, §6.1).
 - **P-3** An unsupported profile version is refused `request_malformed`. ER has no dedicated token.
   Candidate for ER -01: register a token such as `version_unsupported` (§3.3, §9.1).
@@ -3465,7 +3468,7 @@ changed, P-66 what it deferred, P-68 the strict Ed25519 rule, and P-69 and P-70 
     over a checkpoint;
   - the leaf entry as the 32 octets of `anchor.digest`, the SHA-256 of the checkpoint in the one
     form of §6.2.1, so a Receipt covers an anchor only when the witness registered that form;
-  - the Receipt form: detached payload, RFC9162_SHA256, EdDSA (verified strictly) or ES256, at
+  - the Receipt form: detached payload, RFC9162_SHA256, EdDSA (-8) or Ed25519 (-19), both verified strictly, or ES256, at
     most 16 proofs, a closed set of protected labels and only `vdp` unprotected, no `crit`, and
     strict CBOR throughout, so that every verifier decides the form the same way;
   - a policy key as one of two exact SubjectPublicKeyInfo shapes;
@@ -3567,6 +3570,20 @@ changed, P-66 what it deferred, P-68 the strict Ed25519 rule, and P-69 and P-70 
   (§3.2), and dropping the manifest's `retention` member changes a member name (§3.1). Replacing a
   restated table with a citation of the same bytes would not on its own.
 
+- **P-73** The Receipt `alg` -19 (§6.2.2). RFC 9864 registers -19 as the fully specified Ed25519
+  algorithm beside the polymorphic EdDSA (-8). A Receipt MAY carry `alg` -19 beside -8 and -7: a
+  witness policy key for either is the same Ed25519 key, and -19 is held to the same strict
+  verification as -8. The signing-input construction (RFC 9052 §4.4) is unchanged, and the
+  protected header, whichever `alg` it holds, is what is signed. No canonical byte rule, member
+  name, status or §8 mapping changes, so this keeps `evidence-interop/2` (§3.1). The checkpoint
+  statement's `alg` rule (§6.2.1 step 8, `NOT_CHECKED` for any `alg` but -8) and the Producer
+  Envelope's algorithm set are unchanged, and neither admits -19.
+  `evidence-interop/2` was already published when this entry was added. A verifier implementing the
+  previous Receipt form reports `FAIL` for a Receipt with `alg` -19; one implementing this revision
+  applies §6.2.2 to it.
+  `anchor_witnessed` is outside the §8 mapping, so the mapped result is the same under either. A
+  witness SHOULD NOT issue -19 until the verifiers its relying parties use accept it.
+
 ## References
 
 - `draft-mih-agent-evidence-request-02`,
@@ -3613,4 +3630,4 @@ changed, P-66 what it deferred, P-68 the strict Ed25519 rule, and P-69 and P-70 
 - Evidence Result v0, `spec/evidence-result-v0.md`.
 - Controller Binding v0, `spec/controller-binding-v0.md`.
 - Evidence Contract v0 schema, `evidence-contract-v0.json`.
-- RFC 2119, RFC 8174 (BCP 14); RFC 3339; RFC 4648; RFC 8032; RFC 8259; RFC 8615; RFC 8785; RFC 8949; RFC 8392; RFC 9052; RFC 9110; RFC 9162; RFC 9597; RFC 9942.
+- RFC 2119, RFC 8174 (BCP 14); RFC 3339; RFC 4648; RFC 8032; RFC 8259; RFC 8615; RFC 8785; RFC 8949; RFC 8392; RFC 9052; RFC 9110; RFC 9162; RFC 9597; RFC 9864; RFC 9942.

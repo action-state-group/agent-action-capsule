@@ -265,7 +265,7 @@ def checkpoint_digest(signed: Mapping[str, Any]) -> str:
 
 
 def _receipt_encoding_error(receipt: bytes) -> str | None:
-    """The receipt encoding rule of profile v1 §6.2.2, which the strict Bundle
+    """The receipt encoding rule of profile v2 §6.2.2, which the strict Bundle
     check shares (vectors/bundle/strict/README.md "COSE Receipts"): at most
     10,485,760 octets, and the COSE_Sign1, its protected header and each
     inclusion-proof blob one CBOR item under ``_strict``. A receipt that meets
@@ -650,7 +650,7 @@ def verify_witness_receipts(
 
 
 #: The verification-material kind of a witness Receipt over a Checkpointed Local
-#: Log anchor, and the check over it (``spec/interop-profile-v1.md`` §6.2.2).
+#: Log anchor, and the check over it (``spec/interop-profile-v2.md`` §6.2.2).
 #: ``anchor_witnessed`` is not an envelope property and never enters the
 #: profile's §8 mapping: it says when a witness the relying party accepts
 #: registered the anchor, and nothing about any artifact under it. Statuses

@@ -1,7 +1,7 @@
 // Offline verification of a COSE Receipt (RFC 9942 shape, RFC 9162 SHA-256
 // inclusion proof) under one pinned key, as vectors/bundle/strict/README.md
 // "COSE Receipts" states it: decoded under the receipt encoding rule of
-// profile v1 §6.2.2, `vds` 1 (RFC9162_SHA256), EdDSA or ES256, and a detached
+// profile v2 §6.2.2, `vds` 1 (RFC9162_SHA256), EdDSA or ES256, and a detached
 // payload. WebCrypto only, so it runs wherever SubtleCrypto does.
 
 import { strictEd25519 } from "./ed25519-strict.js";
@@ -39,7 +39,7 @@ const MAX_MESSAGE_BYTES = 10 * 1024 * 1024;
 const MAX_INCLUSION_PROOFS = 16;
 const MAX_AUDIT_PATH = 64;
 const MAX_TREE_SIZE = 1n << 62n;
-/** The deepest nesting the receipt encoding rule allows (profile v1 §6.2.2). */
+/** The deepest nesting the receipt encoding rule allows (profile v2 §6.2.2). */
 const MAX_RECEIPT_DEPTH = 16;
 
 /** A decoded CBOR item. Integers are bigints, floats are numbers. */
@@ -79,7 +79,7 @@ export class CborSimple {
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /**
- * Decode one CBOR item under the receipt encoding rule of profile v1 §6.2.2,
+ * Decode one CBOR item under the receipt encoding rule of profile v2 §6.2.2,
  * which the strict Bundle check and the anchor check share: no trailing
  * bytes, definite lengths, the shortest form of every argument, no repeated
  * map key, integers from -2^63 to 2^64 - 1, integer or text map keys, valid
