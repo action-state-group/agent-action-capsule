@@ -710,13 +710,14 @@ def test_anchor_accepts_a_genuine_receipt_under_alg_8_and_19(receipt_alg, alg):
 
 @pytest.mark.parametrize("receipt_alg", ["EdDSA", "Ed25519"])
 def test_anchor_refuses_a_small_order_key_receipt_under_alg_8_and_19(receipt_alg):
-    """scitt-cose accepts a receipt forged under the identity key; the anchor
-    client's strict check refuses it, for -8 and -19 alike."""
+    """A receipt forged under the identity key is refused for -8 and -19 alike:
+    by the anchor client's strict check, or, from scitt-cose 0.7.0 on, by
+    scitt-cose's own verification first."""
     from agent_action_capsule.anchor import submit_anchor
 
     ts = _InProcessTS(receipt_alg=receipt_alg, small_order=True).start()
     try:
-        with pytest.raises(ValueError, match="not strict Ed25519"):
+        with pytest.raises(ValueError, match="not strict Ed25519|does not verify"):
             submit_anchor(hashlib.sha256(b"alg-19-forged").hexdigest(), ts_url=ts.url)
     finally:
         ts.stop()
