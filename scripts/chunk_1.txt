@@ -1,0 +1,15 @@
+                seen.append(spelling)
+    return [f"::add-mask::{escape_data(s)}" for s in seen]
+
+
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@contextlib.contextmanager
+def only_secret(var, secrets):
+    """Within the block, os.environ holds *var* and neither other secret."""
+    saved = {v: os.environ.get(v) for v in SECRETS}
