@@ -3141,6 +3141,8 @@ changed, P-66 what it deferred, P-68 the strict Ed25519 rule, and P-69, P-70 and
   identifier (§3.1, §3.2). Before first publication, a change has also kept the identifier when it is
   recorded as its own entry here that says so: P-8, P-31 and P-64. `evidence-interop/1` is the
   first change to take a new identifier (P-65), and `evidence-interop/2` the second (P-69).
+  After first publication, a change that §3.1 does not list, and that re-pins nothing (§3.2), keeps
+  the identifier only when it is recorded as its own entry here that says so: P-73.
 - **P-2** The `profile` request member and the `profiles` manifest member (§3.3, §6.1).
 - **P-3** An unsupported profile version is refused `request_malformed`. ER has no dedicated token.
   Candidate for ER -01: register a token such as `version_unsupported` (§3.3, §9.1).
@@ -3576,6 +3578,10 @@ changed, P-66 what it deferred, P-68 the strict Ed25519 rule, and P-69, P-70 and
   name, status or §8 mapping changes, so this keeps `evidence-interop/2` (§3.1). The checkpoint
   statement's `alg` rule (§6.2.1 step 8, `NOT_CHECKED` for any `alg` but -8) and the Producer
   Envelope's algorithm set are unchanged, and neither admits -19.
+  `evidence-interop/2` was already published when this entry was added. A verifier built before it
+  reports `FAIL` for a Receipt with `alg` -19, where one built after it checks the signature.
+  `anchor_witnessed` is outside the §8 mapping, so the mapped result is the same under either. A
+  witness SHOULD NOT issue -19 until the verifiers its relying parties use accept it.
 
 ## References
 
