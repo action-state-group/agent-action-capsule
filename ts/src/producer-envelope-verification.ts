@@ -297,8 +297,11 @@ const uncheckedKeys = new WeakMap<
  * candidate whose COSE Key Thumbprint equals `kid` (SHA-256 for a 32-byte
  * `kid`, SHA-384 for a 48-byte one, -50 only); the caller supplies the
  * candidates out of band, and with none the envelope is
- * `envelope_key_unresolved`. A runtime without WebCrypto ML-DSA reports an
- * otherwise valid ML-DSA envelope as `ok: false`, no finding and
+ * `envelope_key_unresolved`. An ML-DSA signature is checked with the
+ * runtime's WebCrypto first and, where that has no ML-DSA, with the
+ * pure-JavaScript fallback; `checker` names the verifier that ran. A runtime
+ * with neither (the fallback cannot load or throws) reports an otherwise
+ * valid ML-DSA envelope as `ok: false`, no finding and
  * `signatureNotChecked`; see `mldsaAvailable`. `ok: false` with
  * `signatureNotChecked` set is not a failed signature: check it before
  * treating `ok: false` as invalid.
@@ -506,11 +509,14 @@ export async function verifyProducerEnvelope(
         signature,
       );
       checker = checked.checker;
-      if (!checked.valid)
-        return failAfterKid(
+      if (!checked.valid) {
+        const failed = failAfterKid(
           "envelope_signature_invalid",
           `signature verification failed for alg ${alg}`,
         );
+        // The verifier that rejected it, when one ran.
+        return checker === undefined ? failed : { ...failed, checker };
+      }
     } catch (error) {
       if (error instanceof SignatureNotChecked)
         return notChecked(error.message, [selected]);

@@ -287,6 +287,23 @@ describe("the JavaScript ML-DSA fallback", () => {
       "envelope_signature_invalid",
     ]);
     expect(result.signatureNotChecked).toBeUndefined();
+    expect(result.checker).toBe("noble-post-quantum");
+  });
+  it("a forged ML-DSA-87 signature is invalid, not unchecked", async () => {
+    refuseNative();
+    const item = corpus.cases.find((c) => c.name === "mldsa87-valid")!;
+    // The signature is the last bstr of the envelope: flip its last bit.
+    const forged = hex(item.envelope);
+    forged[forged.length - 1]! ^= 1;
+    const result = await verifyProducerEnvelope(
+      item.capsule_id,
+      forged,
+      keysOf(item),
+    );
+    expect(result.findings.map((f) => f.code)).toEqual([
+      "envelope_signature_invalid",
+    ]);
+    expect(result.checker).toBe("noble-post-quantum");
   });
   it("a signature checked with no SubtleCrypto at all goes through the library", async () => {
     vi.stubGlobal("crypto", { subtle: undefined });

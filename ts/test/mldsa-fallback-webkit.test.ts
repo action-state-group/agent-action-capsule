@@ -36,6 +36,10 @@ const corpus = JSON.parse(
   ),
 ) as { cases: Case[] };
 
+/** The last byte of a hex string with its low bit flipped, as two hex digits. */
+const flipLast = (hex: string): string =>
+  (parseInt(hex.slice(-2), 16) ^ 1).toString(16).padStart(2, "0");
+
 interface Outcome {
   name: string;
   ok: boolean;
@@ -177,6 +181,33 @@ describe.skipIf(!installed)("the ML-DSA fallback in WebKit", () => {
                   native ? "webcrypto" : "noble-post-quantum",
                 );
             }
+          }
+          // The corpus has one forged ML-DSA-65 case and no forged ML-DSA-87
+          // one: flip the last signature bit of each valid ML-DSA envelope.
+          const tampered = corpus.cases
+            .filter((c) => c.expected.ok && c.name.startsWith("mldsa"))
+            .map((c) => ({
+              ...c,
+              name: `${c.name}-forged`,
+              envelope: c.envelope.slice(0, -2) + flipLast(c.envelope),
+              expected: {
+                ...c.expected,
+                ok: false,
+                finding_codes: ["envelope_signature_invalid"],
+              },
+            }));
+          const second = await page.evaluate(runCorpus, {
+            cases: tampered,
+            refuseNative,
+          });
+          expect(tampered.map((c) => c.expected.alg)).toContain(-50);
+          for (const item of tampered) {
+            const got = second.outcomes.find((o) => o.name === item.name)!;
+            expect(got.notChecked, item.name).toBeNull();
+            expect(got.ok, item.name).toBe(false);
+            expect(got.codes, item.name).toEqual([
+              "envelope_signature_invalid",
+            ]);
           }
           const forged = outcomes.find(
             (o) => o.name === "mldsa65-bad-signature",

@@ -183,10 +183,11 @@ Bundle entry reuses AAC's existing verifier and CLL proof operations; it does
 not introduce another implementation. Development installs include CLL so the
 full Bundle and browser conformance suites continue to run.
 
-The Node entry requires Node.js 20.19 or newer (`@noble/post-quantum` needs it). Bundlers using the `browser`
-condition resolve a WebCrypto-only verification entry; it excludes the
-Node-only Producer Envelope signing and key-creation APIs while retaining
-`verifyProducerEnvelope`.
+The Node entry requires Node.js 20.19 or newer (`@noble/post-quantum` needs
+it). Bundlers using the `browser` condition resolve a verification entry that
+uses no Node modules (WebCrypto, plus the pure-JavaScript ML-DSA fallback
+above); it excludes the Node-only Producer Envelope signing and key-creation
+APIs while retaining `verifyProducerEnvelope`.
 
 `buildOutcomeReportModel(result, { percentages, caseDays })` takes an optional
 `caseDays` map from the id of the case record a conversation's claims cite (for
