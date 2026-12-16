@@ -2,7 +2,9 @@
 package witness
 
 import (
+	"bytes"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -26,6 +28,35 @@ type SignedCheckpoint struct {
 	PrevRoot  string
 }
 
+// ErrCheckpointUnprotectedHeader is the refusal of a checkpoint whose COSE
+// unprotected header is not empty. The cll-checkpoint kind is one fixed form,
+// tag 18 and an empty unprotected header (interop profile v2, "cll-checkpoint"
+// and the well-formedness rule), so such a statement is malformed whatever its
+// signature says. The signature does not cover that header, and
+// checkpointed-local-log main accepts content there, so this verifier checks
+// it itself, before the signature.
+var ErrCheckpointUnprotectedHeader = errors.New("checkpoint statement has a non-empty unprotected header")
+
+// HasUnprotectedHeader reports whether a COSE_Sign1 statement's unprotected
+// header (the second array element) is anything but the empty map. It reads
+// the raw element, so a value COSE's semantic decoding would reject (a
+// countersignature label holding text, say) is still seen.
+func HasUnprotectedHeader(statement []byte) bool {
+	var tagged cbor.Tag
+	if cbor.Unmarshal(statement, &tagged) != nil {
+		return false
+	}
+	raw, err := cbor.Marshal(tagged.Content)
+	if err != nil {
+		return false
+	}
+	var parts []cbor.RawMessage
+	if cbor.Unmarshal(raw, &parts) != nil || len(parts) != 4 {
+		return false
+	}
+	return !bytes.Equal(parts[1], []byte{0xa0})
+}
+
 // ParseSignedCheckpoint reads a CLL COSE checkpoint statement and verifies it
 // under its own key (the protected kid). It proves which key signed the
 // statement, not who holds that key.
@@ -38,6 +69,9 @@ func ParseSignedCheckpoint(statement []byte) (SignedCheckpoint, error) {
 // non-nil one, empty included, verifies the statement only under a signer
 // trusted for its log (Ed25519 or ML-DSA), never under the key its kid names.
 func ParseSignedCheckpointWithKeys(statement []byte, trusted []checkpoint.TrustedSigner) (SignedCheckpoint, error) {
+	if HasUnprotectedHeader(statement) {
+		return SignedCheckpoint{}, ErrCheckpointUnprotectedHeader
+	}
 	record, err := checkpoint.ParseRecord(statement)
 	if err != nil {
 		return SignedCheckpoint{}, err

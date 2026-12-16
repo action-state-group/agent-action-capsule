@@ -134,18 +134,45 @@ def _transparent(tmp_path, statement: bytes, issuer_pem: bytes, log_pem: bytes |
                               log_key_path=log_path, leaf_entry_hex=leaf)
 
 
+def test_the_strict_check_stands_without_scitt_cose():
+    """``_eddsa_not_strict`` is this package's own check, independent of how
+    strictly the installed scitt-cose verifies (0.6.0 accepted both forgeries,
+    0.7.0 refuses them): it flags each forgery and passes a genuine signature."""
+    pytest.importorskip("scitt_cose")
+    from agent_action_capsule.transparent import _eddsa_not_strict
+
+    assert _eddsa_not_strict(_statement(_forgery), _ed25519_pem(IDENTITY)) is True
+    assert _eddsa_not_strict(_statement(_small_r), _ed25519_pem(KEY_RAW)) is True
+    assert _eddsa_not_strict(_statement(KEY.sign), _ed25519_pem(KEY_RAW)) is False
+
+
+@pytest.mark.parametrize("alg", [-8, -19])
+def test_the_strict_check_flags_a_small_order_receipt_under_alg_8_and_19(alg):
+    """The same, for a receipt forged under the identity key."""
+    pytest.importorskip("scitt_cose")
+    import sys
+
+    from agent_action_capsule.transparent import _eddsa_not_strict
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import generate_bundle_strict_vectors as g
+
+    leaf = "ab" * 32
+    forged = base64.b64decode(g.small_order_receipt(leaf, "https://small-order-witness.example", alg=alg)["receipt_b64"])
+    assert _eddsa_not_strict(forged, _ed25519_pem(IDENTITY)) is True
+
+
 @pytest.mark.parametrize("forgery", ["small-order A", "identity R"])
 def test_transparent_signed_statement_is_strict(tmp_path, forgery):
     """``verify --transparent`` checks the Signed Statement under the issuer
-    key file; ``scitt_cose`` alone accepts both forgeries."""
+    key file; scitt-cose 0.6.0 alone accepted both forgeries and 0.7.0 refuses
+    them too, so this asserts only this package's verdict."""
     pytest.importorskip("scitt_cose")
-    from scitt_cose import parse_signed_statement
 
     if forgery == "small-order A":
         statement, pem = _statement(_forgery), _ed25519_pem(IDENTITY)
     else:
         statement, pem = _statement(_small_r), _ed25519_pem(KEY_RAW)
-    assert parse_signed_statement(statement, public_key_pem=pem)["signature_verified"] is True
     report = _transparent(tmp_path, statement, pem)
     assert report.signature_verified is False
     assert report.attestation_tier == "signature-invalid"
@@ -154,13 +181,11 @@ def test_transparent_signed_statement_is_strict(tmp_path, forgery):
 
 def test_transparent_receipt_is_strict(tmp_path):
     """Each receipt is checked under the log key file: a receipt forged under
-    the identity key, which ``scitt_cose`` accepts, does not anchor the
+    the identity key (which scitt-cose 0.6.0 accepted) does not anchor the
     statement."""
     pytest.importorskip("scitt_cose")
     pytest.importorskip("cll.checkpoint")
     import sys
-
-    from scitt_cose import verify_receipt
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
     import generate_bundle_strict_vectors as g
@@ -168,24 +193,25 @@ def test_transparent_receipt_is_strict(tmp_path):
     leaf = "ab" * 32
     receipt = base64.b64decode(g.small_order_receipt(leaf, "https://small-order-witness.example")["receipt_b64"])
     log_pem = _ed25519_pem(IDENTITY)
-    assert verify_receipt(receipt, leaf_entry_hex=leaf, log_public_key_pem=log_pem).ok
     statement = _statement(KEY.sign, {394: [receipt]})
     report = _transparent(tmp_path, statement, _ed25519_pem(KEY_RAW), log_pem, leaf)
     assert report.signature_verified is True
     assert report.receipt_verified is False
     assert report.attestation_tier == "self_attested"
-    assert "receipt EdDSA signature is not strict Ed25519" in report.substrate_errors
+    # scitt-cose 0.6.0 let the forgery through to this package's strict check;
+    # 0.7.0 refuses it first. Either way the receipt does not verify.
+    assert any(
+        "not strict Ed25519" in e or "receipt signature did not verify" in e for e in report.substrate_errors
+    ), report.substrate_errors
 
 
 def test_transparent_receipt_alg_19_is_strict_too(tmp_path):
     """alg -19 (Ed25519, RFC 9864) is held to the same strict check as -8:
     a genuine -19 receipt anchors the statement, a small-order forgery under
-    -19 does not (``scitt_cose`` 0.6.0 alone accepts the forgery)."""
+    -19 does not (scitt-cose 0.6.0 alone accepted the forgery)."""
     pytest.importorskip("scitt_cose")
     pytest.importorskip("cll.checkpoint")
     import sys
-
-    from scitt_cose import verify_receipt
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
     import generate_bundle_strict_vectors as g
@@ -193,14 +219,17 @@ def test_transparent_receipt_alg_19_is_strict_too(tmp_path):
     leaf = "ab" * 32
     forged = base64.b64decode(g.small_order_receipt(leaf, "https://small-order-witness.example", alg=-19)["receipt_b64"])
     log_pem = _ed25519_pem(IDENTITY)
-    assert verify_receipt(forged, leaf_entry_hex=leaf, log_public_key_pem=log_pem).ok
     report = _transparent(tmp_path, _statement(KEY.sign, {394: [forged]}), _ed25519_pem(KEY_RAW), log_pem, leaf)
     assert report.receipt_verified is False
-    assert "receipt EdDSA signature is not strict Ed25519" in report.substrate_errors
+    # scitt-cose 0.6.0 let the forgery through to this package's strict check;
+    # 0.7.0 refuses it first. Either way the receipt does not verify.
+    assert any(
+        "not strict Ed25519" in e or "receipt signature did not verify" in e for e in report.substrate_errors
+    ), report.substrate_errors
 
     # A complete -19 receipt (RFC 9943 headers) anchors the statement, and a
     # -19 receipt with a flipped signature does not.
-    from scitt_cose.receipt import build_receipt
+    from scitt_cose.receipt import build_receipt, verify_receipt
 
     from agent_action_capsule.transparent import LEGACY_RECEIPT_IAT_CUTOFF
 
