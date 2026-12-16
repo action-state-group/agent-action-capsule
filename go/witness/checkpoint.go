@@ -2,6 +2,7 @@
 package witness
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -36,11 +37,24 @@ type SignedCheckpoint struct {
 // it itself, before the signature.
 var ErrCheckpointUnprotectedHeader = errors.New("checkpoint statement has a non-empty unprotected header")
 
-// HasUnprotectedHeader reports whether a decodable COSE_Sign1 statement
-// carries an unprotected header entry.
+// HasUnprotectedHeader reports whether a COSE_Sign1 statement's unprotected
+// header (the second array element) is anything but the empty map. It reads
+// the raw element, so a value COSE's semantic decoding would reject (a
+// countersignature label holding text, say) is still seen.
 func HasUnprotectedHeader(statement []byte) bool {
-	var message cose.Sign1Message
-	return message.UnmarshalCBOR(statement) == nil && len(message.Headers.Unprotected) != 0
+	var tagged cbor.Tag
+	if cbor.Unmarshal(statement, &tagged) != nil {
+		return false
+	}
+	raw, err := cbor.Marshal(tagged.Content)
+	if err != nil {
+		return false
+	}
+	var parts []cbor.RawMessage
+	if cbor.Unmarshal(raw, &parts) != nil || len(parts) != 4 {
+		return false
+	}
+	return !bytes.Equal(parts[1], []byte{0xa0})
 }
 
 // ParseSignedCheckpoint reads a CLL COSE checkpoint statement and verifies it
