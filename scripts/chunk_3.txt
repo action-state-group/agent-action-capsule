@@ -1,0 +1,75 @@
+                seen.append(spelling)
+    return [f"::add-mask::{escape_data(s)}" for s in seen]
+
+
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@contextlib.contextmanager
+def only_secret(var, secrets):
+    """Within the block, os.environ holds *var* and neither other secret."""
+    saved = {v: os.environ.get(v) for v in SECRETS}
+    try:
+        for v in SECRETS:
+            os.environ.pop(v, None)
+        os.environ[var] = secrets[var]
+        yield
+    finally:
+        for v, value in saved.items():
+            os.environ.pop(v, None)
+            if value is not None:
+                os.environ[v] = value
+
+
+def hit_paths(kind, trusted, snapshot, key, secrets):
+    """The raw hit locations ("path:line...") the trusted scanner reports for *snapshot*."""
+    var = NEEDS[kind]
+    sink = io.StringIO()
+    with only_secret(var, secrets), contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+        if kind == "leak":
+            lint = load(trusted / ".github" / "leak_lint.py", f"leak_{key}")
+            _, found = lint.scan(snapshot, lint.load_terms())
+        elif kind == "neutrality-py":
+            scanner = load(trusted / ".github" / "neutrality_scan.py", f"neutral_{key}")
+            pattern, allow = scanner._load_config()
+            found = scanner.scan(snapshot, pattern, allow, reveal=False)
+        else:
+            script = (trusted / "scripts" / "neutrality-scan.mjs").as_uri()
+            env = clean_env()
+            env[var] = secrets[var]
+            found = json.loads(run("node", "--input-type=module", "-e", NODE, script, str(snapshot), env=env))
+    return list(found)
+
+
+def scan_change(repo, trusted, snapshot, base, sha, key, secrets):
+    """(files the change touches, those of them with a hit) for *sha* compared with *base*."""
+    run("git", "checkout", "-q", "--force", sha, cwd=snapshot)
+    changed = {os.fsdecode(p) for p in run(
+        "git", "diff", "--name-only", "-z", "--no-renames", "--diff-filter=d",
+        base, sha, cwd=snapshot).split(b"\0") if p}
+    entries = []
+    for kind in SCANNERS[repo]:
+        entries += hit_paths(kind, trusted, snapshot, key, secrets)
+    # A path may itself hold ":12:", so each entry is resolved to the one tracked path that it
+    # starts with, followed by ":<digit>", never parsed; two candidates fail the scan.
+    tracked = {os.fsdecode(p) for p in run("git", "ls-files", "-z", cwd=snapshot).split(b"\0") if p}
+    found = set()
+    for entry in entries:
+        owners = [entry[:m.start()] for m in re.finditer(r":\d", entry) if entry[:m.start()] in tracked]
+        if len(owners) > 1:  # "a.md" and "a.md:1" both tracked: which file hit is unknowable
+            raise RuntimeError("ambiguous hit location")
+        if owners and owners[0] in changed:
+            found.add(owners[0])
+    return changed, found
+
+
+def prepare(repo, tmp):
+    """Clone *repo*; return (trusted scanner checkout, detached snapshot worktree)."""
+    clone = Path(tmp).resolve() / repo.replace("/", "__")
+    run("git", "clone", "-q", clone_url(repo), str(clone))
+    snapshot = Path(f"{clone}__snapshot")
+    run("git", "worktree", "add", "-q", "--detach", str(snapshot), cwd=clone)
