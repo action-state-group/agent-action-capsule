@@ -281,4 +281,11 @@ func TestPeriodFixedCoversReceiptAuditCounts(t *testing.T) {
 	// Before /4 the member is the host's own: two valid answers that differ in it still pass.
 	assert.Equal(t, evidencerequest.StatusPass, fixed(3, a, build(member(6), at)))
 	assert.Equal(t, evidencerequest.StatusPass, fixed(3, a, build(nil, at)))
+	// A /4 answer beside a /3 one whose member of that name is the host's own:
+	// the member is not compared, in either order.
+	mixed := func(envs ...map[string]any) string { return periodFixed(envs, []int{4, 3}) }
+	assert.Equal(t, evidencerequest.StatusPass, mixed(a, build(member(6), at)))
+	assert.Equal(t, evidencerequest.StatusPass, mixed(build(member(6), at), a))
+	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{build(member(6), at), a}, []int{3, 4}))
+	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{a, build(nil, at)}, []int{4, 3}))
 }

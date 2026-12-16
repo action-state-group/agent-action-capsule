@@ -1236,15 +1236,22 @@ func coverageReport(d any, env map[string]any) Coverage {
 // anchor. Verdict counts are period counts too (ISH §5.3), so the rule holds
 // for each kind's count member as for period_counts: a later answer that
 // changes or drops a published audit cell fails it as a referee cell would.
-// revisions[i] is the profile revision of envs[i]'s definition: an earlier
-// answer's member is a kind's only from the revision that has it, and before
-// that a member of the name is the host's own and is not compared.
+// revisions[i] is the profile revision of envs[i]'s definition: a member is a
+// kind's only from the revision that has it, and before that a member of the
+// name is the host's own, so it is compared only between two answers whose
+// revisions both have it.
 func periodFixed(envs []map[string]any, revisions []int) string {
 	type key struct{ from, to string }
-	membersOf := func(i int) []string {
+	revisionOf := func(i int) int {
+		if i < len(revisions) {
+			return revisions[i]
+		}
+		return 0
+	}
+	membersOf := func(i, j int) []string {
 		members := []string{periodCounts}
 		for _, kind := range checkKinds {
-			if i < len(revisions) && revisions[i] >= kind.since || i >= len(revisions) && kind.since == 0 {
+			if revisionOf(i) >= kind.since && revisionOf(j) >= kind.since {
 				members = append(members, kind.member)
 			}
 		}
@@ -1267,7 +1274,7 @@ func periodFixed(envs []map[string]any, revisions []int) string {
 	for i, earlier := range envs {
 		for j, later := range envs {
 			if i != j && !answeredAt(later).Before(answeredAt(earlier)) {
-				for _, member := range membersOf(i) {
+				for _, member := range membersOf(i, j) {
 					have := periods(later, member)
 					for k, v := range periods(earlier, member) {
 						if have[k] != v {
