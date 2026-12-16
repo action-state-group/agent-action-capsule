@@ -1,0 +1,15 @@
+    sink = io.StringIO()
+    with only_secret(var, secrets), contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+        if kind == "leak":
+            lint = load(trusted / ".github" / "leak_lint.py", f"leak_{key}")
+            _, found = lint.scan(snapshot, lint.load_terms())
+        elif kind == "neutrality-py":
+            scanner = load(trusted / ".github" / "neutrality_scan.py", f"neutral_{key}")
+            pattern, allow = scanner._load_config()
+            found = scanner.scan(snapshot, pattern, allow, reveal=False)
+        else:
+            script = (trusted / "scripts" / "neutrality-scan.mjs").as_uri()
+            env = clean_env()
+            env[var] = secrets[var]
+            found = json.loads(run("node", "--input-type=module", "-e", NODE, script, str(snapshot), env=env))
+    return list(found)
