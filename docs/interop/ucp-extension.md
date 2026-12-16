@@ -4,17 +4,29 @@
 no UCP text, and it registers nothing. It proposes one UCP extension under the
 `org.agentactioncapsule.*` namespace and the rules a party follows to use it. Publishing the
 extension's schema at its authority host, or proposing it to UCP, is outside this note.
-**Issue:** agent-action-capsule#801.
+**Issues:** agent-action-capsule#801 (the extension), agent-action-capsule#1000 (version
+`2026-12-16`: protocol-neutral records, the proof link and the seller's History card link).
 **UCP read:** `Universal-Commerce-Protocol/ucp`, release `v2026-08-25`, commit
 `87dd4b1fcff9105d68173120897237fa784c74ef` (see [section 1](#1-what-was-read)).
+**ACP read:** `agentic-commerce-protocol/agentic-commerce-protocol`, API version `2026-04-17`, at
+the commit `spec/adapters/acp-v0.md` §1 pins (see [section 15](#15-the-same-records-under-acp)).
+**Version:** `2026-12-16`. It replaces `2026-12-06`; [section 16](#16-versions) says what
+changed and how a reader treats records linked under the earlier version.
 
 ## Summary
 
 Any merchant and any buyer agent that speak UCP can use this extension to tie a purchase to
-the evidence records each side keeps about it. It links four things: the mandate that
-authorized the order, the merchant's sealed terms, the deal, and the post-purchase events
-(shipped, delivered, returned, refunded). A return then reaches the buyer's records with the
-same deal id as the checkout.
+the evidence records each side keeps about it. It links four things: the approval proof for the
+order when there is one (an AP2 mandate under UCP), the merchant's sealed terms, the deal, and
+the post-purchase events (shipped, delivered, returned, refunded). A return then reaches the
+buyer's records with the same deal id as the checkout.
+
+The records it links name no commerce protocol. The same terms, deal and order entry records
+serve a purchase carried by UCP and one carried by ACP, and one set of record rules checks both
+([section 15](#15-the-same-records-under-acp)). Only the deal record says which protocol carried
+the purchase. Each deal, delivery and return record can also link to a proof file that holds
+witness stamps and countersignatures added later ([section 13](#13-proof-files)), and the
+merchant's profile can link to its own History card ([section 14](#14-the-merchants-history-card)).
 
 The extension adds as little as possible to UCP:
 
@@ -28,9 +40,10 @@ The extension adds as little as possible to UCP:
   unchanged.
 
 What the extension does add: a deal id, references to the terms and deal capsules, one record
-reference per order event, an optional pointer to the buyer's history card, and a business
-profile entry that says which card form the merchant's terms read. It carries no scores,
-ratings, limits or verdicts.
+reference per order event, an optional proof file link on the deal and on each order event
+record, an optional pointer to the buyer's history card, and a business profile entry that says
+which card form the merchant's terms read and, optionally, where the merchant's own History card
+and Evidence Request endpoint are. It carries no scores, ratings, limits or verdicts.
 
 ## 1. What was read
 
@@ -104,7 +117,7 @@ extension's rule.
 
 **Version and dependencies.** A third-party extension carries its own date version and never
 ties it to `ucp.version` (overview §Third-party extensions, lines 3725-3743). This one is
-`2026-12-06`. Its schema declares only `requires.protocol.min` `2026-08-25` (§Version
+`2026-12-16`. Its schema declares only `requires.protocol.min` `2026-08-25` (§Version
 Requirements, lines 381-440). It declares no `requires.capabilities`. UCP checks those
 constraints after negotiation, against the selected capability versions (lines 427-438). A
 constraint on a parent that was not selected would exclude the extension, which would undo the
@@ -113,17 +126,18 @@ multi-parent rule for a platform that negotiates only checkout or only order. Th
 could not require AP2 in any case. It works without AP2, but then nothing signs its checkout
 member ([section 8](#8-what-each-party-can-check)).
 
-**Schema URL.** `https://agentactioncapsule.org/ucp/2026-12-06/schemas/evidence_link.json`.
-The repository copy is `schemas/ucp-extension-v0.json`.
+**Schema URL.** `https://agentactioncapsule.org/ucp/2026-12-16/schemas/evidence_link.json`.
+The repository copy is `schemas/ucp-extension-v1.json`. The `2026-12-06` schema stays published
+at its own URL and in `schemas/ucp-extension-v0.json`, unchanged ([section 16](#16-versions)).
 
 **Profile entry** (business profile, under `ucp.capabilities`):
 
 ```json
 "org.agentactioncapsule.shopping.evidence_link": [
   {
-    "version": "2026-12-06",
+    "version": "2026-12-16",
     "spec": "https://github.com/action-state-group/agent-action-capsule/blob/main/docs/interop/ucp-extension.md",
-    "schema": "https://agentactioncapsule.org/ucp/2026-12-06/schemas/evidence_link.json",
+    "schema": "https://agentactioncapsule.org/ucp/2026-12-16/schemas/evidence_link.json",
     "extends": ["dev.ucp.shopping.checkout", "dev.ucp.shopping.order"],
     "config": {
       "record_kids": ["records-2026"],
@@ -134,7 +148,12 @@ The repository copy is `schemas/ucp-extension-v0.json`.
         "digest": "<capsule_id of the standing terms capsule>",
         "uri": "https://shop.example/records/terms-standing.json",
         "document_uri": "https://shop.example/terms/standing.json"
-      }
+      },
+      "history_card": {
+        "form": "standard_history/5",
+        "uri": "https://shop.example/history/card.json"
+      },
+      "evidence_requests": { "uri": "https://shop.example/evidence" }
     }
   }
 ]
@@ -151,6 +170,11 @@ The repository copy is `schemas/ucp-extension-v0.json`.
 - `sealed_terms` (required): the capsule that seals the merchant's standing terms file, with
   `document_uri`, where the file itself is served. A platform can fetch and check both before it
   creates a checkout (section 6).
+- `history_card` (optional): the merchant's own History card. `form` is the card's answer form
+  and `uri` serves the card's signed answer ([section 14](#14-the-merchants-history-card)).
+- `evidence_requests` (optional): `uri` is the merchant's Evidence Request endpoint
+  (`draft-mih-agent-evidence-request`), where a buyer asks for more than the card. Either of
+  `history_card` and `evidence_requests` may be present without the other.
 
 UCP's `config` accepts any object (`ucp.json`, lines 97-101). The extension's schema gives this
 one its shape (`$defs/business_config`), and a reader checks it against that schema. A platform
@@ -294,11 +318,13 @@ deal id, and only in a message to a recipient that negotiated the extension:
 "org.agentactioncapsule.shopping.evidence_link": {
   "deal_id": "deal-7f3a1c",
   "deal": { "type": "agent-action-capsule", "digest_alg": "SHA-256", "digest": "<capsule_id>",
-            "uri": "https://shop.example/records/deal-7f3a1c.json" },
+            "uri": "https://shop.example/records/deal-7f3a1c.json",
+            "proofs": "https://shop.example/records/deal-7f3a1c.proofs.json" },
   "records": [
     { "target": { "kind": "fulfillment_event", "id": "evt_2" },
       "record": { "type": "agent-action-capsule", "digest_alg": "SHA-256", "digest": "<capsule_id>",
-                  "uri": "https://shop.example/records/deal-7f3a1c-evt_2.json" } },
+                  "uri": "https://shop.example/records/deal-7f3a1c-evt_2.json",
+                  "proofs": "https://shop.example/records/deal-7f3a1c-evt_2.proofs.json" } },
     { "target": { "kind": "adjustment", "id": "adj_1" },
       "record": { "type": "agent-action-capsule", "digest_alg": "SHA-256", "digest": "<capsule_id>",
                   "uri": "https://shop.example/records/deal-7f3a1c-adj_1.json" } }
@@ -309,6 +335,11 @@ deal id, and only in a message to a recipient that negotiated the extension:
 - `deal_id`: equal to the checkout's. This is what takes a return to the buyer's records under
   the same deal id.
 - `deal`: the deal capsule, once it exists.
+- `proofs` (optional, on `deal` and on each entry's `record`): an HTTPS URL that serves the
+  record's proof file ([section 13](#13-proof-files)). Like `uri`, it is a locator and not part
+  of the reference's identity. It carries no digest, so a stamp or countersignature added to the
+  file later changes neither this order member nor the record. A merchant that keeps no proof
+  file for a record leaves it out.
 - `records`: one entry per fulfillment event or adjustment that the merchant sealed a record
   for. `target.kind` is `fulfillment_event` (an entry of `fulfillment.events[]`) or
   `adjustment` (an entry of `adjustments[]`). `target.id` is that entry's `id`. At most one
@@ -424,18 +455,48 @@ capsule for it (draft-06, registry binding invariant):
 
 | Record | `effect.type` | `effect.external_ref` | `effect.request_digest` | `effect.response_digest` | `references` |
 |---|---|---|---|---|---|
-| Standing terms | `ucp.terms` | absent | absent | JSON digest of the terms file | none |
-| Per-buyer terms | `ucp.terms` | the deal id | absent | JSON digest of the terms file | the standing terms capsule |
-| Deal | `ucp.deal` | the deal id | JSON digest of the `ap2.checkout_mandate` string exactly as submitted, so the mandate accepted | JSON digest of the completed checkout response, so the deal id and terms it carried | the terms capsule |
-| Order entry | `ucp.order_entry` | the deal id | absent | JSON digest of the fulfillment event or adjustment object exactly as the snapshot shows it | the deal capsule |
+| Standing terms | `commerce.terms` | absent | absent | JSON digest of the terms file | none |
+| Per-buyer terms | `commerce.terms` | the deal id | absent | JSON digest of the terms file | the standing terms capsule |
+| Deal | `commerce.deal` | the deal id | absent | JSON digest of the completed checkout, so the deal id and terms it carried | the terms capsule; the completed checkout, typed by its protocol; the approval proof, when there is one |
+| Order entry | `commerce.order_entry` | the deal id | absent | JSON digest of the fulfillment event or adjustment object exactly as the snapshot shows it | the deal capsule |
 
-The JSON digest is AAC's: lowercase hex SHA-256 of the RFC 8785 form (draft-06 §Conventions and Definitions).
+The names name no commerce protocol, and nothing in a terms or order entry record depends on
+which protocol carried the purchase. The JSON digest is AAC's: lowercase hex SHA-256 of the
+RFC 8785 form (draft-06 §Conventions and Definitions). Each `effect.status` is `confirmed`, so
+each `response_digest` is the observed object, as draft-06 requires. Every entry in
+`references` cites with `citation_purpose` `acted_on` (`spec/REGISTRY.md` §11).
+
+**The protocol, stated once.** The deal capsule carries exactly one `references` entry whose
+`type` names the protocol object its `response_digest` is over, and that entry's `digest` equals
+`response_digest`. AAC makes the type part of a reference's identity because it fixes what the
+digest was computed over (draft-06 §Cross-record references, "Digest as identity"). This note
+declares two such artifact types:
+
+| `type` | `digest_alg` | `digest` is |
+|---|---|---|
+| `ucp.checkout` | `SHA-256` | the JSON digest of the completed checkout response (`complete_checkout`), equal to the digest of the octets `spec/adapters/ucp-v0.md` §6 defines for the wrapped object `ucp.checkout` |
+| `acp.checkout_session` | `SHA-256` | the JSON digest of the `CheckoutSessionWithOrder` body that ACP's `completeCheckoutSession` returns ([section 15](#15-the-same-records-under-acp)) |
+
+A deal capsule with no such entry, with two, or with one whose `digest` differs from its
+`response_digest`, does not match any purchase. A reader that holds the carrying messages also
+checks that the type is the one of the protocol that carried them. An order entry record states
+no protocol: it inherits the deal's through its reference to the deal capsule.
+
+**The approval proof, optional and typed.** When the buyer's approval of the checkout is proved
+by an object outside the records, the deal capsule cites it as one more `references` entry,
+typed by what the proof is. This note declares one type:
+
+| `type` | `digest_alg` | `digest` is |
+|---|---|---|
+| `ap2.checkout_mandate` | `SHA-256` | the JSON digest of the `ap2.checkout_mandate` string exactly as submitted, so the mandate accepted |
+
 For the mandate, the value digested is the JSON string, so a verifier that holds only the mandate
-reproduces it, and nobody needs the complete request, which carries payment credentials. Without
-AP2 there is no mandate, and the deal capsule has no `request_digest`.
-For the deal, it equals the digest of the octets `spec/adapters/ucp-v0.md` §6 defines for the
-wrapped object `ucp.checkout`. Each `effect.status` is `confirmed`, so each `response_digest` is
-the observed object, as draft-06 requires. A reader checks an order entry record against the
+reproduces it, and nobody needs the complete request, which carries payment credentials. A deal
+capsule cites at most one approval proof. Without one the deal is still valid. A reader then
+reports "no approval proof", never "approved". Without AP2 there is no mandate, as in the ACP
+purchase of [section 15](#15-the-same-records-under-acp). A type the reader does not accept is
+reported as AAC says for any unaccepted reference type (Unresolved, informational; draft-06
+§Cross-record references), not as an approval. A reader checks an order entry record against the
 snapshot by recomputing the JSON digest of the entry that `(kind, id)` names, and its deal id
 against the order's. A record for a pending return does not match the completed return. A
 capsule never contains the message that carries its own reference. The deal capsule commits to
@@ -500,7 +561,9 @@ octets) is ARD's form. It is neither a `capsule_id` nor a UCP digest.
   record key signed it, fetches the terms file and checks it against the capsule's
   `response_digest` (section 6). The platform presents to the buyer the terms file it checked. It checks
   each order webhook's signature, covered components and `Content-Digest`, which cover the order
-  member, and then each record as section 6 says.
+  member, and then each record as section 6 says. Before it buys, it may check the merchant's
+  History card as section 14 says. It checks each proof file the order links as section 13
+  says, and keeps copies of the records and proof files it checked.
 - **A merchant** checks the buyer card as section 4 says, if it reads cards.
 - **A third party** that holds the signed checkouts, the mandate, the webhook requests, the
   capsules and the retained terms files can repeat these checks offline with retained keys. When
@@ -531,6 +594,9 @@ message.
 | Answer-form names (`standard_history/5`) | the card forms |
 | AAC ARD carrier (`evidence-commitment-carriers-v0.md` §5.1) | discovery |
 | AAC wrapped type octets `ucp.checkout` (adapter §6) | what the deal capsule's digest is over |
+| `cll-checkpoint`, `cll-inclusion-proof` (interop-profile-v2 §6.2.1) and `cll-witness-receipt` with its check (§6.2.2) | a witness stamp (section 13.2), with this note's own rule for the logged entry |
+| the acknowledgment receipt (interop-profile-v2 §11.1.4) and the meaning of `acknowledges` (`spec/REGISTRY.md` §18, §19) | a countersignature (section 13.3) |
+| the Evidence Request answer (interop-profile-v2 §6.2) | the merchant's signed History card (section 14) |
 
 **New**, each with the gap in UCP it fills:
 
@@ -545,7 +611,10 @@ message.
 | checkout `terms` | UCP has no negotiated reference to the terms a deal is made on. |
 | order `deal` | UCP has no link from an order to a record of the deal. |
 | order `records[]` | UCP's events and adjustments carry no reference to a sealed record of themselves. |
-| `effect.type` values `ucp.terms`, `ucp.deal`, `ucp.order_entry` | AAC's Effect Record type registry has no value for these records (unregistered, informational). |
+| `effect.type` values `commerce.terms`, `commerce.deal`, `commerce.order_entry` | AAC's Effect Record type registry has no value for these records (unregistered, informational). |
+| artifact types `ucp.checkout`, `acp.checkout_session`, `ap2.checkout_mandate` (section 6) | AAC declares only `agent-action-capsule` as a reference type; these name the protocol object and the approval proof a deal cites. |
+| `proofs` on a record reference; the proof file `record-proofs/1` (section 13) | UCP has no place for stamps or countersignatures added after an order. |
+| `config.history_card`, `config.evidence_requests` (section 14) | UCP has no way for a merchant to point to its own track record. |
 
 ## 10. Relation to the UCP adapter profile and its vectors
 
@@ -570,7 +639,9 @@ evidencebook's UCP adapter (`adapter/ucp/` in action-state-group/evidencebook) i
 reference implementation. It already runs the AP2 and webhook checks this extension relies on.
 Reading the extension's member and checking the records it names, as sections 4 to 6 describe,
 is a new feature there. It is filed as a follow-up issue in evidencebook and is not part of this
-change. Any implementation that does the same implements the extension.
+change. capsule-evidence's reader (`go/store/adapter/ucp/evidence_link.go`) reads `2026-12-06`;
+reading `2026-12-16` is action-state-group/capsule-evidence#940. Any implementation that does
+the same implements the extension.
 
 ## 12. The example and its check
 
@@ -603,7 +674,7 @@ defines, and this note did not read that specification (AP2 lines 234-237).
    the synthetic mandate verifies with the platform key, embeds the response presented for
    consent, and matches the session's id, totals, line items and extension member; the extension
    member is the same in the response presented for consent and in the completed response; and
-   the deal capsule's `request_digest` is the JSON digest of that mandate string;
+   the deal capsule's `ap2.checkout_mandate` reference is the JSON digest of that mandate string;
 6. each webhook carries `Webhook-Id` and a numeric `Webhook-Timestamp`; its `Content-Digest`
    equals the SHA-256 of its body bytes; its RFC 9421 signature
    covers UCP's required components, `ucp-agent` included, and verifies under the key its
@@ -615,13 +686,28 @@ defines, and this note did not read that specification (AP2 lines 234-237).
    against the completed return;
 8. every capsule reference resolves to a capsule in `vectors/ucp-extension/` whose `capsule_id`,
    recomputed by the Python reference, equals both the carried id and the reference, whose
-   producer signature verifies, and whose key is the profile's record key; the deal capsule
-   commits to the completed checkout and to the mandate string; the ARD entry's `url` is the
+   producer signature verifies, and whose key is the profile's record key; the terms, deal and
+   order entry records pass one record check that has no protocol branch (section 6), the deal's
+   protocol reference equals its `response_digest` and names the carrying protocol, and it cites
+   the mandate string; the ARD entry's `url` is the
    business profile, and its commitment verifies by the carriers document's rules; the buyer
    card is the committed `standard_history/5` card it names, and its digest matches; the terms
    file recomputes to the terms capsule's `response_digest`; the ARD attestation carries every
    member carriers §5.1 lists;
-9. each check fails on a mutation made for it, with every other input left valid.
+9. each check fails on a mutation made for it, with every other input left valid;
+10. each proof file the order links is of the form of section 13.1 and holds nothing else, and
+    its stamps and countersignatures give the results section 13 defines: two witnesses, one of
+    them untimed, a damaged Receipt beside a passing one, a changed stamp, a stamp of another
+    record, a countersignature, one copied from another record, the merchant's own, no proof file
+    and an unfetchable one; adding a stamp leaves the order and the record byte for byte the
+    same;
+11. the merchant's History card is tied to the merchant as section 14 says, and is not when the
+    responder key is another merchant's or its signature fails;
+12. the ACP messages under `schemas/examples/ucp-extension/acp/` carry the same purchase (deal id,
+    terms capsule, item and total) and pass the same record check; they fail ACP's published
+    JSON Schema (`schemas/vendor/acp/`) at the extension's member and nowhere else, and pass with
+    its location admitted (section 15); the order inside the completed session carries no deal
+    reference.
 
 The example signs its capsules with Ed25519 only. The checker accepts a `record_kids` entry that
 is an Ed25519 key or an ML-DSA record key of the form of [section 3](#ml-dsa-record-keys), and
@@ -630,7 +716,208 @@ attribution for ML-DSA-65 and ML-DSA-87 on the records of `vectors/pq-mldsa/reco
 attributes the record, a wrong key or no key leaves the signature unchecked, and an entry that is
 not of the form of section 3 is not a record key.
 
-## 13. Boundary and open points
+## 13. Proof files
+
+A proof file holds what other parties say about one record after it was made: witness stamps and
+countersignatures. It is linked from the record's reference by `proofs` (section 5) and is
+outside both the order and the record, so adding to it changes neither. Its format names no
+commerce protocol. A purchase carried by ACP uses the same file (section 15).
+
+**Two different things.** A **witness stamp** says that the record existed by a time. The
+witness sees only hashes: the merchant sends it the 32-octet digest of a log checkpoint, never a
+record. A **countersignature** is another party's signature saying that it saw the record and
+holds it. It records receipt, never agreement, and never that the party checked anything. The
+countersigner sees the record, so the merchant opts in by sending it the record. Neither is
+called independent from its keys alone: a key the merchant holds is not independent, and any
+other key shows only "independence not shown", because one operator can hold several keys. Only
+the relying party's own knowledge of who runs a witness or countersigner can say more.
+
+### 13.1 The file
+
+```json
+{
+  "type": "record-proofs/1",
+  "record": { "type": "agent-action-capsule", "digest_alg": "SHA-256", "digest": "<capsule_id>" },
+  "stamps": [
+    { "checkpoint": "<base64url>", "inclusion_proof": "<base64url>",
+      "receipts": ["<base64url>", "<base64url>"] }
+  ],
+  "countersignatures": [
+    { "profile": "record-proofs/1", "acceptance_digest": "<capsule_id>",
+      "received_at": "2026-12-03T15:05:00Z", "receiver": "<64 hex>", "sig": "<128 hex>" }
+  ]
+}
+```
+
+- `type` (required): `record-proofs/1`.
+- `record` (required): the AAC typed digest reference of the record the file is about, with no
+  locator. A file whose `record` is not the reference that links to it is about another record.
+- `stamps` and `countersignatures` (each optional, possibly empty): the entries below. Base64url
+  is RFC 4648 §5 without padding.
+- No other member, at any level. The file holds only digests, signatures, the merchant's log
+  identity and the times the signers state. It holds no deal contents, amounts, items, names or
+  addresses.
+
+### 13.2 A witness stamp
+
+A stamp reuses the Checkpointed Local Log material of `spec/interop-profile-v2.md` unchanged in
+form, with this note's own rule for the logged entry:
+
+- `checkpoint`: a `cll-checkpoint` in the one form of interop-profile-v2 §6.2.1, signed by the
+  merchant's log key. For a public file its protected header carries `alg` EdDSA (-8), `kid` (the
+  32 octets of the log's Ed25519 public key) and CWT_Claims with only `iss` and `sub`, the
+  merchant's log identity, and its payload only the claims of CLL's Table 1.
+- `inclusion_proof`: a `cll-inclusion-proof` (§6.2.1) for the entry E, the 32 raw octets of the
+  record's `capsule_id`. This is this note's rule, not §6.2.1's: there the entry is an
+  artifact's digest. The leaf is SHA-256(0x00 || E), as there.
+- `receipts`: one or more `cll-witness-receipt` (§6.2.2), each a Receipt over the anchor digest
+  of `checkpoint`, SHA-256 over its octets. For a public file each carries in its protected header
+  only `alg`, `vds`, optionally `kid` (32 octets) and optionally CWT_Claims holding only `iat`, and
+  no private-use label.
+
+The checkpoint shows the merchant's log size, so a reader can roughly tell how busy the
+merchant is. That is the cost of a public stamp, and a merchant that minds it publishes stamps
+of checkpoints taken on a fixed schedule rather than at each record.
+
+A reader checks a stamp as follows, against its own witness policy (the form of §6.2.2):
+
+1. Decode the checkpoint by §6.2.1 step 7, and the inclusion proof. If either fails, or the
+   public-file restrictions above do not hold, the stamp does not verify.
+2. Compute the root from E as §6.2.1 step 12 says. If it is not a peak of the checkpoint's
+   `commitment`, the stamp does not verify: it is a stamp of another record.
+3. Check each Receipt by §6.2.2's procedure over the checkpoint's anchor digest. The stamp is
+   **verified** when one or more Receipts pass, **does not verify** when none passes and one or
+   more fail, and **not checked** otherwise (the policy lists no key for them). A Receipt that
+   fails takes nothing from one that passes.
+4. A verified stamp names each passing Receipt's witness and its registration time, the CWT
+   `iat`. A passing Receipt with no `iat` is "witnessed, no time", and cannot meet a rule that
+   needs a time. The checkpoint's own `issued_at` is the merchant's claim and is never reported
+   as a witnessed time.
+5. The checkpoint's log signature is checked under the merchant's record keys (section 6,
+   Attribution) and reported beside the stamp. What a stamp shows does not depend on it: a
+   witness registered a checkpoint whose commitment includes this `capsule_id`, so the record
+   existed by the registration time.
+
+### 13.3 A countersignature
+
+A countersignature is the acknowledgment receipt of interop-profile-v2 §11.1.4, reused as is,
+with `profile` `record-proofs/1` and `acceptance_digest` the record's `capsule_id`. `receiver` is
+the countersigner's key identifier (§5.2: the raw 32-byte Ed25519 key, 64 lowercase hex),
+`received_at` the time it states it saw the record, and `sig` its Ed25519 signature, verified
+strictly, over UTF-8 of JCS of the other four members. It carries the meaning of the Evidence
+Layer `acknowledges` link and the `acknowledged` predicate (`spec/REGISTRY.md` §18, §19): its
+author has seen and holds the target, receipt only. The disclosure bundle's `countersign/v1` is
+not used. It signs a statement of checks a countersigner recomputed over a whole Bundle, which
+saying "saw this record" does not establish.
+
+A reader checks that `profile` is `record-proofs/1`, that `acceptance_digest` is this record's
+`capsule_id` and that `sig` verifies under `receiver`. If any fails, the countersignature
+**does not verify**, for example one copied from another record's file. If all hold, it is
+**verified**, and the reader names the signer from its own directory of keys, or reports the key
+as unknown. A `receiver` that is one of the merchant's record keys is reported as the merchant's
+own, not independent. A reader shows a verified countersignature as "saw this record", never as
+"checked".
+
+### 13.4 Results, hosting and copies
+
+For each record the order links, a reader reports one of:
+
+- **no proof file**: the reference carries no `proofs`;
+- **could not fetch it**: the fetch fails, or what it returns is not JSON, not of the form of
+  section 13.1, or about another record; or
+- the file's stamps and countersignatures, each **verified**, **does not verify** or **not
+  checked** as above.
+
+None of these blocks, delays or fails the purchase. The merchant hosts the file, beside its
+records, and adds each stamp or countersignature as it arrives. The host need not be trusted: a
+changed stamp or signature fails its check against the witness's or countersigner's own key.
+The host can still drop an entry or take the file down. A buyer therefore saves a copy of the
+merchant's records and proof files when it checks them, and needs to host nothing itself.
+Fetches follow section 6's rules.
+
+## 14. The merchant's History card
+
+A buyer checks the merchant before it buys. The business profile's `history_card` (section 3)
+points to the merchant's own History card, and `evidence_requests` to the endpoint where the
+merchant answers Evidence Requests for more than the card. Either can be present without the
+other.
+
+`history_card.uri` serves the card's signed answer as an Evidence Request answer carries it: the
+response object of interop-profile-v2 §6.2, with the card as its `artifact`. A buyer takes the
+card as this merchant's only when all of these hold:
+
+1. the response's `sig` verifies under its `responder` key;
+2. `responder` is the raw Ed25519 key of a `keys[]` entry that `record_kids` names in the same
+   profile the buyer read the link from;
+3. `artifact_digest` is the SHA-256 of the `artifact` octets, and the card is of
+   `history_card.form`.
+
+An answer from `evidence_requests` is tied to the merchant the same way. A card that cannot be
+fetched, does not verify or is not tied to that merchant counts as no card. A card statement
+(the company copy of `standard-history-v0.md` §13) is an optional registration. A buyer that
+receives none says nothing about one. A statement that does not pass is reported as such, or not
+at all, and is never a defect of the card. A card is the merchant's own record of its history:
+what it shows is what the card's form defines, and a new or thin card shows little.
+
+## 15. The same records under ACP
+
+ACP 2026-04-17 runs the same purchase with a checkout session and an order (`spec/adapters/acp-v0.md`
+§2.1, §2.2). The records are the same records. Only the place that carries their links
+differs, and one record check serves both protocols: the terms capsule is identical, and the
+deal and entry records follow section 6 with no rule of their own. The deal's protocol reference
+is typed `acp.checkout_session`, and it cites no approval proof: ACP 2026-04-17 has no AP2
+mandate.
+
+**The carrier.** The member is the same object as under UCP. ACP's extensions framework names an
+extension and the fields it adds as `$.<SchemaName>.<field>` paths (`rfcs/rfc.extensions.md`
+§3.4), so the example declares the extension `org.agentactioncapsule.evidence_link` with
+`extends` `$.CheckoutSession.evidence_link` and `$.Order.evidence_link`:
+
+- **Checkout session:** `evidence_link` carries `deal_id` and `terms` as section 4 says.
+- **The order inside the completed session:** `completeCheckoutSession` returns a
+  `CheckoutSessionWithOrder` that embeds the order. The deal capsule commits to that body, so its
+  order member carries `deal_id` only and no `deal`, as UCP's completed checkout carries no deal
+  reference (section 4).
+- **Order events:** each order the merchant POSTs (`postOrderEvents`) carries `deal_id`, `deal`
+  and `records` as section 5 says. A `fulfillment_event` target names an entry of an order's
+  `fulfillments[].events[]` by its `id`, which names exactly one entry in the order; an
+  `adjustment` target names an entry of `adjustments[]`.
+
+**What ACP does not allow yet.** ACP's published JSON Schema rejects unknown members on the
+checkout session (`CheckoutSessionBase`) and on the order (`Order`): both are
+`additionalProperties: false`. ACP's extensions framework lets an extension add a field to a
+schema it names by path, and lists checkout targets only (`rfcs/rfc.extensions.md` §3.4.2,
+"Common Schema Targets": the create, update and complete requests, the session and the response
+envelope). It names no order target, so an order field needs ACP's agreement, proposed in
+agentic-commerce-protocol#340. The example therefore shows both: the ACP
+messages fail ACP's published schema at the extension's member and nowhere else, and pass once
+the member's location is admitted. Nothing in this section is ACP text.
+
+**What ACP's objects prove.** ACP 2026-04-17 defines no signature by the merchant over the
+session or the order (`spec/adapters/acp-v0.md` §2, §3). The merchant's signed records are then
+the only signed account of the deal, and a third party checks them as section 6 says.
+
+## 16. Versions
+
+`2026-12-16` changes these things from `2026-12-06`:
+
+| What | `2026-12-06` | `2026-12-16` |
+|---|---|---|
+| Record types | `ucp.terms`, `ucp.deal`, `ucp.order_entry` | `commerce.terms`, `commerce.deal`, `commerce.order_entry` |
+| The protocol | implied by the names | one typed reference on the deal (section 6) |
+| The AP2 mandate | the deal's `effect.request_digest`, always present with AP2 | an optional typed reference; `request_digest` absent |
+| Proof files | none | `proofs` on the deal and on each order entry record (section 13) |
+| The merchant's card | none | `history_card` and `evidence_requests` in the profile `config` (section 14) |
+
+The `2026-12-06` schema is unchanged and stays published. A record keeps the names it was made
+with: a capsule's `effect.type` is part of its `capsule_id`, so renaming would make it another
+record. A reader that verifies a `ucp.*` record reads it by the `2026-12-06` rules, also when the
+merchant's profile has since moved to `2026-12-16` and the entry that linked the record is no
+longer there: the names themselves say which rules apply. A record whose names and shape do not
+match each other, such as `commerce.deal` with the mandate in `request_digest`, matches neither
+version.
+
+## 17. Boundary and open points
 
 The extension carries records and the means to check them. It carries no scores, ratings,
 limits or verdicts, no pricing beyond UCP's own payment fields, and nothing about any registry.
@@ -645,8 +932,15 @@ Open points:
   left to a later version.
 - **Card holder binding** (section 4): tying a card's responder to the buyer is outside this
   extension.
-- **Effect types** (section 6): registering `ucp.terms`, `ucp.deal` and `ucp.order_entry` would
-  be an AAC registry request, a separate step.
+- **Effect types and artifact types** (section 6): registering `commerce.terms`,
+  `commerce.deal` and `commerce.order_entry`, and the artifact types `ucp.checkout`,
+  `acp.checkout_session` and `ap2.checkout_mandate`, would be AAC registry requests, a separate
+  step.
+- **ACP order field** (section 15): ACP names no extension target on the order, so the order
+  member needs ACP's agreement (agentic-commerce-protocol#340).
+- **Who runs the witnesses** (section 13): a stamp is worth what the reader's trust in its
+  witness is worth. This note does not decide who runs them; the example's witnesses are test
+  keys.
 - **Publication**: the schema URL resolves only once the schema is served at
   `agentactioncapsule.org`. Until then the extension can be exercised only with a local copy, as
   the example does.
