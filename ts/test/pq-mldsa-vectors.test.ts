@@ -513,7 +513,7 @@ describe("pq-mldsa record vectors", () => {
       );
       const want = item.expected.verdict;
       expect(verdict).toBe(
-        capable
+        canVerify
           ? want
           : want === "authored"
             ? "unchecked"
