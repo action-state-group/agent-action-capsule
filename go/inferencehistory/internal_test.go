@@ -246,7 +246,7 @@ func TestTableOKUnderRevision2(t *testing.T) {
 // later answer that changes or drops a published audit cell fails it.
 func TestPeriodFixedCoversReceiptAuditCounts(t *testing.T) {
 	cell := func(v uint64) any {
-		return map[string]any{"unit": "receipt_audits", "label": "self_reported", "dimension": nil, "value": v}
+		return map[string]any{"unit": "receipt_audits", "label": "self_reported", "dimension": map[string]any{"result": "passed"}, "value": v}
 	}
 	pc := map[string]any{"periods": []any{}}
 	at := checkpoint("2026-10-02T00:00:00Z", 3)

@@ -55,6 +55,10 @@ const Profile2 = "inference-service-history/2"
 // Profile2 applies to it.
 const Profile3 = "inference-service-history/3"
 
+// Profile4 is /3 with the optional counts member receipt_audit_counts and the
+// unit receipt_audits (ISH §4.3, §5.4). Every rule of Profile3 applies to it.
+const Profile4 = "inference-service-history/4"
+
 // WitnessRead is the last entry of a Profile3 definition's reads, what
 // witness_named reads (ISH §4.1).
 const WitnessRead = "node: witness configuration when each checkpoint was cut"
@@ -66,9 +70,11 @@ const (
 	WitnessPending = "card.witness_pending"
 )
 
-// revision is the number of the profile revision a definition names: 0 to 3.
+// revision is the number of the profile revision a definition names: 0 to 4.
 func revision(d any) int {
 	switch get(d, "profile") {
+	case Profile4:
+		return 4
 	case Profile3:
 		return 3
 	case Profile1:
@@ -371,7 +377,7 @@ func historyProperties(pins Pins, d any, env map[string]any) map[string]string {
 	}
 	props["history_card_content"] = status(cardContent(pins, env))
 	props["units"] = status(unitsOK(d, env))
-	props["labels"] = status(labelsOK(pins, env))
+	props["labels"] = status(labelsOK(pins, d, env))
 	if str(get(d, "level")) == Standard {
 		props["period_alignment"] = status(periodsOK(d, env) && verdictPeriodsOK(d, env))
 		props["period_anchor"] = status(anchorOK(d, env))
@@ -398,7 +404,7 @@ func definitionForm(d any) bool {
 	default:
 		return false
 	}
-	if (m["profile"] != Profile && m["profile"] != Profile1 && m["profile"] != Profile2 && m["profile"] != Profile3) || m["kind"] != "projection" || !equal(m["embeds"], []any{"history_card/1"}) ||
+	if (m["profile"] != Profile && m["profile"] != Profile1 && m["profile"] != Profile2 && m["profile"] != Profile3 && m["profile"] != Profile4) || m["kind"] != "projection" || !equal(m["embeds"], []any{"history_card/1"}) ||
 		!equal(m["subjects"], []any{"full_history"}) {
 		return false
 	}
@@ -527,7 +533,7 @@ func artifactForm(d any, env map[string]any) bool {
 	if !hasKeys(a, want) {
 		return false
 	}
-	for _, kind := range checkKinds {
+	for _, kind := range kindsOf(d) {
 		if _, ok := kindTables(env, kind); !ok {
 			return false
 		}
@@ -832,7 +838,7 @@ func unitsOK(d any, env map[string]any) bool {
 			return false
 		}
 	}
-	for _, kind := range checkKinds {
+	for _, kind := range kindsOf(d) {
 		tables, wellFormed := kindTables(env, kind)
 		if !wellFormed {
 			return false
@@ -907,7 +913,7 @@ func exchangesShown(pins Pins, env map[string]any) []ExchangeShown {
 
 // labelsOK is ISH §7.3: no label is stronger than its evidence. A Standard
 // count is the node's own statement.
-func labelsOK(pins Pins, env map[string]any) bool {
+func labelsOK(pins Pins, d any, env map[string]any) bool {
 	all, wellFormed := cells(env)
 	if !wellFormed {
 		return false
@@ -917,7 +923,7 @@ func labelsOK(pins Pins, env map[string]any) bool {
 			return false
 		}
 	}
-	for _, kind := range checkKinds {
+	for _, kind := range kindsOf(d) {
 		tables, wellFormed := kindTables(env, kind)
 		if !wellFormed {
 			return false

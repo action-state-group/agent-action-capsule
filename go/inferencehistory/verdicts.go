@@ -19,16 +19,34 @@ const periodCounts = "period_counts"
 type checkKind struct {
 	member, check, signer, unit string
 	results                     []string
+	// flat is a kind with one cell per result and no model dimension or total
+	// (the receipt audits, ISH §5.4); the others list a cell per model hash and
+	// the result's total.
+	flat bool
+	// since is the first profile revision that has the member; an earlier
+	// definition's member of that name is the host's own and is left unread.
+	since int
 }
 
 var (
 	refereeVerdict = checkKind{"verdict_counts", "referee_verdict", "checker", "referee_verdicts",
-		[]string{"corroborated", "contradicted", "inconclusive", "not_comparable"}}
-	receiptAudit = checkKind{"receipt_audit_counts", "receipt_audit", "auditor", "receipt_audits",
-		[]string{"passed", "failed"}}
+		[]string{"corroborated", "contradicted", "inconclusive", "not_comparable"}, false, 0}
+	receiptAudit = checkKind{"receipt_audit_counts", "receipt_audit", "requesting_node", "receipt_audits",
+		[]string{"passed", "failed"}, true, 4}
 	// checkKinds is the closed list; a member of any other kind is not read.
 	checkKinds = []checkKind{refereeVerdict, receiptAudit}
 )
+
+// kindsOf is the kinds of the closed list that the definition's revision has.
+func kindsOf(d any) []checkKind {
+	var out []checkKind
+	for _, kind := range checkKinds {
+		if revision(d) >= kind.since {
+			out = append(out, kind)
+		}
+	}
+	return out
+}
 
 // verdictTable is one result's cells in one period.
 type verdictTable struct {
@@ -65,6 +83,19 @@ func kindTables(env map[string]any, kind checkKind) ([]verdictTable, bool) {
 		}
 		next := 0
 		for _, result := range kind.results {
+			if kind.flat {
+				// One cell, its dimension the result alone.
+				if next == len(listed) {
+					return nil, false
+				}
+				cell := asMap(listed[next])
+				if dimension := asMap(cell["dimension"]); len(dimension) != 1 || dimension["result"] != result {
+					return nil, false
+				}
+				next++
+				out = append(out, verdictTable{total: cell})
+				continue
+			}
 			var table verdictTable
 			last := ""
 			// The model hashes in increasing order, then the one total.
@@ -105,7 +136,7 @@ func kindTables(env map[string]any, kind checkKind) ([]verdictTable, bool) {
 // definition's policy and lists the periods period_counts does, which
 // periodsOK checks.
 func verdictPeriodsOK(d any, env map[string]any) bool {
-	for _, kind := range checkKinds {
+	for _, kind := range kindsOf(d) {
 		if !kindPeriodsOK(d, env, kind) {
 			return false
 		}
@@ -140,16 +171,21 @@ func verdictFloorOK(d any, env map[string]any) bool {
 		return false
 	}
 	rev := revision(d)
-	for _, kind := range checkKinds {
+	for _, kind := range kindsOf(d) {
 		tables, wellFormed := kindTables(env, kind)
 		if !wellFormed {
 			return false
 		}
 		for _, table := range tables {
 			for _, cell := range table.cells() {
-				if !verdictCellOK(cell, floor) {
+				if !verdictCellOK(cell, floor) || (kind.flat && cell["suppressed"] == "complementary") {
 					return false
 				}
+			}
+			if kind.flat {
+				// One cell and no total across results: only the floor acts
+				// (ISH §5.4), so §6.2 items 3, 5 and 6 have nothing to act on.
+				continue
 			}
 			if rev == 0 {
 				if !verdictTable0OK(table, floor) {

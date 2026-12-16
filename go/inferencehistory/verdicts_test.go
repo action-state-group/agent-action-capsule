@@ -94,6 +94,10 @@ func withMembers(t *testing.T, profile string, members ...countMember) inference
 		declared = append(declared, m.name)
 	}
 	sort.Strings(declared)
+	witnessed := profile == inferencehistory.Profile3 || profile == inferencehistory.Profile4
+	if witnessed {
+		definition["reads"] = append(definition["reads"].([]any), inferencehistory.WitnessRead)
+	}
 	digest := evidencerequest.Digest(encode(definition))
 
 	reply := object([]byte(c.Reply))
@@ -117,6 +121,9 @@ func withMembers(t *testing.T, profile string, members ...countMember) inference
 		artifact[m.name] = member
 	}
 	artifact["declared"] = slices.Clone(toAny(declared))
+	if witnessed {
+		artifact["witness_named"] = true
+	}
 	artifact["derivation"] = digest
 
 	request := object([]byte(c.Request))
@@ -258,24 +265,20 @@ func toAny(in []string) []any {
 	return out
 }
 
-func auditCell(result, hash string, value any, why string) obj {
-	c := verdictCell(result, hash, value, why)
-	c["unit"] = "receipt_audits"
+// auditCell is one flat cell of a receipt audit table: the result alone is its
+// dimension (ISH §5.4).
+func auditCell(result string, value any, why string) obj {
+	c := obj{"dimension": obj{"result": result}, "label": "self_reported", "unit": "receipt_audits", "value": value}
+	if why != "" {
+		c["suppressed"] = why
+	}
 	return c
 }
 
-// heldAudits is one period's cells that break no rule: the passed table
-// given, then an empty table for failed.
-func heldAudits(passed ...any) []any {
-	return append(append([]any{}, passed...), auditCell("failed", "", nil, "below_floor"))
-}
-
-func publishedAudits() []any {
-	return []any{
-		auditCell("passed", hashA, uint64(6), ""),
-		auditCell("passed", hashB, uint64(7), ""),
-		auditCell("passed", "", uint64(13), ""),
-	}
+// heldAudits is one period's cells that break no rule: passed published, failed
+// withheld below the floor.
+func heldAudits() []any {
+	return []any{auditCell("passed", uint64(7), ""), auditCell("failed", nil, "below_floor")}
 }
 
 func refereeMember(change func(obj)) countMember {
@@ -283,28 +286,38 @@ func refereeMember(change func(obj)) countMember {
 }
 
 func auditMember(change func(obj)) countMember {
-	return countMember{"receipt_audit_counts", "receipt_audits", "receipt_audit", "auditor", heldAudits(publishedAudits()...), change}
+	return countMember{"receipt_audit_counts", "receipt_audits", "receipt_audit", "requesting_node", heldAudits(), change}
 }
 
-// An audit-only history and an audit-plus-referee history are read, and adding
-// the audit counts leaves the referee count's checks as they were.
+// An audit-only history and an audit-plus-referee history are read under /4, and
+// adding the audit counts leaves the referee count's checks as they were.
 func TestReceiptAuditCountsAreRead(t *testing.T) {
-	for _, profile := range []string{inferencehistory.Profile, inferencehistory.Profile1, inferencehistory.Profile2} {
-		only := withMembers(t, profile, auditMember(nil))
-		assert.Empty(t, failedProperties(only), profile)
-		assert.True(t, only.Accepted, profile)
-		both := withMembers(t, profile, refereeMember(nil), auditMember(nil))
-		assert.Empty(t, failedProperties(both), profile)
-		assert.True(t, both.Accepted, profile)
-		referee := withMembers(t, profile, refereeMember(nil))
-		assert.Equal(t, referee.Properties, both.Properties, profile)
-	}
+	only := withMembers(t, inferencehistory.Profile4, auditMember(nil))
+	assert.Empty(t, failedProperties(only))
+	assert.True(t, only.Accepted)
+	both := withMembers(t, inferencehistory.Profile4, refereeMember(nil), auditMember(nil))
+	assert.Empty(t, failedProperties(both))
+	assert.True(t, both.Accepted)
+	referee := withMembers(t, inferencehistory.Profile4, refereeMember(nil))
+	assert.Equal(t, referee.Properties, both.Properties)
+	assert.Equal(t, 4, both.Witness.Revision)
+}
+
+// Before /4 a member named receipt_audit_counts is the host's own and is left
+// unread, so nothing in it can fail a check.
+func TestReceiptAuditCountsBeforeRevision4AreTheHostsOwn(t *testing.T) {
+	r := withMembers(t, inferencehistory.Profile3, auditMember(func(m obj) {
+		m["signed_by"] = "anything"
+		m["host"] = "own"
+	}))
+	assert.Empty(t, failedProperties(r))
 }
 
 // Each kind's member names exactly its own check and signer, unit, results and
 // floor rules: a kind is never read in another's slot, and the checks that
 // read the referee member read the audit member the same way.
 func TestReceiptAuditCountsFailEachCheck(t *testing.T) {
+	cellOf := func(m obj, i int) obj { return m["periods"].([]any)[0].(obj)["cells"].([]any)[i].(obj) }
 	for _, c := range []struct {
 		name, property string
 		members        func() []countMember
@@ -319,30 +332,57 @@ func TestReceiptAuditCountsFailEachCheck(t *testing.T) {
 			m.name, m.unit = "receipt_audit_counts", "receipt_audits"
 			return []countMember{m}
 		}},
-		{"a foreign signer", "artifact_form", func() []countMember {
+		{"signed by the node", "artifact_form", func() []countMember {
+			return []countMember{auditMember(func(m obj) { m["signed_by"] = "node" })}
+		}},
+		{"signed by the checker", "artifact_form", func() []countMember {
 			return []countMember{auditMember(func(m obj) { m["signed_by"] = "checker" })}
 		}},
 		{"another check", "artifact_form", func() []countMember {
 			return []countMember{auditMember(func(m obj) { m["check"] = "referee_verdict" })}
 		}},
-		{"a referee result in the audit member", "artifact_form", func() []countMember {
-			return []countMember{auditMember(func(m obj) { firstCell(m)["dimension"].(obj)["result"] = "corroborated" })}
+		{"a referee result", "artifact_form", func() []countMember {
+			return []countMember{auditMember(func(m obj) { cellOf(m, 0)["dimension"].(obj)["result"] = "corroborated" })}
+		}},
+		{"a model dimension", "artifact_form", func() []countMember {
+			return []countMember{auditMember(func(m obj) { cellOf(m, 0)["dimension"].(obj)["model_hash"] = hashA })}
+		}},
+		{"results out of order", "artifact_form", func() []countMember {
+			return []countMember{auditMember(func(m obj) {
+				cells := m["periods"].([]any)[0].(obj)["cells"].([]any)
+				cells[0], cells[1] = cells[1], cells[0]
+			})}
+		}},
+		{"a total across results", "artifact_form", func() []countMember {
+			return []countMember{auditMember(func(m obj) {
+				p := m["periods"].([]any)[0].(obj)
+				p["cells"] = append(p["cells"].([]any), auditCell("passed", uint64(9), ""))
+			})}
 		}},
 		{"another unit", "units", func() []countMember {
-			return []countMember{auditMember(func(m obj) { firstCell(m)["unit"] = "referee_verdicts" })}
+			return []countMember{auditMember(func(m obj) { cellOf(m, 0)["unit"] = "referee_verdicts" })}
 		}},
 		{"a stronger label", "labels", func() []countMember {
-			return []countMember{auditMember(func(m obj) { firstCell(m)["label"] = "peer_confirmed" })}
+			return []countMember{auditMember(func(m obj) { cellOf(m, 0)["label"] = "peer_confirmed" })}
 		}},
 		{"a period left out", "period_alignment", func() []countMember {
 			return []countMember{auditMember(func(m obj) { m["periods"] = []any{} })}
 		}},
+		{"another policy", "period_alignment", func() []countMember {
+			return []countMember{auditMember(func(m obj) { m["policy"] = strings.Repeat("0", 64) })}
+		}},
 		{"a value under the floor", "period_floor", func() []countMember {
-			return []countMember{auditMember(func(m obj) { firstCell(m)["value"] = uint64(4) })}
+			return []countMember{auditMember(func(m obj) { cellOf(m, 0)["value"] = uint64(4) })}
+		}},
+		{"a withheld cell with a value", "period_floor", func() []countMember {
+			return []countMember{auditMember(func(m obj) { cellOf(m, 1)["value"] = uint64(2) })}
+		}},
+		{"complementary withholding", "period_floor", func() []countMember {
+			return []countMember{auditMember(func(m obj) { cellOf(m, 1)["suppressed"] = "complementary" })}
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			r := withMembers(t, inferencehistory.Profile, c.members()...)
+			r := withMembers(t, inferencehistory.Profile4, c.members()...)
 			assert.Equal(t, []string{c.property}, failedProperties(r))
 			assert.False(t, r.Accepted)
 		})

@@ -33,14 +33,17 @@
 //! checker signs it. Which verdicts qualify is the caller's, from its own log.
 //!
 //! **Check kinds.** The count members are a closed list, [`KINDS`]: the referee
-//! verdicts above and, beside them, the receipt audits of the member
-//! `receipt_audit_counts` ([`receipt_audit_counts`] derives it), which count in
-//! their own unit and results, are signed by the auditor and are never added to
-//! the referee count. A definition carries either member or both;
-//! [`artifact_with_members`] builds the artifact of any such definition, and
-//! [`artifact_with_verdicts`] only that of one carrying `verdict_counts` alone.
-//! A member names exactly its own kind's check and signer, and any other kind
-//! is refused.
+//! verdicts above and, under [`PROFILE_4`] only, the receipt audits of the
+//! member `receipt_audit_counts` (ISH §4.3, §5.4; [`receipt_audit_counts`]
+//! derives it): the audits a requesting node sealed about exchanges the node
+//! served, signed by the `requesting_node`, counted in their own unit
+//! `receipt_audits`, one cell for `passed` and one for `failed` with no model
+//! and no total, withheld below the floor and never added to the referee count.
+//! A definition carries either member or both; [`artifact_with_members`]
+//! builds the artifact of any such definition, and [`artifact_with_verdicts`]
+//! only that of one carrying `verdict_counts` alone. A member names exactly its
+//! own kind's check and signer, and any other kind is refused. Which audits
+//! qualify, and each attempt counted once, is the caller's, from its own log.
 //!
 //! **Which period a record is in.** The one the first checkpoint covering it
 //! commits into (ISH §6.1). A checkpoint commits into the period holding its
@@ -68,8 +71,13 @@ pub const PROFILE_2: &str = "inference-service-history/2";
 /// `reads` that ends with [`WITNESS_READ`] (§4.1). Every rule of `/2`
 /// applies.
 pub const PROFILE_3: &str = "inference-service-history/3";
-/// The last entry of a [`PROFILE_3`] definition's `reads`, what
-/// `witness_named` reads (ISH §4.1).
+/// `/3` with the optional counts member `receipt_audit_counts` and the unit
+/// `receipt_audits` (ISH §4.3, §5.4). Every rule of `/3` applies, so a `/4`
+/// artifact carries `witness_named` and a `/4` definition's `reads` ends with
+/// [`WITNESS_READ`] too.
+pub const PROFILE_4: &str = "inference-service-history/4";
+/// The last entry of a [`PROFILE_3`] or [`PROFILE_4`] definition's `reads`,
+/// what `witness_named` reads (ISH §4.1).
 pub const WITNESS_READ: &str = "node: witness configuration when each checkpoint was cut";
 
 /// Why a History cannot be derived at this anchor.
@@ -198,6 +206,12 @@ pub struct CheckKind {
     what: &'static str,
     /// What one cell is a result of, for a refusal's words.
     cell_of: &'static str,
+    /// Whether each result is a table of one cell per model hash and a total
+    /// (the referee verdicts), or the one cell of the result (the receipt
+    /// audits, ISH §5.4): the dimension is then `{"result"}` alone.
+    by_model: bool,
+    /// The one revision that has the member, `None` for every revision.
+    only_in: Option<&'static str>,
 }
 
 /// The four results of a referee verdict, in the order cells are listed
@@ -209,7 +223,8 @@ pub const VERDICT_RESULTS: [&str; 4] = [
     "not_comparable",
 ];
 
-/// The results of a receipt audit, in the order cells are listed.
+/// The results of a receipt audit, in the order cells are listed (ISH §5.4);
+/// an `unverified` audit never counts.
 pub const AUDIT_RESULTS: [&str; 2] = ["passed", "failed"];
 
 /// The referee verdicts a node holds (ISH §4.3, §5.3): the member `/4` and
@@ -222,18 +237,23 @@ pub const REFEREE_VERDICT: CheckKind = CheckKind {
     results: &VERDICT_RESULTS,
     what: "referee verdicts signed by the checker",
     cell_of: "a referee verdict",
+    by_model: true,
+    only_in: None,
 };
 
-/// The receipt audit results a node holds, counted separately from the
-/// referee verdicts and never added to them.
+/// The receipt audits a node holds that its requesting nodes sealed (ISH
+/// §5.4), under [`PROFILE_4`] only: counted separately from the referee
+/// verdicts and never added to them, one cell per result and no model.
 pub const RECEIPT_AUDIT: CheckKind = CheckKind {
     member: "receipt_audit_counts",
     check: "receipt_audit",
-    signed_by: "auditor",
+    signed_by: "requesting_node",
     unit: "receipt_audits",
     results: &AUDIT_RESULTS,
-    what: "receipt audits signed by the auditor",
+    what: "receipt audits signed by the requesting node",
     cell_of: "a receipt audit",
+    by_model: false,
+    only_in: Some(PROFILE_4),
 };
 
 /// The closed list of kinds a definition may count, in the order their
@@ -313,7 +333,7 @@ impl Definition {
         {
             return Err(bad("not exactly the members of a Standard definition"));
         }
-        let profile = [PROFILE_0, PROFILE_1, PROFILE_2, PROFILE_3]
+        let profile = [PROFILE_0, PROFILE_1, PROFILE_2, PROFILE_3, PROFILE_4]
             .into_iter()
             .find(|p| d["profile"] == json!(p));
         if profile.is_none()
@@ -366,7 +386,7 @@ impl Definition {
         let counts_unit = json!([{"where": "periods[].cells[]", "unit": UNIT}]);
         let kinds: Vec<&'static CheckKind> = KINDS
             .into_iter()
-            .filter(|k| names.contains(&k.member))
+            .filter(|k| names.contains(&k.member) && k.only_in.is_none_or(|p| profile == Some(p)))
             .collect();
         if sorted != declared_members(&kinds)
             || members
@@ -399,7 +419,7 @@ impl Definition {
             return Err(bad("history_card is not a required member"));
         }
         let witness_read = json!(WITNESS_READ);
-        if profile == Some(PROFILE_3) {
+        if matches!(profile, Some(PROFILE_3 | PROFILE_4)) {
             union.push(&witness_read);
         }
         if d["reads"].as_array().map(|r| r.iter().collect::<Vec<_>>()) != Some(union) {
@@ -428,7 +448,7 @@ impl Definition {
     }
 
     /// The profile revision the definition names: [`PROFILE_0`],
-    /// [`PROFILE_1`], [`PROFILE_2`] or [`PROFILE_3`].
+    /// [`PROFILE_1`], [`PROFILE_2`], [`PROFILE_3`] or [`PROFILE_4`].
     pub fn profile(&self) -> &'static str {
         self.profile
     }
@@ -437,11 +457,17 @@ impl Definition {
     /// items 3, 5 and 6): `verdicts` for a verdict result's table.
     fn rule(&self, verdicts: bool) -> Rule {
         match (self.profile, verdicts) {
-            (PROFILE_2 | PROFILE_3, _) => Rule::OnePair,
+            (PROFILE_2 | PROFILE_3 | PROFILE_4, _) => Rule::OnePair,
             (PROFILE_1, _) => Rule::Pinned,
             (_, true) => Rule::Verdicts0,
             (_, false) => Rule::Plain,
         }
+    }
+
+    /// Whether the revision has the artifact member `witness_named` (ISH
+    /// §8.2): `/3` and `/4`.
+    fn has_witness_named(&self) -> bool {
+        matches!(self.profile, PROFILE_3 | PROFILE_4)
     }
 
     /// The digest that names the definition on the wire.
@@ -570,17 +596,44 @@ pub fn verdict_counts(
     kind_counts(&REFEREE_VERDICT, def, chain, verdict)
 }
 
-/// The `receipt_audit_counts` member at the anchor `chain.last()`, as
-/// [`verdict_counts`] derives its own: `audit(i)` is the `(model_hash,
-/// result)` the receipt audit held at leaf `i` gives, `None` for a record that
-/// is no qualifying audit; `result` is one of [`AUDIT_RESULTS`], and a record
-/// naming another is not counted. Never added to the referee verdicts.
+/// The `receipt_audit_counts` member at the anchor `chain.last()` (ISH §5.4),
+/// over the same periods as [`period_counts`]. `audit(i)` is the result of the
+/// receipt audit held at leaf `i` that counts, `None` for a record that does
+/// not: a record of an attempt already counted, an `unverified` one, or one
+/// that fails §5.4 items 1 and 2 are the caller's to exclude, from its own
+/// log. `result` is one of [`AUDIT_RESULTS`], and a record naming another is
+/// not counted. Each period lists `passed` then `failed`, one cell each, with
+/// no model and no total, withheld below the floor; never added to the
+/// referee verdicts. A definition of any revision but [`PROFILE_4`], or one
+/// without the member, is `capacity_exceeded`.
 pub fn receipt_audit_counts(
     def: &Definition,
     chain: &[Cut<'_>],
-    audit: &dyn Fn(u64) -> Option<(String, String)>,
+    audit: &dyn Fn(u64) -> Option<String>,
 ) -> Result<Value, Refusal> {
-    kind_counts(&RECEIPT_AUDIT, def, chain, audit)
+    if !def.has(&RECEIPT_AUDIT) {
+        return Err(Refusal::CapacityExceeded);
+    }
+    let keyed = |leaf: u64| audit(leaf).filter(|r| AUDIT_RESULTS.contains(&r.as_str()));
+    let (first_period, counted) = count_periods(def, chain, &keyed)?;
+    let floor = def.policy.floor;
+    let rows = counted
+        .iter()
+        .map(|by| {
+            AUDIT_RESULTS
+                .iter()
+                .map(|result| {
+                    let n = by.get(*result).copied().unwrap_or(0);
+                    let why = (n < floor).then_some("below_floor");
+                    cell_json(json!({ "result": result }), RECEIPT_AUDIT.unit, n, why)
+                })
+                .collect()
+        })
+        .collect();
+    let mut member = period_list(def, first_period, rows)?;
+    member["check"] = json!(RECEIPT_AUDIT.check);
+    member["signed_by"] = json!(RECEIPT_AUDIT.signed_by);
+    Ok(member)
 }
 
 fn kind_counts(
@@ -957,7 +1010,7 @@ pub fn artifact_witnessed(
     stream: &str,
     log_size: u64,
 ) -> Result<Vec<u8>, Refusal> {
-    if !def.kinds.is_empty() || def.profile != PROFILE_3 {
+    if !def.kinds.is_empty() || !def.has_witness_named() {
         return Err(Refusal::CapacityExceeded);
     }
     build_artifact(
@@ -1014,7 +1067,7 @@ pub fn artifact_with_verdicts_witnessed(
     stream: &str,
     log_size: u64,
 ) -> Result<Vec<u8>, Refusal> {
-    if def.kinds != [&REFEREE_VERDICT] || def.profile != PROFILE_3 {
+    if def.kinds != [&REFEREE_VERDICT] || !def.has_witness_named() {
         return Err(Refusal::CapacityExceeded);
     }
     build_artifact(
@@ -1052,7 +1105,7 @@ pub fn artifact_with_members(
     given.sort_unstable_by_key(|k| k.member);
     if def.kinds.is_empty()
         || given != def.kinds
-        || (def.profile != PROFILE_3 && witness_named.is_some())
+        || (!def.has_witness_named() && witness_named.is_some())
     {
         return Err(Refusal::CapacityExceeded);
     }
@@ -1081,7 +1134,7 @@ fn build_artifact(
 ) -> Result<Vec<u8>, Refusal> {
     // `witness_named` is a /3 member and a /3 artifact always has it (ISH
     // §8.2); a /3 answer without the value is refused whole (§8.4).
-    if def.profile == PROFILE_3 && witness_named.is_none() {
+    if def.has_witness_named() && witness_named.is_none() {
         return Err(Refusal::PolicyDeclined);
     }
     let card_value: Value = serde_json::from_slice(card).map_err(|_| Refusal::CapacityExceeded)?;
@@ -1207,7 +1260,7 @@ pub fn check_artifact(
     let want_declared = declared_members(&def.kinds);
     let mut want_sorted = artifact_keys(&def.kinds);
     // ISH §8.2: under /3 a boolean `witness_named`, outside `declared`.
-    let witness_named = if def.profile == PROFILE_3 {
+    let witness_named = if def.has_witness_named() {
         want_sorted.push("witness_named");
         Some(
             art.get("witness_named")
@@ -1364,6 +1417,9 @@ fn check_kind(
     {
         return Err(bad(&format!("not a count of {}", kind.what)));
     }
+    if !kind.by_model {
+        return check_flat(kind, def, member, chain);
+    }
     let mut out = Vec::new();
     for (from, to, cells) in check_periods(def, member, &["check", "signed_by"], chain)? {
         let list = cells.as_array().ok_or_else(|| bad("cells is not a list"))?;
@@ -1443,6 +1499,79 @@ fn check_kind(
                 "a cell is for no result of {}, or out of order",
                 kind.cell_of
             )));
+        }
+        out.push(VerdictPeriod {
+            from,
+            to,
+            cells: checked,
+        });
+    }
+    Ok(out)
+}
+
+/// [`check_kind`] for a kind with one cell per result (ISH §5.4): each period
+/// lists exactly the kind's results in order, each cell's dimension is
+/// `{"result"}` alone, in the kind's unit and labelled `self_reported`, and a
+/// cell is published at or over the floor or withheld `below_floor` with no
+/// value; there is no total across results, so §6.2 items 3, 5 and 6 have
+/// nothing to act on.
+fn check_flat(
+    kind: &CheckKind,
+    def: &Definition,
+    member: &Value,
+    chain: &[Cut<'_>],
+) -> Result<Vec<VerdictPeriod>, String> {
+    let bad = |why: &str| format!("artifact_form: {}: {why}", kind.member);
+    let floor = def.policy.floor;
+    let mut out = Vec::new();
+    for (from, to, cells) in check_periods(def, member, &["check", "signed_by"], chain)? {
+        let list = cells.as_array().ok_or_else(|| bad("cells is not a list"))?;
+        if list.len() != kind.results.len() {
+            return Err(bad(&format!(
+                "a period does not list one cell for each result of {}",
+                kind.cell_of
+            )));
+        }
+        let mut checked = Vec::with_capacity(list.len());
+        for (cell, &result) in list.iter().zip(kind.results) {
+            let c = cell.as_object().ok_or_else(|| bad("a cell is malformed"))?;
+            if c.get("dimension") != Some(&json!({ "result": result })) {
+                return Err(bad(&format!(
+                    "a cell is for no result of {}, or out of order",
+                    kind.cell_of
+                )));
+            }
+            if c.get("unit").and_then(Value::as_str) != Some(kind.unit) {
+                return Err(format!(
+                    "units: a cell counts in another unit than {}",
+                    kind.unit
+                ));
+            }
+            if c.get("label").and_then(Value::as_str) != Some(LABEL) {
+                return Err(format!("labels: a count is labelled other than {LABEL}"));
+            }
+            let value =
+                match (c.get("value"), c.get("suppressed").and_then(Value::as_str)) {
+                    (Some(Value::Null), Some("below_floor")) if c.len() == 5 => {
+                        Err("below_floor".to_string())
+                    }
+                    (Some(v), None) if c.len() == 4 => match v.as_u64() {
+                        Some(n) if n >= floor => Ok(n),
+                        Some(_) => {
+                            return Err("period_floor: a published cell is below the floor".into())
+                        }
+                        None => return Err("period_floor: a value is not a count".into()),
+                    },
+                    _ => return Err(
+                        "period_floor: a cell is neither published nor withheld below the floor"
+                            .into(),
+                    ),
+                };
+            checked.push(VerdictCell {
+                result: result.to_string(),
+                model_hash: None,
+                value,
+            });
         }
         out.push(VerdictPeriod {
             from,
