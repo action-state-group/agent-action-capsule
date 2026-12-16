@@ -390,8 +390,9 @@ export type ReceiptVerification =
  * RFC 6962 leaf hash) under `publicKeySpki` (DER SubjectPublicKeyInfo, an
  * Ed25519 key for EdDSA or a P-256 key for ES256). The receipt must be a
  * tag-18 COSE_Sign1 with a detached payload, protected `vds` 1
- * (RFC9162_SHA256) and `alg` EdDSA (-8) or ES256 (-7), and the alg fixes the
- * key type (ES256 only under a P-256 key, EdDSA only under Ed25519), as
+ * (RFC9162_SHA256) and `alg` EdDSA (-8), Ed25519 (-19) or ES256 (-7), and the alg
+ * fixes the key type (ES256 only under a P-256 key, EdDSA and Ed25519 only
+ * under an Ed25519 key, both checked strictly), as
  * vectors/bundle/strict/README.md "COSE Receipts" states. Never throws, except ComputationFailedError.
  */
 export async function verifyCoseReceipt(

@@ -397,8 +397,9 @@ pub fn checkpoint_digest(signed: &SignedCheckpoint) -> String {
     .digest()
 }
 
-/// The two signature algorithms a receipt may declare: COSE `alg` -8 (EdDSA,
-/// Ed25519 here) and -7 (ES256).
+/// The signature algorithms a receipt may declare: COSE `alg` -8 (EdDSA,
+/// Ed25519 here) or -19 (Ed25519, RFC 9864), both read as `EdDSA`, and -7
+/// (ES256).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Algorithm {
     EdDSA,

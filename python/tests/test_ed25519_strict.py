@@ -198,12 +198,28 @@ def test_transparent_receipt_alg_19_is_strict_too(tmp_path):
     assert report.receipt_verified is False
     assert "receipt EdDSA signature is not strict Ed25519" in report.substrate_errors
 
-    genuine = base64.b64decode(g.alg19_receipt(leaf)["receipt_b64"])
+    # A complete -19 receipt (RFC 9943 headers) anchors the statement, and a
+    # -19 receipt with a flipped signature does not.
+    from scitt_cose.receipt import build_receipt
+
+    from agent_action_capsule.transparent import LEGACY_RECEIPT_IAT_CUTOFF
+
     witness_pem = _ed25519_pem(g.raw_public(g.CLL_WITNESS))
+    common = {
+        "leaf_entry_hex": leaf, "leaf_index": 0, "tree_entries_hex": [leaf], "alg": "Ed25519",
+        "log_private_key_pem": g.private_pem(g.CLL_WITNESS), "iss": "did:web:ts.example", "sub": "s",
+        "kid": b"k", "iat": LEGACY_RECEIPT_IAT_CUTOFF + 1,
+    }
+    genuine = build_receipt(**common)
     assert verify_receipt(genuine, leaf_entry_hex=leaf, log_public_key_pem=witness_pem).ok
-    # The hand-made receipt lacks the RFC 9943 headers, so it is not anchored;
-    # what matters here is that the strict check passes it.
     report = _transparent(tmp_path, _statement(KEY.sign, {394: [genuine]}), _ed25519_pem(KEY_RAW), witness_pem, leaf)
-    assert "receipt EdDSA signature is not strict Ed25519" not in report.substrate_errors
-    flipped = base64.b64decode(g.alg19_receipt(leaf, flip_signature=True)["receipt_b64"])
+    assert report.receipt_verified is True
+    assert report.attestation_tier == "anchored"
+    import cbor2
+
+    parts = list(cbor2.loads(genuine).value)
+    parts[3] = bytes([parts[3][0] ^ 1]) + parts[3][1:]
+    flipped = cbor2.dumps(cbor2.CBORTag(18, parts))
     assert not verify_receipt(flipped, leaf_entry_hex=leaf, log_public_key_pem=witness_pem).ok
+    report = _transparent(tmp_path, _statement(KEY.sign, {394: [flipped]}), _ed25519_pem(KEY_RAW), witness_pem, leaf)
+    assert report.receipt_verified is False
