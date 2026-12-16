@@ -120,9 +120,13 @@ carries the shelf log's coverage start
 `/3` with no deal left out for want of a witness time (`Derivation4`), or
 `standard_history/5` (section 14), which is `/4` counting every deal in the
 window, shop purchases paid up front included, in a `shop_preauth` tally
-(`Derivation5`).
-All are at parity with the Python reference
-`agent_action_capsule.standard_history`, and all run
+(`Derivation5`), or `standard_history/6` (section 15), which is `/5` with the
+counts by kind added in `returns`, `condition_claims`, `deliveries` and
+`kind_not_stated` (`Derivation6`; its deal entries carry `returns`, its rows
+`kind` and `stated_by`, and its disputes `row_kind`).
+`/1` to `/5` are at parity with the Python reference
+`agent_action_capsule.standard_history`, `/6` with the company's
+`evidencebook.standard_history`, and all run
 the company-held `standard-history-v0` vectors.
 
 ## Controller binding v0
