@@ -136,7 +136,7 @@ together.
 | `vectors/interop-profile-v2/` | `spec/interop-profile-v2.md` (`evidence-interop/2`) | respond, verify | 79 |
 | `vectors/interop-profile-v2-requirement-facts/` | `spec/interop-profile-v2.md` §8.3 | evaluate | 2 |
 | `vectors/cll-material/` | `spec/interop-profile-v2.md` §6.2.1 | respond, verify | 184 |
-| `vectors/anchor-witness-v1/` | `spec/interop-profile-v1.md` §6.2.2 | verify | 74 |
+| `vectors/anchor-witness-v1/` | `spec/interop-profile-v2.md` §6.2.2 | verify | 74 |
 | `vectors/coverage-declaration-v0/` | `spec/interop-profile-v2.md` §6.7 | evaluate, verify | 13 |
 | `vectors/controller-binding-v0/` | `spec/controller-binding-v0.md` | verify | 65 |
 | `vectors/person-signature-v0/` | `spec/person-signature-v0.md` | verify | 55 |
