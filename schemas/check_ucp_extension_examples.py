@@ -1469,7 +1469,6 @@ def check_12_acp_legacy(world: World, _v: Validator | None) -> list[str]:
             any("not signed by a record key the business profile names" not in f for f in unbound):
         out.append(f"with no key binding the records are not reported unattributed only: {unbound[:2]}")
     return out
-    return out
 
 
 CHECKS: list[tuple[str, Callable[[World, Validator | None], list[str]]]] = [
