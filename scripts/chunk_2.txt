@@ -1,0 +1,15 @@
+    try:
+        for v in SECRETS:
+            os.environ.pop(v, None)
+        os.environ[var] = secrets[var]
+        yield
+    finally:
+        for v, value in saved.items():
+            os.environ.pop(v, None)
+            if value is not None:
+                os.environ[v] = value
+
+
+def hit_paths(kind, trusted, snapshot, key, secrets):
+    """The raw hit locations ("path:line...") the trusted scanner reports for *snapshot*."""
+    var = NEEDS[kind]
