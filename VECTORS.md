@@ -3,7 +3,8 @@
 Informative. This index points at the conformance vector corpora and never
 redefines a vector: a corpus is authoritative for the specification it names,
 and the specification is the source of truth. Listing a set here makes it
-normative for nothing and claims no adoption.
+normative for nothing and claims no adoption. What a run must match to claim
+conformance to a draft is in [`CONFORMANCE.md`](CONFORMANCE.md).
 
 Each row gives the set's path, its owning specification, the SDK verbs it
 exercises, and its case count. The verb column is an informative reading, not a
