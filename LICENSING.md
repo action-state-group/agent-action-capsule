@@ -63,8 +63,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ================================================================================
 3. APACHE-2.0 CODE
    (code brought in under its original license, from other Action State Group
-   repositories or, for schemas/vendor/ucp/, from the Universal Commerce
-   Protocol; nothing was relicensed)
+   repositories or, for schemas/vendor/ucp/ and schemas/vendor/acp/, from the
+   Universal Commerce Protocol and the Agentic Commerce Protocol; nothing was
+   relicensed)
 ================================================================================
 
 The following paths are licensed under the Apache License, Version 2.0 (see
@@ -87,6 +88,9 @@ and by this listing. Any other file carrying that header is Apache-2.0 too.
 - schemas/vendor/ucp/: unmodified JSON Schemas of the Universal Commerce
   Protocol (https://github.com/Universal-Commerce-Protocol/ucp), with UCP's own
   LICENSE beside them. Their files carry no per-file header.
+- schemas/vendor/acp/: an unmodified JSON Schema of the Agentic Commerce
+  Protocol (https://github.com/agentic-commerce-protocol/agentic-commerce-protocol),
+  with ACP's own LICENSE and NOTICE beside it. It carries no per-file header.
 
 The conformance vectors those implementations read (vectors/evidence-request/)
 remain BSD-3-Clause under section 2.
