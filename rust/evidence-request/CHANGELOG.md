@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.10.0 — 2026-12-16
+
+Tag `crates/evidence-request-v0.10.0`. Everything after `crates/evidence-request-v0.9.1`. Pull requests: #995 (COSE alg -19).
+
+- go, ts, python, rust, evidence-request: every COSE receipt verifier accepts alg -19 (Ed25519, RFC 9864) beside -8 (EdDSA). A -19 receipt is held to an Ed25519 key and to the same strict Ed25519 check as -8; a -8 receipt verifies as before. This covers the witness receipts (`VerifyCOSEReceipt`, `VerifyCOSEReceiptUnder`, the anchor and re-anchor paths, `verify_transparent`, the anchor client) and the OKP COSE_Key `alg` label. Producer Envelopes stay at -8 (AAC draft -07): `-19` is a receipt-only alias and an envelope carrying it is still `envelope_algorithm_mismatch`. python: the `transparent`, `anchor` and `dev` extras need scitt-cose `>=0.6.0`, the first release that verifies an Ed25519 receipt under -19. New shared vectors: `pos-witness-cll-alg-19`, `neg-witness-cll-alg-19-bad-signature` and `neg-witness-cll-alg-19-small-order-key` in `vectors/bundle/strict/`, and five `*ed25519-19*` cases in `vectors/anchor-witness-v1/`. The witness itself keeps emitting -8 until these are released (#994).
+
 ## 0.9.1 — 2026-12-15
 
 Tag `crates/evidence-request-v0.9.1`.
