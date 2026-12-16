@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Count term hits in a listed set of pull requests, without printing any.
+
+Run by .github/workflows/scan-merged-terms.yml (workflow_dispatch only). The two secret term
+lists arrive in the LEAK_LINT_TERMS and NEUTRALITY_TERMS environment variables; the pull
+requests to scan arrive in INVENTORY. This repository and its Actions logs are public, so the
+only things printed are aggregate counts per repository and a total: never a pull request
+number, path, hash, term or line, and a scanner's error is reported by exception type only.
+
+INVENTORY holds entries separated by whitespace or commas:
+
+    <repo>#<number>@<merge-sha>            a merged pull request, compared with its first parent
+    <repo>#<number>@<head-sha>:<base-sha>  an open pull request, compared with a frozen base
+
+<repo> must be one of SCANNERS. Each repository is cloned over HTTPS without a token (all are
+public) and each change is checked out and scanned by that repository's own scanner, which is
+pinned to a reviewed commit (PINS) and loaded from there, never from the scanned change. A
+scanner sees only the one secret it needs. Every parsed term is registered with ::add-mask::
+before any scan, as a second line of defence.
+
+Exit 0 = everything scanned, no hit; 1 = hit(s); 2 = something could not be scanned.
+"""
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+
+ROOT = Path(__file__).resolve().parents[1]
+LEAK, NEUTRALITY = "LEAK_LINT_TERMS", "NEUTRALITY_TERMS"
+SECRETS = (LEAK, NEUTRALITY)
+
+# The scanners that run on each repository's changes, and the one secret each kind needs.
+SCANNERS = {
+    "action-state-group/capsule-viewer": ["leak"],
+    "action-state-group/agent-action-capsule": ["leak", "neutrality-py"],
+    "Mesh-LLM/capsules-plugin": ["neutrality-mjs"],
+}
+NEEDS = {"leak": LEAK, "neutrality-py": NEUTRALITY, "neutrality-mjs": NEUTRALITY}
+
+# Reviewed commits of the foreign scanners (main of each repository on 2026-12-15). This
+# repository's own scanners come from the checkout the workflow runs on (ROOT).
+PINS = {
+    "action-state-group/capsule-viewer": "92f91273327c897529da1f7866999f2faa4b8494",
+    "Mesh-LLM/capsules-plugin": "eafcffb45e3afe6ff7a12fa9afac66db91675240",
+}
+SELF = "action-state-group/agent-action-capsule"
+
+NODE = """
+const m = await import(process.argv[1]);
+const found = m.scan(process.argv[2], m.compile(m.parseTerms(process.env.NEUTRALITY_TERMS)));
+process.stdout.write(JSON.stringify(found.map((o) => o.where)));
+"""
+
+ENTRY = re.compile(r"^(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(?P<n>\d+)@(?P<sha>[0-9a-f]{40})(?::(?P<base>[0-9a-f]{40}))?$")
+SAFE_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "GIT_TERMINAL_PROMPT")
+
+
+def clone_url(repo):
+    return f"https://github.com/{repo}.git"
+
+
+def clean_env():
+    """The environment for a child process: never either secret."""
+    env = {k: os.environ[k] for k in SAFE_ENV if k in os.environ}
