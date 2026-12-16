@@ -1,0 +1,73 @@
+    if repo == SELF:
+        return ROOT, snapshot
+    pin = PINS[repo]
+    run("git", "checkout", "-q", "--detach", pin, cwd=clone)
+    if run("git", "rev-parse", "HEAD", cwd=clone).decode().strip() != pin:
+        raise RuntimeError("scanner commit mismatch")
+    return clone, snapshot
+
+
+def ensure_commit(snapshot, number, sha):
+    """Make *sha* available: an open pull request's head may live only on its pull ref."""
+    try:
+        run("git", "cat-file", "-e", f"{sha}^{{commit}}", cwd=snapshot)
+    except RuntimeError:
+        run("git", "fetch", "-q", "origin", f"refs/pull/{number}/head", cwd=snapshot)
+        run("git", "cat-file", "-e", f"{sha}^{{commit}}", cwd=snapshot)
+
+
+def scan_repo(repo, entries, trusted, snapshot, secrets):
+    """Counts for one repository: (scanned, failed, changed files, hit files, hit pull requests)."""
+    scanned = failed = files = hit_files = hit_prs = 0
+    for number, sha, base in entries:
+        try:
+            if base:
+                ensure_commit(snapshot, number, sha)
+            changed, here = scan_change(repo, trusted, snapshot, base or f"{sha}^1", sha, f"{number}", secrets)
+        except BaseException as exc:  # a scanner exits on a bad list; never echo its text
+            if isinstance(exc, KeyboardInterrupt):
+                raise
+            print(f"{repo}: a pull request was NOT SCANNED ({type(exc).__name__})")
+            failed += 1
+            continue
+        scanned += 1
+        files += len(changed)
+        hit_files += len(here)
+        hit_prs += bool(here)
+    return scanned, failed, files, hit_files, hit_prs
+
+
+def main(env=None):
+    env = os.environ if env is None else env
+    try:
+        entries = parse_inventory(env.get("INVENTORY", ""))
+        terms = all_terms(env)
+        secrets = {v: env[v] for v in SECRETS}
+    except Exception as exc:
+        print(f"Bad input ({type(exc).__name__}): INVENTORY, LEAK_LINT_TERMS and NEUTRALITY_TERMS must be set and valid.")
+        return 2
+    for line in mask_lines(terms):
+        print(line)
+    totals = [0, 0, 0, 0, 0]
+    by_repo = {}
+    for repo, number, sha, base in entries:
+        by_repo.setdefault(repo, []).append((number, sha, base))
+    with tempfile.TemporaryDirectory() as tmp:
+        for repo, items in by_repo.items():
+            try:
+                trusted, snapshot = prepare(repo, tmp)
+            except Exception as exc:
+                print(f"{repo}: NOT SCANNED, {len(items)} pull request(s) ({type(exc).__name__} while preparing)")
+                totals[1] += len(items)
+                continue
+            counts = scan_repo(repo, items, trusted, snapshot, secrets)
+            print(f"{repo}: scanned {counts[0]} of {len(items)} pull requests, {counts[2]} changed files, "
+                  f"{counts[3]} file(s) with a hit in {counts[4]} pull request(s)")
+            totals = [a + b for a, b in zip(totals, counts)]
+    print(f"total: scanned {totals[0]} of {len(entries)} pull requests, {totals[3]} file(s) with a hit "
+          f"in {totals[4]} pull request(s), {totals[1]} not scanned")
+    return 2 if totals[1] else 1 if totals[3] else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
