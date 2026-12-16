@@ -949,8 +949,10 @@ record. The record's own signed names and shape say which rules apply: a `ucp.*`
 by the `2026-12-06` rules and a `commerce.*` record by the `2026-12-16` rules, whatever version
 the merchant's profile entry now names. A different version in that entry is not a failure: an
 order open when the merchant upgraded still links its earlier records. A deal finishes under the
-version it started with, so the order entry records of a `ucp.deal` stay `ucp.order_entry`, also
-after the upgrade. A record whose names and shape do not match each other, such as
+version it started with, and it starts with its terms capsule, so the terms record is one of the
+deal's records. A checkout opened on `ucp.terms` that completes after the upgrade makes a
+`ucp.deal`, its order entry records stay `ucp.order_entry`, and a new checkout under
+`2026-12-16` needs the merchant to issue `commerce.terms` first. A record whose names and shape do not match each other, such as
 `commerce.deal` with the mandate in `request_digest`, matches neither version, and so does a
 deal whose records mix the two sets of names.
 
