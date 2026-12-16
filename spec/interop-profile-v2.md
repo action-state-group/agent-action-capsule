@@ -3571,9 +3571,11 @@ changed, P-66 what it deferred, P-68 the strict Ed25519 rule, and P-69, P-70 and
 - **P-73** The Receipt `alg` -19 (§6.2.2). RFC 9864 registers -19 as the fully specified Ed25519
   algorithm beside the polymorphic EdDSA (-8). A Receipt MAY carry `alg` -19 beside -8 and -7: a
   witness policy key for either is the same Ed25519 key, and -19 is held to the same strict
-  verification as -8. This changes no signing input, canonical byte rule, member name, status or §8
-  mapping, so it keeps `evidence-interop/2` (§3.1). The checkpoint statement (§6.2.1 step 8) and the
-  Producer Envelope stay at EdDSA (-8); `alg` -19 in either is refused.
+  verification as -8. The signing-input construction (RFC 9052 §4.4) is unchanged, and the
+  protected header, whichever `alg` it holds, is what is signed. No canonical byte rule, member
+  name, status or §8 mapping changes, so this keeps `evidence-interop/2` (§3.1). The checkpoint
+  statement's `alg` rule (§6.2.1 step 8, `NOT_CHECKED` for any `alg` but -8) and the Producer
+  Envelope's algorithm set are unchanged, and neither admits -19.
 
 ## References
 
