@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.20.0 — 2026-12-16
+
+Tag `crates/agent-action-capsule-v0.20.0`. Everything after `crates/agent-action-capsule-v0.19.0`. Pull requests: #991, #995 (COSE alg -19).
+
+- Go (`inferencehistory`) and Rust (`inference_history`): `inference-service-history/4` and a closed list of check kinds for the optional count members of a Standard History (#990; evidencebook `spec/inference-service-history-profile-v0.md` §4.3, §5.3, §5.4). `/4` is `/3` plus the optional member `receipt_audit_counts` (check `receipt_audit`, signed by `requesting_node`, unit `receipt_audits`): per period one cell for `passed` and one for `failed`, dimension `{"result"}` alone, no model and no total, withheld `below_floor` under the floor, labelled `self_reported` and never added to the referee count. `verdict_counts` is unchanged, so a definition that names only it keeps its digest and its count; each member names exactly its own check and signer, a definition may carry either member or both, and before `/4` a member of that name is the host's own (Rust refuses it at `definition_form`, Go leaves it unread).
+- **Breaking**, Rust: `PROFILE_4`, `CheckKind`, `KINDS`, `REFEREE_VERDICT`, `RECEIPT_AUDIT` and `AUDIT_RESULTS` are new, `Counts` gains `audits`, `Definition::has_receipt_audit_counts` reads the member, `receipt_audit_counts` derives it from the results of the audits the caller counts, and `artifact_with_members` builds an artifact that carries any of the kinds. `artifact`, `artifact_with_verdicts` and their witnessed forms refuse (`capacity_exceeded`) a definition that also counts audits.
+- Go: `Profile4` is new, `period_fixed` covers each kind's member, and `receipt_audits` joins the unit list.
+
+- go, ts, python, rust, evidence-request: every COSE receipt verifier accepts alg -19 (Ed25519, RFC 9864) beside -8 (EdDSA). A -19 receipt is held to an Ed25519 key and to the same strict Ed25519 check as -8; a -8 receipt verifies as before. This covers the witness receipts (`VerifyCOSEReceipt`, `VerifyCOSEReceiptUnder`, the anchor and re-anchor paths, `verify_transparent`, the anchor client) and the OKP COSE_Key `alg` label. Producer Envelopes stay at -8 (AAC draft -07): `-19` is a receipt-only alias and an envelope carrying it is still `envelope_algorithm_mismatch`. python: the `transparent`, `anchor` and `dev` extras need scitt-cose `>=0.6.0`, the first release that verifies an Ed25519 receipt under -19. New shared vectors: `pos-witness-cll-alg-19`, `neg-witness-cll-alg-19-bad-signature` and `neg-witness-cll-alg-19-small-order-key` in `vectors/bundle/strict/`, and five `*ed25519-19*` cases in `vectors/anchor-witness-v1/`. The witness itself keeps emitting -8 until these are released (#994).
+
 ## 0.19.0 — 2026-12-15
 
 Tag `crates/agent-action-capsule-v0.19.0`.

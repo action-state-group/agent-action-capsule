@@ -70,7 +70,7 @@ two match.
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
 pip install agent-action-capsule
-git clone --depth 1 --branch python/v0.23.0 https://github.com/action-state-group/agent-action-capsule
+git clone --depth 1 --branch python/v0.24.0 https://github.com/action-state-group/agent-action-capsule
 cd agent-action-capsule
 
 # a known-good conformance vector  ->  ok: True (one info finding: chain checks need a store)

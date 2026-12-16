@@ -12,6 +12,36 @@ each says which tags it matches.
 
 ## Unreleased
 
+## ts 0.22.0 — 2026-12-16
+
+Tag `ts/v0.22.0`. Everything after `ts/v0.21.0`. Pull requests: #986, #998 (pure-JavaScript ML-DSA fallback for Safari), #993, #995 (COSE alg -19). The Rust crates keep their own changelogs.
+
+- ts: the verification page's "not checked" sentence for an ML-DSA record now says "because this browser cannot check ML-DSA signatures (producer_signature_unchecked)" instead of "no ML-DSA verifier is available here"; the reason code is unchanged (#985).
+
+- ts: ML-DSA-65 and ML-DSA-87 producer signatures are now checked in browsers without WebCrypto ML-DSA (Safari, iOS) by a pure-JavaScript verifier, `@noble/post-quantum` 0.7.1 (a new dependency, verification only, not independently audited). WebCrypto is still used first; a fallback that cannot load or throws leaves the signature `unchecked`, never verified. `verifyProducerEnvelope` results carry `checker` (`webcrypto` or `noble-post-quantum`); new `verifyWithKeyChecked` and `probeMlDsaNative`; `probeMlDsa` and `mldsaAvailable` now count the fallback. The Node floor is 20.19 (noble's). The valid and forged vectors run through the fallback in WebKit (#987).
+
+- go, ts: the standard-history card readers (`go/standardhistory`, `checkStandardHistoryCard` and the deal checks in `ts/src/standard-history-reader.ts`) read `standard_history/6`, the commerce card with counts by kind (`returns`, `condition_claims`, `deliveries`, `kind_not_stated`), as the company spec §15 defines it (#992).
+
+- go, ts, python, rust, evidence-request: every COSE receipt verifier accepts alg -19 (Ed25519, RFC 9864) beside -8 (EdDSA). A -19 receipt is held to an Ed25519 key and to the same strict Ed25519 check as -8; a -8 receipt verifies as before. This covers the witness receipts (`VerifyCOSEReceipt`, `VerifyCOSEReceiptUnder`, the anchor and re-anchor paths, `verify_transparent`, the anchor client) and the OKP COSE_Key `alg` label. Producer Envelopes stay at -8 (AAC draft -07): `-19` is a receipt-only alias and an envelope carrying it is still `envelope_algorithm_mismatch`. python: the `transparent`, `anchor` and `dev` extras need scitt-cose `>=0.6.0`, the first release that verifies an Ed25519 receipt under -19. New shared vectors: `pos-witness-cll-alg-19`, `neg-witness-cll-alg-19-bad-signature` and `neg-witness-cll-alg-19-small-order-key` in `vectors/bundle/strict/`, and five `*ed25519-19*` cases in `vectors/anchor-witness-v1/`. The witness itself keeps emitting -8 until these are released (#994).
+
+## python 0.24.0 — 2026-12-16
+
+Tag `python/v0.24.0`. Everything after `python/v0.23.0`. Pull requests: #995 (COSE alg -19). The Rust crates keep their own changelogs.
+
+- go, ts, python, rust, evidence-request: every COSE receipt verifier accepts alg -19 (Ed25519, RFC 9864) beside -8 (EdDSA). A -19 receipt is held to an Ed25519 key and to the same strict Ed25519 check as -8; a -8 receipt verifies as before. This covers the witness receipts (`VerifyCOSEReceipt`, `VerifyCOSEReceiptUnder`, the anchor and re-anchor paths, `verify_transparent`, the anchor client) and the OKP COSE_Key `alg` label. Producer Envelopes stay at -8 (AAC draft -07): `-19` is a receipt-only alias and an envelope carrying it is still `envelope_algorithm_mismatch`. python: the `transparent`, `anchor` and `dev` extras need scitt-cose `>=0.6.0`, the first release that verifies an Ed25519 receipt under -19. New shared vectors: `pos-witness-cll-alg-19`, `neg-witness-cll-alg-19-bad-signature` and `neg-witness-cll-alg-19-small-order-key` in `vectors/bundle/strict/`, and five `*ed25519-19*` cases in `vectors/anchor-witness-v1/`. The witness itself keeps emitting -8 until these are released (#994).
+
+## go 0.31.0 — 2026-12-16
+
+Tag `go/v0.31.0`. Everything after `go/v0.30.0`. Pull requests: #991, #993, #995 (COSE alg -19). The Rust crates keep their own changelogs.
+
+- Go (`inferencehistory`) and Rust (`inference_history`): `inference-service-history/4` and a closed list of check kinds for the optional count members of a Standard History (#990; evidencebook `spec/inference-service-history-profile-v0.md` §4.3, §5.3, §5.4). `/4` is `/3` plus the optional member `receipt_audit_counts` (check `receipt_audit`, signed by `requesting_node`, unit `receipt_audits`): per period one cell for `passed` and one for `failed`, dimension `{"result"}` alone, no model and no total, withheld `below_floor` under the floor, labelled `self_reported` and never added to the referee count. `verdict_counts` is unchanged, so a definition that names only it keeps its digest and its count; each member names exactly its own check and signer, a definition may carry either member or both, and before `/4` a member of that name is the host's own (Rust refuses it at `definition_form`, Go leaves it unread).
+- **Breaking**, Rust: `PROFILE_4`, `CheckKind`, `KINDS`, `REFEREE_VERDICT`, `RECEIPT_AUDIT` and `AUDIT_RESULTS` are new, `Counts` gains `audits`, `Definition::has_receipt_audit_counts` reads the member, `receipt_audit_counts` derives it from the results of the audits the caller counts, and `artifact_with_members` builds an artifact that carries any of the kinds. `artifact`, `artifact_with_verdicts` and their witnessed forms refuse (`capacity_exceeded`) a definition that also counts audits.
+- Go: `Profile4` is new, `period_fixed` covers each kind's member, and `receipt_audits` joins the unit list.
+
+- go, ts: the standard-history card readers (`go/standardhistory`, `checkStandardHistoryCard` and the deal checks in `ts/src/standard-history-reader.ts`) read `standard_history/6`, the commerce card with counts by kind (`returns`, `condition_claims`, `deliveries`, `kind_not_stated`), as the company spec §15 defines it (#992).
+
+- go, ts, python, rust, evidence-request: every COSE receipt verifier accepts alg -19 (Ed25519, RFC 9864) beside -8 (EdDSA). A -19 receipt is held to an Ed25519 key and to the same strict Ed25519 check as -8; a -8 receipt verifies as before. This covers the witness receipts (`VerifyCOSEReceipt`, `VerifyCOSEReceiptUnder`, the anchor and re-anchor paths, `verify_transparent`, the anchor client) and the OKP COSE_Key `alg` label. Producer Envelopes stay at -8 (AAC draft -07): `-19` is a receipt-only alias and an envelope carrying it is still `envelope_algorithm_mismatch`. python: the `transparent`, `anchor` and `dev` extras need scitt-cose `>=0.6.0`, the first release that verifies an Ed25519 receipt under -19. New shared vectors: `pos-witness-cll-alg-19`, `neg-witness-cll-alg-19-bad-signature` and `neg-witness-cll-alg-19-small-order-key` in `vectors/bundle/strict/`, and five `*ed25519-19*` cases in `vectors/anchor-witness-v1/`. The witness itself keeps emitting -8 until these are released (#994).
+
 ## ts 0.21.0 — 2026-12-15
 
 Tag `ts/v0.21.0`. Everything after `ts/v0.20.1`. The Rust crates keep their own changelogs.

@@ -1,1 +1,0 @@
-- go, ts: the standard-history card readers (`go/standardhistory`, `checkStandardHistoryCard` and the deal checks in `ts/src/standard-history-reader.ts`) read `standard_history/6`, the commerce card with counts by kind (`returns`, `condition_claims`, `deliveries`, `kind_not_stated`), as the company spec §15 defines it (#992).
