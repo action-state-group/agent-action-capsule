@@ -1,0 +1,15 @@
+
+
+def scan_change(repo, trusted, snapshot, base, sha, key, secrets):
+    """(files the change touches, those of them with a hit) for *sha* compared with *base*."""
+    run("git", "checkout", "-q", "--force", sha, cwd=snapshot)
+    changed = {os.fsdecode(p) for p in run(
+        "git", "diff", "--name-only", "-z", "--no-renames", "--diff-filter=d",
+        base, sha, cwd=snapshot).split(b"\0") if p}
+    entries = []
+    for kind in SCANNERS[repo]:
+        entries += hit_paths(kind, trusted, snapshot, key, secrets)
+    # A path may itself hold ":12:", so each entry is resolved to the one tracked path that it
+    # starts with, followed by ":<digit>", never parsed; two candidates fail the scan.
+    tracked = {os.fsdecode(p) for p in run("git", "ls-files", "-z", cwd=snapshot).split(b"\0") if p}
+    found = set()
