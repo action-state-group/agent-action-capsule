@@ -4,20 +4,51 @@ package inferencehistory
 
 import "github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 
-// The optional verdict counts member (ISH §4.3, §5.3): the referee verdicts a
-// node holds about itself, over the same periods as period_counts. Each period
-// lists, for each result of verdictResults in order, one cell per model hash in
-// hash order and then the result's total; each result is a table of its own
-// under the floor. It is read as the Rust inference_history module reads it.
-const (
-	periodCounts  = "period_counts"
-	verdictCounts = "verdict_counts"
-	verdictUnit   = "referee_verdicts"
-	verdictCheck  = "referee_verdict"
-	verdictSigner = "checker"
+// The optional count members of the closed list of check kinds (ISH §4.3,
+// §5.3, §5.4): the referee verdicts a node holds about itself, and, from
+// Profile4, its receipt audits, each over the same periods as period_counts.
+// Each period of the referee verdicts lists, for each result in order, one
+// cell per model hash in hash order and then the result's total, each result a
+// table of its own under the floor. Each period of the receipt audits lists
+// one cell per result, passed then failed, whose dimension is the result
+// alone: no model and no total, and only the floor acts. They are read as the
+// Rust inference_history module reads them. A member names exactly its own
+// kind's check and signer, so no kind is read in another's slot.
+const periodCounts = "period_counts"
+
+// checkKind is one kind of check a count member counts: the member, the check
+// and signer it names, its unit and its results in the order cells are listed.
+type checkKind struct {
+	member, check, signer, unit string
+	results                     []string
+	// flat is a kind with one cell per result and no model dimension or total
+	// (the receipt audits, ISH §5.4); the others list a cell per model hash and
+	// the result's total.
+	flat bool
+	// since is the first profile revision that has the member; an earlier
+	// definition's member of that name is the host's own and is left unread.
+	since int
+}
+
+var (
+	refereeVerdict = checkKind{"verdict_counts", "referee_verdict", "checker", "referee_verdicts",
+		[]string{"corroborated", "contradicted", "inconclusive", "not_comparable"}, false, 0}
+	receiptAudit = checkKind{"receipt_audit_counts", "receipt_audit", "requesting_node", "receipt_audits",
+		[]string{"passed", "failed"}, true, 4}
+	// checkKinds is the closed list; a member of any other kind is not read.
+	checkKinds = []checkKind{refereeVerdict, receiptAudit}
 )
 
-var verdictResults = []string{"corroborated", "contradicted", "inconclusive", "not_comparable"}
+// kindsOf is the kinds of the closed list that the definition's revision has.
+func kindsOf(d any) []checkKind {
+	var out []checkKind
+	for _, kind := range checkKinds {
+		if revision(d) >= kind.since {
+			out = append(out, kind)
+		}
+	}
+	return out
+}
 
 // verdictTable is one result's cells in one period.
 type verdictTable struct {
@@ -29,17 +60,17 @@ func (t verdictTable) cells() []map[string]any {
 	return append(append([]map[string]any(nil), t.parts...), t.total)
 }
 
-// verdictTables reads the artifact's verdict_counts in its one shape, which is
-// artifact_form's to check: it returns false for any other, and no table when
-// the artifact does not carry the member.
-func verdictTables(env map[string]any) ([]verdictTable, bool) {
-	raw, present := asMap(env["artifact"])[verdictCounts]
+// kindTables reads the artifact's member of one kind in its one shape, which
+// is artifact_form's to check: it returns false for any other, and no table
+// when the artifact does not carry the member.
+func kindTables(env map[string]any, kind checkKind) ([]verdictTable, bool) {
+	raw, present := asMap(env["artifact"])[kind.member]
 	if !present {
 		return nil, true
 	}
 	member := asMap(raw)
 	if !hasKeys(member, []string{"check", "signed_by", "policy", "periods"}) ||
-		member["check"] != verdictCheck || member["signed_by"] != verdictSigner {
+		member["check"] != kind.check || member["signed_by"] != kind.signer {
 		return nil, false
 	}
 	periods, ok := member["periods"].([]any)
@@ -53,7 +84,20 @@ func verdictTables(env map[string]any) ([]verdictTable, bool) {
 			return nil, false
 		}
 		next := 0
-		for _, result := range verdictResults {
+		for _, result := range kind.results {
+			if kind.flat {
+				// One cell, its dimension the result alone.
+				if next == len(listed) {
+					return nil, false
+				}
+				cell := asMap(listed[next])
+				if dimension := asMap(cell["dimension"]); len(dimension) != 1 || dimension["result"] != result {
+					return nil, false
+				}
+				next++
+				out = append(out, verdictTable{total: cell})
+				continue
+			}
 			var table verdictTable
 			last := ""
 			// The model hashes in increasing order, then the one total.
@@ -90,11 +134,20 @@ func verdictTables(env map[string]any) ([]verdictTable, bool) {
 	return out, true
 }
 
-// verdictPeriodsOK is period_alignment over verdict_counts: it names the
+// verdictPeriodsOK is period_alignment over each kind's member: it names the
 // definition's policy and lists the periods period_counts does, which
 // periodsOK checks.
 func verdictPeriodsOK(d any, env map[string]any) bool {
-	raw, present := asMap(env["artifact"])[verdictCounts]
+	for _, kind := range kindsOf(d) {
+		if !kindPeriodsOK(d, env, kind) {
+			return false
+		}
+	}
+	return true
+}
+
+func kindPeriodsOK(d any, env map[string]any, kind checkKind) bool {
+	raw, present := asMap(env["artifact"])[kind.member]
 	if !present {
 		return true
 	}
@@ -112,27 +165,37 @@ func verdictPeriodsOK(d any, env map[string]any) bool {
 	return true
 }
 
-// verdictFloorOK is period_floor over verdict_counts: each result's table
+// verdictFloorOK is period_floor over each kind's member: each result's table
 // under the rule of the definition's revision (ISH §6.2).
 func verdictFloorOK(d any, env map[string]any) bool {
 	floor, ok := evidencerequest.UintValue(get(get(d, "period_policy"), "floor"))
-	tables, wellFormed := verdictTables(env)
-	if !ok || !wellFormed {
+	if !ok {
 		return false
 	}
 	rev := revision(d)
-	for _, table := range tables {
-		for _, cell := range table.cells() {
-			if !verdictCellOK(cell, floor) {
-				return false
-			}
-		}
-		if rev == 0 {
-			if !verdictTable0OK(table, floor) {
-				return false
-			}
-		} else if !tableOK(table.parts, table.total, floor, rev) {
+	for _, kind := range kindsOf(d) {
+		tables, wellFormed := kindTables(env, kind)
+		if !wellFormed {
 			return false
+		}
+		for _, table := range tables {
+			for _, cell := range table.cells() {
+				if !verdictCellOK(cell, floor) || (kind.flat && cell["suppressed"] == "complementary") {
+					return false
+				}
+			}
+			if kind.flat {
+				// One cell and no total across results: only the floor acts
+				// (ISH §5.4), so §6.2 items 3, 5 and 6 have nothing to act on.
+				continue
+			}
+			if rev == 0 {
+				if !verdictTable0OK(table, floor) {
+					return false
+				}
+			} else if !tableOK(table.parts, table.total, floor, rev) {
+				return false
+			}
 		}
 	}
 	return true

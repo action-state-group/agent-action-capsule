@@ -5,9 +5,10 @@
 #![cfg(feature = "inference-history")]
 
 use agent_action_capsule::inference_history::{
-    artifact, artifact_with_verdicts, artifact_with_verdicts_witnessed, artifact_witnessed,
-    check_artifact, period_counts, verdict_counts, Cut, Definition, Refusal, PROFILE_2, PROFILE_3,
-    WITNESS_READ,
+    artifact, artifact_with_members, artifact_with_verdicts, artifact_with_verdicts_witnessed,
+    artifact_witnessed, check_artifact, period_counts, receipt_audit_counts, verdict_counts,
+    CheckKind, Cut, Definition, Refusal, KINDS, PROFILE_2, PROFILE_3, PROFILE_4, RECEIPT_AUDIT,
+    REFEREE_VERDICT, WITNESS_READ,
 };
 use serde_json::{json, Map, Value};
 
@@ -365,3 +366,494 @@ fn a_3_artifact_with_verdicts_carries_witness_named_too() {
         Err(Refusal::CapacityExceeded)
     );
 }
+
+// ---------------------------------------------------------------------
+// The closed list of check kinds (agent-action-capsule#990)
+// ---------------------------------------------------------------------
+
+type Members = Vec<(&'static CheckKind, Value)>;
+
+/// A definition of `profile` counting the referee verdicts and/or the receipt
+/// audits; the audit member is `/4`'s only.
+fn kinds_definition_at(profile: &str, referee: bool, audit: bool) -> Result<Definition, String> {
+    let mut d = definition(profile, &[]);
+    let members = d["members"].as_array_mut().unwrap();
+    if referee {
+        members.push(json!({
+            "name": "verdict_counts", "required": true, "reads": ["node: verdicts"],
+            "units": [{"where": "periods[].cells[]", "unit": "referee_verdicts"}]}));
+    }
+    if audit {
+        members.push(json!({
+            "name": "receipt_audit_counts", "required": true, "reads": ["node: audits"],
+            "units": [{"where": "periods[].cells[]", "unit": "receipt_audits"}]}));
+    }
+    let reads = d["reads"].as_array_mut().unwrap();
+    if referee {
+        reads.push(json!("node: verdicts"));
+    }
+    if audit {
+        reads.push(json!("node: audits"));
+    }
+    if profile == PROFILE_3 || profile == PROFILE_4 {
+        reads.push(json!(WITNESS_READ));
+    }
+    Definition::from_document(&d)
+}
+
+/// The `/4` definition, the revision that has the audit member.
+fn kinds_definition(referee: bool, audit: bool) -> Result<Definition, String> {
+    kinds_definition_at(PROFILE_4, referee, audit)
+}
+
+fn referee_member(d: &Definition) -> Value {
+    verdict_counts(d, &CHAIN, &|_| {
+        Some(("a".repeat(64), "corroborated".to_string()))
+    })
+    .unwrap()
+}
+
+/// Four leaves under a floor of five: every audit cell is withheld.
+fn audit_member(d: &Definition) -> Value {
+    receipt_audit_counts(d, &CHAIN, &|i| {
+        Some(if i % 2 == 0 { "passed" } else { "failed" }.to_string())
+    })
+    .unwrap()
+}
+
+fn built(d: &Definition, members: Members) -> Result<Vec<u8>, Refusal> {
+    let r = run(d);
+    artifact_with_members(d, &r.card, r.counts, members, Some(true), ANCHOR, STREAM, 4)
+}
+
+#[test]
+fn the_list_of_check_kinds_is_closed_and_each_kind_has_its_own_member_unit_and_results() {
+    let names: Vec<_> = KINDS
+        .iter()
+        .map(|k| (k.check, k.member, k.unit, k.signed_by))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            (
+                "receipt_audit",
+                "receipt_audit_counts",
+                "receipt_audits",
+                "requesting_node"
+            ),
+            (
+                "referee_verdict",
+                "verdict_counts",
+                "referee_verdicts",
+                "checker"
+            ),
+        ]
+    );
+    assert_eq!(RECEIPT_AUDIT.results, ["passed", "failed"]);
+    assert_eq!(
+        REFEREE_VERDICT.results,
+        [
+            "corroborated",
+            "contradicted",
+            "inconclusive",
+            "not_comparable"
+        ]
+    );
+}
+
+#[test]
+fn the_audit_member_is_the_revision_4s_only() {
+    for profile in [PROFILE_2, PROFILE_3] {
+        assert!(
+            kinds_definition_at(profile, false, true)
+                .unwrap_err()
+                .starts_with("definition_form"),
+            "{profile}"
+        );
+    }
+    assert!(kinds_definition_at(PROFILE_4, false, true).is_ok());
+    // /4 without the member is /3's rules, and its referee member is unchanged.
+    assert!(kinds_definition_at(PROFILE_4, true, false).is_ok());
+    let d = kinds_definition(false, false).unwrap();
+    assert!(!d.has_receipt_audit_counts() && !d.has_verdict_counts());
+}
+
+#[test]
+fn an_audit_only_and_an_audit_plus_referee_history_check_and_leave_the_referee_count_alone() {
+    let both = kinds_definition(true, true).unwrap();
+    let referee_only = kinds_definition(true, false).unwrap();
+    let audit_only = kinds_definition(false, true).unwrap();
+    // Adding audit counts leaves the referee member byte for byte as it was.
+    assert_eq!(referee_member(&both), referee_member(&referee_only));
+
+    let with_both = parsed(
+        &built(
+            &both,
+            vec![
+                (&REFEREE_VERDICT, referee_member(&both)),
+                (&RECEIPT_AUDIT, audit_member(&both)),
+            ],
+        )
+        .unwrap(),
+    );
+    assert_eq!(
+        with_both["declared"],
+        json!([
+            "history_card",
+            "period_counts",
+            "receipt_audit_counts",
+            "verdict_counts"
+        ])
+    );
+    let checked = check_artifact(&both, &with_both, &CHAIN, ANCHOR, STREAM).unwrap();
+    let referee_alone = parsed(
+        &built(
+            &referee_only,
+            vec![(&REFEREE_VERDICT, referee_member(&referee_only))],
+        )
+        .unwrap(),
+    );
+    let referee_checked =
+        check_artifact(&referee_only, &referee_alone, &CHAIN, ANCHOR, STREAM).unwrap();
+    assert_eq!(checked.verdicts, referee_checked.verdicts);
+    assert!(checked.audits.is_some() && referee_checked.audits.is_none());
+    let audits = checked.audits.unwrap();
+
+    let only = parsed(
+        &built(
+            &audit_only,
+            vec![(&RECEIPT_AUDIT, audit_member(&audit_only))],
+        )
+        .unwrap(),
+    );
+    let c = check_artifact(&audit_only, &only, &CHAIN, ANCHOR, STREAM).unwrap();
+    assert!(c.verdicts.is_none());
+    assert_eq!(c.audits, Some(audits));
+}
+
+#[test]
+fn a_definition_with_another_kind_or_the_wrong_unit_is_refused() {
+    let mut d = definition(PROFILE_4, &[]);
+    d["members"].as_array_mut().unwrap().push(json!({
+        "name": "other_counts", "required": true, "reads": [],
+        "units": [{"where": "periods[].cells[]", "unit": "referee_verdicts"}]}));
+    d["reads"].as_array_mut().unwrap().push(json!(WITNESS_READ));
+    assert!(Definition::from_document(&d)
+        .unwrap_err()
+        .starts_with("definition_form"));
+
+    // The audit member counting the referee unit (and the reverse) is not the kind's own.
+    for (member, unit) in [
+        ("receipt_audit_counts", "referee_verdicts"),
+        ("verdict_counts", "receipt_audits"),
+    ] {
+        let mut d = definition(PROFILE_4, &[]);
+        d["members"].as_array_mut().unwrap().push(json!({
+            "name": member, "required": true, "reads": [],
+            "units": [{"where": "periods[].cells[]", "unit": unit}]}));
+        d["reads"].as_array_mut().unwrap().push(json!(WITNESS_READ));
+        assert!(
+            Definition::from_document(&d)
+                .unwrap_err()
+                .starts_with("definition_form"),
+            "{member}"
+        );
+    }
+}
+
+#[test]
+fn a_kind_is_refused_in_another_kinds_slot_or_with_a_foreign_signer_or_shape() {
+    let both = kinds_definition(true, true).unwrap();
+    let referee = referee_member(&both);
+    let audit = audit_member(&both);
+    let check = |referee: Value, audit: Value| {
+        let octets = built(
+            &both,
+            vec![(&REFEREE_VERDICT, referee), (&RECEIPT_AUDIT, audit)],
+        )
+        .unwrap();
+        check_artifact(&both, &parsed(&octets), &CHAIN, ANCHOR, STREAM)
+    };
+    assert!(check(referee.clone(), audit.clone()).is_ok());
+    // Swapped members.
+    let err = check(audit.clone(), referee.clone()).unwrap_err();
+    assert!(
+        err.starts_with("artifact_form: verdict_counts: not a count of referee verdicts"),
+        "{err}"
+    );
+    // A foreign signer, or a check naming another kind.
+    for (key, value) in [
+        ("signed_by", "checker"),
+        ("signed_by", "node"),
+        ("check", "referee_verdict"),
+    ] {
+        let mut wrong = audit.clone();
+        wrong[key] = json!(value);
+        assert!(
+            check(referee.clone(), wrong)
+                .unwrap_err()
+                .starts_with("artifact_form: receipt_audit_counts"),
+            "{key} {value}"
+        );
+    }
+    let mut wrong = referee.clone();
+    wrong["signed_by"] = json!("requesting_node");
+    assert!(check(wrong, audit.clone())
+        .unwrap_err()
+        .starts_with("artifact_form: verdict_counts"));
+    // A foreign shape or result in the audit member's cells.
+    fn cell(m: &mut Value) -> &mut Value {
+        &mut m["periods"][0]["cells"][0]
+    }
+    type Mutation = (&'static str, Box<dyn Fn(&mut Value)>);
+    let mutations: Vec<Mutation> = vec![
+        (
+            "a referee result",
+            Box::new(|m| cell(m)["dimension"] = json!({"result": "corroborated"})),
+        ),
+        (
+            "a model dimension",
+            Box::new(|m| {
+                cell(m)["dimension"] = json!({"result": "passed", "model_hash": "a".repeat(64)})
+            }),
+        ),
+        (
+            "the referee unit",
+            Box::new(|m| cell(m)["unit"] = json!("referee_verdicts")),
+        ),
+        (
+            "a stronger label",
+            Box::new(|m| cell(m)["label"] = json!("peer_confirmed")),
+        ),
+        (
+            "a value under the floor",
+            Box::new(|m| {
+                cell(m)["value"] = json!(4);
+                cell(m).as_object_mut().unwrap().remove("suppressed");
+            }),
+        ),
+        (
+            "complementary",
+            Box::new(|m| cell(m)["suppressed"] = json!("complementary")),
+        ),
+        (
+            "a withheld cell with a value",
+            Box::new(|m| cell(m)["value"] = json!(2)),
+        ),
+        (
+            "a total cell",
+            Box::new(|m| {
+                m["periods"][0]["cells"].as_array_mut().unwrap().push(json!({"dimension": {"result": "passed"}, "label": "self_reported", "unit": "receipt_audits", "value": 9}))
+            }),
+        ),
+        (
+            "results out of order",
+            Box::new(|m| m["periods"][0]["cells"].as_array_mut().unwrap().swap(0, 1)),
+        ),
+        (
+            "a result dropped",
+            Box::new(|m| {
+                m["periods"][0]["cells"].as_array_mut().unwrap().pop();
+            }),
+        ),
+        (
+            "another policy",
+            Box::new(|m| m["policy"] = json!("0".repeat(64))),
+        ),
+        (
+            "a period dropped",
+            Box::new(|m| {
+                m["periods"].as_array_mut().unwrap().clear();
+            }),
+        ),
+    ];
+    for (name, mutate) in &mutations {
+        let mut wrong = audit.clone();
+        mutate(&mut wrong);
+        assert!(check(referee.clone(), wrong).is_err(), "{name}");
+    }
+    // A kind this definition does not carry, or a missing one, is not built.
+    let referee_only = kinds_definition(true, false).unwrap();
+    assert_eq!(
+        built(&referee_only, vec![(&RECEIPT_AUDIT, audit.clone())]),
+        Err(Refusal::CapacityExceeded)
+    );
+    assert_eq!(
+        built(&both, vec![(&REFEREE_VERDICT, referee)]),
+        Err(Refusal::CapacityExceeded)
+    );
+    // An artifact lacking a declared member fails the form check.
+    let mut art = parsed(
+        &built(
+            &both,
+            vec![
+                (&REFEREE_VERDICT, referee_member(&both)),
+                (&RECEIPT_AUDIT, audit),
+            ],
+        )
+        .unwrap(),
+    );
+    art.remove("receipt_audit_counts");
+    assert!(check_artifact(&both, &art, &CHAIN, ANCHOR, STREAM)
+        .unwrap_err()
+        .starts_with("artifact_form"));
+}
+
+#[test]
+fn the_older_entry_points_refuse_a_definition_that_also_counts_audits() {
+    let both = kinds_definition(true, true).unwrap();
+    let r = run(&both);
+    assert_eq!(
+        artifact_with_verdicts_witnessed(
+            &both,
+            &r.card,
+            r.counts.clone(),
+            referee_member(&both),
+            Some(true),
+            ANCHOR,
+            STREAM,
+            4
+        ),
+        Err(Refusal::CapacityExceeded)
+    );
+    assert_eq!(
+        artifact_witnessed(&both, &r.card, r.counts, Some(true), ANCHOR, STREAM, 4),
+        Err(Refusal::CapacityExceeded)
+    );
+    // The audit counts of an earlier revision's definition are not derived.
+    let earlier = kinds_definition_at(PROFILE_3, true, false).unwrap();
+    assert_eq!(
+        receipt_audit_counts(&earlier, &CHAIN, &|_| Some("passed".to_string())),
+        Err(Refusal::CapacityExceeded)
+    );
+}
+
+// What a referee-only definition built, digested and refused before the list of
+// kinds, taken from f83c10c4 (the parent of this change) for the same inputs.
+#[test]
+fn a_referee_only_definition_keeps_its_digest_artifact_and_diagnostics() {
+    use sha2::{Digest, Sha256};
+    let d = kinds_definition_at(PROFILE_3, true, false).unwrap();
+    assert_eq!(
+        d.digest(),
+        "01d387de450f6a9155d36e05f700dee145f67d4bdd8a8335deb1caa8b001cb2f"
+    );
+    let octets = built(&d, vec![(&REFEREE_VERDICT, referee_member(&d))]).unwrap();
+    assert_eq!(
+        hex::encode(Sha256::digest(&octets)),
+        "77516aafe942c7dcc87034049b1f1ea79c41e54a452ef75b3966bc9bdaac798b"
+    );
+
+    // The diagnostics a referee-only definition's refusals have always had.
+    let mut other = definition(PROFILE_3, &[]);
+    other["members"].as_array_mut().unwrap().push(json!({
+        "name": "other_counts", "required": true, "reads": [],
+        "units": [{"where": "periods[].cells[]", "unit": "referee_verdicts"}]}));
+    other["reads"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!(WITNESS_READ));
+    assert_eq!(
+        Definition::from_document(&other).unwrap_err(),
+        "definition_form: members are not a required history_card and a required period_counts counting exchanges_served, with an optional verdict_counts"
+    );
+    let mut art = parsed(&octets);
+    art["verdict_counts"]["periods"][0]["cells"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"dimension": {"result": "other"}}));
+    assert_eq!(
+        check_artifact(&d, &art, &CHAIN, ANCHOR, STREAM).unwrap_err(),
+        "artifact_form: verdict_counts: a cell is for no result of a referee verdict, or out of order"
+    );
+    let mut art = parsed(&octets);
+    art["verdict_counts"]["signed_by"] = json!("node");
+    assert_eq!(
+        check_artifact(&d, &art, &CHAIN, ANCHOR, STREAM).unwrap_err(),
+        "artifact_form: verdict_counts: not a count of referee verdicts signed by the checker"
+    );
+}
+
+#[test]
+fn audit_counts_are_counted_per_result_above_the_floor_and_withheld_below_it() {
+    // 24 leaves over two periods: the first holds leaves 0..12, the second 12..24.
+    let chain = [
+        Cut {
+            timestamp: "2026-10-02T00:00:00Z",
+            leaves: 12,
+        },
+        Cut {
+            timestamp: "2026-10-03T00:00:00Z",
+            leaves: 24,
+        },
+    ];
+    // Period 1: 7 passed and 5 failed (both published). Period 2: 4 passed
+    // (withheld), 6 failed (published), 2 unverified (never counted, so no
+    // record at all for the closure).
+    let held = |i: u64| match i {
+        0..=6 => Some("passed".to_string()),
+        7..=11 => Some("failed".to_string()),
+        12..=15 => Some("passed".to_string()),
+        16..=21 => Some("failed".to_string()),
+        _ => None,
+    };
+    let d = kinds_definition(false, true).unwrap();
+    let card = run(&d).card;
+    let counts = period_counts(&d, &chain, &|_| Some("m1".to_string())).unwrap();
+    let member = receipt_audit_counts(&d, &chain, &held).unwrap();
+    assert_eq!(member["check"], json!("receipt_audit"));
+    assert_eq!(member["signed_by"], json!("requesting_node"));
+    let octets = artifact_with_members(
+        &d,
+        &card,
+        counts.clone(),
+        vec![(&RECEIPT_AUDIT, member.clone())],
+        Some(true),
+        ANCHOR,
+        STREAM,
+        24,
+    )
+    .unwrap();
+    let checked = check_artifact(&d, &parsed(&octets), &chain, ANCHOR, STREAM).unwrap();
+    let cells: Vec<Vec<AuditCell>> = checked
+        .audits
+        .unwrap()
+        .iter()
+        .map(|p| {
+            p.cells
+                .iter()
+                .map(|c| (c.result.clone(), c.model_hash.clone(), c.value.clone()))
+                .collect()
+        })
+        .collect();
+    let published = |r: &str, n: u64| (r.to_string(), None, Ok(n));
+    let withheld = |r: &str| (r.to_string(), None, Err("below_floor".to_string()));
+    assert_eq!(
+        cells,
+        vec![
+            vec![published("passed", 7), published("failed", 5)],
+            vec![withheld("passed"), published("failed", 6)],
+        ]
+    );
+    // A cell has exactly the dimension, label, unit and value (or suppression).
+    assert_eq!(
+        member["periods"][1]["cells"][0],
+        json!({"dimension": {"result": "passed"}, "label": "self_reported", "unit": "receipt_audits", "value": null, "suppressed": "below_floor"})
+    );
+    // /4 refuses an answer without witness_named, as /3 does.
+    assert_eq!(
+        artifact_with_members(
+            &d,
+            &card,
+            counts,
+            vec![(&RECEIPT_AUDIT, member)],
+            None,
+            ANCHOR,
+            STREAM,
+            24
+        ),
+        Err(Refusal::PolicyDeclined)
+    );
+}
+
+type AuditCell = (String, Option<String>, Result<u64, String>);

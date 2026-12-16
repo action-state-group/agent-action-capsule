@@ -240,3 +240,27 @@ func TestRevision3BesideReceiptsManyAreCheap(t *testing.T) {
 	s := witnessShown(Pins{}, map[string]any{"profile": Profile3}, env, beside)
 	assert.Len(t, s.ReceiptsNotCounted, len(beside))
 }
+
+// The receipt audit counts are the Standard level's: a /4 Detailed definition
+// may not list the member (ISH §4.3, §4.4, §5.4), where no period rule or floor
+// would read its cells.
+func TestRevision4ReceiptAuditCountsAreStandardOnly(t *testing.T) {
+	detailed := func(audit bool) map[string]any {
+		c := jsonModel(realDefinition(t)).(map[string]any)
+		c["profile"] = Profile4
+		c["level"] = Detailed
+		c["recipient"] = "recipient-1"
+		c["coverage_declaration"] = map[string]any{"kind": "holder_selected"}
+		delete(c, "period_policy")
+		c["reads"] = append(c["reads"].([]any), WitnessRead)
+		if audit {
+			c["members"] = append(c["members"].([]any), map[string]any{"name": "receipt_audit_counts", "required": false,
+				"reads": []any{"node: audits"}, "units": []any{map[string]any{"where": "periods[].cells[]", "unit": "receipt_audits"}}})
+			reads := c["reads"].([]any)
+			c["reads"] = append(reads[:len(reads)-1], "node: audits", WitnessRead)
+		}
+		return c
+	}
+	assert.True(t, definitionForm(detailed(false)), "a /4 Detailed definition")
+	assert.False(t, definitionForm(detailed(true)), "with the audit counts")
+}

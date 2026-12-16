@@ -55,6 +55,10 @@ const Profile2 = "inference-service-history/2"
 // Profile2 applies to it.
 const Profile3 = "inference-service-history/3"
 
+// Profile4 is /3 with the optional counts member receipt_audit_counts and the
+// unit receipt_audits (ISH §4.3, §5.4). Every rule of Profile3 applies to it.
+const Profile4 = "inference-service-history/4"
+
 // WitnessRead is the last entry of a Profile3 definition's reads, what
 // witness_named reads (ISH §4.1).
 const WitnessRead = "node: witness configuration when each checkpoint was cut"
@@ -66,9 +70,11 @@ const (
 	WitnessPending = "card.witness_pending"
 )
 
-// revision is the number of the profile revision a definition names: 0 to 3.
+// revision is the number of the profile revision a definition names: 0 to 4.
 func revision(d any) int {
 	switch get(d, "profile") {
+	case Profile4:
+		return 4
 	case Profile3:
 		return 3
 	case Profile1:
@@ -109,7 +115,7 @@ var (
 	artifactFixed = []string{"anchor", "declared", "derivation", "evidence_stream", "history_card",
 		"history_card_digest", "subject"}
 	units = []string{"exchanges_served", "exchanges_requested", "exchanges_unattributed", "checkpoints",
-		"witness_receipts", "referee_verdicts", "records"}
+		"witness_receipts", "referee_verdicts", "receipt_audits", "records"}
 	rank     = map[string]int{SelfReported: 0, PeerConfirmed: 1, Corroborated: 2}
 	roleUnit = map[string]string{"served": "exchanges_served", "requested": "exchanges_requested"}
 	mustPass = []string{"profile_version", "envelope_signature", "responder_trust", "issued_at_form",
@@ -134,8 +140,8 @@ type Exchange struct {
 	Reply   evidencerequest.Message
 	// WitnessReceipts are the witness receipts the reply carries beside the
 	// envelope, in the card's receipt shape (decoded JSON objects). They are
-	// outside the signed envelope and are read only under Profile3 (ISH
-	// §5.2).
+	// outside the signed envelope and are read only under Profile3 and
+	// Profile4 (ISH §5.2).
 	WitnessReceipts []any
 }
 
@@ -156,7 +162,7 @@ type WitnessShown struct {
 	Checkpoints        int
 	ReceiptsCounted    int
 	ReceiptsNotCounted []NotCounted
-	// Revision is the profile revision the definition names (0 to 3). The
+	// Revision is the profile revision the definition names (0 to 4). The
 	// two members below are set only from Profile3.
 	Revision int
 	// WitnessNamed is the artifact's witness_named as carried (nil when
@@ -322,6 +328,7 @@ func EvaluatePair(v *evidencerequest.Verifier, pins Pins, definitions []any, exc
 	}
 	var out PairResult
 	var envs []map[string]any
+	var revisions []int
 	out.Accepted = true
 	for i, x := range exchanges {
 		ex, err := ExchangeOf(v, x, requirements)
@@ -335,11 +342,12 @@ func EvaluatePair(v *evidencerequest.Verifier, pins Pins, definitions []any, exc
 			continue
 		}
 		envs = append(envs, ex.env)
+		revisions = append(revisions, revision(jsonModel(definitions[i])))
 		for _, s := range historyProperties(pins, jsonModel(definitions[i]), ex.env) {
 			out.Accepted = out.Accepted && s == evidencerequest.StatusPass
 		}
 	}
-	out.PeriodFixed = periodFixed(envs)
+	out.PeriodFixed = periodFixed(envs, revisions)
 	out.Accepted = out.Accepted && out.PeriodFixed == evidencerequest.StatusPass
 	return out, nil
 }
@@ -371,7 +379,7 @@ func historyProperties(pins Pins, d any, env map[string]any) map[string]string {
 	}
 	props["history_card_content"] = status(cardContent(pins, env))
 	props["units"] = status(unitsOK(d, env))
-	props["labels"] = status(labelsOK(pins, env))
+	props["labels"] = status(labelsOK(pins, d, env))
 	if str(get(d, "level")) == Standard {
 		props["period_alignment"] = status(periodsOK(d, env) && verdictPeriodsOK(d, env))
 		props["period_anchor"] = status(anchorOK(d, env))
@@ -398,7 +406,7 @@ func definitionForm(d any) bool {
 	default:
 		return false
 	}
-	if (m["profile"] != Profile && m["profile"] != Profile1 && m["profile"] != Profile2 && m["profile"] != Profile3) || m["kind"] != "projection" || !equal(m["embeds"], []any{"history_card/1"}) ||
+	if (m["profile"] != Profile && m["profile"] != Profile1 && m["profile"] != Profile2 && m["profile"] != Profile3 && m["profile"] != Profile4) || m["kind"] != "projection" || !equal(m["embeds"], []any{"history_card/1"}) ||
 		!equal(m["subjects"], []any{"full_history"}) {
 		return false
 	}
@@ -440,9 +448,14 @@ func definitionForm(d any) bool {
 			return false
 		}
 		for _, u := range us {
-			if !slices.Contains(units, str(get(u, "unit"))) {
+			unit := str(get(u, "unit"))
+			if !slices.Contains(units, unit) || (unit == receiptAudit.unit && revision(m) < receiptAudit.since) {
 				return false
 			}
+		}
+		// The receipt audit counts are the Standard level's (ISH §4.3, §5.4).
+		if mem["name"] == receiptAudit.member && revision(m) >= receiptAudit.since && level != Standard {
+			return false
 		}
 		reads, ok := mem["reads"].([]any)
 		if !ok {
@@ -527,8 +540,10 @@ func artifactForm(d any, env map[string]any) bool {
 	if !hasKeys(a, want) {
 		return false
 	}
-	if _, ok := verdictTables(env); !ok {
-		return false
+	for _, kind := range kindsOf(d) {
+		if _, ok := kindTables(env, kind); !ok {
+			return false
+		}
 	}
 	anchor, _ := env["anchor"].(map[string]any)
 	if !equal(a["anchor"], anchor["digest"]) || !equal(a["derivation"], env["derivation"]) || !equal(a["subject"], env["subject"]) {
@@ -830,14 +845,16 @@ func unitsOK(d any, env map[string]any) bool {
 			return false
 		}
 	}
-	verdicts, wellFormed := verdictTables(env)
-	if !wellFormed {
-		return false
-	}
-	for _, table := range verdicts {
-		for _, c := range table.cells() {
-			if c["unit"] != verdictUnit || !byMember[verdictCounts][verdictUnit] {
-				return false
+	for _, kind := range kindsOf(d) {
+		tables, wellFormed := kindTables(env, kind)
+		if !wellFormed {
+			return false
+		}
+		for _, table := range tables {
+			for _, c := range table.cells() {
+				if c["unit"] != kind.unit || !byMember[kind.member][kind.unit] {
+					return false
+				}
 			}
 		}
 	}
@@ -903,7 +920,7 @@ func exchangesShown(pins Pins, env map[string]any) []ExchangeShown {
 
 // labelsOK is ISH §7.3: no label is stronger than its evidence. A Standard
 // count is the node's own statement.
-func labelsOK(pins Pins, env map[string]any) bool {
+func labelsOK(pins Pins, d any, env map[string]any) bool {
 	all, wellFormed := cells(env)
 	if !wellFormed {
 		return false
@@ -913,14 +930,16 @@ func labelsOK(pins Pins, env map[string]any) bool {
 			return false
 		}
 	}
-	verdicts, wellFormed := verdictTables(env)
-	if !wellFormed {
-		return false
-	}
-	for _, table := range verdicts {
-		for _, c := range table.cells() {
-			if c["label"] != SelfReported {
-				return false
+	for _, kind := range kindsOf(d) {
+		tables, wellFormed := kindTables(env, kind)
+		if !wellFormed {
+			return false
+		}
+		for _, table := range tables {
+			for _, c := range table.cells() {
+				if c["label"] != SelfReported {
+					return false
+				}
 			}
 		}
 	}
@@ -1215,9 +1234,29 @@ func coverageReport(d any, env map[string]any) Coverage {
 // periodFixed is ISH §6.1 item 4: every period a History carries is
 // carried, with the same cells, by every History at the same or a later
 // anchor. Verdict counts are period counts too (ISH §5.3), so the rule holds
-// for the verdict_counts member as for period_counts.
-func periodFixed(envs []map[string]any) string {
+// for each kind's count member as for period_counts: a later answer that
+// changes or drops a published audit cell fails it as a referee cell would.
+// revisions[i] is the profile revision of envs[i]'s definition: a member is a
+// kind's only from the revision that has it, and before that a member of the
+// name is the host's own, so it is compared only between two answers whose
+// revisions both have it.
+func periodFixed(envs []map[string]any, revisions []int) string {
 	type key struct{ from, to string }
+	revisionOf := func(i int) int {
+		if i < len(revisions) {
+			return revisions[i]
+		}
+		return 0
+	}
+	membersOf := func(i, j int) []string {
+		members := []string{periodCounts}
+		for _, kind := range checkKinds {
+			if revisionOf(i) >= kind.since && revisionOf(j) >= kind.since {
+				members = append(members, kind.member)
+			}
+		}
+		return members
+	}
 	periods := func(env map[string]any, member string) map[key]string {
 		out := map[key]string{}
 		for _, p := range list(get(get(env["artifact"], member), "periods")) {
@@ -1235,7 +1274,7 @@ func periodFixed(envs []map[string]any) string {
 	for i, earlier := range envs {
 		for j, later := range envs {
 			if i != j && !answeredAt(later).Before(answeredAt(earlier)) {
-				for _, member := range []string{periodCounts, verdictCounts} {
+				for _, member := range membersOf(i, j) {
 					have := periods(later, member)
 					for k, v := range periods(earlier, member) {
 						if have[k] != v {

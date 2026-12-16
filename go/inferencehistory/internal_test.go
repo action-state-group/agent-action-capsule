@@ -56,14 +56,14 @@ func TestPeriodFixedCoversVerdictCounts(t *testing.T) {
 	empty := map[string]any{"periods": []any{}}
 	a, same, changed := build(member(5), at), build(member(5), at), build(member(6), at)
 
-	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{a, same}))
-	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, changed}))
+	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{a, same}, nil))
+	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, changed}, nil))
 	// A period, or the whole member, published earlier and gone later fails.
-	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, build(empty, at)}))
-	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, build(nil, at)}))
+	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, build(empty, at)}, nil))
+	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, build(nil, at)}, nil))
 	// A member that neither History, or only the later one, carries breaks nothing.
-	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{build(nil, at), build(nil, at)}))
-	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{build(nil, at), build(member(5), later)}))
+	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{build(nil, at), build(nil, at)}, nil))
+	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{build(nil, at), build(member(5), later)}, nil))
 	// The whole cell list is compared: the same total split differently over
 	// two model hashes is a change.
 	split := func(x, y uint64) any {
@@ -73,11 +73,11 @@ func TestPeriodFixedCoversVerdictCounts(t *testing.T) {
 		return map[string]any{"periods": []any{period("2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z",
 			hash("sha256:aa", x), hash("sha256:bb", y), cell(x+y))}}
 	}
-	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{build(split(2, 3), at), build(split(2, 3), at)}))
-	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{build(split(2, 3), at), build(split(3, 2), at)}))
+	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{build(split(2, 3), at), build(split(2, 3), at)}, nil))
+	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{build(split(2, 3), at), build(split(3, 2), at)}, nil))
 	// At a later anchor the earlier answer's cells are still carried.
-	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{a, build(member(5), later)}))
-	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, build(member(6), later)}))
+	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{a, build(member(5), later)}, nil))
+	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, build(member(6), later)}, nil))
 }
 
 func TestMalformedPeriodCountsFailClosed(t *testing.T) {
@@ -134,9 +134,9 @@ func TestPeriodFixedAtOneAnchor(t *testing.T) {
 	same := envWith(map[string]any{"periods": []any{period("2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z", cell(5))}}, at)
 	changed := envWith(map[string]any{"periods": []any{period("2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z", cell(6))}}, at)
 	dropped := envWith(map[string]any{"periods": []any{}}, at)
-	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{a, same}))
-	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, changed}))
-	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, dropped}))
+	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{a, same}, nil))
+	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, changed}, nil))
+	assert.Equal(t, evidencerequest.StatusFail, periodFixed([]map[string]any{a, dropped}, nil))
 }
 
 func TestUnencodableValueHasNoDigest(t *testing.T) {
@@ -240,4 +240,52 @@ func TestTableOKUnderRevision2(t *testing.T) {
 		assert.Equal(t, tc.rev1, tableOK(tc.parts, tc.total, tc.floor, 1), "/1 %s", tc.name)
 		assert.Equal(t, tc.rev2, tableOK(tc.parts, tc.total, tc.floor, 2), "/2 %s", tc.name)
 	}
+}
+
+// period_fixed holds for the receipt audit member as for the referee one: a
+// later answer that changes or drops a published audit cell fails it. Before /4
+// a member of that name is the host's own and is not compared.
+func TestPeriodFixedCoversReceiptAuditCounts(t *testing.T) {
+	cell := func(v uint64) any {
+		return map[string]any{"unit": "receipt_audits", "label": "self_reported", "dimension": map[string]any{"result": "passed"}, "value": v}
+	}
+	pc := map[string]any{"periods": []any{}}
+	at := checkpoint("2026-10-02T00:00:00Z", 3)
+	later := checkpoint("2026-10-03T00:00:00Z", 4)
+	build := func(audits any, anchor any) map[string]any {
+		env := envWith(pc, anchor)
+		if audits != nil {
+			env["artifact"].(map[string]any)["receipt_audit_counts"] = audits
+		}
+		return env
+	}
+	member := func(v uint64) any {
+		return map[string]any{"periods": []any{period("2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z", cell(v))}}
+	}
+	fixed := func(revision int, envs ...map[string]any) string {
+		revisions := make([]int, len(envs))
+		for i := range revisions {
+			revisions[i] = revision
+		}
+		return periodFixed(envs, revisions)
+	}
+	a := build(member(5), at)
+	assert.Equal(t, evidencerequest.StatusPass, fixed(4, a, build(member(5), at)))
+	// Changed, emptied or dropped later: fails.
+	assert.Equal(t, evidencerequest.StatusFail, fixed(4, a, build(member(6), at)))
+	assert.Equal(t, evidencerequest.StatusFail, fixed(4, a, build(map[string]any{"periods": []any{}}, at)))
+	assert.Equal(t, evidencerequest.StatusFail, fixed(4, a, build(nil, at)))
+	// At a later anchor the earlier answer's cells are still carried.
+	assert.Equal(t, evidencerequest.StatusPass, fixed(4, a, build(member(5), later)))
+	assert.Equal(t, evidencerequest.StatusFail, fixed(4, a, build(member(6), later)))
+	// Before /4 the member is the host's own: two valid answers that differ in it still pass.
+	assert.Equal(t, evidencerequest.StatusPass, fixed(3, a, build(member(6), at)))
+	assert.Equal(t, evidencerequest.StatusPass, fixed(3, a, build(nil, at)))
+	// A /4 answer beside a /3 one whose member of that name is the host's own:
+	// the member is not compared, in either order.
+	mixed := func(envs ...map[string]any) string { return periodFixed(envs, []int{4, 3}) }
+	assert.Equal(t, evidencerequest.StatusPass, mixed(a, build(member(6), at)))
+	assert.Equal(t, evidencerequest.StatusPass, mixed(build(member(6), at), a))
+	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{build(member(6), at), a}, []int{3, 4}))
+	assert.Equal(t, evidencerequest.StatusPass, periodFixed([]map[string]any{a, build(nil, at)}, []int{4, 3}))
 }
