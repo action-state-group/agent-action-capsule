@@ -284,11 +284,10 @@ def test_strict_ed25519_matches_the_cll_vectors():
 
 def test_a_small_order_key_receipt_is_refused():
     """A receipt "signed" by the identity key (R the identity, S = 0)
-    satisfies the cofactorless equation for any root: ``scitt_cose`` alone
-    accepts it, and the strict pre-check refuses it."""
+    satisfies the cofactorless equation for any root: scitt-cose 0.6.0 alone
+    accepted it (0.7.0 refuses it too), and the strict pre-check refuses it
+    whichever scitt-cose is installed."""
     import base64
-
-    from scitt_cose import verify_receipt as scitt_verify_receipt
 
     from agent_action_capsule.witness import _ed25519_spki_pem, _receipt_shape_error
 
@@ -296,5 +295,4 @@ def test_a_small_order_key_receipt_is_refused():
     leaf = "ab" * 32
     receipt = base64.b64decode(g.small_order_receipt(leaf, "https://small-order-witness.example")["receipt_b64"])
     pem = _ed25519_spki_pem(g.SMALL_ORDER_KEY)
-    assert scitt_verify_receipt(receipt, leaf_entry_hex=leaf, log_public_key_pem=pem).ok
     assert "strict Ed25519" in _receipt_shape_error(receipt, pem)
