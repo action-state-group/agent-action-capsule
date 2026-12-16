@@ -1,0 +1,75 @@
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
+def run(*cmd, cwd=None, env=None):
+    """Output stays in memory; a failure never echoes it."""
+    r = subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=900, env=env or clean_env())
+    if r.returncode:
+        raise RuntimeError(f"{cmd[0]} {cmd[1]} failed")
+    return r.stdout
+
+
+def parse_inventory(text):
+    """[(repo, number, head, base or None)]; raises ValueError before anything is cloned."""
+    entries = []
+    for token in re.split(r"[\s,]+", text.strip()):
+        if not token:
+            continue
+        m = ENTRY.match(token)
+        if not m or m["repo"] not in SCANNERS:
+            raise ValueError("bad inventory entry")
+        entries.append((m["repo"], int(m["n"]), m["sha"], m["base"]))
+    if not entries:
+        raise ValueError("empty inventory")
+    return entries
+
+
+def _walk_strings(value, skip_allow=True):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            if not skip_allow:
+                yield str(key)
+            if not (skip_allow and key == "allow_phrases"):
+                yield from _walk_strings(item, skip_allow)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _walk_strings(item, skip_allow)
+
+
+def _config(env, var):
+    cfg = json.loads(env[var])
+    if isinstance(cfg, str):
+        cfg = json.loads(cfg)
+    if not isinstance(cfg, dict):
+        raise ValueError("bad list")
+    return cfg
+
+
+def all_terms(env=None):
+    """Every string of both lists worth masking: terms, class names and allow phrases, in their
+    original spelling. Raises ValueError, never echoing; each list must hold a term."""
+    env = os.environ if env is None else env
+    strings = []
+    for var in SECRETS:
+        cfg = _config(env, var)
+        # allow_phrases are not terms for the neutrality scanner only; leak-lint accepts it as a class
+        if not [t for t in _walk_strings(cfg, skip_allow=var == NEUTRALITY) if t]:
+            raise ValueError("no terms")
+        strings += [t for t in _walk_strings(cfg, skip_allow=False) if t]
+    return strings
+
+
+def escape_data(text):
+    """A workflow command's data escaping, as the Actions toolkit does it."""
+    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def mask_lines(terms):
+    """::add-mask:: commands for each string in its original and lowercase spelling."""
+    seen = []
+    for term in terms:
+        for spelling in (term, term.lower()):
+            if spelling not in seen:
