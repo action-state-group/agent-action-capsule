@@ -103,7 +103,7 @@ AAC's equivalent is `action_id: "write_order/<uuid>"` + `compute_attestation.age
 | Integrity hash | `capsule_id = SHA-256(JCS(capsule))` — self-addressing | `hash.sha256 = SHA-256(canonical.bin)` — separate from content address |
 | Signature | No embedded signature in the JSON (SCITT receipt is the externally verifiable proof) | RSA-4096-SHA256 (+ optionally ML-DSA-65) over `canonical.bin` embedded in bundle |
 | Timestamp | `timestamp` field in JSON (self-reported) | RFC 3161 TSA token in `timestamp.tsr` |
-| Transparency log | SCITT (neutral, RFC 9162 CT structure); receipt in `receipt_b64` | Per-tenant hash-chained ledger (operator-hosted); OVERT receipt optionally references it |
+| Transparency log | SCITT (RFC 9162 CT structure); receipt in `receipt_b64` | Per-tenant hash-chained ledger (operator-hosted); OVERT receipt optionally references it |
 | Policy record | `disposition.verdict_class`, `effect.type`, `assurance.effect_mode` | `policy_id`, `policy_version`, `policy_coverage`, `policy_decision` |
 | Privacy | Content never in bundle — digests only | `response.txt` present in bundle in v0.1; `privacy_mode: true` flag exists but response is still plaintext in these vectors |
 

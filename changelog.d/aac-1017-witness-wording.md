@@ -1,0 +1,1 @@
+- Docs: the `verify independently` line on the verification page, the AAC vs AEP comparison, two interop notes and two `ts/` comments no longer call the log, witness directory or verify service neutral. They say Action State Group runs the hosted witness and verify services as a free community service (#1017).

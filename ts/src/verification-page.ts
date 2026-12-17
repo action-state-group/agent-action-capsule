@@ -1574,7 +1574,7 @@ export function verificationCheckLists(
 }
 
 export const VERIFY_INDEPENDENTLY_LINE =
-  "verify independently at verify.agentactioncapsule.org or with a full verifier";
+  "verify at verify.agentactioncapsule.org (a free community service run by Action State Group) or independently with a full verifier";
 
 const FIVE_WORD_RESULT: Readonly<Record<CheckStatus, string>> = Object.freeze({
   pass: "passed with no errors found",
