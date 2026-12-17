@@ -79,8 +79,9 @@ Capsule ID, or the SHA-256 of the statement's JCS bytes. That convention is
 these vectors'; how a Transparency Service forms its leaf is the receipt
 profile's concern. A Re-anchor Statement's receipt must carry a protected
 thumbprint `kid`, 32 bytes (SHA-256), or 48 (SHA-384) with -50 only; the
-original receipt may lack one and is then tried under each trusted key of the
-type its alg fixes. `receipt_invalid` is the code for any receipt that does not
+original receipt may lack one, or carry one that is not a thumbprint length
+for its alg (a witness's text key id), and is then tried under each trusted
+key of the type its alg fixes. `receipt_invalid` is the code for any receipt that does not
 verify, so the truncated-signature case shows only that such a receipt is
 refused. At the Capsule the chain recomputes the Capsule ID and verifies its
 receipt; the Class 1 checks of the Capsule itself are not part of these
