@@ -520,6 +520,12 @@ decides. Each status means what §7.1 says. MMR's functions are used as MMR defi
      32-octet byte strings;
    - `prev_size` is 0 and `prev_commitment` is not zero-length, or `prev_size` is above 0 and
      `prev_commitment` is not of the same form as `commitment`.
+
+   This revision reads CLL -01's commitment form only. A `commitment`, or a `prev_commitment` that
+   is not zero-length, that is the peaks concatenated, tallest first (the form CLL -04 §4.2
+   defines), is not that form and is a `FAIL` here, never a second accepted form. The zero-length
+   `prev_commitment` at `prev_size` 0 is unchanged. A later profile version admits the concatenated
+   form only by pinning CLL -04 or later as posted.
 8. If `alg` is not EdDSA (-8), or the protected header carries `crit`: `NOT_CHECKED`. This
    revision checks Ed25519 checkpoint signatures with no critical extensions only (P-31).
 9. The relying party's policy resolves (`iss`, `sub`, `kid`) to an Ed25519 public key it accepts
