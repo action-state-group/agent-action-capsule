@@ -87,8 +87,9 @@ type Result struct {
 // Class 1 checks of the Capsule itself (go/verify) are the caller's.
 // A Re-anchor Statement's receipt must name its key by a protected
 // thumbprint kid of the length its alg allows; the original receipt may
-// lack kid, and is then tried under each trusted key of the type its alg
-// fixes.
+// lack kid, or carry one that is not a thumbprint length for its alg (a
+// text key id), and is then tried under each trusted key of the type its
+// alg fixes. A thumbprint-length kid on it is resolved as usual.
 func Verify(chain Chain) Result {
 	var result Result
 	for index, statement := range chain.Statements {
