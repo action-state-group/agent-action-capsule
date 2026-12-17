@@ -1433,12 +1433,6 @@ func denominator(v any, derivation string) bool {
 		field(card["shop_preauth"], "count")+field(card["class_missing"], "count") > counted) {
 		return false
 	}
-	// SH §15.3: a condition claim the holder raised is one of its raised
-	// disputes.
-	if derivation == Derivation6 && field(card["condition_claims"], "of") >
-		field(card["disputes"].(map[string]any)["raised"], "of") {
-		return false
-	}
 	bands := card["bands"].([]any)
 	for _, b := range bands {
 		if !partitions(b, outcomes) || field(b, "of") < 1 {
@@ -1482,6 +1476,13 @@ func denominator(v any, derivation string) bool {
 		if field(d["by_outcome"], "of") != field(d, "of") || field(d["by_forum"], "of") != field(d, "of") {
 			return false
 		}
+	}
+	// SH §15.3: a condition claim the holder raised is one of its raised
+	// disputes. After the loop above, which fails a side with no `of`, so the
+	// read below never meets a missing member.
+	if derivation == Derivation6 && field(card["condition_claims"], "of") >
+		field(card["disputes"].(map[string]any)["raised"], "of") {
+		return false
 	}
 	return true
 }
