@@ -223,7 +223,7 @@ describe("countersigner source", () => {
   });
 
   it("never reads countersigners from a witnesses.json document", () => {
-    // Countersigners are not rows of the neutral witness directory: even a
+    // Countersigners are not rows of the witness directory: even a
     // real key under countersigners[] of a witnesses.json resolves nothing.
     const witnesses = fixture("witnesses-with-placeholder.json") as {
       countersigners: Array<Record<string, unknown>>;

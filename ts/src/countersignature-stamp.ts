@@ -44,7 +44,7 @@ export interface CountersignerListing {
 /**
  * The stamp's countersigner source: a list the caller passes in, or one
  * loaded by {@link pinnedCountersignerSource} against a digest the caller
- * pinned. Countersigners are not rows of the neutral witness directory, so a
+ * pinned. Countersigners are not rows of the witness directory, so a
  * `witnesses.json` document is never a source; where the list itself is
  * published is decided outside this library.
  */

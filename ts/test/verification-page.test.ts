@@ -80,6 +80,12 @@ describe("buildVerificationPageModel", () => {
     expect(model.verifyIndependentlyLine.toLowerCase()).not.toContain(
       "certificate",
     );
+    expect(model.verifyIndependentlyLine).toBe(
+      "verify at verify.agentactioncapsule.org (a free community service run by Action State Group) or independently with a full verifier",
+    );
+    expect(model.verifyIndependentlyLine.toLowerCase()).not.toMatch(
+      /neutral|foundation/,
+    );
   });
 
   it("only shows a receipt grade as one of the two receipt-header words, never a client-ladder word", async () => {
