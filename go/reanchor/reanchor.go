@@ -87,8 +87,9 @@ type Result struct {
 // Class 1 checks of the Capsule itself (go/verify) are the caller's.
 // A Re-anchor Statement's receipt must name its key by a protected
 // thumbprint kid of the length its alg allows; the original receipt may
-// lack kid, and is then tried under each trusted key of the type its alg
-// fixes.
+// lack kid, or carry one that is not a thumbprint length for its alg (a
+// text key id), and is then tried under each trusted key of the type its
+// alg fixes. A thumbprint-length kid on it is resolved as usual.
 func Verify(chain Chain) Result {
 	var result Result
 	for index, statement := range chain.Statements {
@@ -207,6 +208,14 @@ func verifyReceipt(receipt, leaf []byte, trusted []cosekey.Key, kidRequired bool
 	if err != nil {
 		return 0, CodeReceiptMalformed, err.Error()
 	}
+	// The original receipt's kid is optional and its form is the Transparency
+	// Service's own (AAC -07, Receipt key identification): one that is not a
+	// thumbprint length for alg, such as a text key id, is treated as absent
+	// and every trusted key of the alg's type is tried. A statement receipt
+	// keeps the strict rule.
+	if kid != nil && !kidRequired && !thumbprintLength(kid, alg) {
+		kid = nil
+	}
 	if kid == nil {
 		if kidRequired {
 			return 0, CodeReceiptKidMissing, "a Re-anchor Statement's receipt must carry a protected thumbprint kid"
@@ -220,7 +229,7 @@ func verifyReceipt(receipt, leaf []byte, trusted []cosekey.Key, kidRequired bool
 		}
 		return 0, CodeReceiptInvalid, "no trusted key of the type the receipt's alg fixes verifies it"
 	}
-	if !(len(kid) == 32 || len(kid) == 48 && alg == cosekey.AlgMLDSA87) {
+	if !thumbprintLength(kid, alg) {
 		return 0, CodeReceiptKidInvalid, fmt.Sprintf("a %d-byte kid is not a thumbprint for alg %d: SHA-256 (32), or SHA-384 (48) with -50 only", len(kid), alg)
 	}
 	key, found := cosekey.Select(kid, trusted)
@@ -234,6 +243,12 @@ func verifyReceipt(receipt, leaf []byte, trusted []cosekey.Key, kidRequired bool
 		return 0, CodeReceiptInvalid, err.Error()
 	}
 	return alg, "", ""
+}
+
+// thumbprintLength reports whether kid has a COSE Key Thumbprint length for
+// alg: SHA-256 (32 bytes), or SHA-384 (48) with -50 only.
+func thumbprintLength(kid []byte, alg int64) bool {
+	return len(kid) == 32 || len(kid) == 48 && alg == cosekey.AlgMLDSA87
 }
 
 func keyFits(key cosekey.Key, alg int64) bool {

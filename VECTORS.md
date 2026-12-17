@@ -82,7 +82,7 @@ of any positive vector's `input.json`, run the language's command, then
 | `vectors/capsule/` | `draft-mih-scitt-agent-action-capsule-05` (format 4, Class-1) | record, verify | 144 |
 | `provenance-mode-vectors/` | `draft-mih-scitt-agent-action-capsule-05` (provenance mode) | record, verify | 27 |
 | `vectors/producer-envelope/` | `draft-mih-scitt-agent-action-capsule-04#producer-envelope` | record, verify | 49 |
-| `vectors/pq-mldsa/` | `draft-mih-scitt-agent-action-capsule-07` (Signature algorithms; Cross-algorithm re-anchoring); `draft-mih-zhang-agent-disclosure-bundle-04` (`composed/v1` `same_key` over ML-DSA keys) | verify | 52 |
+| `vectors/pq-mldsa/` | `draft-mih-scitt-agent-action-capsule-07` (Signature algorithms; Cross-algorithm re-anchoring); `draft-mih-zhang-agent-disclosure-bundle-04` (`composed/v1` `same_key` over ML-DSA keys) | verify | 55 |
 | `vectors/pq-mldsa/envelope/` | `draft-mih-scitt-agent-action-capsule-07` (Signature algorithms; the envelope subset of the set above, run by the implementations that verify Producer Envelopes) | verify | 11 |
 | `vectors/pq-mldsa/record/` | `draft-mih-scitt-agent-action-capsule-07` (Signature algorithms; the record-level verdict subset of the set above) | verify | 23 |
 | `vectors/pq-mldsa/same-key/` | `draft-mih-zhang-agent-disclosure-bundle-04` (`composed/v1` Joins: `same_key` compares the key that verified, so both thumbprints of one ML-DSA-87 key join; and a `key_id` names the verified key in its own hash; Observers: one verified public key makes an agreement redundant; the subset of the set above run by the composed verifiers that take candidate keys) | verify | 6 |

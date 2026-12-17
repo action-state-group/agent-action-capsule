@@ -600,6 +600,9 @@ func reanchorCorpus() []byte {
 	ts65 := mldsaSigner(algMLDSA65, "transparency-service/ml-dsa-65")
 	ts87 := mldsaSigner(algMLDSA87, "transparency-service/ml-dsa-87")
 	untrusted := mldsaSigner(algMLDSA65, "transparency-service/ml-dsa-65-untrusted")
+	// A deployed witness signs with a text kid: the UTF-8 bytes of its
+	// 16-character key id, not a thumbprint.
+	textKid := []byte("19a9ab3e02fad55c")
 	trusted := []string{hex.EncodeToString(tsEd.key()), hex.EncodeToString(ts65.key()), hex.EncodeToString(ts87.key())}
 
 	capsuleText, capsuleID := capsule()
@@ -644,6 +647,9 @@ func reanchorCorpus() []byte {
 		{"pos-original-receipt-with-kid", "the original Ed25519 receipt carries the OKP thumbprint kid",
 			string(capsuleText), hex.EncodeToString(receipt(algEdDSA, kid(tsEd, false), capsuleID, tsEd, nil)),
 			stmt(stmtText, receipt(algMLDSA65, kid(ts65, false), stmtDigest, ts65, nil)), full(algMLDSA65)},
+		{"pos-original-receipt-text-kid", "the original Ed25519 receipt carries a 16-byte text kid, not a thumbprint: treated as absent, and the trusted Ed25519 key verifies it (AAC -07, Receipt key identification)",
+			string(capsuleText), hex.EncodeToString(receipt(algEdDSA, textKid, capsuleID, tsEd, nil)),
+			stmt(stmtText, receipt(algMLDSA65, kid(ts65, false), stmtDigest, ts65, nil)), full(algMLDSA65)},
 		{"neg-subject-digest-mismatch", "the statement's receipt verifies but its subject names other bytes: trust stops after hop 0",
 			string(capsuleText), hex.EncodeToString(originalNoKid),
 			stmt(badText, receipt(algMLDSA65, kid(ts65, false), badDigest, ts65, nil)),
@@ -666,6 +672,13 @@ func reanchorCorpus() []byte {
 		{"neg-statement-receipt-mldsa65-sha384-kid", "an ML-DSA-65 receipt whose kid is the 48-byte SHA-384 thumbprint of the trusted key: SHA-384 is for -50 only",
 			string(capsuleText), hex.EncodeToString(originalNoKid),
 			stmt(stmtText, receipt(algMLDSA65, kid(ts65, true), stmtDigest, ts65, nil)), brokenAt("receipt_kid_invalid", 0)},
+		{"neg-statement-receipt-text-kid", "the statement's ML-DSA-65 receipt carries a 16-byte text kid: a statement receipt must carry a thumbprint",
+			string(capsuleText), hex.EncodeToString(originalNoKid),
+			stmt(stmtText, receipt(algMLDSA65, textKid, stmtDigest, ts65, nil)), brokenAt("receipt_kid_invalid", 0)},
+		{"neg-original-receipt-thumbprint-kid-unresolved", "the original Ed25519 receipt carries a 32-byte thumbprint kid of a key the verifier does not trust, though the trusted Ed25519 key signed it: a thumbprint-length kid is still resolved, not ignored",
+			string(capsuleText), hex.EncodeToString(receipt(algEdDSA, kid(untrusted, false), capsuleID, tsEd, nil)),
+			stmt(stmtText, receipt(algMLDSA65, kid(ts65, false), stmtDigest, ts65, nil)),
+			brokenAt("receipt_key_unresolved", 1, chainHop{"reanchor_statement", stmtHex, algMLDSA65})},
 		{"neg-statement-subject-claims-capsule-type", "a second statement re-anchors the first, and its subject names the first by digest but with the Capsule's type",
 			string(capsuleText), hex.EncodeToString(originalNoKid),
 			append(stmt(outerText, receipt(algMLDSA87, kid(ts87, false), outerDigest, ts87, nil)),
@@ -777,8 +790,9 @@ Capsule ID, or the SHA-256 of the statement's JCS bytes. That convention is
 these vectors'; how a Transparency Service forms its leaf is the receipt
 profile's concern. A Re-anchor Statement's receipt must carry a protected
 thumbprint ` + "`kid`" + `, 32 bytes (SHA-256), or 48 (SHA-384) with -50 only; the
-original receipt may lack one and is then tried under each trusted key of the
-type its alg fixes. ` + "`receipt_invalid`" + ` is the code for any receipt that does not
+original receipt may lack one, or carry one that is not a thumbprint length
+for its alg (a witness's text key id), and is then tried under each trusted
+key of the type its alg fixes. ` + "`receipt_invalid`" + ` is the code for any receipt that does not
 verify, so the truncated-signature case shows only that such a receipt is
 refused. At the Capsule the chain recomputes the Capsule ID and verifies its
 receipt; the Class 1 checks of the Capsule itself are not part of these

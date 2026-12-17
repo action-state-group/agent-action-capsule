@@ -95,3 +95,52 @@ func TestKeyFitsEd25519BesideEdDSA(t *testing.T) {
 		}
 	}
 }
+
+// The text-kid positive case with the original receipt's key swapped: a
+// receipt whose kid is not a thumbprint is tried under each fitting trusted
+// key, so a wrong key fails with receipt_invalid and a wrong key placed
+// before the right one still verifies.
+func TestOriginalReceiptTextKidUnderTrustedKeys(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "vectors", "pq-mldsa", "reanchor", "vectors.json"))
+	require.NoError(t, err)
+	var c corpus
+	require.NoError(t, json.Unmarshal(data, &c))
+	var trusted []cosekey.Key
+	for _, encoded := range c.TrustedKeys {
+		key, err := cosekey.Parse(mustHex(t, encoded))
+		require.NoError(t, err)
+		trusted = append(trusted, key)
+	}
+	var edIndex = -1
+	for i, key := range trusted {
+		if key.Kty == cosekey.KtyOKP {
+			edIndex = i
+		}
+	}
+	require.GreaterOrEqual(t, edIndex, 0)
+	wrong := cosekey.Key{Kty: cosekey.KtyOKP, Crv: cosekey.CrvEd25519, Pub: make([]byte, 32)}
+	wrong.Pub[0] = 1
+
+	for _, v := range c.Cases {
+		if v.Name != "pos-original-receipt-text-kid" {
+			continue
+		}
+		chain := Chain{Capsule: []byte(v.Capsule), CapsuleReceipt: mustHex(t, v.CapsuleReceipt)}
+		for _, s := range v.Statements {
+			chain.Statements = append(chain.Statements, Statement{JSON: []byte(s.JSON), Receipt: mustHex(t, s.Receipt)})
+		}
+		replaced := append([]cosekey.Key(nil), trusted...)
+		replaced[edIndex] = wrong
+		chain.Trusted = replaced
+		result := Verify(chain)
+		require.False(t, result.OK)
+		require.Len(t, result.Findings, 1)
+		assert.Equal(t, CodeReceiptInvalid, result.Findings[0].Code)
+		assert.Equal(t, 1, result.Findings[0].Hop)
+
+		chain.Trusted = append([]cosekey.Key{wrong}, trusted...)
+		assert.True(t, Verify(chain).OK, "a wrong key before the right one must not stop the search")
+		return
+	}
+	t.Fatal("pos-original-receipt-text-kid not in the corpus")
+}
