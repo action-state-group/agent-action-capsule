@@ -83,7 +83,7 @@ impl Log {
         };
         let prev_peaks = prev.map(|_| self.peaks(prev_size));
         let proof = prev.map(|_| consistency_proof(&self.store, prev_size, size).unwrap());
-        checkpoint_to_cose(
+        let statement = checkpoint_to_cose(
             &record,
             signer,
             &self.peaks(size),
@@ -91,7 +91,8 @@ impl Log {
             proof.as_ref(),
             None,
         )
-        .unwrap()
+        .unwrap();
+        profile_form(&statement, &self.peaks(size), prev_peaks.as_deref(), signer)
     }
 
     fn inclusion(&self, leaf: u64, leaves: u64) -> Vec<u8> {
@@ -378,6 +379,62 @@ fn encode_cbor(v: &C) -> Vec<u8> {
     out
 }
 
+/// `statement` with its `commitment` and `prev_commitment` in the form
+/// interop-profile-v0 §6.2.1 step 7 fixes: the deterministic CBOR array of the
+/// peaks (CLL -01). The CLL main this suite is built against writes the peaks
+/// concatenated (draft -05), which step 7 refuses, so the claims are rewritten
+/// and the statement is signed again under its own protected header.
+fn profile_form(
+    statement: &[u8],
+    peaks: &[Hash],
+    prev_peaks: Option<&[Hash]>,
+    signer: &SigningKey,
+) -> Vec<u8> {
+    let C::Tag(18, body) = ciborium::from_reader::<C, _>(statement).unwrap() else {
+        panic!("not a COSE_Sign1");
+    };
+    let C::Array(parts) = *body else {
+        panic!("not an array");
+    };
+    let (C::Bytes(protected), C::Bytes(payload)) = (&parts[0], &parts[2]) else {
+        panic!("protected header or payload is not a byte string");
+    };
+    let C::Map(mut claims) = ciborium::from_reader::<C, _>(payload.as_slice()).unwrap() else {
+        panic!("claims are not a map");
+    };
+    for (k, v) in claims.iter_mut() {
+        match k {
+            C::Text(name) if name == "commitment" => {
+                *v = C::Bytes(commitment_object(peaks));
+            }
+            // A first checkpoint's previous commitment stays zero-length.
+            C::Text(name) if name == "prev_commitment" => {
+                if let Some(prev) = prev_peaks {
+                    *v = C::Bytes(commitment_object(prev));
+                }
+            }
+            _ => {}
+        }
+    }
+    let payload = encode_cbor(&C::Map(claims));
+    let tbs = encode_cbor(&C::Array(vec![
+        C::Text("Signature1".into()),
+        C::Bytes(protected.clone()),
+        C::Bytes(vec![]),
+        C::Bytes(payload.clone()),
+    ]));
+    let sig = signer.sign(&tbs).to_bytes().to_vec();
+    encode_cbor(&C::Tag(
+        18,
+        Box::new(C::Array(vec![
+            C::Bytes(protected.clone()),
+            C::Map(vec![]),
+            C::Bytes(payload),
+            C::Bytes(sig),
+        ])),
+    ))
+}
+
 /// A checkpoint statement in the profile's fixed form over `claims`, signed
 /// by `signer`.
 fn hand_built(claims: Vec<(C, C)>, signer: &SigningKey) -> Vec<u8> {
@@ -418,6 +475,45 @@ fn hand_built_alg(claims: Vec<(C, C)>, signer: &SigningKey, alg: i64) -> Vec<u8>
             C::Bytes(sig),
         ])),
     ))
+}
+
+/// Step 7 holds `commitment` to the deterministic CBOR array of the peaks
+/// (CLL -01). CLL main writes the peaks concatenated (draft -05): the profile
+/// refuses that form until it is revised, so a checkpoint in it is a FAIL.
+#[test]
+fn step_7_refuses_peaks_written_as_one_concatenation() {
+    let log_key = key("log");
+    let pinned = Policy::Pinned(log_key.verifying_key());
+    let log = Log::new(3);
+    let size = node_count(3);
+    let peaks = log.peaks(size);
+    let claims = |commitment: Vec<u8>| {
+        vec![
+            (C::Text("kind".into()), C::Text("cll-checkpoint".into())),
+            (C::Text("log_size".into()), C::Integer(size.into())),
+            (C::Text("prev_size".into()), C::Integer(0.into())),
+            (C::Text("issued_at".into()), C::Text(TS.into())),
+            (C::Text("commitment".into()), C::Bytes(commitment)),
+            (C::Text("prev_commitment".into()), C::Bytes(vec![])),
+        ]
+    };
+    let check = |commitment: Vec<u8>| {
+        let cp = hand_built(claims(commitment), &log_key);
+        let e = envelope(
+            &log,
+            0,
+            &cp,
+            vec![
+                (KIND_CHECKPOINT, cp.clone()),
+                (KIND_INCLUSION, log.inclusion(0, 3)),
+            ],
+        );
+        check_anchor_inclusion(&e, &pinned)
+    };
+    assert_eq!(check(commitment_object(&peaks)).status, Status::Pass);
+    let r = check(peaks.concat());
+    assert_eq!(r.status, Status::Fail);
+    assert!(r.detail.contains("commitment"), "{}", r.detail);
 }
 
 #[test]

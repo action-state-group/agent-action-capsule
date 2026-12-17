@@ -198,7 +198,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         }
       },
       "expect": {
@@ -384,7 +384,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -401,7 +401,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -418,8 +418,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -630,7 +630,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -646,7 +646,7 @@
             ],
             "earlier": {
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJvcHJldl9jb21taXRtZW50QFhAvjiGSH2NSYH1fmay7d_72XhZtBKdeHpjOeyRM-XWkZ6CcmZoTxQJIaToRarJM0hZ6l_KYmMBYVqsavOciEymCg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJvcHJldl9jb21taXRtZW50QFhAHIDHpjkfIzLJ-OfCTXHirDiBEYvUnsMDiI_ANjIlWPeTQCY-AvlU7CFcRSR61V4954qA5aLbG66ClQIDa53QBQ"
               },
               "consistency_proof": {
                 "v": 1,
@@ -668,7 +668,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggpKCAV_qsEykl1g9vA8dI5WjWmmYe4IueTRjQng8LXKFvcHJldl9jb21taXRtZW50QFhAygGQZieeeSE2MrVbNBvdVXldgC5wXdUO0v8MWZvxBfKo7XGdPIyvv6k3HxzUyTFQj0yWmRZaKch-4YC7dNdVCA"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFggkjwgTn-mPkmj6m9YkhH1eq9ZPAwfzmDCEQAOS-2bW4VvcHJldl9jb21taXRtZW50QFhAe3_-QsyY4g8d9E7za9LBGZuNwaoSASkUpTXtEOzEqLgA5440TulDzselNjzzBVFxku6WNZZ0LhGTIWnVNf4oDw"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -685,8 +685,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "02c452da32af835af4350768735d212bc888702d4631ba354743525f6ae262b8",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQC/OEi5jdDRaNtgzPrFo8qi7weRFZnm1s+byjoeNXTjr/YqipttNbPezuaCddkcZ/2LBG/64JQvZaIgzjRAc4AE=",
+                  "entry_hash": "635add80b0f268c24957128ae46b70f4fce1d9a2f5e9ca308733fd485b290ce4",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQGA1X50wGO6Rgk5hGJeM9xwkHo66L79+iqO/QoaAw2baqKSlltvAXLLyvHucPsraKcg+IEaxnRzMJuOgtfpx+A8=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -897,7 +897,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -913,7 +913,7 @@
             ],
             "earlier": {
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJvcHJldl9jb21taXRtZW50QFhAvjiGSH2NSYH1fmay7d_72XhZtBKdeHpjOeyRM-XWkZ6CcmZoTxQJIaToRarJM0hZ6l_KYmMBYVqsavOciEymCg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJvcHJldl9jb21taXRtZW50QFhAHIDHpjkfIzLJ-OfCTXHirDiBEYvUnsMDiI_ANjIlWPeTQCY-AvlU7CFcRSR61V4954qA5aLbG66ClQIDa53QBQ"
               },
               "consistency_proof": {
                 "v": 1,
@@ -935,7 +935,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggpKCAV_qsEykl1g9vA8dI5WjWmmYe4IueTRjQng8LXKFvcHJldl9jb21taXRtZW50QFhAygGQZieeeSE2MrVbNBvdVXldgC5wXdUO0v8MWZvxBfKo7XGdPIyvv6k3HxzUyTFQj0yWmRZaKch-4YC7dNdVCA"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFggkjwgTn-mPkmj6m9YkhH1eq9ZPAwfzmDCEQAOS-2bW4VvcHJldl9jb21taXRtZW50QFhAe3_-QsyY4g8d9E7za9LBGZuNwaoSASkUpTXtEOzEqLgA5440TulDzselNjzzBVFxku6WNZZ0LhGTIWnVNf4oDw"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -952,8 +952,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "02c452da32af835af4350768735d212bc888702d4631ba354743525f6ae262b8",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQC/OEi5jdDRaNtgzPrFo8qi7weRFZnm1s+byjoeNXTjr/YqipttNbPezuaCddkcZ/2LBG/64JQvZaIgzjRAc4AE=",
+                  "entry_hash": "635add80b0f268c24957128ae46b70f4fce1d9a2f5e9ca308733fd485b290ce4",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQGA1X50wGO6Rgk5hGJeM9xwkHo66L79+iqO/QoaAw2baqKSlltvAXLLyvHucPsraKcg+IEaxnRzMJuOgtfpx+A8=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -1168,7 +1168,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -1180,7 +1180,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggS0P6rqsi8Y-Ade-6MH7-NNVY2UC90U2s5hWxB3N0DZ5vcHJldl9jb21taXRtZW50QFhAMe37BEN4zJk4iFfzJZZTpBbnj79659_eM75d9bKS9FeHJCqoiZ_AYhsS7kgqFJaUeKqYvxh-E6QkMHmvQ9wvDA"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFggUP3FW_zUf3Gb3fftxLKF0EwHYEGkKFdabYVKDpoDwmhvcHJldl9jb21taXRtZW50QFhATJcbwycUHJqLR3mLocKZ6Eg4M1jNeTdkL5IdB455k2PMEz-_Z7prV4slAF_PmkEU61KdI7Bvkfs05EX4hMAHDQ"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -1197,8 +1197,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "6ae4a8514d58ba83105f1f9050e7334d0b486047eb62e369e5726fcfdcc47f3b",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQNr4rRX68X3EjS2Yqw1AHDDtD5bIym0MmqT2Dsac60RctyUbd/GsU60T3j18WnJ+bkPfMEMEnQ85o+q4/9RMwgc=",
+                  "entry_hash": "edc490b2c16e3f1a1fcdc9b6ce24c3da33a23cda045093dcb26f7c273e979bfe",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQLlaN5Ik/OYsnZv/egVkkpojBHyejY/hZ5FtyB8sZXhEWDmdPJBX8cq3++4kHR4qshkusfM/5pJUQaKpackG7wU=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -1409,7 +1409,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -1426,7 +1426,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -1443,8 +1443,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -1654,7 +1654,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -1671,7 +1671,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -1897,7 +1897,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -1914,8 +1914,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -2115,7 +2115,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": [
@@ -2133,7 +2133,7 @@
               "parent": {
                 "log_id": "log:parent-vectors",
                 "checkpoint": {
-                  "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                  "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
                 },
                 "entry_index": 1,
                 "inclusion_proof": {
@@ -2150,8 +2150,8 @@
                 "witnesses": [
                   {
                     "ts_url": "https://cll-witness.example",
-                    "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                    "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                    "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                    "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                     "leaf_index": 0,
                     "tree_size": 1
                   }
@@ -2352,7 +2352,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -2390,7 +2390,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggpKCAV_qsEykl1g9vA8dI5WjWmmYe4IueTRjQng8LXKFvcHJldl9jb21taXRtZW50QFhAygGQZieeeSE2MrVbNBvdVXldgC5wXdUO0v8MWZvxBfKo7XGdPIyvv6k3HxzUyTFQj0yWmRZaKch-4YC7dNdVCA"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFggkjwgTn-mPkmj6m9YkhH1eq9ZPAwfzmDCEQAOS-2bW4VvcHJldl9jb21taXRtZW50QFhAe3_-QsyY4g8d9E7za9LBGZuNwaoSASkUpTXtEOzEqLgA5440TulDzselNjzzBVFxku6WNZZ0LhGTIWnVNf4oDw"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -2407,8 +2407,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "02c452da32af835af4350768735d212bc888702d4631ba354743525f6ae262b8",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQC/OEi5jdDRaNtgzPrFo8qi7weRFZnm1s+byjoeNXTjr/YqipttNbPezuaCddkcZ/2LBG/64JQvZaIgzjRAc4AE=",
+                  "entry_hash": "635add80b0f268c24957128ae46b70f4fce1d9a2f5e9ca308733fd485b290ce4",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQGA1X50wGO6Rgk5hGJeM9xwkHo66L79+iqO/QoaAw2baqKSlltvAXLLyvHucPsraKcg+IEaxnRzMJuOgtfpx+A8=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -2608,7 +2608,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -2626,7 +2626,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggpKCAV_qsEykl1g9vA8dI5WjWmmYe4IueTRjQng8LXKFvcHJldl9jb21taXRtZW50QFhAygGQZieeeSE2MrVbNBvdVXldgC5wXdUO0v8MWZvxBfKo7XGdPIyvv6k3HxzUyTFQj0yWmRZaKch-4YC7dNdVCA"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFggkjwgTn-mPkmj6m9YkhH1eq9ZPAwfzmDCEQAOS-2bW4VvcHJldl9jb21taXRtZW50QFhAe3_-QsyY4g8d9E7za9LBGZuNwaoSASkUpTXtEOzEqLgA5440TulDzselNjzzBVFxku6WNZZ0LhGTIWnVNf4oDw"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -2643,8 +2643,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "02c452da32af835af4350768735d212bc888702d4631ba354743525f6ae262b8",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQC/OEi5jdDRaNtgzPrFo8qi7weRFZnm1s+byjoeNXTjr/YqipttNbPezuaCddkcZ/2LBG/64JQvZaIgzjRAc4AE=",
+                  "entry_hash": "635add80b0f268c24957128ae46b70f4fce1d9a2f5e9ca308733fd485b290ce4",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQGA1X50wGO6Rgk5hGJeM9xwkHo66L79+iqO/QoaAw2baqKSlltvAXLLyvHucPsraKcg+IEaxnRzMJuOgtfpx+A8=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -2844,7 +2844,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -2860,7 +2860,7 @@
             ],
             "earlier": {
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJvcHJldl9jb21taXRtZW50QFhAvjiGSH2NSYH1fmay7d_72XhZtBKdeHpjOeyRM-XWkZ6CcmZoTxQJIaToRarJM0hZ6l_KYmMBYVqsavOciEymCw"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJvcHJldl9jb21taXRtZW50QFhAHIDHpjkfIzLJ-OfCTXHirDiBEYvUnsMDiI_ANjIlWPeTQCY-AvlU7CFcRSR61V4954qA5aLbG66ClQIDa53QBA"
               },
               "consistency_proof": {
                 "v": 1,
@@ -2882,7 +2882,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggpKCAV_qsEykl1g9vA8dI5WjWmmYe4IueTRjQng8LXKFvcHJldl9jb21taXRtZW50QFhAygGQZieeeSE2MrVbNBvdVXldgC5wXdUO0v8MWZvxBfKo7XGdPIyvv6k3HxzUyTFQj0yWmRZaKch-4YC7dNdVCA"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFggkjwgTn-mPkmj6m9YkhH1eq9ZPAwfzmDCEQAOS-2bW4VvcHJldl9jb21taXRtZW50QFhAe3_-QsyY4g8d9E7za9LBGZuNwaoSASkUpTXtEOzEqLgA5440TulDzselNjzzBVFxku6WNZZ0LhGTIWnVNf4oDw"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -2899,8 +2899,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "02c452da32af835af4350768735d212bc888702d4631ba354743525f6ae262b8",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQC/OEi5jdDRaNtgzPrFo8qi7weRFZnm1s+byjoeNXTjr/YqipttNbPezuaCddkcZ/2LBG/64JQvZaIgzjRAc4AE=",
+                  "entry_hash": "635add80b0f268c24957128ae46b70f4fce1d9a2f5e9ca308733fd485b290ce4",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQGA1X50wGO6Rgk5hGJeM9xwkHo66L79+iqO/QoaAw2baqKSlltvAXLLyvHucPsraKcg+IEaxnRzMJuOgtfpx+A8=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -3100,7 +3100,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -3116,7 +3116,7 @@
             ],
             "earlier": {
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZvcHJldl9jb21taXRtZW50QGpjb21taXRtZW50WCOBWCBB3etGJ6Fg1HVW8w1ieWDgfGkqyhLrhSFpoE63o8m0QmlwcmV2X3NpemUAaWlzc3VlZF9hdHQyMDI2LTEwLTE1VDAwOjAwOjAwWmhsb2dfc2l6ZQNka2luZG5jbGwtY2hlY2twb2ludFhAxB4-cuGghehln1QCcSkgfUDppcDZj5-6AtQ7AgRDyBcnepmENSd2DbyhGtWgYpgptLJXlBjYFuSASkgNcLrYCw"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6ZvcHJldl9jb21taXRtZW50QGpjb21taXRtZW50WCBB3etGJ6Fg1HVW8w1ieWDgfGkqyhLrhSFpoE63o8m0QmlwcmV2X3NpemUAaWlzc3VlZF9hdHQyMDI2LTEwLTE1VDAwOjAwOjAwWmhsb2dfc2l6ZQNka2luZG5jbGwtY2hlY2twb2ludFhA8qYRTlLd3AufvCwNrWKlgvtOyXs43krX6_aONRTUt-w_pGREOLJMxYhzrkwA5TJ3V7LaD7ocVbsU5xREtxVhDg"
               },
               "consistency_proof": {
                 "v": 1,
@@ -3138,7 +3138,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggVqVFcpIMD2jibX8NRu6qkYYs7RvuaCIkmGEV0AE6YY9vcHJldl9jb21taXRtZW50QFhAn5dSmop8jci2aQeWXozE4y6ZgaCDIyU9AN_56wFff_V0YMKq0PySSqwp4KZlZpJO_Vlqz4KYmBVt2ZhmOtYOCA"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFggtJVS3esmzwQWLLKUidhdfAQb-4PLI6VG_sQFUn6BktxvcHJldl9jb21taXRtZW50QFhAhF5yZnU7LiXrW3RpX9_C89NhVpn5bNiaW1MD2ZuIsDazuu-zisqNoSRe1O8IOz-OYng1ihfM0a4zGwZSJ1B3AA"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -3155,8 +3155,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "2251e81b6a7a71d3e182b02466aad54a3152f140fe8a9e0bbb796705588e0503",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQKvjO7bBXZLk3mVRv/u/SCua6XrvP0z+/QsWHL8nId1TrYM7znQSPGTQNmf8/JPMaUFsqComlnbqxkX/OrVjjgQ=",
+                  "entry_hash": "40ec39fce5a9583460d77d9cfc092ba139e443ad8803a42c2a9b815f411a49a2",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQO+8PqWJ8OT6UwrAJ9NuXNnmJOr1wriQHXMtrzynZ/4NjDEEHkanJuZngl8Q6RauerkBZyLbXXR18cYwbnqr4go=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -3356,7 +3356,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -3372,7 +3372,7 @@
             ],
             "earlier": {
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFggiEuIV_TqoWE8YVBNs01L6vNGUXoOMd483dTZtCAdnQsBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJvcHJldl9jb21taXRtZW50QFhAXCFW-Guj_Gsc3KPtuiKD6YTaf4MmDSI1X5Yac2HL7UsOv2lc4o5CRFOEpyU9tsnWicfhpPcuGy4qKNVioc7rAw"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFggiEuIV_TqoWE8YVBNs01L6vNGUXoOMd483dTZtCAdnQsBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJvcHJldl9jb21taXRtZW50QFhArSadxka1EjB46WqxeP0vTLhq5KVEBKHnR9bWE6ewL28QArk_BKMzpK0C3FBcz7ohaA5akK1NBLUOFJ-uNbHxDQ"
               },
               "consistency_proof": {
                 "v": 1,
@@ -3394,7 +3394,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggAfZWF1q8UpqFRHgrfnqxFtWE4dZWzaBVSO4BIVmYen5vcHJldl9jb21taXRtZW50QFhAJbMz9vFMLT5UmJdamETPxKIF5XEILdfxdAeOuFptn9rYODFCkx9X5ou5YZ4wTiPqIfV3MbR3lMQup3eL9DyLAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFggZKhbgrE67kZZefbm5wTvIBvPNkJca0GecRjD_5dG_IlvcHJldl9jb21taXRtZW50QFhAKYBX5u6TpP2D_NkLTXm8sxk3aOiBxm-0poh7_gb3Rv61jXxFGdogb4iLS-oUGArOM8jbB_tv88a3eLm6egSxCw"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -3411,8 +3411,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "682cd91c40a2b223ef37cf0d85a5d891b335b9e46e8ec314aae702080b9017f6",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQK8Vk5l4ezhoudAqKQ8LnD9wz3pVwycn+Dvpcrr5JNFdHzgOmoPMv2qNueUk9+HHSv1YcvX4HmPOjuPvdu7Hjgk=",
+                  "entry_hash": "2d2c74a9dd3b986db5f7ad3f2c8138a6976e0576a6f8633667b4a75086dfcbfd",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQCG+1VPh1T87rpBeMmqLEQmQ+kZ8BBIt8wzm+1Tj1TaPo4dYWgsn/lLB3Z4wGcR/C20EJaGPf7dYYGgk9cxNAQk=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -3612,7 +3612,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -3628,7 +3628,7 @@
             ],
             "earlier": {
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
               },
               "consistency_proof": {
                 "v": 1,
@@ -3650,7 +3650,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggpKCAV_qsEykl1g9vA8dI5WjWmmYe4IueTRjQng8LXKFvcHJldl9jb21taXRtZW50QFhAygGQZieeeSE2MrVbNBvdVXldgC5wXdUO0v8MWZvxBfKo7XGdPIyvv6k3HxzUyTFQj0yWmRZaKch-4YC7dNdVCA"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFggkjwgTn-mPkmj6m9YkhH1eq9ZPAwfzmDCEQAOS-2bW4VvcHJldl9jb21taXRtZW50QFhAe3_-QsyY4g8d9E7za9LBGZuNwaoSASkUpTXtEOzEqLgA5440TulDzselNjzzBVFxku6WNZZ0LhGTIWnVNf4oDw"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -3667,8 +3667,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "02c452da32af835af4350768735d212bc888702d4631ba354743525f6ae262b8",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQC/OEi5jdDRaNtgzPrFo8qi7weRFZnm1s+byjoeNXTjr/YqipttNbPezuaCddkcZ/2LBG/64JQvZaIgzjRAc4AE=",
+                  "entry_hash": "635add80b0f268c24957128ae46b70f4fce1d9a2f5e9ca308733fd485b290ce4",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQGA1X50wGO6Rgk5hGJeM9xwkHo66L79+iqO/QoaAw2baqKSlltvAXLLyvHucPsraKcg+IEaxnRzMJuOgtfpx+A8=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -3868,7 +3868,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -3884,7 +3884,7 @@
             ],
             "earlier": {
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJvcHJldl9jb21taXRtZW50QFhAvjiGSH2NSYH1fmay7d_72XhZtBKdeHpjOeyRM-XWkZ6CcmZoTxQJIaToRarJM0hZ6l_KYmMBYVqsavOciEymCg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJvcHJldl9jb21taXRtZW50QFhAHIDHpjkfIzLJ-OfCTXHirDiBEYvUnsMDiI_ANjIlWPeTQCY-AvlU7CFcRSR61V4954qA5aLbG66ClQIDa53QBQ"
               },
               "consistency_proof": {
                 "v": 1,
@@ -3906,7 +3906,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggpKCAV_qsEykl1g9vA8dI5WjWmmYe4IueTRjQng8LXKFvcHJldl9jb21taXRtZW50QFhAygGQZieeeSE2MrVbNBvdVXldgC5wXdUO0v8MWZvxBfKo7XGdPIyvv6k3HxzUyTFQj0yWmRZaKch-4YC7dNdVCA"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFggkjwgTn-mPkmj6m9YkhH1eq9ZPAwfzmDCEQAOS-2bW4VvcHJldl9jb21taXRtZW50QFhAe3_-QsyY4g8d9E7za9LBGZuNwaoSASkUpTXtEOzEqLgA5440TulDzselNjzzBVFxku6WNZZ0LhGTIWnVNf4oDw"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -3923,8 +3923,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "02c452da32af835af4350768735d212bc888702d4631ba354743525f6ae262b8",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQC/OEi5jdDRaNtgzPrFo8qi7weRFZnm1s+byjoeNXTjr/YqipttNbPezuaCddkcZ/2LBG/64JQvZaIgzjRAc4AE=",
+                  "entry_hash": "635add80b0f268c24957128ae46b70f4fce1d9a2f5e9ca308733fd485b290ce4",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQGA1X50wGO6Rgk5hGJeM9xwkHo66L79+iqO/QoaAw2baqKSlltvAXLLyvHucPsraKcg+IEaxnRzMJuOgtfpx+A8=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -4124,7 +4124,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -4140,7 +4140,7 @@
             ],
             "earlier": {
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJvcHJldl9jb21taXRtZW50QFhAvjiGSH2NSYH1fmay7d_72XhZtBKdeHpjOeyRM-XWkZ6CcmZoTxQJIaToRarJM0hZ6l_KYmMBYVqsavOciEymCg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJvcHJldl9jb21taXRtZW50QFhAHIDHpjkfIzLJ-OfCTXHirDiBEYvUnsMDiI_ANjIlWPeTQCY-AvlU7CFcRSR61V4954qA5aLbG66ClQIDa53QBQ"
               },
               "consistency_proof": {
                 "v": 1,
@@ -4162,7 +4162,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggpKCAV_qsEykl1g9vA8dI5WjWmmYe4IueTRjQng8LXKFvcHJldl9jb21taXRtZW50QFhAygGQZieeeSE2MrVbNBvdVXldgC5wXdUO0v8MWZvxBfKo7XGdPIyvv6k3HxzUyTFQj0yWmRZaKch-4YC7dNdVCA"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFggkjwgTn-mPkmj6m9YkhH1eq9ZPAwfzmDCEQAOS-2bW4VvcHJldl9jb21taXRtZW50QFhAe3_-QsyY4g8d9E7za9LBGZuNwaoSASkUpTXtEOzEqLgA5440TulDzselNjzzBVFxku6WNZZ0LhGTIWnVNf4oDw"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -4179,8 +4179,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "02c452da32af835af4350768735d212bc888702d4631ba354743525f6ae262b8",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQC/OEi5jdDRaNtgzPrFo8qi7weRFZnm1s+byjoeNXTjr/YqipttNbPezuaCddkcZ/2LBG/64JQvZaIgzjRAc4AE=",
+                  "entry_hash": "635add80b0f268c24957128ae46b70f4fce1d9a2f5e9ca308733fd485b290ce4",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQGA1X50wGO6Rgk5hGJeM9xwkHo66L79+iqO/QoaAw2baqKSlltvAXLLyvHucPsraKcg+IEaxnRzMJuOgtfpx+A8=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -4380,7 +4380,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -4397,7 +4397,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -4414,8 +4414,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -4615,7 +4615,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -4632,7 +4632,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -4649,8 +4649,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -4850,7 +4850,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -4867,7 +4867,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -4884,8 +4884,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -5085,7 +5085,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -5102,7 +5102,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -5119,8 +5119,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -5320,7 +5320,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -5366,7 +5366,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -5383,8 +5383,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -5584,7 +5584,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -5601,7 +5601,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -5618,8 +5618,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -5819,7 +5819,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -5836,7 +5836,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -5853,8 +5853,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -6054,7 +6054,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -6071,7 +6071,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -6088,8 +6088,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -6289,7 +6289,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -6306,7 +6306,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg="
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ="
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -6323,8 +6323,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -6524,7 +6524,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -6541,7 +6541,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZvcHJldl9jb21taXRtZW50QGpjb21taXRtZW50WCOBWCDCbJDmi8TmpDdYKko4QzPLKmYgxOJYs9CdGuC9BZxlhWlwcmV2X3NpemUAaWlzc3VlZF9hdHQyMDI2LTEwLTE1VDAwOjAwOjAwWmhsb2dfc2l6ZQNka2luZG5jbGwtY2hlY2twb2ludFhAZdEPwGWaw3qsKseywsnp07iUNOhiteZTqhxTNbslSPrudBreJnTQ4Nc8oo1dpqFxh-ZkAiOsWPzZfLW_AHdJBQ"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6ZvcHJldl9jb21taXRtZW50QGpjb21taXRtZW50WCD71J3g0JCFmhs2vy-KPqWe9YylNaqS2GSQzI3m92vGtWlwcmV2X3NpemUAaWlzc3VlZF9hdHQyMDI2LTEwLTE1VDAwOjAwOjAwWmhsb2dfc2l6ZQNka2luZG5jbGwtY2hlY2twb2ludFhAO_mTSSpVvki5_9ej0sdDxjr9YqSyJimuze9rWVrkPJJFygx4FYJSdvkQPxu9wNAHoO12F6xa-GUxY6yUqBpdAw"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -6558,8 +6558,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -6759,7 +6759,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -6967,7 +6967,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -6984,7 +6984,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAw"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBA"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -7001,8 +7001,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -7202,7 +7202,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -7219,7 +7219,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFggiEuIV_TqoWE8YVBNs01L6vNGUXoOMd483dTZtCAdnQsBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhA5aREl_TP33DUk1iSh6wNO9HIInaYGt9xhErqrTaC1hHigAxrIYQ0YhRDCDpClT7g4HGL2CyecAkeSgQmEp7nCA"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFggiEuIV_TqoWE8YVBNs01L6vNGUXoOMd483dTZtCAdnQsBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhA6itJh1A9zVtLF-__2nRm5hlObQLdBU3ceC-jxG78RHvOBgxQB2jrsm7EOc1fNM8lq_erIDIjaXlfFURJ-1aCBg"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -7236,8 +7236,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "91cd5cafd7020257ca393d4f26d540795450b2a3996bed5ba3f6950d5c90a387",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQGFqiKzLdrtwLBtdHQ1upO6tgGdLIggqLk8cSMBDl9wHvdr3JHi8bKR2fD/S3VZkPo1smVODjJTHLPAzDEBG8Ak=",
+                  "entry_hash": "178bbab2d15eeeddfb6206c460ba4c775a36f67f5b6125c247ad0f439cd20517",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQBgMLPa4+QowgIV5NzCrO6XLuCLJhDtNqPYt9veVJlwM66ShEiQjA/xAqTlGWCRUp10bNWcfCkPZk2NJa3ohRgs=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -7437,7 +7437,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -7454,7 +7454,7 @@
             "parent": {
               "log_id": "log:other",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -7471,8 +7471,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -7672,7 +7672,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -7689,7 +7689,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -7706,8 +7706,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -7907,7 +7907,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -7924,7 +7924,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -7941,8 +7941,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -8142,7 +8142,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -8159,7 +8159,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
               },
               "entry_index": 0,
               "inclusion_proof": {
@@ -8176,8 +8176,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -8377,7 +8377,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -8394,7 +8394,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
               },
               "entry_index": "1",
               "inclusion_proof": {
@@ -8411,8 +8411,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -8612,7 +8612,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -8629,7 +8629,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -8645,8 +8645,8 @@
               "witnesses": [
                 {
                   "ts_url": "https://cll-witness.example",
-                  "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+                  "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+                  "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
                   "leaf_index": 0,
                   "tree_size": 1
                 }
@@ -8846,7 +8846,7 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc"
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA"
         },
         "extensions": {
           "parent-log-witness/v1": {
@@ -8863,7 +8863,7 @@
             "parent": {
               "log_id": "log:parent-vectors",
               "checkpoint": {
-                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggwmyQ5ovE5qQ3WCpKOEMzyypmIMTiWLPQnRrgvQWcZYVvcHJldl9jb21taXRtZW50QFhAn9qSvnU8y1UT4E0Lgi711r-6sUBaaa-NoO_wR9Z6bNojHHCd6DgEq1DkMIDu6vb-0z088daP4lPmv1dDCElFAg"
+                "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpwYXJlbnQtdmVjdG9ycwJybG9nOnBhcmVudC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYh6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQNpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg-9Sd4NCQhZobNr8vij6lnvWMpTWqkthkkMyN5vdrxrVvcHJldl9jb21taXRtZW50QFhAxyeCtQhGy1SKF5_lW2b6CuT5_aB_ubARb-v25vKdRUDUnct_fDPDAGzNLJkQ7-V-UEXdVyP1BjEbkiUASVFyBQ"
               },
               "entry_index": 1,
               "inclusion_proof": {
@@ -9091,12 +9091,12 @@
           "prev_root": "",
           "key_id": "9475c6cf0eda34057528d8694781ecc92ad639d7e2bd27761ed3ef74924beb07",
           "timestamp": "2026-10-15T00:00:00Z",
-          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYrKZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhFglggQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJYIGZJpen-IVzM7B7ndb9sKc2tIk2anmhGsqu_-R41dZT3b3ByZXZfY29tbWl0bWVudEBYQCMj8cw1KIOI58e7fHxRJarVcNd62dsz9kOLfSSHEgelTuVQwGZ7lB2VBIqmlsBRbYsYb3G_Rg52tsFvQouyjwc",
+          "cose": "0oRYcqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBcmxvZzpzdHJpY3QtdmVjdG9ycwJybG9nOnN0cmljdC12ZWN0b3JzBFgglHXGzw7aNAV1KNhpR4HsySrWOdfivSd2HtPvdJJL6wcBJ6BYp6Zka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTAtMTVUMDA6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFhAQd3rRiehYNR1VvMNYnlg4HxpKsoS64UhaaBOt6PJtEJmSaXp_iFczOwe53W_bCnNrSJNmp5oRrKrv_keNXWU929wcmV2X2NvbW1pdG1lbnRAWEDAvwnATrQuob2kkoVHRP9Ms2XrAiTr35_DgxQPm4RSeBtVm3u7hLIa31As9ea0Sqg_y8afRC0O4os-fUX9D1oA",
           "witnesses": [
             {
               "ts_url": "https://cll-witness.example",
-              "entry_hash": "34b20a80a2f3b982be3da505a28bafc9cf81acb1e0beb0e4c5a467b947f34ff3",
-              "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHHAwZYGzlP7DDIV8cb8nTGkgdb6ccKwFLXvvZaMuHDjjGWUZTwgQ19YlLsm5Fd3a5nWOE2OKLcvF5dmWE4TJQU=",
+              "entry_hash": "52f5628ecb3fdbac06c5ee8dae626b0c2b57aaede8ada1a68caa8c416e0dab0d",
+              "receipt_b64": "0oRYIaQZAYsBD6EGGmrQF7w6AAEAAGxtbXItdmVyaWZpZWQBJ6EZAYyhIIFEgwEAgPZYQHYedR3zebka8NYVfjs+CS2n7Xj/3r4OhzRf+RTtNYXPaUgT8/Vhq+1g/Pt0yB7nK+KhIrQSomD1v9mxIpD4fAY=",
               "leaf_index": 0,
               "tree_size": 1
             }
