@@ -1033,13 +1033,6 @@ function denominator(card: Obj, derivation: string): boolean {
         countedDeals)
   )
     return false;
-  // SH §15.3: a condition claim the holder raised is one of its raised disputes.
-  if (
-    derivation === STANDARD_HISTORY_6 &&
-    big(tally("condition_claims").of) >
-      big(((card.disputes as Obj).raised as Obj).of)
-  )
-    return false;
   const bands = card.bands as Obj[];
   for (const band of bands)
     if (!partitions(band, OUTCOMES) || big(band.of) < 1n) return false;
@@ -1079,6 +1072,15 @@ function denominator(card: Obj, derivation: string): boolean {
     if (big(byOutcome.of) !== big(d.of) || big(byForum.of) !== big(d.of))
       return false;
   }
+  // SH §15.3: a condition claim the holder raised is one of its raised
+  // disputes. After the loop above, which fails a side with no `of`, so the
+  // read below never meets a missing member.
+  if (
+    derivation === STANDARD_HISTORY_6 &&
+    big(tally("condition_claims").of) >
+      big(((card.disputes as Obj).raised as Obj).of)
+  )
+    return false;
   return true;
 }
 
