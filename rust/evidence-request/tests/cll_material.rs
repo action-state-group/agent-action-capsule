@@ -422,7 +422,7 @@ fn hand_built_alg(claims: Vec<(C, C)>, signer: &SigningKey, alg: i64) -> Vec<u8>
 }
 
 /// Step 7 holds `commitment` to the deterministic CBOR array of the peaks
-/// (CLL -01). CLL main writes the peaks concatenated (draft -05): the profile
+/// (CLL -01). CLL main writes the peaks concatenated (-04 §4.2): the profile
 /// refuses that form until it is revised, so a checkpoint in it is a FAIL.
 #[test]
 fn step_7_refuses_peaks_written_as_one_concatenation() {
