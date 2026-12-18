@@ -3789,7 +3789,8 @@ decided in a table (<xref target="envelope-algs"/>, <xref target="identity"/>, <
         </li>
         <li>
           <t>Wire compatibility: every Capsule, envelope, and receipt valid under -06
-is valid under this revision, with the same Capsule ID; <tt>spec_version</tt> is
+is valid under this revision, with the same Capsule ID, except a Capsule
+carrying a non-string top-level <tt>decision_id</tt>; <tt>spec_version</tt> is
 unchanged. A verifier without the CNSA 2.0 profile rejects a SHA-384
 Capsule at check 1 (<xref target="verification"/>).</t>
         </li>

@@ -4157,7 +4157,8 @@ Internet-Draft            Agent Action Capsules            November 2026
       Section 5.5.5, Section 5.4.2).
 
    *  Wire compatibility: every Capsule, envelope, and receipt valid
-      under -06 is valid under this revision, with the same Capsule ID;
+      under -06 is valid under this revision, with the same Capsule ID,
+      except a Capsule carrying a non-string top-level decision_id;
       spec_version is unchanged.  A verifier without the CNSA 2.0
       profile rejects a SHA-384 Capsule at check 1 (Section 6).
 
@@ -4192,7 +4193,6 @@ Appendix B.  Changes from draft-mih-scitt-agent-action-capsule-05
       verifier rejects deeper input as malformed before any check and
       never rejects input 128 levels deep or less for its depth alone
       (Section 2, Section 6).
-
 
 
 

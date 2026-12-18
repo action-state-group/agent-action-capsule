@@ -33,9 +33,13 @@ def test_missing_row_fails(tmp_path, monkeypatch, capsys):
 
 
 def test_drifted_count_fails(tmp_path, monkeypatch, capsys):
-    text = real_index().replace("| record, verify | 144 |", "| record, verify | 143 |")
-    code, out = run_with(tmp_path, monkeypatch, text, capsys)
-    assert code == 1 and "143 cases for vectors/capsule/" in out
+    # Read the capsule row's count so adding a capsule vector does not silently
+    # turn this into a no-op replace.
+    row = next(l for l in real_index().split("\n") if l.startswith("| `vectors/capsule/`"))
+    count = int(re.search(r"\| (\d+) \|$", row).group(1))
+    drifted = re.sub(r"\| \d+ \|$", f"| {count - 1} |", row)
+    code, out = run_with(tmp_path, monkeypatch, real_index().replace(row, drifted), capsys)
+    assert code == 1 and f"{count - 1} cases for vectors/capsule/" in out
 
 
 def test_duplicate_and_garbled_rows_fail(tmp_path, monkeypatch, capsys):

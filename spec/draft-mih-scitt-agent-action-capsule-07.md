@@ -2528,7 +2528,8 @@ before publication.
   decided in a table ({{envelope-algs}}, {{identity}}, {{hitl}}, {{xref}},
   {{reanchoring}}).
 * Wire compatibility: every Capsule, envelope, and receipt valid under -06
-  is valid under this revision, with the same Capsule ID; `spec_version` is
+  is valid under this revision, with the same Capsule ID, except a Capsule
+  carrying a non-string top-level `decision_id`; `spec_version` is
   unchanged. A verifier without the CNSA 2.0 profile rejects a SHA-384
   Capsule at check 1 ({{verification}}).
 * `decision_id`: a new OPTIONAL top-level Capsule field, an opaque
