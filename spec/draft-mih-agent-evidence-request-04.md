@@ -613,8 +613,8 @@ envelope carries:
    artifact's digest, and the identification of the resolved anchor.
 
 Items 4 to 6 MUST be present; they bind one answer to one instance of
-asking. Two envelopes for the same subject under the same anchor name the
-same artifact digest; envelopes answering different request bytes differ
+asking. Two envelopes for the same question (subject, derivation and
+honored categories) under the same anchor name the same artifact digest; envelopes answering different request bytes differ
 in the request digest. The artifact is caller-invariant ({{invariance}});
 the envelope is not. An envelope whose request digest is not the digest of
 the requester's own request bytes does not answer that request, however
@@ -1011,7 +1011,8 @@ anchor identification in the envelope lets requesters compare notes.
 
 Any two requesters, or one requester over two bindings, can therefore
 detect a responder serving divergent versions by comparing artifact
-digests for the same (subject, anchor) pair, without trusting each other
+digests for the same question (subject, derivation and honored
+categories) under the same anchor, without trusting each other
 and without an adjudicating authority. A responder MAY refuse a requester
 outright; it MUST NOT grant different requesters different bytes for the
 same anchored subject. Access control is policy; per-audience evidence is
@@ -1246,65 +1247,80 @@ that binds a header both ways, whether the same header or two different
 ones, or binds none, does not answer `record_payload/1`. The header MUST
 name exactly one payload commitment in `payload_commitments`; a record
 whose header names none or several does not answer it either. A responder
-refuses such a record `no_such_subject` ({{derivation-field}}).
+refuses such a record `no_such_subject`: the derivation is supported, but
+not for this subject ({{derivation-field}}).
 
 **The answer.**
 
-- **Artifact:** the payload bytes, exactly as held, whose digest is the
-  header's one payload commitment. The artifact digest is therefore that
-  commitment, and the artifact is a function of the record alone: every
-  requester granted it at any anchor that includes the record receives the
-  same bytes.
+- **Artifact:** the payload bytes whose digest is the header's one payload
+  commitment, exactly as held. The artifact digest is therefore that
+  commitment; a payload of zero octets is answered like any other when its
+  digest is the commitment. The artifact is a function of the record
+  alone: every requester granted it, at any anchor under which the record
+  is included, receives the same bytes.
 - **Verification material:** the record as committed (for a Capsule, its
-  preimage), the anchor, and the proof that the record is included under
-  the anchor, each in the deployment's evidence mechanism.
-- **Declared fields:** the payload, and the record as committed, which the
-  material carries. This is the full tier ({{derivation}}): a responder
-  unwilling to disclose either to a requester refuses, never sending the
-  payload without its record or the record without its payload.
+  preimage); the record's header, when the record binds it only by
+  commitment; the anchor checkpoint; and the proof that the record is
+  included under it, each in the deployment's evidence mechanism. With
+  these, a requester that holds nothing but the anchor verifies the
+  payload offline ({{artifact}}).
+- **Declared fields:** the payload, the record as committed and its
+  header. This is the full tier ({{derivation}}): a responder unwilling to
+  disclose any of the three to a requester refuses, never sending one
+  without the others.
 
-**Payloads not held.** The responder grants only when it holds the
-complete payload, its bytes hashing to the commitment, under the record's
+**When the payload is not served.** The responder grants only when it
+holds the bytes whose digest is the commitment, under the record's
 current retention state, including any later record that changed it
-({{Section 6 of I-D.mih-agent-evidence-layer}}). It never answers with an
-empty, partial or substituted artifact. Otherwise it refuses:
+({{Section 6 of I-D.mih-agent-evidence-layer}}). It never answers with
+missing, partial or substituted bytes. Otherwise it refuses, taking the
+first of these that applies:
 
-- a payload the responder no longer holds, or holds only in part
-  (`DELETED`, `PARTIAL`, or bytes that do not hash to the commitment):
-  `retention_expired` where a retention commitment ({{retention}}) covered
-  the record and has lapsed, otherwise `no_such_subject`;
-- a payload that may exist but that the responder does not disclose to
-  this requester, or whose state it does not disclose (`WITHHELD`, or any
-  state that does not say the payload is gone): `not_authorized` or
-  `policy_declined`, never `no_such_subject` or `retention_expired`;
-- an answer larger than the responder serves in one reply:
-  `capacity_exceeded`, whoever asks.
+1. The payload's state withholds it from this requester, or does not say
+   whether the payload exists (`WITHHELD`, or any state that does not say
+   the payload is gone): `not_authorized` or `policy_declined`, never
+   `no_such_subject` or `retention_expired`, whatever the responder holds
+   and whether or not a retention commitment has lapsed.
+2. The responder does not hold those bytes (`DELETED`, `PARTIAL`, bytes
+   that do not hash to the commitment, or none): `retention_expired` where
+   a retention commitment ({{retention}}) covered the record and has
+   lapsed, otherwise `no_such_subject`.
+3. The answer, which the responder would otherwise grant, is larger than
+   it serves in one reply: `capacity_exceeded`, whoever asks. Permission
+   is decided before size, so this refusal never shows that a payload the
+   requester may not have exists.
 
-A responder that answers `policy_declined` uniformly ({{privacy}}) does so
-for the first two cases alike, and still refuses its own limits with
-`capacity_exceeded` ({{security}}). Under `LEGAL_HOLD` the payload's actual
-state decides.
+Under `LEGAL_HOLD` the payload's actual state decides. A responder that
+answers `policy_declined` uniformly ({{privacy}}) does so in the first two
+cases alike, and still refuses its own limits with `capacity_exceeded`
+({{security}}). A retention commitment names a subject, not a derivation,
+so one naming the record covers this answer too: a responder that no
+longer holds the payload before the commitment's `until` breaks the
+commitment, even while it still serves the plain record.
 
-**Verifying.** A requester that holds the record's header, obtained
-independently of the response (for example from a page that lists the
-record and that it has already verified), checks the envelope as
-{{envelope-members}} says, steps 1 to 5, and then, in order:
+**Verifying.** A requester checks the envelope as {{envelope-members}}
+says, steps 1 to 5, and then, in place of its step 6, in order:
 
-1. The digest of the record carried in the material is the subject.
-2. The material proves that digest included under the anchor.
-3. The header it holds is the one the record binds: under commitment, the
-   digest of the header's canonical form equals the record's commitment
-   member; when carried, the carried header equals the one it holds. A
-   record that binds a header both ways, or none, fails this step.
-4. That header names exactly one payload commitment.
-5. The artifact's digest is that commitment.
+1. The checkpoint carried in the material is the anchor: its digest is
+   `anchor.digest`, and under `min_freshness` it attains the freshness
+   that `anchor.freshness` states.
+2. The digest of the record carried in the material is the subject.
+3. The material proves that digest included under that checkpoint.
+4. The record binds exactly one header, in exactly one way: under
+   commitment, the material carries the header and the digest of its
+   canonical form equals the record's commitment member; when the record
+   carries its header, it commits no other. A record that binds a header
+   both ways, or none, fails this step. A requester that also holds the
+   record's header, obtained independently of the response (for example
+   from a page listing the record that it has already verified), checks
+   that it is the header bound here.
+5. That header names exactly one payload commitment.
+6. The artifact's digest is that commitment.
 
 A response that fails any step is an unverifiable artifact
-({{discipline}}), not a refusal. A requester that holds no header MAY
-take the header a record carries, once the record has passed steps 1 and
-2, and check steps 4 and 5 against it. For a record that binds its header
-only by commitment, such a requester cannot complete step 3, and records
-the payload as not verified against the anchor.
+({{discipline}}), not a refusal. Passing them shows that the bytes are the
+payload the record committed, under the anchor; it says nothing about
+what the payload states.
 
 # Retention Commitments {#retention}
 
@@ -1989,7 +2005,7 @@ reference to it, and a reference. The initial contents are:
 |---|---|---|---|
 | `history_card/1` | checkpoints, receipts, and consistency proofs for a stream | none (no record content) | {{history-card-1}} |
 | `history_card/2` | the first checkpoint, samples back from the anchor and the latest window, with receipts and consistency proofs between them | none (no record content) | {{history-card-2}} |
-| `record_payload/1` | the payload a record's header commits, with the record and its inclusion proof | the payload and the record as committed (full tier) | {{record-payload-1}} |
+| `record_payload/1` | the payload a record's header commits, with the record, its header and its inclusion proof | the payload, the record as committed and its header (full tier) | {{record-payload-1}} |
 
 ## Well-Known URI
 
@@ -2135,7 +2151,7 @@ API, with no new wire protocol, and folds in a review of that design.
 - {{iana}}: registration of the `evidence-manifest` well-known URI.
 - New {{record-payload}}: the derivation `record_payload/1` over a `record`
   subject returns the payload the record's header commits, with the
-  record and its inclusion proof as material, a requester procedure, and
+  record, its header and its inclusion proof as material, a requester procedure, and
   the refusals for a payload not held; registered in {{iana}}.
 - Removed: the Example Deployments and Reference Blocks appendices, and
   the change logs for -00 to -02, which the posted revisions keep. The
