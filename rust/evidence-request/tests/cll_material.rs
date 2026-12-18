@@ -5,7 +5,7 @@
 //! in are asserted through the public checker.
 
 use ciborium::Value as C;
-use cll::checkpoint::{checkpoint_to_cose, CheckpointRecord};
+use cll::checkpoint::{checkpoint_to_cose_legacy, CheckpointRecord};
 use cll::mmr::{
     add_leaf, commitment_object, consistency_proof, inclusion_proof, leaf_hash, node_count, peaks,
     root_from_peaks, Hash, MemoryNodeStore, NodeReader,
@@ -83,7 +83,8 @@ impl Log {
         };
         let prev_peaks = prev.map(|_| self.peaks(prev_size));
         let proof = prev.map(|_| consistency_proof(&self.store, prev_size, size).unwrap());
-        let statement = checkpoint_to_cose(
+        // The -01 writer: the profile reads CLL -01 only (interop-profile-v0 §6.2.1 step 7).
+        checkpoint_to_cose_legacy(
             &record,
             signer,
             &self.peaks(size),
@@ -91,8 +92,7 @@ impl Log {
             proof.as_ref(),
             None,
         )
-        .unwrap();
-        profile_form(&statement, &self.peaks(size), prev_peaks.as_deref(), signer)
+        .unwrap()
     }
 
     fn inclusion(&self, leaf: u64, leaves: u64) -> Vec<u8> {
@@ -377,62 +377,6 @@ fn encode_cbor(v: &C) -> Vec<u8> {
     let mut out = Vec::new();
     ciborium::into_writer(v, &mut out).unwrap();
     out
-}
-
-/// `statement` with its `commitment` and `prev_commitment` in the form
-/// interop-profile-v0 §6.2.1 step 7 fixes: the deterministic CBOR array of the
-/// peaks (CLL -01). The CLL main this suite is built against writes the peaks
-/// concatenated (draft -05), which step 7 refuses, so the claims are rewritten
-/// and the statement is signed again under its own protected header.
-fn profile_form(
-    statement: &[u8],
-    peaks: &[Hash],
-    prev_peaks: Option<&[Hash]>,
-    signer: &SigningKey,
-) -> Vec<u8> {
-    let C::Tag(18, body) = ciborium::from_reader::<C, _>(statement).unwrap() else {
-        panic!("not a COSE_Sign1");
-    };
-    let C::Array(parts) = *body else {
-        panic!("not an array");
-    };
-    let (C::Bytes(protected), C::Bytes(payload)) = (&parts[0], &parts[2]) else {
-        panic!("protected header or payload is not a byte string");
-    };
-    let C::Map(mut claims) = ciborium::from_reader::<C, _>(payload.as_slice()).unwrap() else {
-        panic!("claims are not a map");
-    };
-    for (k, v) in claims.iter_mut() {
-        match k {
-            C::Text(name) if name == "commitment" => {
-                *v = C::Bytes(commitment_object(peaks));
-            }
-            // A first checkpoint's previous commitment stays zero-length.
-            C::Text(name) if name == "prev_commitment" => {
-                if let Some(prev) = prev_peaks {
-                    *v = C::Bytes(commitment_object(prev));
-                }
-            }
-            _ => {}
-        }
-    }
-    let payload = encode_cbor(&C::Map(claims));
-    let tbs = encode_cbor(&C::Array(vec![
-        C::Text("Signature1".into()),
-        C::Bytes(protected.clone()),
-        C::Bytes(vec![]),
-        C::Bytes(payload.clone()),
-    ]));
-    let sig = signer.sign(&tbs).to_bytes().to_vec();
-    encode_cbor(&C::Tag(
-        18,
-        Box::new(C::Array(vec![
-            C::Bytes(protected.clone()),
-            C::Map(vec![]),
-            C::Bytes(payload),
-            C::Bytes(sig),
-        ])),
-    ))
 }
 
 /// A checkpoint statement in the profile's fixed form over `claims`, signed
