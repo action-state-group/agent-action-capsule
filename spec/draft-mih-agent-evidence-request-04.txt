@@ -121,8 +121,8 @@ Internet-Draft              Evidence Request               December 2026
        8.2.1.  record_payload/1  . . . . . . . . . . . . . . . . . .  35
    9.  Retention Commitments . . . . . . . . . . . . . . . . . . . .  37
    10. Responder Keys  . . . . . . . . . . . . . . . . . . . . . . .  38
-   11. Bindings  . . . . . . . . . . . . . . . . . . . . . . . . . .  39
-     11.1.  Carriage Rules . . . . . . . . . . . . . . . . . . . . .  39
+   11. Bindings  . . . . . . . . . . . . . . . . . . . . . . . . . .  40
+     11.1.  Carriage Rules . . . . . . . . . . . . . . . . . . . . .  40
      11.2.  HTTP API . . . . . . . . . . . . . . . . . . . . . . . .  41
        11.2.1.  Discovery: the Manifest  . . . . . . . . . . . . . .  41
        11.2.2.  Asking . . . . . . . . . . . . . . . . . . . . . . .  43
@@ -1962,11 +1962,15 @@ Mih                       Expires 15 June 2027                 [Page 35]
 Internet-Draft              Evidence Request               December 2026
 
 
-   1.  The payload's state withholds it from this requester (WITHHELD),
-       or the store states nothing about whether the payload exists:
+   1.  The responder is unwilling to disclose the payload, the record or
+       its header to this requester, the payload's state is WITHHELD, or
+       the store states nothing about whether the payload exists:
        not_authorized or policy_declined, never no_such_subject or
        retention_expired, whatever the responder holds and whether or
-       not a retention commitment has lapsed.
+       not a retention commitment has lapsed.  This case is decided
+       first, before the others and before the refusal of a record that
+       does not answer record_payload/1 (above), so no other refusal
+       shows a requester anything about a payload it may not have.
 
    2.  The responder does not hold those bytes (DELETED, PARTIAL, bytes
        that do not hash to the commitment, or none): retention_expired
@@ -1980,12 +1984,16 @@ Internet-Draft              Evidence Request               December 2026
 
    Under LEGAL_HOLD the payload's actual state decides.  A responder
    that answers policy_declined uniformly (Section 14) does so in the
-   first two cases alike, and still refuses its own limits with
+   first two cases and for a record that does not answer
+   record_payload/1 alike, and still refuses its own limits with
    capacity_exceeded (Section 13).  A retention commitment names a
    subject, not a derivation, so one naming the record covers this
    answer too: a responder that no longer holds the payload before the
    commitment's until breaks the commitment, even while it still serves
-   the plain record.  After until, a payload withheld under the first
+   the plain record.  A no_such_subject refusal because the record does
+   not bind exactly one header, or its header does not name exactly one
+   payload commitment, is not a breach: the record never had an answer
+   to this question.  After until, a payload withheld under the first
    case is still refused under it, not with retention_expired as
    Section 9 otherwise directs: the bytes are not shown to be gone.
 
@@ -2000,6 +2008,16 @@ Internet-Draft              Evidence Request               December 2026
 
    3.  The material proves that digest included under that checkpoint.
 
+
+
+
+
+
+Mih                       Expires 15 June 2027                 [Page 36]
+
+Internet-Draft              Evidence Request               December 2026
+
+
    4.  The record binds exactly one header, in exactly one way: under
        commitment, the material carries the header and the digest of its
        canonical form equals the record's commitment member; when the
@@ -2010,13 +2028,6 @@ Internet-Draft              Evidence Request               December 2026
        has already verified), checks that it is the header bound here.
 
    5.  That header names exactly one payload commitment.
-
-
-
-Mih                       Expires 15 June 2027                 [Page 36]
-
-Internet-Draft              Evidence Request               December 2026
-
 
    6.  The artifact's digest is that commitment.
 
@@ -2055,6 +2066,14 @@ Internet-Draft              Evidence Request               December 2026
    promised.  It MAY be carried alongside an artifact response,
    published with the responder's checkpoints, or placed beside a digest
    in a citing record's reference block.  It MUST NOT appear in a
+
+
+
+Mih                       Expires 15 June 2027                 [Page 37]
+
+Internet-Draft              Evidence Request               December 2026
+
+
    request.  A commitment that names a subject by anything other than a
    digest or a position under a checkpoint is malformed: the digest
    stays the identity.
@@ -2066,14 +2085,6 @@ Internet-Draft              Evidence Request               December 2026
    absence on a shorter window is evidence only of the attempt, so a
    requester cannot manufacture a chargeable absence with a short
    deadline.  A commitment that states no answer time makes every
-
-
-
-Mih                       Expires 15 June 2027                 [Page 37]
-
-Internet-Draft              Evidence Request               December 2026
-
-
    absence within until chargeable.  Likewise, a deadline_unmet refusal
    of a request whose deadline fell less than answers_within after the
    responder received it is not a breach.  A responder MAY state the
@@ -2085,9 +2096,10 @@ Internet-Draft              Evidence Request               December 2026
    can load a responder, so counting it would let any requester
    manufacture broken commitments.  Any other reason (no_such_subject,
    policy_declined, deadline_unmet) within until is a broken commitment,
-   except a deadline_unmet refusal exempted above, and because the
-   refusal is signed, the breach documents itself.  After until, the
-   correct refusal is retention_expired.
+   except a deadline_unmet refusal exempted above and a record_payload/1
+   refusal of a record that never had a payload answer (Section 8.2.1),
+   and because the refusal is signed, the breach documents itself.
+   After until, the correct refusal is retention_expired.
 
    Retention is declared up front, subject by subject.  A responder that
    has issued no commitment for a subject has promised nothing about how
@@ -2108,18 +2120,6 @@ Internet-Draft              Evidence Request               December 2026
    one of these sources.  Sources 1 and 2 can give a responder key or a
    checkpoint key; source 3 gives only a checkpoint key:
 
-   1.  *Its own record of a prior exchange:* a key under which it
-       already verified and recorded a reply (a responder key), or the
-       responder's checkpoints (a checkpoint key), from the party it
-       means to ask.  This source cannot serve a first exchange.
-
-   2.  *An enrolment:* a key the parties exchanged out of band under an
-       agreement or by configuration, as a log verifier obtains a log's
-       key "by a means outside" the log's specification
-       ([I-D.mih-scitt-checkpointed-local-log]).
-
-
-
 
 
 
@@ -2129,6 +2129,16 @@ Mih                       Expires 15 June 2027                 [Page 38]
 
 Internet-Draft              Evidence Request               December 2026
 
+
+   1.  *Its own record of a prior exchange:* a key under which it
+       already verified and recorded a reply (a responder key), or the
+       responder's checkpoints (a checkpoint key), from the party it
+       means to ask.  This source cannot serve a first exchange.
+
+   2.  *An enrolment:* a key the parties exchanged out of band under an
+       agreement or by configuration, as a log verifier obtains a log's
+       key "by a means outside" the log's specification
+       ([I-D.mih-scitt-checkpointed-local-log]).
 
    3.  *A witness or log publication:* a checkpoint key published for a
        log identity by a party the requester accepts as independent of
@@ -2165,6 +2175,17 @@ Internet-Draft              Evidence Request               December 2026
    requester has checked it otherwise or accepts it on first use, which
    is its policy.  Then enrolment (source 2).
 
+
+
+
+
+
+
+Mih                       Expires 15 June 2027                 [Page 39]
+
+Internet-Draft              Evidence Request               December 2026
+
+
 11.  Bindings
 
    A binding moves the request bytes and the reply bytes; it adds no
@@ -2177,14 +2198,6 @@ Internet-Draft              Evidence Request               December 2026
 11.1.  Carriage Rules
 
    These rules apply to every binding, normative or not.
-
-
-
-
-Mih                       Expires 15 June 2027                 [Page 39]
-
-Internet-Draft              Evidence Request               December 2026
-
 
    1.  *Octets, not values.* A carriage moves the request and reply
        bytes as opaque octets and never parses and re-serializes them.
@@ -2222,6 +2235,13 @@ Internet-Draft              Evidence Request               December 2026
        and a responder MUST NOT present one as its refusal
        (Section 4.5).
 
+
+
+Mih                       Expires 15 June 2027                 [Page 40]
+
+Internet-Draft              Evidence Request               December 2026
+
+
    6.  *Classified by the reply bytes.* A requester classifies what it
        receives by the reply bytes alone.  Status codes, task states,
        error flags and human-readable text never make a reply an
@@ -2234,13 +2254,6 @@ Internet-Draft              Evidence Request               December 2026
        verified on its own; a reply delivered more than once under the
        same carriage identifier is one reply.  Two replies to one
        request digest are compared as any two artifacts are (Section 6).
-
-
-
-Mih                       Expires 15 June 2027                 [Page 40]
-
-Internet-Draft              Evidence Request               December 2026
-
 
 11.2.  HTTP API
 
@@ -2257,19 +2270,6 @@ Internet-Draft              Evidence Request               December 2026
    unless it shares that origin with another responder.  A requester
    that knows only the origin fetches it with GET.  The manifest is a
    JSON object:
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
