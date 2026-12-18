@@ -167,7 +167,7 @@ key, and it checks the result with `verify_bundle(strict=True)` and your
 INVALID. A log that signs checkpoints with ML-DSA-65 or ML-DSA-87 needs
 `checkpoint_keys=[TrustedKey(log_id, alg, public_key)]`
 (`cll.checkpoint.sigprofile`; the `bundle` extra installs
-checkpointed-local-log 0.16.0 or later), here and
+checkpointed-local-log 0.18.0 or later), here and
 in `verify_bundle`; when keys are given, a Bundle checkpoint verifies only under
 one of them for its log (a carried History's anchor checkpoint stays Ed25519, as
 its profile fixes). `proof_source_from_cll(backend, records)` makes a
