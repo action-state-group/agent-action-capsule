@@ -42,6 +42,10 @@ from agent_action_capsule import DEFAULT_SPEC_VERSION, compute_capsule_id, verif
 VECTORS = Path(__file__).resolve().parents[2] / "vectors"
 OUT = VECTORS / "capsule"
 SPEC_V05 = "draft-mih-scitt-agent-action-capsule-05"
+# The decision_id cases hold only under -07, which defines the field, so -07 is
+# the newest revision every case verifies under. Their spec_version is still -05:
+# -07 keeps the value a producer emits.
+SPEC_DOC = "draft-mih-scitt-agent-action-capsule-07"
 PROVENANCE = "reference-derived"
 HEX_1 = "1" * 64
 HEX_2 = "2" * 64
@@ -250,7 +254,7 @@ def main() -> None:
     spec_versions = manifest.get("spec_versions", [manifest.get("spec")])
     manifest["spec_versions"] = sorted({*filter(None, spec_versions), SPEC_V05})
     # "spec" names the newest revision every case in the corpus verifies under.
-    manifest["spec"] = SPEC_V05
+    manifest["spec"] = SPEC_DOC
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     touched.append(manifest_path)
 

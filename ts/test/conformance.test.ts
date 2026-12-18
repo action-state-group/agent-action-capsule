@@ -23,6 +23,20 @@ const readExpected = (name: string) =>
 // Excluded from the capsule_id preimage: capsule_id and the local-only
 // Producer Envelope fields.
 const preimageExcluded = new Set(["capsule_id", "signature", "key_id"]);
+// A finding as the corpus pins it: check number and severity as well as code,
+// as the Rust runner compares them, so a finding raised at the wrong check or
+// severity is a mismatch.
+type PinnedFinding = {
+  code: string;
+  check?: number | null;
+  severity: string;
+};
+const pinned = (findings: readonly PinnedFinding[]) =>
+  findings.map((finding) => [
+    finding.check ?? null,
+    finding.severity,
+    finding.code,
+  ]);
 describe("complete upstream AAC corpus", () => {
   for (const item of manifest.cases)
     it(item.name, async () => {
@@ -36,15 +50,11 @@ describe("complete upstream AAC corpus", () => {
         capsule_id_recomputed?: string;
         exception?: string | null;
         derived?: Record<string, string>;
-        findings?: Array<{
-          code: string;
-          check?: number | null;
-          severity: string;
-        }>;
+        findings?: PinnedFinding[];
         results?: Array<{
           ok: boolean;
           capsule_id_recomputed?: string;
-          findings: Array<{ code: string }>;
+          findings: PinnedFinding[];
         }>;
       };
       const extra = readExpected(item.name);
@@ -81,14 +91,8 @@ describe("complete upstream AAC corpus", () => {
         expect(actual.map((result) => result.capsuleId)).toEqual(
           expected.results!.map((result) => result.capsule_id_recomputed),
         );
-        expect(
-          actual.map((result) =>
-            result.findings.map((finding) => finding.code),
-          ),
-        ).toEqual(
-          expected.results!.map((result) =>
-            result.findings.map((finding) => finding.code),
-          ),
+        expect(actual.map((result) => pinned(result.findings))).toEqual(
+          expected.results!.map((result) => pinned(result.findings)),
         );
         return;
       }
@@ -98,21 +102,7 @@ describe("complete upstream AAC corpus", () => {
         expected.capsule_id_recomputed ?? null,
       );
       expect(actual.assurance).toEqual(expected.derived);
-      // Check number and severity as well as code, as the Rust runner
-      // compares them: a finding raised at the wrong check is a mismatch.
-      expect(
-        actual.findings.map((finding) => [
-          finding.check ?? null,
-          finding.severity,
-          finding.code,
-        ]),
-      ).toEqual(
-        (expected.findings ?? []).map((finding) => [
-          finding.check ?? null,
-          finding.severity,
-          finding.code,
-        ]),
-      );
+      expect(pinned(actual.findings)).toEqual(pinned(expected.findings ?? []));
     });
 });
 
