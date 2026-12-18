@@ -1,0 +1,20 @@
+{
+  "capsule_id_recomputed": "84cf32b54280c8d3a84d7adbf9fe7c7b6c0924a1136ffe17c04974860edfd860",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "pos-v05-decision-id-no-effect with decision_id changed and the original capsule_id kept: decision_id participates in capsule_id, so check 2 fails.",
+  "findings": [
+    {
+      "check": 2,
+      "code": "capsule_id_mismatch",
+      "detail": "recomputed 84cf32b54280c8d3a84d7adbf9fe7c7b6c0924a1136ffe17c04974860edfd860 != carried 7f1af0d42d32e60bb6bca649c81138efeb87f7664e18d5ec314cd958ed0af875",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

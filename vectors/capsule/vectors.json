@@ -2,8 +2,8 @@
   "format_versions": [
     "4"
   ],
-  "spec": "draft-mih-scitt-agent-action-capsule-05",
-  "count": 144,
+  "spec": "draft-mih-scitt-agent-action-capsule-07",
+  "count": 147,
   "cases": [
     {
       "name": "pos-v4-jcs-chain-committed",
@@ -681,6 +681,24 @@
       "name": "pos-v05-reference-counterparty-half",
       "kind": "positive",
       "description": "-05 citation_purpose 'counterparty_half': a record holding a counterparty's half chains to its own head with 'follows' and cites the half by digest.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "pos-v05-decision-id-no-effect",
+      "kind": "positive",
+      "description": "-07 decision_id: a no-effect Capsule (no Effect Record) carries the optional top-level decision_id; any string verifies and its value is never interpreted.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-decision-id-tampered",
+      "kind": "negative",
+      "description": "pos-v05-decision-id-no-effect with decision_id changed and the original capsule_id kept: decision_id participates in capsule_id, so check 2 fails.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-decision-id-not-string",
+      "kind": "negative",
+      "description": "-07 decision_id is a string: a number in its place fails check 1 (field_not_string), as for epoch_id; capsule_id is recomputed so only check 1 fails.",
       "provenance": "reference-derived"
     },
     {

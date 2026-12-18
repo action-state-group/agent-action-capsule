@@ -1,0 +1,20 @@
+{
+  "capsule_id_recomputed": "d8843a44d31a903156c4f6f6786d12c93f7c7c7c5a00cfa2b26b5e8bce8d155f",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "-07 decision_id is a string: a number in its place fails check 1 (field_not_string), as for epoch_id; capsule_id is recomputed so only check 1 fails.",
+  "findings": [
+    {
+      "check": 1,
+      "code": "field_not_string",
+      "detail": "decision_id MUST be a string when present (\u00a75.1)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

@@ -45,7 +45,9 @@ Store-level inputs use `{"ledger": [...]}` and expected results use
 The corpus covers verdict classes, the effect-attestation matrix, confirmed
 effect binding, chain/store semantics, cross-party assurance, references,
 registry handling, format-4 RFC 8785 edge cases, identity tampering, and
-structural failures. The only Capsules declaring format versions 1, 2, or 3
+structural failures. The three `decision-id` cases cover the optional
+top-level `decision_id` of draft -07: a no-effect Capsule carrying it, a
+tampered copy that fails check 2, and a non-string value that fails check 1. The only Capsules declaring format versions 1, 2, or 3
 are the three deliberate fail-closed cases. The format-4 declaration negatives
 cover absent, null, non-string, empty-string, and withdrawn `jcs-n` values.
 

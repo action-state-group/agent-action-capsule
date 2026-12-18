@@ -125,7 +125,8 @@ var registryFields = []struct{ reg, block, member string }{
 // list, an object) fails check 1 ("REQUIRED fields present and typed", §6).
 // The never-reject rule for unregistered values (§4, §12) covers well-typed
 // strings only: a list where a string belongs is a type error, not an unknown
-// value. The top-level epoch_id is checked the same way, just before these.
+// value. The top-level epoch_id and decision_id are checked the same way, just
+// before these.
 // disposition.authority is not here: §5.4 types it only as "an opaque
 // reference", not as a string.
 var stringMembers = []struct{ block, member string }{
@@ -767,6 +768,15 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 			findings = append(findings, Finding{
 				Code:     "field_not_string",
 				Detail:   "epoch_id MUST be a string when present (§5.1)",
+				Severity: "error", Check: mkCheck(1),
+			})
+		}
+	}
+	if v, present := capsuleMap["decision_id"]; present {
+		if _, isString := v.(string); !isString {
+			findings = append(findings, Finding{
+				Code:     "field_not_string",
+				Detail:   "decision_id MUST be a string when present (§5.1)",
 				Severity: "error", Check: mkCheck(1),
 			})
 		}

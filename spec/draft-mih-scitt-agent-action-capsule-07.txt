@@ -85,7 +85,7 @@ Table of Contents
    4.  Registries of this profile (summary)  . . . . . . . . . . . .  13
    5.  The Agent Action Capsule  . . . . . . . . . . . . . . . . . .  13
      5.1.  Identity and parties  . . . . . . . . . . . . . . . . . .  13
-     5.2.  Configuration epochs  . . . . . . . . . . . . . . . . . .  16
+     5.2.  Configuration epochs  . . . . . . . . . . . . . . . . . .  17
        5.2.1.  The epoch_id field  . . . . . . . . . . . . . . . . .  17
        5.2.2.  Epoch-boundary Capsules . . . . . . . . . . . . . . .  17
        5.2.3.  Epoch-scoped verification . . . . . . . . . . . . . .  18
@@ -141,7 +141,7 @@ Internet-Draft            Agent Action Capsules            November 2026
    Appendix B.  Changes from
            draft-mih-scitt-agent-action-capsule-05 . . . . . . . . .  75
    Appendix C.  Changes from
-           draft-mih-scitt-agent-action-capsule-04 . . . . . . . . .  76
+           draft-mih-scitt-agent-action-capsule-04 . . . . . . . . .  77
    Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  78
    Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  78
 
@@ -867,6 +867,13 @@ Internet-Draft            Agent Action Capsules            November 2026
    |                     |           |        | epoch_id on Capsules   |
    |                     |           |        | already sealed.        |
    +---------------------+-----------+--------+------------------------+
+   | decision_id         |string     |OPTIONAL| An opaque correlation  |
+   |                     |           |        | identifier chosen by   |
+   |                     |           |        | the producer for one   |
+   |                     |           |        | decision or            |
+   |                     |           |        | transaction, defined   |
+   |                     |           |        | below.                 |
+   +---------------------+-----------+--------+------------------------+
 
                                   Table 4
 
@@ -879,6 +886,32 @@ Internet-Draft            Agent Action Capsules            November 2026
    unrecognized spec_version value is informational and is never by
    itself a reason to reject (consistent with check 8).
 
+   decision_id groups the Capsules of one decision or transaction, such
+   as the steps of a purchase.  A producer chooses its value, and every
+   Capsule of that decision or transaction MAY carry the same value,
+   whether or not the Capsule has an Effect Record (Section 5.3); a step
+
+
+
+Mih                        Expires 28 May 2027                 [Page 16]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
+   with no effect carries it at the top level like any other.  The value
+   is an opaque string: a producer MUST NOT use a user, account, or
+   session identifier, or any value derived from one, as a decision_id.
+   A verifier checks only that a present decision_id is a string (check
+   1, Section 6) and never interprets its value.
+
+   decision_id only groups records.  Capsules sharing a value prove
+   nothing about whether the group is complete, and nothing about
+   whether its members share any meaning beyond the producer's choice of
+   the same value.  It does not replace external_ref, which keeps its
+   per-effect meaning as the join key of one Effect Record
+   (Section 5.3), nor action_id, which identifies one action
+   (Section 5.1).
+
    Monetary and quantity values are subject to the exact-decimal-string
    requirement in Section 2.
 
@@ -890,14 +923,6 @@ Internet-Draft            Agent Action Capsules            November 2026
    dimensions changes.  Epochs exist because a model swap or policy
    revision is a behavioral discontinuity; without a recorded epoch
    boundary, pre- and post-change history blend silently and a verifier
-
-
-
-Mih                        Expires 28 May 2027                 [Page 16]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
-
    cannot scope a query to "the current configuration."
 
 5.2.1.  The epoch_id field
@@ -922,6 +947,13 @@ Internet-Draft            Agent Action Capsules            November 2026
    Capsule before resuming normal action recording.  An epoch-boundary
    Capsule is a regular Capsule (no new statement type) with:
 
+
+
+Mih                        Expires 28 May 2027                 [Page 17]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
    *  action_type: "fyi" (it is an administrative record, not a decided
       action);
 
@@ -941,18 +973,6 @@ Internet-Draft            Agent Action Capsules            November 2026
    identity, and the new policy-manifest version — so that a verifier
    can distinguish a configuration-change record from an ordinary fyi
    action.
-
-
-
-
-
-
-
-
-Mih                        Expires 28 May 2027                 [Page 17]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
 
 5.2.3.  Epoch-scoped verification
 
@@ -977,26 +997,6 @@ Internet-Draft            Agent Action Capsules            November 2026
 
    The Effect Record describes the side effect the action committed.
    Its status member takes one of five values:
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -1149,10 +1149,10 @@ Internet-Draft            Agent Action Capsules            November 2026
    effect was undone) likewise derives effect_mode:
    "dispatched_unconfirmed" and REQUIRES effect_attestation; the
    underlying committed effect it reverses is correlated separately via
-   external_ref / decision_id (the Effect Record fields, Section 5.3),
-   not by a distinct effect_mode.  So every effect.status other than
-   planned (carved above) and the no-effect case (not_applicable)
-   requires effect_attestation.
+   the Effect Record's external_ref (Section 5.3) or the top-level
+   decision_id (Section 5.1), not by a distinct effect_mode.  So every
+   effect.status other than planned (carved above) and the no-effect
+   case (not_applicable) requires effect_attestation.
 
    Consumers MUST treat an unregistered or unrecognized
    effect_attestation value as no stronger than runtime_claimed; unknown
@@ -4157,9 +4157,19 @@ Internet-Draft            Agent Action Capsules            November 2026
       Section 5.5.5, Section 5.4.2).
 
    *  Wire compatibility: every Capsule, envelope, and receipt valid
-      under -06 is valid under this revision, with the same Capsule ID;
+      under -06 is valid under this revision, with the same Capsule ID,
+      except a Capsule carrying a non-string top-level decision_id;
       spec_version is unchanged.  A verifier without the CNSA 2.0
       profile rejects a SHA-384 Capsule at check 1 (Section 6).
+
+   *  decision_id: a new OPTIONAL top-level Capsule field, an opaque
+      producer-chosen string that groups the Capsules of one decision or
+      transaction, with or without an Effect Record; it proves nothing
+      about a group's completeness or shared meaning and is never a
+      user, account, or session identifier (Section 5.1).  Earlier text
+      called it an Effect Record field.  A Capsule without it is
+      unchanged and spec_version stays the same; a Capsule carrying a
+      non-string top-level decision_id now fails check 1.
 
 Appendix B.  Changes from draft-mih-scitt-agent-action-capsule-05
 
@@ -4184,6 +4194,14 @@ Appendix B.  Changes from draft-mih-scitt-agent-action-capsule-05
       never rejects input 128 levels deep or less for its depth alone
       (Section 2, Section 6).
 
+
+
+
+Mih                        Expires 28 May 2027                 [Page 75]
+
+Internet-Draft            Agent Action Capsules            November 2026
+
+
    *  Strict Ed25519: the conditions of a strict verification are
       defined once (A and R canonical and not of small order, S below L,
       the cofactorless equation) for documents that require it.  The
@@ -4194,14 +4212,6 @@ Appendix B.  Changes from draft-mih-scitt-agent-action-capsule-05
    *  Producer Envelope encoding: every CBOR data item of a Producer
       Envelope, including those inside the protected-header byte string,
       has a definite length and preferred serialization, map keys are
-
-
-
-Mih                        Expires 28 May 2027                 [Page 75]
-
-Internet-Draft            Agent Action Capsules            November 2026
-
-
       unique, the outermost tag 18 is the only tag, the unprotected
       header is a map, the payload and signature are byte strings, and
       no octet follows the envelope or the protected map inside its byte
@@ -4239,16 +4249,6 @@ Internet-Draft            Agent Action Capsules            November 2026
       still emits "draft-mih-scitt-agent-action-capsule-05", and
       verifier acceptance of spec_version is unchanged (Section 5.1).
 
-Appendix C.  Changes from draft-mih-scitt-agent-action-capsule-04
-
-   This appendix is non-normative.  RFC Editor: please remove this
-   appendix before publication.
-
-
-
-
-
-
 
 
 
@@ -4257,6 +4257,11 @@ Mih                        Expires 28 May 2027                 [Page 76]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
+
+Appendix C.  Changes from draft-mih-scitt-agent-action-capsule-04
+
+   This appendix is non-normative.  RFC Editor: please remove this
+   appendix before publication.
 
    *  Wire version: the spec_version value defined by this revision is
       "draft-mih-scitt-agent-action-capsule-05".  A producer conforming
@@ -4302,17 +4307,17 @@ Internet-Draft            Agent Action Capsules            November 2026
    *  Cross-algorithm re-anchoring of an anchored root is specified
       (Section 5.4.2).
 
-   *  Assurance: a confirmed effect whose binding does not hold derives
-      effect_mode dispatched_unconfirmed; chained derives from the
-      Capsule's own chain block, and parent resolution never downgrades
-      ledger_mode (Section 5.3, Section 5.4).
-
 
 
 Mih                        Expires 28 May 2027                 [Page 77]
 
 Internet-Draft            Agent Action Capsules            November 2026
 
+
+   *  Assurance: a confirmed effect whose binding does not hold derives
+      effect_mode dispatched_unconfirmed; chained derives from the
+      Capsule's own chain block, and parent resolution never downgrades
+      ledger_mode (Section 5.3, Section 5.4).
 
    *  Class-1 approver check now defers to the Disposition section's
       closed set (Section 5.5), which the check had restated without
@@ -4342,11 +4347,6 @@ Author's Address
    Steven Mih
    Action State Group, Inc.
    Email: spec@actionstate.ai
-
-
-
-
-
 
 
 

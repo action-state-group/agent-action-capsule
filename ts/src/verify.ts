@@ -166,8 +166,9 @@ export function isV4IrreversibilityClass(value: string): boolean {
 
 /**
  * String-typed block members, in check-1 emission order. The top-level
- * epoch_id is checked the same way, just before these. disposition.authority
- * is not here: §5.4 types it only as "an opaque reference", not as a string.
+ * epoch_id and decision_id are checked the same way, just before these.
+ * disposition.authority is not here: §5.4 types it only as "an opaque
+ * reference", not as a string.
  */
 const STRING_MEMBERS = [
   ["disposition", "decision"],
@@ -653,6 +654,12 @@ async function class1(
   // error, not an unknown value.
   if (Object.hasOwn(top, "epoch_id") && typeof top.epoch_id !== "string")
     add("field_not_string", "epoch_id MUST be a string when present (§5.1)", 1);
+  if (Object.hasOwn(top, "decision_id") && typeof top.decision_id !== "string")
+    add(
+      "field_not_string",
+      "decision_id MUST be a string when present (§5.1)",
+      1,
+    );
   for (const [block, member] of STRING_MEMBERS) {
     const members = object(top[block]);
     if (

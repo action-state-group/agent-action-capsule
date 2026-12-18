@@ -96,7 +96,7 @@ _REGISTRY_FIELDS = (
 # check 1 ("REQUIRED fields present and typed", §6). The never-reject rule for
 # unregistered values (§4, §12) covers well-typed strings only: a list where a
 # string belongs is a type error, not an unknown value. The top-level epoch_id
-# is checked the same way, just before these. disposition.authority is not
+# and decision_id are checked the same way, just before these. disposition.authority is not
 # here: §5.4 types it only as "an opaque reference", not as a string.
 _STRING_MEMBERS = (
     ("disposition", "decision"),
@@ -675,6 +675,8 @@ def _verify(capsule, findings, index, registries) -> VerificationResult:
 
     if "epoch_id" in capsule and not isinstance(capsule["epoch_id"], str):
         findings.append(Finding("field_not_string", "epoch_id MUST be a string when present (§5.1)", check=1))
+    if "decision_id" in capsule and not isinstance(capsule["decision_id"], str):
+        findings.append(Finding("field_not_string", "decision_id MUST be a string when present (§5.1)", check=1))
     for block, member in _STRING_MEMBERS:
         blk = _obj(capsule, block)
         if blk is not None and member in blk and not isinstance(blk[member], str):

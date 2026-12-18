@@ -1,0 +1,13 @@
+{
+  "capsule_id_recomputed": "7f1af0d42d32e60bb6bca649c81138efeb87f7664e18d5ec314cd958ed0af875",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "-07 decision_id: a no-effect Capsule (no Effect Record) carries the optional top-level decision_id; any string verifies and its value is never interpreted.",
+  "findings": [],
+  "kind": "positive",
+  "ok": true,
+  "provenance": "reference-derived"
+}
