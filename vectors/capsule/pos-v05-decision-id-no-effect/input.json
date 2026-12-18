@@ -1,0 +1,17 @@
+{
+  "action_id": "v05-decision-id-no-effect",
+  "action_type": "fyi",
+  "assurance": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "canonicalization_id": "jcs",
+  "capsule_id": "7f1af0d42d32e60bb6bca649c81138efeb87f7664e18d5ec314cd958ed0af875",
+  "decision_id": "dcn-01JX9Q4T7A",
+  "developer": "agent@v1",
+  "format_version": "4",
+  "operator": "ACME-CO",
+  "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+  "timestamp": "2026-09-26T00:00:00Z"
+}

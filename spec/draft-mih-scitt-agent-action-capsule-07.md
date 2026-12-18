@@ -538,6 +538,7 @@ detail is specified in {{constraints}}.
 | developer | string | REQUIRED | The agent identity and version that performed the action. |
 | timestamp | string | REQUIRED | {{RFC3339}} UTC with "Z" suffix. |
 | epoch_id | string | OPTIONAL | An operator-assigned epoch identifier, stable within one operational configuration of the agent system. Producers SHOULD populate this field and rotate its value — together with an epoch-boundary Capsule ({{epochs}}) — when a configuration change that materially alters agent behavior occurs (for example, a model-version swap, a policy-manifest revision, or a significant constraint-schema change). A verifier or ledger consumer scopes a history window to a specific operational configuration by filtering on operator and epoch_id. Absent epoch_id implies a single, unnamed epoch; a producer MUST NOT back-fill epoch_id on Capsules already sealed. |
+| decision_id | string | OPTIONAL | An opaque correlation identifier chosen by the producer for one decision or transaction, defined below. |
 
 A producer conforming to this revision MUST emit
 "draft-mih-scitt-agent-action-capsule-05". A verifier MUST accept the
@@ -547,6 +548,22 @@ format 4) and MUST NOT reject a Capsule solely because it carries either.
 `spec_version` never selects a digest, canonicalization, or verification
 algorithm. An unrecognized `spec_version` value is informational and is
 never by itself a reason to reject (consistent with check 8).
+
+`decision_id` groups the Capsules of one decision or transaction, such
+as the steps of a purchase. A producer chooses its value, and every Capsule
+of that decision or transaction MAY carry the same value, whether or not the
+Capsule has an Effect Record ({{effect}}); a step with no effect carries it at
+the top level like any other. The value is an opaque string: a producer MUST
+NOT use a user, account, or session identifier, or any value derived from
+one, as a `decision_id`. A verifier checks only that a present `decision_id`
+is a string (check 1, {{verification}}) and never interprets its value.
+
+`decision_id` only groups records. Capsules sharing a value prove nothing
+about whether the group is complete, and nothing about whether its members
+share any meaning beyond the producer's choice of the same value. It does
+not replace `external_ref`, which keeps its per-effect meaning as the join
+key of one Effect Record ({{effect}}), nor `action_id`, which identifies one
+action ({{identity}}).
 
 Monetary and quantity values are subject to the exact-decimal-string
 requirement in {{conventions}}.
@@ -691,8 +708,8 @@ a failure, was not gate-confirmed; therefore `effect_attestation` is REQUIRED.
 `reverted` (a previously-committed effect was undone) likewise derives
 `effect_mode: "dispatched_unconfirmed"` and REQUIRES `effect_attestation`; the
 underlying committed effect it reverses is correlated separately via
-`external_ref` / `decision_id` (the Effect Record fields, {{effect}}), not
-by a distinct `effect_mode`. So
+the Effect Record's `external_ref` ({{effect}}) or the top-level
+`decision_id` ({{identity}}), not by a distinct `effect_mode`. So
 every `effect.status` other than `planned` (carved above) and the
 no-effect case (`not_applicable`) requires `effect_attestation`.
 
@@ -2514,6 +2531,13 @@ before publication.
   is valid under this revision, with the same Capsule ID; `spec_version` is
   unchanged. A verifier without the CNSA 2.0 profile rejects a SHA-384
   Capsule at check 1 ({{verification}}).
+* `decision_id`: a new OPTIONAL top-level Capsule field, an opaque
+  producer-chosen string that groups the Capsules of one decision or
+  transaction, with or without an Effect Record; it proves nothing about a
+  group's completeness or shared meaning and is never a user, account, or
+  session identifier ({{identity}}). Earlier text called it an Effect Record
+  field. A Capsule without it is unchanged and `spec_version` stays the same;
+  a Capsule carrying a non-string top-level `decision_id` now fails check 1.
 
 # Changes from draft-mih-scitt-agent-action-capsule-05 {#changes-from-05}
 

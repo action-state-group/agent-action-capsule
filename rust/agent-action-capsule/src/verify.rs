@@ -147,7 +147,7 @@ pub struct Finding {
 /// ("REQUIRED fields present and typed", §6). The never-reject rule for
 /// unregistered values (§4, §12) covers well-typed strings only: a list where a
 /// string belongs is a type error, not an unknown value. The top-level
-/// `epoch_id` is checked the same way, just before these.
+/// `epoch_id` and `decision_id` are checked the same way, just before these.
 /// `disposition.authority` is not here: §5.4 types it only as "an opaque
 /// reference", not as a string.
 const STRING_MEMBERS: [(&str, &str); 16] = [
@@ -739,6 +739,14 @@ fn verify_indexed(
         findings.push(mkf(
             "field_not_string",
             "epoch_id MUST be a string when present (§5.1)",
+            Some(1),
+            "error",
+        ));
+    }
+    if matches!(capsule_map.get("decision_id"), Some(v) if !v.is_string()) {
+        findings.push(mkf(
+            "field_not_string",
+            "decision_id MUST be a string when present (§5.1)",
             Some(1),
             "error",
         ));

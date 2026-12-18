@@ -36,7 +36,11 @@ describe("complete upstream AAC corpus", () => {
         capsule_id_recomputed?: string;
         exception?: string | null;
         derived?: Record<string, string>;
-        findings?: Array<{ code: string }>;
+        findings?: Array<{
+          code: string;
+          check?: number | null;
+          severity: string;
+        }>;
         results?: Array<{
           ok: boolean;
           capsule_id_recomputed?: string;
@@ -94,8 +98,20 @@ describe("complete upstream AAC corpus", () => {
         expected.capsule_id_recomputed ?? null,
       );
       expect(actual.assurance).toEqual(expected.derived);
-      expect(actual.findings.map((finding) => finding.code)).toEqual(
-        (expected.findings ?? []).map((finding) => finding.code),
+      // Check number and severity as well as code, as the Rust runner
+      // compares them: a finding raised at the wrong check is a mismatch.
+      expect(
+        actual.findings.map((finding) => [
+          finding.check ?? null,
+          finding.severity,
+          finding.code,
+        ]),
+      ).toEqual(
+        (expected.findings ?? []).map((finding) => [
+          finding.check ?? null,
+          finding.severity,
+          finding.code,
+        ]),
       );
     });
 });

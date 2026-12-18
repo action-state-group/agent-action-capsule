@@ -19,6 +19,12 @@ match the expected findings. citation_purpose counterparty_inclusion has no
 vector: it cites an inclusion proof and checkpoint, for which no reference
 `type` is defined yet, so any vector would have to mis-type the target.
 
+Three cases cover the optional top-level decision_id that draft -07 defines
+(issue #1021): a no-effect Capsule carrying it, the same Capsule with
+decision_id changed under the original capsule_id (check 2 fails), and a
+non-string decision_id (check 1, field_not_string). A case's "kind" names
+the result the reference verify() must give; it defaults to positive.
+
 The manifest (vectors.json; "spec" is the newest revision every case verifies
 under, "spec_versions" lists every spec_version the corpus carries) and the SHA256SUMS in vectors/capsule/ and vectors/ are
 updated in place; existing entries are kept.
@@ -79,6 +85,12 @@ def reference(purpose: str, digest: str) -> dict:
 
 def build_cases() -> list[dict]:
     frozen_v4 = json.loads((OUT / "pos-v4-jcs-chain-committed" / "input.json").read_text(encoding="utf-8"))
+    decision_id_no_effect = seal({
+        **ident("v05-decision-id-no-effect"),
+        "action_type": "fyi",
+        "decision_id": "dcn-01JX9Q4T7A",
+        "assurance": assurance("not_applicable", "standalone"),
+    })
     return [
         {
             "name": "pos-v05-spec-version-chain-committed",
@@ -131,6 +143,33 @@ def build_cases() -> list[dict]:
                 "chain": {"parent_capsule_id": PARENT, "relation": "follows"},
                 "references": [reference("counterparty_half", HEX_3)],
             }),
+        },
+        {
+            "name": "pos-v05-decision-id-no-effect",
+            "kind": "positive",
+            "description": (
+                "-07 decision_id: a no-effect Capsule (no Effect Record) carries the optional "
+                "top-level decision_id; any string verifies and its value is never interpreted."
+            ),
+            "input": decision_id_no_effect,
+        },
+        {
+            "name": "neg-decision-id-tampered",
+            "kind": "negative",
+            "description": (
+                "pos-v05-decision-id-no-effect with decision_id changed and the original capsule_id "
+                "kept: decision_id participates in capsule_id, so check 2 fails."
+            ),
+            "input": {**decision_id_no_effect, "decision_id": "dcn-01JX9Q4T7B"},
+        },
+        {
+            "name": "neg-decision-id-not-string",
+            "kind": "negative",
+            "description": (
+                "-07 decision_id is a string: a number in its place fails check 1 "
+                "(field_not_string), as for epoch_id; capsule_id is recomputed so only check 1 fails."
+            ),
+            "input": seal({**decision_id_no_effect, "decision_id": 7}),
         },
         {
             "name": "pos-v05-reference-ran-under",
@@ -192,8 +231,10 @@ def main() -> None:
     touched: list[Path] = []
     for case in build_cases():
         expected = expected_for(case["description"], case["input"])
-        if not expected["ok"]:
-            raise SystemExit(f"{case['name']}: reference verify() rejected a -05 positive case: {expected['findings']}")
+        want = case.get("kind", "positive")
+        if expected["kind"] != want:
+            raise SystemExit(f"{case['name']}: reference verify() gave a {expected['kind']} result for a "
+                             f"{want} case: {expected['findings']}")
         case_dir = OUT / case["name"]
         case_dir.mkdir(exist_ok=True)
         write_json(case_dir / "input.json", case["input"])
