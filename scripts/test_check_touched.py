@@ -113,3 +113,26 @@ def test_the_cll_snapshot_choice_runs_every_language():
         assert any(c.startswith(start) for c in run), start
     assert any("python -m pytest -q -p no:cacheprovider" in c for c in run)
 
+
+
+def test_a_change_that_runs_the_index_check_runs_the_script_tests_once():
+    # The index job runs both; a vectors-only change broke a test reading VECTORS.md (#1027).
+    for files in (
+        ["VECTORS.md"],
+        ["vectors/capsule/x/input.json"],
+        ["provenance-mode-vectors/x.json"],
+        ["scripts/check_vector_index.py"],
+        ["VECTORS.md", "scripts/check_vector_index.py"],
+    ):
+        run = [c for c, _ in commands(files)]
+        assert run.count("python3 scripts/check_vector_index.py") == 1, files
+        tests = [c for c in run if "-m pytest -q -p no:cacheprovider scripts/test_" in c]
+        assert len(tests) == 1, files
+        for name in ("check_vector_index", "check_moved_to_company", "run_vectors", "evidence_request_core_deps", "check_touched"):
+            assert "scripts/test_%s.py" % name in tests[0], (files, name)
+
+
+def test_documentation_runs_neither_the_index_check_nor_the_script_tests():
+    run = [c for c, _ in commands(["README.md"])]
+    assert "python3 scripts/check_vector_index.py" not in run
+    assert not any("scripts/test_" in c for c in run)
