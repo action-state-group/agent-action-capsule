@@ -1,1 +1,0 @@
-- Interop profile v0, v1 and v2 (`anchor_inclusion` step 7): state that the profile reads CLL -01's checkpoint commitment form only, so a `commitment`, or a non-empty `prev_commitment`, of concatenated peaks (CLL -04 §4.2) is a `FAIL`, and that a later profile version admits it by pinning CLL -04 or later. No verifier or vector changes.

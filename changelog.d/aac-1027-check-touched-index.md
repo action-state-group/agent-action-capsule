@@ -1,1 +1,0 @@
-- Fix: `scripts/check_touched.py` now runs the `scripts/test_*.py` tests, the ones the `index` CI job runs, whenever it runs `check_vector_index.py`, so a change to only VECTORS.md, `vectors/` or `provenance-mode-vectors/` no longer passes the local check and fails CI (#1027).
