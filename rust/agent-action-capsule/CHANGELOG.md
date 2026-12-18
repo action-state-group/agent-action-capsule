@@ -4,9 +4,9 @@
 
 ## 0.21.0 — 2026-12-18
 
-Tag `crates/agent-action-capsule-v0.21.0`. Everything after `crates/agent-action-capsule-v0.20.0`. Pull requests: #1024, #1025, #1026.
+Tag `crates/agent-action-capsule-v0.21.0`. Everything after `crates/agent-action-capsule-v0.20.0`. Pull requests: #1005, #1025, #1026.
 
-- Rust: `agent-action-capsule` and `evidence-request` require checkpointed-local-log 0.12 (from 0.11), so the Rust conformance job builds against checkpointed-local-log main again (#1024). The Bundle checkpoint path now reads the -04 commitment form its vectors carry. The interop profiles v0 to v2 still read CLL -01 only: `anchor_inclusion` has its own decoder and refuses concatenated peaks (#1016), and the profile test fixture now uses cll's `checkpoint_to_cose_legacy` writer. There is no wire or specification change.
+- Rust: `agent-action-capsule` and `evidence-request` require checkpointed-local-log 0.12 (from 0.10, the version the published 0.20.0 used), so the Rust conformance job builds against checkpointed-local-log main again (#1024). The Bundle checkpoint path now reads the -04 commitment form its vectors carry. The interop profiles v0 to v2 still read CLL -01 only: `anchor_inclusion` has its own decoder and refuses concatenated peaks (#1016), and the profile test fixture now uses cll's `checkpoint_to_cose_legacy` writer. There is no wire or specification change.
 
 - verify: the Go, Python, Rust and TypeScript verifiers report `field_not_string` (check 1) for a non-string top-level `decision_id`, as for `epoch_id`. A Capsule without the field is unchanged; one that carried a non-string `decision_id` now fails. Three `vectors/capsule/` cases cover it: a no-effect Capsule carrying it, a tampered copy (check 2) and a non-string value (check 1); the TypeScript runner now compares each finding's check and severity as well as its code (#1021).
 

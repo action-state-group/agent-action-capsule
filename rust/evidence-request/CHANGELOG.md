@@ -4,9 +4,9 @@
 
 ## 0.11.0 — 2026-12-18
 
-Tag `crates/evidence-request-v0.11.0`. Everything after `crates/evidence-request-v0.10.0`. Pull requests: #1024, #1025.
+Tag `crates/evidence-request-v0.11.0`. Everything after `crates/evidence-request-v0.10.0`. Pull requests: #1005, #1025.
 
-- Rust: `agent-action-capsule` and `evidence-request` require checkpointed-local-log 0.12 (from 0.11), so the Rust conformance job builds against checkpointed-local-log main again (#1024). The Bundle checkpoint path now reads the -04 commitment form its vectors carry. The interop profiles v0 to v2 still read CLL -01 only: `anchor_inclusion` has its own decoder and refuses concatenated peaks (#1016), and the profile test fixture now uses cll's `checkpoint_to_cose_legacy` writer. There is no wire or specification change.
+- Rust: `agent-action-capsule` and `evidence-request` require checkpointed-local-log 0.12 (from 0.10, the version the published 0.10.0 used), so the Rust conformance job builds against checkpointed-local-log main again (#1024). The Bundle checkpoint path now reads the -04 commitment form its vectors carry. The interop profiles v0 to v2 still read CLL -01 only: `anchor_inclusion` has its own decoder and refuses concatenated peaks (#1016), and the profile test fixture now uses cll's `checkpoint_to_cose_legacy` writer. There is no wire or specification change.
 
 ## 0.10.0 — 2026-12-16
 
