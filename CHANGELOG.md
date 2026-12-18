@@ -12,9 +12,15 @@ each says which tags it matches.
 
 ## Unreleased
 
+## ts 0.23.1 — 2026-12-18
+
+Tag `ts/v0.23.1`. Everything after `ts/v0.23.0`, which was tagged but never published to npm (its publish run failed the verifier-batch tests against `@action-state-group/cll` 0.9.0).
+
+- ts: the `@action-state-group/cll` dev and peer dependency, and the README install line, move from 0.9.0 to 0.11.0, the release the -04 checkpoint reader tests need; no source change.
+
 ## ts 0.23.0 — 2026-12-18
 
-Tag `ts/v0.23.0`. Everything after `ts/v0.22.0`. Issues: #812, #994, #1000, #1009, #1011, #1014, #1017, #1021, #1027. The Rust crates keep their own changelogs.
+Not published: `ts/v0.23.0` is tagged, but its publish run failed (see ts 0.23.1). Tag `ts/v0.23.0`. Everything after `ts/v0.22.0`. Issues: #812, #994, #1000, #1009, #1011, #1014, #1017, #1021, #1027. The Rust crates keep their own changelogs.
 
 - Interop: the UCP extension note `docs/interop/ucp-extension.md` gets version `2026-12-16`, with its schema at `schemas/ucp-extension-v1.json`. The record types become protocol-neutral: `commerce.terms`, `commerce.deal` and `commerce.order_entry`. The deal states its protocol once, as one typed reference (`ucp.checkout` or `acp.checkout_session`), and the AP2 mandate becomes an optional `ap2.checkout_mandate` reference. A deal or order entry record may link a proof file (`record-proofs/1`). It holds witness stamps (a CLL checkpoint, the record's inclusion and `cll-witness-receipt`s) and countersignatures in the interop-profile-v2 §11.1.4 acceptance receipt form. The merchant profile may link the merchant's own History card and its Evidence Request endpoint. The same records serve an ACP 2026-04-17 purchase. The example shows that ACP's published schema, vendored in `schemas/vendor/acp/` (Apache-2.0), rejects the member and admits it once its location is allowed (agentic-commerce-protocol#340). A deal begun under `2026-12-06` keeps its `ucp.*` names. `schemas/ucp-extension-v0.json` is unchanged. The example, `vectors/ucp-extension/` and `schemas/check_ucp_extension_examples.py` are regenerated and extended to match. There is no specification, wire or verifier change (#1000).
 - Fix: the Go and TypeScript `standard_history/6` readers report `denominator: FAIL` for a card whose `disputes.raised` has no `of`, instead of panicking (Go) or throwing a `TypeError` (TypeScript). The SH §15.3 comparison of `condition_claims.of` with `disputes.raised.of` now runs after the per-side check that fails a missing `of`. The Python reader stops at `/5` and the Rust crate has no standard_history reader, so neither is affected. Tests check the evidencebook `counts-by-kind` card, intact, with `disputes.raised.of` deleted, and with `condition_claims.of` raised above it (#1009).
