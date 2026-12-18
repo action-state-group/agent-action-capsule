@@ -187,10 +187,12 @@ def plan(root, files, base, base_allowlist, cll=CLL):
                     "python", "-m", "pytest", "-q", ".github/test_leak_lint.py", ".github/test_release.py")),
             step(["python3", "-m", "unittest", "-v", "test_changelog_fragments"], ".github"),
         ]
-    if under("scripts/"):
+    # The index job runs these tests with the index check, so a change that
+    # triggers one triggers the other: a vectors-only change can break a test
+    # that reads VECTORS.md (#1027).
+    if under("scripts/", "vectors/", "provenance-mode-vectors/", "VECTORS.md"):
         steps.append(step(uv(["--with", "pytest"], "python", "-m", "pytest", "-q", "-p", "no:cacheprovider",
                              *sorted(p.relative_to(root).as_posix() for p in root.glob("scripts/test_*.py")))))
-    if under("vectors/", "provenance-mode-vectors/", "VECTORS.md", "scripts/"):
         steps.append(step(["python3", "scripts/check_vector_index.py"]))
     if under("spec/", "vectors/", "VECTORS.md", "scripts/"):
         steps.append(step(["python3", "scripts/check_moved_to_company.py"]))
