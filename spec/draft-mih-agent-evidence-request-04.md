@@ -159,8 +159,8 @@ request names a subject and a coverage anchor. The exchange ends in exactly
 one of three outcomes: the evidence artifact, a signed refusal with a
 machine-readable reason, or an absence the requester records when no
 answer arrives by its deadline. HTTP errors are never refusals. The same
-subject under the same anchor yields a byte-identical artifact for
-every requester, and either party to a recorded exchange may ask the
+question about a subject under the same anchor yields a byte-identical
+artifact for every requester, and either party to a recorded exchange may ask the
 other. A2A and MCP bindings are also defined. No evidence format or trust
 policy is defined.
 
@@ -1006,8 +1006,9 @@ every requester that sends the same value.
 
 Under `expected_pin` the anchor is fixed by the requester, so two
 requesters pinning the same anchor and asking the same question MUST
-receive identical bytes. Under `min_freshness` two requests resolved
-against the *same* selected anchor MUST receive identical bytes, and the
+receive identical bytes. Under `min_freshness` two requests asking the
+same question and resolved against the *same* selected anchor MUST
+receive identical bytes, and the
 anchor identification in the envelope lets requesters compare notes.
 
 Any two requesters, or one requester over two bindings, can therefore
