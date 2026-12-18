@@ -46,11 +46,15 @@ const (
 )
 
 func main() {
-	out := filepath.Join("..", "vectors", "pq-mldsa")
+	root := filepath.Join("..", "vectors")
 	if len(os.Args) > 1 {
-		out = os.Args[1]
+		root = os.Args[1]
 	}
-	files := Generate()
+	write(filepath.Join(root, "pq-mldsa"), Generate())
+	write(filepath.Join(root, "cnsa-sha384"), GenerateCNSA())
+}
+
+func write(out string, files map[string][]byte) {
 	for _, name := range sortedNames(files) {
 		path := filepath.Join(out, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -88,13 +92,18 @@ func Generate() map[string][]byte {
 		},
 		"generator": "go/cmd/pq_vectors",
 	})
-	var sums strings.Builder
+	files["SHA256SUMS"] = sums(files)
+	return files
+}
+
+// sums is the SHA256SUMS file over files.
+func sums(files map[string][]byte) []byte {
+	var out strings.Builder
 	for _, name := range sortedNames(files) {
 		sum := sha256.Sum256(files[name])
-		fmt.Fprintf(&sums, "%x  %s\n", sum, name)
+		fmt.Fprintf(&out, "%x  %s\n", sum, name)
 	}
-	files["SHA256SUMS"] = []byte(sums.String())
-	return files
+	return []byte(out.String())
 }
 
 func sortedNames(files map[string][]byte) []string {
@@ -611,8 +620,9 @@ func reanchorCorpus() []byte {
 	stmtHex := hex.EncodeToString(stmtDigest)
 	wrongSubject := sha256.Sum256([]byte(labelPrefix + "not-the-capsule"))
 	badText, badDigest := statement(wrongSubject[:])
-	// A statement over the first statement. No type names a statement yet,
-	// so this one claims the Capsule's type, which a verifier refuses.
+	// A statement over the first statement whose subject claims the
+	// Capsule's type, which a verifier refuses: a statement is named by type
+	// agent-action-capsule-reanchor (vectors/cnsa-sha384/reanchor).
 	outerText, outerDigest := statement(stmtDigest)
 
 	kid := func(s signer, sha384 bool) []byte { return thumbprint(s.key(), sha384) }
@@ -798,10 +808,10 @@ refused. At the Capsule the chain recomputes the Capsule ID and verifies its
 receipt; the Class 1 checks of the Capsule itself are not part of these
 vectors.
 
-The positive chains have one statement. The draft lets a statement
-re-anchor an earlier statement but registers no ` + "`type`" + ` value naming one, so
-no positive two-statement chain is pinned; the one two-statement case is a
-negative, a subject that names a statement under the Capsule's type.
+The positive chains here have one statement; the one two-statement case is a
+negative, a subject that names a statement under the Capsule's type. A
+statement is named by type ` + "`agent-action-capsule-reanchor`" + `, and the
+positive two-statement chain is in ` + "`vectors/cnsa-sha384/reanchor`" + `.
 
 ## same-key/vectors.json
 

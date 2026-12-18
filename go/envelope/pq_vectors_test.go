@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,6 +18,7 @@ import (
 type pqEnvelopeCase struct {
 	Name      string   `json:"name"`
 	CapsuleID string   `json:"capsule_id"`
+	DigestAlg string   `json:"digest_alg"`
 	Envelope  string   `json:"envelope"`
 	Keys      []string `json:"keys"`
 	Expected  struct {
@@ -30,7 +32,17 @@ type pqEnvelopeCase struct {
 // vectors/pq-mldsa/envelope: the ML-DSA algorithms, the CNSA 2.0 kid, and
 // one negative per stage (draft-mih-scitt-agent-action-capsule-07).
 func TestPQEnvelopeVectors(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "vectors", "pq-mldsa", "envelope", "vectors.json"))
+	testEnvelopeVectors(t, "pq-mldsa")
+}
+
+// vectors/cnsa-sha384/envelope: a SHA-384 Capsule ID under its own content
+// type, and the profile's negatives.
+func TestCNSAEnvelopeVectors(t *testing.T) {
+	testEnvelopeVectors(t, "cnsa-sha384")
+}
+
+func testEnvelopeVectors(t *testing.T, set string) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "vectors", set, "envelope", "vectors.json"))
 	require.NoError(t, err)
 	var corpus struct {
 		Count int              `json:"count"`
@@ -51,7 +63,11 @@ func TestPQEnvelopeVectors(t *testing.T) {
 			}
 			envelopeBytes, err := hex.DecodeString(c.Envelope)
 			require.NoError(t, err)
-			result := VerifyWithKeys(c.CapsuleID, envelopeBytes, keys)
+			digestAlg := c.DigestAlg
+			if digestAlg == "" {
+				digestAlg = canonical.DigestAlgSHA256
+			}
+			result := VerifyUnder(c.CapsuleID, digestAlg, envelopeBytes, keys)
 			assert.Equal(t, c.Expected.OK, result.OK)
 			codes := []string{}
 			for _, finding := range result.Findings {

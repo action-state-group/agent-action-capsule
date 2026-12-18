@@ -28,9 +28,10 @@ type corpus struct {
 		Expected struct {
 			OK   bool `json:"ok"`
 			Hops []struct {
-				Kind   string `json:"kind"`
-				Digest string `json:"digest"`
-				Alg    int64  `json:"alg"`
+				Kind      string `json:"kind"`
+				Digest    string `json:"digest"`
+				DigestAlg string `json:"digest_alg"`
+				Alg       int64  `json:"alg"`
 			} `json:"hops"`
 			Findings []struct {
 				Code string `json:"code"`
@@ -50,7 +51,17 @@ func mustHex(t *testing.T, s string) []byte {
 // vectors/pq-mldsa/reanchor: an Ed25519 receipt re-anchored under ML-DSA,
 // and one break per way a hop can fail.
 func TestReanchorVectors(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "vectors", "pq-mldsa", "reanchor", "vectors.json"))
+	testReanchorVectors(t, "pq-mldsa")
+}
+
+// vectors/cnsa-sha384/reanchor: SHA-384 Capsules and statements, a chain
+// that crosses digest algorithms hop by hop, and typed-subject negatives.
+func TestCNSAReanchorVectors(t *testing.T) {
+	testReanchorVectors(t, "cnsa-sha384")
+}
+
+func testReanchorVectors(t *testing.T, set string) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "vectors", set, "reanchor", "vectors.json"))
 	require.NoError(t, err)
 	var c corpus
 	require.NoError(t, json.Unmarshal(data, &c))
@@ -75,6 +86,9 @@ func TestReanchorVectors(t *testing.T) {
 				assert.Equal(t, hop.Kind, result.Hops[i].Kind)
 				assert.Equal(t, hop.Digest, result.Hops[i].Digest)
 				assert.Equal(t, hop.Alg, result.Hops[i].Alg)
+				if hop.DigestAlg != "" {
+					assert.Equal(t, hop.DigestAlg, result.Hops[i].DigestAlg)
+				}
 			}
 			require.Len(t, result.Findings, len(v.Expected.Findings), "%v", result.Findings)
 			for i, finding := range v.Expected.Findings {

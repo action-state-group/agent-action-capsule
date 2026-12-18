@@ -87,10 +87,10 @@ refused. At the Capsule the chain recomputes the Capsule ID and verifies its
 receipt; the Class 1 checks of the Capsule itself are not part of these
 vectors.
 
-The positive chains have one statement. The draft lets a statement
-re-anchor an earlier statement but registers no `type` value naming one, so
-no positive two-statement chain is pinned; the one two-statement case is a
-negative, a subject that names a statement under the Capsule's type.
+The positive chains here have one statement; the one two-statement case is a
+negative, a subject that names a statement under the Capsule's type. A
+statement is named by type `agent-action-capsule-reanchor`, and the
+positive two-statement chain is in `vectors/cnsa-sha384/reanchor`.
 
 ## same-key/vectors.json
 

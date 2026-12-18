@@ -12,15 +12,19 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"regexp"
 	"unicode/utf8"
 
+	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 )
 
 const (
-	// ContentType is the media type of the producer envelope's raw 32-byte payload.
+	// ContentType is the media type of the producer envelope's raw 32-byte
+	// SHA-256 Capsule ID payload.
 	ContentType = "application/agent-action-capsule-id"
+	// ContentTypeSHA384 is the media type of a raw 48-byte SHA-384 Capsule
+	// ID payload, the CNSA 2.0 profile.
+	ContentTypeSHA384 = "application/agent-action-capsule-id-sha384"
 	// COSEAlgorithmEdDSA is the COSE algorithm code point for EdDSA.
 	COSEAlgorithmEdDSA = int64(-8)
 	// COSEAlgorithmMLDSA65 and COSEAlgorithmMLDSA87 are the COSE algorithm
@@ -38,8 +42,6 @@ const (
 	maxArrayElements = 16
 	maxMapPairs      = 16
 )
-
-var capsuleIDPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // Finding is one structured producer-envelope verification failure.
 type Finding struct {
@@ -77,8 +79,18 @@ func Verify(capsuleID string, data []byte) VerificationResult {
 // for a 32-byte kid and SHA-384 (the CNSA 2.0 profile, -50 only) for a
 // 48-byte one. The caller supplies the candidates out of band.
 func VerifyWithKeys(capsuleID string, data []byte, candidates []cosekey.Key) VerificationResult {
+	return VerifyUnder(capsuleID, canonical.DigestAlgSHA256, data, candidates)
+}
+
+// VerifyUnder is VerifyWithKeys for a Capsule ID of the digest algorithm
+// digestAlg, the Capsule's digest_alg (canonical.DigestAlg). A SHA-384
+// Capsule ID (the CNSA 2.0 profile) is a 48-byte payload under
+// ContentTypeSHA384, signed with ML-DSA-87 (-50) under a 48-byte SHA-384
+// thumbprint kid; the content type, never the payload length alone, says
+// which digest the payload is.
+func VerifyUnder(capsuleID, digestAlg string, data []byte, candidates []cosekey.Key) VerificationResult {
 	result := VerificationResult{CapsuleID: capsuleID}
-	payload, err := decodeCapsuleID(capsuleID)
+	payload, err := decodeCapsuleID(capsuleID, digestAlg)
 	if err != nil {
 		return failed(result, "capsule_id_malformed", err.Error())
 	}
@@ -95,18 +107,25 @@ func VerifyWithKeys(capsuleID string, data []byte, candidates []cosekey.Key) Ver
 	if !known {
 		return failed(result, "envelope_algorithm_mismatch", "protected alg (label 1) MUST be EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50)")
 	}
-	if protected.get(3).kind != kindText || string(protected.get(3).bytes) != ContentType {
-		return failed(result, "envelope_content_type_mismatch", fmt.Sprintf("protected content type (label 3) MUST be %q", ContentType))
+	contentType := ContentType
+	if digestAlg == canonical.DigestAlgSHA384 {
+		contentType = ContentTypeSHA384
+	}
+	if protected.get(3).kind != kindText || string(protected.get(3).bytes) != contentType {
+		return failed(result, "envelope_content_type_mismatch", fmt.Sprintf("protected content type (label 3) MUST be %q for a %s Capsule ID", contentType, digestAlg))
 	}
 	kid := protected.get(4).bytes
 	if protected.get(4).kind != kindBytes || !kidLengthValid(alg, len(kid)) {
 		return failed(result, "envelope_kid_invalid", kidRule(alg))
 	}
+	if digestAlg == canonical.DigestAlgSHA384 && (alg != COSEAlgorithmMLDSA87 || len(kid) != sha512.Size384) {
+		return failed(result, "envelope_profile_mismatch", "an envelope over a SHA-384 Capsule ID MUST be ML-DSA-87 (-50) with a 48-byte SHA-384 thumbprint kid (CNSA 2.0 profile)")
+	}
 	if len(protected.pairs) != 3 {
 		return failed(result, "envelope_protected_headers_invalid", "protected header MUST contain exactly alg, content type, and kid")
 	}
 	if len(carriedPayload) != len(payload) || !equalBytes(carriedPayload, payload) {
-		return failed(result, "envelope_payload_mismatch", "attached payload MUST equal the raw 32-byte Capsule ID")
+		return failed(result, "envelope_payload_mismatch", fmt.Sprintf("attached payload MUST equal the raw %d-byte Capsule ID", len(payload)))
 	}
 	if len(signature) != cosekey.SignatureSize(alg) {
 		return failed(result, "envelope_signature_invalid", fmt.Sprintf("signature MUST be %d bytes for alg %d", cosekey.SignatureSize(alg), alg))
@@ -490,9 +509,12 @@ func appendHead(out []byte, major byte, n uint64) []byte {
 	}
 }
 
-func decodeCapsuleID(value string) ([]byte, error) {
-	if !capsuleIDPattern.MatchString(value) {
-		return nil, fmt.Errorf("capsule_id MUST be 64 lowercase hexadecimal characters")
+func decodeCapsuleID(value, digestAlg string) ([]byte, error) {
+	if canonical.HexLength(digestAlg) == 0 {
+		return nil, fmt.Errorf("digest_alg %q is not SHA-256 or SHA-384", digestAlg)
+	}
+	if !canonical.IsHexDigest(value, digestAlg) {
+		return nil, fmt.Errorf("capsule_id MUST be %d lowercase hexadecimal characters for %s", canonical.HexLength(digestAlg), digestAlg)
 	}
 	return hex.DecodeString(value)
 }

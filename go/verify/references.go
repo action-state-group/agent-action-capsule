@@ -2,7 +2,19 @@
 
 package verify
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/action-state-group/agent-action-capsule/go/canonical"
+)
+
+// Artifact types this document declares (§5.5.5 Shape): a Capsule, named by
+// its Capsule ID, and a Re-anchor Statement, named by its JCS digest. Each
+// is named under its own digest algorithm, SHA-256 or SHA-384.
+const (
+	capsuleType  = "agent-action-capsule"
+	reanchorType = "agent-action-capsule-reanchor"
+)
 
 // referenceFindings checks draft-04 §5.5.5 without resolving cited artifacts.
 // CPB owns digest representation and comparison context, so a foreign reference
@@ -37,7 +49,7 @@ func retentionFindings(raw interface{}, path string, add func(code, detail strin
 	}
 }
 
-func referenceFindings(capsule map[string]interface{}, known map[string]map[string]bool) []Finding {
+func referenceFindings(capsule map[string]interface{}, known map[string]map[string]bool, digestAlg string) []Finding {
 	if capsule["format_version"] != "4" {
 		return nil
 	}
@@ -73,19 +85,24 @@ func referenceFindings(capsule map[string]interface{}, known map[string]map[stri
 		// Compare only a known AAC identity context, never equal-looking digests
 		// belonging to a different artifact type or hash algorithm (CPB §7).
 		digest, _ := ref["digest"].(string)
-		if ref["type"] == "agent-action-capsule" && ref["digest_alg"] == "SHA-256" {
-			if digest != "" && !isHex64(digest) {
-				add("reference_malformed", path+".digest MUST be an AAC Capsule ID for agent-action-capsule/SHA-256 (§5.5.5)", 1, "error")
-			}
-			if parent != "" && digest == parent {
-				add("reference_duplicates_chain_parent", path+" duplicates chain.parent_capsule_id (§5.5.5)", 6, "error")
+		refType, _ := ref["type"].(string)
+		refAlg, _ := ref["digest_alg"].(string)
+		// A digest_alg this document does not define names a different target
+		// (Digest as identity), not a malformed entry.
+		if wellFormed && (refType == capsuleType || refType == reanchorType) && canonical.HexLength(refAlg) != 0 {
+			if !canonical.IsHexDigest(digest, refAlg) {
+				add("reference_malformed", fmt.Sprintf("%s.digest MUST be %d lowercase hex for %s/%s (§5.5.5)", path, canonical.HexLength(refAlg), refType, refAlg), 1, "error")
 			}
 		}
-		// This verifier accepts only AAC's own artifact type and never discovers
-		// one from a registry snapshot (CPB Cross-Profile Comparability). Only a
-		// well-formed reference is Unresolved; a malformed one is check 1's.
-		if wellFormed && ref["type"] != "agent-action-capsule" {
-			add("reference_type_unresolved", path+".type is not agent-action-capsule, the one artifact type this verifier accepts; Unresolved (cause: context), informational, not rejected (§5.5.5)", 8, "info")
+		if refType == capsuleType && refAlg == digestAlg && parent != "" && digest == parent {
+			add("reference_duplicates_chain_parent", path+" duplicates chain.parent_capsule_id (§5.5.5)", 6, "error")
+		}
+		// This verifier accepts only AAC's own artifact types and never
+		// discovers one from a registry snapshot (CPB Cross-Profile
+		// Comparability). Only a well-formed reference is Unresolved; a
+		// malformed one is check 1's.
+		if wellFormed && refType != capsuleType && refType != reanchorType {
+			add("reference_type_unresolved", path+".type is not agent-action-capsule or agent-action-capsule-reanchor, the artifact types this verifier accepts; Unresolved (cause: context), informational, not rejected (§5.5.5)", 8, "info")
 		}
 		if rawPurpose, present := ref["citation_purpose"]; present {
 			purpose, ok := rawPurpose.(string)

@@ -1,0 +1,271 @@
+{
+  "cases": [
+    {
+      "name": "pos-sha384-capsule",
+      "description": "digest_alg SHA-384: the Capsule ID is the 96-hex SHA-384 of the JCS bytes",
+      "capsule": "{\"action_id\":\"cnsa-minimal\",\"action_type\":\"decide\",\"canonicalization_id\":\"jcs\",\"capsule_id\":\"acba175d2930f00b83c77a85e55af897245ff32e4cd179c8e60796064ad4c0b5f4f5a65a8e6ae1d32ebe9661b1f10d88\",\"developer\":\"agent@v1\",\"digest_alg\":\"SHA-384\",\"disposition\":{\"approver\":\"policy\",\"decision\":\"accept\",\"human_disposed\":false,\"verdict_class\":\"executed\"},\"format_version\":\"4\",\"operator\":\"EXAMPLE-OPERATOR\",\"spec_version\":\"draft-mih-scitt-agent-action-capsule-05\",\"timestamp\":\"2026-12-01T00:00:00Z\"}",
+      "store": [],
+      "expected": {
+        "ok": true,
+        "error_codes": [],
+        "capsule_id_recomputed": "acba175d2930f00b83c77a85e55af897245ff32e4cd179c8e60796064ad4c0b5f4f5a65a8e6ae1d32ebe9661b1f10d88",
+        "derived": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        }
+      }
+    },
+    {
+      "name": "pos-sha384-confirmed-effect",
+      "description": "a confirmed effect whose response_digest is a 96-hex SHA-384 JSON digest, claiming effect_mode confirmed, which the verifier derives",
+      "capsule": "{\"action_id\":\"cnsa-effect\",\"action_type\":\"decide\",\"assurance\":{\"attestation_mode\":\"self_attested\",\"effect_mode\":\"confirmed\",\"ledger_mode\":\"standalone\"},\"canonicalization_id\":\"jcs\",\"capsule_id\":\"41e899bd5fe1bde8f96bc3d01004628ef400d0d718ec00082d4a66227198564fc14be90d8c6e4bbd0e12fe081f732b46\",\"developer\":\"agent@v1\",\"digest_alg\":\"SHA-384\",\"disposition\":{\"approver\":\"policy\",\"decision\":\"accept\",\"human_disposed\":false,\"verdict_class\":\"executed\"},\"effect\":{\"effect_attestation\":\"gate_executed\",\"response_digest\":\"1a14616a872c2a2abc40c527a00c2828541913d1a5ed220fe63ac118945d5f39ef73a5ff55d0c22a846f8835aa5c07f0\",\"status\":\"confirmed\",\"type\":\"write_order\"},\"format_version\":\"4\",\"operator\":\"EXAMPLE-OPERATOR\",\"spec_version\":\"draft-mih-scitt-agent-action-capsule-05\",\"timestamp\":\"2026-12-01T00:00:00Z\"}",
+      "store": [],
+      "expected": {
+        "ok": true,
+        "error_codes": [],
+        "capsule_id_recomputed": "41e899bd5fe1bde8f96bc3d01004628ef400d0d718ec00082d4a66227198564fc14be90d8c6e4bbd0e12fe081f732b46",
+        "derived": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "confirmed",
+          "ledger_mode": "standalone"
+        }
+      }
+    },
+    {
+      "name": "pos-sha384-cross-party",
+      "description": "a cross_party block whose counterparty_ref is a 96-hex SHA-384 JSON digest: the derived rung is acknowledged_receipt",
+      "capsule": "{\"action_id\":\"cnsa-cross-party\",\"action_type\":\"decide\",\"canonicalization_id\":\"jcs\",\"capsule_id\":\"faaef9ae41b30b1d70b85bd806a3d75dd7dfcb1f16d71f42c615be64b73fd5b3303eba819e550d43189afb1ca12449c2\",\"cross_party\":{\"correlator\":\"exchange-1\",\"counterparty_ref\":\"cfc0a8c86877cf7731a0081ef7fdcdd62d23d22c5abf40601ff4c33e15b12f0441321c9b21c21785010c38043d546276\"},\"developer\":\"agent@v1\",\"digest_alg\":\"SHA-384\",\"disposition\":{\"approver\":\"policy\",\"decision\":\"accept\",\"human_disposed\":false,\"verdict_class\":\"executed\"},\"format_version\":\"4\",\"operator\":\"EXAMPLE-OPERATOR\",\"spec_version\":\"draft-mih-scitt-agent-action-capsule-05\",\"timestamp\":\"2026-12-01T00:00:00Z\"}",
+      "store": [],
+      "expected": {
+        "ok": true,
+        "error_codes": [],
+        "capsule_id_recomputed": "faaef9ae41b30b1d70b85bd806a3d75dd7dfcb1f16d71f42c615be64b73fd5b3303eba819e550d43189afb1ca12449c2",
+        "derived": {
+          "attestation_mode": "self_attested",
+          "cross_party_rung": "acknowledged_receipt",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        }
+      }
+    },
+    {
+      "name": "pos-sha384-chain",
+      "description": "a SHA-384 Capsule chained to a SHA-384 parent, checked against a store holding both",
+      "capsule": "{\"action_id\":\"cnsa-child\",\"action_type\":\"decide\",\"canonicalization_id\":\"jcs\",\"capsule_id\":\"62c46fcb7fd31f2c363a7f48e3a9b951ea1bda5e7a4e1c27fbfb8c3b7271891687c745052a812a30450974fb48804a4a\",\"chain\":{\"parent_capsule_id\":\"eab080800422bb40f2d415d704fb9d4f89c829fa54b91c6cecf2e7ec1f531dca6f750bd821c46a0d43deafb0bb7444f9\",\"relation\":\"follows\"},\"developer\":\"agent@v1\",\"digest_alg\":\"SHA-384\",\"disposition\":{\"approver\":\"policy\",\"decision\":\"accept\",\"human_disposed\":false,\"verdict_class\":\"executed\"},\"format_version\":\"4\",\"operator\":\"EXAMPLE-OPERATOR\",\"spec_version\":\"draft-mih-scitt-agent-action-capsule-05\",\"timestamp\":\"2026-12-01T00:00:00Z\"}",
+      "store": [
+        "{\"action_id\":\"cnsa-parent\",\"action_type\":\"decide\",\"canonicalization_id\":\"jcs\",\"capsule_id\":\"eab080800422bb40f2d415d704fb9d4f89c829fa54b91c6cecf2e7ec1f531dca6f750bd821c46a0d43deafb0bb7444f9\",\"developer\":\"agent@v1\",\"digest_alg\":\"SHA-384\",\"disposition\":{\"approver\":\"policy\",\"decision\":\"accept\",\"human_disposed\":false,\"verdict_class\":\"executed\"},\"format_version\":\"4\",\"operator\":\"EXAMPLE-OPERATOR\",\"spec_version\":\"draft-mih-scitt-agent-action-capsule-05\",\"timestamp\":\"2026-12-01T00:00:00Z\"}",
+        "{\"action_id\":\"cnsa-child\",\"action_type\":\"decide\",\"canonicalization_id\":\"jcs\",\"capsule_id\":\"62c46fcb7fd31f2c363a7f48e3a9b951ea1bda5e7a4e1c27fbfb8c3b7271891687c745052a812a30450974fb48804a4a\",\"chain\":{\"parent_capsule_id\":\"eab080800422bb40f2d415d704fb9d4f89c829fa54b91c6cecf2e7ec1f531dca6f750bd821c46a0d43deafb0bb7444f9\",\"relation\":\"follows\"},\"developer\":\"agent@v1\",\"digest_alg\":\"SHA-384\",\"disposition\":{\"approver\":\"policy\",\"decision\":\"accept\",\"human_disposed\":false,\"verdict_class\":\"executed\"},\"format_version\":\"4\",\"operator\":\"EXAMPLE-OPERATOR\",\"spec_version\":\"draft-mih-scitt-agent-action-capsule-05\",\"timestamp\":\"2026-12-01T00:00:00Z\"}"
+      ],
+      "expected": {
+        "ok": true,
+        "error_codes": [],
+        "capsule_id_recomputed": "62c46fcb7fd31f2c363a7f48e3a9b951ea1bda5e7a4e1c27fbfb8c3b7271891687c745052a812a30450974fb48804a4a",
+        "derived": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "chained"
+        }
+      }
+    },
+    {
+      "name": "pos-sha384-cites-sha256",
+      "description": "the first SHA-384 Capsule of a new chain cites the last SHA-256 Capsule of the old one by a typed SHA-256 reference",
+      "capsule": "{\"action_id\":\"cnsa-first\",\"action_type\":\"decide\",\"canonicalization_id\":\"jcs\",\"capsule_id\":\"7c687e9e3e2edb7ad0f5455ab826f410bdcd7bf5a8538b3dc874eb3eb55c836bf1e7f380c04ae639176221ed2213b18d\",\"developer\":\"agent@v1\",\"digest_alg\":\"SHA-384\",\"disposition\":{\"approver\":\"policy\",\"decision\":\"accept\",\"human_disposed\":false,\"verdict_class\":\"executed\"},\"format_version\":\"4\",\"operator\":\"EXAMPLE-OPERATOR\",\"references\":[{\"digest\":\"e2e8dd46131e0b9439828768e6c83f11826406a3019b9c11737695de4e364f2d\",\"digest_alg\":\"SHA-256\",\"type\":\"agent-action-capsule\"}],\"spec_version\":\"draft-mih-scitt-agent-action-capsule-05\",\"timestamp\":\"2026-12-01T00:00:00Z\"}",
+      "store": [],
+      "expected": {
+        "ok": true,
+        "error_codes": [],
+        "capsule_id_recomputed": "7c687e9e3e2edb7ad0f5455ab826f410bdcd7bf5a8538b3dc874eb3eb55c836bf1e7f380c04ae639176221ed2213b18d",
+        "derived": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        }
+      }
+    },
+    {
+      "name": "neg-mixed-chain-sha384-over-sha256",
+      "description": "a SHA-384 Capsule whose chain parent is a SHA-256 Capsule ID: a chain never mixes digest algorithms",
+      "capsule": "{\"action_id\":\"cnsa-mixed\",\"action_type\":\"decide\",\"canonicalization_id\":\"jcs\",\"capsule_id\":\"b31085fdfe672643907e7e36c32286341a6f028cec4791ef97a1ee247f946aabadad0c65054764a0915438db774db3eb\",\"chain\":{\"parent_capsule_id\":\"e2e8dd46131e0b9439828768e6c83f11826406a3019b9c11737695de4e364f2d\",\"relation\":\"follows\"},\"developer\":\"agent@v1\",\"digest_alg\":\"SHA-384\",\"disposition\":{\"approver\":\"policy\",\"decision\":\"accept\",\"human_disposed\":false,\"verdict_class\":\"executed\"},\"format_version\":\"4\",\"operator\":\"EXAMPLE-OPERATOR\",\"spec_version\":\"draft-mih-scitt-agent-action-capsule-05\",\"timestamp\":\"2026-12-01T00:00:00Z\"}",
+      "store": [],
+      "expected": {
+        "ok": false,
+        "error_codes": [
+          "chain_digest_alg_mixed"
+        ],
+        "capsule_id_recomputed": "b31085fdfe672643907e7e36c32286341a6f028cec4791ef97a1ee247f946aabadad0c65054764a0915438db774db3eb",
+        "derived": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "chained"
+        }
+      }
+    },
+    {
+      "name": "neg-mixed-chain-sha256-over-sha384",
+      "description": "a SHA-256 Capsule whose chain parent is a SHA-384 Capsule ID",
+      "capsule": "{\"action_id\":\"sha256-over-sha384\",\"action_type\":\"decide\",\"canonicalization_id\":\"jcs\",\"capsule_id\":\"3208a118fa03ba53adeff898d3d234156c3dfc8e6a83a57021bc330c93cf4dd6\",\"chain\":{\"parent_capsule_id\":\"eab080800422bb40f2d415d704fb9d4f89c829fa54b91c6cecf2e7ec1f531dca6f750bd821c46a0d43deafb0bb7444f9\",\"relation\":\"follows\"},\"developer\":\"agent@v1\",\"disposition\":{\"approver\":\"policy\",\"decision\":\"accept\",\"human_disposed\":false,\"verdict_class\":\"executed\"},\"format_version\":\"4\",\"operator\":\"EXAMPLE-OPERATOR\",\"spec_version\":\"draft-mih-scitt-agent-action-capsule-05\",\"timestamp\":\"2026-12-01T00:00:00Z\"}",
+      "store": [],
+      "expected": {
+        "ok": false,
+        "error_codes": [
+          "chain_digest_alg_mixed"
+        ],
+        "capsule_id_recomputed": "3208a118fa03ba53adeff898d3d234156c3dfc8e6a83a57021bc330c93cf4dd6",
+        "derived": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "chained"
+        }
+      }
+    },
+    {
+      "name": "neg-sha384-declared-64-hex-id",
+      "description": "digest_alg SHA-384 with a 64-hex capsule_id (the SHA-256 of the same bytes): the wrong length for the declared algorithm",
+      "capsule": "{\"action_id\":\"cnsa-wrong-length\",\"action_type\":\"decide\",\"canonicalization_id\":\"jcs\",\"capsule_id\":\"765c2e6fabf671da7c27d8a6ec3bc8ce742408c32a468cadaf736f468b58c327\",\"developer\":\"agent@v1\",\"digest_alg\":\"SHA-384\",\"disposition\":{\"approver\":\"policy\",\"decision\":\"accept\",\"human_disposed\":false,\"verdict_class\":\"executed\"},\"format_version\":\"4\",\"operator\":\"EXAMPLE-OPERATOR\",\"spec_version\":\"draft-mih-scitt-agent-action-capsule-05\",\"timestamp\":\"2026-12-01T00:00:00Z\"}",
+      "store": [],
+      "expected": {
+        "ok": false,
+        "error_codes": [
+          "capsule_id_malformed"
+        ],
+        "capsule_id_recomputed": null,
+        "derived": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        }
+      }
+    },
+    {
+      "name": "neg-untyped-sha384-id",
+      "description": "no digest_alg and a 96-hex capsule_id that is the SHA-384 of the bytes: an undeclared SHA-384 Capsule ID is not read by its length",
+      "capsule": "{\"action_id\":\"untyped-sha384\",\"action_type\":\"decide\",\"canonicalization_id\":\"jcs\",\"capsule_id\":\"f3784378c2fdd7a6e8416d85d9cee273de710a7e313ffe111ad71c08c38e77fd6e0d9963baf16826e8f7665fc20a5e7d\",\"developer\":\"agent@v1\",\"disposition\":{\"approver\":\"policy\",\"decision\":\"accept\",\"human_disposed\":false,\"verdict_class\":\"executed\"},\"format_version\":\"4\",\"operator\":\"EXAMPLE-OPERATOR\",\"spec_version\":\"draft-mih-scitt-agent-action-capsule-05\",\"timestamp\":\"2026-12-01T00:00:00Z\"}",
+      "store": [],
+      "expected": {
+        "ok": false,
+        "error_codes": [
+          "capsule_id_malformed"
+        ],
+        "capsule_id_recomputed": null,
+        "derived": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        }
+      }
+    },
+    {
+      "name": "neg-sha384-id-mismatch",
+      "description": "a well-formed 96-hex capsule_id that is not the SHA-384 of the bytes",
+      "capsule": "{\"action_id\":\"cnsa-mismatch\",\"action_type\":\"decide\",\"canonicalization_id\":\"jcs\",\"capsule_id\":\"821748749a815a02ffe9ef70b34b7a8918d33b5e3786fa4791bdf32e34741c20f7421e9d0e276d72e6a5d31a5b254c97\",\"developer\":\"agent@v1\",\"digest_alg\":\"SHA-384\",\"disposition\":{\"approver\":\"policy\",\"decision\":\"accept\",\"human_disposed\":false,\"verdict_class\":\"executed\"},\"format_version\":\"4\",\"operator\":\"EXAMPLE-OPERATOR\",\"spec_version\":\"draft-mih-scitt-agent-action-capsule-05\",\"timestamp\":\"2026-12-01T00:00:00Z\"}",
+      "store": [],
+      "expected": {
+        "ok": false,
+        "error_codes": [
+          "capsule_id_mismatch"
+        ],
+        "capsule_id_recomputed": "8f307a316bff46a921015d2c7485f185b5e5826a1f2945910f7e7481f8d27404a5ec86e3d6e848fd0f8eadcdc544baf9",
+        "derived": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        }
+      }
+    },
+    {
+      "name": "neg-digest-alg-explicit-sha256",
+      "description": "digest_alg \"SHA-256\": SHA-256 is never declared, so each Capsule ID has one form",
+      "capsule": "{\"action_id\":\"explicit-sha256\",\"action_type\":\"decide\",\"canonicalization_id\":\"jcs\",\"capsule_id\":\"5ec2ca86180b26a81c4253a95ae2f6a787286e1bf1e4b947bd38d9e51f16aead\",\"developer\":\"agent@v1\",\"digest_alg\":\"SHA-256\",\"disposition\":{\"approver\":\"policy\",\"decision\":\"accept\",\"human_disposed\":false,\"verdict_class\":\"executed\"},\"format_version\":\"4\",\"operator\":\"EXAMPLE-OPERATOR\",\"spec_version\":\"draft-mih-scitt-agent-action-capsule-05\",\"timestamp\":\"2026-12-01T00:00:00Z\"}",
+      "store": [],
+      "expected": {
+        "ok": false,
+        "error_codes": [
+          "digest_alg_unsupported"
+        ],
+        "capsule_id_recomputed": null,
+        "derived": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        }
+      }
+    },
+    {
+      "name": "neg-digest-alg-unsupported",
+      "description": "digest_alg \"SHA-512\": the error a verifier gives for a digest algorithm it does not implement, as a verifier without the CNSA 2.0 profile gives for \"SHA-384\"",
+      "capsule": "{\"action_id\":\"sha512\",\"action_type\":\"decide\",\"canonicalization_id\":\"jcs\",\"capsule_id\":\"ca2bf546efc78b06404d08ee1be69e2f504be61cf13b868ffb63eb7e70006ea1\",\"developer\":\"agent@v1\",\"digest_alg\":\"SHA-512\",\"disposition\":{\"approver\":\"policy\",\"decision\":\"accept\",\"human_disposed\":false,\"verdict_class\":\"executed\"},\"format_version\":\"4\",\"operator\":\"EXAMPLE-OPERATOR\",\"spec_version\":\"draft-mih-scitt-agent-action-capsule-05\",\"timestamp\":\"2026-12-01T00:00:00Z\"}",
+      "store": [],
+      "expected": {
+        "ok": false,
+        "error_codes": [
+          "digest_alg_unsupported"
+        ],
+        "capsule_id_recomputed": null,
+        "derived": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        }
+      }
+    },
+    {
+      "name": "neg-sha384-confirmed-sha256-response",
+      "description": "a SHA-384 Capsule whose confirmed effect carries a 64-hex SHA-256 response_digest: one Capsule does not mix digest algorithms",
+      "capsule": "{\"action_id\":\"cnsa-mixed-effect\",\"action_type\":\"decide\",\"canonicalization_id\":\"jcs\",\"capsule_id\":\"09c5273f37f1a048b5d75a165f28c574403d2f62a1c450c9c21ef6a2be37aabff8f6252a305ccb82a60cfd4fa2ecb893\",\"developer\":\"agent@v1\",\"digest_alg\":\"SHA-384\",\"disposition\":{\"approver\":\"policy\",\"decision\":\"accept\",\"human_disposed\":false,\"verdict_class\":\"executed\"},\"effect\":{\"effect_attestation\":\"gate_executed\",\"response_digest\":\"4b2c8421d6458becb236c92dbca8e6ea253d6ccf8e959f1931cc69cfc2f401d5\",\"status\":\"confirmed\",\"type\":\"write_order\"},\"format_version\":\"4\",\"operator\":\"EXAMPLE-OPERATOR\",\"spec_version\":\"draft-mih-scitt-agent-action-capsule-05\",\"timestamp\":\"2026-12-01T00:00:00Z\"}",
+      "store": [],
+      "expected": {
+        "ok": false,
+        "error_codes": [
+          "confirmed_without_response"
+        ],
+        "capsule_id_recomputed": "09c5273f37f1a048b5d75a165f28c574403d2f62a1c450c9c21ef6a2be37aabff8f6252a305ccb82a60cfd4fa2ecb893",
+        "derived": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "dispatched_unconfirmed",
+          "ledger_mode": "standalone"
+        }
+      }
+    },
+    {
+      "name": "neg-reference-sha384-64-hex",
+      "description": "a references entry typed agent-action-capsule/SHA-384 whose digest is 64 hex",
+      "capsule": "{\"action_id\":\"cnsa-ref-short\",\"action_type\":\"decide\",\"canonicalization_id\":\"jcs\",\"capsule_id\":\"3b137bb037c5e1b3ef367e8f325176ba5cc924ac89b14d570b464578bf5281c1a5e90aac176ed63fba3bff449ba8490b\",\"developer\":\"agent@v1\",\"digest_alg\":\"SHA-384\",\"disposition\":{\"approver\":\"policy\",\"decision\":\"accept\",\"human_disposed\":false,\"verdict_class\":\"executed\"},\"format_version\":\"4\",\"operator\":\"EXAMPLE-OPERATOR\",\"references\":[{\"digest\":\"e2e8dd46131e0b9439828768e6c83f11826406a3019b9c11737695de4e364f2d\",\"digest_alg\":\"SHA-384\",\"type\":\"agent-action-capsule\"}],\"spec_version\":\"draft-mih-scitt-agent-action-capsule-05\",\"timestamp\":\"2026-12-01T00:00:00Z\"}",
+      "store": [],
+      "expected": {
+        "ok": false,
+        "error_codes": [
+          "reference_malformed"
+        ],
+        "capsule_id_recomputed": "3b137bb037c5e1b3ef367e8f325176ba5cc924ac89b14d570b464578bf5281c1a5e90aac176ed63fba3bff449ba8490b",
+        "derived": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        }
+      }
+    },
+    {
+      "name": "neg-reference-duplicates-sha384-parent",
+      "description": "a references entry naming the SHA-384 chain parent under its own algorithm duplicates chain.parent_capsule_id",
+      "capsule": "{\"action_id\":\"cnsa-dup\",\"action_type\":\"decide\",\"canonicalization_id\":\"jcs\",\"capsule_id\":\"d0cd708a26c258fc33f72da4afa6f18914ac783cfa0228ae3091f82f462049d0347321629f076422dda74e8edd72ba0b\",\"chain\":{\"parent_capsule_id\":\"eab080800422bb40f2d415d704fb9d4f89c829fa54b91c6cecf2e7ec1f531dca6f750bd821c46a0d43deafb0bb7444f9\",\"relation\":\"follows\"},\"developer\":\"agent@v1\",\"digest_alg\":\"SHA-384\",\"disposition\":{\"approver\":\"policy\",\"decision\":\"accept\",\"human_disposed\":false,\"verdict_class\":\"executed\"},\"format_version\":\"4\",\"operator\":\"EXAMPLE-OPERATOR\",\"references\":[{\"digest\":\"eab080800422bb40f2d415d704fb9d4f89c829fa54b91c6cecf2e7ec1f531dca6f750bd821c46a0d43deafb0bb7444f9\",\"digest_alg\":\"SHA-384\",\"type\":\"agent-action-capsule\"}],\"spec_version\":\"draft-mih-scitt-agent-action-capsule-05\",\"timestamp\":\"2026-12-01T00:00:00Z\"}",
+      "store": [],
+      "expected": {
+        "ok": false,
+        "error_codes": [
+          "reference_duplicates_chain_parent"
+        ],
+        "capsule_id_recomputed": "d0cd708a26c258fc33f72da4afa6f18914ac783cfa0228ae3091f82f462049d0347321629f076422dda74e8edd72ba0b",
+        "derived": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "chained"
+        }
+      }
+    }
+  ],
+  "count": 15,
+  "format_version": "1",
+  "profile": "draft-mih-scitt-agent-action-capsule-07#envelope-algs"
+}
