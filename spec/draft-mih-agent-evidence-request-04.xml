@@ -1323,7 +1323,8 @@ accepts that key for the responder (<xref target="responder-keys"/>).</t>
     <section anchor="invariance">
       <name>Caller Invariance</name>
       <t>This is the normative core of the document.</t>
-      <t>For a given responder, the same <tt>subject</tt> under the same coverage anchor
+      <t>For a given responder, the same <tt>subject</tt>, asked with the same
+<tt>derivation</tt> and honored <tt>categories</tt>, under the same coverage anchor
 <bcp14>MUST</bcp14> yield a byte-identical evidence artifact whenever the responder
 grants one, regardless of the requester, the binding used, or any other
 property of the request. The artifact <bcp14>MUST</bcp14> be a deterministic function of
@@ -1334,7 +1335,7 @@ differ in <tt>derivation</tt>, or in an honored <tt>categories</tt> value, ask d
 questions. A responder that honors <tt>categories</tt> <bcp14>MUST</bcp14> honor it alike for
 every requester that sends the same value.</t>
       <t>Under <tt>expected_pin</tt> the anchor is fixed by the requester, so two
-requesters pinning the same anchor and naming the same subject <bcp14>MUST</bcp14>
+requesters pinning the same anchor and asking the same question <bcp14>MUST</bcp14>
 receive identical bytes. Under <tt>min_freshness</tt> two requests resolved
 against the <em>same</em> selected anchor <bcp14>MUST</bcp14> receive identical bytes, and the
 anchor identification in the envelope lets requesters compare notes.</t>
@@ -1344,7 +1345,7 @@ digests for the same question (subject, derivation and honored
 categories) under the same anchor, without trusting each other
 and without an adjudicating authority. A responder <bcp14>MAY</bcp14> refuse a requester
 outright; it <bcp14>MUST NOT</bcp14> grant different requesters different bytes for the
-same anchored subject. Access control is policy; per-audience evidence is
+same question under the same anchor. Access control is policy; per-audience evidence is
 a forgery of the exchange.</t>
       <t><strong>Invariance is not retention.</strong> Invariance constrains the bytes a
 responder serves, not how long it serves them. Apart from deferring an
@@ -1640,9 +1641,8 @@ current retention state, including any later record that changed it
 missing, partial or substituted bytes. Otherwise it refuses, taking the
 first of these that applies:</t>
           <ol spacing="normal" type="1"><li>
-              <t>The payload's state withholds it from this requester, or does not say
-whether the payload exists (<tt>WITHHELD</tt>, or any state that does not say
-the payload is gone): <tt>not_authorized</tt> or <tt>policy_declined</tt>, never
+              <t>The payload's state withholds it from this requester (<tt>WITHHELD</tt>), or
+the store states nothing about whether the payload exists: <tt>not_authorized</tt> or <tt>policy_declined</tt>, never
 <tt>no_such_subject</tt> or <tt>retention_expired</tt>, whatever the responder holds
 and whether or not a retention commitment has lapsed.</t>
             </li>
@@ -1665,7 +1665,10 @@ cases alike, and still refuses its own limits with <tt>capacity_exceeded</tt>
 (<xref target="security"/>). A retention commitment names a subject, not a derivation,
 so one naming the record covers this answer too: a responder that no
 longer holds the payload before the commitment's <tt>until</tt> breaks the
-commitment, even while it still serves the plain record.</t>
+commitment, even while it still serves the plain record. After <tt>until</tt>,
+a payload withheld under the first case is still refused under it, not
+with <tt>retention_expired</tt> as <xref target="retention"/> otherwise directs: the bytes
+are not shown to be gone.</t>
           <t><strong>Verifying.</strong> A requester checks the envelope as <xref target="envelope-members"/>
 says, steps 1 to 5, and then, in place of its step 6, in order:</t>
           <ol spacing="normal" type="1"><li>
@@ -3032,7 +3035,7 @@ action. This document makes no other requests of IANA.</t>
         </reference>
       </references>
     </references>
-    <?line 2052?>
+    <?line 2055?>
 
 <section anchor="other-carriages">
       <name>Other Carriages (Informative)</name>
@@ -3176,7 +3179,10 @@ Verifiable Presentations 1.0.</t>
           <t>New <xref target="record-payload"/>: the derivation <tt>record_payload/1</tt> over a <tt>record</tt>
 subject returns the payload the record's header commits, with the
 record, its header and its inclusion proof as material, a requester procedure, and
-the refusals for a payload not held; registered in <xref target="iana"/>.</t>
+the refusals for a payload not held; registered in <xref target="iana"/>.
+<xref target="invariance"/> and <xref target="artifact"/> state the invariant question as the
+subject, derivation and honored categories under one anchor, so a plain
+<tt>record</tt> answer and a <tt>record_payload/1</tt> answer differ by design.</t>
         </li>
         <li>
           <t>Removed: the Example Deployments and Reference Blocks appendices, and

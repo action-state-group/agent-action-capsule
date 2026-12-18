@@ -1546,22 +1546,22 @@ Internet-Draft              Evidence Request               December 2026
 
    This is the normative core of the document.
 
-   For a given responder, the same subject under the same coverage
-   anchor MUST yield a byte-identical evidence artifact whenever the
-   responder grants one, regardless of the requester, the binding used,
-   or any other property of the request.  The artifact MUST be a
-   deterministic function of (subject, resolved coverage anchor,
-   derivation if present, categories if present and honored) and MUST
-   NOT be a function of the requester, its principal reference, its
+   For a given responder, the same subject, asked with the same
+   derivation and honored categories, under the same coverage anchor
+   MUST yield a byte-identical evidence artifact whenever the responder
+   grants one, regardless of the requester, the binding used, or any
+   other property of the request.  The artifact MUST be a deterministic
+   function of (subject, resolved coverage anchor, derivation if
+   present, categories if present and honored) and MUST NOT be a
+   function of the requester, its principal reference, its
    authentication, or the channel.  Requests that differ in derivation,
    or in an honored categories value, ask different questions.  A
    responder that honors categories MUST honor it alike for every
    requester that sends the same value.
 
-
-
-
-
+   Under expected_pin the anchor is fixed by the requester, so two
+   requesters pinning the same anchor and asking the same question MUST
+   receive identical bytes.  Under min_freshness two requests resolved
 
 
 
@@ -1570,9 +1570,6 @@ Mih                       Expires 15 June 2027                 [Page 28]
 Internet-Draft              Evidence Request               December 2026
 
 
-   Under expected_pin the anchor is fixed by the requester, so two
-   requesters pinning the same anchor and naming the same subject MUST
-   receive identical bytes.  Under min_freshness two requests resolved
    against the _same_ selected anchor MUST receive identical bytes, and
    the anchor identification in the envelope lets requesters compare
    notes.
@@ -1583,8 +1580,8 @@ Internet-Draft              Evidence Request               December 2026
    categories) under the same anchor, without trusting each other and
    without an adjudicating authority.  A responder MAY refuse a
    requester outright; it MUST NOT grant different requesters different
-   bytes for the same anchored subject.  Access control is policy; per-
-   audience evidence is a forgery of the exchange.
+   bytes for the same question under the same anchor.  Access control is
+   policy; per-audience evidence is a forgery of the exchange.
 
    *Invariance is not retention.* Invariance constrains the bytes a
    responder serves, not how long it serves them.  Apart from deferring
@@ -1615,6 +1612,9 @@ Internet-Draft              Evidence Request               December 2026
    other, but no two requesters hold the same half, so invariance there
    is checked against the responder's own recorded ask: both parties'
    records must name the same artifact digest.
+
+
+
 
 
 
@@ -1962,12 +1962,11 @@ Mih                       Expires 15 June 2027                 [Page 35]
 Internet-Draft              Evidence Request               December 2026
 
 
-   1.  The payload's state withholds it from this requester, or does not
-       say whether the payload exists (WITHHELD, or any state that does
-       not say the payload is gone): not_authorized or policy_declined,
-       never no_such_subject or retention_expired, whatever the
-       responder holds and whether or not a retention commitment has
-       lapsed.
+   1.  The payload's state withholds it from this requester (WITHHELD),
+       or the store states nothing about whether the payload exists:
+       not_authorized or policy_declined, never no_such_subject or
+       retention_expired, whatever the responder holds and whether or
+       not a retention commitment has lapsed.
 
    2.  The responder does not hold those bytes (DELETED, PARTIAL, bytes
        that do not hash to the commitment, or none): retention_expired
@@ -1986,7 +1985,9 @@ Internet-Draft              Evidence Request               December 2026
    subject, not a derivation, so one naming the record covers this
    answer too: a responder that no longer holds the payload before the
    commitment's until breaks the commitment, even while it still serves
-   the plain record.
+   the plain record.  After until, a payload withheld under the first
+   case is still refused under it, not with retention_expired as
+   Section 9 otherwise directs: the bytes are not shown to be gone.
 
    *Verifying.* A requester checks the envelope as Section 5.5 says,
    steps 1 to 5, and then, in place of its step 6, in order:
@@ -2009,7 +2010,6 @@ Internet-Draft              Evidence Request               December 2026
        has already verified), checks that it is the header bound here.
 
    5.  That header names exactly one payload commitment.
-
 
 
 
@@ -3462,10 +3462,10 @@ Internet-Draft              Evidence Request               December 2026
       subject returns the payload the record's header commits, with the
       record, its header and its inclusion proof as material, a
       requester procedure, and the refusals for a payload not held;
-      registered in Section 15.
-
-
-
+      registered in Section 15.  Section 6 and Section 4.1 state the
+      invariant question as the subject, derivation and honored
+      categories under one anchor, so a plain record answer and a
+      record_payload/1 answer differ by design.
 
 
 
