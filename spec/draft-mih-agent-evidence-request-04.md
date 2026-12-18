@@ -1278,10 +1278,15 @@ current retention state, including any later record that changed it
 missing, partial or substituted bytes. Otherwise it refuses, taking the
 first of these that applies:
 
-1. The payload's state withholds it from this requester (`WITHHELD`), or
-   the store states nothing about whether the payload exists: `not_authorized` or `policy_declined`, never
-   `no_such_subject` or `retention_expired`, whatever the responder holds
-   and whether or not a retention commitment has lapsed.
+1. The responder is unwilling to disclose the payload, the record or its
+   header to this requester, the payload's state is `WITHHELD`, or the
+   store states nothing about whether the payload exists:
+   `not_authorized` or `policy_declined`, never `no_such_subject` or
+   `retention_expired`, whatever the responder holds and whether or not a
+   retention commitment has lapsed. This case is decided first, before the
+   others and before the refusal of a record that does not answer
+   `record_payload/1` (above), so no other refusal shows a requester
+   anything about a payload it may not have.
 2. The responder does not hold those bytes (`DELETED`, `PARTIAL`, bytes
    that do not hash to the commitment, or none): `retention_expired` where
    a retention commitment ({{retention}}) covered the record and has
@@ -1293,11 +1298,14 @@ first of these that applies:
 
 Under `LEGAL_HOLD` the payload's actual state decides. A responder that
 answers `policy_declined` uniformly ({{privacy}}) does so in the first two
-cases alike, and still refuses its own limits with `capacity_exceeded`
+cases and for a record that does not answer `record_payload/1` alike, and still refuses its own limits with `capacity_exceeded`
 ({{security}}). A retention commitment names a subject, not a derivation,
 so one naming the record covers this answer too: a responder that no
 longer holds the payload before the commitment's `until` breaks the
-commitment, even while it still serves the plain record. After `until`,
+commitment, even while it still serves the plain record. A
+`no_such_subject` refusal because the record does not bind exactly one
+header, or its header does not name exactly one payload commitment, is
+not a breach: the record never had an answer to this question. After `until`,
 a payload withheld under the first case is still refused under it, not
 with `retention_expired` as {{retention}} otherwise directs: the bytes
 are not shown to be gone.
@@ -1372,7 +1380,9 @@ capabilities and is not a breach. `capacity_exceeded` is never a breach,
 within `until` or after: anyone can load a responder, so counting it would
 let any requester manufacture broken commitments. Any other reason
 (`no_such_subject`, `policy_declined`, `deadline_unmet`) within `until`
-is a broken commitment, except a `deadline_unmet` refusal exempted above, and because the refusal is signed, the breach
+is a broken commitment, except a `deadline_unmet` refusal exempted above
+and a `record_payload/1` refusal of a record that never had a payload
+answer ({{record-payload-1}}), and because the refusal is signed, the breach
 documents itself. After `until`, the correct refusal is
 `retention_expired`.
 
