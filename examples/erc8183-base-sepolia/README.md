@@ -70,14 +70,17 @@ You need:
   TAG=$(curl -fsSL "https://api.github.com/repos/$R/releases?per_page=100" | grep -o '"tag_name": *"capsulectl/[^"]*"' | head -1 | cut -d'"' -f4)
   V=${TAG#capsulectl/}
   P=$(uname -s | tr A-Z a-z)-$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
-  mkdir -p ~/.local/bin && (cd "$(mktemp -d)" &&
+  mkdir -p ~/.local/bin && [ -n "$TAG" ] && (tmp=$(mktemp -d) && cd "$tmp" &&
   curl -fsSLO "https://github.com/$R/releases/download/$TAG/capsulectl-$V-$P" &&
   curl -fsSLO "https://github.com/$R/releases/download/$TAG/SHA256SUMS" &&
   grep " capsulectl-$V-$P\$" SHA256SUMS | (sha256sum -c - 2>/dev/null || shasum -a 256 -c -) &&
-  install -m 755 "capsulectl-$V-$P" ~/.local/bin/capsulectl)
-  export PATH="$HOME/.local/bin:$PATH"   # add this to your shell profile to keep it
+  install -m 755 "capsulectl-$V-$P" ~/.local/bin/capsulectl) &&
+  export PATH="$HOME/.local/bin:$PATH" &&
   capsulectl --version
   ```
+
+  Add `~/.local/bin` to your shell profile's `PATH` to keep `capsulectl` available in new shells.
+
 - **The `claude` CLI,** signed in, for `judge`.
 
 Create one sealing profile per role, with its seeds and store outside this repository, so that no `git add`
