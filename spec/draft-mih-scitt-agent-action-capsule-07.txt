@@ -4,8 +4,8 @@
 
 SCITT                                                             S. Mih
 Internet-Draft                                  Action State Group, Inc.
-Intended status: Standards Track                        24 November 2026
-Expires: 28 May 2027
+Intended status: Standards Track                        19 December 2026
+Expires: 22 June 2027
 
 
                An Agent Action Capsule Profile for SCITT
@@ -47,15 +47,15 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 28 May 2027.
+   This Internet-Draft will expire on 22 June 2027.
 
 
 
 
 
-Mih                        Expires 28 May 2027                  [Page 1]
+Mih                       Expires 22 June 2027                  [Page 1]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
 Copyright Notice
@@ -109,9 +109,9 @@ Table of Contents
 
 
 
-Mih                        Expires 28 May 2027                  [Page 2]
+Mih                       Expires 22 June 2027                  [Page 2]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    9.  Extensibility . . . . . . . . . . . . . . . . . . . . . . . .  52
@@ -165,9 +165,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                  [Page 3]
+Mih                       Expires 22 June 2027                  [Page 3]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    1.  The may/did distinction.  A Capsule records what occurred, with
@@ -221,9 +221,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                  [Page 4]
+Mih                       Expires 22 June 2027                  [Page 4]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
       raw Capsule ID: 32 bytes, or 48 under the CNSA 2.0 profile
@@ -277,9 +277,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                  [Page 5]
+Mih                       Expires 22 June 2027                  [Page 5]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    source repository.  This section does not by itself make any
@@ -333,9 +333,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                  [Page 6]
+Mih                       Expires 22 June 2027                  [Page 6]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    +==========+================================+=======================+
@@ -389,9 +389,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                  [Page 7]
+Mih                       Expires 22 June 2027                  [Page 7]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    A Capsule MAY have zero, one, or multiple Producer Envelopes.  Each
@@ -445,9 +445,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                  [Page 8]
+Mih                       Expires 22 June 2027                  [Page 8]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    For -8, kid carries the public key itself and the envelope is self-
@@ -501,9 +501,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                  [Page 9]
+Mih                       Expires 22 June 2027                  [Page 9]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    +---------------------------------+---------------+-----------------+
@@ -557,9 +557,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 10]
+Mih                       Expires 22 June 2027                 [Page 10]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    | Re-anchor Statement receipt kid | 32-byte       | 48-byte         |
@@ -613,9 +613,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 11]
+Mih                       Expires 22 June 2027                 [Page 11]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    SPIFFE, or other authorization policy without changing this wire
@@ -669,9 +669,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 12]
+Mih                       Expires 22 June 2027                 [Page 12]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
 4.  Registries of this profile (summary)
@@ -725,9 +725,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 13]
+Mih                       Expires 22 June 2027                 [Page 13]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    | canonicalization_id |string     |REQUIRED| The value MUST be      |
@@ -781,9 +781,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 14]
+Mih                       Expires 22 June 2027                 [Page 14]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    |                     |           |        | (Section 2).  A        |
@@ -837,9 +837,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 15]
+Mih                       Expires 22 June 2027                 [Page 15]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    |                     |           |        | — when a               |
@@ -893,9 +893,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 16]
+Mih                       Expires 22 June 2027                 [Page 16]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    with no effect carries it at the top level like any other.  The value
@@ -949,9 +949,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 17]
+Mih                       Expires 22 June 2027                 [Page 17]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    *  action_type: "fyi" (it is an administrative record, not a decided
@@ -1005,9 +1005,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 18]
+Mih                       Expires 22 June 2027                 [Page 18]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
      +============+================+=================================+
@@ -1061,9 +1061,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 19]
+Mih                       Expires 22 June 2027                 [Page 19]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    Beyond the seeded examples write_order and send_payment, the type
@@ -1117,9 +1117,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 20]
+Mih                       Expires 22 June 2027                 [Page 20]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
       +========================+====================================+
@@ -1173,9 +1173,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 21]
+Mih                       Expires 22 June 2027                 [Page 21]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    References to external authorization records carried in the Effect
@@ -1229,9 +1229,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 22]
+Mih                       Expires 22 June 2027                 [Page 22]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    chained is derived solely from the presence and integrity of the
@@ -1285,9 +1285,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 23]
+Mih                       Expires 22 June 2027                 [Page 23]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
     +======================+=========================================+
@@ -1341,9 +1341,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 24]
+Mih                       Expires 22 June 2027                 [Page 24]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    *  correlator (REQUIRED when counterparty_ref is present): an opaque
@@ -1397,9 +1397,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 25]
+Mih                       Expires 22 June 2027                 [Page 25]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    use under NIST standards and guidelines after 2035 [NIST-IR-8547].
@@ -1453,9 +1453,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 26]
+Mih                       Expires 22 June 2027                 [Page 26]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    No new registry, header, or claim type is requested for the
@@ -1509,9 +1509,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 27]
+Mih                       Expires 22 June 2027                 [Page 27]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    good as its timing relative to the algorithm it extends.  Deciding a
@@ -1565,9 +1565,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 28]
+Mih                       Expires 22 June 2027                 [Page 28]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    |                    |           |            | implies             |
@@ -1621,9 +1621,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 29]
+Mih                       Expires 22 June 2027                 [Page 29]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    |                    |           |absent      | ordered             |
@@ -1677,9 +1677,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 30]
+Mih                       Expires 22 June 2027                 [Page 30]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    record's own custody assurance (Section 5.4) and NEVER upgrades
@@ -1733,9 +1733,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 31]
+Mih                       Expires 22 June 2027                 [Page 31]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    existing Producer Envelopes over those Capsule IDs — so this is a
@@ -1789,9 +1789,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 32]
+Mih                       Expires 22 June 2027                 [Page 32]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
       "escalated". ttl_seconds is evaluated against the deferral
@@ -1845,9 +1845,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 33]
+Mih                       Expires 22 June 2027                 [Page 33]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
     +=================+===============================================+
@@ -1901,9 +1901,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 34]
+Mih                       Expires 22 June 2027                 [Page 34]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
 5.5.2.  Orthogonality with effect_mode
@@ -1957,9 +1957,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 35]
+Mih                       Expires 22 June 2027                 [Page 35]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    constraint or policy fired and the action did not proceed.  Recording
@@ -2013,9 +2013,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 36]
+Mih                       Expires 22 June 2027                 [Page 36]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
     +=============+===================================================+
@@ -2069,9 +2069,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 37]
+Mih                       Expires 22 June 2027                 [Page 37]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    the dispatch Capsule with relation: "supersedes".  The dispatch
@@ -2125,9 +2125,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 38]
+Mih                       Expires 22 June 2027                 [Page 38]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    A verifier resolves each Capsule on the bound path by recomputing its
@@ -2181,9 +2181,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 39]
+Mih                       Expires 22 June 2027                 [Page 39]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    of another length makes the entry malformed; under any other
@@ -2237,9 +2237,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 40]
+Mih                       Expires 22 June 2027                 [Page 40]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    *Identity references, never policy references.* Every references
@@ -2293,9 +2293,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 41]
+Mih                       Expires 22 June 2027                 [Page 41]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    +====================+=============+==========+====================+
@@ -2349,9 +2349,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 42]
+Mih                       Expires 22 June 2027                 [Page 42]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    *Declared, not attested.* A retention object is a statement by
@@ -2405,9 +2405,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 43]
+Mih                       Expires 22 June 2027                 [Page 43]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    conforming. log_coordinates is an upgrade, not a second identity: it
@@ -2461,9 +2461,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 44]
+Mih                       Expires 22 June 2027                 [Page 44]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    |                        | attestation service); citing it with    |
@@ -2517,9 +2517,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 45]
+Mih                       Expires 22 June 2027                 [Page 45]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    |                        | never by amending the custody record.   |
@@ -2573,9 +2573,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 46]
+Mih                       Expires 22 June 2027                 [Page 46]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    behaviour as runnable cases rather than prose — a passing grade on
@@ -2629,9 +2629,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 47]
+Mih                       Expires 22 June 2027                 [Page 47]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    Malformed or unverifiable envelopes MUST produce structured failures
@@ -2685,9 +2685,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 48]
+Mih                       Expires 22 June 2027                 [Page 48]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    6.  Chain semantics (store-level): a missing chain parent is a
@@ -2741,9 +2741,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 49]
+Mih                       Expires 22 June 2027                 [Page 49]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    Disposition honesty is structurally guaranteed, not a live check
@@ -2797,9 +2797,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 50]
+Mih                       Expires 22 June 2027                 [Page 50]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    Class 2 verifier:  A Class 1 verifier that additionally performs
@@ -2853,9 +2853,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 51]
+Mih                       Expires 22 June 2027                 [Page 51]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    1.  Constraint evidence-schema check: for each Constraint Record
@@ -2909,9 +2909,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 52]
+Mih                       Expires 22 June 2027                 [Page 52]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    The complete normative profile of this mechanism — including the
@@ -2965,9 +2965,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 53]
+Mih                       Expires 22 June 2027                 [Page 53]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    profile differs in recording per-action verdicts with effect-state
@@ -3021,9 +3021,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 54]
+Mih                       Expires 22 June 2027                 [Page 54]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    *Logs and checkpoints.* Several drafts commit their records to a log
@@ -3077,9 +3077,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 55]
+Mih                       Expires 22 June 2027                 [Page 55]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    IANA is requested to create a new registry group, "Agent Action
@@ -3133,9 +3133,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 56]
+Mih                       Expires 22 June 2027                 [Page 56]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
        the request body as received at the serving boundary and its
@@ -3189,9 +3189,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 57]
+Mih                       Expires 22 June 2027                 [Page 57]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
        distinct from, and never a repurposing of, CPB's own purpose
@@ -3245,9 +3245,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 58]
+Mih                       Expires 22 June 2027                 [Page 58]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    *  Producer Envelopes use only existing COSE header labels alg,
@@ -3301,9 +3301,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 59]
+Mih                       Expires 22 June 2027                 [Page 59]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    *  Intended usage: COMMON
@@ -3357,9 +3357,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 60]
+Mih                       Expires 22 June 2027                 [Page 60]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    *  Author: see the Authors' Addresses section of this document.
@@ -3413,9 +3413,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 61]
+Mih                       Expires 22 June 2027                 [Page 61]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    *  Change controller: Action State Group, Inc. (interim); the IETF on
@@ -3469,9 +3469,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 62]
+Mih                       Expires 22 June 2027                 [Page 62]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
       Producer Envelopes (Section 3).  The Python implementation also
@@ -3525,9 +3525,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 63]
+Mih                       Expires 22 June 2027                 [Page 63]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    Test vectors:  https://github.com/action-state-group/scitt-
@@ -3581,9 +3581,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 64]
+Mih                       Expires 22 June 2027                 [Page 64]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
       local-log/tree/main/mmr-conformance-vectors, https://github.com/
@@ -3637,9 +3637,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 65]
+Mih                       Expires 22 June 2027                 [Page 65]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    of the response itself, which is bounded by the same trust assumption
@@ -3693,9 +3693,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 66]
+Mih                       Expires 22 June 2027                 [Page 66]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    value matches its cited source, and via model_attestation
@@ -3749,9 +3749,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 67]
+Mih                       Expires 22 June 2027                 [Page 67]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    2.  *Digest-only* — when a value must be _provable later_ without
@@ -3805,9 +3805,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 68]
+Mih                       Expires 22 June 2027                 [Page 68]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate
@@ -3861,9 +3861,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 69]
+Mih                       Expires 22 June 2027                 [Page 69]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    [RFC9679]  Isobe, K., Tschofenig, H., and O. Steele, "CBOR Object
@@ -3910,16 +3910,16 @@ Internet-Draft            Agent Action Capsules            November 2026
               Birkholz, H., Delignat-Lavaud, A., Fournet, C., and A.
               Chamayou, "CCF Profile for COSE Receipts", Work in
               Progress, Internet-Draft, draft-ietf-scitt-receipts-ccf-
-              profile-06, 22 October 2026,
+              profile-08, 17 December 2026,
               <https://datatracker.ietf.org/doc/html/draft-ietf-scitt-
-              receipts-ccf-profile-06>.
+              receipts-ccf-profile-08>.
 
 
 
 
-Mih                        Expires 28 May 2027                 [Page 70]
+Mih                       Expires 22 June 2027                 [Page 70]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    [I-D.ietf-scitt-scrapi]
@@ -3956,16 +3956,16 @@ Internet-Draft            Agent Action Capsules            November 2026
               Tokachi, K., "Verifiable AI Provenance Framework (VAP): An
               Architectural Framework for Auditable AI Decision Trails",
               Work in Progress, Internet-Draft, draft-kamimura-vap-
-              framework-03, 15 November 2026,
+              framework-04, 5 December 2026,
               <https://datatracker.ietf.org/doc/html/draft-kamimura-vap-
-              framework-03>.
+              framework-04>.
 
    [I-D.malhotra-scitt-oar]
               Malhotra, R., "Open Action Record (OAR): Authority,
               Approval and Outcome Evidence for AI Agent Actions", Work
-              in Progress, Internet-Draft, draft-malhotra-scitt-oar-00,
-              18 November 2026, <https://datatracker.ietf.org/doc/html/
-              draft-malhotra-scitt-oar-00>.
+              in Progress, Internet-Draft, draft-malhotra-scitt-oar-01,
+              25 November 2026, <https://datatracker.ietf.org/doc/html/
+              draft-malhotra-scitt-oar-01>.
 
    [I-D.mih-agent-bilateral-attestation]
               Mih, S., "Bilateral Attestation of Cross-Organization
@@ -3973,9 +3973,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 71]
+Mih                       Expires 22 June 2027                 [Page 71]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
               mih-agent-bilateral-attestation-03, 28 October 2026,
@@ -3993,16 +3993,16 @@ Internet-Draft            Agent Action Capsules            November 2026
    [I-D.mih-scitt-agent-action-capsule-sel-disc]
               Mih, S., "Selective Disclosure Profile for Agent Action
               Capsules", Work in Progress, Internet-Draft, draft-mih-
-              scitt-agent-action-capsule-sel-disc-00, n.d.,
+              scitt-agent-action-capsule-sel-disc-01, n.d.,
               <https://datatracker.ietf.org/doc/html/draft-mih-scitt-
-              agent-action-capsule-sel-disc-00>.
+              agent-action-capsule-sel-disc-01>.
 
    [I-D.mih-scitt-checkpointed-local-log]
               Mih, S., "The Checkpointed Local Log (CLL)", Work in
               Progress, Internet-Draft, draft-mih-scitt-checkpointed-
-              local-log-02, 14 October 2026,
+              local-log-04, 15 December 2026,
               <https://datatracker.ietf.org/doc/html/draft-mih-scitt-
-              checkpointed-local-log-02>.
+              checkpointed-local-log-04>.
 
    [I-D.munoz-scitt-permit-profile]
               Munoz, C., "A SCITT Profile for Pre-Execution AI Action
@@ -4029,9 +4029,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 72]
+Mih                       Expires 22 June 2027                 [Page 72]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    [I-D.rampalli-scitt-capsule-provenance-binding]
@@ -4044,9 +4044,9 @@ Internet-Draft            Agent Action Capsules            November 2026
    [I-D.sato-soos-gar]
               Sato, "The Governance Audit Record (GAR) for Agentic AI
               Systems", Work in Progress, Internet-Draft, draft-sato-
-              soos-gar-08, 7 September 2026,
+              soos-gar-09, 13 December 2026,
               <https://datatracker.ietf.org/doc/html/draft-sato-soos-
-              gar-08>.
+              gar-09>.
 
    [NIST-IR-8547]
               National Institute of Standards and Technology,
@@ -4085,9 +4085,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 73]
+Mih                       Expires 22 June 2027                 [Page 73]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    [RFC9901]  Fett, D., Yasuda, K., and B. Campbell, "Selective
@@ -4141,9 +4141,9 @@ Appendix A.  Changes from draft-mih-scitt-agent-action-capsule-06
 
 
 
-Mih                        Expires 28 May 2027                 [Page 74]
+Mih                       Expires 22 June 2027                 [Page 74]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    *  CNSA 2.0 digests: under the profile a Capsule declares digest_alg:
@@ -4197,9 +4197,9 @@ Appendix B.  Changes from draft-mih-scitt-agent-action-capsule-05
 
 
 
-Mih                        Expires 28 May 2027                 [Page 75]
+Mih                       Expires 22 June 2027                 [Page 75]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    *  Strict Ed25519: the conditions of a strict verification are
@@ -4253,9 +4253,9 @@ Internet-Draft            Agent Action Capsules            November 2026
 
 
 
-Mih                        Expires 28 May 2027                 [Page 76]
+Mih                       Expires 22 June 2027                 [Page 76]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
 Appendix C.  Changes from draft-mih-scitt-agent-action-capsule-04
@@ -4309,9 +4309,9 @@ Appendix C.  Changes from draft-mih-scitt-agent-action-capsule-04
 
 
 
-Mih                        Expires 28 May 2027                 [Page 77]
+Mih                       Expires 22 June 2027                 [Page 77]
 
-Internet-Draft            Agent Action Capsules            November 2026
+Internet-Draft            Agent Action Capsules            December 2026
 
 
    *  Assurance: a confirmed effect whose binding does not hold derives
@@ -4365,4 +4365,4 @@ Author's Address
 
 
 
-Mih                        Expires 28 May 2027                 [Page 78]
+Mih                       Expires 22 June 2027                 [Page 78]
