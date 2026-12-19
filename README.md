@@ -180,13 +180,13 @@ itself an RFC 9943 Signed Statement. This repository adds both exact profiles,
 the Capsule-ID match, and Capsule-domain checks. Generic SCITT registration,
 Receipt, and inclusion-proof verification remain substrate concerns.
 
-## Relationship to the producer (`capsule-emit`)
+## Relationship to the producer (`capsule-evidence`, formerly `capsule-emit`)
 
 This repository owns the public protocol contract: specification, registries,
 canonicalization, verification helpers, and shared conformance vectors. The
 producer layer — the one-call `seal()` on-ramp that mints Capsules from a live
 agent, plus its framework adapters — lives in
-[`action-state-group/capsule-emit`](https://github.com/action-state-group/capsule-emit).
+[`action-state-group/capsule-evidence`](https://github.com/action-state-group/capsule-evidence).
 The producer consumes this repository's contract; this repository does not depend
 on the producer. The `go/` and `ts/` implementations here independently conform
 to the Python reference through the shared `vectors/` tree and cross-language CI.
@@ -242,7 +242,7 @@ construction or identity.
   Transparent Statement = SCITT Signed Statement + Receipt(s)
 ```
 
-The producer (`capsule-emit`) creates Capsules and Producer Envelopes. It has no
+The producer (`capsule-evidence`) creates Capsules and Producer Envelopes. It has no
 opinion on VDS selection. Registration tooling creates the RFC 9943 statement. The
 Receipt's `vds` header is the Transparency Service's choice.
 
