@@ -57,7 +57,8 @@ def _run(case):
         keys.append(parsed["producer"])
         times.append(_time(parsed["issued_at"]))
     inputs = case["inputs"]
-    opts = cb.Options(revocations=[r["octets_text"].encode() for r in inputs.get("revocations") or []])
+    opts = cb.Options(revocations=[r["octets_text"].encode() for r in inputs.get("revocations") or []],
+                      jwks=[k["octets_text"].encode() for k in inputs.get("jwks") or []])
     if inputs.get("credential"):
         opts.credential = inputs["credential"]["octets_text"].encode()
     if inputs.get("revocation_list"):
@@ -72,15 +73,26 @@ def _run(case):
 
 
 def test_corpus_size():
-    assert len(CASES) == 65
+    assert len(CASES) == 104
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c["id"] for c in CASES])
 def test_vectors(case):
     report, keys = _run(case)
     want = case["expected"]["binding"]
-    assert report.claim == want["claim"]
-    assert report.binding_digest == want["binding_digest"]
+    # A malformed JWT binding (CB §3.4) names no claim and has no digest: null in the vectors.
+    assert (report.claim or None) == want["claim"]
+    assert (report.binding_digest or None) == want["binding_digest"]
+    if case["inputs"]["binding"]["media_type"] == "application/jwt":
+        assert list(report.keys) == want.get("keys", [])  # none until the P-256 key is known (CB §3.4)
+        if "keys" in want:
+            # The halves are under two Ed25519 keys, so check the JWT's own pair (a p256 key and
+            # an ed25519 key) in both orders: it applies exactly when the properties say so (§6.2).
+            p, (k0, k1) = want["properties"], want["keys"]
+            own = (p["controller_binding_form"] == p["controller_binding_signatures"]
+                   == p["controller_binding_window"] == "PASS" and p["controller_binding_revocation"] != "FAIL")
+            assert report.binds_pair(k1, k0) and report.binds_pair(k0, k1)
+            assert report.applies_to(k1, k0) == report.applies_to(k0, k1) == own
     assert report.properties == want["properties"]
     assert report.binds_pair(*keys) == want["binds_pair"]
     assert report.applies_to(*keys) == want["applies"]

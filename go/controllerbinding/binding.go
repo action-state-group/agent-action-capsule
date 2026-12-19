@@ -11,6 +11,10 @@
 // (§7 item 2), whether it applies to a pair of keys (§6.2) and the
 // issuer_independence that gives (§7 item 4).
 //
+// A JWT binding (§3.4), ES256 by a P-256 key and pop by an Ed25519 key, is
+// read in place of a binding record and reported the same way; its P-256
+// key comes in Options.JWKs.
+//
 // A binding shows only that whoever held each private key signed the record.
 // Nothing here establishes who controls a key. The package ships no trust
 // anchors, accepted credential issuers or credential verifier: no credential
@@ -246,6 +250,11 @@ type Options struct {
 	// CredentialVerifiers checks a credential by its credential.method. A
 	// method with no entry is not implemented: NOT_CHECKED.
 	CredentialVerifiers map[string]CredentialVerifier
+	// JWKs are JSON Web Keys delivered beside a JWT binding, as received
+	// (CB §3.4). The one whose RFC 7638 thumbprint is the JWT's kid is its
+	// P-256 key; which key to accept for a past time is the caller's trust
+	// policy.
+	JWKs [][]byte
 }
 
 // Report is what a verifier reports for one binding record (CB §7).
@@ -266,6 +275,9 @@ type Report struct {
 // times ts: for a pair under IP §6.7.4, each member's issued_at. With no
 // time the window is NOT_CHECKED, so the binding does not apply.
 func Verify(record []byte, ts []time.Time, opts Options) Report {
+	if jwtForm.Match(record) {
+		return verifyJWT(record, ts, opts)
+	}
 	report := Report{Properties: map[string]string{}, Proves: []string{}}
 	value, err := evidencerequest.DecodeJSON(record)
 	r, ok := value.(map[string]any)
@@ -299,12 +311,30 @@ func Verify(record []byte, ts []time.Time, opts Options) Report {
 
 	types := keyTypes(r)
 	report.Properties[PropertySignatures] = signatures(r, keys, types)
+	notBefore, _ := instant(report.NotBefore)
+	notAfter, _ := instant(report.NotAfter)
+	windowAndRevocation(&report, keys[:], types[:], notBefore, notAfter, ts, opts)
+	if report.Claim == ClaimSameOrganization {
+		report.Properties[PropertyCredential] = credential(credentialOf(r), keys, opts)
+	}
+	if report.Properties[PropertySignatures] == evidencerequest.StatusPass {
+		report.Proves = append(report.Proves, provesControl, claims[report.Claim].states)
+		if report.Properties[PropertyCredential] == evidencerequest.StatusPass {
+			report.Proves = append(report.Proves, provesCredentialed)
+		}
+	}
+	return report
+}
+
+// windowAndRevocation sets controller_binding_window and
+// controller_binding_revocation (CB §5, §5.1, §6.1), the same for both
+// encodings (§3.4).
+func windowAndRevocation(report *Report, keys, types []string, notBefore, notAfter time.Time, ts []time.Time,
+	opts Options) {
 	report.Properties[PropertyWindow] = evidencerequest.StatusPass
 	if len(ts) == 0 {
 		report.Properties[PropertyWindow] = evidencerequest.StatusNotChecked
 	}
-	notBefore, _ := instant(report.NotBefore)
-	notAfter, _ := instant(report.NotAfter)
 	for _, t := range ts {
 		if t.Before(notBefore) || !t.Before(notAfter) {
 			report.Properties[PropertyWindow] = evidencerequest.StatusFail
@@ -322,16 +352,6 @@ func Verify(record []byte, ts []time.Time, opts Options) Report {
 			report.Properties[PropertyRevocation] = evidencerequest.StatusPass
 		}
 	}
-	if report.Claim == ClaimSameOrganization {
-		report.Properties[PropertyCredential] = credential(credentialOf(r), keys, opts)
-	}
-	if report.Properties[PropertySignatures] == evidencerequest.StatusPass {
-		report.Proves = append(report.Proves, provesControl, claims[report.Claim].states)
-		if report.Properties[PropertyCredential] == evidencerequest.StatusPass {
-			report.Proves = append(report.Proves, provesCredentialed)
-		}
-	}
-	return report
 }
 
 // Applies reports whether the binding applies to the pair of its own two
@@ -598,17 +618,28 @@ func decodeP256(key []byte) (x, y *big.Int) {
 // octets, 1 <= r < n and 1 <= s <= n/2. A key that is not a point on P-256,
 // x >= p included, verifies nothing.
 func VerifyP256(key, message, signature []byte) bool {
-	if len(key) != 33 || (key[0] != 2 && key[0] != 3) || len(signature) != 64 {
+	if len(key) != 33 || (key[0] != 2 && key[0] != 3) {
 		return false
 	}
-	curve := elliptic.P256()
 	x, y := decodeP256(key)
 	if x == nil {
 		return false
 	}
+	return verifyECDSA(x, y, message, signature, true)
+}
+
+// verifyECDSA checks r || s in 64 octets under the P-256 point (x, y), which
+// the caller has checked is on the curve. A p256 signature is low-S (CB
+// §4.1); a JWT binding's ES256 signature need not be (§3.4).
+func verifyECDSA(x, y *big.Int, message, signature []byte, lowS bool) bool {
+	if len(signature) != 64 {
+		return false
+	}
+	curve := elliptic.P256()
+	n := curve.Params().N
 	r := new(big.Int).SetBytes(signature[:32])
 	s := new(big.Int).SetBytes(signature[32:])
-	if r.Sign() <= 0 || r.Cmp(curve.Params().N) >= 0 || s.Sign() <= 0 || s.Cmp(p256HalfN) > 0 {
+	if r.Sign() <= 0 || r.Cmp(n) >= 0 || s.Sign() <= 0 || s.Cmp(n) >= 0 || (lowS && s.Cmp(p256HalfN) > 0) {
 		return false
 	}
 	digest := sha256.Sum256(message)
@@ -689,19 +720,20 @@ func verifyBIP340(key string, message []byte, sig string) bool {
 // before some T, otherwise NOT_CHECKED, since a statement not received cannot
 // be excluded (CB-1). Verify raises NOT_CHECKED to PASS under a declaration
 // that counts (§5.1).
-func revocation(digest string, keys, types [2]string, ts []time.Time, statements [][]byte) string {
+func revocation(digest string, keys, types []string, ts []time.Time, statements [][]byte) string {
 	for _, octets := range statements {
 		value, err := evidencerequest.DecodeJSON(octets)
 		s, ok := value.(map[string]any)
 		if err != nil || !ok || !hasMembers(s, []string{"revocation_version", "binding", "key_id", "revoked_at", "sig"}) ||
-			s["revocation_version"] != RevocationVersion || s["binding"] != digest ||
-			(s["key_id"] != keys[0] && s["key_id"] != keys[1]) {
+			s["revocation_version"] != RevocationVersion || s["binding"] != digest {
 			continue
 		}
-		keyType := types[0]
-		if s["key_id"] == keys[1] {
-			keyType = types[1]
+		keyID, _ := s["key_id"].(string)
+		at := slices.Index(keys, keyID)
+		if at < 0 {
+			continue
 		}
+		keyType := types[at]
 		signed, err := evidencerequest.EncodeJCS(without(s, "sig"))
 		if err != nil || !verifySig(s["key_id"].(string), keyType, s["sig"], RevocationVersion, signed) {
 			continue
