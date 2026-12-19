@@ -60,7 +60,27 @@ You need:
   hold nothing on any chain: an EVM key controls the same address on mainnet too. A key is never printed.
 - **About 0.0001 Base Sepolia ETH** on the client's address, from a faucet. The recorded run cost about
   0.00005 testnet ETH in all, more than half of it deploying the implementation.
-- **`capsulectl`** on `PATH`, from [capsule-cli releases](https://github.com/action-state-group/capsule-cli/releases); v0.1.0-rc35 was used.
+- **`capsulectl`** on `PATH`, from the newest `capsulectl/*` release of
+  [capsule-evidence](https://github.com/action-state-group/capsule-evidence/releases). It has prebuilt binaries for
+  linux/amd64, linux/arm64 and darwin/arm64. This installs the one for your machine into `~/.local/bin` after checking
+  it against the release's `SHA256SUMS`:
+
+  ```bash
+  R=action-state-group/capsule-evidence
+  TAG=$(curl -fsSL "https://api.github.com/repos/$R/releases?per_page=100" | grep -o '"tag_name": *"capsulectl/[^"]*"' | head -1 | cut -d'"' -f4)
+  V=${TAG#capsulectl/}
+  P=$(uname -s | tr A-Z a-z)-$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+  mkdir -p ~/.local/bin && [ -n "$TAG" ] && (tmp=$(mktemp -d) && cd "$tmp" &&
+  curl -fsSLO "https://github.com/$R/releases/download/$TAG/capsulectl-$V-$P" &&
+  curl -fsSLO "https://github.com/$R/releases/download/$TAG/SHA256SUMS" &&
+  grep " capsulectl-$V-$P\$" SHA256SUMS | (sha256sum -c - 2>/dev/null || shasum -a 256 -c -) &&
+  install -m 755 "capsulectl-$V-$P" ~/.local/bin/capsulectl) &&
+  export PATH="$HOME/.local/bin:$PATH" &&
+  capsulectl --version
+  ```
+
+  Add `~/.local/bin` to your shell profile's `PATH` to keep `capsulectl` available in new shells.
+
 - **The `claude` CLI,** signed in, for `judge`.
 
 Create one sealing profile per role, with its seeds and store outside this repository, so that no `git add`
