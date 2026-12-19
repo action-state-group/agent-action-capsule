@@ -143,7 +143,8 @@ runs.
 One offline command per language runs the published vectors and prints pass/fail
 per set with case counts, and a `--break-one-byte` step shows a mutated vector
 fail: [`VECTORS.md`](VECTORS.md#run-the-vectors) lists the Python, TypeScript,
-Go and Rust commands and their one-time setup.
+Go and Rust commands and their one-time setup. [`CONFORMANCE.md`](CONFORMANCE.md)
+says what a run must match to claim conformance to each draft.
 
 ## Repository layout
 
