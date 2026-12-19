@@ -1,0 +1,1 @@
+- docs: the `examples/erc8183-base-sepolia` README installs `capsulectl` from the newest `capsulectl/*` release of capsule-evidence, with a checksum check, instead of pointing at capsule-cli releases, which stop attaching it (issue https://github.com/action-state-group/agent-action-capsule/issues/1034).
