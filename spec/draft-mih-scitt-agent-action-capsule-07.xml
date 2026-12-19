@@ -18,7 +18,7 @@
         <email>spec@actionstate.ai</email>
       </address>
     </author>
-    <date year="2026" month="November" day="24"/>
+    <date year="2026" month="December" day="19"/>
     <area>Security</area>
     <workgroup>SCITT</workgroup>
     <keyword>SCITT</keyword>
@@ -3229,12 +3229,22 @@ documentation so deployers can audit admission without reading implementation co
             <author fullname="Amaury Chamayou" initials="A." surname="Chamayou">
               <organization>Microsoft Research</organization>
             </author>
-            <date day="22" month="October" year="2026"/>
+            <date day="17" month="December" year="2026"/>
             <abstract>
-              <t>This document defines a new verifiable data structure (VDS) type for COSE Receipts and the associated inclusion and consistency proofs, specifically designed for append-only logs produced by the Confidential Consortium Framework (CCF) to provide stronger tamper- evidence guarantees.</t>
+              <t>   This document defines a new verifiable data structure (VDS) type
+   (called CCF_LEDGER_SHA256) for COSE Receipts and the associated
+   inclusion and consistency proofs, whose design was initially
+   triggered by append-only logs produced by the Confidential Consortium
+   Framework (CCF) to provide tamper-evidence guarantees.
+
+   The Merkle Tree construction, wire format, and verification
+   algorithms defined in this document can be used by any Transparency
+   Service implementing the CCF_LEDGER_SHA256 VDS.
+
+              </t>
             </abstract>
           </front>
-          <seriesInfo name="Internet-Draft" value="draft-ietf-scitt-receipts-ccf-profile-06"/>
+          <seriesInfo name="Internet-Draft" value="draft-ietf-scitt-receipts-ccf-profile-08"/>
         </reference>
         <reference anchor="I-D.ietf-spice-sd-cwt">
           <front>
@@ -3396,12 +3406,42 @@ disclosure of JSON Web Token (JWT) claims.</t>
             <author fullname="TOKACHI KAMIMURA" initials="K." surname="Tokachi">
               <organization>VeritasChain Standards Organization</organization>
             </author>
-            <date day="15" month="November" year="2026"/>
+            <date day="5" month="December" year="2026"/>
             <abstract>
-              <t>Automated decision-making systems, including AI and algorithmic systems in critical infrastructure, currently lack standardized mechanisms for producing provenance records that third parties can verify independently. Traditional logging approaches do not provide the cryptographic properties that regulatory examination, forensic investigation, and cross-organizational accountability depend on: detectability of alteration, detectability of omission after commitment, and attribution. This document describes the Verifiable AI Provenance Framework (VAP), an architectural framework that defines requirements for producing verifiable decision trails using existing IETF security technologies. VAP does not define new protocols or cryptographic primitives; rather, it provides an architectural coordination layer that enables domain-specific profiles to leverage Supply Chain Integrity, Transparency and Trust (SCITT), Remote Attestation Procedures (RATS), CBOR Object Signing and Encryption (COSE), and related IETF work in a consistent manner. VAP makes records auditable and attributable after the fact. It does not prevent, block, or intercept any system behaviour, and it does not warrant that any recorded decision was correct, fair, or safe. The detailed requirement set is maintained by the VeritasChain Standards Organization (VSO) as a separate specification; this document describes the architecture and its mapping to IETF work. This document is intended to frame the problem space and facilitate discussion about whether architectural coordination work is needed in this area.</t>
+              <t>   Automated decision-making systems, including AI and algorithmic
+   systems in critical infrastructure, currently lack standardized
+   mechanisms for producing provenance records that third parties can
+   verify independently.  Traditional logging approaches do not provide
+   the cryptographic properties that regulatory examination, forensic
+   investigation, and cross-organizational accountability depend on:
+   detectability of alteration, detectability of omission after
+   commitment, and attribution.
+
+   This document describes the Verifiable AI Provenance Framework (VAP),
+   an architectural framework that defines requirements for producing
+   verifiable decision trails using existing IETF security technologies.
+   VAP does not define new protocols or cryptographic primitives;
+   rather, it provides an architectural coordination layer that enables
+   domain-specific profiles to leverage Supply Chain Integrity,
+   Transparency and Trust (SCITT), Remote Attestation Procedures (RATS),
+   CBOR Object Signing and Encryption (COSE), and related IETF work in a
+   consistent manner.
+
+   VAP makes records auditable and attributable after the fact.  It does
+   not prevent, block, or intercept any system behaviour, and it does
+   not warrant that any recorded decision was correct, fair, or safe.
+   The detailed requirement set is maintained by the VeritasChain
+   Standards Organization (VSO) as a separate specification; this
+   document describes the architecture and its mapping to IETF work.
+
+   This document is intended to frame the problem space and facilitate
+   discussion about whether architectural coordination work is needed in
+   this area.
+
+              </t>
             </abstract>
           </front>
-          <seriesInfo name="Internet-Draft" value="draft-kamimura-vap-framework-03"/>
+          <seriesInfo name="Internet-Draft" value="draft-kamimura-vap-framework-04"/>
         </reference>
         <reference anchor="I-D.dawkins-scitt-ai-article50">
           <front>
@@ -3446,10 +3486,10 @@ disclosure of JSON Web Token (JWT) claims.</t>
             <author fullname="Tom Sato" initials="" surname="Sato">
               <organization>MyAuberge K.K.</organization>
             </author>
-            <date day="7" month="September" year="2026"/>
+            <date day="13" month="December" year="2026"/>
             <abstract>
               <t>   This document specifies the Governance Audit Record (GAR), the audit
-   architecture for agentic AI systems.  GAR defines five audit types,
+   architecture for agentic AI systems.  GAR defines six audit types,
    the Session Audit Record (SAR), the Audit Alert system, auditor
    principal categories, and the Audit Package for external regulatory
    inspection.  GAR provides verifiable evidence that AI agent sessions
@@ -3515,10 +3555,48 @@ disclosure of JSON Web Token (JWT) claims.</t>
    draft-sato-soos-kia-06, draft-sato-soos-cap-rrs-04, and
    draft-sato-soos-acd-02 respectively.
 
+   Version -09 closes a gap in this document's own
+   non-suppressibility guarantee.  Through -08, session_sequence_number
+   was committed only in the Session Audit Record, generated at
+   session close, so a GEC could let a session's governed actions take
+   effect and then suppress that record, leaving only an inferential
+   numbering gap -- the detection-only weakness publicly identified by
+   Serhii Nikolaichuk on the RATS mailing list.  A new Type 6 audit
+   commits session_sequence_number in a signed Session-Open Record
+   before any governed action may execute, making a suppressed session
+   provable rather than merely inferable.  Before committing that
+   record, the GEC resolves the session's mandate against the
+   mandate's Sovereign Object and records a binding entry there, so
+   the session-level audit trail and the mandate-issuance record
+   reference each other.
+
+   This revision also records the authority under which a mandate was
+   revoked -- the human principal, the kernel on its own verified
+   evidence, or the operator -- adds a ninth revocation class for an
+   ordinary revocation by the principal, and adds events for placing
+   a mandate on hold and releasing the hold.  The Authority Lifecycle
+   Events adopt the revocation vocabulary of the KIA and MJWT
+   documents.  Governance spans gain the plain Cedar action string on
+   both PERMIT and DENY outcomes, so that trajectory conditions can be
+   matched regardless of outcome.
+
+   It also corrects how the document describes the span hash chain and
+   closes a gap in Session Block signing.  The span hash chain uses no
+   key, so anyone who can write spans can recompute it; the earlier
+   text claimed it detected deliberate suppression and used key
+   material separate from the block signature, and both claims are
+   withdrawn.  Before signing a Session Block, the GEC checks the block
+   against the chain value and span count it computed itself, so that
+   a span dropped or inserted between the kernel and the GAR Processor
+   is detected rather than signed.  The block signature is defined
+   over the raw Merkle root octets, the chain inputs for spans that
+   carry no policy decision are specified, and the Session-Open Record
+   carries a hash of the session's Accountability Context.
+
               </t>
             </abstract>
           </front>
-          <seriesInfo name="Internet-Draft" value="draft-sato-soos-gar-08"/>
+          <seriesInfo name="Internet-Draft" value="draft-sato-soos-gar-09"/>
         </reference>
         <reference anchor="I-D.nivalto-agentroa-route-authorization">
           <front>
@@ -3585,7 +3663,7 @@ disclosure of JSON Web Token (JWT) claims.</t>
             </author>
             <date>n.d.</date>
           </front>
-          <seriesInfo name="Internet-Draft" value="draft-mih-scitt-agent-action-capsule-sel-disc-00"/>
+          <seriesInfo name="Internet-Draft" value="draft-mih-scitt-agent-action-capsule-sel-disc-01"/>
         </reference>
         <reference anchor="I-D.mih-sato-agent-accountability-composition">
           <front>
@@ -3615,16 +3693,16 @@ disclosure of JSON Web Token (JWT) claims.</t>
             <author initials="S." surname="Mih" fullname="Steven Mih">
               <organization>Action State Group, Inc.</organization>
             </author>
-            <date year="2026" month="October" day="14"/>
+            <date year="2026" month="December" day="15"/>
           </front>
-          <seriesInfo name="Internet-Draft" value="draft-mih-scitt-checkpointed-local-log-02"/>
+          <seriesInfo name="Internet-Draft" value="draft-mih-scitt-checkpointed-local-log-04"/>
         </reference>
         <reference anchor="I-D.malhotra-scitt-oar">
           <front>
             <title>Open Action Record (OAR): Authority, Approval and Outcome Evidence for AI Agent Actions</title>
             <author fullname="Ravish Malhotra" initials="R." surname="Malhotra">
          </author>
-            <date day="18" month="November" year="2026"/>
+            <date day="25" month="November" year="2026"/>
             <abstract>
               <t>   Several profiles record what an AI agent was asked to do, and the
    decision taken, as signed statements registered with a transparency
@@ -3644,14 +3722,16 @@ disclosure of JSON Web Token (JWT) claims.</t>
    commitments to the affected state before and after execution; an
    outcome confirmation made by reading the system of record; and three
    outcome classes a relying party can act on.  Values are hidden behind
-   salted commitments and can be disclosed field by field.  The
-   constructions are implemented in the Open Action Record (OAR) format,
-   with three verifiers that agree on published test vectors.
+   salted commitments and can be disclosed field by field.  It also
+   states how a verifier obtains the keys and times used to check
+   signatures, so that neither comes from the signer.  The constructions
+   are implemented in the Open Action Record (OAR) format, with three
+   verifiers that agree on published test vectors.
 
               </t>
             </abstract>
           </front>
-          <seriesInfo name="Internet-Draft" value="draft-malhotra-scitt-oar-00"/>
+          <seriesInfo name="Internet-Draft" value="draft-malhotra-scitt-oar-01"/>
         </reference>
         <reference anchor="I-D.noa-scitt-ai-agent-receipt">
           <front>

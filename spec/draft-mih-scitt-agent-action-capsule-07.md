@@ -2,7 +2,7 @@
 title: "An Agent Action Capsule Profile for SCITT"
 abbrev: "Agent Action Capsules"
 docname: draft-mih-scitt-agent-action-capsule-07
-date: 2026-11-24
+date: 2026-12-19
 category: std
 submissiontype: IETF
 ipr: trust200902
@@ -96,7 +96,7 @@ informative:
   I-D.mih-scitt-agent-action-capsule-sel-disc:
     title: "Selective Disclosure Profile for Agent Action Capsules"
     seriesinfo:
-      Internet-Draft: draft-mih-scitt-agent-action-capsule-sel-disc-00
+      Internet-Draft: draft-mih-scitt-agent-action-capsule-sel-disc-01
     author:
       - ins: S. Mih
         name: Steven Mih
@@ -121,12 +121,12 @@ informative:
   I-D.mih-scitt-checkpointed-local-log:
     title: "The Checkpointed Local Log (CLL)"
     seriesinfo:
-      Internet-Draft: draft-mih-scitt-checkpointed-local-log-02
+      Internet-Draft: draft-mih-scitt-checkpointed-local-log-04
     author:
       - ins: S. Mih
         name: Steven Mih
         organization: Action State Group, Inc.
-    date: 2026-10-14
+    date: 2026-12-15
   I-D.malhotra-scitt-oar:
   I-D.noa-scitt-ai-agent-receipt:
   I-D.mih-agent-bilateral-attestation:
