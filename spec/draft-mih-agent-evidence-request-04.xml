@@ -34,8 +34,8 @@ request names a subject and a coverage anchor. The exchange ends in exactly
 one of three outcomes: the evidence artifact, a signed refusal with a
 machine-readable reason, or an absence the requester records when no
 answer arrives by its deadline. HTTP errors are never refusals. The same
-subject under the same anchor yields a byte-identical artifact for
-every requester, and either party to a recorded exchange may ask the
+question about a subject under the same anchor yields a byte-identical
+artifact for every requester, and either party to a recorded exchange may ask the
 other. A2A and MCP bindings are also defined. No evidence format or trust
 policy is defined.</t>
     </abstract>
@@ -606,8 +606,8 @@ artifact's digest, and the identification of the resolved anchor.</t>
           </li>
         </ol>
         <t>Items 4 to 6 <bcp14>MUST</bcp14> be present; they bind one answer to one instance of
-asking. Two envelopes for the same subject under the same anchor name the
-same artifact digest; envelopes answering different request bytes differ
+asking. Two envelopes for the same question (subject, derivation and
+honored categories) under the same anchor name the same artifact digest; envelopes answering different request bytes differ
 in the request digest. The artifact is caller-invariant (<xref target="invariance"/>);
 the envelope is not. An envelope whose request digest is not the digest of
 the requester's own request bytes does not answer that request, however
@@ -1323,7 +1323,8 @@ accepts that key for the responder (<xref target="responder-keys"/>).</t>
     <section anchor="invariance">
       <name>Caller Invariance</name>
       <t>This is the normative core of the document.</t>
-      <t>For a given responder, the same <tt>subject</tt> under the same coverage anchor
+      <t>For a given responder, the same <tt>subject</tt>, asked with the same
+<tt>derivation</tt> and honored <tt>categories</tt>, under the same coverage anchor
 <bcp14>MUST</bcp14> yield a byte-identical evidence artifact whenever the responder
 grants one, regardless of the requester, the binding used, or any other
 property of the request. The artifact <bcp14>MUST</bcp14> be a deterministic function of
@@ -1334,16 +1335,18 @@ differ in <tt>derivation</tt>, or in an honored <tt>categories</tt> value, ask d
 questions. A responder that honors <tt>categories</tt> <bcp14>MUST</bcp14> honor it alike for
 every requester that sends the same value.</t>
       <t>Under <tt>expected_pin</tt> the anchor is fixed by the requester, so two
-requesters pinning the same anchor and naming the same subject <bcp14>MUST</bcp14>
-receive identical bytes. Under <tt>min_freshness</tt> two requests resolved
-against the <em>same</em> selected anchor <bcp14>MUST</bcp14> receive identical bytes, and the
+requesters pinning the same anchor and asking the same question <bcp14>MUST</bcp14>
+receive identical bytes. Under <tt>min_freshness</tt> two requests asking the
+same question and resolved against the <em>same</em> selected anchor <bcp14>MUST</bcp14>
+receive identical bytes, and the
 anchor identification in the envelope lets requesters compare notes.</t>
       <t>Any two requesters, or one requester over two bindings, can therefore
 detect a responder serving divergent versions by comparing artifact
-digests for the same (subject, anchor) pair, without trusting each other
+digests for the same question (subject, derivation and honored
+categories) under the same anchor, without trusting each other
 and without an adjudicating authority. A responder <bcp14>MAY</bcp14> refuse a requester
 outright; it <bcp14>MUST NOT</bcp14> grant different requesters different bytes for the
-same anchored subject. Access control is policy; per-audience evidence is
+same question under the same anchor. Access control is policy; per-audience evidence is
 a forgery of the exchange.</t>
       <t><strong>Invariance is not retention.</strong> Invariance constrains the bytes a
 responder serves, not how long it serves them. Apart from deferring an
@@ -1581,6 +1584,136 @@ responder serves in one answer, whoever asks; and <tt>no_such_subject</tt> when
 it names a history card. The other reasons apply as to any request.</t>
         </section>
       </section>
+      <section anchor="record-payload">
+        <name>The Record Payload</name>
+        <t>A plain <tt>record</tt> answer carries the record as committed and the proof that
+it is included under the anchor; its artifact digest is the subject
+(<xref target="artifact"/>). Where a record's header commits a payload by digest and
+holds it apart from the record (<xref section="6" sectionFormat="of" target="I-D.mih-agent-evidence-layer"/>), that answer does not carry the payload.
+This document registers <tt>record_payload/1</tt> to ask for it. It is a
+different question over the same subject, so it does not change what a
+plain <tt>record</tt> answer carries for anyone (<xref target="invariance"/>).</t>
+        <section anchor="record-payload-1">
+          <name>record_payload/1</name>
+          <t><tt>record_payload/1</tt> answers only a <tt>record</tt> subject. A request naming it
+over any other subject is refused <tt>no_such_subject</tt>.</t>
+          <t><strong>The record's header.</strong> The derivation reads the record's Evidence Layer
+header (<xref section="4" sectionFormat="of" target="I-D.mih-agent-evidence-layer"/>). A record binds its
+header in exactly one of two ways, and its format says which members do
+so: by commitment, the digest of the header's canonical form being a
+member of the record (for a Capsule <xref target="I-D.mih-scitt-agent-action-capsule"/>,
+its <tt>agent_input_digest</tt> over the JCS form of the header), or by carrying
+the header itself in a member its format or a profile designates. A record
+that binds a header both ways, whether the same header or two different
+ones, or binds none, does not answer <tt>record_payload/1</tt>. The header <bcp14>MUST</bcp14>
+name exactly one payload commitment in <tt>payload_commitments</tt>; a record
+whose header names none or several does not answer it either. A responder
+refuses such a record <tt>no_such_subject</tt>: the derivation is supported, but
+not for this subject (<xref target="derivation-field"/>).</t>
+          <t><strong>The answer.</strong></t>
+          <ul spacing="normal">
+            <li>
+              <t><strong>Artifact:</strong> the payload bytes whose digest is the header's one payload
+commitment, exactly as held. The artifact digest is therefore that
+commitment; a payload of zero octets is answered like any other when its
+digest is the commitment. The artifact is a function of the record
+alone: every requester granted it, at any anchor under which the record
+is included, receives the same bytes.</t>
+            </li>
+            <li>
+              <t><strong>Verification material:</strong> the record as committed (for a Capsule, its
+preimage); the record's header, when the record binds it only by
+commitment; the anchor checkpoint; and the proof that the record is
+included under it, each in the deployment's evidence mechanism. With
+these, a requester that holds nothing but the anchor verifies the
+payload offline (<xref target="artifact"/>).</t>
+            </li>
+            <li>
+              <t><strong>Declared fields:</strong> the payload, the record as committed and its
+header. This is the full tier (<xref target="derivation"/>): a responder unwilling to
+disclose any of the three to a requester refuses, never sending one
+without the others.</t>
+            </li>
+          </ul>
+          <t><strong>When the payload is not served.</strong> The responder grants only when it
+holds the bytes whose digest is the commitment, under the record's
+current retention state, including any later record that changed it
+(<xref section="6" sectionFormat="of" target="I-D.mih-agent-evidence-layer"/>). It never answers with
+missing, partial or substituted bytes. Otherwise it refuses, taking the
+first of these that applies:</t>
+          <ol spacing="normal" type="1"><li>
+              <t>The responder is unwilling to disclose the payload, the record or its
+header to this requester, the payload's state is <tt>WITHHELD</tt>, or the
+store states nothing about whether the payload exists:
+<tt>not_authorized</tt> or <tt>policy_declined</tt>, never <tt>no_such_subject</tt> or
+<tt>retention_expired</tt>, whatever the responder holds and whether or not a
+retention commitment has lapsed. This case is decided first, before the
+others and before the refusal of a record that does not answer
+<tt>record_payload/1</tt> (above), so no other refusal shows a requester
+anything about a payload it may not have.</t>
+            </li>
+            <li>
+              <t>The responder does not hold those bytes (<tt>DELETED</tt>, <tt>PARTIAL</tt>, bytes
+that do not hash to the commitment, or none): <tt>retention_expired</tt> where
+a retention commitment (<xref target="retention"/>) covered the record and has
+lapsed, otherwise <tt>no_such_subject</tt>.</t>
+            </li>
+            <li>
+              <t>The answer, which the responder would otherwise grant, is larger than
+it serves in one reply: <tt>capacity_exceeded</tt>, whoever asks. Permission
+is decided before size, so this refusal never shows that a payload the
+requester may not have exists.</t>
+            </li>
+          </ol>
+          <t>Under <tt>LEGAL_HOLD</tt> the payload's actual state decides. A responder that
+answers <tt>policy_declined</tt> uniformly (<xref target="privacy"/>) does so in the first two
+cases and for a record that does not answer <tt>record_payload/1</tt> alike, and still refuses its own limits with <tt>capacity_exceeded</tt>
+(<xref target="security"/>). A retention commitment names a subject, not a derivation,
+so one naming the record covers this answer too: a responder that no
+longer holds the payload before the commitment's <tt>until</tt> breaks the
+commitment, even while it still serves the plain record. A
+<tt>no_such_subject</tt> refusal because the record does not bind exactly one
+header, or its header does not name exactly one payload commitment, is
+not a breach: the record never had an answer to this question. After <tt>until</tt>,
+a payload withheld under the first case is still refused under it, not
+with <tt>retention_expired</tt> as <xref target="retention"/> otherwise directs: the bytes
+are not shown to be gone.</t>
+          <t><strong>Verifying.</strong> A requester checks the envelope as <xref target="envelope-members"/>
+says, steps 1 to 5, and then, in place of its step 6, in order:</t>
+          <ol spacing="normal" type="1"><li>
+              <t>The checkpoint carried in the material is the anchor: its digest is
+<tt>anchor.digest</tt>, and under <tt>min_freshness</tt> it attains the freshness
+that <tt>anchor.freshness</tt> states.</t>
+            </li>
+            <li>
+              <t>The digest of the record carried in the material is the subject.</t>
+            </li>
+            <li>
+              <t>The material proves that digest included under that checkpoint.</t>
+            </li>
+            <li>
+              <t>The record binds exactly one header, in exactly one way: under
+commitment, the material carries the header and the digest of its
+canonical form equals the record's commitment member; when the record
+carries its header, it commits no other. A record that binds a header
+both ways, or none, fails this step. A requester that also holds the
+record's header, obtained independently of the response (for example
+from a page listing the record that it has already verified), checks
+that it is the header bound here.</t>
+            </li>
+            <li>
+              <t>That header names exactly one payload commitment.</t>
+            </li>
+            <li>
+              <t>The artifact's digest is that commitment.</t>
+            </li>
+          </ol>
+          <t>A response that fails any step is an unverifiable artifact
+(<xref target="discipline"/>), not a refusal. Passing them shows that the bytes are the
+payload the record committed, under the anchor; it says nothing about
+what the payload states.</t>
+        </section>
+      </section>
     </section>
     <section anchor="retention">
       <name>Retention Commitments</name>
@@ -1635,7 +1768,9 @@ capabilities and is not a breach. <tt>capacity_exceeded</tt> is never a breach,
 within <tt>until</tt> or after: anyone can load a responder, so counting it would
 let any requester manufacture broken commitments. Any other reason
 (<tt>no_such_subject</tt>, <tt>policy_declined</tt>, <tt>deadline_unmet</tt>) within <tt>until</tt>
-is a broken commitment, except a <tt>deadline_unmet</tt> refusal exempted above, and because the refusal is signed, the breach
+is a broken commitment, except a <tt>deadline_unmet</tt> refusal exempted above
+and a <tt>record_payload/1</tt> refusal of a record that never had a payload
+answer (<xref target="record-payload-1"/>), and because the refusal is signed, the breach
 documents itself. After <tt>until</tt>, the correct refusal is
 <tt>retention_expired</tt>.</t>
       <t>Retention is declared up front, subject by subject. A responder that has
@@ -2406,6 +2541,14 @@ reference to it, and a reference. The initial contents are:</t>
               <td align="left">
                 <xref target="history-card-2"/></td>
             </tr>
+            <tr>
+              <td align="left">
+                <tt>record_payload/1</tt></td>
+              <td align="left">the payload a record's header commits, with the record, its header and its inclusion proof</td>
+              <td align="left">the payload, the record as committed and its header (full tier)</td>
+              <td align="left">
+                <xref target="record-payload-1"/></td>
+            </tr>
           </tbody>
         </table>
       </section>
@@ -2903,7 +3046,7 @@ action. This document makes no other requests of IANA.</t>
         </reference>
       </references>
     </references>
-    <?line 1948?>
+    <?line 2066?>
 
 <section anchor="other-carriages">
       <name>Other Carriages (Informative)</name>
@@ -3044,6 +3187,15 @@ Verifiable Presentations 1.0.</t>
           <t><xref target="iana"/>: registration of the <tt>evidence-manifest</tt> well-known URI.</t>
         </li>
         <li>
+          <t>New <xref target="record-payload"/>: the derivation <tt>record_payload/1</tt> over a <tt>record</tt>
+subject returns the payload the record's header commits, with the
+record, its header and its inclusion proof as material, a requester procedure, and
+the refusals for a payload not held; registered in <xref target="iana"/>.
+<xref target="invariance"/> and <xref target="artifact"/> state the invariant question as the
+subject, derivation and honored categories under one anchor, so a plain
+<tt>record</tt> answer and a <tt>record_payload/1</tt> answer differ by design.</t>
+        </li>
+        <li>
           <t>Removed: the Example Deployments and Reference Blocks appendices, and
 the change logs for -00 to -02, which the posted revisions keep. The
 flooded-responder example stays as <xref target="unavailable-example"/>. Repeated
@@ -3083,7 +3235,8 @@ rule; how long a stored reply stays at the <tt>Location</tt>; one read of the
         <li>
           <t>No change to the request map other than the <tt>nonce</tt> rule above and
 the wire form of its values (<xref target="values"/>), the subject forms, the refusal
-and derivation registries' tokens, the history cards, the
+registry's tokens, the derivation registry's tokens other than the new
+<tt>record_payload/1</tt>, the history cards, the
 unavailable-window statements other than their signature, the retention
 commitments other than <tt>answers_within</tt>, or the A2A and MCP message
 shapes.</t>
