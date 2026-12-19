@@ -20,7 +20,8 @@ uv run erc8004_carrier.py resolve --agent-id N [--counterparty-key HEX] [--check
   other chain: an EVM key controls the same address on mainnet too. The key is never printed.
 - **`resolve`.** It prints each hop: `tokenURI`, the registration file, the registrations check and
   the entry's form (V0), the commitment octets and digest (V1), the signature (V2) and the staples
-  (V3). With `capsulectl` (capsule-cli v0.1.0-rc36 or later) on `PATH`, it then runs
+  (V3). With `capsulectl` on `PATH` (the install block in the
+  [ERC-8183 example](../erc8183-base-sepolia/README.md) gets it), it then runs
   `capsulectl verify --history` on the commitment, which checks each stapled `history_card/1` and
   its checkpoint chain. V5, the key binding, needs a signed answer from the node, so it is not shown.
   It follows only a `data:` or `https:` *agentURI* and an `https:` endpoint; it stops on an `ipfs:`
