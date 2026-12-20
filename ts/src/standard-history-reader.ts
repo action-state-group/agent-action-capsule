@@ -105,7 +105,7 @@ export interface StandardHistoryCheckInputs {
   /** `{digest, window}` (SH §5.1); without it `window_from_policy` is NOT_CHECKED. */
   readonly policy?: unknown;
   /**
-   * `{anchor, anchor_time, first_checkpoint_time}`, and under /3 to /6 also
+   * `{anchor, anchor_time, first_checkpoint_time}`, and under /3 to /7 also
    * `coverage_start_time` (SH §11.7), from a context the caller trusts;
    * without it `as_of` and `counts_recompute` are NOT_CHECKED.
    */
@@ -598,7 +598,7 @@ function checkRow(ref: string, row: unknown, derivation: string): void {
 }
 
 /**
- * The deal entry's form (SH §5.2; under /3, §11.2; under /4 to /6, §12). A
+ * The deal entry's form (SH §5.2; under /3, §11.2; under /4 to /7, §12). A
  * malformed entry is the caller's error, never a count. `amount` may be
  * absent except under /1.
  */
@@ -881,7 +881,7 @@ function counts(
           if (detail === name) t[name]!.count! += 1;
         }
       t.local_times!.of! += 1;
-      // SH §12: under /4 to /6 a deal with no witnessed time is in local_times whatever its rows say.
+      // SH §12: under /4 to /7 a deal with no witnessed time is in local_times whatever its rows say.
       if (
         rows.some((row) => get(row, "local") === true) ||
         deal.no_witness_time === true
@@ -1303,7 +1303,7 @@ export function isStandardHistoryCard(
 
 /**
  * Whether a deal entry has the form the token's recount reads (SH §5.2; under
- * /3, §11.2; under /4 to /6, §12). A page that lists a holder's entries
+ * /3, §11.2; under /4 to /7, §12). A page that lists a holder's entries
  * applies it before drawing one, since the recount runs only with the
  * material {@link checkStandardHistoryCard} needs. Throws
  * {@link StandardHistoryInputError} only for an unknown token.

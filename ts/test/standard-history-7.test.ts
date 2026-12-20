@@ -1,8 +1,8 @@
 // standard_history/7 (SH §16), as go/standardhistory/standardhistory7_test.go
 // reads it. go/standardhistory/testdata/finality-7.json and
 // provisional-final-card.json are copied from evidencebook
-// testdata/standard-history-v0 (finality-7.json, and the card of the case
-// provisional-and-final-card-only in vectors-7.json) at evidencebook 962129bce.
+// testdata/standard-history-v0 (finality-7.json, and the inputs of the case
+// provisional-and-final in vectors-7.json) at evidencebook 962129bce.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -55,7 +55,7 @@ describe("standard_history/7 card", () => {
     edit: (card: Obj) => void,
     derivation: string = STANDARD_HISTORY_7,
   ) => {
-    const card = JSON.parse(data("provisional-final-card.json")) as Obj;
+    const card = JSON.parse(data("provisional-final-case.json")).card as Obj;
     edit(card);
     return checkStandardHistoryCard(card, { derivation: derivation as any });
   };
@@ -124,4 +124,108 @@ describe("standard_history/7 card", () => {
         .card_form,
     ).toBe("FAIL");
   });
+});
+
+// The recount reads each dispute's finality (SH §16.2, §16.3): deal-308's
+// received loss and deal-602's raised condition loss are provisional, so
+// neither is a final loss.
+describe("standard_history/7 recount", () => {
+  const load = () => JSON.parse(data("provisional-final-case.json")) as Obj;
+  const check = (deal: string, edit: (d: Obj) => void) => {
+    const c = load();
+    for (const d of c.deals as Obj[]) if (d.deal === deal) edit(d.disputes[0]);
+    return checkStandardHistoryCard(c.card, {
+      derivation: STANDARD_HISTORY_7,
+      policy: c.policy,
+      asOf: c.as_of,
+      deals: c.deals,
+    });
+  };
+  it("intact deals recount to the card", () => {
+    const p = check("deal-308", () => {});
+    for (const k of Object.keys(p)) expect(p[k as keyof typeof p]).toBe("PASS");
+  });
+  const recount: [string, string, (d: Obj) => void][] = [
+    [
+      "a provisional received loss counted final",
+      "deal-308",
+      (d) => {
+        d.finality = "final";
+      },
+    ],
+    [
+      "a provisional raised condition loss counted final (lost)",
+      "deal-602",
+      (d) => {
+        d.finality = "final";
+      },
+    ],
+    [
+      "a final ruling counted provisional",
+      "deal-302",
+      (d) => {
+        d.finality = "provisional";
+      },
+    ],
+  ];
+  for (const [name, deal, edit] of recount)
+    it(name, () => {
+      expect(check(deal, edit).counts_recompute).toBe("FAIL");
+    });
+  const bad: [string, string, (d: Obj) => void][] = [
+    [
+      "finality missing",
+      "deal-308",
+      (d) => {
+        delete d.finality;
+      },
+    ],
+    [
+      "finality unknown",
+      "deal-308",
+      (d) => {
+        d.finality = "later";
+      },
+    ],
+    [
+      "finality not a string",
+      "deal-308",
+      (d) => {
+        d.finality = 1;
+      },
+    ],
+    [
+      "finality none for a ruled dispute",
+      "deal-308",
+      (d) => {
+        d.finality = "none";
+      },
+    ],
+    [
+      "finality final for an open dispute",
+      "deal-307",
+      (d) => {
+        d.finality = "final";
+      },
+    ],
+    [
+      "finality provisional for an open one",
+      "deal-307",
+      (d) => {
+        d.finality = "provisional";
+      },
+    ],
+    [
+      "finality under another case",
+      "deal-308",
+      (d) => {
+        delete d.finality;
+        d.Finality = "final";
+      },
+    ],
+  ];
+  for (const [name, deal, edit] of bad)
+    it(`input error: ${name}`, () => {
+      expect(() => check(deal, edit)).toThrow();
+    });
 });

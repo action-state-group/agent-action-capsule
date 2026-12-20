@@ -267,7 +267,7 @@ type Policy struct {
 }
 
 // AsOf is the anchor the card is as of, its time, and the time of the
-// stream's first checkpoint; under standard_history/3 to /6 also the time of the
+// stream's first checkpoint; under standard_history/3 to /7 also the time of the
 // shelf log's coverage start (SH §11.5).
 type AsOf struct {
 	Anchor              string `json:"anchor"`
@@ -276,7 +276,7 @@ type AsOf struct {
 	CoverageStartTime   string `json:"coverage_start_time,omitempty"`
 }
 
-// Row is a row result of a standard_history/3 to /6 deal entry (SH §11.2): who
+// Row is a row result of a standard_history/3 to /7 deal entry (SH §11.2): who
 // owed the row and its status as of the anchor's time, with the value and
 // the remedy where the row carries them (empty when absent), and Local when
 // the result rests on a record with no witnessed time. Under /6 (SH §15.2) it
@@ -291,7 +291,7 @@ type Row struct {
 	Kind     string `json:"kind,omitempty"`
 	StatedBy string `json:"stated_by,omitempty"`
 	// unknownMember and has6 record, from JSON, a member no row result has
-	// and a /6 member (kind, stated_by), which /3 to /6 refuse as the row
+	// and a /6 member (kind, stated_by), which /3 to /7 refuse as the row
 	// result's member sets say (SH §11.2, §15.2). Flags, not the names, so
 	// that Row stays comparable.
 	unknownMember, has6 bool
@@ -447,13 +447,13 @@ type Deal struct {
 	Returns *[]Return `json:"returns,omitempty"`
 	// returnsErr records a returns member that does not read as SH §15.2
 	// says, which only /6 reports, so /1 to /5 read an entry as before;
-	// members the member names read from JSON, which /3 to /6 hold to the
+	// members the member names read from JSON, which /3 to /7 hold to the
 	// deal entry's (SH §11.2, §12, §15.2).
 	returnsErr error
 	members    []string
 	// hasOutcome records an outcome member read from JSON, which a /3
 	// entry may not carry even empty; v3Err a left_out or rows member that
-	// does not read as SH §11.2 says. Both matter only under /3 to /6, so
+	// does not read as SH §11.2 says. Both matter only under /3 to /7, so
 	// that /1 and /2 read an entry as they always have.
 	hasOutcome bool
 	v3Err      error

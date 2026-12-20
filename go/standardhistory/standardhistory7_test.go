@@ -13,10 +13,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// testdata/finality-7.json and provisional-final-card.json are copied from
-// evidencebook testdata/standard-history-v0 (finality-7.json, and the card of
-// the case provisional-and-final-card-only in vectors-7.json), at the commit
-// that merged standard_history/7 (SH §16): evidencebook 962129bce.
+// testdata/finality-7.json and provisional-final-case.json are copied from
+// evidencebook testdata/standard-history-v0 (finality-7.json, and the inputs
+// of the case provisional-and-final in vectors-7.json), at the commit that
+// merged standard_history/7 (SH §16): evidencebook 962129bce.
 
 func TestFinality7Vectors(t *testing.T) {
 	data, err := os.ReadFile("testdata/finality-7.json")
@@ -58,15 +58,47 @@ func TestFinalityMalformedTime(t *testing.T) {
 	}
 }
 
+// case7 is the inputs of the evidencebook case provisional-and-final.
+type case7 struct {
+	Card   json.RawMessage        `json:"card"`
+	Policy standardhistory.Policy `json:"policy"`
+	AsOf   standardhistory.AsOf   `json:"as_of"`
+	Deals  []map[string]any       `json:"deals"`
+}
+
+func load7(t *testing.T) case7 {
+	t.Helper()
+	data, err := os.ReadFile("testdata/provisional-final-case.json")
+	require.NoError(t, err)
+	var c case7
+	require.NoError(t, json.Unmarshal(data, &c))
+	return c
+}
+
 func card7(t *testing.T, edit func(card map[string]any)) []byte {
 	t.Helper()
-	data, err := os.ReadFile("testdata/provisional-final-card.json")
-	require.NoError(t, err)
 	var card map[string]any
-	require.NoError(t, json.Unmarshal(data, &card))
+	require.NoError(t, json.Unmarshal(load7(t).Card, &card))
 	edit(card)
 	out, err := json.Marshal(card)
 	require.NoError(t, err)
+	return out
+}
+
+// deals7 returns the case's deals with edit applied to the dispute of the
+// named deal at index i.
+func deals7(t *testing.T, deal string, i int, edit func(d map[string]any)) []standardhistory.Deal {
+	t.Helper()
+	c := load7(t)
+	for _, d := range c.Deals {
+		if d["deal"] == deal {
+			edit(d["disputes"].([]any)[i].(map[string]any))
+		}
+	}
+	data, err := json.Marshal(c.Deals)
+	require.NoError(t, err)
+	var out []standardhistory.Deal
+	require.NoError(t, json.Unmarshal(data, &out))
 	return out
 }
 
@@ -104,6 +136,62 @@ func TestCheck7Card(t *testing.T) {
 				require.NoError(t, err)
 			})
 			assert.Equal(t, tc.want, p[tc.prop])
+		})
+	}
+}
+
+// The recount reads each dispute's finality (SH §16.2, §16.3): deal-308's
+// received loss is provisional and deal-602's raised condition loss is
+// provisional, so neither is a final loss.
+func TestCheck7Recount(t *testing.T) {
+	c := load7(t)
+	check := func(deals []standardhistory.Deal) (map[string]string, error) {
+		return standardhistory.CheckAs(standardhistory.Derivation7, c.Card, &c.Policy, &c.AsOf, deals)
+	}
+	t.Run("intact deals recount to the card", func(t *testing.T) {
+		p, err := check(deals7(t, "deal-308", 0, func(map[string]any) {}))
+		require.NoError(t, err)
+		assert.True(t, standardhistory.IsStandard(p), "%v", p)
+	})
+	t.Run("derived card equals the vector card", func(t *testing.T) {
+		var card map[string]any
+		require.NoError(t, json.Unmarshal(c.Card, &card))
+		derived, err := standardhistory.DeriveAs(standardhistory.Derivation7, card["holder_kind"].(string),
+			card["controller_class"].(string), c.AsOf, c.Policy, deals7(t, "deal-308", 0, func(map[string]any) {}))
+		require.NoError(t, err)
+		assert.JSONEq(t, string(c.Card), string(derived))
+	})
+	for name, tc := range map[string]struct {
+		deal string
+		edit func(d map[string]any)
+	}{
+		"a provisional received loss counted final": {"deal-308", func(d map[string]any) { d["finality"] = "final" }},
+		"a provisional raised condition loss counted final (lost)": {"deal-602", func(d map[string]any) {
+			d["finality"] = "final"
+		}},
+		"a final ruling counted provisional": {"deal-302", func(d map[string]any) { d["finality"] = "provisional" }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, err := check(deals7(t, tc.deal, 0, tc.edit))
+			require.NoError(t, err)
+			assert.Equal(t, standardhistory.Fail, p["counts_recompute"])
+		})
+	}
+	for name, tc := range map[string]struct {
+		deal string
+		edit func(d map[string]any)
+	}{
+		"finality missing":                     {"deal-308", func(d map[string]any) { delete(d, "finality") }},
+		"finality unknown":                     {"deal-308", func(d map[string]any) { d["finality"] = "later" }},
+		"finality not a string":                {"deal-308", func(d map[string]any) { d["finality"] = 1 }},
+		"finality none for a ruled dispute":    {"deal-308", func(d map[string]any) { d["finality"] = "none" }},
+		"finality final for an open dispute":   {"deal-307", func(d map[string]any) { d["finality"] = "final" }},
+		"finality provisional for an open one": {"deal-307", func(d map[string]any) { d["finality"] = "provisional" }},
+		"finality in another case":             {"deal-308", func(d map[string]any) { delete(d, "finality"); d["Finality"] = "final" }},
+	} {
+		t.Run("input error: "+name, func(t *testing.T) {
+			_, err := check(deals7(t, tc.deal, 0, tc.edit))
+			assert.Error(t, err)
 		})
 	}
 }
