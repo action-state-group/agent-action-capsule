@@ -13,10 +13,69 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// testdata/finality-7.json and provisional-final-case.json are copied from
-// evidencebook testdata/standard-history-v0 (finality-7.json, and the inputs
-// of the case provisional-and-final in vectors-7.json), at the commit that
-// merged standard_history/7 (SH §16): evidencebook 962129bce.
+// testdata/finality-7.json and vectors-7.json are copied unchanged from
+// evidencebook testdata/standard-history-v0, at the commit that merged
+// standard_history/7 (SH §16), evidencebook 962129bce (the same bytes as on
+// its main b312155d: sha256 7645aee4...4584e6 for vectors-7.json).
+
+// vectorCase7 is one case of vectors-7.json.
+type vectorCase7 struct {
+	ID     string `json:"id"`
+	Inputs struct {
+		Card       json.RawMessage         `json:"card"`
+		Derivation string                  `json:"derivation"`
+		Policy     *standardhistory.Policy `json:"policy"`
+		AsOf       *standardhistory.AsOf   `json:"as_of"`
+		Deals      []standardhistory.Deal  `json:"deals"`
+	} `json:"inputs"`
+	Expected struct {
+		Properties map[string]string `json:"properties"`
+		Standard   bool              `json:"standard"`
+		Fails      []string          `json:"fails"`
+	} `json:"expected"`
+}
+
+func vectors7(t *testing.T) []vectorCase7 {
+	t.Helper()
+	data, err := os.ReadFile("testdata/vectors-7.json")
+	require.NoError(t, err)
+	var set struct {
+		Count int           `json:"count"`
+		Cases []vectorCase7 `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(data, &set))
+	require.Len(t, set.Cases, set.Count)
+	return set.Cases
+}
+
+// TestVectors7 runs every case of vectors-7.json, negatives included, and
+// rebuilds each fully checked standard card with DeriveAs.
+func TestVectors7(t *testing.T) {
+	for _, tc := range vectors7(t) {
+		t.Run(tc.ID, func(t *testing.T) {
+			got, err := standardhistory.CheckAs(tc.Inputs.Derivation, tc.Inputs.Card, tc.Inputs.Policy, tc.Inputs.AsOf, tc.Inputs.Deals)
+			require.NoError(t, err)
+			assert.Equal(t, tc.Expected.Properties, got)
+			assert.Equal(t, tc.Expected.Standard, standardhistory.IsStandard(got))
+			var fails []string
+			for _, k := range standardhistory.Properties {
+				if got[k] == standardhistory.Fail {
+					fails = append(fails, k)
+				}
+			}
+			assert.ElementsMatch(t, tc.Expected.Fails, fails)
+			if !tc.Expected.Standard || tc.Inputs.Policy == nil || tc.Inputs.AsOf == nil || tc.Inputs.Deals == nil {
+				return
+			}
+			var card map[string]any
+			require.NoError(t, json.Unmarshal(tc.Inputs.Card, &card))
+			derived, err := standardhistory.DeriveAs(tc.Inputs.Derivation, card["holder_kind"].(string),
+				card["controller_class"].(string), *tc.Inputs.AsOf, *tc.Inputs.Policy, tc.Inputs.Deals)
+			require.NoError(t, err)
+			assert.JSONEq(t, string(tc.Inputs.Card), string(derived))
+		})
+	}
+}
 
 func TestFinality7Vectors(t *testing.T) {
 	data, err := os.ReadFile("testdata/finality-7.json")
@@ -58,7 +117,7 @@ func TestFinalityMalformedTime(t *testing.T) {
 	}
 }
 
-// case7 is the inputs of the evidencebook case provisional-and-final.
+// case7 is the inputs of the case provisional-and-final of vectors-7.json.
 type case7 struct {
 	Card   json.RawMessage        `json:"card"`
 	Policy standardhistory.Policy `json:"policy"`
@@ -68,11 +127,22 @@ type case7 struct {
 
 func load7(t *testing.T) case7 {
 	t.Helper()
-	data, err := os.ReadFile("testdata/provisional-final-case.json")
+	data, err := os.ReadFile("testdata/vectors-7.json")
 	require.NoError(t, err)
-	var c case7
-	require.NoError(t, json.Unmarshal(data, &c))
-	return c
+	var set struct {
+		Cases []struct {
+			ID     string `json:"id"`
+			Inputs case7  `json:"inputs"`
+		} `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(data, &set))
+	for _, c := range set.Cases {
+		if c.ID == "provisional-and-final" {
+			return c.Inputs
+		}
+	}
+	require.Fail(t, "case provisional-and-final not in vectors-7.json")
+	return case7{}
 }
 
 func card7(t *testing.T, edit func(card map[string]any)) []byte {

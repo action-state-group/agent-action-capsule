@@ -131,8 +131,8 @@ or final as of the card's time (`Derivation7`; its disputes carry `finality`,
 16.1 rule).
 `/1` to `/5` are at parity with the Python reference
 `agent_action_capsule.standard_history`, and `/6` and `/7` with the company's
-`evidencebook.standard_history`. `/1` to `/6` run the company-held
-`standard-history-v0` vectors; `/7` runs its finality cases and one card case.
+`evidencebook.standard_history`, and all run the company-held
+`standard-history-v0` vectors (`/7`: `vectors-7.json` and `finality-7.json`).
 
 ## Controller binding v0
 

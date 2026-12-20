@@ -1,8 +1,7 @@
 // standard_history/7 (SH §16), as go/standardhistory/standardhistory7_test.go
-// reads it. go/standardhistory/testdata/finality-7.json and
-// provisional-final-case.json are copied from evidencebook
-// testdata/standard-history-v0 (finality-7.json, and the inputs of the case
-// provisional-and-final in vectors-7.json) at evidencebook 962129bce.
+// reads it. go/standardhistory/testdata/finality-7.json and vectors-7.json are
+// copied unchanged from evidencebook testdata/standard-history-v0 at
+// evidencebook 962129bce (the same bytes as on its main b312155d).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -19,6 +18,30 @@ const data = (name: string): string =>
     resolve(process.cwd(), "..", "go", "standardhistory", "testdata", name),
     "utf8",
   );
+
+const vectors = (): Obj[] =>
+  (JSON.parse(data("vectors-7.json")) as Obj).cases as Obj[];
+/** The inputs of the case provisional-and-final, freshly parsed. */
+const provisional = (): Obj =>
+  vectors().find((c) => c.id === "provisional-and-final")!.inputs as Obj;
+
+describe("standard_history/7 vectors", () => {
+  const set = JSON.parse(data("vectors-7.json")) as Obj;
+  it("holds every case", () => {
+    expect(set.cases).toHaveLength(set.count);
+  });
+  for (const c of set.cases as Obj[])
+    it(c.id, () => {
+      const i = c.inputs as Obj;
+      const got = checkStandardHistoryCard(i.card, {
+        derivation: i.derivation,
+        ...(i.policy === undefined ? {} : { policy: i.policy }),
+        ...(i.as_of === undefined ? {} : { asOf: i.as_of }),
+        ...(i.deals === undefined ? {} : { deals: i.deals }),
+      });
+      expect(got).toEqual(c.expected.properties);
+    });
+});
 
 describe("standard_history/7 finality (SH §16.1)", () => {
   const set = JSON.parse(data("finality-7.json")) as {
@@ -55,7 +78,7 @@ describe("standard_history/7 card", () => {
     edit: (card: Obj) => void,
     derivation: string = STANDARD_HISTORY_7,
   ) => {
-    const card = JSON.parse(data("provisional-final-case.json")).card as Obj;
+    const card = provisional().card as Obj;
     edit(card);
     return checkStandardHistoryCard(card, { derivation: derivation as any });
   };
@@ -130,7 +153,7 @@ describe("standard_history/7 card", () => {
 // received loss and deal-602's raised condition loss are provisional, so
 // neither is a final loss.
 describe("standard_history/7 recount", () => {
-  const load = () => JSON.parse(data("provisional-final-case.json")) as Obj;
+  const load = () => provisional();
   const check = (deal: string, edit: (d: Obj) => void) => {
     const c = load();
     for (const d of c.deals as Obj[]) if (d.deal === deal) edit(d.disputes[0]);
