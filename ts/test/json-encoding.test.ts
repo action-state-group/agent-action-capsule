@@ -92,7 +92,7 @@ describe("non-integer numbers and lone surrogate escapes", () => {
   ];
   for (const [name, value, code] of cases) {
     it(`refuses ${name}`, async () => {
-      const text = `{"capsule_id":"sha256:${"0".repeat(64)}","model_attestation":{"k":${value}}}`;
+      const text = `{"format_version":"4","canonicalization_id":"jcs","capsule_id":"sha256:${"0".repeat(64)}","model_attestation":{"k":${value}}}`;
       let capsule;
       try {
         capsule = decodeCapsuleJson(text);

@@ -65,7 +65,7 @@ fn non_integer_numbers_and_lone_surrogates_are_refused() {
     ];
     for (value, code) in cases {
         let text = format!(
-            "{{\"capsule_id\":\"sha256:{}\",\"model_attestation\":{{\"k\":{value}}}}}",
+            "{{\"format_version\":\"4\",\"canonicalization_id\":\"jcs\",\"capsule_id\":\"sha256:{}\",\"model_attestation\":{{\"k\":{value}}}}}",
             "0".repeat(64)
         );
         let Ok(capsule) = decode_capsule_json(text.as_bytes()) else {

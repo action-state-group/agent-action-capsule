@@ -33,14 +33,12 @@ func TestJSONEncodingVectors(t *testing.T) {
 			data, err := hex.DecodeString(c.Hex)
 			require.NoError(t, err)
 			value, err := decodeJSON(data)
+			_, directoryErr := ParseDirectory(data)
+			assert.Equal(t, c.Accept, err == nil)
+			assert.Equal(t, c.Accept, directoryErr == nil)
 			if c.Accept {
-				require.NoError(t, err)
 				assert.NotNil(t, value)
-				return
 			}
-			assert.Error(t, err)
-			_, err = ParseDirectory(data)
-			assert.Error(t, err)
 		})
 	}
 }

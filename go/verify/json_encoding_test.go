@@ -96,7 +96,7 @@ func TestNonIntegerNumbersAndLoneSurrogatesAreRefused(t *testing.T) {
 		{"lone-low-surrogate", `"\udc00"`, "capsule_id_uncomputable"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			text := []byte(`{"capsule_id":"sha256:` + strings.Repeat("0", 64) + `","model_attestation":{"k":` + c.value + `}}`)
+			text := []byte(`{"format_version":"4","canonicalization_id":"jcs","capsule_id":"sha256:` + strings.Repeat("0", 64) + `","model_attestation":{"k":` + c.value + `}}`)
 			capsule, err := verify.DecodeCapsuleJSON(text)
 			if err != nil {
 				return
