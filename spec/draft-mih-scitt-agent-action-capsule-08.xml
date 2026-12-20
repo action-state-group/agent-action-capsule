@@ -161,9 +161,9 @@ starts with the byte order mark EF BB BF, and a text encoded as UTF-16 or
 UTF-32, with or without a byte order mark. A U+FEFF inside a string, as an
 escape (<tt>\ufeff</tt>) or as a character, is ordinary text and is read as such.
 <xref target="RFC8259"/>, Section 8.1, requires UTF-8 for JSON exchanged between
-systems and only allows a parser to ignore a leading byte order mark;
-refusing the mark is this profile's choice, made so that every verifier
-reads the same bytes the same way. The stage at which a verifier refuses
+systems outside a closed ecosystem and only allows a parser to ignore a
+leading byte order mark; this profile requires UTF-8 in every case and
+refuses the mark, so that every verifier reads the same bytes the same way. The stage at which a verifier refuses
 <tt>NaN</tt>, <tt>Infinity</tt>, a floating-point value or an escaped unpaired surrogate
 is not fixed: a verifier may refuse it while decoding or at verification,
 as long as it refuses it. This paragraph does not govern the WebAuthn
@@ -3857,9 +3857,10 @@ Bundle's base64url fragment alike; a verifier may refuse <tt>NaN</tt>,
 <tt>Infinity</tt>, a floating-point value or an escaped unpaired surrogate while
 decoding or at verification (<xref target="conventions"/>). Earlier revisions did not
 say, and the Python and TypeScript reference readers accepted a byte
-order mark. A JSON text with a leading byte order mark that a verifier read
-under -07 is now malformed; every other Capsule valid under -07 is valid
-under this revision, with the same Capsule ID.</t>
+order mark (Python also UTF-16 and UTF-32). A JSON text with a leading
+byte order mark, or encoded as UTF-16 or UTF-32, that a verifier read
+under -07 is now malformed; a Capsule whose JSON text is valid UTF-8 with
+no byte order mark keeps its Capsule ID.</t>
         </li>
       </ul>
     </section>

@@ -283,17 +283,17 @@ Internet-Draft            Agent Action Capsules            December 2026
 
 
    [RFC8259], Section 8.1, requires UTF-8 for JSON exchanged between
-   systems and only allows a parser to ignore a leading byte order mark;
-   refusing the mark is this profile's choice, made so that every
-   verifier reads the same bytes the same way.  The stage at which a
-   verifier refuses NaN, Infinity, a floating-point value or an escaped
-   unpaired surrogate is not fixed: a verifier may refuse it while
-   decoding or at verification, as long as it refuses it.  This
-   paragraph does not govern the WebAuthn client data of a person
-   signature, which the document that defines person signatures reads
-   under its own rule.  A conformance vector set for this rule is
-   maintained at vectors/json-encoding/ in this document's source
-   repository.
+   systems outside a closed ecosystem and only allows a parser to ignore
+   a leading byte order mark; this profile requires UTF-8 in every case
+   and refuses the mark, so that every verifier reads the same bytes the
+   same way.  The stage at which a verifier refuses NaN, Infinity, a
+   floating-point value or an escaped unpaired surrogate is not fixed: a
+   verifier may refuse it while decoding or at verification, as long as
+   it refuses it.  This paragraph does not govern the WebAuthn client
+   data of a person signature, which the document that defines person
+   signatures reads under its own rule.  A conformance vector set for
+   this rule is maintained at vectors/json-encoding/ in this document's
+   source repository.
 
    Where this document or a document that cites this section requires
    strict Ed25519 verification, a verifier accepts a signature only if
@@ -4171,10 +4171,11 @@ Appendix A.  Changes from draft-mih-scitt-agent-action-capsule-07
       verifier may refuse NaN, Infinity, a floating-point value or an
       escaped unpaired surrogate while decoding or at verification
       (Section 2).  Earlier revisions did not say, and the Python and
-      TypeScript reference readers accepted a byte order mark.  A JSON
-      text with a leading byte order mark that a verifier read under -07
-      is now malformed; every other Capsule valid under -07 is valid
-      under this revision, with the same Capsule ID.
+      TypeScript reference readers accepted a byte order mark (Python
+      also UTF-16 and UTF-32).  A JSON text with a leading byte order
+      mark, or encoded as UTF-16 or UTF-32, that a verifier read under
+      -07 is now malformed; a Capsule whose JSON text is valid UTF-8
+      with no byte order mark keeps its Capsule ID.
 
 Appendix B.  Changes from draft-mih-scitt-agent-action-capsule-06
 
@@ -4193,7 +4194,6 @@ Appendix B.  Changes from draft-mih-scitt-agent-action-capsule-06
       an unresolved kid is reported apart from an invalid signature, and
       a candidate whose kty or alg does not match is rejected
       (Section 3.1.1, Section 6).
-
 
 
 
