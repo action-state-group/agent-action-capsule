@@ -121,7 +121,7 @@ def write(out: Path) -> None:
     text = dumps(doc)
     (out / "cases.json").write_text(text, encoding="utf-8")
     manifest = {
-        "spec": "spec/draft-mih-scitt-agent-action-capsule-07.md",
+        "spec": "RFC 8259 section 8.1; draft-mih-scitt-agent-action-capsule-08 (planned, #1043)",
         "provenance": "spec-derived",
         "generator": "python/scripts/generate_json_encoding_vectors.py",
         "files": [{
