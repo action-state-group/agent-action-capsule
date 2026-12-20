@@ -1,5 +1,5 @@
 // The standard_history card check of the company copy of standard-history-v0.md (SH): the
-// six card properties of SH §6 for the tokens standard_history/1 to /6, and
+// six card properties of SH §6 for the tokens standard_history/1 to /7, and
 // the two per-deal rules a page that lists a holder's deals needs. A port of
 // the Python reference `agent_action_capsule.standard_history` (`check_card`,
 // `is_standard`, `_check_entry`, `_in_window`), which reads /1 to /5, and for
@@ -35,6 +35,14 @@ export const STANDARD_HISTORY_5 = "standard_history/5";
  * whose kind is not stated.
  */
 export const STANDARD_HISTORY_6 = "standard_history/6";
+/**
+ * SH §16: /7 is /6 with each dispute's ruling counted as provisional or final
+ * as of the card's time (`by_outcome` split), and `condition_claims.lost`
+ * counting final losses only.
+ */
+export const STANDARD_HISTORY_7 = "standard_history/7";
+/** The tokens with /6's counts by kind (SH §15, §16). */
+const KINDED: readonly string[] = [STANDARD_HISTORY_6, STANDARD_HISTORY_7];
 const DERIVATIONS = [
   STANDARD_HISTORY_1,
   STANDARD_HISTORY_2,
@@ -42,6 +50,7 @@ const DERIVATIONS = [
   STANDARD_HISTORY_4,
   STANDARD_HISTORY_5,
   STANDARD_HISTORY_6,
+  STANDARD_HISTORY_7,
 ] as const;
 /** Every token this check reads, in order (frozen; the check keeps its own copy). */
 export const STANDARD_HISTORY_DERIVATIONS: typeof DERIVATIONS = Object.freeze([
@@ -96,7 +105,7 @@ export interface StandardHistoryCheckInputs {
   /** `{digest, window}` (SH §5.1); without it `window_from_policy` is NOT_CHECKED. */
   readonly policy?: unknown;
   /**
-   * `{anchor, anchor_time, first_checkpoint_time}`, and under /3 to /6 also
+   * `{anchor, anchor_time, first_checkpoint_time}`, and under /3 to /7 also
    * `coverage_start_time` (SH §11.7), from a context the caller trusts;
    * without it `as_of` and `counts_recompute` are NOT_CHECKED.
    */
@@ -115,9 +124,14 @@ const SHELF: readonly string[] = [
   STANDARD_HISTORY_4,
   STANDARD_HISTORY_5,
   STANDARD_HISTORY_6,
+  STANDARD_HISTORY_7,
 ];
-/** The tokens that count every deal in the window, shop purchases included (SH §14, §15). */
-const COUNTS_ALL: readonly string[] = [STANDARD_HISTORY_5, STANDARD_HISTORY_6];
+/** The tokens that count every deal in the window, shop purchases included (SH §14, §15, §16). */
+const COUNTS_ALL: readonly string[] = [
+  STANDARD_HISTORY_5,
+  STANDARD_HISTORY_6,
+  STANDARD_HISTORY_7,
+];
 const COUNTERPARTY_CLASSES = ["person_agent", "business_agent", "shop_preauth"];
 const NOT_COUNTED = "shop_preauth";
 const HOLDER_KINDS = ["person", "node"];
@@ -157,6 +171,22 @@ const DISPUTE_OUTCOMES = [
   "no_finding",
   "withdrawn",
 ];
+/** SH §16.2: a /7 card's by_outcome parts; open and withdrawn are not split. */
+const DISPUTE_OUTCOMES_7 = [
+  "open",
+  "withdrawn",
+  "for_provisional",
+  "for_final",
+  "against_provisional",
+  "against_final",
+  "split_provisional",
+  "split_final",
+  "no_finding_provisional",
+  "no_finding_final",
+];
+const FINALITIES = ["provisional", "final", "none"];
+const disputeOutcomesOf = (derivation: string): readonly string[] =>
+  derivation === STANDARD_HISTORY_7 ? DISPUTE_OUTCOMES_7 : DISPUTE_OUTCOMES;
 const FORUMS = ["auto", "network", "rail", "external"];
 // SH §15.1, §15.2: a /6 row result's kind (not_stated for a row agreed
 // without one), whose statements its status rests on, and a return result's
@@ -226,6 +256,15 @@ const MEMBERS: Readonly<Record<string, readonly string[]>> = {
   [STANDARD_HISTORY_4]: [...CARD_MEMBERS, ...SHELF_MEMBERS],
   [STANDARD_HISTORY_5]: [...CARD_MEMBERS, ...SHELF_MEMBERS, "shop_preauth"],
   [STANDARD_HISTORY_6]: [
+    ...CARD_MEMBERS,
+    ...SHELF_MEMBERS,
+    "shop_preauth",
+    "returns",
+    "condition_claims",
+    "deliveries",
+    "kind_not_stated",
+  ],
+  [STANDARD_HISTORY_7]: [
     ...CARD_MEMBERS,
     ...SHELF_MEMBERS,
     "shop_preauth",
@@ -344,7 +383,7 @@ function tallies(derivation: string): (readonly [string, readonly string[]])[] {
       ["local_times", ["count"]],
     );
   if (COUNTS_ALL.includes(derivation)) t.push(["shop_preauth", ["count"]]);
-  if (derivation === STANDARD_HISTORY_6)
+  if (KINDED.includes(derivation))
     t.push(
       ["returns", RETURN_PARTS],
       ["condition_claims", ["lost"]],
@@ -388,6 +427,52 @@ function time(text: unknown): Instant {
 function compare(a: Instant, b: Instant): number {
   for (let i = 0; i < 6; i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
   return 0;
+}
+
+/** A challenge made to a ruling (SH §16.1): its time and its decision's time (null for none). */
+export interface StandardHistoryChallenge {
+  readonly at: string;
+  readonly decided_at: string | null;
+}
+
+/**
+ * What SH §16.1 reads of a ruling to give its finality as of a card's time:
+ * whether it is marked final, its challenge_by (null for none) and the
+ * challenges made to it.
+ */
+export interface StandardHistoryRuling {
+  readonly final: boolean;
+  readonly challenge_by: string | null;
+  readonly challenges: readonly StandardHistoryChallenge[];
+}
+
+/**
+ * SH §16.1: "provisional" or "final" for a ruling as of `at`. Every time is
+ * read, so a malformed one throws whatever the ruling's mark.
+ */
+export function standardHistoryFinality(
+  ruling: StandardHistoryRuling,
+  at: string,
+): "provisional" | "final" {
+  const t = time(at);
+  const by = ruling.challenge_by === null ? null : time(ruling.challenge_by);
+  let open = false;
+  for (const c of ruling.challenges) {
+    const made = time(c.at);
+    const decided =
+      c.decided_at !== null && compare(time(c.decided_at), t) <= 0;
+    // A challenge made in time and not decided as of t keeps the ruling provisional.
+    if (
+      by !== null &&
+      compare(made, by) <= 0 &&
+      compare(made, t) <= 0 &&
+      !decided
+    )
+      open = true;
+  }
+  if (!ruling.final) return "provisional";
+  if (by === null) return "final";
+  return compare(t, by) <= 0 || open ? "provisional" : "final";
 }
 
 /**
@@ -474,7 +559,7 @@ const ROW_MEMBERS_6 = [...ROW_MEMBERS, "kind", "stated_by"];
  * carries them; under /6 (SH §15.2) also its `kind` and `stated_by`.
  */
 function checkRow(ref: string, row: unknown, derivation: string): void {
-  const six = derivation === STANDARD_HISTORY_6;
+  const six = KINDED.includes(derivation);
   const members = six ? ROW_MEMBERS_6 : ROW_MEMBERS;
   if (!isObj(row) || !Object.keys(row).every((k) => members.includes(k)))
     inputError(`deal ${ref}: malformed row result ${show(row)}`);
@@ -513,7 +598,7 @@ function checkRow(ref: string, row: unknown, derivation: string): void {
 }
 
 /**
- * The deal entry's form (SH §5.2; under /3, §11.2; under /4 to /6, §12). A
+ * The deal entry's form (SH §5.2; under /3, §11.2; under /4 to /7, §12). A
  * malformed entry is the caller's error, never a count. `amount` may be
  * absent except under /1.
  */
@@ -525,7 +610,7 @@ function checkEntry(deal: unknown, derivation: string): asserts deal is Obj {
   const shelf = SHELF.includes(derivation);
   const extra =
     derivation === STANDARD_HISTORY_3 ? "left_out" : "no_witness_time";
-  const six = derivation === STANDARD_HISTORY_6;
+  const six = KINDED.includes(derivation);
   if (
     shelf &&
     !Object.keys(deal).every(
@@ -576,6 +661,17 @@ function checkEntry(deal: unknown, derivation: string): asserts deal is Obj {
       !oneOf(get(d, "forum"), FORUMS)
     )
       inputError(`deal ${ref}: malformed dispute ${show(d)}`);
+  if (derivation === STANDARD_HISTORY_7)
+    // SH §16.2: finality is none exactly for an open or withdrawn dispute.
+    for (const d of disputes as Obj[]) {
+      const outcome = get(d, "outcome");
+      if (
+        !oneOf(get(d, "finality"), FINALITIES) ||
+        (d.finality === "none") !==
+          (outcome === "open" || outcome === "withdrawn")
+      )
+        inputError(`deal ${ref}: dispute finality ${show(d)}`);
+    }
   if (six) {
     for (const d of disputes as Obj[])
       if (!oneOf(get(d, "row_kind"), ROW_KINDS))
@@ -719,14 +815,14 @@ function counts(
   for (const side of SIDES)
     disputes[side] = {
       of: 0,
-      by_outcome: zero(DISPUTE_OUTCOMES),
+      by_outcome: zero(disputeOutcomesOf(derivation)),
       by_forum: zero(FORUMS),
     };
   for (const deal of deals) {
     checkEntry(deal, derivation);
     // SH §15.3: a return counts by its own time, so a deal agreed before the
     // window is read for its returns too.
-    if (derivation === STANDARD_HISTORY_6 && deal.role === "bought")
+    if (KINDED.includes(derivation) && deal.role === "bought")
       countReturns(t.returns!, deal.returns as Obj[], window, anchor);
     if (!inWindow(time(deal.agreed_at), window, anchor)) continue;
     t.in_window!.of! += 1;
@@ -750,7 +846,7 @@ function counts(
       if (get(deal, "counterparty_class") === NOT_COUNTED)
         t.shop_preauth!.count! += 1;
     }
-    if (derivation === STANDARD_HISTORY_6) {
+    if (KINDED.includes(derivation)) {
       for (const row of deal.rows as Row[]) {
         t.kind_not_stated!.of! += 1;
         if (row.kind === "not_stated") t.kind_not_stated!.count! += 1;
@@ -766,7 +862,12 @@ function counts(
       for (const d of deal.disputes as Obj[])
         if (d.side === "raised" && d.row_kind === "condition") {
           t.condition_claims!.of! += 1;
-          if (d.outcome === "against") t.condition_claims!.lost! += 1;
+          // SH §16.3: a loss still provisional is not yet a loss.
+          if (
+            d.outcome === "against" &&
+            (derivation !== STANDARD_HISTORY_7 || d.finality === "final")
+          )
+            t.condition_claims!.lost! += 1;
         }
     }
     let result: string;
@@ -780,7 +881,7 @@ function counts(
           if (detail === name) t[name]!.count! += 1;
         }
       t.local_times!.of! += 1;
-      // SH §12: under /4 to /6 a deal with no witnessed time is in local_times whatever its rows say.
+      // SH §12: under /4 to /7 a deal with no witnessed time is in local_times whatever its rows say.
       if (
         rows.some((row) => get(row, "local") === true) ||
         deal.no_witness_time === true
@@ -818,7 +919,11 @@ function counts(
       const tally = disputes[d.side as string]!;
       tally.of += 1;
       tally.by_outcome.of! += 1;
-      tally.by_outcome[d.outcome as string]! += 1;
+      tally.by_outcome[
+        derivation === STANDARD_HISTORY_7 && d.finality !== "none"
+          ? `${d.outcome as string}_${d.finality as string}`
+          : (d.outcome as string)
+      ]! += 1;
       tally.by_forum.of! += 1;
       tally.by_forum[d.forum as string]! += 1;
     }
@@ -926,7 +1031,7 @@ function cardForm(card: unknown, derivation: string): boolean {
       return false;
     if (has(d, "of") && !isNumber(d.of)) return false;
     if (
-      !tallyForm(d.by_outcome, DISPUTE_OUTCOMES) ||
+      !tallyForm(d.by_outcome, disputeOutcomesOf(derivation)) ||
       !tallyForm(d.by_forum, FORUMS)
     )
       return false;
@@ -1065,7 +1170,7 @@ function denominator(card: Obj, derivation: string): boolean {
     const byOutcome = d.by_outcome as Obj;
     const byForum = d.by_forum as Obj;
     if (
-      !partitions(byOutcome, DISPUTE_OUTCOMES) ||
+      !partitions(byOutcome, disputeOutcomesOf(derivation)) ||
       !partitions(byForum, FORUMS)
     )
       return false;
@@ -1075,12 +1180,17 @@ function denominator(card: Obj, derivation: string): boolean {
   // SH §15.3: a condition claim the holder raised is one of its raised
   // disputes. After the loop above, which fails a side with no `of`, so the
   // read below never meets a missing member.
-  if (
-    derivation === STANDARD_HISTORY_6 &&
-    big(tally("condition_claims").of) >
-      big(((card.disputes as Obj).raised as Obj).of)
-  )
-    return false;
+  if (KINDED.includes(derivation)) {
+    const raised = (card.disputes as Obj).raised as Obj;
+    if (big(tally("condition_claims").of) > big(raised.of)) return false;
+    // SH §16.3: a loss counted is a final one the raised disputes hold.
+    if (
+      derivation === STANDARD_HISTORY_7 &&
+      big(tally("condition_claims").lost) >
+        big((raised.by_outcome as Obj).against_final)
+    )
+      return false;
+  }
   return true;
 }
 
@@ -1193,7 +1303,7 @@ export function isStandardHistoryCard(
 
 /**
  * Whether a deal entry has the form the token's recount reads (SH §5.2; under
- * /3, §11.2; under /4 to /6, §12). A page that lists a holder's entries
+ * /3, §11.2; under /4 to /7, §12). A page that lists a holder's entries
  * applies it before drawing one, since the recount runs only with the
  * material {@link checkStandardHistoryCard} needs. Throws
  * {@link StandardHistoryInputError} only for an unknown token.

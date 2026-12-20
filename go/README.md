@@ -123,11 +123,16 @@ window, shop purchases paid up front included, in a `shop_preauth` tally
 (`Derivation5`), or `standard_history/6` (section 15), which is `/5` with the
 counts by kind added in `returns`, `condition_claims`, `deliveries` and
 `kind_not_stated` (`Derivation6`; its deal entries carry `returns`, its rows
-`kind` and `stated_by`, and its disputes `row_kind`).
+`kind` and `stated_by`, and its disputes `row_kind`), or `standard_history/7`
+(section 16), which is `/6` with each ruled dispute counted once as provisional
+or final as of the card's time (`Derivation7`; its disputes carry `finality`,
+`by_outcome` splits into `<outcome>_provisional` and `<outcome>_final`, and
+`condition_claims.lost` counts final losses only; `Finality` is the section
+16.1 rule).
 `/1` to `/5` are at parity with the Python reference
-`agent_action_capsule.standard_history`, `/6` with the company's
-`evidencebook.standard_history`, and all run
-the company-held `standard-history-v0` vectors.
+`agent_action_capsule.standard_history`, and `/6` and `/7` with the company's
+`evidencebook.standard_history`, and all run the company-held
+`standard-history-v0` vectors (`/7`: `vectors-7.json` and `finality-7.json`).
 
 ## Controller binding v0
 
