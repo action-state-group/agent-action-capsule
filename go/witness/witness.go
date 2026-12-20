@@ -146,6 +146,9 @@ type Directory struct {
 // ParseDirectory reads a witness directory file: {"witnesses": [rows]} or a
 // bare array of rows. Numbers are kept as json.Number.
 func ParseDirectory(data []byte) (Directory, error) {
+	if err := canonical.CheckJSONText(data); err != nil {
+		return Directory{}, fmt.Errorf("witness directory is not JSON text: %w", err)
+	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
 	var value interface{}
@@ -559,6 +562,9 @@ func verifyCLL(signed SignedCheckpoint, record map[string]interface{}, key crypt
 // data, nested at most canonical.MaxNestingDepth levels deep, the limit
 // every implementation shares (vectors/json-nesting/).
 func decodeJSON(data []byte) (interface{}, error) {
+	if err := canonical.CheckJSONText(data); err != nil {
+		return nil, err
+	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
 	var value interface{}

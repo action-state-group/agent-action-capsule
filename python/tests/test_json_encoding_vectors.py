@@ -74,3 +74,27 @@ def test_a_capsule_id_that_is_not_a_string_reports_only_field_not_string(value):
     codes = [f.code for f in verify(capsule).findings]
     assert "field_not_string" in codes
     assert "capsule_id_malformed" not in codes
+
+
+@pytest.mark.parametrize(
+    ("value", "code"),
+    [
+        ("NaN", "float_in_digest_field"),
+        ("Infinity", "float_in_digest_field"),
+        ("-Infinity", "float_in_digest_field"),
+        ("1.5", "float_in_digest_field"),
+        ("1e2", "float_in_digest_field"),
+        ('"\\ud800"', "capsule_id_uncomputable"),
+        ('"\\udc00"', "capsule_id_uncomputable"),
+    ],
+)
+def test_non_integer_numbers_and_lone_surrogates_are_refused(value, code):
+    # The reader refuses the text, or reads it and verify reports the code (#1044).
+    base = base_executed()
+    base["effect"]["note"] = "SENTINEL"
+    text = json.dumps(base).replace('"SENTINEL"', value)
+    try:
+        capsule = loads_bounded(text.encode("utf-8"))
+    except ValueError:
+        return
+    assert code in {f.code for f in verify(capsule).findings}

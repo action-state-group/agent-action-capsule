@@ -3,6 +3,10 @@
 package evidencerequest
 
 import (
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -46,5 +50,29 @@ func TestReceivedJSONReadsTheReferenceGrammar(t *testing.T) {
 			assert.Equal(t, want.dup, dup, text)
 			assert.Equal(t, want.bad, bad, text)
 		}
+	}
+}
+
+// vectors/json-encoding/: the received JSON reader reads a JSON text as UTF-8
+// with no byte order mark and refuses the rest (#1044).
+func TestReceivedJSONReadsTheEncodingVectors(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "vectors", "json-encoding", "cases.json"))
+	require.NoError(t, err)
+	var doc struct {
+		Cases []struct {
+			ID     string `json:"id"`
+			Accept bool   `json:"accept"`
+			Hex    string `json:"hex"`
+		} `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &doc))
+	require.Len(t, doc.Cases, 15)
+	for _, c := range doc.Cases {
+		t.Run(c.ID, func(t *testing.T) {
+			data, err := hex.DecodeString(c.Hex)
+			require.NoError(t, err)
+			_, _, _, err = parseReceivedJSON(data)
+			assert.Equal(t, c.Accept, err == nil)
+		})
 	}
 }
