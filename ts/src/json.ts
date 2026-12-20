@@ -84,11 +84,12 @@ export interface DecodeJsonOptions {
   readonly lastDuplicateWins?: boolean;
 }
 
-/** Decode strict JSON without losing number spelling or accepting duplicate names. */
 /**
  * The text of a JSON document held as bytes (vectors/json-encoding/, #1043): UTF-8 with no
- * byte order mark. Invalid UTF-8 and a leading mark (EF BB BF) throw a SyntaxError; UTF-16
- * and UTF-32 are not UTF-8 and throw too. A mark inside a string is ordinary text.
+ * byte order mark. Invalid UTF-8 and a leading mark (EF BB BF) throw a SyntaxError; a mark
+ * inside a string is ordinary text. UTF-16 and UTF-32 with a mark are not UTF-8 and throw
+ * here; without a mark they are valid UTF-8 holding NULs, which the JSON parse after this
+ * call refuses.
  */
 export function utf8JsonText(bytes: Uint8Array): string {
   let text: string;
@@ -102,6 +103,7 @@ export function utf8JsonText(bytes: Uint8Array): string {
   return text;
 }
 
+/** Decode strict JSON without losing number spelling or accepting duplicate names. */
 export function decodeStrictJson(
   input: Uint8Array | string,
   options: DecodeJsonOptions = {},
