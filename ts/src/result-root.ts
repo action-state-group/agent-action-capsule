@@ -4,6 +4,7 @@ import {
   jsonDigest,
   probeEd25519,
   rethrowComputationFailure,
+  utf8JsonText,
   sha256Hex,
 } from "./json.js";
 import {
@@ -1524,8 +1525,6 @@ export {
 /** The evidence-book `record_type` of a record that carries a published capsule as its payloads. */
 export const PUBLISHED_CAPSULE_RECORD_TYPE = "published_capsule";
 
-const utf8 = new TextDecoder("utf-8", { fatal: true });
-
 function base64UrlBytes(value: string): Uint8Array | undefined {
   if (!/^[A-Za-z0-9_-]*$/u.test(value)) return undefined;
   try {
@@ -1698,7 +1697,7 @@ export async function resolveCarriedInput(
     }
     let value: unknown;
     try {
-      value = JSON.parse(utf8.decode(bytes));
+      value = JSON.parse(utf8JsonText(bytes));
     } catch {
       continue; /* not JSON: the producer envelope */
     }
@@ -1726,7 +1725,7 @@ export async function resolveCarriedInput(
     const bytes = base64UrlBytes(attached);
     if (bytes === undefined) return { state: "disclosure_mismatch" };
     try {
-      const value: unknown = JSON.parse(utf8.decode(bytes));
+      const value: unknown = JSON.parse(utf8JsonText(bytes));
       if ((await jsonDigest(value)) === committed)
         return { state: "disclosed", payload: value };
     } catch (error) {

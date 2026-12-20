@@ -128,6 +128,7 @@ COUNTERS = {
     "vectors/evidence-layer/retention/": lambda: cases("vectors/evidence-layer/retention/cases.json"),
     "vectors/cll-material/": lambda: cases("vectors/cll-material/cases.json"),
     "vectors/anchor-witness-v1/": lambda: cases("vectors/anchor-witness-v1/vectors.json"),
+    "vectors/json-encoding/": lambda: cases("vectors/json-encoding/cases.json"),
     "vectors/json-nesting/": lambda: cases("vectors/json-nesting/cases.json"),
     "vectors/cbor-nesting/": lambda: cases("vectors/cbor-nesting/cases.json"),
     "vectors/cbor-request-model/": lambda: cases("vectors/cbor-request-model/cases.json"),

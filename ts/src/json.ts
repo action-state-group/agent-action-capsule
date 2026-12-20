@@ -8,7 +8,9 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
-const utf8 = new TextDecoder("utf-8", { fatal: true });
+// ignoreBOM keeps a leading U+FEFF in the text, so it can be refused: a TextDecoder
+// otherwise drops it, and a Capsule with a mark would read here but not in Go or Rust.
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const encoder = new TextEncoder();
 const numberToken = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/;
 
@@ -82,16 +84,37 @@ export interface DecodeJsonOptions {
   readonly lastDuplicateWins?: boolean;
 }
 
+/**
+ * The text of a JSON document held as bytes (vectors/json-encoding/, #1043): UTF-8 with no
+ * byte order mark. Invalid UTF-8 and a leading mark (EF BB BF) throw a SyntaxError; a mark
+ * inside a string is ordinary text. UTF-16 and UTF-32 with a mark are not UTF-8 and throw
+ * here; without a mark they are valid UTF-8 holding NULs, which the JSON parse after this
+ * call refuses.
+ */
+export function utf8JsonText(bytes: Uint8Array): string {
+  let text: string;
+  try {
+    text = utf8.decode(bytes);
+  } catch (error) {
+    throw new SyntaxError(`invalid UTF-8: ${String(error)}`);
+  }
+  if (text.charCodeAt(0) === 0xfeff)
+    throw new SyntaxError("JSON text starts with a byte order mark");
+  return text;
+}
+
 /** Decode strict JSON without losing number spelling or accepting duplicate names. */
 export function decodeStrictJson(
   input: Uint8Array | string,
   options: DecodeJsonOptions = {},
 ): ParsedJson {
   let text: string;
-  try {
-    text = typeof input === "string" ? input : utf8.decode(input);
-  } catch (error) {
-    throw new SyntaxError(`invalid UTF-8: ${String(error)}`);
+  if (typeof input === "string") {
+    if (input.charCodeAt(0) === 0xfeff)
+      throw new SyntaxError("JSON text starts with a byte order mark");
+    text = input;
+  } else {
+    text = utf8JsonText(input);
   }
   let offset = 0;
   const ws = (): void => {

@@ -346,7 +346,10 @@ def test_malformed_capsule_id_does_not_trigger_derived_identity_findings(execute
     capsule = dict(executed, capsule_id=capsule_id)
     result = verify(capsule)
     result_codes = codes(result)
-    assert "capsule_id_malformed" in result_codes
+    # A string that is not 64 lowercase hex is malformed; a value that is not a string is only
+    # field_not_string, as Go, Rust and TypeScript report it (#1043).
+    assert ("capsule_id_malformed" in result_codes) == isinstance(capsule_id, str)
+    assert "field_not_string" in result_codes or isinstance(capsule_id, str)
     assert "capsule_id_mismatch" not in result_codes
     assert "capsule_id_uncomputable" not in result_codes
     assert result.capsule_id is None

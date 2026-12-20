@@ -72,6 +72,11 @@ same-commit files in CI.
   malformed, and a value past the limit has no RFC 8785 form; `spec/interop-profile-v1.md` §5.2
   states the limit (#498);
   `python/scripts/generate_json_nesting_vectors.py` regenerates them.
+- `json-encoding/`: the text encoding every implementation shares: a JSON text
+  is UTF-8 with no byte order mark; a leading EF BB BF, UTF-16, UTF-32 and
+  invalid UTF-8 are refused as malformed, for records, Bundles and Bundle
+  fragments (#1043);
+  `python/scripts/generate_json_encoding_vectors.py` regenerates them.
 - `cbor-nesting/`: the CBOR counterpart: a request nested 128 levels deep (an
   array, a map or a tag around an item is one level) is read by every CBOR
   reader, 129 levels is refused as malformed (#504);
