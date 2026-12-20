@@ -47,3 +47,35 @@ fn json_encoding_vectors_as_bundle_fragments() {
         }
     }
 }
+
+/// A number that is not an integer and a lone surrogate escape (#1044): the
+/// decoder refuses the text, or reads it and `verify` reports the code. The
+/// same cases run in Go, Python and TypeScript.
+#[test]
+fn non_integer_numbers_and_lone_surrogates_are_refused() {
+    use agent_action_capsule::verify::verify;
+    let cases = [
+        ("NaN", "float_in_digest_field"),
+        ("Infinity", "float_in_digest_field"),
+        ("-Infinity", "float_in_digest_field"),
+        ("1.5", "float_in_digest_field"),
+        ("1e2", "float_in_digest_field"),
+        ("\"\\ud800\"", "capsule_id_uncomputable"),
+        ("\"\\udc00\"", "capsule_id_uncomputable"),
+    ];
+    for (value, code) in cases {
+        let text = format!(
+            "{{\"capsule_id\":\"sha256:{}\",\"model_attestation\":{{\"k\":{value}}}}}",
+            "0".repeat(64)
+        );
+        let Ok(capsule) = decode_capsule_json(text.as_bytes()) else {
+            continue;
+        };
+        let found = verify(&capsule, None);
+        assert!(
+            found.findings.iter().any(|f| f.code == code),
+            "{value}: {:?}",
+            found.findings.iter().map(|f| &f.code).collect::<Vec<_>>()
+        );
+    }
+}

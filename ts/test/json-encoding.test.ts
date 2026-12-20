@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { decodeFragment } from "../src/bundle.js";
 import { decodeStrictJson, jcs, sha256Hex, utf8JsonText } from "../src/json.js";
-import { decodeCapsuleJson } from "../src/verify.js";
+import { decodeCapsuleJson, verifyClass1 } from "../src/verify.js";
 
 // vectors/json-encoding/ (#1043): a JSON text is UTF-8 with no byte order mark;
 // a leading EF BB BF, UTF-16, UTF-32 and invalid UTF-8 are refused as malformed,
@@ -73,6 +73,34 @@ describe("json-encoding vectors", () => {
       );
       expect(source).toContain("utf8JsonText(");
       expect(source).not.toContain("TextDecoder(");
+    });
+  }
+});
+
+// A number that is not an integer and a lone surrogate escape (#1044): the
+// reader refuses the text, or reads it and verifyClass1 reports the code. The
+// same cases run in Go, Python and Rust.
+describe("non-integer numbers and lone surrogate escapes", () => {
+  const cases: readonly [string, string, string][] = [
+    ["NaN", "NaN", "float_in_digest_field"],
+    ["Infinity", "Infinity", "float_in_digest_field"],
+    ["-Infinity", "-Infinity", "float_in_digest_field"],
+    ["a fraction", "1.5", "float_in_digest_field"],
+    ["an exponent", "1e2", "float_in_digest_field"],
+    ["a lone high surrogate", '"\\ud800"', "capsule_id_uncomputable"],
+    ["a lone low surrogate", '"\\udc00"', "capsule_id_uncomputable"],
+  ];
+  for (const [name, value, code] of cases) {
+    it(`refuses ${name}`, async () => {
+      const text = `{"capsule_id":"sha256:${"0".repeat(64)}","model_attestation":{"k":${value}}}`;
+      let capsule;
+      try {
+        capsule = decodeCapsuleJson(text);
+      } catch {
+        return;
+      }
+      const codes = (await verifyClass1(capsule)).findings.map((f) => f.code);
+      expect(codes).toContain(code);
     });
   }
 });

@@ -1,25 +1,30 @@
 # JSON text encoding
 
-The readers of a Capsule, a record or a Bundle, and of a Bundle's base64url
-fragment (Python `loads_bounded`, TypeScript `decodeCapsuleJson` and `decodeFragment`,
-Go `DecodeCapsuleJSON`, Rust `decode_capsule_json`), read a JSON text as UTF-8 with no byte order mark and refuses
-anything else as malformed input, so one file never reads differently across
-them (#1043). Other JSON readers in this repository are tracked in
-[#1044](https://github.com/action-state-group/agent-action-capsule/issues/1044). RFC 8259 section 8.1 requires UTF-8
-for text exchanged between systems and only lets a parser ignore a leading
-byte order mark; refusing it is this profile's stated choice. The normative
-text is planned for draft-mih-scitt-agent-action-capsule-08 (the posted -07 has
-none); this directory holds the vectors.
+A JSON text under the profile is UTF-8 with no byte order mark, and a
+verifier refuses anything else as malformed input before any check
+(`spec/draft-mih-scitt-agent-action-capsule-08.md`, the paragraph on JSON text
+encoding). The readers of a Capsule, a record or a Bundle, and of a Bundle's
+base64url fragment (Python `loads_bounded`, TypeScript `decodeCapsuleJson` and
+`decodeFragment`, Go `DecodeCapsuleJSON`, Rust `decode_capsule_json`) follow it
+([#1043](https://github.com/action-state-group/agent-action-capsule/issues/1043)),
+and so do the other JSON readers in this repository: Go settlement and witness,
+and the Evidence Request readers (Rust `strict_json`, Go `interop_json`, Python
+`parse_json`;
+[#1044](https://github.com/action-state-group/agent-action-capsule/issues/1044)).
+RFC 8259 section 8.1 requires UTF-8 for text exchanged between systems and only
+lets a parser ignore a leading byte order mark; refusing it is this profile's
+stated choice. This directory holds the vectors.
 
 - A reader refuses a leading EF BB BF, UTF-16 (with or without a mark),
   UTF-32 (with or without a mark) and invalid UTF-8, including the UTF-8
   form of an unpaired surrogate, as it refuses other malformed input.
 - A byte order mark inside a string, as an escape (`\ufeff`) or as a literal
   character, is ordinary text and is accepted.
-- The stage at which a reader refuses may differ: a reader may refuse a text
-  while decoding or when it checks the value, as long as no reader accepts it.
+- A reader refuses these texts while decoding, not at a later check.
   `NaN`, `Infinity`, other floats and escaped unpaired surrogates are outside
-  this set; their handling per reader is tracked in #1044.
+  this set: each language's encoding test (Python, TypeScript, Go and Rust)
+  runs them and requires the reader to refuse them at decode or `verify` to
+  report `float_in_digest_field` or `capsule_id_uncomputable`.
 - The WebAuthn client data of a person signature is a separate rule
   (`spec/person-signature-v0.md`, section 6.2, step 5): a verifier removes a
   leading mark there and `valid-client-data-bom` stays accepted.

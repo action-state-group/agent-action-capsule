@@ -840,6 +840,9 @@ func x402Scheme(legs []map[string]interface{}, objects map[string][]byte) interf
 // nests more than canonical.MaxNestingDepth levels deep (as Rust and Python
 // read it; vectors/json-nesting/).
 func decodeJSON(data []byte) interface{} {
+	if canonical.CheckJSONText(data) != nil {
+		return nil
+	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
 	var value interface{}

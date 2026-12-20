@@ -112,7 +112,7 @@ of any positive vector's `input.json`, run the language's command, then
 | `vectors/registry-conformance/` | `spec/REGISTRY.md` | verify | 26 |
 | `vectors/cbor-nesting/` | `spec/interop-profile-v1.md` §5.2 (CBOR nesting limit) | record, verify | 9 |
 | `vectors/cbor-request-model/` | `spec/interop-profile-v1.md` §5.2 (CBOR request data model) | record, verify | 18 |
-| `vectors/json-encoding/` | RFC 8259 §8.1; the rule is planned for `draft-mih-scitt-agent-action-capsule-08` (the posted -07 has none) (#1043) | record, verify | 15 |
+| `vectors/json-encoding/` | RFC 8259 §8.1; `spec/draft-mih-scitt-agent-action-capsule-08.md` (JSON text encoding) (#1043, #1044) | record, verify | 15 |
 | `vectors/json-nesting/` | `draft-mih-scitt-agent-action-capsule-06` (Conventions, JSON nesting limit); `spec/interop-profile-v1.md` §5.2 | record, verify | 9 |
 
 Counts that are not a set's own case list: `vectors/cross-language/` is the 54

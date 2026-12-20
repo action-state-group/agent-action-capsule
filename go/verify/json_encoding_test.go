@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/bundle"
@@ -77,6 +78,34 @@ func TestDecodeFragmentEncodingVectors(t *testing.T) {
 			have, err := json.Marshal(got)
 			require.NoError(t, err)
 			assert.JSONEq(t, string(want), string(have))
+		})
+	}
+}
+
+// A number that is not an integer and a lone surrogate escape are refused by
+// DecodeCapsuleJSON, or decoded and then reported by Verify under the stated
+// code (#1044; the same cases run in Python, TypeScript and Rust).
+func TestNonIntegerNumbersAndLoneSurrogatesAreRefused(t *testing.T) {
+	for _, c := range []struct{ name, value, code string }{
+		{"nan", `NaN`, "float_in_digest_field"},
+		{"infinity", `Infinity`, "float_in_digest_field"},
+		{"negative-infinity", `-Infinity`, "float_in_digest_field"},
+		{"fraction", `1.5`, "float_in_digest_field"},
+		{"exponent", `1e2`, "float_in_digest_field"},
+		{"lone-high-surrogate", `"\ud800"`, "capsule_id_uncomputable"},
+		{"lone-low-surrogate", `"\udc00"`, "capsule_id_uncomputable"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			text := []byte(`{"capsule_id":"sha256:` + strings.Repeat("0", 64) + `","model_attestation":{"k":` + c.value + `}}`)
+			capsule, err := verify.DecodeCapsuleJSON(text)
+			if err != nil {
+				return
+			}
+			var codes []string
+			for _, f := range verify.Verify(capsule, nil, nil).Findings {
+				codes = append(codes, f.Code)
+			}
+			assert.Contains(t, codes, c.code)
 		})
 	}
 }

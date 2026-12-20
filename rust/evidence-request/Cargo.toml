@@ -68,6 +68,10 @@ name = "acceptance_vectors"
 required-features = ["acceptance"]
 
 [[test]]
+name = "json_text"
+required-features = ["acceptance"]
+
+[[test]]
 name = "receipt_vectors"
 required-features = ["receipt"]
 
