@@ -283,12 +283,12 @@ escape (`\ufeff`) or as a character, is ordinary text and is read as such.
 {{RFC8259}}, Section 8.1, requires UTF-8 for JSON exchanged between
 systems outside a closed ecosystem and only allows a parser to ignore a
 leading byte order mark; this profile requires UTF-8 in every case and
-refuses the mark, so that every verifier reads the same bytes the same way. The stage at which a verifier refuses
-`NaN`, `Infinity`, a floating-point value or an escaped unpaired surrogate
-is not fixed: a verifier may refuse it while decoding or at verification,
-as long as it refuses it. This paragraph does not govern the WebAuthn
-client data of a person signature, which the document that defines person
-signatures reads under its own rule. A conformance vector set for this rule is maintained at
+refuses the mark, so that every verifier reads the same bytes the same way.
+Where this document has a verifier refuse a value, such as a floating-point
+value in digest-bearing material, it may do so while decoding or at
+verification. This paragraph does not govern the WebAuthn client data of a
+person signature, which the document that defines person signatures reads
+under its own rule. A conformance vector set for this rule is maintained at
 `vectors/json-encoding/` in this document's source repository.
 
 Where this document or a document that cites this section requires strict
@@ -2523,9 +2523,9 @@ before publication.
 * JSON text encoding: a JSON text is UTF-8 with no byte order mark. A
   verifier rejects invalid UTF-8, a leading EF BB BF, UTF-16 and UTF-32 as
   malformed input before any check, for a Capsule, a record, a Bundle and a
-  Bundle's base64url fragment alike; a verifier may refuse `NaN`,
-  `Infinity`, a floating-point value or an escaped unpaired surrogate while
-  decoding or at verification ({{conventions}}). Earlier revisions did not
+  Bundle's base64url fragment alike; a verifier may refuse a value this
+  document has it refuse, such as a floating-point value in digest-bearing
+  material, while decoding or at verification ({{conventions}}). Earlier revisions did not
   say, and the Python and TypeScript reference readers accepted a byte
   order mark (Python also UTF-16 and UTF-32). A JSON text with a leading
   byte order mark, or encoded as UTF-16 or UTF-32, that a verifier read
