@@ -130,9 +130,9 @@ or final as of the card's time (`Derivation7`; its disputes carry `finality`,
 `condition_claims.lost` counts final losses only; `Finality` is the section
 16.1 rule).
 `/1` to `/5` are at parity with the Python reference
-`agent_action_capsule.standard_history`, `/6` and `/7` with the company's
-`evidencebook.standard_history`, and all run
-the company-held `standard-history-v0` vectors.
+`agent_action_capsule.standard_history`, and `/6` and `/7` with the company's
+`evidencebook.standard_history`. `/1` to `/6` run the company-held
+`standard-history-v0` vectors; `/7` runs its finality cases and one card case.
 
 ## Controller binding v0
 
