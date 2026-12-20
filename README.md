@@ -113,7 +113,7 @@ release, clone without `--branch` and run `pip install -e python`.
 
 - **Datatracker:** https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule/
   — the authoritative version. **-06** is the current posted revision.
-- **Editor's source (this repo):** [`spec/draft-mih-scitt-agent-action-capsule-07.md`](spec/draft-mih-scitt-agent-action-capsule-07.md)
+- **Editor's source (this repo):** [`spec/draft-mih-scitt-agent-action-capsule-08.md`](spec/draft-mih-scitt-agent-action-capsule-08.md)
   (kramdown-rfc source).
 - **Registry of record:** [`spec/REGISTRY.md`](spec/REGISTRY.md) — the interim
   registry for the seven profile vocabularies until IANA registries are
