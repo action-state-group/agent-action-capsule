@@ -161,6 +161,26 @@ func TestCheck7Recount(t *testing.T) {
 		require.NoError(t, err)
 		assert.JSONEq(t, string(c.Card), string(derived))
 	})
+	// A raised condition claim lost with a final ruling is in lost (SH §16.3):
+	// with deal-602's ruling final and the card's split updated, the recount
+	// holds only if lost is 1.
+	t.Run("a final raised condition loss counts in lost", func(t *testing.T) {
+		deals := deals7(t, "deal-602", 0, func(d map[string]any) { d["finality"] = "final" })
+		final := func(lost int) []byte {
+			return card7(t, func(card map[string]any) {
+				bo := card["disputes"].(map[string]any)["raised"].(map[string]any)["by_outcome"].(map[string]any)
+				bo["against_provisional"] = 0
+				bo["against_final"] = 1
+				card["condition_claims"].(map[string]any)["lost"] = lost
+			})
+		}
+		p, err := standardhistory.CheckAs(standardhistory.Derivation7, final(0), &c.Policy, &c.AsOf, deals)
+		require.NoError(t, err)
+		assert.Equal(t, standardhistory.Fail, p["counts_recompute"], "lost 0 for a final loss")
+		p, err = standardhistory.CheckAs(standardhistory.Derivation7, final(1), &c.Policy, &c.AsOf, deals)
+		require.NoError(t, err)
+		assert.True(t, standardhistory.IsStandard(p), "%v", p)
+	})
 	for name, tc := range map[string]struct {
 		deal string
 		edit func(d map[string]any)

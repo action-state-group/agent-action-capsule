@@ -1,6 +1,6 @@
 // standard_history/7 (SH §16), as go/standardhistory/standardhistory7_test.go
 // reads it. go/standardhistory/testdata/finality-7.json and
-// provisional-final-card.json are copied from evidencebook
+// provisional-final-case.json are copied from evidencebook
 // testdata/standard-history-v0 (finality-7.json, and the inputs of the case
 // provisional-and-final in vectors-7.json) at evidencebook 962129bce.
 import { readFileSync } from "node:fs";
@@ -144,6 +144,28 @@ describe("standard_history/7 recount", () => {
   it("intact deals recount to the card", () => {
     const p = check("deal-308", () => {});
     for (const k of Object.keys(p)) expect(p[k as keyof typeof p]).toBe("PASS");
+  });
+  // A raised condition claim lost with a final ruling is in lost (SH §16.3):
+  // with deal-602's ruling final and the card's split updated, the recount
+  // holds only if lost is 1.
+  it("a final raised condition loss counts in lost", () => {
+    const run = (lost: number) => {
+      const c = load();
+      for (const d of c.deals as Obj[])
+        if (d.deal === "deal-602") d.disputes[0].finality = "final";
+      const bo = c.card.disputes.raised.by_outcome;
+      bo.against_provisional = 0;
+      bo.against_final = 1;
+      c.card.condition_claims.lost = lost;
+      return checkStandardHistoryCard(c.card, {
+        derivation: STANDARD_HISTORY_7,
+        policy: c.policy,
+        asOf: c.as_of,
+        deals: c.deals,
+      });
+    };
+    expect(run(0).counts_recompute).toBe("FAIL");
+    for (const v of Object.values(run(1))) expect(v).toBe("PASS");
   });
   const recount: [string, string, (d: Obj) => void][] = [
     [
