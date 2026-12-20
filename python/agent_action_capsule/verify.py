@@ -595,7 +595,7 @@ def _verify(capsule, findings, index, registries) -> VerificationResult:
             findings.append(Finding("field_not_string", f"{fld} MUST be a string (§5.1)", check=1))
     cid = capsule.get("capsule_id")
     carried_id = cid if is_hex64(cid) else None
-    if cid is not None and carried_id is None:
+    if isinstance(cid, str) and carried_id is None:
         findings.append(Finding("capsule_id_malformed", "capsule_id MUST be 64 lowercase hex (§5.1)", check=1))
     at = capsule.get("action_type")
     if at is not None and at not in ("fyi", "decide"):

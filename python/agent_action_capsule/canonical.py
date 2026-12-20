@@ -144,15 +144,25 @@ def json_text_too_deep(text: str) -> bool:
 def loads_bounded(data: str | bytes | bytearray, **kwargs: Any) -> Any:
     """``json.loads`` for text nested at most MAX_NESTING_DEPTH levels deep.
 
-    Deeper text raises NestingTooDeepError (a ValueError) before
+    Bytes are read as UTF-8 with no byte order mark (#1043): a leading EF BB BF,
+    UTF-16, UTF-32 and invalid UTF-8 raise ValueError, as in Go, Rust and
+    TypeScript. Deeper text raises NestingTooDeepError (a ValueError) before
     ``json.loads`` runs, so it never raises RecursionError.
     """
-    # Scan the text exactly as json.loads would decode bytes (it detects UTF-8, UTF-16
-    # and UTF-32), then hand it the original so the accepted encodings do not change.
-    text = data if isinstance(data, str) else bytes(data).decode(json.detect_encoding(data), "surrogatepass")
+    if isinstance(data, (bytes, bytearray)):
+        # Strict UTF-8 (no surrogatepass, no encoding detection): an ``ed a0 80`` string
+        # must not reach json.loads as a lone surrogate.
+        try:
+            text = bytes(data).decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"JSON text is not UTF-8: {exc}") from exc
+    else:
+        text = data
+    if text.startswith("\ufeff"):
+        raise ValueError("JSON text starts with a byte order mark")
     if json_text_too_deep(text):
         raise NestingTooDeepError(f"JSON text is nested more than {MAX_NESTING_DEPTH} levels deep")
-    return json.loads(data, **kwargs)
+    return json.loads(text, **kwargs)
 
 
 def _jcs_string(s: str) -> str:

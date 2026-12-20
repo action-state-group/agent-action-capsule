@@ -34,6 +34,7 @@ import {
   sha256Hex,
   type ParsedJson,
   rethrowComputationFailure,
+  utf8JsonText,
 } from "./json.js";
 import { nestedTooDeep } from "./nesting.js";
 import { verifyProducerEnvelope } from "./producer-envelope-verification.js";
@@ -648,10 +649,9 @@ async function wrappedFailures(
   return out;
 }
 
-const utf8 = new TextDecoder("utf-8", { fatal: true });
 /** JSON nested at most MAX_NESTING_DEPTH levels deep, as Go, Python and Rust read it. */
 const parseJson = (bytes: Uint8Array): unknown => {
-  const value: unknown = JSON.parse(utf8.decode(bytes));
+  const value: unknown = JSON.parse(utf8JsonText(bytes));
   if (nestedTooDeep(value)) throw new SyntaxError("JSON nested too deeply");
   return value;
 };

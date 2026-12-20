@@ -29,6 +29,7 @@ import {
   errorName,
   platformCall,
   rethrowComputationFailure,
+  utf8JsonText,
 } from "./json.js";
 import { nestedTooDeep } from "./nesting.js";
 import {
@@ -550,9 +551,7 @@ export async function verifyRekorReceipt(
     )
       return fail("signedEntryTimestamp does not verify under the Rekor key");
     const entry: unknown = JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(
-        base64Canonical(receipt.body),
-      ),
+      utf8JsonText(base64Canonical(receipt.body)),
     );
     // The limit Go, Python and Rust read the body with (vectors/json-nesting/).
     if (nestedTooDeep(entry))

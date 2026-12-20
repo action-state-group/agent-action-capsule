@@ -182,11 +182,13 @@ def test_a_standard_history_card_past_the_limit_is_read_without_recursion_error(
         assert result == check_card(_arrays(MAX_NESTING_DEPTH + 1))
 
 
-def test_loads_bounded_keeps_the_encodings_json_loads_accepts():
+def test_loads_bounded_reads_utf8_only():
     from agent_action_capsule.canonical import loads_bounded
 
-    assert loads_bounded("[1]".encode("utf-16")) == [1]
     assert loads_bounded('["é"]'.encode()) == ["é"]
+    for data in ("[1]".encode("utf-16"), "[1]".encode("utf-32"), b"\xef\xbb\xbf[1]"):
+        with pytest.raises(ValueError):
+            loads_bounded(data)
 
 
 def test_the_cli_reads_a_file_past_the_limit_without_recursion_error(tmp_path):
