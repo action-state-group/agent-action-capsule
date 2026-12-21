@@ -1,0 +1,9 @@
+{
+  "description": "Twin (a): the same call, with the revocation signed after the receipted action time. The answer is yes.",
+  "failed_stage": null,
+  "permitted": "yes",
+  "provenance": "spec-derived",
+  "status": "candidate",
+  "verified": true,
+  "what_capsule_id_recomputed": "46f9df989999cc630ff2855ad3beab17b3d8a88482f251ee06efef952720617f"
+}

@@ -83,7 +83,7 @@ What a case's expected result makes normative:
 | Disclosure Envelope | `ok`; the wrapped Capsule's result, as for the capsule draft; `disclosures_checked` and `disclosures_matched`; each `disclosure_findings` member and code | severity, `detail` |
 | Evidence Layer | `valid`; the recomputed padding `capsule_id` | `reason` and `member`: the draft states the rules but names no codes |
 | Settlement Records | `conforming`; each `failures` code the draft's Failures table defines; each settlement's derived payment and delivery state | informational findings (the state they lead to, `unjoined`, still counts); `capsule_invalid`, `envelope_invalid` and `envelope_key_unresolved`, which the draft does not define |
-| Composition | in `vectors/interop/`: `verified` and the stage that fails | everything else |
+| Composition | in `vectors/interop/`: `verified` and the stage that fails; for the candidate revoked-grant cases (`composition-grant-*` and the `neg-composition-` grant, receipt and revocation cases) also `permitted`, which the three twins differ in | everything else |
 | Bilateral Attestation | as for the capsule draft | as for the capsule draft |
 
 The capsule draft also has a verifier report derived modes (`attestation_mode`,
@@ -292,7 +292,14 @@ Vectors are missing for:
   pins -00, and the draft calls it a candidate until a second party runs it.
   There is no -02 pack, so -02 conformance cannot be tested yet. The 11 cases in
   `vectors/interop/` test joins to a Capsule only. Runs by the draft's
-  co-authors are not counted as independent.
+  co-authors are not counted as independent. One candidate case sits beside
+  them, a grant revoked before the action ran
+  (`vectors/interop/composition/REVOKED-GRANT.md`): three cases with their
+  answers (no, yes, undecided) and fifteen that must fail at a named stage. The
+  fifteen are the other `neg-` directories counted in `VECTORS.md` for
+  `vectors/interop/`, so its 26 are the 11 earlier cases and these fifteen. Its
+  grant, revocation and time receipt are local to the case, no run by a second
+  party exists, and it does not make a -02 pack.
 - **Bilateral Attestation.** No corpus of its own. The only cases are four in the
   capsule set: `pos-cross-party-full-bilateral`,
   `pos-cross-party-acknowledged-receipt`, `pos-cross-party-unilateral-fallback`

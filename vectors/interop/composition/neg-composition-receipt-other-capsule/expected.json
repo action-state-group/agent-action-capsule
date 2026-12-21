@@ -1,0 +1,8 @@
+{
+  "description": "A validly signed receipt over another capsule.",
+  "failed_stage": "receipt_covers_capsule",
+  "permitted": null,
+  "provenance": "spec-derived",
+  "status": "candidate",
+  "verified": false
+}

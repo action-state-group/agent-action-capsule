@@ -1,0 +1,8 @@
+{
+  "description": "A revocation signed by a key other than the grant's issuer.",
+  "failed_stage": "revocation_signature",
+  "permitted": null,
+  "provenance": "spec-derived",
+  "status": "candidate",
+  "verified": false
+}

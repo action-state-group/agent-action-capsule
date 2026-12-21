@@ -1,0 +1,8 @@
+{
+  "description": "A well-formed receipt signed by a key that is not the pinned time attestor.",
+  "failed_stage": "receipt_signature",
+  "permitted": null,
+  "provenance": "spec-derived",
+  "status": "candidate",
+  "verified": false
+}

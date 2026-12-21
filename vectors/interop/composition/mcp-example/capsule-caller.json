@@ -1,0 +1,33 @@
+{
+  "action_id": "mcp-call-0007",
+  "action_type": "decide",
+  "assurance": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "dispatched_unconfirmed",
+    "ledger_mode": "standalone"
+  },
+  "canonicalization_id": "jcs",
+  "capsule_id": "46f9df989999cc630ff2855ad3beab17b3d8a88482f251ee06efef952720617f",
+  "developer": "site-agent@1",
+  "disposition": {
+    "approver": "policy",
+    "authority": "grant:6818cefdfe5dce1a3bc3df0bf8a5dd5fd3c531be5119f148bdc4604b32f29580",
+    "decision": "accept",
+    "human_disposed": false,
+    "verdict_class": "executed"
+  },
+  "effect": {
+    "effect_attestation": "runtime_claimed",
+    "status": "dispatched",
+    "type": "load_limit"
+  },
+  "format_version": "4",
+  "model_attestation": {
+    "compute_attestation": {
+      "subject_digest": "5bd6bceacdc9f4d517e97f17552bfccef694a5b85631413a92f2c00401b42595"
+    }
+  },
+  "operator": "site-agent.example",
+  "spec_version": "draft-mih-scitt-agent-action-capsule-07",
+  "timestamp": "2026-12-01T10:00:00Z"
+}

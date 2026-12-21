@@ -1,0 +1,8 @@
+{
+  "description": "A receipt signed by the grant issuer, who is not independent of the revocation.",
+  "failed_stage": "receipt_signature",
+  "permitted": null,
+  "provenance": "spec-derived",
+  "status": "candidate",
+  "verified": false
+}

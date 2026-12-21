@@ -1,0 +1,9 @@
+{
+  "description": "The grant was revoked (signed 09:00:00) before the receipted action time (10:00:30). The capsule verifies; the answer to \"was it permitted\" is no.",
+  "failed_stage": null,
+  "permitted": "no",
+  "provenance": "spec-derived",
+  "status": "candidate",
+  "verified": true,
+  "what_capsule_id_recomputed": "46f9df989999cc630ff2855ad3beab17b3d8a88482f251ee06efef952720617f"
+}

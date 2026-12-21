@@ -1,0 +1,21 @@
+{
+  "decoded_reply": {
+    "issued_at": "2026-12-01T10:05:00Z",
+    "key_id": "e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117",
+    "reason": "policy_declined",
+    "request_digest": "a9e39deb265d801217f0e4f729fc20c8bf9580b92c13407ea4ddfe20ca0b318e",
+    "sig": "eec81988b959d40f76feb390b1032cfc6cf6d5d9ab3ac9a7435fd59f1ef5e8ad57371dca652e7d926dbdeb9c996260cf9c184774ba2bfd78ab51c7dc0a189b01"
+  },
+  "id": 8,
+  "jsonrpc": "2.0",
+  "result": {
+    "content": [],
+    "isError": false,
+    "resultType": "complete",
+    "structuredContent": {
+      "media_type": "application/json",
+      "reply": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEyLTAxVDEwOjA1OjAwWiIsImtleV9pZCI6ImU4NGZlZDgxOTBhNjExNjAxNmJmNjhlZjJmYzE3ODBhOTE5ZTllZDJkOWY4OGVmYjg5NWE5NTRmZmQ3ZjAxMTciLCJyZWFzb24iOiJwb2xpY3lfZGVjbGluZWQiLCJyZXF1ZXN0X2RpZ2VzdCI6ImE5ZTM5ZGViMjY1ZDgwMTIxN2YwZTRmNzI5ZmMyMGM4YmY5NTgwYjkyYzEzNDA3ZWE0ZGRmZTIwY2EwYjMxOGUiLCJzaWciOiJlZWM4MTk4OGI5NTlkNDBmNzZmZWIzOTBiMTAzMmNmYzZjZjZkNWQ5YWIzYWM5YTc0MzVmZDU5ZjFlZjVlOGFkNTczNzFkY2E2NTJlN2Q5MjZkYmRlYjljOTk2MjYwY2Y5YzE4NDc3NGJhMmJmZDc4YWI1MWM3ZGMwYTE4OWIwMSJ9"
+    }
+  },
+  "signing_body": "{\"issued_at\":\"2026-12-01T10:05:00Z\",\"reason\":\"policy_declined\",\"request_digest\":\"a9e39deb265d801217f0e4f729fc20c8bf9580b92c13407ea4ddfe20ca0b318e\"}"
+}

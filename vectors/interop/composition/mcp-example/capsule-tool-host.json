@@ -1,0 +1,21 @@
+{
+  "action_id": "mcp-call-0007/host",
+  "action_type": "fyi",
+  "assurance": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "canonicalization_id": "jcs",
+  "capsule_id": "d7965fb076dd745abe6454042115efa89046bc94c40c615bd0fa9e675c8ad8aa",
+  "developer": "tool-host@1",
+  "format_version": "4",
+  "model_attestation": {
+    "compute_attestation": {
+      "subject_digest": "5bd6bceacdc9f4d517e97f17552bfccef694a5b85631413a92f2c00401b42595"
+    }
+  },
+  "operator": "tool-host.example",
+  "spec_version": "draft-mih-scitt-agent-action-capsule-07",
+  "timestamp": "2026-12-01T10:00:02Z"
+}
