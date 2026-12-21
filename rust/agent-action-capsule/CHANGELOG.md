@@ -8,7 +8,7 @@ Tag `crates/agent-action-capsule-v0.22.0`. Everything after `crates/agent-action
 
 - **Breaking:** the `bundle` feature moves to checkpointed-local-log 0.13 (from 0.12), the version evidence-request's keyed history card check needs. A caller that passes its own CLL backend to `proof_source_from_cll` (CLL's `EntrySource` and `CheckpointStateStore`) must move to 0.13 too. So must a caller that builds `bundle::TrustedKey`, which is CLL's type, from its own CLL dependency, or it can use `bundle::TrustedKey` itself. Nothing else changes for the Bundle, and there is no wire or specification change ([#1068](https://github.com/action-state-group/agent-action-capsule/issues/1068)).
 
-- Tests and doc comments only. The JSON decoder and the Bundle fragment reader are tested against every `vectors/json-encoding/` case, which refuses a byte order mark, UTF-16, UTF-32 and invalid UTF-8 (#1045). They are also tested to refuse non-integer numbers and lone surrogate escapes (#1047). `BuildOptions.producer_key` is documented as the Ed25519 key the producer countersigns with, and a new test builds and strictly verifies a Bundle over ML-DSA records (#1065).
+- Tests and doc comments only. The JSON decoder and the Bundle fragment reader are tested against every `vectors/json-encoding/` case, which refuses a byte order mark, UTF-16, UTF-32 and invalid UTF-8 (#1045). The Capsule decoder and `verify` are tested together to refuse non-integer numbers and lone surrogate escapes (#1047). `BuildOptions.producer_key` is documented as the Ed25519 key the producer countersigns with, and a new test builds and strictly verifies a Bundle over ML-DSA records (#1065).
 
 ## 0.21.0 — 2026-12-18
 
