@@ -10,9 +10,9 @@ The capsule (WHAT) verifies in every decided case. The question is on the author
 
 | Case | Evidence | `permitted` |
 |---|---|---|
-| `composition-grant-revoked-before-action` | revocation signed `2026-12-01T09:00:00Z`, receipted time `10:00:30Z` | `no` |
-| `composition-grant-revoked-after-action` (twin a) | revocation signed `11:00:00Z`, receipted time `10:00:30Z` | `yes` |
-| `composition-grant-order-undecided` (twin b) | revocation signed `10:30:00Z`, no time receipt | `undecided` |
+| `pos-composition-grant-revoked-before-action` | revocation signed `2026-12-01T09:00:00Z`, receipted time `10:00:30Z` | `no` |
+| `pos-composition-grant-revoked-after-action` (twin a) | revocation signed `11:00:00Z`, receipted time `10:00:30Z` | `yes` |
+| `pos-composition-grant-order-undecided` (twin b) | revocation signed `10:30:00Z`, no time receipt | `undecided` |
 
 The twins exist so that a checker that always answers "not permitted" cannot pass: it fails twin (a), and a checker that answers "no" when the order is unknown fails twin (b). An unknown order is `undecided`, never `no`.
 
@@ -20,7 +20,7 @@ The twins exist so that a checker that always answers "not permitted" cannot pas
 
 The compared times are the capsule's **receipted time** (`time_receipt.issued_at`, signed by a time attestor that is neither the grant issuer nor the capsule's producer, pinned in the case) and the revocation's **signed time** (`revocation.revoked_at`, signed by the grant's issuer). The capsule's own `timestamp` is the producer's clock and never fixes order: in twin (b) it says `10:00:00Z`, before the revocation, and a checker that trusted it would wrongly answer `yes`. An equal time is `undecided`.
 
-The issuer's own `revoked_at` is trusted as the revocation's time because the issuer is the party whose grant it withdraws. That can only move an answer from `yes` to `no`, never the other way. Backdating protection by a third-party anchor, as controller-binding revocations would get from open pull request 681, is not part of these cases.
+Without a third-party anchor on the revocation, `revoked_at` is the issuer's own claim, and these cases trust the issuer for it. An issuer can therefore move an answer either way: sign a revocation with an earlier time and a `yes` becomes `no`, or sign one later with a later time and a real `no` becomes `yes`. Anchoring the revocation to a third party's attested time, as controller-binding revocations would get from open pull request 681, is not part of these cases.
 
 ## The staged checker
 
@@ -31,7 +31,7 @@ Each of the fifteen negatives (`neg-composition-grant-*`, `neg-composition-recei
 ## Run
 
 ```
-python3 verify_revoked_grant.py composition-grant-revoked-before-action/input.json   # permitted: no
+python3 verify_revoked_grant.py pos-composition-grant-revoked-before-action/input.json   # permitted: no
 python3 check_revoked_grant.py                                                      # every case, the example, SHA256SUMS
 python3 generate_revoked_grant.py                                                   # rewrite the case files
 ```

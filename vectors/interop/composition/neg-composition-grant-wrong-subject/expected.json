@@ -2,7 +2,7 @@
   "description": "A validly signed grant issued to another principal.",
   "failed_stage": "grant_subject",
   "permitted": null,
-  "provenance": "spec-derived",
+  "provenance": "local-format",
   "status": "candidate",
   "verified": false
 }

@@ -2,7 +2,7 @@
   "description": "Twin (b): no time receipt covers the capsule. Its own timestamp (10:00:00) is the producer's clock and fixes nothing, so the order against the revocation (10:30:00) is not established. The answer is undecided, never no.",
   "failed_stage": null,
   "permitted": "undecided",
-  "provenance": "spec-derived",
+  "provenance": "local-format",
   "status": "candidate",
   "verified": true,
   "what_capsule_id_recomputed": "46f9df989999cc630ff2855ad3beab17b3d8a88482f251ee06efef952720617f"

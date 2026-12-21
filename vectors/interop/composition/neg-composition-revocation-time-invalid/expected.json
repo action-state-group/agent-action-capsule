@@ -2,7 +2,7 @@
   "description": "A validly signed revocation whose time has minute 99.",
   "failed_stage": "revocation_time_wellformed",
   "permitted": null,
-  "provenance": "spec-derived",
+  "provenance": "local-format",
   "status": "candidate",
   "verified": false
 }

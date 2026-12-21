@@ -131,7 +131,7 @@ together.
 | `vectors/record-push-v0/` | `spec/bindings/record-push-v0.md` §2-§4 (carriage over MCP and A2A) | request, respond | 88 |
 | `vectors/settlement/` | `draft-mih-agent-settlement-records-01` | record, verify | 44 |
 | `vectors/checkpoint-consistency/` | checkpoint consistency (`verifyRetainedHead`, a head the reader kept) | verify | 39 |
-| `vectors/interop/` | composition and run-under suites | verify | 26 |
+| `vectors/interop/` | composition and run-under suites | verify | 29 |
 | `vectors/interop-profile-v0/` | `spec/interop-profile-v0.md` (`evidence-interop/0`) | respond, verify | 55 |
 | `vectors/interop-profile-v0-requirement-facts/` | `spec/interop-profile-v0.md` §8.3 | evaluate | 2 |
 | `vectors/interop-profile-v1/` | `spec/interop-profile-v1.md` (`evidence-interop/1`) | respond, verify | 62 |

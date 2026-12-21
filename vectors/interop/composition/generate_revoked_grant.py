@@ -8,9 +8,9 @@ bytes-as-text}; `main()` writes them under this directory. The check script
 rebuilds them and compares, so the files cannot drift from the generator.
 
 Output:
-  composition-grant-revoked-before-action/   permitted: no
-  composition-grant-revoked-after-action/    permitted: yes   (twin a)
-  composition-grant-order-undecided/         permitted: undecided (twin b)
+  pos-composition-grant-revoked-before-action/   permitted: no
+  pos-composition-grant-revoked-after-action/    permitted: yes   (twin a)
+  pos-composition-grant-order-undecided/         permitted: undecided (twin b)
   neg-composition-*/                         validly signed evidence that must
                                              fail at one named stage
   mcp-example/                               the worked example's request,
@@ -216,11 +216,11 @@ def mutants() -> dict[str, tuple[dict, str, str]]:
 def build() -> dict[str, str]:
     files: dict[str, str] = {}
     cases = {
-        "composition-grant-revoked-before-action": ("2026-12-01T09:00:00Z", "2026-12-01T10:00:30Z", "no",
+        "pos-composition-grant-revoked-before-action": ("2026-12-01T09:00:00Z", "2026-12-01T10:00:30Z", "no",
             "The grant was revoked (signed 09:00:00) before the receipted action time (10:00:30). The capsule verifies; the answer to \"was it permitted\" is no."),
-        "composition-grant-revoked-after-action": ("2026-12-01T11:00:00Z", "2026-12-01T10:00:30Z", "yes",
+        "pos-composition-grant-revoked-after-action": ("2026-12-01T11:00:00Z", "2026-12-01T10:00:30Z", "yes",
             "Twin (a): the same call, with the revocation signed after the receipted action time. The answer is yes."),
-        "composition-grant-order-undecided": ("2026-12-01T10:30:00Z", None, "undecided",
+        "pos-composition-grant-order-undecided": ("2026-12-01T10:30:00Z", None, "undecided",
             "Twin (b): no time receipt covers the capsule. Its own timestamp (10:00:00) is the producer's clock and fixes nothing, so the order against the revocation (10:30:00) is not established. The answer is undecided, never no."),
     }
     for name, (rev_at, rcpt_at, permitted, desc) in cases.items():
@@ -228,14 +228,14 @@ def build() -> dict[str, str]:
         files[f"{name}/input.json"] = _dump(b)
         files[f"{name}/expected.json"] = _dump({
             "description": desc, "verified": True, "failed_stage": None, "permitted": permitted,
-            "status": "candidate", "provenance": "spec-derived",
+            "status": "candidate", "provenance": "local-format",
             "what_capsule_id_recomputed": b["what"]["capsule_id"],
         })
     for name, (b, stage, desc) in mutants().items():
         files[f"neg-composition-{name}/input.json"] = _dump(b)
         files[f"neg-composition-{name}/expected.json"] = _dump({
             "description": desc, "verified": False, "failed_stage": stage, "permitted": None,
-            "status": "candidate", "provenance": "spec-derived"})
+            "status": "candidate", "provenance": "local-format"})
 
     # The worked example's wire messages.
     before = bundle(revoked_at="2026-12-01T09:00:00Z", receipt_at="2026-12-01T10:00:30Z")

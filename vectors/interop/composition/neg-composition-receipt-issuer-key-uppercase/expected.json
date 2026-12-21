@@ -2,7 +2,7 @@
   "description": "The grant issuer signs the receipt under an uppercase spelling of its own key, with a matching pin. A key is 64 lowercase hex characters; another spelling is not a second key.",
   "failed_stage": "receipt_signature",
   "permitted": null,
-  "provenance": "spec-derived",
+  "provenance": "local-format",
   "status": "candidate",
   "verified": false
 }

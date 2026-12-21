@@ -2,7 +2,7 @@
   "description": "A validly signed grant whose window ended before the receipted time.",
   "failed_stage": "grant_valid_at_action",
   "permitted": null,
-  "provenance": "spec-derived",
+  "provenance": "local-format",
   "status": "candidate",
   "verified": false
 }

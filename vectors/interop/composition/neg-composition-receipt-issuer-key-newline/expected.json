@@ -2,7 +2,7 @@
   "description": "The grant issuer signs the receipt under its own key written with a trailing newline, with a matching pin. A key is exactly 64 lowercase hex characters.",
   "failed_stage": "receipt_signature",
   "permitted": null,
-  "provenance": "spec-derived",
+  "provenance": "local-format",
   "status": "candidate",
   "verified": false
 }

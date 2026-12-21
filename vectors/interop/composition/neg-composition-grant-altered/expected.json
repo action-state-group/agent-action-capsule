@@ -2,7 +2,7 @@
   "description": "A grant changed after signing.",
   "failed_stage": "grant_signature",
   "permitted": null,
-  "provenance": "spec-derived",
+  "provenance": "local-format",
   "status": "candidate",
   "verified": false
 }

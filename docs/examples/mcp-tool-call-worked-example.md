@@ -99,7 +99,7 @@ Both use the signature profile of `vectors/evidence-request/refusal.json@c661ceb
 
 ## Scenario 4: the grant was revoked before the action ran
 
-The capsule verifies. The question moves to the authority leg: was the action permitted when it ran? Three records answer it, all in `vectors/interop/composition/composition-grant-revoked-before-action/input.json`:
+The capsule verifies. The question moves to the authority leg: was the action permitted when it ran? Three records answer it, all in `vectors/interop/composition/pos-composition-grant-revoked-before-action/input.json`:
 
 - the **grant**, signed by the issuer: `grant_id` `grant-0001`, `subject` `site-agent.example` (the capsule's `operator`), `action_digest` equal to the call's `subject_digest`, valid from `2026-11-01T00:00:00Z` to `2027-05-01T00:00:00Z`;
 - the **revocation**, signed by the same issuer: it names the grant by digest `6818cefdfe5dce1a3bc3df0bf8a5dd5fd3c531be5119f148bdc4604b32f29580` and is signed at `revoked_at` `2026-12-01T09:00:00Z`;
@@ -117,9 +117,9 @@ A checker that always answers "no" would pass the case above. Two twins prevent 
 
 | Case | Evidence | permitted |
 |---|---|---|
-| `composition-grant-revoked-before-action` | revocation signed `09:00:00`, receipted time `10:00:30` | **no** |
-| `composition-grant-revoked-after-action` (twin a) | revocation signed `11:00:00`, receipted time `10:00:30` | **yes** |
-| `composition-grant-order-undecided` (twin b) | revocation signed `10:30:00`, no time receipt; the capsule's own clock says `10:00:00` | **undecided** |
+| `pos-composition-grant-revoked-before-action` | revocation signed `09:00:00`, receipted time `10:00:30` | **no** |
+| `pos-composition-grant-revoked-after-action` (twin a) | revocation signed `11:00:00`, receipted time `10:00:30` | **yes** |
+| `pos-composition-grant-order-undecided` (twin b) | revocation signed `10:30:00`, no time receipt; the capsule's own clock says `10:00:00` | **undecided** |
 
 In twin (b) the producer's clock would suggest "before", and a checker that trusted it would say yes. With no receipt, order is not established. The answer is undecided, never no.
 
@@ -128,6 +128,6 @@ In twin (b) the producer's clock would suggest "before", and a checker that trus
 Fifteen further cases, `neg-composition-grant-*`, `neg-composition-receipt-*` and `neg-composition-revocation-*`, must fail at their own named stage and give no answer. Thirteen are validly signed: a grant for another action, another principal or an expired window; a revocation of another grant, by a stranger, or with a time that is not a real time; a receipt over another capsule, from an unpinned signer, from the issuer itself (also under an uppercase spelling of its key, or with a newline after it), or with a time that is not a real time (a revocation also with full-width digits). Two were changed after signing: a grant and a receipt time. A key is exactly 64 lowercase hex characters and a time is ASCII; another spelling is not a second key. Run:
 
 ```
-python3 vectors/interop/composition/verify_revoked_grant.py vectors/interop/composition/composition-grant-revoked-before-action/input.json
+python3 vectors/interop/composition/verify_revoked_grant.py vectors/interop/composition/pos-composition-grant-revoked-before-action/input.json
 python3 vectors/interop/composition/check_revoked_grant.py
 ```

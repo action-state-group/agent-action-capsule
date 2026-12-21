@@ -43,7 +43,7 @@ for rel, text in built.items():
     ok(p.exists() and p.read_text(encoding="utf-8") == text, f"drift: {rel}")
 
 decided = set()
-for d in sorted(HERE.glob("composition-grant-*")) + sorted(HERE.glob("neg-composition-*")):
+for d in sorted(HERE.glob("pos-composition-grant-*")) + sorted(HERE.glob("neg-composition-*")):
     if not (d / "expected.json").exists() or not (d / "input.json").exists():
         continue
     exp = json.loads((d / "expected.json").read_text())
@@ -56,7 +56,7 @@ for d in sorted(HERE.glob("composition-grant-*")) + sorted(HERE.glob("neg-compos
         decided.add(exp["permitted"])
 ok(decided == {"yes", "no", "undecided"}, f"decided answers are {sorted(decided)}")
 
-base = json.loads((HERE / "composition-grant-revoked-after-action/input.json").read_text())
+base = json.loads((HERE / "pos-composition-grant-revoked-after-action/input.json").read_text())
 eq = copy.deepcopy(base)
 eq["revocation"] = gen.make_revocation(eq["grant"], eq["time_receipt"]["issued_at"])
 ok(chk.check(eq)[1] == "undecided", "equal time must be undecided")
@@ -64,7 +64,7 @@ nr = copy.deepcopy(base)
 nr["time_receipt"] = None
 ok(chk.check(nr)[1] == "undecided", "dropping the receipt must give undecided, not no")
 for name in ("after-action", "before-action"):
-    c = json.loads((HERE / f"composition-grant-revoked-{name}/input.json").read_text())
+    c = json.loads((HERE / f"pos-composition-grant-revoked-{name}/input.json").read_text())
     ok(verify(c["what"]).ok, f"{name}: capsule must verify")
 
 call = json.loads(built["mcp-example/tools-call-evidence-request.json"])
@@ -97,7 +97,7 @@ for n in ("caller", "tool-host"):
     ok(verify(c).ok, f"capsule-{n} must verify")
 
 doc = (HERE.parent.parent.parent / "docs/examples/mcp-tool-call-worked-example.md").read_text()
-b = json.loads((HERE / "composition-grant-revoked-before-action/input.json").read_text())
+b = json.loads((HERE / "pos-composition-grant-revoked-before-action/input.json").read_text())
 quoted = [b["subject_digest"], b["what"]["capsule_id"], b["revocation"]["grant"], rd,
           host["capsule_id"], args["request"],
           b["grant"]["not_after"], b["grant"]["not_before"], b["revocation"]["revoked_at"],

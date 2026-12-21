@@ -2,7 +2,7 @@
   "description": "A validly signed grant that covers a different action.",
   "failed_stage": "grant_covers_action",
   "permitted": null,
-  "provenance": "spec-derived",
+  "provenance": "local-format",
   "status": "candidate",
   "verified": false
 }
