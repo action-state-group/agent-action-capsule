@@ -480,7 +480,9 @@ fn the_builders_take_mldsa_candidate_keys() {
 /// records' ML-DSA thumbprints, and the Bundle verifies under the ML-DSA keys.
 #[test]
 fn an_mldsa_producer_declares_its_ed25519_countersigning_key() {
-    let node = SigningKey::from_bytes(&[0x5A; 32]).verifying_key().to_bytes();
+    let node = SigningKey::from_bytes(&[0x5A; 32])
+        .verifying_key()
+        .to_bytes();
     for (alg, hash) in [
         (cosekey::ALG_MLDSA65, ThumbprintHash::Sha256),
         (cosekey::ALG_MLDSA87, ThumbprintHash::Sha384),
