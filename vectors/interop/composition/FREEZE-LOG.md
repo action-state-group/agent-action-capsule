@@ -67,3 +67,33 @@ was an unbounded floor on the library whose digest function just changed
 under it — the actual defect underlying oneshot2001's report, independent
 of the digest re-freeze above. Constrained to `>=0.3.0`, the floor at which
 `json_digest` became plain JCS.
+
+## 2026-12-21 — `verify_composition.py` fallback import path fixed
+
+**Reported by:** [#1051](https://github.com/action-state-group/agent-action-capsule/issues/1051),
+found while building #1050.
+
+**What broke:** with the package not installed, the script falls back to a
+`python` directory it computed with two `..` from its own path, which is
+`vectors/python`, not the repository's `python/`, so it failed with
+`ModuleNotFoundError: No module named 'agent_action_capsule'` on a bare
+checkout, although `README.md` says it runs from the repo tree. It now uses
+three `..`, as `verify_revoked_grant.py` does. No vector input or expected
+output changed, and the four `RUNKIT.md` cases give the same results.
+
+**Superseded `SHA256SUMS` entry:**
+```
+d5fba6dcb127a482a02a3f3041e97fedc2d5ca006f02587d92ed6730284329db  verify_composition.py
+```
+
+**Current `SHA256SUMS` entry:**
+```
+b6249bd2267fd33d8c9984ddf8864bb4ac2a49be3bdbe7322da9d176aef33c5d  verify_composition.py
+```
+
+`FREEZE-LOG.md` is itself listed in `SHA256SUMS`, so its own entry changes
+with this note. Its superseded digest (before this note) was
+`ced21cf349e1f27b361a27fe643b1dd05f1cd330e712381f8a92f93d1f6b5879`.
+
+**Verified:** `python3 -I -S verify_composition.py` on each `RUNKIT.md` case
+from a bare checkout, and `python/tests/test_interop_composition_vectors.py`.

@@ -81,7 +81,7 @@
       "agent-action-capsule:settlement_mldsa"
     ]
   },
-  "vectors/interop/": {"python": ["test_ran_under_vectors.py"]},
+  "vectors/interop/": {"python": ["test_ran_under_vectors.py", "test_interop_composition_vectors.py"]},
   "vectors/interop-profile-v0/": {"python": ["test_interop_profile_v0_vectors.py"], "go": ["./evidencerequest"], "rust": ["evidence-request:acceptance_vectors"]},
   "vectors/interop-profile-v0-requirement-facts/": {"python": ["test_interop_profile_v0_vectors.py"], "go": ["./evidencerequest"]},
   "vectors/interop-profile-v1/": {"python": ["test_interop_profile_v1_vectors.py"], "go": ["./evidencerequest"], "rust": ["evidence-request:acceptance_vectors"]},
