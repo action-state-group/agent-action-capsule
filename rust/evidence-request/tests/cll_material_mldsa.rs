@@ -260,13 +260,11 @@ fn a_kid_that_is_not_the_signing_keys_does_not_verify() {
             INVALID,
             "alg {alg}: another key's kid"
         );
-        // Signed by this key, naming it by the other identifier form: the
-        // thumbprint for Ed25519, the raw key's digest for ML-DSA.
-        let other_form = if mine.public_key.len() == 32 {
-            Sha256::digest(&mine.public_key).to_vec()
-        } else {
-            mine.public_key[..32].to_vec()
-        };
+        // Signed by this key, naming it by SHA-256 of its raw bytes: not the
+        // raw key an Ed25519 kid is, nor the COSE Key Thumbprint an ML-DSA
+        // kid is.
+        let other_form = Sha256::digest(&mine.public_key).to_vec();
+        assert_ne!(Some(&other_form), mine.key_id(alg).as_ref(), "alg {alg}");
         let wrong_form = resigned(&legacy, signer.as_ref(), |h| {
             set(h, 4, C::Bytes(other_form))
         });
