@@ -28,7 +28,9 @@
 </p>
 
 <p align="center"><b>New here?</b> To record what your agent did, start with
-<a href="https://github.com/action-state-group/capsule-evidence">capsule-evidence</a>.</p>
+<a href="https://github.com/action-state-group/capsule-evidence">capsule-evidence</a>.
+To verify records, ask for records or implement the spec, start with
+<a href="#verify-a-capsule-in-one-minute">Verify a capsule in one minute</a>.</p>
 
 An **open specification** for recording and independently verifying what an
 AI agent did. A capsule is a small JSON record of one agent action, with an id
@@ -215,8 +217,8 @@ says what a run must match to claim conformance to each draft.
 | [`examples/`](examples/) | runnable producer → verifier examples |
 | [`schemas/`](schemas/) | JSON Schemas for the record shapes, with their example checkers |
 | [`docs/`](docs/) | supporting notes (interop, crosswalks, profiles) |
-| [`scripts/`](scripts/) | repository checks (scripts/check.sh runs what CI runs) |
-| [`LICENSE`](LICENSE) | BCP 78/79 for the specification; Revised BSD for code components |
+| [`scripts/`](scripts/) | repository checks (scripts/check.sh runs CI's workflows locally; [AGENTS.md](AGENTS.md#before-every-push) lists the checks it skips) |
+| [`LICENSE`](LICENSE) | BCP 78/79 for the specification; Revised BSD for code components, except the Apache-2.0 paths listed in [LICENSING.md](LICENSING.md) section 3 |
 | [`NOTICE`](NOTICE) | attribution + neutrality intent |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | IETF process (BCP 78/79), DCO, scope gates |
 | [`GOVERNANCE.md`](GOVERNANCE.md) | how the project is run; MAINTAINERS.md lists the maintainers |

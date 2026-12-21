@@ -5,7 +5,7 @@ These sections were in the [README](../README.md) until 2026-12-21. They were ed
 - "Relationship to the producer": the heading no longer says "formerly `capsule-emit`" (the old anchor still works, and the text says it); the conformance line now names the Rust verifier and its `rust-conformance` CI job.
 - "Transparency-layer design": the ASCII diagram is redrawn narrower, with the same boxes and labels, so it fits a phone screen.
 - "Interop & independent implementations": "covers roughly a dozen rows across two tiers" is now "has two tiers".
-- "Building the draft": the same commands, one per line, with the comments above them.
+- "Building the draft": the same commands, one per line, with the comments above them. Since #1058 the build line puts the venv's `xml2rfc` on `PATH`, which `make` needs.
 - Two relative links are adjusted for the new path.
 
 ## Relationship to scitt-cose
@@ -124,10 +124,14 @@ has two tiers:
 
 **Independent implementations** (different organization, independently written
 codebase): EMILIA Protocol (Schrock), Tyche Institute (Sokolov), Microsoft/CCF
-(Chamayou), Songbo Bu, NANDA/MIT, GlyphZero, APS, COSA, GAR, and VeritasChain —
-each row links a public artifact (PR, release tag, or datatracker entry) as its
-evidence. "Ran and verified" means the result is on the public record; a link to
-a digest or PR is the evidence, not a name.
+(Chamayou), Songbo Bu, NANDA/MIT, GlyphZero, APS, COSA, GAR, and VeritasChain.
+Each `ran & verified` row links a public artifact (PR, release tag, or
+datatracker entry) as its evidence. Two rows do not yet: COSA's is
+`ran — artifact pending`, and VeritasChain's is `agreed — scheduled`. NANDA/MIT
+has no INTEROP.md row; its merged PRs are listed in
+[`IMPLEMENTATIONS.md`](../IMPLEMENTATIONS.md#1-merged-upstream). "Ran and
+verified" means the result is on the public record; a link to a digest or PR is
+the evidence, not a name.
 
 **Same-team ports** (the Python reference plus conforming Go, TypeScript and
 Rust implementations): all four track the same frozen conformance vectors and are
@@ -147,9 +151,11 @@ python3 -m venv ~/.venvs/x2r
 ~/.venvs/x2r/bin/pip install \
   xml2rfc==3.34.1
 
-# Build (from spec/):
+# Build (from spec/), with the venv's
+# xml2rfc on PATH:
 # md -> v2 xml -> v3 xml -> txt
-cd spec && make
+cd spec
+PATH="$HOME/.venvs/x2r/bin:$PATH" make
 
 # Expected residuals only
 # (RFC 8785 downref, BCP14, UTF-8)
