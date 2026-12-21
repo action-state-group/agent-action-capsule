@@ -1,12 +1,12 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/aac-mark-dark.svg">
-    <img src="docs/assets/aac-mark.svg" alt="Agent Action Capsule mark" width="96">
+    <img src="docs/assets/aac-mark.svg" alt="Agent Action Capsule mark" width="80">
   </picture>
   &nbsp;&nbsp;&nbsp;
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/aac-secretary-bird-dark.svg">
-    <img src="docs/assets/aac-secretary-bird.svg" alt="secretary bird" title="secretary bird" width="106">
+    <img src="docs/assets/aac-secretary-bird.svg" alt="secretary bird" title="secretary bird" width="88">
   </picture>
 </p>
 
@@ -39,16 +39,18 @@ exactly the capsules it needs.
 
 **Who this is for:** anyone who checks an agent's records rather than makes
 them: relying parties and auditors who verify capsules, agents that ask another
-party for records, and implementers of the Internet-Draft in any language. To
-record what your own agent did, start with
-[capsule-evidence](https://github.com/action-state-group/capsule-evidence).
+party for records, and implementers of the Internet-Draft in any language.
+
+**For AI agents:** [llms.txt](https://agentactioncapsule.org/llms.txt) indexes
+the project's documentation as plain text, and [`schemas/`](schemas/) holds the
+JSON Schemas for the record shapes.
 
 ## Part of Agent Action Capsule
 
 Agent Action Capsule is [proposed to AAIF](https://github.com/aaif/project-proposals/issues/80)
 as one project with four verbs: **RECORD** what an agent did, **ASK** another party for exactly
 the records you need, **VERIFY** them offline without trusting the sender, and **SHOW** them to
-a person. Six repositories carry it; new users start with [capsule-evidence](https://github.com/action-state-group/capsule-evidence).
+a person. Six repositories carry it:
 
 <p align="center">
   <picture>
@@ -59,14 +61,12 @@ a person. Six repositories carry it; new users start with [capsule-evidence](htt
 
 | Repository | Use it when |
 |---|---|
-| [capsule-evidence](https://github.com/action-state-group/capsule-evidence) (start here) | **RECORD, ASK, SHOW.** You run an agent and want a capsule for each action it takes, sealed through a hook in its harness (adapters for 15 frameworks), or you need to answer another party's request for records. |
+| [capsule-evidence](https://github.com/action-state-group/capsule-evidence) (start here) | **RECORD, ASK, SHOW.** You run an agent and want a capsule for each action it takes, sealed through a hook in its harness ([adapters for agent frameworks](https://github.com/action-state-group/capsule-evidence/tree/main/docs/adapters)), or you need to answer another party's request for records. |
 | [agent-action-capsule](https://github.com/action-state-group/agent-action-capsule) (**this repository**) | **ASK, VERIFY.** You check capsules someone else made, ask another party for records, or implement the format yourself: verifiers in Python, TypeScript, Go and Rust, and the conformance vectors. |
-| [checkpointed-local-log](https://github.com/action-state-group/checkpointed-local-log) | **VERIFY.** You keep records in an append-only log and want its signed checkpoints checked by witnesses. |
-| [scitt-cose](https://github.com/action-state-group/scitt-cose) | **VERIFY, SHOW.** You need a transparency log's receipt that a record is included in it, in the SCITT format (RFC 9943), or a viewer for the records. |
-| [scitt-payload-binding](https://github.com/action-state-group/scitt-payload-binding) | **VERIFY.** You need every verifier to hash the same bytes: a record declares which canonicalization produced its digest, so anyone holding the content can recompute it. |
+| [checkpointed-local-log](https://github.com/action-state-group/checkpointed-local-log) | **VERIFY.** Lower-level plumbing: use it directly only when you build your own log layer. An append-only log whose signed checkpoints witnesses check; capsule-evidence already uses it. |
+| [scitt-cose](https://github.com/action-state-group/scitt-cose) | **VERIFY, SHOW.** Lower-level plumbing: use it directly only when you build your own receipt layer. A transparency log's receipt that a record is included in it, in the SCITT format (RFC 9943), and a viewer for the records. |
+| [scitt-payload-binding](https://github.com/action-state-group/scitt-payload-binding) | **VERIFY.** Lower-level plumbing: use it directly only when you build your own canonicalization layer. A record declares which canonicalization produced its digest, so anyone holding the content can recompute it. |
 | [capsule-anchor](https://github.com/action-state-group/capsule-anchor) | **VERIFY.** You want to run your own Transparency Service that witnesses checkpoints. Optional: anyone can run it, and using it is not required. |
-
-This repository serves **ASK** and **VERIFY**: the capsule format, the Evidence Request, the verifiers and the conformance vectors.
 
 Project site: **[agentactioncapsule.org](https://agentactioncapsule.org)** —
 [quickstart](https://agentactioncapsule.org/docs/quickstart.html),
@@ -301,9 +301,8 @@ construction or identity.
 | SCITT Receipt                        |
 | (COSE_Sign1, TS-minted)              |
 | <- what the TS adds                  |
-| protected:   { alg,                  |
-|                vds=1 (RFC9162_SHA256)|
-|              }                       |
+| protected:   { alg, vds=1 }          |
+|              vds 1: RFC9162_SHA256   |
 | unprotected: { vdp:                  |
 |                { inclusion_proof } } |
 | payload:     Merkle root (detached)  |
@@ -335,7 +334,7 @@ which Transparency Services it accepts.
 
 [`INTEROP.md`](INTEROP.md) is the registry of record for cross-implementation
 runs and third-party verification events as of IETF 126 (Vienna, Jul 2026). It
-covers roughly a dozen rows across two tiers:
+has two tiers:
 
 **Independent implementations** (different organization, independently written
 codebase): EMILIA Protocol (Schrock), Tyche Institute (Sokolov), Microsoft/CCF
