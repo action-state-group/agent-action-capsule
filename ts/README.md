@@ -49,8 +49,8 @@ COSE_Key public keys (`parseCoseKey`) from the caller, as does the
 `candidateKeys` option of `verifyComposed`. For such a record, `authored` means
 verified with a key the caller supplied: the signature matches that key, not that
 the key belongs to any named signer. A signature that neither of this
-runtime's verifiers can check is `unchecked`, never a pass. The Bundle carries no ML-DSA public keys today;
-whether it should is open (agent-action-capsule#842).
+runtime's verifiers can check is `unchecked`, never a pass. A Bundle does not carry
+ML-DSA public keys: the caller supplies them (agent-action-capsule#842).
 
 ML-DSA-65 and ML-DSA-87 signatures are checked with the runtime's own WebCrypto
 first (Node from 24.7). Where WebCrypto has no ML-DSA, as in Safari and on iOS,

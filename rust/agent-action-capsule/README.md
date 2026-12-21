@@ -59,8 +59,8 @@ producers `bundle::build_evidence_bundle_with_keys` and
 `bundle::build_unproven_bundle_with_keys`. The record's `key_id` is then the hex of
 the key's RFC 9679 COSE Key Thumbprint (SHA-256, or SHA-384 for -50), not of the key itself as for Ed25519. Such a record
 verifies with a key the caller supplied, which does not show that the key
-belongs to any named signer. The Bundle carries no ML-DSA public keys today;
-whether it should is open (agent-action-capsule#842).
+belongs to any named signer. A Bundle does not carry
+ML-DSA public keys: the caller supplies them (agent-action-capsule#842).
 
 A log that signs checkpoints with ML-DSA-65 or ML-DSA-87 needs its key too:
 `bundle::verify_bundle_with_checkpoint_keys`,

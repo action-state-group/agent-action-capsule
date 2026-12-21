@@ -12,8 +12,9 @@ The extension is
 
 and, like every extension, it is covered by the bundle digest. A verifier
 uses the key for one thing only: a `countersign/v1` entry signed by that key
-is reported as `not independent`. The declaration never makes an entry
-independent, resolved or valid, and it is not an identity or authority claim.
+is reported as `not independent`. The declaration never makes an entry an
+`unresolved signer`, `resolved` or valid, and it is not an identity or
+authority claim.
 A malformed block is ignored and never fails the Bundle.
 
 ## Cases (`vectors.json`)
@@ -22,7 +23,8 @@ Each case is a complete Bundle with one `countersign/v1` entry whose signature
 is valid over the case's `bundle_digest`, except the two `strict-*` cases. `expect.declared_producer_keys` is
 the key a verifier reads from the extension (empty when absent or malformed),
 and `expect.stamp` is the entry's state. No countersigner directory is
-consulted, so a valid independent entry is an `unresolved signer`.
+consulted, so a valid entry whose key is not tied to any record key in the
+Bundle is an `unresolved signer`.
 
 | id | extension | signer | stamp |
 |---|---|---|---|
