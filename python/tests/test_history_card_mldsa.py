@@ -13,7 +13,8 @@ import pytest
 
 pytest.importorskip("cryptography")
 
-from agent_action_capsule import cosekey, history_card as hc  # noqa: E402
+from agent_action_capsule import cosekey  # noqa: E402
+from agent_action_capsule import history_card as hc  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 VECTORS = ROOT / "vectors" / "evidence-request"
