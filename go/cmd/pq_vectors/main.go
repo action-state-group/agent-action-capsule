@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
-// Command pq_vectors writes vectors/pq-mldsa/: Producer Envelopes under
+// Command pq_vectors writes vectors/pq-mldsa/, vectors/cnsa-sha384/ and
+// vectors/evidence-request/signature-algorithms.json (evidence_request.go).
+// vectors/pq-mldsa/ holds Producer Envelopes under
 // ML-DSA-65 (-49) and ML-DSA-87 (-50), the CNSA 2.0 profile's SHA-384
 // thumbprint kid, their negatives, record-level verdicts, and a re-anchor chain from an Ed25519
 // receipt to an ML-DSA one (draft-mih-scitt-agent-action-capsule-07,
@@ -52,6 +54,7 @@ func main() {
 	}
 	write(filepath.Join(root, "pq-mldsa"), Generate())
 	write(filepath.Join(root, "cnsa-sha384"), GenerateCNSA())
+	write(filepath.Join(root, "evidence-request"), map[string][]byte{evidenceRequestFile: EvidenceRequestCorpus()})
 }
 
 func write(out string, files map[string][]byte) {
