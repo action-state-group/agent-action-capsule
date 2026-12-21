@@ -24,7 +24,7 @@ try:
     from agent_action_capsule.canonical import json_digest
     from agent_action_capsule import verify as aac_verify
 except Exception:  # running from the repo tree without an install
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "python"))
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "python"))
     from agent_action_capsule.canonical import json_digest
     from agent_action_capsule import verify as aac_verify
 
