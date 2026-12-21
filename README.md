@@ -133,11 +133,6 @@ release, clone without `--branch` and run `pip install -e python`.
   registry for the seven profile vocabularies until IANA registries are
   established on RFC publication.
 - **Reader's guide:** [`spec/section-map.md`](spec/section-map.md).
-- **Verification display:** the company copy of `verification-display-v0.md` (held at the
-  company spec home, not in this repository): what a page states about verification: the verification gate, the check lists, the
-  banner, the refusal's text, evidentiary words and `sha256-jcs-nonce256`. How a verified
-  bundle becomes a page (the presentation contract) is now capsule-viewer's
-  ([`action-state-group/capsule-viewer`](https://github.com/action-state-group/capsule-viewer)).
 
 New Capsules declare plain RFC 8785 JCS, commit `chain` to `capsule_id`, and use
 format version 4. One or more independent COSE_Sign1 Producer Envelopes may
