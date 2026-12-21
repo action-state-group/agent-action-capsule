@@ -1,7 +1,7 @@
 <p align="center">
-  <img src="docs/assets/aac-mark.svg" alt="Agent Action Capsule mark" width="120">
+  <img src="docs/assets/aac-mark.svg" alt="Agent Action Capsule mark" width="96">
   &nbsp;&nbsp;&nbsp;
-  <img src="docs/assets/aac-secretary-bird.svg" alt="secretary bird" title="secretary bird" width="132">
+  <img src="docs/assets/aac-secretary-bird.svg" alt="secretary bird" title="secretary bird" width="106">
 </p>
 
 <h1 align="center">agent-action-capsule</h1>
@@ -21,24 +21,38 @@
   <a href="https://agentactioncapsule.org/docs/verify-a-capsule.html">Verify a capsule</a>
 </p>
 
+An **open specification** for recording and independently verifying what an
+AI agent did. A capsule is a small JSON record of one agent action, with an id
+derived from its own bytes: anyone can check it from the bytes alone, with no keys,
+no network and no clock. Refusals are capsules too, so a blocked or denied action
+leaves a record as well. The **Evidence Request** lets one party ask another for
+exactly the capsules it needs.
+
+**Who this is for:** teams running agents whose actions someone else needs to
+check later; auditors and relying parties who verify those records; and
+implementers of the Internet-Draft in any language.
+
 ## Part of Agent Action Capsule
 
 Agent Action Capsule is [proposed to AAIF](https://github.com/aaif/project-proposals/issues/80)
 as one project with four verbs: **RECORD** what an agent did, **ASK** another party for exactly
 the records you need, **VERIFY** them offline without trusting the sender, and **SHOW** them to
-a person.
+a person. Six repositories carry it; new users start with **capsule-evidence**.
+
+<p align="center">
+  <img src="docs/assets/aac-six-repositories.svg" width="440" alt="Four verbs, six repositories. RECORD seals what an agent did, through a hook in its harness: capsule-evidence. ASK asks the other party for exactly the records it needs: agent-action-capsule, capsule-evidence. VERIFY checks records offline, without trusting the sender: agent-action-capsule, checkpointed-local-log, scitt-cose, scitt-payload-binding, capsule-anchor. SHOW lets a person read the same records: the viewers in capsule-evidence and scitt-cose.">
+</p>
+
+| Repository | What it holds |
+|---|---|
+| [capsule-evidence](https://github.com/action-state-group/capsule-evidence) (start here) | Seals each tool call through a hook in the agent's harness, with adapters for 15 frameworks; a store library that answers the Evidence Request; the `capsulectl` command-line tool; a viewer. |
+| [agent-action-capsule](https://github.com/action-state-group/agent-action-capsule) | The capsule format and the Evidence Request; verifiers in Python, TypeScript, Go and Rust; the conformance vectors. |
+| [checkpointed-local-log](https://github.com/action-state-group/checkpointed-local-log) | An append-only log whose signed checkpoints go to witnesses. |
+| [scitt-cose](https://github.com/action-state-group/scitt-cose) | SCITT Signed Statements and COSE Receipts, with inclusion and consistency proofs; a viewer. |
+| [scitt-payload-binding](https://github.com/action-state-group/scitt-payload-binding) | Payload binding, so a record means the same bytes to every verifier. |
+| [capsule-anchor](https://github.com/action-state-group/capsule-anchor) | A deployable SCITT Transparency Service that witnesses checkpoints. Anyone can run it; using it is not required. |
 
 This repository serves **ASK** and **VERIFY**: the capsule format, the Evidence Request, the verifiers and the conformance vectors.
-
-An **open specification** for recording and independently verifying what an
-AI agent did. An Agent Action Capsule is a JSON record of one agent action with a
-content-derived identifier: anyone can check it from the bytes alone, with no keys,
-no network and no clock. Refusals are Capsules too, so a blocked or denied action
-leaves a record as well.
-
-**Who this is for:** teams running agents whose actions someone else needs to
-check later; auditors and relying parties who verify those records; and
-implementers of the Internet-Draft in any language.
 
 Project site: **[agentactioncapsule.org](https://agentactioncapsule.org)** —
 [quickstart](https://agentactioncapsule.org/docs/quickstart.html),
