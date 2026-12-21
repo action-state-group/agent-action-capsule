@@ -1,7 +1,13 @@
 <p align="center">
-  <img src="docs/assets/aac-mark.svg" alt="Agent Action Capsule mark" width="96">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/aac-mark-dark.svg">
+    <img src="docs/assets/aac-mark.svg" alt="Agent Action Capsule mark" width="96">
+  </picture>
   &nbsp;&nbsp;&nbsp;
-  <img src="docs/assets/aac-secretary-bird.svg" alt="secretary bird" title="secretary bird" width="106">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/aac-secretary-bird-dark.svg">
+    <img src="docs/assets/aac-secretary-bird.svg" alt="secretary bird" title="secretary bird" width="106">
+  </picture>
 </p>
 
 <h1 align="center">agent-action-capsule</h1>
@@ -21,6 +27,9 @@
   <a href="https://agentactioncapsule.org/docs/verify-a-capsule.html">Verify a capsule</a>
 </p>
 
+<p align="center"><b>New here?</b> To record what your agent did, start with
+<a href="https://github.com/action-state-group/capsule-evidence">capsule-evidence</a>.</p>
+
 An **open specification** for recording and independently verifying what an
 AI agent did. A capsule is a small JSON record of one agent action, with an id
 derived from its own bytes: anyone can check it from the bytes alone, with no keys,
@@ -37,16 +46,19 @@ implementers of the Internet-Draft in any language.
 Agent Action Capsule is [proposed to AAIF](https://github.com/aaif/project-proposals/issues/80)
 as one project with four verbs: **RECORD** what an agent did, **ASK** another party for exactly
 the records you need, **VERIFY** them offline without trusting the sender, and **SHOW** them to
-a person. Six repositories carry it; new users start with **capsule-evidence**.
+a person. Six repositories carry it; new users start with [capsule-evidence](https://github.com/action-state-group/capsule-evidence).
 
 <p align="center">
-  <img src="docs/assets/aac-six-repositories.svg" width="440" alt="Four verbs, six repositories. RECORD seals what an agent did, through a hook in its harness: capsule-evidence. ASK asks the other party for exactly the records it needs: agent-action-capsule, capsule-evidence. VERIFY checks records offline, without trusting the sender: agent-action-capsule, checkpointed-local-log, scitt-cose, scitt-payload-binding, capsule-anchor. SHOW lets a person read the same records: the viewers in capsule-evidence and scitt-cose.">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/aac-six-repositories-dark.svg">
+    <img src="docs/assets/aac-six-repositories.svg" width="440" alt="Four verbs, six repositories. RECORD seals what an agent did, through a hook in its harness: capsule-evidence. ASK asks the other party for exactly the records it needs: agent-action-capsule, capsule-evidence. VERIFY checks records offline, without trusting the sender: agent-action-capsule, checkpointed-local-log, scitt-cose, scitt-payload-binding, capsule-anchor. SHOW lets a person read the same records: the viewers in capsule-evidence and scitt-cose. Highlighted: agent-action-capsule, this repository.">
+  </picture>
 </p>
 
 | Repository | What it holds |
 |---|---|
 | [capsule-evidence](https://github.com/action-state-group/capsule-evidence) (start here) | Seals each tool call through a hook in the agent's harness, with adapters for 15 frameworks; a store library that answers the Evidence Request; the `capsulectl` command-line tool; a viewer. |
-| [agent-action-capsule](https://github.com/action-state-group/agent-action-capsule) | The capsule format and the Evidence Request; verifiers in Python, TypeScript, Go and Rust; the conformance vectors. |
+| [agent-action-capsule](https://github.com/action-state-group/agent-action-capsule) (**this repository**) | The capsule format and the Evidence Request; verifiers in Python, TypeScript, Go and Rust; the conformance vectors. |
 | [checkpointed-local-log](https://github.com/action-state-group/checkpointed-local-log) | An append-only log whose signed checkpoints go to witnesses. |
 | [scitt-cose](https://github.com/action-state-group/scitt-cose) | SCITT Signed Statements and COSE Receipts, with inclusion and consistency proofs; a viewer. |
 | [scitt-payload-binding](https://github.com/action-state-group/scitt-payload-binding) | Payload binding, so a record means the same bytes to every verifier. |
@@ -69,10 +81,19 @@ Project site: **[agentactioncapsule.org](https://agentactioncapsule.org)** —
 Released packages, one per language:
 
 ```bash
-pip install agent-action-capsule                          # Python (PyPI)
-npm install @action-state-group/agent-action-capsule      # TypeScript (npm)
-cargo add agent-action-capsule                            # Rust (crates.io)
-go get github.com/action-state-group/agent-action-capsule/go@latest   # Go module
+# Python (PyPI)
+pip install agent-action-capsule
+
+# TypeScript (npm)
+npm install \
+@action-state-group/agent-action-capsule
+
+# Rust (crates.io)
+cargo add agent-action-capsule
+
+# Go module
+go get github.com/action-state-group/\
+agent-action-capsule/go@latest
 ```
 
 ## Verify a capsule in one minute
@@ -82,16 +103,26 @@ only for the conformance vectors, taken at the tag of the released package so th
 two match.
 
 ```bash
-python3 -m venv .venv && . .venv/bin/activate
+python3 -m venv .venv
+. .venv/bin/activate
 pip install agent-action-capsule
-git clone --depth 1 --branch python/v0.25.0 https://github.com/action-state-group/agent-action-capsule
-cd agent-action-capsule
+git clone --depth 1 \
+  --branch python/v0.25.0 \
+https://github.com/action-state-group/\
+agent-action-capsule
+cd agent-action-capsule/vectors/capsule
 
-# a known-good conformance vector  ->  ok: True (one info finding: chain checks need a store)
-agent-action-capsule verify vectors/capsule/pos-v4-jcs-chain-committed/input.json
+# A known-good conformance vector.
+# Expect ok: True (one info finding:
+# chain checks need a store).
+agent-action-capsule verify \
+  pos-v4-jcs-chain-committed/input.json
 
-# a tampered capsule               ->  ok: False, capsule_id_mismatch (exit 1)
-agent-action-capsule verify vectors/capsule/neg-v4-chain-tampered/input.json
+# A tampered capsule.
+# Expect ok: False, capsule_id_mismatch
+# (exit 1).
+agent-action-capsule verify \
+  neg-v4-chain-tampered/input.json
 ```
 
 The good capsule recomputes its content-address and passes; the tampered one is
@@ -101,8 +132,13 @@ Every directory under `vectors/capsule/` is one case — `input.json` is the cap
 implementation against the frozen bytes the spec is conformance-tested on.
 
 ```bash
-agent-action-capsule verify --help     # also: verify a store, or a full SCITT Signed Statement
-agent-action-capsule anchor --help     # submit a capsule_id digest to a SCITT Transparency Service
+# Also: verify a store, or a full
+# SCITT Signed Statement.
+agent-action-capsule verify --help
+
+# Submit a capsule_id digest to a
+# SCITT Transparency Service.
+agent-action-capsule anchor --help
 ```
 
 For the SCITT receipt + anchor paths: `pip install "agent-action-capsule[transparent,anchor]"`.
@@ -157,26 +193,25 @@ says what a run must match to claim conformance to each draft.
 
 ## Repository layout
 
-```
-spec/            the Internet-Draft (.md source + built .xml/.txt), REGISTRY.md,
-                 section-map.md, Makefile
-python/          normative reference library -> PyPI agent-action-capsule
-go/              conforming Go implementation -> Go module .../agent-action-capsule/go
-ts/              conforming TypeScript implementation -> npm @action-state-group/agent-action-capsule
-rust/            conforming Rust implementation (Cargo workspace) -> crates.io agent-action-capsule
-vectors/         authoritative language-agnostic conformance and interop vectors
-provenance-mode-vectors/  vectors for the provenance modes
-examples/        runnable producer -> verifier examples
-schemas/         JSON Schemas for the record shapes, with their example checkers
-docs/            supporting notes (interop, crosswalks, profiles)
-scripts/         repository checks (scripts/check.sh runs what CI runs)
-LICENSE          BCP 78/79 for the specification; Revised BSD for code components
-NOTICE           attribution + neutrality intent
-CONTRIBUTING.md  IETF process (BCP 78/79), DCO, scope gates
-GOVERNANCE.md    how the project is run; MAINTAINERS.md lists the maintainers
-RELEASING.md     how the Python, TypeScript, Go and Rust packages are released
-SECURITY.md      private vulnerability reporting
-```
+| Path | What it holds |
+|---|---|
+| [`spec/`](spec/) | the Internet-Draft (.md source + built .xml/.txt), REGISTRY.md, section-map.md, Makefile |
+| [`python/`](python/) | normative reference library → PyPI agent-action-capsule |
+| [`go/`](go/) | conforming Go implementation → Go module .../agent-action-capsule/go |
+| [`ts/`](ts/) | conforming TypeScript implementation → npm @action-state-group/agent-action-capsule |
+| [`rust/`](rust/) | conforming Rust implementation (Cargo workspace) → crates.io agent-action-capsule |
+| [`vectors/`](vectors/) | authoritative language-agnostic conformance and interop vectors |
+| [`provenance-mode-vectors/`](provenance-mode-vectors/) | vectors for the provenance modes |
+| [`examples/`](examples/) | runnable producer → verifier examples |
+| [`schemas/`](schemas/) | JSON Schemas for the record shapes, with their example checkers |
+| [`docs/`](docs/) | supporting notes (interop, crosswalks, profiles) |
+| [`scripts/`](scripts/) | repository checks (scripts/check.sh runs what CI runs) |
+| [`LICENSE`](LICENSE) | BCP 78/79 for the specification; Revised BSD for code components |
+| [`NOTICE`](NOTICE) | attribution + neutrality intent |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | IETF process (BCP 78/79), DCO, scope gates |
+| [`GOVERNANCE.md`](GOVERNANCE.md) | how the project is run; MAINTAINERS.md lists the maintainers |
+| [`RELEASING.md`](RELEASING.md) | how the Python, TypeScript, Go and Rust packages are released |
+| [`SECURITY.md`](SECURITY.md) | private vulnerability reporting |
 
 ## Relationship to scitt-cose
 
@@ -190,16 +225,21 @@ itself an RFC 9943 Signed Statement. This repository adds both exact profiles,
 the Capsule-ID match, and Capsule-domain checks. Generic SCITT registration,
 Receipt, and inclusion-proof verification remain substrate concerns.
 
-## Relationship to the producer (`capsule-evidence`, formerly `capsule-emit`)
+<a name="relationship-to-the-producer-capsule-evidence-formerly-capsule-emit"></a>
+
+## Relationship to the producer (`capsule-evidence`)
 
 This repository owns the public protocol contract: specification, registries,
 canonicalization, verification helpers, and shared conformance vectors. The
 producer layer — the one-call `seal()` on-ramp that mints Capsules from a live
 agent, plus its framework adapters — lives in
-[`action-state-group/capsule-evidence`](https://github.com/action-state-group/capsule-evidence).
+[`action-state-group/capsule-evidence`](https://github.com/action-state-group/capsule-evidence)
+(formerly `capsule-emit`).
 The producer consumes this repository's contract; this repository does not depend
-on the producer. The `go/` and `ts/` implementations here independently conform
-to the Python reference through the shared `vectors/` tree and cross-language CI.
+on the producer. The `go/`, `ts/` and `rust/` implementations here are checked
+against the Python reference on the same committed `vectors/` tree: CI runs
+Python, Go and TypeScript over it together, and the Rust verifier runs it in its
+own `rust-conformance` job ([`conformance.yml`](.github/workflows/conformance.yml)).
 
 ## CPB (Canonicalization Declaration)
 
@@ -227,29 +267,42 @@ behind the SCITT registration boundary. They do not participate in Capsule
 construction or identity.
 
 ```
-┌──────────────────────────────────────────────────┐
-│  Producer Envelope (COSE_Sign1, tag 18)          │  ← independent signer
-│   protected: { alg=-8, content_type, kid=raw key }│
-│   payload:   raw 32-byte Capsule ID              │
-└──────────────────────────────────────────────────┘
-         │  verifies independently
-         │
-┌──────────────────────────────────────────────────┐
-│  SCITT Signed Statement (RFC 9943)               │  ← separate registrar
-│   protected: { alg, content_type, kid, CWT claims }│
-│   payload:   same raw 32-byte Capsule ID         │
-└──────────────────────────────────────────────────┘
-         │  (submitted to a Transparency Service)
-         ▼
-┌──────────────────────────────────────────────────┐
-│  SCITT Receipt  (COSE_Sign1, TS-minted)          │  ← what the TS adds
-│   protected: { alg, vds=1 (RFC9162_SHA256) }     │
-│   unprotected: { vdp: { inclusion_proof } }      │
-│   payload:   Merkle root (detached)              │
-└──────────────────────────────────────────────────┘
-         │
-         ▼
-  Transparent Statement = SCITT Signed Statement + Receipt(s)
++--------------------------------------+
+| Producer Envelope                    |
+| (COSE_Sign1, tag 18)                 |
+| <- independent signer                |
+| protected: { alg=-8, content_type,   |
+|              kid=raw key }           |
+| payload:   raw 32-byte Capsule ID    |
++--------------------------------------+
+    |  verifies independently
+    |
++--------------------------------------+
+| SCITT Signed Statement (RFC 9943)    |
+| <- separate registrar                |
+| protected: { alg, content_type, kid, |
+|              CWT claims }            |
+| payload:   same raw 32-byte          |
+|            Capsule ID                |
++--------------------------------------+
+    |  (submitted to a
+    |   Transparency Service)
+    v
++--------------------------------------+
+| SCITT Receipt                        |
+| (COSE_Sign1, TS-minted)              |
+| <- what the TS adds                  |
+| protected:   { alg,                  |
+|                vds=1 (RFC9162_SHA256)|
+|              }                       |
+| unprotected: { vdp:                  |
+|                { inclusion_proof } } |
+| payload:     Merkle root (detached)  |
++--------------------------------------+
+    |
+    v
+Transparent Statement =
+  SCITT Signed Statement + Receipt(s)
 ```
 
 The producer (`capsule-evidence`) creates Capsules and Producer Envelopes. It has no
@@ -294,13 +347,19 @@ counted as completed runs.
 ## Building the draft
 
 ```bash
-# one-time toolchain
+# One-time toolchain
 gem install kramdown-rfc
-python3 -m venv ~/.venvs/x2r && ~/.venvs/x2r/bin/pip install xml2rfc==3.34.1
+python3 -m venv ~/.venvs/x2r
+~/.venvs/x2r/bin/pip install \
+  xml2rfc==3.34.1
 
-# build (from spec/)
-cd spec && make            # md -> v2 xml -> v3 xml -> txt
-make idnits                # expected residuals only (RFC 8785 downref, BCP14, UTF-8)
+# Build (from spec/):
+# md -> v2 xml -> v3 xml -> txt
+cd spec && make
+
+# Expected residuals only
+# (RFC 8785 downref, BCP14, UTF-8)
+make idnits
 ```
 
 kramdown-rfc emits RFCXML **v2**; the committed `.xml` is RFCXML **v3** (RFC 7991).
