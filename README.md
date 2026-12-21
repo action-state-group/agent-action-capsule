@@ -229,6 +229,8 @@ Maintainer and IETF notes (relationship to the other repositories, CPB, the tran
 
 Moved to [docs/maintainers-and-ietf.md](docs/maintainers-and-ietf.md#relationship-to-scitt-cose).
 
+<a name="relationship-to-the-producer-capsule-evidence-formerly-capsule-emit"></a>
+
 ## Relationship to the producer (`capsule-evidence`)
 
 Moved to [docs/maintainers-and-ietf.md](docs/maintainers-and-ietf.md#relationship-to-the-producer-capsule-evidence).

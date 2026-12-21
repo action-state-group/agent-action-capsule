@@ -1,6 +1,12 @@
 # Agent Action Capsule: maintainer and IETF notes
 
-These sections were in the [README](../README.md) until 2026-12-21. The text is unchanged; only two relative links were adjusted for the new path.
+These sections were in the [README](../README.md) until 2026-12-21. They were edited on the way here, compared with the README before the move:
+
+- "Relationship to the producer": the heading no longer says "formerly `capsule-emit`" (the old anchor still works, and the text says it); the conformance line now names the Rust verifier and its `rust-conformance` CI job.
+- "Transparency-layer design": the ASCII diagram is redrawn narrower, with the same boxes and labels, so it fits a phone screen.
+- "Interop & independent implementations": "covers roughly a dozen rows across two tiers" is now "has two tiers".
+- "Building the draft": the same commands, one per line, with the comments above them.
+- Two relative links are adjusted for the new path.
 
 ## Relationship to scitt-cose
 
