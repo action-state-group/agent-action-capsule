@@ -194,6 +194,12 @@ IMPORTED_REFUSAL_BYTES = (
 )
 IMPORTED_REFUSAL_SHA256 = "885d7981f8fd8a22bffd61c5bd10444515e12ea009fa9d70170bb467c7e5a66e"
 
+# history-card-mldsa.json was written once by the Rust crate (ML-DSA signing is
+# randomized, so it cannot be regenerated here). It is read from the committed
+# directory and re-emitted unchanged, pinned by this digest.
+IMPORTED_HC_MLDSA = "history-card-mldsa.json"
+IMPORTED_HC_MLDSA_SHA256 = "7b8b9940d71081341a21f6c6cfa38384f61116091111b9057ebc74b84107aa87"
+
 # ---------------------------------------------------------------------------
 # Example values (all fixed)
 # ---------------------------------------------------------------------------
@@ -2071,6 +2077,7 @@ def build() -> dict[str, bytes]:
             "whether a card verifies or the first check it fails.", hc2_cases(), draft=DRAFT_03,
             notes=HC2_NOTES, findings=HC2_FINDINGS, max_window=HC2_MAX_WINDOW, log_keys=[HC2_LOG_PUB],
             positions=hc2_position_cases())),
+        IMPORTED_HC_MLDSA: (DEFAULT_OUT / IMPORTED_HC_MLDSA).read_bytes(),
         "checkpoints-range.json": _dump(_corpus(
             "checkpoints-range", "The checkpoint_range subject and history_card/2 resolution: request "
             "validation (request_cases) and the most specific refusal reason against the -03 responder "
@@ -2081,6 +2088,8 @@ def build() -> dict[str, bytes]:
     }
     if sha256_hex(files["refusal-imported.json"]) != IMPORTED_REFUSAL_SHA256:
         raise SystemExit("imported refusal vector bytes drifted")
+    if sha256_hex(files[IMPORTED_HC_MLDSA]) != IMPORTED_HC_MLDSA_SHA256:
+        raise SystemExit("imported history-card-mldsa vector bytes drifted")
     manifest = {
         "draft": DRAFT,
         "provenance": "spec-derived",
