@@ -38,6 +38,18 @@ normative:
   RFC9421:
   RFC9457:
   RFC9530:
+  RFC9679:
+  RFC9864:
+  RFC9964:
+  FIPS204:
+    title: "Module-Lattice-Based Digital Signature Standard"
+    author:
+      - org: National Institute of Standards and Technology
+    date: 2024-08
+    seriesinfo:
+      FIPS: "204"
+      DOI: 10.6028/NIST.FIPS.204
+    target: https://doi.org/10.6028/NIST.FIPS.204
   A2A:
     title: "Agent2Agent (A2A) Protocol Specification"
     target: https://github.com/a2aproject/A2A/blob/v1.0.1/docs/specification.md
@@ -78,11 +90,11 @@ informative:
   I-D.mih-scitt-agent-action-capsule:
     title: "An Agent Action Capsule Profile for SCITT"
     seriesinfo:
-      Internet-Draft: draft-mih-scitt-agent-action-capsule-05
+      Internet-Draft: draft-mih-scitt-agent-action-capsule-07
     author:
       - ins: S. Mih
         name: Steven Mih
-    date: 2026-09
+    date: 2026-12
     refcontent: Work in Progress
   I-D.mih-scitt-checkpointed-local-log:
     title: "The Checkpointed Local Log (CLL)"
@@ -618,8 +630,8 @@ honored categories) under the same anchor name the same artifact digest; envelop
 in the request digest. The artifact is caller-invariant ({{invariance}});
 the envelope is not. An envelope whose request digest is not the digest of
 the requester's own request bytes does not answer that request, however
-well it verifies otherwise. {{envelope-members}} fixes the members, the
-signing input and the one signature format.
+well it verifies otherwise. {{envelope-members}} fixes the members and the
+signing input, and {{sig-algs}} the signature algorithms.
 
 For the `checkpoints` and `checkpoint_range` subjects and the history
 cards, the artifact *is* the verification material: implementations MUST
@@ -757,12 +769,13 @@ carrying:
    earlier than `start`.
 2. `reason_class`: exactly one token from the closed list below.
 3. The responder's signature over items 1 and 2: members `key_id` and
-   `sig` as a refusal's, over the signing input of {{signing-input}} made of
-   `end`, `reason_class` and `start`.
+   `sig` as a refusal's, and `alg` as {{sig-algs}} gives it, over the
+   signing input of {{signing-input}} made of `alg` when present, `end`,
+   `reason_class` and `start`.
 
 The statement is an object of {{encoding}} with exactly the members
-`start`, `end`, `reason_class`, `key_id` and `sig`, and the values of
-{{values}}.
+`start`, `end`, `reason_class`, `key_id` and `sig`, and `alg` when
+present, and the values of {{values}}.
 
 The statement is **registered**, for a given reader, when a checkpoint
 whose coverage includes it carries at least one receipt {{RFC9942}} that
@@ -812,8 +825,8 @@ works an example.
 
 This section fixes the bytes of the two replies, of a retention
 commitment, and of the request digest, so that a requester can build and
-check each one from this document alone. There is one signature format,
-Ed25519, over one signing input.
+check each one from this document alone. There is one signing input, and
+three signature algorithms ({{sig-algs}}).
 
 Each object is a JSON object ({{RFC8259}}) with the members listed for
 it. Where the request was CBOR ({{carriage}} rule 3), the reply is the same
@@ -829,8 +842,8 @@ same octets ({{signing-input}}), so one signature verifies in either.
 | digest | SHA-256 output as 64 lowercase hexadecimal characters, a text string |
 | time | {{RFC3339}} in UTC with `Z`, seconds precision and no fraction: `YYYY-MM-DDTHH:MM:SSZ` |
 | duration | a text string matching `"P" [n "D"] ["T" [n "H"] [n "M"] [n "S"]]`, where n is one or more decimal digits, with at least one n present and no `T` without a part after it; for example `PT1H`. Its length in seconds is 86400 D + 3600 H + 60 M + S, an absent part counting 0 |
-| key identifier | the raw 32-byte Ed25519 public key as 64 lowercase hexadecimal characters |
-| signature | an Ed25519 signature ({{RFC8032}}), 64 bytes, as 128 lowercase hexadecimal characters |
+| key identifier | 32 bytes as 64 lowercase hexadecimal characters: for Ed25519 the raw public key, for ML-DSA the thumbprint of the public key ({{sig-algs}}) |
+| signature | a signature of the algorithm `alg` names ({{sig-algs}}), as lowercase hexadecimal characters: 64 bytes (128 characters) for Ed25519 {{RFC8032}}, 3309 bytes (6618 characters) for ML-DSA-65 and 4627 bytes (9254 characters) for ML-DSA-87 {{FIPS204}} |
 | subject | a map with exactly one member, named by the form token ({{subject}}): `null` for `full_history` and `checkpoints`; a digest for `record` and `exchange`; `[a, b]`, two unsigned integers with a no greater than b, for `range` and `checkpoint_range`; a text string for `correlation` |
 | coverage | `{"expected_pin": <digest>}` or `{"min_freshness": <unsigned integer log size, or time>}` |
 | derivation | a token from the registry of {{iana}}, or the digest of a definition |
@@ -842,10 +855,72 @@ a duplicate member name is not well formed: a request is refused
 `request_malformed`, and a reply is a reply that failed verification
 ({{discipline}}).
 
-A signature is verified as {{Section 5.1.7 of RFC8032}} specifies, with
+An Ed25519 signature is verified as {{Section 5.1.7 of RFC8032}} specifies, with
 the cofactorless equation that section permits, and is rejected when the public key or R is not
 a canonical encoding or is of small order, or when S is not less than the
 group order.
+
+## Signature Algorithms {#sig-algs}
+
+A signed object names its signature algorithm in the OPTIONAL member
+`alg`, a text string:
+
+| `alg` | Algorithm | Key identifier | Signature |
+|---|---|---|---|
+| absent, or `Ed25519` | Ed25519 {{RFC8032}} | the raw 32-byte public key | 64 bytes |
+| `ML-DSA-65` | ML-DSA-65 {{FIPS204}} | the SHA-256 thumbprint of the public key | 3309 bytes |
+| `ML-DSA-87` | ML-DSA-87 {{FIPS204}} | the SHA-256 thumbprint of the public key | 4627 bytes |
+{: title="Signature algorithms"}
+
+The three values are the names these algorithms have in the IANA "JSON Web
+Signature and Encryption Algorithms" registry ({{RFC9864}}, {{RFC9964}}):
+the objects of this document are JSON, and its integer values have no
+negative numbers in which to write a COSE algorithm identifier. A value is
+compared as an exact string.
+
+An object without `alg` is signed with Ed25519, so every object of an
+earlier revision of this document is an object of this one, byte for byte.
+A signer that signs with Ed25519 SHOULD omit `alg`: a verifier of an
+earlier revision reads it as a member outside the signature
+({{signing-input}}), and so fails to verify an object that carries it. A
+signer SHOULD sign with ML-DSA-65 under a new key, and MAY sign with
+Ed25519 or ML-DSA-87. ML-DSA-65 is this document's choice of default, a
+balance of signature size against security category; this document does
+not claim that any other body recommends it.
+
+A verifier MUST implement all three algorithms. A reply whose `alg` is
+present and is not one of the three values is a reply that failed
+verification ({{discipline}}), and a retention commitment or an
+unavailable-window statement that carries one is malformed, whatever its
+signature.
+
+`alg`, when present, is a signed member of the object that carries it
+({{signing-input}}), so it cannot be changed without failing the
+signature. When it is absent the signing input is the one an earlier
+revision computed.
+
+An ML-DSA public key (1952 bytes for ML-DSA-65, 2592 bytes for ML-DSA-87
+{{FIPS204}}) is not carried in an object. Its key identifier is the COSE
+Key Thumbprint {{RFC9679}} of the key as an AKP COSE_Key, computed over its
+`kty` (7), `alg` (-49 for ML-DSA-65, -50 for ML-DSA-87) and `pub`
+parameters as {{Section 6 of RFC9964}} specifies, with SHA-256. This is
+the rule of {{Section 3.1.1 of I-D.mih-scitt-agent-action-capsule}} for
+an ML-DSA Producer Envelope `kid`, without that document's SHA-384 form,
+so one ML-DSA key has one identifier in both. The Ed25519 key identifier
+is unchanged. A verifier verifies an ML-DSA
+signature under a public key it accepts for the signer
+({{responder-keys}}): it computes the thumbprint of each such key and uses
+the one whose thumbprint is the object's key identifier. When none
+matches, the object is unverified, as a reply is when the requester holds
+no accepted key ({{responder-keys}}). The verifier MUST NOT verify a
+signature under a matching key whose `kty` is not AKP or whose `alg` is
+not the one the object's `alg` names ({{Section 7.4 of RFC9964}}); an
+object signed under such a key failed verification.
+
+An ML-DSA signature is the pure form of ML-DSA ({{FIPS204}}) over the
+signing input octets, with the empty context string; HashML-DSA is not
+used. A signature whose length is not the one its `alg` gives failed
+verification.
 
 ## Request Digest {#request-digest}
 
@@ -866,7 +941,8 @@ so that one request map has one digest whoever encodes it.
 The signing input of a signed object is the UTF-8 octets of the JCS
 {{RFC8785}} serialization of a JSON object made of that object's signed
 members that are present, with the values received. The signature is
-Ed25519 over those octets, by the key the object names. Every signed value
+by the algorithm the object's `alg` names ({{sig-algs}}), over those
+octets, by the key the object names. Every signed value
 is `null`, a text string, an integer, an array or a map, so its JSON and
 CBOR forms have one JCS serialization; opaque bytes are never signed
 directly, only through their digest.
@@ -890,6 +966,7 @@ rule 6).
 | Member | Presence | Signed | Value |
 |---|---|---|---|
 | `profile` | OPTIONAL | yes | the identifier of a profile the request named ({{signing-input}}), when the responder answers under it |
+| `alg` | OPTIONAL | yes | the signature algorithm ({{sig-algs}}); absent means Ed25519 |
 | `request_digest` | REQUIRED | yes | the request digest ({{request-digest}}) |
 | `subject` | REQUIRED | yes | the request's `subject`, by value |
 | `derivation` | when the request has one | yes | the request's `derivation` |
@@ -912,11 +989,13 @@ subjects whose artifact is the verification material ({{artifact}}),
 A requester checks an envelope, in order:
 
 1. Every REQUIRED member is present and of its form, and no member name
-   is duplicated. `anchor.freshness` is absent under `expected_pin`, and
-   `verification_content` is present exactly when `verification` is.
+   is duplicated. `anchor.freshness` is absent under `expected_pin`,
+   `verification_content` is present exactly when `verification` is, and
+   `alg`, when present, is a value of {{sig-algs}}.
 2. `request_digest` is the digest of the octets it transmitted.
-3. `sig` verifies under `responder`, and `responder` is a key it accepts
-   for the responder ({{responder-keys}}).
+3. `sig` verifies under `responder` by the algorithm of `alg`, and
+   `responder` names a key it accepts for the responder
+   ({{responder-keys}}).
 4. `artifact_digest` is the digest of `artifact`; `verification` and
    `verification_content` have the same length, and each `digest` is the
    digest of the item at the same index.
@@ -937,12 +1016,13 @@ implement is not verified against the anchor, and is recorded as such.
 | `request_digest` | REQUIRED | yes | the request digest ({{request-digest}}) |
 | `reason` | REQUIRED | yes | exactly one token from the registry of {{iana}}, compared as an exact string |
 | `issued_at` | REQUIRED | yes | the time the refusal was issued |
+| `alg` | OPTIONAL | yes | the signature algorithm ({{sig-algs}}); absent means Ed25519 |
 | `key_id` | REQUIRED | no | the key identifier of the signing key |
 | `sig` | REQUIRED | no | the signature by `key_id` over the signing input |
 | `detail` | OPTIONAL | no | human-readable text; the token, not the text, is the answer |
 
-The signing input is that of {{signing-input}} over `issued_at`, `reason`
-and `request_digest`. `key_id` is outside it, and the signature verifies
+The signing input is that of {{signing-input}} over `alg` when present,
+`issued_at`, `reason` and `request_digest`. `key_id` is outside it, and the signature verifies
 under no other key. For example, a refusal with `issued_at`
 `2026-09-26T12:00:00Z`, `reason` `no_such_subject` and a `request_digest`
 of `ab` repeated 32 times (64 characters) is signed over these octets,
@@ -956,11 +1036,11 @@ abababababababababababababababab"}
 
 A requester checks a refusal, in order:
 
-1. Every REQUIRED member is present and of its form, and no member name
-   is duplicated.
+1. Every REQUIRED member is present and of its form, no member name
+   is duplicated, and `alg`, when present, is a value of {{sig-algs}}.
 2. `request_digest` is the digest of the octets it transmitted.
-3. `sig` verifies under `key_id`, and `key_id` is a key it accepts for the
-   responder ({{responder-keys}}).
+3. `sig` verifies under `key_id` by the algorithm of `alg`, and `key_id`
+   names a key it accepts for the responder ({{responder-keys}}).
 4. `reason` is exactly one registered token.
 
 A refusal that passes all four is conforming. A signature
@@ -978,6 +1058,7 @@ reply that failed verification, never an absence ({{discipline}}).
 | `answers_within` | OPTIONAL | a duration: the answer time ({{retention}}) |
 | `route` | OPTIONAL | a text string: where the responder expects to be reachable |
 | `principal` | OPTIONAL | a text string: a principal reference ({{principal}}) naming who is answerable, when that differs from the signer |
+| `alg` | OPTIONAL | the signature algorithm ({{sig-algs}}); absent means Ed25519 |
 | `responder` | REQUIRED | the key identifier of the signing key |
 | `sig` | REQUIRED | the signature by `responder` |
 
@@ -985,8 +1066,9 @@ Every member but `sig` is signed: the signing input is that of
 {{signing-input}} over every member present except `sig`. A commitment
 whose `evidence_stream`, `subject` or `until` is missing or not of its form
 is malformed, whatever its signature. A well-formed commitment binds its
-signer only when `sig` verifies under `responder` and the requester
-accepts that key for the responder ({{responder-keys}}).
+signer only when `sig` verifies under `responder` by the algorithm of
+`alg` and the requester accepts that key for the responder
+({{responder-keys}}).
 
 # Caller Invariance {#invariance}
 
@@ -1420,7 +1502,10 @@ checkpoint key:
 
 Two keys are in play, and they need not be the same. A reply (an envelope
 or a refusal) verifies under the **responder key**, the key it names in
-`responder` or `key_id` ({{envelope-members}}, {{refusal-members}}). A history card and the
+`responder` or `key_id` ({{envelope-members}}, {{refusal-members}}). An
+Ed25519 key identifier is the key itself; an ML-DSA key identifier is a
+thumbprint, so the requester obtains the public key from one of these
+sources and selects it by that thumbprint ({{sig-algs}}). A history card and the
 checkpoints in an answer verify under the **checkpoint key** of the log
 they come from. Source 3 gives a checkpoint key: a card that verifies
 under it shows a log's history, not whose log it is. A requester MUST NOT
@@ -1625,16 +1710,21 @@ to the POST. A 202 is not a reply and records nothing; any other response
 to the GET is not a reply.
 
 A 202 and a 204 SHOULD carry a `Retry-After` field ({{Section 10.2.3 of
-RFC9110}}). A requester MUST NOT GET the `Location` again before the time
-it states, and without one MUST apply exponential backoff with jitter, the
-retry rule of {{Section 5.1 of I-D.ietf-scitt-scrapi}}, and cap its
-number of retries. Once the reply is
+RFC9110}}). While its window is open, a requester MUST NOT GET the
+`Location` again before the time it states, and without one MUST apply
+exponential backoff with jitter, the retry rule of {{Section 5.1 of
+I-D.ietf-scitt-scrapi}}, and cap its number of retries. A requester that
+reaches its cap while the window is open stops polling; the request is
+still pending ({{pending}}), and the requester MUST NOT record an absence
+until it has made the read described below. Once the reply is
 stored, the server MUST return it at the `Location`, byte for byte, until
 at least 24 hours after the later of the time it was stored and the
 request's `deadline`; afterwards a GET MAY be answered 404 (Not Found),
 which is not a reply. Before it records an absence for a request answered
 with 202, a requester MUST GET the `Location` once after its window
-closes, whatever `Retry-After` states. A reply it receives then is the
+closes. This read is made even when `Retry-After` states a later time:
+the rule above against an earlier GET does not apply to it, and
+`Retry-After` never extends the window. A reply it receives then is the
 outcome of the exchange, classified as any reply, and no absence is
 recorded; its `issued_at` shows when it was issued.
 
@@ -1873,6 +1963,18 @@ continuity with itself. A `route` is chosen by the requester and may be
 wrong, stale or adversarial; a reply signed by a key other than the
 responder's is not a reply from the responder, whatever route or gateway
 it arrived by.
+
+**Signature algorithms.** A reply is as strong as the algorithm that
+signed it. Ed25519 stays for the replies of earlier revisions; a signer
+moving to ML-DSA ({{sig-algs}}) issues new replies under a new key and
+cannot re-sign what it issued before. `alg` is signed, and an ML-DSA
+thumbprint covers the key's own `alg`, so an object cannot be read under
+another algorithm than the one it was signed with. A requester that
+accepts an Ed25519 key for a responder still accepts what that key signs:
+moving a responder to ML-DSA is the requester's decision to stop accepting
+the Ed25519 key, which this document does not make for it. An ML-DSA-65
+or ML-DSA-87 signature is about 52 or 72 times the size of an Ed25519 one,
+which a responder that signs refusals for strangers weighs in its limits.
 
 **Intermediaries and gateways.** Proxies, gateways and event
 infrastructure can drop, delay or replay bytes, and can answer with their
@@ -2131,6 +2233,20 @@ neither window (ten and fifteen minutes) would be ({{retention}}).
   differ by design.
 - {{retention}}: a `record_payload/1` refusal of a record that never had a
   payload answer is not a broken commitment.
+- {{sig-algs}}: replies, refusals, retention commitments and
+  unavailable-window statements MAY be signed with ML-DSA-65 or ML-DSA-87
+  {{FIPS204}} as well as Ed25519. A new OPTIONAL signed member `alg` names
+  the algorithm, and an object without it is Ed25519, so every -04 object
+  is unchanged. An ML-DSA key identifier is the SHA-256 COSE Key
+  Thumbprint {{RFC9679}} of the AKP key, as the capsule profile computes
+  a Producer Envelope `kid`; that reference moves to its -07, whose
+  sections this document cites are numbered as in -05. Signers SHOULD use ML-DSA-65;
+  verifiers implement all three. {{values}}, {{signing-input}}, the member
+  tables and checks, {{responder-keys}} and {{security}} follow.
+- {{http-pending}}: while its window is open a requester polls as
+  `Retry-After` states and stops at its retry cap with the request still
+  pending; the one read after the window closes is made whatever
+  `Retry-After` states, and `Retry-After` never extends the window.
 - No other change from -04 as posted.
 
 # Acknowledgments {#acknowledgments}
