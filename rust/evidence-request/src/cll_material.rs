@@ -29,6 +29,10 @@ use ciborium::Value as C;
 use cll::mmr::{decode_commitment_object, height_at, interior_hash, leaf_hash, Hash};
 use ed25519_dalek::{Signature, VerifyingKey};
 
+/// A checkpoint key the requester trusts for one log, for
+/// [`check_history_card_2_with_keys`]: checkpointed-local-log's type.
+pub use cll::checkpoint::TrustedKey;
+
 /// `cll-checkpoint`: CLL's own string for the checkpoint's `kind` claim.
 pub const KIND_CHECKPOINT: &str = "cll-checkpoint";
 /// `cll-inclusion-proof`: the profile's identifier for an MMR inclusion
@@ -899,10 +903,82 @@ fn receipt_covers(receipt: &serde_json::Value, checkpoint: &[u8]) -> bool {
 /// "Verifying" passes, else the first finding of
 /// [`crate::history_card::FINDINGS`]: `card_malformed`, then checks 1 to 7
 /// in order.
+///
+/// A checkpoint verifies here only as EdDSA (-8) under its own `kid`, a
+/// 32-octet Ed25519 key listed in `log_keys`. For ML-DSA-65 (-49), ML-DSA-87
+/// (-50) and Ed25519 (-19) checkpoints, use
+/// [`check_history_card_2_with_keys`].
 pub fn check_history_card_2(
     card: &serde_json::Value,
     anchor: &str,
     log_keys: &[String],
+) -> Option<&'static str> {
+    check_card(card, anchor, |cp| {
+        cp.alg == -8
+            && !cp.crit
+            && cp.kid.len() == 32
+            && log_keys.contains(&hex::encode(&cp.kid))
+            && match (
+                <[u8; 32]>::try_from(cp.kid.as_slice())
+                    .ok()
+                    .and_then(|k| VerifyingKey::from_bytes(&k).ok()),
+                <[u8; 64]>::try_from(cp.signature.as_slice()),
+            ) {
+                (Some(key), Ok(sig)) => key
+                    .verify_strict(
+                        &sig_structure(&cp.protected, &cp.payload),
+                        &Signature::from_bytes(&sig),
+                    )
+                    .is_ok(),
+                _ => false,
+            }
+    })
+}
+
+/// [`check_history_card_2`] under checkpoint keys the requester trusts, each
+/// for one log: Ed25519 (-8, -19), ML-DSA-65 (-49) or ML-DSA-87 (-50).
+///
+/// A checkpoint verifies only under a key whose `log_id` is the checkpoint's
+/// CWT `iss` and whose identifier under the checkpoint's `alg`
+/// ([`TrustedKey::key_id`]: the raw key for Ed25519, the RFC 9679 SHA-256
+/// COSE Key Thumbprint for ML-DSA) is its `kid`, and whose signature over the
+/// COSE Sig_structure holds ([`TrustedKey::verify_signature`]). A checkpoint
+/// with `crit`, of any other algorithm, or under no such key is
+/// `checkpoint_invalid`. Give only the keys accepted for the card's stream
+/// (ER §8.1.2 check 4: the deployment's evidence mechanism); an empty slice
+/// trusts nothing.
+///
+/// The checkpoint keeps the profile's form (interop profile §6.2.1): each
+/// commitment the deterministic CBOR of a peak list, as checkpointed-local-log's
+/// `checkpoint_to_cose_legacy` and `cut_checkpoint_legacy` write it. Its
+/// current default form, the peaks concatenated, is `checkpoint_invalid` here.
+pub fn check_history_card_2_with_keys(
+    card: &serde_json::Value,
+    anchor: &str,
+    keys: &[TrustedKey],
+) -> Option<&'static str> {
+    check_card(card, anchor, |cp| {
+        let Ok(alg) = i64::try_from(cp.alg) else {
+            return false;
+        };
+        if cp.crit {
+            return false;
+        }
+        let to_be_signed = sig_structure(&cp.protected, &cp.payload);
+        keys.iter().any(|key| {
+            key.log_id == cp.iss
+                && key.key_id(alg).as_deref() == Some(cp.kid.as_slice())
+                && key.verify_signature(alg, &to_be_signed, &cp.signature)
+        })
+    })
+}
+
+/// The checks of ER -03 §8.1.2 "Verifying" on `card`, with `verified`
+/// deciding whether each well-formed checkpoint's signature is accepted.
+fn check_card(
+    card: &serde_json::Value,
+    anchor: &str,
+    verified: impl Fn(&Checkpoint) -> bool,
 ) -> Option<&'static str> {
     use crate::history_card::{positions, MAX_WINDOW};
     use sha2::{Digest, Sha256};
@@ -929,25 +1005,7 @@ pub fn check_history_card_2(
         let Ok(cp) = read_checkpoint(&e.checkpoint) else {
             return Some("checkpoint_invalid");
         };
-        let accepted = cp.alg == -8
-            && !cp.crit
-            && cp.kid.len() == 32
-            && log_keys.contains(&hex::encode(&cp.kid))
-            && match (
-                <[u8; 32]>::try_from(cp.kid.as_slice())
-                    .ok()
-                    .and_then(|k| VerifyingKey::from_bytes(&k).ok()),
-                <[u8; 64]>::try_from(cp.signature.as_slice()),
-            ) {
-                (Some(key), Ok(sig)) => key
-                    .verify_strict(
-                        &sig_structure(&cp.protected, &cp.payload),
-                        &Signature::from_bytes(&sig),
-                    )
-                    .is_ok(),
-                _ => false,
-            };
-        if !accepted {
+        if !verified(&cp) {
             return Some("checkpoint_invalid");
         }
         if checkpoints.is_empty() && cp.prev_size != 0 {

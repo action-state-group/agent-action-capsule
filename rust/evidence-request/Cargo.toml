@@ -84,6 +84,10 @@ name = "cll_material"
 required-features = ["cll"]
 
 [[test]]
+name = "cll_material_mldsa"
+required-features = ["cll"]
+
+[[test]]
 name = "cll_material_vectors"
 required-features = ["cll"]
 
