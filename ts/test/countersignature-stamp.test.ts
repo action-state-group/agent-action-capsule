@@ -656,6 +656,58 @@ describe("bundleProducerKeys", () => {
     expect(unlisted.stamps.map((s) => s.kind)).toEqual(["unresolved-signer"]);
   });
 
+  it("an ML-DSA producer's record key adds nothing; its declared Ed25519 countersigning key does (#1062)", async () => {
+    // A countersign/v1 signer is always Ed25519, so an ML-DSA producer
+    // declares the Ed25519 key it countersigns with, never its ML-DSA key.
+    const corpus = JSON.parse(
+      readFileSync(
+        resolve(
+          import.meta.dirname,
+          "..",
+          "..",
+          "vectors",
+          "pq-mldsa",
+          "record",
+          "vectors.json",
+        ),
+        "utf8",
+      ),
+    ) as { cases: Array<{ name: string; record: Record<string, unknown> }> };
+    const mldsa = corpus.cases.find(
+      (c) => c.name === "mldsa65-kid-sha256-keyid-sha256-signer",
+    )!.record;
+    const withMLDSARecord = (bundle: Record<string, unknown>) => ({
+      ...bundle,
+      records: [mldsa],
+    });
+    const classify = async (bundle: Record<string, unknown>) =>
+      (
+        await classifyCountersignatures(
+          bundle.countersignatures as unknown[],
+          await bundleDigest(bundle),
+          await bundleProducerKeys(bundle),
+          undefined,
+        )
+      ).map((s) => s.kind);
+
+    const undeclared = withMLDSARecord(await record());
+    expect(await bundleProducerKeys(undeclared)).toEqual([]);
+    expect(await classify(await countersigned(undeclared, "c"))).toEqual([
+      "unresolved-signer",
+    ]);
+
+    const declared = withMLDSARecord(
+      await record({}, { "producer-key/v1": { public_key: TEST_KEYS.c } }),
+    );
+    expect(await bundleProducerKeys(declared)).toEqual([TEST_KEYS.c]);
+    expect(await classify(await countersigned(declared, "c"))).toEqual([
+      "not-independent",
+    ]);
+    expect(await classify(await countersigned(declared, "a"))).toEqual([
+      "unresolved-signer",
+    ]);
+  });
+
   it("is the union with a declared key, and ignores a malformed declaration", async () => {
     const declared = await record(
       {},

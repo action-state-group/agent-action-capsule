@@ -9,6 +9,7 @@ package bundle
 import (
 	"bytes"
 	"context"
+	"crypto"
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
@@ -369,6 +371,44 @@ func flip(text string) string {
 		return "0" + text[1:]
 	}
 	return "1" + text[1:]
+}
+
+// A producer whose records are signed with ML-DSA declares the Ed25519 key it
+// countersigns with, the only kind a countersign/v1 signer can be
+// (agent-action-capsule#1062): the builder writes it unchanged next to the
+// records' ML-DSA thumbprints, and the Bundle verifies under the ML-DSA keys.
+func TestBuildMLDSAProducerDeclaresItsEd25519CountersigningKey(t *testing.T) {
+	node := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{0x5A}, ed25519.SeedSize)).Public().(ed25519.PublicKey)
+	for name, tc := range map[string]struct {
+		alg  int64
+		hash crypto.Hash
+	}{
+		"-49":         {envelope.COSEAlgorithmMLDSA65, crypto.SHA256},
+		"-50 SHA-384": {envelope.COSEAlgorithmMLDSA87, crypto.SHA384},
+	} {
+		t.Run(name, func(t *testing.T) {
+			signer := newMLDSASigner(t, tc.alg, 3)
+			keys := []cosekey.Key{signer.key}
+			record := producerCapsule(t, "mldsa-producer", capsuleOptions{})
+			data, err := canonical.JCS(record)
+			require.NoError(t, err)
+			records := newRecords()
+			records.held[cid(record)] = StoredRecord{Capsule: data, ProducerEnvelope: signer.envelope(t, cid(record), tc.hash)}
+			source := makeLog(t, ids(record), records, -1)
+
+			built, err := BuildEvidenceBundle(t.Context(), source, BuildOptions{Root: cid(record), IntervalFrom: 1, ProducerKey: node, CandidateKeys: keys})
+			require.NoError(t, err)
+			assert.Equal(t, map[string]interface{}{
+				"producer-key/v1": map[string]interface{}{"public_key": hex.EncodeToString(node)},
+			}, built["extensions"])
+			carried := built["records"].([]interface{})[0].(map[string]interface{})
+			assert.Equal(t, hex.EncodeToString(cosekey.Thumbprint(signer.key, tc.hash)), carried["key_id"])
+			verified := VerifyStrict(built, StrictOptions{Options: Options{CandidateKeys: keys}})
+			require.Len(t, verified.Records, 1)
+			assert.Equal(t, envelope.Authored, verified.Records[0].Signature)
+			assert.Equal(t, VerdictValid, verified.Verdict)
+		})
+	}
 }
 
 func TestBuildOneByteChangeIsInvalid(t *testing.T) {
