@@ -1,0 +1,16 @@
+{
+  "id": 8,
+  "jsonrpc": "2.0",
+  "method": "tools/call",
+  "params": {
+    "_meta": {
+      "io.modelcontextprotocol/clientCapabilities": {},
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+    },
+    "arguments": {
+      "media_type": "application/json",
+      "request": "eyJjb3ZlcmFnZSI6eyJleHBlY3RlZF9waW4iOiI2NDQxMzcwOTU1ZDJiNDA4ODg0NzkzOTYyYTY2NGRhZWM2YmIyNWUwNmQ3NmEyZjUzZDhhODBmNjZhNjc1MjAyIn0sIm5vbmNlIjoibWNwLWNhbGwtMDAwNyIsInN1YmplY3QiOnsicmVjb3JkIjoiZDc5NjVmYjA3NmRkNzQ1YWJlNjQ1NDA0MjExNWVmYTg5MDQ2YmM5NGM0MGM2MTViZDBmYTllNjc1YzhhZDhhYSJ9fQ"
+    },
+    "name": "evidence_request"
+  }
+}

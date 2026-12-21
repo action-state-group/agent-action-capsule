@@ -1,0 +1,73 @@
+{
+  "action": {
+    "action_type": "mcp.tools.call",
+    "arguments": {
+      "facility": "site-west-04.example",
+      "target_delta_kw": "12.0"
+    },
+    "requested_at": "2026-12-01T09:59:00Z",
+    "tool": "set_load_limit"
+  },
+  "grant": {
+    "action_digest": "5bd6bceacdc9f4d517e97f17552bfccef694a5b85631413a92f2c00401b42595",
+    "grant_id": "grant-0001",
+    "grant_version": "authority-grant/0",
+    "key_id": "570ccf2ea3200b14dc3520082706fd5e17718fbc488ccb4463bf473b461bc4b6",
+    "not_after": "2026-11-30T00:00:00Z",
+    "not_before": "2026-11-01T00:00:00Z",
+    "sig": "8b3afa33a74e7428433f11e03a8def3174eab177ad3d31d2b1a7f04ad2e93194d4d040715d95dbb8c5c61bf18070720b615b64d632a71e1a04d8da33f778c704",
+    "subject": "site-agent.example"
+  },
+  "pins": {
+    "grant_issuer": "570ccf2ea3200b14dc3520082706fd5e17718fbc488ccb4463bf473b461bc4b6",
+    "time_attestor": "b5ab792860daacb228f7b64e4c82fe23b5b227a2d9daddfc0c2a92ce62c2cff9"
+  },
+  "revocation": {
+    "grant": "65737f3976a24e4793a203e1ef0867163103a40f03dc6855782bcd1f7df19868",
+    "key_id": "570ccf2ea3200b14dc3520082706fd5e17718fbc488ccb4463bf473b461bc4b6",
+    "revocation_version": "grant-revocation/0",
+    "revoked_at": "2026-12-01T11:00:00Z",
+    "sig": "051f7bdf7364d23556a063630b5c9b2f2327fcbcecde58ef9c19406ebf0f24e5a77bd811c9cbb3cdf7af31bbbe3faf30f033b6014f0e49871e63772dbd18230e"
+  },
+  "subject_digest": "5bd6bceacdc9f4d517e97f17552bfccef694a5b85631413a92f2c00401b42595",
+  "time_receipt": {
+    "issued_at": "2026-12-01T10:00:30Z",
+    "key_id": "b5ab792860daacb228f7b64e4c82fe23b5b227a2d9daddfc0c2a92ce62c2cff9",
+    "receipt_version": "time-receipt/0",
+    "sig": "b419213836968e9e97fb49df15005360cf8640d29049d5a23c6564ed5646d8c08d83eb285b8d90256c30da8291c014f1fb3b704971b520c49c52b50a8b4f5003",
+    "subject": "25ad4d96b9250038cb50fb3906b1e557d09ba2204c16b36f2389bfd3604063b5"
+  },
+  "what": {
+    "action_id": "mcp-call-0007",
+    "action_type": "decide",
+    "assurance": {
+      "attestation_mode": "self_attested",
+      "effect_mode": "dispatched_unconfirmed",
+      "ledger_mode": "standalone"
+    },
+    "canonicalization_id": "jcs",
+    "capsule_id": "25ad4d96b9250038cb50fb3906b1e557d09ba2204c16b36f2389bfd3604063b5",
+    "developer": "site-agent@1",
+    "disposition": {
+      "approver": "policy",
+      "authority": "grant:65737f3976a24e4793a203e1ef0867163103a40f03dc6855782bcd1f7df19868",
+      "decision": "accept",
+      "human_disposed": false,
+      "verdict_class": "executed"
+    },
+    "effect": {
+      "effect_attestation": "runtime_claimed",
+      "status": "dispatched",
+      "type": "load_limit"
+    },
+    "format_version": "4",
+    "model_attestation": {
+      "compute_attestation": {
+        "subject_digest": "5bd6bceacdc9f4d517e97f17552bfccef694a5b85631413a92f2c00401b42595"
+      }
+    },
+    "operator": "site-agent.example",
+    "spec_version": "draft-mih-scitt-agent-action-capsule-07",
+    "timestamp": "2026-12-01T10:00:00Z"
+  }
+}

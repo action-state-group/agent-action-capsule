@@ -1,0 +1,8 @@
+{
+  "description": "A validly signed revocation whose year is written with full-width digits, which compare after ASCII text and would reverse the order.",
+  "failed_stage": "revocation_time_wellformed",
+  "permitted": null,
+  "provenance": "local-format",
+  "status": "candidate",
+  "verified": false
+}

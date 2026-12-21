@@ -1,0 +1,21 @@
+{
+  "decoded_reply": {
+    "issued_at": "2026-12-01T10:06:00Z",
+    "key_id": "e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117",
+    "reason": "retention_expired",
+    "request_digest": "a9e39deb265d801217f0e4f729fc20c8bf9580b92c13407ea4ddfe20ca0b318e",
+    "sig": "515564e8c43460572b1e89a8546743d91114ca363fcbd71f30ebdee22e8356dd8707dabd15dace5ad25f21b6a553ce5b97d49536ee01b00d0b7a600564d15208"
+  },
+  "id": 8,
+  "jsonrpc": "2.0",
+  "result": {
+    "content": [],
+    "isError": false,
+    "resultType": "complete",
+    "structuredContent": {
+      "media_type": "application/json",
+      "reply": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEyLTAxVDEwOjA2OjAwWiIsImtleV9pZCI6ImU4NGZlZDgxOTBhNjExNjAxNmJmNjhlZjJmYzE3ODBhOTE5ZTllZDJkOWY4OGVmYjg5NWE5NTRmZmQ3ZjAxMTciLCJyZWFzb24iOiJyZXRlbnRpb25fZXhwaXJlZCIsInJlcXVlc3RfZGlnZXN0IjoiYTllMzlkZWIyNjVkODAxMjE3ZjBlNGY3MjlmYzIwYzhiZjk1ODBiOTJjMTM0MDdlYTRkZGZlMjBjYTBiMzE4ZSIsInNpZyI6IjUxNTU2NGU4YzQzNDYwNTcyYjFlODlhODU0Njc0M2Q5MTExNGNhMzYzZmNiZDcxZjMwZWJkZWUyMmU4MzU2ZGQ4NzA3ZGFiZDE1ZGFjZTVhZDI1ZjIxYjZhNTUzY2U1Yjk3ZDQ5NTM2ZWUwMWIwMGQwYjdhNjAwNTY0ZDE1MjA4In0"
+    }
+  },
+  "signing_body": "{\"issued_at\":\"2026-12-01T10:06:00Z\",\"reason\":\"retention_expired\",\"request_digest\":\"a9e39deb265d801217f0e4f729fc20c8bf9580b92c13407ea4ddfe20ca0b318e\"}"
+}

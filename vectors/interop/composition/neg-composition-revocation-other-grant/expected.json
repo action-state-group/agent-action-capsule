@@ -1,0 +1,8 @@
+{
+  "description": "A validly signed revocation of a different grant. It must not make this one revoked.",
+  "failed_stage": "revocation_names_grant",
+  "permitted": null,
+  "provenance": "local-format",
+  "status": "candidate",
+  "verified": false
+}

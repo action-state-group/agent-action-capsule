@@ -1,0 +1,12 @@
+{
+  "id": 7,
+  "jsonrpc": "2.0",
+  "method": "tools/call",
+  "params": {
+    "arguments": {
+      "facility": "site-west-04.example",
+      "target_delta_kw": "12.0"
+    },
+    "name": "set_load_limit"
+  }
+}

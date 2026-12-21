@@ -1,0 +1,8 @@
+{
+  "description": "A validly signed receipt whose time has month 13.",
+  "failed_stage": "receipt_time_wellformed",
+  "permitted": null,
+  "provenance": "local-format",
+  "status": "candidate",
+  "verified": false
+}
