@@ -500,7 +500,10 @@ export async function checkHistoryCard2(
     card,
     anchor,
     async (cp) =>
-      (await ed25519Verified(cp)) && logKeys.includes(toHex(cp.kid)),
+      typeof cp.iss === "string" &&
+      typeof cp.sub === "string" &&
+      (await ed25519Verified(cp)) &&
+      logKeys.includes(toHex(cp.kid)),
   );
 }
 

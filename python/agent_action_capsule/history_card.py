@@ -125,7 +125,8 @@ def check_history_card_2(card: Any, anchor: str, log_keys: Collection[str]) -> s
         except _Malformed:
             return None
         kid = cp.kid if isinstance(cp.kid, bytes) else b""
-        if cp.alg != -8 or cp.crit or len(kid) != 32 or kid.hex() not in log_keys or \
+        if cp.alg != -8 or cp.crit or not isinstance(cp.iss, str) or not isinstance(cp.sub, str) or \
+                len(kid) != 32 or kid.hex() not in log_keys or \
                 not ed25519_verify(kid, cp.signature, _sig_structure(cp.protected, cp.payload)):
             return None
         return cp

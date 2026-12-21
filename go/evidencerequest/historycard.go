@@ -163,11 +163,18 @@ func receiptCovers(r any, checkpoint []byte) bool {
 //
 // A checkpoint verifies here only as EdDSA (-8) under its own kid, a
 // 32-octet Ed25519 key listed in logKeys. For Ed25519 (-19), ML-DSA-65 (-49)
-// and ML-DSA-87 (-50) checkpoints use CheckHistoryCard2WithKeys.
+// and ML-DSA-87 (-50) checkpoints use CheckHistoryCard2WithKeys. A checkpoint
+// whose CWT iss or sub is not a text string is checkpoint_invalid.
 func CheckHistoryCard2(card any, anchor string, logKeys []string) string {
 	return checkHistoryCard2(card, anchor, func(octets []byte) *cllCheckpoint {
 		cp, err := DecodeCLLCheckpoint(octets)
-		if err != nil || !slices.Contains(logKeys, hex.EncodeToString(cp.Key)) || cp.VerifySignature() != nil {
+		if err != nil {
+			return nil
+		}
+		// iss and sub are CWT StringOrURI claims (RFC 8392), text strings.
+		_, issText := cp.Iss.(string)
+		_, subText := cp.Sub.(string)
+		if !issText || !subText || !slices.Contains(logKeys, hex.EncodeToString(cp.Key)) || cp.VerifySignature() != nil {
 			return nil
 		}
 		return cp.cp
