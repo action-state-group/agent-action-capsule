@@ -31,6 +31,7 @@
 <a href="https://github.com/action-state-group/capsule-evidence">capsule-evidence</a>.
 To verify records, ask for records or implement the spec, start with
 <a href="#verify-a-capsule-in-one-minute">Verify a capsule in one minute</a>.</p>
+<p align="center">Coming from the AAIF post on NIST's agent identity tenets? Start at <a href="https://agentactioncapsule.org/nist-agent-identity">agentactioncapsule.org/nist-agent-identity</a>.</p>
 
 An **open specification** for recording and independently verifying what an
 AI agent did. A capsule is a small JSON record of one agent action, with an id
