@@ -198,7 +198,7 @@ IMPORTED_REFUSAL_SHA256 = "885d7981f8fd8a22bffd61c5bd10444515e12ea009fa9d70170bb
 # randomized, so it cannot be regenerated here). It is read from the committed
 # directory and re-emitted unchanged, pinned by this digest.
 IMPORTED_HC_MLDSA = "history-card-mldsa.json"
-IMPORTED_HC_MLDSA_SHA256 = "7b8b9940d71081341a21f6c6cfa38384f61116091111b9057ebc74b84107aa87"
+IMPORTED_HC_MLDSA_SHA256 = "d68ed8ddbe55cfd36d2e71ffca4d574ebd031eaf9415f064c72637b8c6fa96af"
 
 # ---------------------------------------------------------------------------
 # Example values (all fixed)

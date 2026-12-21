@@ -281,7 +281,11 @@
           "key": "ed25519-seed7"
         }
       ],
-      "expect": "checkpoint_invalid"
+      "expect": "checkpoint_invalid",
+      "log_keys": [
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "expect_unkeyed": "checkpoint_invalid"
     },
     {
       "id": "alg-8-sub-not-text",
@@ -306,7 +310,11 @@
           "key": "ed25519-seed7"
         }
       ],
-      "expect": "checkpoint_invalid"
+      "expect": "checkpoint_invalid",
+      "log_keys": [
+        "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      ],
+      "expect_unkeyed": "checkpoint_invalid"
     },
     {
       "id": "alg-8-changed-signature",
@@ -1213,5 +1221,5 @@
       "expect_unkeyed": "checkpoint_invalid"
     }
   ],
-  "note_unkeyed": "expect_unkeyed and log_keys are absent where the Ed25519-only entry points of Go, Python and TypeScript do not yet agree with Rust (a non-text iss or sub)."
+  "note_unkeyed": "expect_unkeyed and log_keys are absent for the alg-49 non-text iss and sub cases, which the Ed25519-only entry points refuse for their algorithm whatever the claims."
 }
