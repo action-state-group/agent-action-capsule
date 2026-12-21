@@ -2215,12 +2215,12 @@ invalid, and its checks MUST NOT be displayed as results;</t>
 that it or the relying party chooses, to put a name to the key. No directory
 is privileged, and this document defines none. A verifier reports each
 <tt>countersign/v1</tt> entry as exactly one of <tt>invalid</tt>, <tt>not independent</tt>,
-<tt>unresolved signer</tt> (signed by a key not tied to any record key in this
-Bundle, and the key is in no directory consulted), or <tt>resolved</tt> (signed by a
-key not tied to any record key in this Bundle, and the key is found). A key
-that matches none of the producer's keys is only not tied to them: a verifier
-MUST NOT describe an <tt>unresolved signer</tt> or <tt>resolved</tt> entry as independent of
-the producer. It MUST attribute each
+<tt>unresolved signer</tt> (signed by a key that matches none of the producer's keys
+(<xref target="self-countersignature"/>), so not tied to any record key in this Bundle, and
+the key is in no directory consulted), or <tt>resolved</tt> (signed by such a key,
+and the key is found). A key that matches none of the producer's keys is only
+not tied to them: a verifier MUST NOT describe an <tt>unresolved signer</tt> or
+<tt>resolved</tt> entry as independent of the producer. It MUST attribute each
 check and result to the signer, as the signer's statement, and MUST NOT
 present them as its own findings.</t>
       </section>
@@ -2996,11 +2996,10 @@ disclosure of JSON Web Token (JWT) claims.</t>
       <ul spacing="normal">
         <li>
           <t>Countersignature states (<xref target="countersign-verify"/>): <tt>unresolved signer</tt> and
-<tt>resolved</tt> describe an entry signed by a key not tied to any record key in
-this Bundle, no longer an independent one; a key that matches none of the
-producer's keys is only not tied to them, and a verifier does not describe
-such an entry as independent of the producer. The state names are
-unchanged.</t>
+<tt>resolved</tt> describe an entry signed by a key that matches none of the
+producer's keys, so not tied to any record key in this Bundle, no longer an
+independent one; a verifier does not describe such an entry as independent
+of the producer. The state names are unchanged.</t>
         </li>
         <li>
           <t><tt>producer-key/v1</tt> (<xref target="producer-key"/>): the declared key is the Ed25519 key a

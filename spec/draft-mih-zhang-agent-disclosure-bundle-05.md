@@ -2014,12 +2014,12 @@ A verifier MAY resolve `signer.key_id` against a directory of countersigners
 that it or the relying party chooses, to put a name to the key. No directory
 is privileged, and this document defines none. A verifier reports each
 `countersign/v1` entry as exactly one of `invalid`, `not independent`,
-`unresolved signer` (signed by a key not tied to any record key in this
-Bundle, and the key is in no directory consulted), or `resolved` (signed by a
-key not tied to any record key in this Bundle, and the key is found). A key
-that matches none of the producer's keys is only not tied to them: a verifier
-MUST NOT describe an `unresolved signer` or `resolved` entry as independent of
-the producer. It MUST attribute each
+`unresolved signer` (signed by a key that matches none of the producer's keys
+({{self-countersignature}}), so not tied to any record key in this Bundle, and
+the key is in no directory consulted), or `resolved` (signed by such a key,
+and the key is found). A key that matches none of the producer's keys is only
+not tied to them: a verifier MUST NOT describe an `unresolved signer` or
+`resolved` entry as independent of the producer. It MUST attribute each
 check and result to the signer, as the signer's statement, and MUST NOT
 present them as its own findings.
 
@@ -2412,11 +2412,10 @@ the same values and policy.
 Since -04:
 
 - Countersignature states ({{countersign-verify}}): `unresolved signer` and
-  `resolved` describe an entry signed by a key not tied to any record key in
-  this Bundle, no longer an independent one; a key that matches none of the
-  producer's keys is only not tied to them, and a verifier does not describe
-  such an entry as independent of the producer. The state names are
-  unchanged.
+  `resolved` describe an entry signed by a key that matches none of the
+  producer's keys, so not tied to any record key in this Bundle, no longer an
+  independent one; a verifier does not describe such an entry as independent
+  of the producer. The state names are unchanged.
 - `producer-key/v1` ({{producer-key}}): the declared key is the Ed25519 key a
   producer countersigns with; a producer that signs its records with ML-DSA
   declares no ML-DSA key there.
