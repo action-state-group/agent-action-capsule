@@ -37,9 +37,11 @@ no network and no clock. Refusals are capsules too, so a blocked or denied actio
 leaves a record as well. The **Evidence Request** lets one party ask another for
 exactly the capsules it needs.
 
-**Who this is for:** teams running agents whose actions someone else needs to
-check later; auditors and relying parties who verify those records; and
-implementers of the Internet-Draft in any language.
+**Who this is for:** anyone who checks an agent's records rather than makes
+them: relying parties and auditors who verify capsules, agents that ask another
+party for records, and implementers of the Internet-Draft in any language. To
+record what your own agent did, start with
+[capsule-evidence](https://github.com/action-state-group/capsule-evidence).
 
 ## Part of Agent Action Capsule
 
@@ -55,14 +57,14 @@ a person. Six repositories carry it; new users start with [capsule-evidence](htt
   </picture>
 </p>
 
-| Repository | What it holds |
+| Repository | Use it when |
 |---|---|
-| [capsule-evidence](https://github.com/action-state-group/capsule-evidence) (start here) | Seals each tool call through a hook in the agent's harness, with adapters for 15 frameworks; a store library that answers the Evidence Request; the `capsulectl` command-line tool; a viewer. |
-| [agent-action-capsule](https://github.com/action-state-group/agent-action-capsule) (**this repository**) | The capsule format and the Evidence Request; verifiers in Python, TypeScript, Go and Rust; the conformance vectors. |
-| [checkpointed-local-log](https://github.com/action-state-group/checkpointed-local-log) | An append-only log whose signed checkpoints go to witnesses. |
-| [scitt-cose](https://github.com/action-state-group/scitt-cose) | SCITT Signed Statements and COSE Receipts, with inclusion and consistency proofs; a viewer. |
-| [scitt-payload-binding](https://github.com/action-state-group/scitt-payload-binding) | Payload binding, so a record means the same bytes to every verifier. |
-| [capsule-anchor](https://github.com/action-state-group/capsule-anchor) | A deployable SCITT Transparency Service that witnesses checkpoints. Anyone can run it; using it is not required. |
+| [capsule-evidence](https://github.com/action-state-group/capsule-evidence) (start here) | **RECORD, ASK, SHOW.** You run an agent and want a capsule for each action it takes, sealed through a hook in its harness (adapters for 15 frameworks), or you need to answer another party's request for records. |
+| [agent-action-capsule](https://github.com/action-state-group/agent-action-capsule) (**this repository**) | **ASK, VERIFY.** You check capsules someone else made, ask another party for records, or implement the format yourself: verifiers in Python, TypeScript, Go and Rust, and the conformance vectors. |
+| [checkpointed-local-log](https://github.com/action-state-group/checkpointed-local-log) | **VERIFY.** You keep records in an append-only log and want its signed checkpoints checked by witnesses. |
+| [scitt-cose](https://github.com/action-state-group/scitt-cose) | **VERIFY, SHOW.** You need a transparency log's receipt that a record is included in it, in the SCITT format (RFC 9943), or a viewer for the records. |
+| [scitt-payload-binding](https://github.com/action-state-group/scitt-payload-binding) | **VERIFY.** You need every verifier to hash the same bytes: a record declares which canonicalization produced its digest, so anyone holding the content can recompute it. |
+| [capsule-anchor](https://github.com/action-state-group/capsule-anchor) | **VERIFY.** You want to run your own Transparency Service that witnesses checkpoints. Optional: anyone can run it, and using it is not required. |
 
 This repository serves **ASK** and **VERIFY**: the capsule format, the Evidence Request, the verifiers and the conformance vectors.
 
@@ -92,41 +94,48 @@ npm install \
 cargo add agent-action-capsule
 
 # Go module
-go get github.com/action-state-group/\
-agent-action-capsule/go@latest
+M=github.com/action-state-group
+go get $M/agent-action-capsule/go@latest
 ```
 
 ## Verify a capsule in one minute
 
-Class-1 verification is reproducible from the capsule bytes alone. The clone is
-only for the conformance vectors, taken at the tag of the released package so the
-two match.
+Class-1 verification is reproducible from the capsule bytes alone: no keys, no
+network and no clock. Three steps, in an empty directory.
+
+**1. Install the verifier** (the latest release from PyPI):
 
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
 pip install agent-action-capsule
-git clone --depth 1 \
-  --branch python/v0.25.0 \
-https://github.com/action-state-group/\
-agent-action-capsule
-cd agent-action-capsule/vectors/capsule
-
-# A known-good conformance vector.
-# Expect ok: True (one info finding:
-# chain checks need a store).
-agent-action-capsule verify \
-  pos-v4-jcs-chain-committed/input.json
-
-# A tampered capsule.
-# Expect ok: False, capsule_id_mismatch
-# (exit 1).
-agent-action-capsule verify \
-  neg-v4-chain-tampered/input.json
 ```
 
-The good capsule recomputes its content-address and passes; the tampered one is
-rejected because the recomputed `capsule_id` no longer matches the carried value.
+**2. Fetch two capsules**: a known-good conformance vector and a tampered copy
+of it, from this repository's [`vectors/capsule/`](vectors/capsule/).
+
+```bash
+GH=https://raw.githubusercontent.com
+ORG=action-state-group
+V=$GH/$ORG/agent-action-capsule
+V=$V/main/vectors/capsule
+curl -sLo good.json \
+$V/pos-v4-jcs-chain-committed/input.json
+curl -sLo bad.json \
+$V/neg-v4-chain-tampered/input.json
+```
+
+**3. Verify both:**
+
+```bash
+agent-action-capsule verify good.json
+agent-action-capsule verify bad.json
+```
+
+The first prints `ok: True`, with one info finding: chain checks need a store.
+The second prints `ok: False` with `capsule_id_mismatch` and exits 1: the
+recomputed `capsule_id` no longer matches the carried value.
+
 Every directory under `vectors/capsule/` is one case — `input.json` is the capsule,
 `expected.json` is the verifier's expected result — so you can check any
 implementation against the frozen bytes the spec is conformance-tested on.
@@ -144,7 +153,7 @@ agent-action-capsule anchor --help
 For the SCITT receipt + anchor paths: `pip install "agent-action-capsule[transparent,anchor]"`.
 The producer side, `--transparent` Signed-Statement verification and every option
 are in [`python/README.md`](python/README.md). To work against `main` instead of a
-release, clone without `--branch` and run `pip install -e python`.
+release, clone this repository and run `pip install -e python`.
 
 ## What you get
 
@@ -162,7 +171,7 @@ release, clone without `--branch` and run `pip install -e python`.
 ## The draft
 
 - **Datatracker:** https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule/
-  — the authoritative version. **-06** is the current posted revision.
+  — the authoritative version. **-07** is the current posted revision (20 December 2026).
 - **Editor's source (this repo):** [`spec/draft-mih-scitt-agent-action-capsule-08.md`](spec/draft-mih-scitt-agent-action-capsule-08.md)
   (kramdown-rfc source).
 - **Registry of record:** [`spec/REGISTRY.md`](spec/REGISTRY.md) — the interim
