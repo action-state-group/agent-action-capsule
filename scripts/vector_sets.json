@@ -63,7 +63,7 @@
   "vectors/evidence-layer/padding/": {"python": ["test_evidence_layer_padding_vectors.py"]},
   "vectors/evidence-layer/retention/": {"python": ["test_evidence_layer_retention_vectors.py"]},
   "vectors/registry-conformance/": {"python": ["test_registry_conformance.py"], "go": ["./registries"]},
-  "vectors/evidence-request/": {"python": ["test_evidence_request_vectors.py"], "go": ["./evidencerequest"], "rust": ["evidence-request:vectors"]},
+  "vectors/evidence-request/": {"python": ["test_evidence_request_vectors.py", "test_history_card_mldsa.py"], "ts": ["history-card-mldsa.test.ts"], "go": ["./evidencerequest"], "rust": ["evidence-request:vectors"]},
   "vectors/settlement/": {
     "python": [
       "test_settlement_vectors.py",
