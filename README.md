@@ -37,9 +37,10 @@ no network and no clock. Refusals are capsules too, so a blocked or denied actio
 leaves a record as well. The **Evidence Request** lets one party ask another for
 exactly the capsules it needs.
 
-**Who this is for:** anyone who checks an agent's records rather than makes
-them: relying parties and auditors who verify capsules, agents that ask another
-party for records, and implementers of the Internet-Draft in any language.
+**Who this is for:** anyone who checks an agent's records: relying parties and
+auditors who verify capsules, agents that ask another party for records, and
+implementers of the Internet-Draft in any language. It also ships typed
+builders for producing capsules.
 
 **For AI agents:** [llms.txt](https://agentactioncapsule.org/llms.txt) indexes
 the project's documentation as plain text, and [`schemas/`](schemas/) holds the
