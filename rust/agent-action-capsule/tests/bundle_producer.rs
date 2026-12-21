@@ -223,14 +223,16 @@ fn signed_state(leaves: &[String]) -> State {
         size,
         nodes: (0..size).map(|i| nodes.node(i).to_vec()).collect(),
         indexed_seq: covered as u64,
-        first_pending_at: None,
         checkpoint: Some(CheckpointState {
             bytes: cose,
             size,
             indexed_seq: covered as u64,
             peaks: peak_hashes.iter().map(|p| p.to_vec()).collect(),
         }),
-        witnesses: Vec::new(),
+        // The rest is the default: no pending append, no witnesses and, from
+        // checkpointed-local-log's `hash` field on, the default sha256 log hash.
+        // Naming every field would not build against both that and 0.13.0.
+        ..State::default()
     }
 }
 
