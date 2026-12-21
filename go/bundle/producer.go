@@ -284,7 +284,11 @@ type BuildOptions struct {
 	// A declared "all" must reveal every committed, unsuppressed member of
 	// each record the overlay discloses.
 	PayloadsMode string
-	// ProducerKey, a raw 32-byte Ed25519 public key, adds producer-key/v1.
+	// ProducerKey, a raw 32-byte Ed25519 public key, adds producer-key/v1:
+	// the key the producer countersigns with, since a countersign/v1 signer
+	// is always Ed25519. A producer whose records are signed with ML-DSA
+	// passes its Ed25519 countersigning key here, or none; its ML-DSA keys go
+	// in CandidateKeys (agent-action-capsule#1062).
 	ProducerKey ed25519.PublicKey
 	// Extensions adds extension blocks of any kind except producer-key/v1
 	// (set through ProducerKey) and composed/v1.
