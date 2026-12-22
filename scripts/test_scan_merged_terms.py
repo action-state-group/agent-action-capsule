@@ -263,3 +263,19 @@ def test_ambiguous_hit_location_fails_the_scan_instead_of_reporting_zero(remote,
     out = "".join(capfd.readouterr())
     assert "NOT SCANNED (RuntimeError)" in out
     assert_quiet(out)
+
+
+def test_foreign_scanner_stays_at_its_pin_when_a_change_is_checked_out(remote, monkeypatch, tmp_path):
+    foreign = "Mesh-LLM/capsules-plugin"
+    monkeypatch.setitem(smt.PINS, foreign, remote["base"])
+    work = tmp_path / "work"
+    work.mkdir()
+    trusted, snapshot = smt.prepare(foreign, work)
+    git(snapshot, "checkout", "-q", "--force", remote["bad"])
+    assert trusted != snapshot
+    assert git(trusted, "rev-parse", "HEAD") == remote["base"]
+    monkeypatch.setitem(smt.PINS, foreign, "d" * 40)
+    other = tmp_path / "other"
+    other.mkdir()
+    with pytest.raises(RuntimeError):
+        smt.prepare(foreign, other)

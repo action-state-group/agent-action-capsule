@@ -218,18 +218,23 @@ def scan_change(repo, trusted, snapshot, base, sha, key, secrets):
 
 
 def prepare(repo, tmp):
-    """Clone *repo*; return (trusted scanner checkout, detached snapshot worktree)."""
-    clone = Path(tmp).resolve() / repo.replace("/", "__")
-    run("git", "clone", "-q", clone_url(repo), str(clone))
-    snapshot = Path(f"{clone}__snapshot")
-    run("git", "worktree", "add", "-q", "--detach", str(snapshot), cwd=clone)
+    """Clone *repo*; return (trusted scanner checkout, the clone whose tree gets scanned).
+
+    A foreign repository is cloned twice, so that checking out a change never moves the pinned
+    scanner.
+    """
+    base = Path(tmp).resolve() / repo.replace("/", "__")
+    snapshot = Path(f"{base}__snapshot")
+    run("git", "clone", "-q", clone_url(repo), str(snapshot))
     if repo == SELF:
         return ROOT, snapshot
+    trusted = Path(f"{base}__scanner")
+    run("git", "clone", "-q", clone_url(repo), str(trusted))
     pin = PINS[repo]
-    run("git", "checkout", "-q", "--detach", pin, cwd=clone)
-    if run("git", "rev-parse", "HEAD", cwd=clone).decode().strip() != pin:
+    run("git", "checkout", "-q", "--detach", pin, cwd=trusted)
+    if run("git", "rev-parse", "HEAD", cwd=trusted).decode().strip() != pin:
         raise RuntimeError("scanner commit mismatch")
-    return clone, snapshot
+    return trusted, snapshot
 
 
 def ensure_commit(snapshot, number, sha):
