@@ -1,0 +1,94 @@
+{
+  "id": "cs_7f3a1c",
+  "status": "completed",
+  "currency": "usd",
+  "line_items": [
+    {
+      "id": "li_1",
+      "item": {
+        "id": "item_123",
+        "name": "Widget",
+        "unit_amount": 2500
+      },
+      "quantity": 1,
+      "totals": [
+        {
+          "type": "subtotal",
+          "display_text": "Subtotal",
+          "amount": 2500
+        },
+        {
+          "type": "total",
+          "display_text": "Total",
+          "amount": 2500
+        }
+      ]
+    }
+  ],
+  "totals": [
+    {
+      "type": "subtotal",
+      "display_text": "Subtotal",
+      "amount": 2500
+    },
+    {
+      "type": "tax",
+      "display_text": "Tax",
+      "amount": 200
+    },
+    {
+      "type": "total",
+      "display_text": "Total",
+      "amount": 2700
+    }
+  ],
+  "fulfillment_options": [],
+  "messages": [],
+  "links": [
+    {
+      "type": "terms_of_use",
+      "url": "https://shop.example/terms"
+    }
+  ],
+  "capabilities": {
+    "extensions": [
+      {
+        "name": "org.agentactioncapsule.evidence_link@2026-12-22",
+        "extends": [
+          "$.CheckoutSessionCreateRequest.evidence_link",
+          "$.CheckoutSessionUpdateRequest.evidence_link",
+          "$.CheckoutSession.evidence_link",
+          "$.Order.evidence_link"
+        ],
+        "schema": "https://agentactioncapsule.org/acp/2026-12-22/schemas/evidence_link.json",
+        "spec": "https://github.com/action-state-group/agent-action-capsule/blob/main/docs/interop/acp-extension.md"
+      }
+    ]
+  },
+  "evidence_link": {
+    "profile": "https://shop.example/acp/evidence-profiles/ep_09386777dd919e15882cb84787e7946c.json",
+    "deal_id": "deal-7f3a1c",
+    "terms": {
+      "type": "agent-action-capsule",
+      "digest_alg": "SHA-256",
+      "digest": "499017caa044643552a83fc01ce8622cef094a95642373205f705ca378fdec40",
+      "uri": "https://shop.example/records/terms_368cde2ca57d8cc72c8707bac0116217.json",
+      "document_uri": "https://shop.example/terms/standing_856cd30799b5b14768d1e5719a56c896.json"
+    },
+    "buyer_card": {
+      "form": "standard_history/5",
+      "digest_alg": "SHA-256",
+      "digest": "b73c6e2218d0e8c374c5556109935511bf38e2820db26d89c8c42474249df0cd",
+      "expected_pin": "0a3a88faf7a2294fa5590ee30ffeaf35182fd22e945cdc2431170de610cb2212",
+      "uri": "https://buyer.example/evidence"
+    }
+  },
+  "order": {
+    "id": "ord_acp_7f3a1c",
+    "checkout_session_id": "cs_7f3a1c",
+    "permalink_url": "https://shop.example/orders/ord_acp_7f3a1c",
+    "evidence_link": {
+      "deal_id": "deal-7f3a1c"
+    }
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "type": "order_update",
+  "data": {
+    "type": "order",
+    "id": "ord_acp_7f3a1c",
+    "checkout_session_id": "cs_7f3a1c",
+    "permalink_url": "https://shop.example/orders/ord_acp_7f3a1c",
+    "status": "completed",
+    "fulfillments": [
+      {
+        "id": "ful_1",
+        "type": "shipping",
+        "status": "delivered",
+        "events": [
+          {
+            "id": "evt_2",
+            "type": "delivered",
+            "occurred_at": "2026-12-03T15:00:00Z"
+          }
+        ]
+      }
+    ],
+    "totals": [
+      {
+        "type": "subtotal",
+        "display_text": "Subtotal",
+        "amount": 2500
+      },
+      {
+        "type": "tax",
+        "display_text": "Tax",
+        "amount": 200
+      },
+      {
+        "type": "total",
+        "display_text": "Total",
+        "amount": 2700
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "adj_1",
+        "type": "return",
+        "occurred_at": "2026-12-05T09:00:00Z",
+        "status": "completed",
+        "line_items": [
+          {
+            "id": "li_1",
+            "quantity": 1
+          }
+        ],
+        "amount": 2700,
+        "currency": "usd"
+      }
+    ],
+    "evidence_link": {
+      "deal_id": "deal-7f3a1c",
+      "deal": {
+        "type": "agent-action-capsule",
+        "digest_alg": "SHA-256",
+        "digest": "3a6c580ad9fc62fa3c286f031215c417d15977078f06b3ca2ab2c4986f85d42b",
+        "uri": "https://shop.example/acp/records/acp-deal-7f3a1c.json",
+        "proofs": "https://shop.example/acp/records/acp-deal-7f3a1c.proofs.json"
+      },
+      "records": [
+        {
+          "target": {
+            "kind": "fulfillment_event",
+            "id": "evt_2"
+          },
+          "record": {
+            "type": "agent-action-capsule",
+            "digest_alg": "SHA-256",
+            "digest": "a3ef8edcde86916eb09269933ac7eb65b2519ad0533035de5a992c5781fe8d6e",
+            "uri": "https://shop.example/acp/records/acp-deal-7f3a1c-evt_2.json",
+            "proofs": "https://shop.example/acp/records/acp-deal-7f3a1c-evt_2.proofs.json"
+          }
+        },
+        {
+          "target": {
+            "kind": "adjustment",
+            "id": "adj_1"
+          },
+          "record": {
+            "type": "agent-action-capsule",
+            "digest_alg": "SHA-256",
+            "digest": "73a93dd83ddb47ac6f9f2fc93fb6bfc999145f2300d88c604a618e0ecabae1b8",
+            "uri": "https://shop.example/acp/records/acp-deal-7f3a1c-adj_1.json"
+          }
+        }
+      ]
+    }
+  }
+}

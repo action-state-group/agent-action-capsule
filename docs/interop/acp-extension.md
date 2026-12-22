@@ -507,29 +507,30 @@ Schemas workflow, checks:
    response on, the completed session carries the presented member, and a create response that
    is already `ready_for_payment` followed by a card update passes; the deal reads "no approval proof"; and the session completes whatever the card
    (the example cannot show whether a merchant relied on a card, section 5);
-6. the orders: both events join the completed session as section 6 says, carry the same deal
-   capsule, have one record per entry, each committing to its entry as that event shows it; the
-   delivered event's entry is a `delivered` fulfillment event, and it is still listed in the
+6. the orders: both events join the completed session as section 6 says and carry the same deal
+   capsule; the delivered event's entry is a `delivered` fulfillment event, and it is still listed in the
    returned event; the return is an adjustment of type `return` and status `completed`;
 7. the records, by UCP-EXT's own record check (the same function, with no protocol branch): each
-   reference resolves, recomputes, verifies and is signed by a key the evidence profile names;
+   event has one record per entry, each committing to its entry as that event shows it; each
+   reference resolves, recomputes, verifies and is signed by a key of the profile at the URL the
+   session named, as fetched when the event arrived, so a profile at another URL is not this
+   seller's; every record carries the `commerce.*` names;
    the deal's one protocol reference is `acp.checkout_session` and equals its
    `response_digest`; the terms file matches its capsule; and the standing terms are the
    profile's `sealed_terms`;
-8. attribution: a party to the session attributes the records by the profile at the URL the
-   session named; a reader holding only the handed-over files gets "signed by a key in this
+8. attribution: a reader holding only the handed-over files gets "signed by a key in this
    profile; merchant named by the presenter", never "the merchant's"; without the profile every
-   record is unattributed and nothing else fails; a profile at another URL is not this seller's;
-   after a rotation between delivery and return, a return signed by the new key attributes
+   record is unattributed and nothing else fails; after a rotation between delivery and return, a return signed by the new key attributes
    through the same URL and the delivery record still does; a record received after its key's
-   removal does not attribute, even when the copy cached before the removal still lists it; a
-   same-origin per-buyer terms capsule and file resolve, and the same capsule with only its locator
-   moved to another origin does not; the ML-DSA key forms of UCP-EXT check 8b attribute through an
+   removal does not attribute, even when the copy cached before the removal still lists it; the
+   ML-DSA key forms of UCP-EXT check 8b attribute through an
    evidence profile;
 9. access: every per-buyer and order record locator, `document_uri` and `proofs` included, is on
-   the ACP API's origin (the session rule itself is server enforcement, section 7);
-10. proof files and the History card, by UCP-EXT's checks 10 and 11, against the evidence
-    profile's keys; the ARD entry's artifact is the discovery document, its attestation carries
+   the ACP API's origin (the session rule itself is server enforcement, section 7); a same-origin
+   per-buyer terms capsule and file resolve and pass the record check, and the same capsule with
+   only its locator moved to another origin is refused;
+10. proof files and the History card, by UCP-EXT's proof-file and answer checks (the same
+    functions as its checks 10 and 11), against the evidence profile's keys; the ARD entry's artifact is the discovery document, its attestation carries
     the members carriers §5.1 lists and the digest of the commitment octets, and the commitment
     verifies;
 11. each check fails on a mutation made for it, with every other input left valid: among them a

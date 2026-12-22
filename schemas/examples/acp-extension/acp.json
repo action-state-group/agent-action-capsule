@@ -1,0 +1,26 @@
+{
+  "protocol": {
+    "name": "acp",
+    "version": "2026-04-17",
+    "supported_versions": [
+      "2026-04-17"
+    ]
+  },
+  "api_base_url": "https://shop.example/acp",
+  "transports": [
+    "rest"
+  ],
+  "capabilities": {
+    "services": [
+      "checkout",
+      "orders"
+    ],
+    "extensions": [
+      {
+        "name": "org.agentactioncapsule.evidence_link@2026-12-22",
+        "spec": "https://github.com/action-state-group/agent-action-capsule/blob/main/docs/interop/acp-extension.md",
+        "schema": "https://agentactioncapsule.org/acp/2026-12-22/schemas/evidence_link.json"
+      }
+    ]
+  }
+}
