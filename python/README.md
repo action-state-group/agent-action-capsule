@@ -143,8 +143,8 @@ COSE_Key public keys (`agent_action_capsule.cosekey.parse`) from the caller, as
 does `ComposedOptions(candidate_keys=keys)` for `verify_composed`. For such a
 record, `authored` means verified with a key the caller supplied: the signature
 matches that key, not that the key belongs to any named signer. A signature this
-runtime cannot check is `unchecked`, never a pass. The Bundle carries no ML-DSA
-public keys today; whether it should is open (agent-action-capsule#842).
+runtime cannot check is `unchecked`, never a pass. A Bundle does not carry
+ML-DSA public keys: the caller supplies them (agent-action-capsule#842).
 
 The Bundle producers take the same keys.
 `build_evidence_bundle(..., candidate_keys=keys)` refuses a stored ML-DSA record

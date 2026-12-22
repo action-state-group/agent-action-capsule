@@ -3,7 +3,7 @@
   "spec": "draft-mih-zhang-agent-disclosure-bundle-01",
   "extension_kind": "producer-key/v1",
   "provenance": "spec-derived",
-  "description": "producer-key/v1 declares the producer's Ed25519 public key. A verifier uses it only to classify a countersign/v1 entry signed by that key as not independent; a malformed block is ignored and never fails the Bundle. Stamps use the draft's four countersign/v1 states; no countersigner directory is consulted, so an independent valid entry is an unresolved signer.",
+  "description": "producer-key/v1 declares the producer's Ed25519 public key. A verifier uses it only to classify a countersign/v1 entry signed by that key as not independent; a malformed block is ignored and never fails the Bundle. Stamps use the draft's four countersign/v1 states; no countersigner directory is consulted, so a valid entry whose signer matches none of the producer's keys is an unresolved signer.",
   "keys": {
     "producer_seed_hex": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
     "producer_public_key_hex": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a",

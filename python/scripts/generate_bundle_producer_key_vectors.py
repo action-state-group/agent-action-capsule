@@ -263,7 +263,8 @@ def build() -> dict[str, bytes]:
             "producer-key/v1 declares the producer's Ed25519 public key. A verifier uses it only to classify a "
             "countersign/v1 entry signed by that key as not independent; a malformed block is ignored and never "
             "fails the Bundle. Stamps use the draft's four countersign/v1 states; no countersigner directory is "
-            "consulted, so an independent valid entry is an unresolved signer."
+            "consulted, so a valid entry whose signer matches none of the producer's keys is an unresolved "
+            "signer."
         ),
         "keys": {
             "producer_seed_hex": PRODUCER_SEED.hex(),
