@@ -438,7 +438,7 @@ Each row is a place this note departs from UCP-EXT, and the ACP text that forces
 | Merchant's signature over the member | AP2 `merchant_authorization` on every checkout response | None | ACP defines no issuer signature over the session (`spec/adapters/acp-v0.md` §2.1, §3) |
 | Record keys, terms, card link | Business profile `keys[]` and the extension entry's `config`, public at `/.well-known/ucp` | The evidence profile, linked by the session (section 4) | ACP has no business profile and no key publication (RFC-DISC §11); discovery must not carry configuration or keys (RFC-DISC §7.1, §7.4) |
 | Who can tie a key to the merchant | Anyone, from the merchant's domain | A party to the session, as far as it trusts the API host to be the seller (on a seller platform, the platform's word); others on the presenter's word, unless they fetch the profile, or a UCP profile with the same key, from the merchant's own domain | The session is unsigned; the agent authenticates itself, not the seller, and on a seller platform the host is not the seller (RFC-DISC §3.1) |
-| Before a checkout | The public profile gives the terms, card forms and History card before any checkout | On a seller platform, only a session gives them, so the buyer card is offered on update, after the create response names the profile | ACP's discovery document may carry no configuration (RFC-DISC §7.1) and, on a platform, no merchant identifier (§7.4); this extension keeps its own public documents non-enumerable for the same reason (section 4) |
+| Before a checkout | The public profile gives the terms, card forms and History card before any checkout | Only a session names the profile, on any host, so the buyer card is offered on update, after the create response names the profile, unless the agent kept the profile from an earlier session or the merchant also publishes a UCP profile | ACP's discovery document may carry no configuration (RFC-DISC §7.1), so it cannot link the profile, and section 8 keeps the profile out of the ARD entry; on a platform the discovery document may carry no merchant identifier either (§7.4); this extension keeps its own public documents non-enumerable for the same reason (section 4) |
 | Buyer-facing terms | UCP `policies[]` and a `messages[]` disclosure | The session's `links[]` and `messages[]`, beside the checked terms file | RFC-CHK §4.1; JS-CHK `Link` |
 | Order event signature | RFC 9421 with the business key, attributable | HMAC under a shared secret, checked by the receiver only | OAS-WH `Merchant-Signature`; `spec/adapters/acp-v0.md` §3.3 |
 | Member name | `org.agentactioncapsule.shopping.evidence_link` | `evidence_link`, named by `extends` paths | RFC-EXT §3.4 names the field by path |
@@ -501,8 +501,8 @@ Schemas workflow, checks:
    once admitted; a message without it (the create request and the complete request) passes as
    published; an order event's `data` validates as `Order` with OAS-WH's `EventDataOrder`
    members, and its envelope holds `type` and `data` only;
-5. the checkout: every response names the profile from the create response on; the card pointer
-   is first offered on update, names the committed card and a form the profile lists, and is
+5. the checkout: every response names the same session and the profile from the create response
+   on; the create response echoes no card; the card pointer is first offered on update, names the committed card and a form the profile lists, and is
    echoed; `profile`, `deal_id` and `terms` are the same from the first `ready_for_payment`
    response on, the completed session carries the presented member, and a create response that
    is already `ready_for_payment` followed by a card update passes; the deal reads "no approval proof"; and the session completes whatever the card
@@ -519,18 +519,21 @@ Schemas workflow, checks:
    `response_digest`; the terms file matches its capsule; and the standing terms are the
    profile's `sealed_terms`;
 8. attribution: a reader holding only the handed-over files gets "signed by a key in this
-   profile; merchant named by the presenter", never "the merchant's"; without the profile every
+   profile; merchant named by the presenter", never "the merchant's", and so does a reader handed
+   a record signed by a key someone made, with a profile listing it; without the profile every
    record is unattributed and nothing else fails; after a rotation between delivery and return, a return signed by the new key attributes
    through the same URL and the delivery record still does; a record received after its key's
-   removal does not attribute, even when the copy cached before the removal still lists it; the
+   removal does not attribute, read by the record check through the profile fetched at that
+   receipt, even when the copy cached at checkout still lists it; the
    ML-DSA key forms of UCP-EXT check 8b attribute through an
    evidence profile;
 9. access: every per-buyer and order record locator, `document_uri` and `proofs` included, is on
    the ACP API's origin (the session rule itself is server enforcement, section 7); a same-origin
-   per-buyer terms capsule and file resolve and pass the record check, and the same capsule with
-   only its locator moved to another origin is refused;
+   per-buyer terms capsule and file resolve and pass the record check, and with only the capsule's
+   or only the file's locator moved to another origin, that locator is refused;
 10. proof files and the History card, by UCP-EXT's proof-file and answer checks (the same
-    functions as its checks 10 and 11), against the evidence profile's keys; the ARD entry's artifact is the discovery document, its attestation carries
+    functions as its checks 10 and 11), each against the evidence profile as fetched when the
+    event arrived or the answer was issued, with both the card and the endpoint advertised; the ARD entry's artifact is the discovery document, its attestation carries
     the members carriers §5.1 lists and the digest of the commitment octets, and the commitment
     verifies;
 11. each check fails on a mutation made for it, with every other input left valid: among them a

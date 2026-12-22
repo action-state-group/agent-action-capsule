@@ -16,10 +16,25 @@
     "https://shop.example/records/terms_368cde2ca57d8cc72c8707bac0116217.json": "capsules/terms-standing.json",
     "https://shop.example/terms/standing_856cd30799b5b14768d1e5719a56c896.json": "terms-standing.json"
   },
-  "retained": {
-    "evidence-profile-at-checkout.json": "the evidence profile as the agent fetched it when the session named it, before the key rotation"
+  "profile_versions": {
+    "url": "https://shop.example/acp/evidence-profiles/ep_09386777dd919e15882cb84787e7946c.json",
+    "versions": [
+      {
+        "from": "2026-11-01T00:00:00Z",
+        "file": "evidence-profile-at-checkout.json",
+        "description": "the evidence profile before the merchant added its new record key"
+      },
+      {
+        "from": "2026-12-04T00:00:00Z",
+        "file": "evidence-profile.json",
+        "description": "the evidence profile after the merchant added its new record key"
+      }
+    ]
   },
-  "rotated_at": "2026-12-04T00:00:00Z",
+  "received_at": {
+    "07-order-event-delivered.json": "2026-12-03T15:00:10Z",
+    "08-order-event-returned.json": "2026-12-05T09:00:10Z"
+  },
   "card_source": {
     "file": "buyer-card.json",
     "origin": "company-held standard-history-v0 corpus, vectors-5.json, case shop-purchases-counted"

@@ -131,10 +131,18 @@ def served_json(world: World, uri: str) -> Any:
 
 
 def origin(url: str) -> str | None:
+    """The https origin of a URL, the default port made explicit; None for anything else, including a
+    port that is not 1 to 65535 (port 0 is not the default port)."""
     parts = urlsplit(url) if isinstance(url, str) else None
     if parts is None or parts.scheme != "https" or not parts.hostname:
         return None
-    return f"https://{parts.hostname.lower()}:{parts.port or 443}"
+    try:
+        port = parts.port
+    except ValueError:
+        return None
+    if port is not None and not 0 < port < 65536:
+        return None
+    return f"https://{parts.hostname.lower()}:{443 if port is None else port}"
 
 
 def first_completable(world: World) -> dict:
@@ -152,12 +160,21 @@ def profile_url(world: World) -> str | None:
 
 
 def receipt_profile(world: World, at: str) -> dict:
-    """The profile at the session's URL as the agent fetches it when a record arrives at ``at`` (note,
-    4: fetched again at every receipt). Before the rotation that is the copy fetched at checkout."""
-    manifest = ucp.vec_json(world, "manifest.json")
-    if at < manifest["rotated_at"]:
-        return ucp.vec_json(world, "evidence-profile-at-checkout.json")
-    return served_json(world, profile_url(world) or "") or {}
+    """The profile at the session's URL as a reader fetches it at ``at`` (note, 4: fetched again at
+    every receipt): the last version the manifest says that URL served from a time not after ``at``."""
+    url = profile_url(world) or ""
+    history = ucp.vec_json(world, "manifest.json").get("profile_versions", {})
+    if history.get("url") != url:
+        return served_json(world, url) or {}
+    versions = [v for v in history.get("versions", []) if v["from"] <= at]
+    if not versions:
+        return {}
+    return json.loads(world["vec"].get(max(versions, key=lambda v: v["from"])["file"], b"{}"))
+
+
+def checkout_profile(world: World) -> dict:
+    """The profile as the agent fetched it when the completed session was returned."""
+    return receipt_profile(world, gen.COMPLETED_AT)
 
 
 def keys_of(profile: dict) -> tuple[list[dict], list[str]]:
@@ -169,11 +186,8 @@ def record_key_hexes(profile: dict) -> set[str]:
 
 
 def event_time(world: World, name: str) -> str:
-    """When the agent received an order event: the last time its order shows."""
-    data = world["ex"][name]["data"]
-    times = [e.get("occurred_at", "") for f in data.get("fulfillments", []) for e in f.get("events", [])]
-    times += [a.get("occurred_at", "") for a in data.get("adjustments", [])]
-    return max(times)
+    """When the agent received an order event, as the manifest records it."""
+    return ucp.vec_json(world, "manifest.json")["received_at"][name]
 
 
 def third_party_report(cap: dict, profile: dict) -> str:
@@ -246,8 +260,10 @@ def check_2_profile_discovery(world: World) -> list[str]:
     api = ex["acp.json"].get("api_base_url", "")
     if url is None or origin(url) is None or origin(url) != origin(api):
         out.append("the session's profile URL is not on the ACP API's origin")
-    for label, profile in (("served", served_json(world, url or "")),
-                           ("fetched at checkout", ucp.vec_json(world, "evidence-profile-at-checkout.json"))):
+    versions = ucp.vec_json(world, "manifest.json").get("profile_versions", {}).get("versions", [])
+    profiles = [("served", served_json(world, url or ""))]
+    profiles += [(f"from {v['from']}", json.loads(world["vec"][v["file"]])) for v in versions]
+    for label, profile in profiles:
         if profile is None:
             out.append(f"the evidence profile ({label}) cannot be fetched")
             continue
@@ -268,8 +284,10 @@ def check_2_profile_discovery(world: World) -> list[str]:
     if len(entries) != 1 or entries[0] != {"name": agen.EXT_NAME, "spec": agen.EXT_SPEC, "schema": agen.EXT_SCHEMA}:
         out.append("acp.json does not list the extension by its versioned name, spec and schema alone")
     text = json.dumps(disc)
-    profile = served_json(world, url or "") or {}
-    secret = [url or "", "record_kids", "sealed_terms", *(a for _, a in public_addresses(profile, None) if a)]
+    secret = [url or "", "record_kids", "sealed_terms"]
+    for _, profile in profiles:
+        secret += [a for _, a in public_addresses(profile or {}, None) if a]
+        secret += [k.get(m) for k in (profile or {}).get("keys", []) for m in ("kid", "x", "pub") if k.get(m)]
     if any(s and s in text for s in secret) or TOKEN.search(text):
         out.append("acp.json names something of the merchant's (its profile, keys, terms or card)")
     return out
@@ -363,13 +381,19 @@ def check_5_checkout(world: World) -> list[str]:
     card = ucp.vec_json(world, "buyer-card.json")
     if card != gen.buyer_card():
         out.append("buyer-card.json is not the committed standard_history/5 card")
+    if len({ex[n].get("id") for n in SESSIONS}) != 1:
+        out.append("the session responses name more than one session")
     pointer = ex[UPDATE].get(MEMBER, {}).get("buyer_card")
-    at_checkout = ucp.vec_json(world, "evidence-profile-at-checkout.json")
+    # The create request carries no pointer, so the create response echoes none (note, 5).
+    if "buyer_card" in ex[SESSIONS[0]].get(MEMBER, {}):
+        out.append("the create response echoes a card no request offered")
     if pointer is None:
         if any("buyer_card" in ex[n].get(MEMBER, {}) for n in SESSIONS):
             out.append("a session echoes a card the update request did not offer")
-    elif pointer != gen.card_pointer(card) or pointer["form"] not in at_checkout["config"].get("card_forms", []):
-        out.append("the card pointer does not name the committed card in a form the profile lists")
+    elif pointer != gen.card_pointer(card):
+        out.append("the card pointer does not name the committed card")
+    elif pointer.get("form") not in checkout_profile(world).get("config", {}).get("card_forms", []):
+        out.append(f"the card pointer's form {pointer.get('form')!r} is not one the profile lists")
     # Responses up to the completion, in order: from the first completable one on, the frozen members hold.
     frozen = first_completable(world)
     if not all(k in frozen for k in FROZEN):
@@ -435,9 +459,8 @@ def check_6_orders(world: World) -> list[str]:
 
 def context(world: World, member: dict) -> dict:
     session = world["ex"][COMPLETED]
-    at_checkout = ucp.vec_json(world, "evidence-profile-at-checkout.json")
     return {"deal_id": session.get(MEMBER, {}).get("deal_id"),
-            "sealed": at_checkout["config"]["sealed_terms"]["digest"],
+            "sealed": checkout_profile(world).get("config", {}).get("sealed_terms", {}).get("digest"),
             "terms": session.get(MEMBER, {}).get("terms", {}).get("digest"), "completed": session,
             "protocol": "acp.checkout_session", "mandate": None, "deal": member.get("deal", {}).get("digest")}
 
@@ -460,6 +483,13 @@ def linked_capsules(world: World, name: str) -> list[dict]:
     return [c for c in (served_json(world, (r or {}).get("uri", "")) for r in refs) if c is not None]
 
 
+def record_cap(world: World, name: str, target_id: str) -> dict:
+    """The capsule an order event links for one entry, chosen by the entry's id."""
+    member = world["ex"][name]["data"].get(MEMBER, {})
+    ref = next((r.get("record") for r in member.get("records", []) if r.get("target", {}).get("id") == target_id), None)
+    return served_json(world, (ref or {}).get("uri", "")) or {}
+
+
 def check_7_records(world: World) -> list[str]:
     out = []
     for name in EVENTS:
@@ -467,10 +497,10 @@ def check_7_records(world: World) -> list[str]:
         # The 2026-12-06 names imply UCP: an ACP deal's records are commerce.* throughout (note, 7).
         if any(ucp.record_version(c) != gen.EXT_VERSION for c in linked_capsules(world, name)):
             out.append(f"{name}: a record of the ACP deal carries the 2026-12-06 names, which imply UCP")
-    profile = served_json(world, profile_url(world) or "") or {}
-    terms = profile.get("config", {}).get("sealed_terms", {})
+    # The standing terms: the whole reference, as the profile fetched at checkout gives it.
+    terms = checkout_profile(world).get("config", {}).get("sealed_terms")
     if world["ex"][COMPLETED].get(MEMBER, {}).get("terms") != terms:
-        out.append("the session's terms are not the profile's sealed_terms")
+        out.append("the session's terms are not the sealed_terms of the profile fetched at checkout")
     return out
 
 
@@ -485,15 +515,52 @@ def unattributed_only(findings: list[str], count: int) -> bool:
     return len(findings) == count and all("not signed by a record key the business profile names" in f for f in findings)
 
 
+REVOKED_AT = "2026-12-04T12:00:00Z"
+
+
+def revocation_findings(world: World, at_checkout: dict) -> list[str]:
+    w = copy.deepcopy(world)
+    manifest = ucp.vec_json(w, "manifest.json")
+    history = manifest.get("profile_versions", {})
+    if history.get("url") != profile_url(w):
+        return []  # the session names another profile: check 7 already reports its records
+    latest = json.loads(w["vec"][max(history["versions"], key=lambda v: v["from"])["file"]])
+    old = gen.RECORD_KID
+    latest["keys"] = [k for k in latest.get("keys", []) if k.get("kid") != old]
+    latest["config"]["record_kids"] = [k for k in latest["config"].get("record_kids", []) if k != old]
+    w["vec"]["evidence-profile-revoked.json"] = json.dumps(latest).encode()
+    history["versions"].append({"from": REVOKED_AT, "file": "evidence-profile-revoked.json"})
+    manifest["received_at"][EVENTS[0]] = "2026-12-04T13:00:00Z"
+    w["vec"]["manifest.json"] = json.dumps(manifest).encode()
+    out = []
+    got = event_records(w, EVENTS[0])
+    if not any("record evt_2: capsule is not signed by a record key" in f for f in got):
+        out.append(f"a delivery received after its key's removal still attributes ({got})")
+    if ucp.record_attribution_finding(record_cap(w, EVENTS[0], "evt_2"), *keys_of(at_checkout)) is not None:
+        out.append("the cached copy does not list the removed key: the revocation case shows nothing")
+    return out
+
+
 def check_8_attribution(world: World) -> list[str]:
     out, ex = [], world["ex"]
-    at_checkout = ucp.vec_json(world, "evidence-profile-at-checkout.json")
+    at_checkout = checkout_profile(world)
     current = served_json(world, profile_url(world) or "") or {}
     caps = {n: linked_capsules(world, n) for n in EVENTS}
+    evt, adj = record_cap(world, EVENTS[0], "evt_2"), record_cap(world, EVENTS[1], "adj_1")
     # A third party holding only the handed-over files: never "the merchant's".
+    # The wording is the note's sentence, written out here, never the constant the report uses.
+    wording = "signed by a key in this profile; merchant named by the presenter"
     for cap in caps[EVENTS[1]]:
-        if (got := third_party_report(cap, current)) != THIRD_PARTY:
-            out.append(f"a third party reports {cap.get('action_id')} as {got!r}, not {THIRD_PARTY!r}")
+        if (got := third_party_report(cap, current)) != wording:
+            out.append(f"a third party reports {cap.get('action_id')} as {got!r}, not {wording!r}")
+    # The case the rule exists for: anyone can make a key and a profile, sign a record naming this
+    # deal and say it is shop.example's. Handed only those files, a reader reports the same sentence.
+    forger = gen.label_key("someone else's key")
+    forged_profile = dict(current, keys=[agen.okp("forger", forger)],
+                          config=dict(current.get("config", {}), record_kids=["forger"]))
+    forged = agen.resign(evt, forger) if evt.get("capsule_id") else {}
+    if (got := third_party_report(forged, forged_profile)) != wording:
+        out.append(f"a third party reports a record signed by a key someone made as {got!r}, not {wording!r}")
     # No profile: every record unattributed, nothing else.
     for name in EVENTS:
         n = 2 + len(ex[name]["data"].get(MEMBER, {}).get("records", []))
@@ -501,24 +568,16 @@ def check_8_attribution(world: World) -> list[str]:
             out.append(f"{name}: without a profile the records are not reported unattributed only")
     # Rotation: the return is signed by the new key, which only the profile fetched after the rotation lists;
     # the delivery record still attributes through the same URL.
-    adj = caps[EVENTS[1]][-1]
     if ucp.record_attribution_finding(adj, *keys_of(at_checkout)) is None:
         out.append("the return attributes under the copy fetched at checkout: no rotation is shown")
     if ucp.record_attribution_finding(adj, *keys_of(current)) is not None:
         out.append("the return does not attribute under the profile at the session's URL after the rotation")
-    evt = caps[EVENTS[0]][-1]
     if ucp.record_attribution_finding(evt, *keys_of(current)) is not None:
         out.append("the delivery record no longer attributes after the rotation")
-    # Revocation: the old key removed at the URL. A record received after that does not attribute, even
-    # though the copy cached at checkout still lists the key.
-    removed = copy.deepcopy(current)
-    old = gen.RECORD_KID
-    removed["keys"] = [k for k in removed.get("keys", []) if k.get("kid") != old]
-    removed.get("config", {})["record_kids"] = [k for k in removed.get("config", {}).get("record_kids", []) if k != old]
-    if ucp.record_attribution_finding(evt, *keys_of(removed)) is None:
-        out.append("a record received after its key's removal still attributes")
-    if ucp.record_attribution_finding(evt, *keys_of(at_checkout)) is not None:
-        out.append("the cached copy does not list the removed key: the revocation case shows nothing")
+    # Revocation: the merchant removes the old key at the URL, and the delivery event reaches the agent
+    # only after that. Read by the same record check, through the profile fetched at that receipt, the
+    # delivery record does not attribute, though the copy cached at checkout still lists its key.
+    out += revocation_findings(world, at_checkout)
     # ML-DSA record keys attribute through an evidence profile (UCP-EXT check 8b's vectors).
     if not cosekey.mldsa_available():
         out.append("no ML-DSA backend (cryptography >= 48): ML-DSA record keys cannot be checked")
@@ -559,16 +618,19 @@ def locator_findings(world: World, locators: list[tuple[str, str]]) -> list[str]
     return [f"{label} is not on the ACP API's origin" for label, url in locators if origin(url) != api]
 
 
-def per_buyer_case(world: World, moved: bool) -> list[str]:
-    """A same-origin per-buyer terms capsule and file, held in memory (note, 7): it resolves and passes the
-    record function; with only its locator moved to another origin it is unresolved."""
+def per_buyer_case(world: World, moved: str | None) -> list[str]:
+    """A same-origin per-buyer terms capsule and file, held in memory (note, 7): both resolve through the
+    record machinery and pass the record function; with ``moved`` ("uri" or "document_uri") on another
+    origin, that locator alone is refused."""
     w = copy.deepcopy(world)
     standing = served_json(w, w["ex"][COMPLETED][MEMBER]["terms"]["uri"])
     terms = dict(gen.terms_file(), terms="per-buyer", buyer="cs_7f3a1c")
     cap = gen.capsule("terms-per-buyer", gen.TERMS_SEALED, {"type": gen.TYPES_V1["terms"], "external_ref": gen.DEAL_ID,
                                                             "response_digest": json_digest(terms)}, [gen.cite(standing)])
-    host = "https://elsewhere.example" if moved else agen.API_BASE
-    ref = {**gen.ref(cap, f"{host}/records/terms-per-buyer.json"), "document_uri": f"{host}/terms/per-buyer.json"}
+    ref = {**gen.ref(cap, f"{agen.API_BASE}/records/terms-per-buyer.json"),
+           "document_uri": f"{agen.API_BASE}/terms/per-buyer.json"}
+    if moved:
+        ref[moved] = ref[moved].replace(agen.API_BASE, "https://elsewhere.example")
     manifest = ucp.vec_json(w, "manifest.json")
     manifest["served"][ref["uri"]] = "capsules/terms-per-buyer.json"
     manifest["served"][ref["document_uri"]] = "terms-per-buyer.json"
@@ -577,17 +639,24 @@ def per_buyer_case(world: World, moved: bool) -> list[str]:
     w["vec"]["terms-per-buyer.json"] = json.dumps(terms).encode()
     w["ex"][COMPLETED][MEMBER]["terms"] = ref
     out = locator_findings(w, private_locators(w))
-    ctx = dict(context(w, w["ex"][EVENTS[0]]["data"][MEMBER]), terms=cap["capsule_id"])
-    out += ucp.record_findings("per-buyer terms", "terms", cap, ctx)
+    held, found = ucp.resolved_capsule(w, "per-buyer terms", ref, ref["digest"])
+    out += found
+    doc = served_json(w, ref["document_uri"])
+    if held is None or doc is None or held.get("effect", {}).get("response_digest") != json_digest(doc):
+        out.append("per-buyer terms: terms file does not match the terms capsule")
+    if held is not None:
+        ctx = dict(context(w, w["ex"][EVENTS[0]]["data"][MEMBER]), terms=held["capsule_id"])
+        out += ucp.record_findings("per-buyer terms", "terms", held, ctx)
     return out
 
 
 def check_9_access(world: World) -> list[str]:
     out = locator_findings(world, private_locators(world))
-    if got := per_buyer_case(world, moved=False):
+    if got := per_buyer_case(world, None):
         out.append(f"a same-origin per-buyer terms capsule does not pass: {got[0]}")
-    if not any("not on the ACP API's origin" in f for f in per_buyer_case(world, moved=True)):
-        out.append("a per-buyer terms locator on another origin is not refused")
+    for moved in ("uri", "document_uri"):
+        if not any(f"terms {moved} is not on the ACP API's origin" in f for f in per_buyer_case(world, moved)):
+            out.append(f"a per-buyer terms {moved} on another origin is not refused")
     return out
 
 
@@ -606,8 +675,17 @@ def check_10_proofs_card_ard(world: World) -> list[str]:
         for label, ref in links:
             if (got := ucp.proof_link_result(world, ref, keys)) != want.get(label):
                 out.append(f"{name} {label}: {got}")
-    profile = served_json(world, profile_url(world) or "") or {}
-    keys, config = record_key_hexes(profile), profile.get("config", {})
+    # Both are advertised in this example; each answer is tied by the profile as fetched when it was
+    # obtained (its issued_at), the time the buyer read it.
+    config = checkout_profile(world).get("config", {})
+    for member in ("history_card", "evidence_requests"):
+        if member not in config:
+            out.append(f"the profile fetched at checkout does not advertise {member}")
+
+    def keys_when(env: Any) -> set[str]:
+        at = env.get("issued_at") if isinstance(env, dict) and isinstance(env.get("issued_at"), str) else gen.COMPLETED_AT
+        return record_key_hexes(receipt_profile(world, at))
+
     if (card := config.get("history_card")) is not None:
         data = served(world, card.get("uri", ""))
         try:
@@ -616,7 +694,7 @@ def check_10_proofs_card_ard(world: World) -> list[str]:
             env = None
         if data is None:
             out.append("history card: no card (it could not be fetched)")
-        elif (why := ucp.answer_tie_failure(env, keys)) is not None:
+        elif (why := ucp.answer_tie_failure(env, keys_when(env))) is not None:
             out.append(f"history card: no card ({why})")
         else:
             try:
@@ -638,7 +716,7 @@ def check_10_proofs_card_ard(world: World) -> list[str]:
         elif env.get("subject") != request.get("subject") or \
                 env.get("anchor", {}).get("digest") != request.get("coverage", {}).get("expected_pin"):
             out.append("live answer: its subject or anchor is not the request's")
-        elif (why := ucp.answer_tie_failure(env, keys)) is not None:
+        elif (why := ucp.answer_tie_failure(env, keys_when(env))) is not None:
             out.append(f"live answer: not the merchant's ({why})")
     ard = ex["ard-entry.json"]
     if ard.get("url") != f"{agen.SHOP}/.well-known/acp.json" or ard.get("type") != "application/json":
@@ -709,7 +787,37 @@ def m_profile_late(w: World) -> None:
 
 
 def m_card_unlisted_form(w: World) -> None:
-    w["ex"][UPDATE][MEMBER]["buyer_card"] = dict(w["ex"][UPDATE][MEMBER]["buyer_card"], form="other_history/1")
+    """The pointer and its echoes unchanged; the profile fetched at checkout no longer lists its form."""
+    profile = json.loads(w["vec"]["evidence-profile-at-checkout.json"])
+    profile["config"]["card_forms"] = ["other_history/1"]
+    w["vec"]["evidence-profile-at-checkout.json"] = json.dumps(profile).encode()
+
+
+def unsigned_effect(cap: dict, **changes: Any) -> dict:
+    return {**{k: v for k, v in cap["effect"].items() if k not in ("status", "effect_attestation")}, **changes}
+
+
+def replace_deal(w: World, deal: dict, entry_type: str | None = None) -> None:
+    """Serve ``deal`` in place of the deal capsule, and rebuild every entry record to cite it (re-signed by
+    the key that signed it, under ``entry_type`` when given), so the links stay whole."""
+    uri = w["ex"][EVENTS[0]]["data"][MEMBER]["deal"]["uri"]
+    put_capsule(w, uri, deal)
+    for name in EVENTS:
+        member = w["ex"][name]["data"][MEMBER]
+        member["deal"] = dict(member["deal"], digest=deal["capsule_id"])
+    rebuilt: dict[str, dict] = {}
+    for name in EVENTS:
+        for rec in w["ex"][name]["data"][MEMBER]["records"]:
+            ref = rec["record"]
+            if ref["uri"] not in rebuilt:
+                old = served_json(w, ref["uri"])
+                eff = unsigned_effect(old, **({"type": entry_type} if entry_type else {}))
+                cap = gen.capsule(old["action_id"], old["timestamp"], eff, [gen.cite(deal)])
+                if old["key_id"] == gen.raw_public(agen.new_record_key()).hex():
+                    cap = agen.resign(cap, agen.new_record_key())
+                put_capsule(w, ref["uri"], cap)
+                rebuilt[ref["uri"]] = cap
+            rec["record"] = dict(ref, digest=rebuilt[ref["uri"]]["capsule_id"])
 
 
 def m_swapped_order(w: World) -> None:
@@ -771,15 +879,14 @@ def m_pending_record_reused(w: World) -> None:
 
 
 def m_legacy_deal(w: World) -> None:
-    """A fully re-signed ACP deal under the 2026-12-06 names: ucp.deal, the request digest, no protocol."""
+    """A fully re-signed ACP deal under the 2026-12-06 names: ucp.deal with the request digest and no
+    protocol reference, and its entries ucp.order_entry citing it. The standing terms stay the profile's."""
     completed = w["ex"][COMPLETED]
     terms = served_json(w, completed[MEMBER]["terms"]["uri"])
-    deal = gen.capsule("acp-deal-legacy", gen.COMPLETED_AT,
+    deal = gen.capsule("acp-deal-7f3a1c", gen.COMPLETED_AT,
                        {"type": gen.TYPES_V0["deal"], "external_ref": gen.DEAL_ID, "request_digest": json_digest(""),
                         "response_digest": json_digest(completed)}, [gen.cite(terms)])
-    for name in EVENTS:
-        put_capsule(w, w["ex"][name]["data"][MEMBER]["deal"]["uri"], deal)
-        w["ex"][name]["data"][MEMBER]["deal"] = dict(w["ex"][name]["data"][MEMBER]["deal"], digest=deal["capsule_id"])
+    replace_deal(w, deal, gen.TYPES_V0["entry"])
 
 
 def m_unversioned_request(w: World) -> None:
@@ -883,14 +990,55 @@ def m_ard_digest(w: World) -> None:
 
 def m_approval_cited(w: World) -> None:
     """The deal cites an AP2 mandate digest: an approval proof ACP has no object for."""
-    completed = w["ex"][COMPLETED]
-    uri = w["ex"][EVENTS[0]]["data"][MEMBER]["deal"]["uri"]
-    deal = served_json(w, uri)
-    cap = gen.capsule(deal["action_id"], deal["timestamp"], {k: v for k, v in deal["effect"].items()
-                                                               if k not in ("status", "effect_attestation")},
-                      deal["references"] + [gen.typed("ap2.checkout_mandate", json_digest("mandate"))])
-    put_capsule(w, uri, cap)
-    del completed  # the session is unchanged
+    deal = served_json(w, w["ex"][EVENTS[0]]["data"][MEMBER]["deal"]["uri"])
+    replace_deal(w, gen.capsule(deal["action_id"], deal["timestamp"], unsigned_effect(deal),
+                                deal["references"] + [gen.typed("ap2.checkout_mandate", json_digest("mandate"))]))
+
+
+def m_create_echo(w: World) -> None:
+    member_of(w, SESSIONS[0])["buyer_card"] = w["ex"][UPDATE][MEMBER]["buyer_card"]
+
+
+def m_update_other_session(w: World) -> None:
+    w["ex"][SESSIONS[1]]["id"] = "cs_other"
+
+
+def m_port_zero(w: World) -> None:
+    rec = w["ex"][EVENTS[0]]["data"][MEMBER]["records"][0]["record"]
+    rec["proofs"] = rec["proofs"].replace("https://shop.example/", "https://shop.example:0/")
+
+
+def m_other_port(w: World) -> None:
+    rec = w["ex"][EVENTS[0]]["data"][MEMBER]["records"][0]["record"]
+    rec["proofs"] = rec["proofs"].replace("https://shop.example/", "https://shop.example:8443/")
+
+
+def m_discovery_key(w: World) -> None:
+    """The merchant's record key value in the discovery document, outside any hex token."""
+    x = served_json(w, profile_url(w))["keys"][0]["x"]
+    w["ex"]["acp.json"]["api_base_url"] = agen.API_BASE + "/k/" + x
+
+
+def m_checkout_terms_moved(w: World) -> None:
+    """The profile fetched at checkout names its standing terms at an address nothing serves."""
+    profile = json.loads(w["vec"]["evidence-profile-at-checkout.json"])
+    profile["config"]["sealed_terms"]["uri"] = agen.SHOP + "/records/terms_" + "0" * 32 + ".json"
+    w["vec"]["evidence-profile-at-checkout.json"] = json.dumps(profile).encode()
+
+
+def m_card_new_key(w: World) -> None:
+    """The published card signed by the new record key, which the profile at the card's time lacks."""
+    card = json.loads(w["vec"]["history-card.json"])
+    body = json.loads(ucp.b64u_decode(card["artifact"]))
+    w["vec"]["history-card.json"] = json.dumps(
+        gen.answer(gen.card_request(body, "history-card-publication"), body, agen.new_record_key(),
+                   gen.CARD_ANSWERED_AT)).encode()
+
+
+def m_card_unadvertised(w: World) -> None:
+    profile = json.loads(w["vec"]["evidence-profile-at-checkout.json"])
+    del profile["config"]["history_card"], profile["config"]["evidence_requests"]
+    w["vec"]["evidence-profile-at-checkout.json"] = json.dumps(profile).encode()
 
 
 MUTANTS: list[tuple[str, Callable[[World], None], str, str]] = [
@@ -900,7 +1048,19 @@ MUTANTS: list[tuple[str, Callable[[World], None], str, str]] = [
      "changed after the first response"),
     ("card echo dropped at completion", m_echo_dropped, "5 checkout", "does not carry the presented member"),
     ("profile missing from the create response", m_profile_late, "5 checkout", "from the create response on"),
-    ("card in a form the profile does not list", m_card_unlisted_form, "5 checkout", "in a form the profile lists"),
+    ("card in a form the profile does not list", m_card_unlisted_form, "5 checkout", "is not one the profile lists"),
+    ("card echoed in the create response", m_create_echo, "5 checkout", "create response echoes a card"),
+    ("update response of another session", m_update_other_session, "5 checkout", "more than one session"),
+    ("entry proofs on port 0", m_port_zero, "9 access", "is not on the ACP API's origin"),
+    ("entry proofs on another port", m_other_port, "9 access", "is not on the ACP API's origin"),
+    ("record key value in the discovery document", m_discovery_key, "2 profile and discovery",
+     "acp.json names something of the merchant's"),
+    ("standing terms moved in the profile fetched at checkout", m_checkout_terms_moved, "7 records",
+     "not the sealed_terms of the profile fetched at checkout"),
+    ("card signed by a key the profile then lacked", m_card_new_key, "10 proofs, card, ARD",
+     "not one of this merchant's record keys"),
+    ("card and Evidence Request endpoint not advertised", m_card_unadvertised, "10 proofs, card, ARD",
+     "does not advertise history_card"),
     ("deal citing an approval proof", m_approval_cited, "5 checkout", "not 'no approval proof'"),
     ("returned event names another order", m_swapped_order, "6 orders", "the order id is not the one"),
     ("delivered event names another session", m_other_session, "6 orders", "checkout_session_id is not the session's"),
@@ -1001,6 +1161,21 @@ def drift_self_test() -> list[str]:
     return []
 
 
+def wording_self_test(world: World) -> list[str]:
+    """Check 8 fails when the third-party report says "the merchant's" (check 11)."""
+    global third_party_report
+    saved = third_party_report
+    third_party_report = lambda cap, profile: "the merchant's"  # noqa: E731
+    try:
+        got = check_8_attribution(world)
+    finally:
+        third_party_report = saved
+    if not any("as \"the merchant's\"" in f for f in got):
+        return [f"mutant third-party report reads the merchant's: check 8 reported {got}"]
+    print("ok    mutant third-party report reads \"the merchant's\" fails check 8 attribution")
+    return []
+
+
 def main() -> int:
     findings: list[str] = []
     findings += ucp.check_sums(ACP_VENDOR, frozenset({"README.md"}))
@@ -1008,6 +1183,7 @@ def main() -> int:
     findings += check_drift()
     findings += drift_self_test()
     world = load_world()
+    findings += wording_self_test(world)
     checks = dict(CHECKS)
     for name, fn in CHECKS:
         got = fn(world)

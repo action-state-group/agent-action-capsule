@@ -70,6 +70,9 @@ DEAL_ID = gen.DEAL_ID
 ITEM_ID = "item_123"
 LINE_ITEM_ID = gen.LINE_ITEM_ID
 ROTATED_AT = "2026-12-04T00:00:00Z"
+# When the agent received each order event, and so fetched the profile again (note, section 4).
+RECEIVED_AT = {"07-order-event-delivered.json": "2026-12-03T15:00:10Z",
+               "08-order-event-returned.json": "2026-12-05T09:00:10Z"}
 NEW_RECORD_KID = "records-2027"
 
 
@@ -344,8 +347,15 @@ def build() -> tuple[dict[str, Any], dict[str, Any]]:
         "acp_version": ACP_VERSION,
         "acp_commit": ACP_COMMIT,
         "served": dict(sorted(served.items())),
-        "retained": {"evidence-profile-at-checkout.json": "the evidence profile as the agent fetched it when the session named it, before the key rotation"},
-        "rotated_at": ROTATED_AT,
+        # What the profile URL served over time: a reader fetching it at time t gets the last version
+        # whose "from" is not after t. The first is the copy the agent fetched at checkout.
+        "profile_versions": {"url": PROFILE_URL, "versions": [
+            {"from": gen.TERMS_SEALED, "file": "evidence-profile-at-checkout.json",
+             "description": "the evidence profile before the merchant added its new record key"},
+            {"from": ROTATED_AT, "file": "evidence-profile.json",
+             "description": "the evidence profile after the merchant added its new record key"},
+        ]},
+        "received_at": RECEIVED_AT,
         "card_source": {"file": "buyer-card.json", "origin": gen.CARD_ORIGIN},
         "merchant_card": "history-card.json carries the same corpus test card as the merchant's card; the checks read only its signed answer",
     }

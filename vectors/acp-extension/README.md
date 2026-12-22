@@ -28,7 +28,7 @@ each one at random (note, section 4).
 | `terms-standing.json` | the terms file the terms capsule seals |
 | `buyer-card.json` | the buyer's `standard_history/5` card, the same input the UCP extension's generator reads |
 | `commitment.json` | the merchant's `evidence-commitment/1` octets, as `spec/bindings/evidence-commitment-carriers-v0.md` serves them |
-| `manifest.json` | which `https://shop.example/...` URI serves which file here, and when the rotation happened |
+| `manifest.json` | which `https://shop.example/...` URI serves which file here, what the profile URL served over time, and when the agent received each order event |
 | `SHA256SUMS` | `shasum -a 256` of every file here, this README included |
 
 The ACP messages fail ACP's published JSON Schema (`schemas/vendor/acp/`) at the extension's

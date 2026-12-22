@@ -16,7 +16,7 @@
     },
     "session_member": {
       "title": "Checkout Session Evidence Link",
-      "description": "The member of CheckoutSession ($.CheckoutSession.evidence_link). profile is in every response from the create response on. deal_id and terms are assigned no later than the first response from which the agent may complete the session (ready_for_payment or authentication_required), and the member never changes afterwards in the session. buyer_card echoes the request's pointer when the merchant read it.",
+      "description": "The member of CheckoutSession ($.CheckoutSession.evidence_link). profile is in every response from the create response on. deal_id and terms are assigned no later than the first response from which the agent may complete the session (ready_for_payment or authentication_required), and profile, deal_id and terms never change afterwards in the session. buyer_card echoes the request's pointer when the merchant read it, so an update that offers the card after that response adds the echo; the member the agent presents at completion is the one the completed session carries.",
       "type": "object",
       "required": ["profile"],
       "properties": {
