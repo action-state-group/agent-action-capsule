@@ -279,6 +279,7 @@ lane_misc() {
   # Checks 2 and 4 need ucp-schema 1.4.1 (UCP_SCHEMA or PATH); without it they are reported skipped
   # here, while schemas.yml's ucp-extension job requires it.
   "$tmp/schemas/bin/python" schemas/check_ucp_extension_examples.py
+  "$tmp/schemas/bin/python" schemas/check_acp_extension_examples.py
   "$tmp/index/bin/python" scripts/check_vector_index.py
   "$tmp/index/bin/python" scripts/check_moved_to_company.py
   "$tmp/index/bin/python" -m pytest -q scripts/test_check_vector_index.py scripts/test_check_moved_to_company.py scripts/test_run_vectors.py scripts/test_evidence_request_core_deps.py scripts/test_check_touched.py

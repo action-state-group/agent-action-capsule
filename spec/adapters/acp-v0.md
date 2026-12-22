@@ -270,6 +270,12 @@ Each item names the addition, not a design for it. This document proposes none o
    identifier. It also needs OAS-CHK's `Signature` description reconciled with OAS-DP and RFC-DP
    §2.2. This item is for the caller-issued request (§3.1), not the issuer objects above.
 
+Until ACP adds items 1 and 2, the ACP extension note
+([`docs/interop/acp-extension.md`](../../docs/interop/acp-extension.md)) carries the merchant's
+own signed records alongside ACP objects, under record keys the merchant publishes in an evidence
+profile the session links. It changes none of the declarations here: the ACP objects themselves
+still have no native check.
+
 ## 5. Settlement records and the Wrapped Object Types registry
 
 SR §8 "Wrapping Existing Signed Objects" is written for objects signed under their own protocol.

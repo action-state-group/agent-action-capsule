@@ -196,7 +196,7 @@ def plan(root, files, base, base_allowlist, cll=CLL):
         steps.append(step(["python3", "scripts/check_vector_index.py"]))
     if under("spec/", "vectors/", "VECTORS.md", "scripts/"):
         steps.append(step(["python3", "scripts/check_moved_to_company.py"]))
-    if under("schemas/", "vectors/", "docs/interop/ucp-extension"):
+    if under("schemas/", "vectors/", "docs/interop/ucp-extension", "docs/interop/acp-extension"):
         steps += [step(uv(SCHEMA_ENV, "python", p.relative_to(root).as_posix()))
                   for p in sorted(root.glob("schemas/check_*_examples.py"))]
     if under("spec/"):

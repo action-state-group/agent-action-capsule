@@ -21,6 +21,7 @@ on:
       - "python/agent_action_capsule/bundle.py"
       - "vectors/bundle/report-single-record.json"
       - "vectors/ucp-extension/**"
+      - "vectors/acp-extension/**"
       - "python/scripts/generate_*_vectors.py"
       - "python/scripts/ed25519_forgeries.py"
       - "python/agent_action_capsule/verify.py"
@@ -30,6 +31,7 @@ on:
       - "python/pyproject.toml"
       - "spec/REGISTRY.md"
       - "docs/interop/ucp-extension.md"
+      - "docs/interop/acp-extension.md"
       - "vectors/adapters/ucp/**"
       - "python/tests/test_ucp_adapter_vectors.py"
       - ".github/workflows/schemas.yml"
@@ -85,6 +87,28 @@ jobs:
 
       - name: Evidence Contract v0 (engine copy but $id, vector contracts and pins)
         run: python3 schemas/check_evidence_contract_examples.py
+
+  acp-extension:
+    # docs/interop/acp-extension.md, section 12: the ACP example, checked against ACP's published
+    # schema vendored at commit 7fdd78df and with the UCP extension's record, proof-file and card
+    # checks. It needs no ucp-schema, so it does not wait for that build.
+    name: ACP extension example
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install Python reference (with the producer envelope extra) and jsonschema
+        working-directory: python
+        run: |
+          pip install -e ".[envelope]"
+          pip install jsonschema
+
+      - name: ACP extension example (schema, discovery, checkout, orders, records, attribution, mutants)
+        run: python3 schemas/check_acp_extension_examples.py
 
   ucp-extension:
     # docs/interop/ucp-extension.md, section 12: the example is validated with UCP's own
