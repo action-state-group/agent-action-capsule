@@ -176,18 +176,20 @@ row 6). The evidence profile carries the same content, and the session links it:
 URL the session names ([section 5](#5-the-checkout-member)). It is public: it holds only public
 keys, the standing terms reference and the card's address. On a seller platform:
 
-- the profile's URL holds at least 128 random bits (for example 32 lowercase hex digits drawn by
-  a cryptographic random generator) and nothing derived from the seller (no seller id, name or
-  sequence number);
+- the profile's URL holds at least 128 random bits, drawn by a cryptographic random generator
+  when the URL is made (for example 32 lowercase hex digits), and nothing derived from the
+  seller (no seller id, name or sequence number);
 - the same holds for every other public address the profile or the session names for that
   seller: the standing terms capsule and file, the History card and the Evidence Request
   endpoint;
 - no list of profiles or of those addresses is published anywhere, `/.well-known/acp.json`
   included, and the platform serves each only at its exact URL.
 
-A seller's profile and public records can then be found only through a session with that
-seller, so they do not let anyone enumerate the platform's sellers (the reason behind RFC-DISC
-§7.4). A seller hosting itself on its own domain may use any URL there.
+These are this extension's rules. ACP's own prohibition is narrower: it forbids merchant
+configuration and keys in the discovery document (RFC-DISC §7.1) and merchant identifiers in a
+seller platform's discovery document (§7.4). This extension extends the same reason, that the
+platform's sellers must not be enumerable, to the public documents it adds: a seller's profile
+and public records can be found only through a session with that seller. A seller hosting itself on its own domain may use any URL there.
 
 **Whose profile it is.** The profile is this seller's only as named by a session with this
 seller:
@@ -205,10 +207,10 @@ seller:
    and the records it attributes are internally consistent.
 
 **Keys over the deal's life.** The binding is the URL, and the keys are those the document at that
-URL lists when each record is received, as UCP-EXT section 6 says for a retained profile. The
-agent fetches the profile again from the same URL when a record arrives signed by a key its copy
-does not list; after a routine rotation the new key is listed there, and the old one stays
-listed. A key the merchant removed no longer attributes a record received after the removal,
+URL lists when each record is received, as UCP-EXT section 6 says for a retained profile. When a
+record arrives, the agent fetches the profile again from the same URL, whether or not its copy
+already lists the record's key, and keeps that copy with the record; after a routine rotation the
+new key is listed there, and the old one stays listed. A key the merchant removed no longer attributes a record received after the removal,
 while the records the agent received before it keep the attribution it gave them then, with the
 removal reported beside them. The standing terms are checked against the `sealed_terms` of the
 copy the agent fetched when the session named the profile (UCP-EXT section 16).
@@ -278,16 +280,21 @@ fetch is.
 
 **Fixed values.** The merchant:
 
-1. assigns `deal_id` and `terms` no later than the first response from which the agent may
-   complete the session, whose `status` is `ready_for_payment` or `authentication_required`
-   (RFC-CHK §4.4), and never changes the member afterwards in that session;
-2. returns the same member, the echoed `buyer_card` included, in the completed session.
+1. names `profile` from the create response on, and assigns `deal_id` and `terms` no later than
+   the first response from which the agent may complete the session, whose `status` is
+   `ready_for_payment` or `authentication_required` (RFC-CHK §4.4); from that response on it never
+   changes `profile`, `deal_id` or `terms` in that session;
+2. may add or drop the `buyer_card` echo in a later response, when an update offers or withdraws a
+   card (a create response can already be `ready_for_payment`);
+3. returns, in the completed session, the member the agent presented to the buyer.
 
 Before the agent first calls `completeCheckoutSession` it fetches and checks the terms capsule
 and file as UCP-EXT section 8 says, and presents to the buyer the terms file it checked, with the
-session's own `links[]` and `messages[]` as ACP presents them. At completion it checks that the
-completed session's member equals, member by member, the one in the last response it saw before
-completing. A session whose member changed after that point is not joined to any record.
+session's own `links[]` and `messages[]` as ACP presents them. The member in the response it
+presented is the presented member. At completion it checks that the completed session's member
+equals the presented member, member by member, and that its `profile`, `deal_id` and `terms` are
+those of the first response from which it could complete. A session that fails either is not
+joined to any record.
 
 **The buyer authorizes nothing here.** Under UCP the AP2 checkout mandate embeds the member, so
 the buyer's mandate covers the deal id and the terms (UCP-EXT section 4). ACP 2026-04-17 has no
@@ -431,7 +438,7 @@ Each row is a place this note departs from UCP-EXT, and the ACP text that forces
 | Merchant's signature over the member | AP2 `merchant_authorization` on every checkout response | None | ACP defines no issuer signature over the session (`spec/adapters/acp-v0.md` §2.1, §3) |
 | Record keys, terms, card link | Business profile `keys[]` and the extension entry's `config`, public at `/.well-known/ucp` | The evidence profile, linked by the session (section 4) | ACP has no business profile and no key publication (RFC-DISC §11); discovery must not carry configuration or keys (RFC-DISC §7.1, §7.4) |
 | Who can tie a key to the merchant | Anyone, from the merchant's domain | A party to the session, as far as it trusts the API host to be the seller (on a seller platform, the platform's word); others on the presenter's word, unless they fetch the profile, or a UCP profile with the same key, from the merchant's own domain | The session is unsigned; the agent authenticates itself, not the seller, and on a seller platform the host is not the seller (RFC-DISC §3.1) |
-| Before a checkout | The public profile gives the terms, card forms and History card before any checkout | On a seller platform, only a session gives them, so the buyer card is offered on update, after the create response names the profile | RFC-DISC §7.1, §7.4: nothing about a seller is public or listable |
+| Before a checkout | The public profile gives the terms, card forms and History card before any checkout | On a seller platform, only a session gives them, so the buyer card is offered on update, after the create response names the profile | ACP's discovery document may carry no configuration (RFC-DISC §7.1) and, on a platform, no merchant identifier (§7.4); this extension keeps its own public documents non-enumerable for the same reason (section 4) |
 | Buyer-facing terms | UCP `policies[]` and a `messages[]` disclosure | The session's `links[]` and `messages[]`, beside the checked terms file | RFC-CHK §4.1; JS-CHK `Link` |
 | Order event signature | RFC 9421 with the business key, attributable | HMAC under a shared secret, checked by the receiver only | OAS-WH `Merchant-Signature`; `spec/adapters/acp-v0.md` §3.3 |
 | Member name | `org.agentactioncapsule.shopping.evidence_link` | `evidence_link`, named by `extends` paths | RFC-EXT §3.4 names the field by path |
@@ -481,8 +488,9 @@ Schemas workflow, checks:
    its four locations (create and update request, session, order event), and the embedded order's
    member against its `deal_id`-only shape;
 2. the evidence profile validates against the schema, its `record_kids` name entries of its
-   `keys`, and it holds no other member; its URL and every public address it names hold at least
-   128 random bits; the discovery document is a `DiscoveryResponse` whose
+   `keys`, and it holds no other member; its URL and every public address it names carry a token
+   of at least 128 bits' capacity (the fixture cannot show that the token was drawn at random;
+   that is the generator's requirement, section 4); the discovery document is a `DiscoveryResponse` whose
    extension entry holds only `name`, `spec` and `schema`, and holds nothing that names the
    merchant;
 3. negotiation: the create request lists the versioned name, every session response declares
@@ -495,8 +503,9 @@ Schemas workflow, checks:
    members, and its envelope holds `type` and `data` only;
 5. the checkout: every response names the profile from the create response on; the card pointer
    is first offered on update, names the committed card and a form the profile lists, and is
-   echoed; the whole member is the same in the `ready_for_payment` response and the completed
-   session; the deal reads "no approval proof"; and the session completes whatever the card
+   echoed; `profile`, `deal_id` and `terms` are the same from the first `ready_for_payment`
+   response on, the completed session carries the presented member, and a create response that
+   is already `ready_for_payment` followed by a card update passes; the deal reads "no approval proof"; and the session completes whatever the card
    (the example cannot show whether a merchant relied on a card, section 5);
 6. the orders: both events join the completed session as section 6 says, carry the same deal
    capsule, have one record per entry, each committing to its entry as that event shows it; the
@@ -513,7 +522,9 @@ Schemas workflow, checks:
    record is unattributed and nothing else fails; a profile at another URL is not this seller's;
    after a rotation between delivery and return, a return signed by the new key attributes
    through the same URL and the delivery record still does; a record received after its key's
-   removal does not attribute; the ML-DSA key forms of UCP-EXT check 8b attribute through an
+   removal does not attribute, even when the copy cached before the removal still lists it; a
+   same-origin per-buyer terms capsule and file resolve, and the same capsule with only its locator
+   moved to another origin does not; the ML-DSA key forms of UCP-EXT check 8b attribute through an
    evidence profile;
 9. access: every per-buyer and order record locator, `document_uri` and `proofs` included, is on
    the ACP API's origin (the session rule itself is server enforcement, section 7);
@@ -527,7 +538,7 @@ Schemas workflow, checks:
     pending return's record reused for the completed return, a re-signed pending return in place
     of the completed one, a member changed on the `authentication_required` path, a fully
     re-signed ACP deal under the `2026-12-06` names, a per-buyer locator on another origin, a
-    profile URL with too few random bits, the merchant's configuration in the discovery document,
+    profile URL whose token is too short, the merchant's configuration in the discovery document,
     and another seller's profile;
 12. the committed files are exactly the generator's output: the checker regenerates them into a
     temporary directory and compares the full list of files and their bytes.
