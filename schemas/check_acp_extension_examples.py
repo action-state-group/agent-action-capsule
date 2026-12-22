@@ -1035,10 +1035,12 @@ def m_card_new_key(w: World) -> None:
                    gen.CARD_ANSWERED_AT)).encode()
 
 
-def m_card_unadvertised(w: World) -> None:
-    profile = json.loads(w["vec"]["evidence-profile-at-checkout.json"])
-    del profile["config"]["history_card"], profile["config"]["evidence_requests"]
-    w["vec"]["evidence-profile-at-checkout.json"] = json.dumps(profile).encode()
+def unadvertise(member: str) -> Callable[[World], None]:
+    def mutate(w: World) -> None:
+        profile = json.loads(w["vec"]["evidence-profile-at-checkout.json"])
+        del profile["config"][member]
+        w["vec"]["evidence-profile-at-checkout.json"] = json.dumps(profile).encode()
+    return mutate
 
 
 MUTANTS: list[tuple[str, Callable[[World], None], str, str]] = [
@@ -1059,8 +1061,10 @@ MUTANTS: list[tuple[str, Callable[[World], None], str, str]] = [
      "not the sealed_terms of the profile fetched at checkout"),
     ("card signed by a key the profile then lacked", m_card_new_key, "10 proofs, card, ARD",
      "not one of this merchant's record keys"),
-    ("card and Evidence Request endpoint not advertised", m_card_unadvertised, "10 proofs, card, ARD",
+    ("History card not advertised", unadvertise("history_card"), "10 proofs, card, ARD",
      "does not advertise history_card"),
+    ("Evidence Request endpoint not advertised", unadvertise("evidence_requests"), "10 proofs, card, ARD",
+     "does not advertise evidence_requests"),
     ("deal citing an approval proof", m_approval_cited, "5 checkout", "not 'no approval proof'"),
     ("returned event names another order", m_swapped_order, "6 orders", "the order id is not the one"),
     ("delivered event names another session", m_other_session, "6 orders", "checkout_session_id is not the session's"),
@@ -1107,7 +1111,8 @@ def v_ready_at_create(w: World) -> None:
 
 
 def v_no_card(w: World) -> None:
-    """The buyer offers no card: no update member, no echo; the deal capsule commits to that completion."""
+    """The buyer offers no card: no update member and no echo. Only check 5 reads it: the committed deal
+    capsule still commits to the completion with the echo, so check 7 would report it."""
     w["ex"][UPDATE] = {}
     for name in SESSIONS[1:]:
         member_of(w, name).pop("buyer_card")
