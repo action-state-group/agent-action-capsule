@@ -61,7 +61,7 @@ export interface CountersignStatementView {
 /**
  * The stamp's rendered state, per the Evidence Bundle -01 countersign/v1
  * verification rules:
- * - "hollow": no countersignatures[] entries -- the default.
+ * - "none": no countersignatures[] entries -- the default.
  * - "unverified": an entry of a type this viewer does not implement,
  *   including the reserved `cose-sign1` slot (`reason` "type"), or a
  *   countersign/v1 entry whose signature this runtime cannot check because
@@ -70,20 +70,20 @@ export interface CountersignStatementView {
  *   result.
  * - "invalid": a countersign/v1 entry that is malformed, signs a different
  *   bundle digest, or whose signature fails. Its checks are never shown.
- * - "not-independent": the signer key is the producer's own key, or one whose
+ * - "not_independent": the signer key is the producer's own key, or one whose
  *   record signature in this Bundle verifies.
- * - "unresolved-signer": a verified signature by a key not tied to any record
+ * - "unresolved_signer": a verified signature by a key not tied to any record
  *   key in this Bundle, and the key is in no countersigner listing. A
- *   key match can only make a stamp not-independent; no match proves nothing,
+ *   key match can only make a stamp not_independent; no match proves nothing,
  *   so this claims no independence.
  * - "resolved": the same, and the key is in a countersigner listing; the
  *   name comes from the caller's countersigner source, never the bundle. It
  *   names the key and claims no independence.
  *
- * The absence of "not-independent" is not a finding of independence.
+ * The absence of "not_independent" is not a finding of independence.
  */
 export type CountersignatureStamp =
-  | { readonly kind: "hollow" }
+  | { readonly kind: "none" }
   | {
       readonly kind: "unverified";
       readonly type: string;
@@ -91,12 +91,12 @@ export type CountersignatureStamp =
     }
   | { readonly kind: "invalid" }
   | {
-      readonly kind: "not-independent";
+      readonly kind: "not_independent";
       readonly keyId: string;
       readonly statement: CountersignStatementView;
     }
   | {
-      readonly kind: "unresolved-signer";
+      readonly kind: "unresolved_signer";
       readonly keyId: string;
       readonly statement: CountersignStatementView;
     }
@@ -343,10 +343,10 @@ async function classifyCountersignV1(
   // a key that matches no producer key is "not tied to any record key in this
   // Bundle", never "independent" (#929).
   if (producerKeys.has(keyId))
-    return { kind: "not-independent", keyId, statement: view };
+    return { kind: "not_independent", keyId, statement: view };
   const name = countersignerNames.get(keyId);
   if (name === undefined)
-    return { kind: "unresolved-signer", keyId, statement: view };
+    return { kind: "unresolved_signer", keyId, statement: view };
   return { kind: "resolved", keyId, name, statement: view };
 }
 
@@ -359,7 +359,7 @@ export const PRODUCER_KEY_V1 = "producer-key/v1";
  * `extensions["producer-key/v1"].public_key`, 64 lowercase hex. Returns an
  * empty list when the extension is absent or malformed; a malformed block is
  * ignored, never an error. The key can only turn a matching signer into
- * "not-independent". To classify countersignatures, pass
+ * "not_independent". To classify countersignatures, pass
  * {@link bundleProducerKeys}, which includes it.
  */
 export function declaredProducerKeys(bundle: unknown): string[] {
@@ -375,7 +375,7 @@ export function declaredProducerKeys(bundle: unknown): string[] {
  * {@link classifyCountersignatures}: the declared one
  * ({@link declaredProducerKeys}) and each Ed25519 key under which a record's
  * producer signature verifies, so a countersignature by the key that signed
- * the records is "not-independent" with or without `producer-key/v1` (#791).
+ * the records is "not_independent" with or without `producer-key/v1` (#791).
  * A `key_id` whose signature does not verify adds nothing. Without Ed25519 no
  * record signature is checked, and neither is a countersignature.
  */
@@ -403,7 +403,7 @@ export async function bundleProducerKeys(bundle: unknown): Promise<string[]> {
 
 /**
  * Classify countersignatures[] into stamp states. A bundle with no entries
- * (absent or empty) always classifies as a single hollow stamp.
+ * (absent or empty) always classifies as a single `none` stamp.
  *
  * `producerKeys` are the producer's Ed25519 public keys (64 hex) the viewer
  * holds, {@link bundleProducerKeys} among them; `countersigners` is the caller's countersigner source (undefined
@@ -416,7 +416,7 @@ export async function classifyCountersignatures(
   producerKeys: readonly string[],
   countersigners: CountersignerSource | undefined,
 ): Promise<readonly CountersignatureStamp[]> {
-  if (entries.length === 0) return [{ kind: "hollow" }];
+  if (entries.length === 0) return [{ kind: "none" }];
   const producers = new Set(producerKeys.filter((key) => KEY_ID.test(key)));
   const countersignerNames = indexCountersigners(countersigners);
   const results: CountersignatureStamp[] = [];

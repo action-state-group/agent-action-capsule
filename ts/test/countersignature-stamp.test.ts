@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   bundleProducerKeys,
+  COUNTERSIGN_V1,
   classifyCountersignatures,
   declaredProducerKeys,
   countersignV1SigningInput,
@@ -213,7 +214,7 @@ describe("countersign/v1: capsule-anchor's shared golden vector", () => {
         [anchor.entry.signer.key_id],
         anchorCountersigners,
       ),
-    ).toMatchObject([{ kind: "not-independent" }]);
+    ).toMatchObject([{ kind: "not_independent" }]);
   });
 });
 
@@ -278,16 +279,16 @@ describe("countersigner source", () => {
 });
 
 describe("classifyCountersignatures", () => {
-  it("renders the hollow default when countersignatures[] is absent", async () => {
+  it("renders the `none` default when countersignatures[] is absent", async () => {
     const bundle = fixture("week-bundle.json");
     expect(bundle.countersignatures).toBeUndefined();
     const digest = await bundleDigest(bundle);
     expect(await classifyCountersignatures([], digest, [], undefined)).toEqual([
-      { kind: "hollow" },
+      { kind: "none" },
     ]);
   });
 
-  it("renders the hollow default when countersignatures[] is an empty array", async () => {
+  it("renders the `none` default when countersignatures[] is an empty array", async () => {
     const bundle = await derivedFixture(
       "week-bundle-empty-countersignatures.json",
     );
@@ -300,7 +301,62 @@ describe("classifyCountersignatures", () => {
         [],
         undefined,
       ),
-    ).toEqual([{ kind: "hollow" }]);
+    ).toEqual([{ kind: "none" }]);
+  });
+
+  it("emits exactly the registry section 15 state names, and none of the old spellings (#414)", async () => {
+    const kinds = new Set<string>();
+    const collect = (stamps: readonly { kind: string }[]): void => {
+      for (const stamp of stamps) kinds.add(stamp.kind);
+    };
+    const classifyFixture = async (
+      name: Parameters<typeof derivedFixture>[0],
+    ) => {
+      const bundle = await derivedFixture(name);
+      const producerKeys = name.includes("producer-countersigned")
+        ? [
+            (
+              bundle.extensions as { "producer-key/v1": { public_key: string } }
+            )["producer-key/v1"].public_key,
+          ]
+        : [];
+      return classifyCountersignatures(
+        bundle.countersignatures as unknown[],
+        await bundleDigest(bundle),
+        producerKeys,
+        countersigners,
+      );
+    };
+    collect(await classifyCountersignatures([], undefined, [], undefined));
+    collect(await classifyFixture("week-bundle-producer-countersigned.json"));
+    collect(await classifyFixture("week-bundle-unresolved-countersigned.json"));
+    collect(await classifyFixture("week-bundle-directory-countersigned.json"));
+    collect(
+      await classifyCountersignatures(
+        [{ type: "cose-sign1", signature: "AAAA" }],
+        await bundleDigest(fixture("week-bundle.json")),
+        [],
+        countersigners,
+      ),
+    );
+    collect(
+      await classifyCountersignatures(
+        [{ type: COUNTERSIGN_V1 }],
+        await bundleDigest(fixture("week-bundle.json")),
+        [],
+        countersigners,
+      ),
+    );
+    expect([...kinds].sort()).toEqual([
+      "invalid",
+      "none",
+      "not_independent",
+      "resolved",
+      "unresolved_signer",
+      "unverified",
+    ]);
+    for (const old of ["hollow", "not-independent", "unresolved-signer"])
+      expect(kinds.has(old)).toBe(false);
   });
 
   it("classifies the producer's own key as not independent, even when a countersigner list names it", async () => {
@@ -320,7 +376,7 @@ describe("classifyCountersignatures", () => {
     );
     expect(result).toEqual([
       {
-        kind: "not-independent",
+        kind: "not_independent",
         keyId: producerKey,
         statement: { ...statementView, recomputedAt: "2026-09-10T00:00:00Z" },
       },
@@ -345,7 +401,7 @@ describe("classifyCountersignatures", () => {
       [producerKey],
       countersigners,
     );
-    expect(result[0]).toMatchObject({ kind: "not-independent" });
+    expect(result[0]).toMatchObject({ kind: "not_independent" });
   });
 
   it("resolves a listed signer by key_ids[]; the name comes from the list and the checks from the statement", async () => {
@@ -404,10 +460,10 @@ describe("classifyCountersignatures", () => {
       [],
       witnessesJson as never,
     );
-    expect(result[0]).toMatchObject({ kind: "unresolved-signer" });
+    expect(result[0]).toMatchObject({ kind: "unresolved_signer" });
   });
 
-  it("classifies a verified signer that is neither producer nor listed as unresolved-signer", async () => {
+  it("classifies a verified signer that is neither producer nor listed as unresolved_signer", async () => {
     const bundle = await derivedFixture(
       "week-bundle-unresolved-countersigned.json",
     );
@@ -420,7 +476,7 @@ describe("classifyCountersignatures", () => {
     );
     expect(result).toMatchObject([
       {
-        kind: "unresolved-signer",
+        kind: "unresolved_signer",
         statement: { recomputedAt: "2026-09-13T00:00:00Z" },
       },
     ]);
@@ -627,7 +683,7 @@ describe("bundleProducerKeys", () => {
     const { stamps: drawn, page } = await pageModel(bundle, {
       countersigners: listing,
     });
-    expect(drawn.map((s) => s.kind)).toEqual(["not-independent"]);
+    expect(drawn.map((s) => s.kind)).toEqual(["not_independent"]);
     expect(page.checkLists.page).toContain("countersignatures");
   });
 
@@ -649,11 +705,11 @@ describe("bundleProducerKeys", () => {
     expect(await reading).toEqual([TEST_KEYS.a]);
   });
 
-  it("does not mark another key's countersignature not-independent (#929)", async () => {
+  it("does not mark another key's countersignature not_independent (#929)", async () => {
     const bundle = await countersigned(await record(), "c");
     expect(await stamps(bundle)).toEqual(["resolved"]);
     const unlisted = await pageModel(bundle, {});
-    expect(unlisted.stamps.map((s) => s.kind)).toEqual(["unresolved-signer"]);
+    expect(unlisted.stamps.map((s) => s.kind)).toEqual(["unresolved_signer"]);
   });
 
   it("an ML-DSA producer's record key adds nothing; its declared Ed25519 countersigning key does (#1062)", async () => {
@@ -693,7 +749,7 @@ describe("bundleProducerKeys", () => {
     const undeclared = withMLDSARecord(await record());
     expect(await bundleProducerKeys(undeclared)).toEqual([]);
     expect(await classify(await countersigned(undeclared, "c"))).toEqual([
-      "unresolved-signer",
+      "unresolved_signer",
     ]);
 
     const declared = withMLDSARecord(
@@ -701,10 +757,10 @@ describe("bundleProducerKeys", () => {
     );
     expect(await bundleProducerKeys(declared)).toEqual([TEST_KEYS.c]);
     expect(await classify(await countersigned(declared, "c"))).toEqual([
-      "not-independent",
+      "not_independent",
     ]);
     expect(await classify(await countersigned(declared, "a"))).toEqual([
-      "unresolved-signer",
+      "unresolved_signer",
     ]);
   });
 
@@ -718,17 +774,17 @@ describe("bundleProducerKeys", () => {
       TEST_KEYS.a,
     ]);
     expect(await stamps(await countersigned(declared, "c"))).toEqual([
-      "not-independent",
+      "not_independent",
     ]);
     expect(await stamps(await countersigned(declared, "a"))).toEqual([
-      "not-independent",
+      "not_independent",
     ]);
     const malformed = await record(
       {},
       { "producer-key/v1": { public_key: 7 } },
     );
     expect(await stamps(await countersigned(malformed, "a"))).toEqual([
-      "not-independent",
+      "not_independent",
     ]);
   });
 });
