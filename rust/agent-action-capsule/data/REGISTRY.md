@@ -564,7 +564,7 @@ bundle producer over the bundle digest.
 These are the words capsule-cli prints for a `countersignatures[]` entry, listed
 here as the one spelling of each state. No Bundle member carries them and a
 producer never writes one, so they are not values of the registry above. The
-Evidence Bundle draft (`-01`), "Bundle Digest and Countersignatures" and
+Evidence Bundle draft (`-01` and later; wording as of `-05`), "Bundle Digest and Countersignatures" and
 "Verifying a countersign/v1 Entry", defines each entry state in prose; the
 second column gives its term. Other verifiers spell some states differently
 today.
@@ -574,8 +574,12 @@ today.
 | `invalid` | `invalid` | A `countersign/v1` entry whose `over` differs from the recomputed bundle digest, or whose `signature` fails under `signer.key_id`. Its checks are not shown as results. |
 | `unverified` | `unverified` | An entry of a `type` the verifier does not implement, including the reserved `cose-sign1` slot. It changes no other result. |
 | `not_independent` | `not independent` | `over` matches, the signature verifies, and `signer.key_id` is a key of the producer ("Self-Countersignature"). |
-| `unresolved_signer` | `unresolved signer` | `over` matches, the signature verifies, the entry is independent, and the key is in no directory the verifier consulted. |
-| `resolved` | `resolved` | `over` matches, the signature verifies, the entry is independent, and the key is in a directory the verifier consulted. |
+| `unresolved_signer` | `unresolved signer` | `over` matches, the signature verifies, `signer.key_id` matches none of the producer's keys (so it is tied to no record key in this Bundle), and the key is in no directory the verifier consulted. |
+| `resolved` | `resolved` | `over` matches, the signature verifies, `signer.key_id` matches none of the producer's keys, and the key is found in a directory the verifier consulted. |
+
+Neither `unresolved_signer` nor `resolved` says the signer is independent
+of the producer: the draft (`-05`) says a verifier MUST NOT describe either
+as independent.
 
 The draft names no state for a Bundle with no `countersignatures` entries;
 capsule-cli prints `none` for it.
