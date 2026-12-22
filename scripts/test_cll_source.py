@@ -38,3 +38,10 @@ def test_a_second_network_error_fails(monkeypatch):
     with pytest.raises(cll_source.Failed, match="ETIMEDOUT"):
         cll_source.npm_ci("installing", ".")
     assert len(calls) == 2
+
+
+def test_a_network_word_elsewhere_in_the_output_is_not_a_network_error(monkeypatch):
+    calls = npm(monkeypatch, (1, "npm error code EUSAGE\nnpm error log: /tmp/ECONNRESET/debug.log\n"))
+    with pytest.raises(cll_source.Failed, match="EUSAGE"):
+        cll_source.npm_ci("installing", ".")
+    assert len(calls) == 1

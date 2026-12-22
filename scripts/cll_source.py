@@ -44,7 +44,8 @@ LOCK = ROOT / "rust" / "Cargo.lock"
 LOCK_BACKUP = ROOT / ".cargo" / "Cargo.lock.before-cll"
 PATCH = "[patch.crates-io]\n%s = " % CRATE
 # npm's codes for a network that failed, the only failures worth a second `npm ci`.
-NETWORK = re.compile(r"\b(ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|ENETUNREACH|ERR_SOCKET_TIMEOUT|E50[234])\b")
+# Read from npm's own `code` line only: the same words appear in log paths and package names.
+NETWORK = re.compile(r"(?m)^npm (?:error|ERR!) code (ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|ENETUNREACH|ERR_SOCKET_TIMEOUT|E50[234])$")
 
 
 class Failed(Exception):
