@@ -37,7 +37,14 @@ type vectorCase7 struct {
 
 func vectors7(t *testing.T) []vectorCase7 {
 	t.Helper()
-	data, err := os.ReadFile("testdata/vectors-7.json")
+	return vectorsIn(t, "testdata/vectors-7.json")
+}
+
+// vectorsIn reads a standard-history-v0 vector file of the vectors-7.json
+// shape, which vectors-8.json shares.
+func vectorsIn(t *testing.T, path string) []vectorCase7 {
+	t.Helper()
+	data, err := os.ReadFile(path)
 	require.NoError(t, err)
 	var set struct {
 		Count int           `json:"count"`
@@ -51,7 +58,14 @@ func vectors7(t *testing.T) []vectorCase7 {
 // TestVectors7 runs every case of vectors-7.json, negatives included, and
 // rebuilds each fully checked standard card with DeriveAs.
 func TestVectors7(t *testing.T) {
-	for _, tc := range vectors7(t) {
+	runVectors(t, vectors7(t))
+}
+
+// runVectors checks each case under its token and rebuilds each fully
+// checked standard card with DeriveAs.
+func runVectors(t *testing.T, cases []vectorCase7) {
+	t.Helper()
+	for _, tc := range cases {
 		t.Run(tc.ID, func(t *testing.T) {
 			got, err := standardhistory.CheckAs(tc.Inputs.Derivation, tc.Inputs.Card, tc.Inputs.Policy, tc.Inputs.AsOf, tc.Inputs.Deals)
 			require.NoError(t, err)
