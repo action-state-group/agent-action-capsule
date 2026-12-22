@@ -63,6 +63,13 @@ func TestRecordCorpusCoversEveryCombination(t *testing.T) {
 func TestCommittedVectorsRegenerate(t *testing.T) {
 	t.Run("pq-mldsa", func(t *testing.T) { committedEqual(t, "pq-mldsa", Generate()) })
 	t.Run("cnsa-sha384", func(t *testing.T) { committedEqual(t, "cnsa-sha384", GenerateCNSA()) })
+	// The other files of vectors/evidence-request/ come from the Python
+	// generator, which pins this one's digest in its manifest.
+	t.Run("evidence-request", func(t *testing.T) {
+		got, err := os.ReadFile(filepath.Join("..", "..", "..", "vectors", "evidence-request", evidenceRequestFile))
+		require.NoError(t, err)
+		assert.Equal(t, string(EvidenceRequestCorpus()), string(got), "%s differs from a fresh run of the generator", evidenceRequestFile)
+	})
 }
 
 func committedEqual(t *testing.T, set string, files map[string][]byte) {

@@ -25,7 +25,7 @@
     <keyword>evidence</keyword>
     <keyword>HTTP API</keyword>
     <abstract>
-      <?line 153?>
+      <?line 165?>
 
 <t>This document defines how one party asks another for verifiable evidence,
 and what counts as an answer: request and response messages, and an HTTP
@@ -41,7 +41,7 @@ policy is defined.</t>
     </abstract>
   </front>
   <middle>
-    <?line 167?>
+    <?line 179?>
 
 <section anchor="intro">
       <name>Introduction</name>
@@ -611,8 +611,8 @@ honored categories) under the same anchor name the same artifact digest; envelop
 in the request digest. The artifact is caller-invariant (<xref target="invariance"/>);
 the envelope is not. An envelope whose request digest is not the digest of
 the requester's own request bytes does not answer that request, however
-well it verifies otherwise. <xref target="envelope-members"/> fixes the members, the
-signing input and the one signature format.</t>
+well it verifies otherwise. <xref target="envelope-members"/> fixes the members and the
+signing input, and <xref target="sig-algs"/> the signature algorithms.</t>
         <t>For the <tt>checkpoints</tt> and <tt>checkpoint_range</tt> subjects and the history
 cards, the artifact <em>is</em> the verification material: implementations <bcp14>MUST
 NOT</bcp14> serve an empty artifact alongside proofs, and caller invariance binds
@@ -806,13 +806,14 @@ earlier than <tt>start</tt>.</t>
           </li>
           <li>
             <t>The responder's signature over items 1 and 2: members <tt>key_id</tt> and
-<tt>sig</tt> as a refusal's, over the signing input of <xref target="signing-input"/> made of
-<tt>end</tt>, <tt>reason_class</tt> and <tt>start</tt>.</t>
+<tt>sig</tt> as a refusal's, and <tt>alg</tt> as <xref target="sig-algs"/> gives it, over the
+signing input of <xref target="signing-input"/> made of <tt>alg</tt> when present, <tt>end</tt>,
+<tt>reason_class</tt> and <tt>start</tt>.</t>
           </li>
         </ol>
         <t>The statement is an object of <xref target="encoding"/> with exactly the members
-<tt>start</tt>, <tt>end</tt>, <tt>reason_class</tt>, <tt>key_id</tt> and <tt>sig</tt>, and the values of
-<xref target="values"/>.</t>
+<tt>start</tt>, <tt>end</tt>, <tt>reason_class</tt>, <tt>key_id</tt> and <tt>sig</tt>, and <tt>alg</tt> when
+present, and the values of <xref target="values"/>.</t>
         <t>The statement is <strong>registered</strong>, for a given reader, when a checkpoint
 whose coverage includes it carries at least one receipt <xref target="RFC9942"/> that
 attests a time and comes from a transparency service the reader accepts as
@@ -890,8 +891,8 @@ works an example.</t>
       <name>Reply Encoding</name>
       <t>This section fixes the bytes of the two replies, of a retention
 commitment, and of the request digest, so that a requester can build and
-check each one from this document alone. There is one signature format,
-Ed25519, over one signing input.</t>
+check each one from this document alone. There is one signing input, and
+three signature algorithms (<xref target="sig-algs"/>).</t>
       <t>Each object is a JSON object (<xref target="RFC8259"/>) with the members listed for
 it. Where the request was CBOR (<xref target="carriage"/> rule 3), the reply is the same
 members as a CBOR map in deterministic encoding (<xref section="4.2" sectionFormat="of" target="RFC8949"/>), with the same text keys and the same values; only opaque bytes
@@ -922,11 +923,11 @@ same octets (<xref target="signing-input"/>), so one signature verifies in eithe
             </tr>
             <tr>
               <td align="left">key identifier</td>
-              <td align="left">the raw 32-byte Ed25519 public key as 64 lowercase hexadecimal characters</td>
+              <td align="left">32 bytes as 64 lowercase hexadecimal characters: for Ed25519 the raw public key, for ML-DSA the thumbprint of the public key (<xref target="sig-algs"/>)</td>
             </tr>
             <tr>
               <td align="left">signature</td>
-              <td align="left">an Ed25519 signature (<xref target="RFC8032"/>), 64 bytes, as 128 lowercase hexadecimal characters</td>
+              <td align="left">a signature of the algorithm <tt>alg</tt> names (<xref target="sig-algs"/>), as lowercase hexadecimal characters: 64 bytes (128 characters) for Ed25519 <xref target="RFC8032"/>, 3309 bytes (6618 characters) for ML-DSA-65 and 4627 bytes (9254 characters) for ML-DSA-87 <xref target="FIPS204"/></td>
             </tr>
             <tr>
               <td align="left">subject</td>
@@ -955,10 +956,92 @@ same octets (<xref target="signing-input"/>), so one signature verifies in eithe
 a duplicate member name is not well formed: a request is refused
 <tt>request_malformed</tt>, and a reply is a reply that failed verification
 (<xref target="discipline"/>).</t>
-        <t>A signature is verified as <xref section="5.1.7" sectionFormat="of" target="RFC8032"/> specifies, with
+        <t>An Ed25519 signature is verified as <xref section="5.1.7" sectionFormat="of" target="RFC8032"/> specifies, with
 the cofactorless equation that section permits, and is rejected when the public key or R is not
 a canonical encoding or is of small order, or when S is not less than the
 group order.</t>
+      </section>
+      <section anchor="sig-algs">
+        <name>Signature Algorithms</name>
+        <t>A signed object names its signature algorithm in the <bcp14>OPTIONAL</bcp14> member
+<tt>alg</tt>, a text string:</t>
+        <table>
+          <name>Signature algorithms</name>
+          <thead>
+            <tr>
+              <th align="left">alg</th>
+              <th align="left">Algorithm</th>
+              <th align="left">Key identifier</th>
+              <th align="left">Signature</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td align="left">absent, or <tt>Ed25519</tt></td>
+              <td align="left">Ed25519 <xref target="RFC8032"/></td>
+              <td align="left">the raw 32-byte public key</td>
+              <td align="left">64 bytes</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>ML-DSA-65</tt></td>
+              <td align="left">ML-DSA-65 <xref target="FIPS204"/></td>
+              <td align="left">the SHA-256 thumbprint of the public key</td>
+              <td align="left">3309 bytes</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>ML-DSA-87</tt></td>
+              <td align="left">ML-DSA-87 <xref target="FIPS204"/></td>
+              <td align="left">the SHA-256 thumbprint of the public key</td>
+              <td align="left">4627 bytes</td>
+            </tr>
+          </tbody>
+        </table>
+        <t>The three values are the names these algorithms have in the IANA "JSON Web
+Signature and Encryption Algorithms" registry (<xref target="RFC9864"/>, <xref target="RFC9964"/>):
+the objects of this document are JSON, and its integer values have no
+negative numbers in which to write a COSE algorithm identifier. A value is
+compared as an exact string.</t>
+        <t>An object without <tt>alg</tt> is signed with Ed25519, so every object of an
+earlier revision of this document is an object of this one, byte for byte.
+A signer that signs with Ed25519 <bcp14>SHOULD</bcp14> omit <tt>alg</tt>: a verifier of an
+earlier revision reads it as a member outside the signature
+(<xref target="signing-input"/>), and so fails to verify an object that carries it. A
+signer <bcp14>SHOULD</bcp14> sign with ML-DSA-65 under a new key, and <bcp14>MAY</bcp14> sign with
+Ed25519 or ML-DSA-87. ML-DSA-65 is this document's choice of default, a
+balance of signature size against security category; this document does
+not claim that any other body recommends it.</t>
+        <t>A verifier <bcp14>MUST</bcp14> implement all three algorithms. A reply whose <tt>alg</tt> is
+present and is not one of the three values is a reply that failed
+verification (<xref target="discipline"/>), and a retention commitment or an
+unavailable-window statement that carries one is malformed, whatever its
+signature.</t>
+        <t><tt>alg</tt>, when present, is a signed member of the object that carries it
+(<xref target="signing-input"/>), so it cannot be changed without failing the
+signature. When it is absent the signing input is the one an earlier
+revision computed.</t>
+        <t>An ML-DSA public key (1952 bytes for ML-DSA-65, 2592 bytes for ML-DSA-87
+<xref target="FIPS204"/>) is not carried in an object. Its key identifier is the COSE
+Key Thumbprint <xref target="RFC9679"/> of the key as an AKP COSE_Key, computed over its
+<tt>kty</tt> (7), <tt>alg</tt> (-49 for ML-DSA-65, -50 for ML-DSA-87) and <tt>pub</tt>
+parameters as <xref section="6" sectionFormat="of" target="RFC9964"/> specifies, with SHA-256. This is
+the rule of <xref section="3.1.1" sectionFormat="of" target="I-D.mih-scitt-agent-action-capsule"/> for
+an ML-DSA Producer Envelope <tt>kid</tt>, without that document's SHA-384 form,
+so one ML-DSA key has one identifier in both. The Ed25519 key identifier
+is unchanged. A verifier verifies an ML-DSA
+signature under a public key it accepts for the signer
+(<xref target="responder-keys"/>): it computes the thumbprint of each such key and uses
+the one whose thumbprint is the object's key identifier. When none
+matches, the object is unverified, as a reply is when the requester holds
+no accepted key (<xref target="responder-keys"/>). The verifier <bcp14>MUST NOT</bcp14> verify a
+signature under a matching key whose <tt>kty</tt> is not AKP or whose <tt>alg</tt> is
+not the one the object's <tt>alg</tt> names (<xref section="7.4" sectionFormat="of" target="RFC9964"/>); an
+object signed under such a key failed verification.</t>
+        <t>An ML-DSA signature is the pure form of ML-DSA (<xref target="FIPS204"/>) over the
+signing input octets, with the empty context string; HashML-DSA is not
+used. A signature whose length is not the one its <tt>alg</tt> gives failed
+verification.</t>
       </section>
       <section anchor="request-digest">
         <name>Request Digest</name>
@@ -979,7 +1062,8 @@ so that one request map has one digest whoever encodes it.</t>
         <t>The signing input of a signed object is the UTF-8 octets of the JCS
 <xref target="RFC8785"/> serialization of a JSON object made of that object's signed
 members that are present, with the values received. The signature is
-Ed25519 over those octets, by the key the object names. Every signed value
+by the algorithm the object's <tt>alg</tt> names (<xref target="sig-algs"/>), over those
+octets, by the key the object names. Every signed value
 is <tt>null</tt>, a text string, an integer, an array or a map, so its JSON and
 CBOR forms have one JCS serialization; opaque bytes are never signed
 directly, only through their digest.</t>
@@ -1016,6 +1100,14 @@ rule 6).</t>
                 <bcp14>OPTIONAL</bcp14></td>
               <td align="left">yes</td>
               <td align="left">the identifier of a profile the request named (<xref target="signing-input"/>), when the responder answers under it</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>alg</tt></td>
+              <td align="left">
+                <bcp14>OPTIONAL</bcp14></td>
+              <td align="left">yes</td>
+              <td align="left">the signature algorithm (<xref target="sig-algs"/>); absent means Ed25519</td>
             </tr>
             <tr>
               <td align="left">
@@ -1120,15 +1212,17 @@ subjects whose artifact is the verification material (<xref target="artifact"/>)
         <t>A requester checks an envelope, in order:</t>
         <ol spacing="normal" type="1"><li>
             <t>Every <bcp14>REQUIRED</bcp14> member is present and of its form, and no member name
-is duplicated. <tt>anchor.freshness</tt> is absent under <tt>expected_pin</tt>, and
-<tt>verification_content</tt> is present exactly when <tt>verification</tt> is.</t>
+is duplicated. <tt>anchor.freshness</tt> is absent under <tt>expected_pin</tt>,
+<tt>verification_content</tt> is present exactly when <tt>verification</tt> is, and
+<tt>alg</tt>, when present, is a value of <xref target="sig-algs"/>.</t>
           </li>
           <li>
             <t><tt>request_digest</tt> is the digest of the octets it transmitted.</t>
           </li>
           <li>
-            <t><tt>sig</tt> verifies under <tt>responder</tt>, and <tt>responder</tt> is a key it accepts
-for the responder (<xref target="responder-keys"/>).</t>
+            <t><tt>sig</tt> verifies under <tt>responder</tt> by the algorithm of <tt>alg</tt>, and
+<tt>responder</tt> names a key it accepts for the responder
+(<xref target="responder-keys"/>).</t>
           </li>
           <li>
             <t><tt>artifact_digest</tt> is the digest of <tt>artifact</tt>; <tt>verification</tt> and
@@ -1187,6 +1281,14 @@ implement is not verified against the anchor, and is recorded as such.</t>
             </tr>
             <tr>
               <td align="left">
+                <tt>alg</tt></td>
+              <td align="left">
+                <bcp14>OPTIONAL</bcp14></td>
+              <td align="left">yes</td>
+              <td align="left">the signature algorithm (<xref target="sig-algs"/>); absent means Ed25519</td>
+            </tr>
+            <tr>
+              <td align="left">
                 <tt>key_id</tt></td>
               <td align="left">
                 <bcp14>REQUIRED</bcp14></td>
@@ -1211,8 +1313,8 @@ implement is not verified against the anchor, and is recorded as such.</t>
             </tr>
           </tbody>
         </table>
-        <t>The signing input is that of <xref target="signing-input"/> over <tt>issued_at</tt>, <tt>reason</tt>
-and <tt>request_digest</tt>. <tt>key_id</tt> is outside it, and the signature verifies
+        <t>The signing input is that of <xref target="signing-input"/> over <tt>alg</tt> when present,
+<tt>issued_at</tt>, <tt>reason</tt> and <tt>request_digest</tt>. <tt>key_id</tt> is outside it, and the signature verifies
 under no other key. For example, a refusal with <tt>issued_at</tt>
           <tt>2026-09-26T12:00:00Z</tt>, <tt>reason</tt> <tt>no_such_subject</tt> and a <tt>request_digest</tt>
 of <tt>ab</tt> repeated 32 times (64 characters) is signed over these octets,
@@ -1224,15 +1326,15 @@ abababababababababababababababab"}
 ]]></artwork>
         <t>A requester checks a refusal, in order:</t>
         <ol spacing="normal" type="1"><li>
-            <t>Every <bcp14>REQUIRED</bcp14> member is present and of its form, and no member name
-is duplicated.</t>
+            <t>Every <bcp14>REQUIRED</bcp14> member is present and of its form, no member name
+is duplicated, and <tt>alg</tt>, when present, is a value of <xref target="sig-algs"/>.</t>
           </li>
           <li>
             <t><tt>request_digest</tt> is the digest of the octets it transmitted.</t>
           </li>
           <li>
-            <t><tt>sig</tt> verifies under <tt>key_id</tt>, and <tt>key_id</tt> is a key it accepts for the
-responder (<xref target="responder-keys"/>).</t>
+            <t><tt>sig</tt> verifies under <tt>key_id</tt> by the algorithm of <tt>alg</tt>, and <tt>key_id</tt>
+names a key it accepts for the responder (<xref target="responder-keys"/>).</t>
           </li>
           <li>
             <t><tt>reason</tt> is exactly one registered token.</t>
@@ -1298,6 +1400,13 @@ reply that failed verification, never an absence (<xref target="discipline"/>).<
             </tr>
             <tr>
               <td align="left">
+                <tt>alg</tt></td>
+              <td align="left">
+                <bcp14>OPTIONAL</bcp14></td>
+              <td align="left">the signature algorithm (<xref target="sig-algs"/>); absent means Ed25519</td>
+            </tr>
+            <tr>
+              <td align="left">
                 <tt>responder</tt></td>
               <td align="left">
                 <bcp14>REQUIRED</bcp14></td>
@@ -1316,8 +1425,9 @@ reply that failed verification, never an absence (<xref target="discipline"/>).<
 <xref target="signing-input"/> over every member present except <tt>sig</tt>. A commitment
 whose <tt>evidence_stream</tt>, <tt>subject</tt> or <tt>until</tt> is missing or not of its form
 is malformed, whatever its signature. A well-formed commitment binds its
-signer only when <tt>sig</tt> verifies under <tt>responder</tt> and the requester
-accepts that key for the responder (<xref target="responder-keys"/>).</t>
+signer only when <tt>sig</tt> verifies under <tt>responder</tt> by the algorithm of
+<tt>alg</tt> and the requester accepts that key for the responder
+(<xref target="responder-keys"/>).</t>
       </section>
     </section>
     <section anchor="invariance">
@@ -1812,7 +1922,10 @@ document cites such publications and adds nothing to them.</t>
       </ol>
       <t>Two keys are in play, and they need not be the same. A reply (an envelope
 or a refusal) verifies under the <strong>responder key</strong>, the key it names in
-<tt>responder</tt> or <tt>key_id</tt> (<xref target="envelope-members"/>, <xref target="refusal-members"/>). A history card and the
+<tt>responder</tt> or <tt>key_id</tt> (<xref target="envelope-members"/>, <xref target="refusal-members"/>). An
+Ed25519 key identifier is the key itself; an ML-DSA key identifier is a
+thumbprint, so the requester obtains the public key from one of these
+sources and selects it by that thumbprint (<xref target="sig-algs"/>). A history card and the
 checkpoints in an answer verify under the <strong>checkpoint key</strong> of the log
 they come from. Source 3 gives a checkpoint key: a card that verifies
 under it shows a log's history, not whose log it is. A requester <bcp14>MUST NOT</bcp14>
@@ -2090,16 +2203,20 @@ otherwise the unguessable <tt>Location</tt> is the only control. While the reque
 Content), and once answered it returns the reply as a 200 response would
 to the POST. A 202 is not a reply and records nothing; any other response
 to the GET is not a reply.</t>
-          <t>A 202 and a 204 <bcp14>SHOULD</bcp14> carry a <tt>Retry-After</tt> field (<xref section="10.2.3" sectionFormat="of" target="RFC9110"/>). A requester <bcp14>MUST NOT</bcp14> GET the <tt>Location</tt> again before the time
-it states, and without one <bcp14>MUST</bcp14> apply exponential backoff with jitter, the
-retry rule of <xref section="5.1" sectionFormat="of" target="I-D.ietf-scitt-scrapi"/>, and cap its
-number of retries. Once the reply is
+          <t>A 202 and a 204 <bcp14>SHOULD</bcp14> carry a <tt>Retry-After</tt> field (<xref section="10.2.3" sectionFormat="of" target="RFC9110"/>). While its window is open, a requester <bcp14>MUST NOT</bcp14> GET the
+<tt>Location</tt> again before the time it states, and without one <bcp14>MUST</bcp14> apply
+exponential backoff with jitter, the retry rule of <xref section="5.1" sectionFormat="of" target="I-D.ietf-scitt-scrapi"/>, and cap its number of retries. A requester that
+reaches its cap while the window is open stops polling; the request is
+still pending (<xref target="pending"/>), and the requester <bcp14>MUST NOT</bcp14> record an absence
+until it has made the read described below. Once the reply is
 stored, the server <bcp14>MUST</bcp14> return it at the <tt>Location</tt>, byte for byte, until
 at least 24 hours after the later of the time it was stored and the
 request's <tt>deadline</tt>; afterwards a GET <bcp14>MAY</bcp14> be answered 404 (Not Found),
 which is not a reply. Before it records an absence for a request answered
 with 202, a requester <bcp14>MUST</bcp14> GET the <tt>Location</tt> once after its window
-closes, whatever <tt>Retry-After</tt> states. A reply it receives then is the
+closes. This read is made even when <tt>Retry-After</tt> states a later time:
+the rule above against an earlier GET does not apply to it, and
+<tt>Retry-After</tt> never extends the window. A reply it receives then is the
 outcome of the exchange, classified as any reply, and no absence is
 recorded; its <tt>issued_at</tt> shows when it was issued.</t>
           <t>A responder without inbound reachability <bcp14>MAY</bcp14> be served by a gateway that
@@ -2328,6 +2445,17 @@ continuity with itself. A <tt>route</tt> is chosen by the requester and may be
 wrong, stale or adversarial; a reply signed by a key other than the
 responder's is not a reply from the responder, whatever route or gateway
 it arrived by.</t>
+      <t><strong>Signature algorithms.</strong> A reply is as strong as the algorithm that
+signed it. Ed25519 stays for the replies of earlier revisions; a signer
+moving to ML-DSA (<xref target="sig-algs"/>) issues new replies under a new key and
+cannot re-sign what it issued before. <tt>alg</tt> is signed, and an ML-DSA
+thumbprint covers the key's own <tt>alg</tt>, so an object cannot be read under
+another algorithm than the one it was signed with. A requester that
+accepts an Ed25519 key for a responder still accepts what that key signs:
+moving a responder to ML-DSA is the requester's decision to stop accepting
+the Ed25519 key, which this document does not make for it. An ML-DSA-65
+or ML-DSA-87 signature is about 52 or 72 times the size of an Ed25519 one,
+which a responder that signs refusals for strangers weighs in its limits.</t>
       <t><strong>Intermediaries and gateways.</strong> Proxies, gateways and event
 infrastructure can drop, delay or replay bytes, and can answer with their
 own status codes. They cannot make a reply that verifies, and the
@@ -2810,6 +2938,58 @@ action. This document makes no other requests of IANA.</t>
           <seriesInfo name="RFC" value="9530"/>
           <seriesInfo name="DOI" value="10.17487/RFC9530"/>
         </reference>
+        <reference anchor="RFC9679">
+          <front>
+            <title>CBOR Object Signing and Encryption (COSE) Key Thumbprint</title>
+            <author fullname="K. Isobe" initials="K." surname="Isobe"/>
+            <author fullname="H. Tschofenig" initials="H." surname="Tschofenig"/>
+            <author fullname="O. Steele" initials="O." surname="Steele"/>
+            <date month="December" year="2024"/>
+            <abstract>
+              <t>This specification defines a method for computing a hash value over a CBOR Object Signing and Encryption (COSE) Key. It specifies which fields within the COSE Key structure are included in the cryptographic hash computation, the process for creating a canonical representation of these fields, and how to hash the resulting byte sequence. The resulting hash value, referred to as a "thumbprint", can be used to identify or select the corresponding key.</t>
+            </abstract>
+          </front>
+          <seriesInfo name="RFC" value="9679"/>
+          <seriesInfo name="DOI" value="10.17487/RFC9679"/>
+        </reference>
+        <reference anchor="RFC9864">
+          <front>
+            <title>Fully-Specified Algorithms for JSON Object Signing and Encryption (JOSE) and CBOR Object Signing and Encryption (COSE)</title>
+            <author fullname="M.B. Jones" initials="M.B." surname="Jones"/>
+            <author fullname="O. Steele" initials="O." surname="Steele"/>
+            <date month="October" year="2025"/>
+            <abstract>
+              <t>This specification refers to cryptographic algorithm identifiers that fully specify the cryptographic operations to be performed, including any curve, key derivation function (KDF), and hash functions, as being "fully specified". It refers to cryptographic algorithm identifiers that require additional information beyond the algorithm identifier to determine the cryptographic operations to be performed as being "polymorphic". This specification creates fully-specified algorithm identifiers for registered JSON Object Signing and Encryption (JOSE) and CBOR Object Signing and Encryption (COSE) polymorphic algorithm identifiers, enabling applications to use only fully-specified algorithm identifiers. It deprecates those polymorphic algorithm identifiers.</t>
+              <t>This specification updates RFCs 7518, 8037, and 9053. It deprecates polymorphic algorithms defined by RFCs 8037 and 9053 and provides fully-specified replacements for them. It adds to the instructions to designated experts in RFCs 7518 and 9053.</t>
+            </abstract>
+          </front>
+          <seriesInfo name="RFC" value="9864"/>
+          <seriesInfo name="DOI" value="10.17487/RFC9864"/>
+        </reference>
+        <reference anchor="RFC9964">
+          <front>
+            <title>ML-DSA for JSON Object Signing and Encryption (JOSE) and CBOR Object Signing and Encryption (COSE)</title>
+            <author fullname="M. Prorock" initials="M." surname="Prorock"/>
+            <author fullname="O. Steele" initials="O." surname="Steele"/>
+            <date month="May" year="2026"/>
+            <abstract>
+              <t>This document specifies JSON Object Signing and Encryption (JOSE) and CBOR Object Signing and Encryption (COSE) serializations for the Module-Lattice-Based Digital Signature Standard (ML-DSA), a Post-Quantum Cryptography (PQC) digital signature scheme defined in US NIST FIPS 204.</t>
+            </abstract>
+          </front>
+          <seriesInfo name="RFC" value="9964"/>
+          <seriesInfo name="DOI" value="10.17487/RFC9964"/>
+        </reference>
+        <reference anchor="FIPS204" target="https://doi.org/10.6028/NIST.FIPS.204">
+          <front>
+            <title>Module-Lattice-Based Digital Signature Standard</title>
+            <author>
+              <organization>National Institute of Standards and Technology</organization>
+            </author>
+            <date year="2024" month="August"/>
+          </front>
+          <seriesInfo name="FIPS" value="204"/>
+          <seriesInfo name="DOI" value="10.6028/NIST.FIPS.204"/>
+        </reference>
         <reference anchor="A2A" target="https://github.com/a2aproject/A2A/blob/v1.0.1/docs/specification.md">
           <front>
             <title>Agent2Agent (A2A) Protocol Specification</title>
@@ -2943,9 +3123,9 @@ action. This document makes no other requests of IANA.</t>
             <author initials="S." surname="Mih" fullname="Steven Mih">
               <organization/>
             </author>
-            <date year="2026" month="September"/>
+            <date year="2026" month="December"/>
           </front>
-          <seriesInfo name="Internet-Draft" value="draft-mih-scitt-agent-action-capsule-05"/>
+          <seriesInfo name="Internet-Draft" value="draft-mih-scitt-agent-action-capsule-07"/>
           <refcontent>Work in Progress</refcontent>
         </reference>
         <reference anchor="I-D.mih-scitt-checkpointed-local-log">
@@ -3046,7 +3226,7 @@ action. This document makes no other requests of IANA.</t>
         </reference>
       </references>
     </references>
-    <?line 2066?>
+    <?line 2168?>
 
 <section anchor="other-carriages">
       <name>Other Carriages (Informative)</name>
@@ -3142,6 +3322,24 @@ differ by design.</t>
         <li>
           <t><xref target="retention"/>: a <tt>record_payload/1</tt> refusal of a record that never had a
 payload answer is not a broken commitment.</t>
+        </li>
+        <li>
+          <t><xref target="sig-algs"/>: replies, refusals, retention commitments and
+unavailable-window statements <bcp14>MAY</bcp14> be signed with ML-DSA-65 or ML-DSA-87
+<xref target="FIPS204"/> as well as Ed25519. A new <bcp14>OPTIONAL</bcp14> signed member <tt>alg</tt> names
+the algorithm, and an object without it is Ed25519, so every -04 object
+is unchanged. An ML-DSA key identifier is the SHA-256 COSE Key
+Thumbprint <xref target="RFC9679"/> of the AKP key, as the capsule profile computes
+a Producer Envelope <tt>kid</tt>; that reference moves to its -07, whose
+sections this document cites are numbered as in -05. Signers <bcp14>SHOULD</bcp14> use ML-DSA-65;
+verifiers implement all three. <xref target="values"/>, <xref target="signing-input"/>, the member
+tables and checks, <xref target="responder-keys"/> and <xref target="security"/> follow.</t>
+        </li>
+        <li>
+          <t><xref target="http-pending"/>: while its window is open a requester polls as
+<tt>Retry-After</tt> states and stops at its retry cap with the request still
+pending; the one read after the window closes is made whatever
+<tt>Retry-After</tt> states, and <tt>Retry-After</tt> never extends the window.</t>
         </li>
         <li>
           <t>No other change from -04 as posted.</t>

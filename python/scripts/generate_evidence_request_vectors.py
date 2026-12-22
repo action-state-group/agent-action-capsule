@@ -14,7 +14,10 @@ the README lists it for -01.
 Output: ``vectors/evidence-request/`` (or ``--out DIR``). The run is a pure
 function of this file: no clock, no randomness. ``README.md`` and ``DIFFS.md``
 are hand-written; when present in the output directory they are included in
-``SHA256SUMS`` but never rewritten.
+``SHA256SUMS`` but never rewritten. ``signature-algorithms.json`` (ER -05
+ML-DSA and Ed25519 signatures) is written by ``go/cmd/pq_vectors``, since
+ML-DSA signing here is not deterministic; this script reads the committed
+file and lists it in ``manifest.json``, copying it to any other ``--out``.
 
 Dependencies: the standard library and ``cryptography`` (Ed25519 only).
 """
@@ -193,6 +196,10 @@ IMPORTED_REFUSAL_BYTES = (
     b"}\n"
 )
 IMPORTED_REFUSAL_SHA256 = "885d7981f8fd8a22bffd61c5bd10444515e12ea009fa9d70170bb467c7e5a66e"
+
+# Written by go/cmd/pq_vectors (its test checks the committed bytes against a
+# fresh run); read here only to list it.
+GO_WRITTEN = ("signature-algorithms.json",)
 
 # history-card-mldsa.json was written once by the Rust crate (ML-DSA signing is
 # randomized, so it cannot be regenerated here). It is read from the committed
@@ -2086,6 +2093,8 @@ def build() -> dict[str, bytes]:
             derivations={"history_card/1": {"declared_fields": []}, "history_card/2": {"declared_fields": []}},
             request_cases=checkpoints_range_request_cases())),
     }
+    for name in GO_WRITTEN:
+        files[name] = (DEFAULT_OUT / name).read_bytes()
     if sha256_hex(files["refusal-imported.json"]) != IMPORTED_REFUSAL_SHA256:
         raise SystemExit("imported refusal vector bytes drifted")
     if sha256_hex(files[IMPORTED_HC_MLDSA]) != IMPORTED_HC_MLDSA_SHA256:

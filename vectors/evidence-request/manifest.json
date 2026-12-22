@@ -100,6 +100,11 @@
       "count": 25
     },
     {
+      "path": "signature-algorithms.json",
+      "sha256": "700f8254d7284af2aef81569fe84038cb9dfc76052e71be18937cd3b3849fe4c",
+      "count": 22
+    },
+    {
       "path": "unavailable-window.json",
       "sha256": "9e54bcdd567e8c79091e8d2c88ce68ecc6f2fe415dac60b9e74e7116ea7b2a51",
       "count": 35
