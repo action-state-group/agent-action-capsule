@@ -41,7 +41,10 @@
 //!   request ([`envelope::Envelope::verify_for`]).
 //! - `cll_material` (feature `cll`): check the Checkpointed Local Log
 //!   verification material an envelope carries (profile §6.2.1,
-//!   `anchor_inclusion`).
+//!   `anchor_inclusion`), and a `history_card/2` in Checkpointed Local Log
+//!   form (ER §8.1.2): `check_history_card_2` for EdDSA checkpoints,
+//!   `check_history_card_2_with_keys` for Ed25519 and ML-DSA checkpoints
+//!   under keys trusted per log.
 //!
 //! To accept a refusal as the answer to a request, use
 //! [`refusal::verify_for`]; [`refusal::check`] is not authentication. To

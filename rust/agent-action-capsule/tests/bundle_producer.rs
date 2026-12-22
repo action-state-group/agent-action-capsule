@@ -223,14 +223,16 @@ fn signed_state(leaves: &[String]) -> State {
         size,
         nodes: (0..size).map(|i| nodes.node(i).to_vec()).collect(),
         indexed_seq: covered as u64,
-        first_pending_at: None,
         checkpoint: Some(CheckpointState {
             bytes: cose,
             size,
             indexed_seq: covered as u64,
             peaks: peak_hashes.iter().map(|p| p.to_vec()).collect(),
         }),
-        witnesses: Vec::new(),
+        // The rest is the default: no pending append, no witnesses and, from
+        // checkpointed-local-log's `hash` field on, the default sha256 log hash.
+        // Naming every field would not build against both that and 0.13.0.
+        ..State::default()
     }
 }
 
@@ -471,6 +473,45 @@ fn the_builders_take_mldsa_candidate_keys() {
             let result = verify_bundle_strict_with_keys(built, &StrictOptions::default(), keys);
             assert_eq!(result.records[0].signature, AUTHORED, "alg {alg}");
         }
+    }
+}
+
+/// A producer whose records are signed with ML-DSA declares the Ed25519 key it
+/// countersigns with, the only kind a `countersign/v1` signer can be
+/// (agent-action-capsule#1062): the builder writes it unchanged next to the
+/// records' ML-DSA thumbprints, and the Bundle verifies under the ML-DSA keys.
+#[test]
+fn an_mldsa_producer_declares_its_ed25519_countersigning_key() {
+    let node = SigningKey::from_bytes(&[0x5A; 32])
+        .verifying_key()
+        .to_bytes();
+    for (alg, hash) in [
+        (cosekey::ALG_MLDSA65, ThumbprintHash::Sha256),
+        (cosekey::ALG_MLDSA87, ThumbprintHash::Sha384),
+    ] {
+        let record = capsule("mldsa-producer", CapsuleSpec::default());
+        let (envelope, key, kid) = mldsa_envelope(alg, 3, hash, &cid(&record));
+        let mut records = Records::default();
+        records.held.insert(
+            cid(&record),
+            StoredRecord {
+                capsule: jcs(&record).unwrap(),
+                producer_envelope: envelope,
+            },
+        );
+        let source = make_log(&[cid(&record)], records, None);
+        let mut build = options(&record, Interval::From(1));
+        build.producer_key = Some(node);
+        let keys = std::slice::from_ref(&key);
+        let bundle = build_evidence_bundle_with_keys(&source, &build, keys).unwrap();
+        assert_eq!(
+            bundle["extensions"]["producer-key/v1"],
+            json!({"public_key": hex::encode(node)})
+        );
+        assert_eq!(bundle["records"][0]["key_id"], json!(hex::encode(&kid)));
+        let result = verify_bundle_strict_with_keys(&bundle, &StrictOptions::default(), keys);
+        assert_eq!(result.records[0].signature, AUTHORED, "alg {alg}");
+        assert_eq!(result.verdict(), "VALID", "alg {alg}");
     }
 }
 

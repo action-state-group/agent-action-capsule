@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.12.0 — 2026-12-21
+
+Tag `crates/evidence-request-v0.12.0`. Everything after `crates/evidence-request-v0.11.0`. Pull requests: #1047, #1074.
+
+- `cll_material::check_history_card_2_with_keys` checks a `history_card/2` (ER -03 §8.1.2) under the checkpoint keys the requester trusts for each log (`cll_material::TrustedKey`, checkpointed-local-log's type): Ed25519 (-8, -19), ML-DSA-65 (-49) or ML-DSA-87 (-50). A checkpoint verifies only under a key whose `log_id` is its CWT `iss` and whose identifier under its `alg` is its `kid`. That identifier is the raw key for Ed25519 and the RFC 9679 COSE Key Thumbprint for ML-DSA. checkpointed-local-log checks the signature (`TrustedKey::key_id` and `TrustedKey::verify_signature`), and this crate still reads the profile's -01 claim form. A checkpoint in checkpointed-local-log's current default form is `checkpoint_invalid` here; write it with `checkpoint_to_cose_legacy` or `cut_checkpoint_legacy`. A checkpoint with `crit`, of any other algorithm, or under no such key is `checkpoint_invalid`. `check_history_card_2` is unchanged and still checks EdDSA (-8) only. The `cll` feature, and `agent-action-capsule`'s `bundle` feature, now require checkpointed-local-log 0.13, the first release with that signature check. There is no wire or specification change ([#1068](https://github.com/action-state-group/agent-action-capsule/issues/1068)).
+
+- Tests only: the profile's strict JSON reader (`strict_json`, reached as `acceptance::parse`) runs every `vectors/json-encoding/` case (#1047).
+
 ## 0.11.0 — 2026-12-18
 
 Tag `crates/evidence-request-v0.11.0`. Everything after `crates/evidence-request-v0.10.0`. Pull requests: #1005, #1025.

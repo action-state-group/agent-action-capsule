@@ -172,14 +172,16 @@ fn fixture_source(fixture: &Value) -> Result<(FixtureBackend, FixtureRecords), S
         size: unsigned(&state["size"])?,
         nodes: hex_list(&state["nodes"])?,
         indexed_seq: unsigned(&state["indexed_seq"])?,
-        first_pending_at: None,
         checkpoint: Some(CheckpointState {
             bytes: hex_bytes(&checkpoint["cose"])?,
             size: unsigned(&checkpoint["size"])?,
             indexed_seq: unsigned(&checkpoint["indexed_seq"])?,
             peaks: hex_list(&checkpoint["peaks"])?,
         }),
-        witnesses: Vec::new(),
+        // The rest is the default: no pending append, no witnesses and, from
+        // checkpointed-local-log's `hash` field on, the default sha256 log hash.
+        // Naming every field would not build against both that and 0.13.0.
+        ..State::default()
     };
     let mut records = HashMap::new();
     for (id, record) in fixture["records"]

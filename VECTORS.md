@@ -127,7 +127,7 @@ together.
 
 | Set | Owning specification | Verbs | Cases |
 |---|---|---|---|
-| `vectors/evidence-request/` | `draft-mih-agent-evidence-request-00` to `-03`; `signature-algorithms.json` `-05`, not yet posted | request, respond, verify | 280 |
+| `vectors/evidence-request/` | `draft-mih-agent-evidence-request-00` to `-03`; `signature-algorithms.json` `-05`, not yet posted | request, respond, verify | 322 |
 | `vectors/record-push-v0/` | `spec/bindings/record-push-v0.md` §2-§4 (carriage over MCP and A2A) | request, respond | 88 |
 | `vectors/settlement/` | `draft-mih-agent-settlement-records-01` | record, verify | 44 |
 | `vectors/checkpoint-consistency/` | checkpoint consistency (`verifyRetainedHead`, a head the reader kept) | verify | 39 |

@@ -68,8 +68,8 @@ type Options struct {
 	// apply to record signatures only: VerifyStrict's, and the root records
 	// a composed/v1 join reads. An Ed25519 (-8) record is unaffected. A
 	// record that verifies with one of them matches a key the caller
-	// supplied, which does not show whose key it is. Whether a Bundle should
-	// carry them is open (agent-action-capsule#842).
+	// supplied, which does not show whose key it is. A Bundle does not carry
+	// them (agent-action-capsule#842).
 	CandidateKeys []cosekey.Key
 	// CheckpointKeys are the signers the caller trusts to sign checkpoints, in
 	// the Bundle, its composed members and its parent_witness block. Nil

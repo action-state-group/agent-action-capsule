@@ -1,6 +1,6 @@
 [package]
 name = "agent-action-capsule"
-version = "0.21.0"
+version = "0.22.0"
 edition = "2021"
 rust-version = "1.88"
 license = "BSD-3-Clause"
@@ -49,11 +49,11 @@ ed25519-dalek = "2"
 # The settlement re-signing test's cofactored equation (`settlement`). Version 4
 # is the one ed25519-dalek 2 builds on, so the tree keeps one copy.
 curve25519-dalek = { version = "4", optional = true }
-checkpointed-local-log = { version = "0.12.0", optional = true }
+checkpointed-local-log = { version = "0.13.0", optional = true }
 base64 = { version = "0.22", optional = true }
 # The one Controller Binding v0 record verifier (`bundle`: the composed/v1
 # controller_binding join reads a binding record only through it).
-evidence-request = { version = ">=0.4.0, <0.12.0", path = "../evidence-request", default-features = false, features = ["controller-binding"], optional = true }
+evidence-request = { version = ">=0.4.0, <0.13.0", path = "../evidence-request", default-features = false, features = ["controller-binding"], optional = true }
 # Witness receipts (`strict`): the ECDSA P-256 keys and signatures of COSE
 # Receipts and of a Rekor entry's Signed Entry Timestamp. Receipts are decoded
 # by the crate's own strict CBOR reader.

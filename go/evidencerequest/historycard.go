@@ -3,11 +3,14 @@
 package evidencerequest
 
 import (
+	"bytes"
+	"crypto"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"slices"
 
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/internal/ed25519strict"
 )
 
@@ -157,7 +160,115 @@ func receiptCovers(r any, checkpoint []byte) bool {
 // requester accepts for the stream (lowercase hex). It returns "" when every
 // check of ER -03 §8.1.2 "Verifying" passes, else the first finding:
 // card_malformed, then checks 1 to 7 in order.
+//
+// A checkpoint verifies here only as EdDSA (-8) under its own kid, a
+// 32-octet Ed25519 key listed in logKeys. For Ed25519 (-19), ML-DSA-65 (-49)
+// and ML-DSA-87 (-50) checkpoints use CheckHistoryCard2WithKeys. A checkpoint
+// whose CWT iss or sub is not a text string is checkpoint_invalid.
 func CheckHistoryCard2(card any, anchor string, logKeys []string) string {
+	return checkHistoryCard2(card, anchor, func(octets []byte) *cllCheckpoint {
+		cp, err := DecodeCLLCheckpoint(octets)
+		if err != nil {
+			return nil
+		}
+		// iss and sub are CWT StringOrURI claims (RFC 8392), text strings.
+		_, issText := cp.Iss.(string)
+		_, subText := cp.Sub.(string)
+		if !issText || !subText || !slices.Contains(logKeys, hex.EncodeToString(cp.Key)) || cp.VerifySignature() != nil {
+			return nil
+		}
+		return cp.cp
+	})
+}
+
+// TrustedKey is a checkpoint key the requester trusts for one log: the log's
+// identifier, the CWT iss its checkpoints carry, and the raw public key, whose
+// length fixes its algorithm: 32 octets Ed25519 (-8 or -19), 1952 ML-DSA-65
+// (-49) and 2592 ML-DSA-87 (-50).
+type TrustedKey struct {
+	LogID     string
+	PublicKey []byte
+}
+
+// keyID is the kid the key carries under alg: the raw key for Ed25519, the
+// RFC 9679 SHA-256 COSE Key Thumbprint for ML-DSA. It is nil when alg is not
+// one this key signs with.
+func (k TrustedKey) keyID(alg int64) []byte {
+	key, ok := k.coseKey(alg)
+	if !ok {
+		return nil
+	}
+	if key.Kty == cosekey.KtyOKP {
+		return k.PublicKey
+	}
+	return cosekey.Thumbprint(key, crypto.SHA256)
+}
+
+// coseKey is the key as the algorithm alg reads it, false when its length
+// does not fit alg.
+func (k TrustedKey) coseKey(alg int64) (cosekey.Key, bool) {
+	switch {
+	case len(k.PublicKey) == ed25519.PublicKeySize && (alg == cosekey.AlgEdDSA || alg == cosekey.AlgEd25519):
+		return cosekey.Key{Kty: cosekey.KtyOKP, Crv: cosekey.CrvEd25519, Pub: k.PublicKey}, true
+	case len(k.PublicKey) == cosekey.PublicKeySize(cosekey.AlgMLDSA65) && alg == cosekey.AlgMLDSA65,
+		len(k.PublicKey) == cosekey.PublicKeySize(cosekey.AlgMLDSA87) && alg == cosekey.AlgMLDSA87:
+		return cosekey.Key{Kty: cosekey.KtyAKP, Alg: alg, Pub: k.PublicKey}, true
+	}
+	return cosekey.Key{}, false
+}
+
+// verify is whether signature over message verifies under the key with alg:
+// Ed25519 strictly, ML-DSA with the empty context.
+func (k TrustedKey) verify(alg int64, message, signature []byte) bool {
+	key, ok := k.coseKey(alg)
+	if !ok {
+		return false
+	}
+	if key.Kty == cosekey.KtyOKP {
+		return len(signature) == ed25519.SignatureSize && ed25519strict.Verify(key.Pub, message, signature)
+	}
+	return cosekey.Verify(key, alg, message, signature)
+}
+
+// CheckHistoryCard2WithKeys is CheckHistoryCard2 under checkpoint keys the
+// requester trusts, each for one log: Ed25519 (-8, -19), ML-DSA-65 (-49) or
+// ML-DSA-87 (-50). A checkpoint verifies only under a key whose LogID is the
+// checkpoint's CWT iss, whose identifier under the checkpoint's alg is its
+// kid (the raw key for Ed25519, the RFC 9679 SHA-256 COSE Key Thumbprint for
+// ML-DSA) and whose signature over the COSE Sig_structure holds. A checkpoint
+// with crit, of any other algorithm, with a non-text iss or sub, or under no
+// such key is checkpoint_invalid. Give only the keys accepted for the card's
+// stream (ER -03 §8.1.2 check 4); no key trusts nothing.
+//
+// The checkpoint keeps the profile's -01 claim form (interop profile §6.2.1).
+func CheckHistoryCard2WithKeys(card any, anchor string, keys []TrustedKey) string {
+	return checkHistoryCard2(card, anchor, func(octets []byte) *cllCheckpoint {
+		cp, err := decodeCLLCheckpoint(octets)
+		if err != nil || cp.crit {
+			return nil
+		}
+		alg, ok := cp.alg.(int64)
+		kid, isKid := cp.kid.([]byte)
+		_, issText := cp.iss.(string)
+		_, subText := cp.sub.(string)
+		if !ok || !isKid || !issText || !subText {
+			return nil
+		}
+		toBeSigned := sigStructure(cp.protected, cp.payload)
+		for _, key := range keys {
+			id := key.keyID(alg)
+			if id != nil && key.LogID == cp.iss && bytes.Equal(id, kid) && key.verify(alg, toBeSigned, cp.signature) {
+				return cp
+			}
+		}
+		return nil
+	})
+}
+
+// checkHistoryCard2 is the checks of ER -03 §8.1.2 "Verifying", with
+// verified returning the decoded checkpoint when its form is read and its
+// signature accepted, else nil.
+func checkHistoryCard2(card any, anchor string, verified func(octets []byte) *cllCheckpoint) string {
 	window, entries, ok := readCard(card)
 	if !ok {
 		return FindingCardMalformed
@@ -185,16 +296,16 @@ func CheckHistoryCard2(card any, anchor string, logKeys []string) string {
 		return FindingPositionUnexpected
 	}
 
-	checkpoints := make([]*CLLCheckpoint, len(entries))
+	checkpoints := make([]*cllCheckpoint, len(entries))
 	for i, e := range entries {
-		cp, err := DecodeCLLCheckpoint(e.checkpoint)
-		if err != nil || !slices.Contains(logKeys, hex.EncodeToString(cp.Key)) || cp.VerifySignature() != nil {
+		cp := verified(e.checkpoint)
+		if cp == nil {
 			return FindingCheckpointInvalid
 		}
-		if i == 0 && cp.cp.prevSize != 0 {
+		if i == 0 && cp.prevSize != 0 {
 			return FindingNotFirstCheckpoint
 		}
-		if i > 0 && cp.LogSize < checkpoints[i-1].LogSize {
+		if i > 0 && cp.logSize < checkpoints[i-1].logSize {
 			return FindingCheckpointShrinks
 		}
 		checkpoints[i] = cp
@@ -208,8 +319,8 @@ func CheckHistoryCard2(card any, anchor string, logKeys []string) string {
 			continue
 		}
 		prev, cur := checkpoints[i-1], checkpoints[i]
-		if !e.hasProof || !proofSpans(e.proof, prev.LogSize, cur.LogSize) ||
-			VerifyCLLConsistency(prev.Commitment, cur.Commitment, e.proof) != nil {
+		if !e.hasProof || !proofSpans(e.proof, prev.logSize, cur.logSize) ||
+			VerifyCLLConsistency(prev.commitment, cur.commitment, e.proof) != nil {
 			return FindingProofInvalid
 		}
 	}

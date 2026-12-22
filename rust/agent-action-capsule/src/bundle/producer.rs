@@ -399,7 +399,11 @@ pub struct BuildOptions {
     /// `All` must reveal every committed, unsuppressed member of each record
     /// the overlay discloses.
     pub payloads_mode: Option<PayloadsMode>,
-    /// A raw Ed25519 public key, added as `producer-key/v1`.
+    /// A raw Ed25519 public key, added as `producer-key/v1`: the key the
+    /// producer countersigns with, since a `countersign/v1` signer is always
+    /// Ed25519. A producer whose records are signed with ML-DSA passes its
+    /// Ed25519 countersigning key here, or none; its ML-DSA keys go to
+    /// [`build_evidence_bundle_with_keys`] (agent-action-capsule#1062).
     pub producer_key: Option<[u8; 32]>,
     /// Extension blocks of any kind except `producer-key/v1` and
     /// `composed/v1`.
@@ -776,7 +780,7 @@ pub fn build_evidence_bundle<S: ProofSource + ?Sized>(
 /// refused. Its `key_id` is written as the thumbprint its envelope's `kid`
 /// carries, and the self-check runs with the same keys
 /// ([`super::verify_bundle_strict_with_keys`]). The keys are the caller's to
-/// trust; whether a Bundle should carry them is open (agent-action-capsule#842).
+/// trust; a Bundle does not carry them (agent-action-capsule#842).
 pub fn build_evidence_bundle_with_keys<S: ProofSource + ?Sized>(
     source: &S,
     options: &BuildOptions,

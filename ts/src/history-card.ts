@@ -13,6 +13,20 @@ import {
   decodeWellFormedItem,
   type CborValue,
 } from "./cose-receipt.js";
+import {
+  ALG_ED25519,
+  ALG_EDDSA,
+  ALG_MLDSA65,
+  ALG_MLDSA87,
+  coseKeyThumbprint,
+  CRV_ED25519,
+  KTY_AKP,
+  KTY_OKP,
+  verifyWithKeyChecked,
+  type CoseKey,
+} from "./cosekey.js";
+import { snapshotCheckpointKeys } from "./cll-checkpoint.js";
+import type { TrustedKey } from "@action-state-group/cll";
 import { verifyEd25519Strict } from "./ed25519-strict.js";
 import { jcs, rethrowComputationFailure } from "./json.js";
 import { sha256 } from "./sha256.js";
@@ -200,12 +214,19 @@ function consistencyHolds(
 
 // --- the cll-checkpoint statement ---------------------------------------------
 
+/** A checkpoint whose form is read; its signature is not yet checked. */
 interface Checkpoint {
-  key: Uint8Array;
+  alg: bigint;
+  kid: Uint8Array;
+  crit: boolean;
+  iss: CborValue;
+  sub: CborValue;
+  protectedHeader: Uint8Array;
+  payload: Uint8Array;
+  signature: Uint8Array;
   logSize: bigint;
   prevSize: bigint;
   commitment: Uint8Array[];
-  verified: boolean;
 }
 
 // RFC 3339 date-time, read as the profile's other checkers read issued_at:
@@ -284,10 +305,8 @@ function sigStructure(
   return out;
 }
 
-/** The checkpoint, or undefined when it is not a well-formed EdDSA cll-checkpoint with no crit. */
-async function readCheckpoint(
-  octets: Uint8Array,
-): Promise<Checkpoint | undefined> {
+/** The checkpoint, or undefined when it is not a well-formed cll-checkpoint (§6.2.1 step 7). */
+function readCheckpoint(octets: Uint8Array): Checkpoint | undefined {
   let outer: CborValue;
   try {
     outer = decodeWellFormedItem(octets, true);
@@ -322,14 +341,13 @@ async function readCheckpoint(
     return undefined;
   const cwt = header.get(15n);
   const kid = header.get(4n);
+  const alg = header.get(1n);
   if (
-    header.get(1n) !== -8n ||
-    header.has(2n) ||
+    typeof alg !== "bigint" ||
     !(cwt instanceof CborMap) ||
     !cwt.has(1n) ||
     !cwt.has(2n) ||
-    !(kid instanceof Uint8Array) ||
-    kid.length !== 32
+    !(kid instanceof Uint8Array)
   )
     return undefined;
   const logSize = claims.get("log_size");
@@ -356,18 +374,34 @@ async function readCheckpoint(
       : peakList(prev) === undefined
   )
     return undefined;
-  let verified = false;
+  return {
+    alg,
+    kid,
+    crit: header.has(2n),
+    iss: cwt.get(1n) as CborValue,
+    sub: cwt.get(2n) as CborValue,
+    protectedHeader,
+    payload,
+    signature,
+    logSize,
+    prevSize,
+    commitment,
+  };
+}
+
+/** Whether `cp` is an EdDSA (-8) checkpoint with no crit whose kid is a 32-octet Ed25519 key that verifies. */
+async function ed25519Verified(cp: Checkpoint): Promise<boolean> {
+  if (cp.alg !== -8n || cp.crit || cp.kid.length !== 32) return false;
   try {
-    verified = await verifyEd25519Strict(
-      kid,
-      signature,
-      sigStructure(protectedHeader, payload),
+    return await verifyEd25519Strict(
+      cp.kid,
+      cp.signature,
+      sigStructure(cp.protectedHeader, cp.payload),
     );
   } catch (error) {
     rethrowComputationFailure(error);
-    verified = false;
+    return false;
   }
-  return { key: kid, logSize, prevSize, commitment, verified };
 }
 
 async function receiptCovers(
@@ -452,11 +486,107 @@ function readCard(
  * for the stream (lowercase hex). Resolves to null when every check of
  * §8.1.2 "Verifying" passes, else the first finding: card_malformed, then
  * checks 1 to 7 in order. Members a profile adds are ignored.
+ *
+ * A checkpoint verifies here only as EdDSA (-8) under its own kid, a 32-octet
+ * Ed25519 key listed in `logKeys`. For Ed25519 (-19), ML-DSA-65 (-49) and
+ * ML-DSA-87 (-50) checkpoints use {@link checkHistoryCard2WithKeys}.
  */
 export async function checkHistoryCard2(
   card: unknown,
   anchor: string,
   logKeys: readonly string[],
+): Promise<HistoryCardFinding | null> {
+  return checkCard(
+    card,
+    anchor,
+    async (cp) =>
+      typeof cp.iss === "string" &&
+      typeof cp.sub === "string" &&
+      (await ed25519Verified(cp)) &&
+      logKeys.includes(toHex(cp.kid)),
+  );
+}
+
+/** The key as the algorithm `alg` reads it, or undefined when its length does not fit `alg`. */
+function coseKeyFor(publicKey: Uint8Array, alg: number): CoseKey | undefined {
+  if (publicKey.length === 32 && (alg === ALG_EDDSA || alg === ALG_ED25519))
+    return { kty: KTY_OKP, alg: 0, crv: CRV_ED25519, pub: publicKey };
+  if (
+    (publicKey.length === 1952 && alg === ALG_MLDSA65) ||
+    (publicKey.length === 2592 && alg === ALG_MLDSA87)
+  )
+    return { kty: KTY_AKP, alg, crv: 0, pub: publicKey };
+  return undefined;
+}
+
+const equalBytes = (a: Uint8Array, b: Uint8Array): boolean =>
+  a.length === b.length && a.every((x, i) => x === b[i]);
+
+/**
+ * {@link checkHistoryCard2} under checkpoint keys the requester trusts, each
+ * for one log: Ed25519 (-8, -19), ML-DSA-65 (-49) or ML-DSA-87 (-50). A
+ * checkpoint verifies only under a key whose `logId` is the checkpoint's CWT
+ * `iss`, whose identifier under the checkpoint's `alg` is its `kid` (the raw
+ * key for Ed25519, the RFC 9679 SHA-256 COSE Key Thumbprint for ML-DSA) and
+ * whose signature over the COSE Sig_structure holds. A checkpoint with crit,
+ * of any other algorithm, with a non-text iss or sub, or under no such key is
+ * `checkpoint_invalid`. Give only the keys accepted for the card's stream
+ * (§8.1.2 check 4); no key trusts nothing. The keys are copied before the
+ * first await.
+ *
+ * The checkpoint keeps the profile's -01 claim form (interop profile §6.2.1).
+ *
+ * Rejects with SignatureNotChecked, and never resolves to null, when a
+ * checkpoint under a matching ML-DSA key cannot be checked because this
+ * runtime has no ML-DSA verifier.
+ */
+export async function checkHistoryCard2WithKeys(
+  card: unknown,
+  anchor: string,
+  keys: readonly TrustedKey[],
+): Promise<HistoryCardFinding | null> {
+  const trusted = snapshotCheckpointKeys(keys) ?? [];
+  return checkCard(card, anchor, async (cp) => {
+    const { iss, sub } = cp;
+    if (cp.crit || typeof iss !== "string" || typeof sub !== "string")
+      return false;
+    if (cp.alg < -1000n || cp.alg > 1000n) return false;
+    const alg = Number(cp.alg);
+    const toBeSigned = sigStructure(cp.protectedHeader, cp.payload);
+    for (const key of trusted) {
+      if (key.logId !== iss) continue;
+      const cose = coseKeyFor(key.publicKey, alg);
+      if (cose === undefined) continue;
+      const id =
+        cose.kty === KTY_OKP
+          ? cose.pub
+          : await coseKeyThumbprint(cose, "SHA-256");
+      if (id === undefined || !equalBytes(id, cp.kid)) continue;
+      if (cose.kty === KTY_OKP) {
+        let ok = false;
+        try {
+          ok = await verifyEd25519Strict(cose.pub, cp.signature, toBeSigned);
+        } catch (error) {
+          rethrowComputationFailure(error);
+        }
+        if (ok) return true;
+      } else if (
+        (await verifyWithKeyChecked(cose, alg, toBeSigned, cp.signature)).valid
+      )
+        return true;
+    }
+    return false;
+  });
+}
+
+/**
+ * The checks of §8.1.2 "Verifying", with `verified` deciding whether each
+ * well-formed checkpoint's signature is accepted.
+ */
+async function checkCard(
+  card: unknown,
+  anchor: string,
+  verified: (cp: Checkpoint) => Promise<boolean>,
 ): Promise<HistoryCardFinding | null> {
   const read = readCard(card);
   if (read === undefined) return "card_malformed";
@@ -476,9 +606,8 @@ export async function checkHistoryCard2(
 
   const checkpoints: Checkpoint[] = [];
   for (const e of entries) {
-    const cp = await readCheckpoint(e.checkpoint);
-    if (cp === undefined || !cp.verified || !logKeys.includes(toHex(cp.key)))
-      return "checkpoint_invalid";
+    const cp = readCheckpoint(e.checkpoint);
+    if (cp === undefined || !(await verified(cp))) return "checkpoint_invalid";
     const prev = checkpoints[checkpoints.length - 1];
     if (prev === undefined && cp.prevSize !== 0n)
       return "first_checkpoint_has_predecessor";
