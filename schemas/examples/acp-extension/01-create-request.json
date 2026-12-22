@@ -1,0 +1,13 @@
+{
+  "line_items": [
+    {
+      "id": "item_123"
+    }
+  ],
+  "currency": "usd",
+  "capabilities": {
+    "extensions": [
+      "org.agentactioncapsule.evidence_link@2026-12-22"
+    ]
+  }
+}

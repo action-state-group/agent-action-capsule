@@ -1,0 +1,12 @@
+{
+  "payment_data": {
+    "handler_id": "test_tokenizer",
+    "instrument": {
+      "type": "card",
+      "credential": {
+        "type": "spt",
+        "token": "example-payment-token"
+      }
+    }
+  }
+}

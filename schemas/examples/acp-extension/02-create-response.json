@@ -1,0 +1,71 @@
+{
+  "id": "cs_7f3a1c",
+  "status": "not_ready_for_payment",
+  "currency": "usd",
+  "line_items": [
+    {
+      "id": "li_1",
+      "item": {
+        "id": "item_123",
+        "name": "Widget",
+        "unit_amount": 2500
+      },
+      "quantity": 1,
+      "totals": [
+        {
+          "type": "subtotal",
+          "display_text": "Subtotal",
+          "amount": 2500
+        },
+        {
+          "type": "total",
+          "display_text": "Total",
+          "amount": 2500
+        }
+      ]
+    }
+  ],
+  "totals": [
+    {
+      "type": "subtotal",
+      "display_text": "Subtotal",
+      "amount": 2500
+    },
+    {
+      "type": "tax",
+      "display_text": "Tax",
+      "amount": 200
+    },
+    {
+      "type": "total",
+      "display_text": "Total",
+      "amount": 2700
+    }
+  ],
+  "fulfillment_options": [],
+  "messages": [],
+  "links": [
+    {
+      "type": "terms_of_use",
+      "url": "https://shop.example/terms"
+    }
+  ],
+  "capabilities": {
+    "extensions": [
+      {
+        "name": "org.agentactioncapsule.evidence_link@2026-12-22",
+        "extends": [
+          "$.CheckoutSessionCreateRequest.evidence_link",
+          "$.CheckoutSessionUpdateRequest.evidence_link",
+          "$.CheckoutSession.evidence_link",
+          "$.Order.evidence_link"
+        ],
+        "schema": "https://agentactioncapsule.org/acp/2026-12-22/schemas/evidence_link.json",
+        "spec": "https://github.com/action-state-group/agent-action-capsule/blob/main/docs/interop/acp-extension.md"
+      }
+    ]
+  },
+  "evidence_link": {
+    "profile": "https://shop.example/acp/evidence-profiles/ep_09386777dd919e15882cb84787e7946c.json"
+  }
+}

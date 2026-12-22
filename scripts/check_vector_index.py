@@ -148,6 +148,7 @@ COUNTERS = {
     "vectors/adapters/x402/": lambda: cases("vectors/adapters/x402/cases.json"),
     "vectors/adapters/ucp/": lambda: cases("vectors/adapters/ucp/cases.json"),
     "vectors/ucp-extension/": lambda: glob_count("vectors/ucp-extension/capsules/*.json"),
+    "vectors/acp-extension/": lambda: glob_count("vectors/acp-extension/capsules/*.json"),
     "vectors/adapters/erc-8183/": lambda: cases("vectors/adapters/erc-8183/vectors.json"),
     "vectors/adapters/nostr-mailbox/": lambda: cases("vectors/adapters/nostr-mailbox/vectors.json"),
     "vectors/adapters/evidence-commitment-carriers/": lambda: cases(

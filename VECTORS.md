@@ -154,6 +154,7 @@ together.
 | `vectors/adapters/x402/` | `spec/adapters/x402-v0.md` | verify | 2 |
 | `vectors/adapters/ucp/` | `spec/adapters/ucp-v0.md` §3 | verify | 2 |
 | `vectors/ucp-extension/` | none: non-normative example (the UCP extension design note, `docs/interop/ucp-extension.md` §12, version 2026-12-16: UCP and ACP purchases, proof files, the merchant card, a 2026-12-06 deal) | record, verify | 10 |
+| `vectors/acp-extension/` | none: non-normative example (the ACP extension design note, `docs/interop/acp-extension.md` §12, version 2026-12-22: an ACP purchase, the evidence profile before and after a key rotation, proof files, the merchant card) | record, verify | 4 |
 | `vectors/adapters/erc-8183/` | `spec/adapters/erc-8183-v0.md` §10 | verify | 25 |
 | `vectors/adapters/nostr-mailbox/` | `spec/bindings/nostr-mailbox-v0.md` §9 (experimental) | verify | 15 |
 | `vectors/adapters/evidence-commitment-carriers/` | `spec/bindings/evidence-commitment-carriers-v0.md` §10 (experimental) | verify | 37 |

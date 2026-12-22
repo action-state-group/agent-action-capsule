@@ -1,0 +1,35 @@
+{
+  "type": "evidence-profile/1",
+  "keys": [
+    {
+      "kid": "records-2026",
+      "kty": "OKP",
+      "crv": "Ed25519",
+      "x": "DznbVGNU8lbJksfKVLcgc4k7gVP5Y1qossSjkHX6Vn4",
+      "use": "sig",
+      "alg": "EdDSA"
+    }
+  ],
+  "config": {
+    "record_kids": [
+      "records-2026"
+    ],
+    "card_forms": [
+      "standard_history/5"
+    ],
+    "sealed_terms": {
+      "type": "agent-action-capsule",
+      "digest_alg": "SHA-256",
+      "digest": "499017caa044643552a83fc01ce8622cef094a95642373205f705ca378fdec40",
+      "uri": "https://shop.example/records/terms_368cde2ca57d8cc72c8707bac0116217.json",
+      "document_uri": "https://shop.example/terms/standing_856cd30799b5b14768d1e5719a56c896.json"
+    },
+    "history_card": {
+      "form": "standard_history/5",
+      "uri": "https://shop.example/history/card_0ff7fb9ba03c15f2345c2292655bf46a.json"
+    },
+    "evidence_requests": {
+      "uri": "https://shop.example/evidence/er_6a8ed0717ce84c1fd193212e16fde757"
+    }
+  }
+}
