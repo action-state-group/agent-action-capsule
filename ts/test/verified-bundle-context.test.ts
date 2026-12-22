@@ -295,7 +295,7 @@ describe("VerifiedBundleContext: countersigners", () => {
       "week-bundle-directory-countersigned.json",
     );
     const { stamps } = await pageModel(bundle);
-    expect(stamps.map((stamp) => stamp.kind)).toEqual(["unresolved-signer"]);
+    expect(stamps.map((stamp) => stamp.kind)).toEqual(["unresolved_signer"]);
   });
 
   it("an explicit list overrides the context's list", async () => {
@@ -306,7 +306,7 @@ describe("VerifiedBundleContext: countersigners", () => {
       countersigners: fixture("countersigners.json") as never,
     });
     const { stamps } = await pageModel(context, { countersigners: [] });
-    expect(stamps.map((stamp) => stamp.kind)).toEqual(["unresolved-signer"]);
+    expect(stamps.map((stamp) => stamp.kind)).toEqual(["unresolved_signer"]);
   });
 });
 

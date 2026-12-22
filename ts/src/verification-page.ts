@@ -1453,8 +1453,8 @@ export function verificationCheckLists(
   const signedStamps = stamps.filter(
     (s) =>
       s.kind === "resolved" ||
-      s.kind === "not-independent" ||
-      s.kind === "unresolved-signer",
+      s.kind === "not_independent" ||
+      s.kind === "unresolved_signer",
   );
   const invalidStamps = stamps.filter((s) => s.kind === "invalid");
   if (signedStamps.length + invalidStamps.length > 0)

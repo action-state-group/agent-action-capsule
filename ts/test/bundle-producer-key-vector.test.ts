@@ -40,8 +40,8 @@ const STAMP_KIND: Record<
   Case["expect"]["stamp"],
   CountersignatureStamp["kind"]
 > = {
-  "not independent": "not-independent",
-  "unresolved signer": "unresolved-signer",
+  "not independent": "not_independent",
+  "unresolved signer": "unresolved_signer",
   invalid: "invalid",
 };
 

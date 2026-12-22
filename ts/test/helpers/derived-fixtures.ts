@@ -127,8 +127,8 @@ async function countersigned(
 }
 
 const builders: Record<DerivedFixtureName, () => Promise<Obj>> = {
-  // Empty countersignatures[] -> hollow stamp (an *absent* field already
-  // hollows via the seed; this exercises the empty-array form explicitly).
+  // Empty countersignatures[] -> `none` stamp (an *absent* field
+  // yields `none` via the seed; this exercises the empty-array form explicitly).
   "week-bundle-empty-countersignatures.json": async () => ({
     ...seedBundle(),
     countersignatures: [],
