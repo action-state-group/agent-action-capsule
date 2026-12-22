@@ -899,6 +899,10 @@ deal and entry records follow section 6 with no rule of their own. The deal's pr
 is typed `acp.checkout_session`, and it cites no approval proof: ACP 2026-04-17 has no AP2
 mandate.
 
+An ACP-only merchant that needs a place to publish its record keys and its History card, and
+the ACP-specific carriers for the buyer's card pointer, are in the companion note
+[`acp-extension.md`](acp-extension.md).
+
 **The carrier.** The member is the same object as under UCP. ACP's extensions framework names an
 extension and the fields it adds as `$.<SchemaName>.<field>` paths (`rfcs/rfc.extensions.md`
 §3.4), so the example declares the extension `org.agentactioncapsule.evidence_link` with
