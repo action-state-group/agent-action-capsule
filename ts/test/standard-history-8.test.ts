@@ -10,6 +10,7 @@ import {
   standardHistoryDealReadable,
   STANDARD_HISTORY_7,
   STANDARD_HISTORY_8,
+  StandardHistoryInputError,
 } from "../src/standard-history-reader.js";
 
 type Obj = Record<string, any>;
@@ -195,20 +196,27 @@ describe("standard_history/8 entries", () => {
   ];
   for (const [name, edit] of bad)
     it(`input error: ${name}`, () => {
-      expect(() => recheck("seller-tallies", edit)).toThrow();
+      expect(() => recheck("seller-tallies", edit)).toThrow(
+        StandardHistoryInputError,
+      );
     });
   it("input error: a withdrawn dispute waiting", () => {
     for (const v of Object.values(recheck("withdrawn-within-window", () => {})))
       expect(v).toBe("PASS");
+    const c = inputs("withdrawn-within-window");
+    const xs = (dealNamed(c.deals, "deal-308").disputes as Obj[]).filter(
+      (x) => x.answer === "withdrawn",
+    );
+    expect(xs).toHaveLength(1);
+    xs[0]!.answer = "waiting";
     expect(() =>
-      recheck("withdrawn-within-window", (deals) => {
-        const xs = (dealNamed(deals, "deal-308").disputes as Obj[]).filter(
-          (x) => x.answer === "withdrawn",
-        );
-        expect(xs).toHaveLength(1);
-        xs[0]!.answer = "waiting";
+      checkStandardHistoryCard(c.card, {
+        derivation: STANDARD_HISTORY_8,
+        policy: c.policy,
+        asOf: c.as_of,
+        deals: c.deals,
       }),
-    ).toThrow();
+    ).toThrow(StandardHistoryInputError);
   });
   it("/7 refuses the /8 member forums", () => {
     const c = inputs("seller-tallies");
@@ -237,7 +245,7 @@ describe("standard_history/8 entries", () => {
         c.card.window,
         c.as_of.anchor_time,
       ),
-    ).toThrow();
+    ).toThrow(StandardHistoryInputError);
   });
   // SH §16.3, inherited: deal-602's raised condition loss is provisional, so
   // reading it as final without the card's split changed fails the recount.
