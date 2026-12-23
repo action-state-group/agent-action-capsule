@@ -173,19 +173,15 @@ func opaqueReceived(v any, mediaType string) ([]byte, bool) {
 	return decoded, err == nil
 }
 
-var (
-	profileTimeText = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$`)
-	rfc3339Text     = regexp.MustCompile(`^(\d{4})-(\d\d)-(\d\d)[Tt](\d\d):(\d\d):(\d\d)(\.\d+)?([Zz]|[+-]\d\d:\d\d)$`)
-)
+var rfc3339Text = regexp.MustCompile(`^(\d{4})-(\d\d)-(\d\d)[Tt](\d\d):(\d\d):(\d\d)(\.\d+)?([Zz]|[+-]\d\d:\d\d)$`)
 
-// isProfileTime reports the §5.2 time form, YYYY-MM-DDTHH:MM:SSZ, naming a
-// real calendar instant.
+// isProfileTime reports the §5.2 time form (ParseProfileTime).
 func isProfileTime(v any) bool {
 	s, ok := v.(string)
-	if !ok || !profileTimeText.MatchString(s) {
+	if !ok {
 		return false
 	}
-	_, ok = parseInstant(s)
+	_, ok = ParseProfileTime(s)
 	return ok
 }
 

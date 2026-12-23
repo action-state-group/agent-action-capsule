@@ -294,10 +294,10 @@ function isUtc(value: unknown): boolean {
   );
 }
 
-/** The profile's time form, `YYYY-MM-DDTHH:MM:SSZ`, naming a real instant. */
+/** The profile's time form, `YYYY-MM-DDTHH:MM:SSZ`: a real instant of years 1 to 9999, seconds 00 to 59. */
 const isProfileTime = (value: unknown): boolean =>
   typeof value === "string" &&
-  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/u.test(value) &&
+  /^\d{4}-\d\d-\d\dT\d\d:\d\d:[0-5]\dZ$/u.test(value) &&
   isRfc3339(value);
 
 /** The RFC 3339 time `value` in UTC with its fraction dropped, in the profile's form. */

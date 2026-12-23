@@ -73,9 +73,12 @@ func TrustPolicyFromPin(pin map[string]any) (TrustPolicy, error) {
 		}
 		key := LogKey{Iss: iss, Sub: sub, Kid: kid}
 		if raw, present := entry["public_key"]; present {
-			var err error
-			if key.Alg, err = strconv.ParseInt(fmt.Sprint(entry["alg"]), 10, 64); err != nil {
-				return t, fmt.Errorf("%w: trust policy log key with public_key has no integer alg", ErrInvalid)
+			// alg is optional for an Ed25519 key, whose kid is the key.
+			if alg, present := entry["alg"]; present {
+				var err error
+				if key.Alg, err = strconv.ParseInt(fmt.Sprint(alg), 10, 64); err != nil {
+					return t, fmt.Errorf("%w: trust policy log key has an alg that is not an integer", ErrInvalid)
+				}
 			}
 			if key.PublicKey, _ = raw.(string); key.PublicKey == "" {
 				return t, fmt.Errorf("%w: trust policy log key has a public_key that is not text", ErrInvalid)

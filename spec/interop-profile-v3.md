@@ -304,7 +304,7 @@ signature verifies in both bindings.
 | Value | Form | Pinned by |
 |---|---|---|
 | Digest | SHA-256, 64 lowercase hexadecimal characters, a text string in both encodings | ERV A2 |
-| Time | RFC 3339 UTC with `Z`, seconds precision, no fractional part: `YYYY-MM-DDTHH:MM:SSZ` | ERV A5; P-12 |
+| Time | RFC 3339 UTC with `Z`, seconds precision, no fractional part: `YYYY-MM-DDTHH:MM:SSZ`, naming a real instant in years 0001 to 9999, with seconds 00 to 59: a leap second has no form | ERV A5; P-12 |
 | Key identifier | the raw 32-byte Ed25519 public key, 64 lowercase hexadecimal characters | ERV A7 |
 | Signature | Ed25519 (RFC 8032), 64 bytes, 128 lowercase hexadecimal characters, verified strictly (below) | ERV A7; P-68 |
 | Subject | a map with exactly one member, named by the form token: `null` for `full_history` and `checkpoints`, a digest for `record` and `exchange`, `[a, b]` (two unsigned integers, `a` ≤ `b`) for `range`, a text string for `correlation` | ERV A1, A6 |

@@ -146,9 +146,10 @@ def is_text(value: Any) -> bool:
 
 
 def is_profile_time(value: Any) -> bool:
-    """The §5.2 time form, ``YYYY-MM-DDTHH:MM:SSZ``, naming a real calendar instant."""
+    """The §5.2 time form, ``YYYY-MM-DDTHH:MM:SSZ``, naming a real calendar instant of years 1 to
+    9999, with seconds 00 to 59."""
     return isinstance(value, str) and _PROFILE_TIME.fullmatch(value) is not None and \
-        parse_time(value) is not None
+        value[17:19] != "60" and parse_time(value) is not None
 
 
 def parse_time(value: Any) -> datetime | None:
@@ -161,31 +162,26 @@ def parse_time(value: Any) -> datetime | None:
     year, month, day, hour, minute, second = (int(m.group(k)) for k in range(1, 7))
     if second > 60:
         return None
-    try:
-        base = datetime(year, month, day, hour, minute, min(second, 59), tzinfo=timezone.utc)
-        if second == 60:  # a leap second names the instant after second 59
-            base += timedelta(seconds=1)
-    except (ValueError, OverflowError):  # no calendar date, or past year 9999
-        return None
-    if m.group(7):
-        frac = m.group(7)[1:7].ljust(6, "0")
-        base += timedelta(microseconds=int(frac))
+    # A leap second names the instant after second 59. It and the offset are added together: only the
+    # instant they reach, not a step on the way, has to be in years 1 to 9999.
+    shift = timedelta(seconds=1 if second == 60 else 0,
+                      microseconds=int(m.group(7)[1:7].ljust(6, "0")) if m.group(7) else 0)
     offset = m.group(8)
     if offset not in ("Z", "z"):
-        sign = 1 if offset[0] == "+" else -1
         hours, minutes = int(offset[1:3]), int(offset[4:6])
         if hours > 23 or minutes > 59:
             return None
-        try:
-            base -= sign * timedelta(hours=hours, minutes=minutes)
-        except OverflowError:  # the instant is outside years 1 to 9999
-            return None
-    return base
+        sign = 1 if offset[0] == "+" else -1
+        shift -= sign * timedelta(hours=hours, minutes=minutes)
+    try:
+        return datetime(year, month, day, hour, minute, min(second, 59), tzinfo=timezone.utc) + shift
+    except (ValueError, OverflowError):  # no calendar date, or an instant outside years 1 to 9999
+        return None
 
 
 def to_profile_time(moment: datetime) -> str:
     """``moment`` in UTC with any fractional seconds dropped, in the §5.2 form."""
-    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return moment.astimezone(timezone.utc).replace(microsecond=0, tzinfo=None).isoformat() + "Z"
 
 
 def floor_seconds(moment: datetime) -> datetime:

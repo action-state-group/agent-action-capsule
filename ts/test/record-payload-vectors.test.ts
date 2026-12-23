@@ -25,7 +25,13 @@ interface Case {
     request: Octets;
     reply: Octets;
     responder: string;
-    log_keys: { iss: string; sub: string; kid: string; public_key?: string }[];
+    log_keys: {
+      iss: string;
+      sub: string;
+      kid: string;
+      alg?: number;
+      public_key?: string;
+    }[];
     anchor: string;
     held_header?: unknown;
   };
@@ -112,7 +118,9 @@ describe.each(["record-payload.json", "checkpoint-forms.json"])(
     });
     it.each(corpus.cases.map((c) => [c.id, c] as const))("%s", async (_, c) => {
       const got = await outcome(inputs(c), octets(c.inputs.reply));
-      const mlDsa = c.inputs.log_keys.some((k) => k.public_key !== undefined);
+      const mlDsa = c.inputs.log_keys.some(
+        ({ alg }) => alg === -49 || alg === -50,
+      );
       if (mlDsa && !canVerify && !strict)
         expect(got).toEqual({
           outcome: "invalid",

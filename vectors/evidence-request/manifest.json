@@ -36,8 +36,8 @@
     },
     {
       "path": "checkpoint-forms.json",
-      "sha256": "525b46e21ea2037bc45bffad66bafdb78303bd582de6b15fc485d9d17aa544c0",
-      "count": 40
+      "sha256": "c0788e28443f21b41af066c87e74a44ab340d1df1fd55f43f36abeba16212328",
+      "count": 43
     },
     {
       "path": "checkpoints-range.json",
@@ -71,8 +71,8 @@
     },
     {
       "path": "record-payload.json",
-      "sha256": "f6180fa31690ebde08c4cd751356fece23386557a54a97d418ef317670a94c82",
-      "count": 58
+      "sha256": "3a9010efb31e04568e8204b60350437ff65a137f5d5b908a4c06736dcaaf13d1",
+      "count": 62
     },
     {
       "path": "refusal-02.json",
