@@ -22,7 +22,6 @@ from typing import Any, Callable, Optional
 
 from ._cbor import CborError, decode
 from ._common import (
-    DEFAULT_REQUEST_PROFILE,
     FAIL,
     INCONCLUSIVE,
     MEDIA_CBOR,
@@ -31,7 +30,7 @@ from ._common import (
     NOT_PRESENT,
     PASS,
     PROFILE_IDS,
-    PROFILE_V2,
+    REFUSAL_REASONS,
     REFUSAL_SIGNED,
     PropertyReport,
     TrustPolicy,
@@ -50,8 +49,6 @@ from ._common import (
     numbers_in_domain,
     parse_json,
     parse_time,
-    refusal_reasons_for,
-    refusal_rules_met,
     refusal_signing_inputs,
     sha256_hex,
     unsigned_jcs,
@@ -99,7 +96,6 @@ _ROW_STATUS = {
     "refusal-coverage_unsatisfiable": "UNKNOWN", "refusal-withheld": "WITHHELD",
     "refusal-deadline_or_malformed": "UNKNOWN", "refusal-failed": "UNKNOWN", "received-and-failed": "UNKNOWN",
     "absence": "UNKNOWN",
-    # v1 and v2 only: the reasons ER -02 adds are not registered under evidence-interop/0 (§9.1).
     "refusal-capacity_exceeded": "UNKNOWN", "refusal-request_unauthenticated": "UNKNOWN",
 }
 # §8: the rows a contract's uncertainty.on_missing applies to.
@@ -354,8 +350,7 @@ def _apply_uncertainty(req: Mapping[str, Any] | None, row: str, status: str) -> 
 
 
 class InteropVerifier:
-    """A verifier for ``evidence-interop/0``, ``/1`` and ``/2`` exchanges, each checked
-    under the rules of the identifier it names (§3.3).
+    """A verifier for ``evidence-interop/3`` exchanges.
 
     ``evaluation_time`` is required and is the only "now" the verifier knows. ``contract`` is the
     contract version document evaluated; the claims carry its ``contract_ref``. Requirements are
@@ -423,9 +418,9 @@ class InteropVerifier:
     def _envelope_properties(self, env: dict, well_formed: bool, why: str, media_type: str,
                              request_octets: bytes, request: dict) -> tuple[dict, list | None]:
         props: dict[str, PropertyReport] = {}
-        asked = request.get("profile", DEFAULT_REQUEST_PROFILE)
-        # §3.3 step 5. This verifier implements the rules of evidence-interop/0, /1 and /2 only,
-        # whatever else the policy lists.
+        asked = request.get("profile")
+        # §3.3 step 5. This verifier implements the rules of evidence-interop/3 only, whatever else
+        # the policy lists.
         implemented = self.policy.profiles_implemented & PROFILE_IDS
         method = "§3.3 step 5: the envelope's profile against the identifier requested"
         if "profile" not in env:
@@ -566,10 +561,10 @@ class InteropVerifier:
                             request: dict) -> dict:
         props: dict[str, PropertyReport] = {}
         key_id, issued_at = ref.get("key_id"), ref.get("issued_at")
-        asked = request.get("profile", DEFAULT_REQUEST_PROFILE)
+        asked = request.get("profile")
         implemented = self.policy.profiles_implemented & PROFILE_IDS
         method = ("Ed25519 over JCS of {issued_at, reason, request_digest}, and policy_digest when present "
-                  "under evidence-interop/2 (§6.3, ERV A7, P-69)")
+                  "under evidence-interop/3 (§6.3, ERV A7, P-69)")
         if "sig" not in ref or "key_id" not in ref:
             props["refusal_signature"] = PropertyReport("refusal_signature", NOT_PRESENT, method,
                                                         "sig or key_id is absent")
@@ -579,17 +574,15 @@ class InteropVerifier:
         elif not all(k in ref for k in REFUSAL_SIGNED):
             props["refusal_signature"] = PropertyReport("refusal_signature", FAIL, method,
                                                         "a signed member is absent")
-        elif asked == PROFILE_V2 and asked in implemented and "policy_digest" in ref \
-                and not is_digest(ref["policy_digest"]):
+        elif asked in implemented and "policy_digest" in ref and not is_digest(ref["policy_digest"]):
             props["refusal_signature"] = PropertyReport("refusal_signature", FAIL, method,
                                                         "policy_digest is not a digest (§5.2)")
         else:
             inputs = refusal_signing_inputs(ref, asked, implemented)
-            signed = [p for p, members in inputs.items()
-                      if (body := jcs_or_none(members)) is not None and ed25519_verify_hex(key_id, ref["sig"], body)
-                      and refusal_rules_met(p, members)]
-            detail = None if member_of(asked, implemented) else \
-                f"the request asks for {asked!r}; checked under every identifier implemented"
+            signed = any((body := jcs_or_none(members)) is not None and ed25519_verify_hex(key_id, ref["sig"], body)
+                         for members in inputs)
+            detail = None if asked is None or member_of(asked, implemented) else \
+                f"the request asks for {asked!r}, which this verifier does not implement"
             props["refusal_signature"] = PropertyReport("refusal_signature", PASS if signed else FAIL, method,
                                                         detail)
         method = "trust policy: responder keys, as of the refusal's issued_at"
@@ -606,12 +599,9 @@ class InteropVerifier:
             ok = ref["request_digest"] == sha256_hex(request_octets)
             props["request_binding"] = PropertyReport("request_binding", PASS if ok else FAIL, method)
         reason = ref.get("reason")
-        reasons = refusal_reasons_for(asked, implemented)
         props["reason_registered"] = PropertyReport(
-            "reason_registered", PASS if isinstance(reason, str) and reason in reasons else FAIL,
-            "exactly one token of the ER §13 registry the requested identifier pins, exact case "
-            "(§6.3, §9.1, ERV A13)", None if member_of(asked, PROFILE_IDS) else
-            f"the request asks for {asked!r}; checked against every identifier implemented")
+            "reason_registered", PASS if isinstance(reason, str) and reason in REFUSAL_REASONS else FAIL,
+            "exactly one token of the ER §13 registry, exact case (§9.1, ERV A13)")
         method = "§5.2 time form"
         if "issued_at" not in ref:
             props["issued_at_form"] = PropertyReport("issued_at_form", NOT_PRESENT, method)

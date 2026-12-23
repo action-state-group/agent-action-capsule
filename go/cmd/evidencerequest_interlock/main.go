@@ -11,19 +11,18 @@
 //	envelope: {seed_hex, issued_at, cases: [{id, binding, request_hex, subject, anchor_digest,
 //	          artifact_hex, derivation?, freshness?, verification: [{kind, hex}]}]} -> [{id, reply_hex}]
 //	check-envelope: [{id, binding, reply_hex}] -> [{id}]
-//	check-cll: {log_keys, cases: [{id, binding, reply_hex, peaks_hex, old_peaks_hex}]} -> [{id, failed}]
+//	check-cll: {log_keys: [{iss, sub, kid}], cases: [{id, binding, reply_hex}]} -> [{id, failed}]
 //
 // verify and check-envelope exit 1, listing each failure on stderr, if any
 // refusal does not authenticate or any envelope does not verify.
 //
 // check-cll verifies each reply as an envelope, then checks its Checkpointed
-// Local Log proofs (interop profile §6.2.1 steps 12 and 13) for the envelope's
-// artifact_digest. evidencerequest has no checkpoint reader (reading and
-// building checkpoints is evidencebook's), so it ignores log_keys and checks
-// the proofs against the checkpoint's peaks given in peaks_hex and
-// old_peaks_hex. failed is null when both pass, else the first check that did
-// not: envelope, inclusion or consistency. It never exits 1 on a failed check:
-// it reports each one, and its reason on stderr as id: reason.
+// Local Log material (interop profile v3 §6.2.1): the checkpoint's signature
+// under one of log_keys, its own consistency proof (step 12) and the
+// inclusion of the envelope's artifact_digest (step 13). failed is null when
+// all pass, else the first check that did not: envelope, consistency,
+// inclusion or other. It never exits 1 on a failed check: it reports each
+// one, and its reason on stderr as id: reason.
 //
 // unavailable reads the cases of unavailable-window.json (ER -02 §4.7) and
 // writes {id, recognized, why, registration_time} for each statement case
@@ -38,6 +37,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
@@ -132,10 +132,11 @@ func main() {
 		}
 	case "check-cll":
 		var doc struct {
-			Cases []cllCase `json:"cases"`
+			LogKeys []logKey  `json:"log_keys"`
+			Cases   []cllCase `json:"cases"`
 		}
 		if err = json.NewDecoder(os.Stdin).Decode(&doc); err == nil {
-			out, err = checkCLL(doc.Cases)
+			out, err = checkCLL(doc.LogKeys, doc.Cases)
 		}
 	case "unavailable":
 		var cases []unavailableCase
@@ -367,38 +368,28 @@ func checkEnvelope(binding, replyHex string) error {
 }
 
 type cllCase struct {
-	ID          string   `json:"id"`
-	Binding     string   `json:"binding"`
-	ReplyHex    string   `json:"reply_hex"`
-	PeaksHex    []string `json:"peaks_hex"`
-	OldPeaksHex []string `json:"old_peaks_hex"`
+	ID       string `json:"id"`
+	Binding  string `json:"binding"`
+	ReplyHex string `json:"reply_hex"`
 }
 
-func hexList(items []string) ([][]byte, error) {
-	out := make([][]byte, len(items))
-	for i, item := range items {
-		b, err := hex.DecodeString(item)
-		if err != nil {
-			return nil, err
-		}
-		out[i] = b
-	}
-	return out, nil
+type logKey struct {
+	Iss string `json:"iss"`
+	Sub string `json:"sub"`
+	Kid string `json:"kid"`
 }
 
-// checkCLL reports, for each reply, the first of its envelope, inclusion
-// proof and consistency proof that does not verify.
-func checkCLL(cases []cllCase) ([]map[string]any, error) {
+// checkCLL reports, for each reply, the first of its envelope, checkpoint,
+// consistency proof and inclusion proof that does not verify.
+func checkCLL(keys []logKey, cases []cllCase) ([]map[string]any, error) {
 	out := make([]map[string]any, 0, len(cases))
 	for _, c := range cases {
 		media, err := mediaType(c.Binding)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", c.ID, err)
 		}
-		octets, err1 := hex.DecodeString(c.ReplyHex)
-		peaks, err2 := hexList(c.PeaksHex)
-		oldPeaks, err3 := hexList(c.OldPeaksHex)
-		if err := errors.Join(err1, err2, err3); err != nil {
+		octets, err := hex.DecodeString(c.ReplyHex)
+		if err != nil {
 			return nil, fmt.Errorf("%s: %w", c.ID, err)
 		}
 		reply, err := evidencerequest.ParseReply(evidencerequest.Message{Octets: octets, MediaType: media})
@@ -408,7 +399,7 @@ func checkCLL(cases []cllCase) ([]map[string]any, error) {
 		if reply.Envelope == nil {
 			return nil, fmt.Errorf("%s: the reply is not an envelope", c.ID)
 		}
-		failed, verr := cllFailure(*reply.Envelope, peaks, oldPeaks)
+		failed, verr := cllFailure(*reply.Envelope, keys)
 		if verr != nil {
 			fmt.Fprintf(os.Stderr, "%s: %v\n", c.ID, verr)
 			out = append(out, map[string]any{"id": c.ID, "failed": failed})
@@ -420,7 +411,7 @@ func checkCLL(cases []cllCase) ([]map[string]any, error) {
 }
 
 // cllFailure names the first check of e that fails, and why.
-func cllFailure(e evidencerequest.Envelope, peaks, oldPeaks [][]byte) (string, error) {
+func cllFailure(e evidencerequest.Envelope, keys []logKey) (string, error) {
 	if err := e.Verify(); err != nil {
 		return "envelope", err
 	}
@@ -436,17 +427,24 @@ func cllFailure(e evidencerequest.Envelope, peaks, oldPeaks [][]byte) (string, e
 		}
 		return nil
 	}
-	inclusion := item("cll-inclusion-proof")
-	if inclusion == nil {
-		return "inclusion", errors.New("no cll-inclusion-proof")
+	cp, err := evidencerequest.DecodeCLLCheckpoint(item(evidencerequest.KindCLLCheckpoint))
+	if err != nil {
+		return "other", err
 	}
-	if err := evidencerequest.VerifyCLLInclusion(peaks, entry, inclusion); err != nil {
+	listed := slices.ContainsFunc(keys, func(k logKey) bool {
+		return cp.Iss == k.Iss && cp.Sub == k.Sub && hex.EncodeToString(cp.Key) == k.Kid
+	})
+	if !listed {
+		return "other", errors.New("the checkpoint's log key is not listed")
+	}
+	if err := cp.VerifySignature(); err != nil {
+		return "other", err
+	}
+	if err := cp.VerifyConsistency(); err != nil {
+		return "consistency", err
+	}
+	if err := evidencerequest.VerifyCLLInclusion(cp.Commitment, entry, item(evidencerequest.KindCLLInclusionProof)); err != nil {
 		return "inclusion", err
-	}
-	if consistency := item("cll-consistency-proof"); consistency != nil {
-		if err := evidencerequest.VerifyCLLConsistency(oldPeaks, peaks, consistency); err != nil {
-			return "consistency", err
-		}
 	}
 	return "", nil
 }

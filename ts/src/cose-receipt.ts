@@ -12,6 +12,7 @@ import {
   platformCall,
   rethrowComputationFailure,
 } from "./json.js";
+import { MAX_NESTING_DEPTH } from "./nesting.js";
 import {
   concat,
   hexToBytes,
@@ -139,11 +140,24 @@ export function decodeWellFormedItem(
 }
 
 /**
+ * Decode one CBOR item of a message frame, whose nesting limit is the JSON
+ * one: any argument form, but definite lengths, no repeated map key and no
+ * trailing bytes. Floats, tags and simple values are the caller's to judge.
+ */
+export function decodeFrameItem(data: Uint8Array): CborValue {
+  return decodeCbor(data, false, MAX_NESTING_DEPTH);
+}
+
+/**
  * Decode one CBOR item: definite lengths, every argument and float in its
  * shortest form, unique map keys, no trailing bytes, and at most
- * MAX_RECEIPT_DEPTH levels. decodeReceiptItem adds the rest of the rule.
+ * `maxDepth` levels. decodeReceiptItem adds the rest of the rule.
  */
-function decodeCbor(data: Uint8Array, shortest = true): CborValue {
+function decodeCbor(
+  data: Uint8Array,
+  shortest = true,
+  maxDepth = MAX_RECEIPT_DEPTH,
+): CborValue {
   let offset = 0;
   const byte = (): number => {
     const value = data[offset++];
@@ -169,8 +183,7 @@ function decodeCbor(data: Uint8Array, shortest = true): CborValue {
     return value;
   };
   const item = (depth: number): CborValue => {
-    if (depth > MAX_RECEIPT_DEPTH)
-      throw new SyntaxError("CBOR nesting too deep");
+    if (depth > maxDepth) throw new SyntaxError("CBOR nesting too deep");
     const first = byte(),
       major = first >>> 5,
       add = first & 31;

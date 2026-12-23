@@ -73,7 +73,7 @@ func TestCLLMaterialVectors(t *testing.T) {
 				entry, err := hex.DecodeString(c.Context.Entry)
 				require.NoError(t, err)
 				assert.NoError(t, er.VerifyCLLInclusion(hexNodes(t, c.Context.Peaks), entry, octets))
-			case er.KindCLLConsistencyProof:
+			case "cll-consistency-proof":
 				oldPeaks, newPeaks := hexNodes(t, c.Inputs.OldPeaks), hexNodes(t, c.Inputs.NewPeaks)
 				paths := make([][][]byte, len(c.Inputs.Paths))
 				for i, p := range c.Inputs.Paths {

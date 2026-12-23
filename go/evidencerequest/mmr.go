@@ -92,6 +92,23 @@ func MMRConsistentRoots(ifrom uint64, accumulator [][]byte, paths [][][]byte) []
 	return roots
 }
 
+// mmrComplete is whether size nodes make a complete MMR; the empty one does.
+func mmrComplete(size uint64) bool {
+	return size == 0 || MMRIndexHeight(size) == 0
+}
+
+// mmrLeafCount is the number of leaves of a complete MMR of size nodes: a
+// peak of height h covers 2^h of them.
+func mmrLeafCount(size uint64) uint64 {
+	var n uint64
+	if size > 0 {
+		for _, p := range MMRPeaks(size - 1) {
+			n += 1 << MMRIndexHeight(p)
+		}
+	}
+	return n
+}
+
 // MMRLeafIndex is the zero-based MMR node index of zero-based leaf n.
 func MMRLeafIndex(n uint64) uint64 {
 	return 2*n - uint64(bits.OnesCount64(n))
@@ -126,10 +143,11 @@ func EncodeCLLInclusionProof(leaf uint64, path [][]byte) ([]byte, error) {
 	return EncodeCBOR([]any{MMRLeafIndex(leaf), byteStringList(path)})
 }
 
-// EncodeCLLConsistencyProof is the cll-consistency-proof octets proving the
+// EncodeCLLConsistencyProof is the MMR consistency proof octets, the form of
+// a checkpoint's consistency_proof claim and of a history card, proving the
 // MMR of oldSize nodes extends to newSize nodes: deterministic CBOR of
-// [tree-size-1, tree-size-2, consistency-paths, right-peaks] (profile
-// §6.2.1). paths are the old peaks' paths, right the new peaks no old peak
+// [tree-size-1, tree-size-2, consistency-paths, right-peaks] (CLL §4.3; MMR
+// §8.1). paths are the old peaks' paths, right the new peaks no old peak
 // reaches.
 func EncodeCLLConsistencyProof(oldSize, newSize uint64, paths [][][]byte, right [][]byte) ([]byte, error) {
 	encoded := make([]any, len(paths))
@@ -149,7 +167,7 @@ func byteStringList(nodes [][]byte) []any {
 
 // VerifyCLLInclusion checks cll-inclusion-proof octets: that entry is a
 // leaf whose path reaches one of peaks, the commitment of a checkpoint
-// (profile §6.2.1 step 12).
+// (profile §6.2.1 step 13).
 func VerifyCLLInclusion(peaks [][]byte, entry, inclusion []byte) error {
 	proof, err := DecodeCBOR(inclusion)
 	if err != nil {
@@ -177,9 +195,9 @@ func VerifyCLLInclusion(peaks [][]byte, entry, inclusion []byte) error {
 	return nil
 }
 
-// VerifyCLLConsistency checks cll-consistency-proof octets: that the
+// VerifyCLLConsistency checks MMR consistency proof octets: that the
 // commitment newPeaks extends the commitment oldPeaks (profile §6.2.1 step
-// 13; MMR §7.1, §7.1.1).
+// 12; MMR §8.1, §8.1.1).
 func VerifyCLLConsistency(oldPeaks, newPeaks [][]byte, consistency []byte) error {
 	decoded, err := DecodeCBOR(consistency)
 	if err != nil {

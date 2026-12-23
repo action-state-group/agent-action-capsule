@@ -34,8 +34,7 @@
 //! future revision may change are marked in each module.
 //!
 //! - [`envelope`]: the artifact response in the interop profile's form
-//!   (`evidence-interop/0`, `/1` and `/2` §6.2): build and sign it ([`envelope::sign`],
-//!   [`envelope::sign_with_profile`]),
+//!   (`evidence-interop/3` §6.2): build and sign it ([`envelope::sign`]),
 //!   encode it in either binding, read a reply as carried
 //!   ([`envelope::parse_reply`]), and accept it as a responder's answer to a
 //!   request ([`envelope::Envelope::verify_for`]).
@@ -45,6 +44,8 @@
 //!   form (ER §8.1.2): `check_history_card_2` for EdDSA checkpoints,
 //!   `check_history_card_2_with_keys` for Ed25519 and ML-DSA checkpoints
 //!   under keys trusted per log.
+//! - `record_payload` (feature `cll`): check a whole `record_payload/1`
+//!   reply as the requester (profile §6.2.3).
 //!
 //! To accept a refusal as the answer to a request, use
 //! [`refusal::verify_for`]; [`refusal::check`] is not authentication. To
@@ -92,6 +93,8 @@ pub mod jcs;
 pub mod outcome;
 #[cfg(feature = "receipt")]
 pub mod receipt;
+#[cfg(feature = "cll")]
+pub mod record_payload;
 pub mod refusal;
 pub mod registry;
 pub mod request;

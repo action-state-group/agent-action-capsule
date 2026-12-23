@@ -17,21 +17,17 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
+from .. import cosekey
 from .._ed25519_strict import verify_strict
 from ..canonical import MAX_NESTING_DEPTH, jcs, json_text_too_deep
 from ._cbor import Tag
 
 __all__ = [
     "PROFILE_ID",
-    "PROFILE_V1",
-    "PROFILE_V2",
     "PROFILE_IDS",
-    "DEFAULT_REQUEST_PROFILE",
-    "REFUSAL_REASONS_BY_PROFILE",
-    "refusal_reasons_for",
+    "REFUSAL_REASONS",
     "REFUSAL_SIGNED",
     "refusal_signing_inputs",
-    "refusal_rules_met",
     "PASS",
     "FAIL",
     "NOT_PRESENT",
@@ -46,16 +42,11 @@ __all__ = [
     "KeyStatusResolver",
 ]
 
-#: ``spec/interop-profile-v0.md``, frozen; the name keeps its meaning for existing callers.
-PROFILE_ID = "evidence-interop/0"
-#: ``spec/interop-profile-v1.md``: ER -02 and its two refusal reasons (P-65).
-PROFILE_V1 = "evidence-interop/1"
-#: ``spec/interop-profile-v2.md``: v1 with a refusal that signs its ``policy_digest`` (P-69).
-PROFILE_V2 = "evidence-interop/2"
-#: Every identifier this verifier implements, each checked under its own rules.
-PROFILE_IDS = frozenset({PROFILE_ID, PROFILE_V1, PROFILE_V2})
-#: §3.3 step 2, both revisions: a request with no ``profile`` asks for evidence-interop/0.
-DEFAULT_REQUEST_PROFILE = PROFILE_ID
+#: ``spec/interop-profile-v3.md``. ``evidence-interop/0`` to ``/2`` are superseded (P-74): this
+#: verifier implements none of their rules.
+PROFILE_ID = "evidence-interop/3"
+#: Every identifier this verifier implements.
+PROFILE_IDS = frozenset({PROFILE_ID})
 
 # §7.1: the five property statuses.
 PASS = "PASS"
@@ -69,52 +60,33 @@ STATUSES = (PASS, FAIL, NOT_PRESENT, NOT_CHECKED, INCONCLUSIVE)
 MEDIA_CBOR = "application/cbor"
 MEDIA_JSON = "application/json"
 
-# v0 §9.1: the eight refusal reasons of the ER -01 registry [ER §13].
+# §9.1: the ten refusal reasons of the ER registry [ER §13], checked whatever the request asks for.
 REFUSAL_REASONS = frozenset({
     "not_authorized", "no_such_subject", "coverage_unsatisfiable", "derivation_unsupported",
     "policy_declined", "deadline_unmet", "request_malformed", "retention_expired",
+    "capacity_exceeded", "request_unauthenticated",
 })
-# §9.1 of each revision: v1 pins ER -02, which adds two.
-REFUSAL_REASONS_BY_PROFILE = {
-    PROFILE_ID: REFUSAL_REASONS,
-    PROFILE_V1: REFUSAL_REASONS | {"capacity_exceeded", "request_unauthenticated"},
-    PROFILE_V2: REFUSAL_REASONS | {"capacity_exceeded", "request_unauthenticated"},
-}
-# §6.3 of each revision: the members a refusal's signature covers. v0 and v1 sign the three of
-# ERV A7 whatever else the refusal carries; v2 also signs ``policy_digest`` when present (P-69).
+# §6.3: the members a refusal's signature covers: the three of ERV A7, and ``policy_digest`` when
+# present and the request asked for this profile (P-69).
 REFUSAL_SIGNED = ("issued_at", "reason", "request_digest")
-_REFUSAL_SIGNED_WHEN_PRESENT = {PROFILE_ID: (), PROFILE_V1: (), PROFILE_V2: ("policy_digest",)}
 
 
-def refusal_rules_met(profile: str, members: Mapping[str, Any]) -> bool:
-    """v2 §6.3: the refusal meets ``profile``'s rules for the members it signs, so a signed
-    ``policy_digest`` is a digest."""
-    return "policy_digest" not in _REFUSAL_SIGNED_WHEN_PRESENT.get(profile, ()) or \
-        "policy_digest" not in members or is_digest(members["policy_digest"])
+def refusal_signing_inputs(ref: Mapping[str, Any], asked: Any, implemented: Iterable[str]) -> list[dict]:
+    """§6.3: the objects whose JCS a refusal's signature may cover, by what its request asks for
+    (``None``: no profile). A signed ``policy_digest`` must be a digest, so an input holding
+    another value is left out. The signature passes when one of them verifies."""
+    three = {k: ref[k] for k in REFUSAL_SIGNED if k in ref}
+    if asked is None or "policy_digest" not in ref or PROFILE_ID not in implemented:
+        return [three]
+    four = [{**three, "policy_digest": ref["policy_digest"]}] if is_digest(ref["policy_digest"]) else []
+    return four if asked == PROFILE_ID else [three, *four]
 
 
-def refusal_reasons_for(asked: Any, implemented: Iterable[str]) -> frozenset:
-    """v1 §6.3: a refusal carries no ``profile``, so its reason is checked against the tokens of the
-    identifier its request asks for, or, when the verifier does not implement that one, against
-    every token of those it does."""
-    implemented = [p for p in implemented if p in REFUSAL_REASONS_BY_PROFILE]
-    if asked in implemented:
-        return REFUSAL_REASONS_BY_PROFILE[asked]
-    return frozenset().union(*(REFUSAL_REASONS_BY_PROFILE[p] for p in implemented))
-
-
-def refusal_signing_inputs(ref: Mapping[str, Any], asked: Any, implemented: Iterable[str]) -> dict:
-    """v2 §6.3: the refusal's signed members under the identifier its request asks for, keyed by
-    that identifier; when the verifier does not implement it, under each identifier it does, so
-    the signature passes when any of them verifies. Each value is the object JCS is taken of."""
-    implemented = [p for p in implemented if p in _REFUSAL_SIGNED_WHEN_PRESENT]
-    rules = [asked] if asked in implemented else sorted(implemented) or [PROFILE_ID]
-    return {p: {k: ref[k] for k in REFUSAL_SIGNED + _REFUSAL_SIGNED_WHEN_PRESENT[p] if k in ref}
-            for p in rules}
-
-
-# §6.2.1: the three verification material kinds this revision registers.
-CLL_KINDS = ("cll-checkpoint", "cll-inclusion-proof", "cll-consistency-proof")
+# §6.2.1: the verification material kinds of a Checkpointed Local Log anchor.
+CLL_KINDS = ("cll-checkpoint", "cll-inclusion-proof")
+# §6.2.3: the kinds a record_payload/1 answer adds.
+RECORD_KINDS = ("record-preimage", "record-header")
+MATERIAL_KINDS = CLL_KINDS + RECORD_KINDS
 
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 _HEX128 = re.compile(r"[0-9a-f]{128}")
@@ -201,7 +173,10 @@ def parse_time(value: Any) -> datetime | None:
     offset = m.group(8)
     if offset not in ("Z", "z"):
         sign = 1 if offset[0] == "+" else -1
-        base -= sign * timedelta(hours=int(offset[1:3]), minutes=int(offset[4:6]))
+        try:
+            base -= sign * timedelta(hours=int(offset[1:3]), minutes=int(offset[4:6]))
+        except OverflowError:  # the instant is outside years 1 to 9999
+            return None
     return base
 
 
@@ -297,9 +272,10 @@ def b64_any_decode(text: Any) -> bytes | None:
 class _JsonIrregular:
     """Records what makes a JSON text not well-formed under §5.2."""
 
-    def __init__(self) -> None:
+    def __init__(self, outside: Any) -> None:
         self.duplicates = False
         self.bad_number = False
+        self.outside = outside
 
     def pairs(self, pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         out: dict[str, Any] = {}
@@ -310,16 +286,19 @@ class _JsonIrregular:
             out[key] = value
         return out
 
-    def number(self, _text: str) -> int:
+    def number(self, _text: str) -> Any:
         self.bad_number = True
-        return 0
+        return self.outside
 
-    def integer(self, text: str) -> int:
+    def constant(self, text: str) -> Any:
+        raise ValueError(f"{text} is not JSON")
+
+    def integer(self, text: str) -> Any:
         # §5.2 allows 0 to 2^53 - 1 only; checking the text first also keeps a huge literal
         # from reaching int() at all.
         if text.startswith("-") or len(text) > 16 or int(text) > _MAX_SAFE:
             self.bad_number = True
-            return 0
+            return self.outside
         return int(text)
 
 
@@ -334,22 +313,43 @@ class ParsedJson:
         return not (self.duplicate_keys or self.bad_number)
 
 
-def parse_json(data: bytes) -> ParsedJson | None:
+def parse_json(data: bytes, *, outside: Any = 0) -> ParsedJson | None:
     """Parse UTF-8 JSON, recording duplicate members and numbers outside 0 to 2^53 - 1 (§5.2).
 
-    The first occurrence of a duplicated member is kept. None when the octets are not JSON.
+    The first occurrence of a duplicated member is kept, and ``outside`` stands for each such
+    number. None when the octets are not JSON.
     """
-    irregular = _JsonIrregular()
+    irregular = _JsonIrregular(outside)
     try:
         text = data.decode("utf-8")
         if json_text_too_deep(text):
             return None
         value = json.loads(text, object_pairs_hook=irregular.pairs,
-                           parse_float=irregular.number, parse_constant=irregular.number,
+                           parse_float=irregular.number, parse_constant=irregular.constant,
                            parse_int=irregular.integer)
     except (UnicodeDecodeError, ValueError):
         return None
     return ParsedJson(value, irregular.duplicates, irregular.bad_number)
+
+
+def no_lone_surrogate(value: Any) -> bool:
+    """True unless a text anywhere in ``value`` holds an unpaired surrogate
+    (a JSON escape such as ``\\ud800``), which has no UTF-8 form. Iterative,
+    so a deeply nested unknown member cannot exhaust the stack."""
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            try:
+                item.encode("utf-8")
+            except UnicodeEncodeError:
+                return False
+        elif isinstance(item, list):
+            stack.extend(item)
+        elif isinstance(item, dict):
+            stack.extend(item)
+            stack.extend(item.values())
+    return True
 
 
 def parse_json_text(text: str) -> ParsedJson | None:
@@ -382,8 +382,7 @@ def ed25519_verify_hex(key_hex: Any, sig_hex: Any, message: bytes) -> bool:
     return ed25519_verify(bytes.fromhex(key_hex), bytes.fromhex(sig_hex), message)
 
 
-# §6.2: the members covered by the envelope signature, when present. One list for every profile
-# identifier: v1 and v2 change no envelope signing input (v2 §6.2).
+# §6.2: the members covered by the envelope signature, when present.
 ENVELOPE_SIGNED = ("profile", "request_digest", "subject", "derivation", "anchor", "artifact_digest",
                    "verification", "responder", "issued_at")
 
@@ -438,12 +437,17 @@ class TrustPolicy:
       the resolving process for a ``process`` reference (§11.2.4); ``id`` null covers every case of
       that scheme.
 
+    A ``log_keys`` entry names a log key by its ``kid`` as hex. For an ML-DSA key it also gives
+    ``public_key``, the raw public key as hex, and ``alg``, -49 or -50: a checkpoint carries only the
+    key's thumbprint (§6.2.1 step 9). Without them the key cannot be resolved.
+
     A key absent from every list is not accepted. The policy never decides on its own that a key
     is current now; that is an online check (§7.2 ``responder_key_current``).
     """
 
     responder_keys: frozenset = frozenset()
     log_keys: frozenset = frozenset()  # (iss, sub, kid hex)
+    log_public_keys: Mapping[tuple, cosekey.Key] = field(default_factory=dict)  # ML-DSA, by the same triple
     foreign_keys: frozenset = frozenset()
     parties: Mapping[str, str] = field(default_factory=dict)
     successions: frozenset = frozenset()  # (successor key, predecessor key)
@@ -456,6 +460,9 @@ class TrustPolicy:
         return cls(
             responder_keys=frozenset(pin.get("responder_keys", ())),
             log_keys=frozenset((e["iss"], e["sub"], e["kid"]) for e in pin.get("log_keys", ())),
+            log_public_keys={(e["iss"], e["sub"], e["kid"]):
+                             cosekey.Key(cosekey.KTY_AKP, e["alg"], 0, bytes.fromhex(e["public_key"]))
+                             for e in pin.get("log_keys", ()) if "public_key" in e},
             foreign_keys=frozenset(pin.get("foreign_keys", ())),
             parties=dict(pin.get("parties", {})),
             successions=frozenset((e["key"], e["succeeds"]) for e in pin.get("successions", ())),
@@ -538,12 +545,12 @@ class VerificationPolicy:
 
     online: bool = False
     profiles_implemented: frozenset = PROFILE_IDS
-    kinds_implemented: frozenset = frozenset(CLL_KINDS)
+    kinds_implemented: frozenset = frozenset(MATERIAL_KINDS)
     key_status: KeyStatusResolver | None = None
 
     @classmethod
     def from_dict(cls, pin: Mapping[str, Any], key_status: KeyStatusResolver | None = None) -> VerificationPolicy:
         return cls(online=bool(pin.get("online", False)),
                    profiles_implemented=frozenset(pin.get("profiles_implemented", PROFILE_IDS)),
-                   kinds_implemented=frozenset(pin.get("kinds_implemented", CLL_KINDS)),
+                   kinds_implemented=frozenset(pin.get("kinds_implemented", MATERIAL_KINDS)),
                    key_status=key_status)

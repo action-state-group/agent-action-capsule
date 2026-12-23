@@ -1,4 +1,4 @@
-//! The interop profile's acceptance cases (`vectors/interop-profile-v0/`,
+//! The interop profile's acceptance cases (`vectors/interop-profile-v3/`,
 //! the `acceptance-*` cases), and session-scoped cases frozen from the
 //! profile's Python verifier (`tests/vectors/acceptance-session.json`, made by
 //! `tests/scripts/acceptance_session_cases.py`): for every case, the finding,
@@ -99,23 +99,7 @@ fn run(case: &Value, contract: &Value, session: bool) -> Value {
 fn every_corpus_acceptance_case_gives_the_expected_report() {
     every_acceptance_case(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../vectors/interop-profile-v0/vectors.json"
-    ));
-}
-
-#[test]
-fn every_v1_corpus_acceptance_case_gives_the_expected_report() {
-    every_acceptance_case(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../vectors/interop-profile-v1/vectors.json"
-    ));
-}
-
-#[test]
-fn every_v2_corpus_acceptance_case_gives_the_expected_report() {
-    every_acceptance_case(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../vectors/interop-profile-v2/vectors.json"
+        "/../../vectors/interop-profile-v3/vectors.json"
     ));
 }
 
@@ -184,7 +168,7 @@ fn records_this_crate_signs_verify_and_order() {
         json!({"not_before": "2026-10-12T00:00:00Z", "not_after": "2026-10-12T01:00:00Z"});
     let common = |state: &str, at: &str| {
         obj(json!({
-            "profile": "evidence-interop/0", "state": state, "contract_ref": "C@1",
+            "profile": "evidence-interop/3", "state": state, "contract_ref": "C@1",
             "contract_digest": contract_digest, "transaction": transaction,
             "proposer": pk, "acceptor": qk, "issued_at": at, "session": session,
         }))
@@ -201,7 +185,7 @@ fn records_this_crate_signs_verify_and_order() {
     let receipt = Value::Object(
         acceptance::sign(
             obj(
-                json!({"profile": "evidence-interop/0", "acceptance_digest": acceptance_digest,
+                json!({"profile": "evidence-interop/3", "acceptance_digest": acceptance_digest,
                        "received_at": "2026-10-12T00:06:00Z", "receiver": pk}),
             ),
             &p,
@@ -304,7 +288,7 @@ fn the_parse_refuses_a_number_outside_the_profile_integers() {
 fn a_duplicated_record_is_unreadable_not_a_candidate() {
     let corpus = load(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../vectors/interop-profile-v0/vectors.json"
+        "/../../vectors/interop-profile-v3/vectors.json"
     ));
     let contract = &corpus["contract"]["document"];
     let mut case = corpus["cases"]
@@ -451,7 +435,7 @@ fn the_form_checks_are_public() {
     let (p, q) = (key(1), key(2));
     let contract = json!({"id": "C", "version": "1", "requirements": [{"id": "r"}]});
     let record = obj(json!({
-        "profile": "evidence-interop/0", "state": "proposed", "contract_ref": "C@1",
+        "profile": "evidence-interop/3", "state": "proposed", "contract_ref": "C@1",
         "contract_digest": acceptance::record_digest(&contract).unwrap(),
         "transaction": {"scheme": "x-test/session", "id": "s1"},
         "proposer": hex_key(&p), "acceptor": hex_key(&q), "issued_at": "2026-10-12T00:00:00Z",

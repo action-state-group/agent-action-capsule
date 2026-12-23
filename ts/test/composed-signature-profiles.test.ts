@@ -2,7 +2,7 @@
 // (draft-mih-zhang-agent-disclosure-bundle-03, "Carried Signature Profiles";
 // #676): every case of vectors/bundle/composed-signature-profiles/, as
 // python/tests/test_bundle_composed_signature_profiles.py reads them, and the
-// four strict-Ed25519 cases of vectors/interop-profile-v1/.
+// four strict-Ed25519 cases of vectors/interop-profile-v3/.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -164,9 +164,9 @@ describe("composed/v1 carried signature profiles", () => {
     ).toBe("invalid");
   });
 
-  it("refuses the interop-profile-v1 forgeries", async () => {
+  it("refuses the interop-profile-v3 forgeries", async () => {
     const cases = (
-      read("vectors", "interop-profile-v1", "vectors.json") as {
+      read("vectors", "interop-profile-v3", "vectors.json") as {
         cases: { id: string; inputs: { replies: { octets_text: string }[] } }[];
       }
     ).cases;

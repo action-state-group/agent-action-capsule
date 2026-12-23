@@ -111,14 +111,14 @@ func TestCLLProofsAreReadAsSent(t *testing.T) {
 	peak := MMRIncludedRoot(0, CLLLeafValue(leaf), nil)
 	proof, err := EncodeCLLInclusionProof(0, nil)
 	require.NoError(t, err)
-	require.Equal(t, "", inclusionFailure([][]byte{peak}, leaf, proof), "the proof as encoded")
+	require.Equal(t, "", inclusionFailure([][]byte{peak}, leaf, proof, 1), "the proof as encoded")
 	tagged := append([]byte{0xd9, 0xd9, 0xf7}, proof...)
-	assert.NotEqual(t, "", inclusionFailure([][]byte{peak}, leaf, tagged))
+	assert.NotEqual(t, "", inclusionFailure([][]byte{peak}, leaf, tagged, 1))
 	inner := append([]byte{0x82, 0xd9, 0xd9, 0xf7}, proof[1:]...) // the index wrapped
-	assert.NotEqual(t, "", inclusionFailure([][]byte{peak}, leaf, inner))
+	assert.NotEqual(t, "", inclusionFailure([][]byte{peak}, leaf, inner, 1))
 
 	consistency := []byte{0x84, 0x01, 0x01, 0x81, 0x80, 0x80} // [1, 1, [[]], []]
-	require.Equal(t, "", consistencyFailure([][]byte{peak}, [][]byte{peak}, consistency), "a one-node MMR extends itself")
-	assert.NotEqual(t, "", consistencyFailure([][]byte{peak}, [][]byte{peak}, append([]byte{0xd9, 0xd9, 0xf7}, consistency...)))
-	assert.NotEqual(t, "", consistencyFailure([][]byte{peak}, [][]byte{peak}, []byte{0x84, 0x01, 0xd9, 0xd9, 0xf7, 0x01, 0x81, 0x80, 0x80}))
+	require.Equal(t, "", consistencyFailure([][]byte{peak}, [][]byte{peak}, consistency, 1, 1), "a one-node MMR extends itself")
+	assert.NotEqual(t, "", consistencyFailure([][]byte{peak}, [][]byte{peak}, append([]byte{0xd9, 0xd9, 0xf7}, consistency...), 1, 1))
+	assert.NotEqual(t, "", consistencyFailure([][]byte{peak}, [][]byte{peak}, []byte{0x84, 0x01, 0xd9, 0xd9, 0xf7, 0x01, 0x81, 0x80, 0x80}, 1, 1))
 }

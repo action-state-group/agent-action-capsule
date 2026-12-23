@@ -13,7 +13,7 @@ import (
 )
 
 // AnchorWitnessKind is the verification-material kind of a witness Receipt
-// over a Checkpointed Local Log anchor (spec/interop-profile-v2.md §6.2.2).
+// over a Checkpointed Local Log anchor (spec/interop-profile-v3.md §6.2.2).
 const AnchorWitnessKind = "cll-witness-receipt"
 
 // AnchorWitnessProperty is the check §6.2.2 defines. It is not an envelope
@@ -71,7 +71,7 @@ var (
 // receiptDecoding is the decode mode of every COSE Receipt check: repeated
 // keys, indefinite lengths, CBOR undefined and the bignum tags refused, so
 // that null alone decodes to nil. A negative integer below -2^63 decodes to a
-// big.Int, which strictReceiptItem refuses, as profile v2 §6.2.2 does. The
+// big.Int, which strictReceiptItem refuses, as profile v3 §6.2.2 does. The
 // array and map limits cover a whole receipt of maxReceiptBytes: §6.2.2 sets
 // no item count below the octet limit, where fxamacker's default is 131072.
 var receiptDecoding = func() cbor.DecMode {
@@ -109,7 +109,7 @@ type policyKey struct {
 	key crypto.PublicKey
 }
 
-// keys returns the policy's listed keys in order (profile v2 §6.2.2 step
+// keys returns the policy's listed keys in order (profile v3 §6.2.2 step
 // 2): lowercase hex of one of two exact SubjectPublicKeyInfo shapes.
 func (p AnchorWitnessPolicy) keys() []policyKey {
 	var out []policyKey
@@ -150,7 +150,7 @@ type anchorReceipt struct {
 }
 
 // strictReceiptItem decodes one CBOR item under the encoding rule of profile
-// v2 §6.2.2, which the strict Bundle check (VerifyCOSEReceipt) shares: no
+// v3 §6.2.2, which the strict Bundle check (VerifyCOSEReceipt) shares: no
 // trailing bytes, definite lengths, shortest arguments, no repeated key,
 // integer or text keys, no float, no simple value but false, true and null,
 // no tag but an outer 18 when topTag, and at most maxReceiptDepth levels.
@@ -225,7 +225,7 @@ func protectedLabelOK(label, value interface{}, out *anchorReceipt) bool {
 	return isInt && negative < privateLabel
 }
 
-// parseAnchorReceipt is step 1 of profile v2 §6.2.2.
+// parseAnchorReceipt is step 1 of profile v3 §6.2.2.
 func parseAnchorReceipt(receipt []byte) (anchorReceipt, bool) {
 	var out anchorReceipt
 	if len(receipt) == 0 || len(receipt) > maxReceiptBytes {
@@ -303,7 +303,7 @@ func parseAnchorReceipt(receipt []byte) (anchorReceipt, bool) {
 	return out, true
 }
 
-// CheckAnchorReceipt runs steps 1 to 5 of profile v2 §6.2.2 for one
+// CheckAnchorReceipt runs steps 1 to 5 of profile v3 §6.2.2 for one
 // Receipt over the anchor whose digest is anchor (64 lowercase hex
 // characters).
 func CheckAnchorReceipt(anchor string, receipt []byte, policy AnchorWitnessPolicy) AnchorReceiptReport {
@@ -314,14 +314,14 @@ func CheckAnchorReceipt(anchor string, receipt []byte, policy AnchorWitnessPolic
 	return receiptOverEntry(leaf, receipt, policy, "witness")
 }
 
-// receiptOverEntry runs steps 1 to 5 of profile v2 §6.2.2 for one Receipt
+// receiptOverEntry runs steps 1 to 5 of profile v3 §6.2.2 for one Receipt
 // whose leaf entry is entry (32 octets): an anchor digest for
 // anchor_witnessed, a card statement entry for card_registered
 // (standard-history-v0 §13.2). role names the policy in a detail.
 func receiptOverEntry(entry, receipt []byte, policy AnchorWitnessPolicy, role string) AnchorReceiptReport {
 	parsed, ok := parseAnchorReceipt(receipt)
 	if !ok {
-		return AnchorReceiptReport{Status: AnchorFail, Detail: "not a Receipt in the one form of profile v1 §6.2.2"}
+		return AnchorReceiptReport{Status: AnchorFail, Detail: "not a Receipt in the one form of profile v3 §6.2.2"}
 	}
 	var keys []policyKey
 	for _, key := range policy.keys() {
@@ -348,7 +348,7 @@ func receiptOverEntry(entry, receipt []byte, policy AnchorWitnessPolicy, role st
 }
 
 // CheckAnchorWitnessed reports anchor_witnessed over receipts, in the order
-// received, for the anchor anchor under policy (profile v2 §6.2.2). The
+// received, for the anchor anchor under policy (profile v3 §6.2.2). The
 // anchor's witnessed time is the earliest registration time of a passing
 // Receipt, with that Receipt's witness; the first received wins a tie.
 // With no timed passing Receipt, the first passing Receipt names the witness.
@@ -378,7 +378,7 @@ func CheckAnchorWitnessed(anchor string, receipts [][]byte, policy AnchorWitness
 	return report
 }
 
-// earliest is profile v2 §6.2.2's choice among the items that pass: the
+// earliest is profile v3 §6.2.2's choice among the items that pass: the
 // earliest registration time, the first of equal times, and with no time the
 // first that passes. It returns nil when none passes.
 func earliest[T any](items []T, of func(*T) (bool, *int64)) *T {

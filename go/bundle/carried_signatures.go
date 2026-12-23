@@ -47,7 +47,7 @@ var (
 
 // CarriedRefusalProfile is the profile a carried refusal is read in: one
 // that carries sig and no signature is in ThreeMemberRefusalProfile, unless
-// it also carries policy_digest (an evidence-interop/2 refusal may sign it),
+// it also carries policy_digest (an evidence-interop/3 refusal may sign it),
 // in which case it is in none of these profiles (""); every other refusal is
 // in WholeRefusalProfile. Presence decides; a null member is present.
 func CarriedRefusalProfile(refusal map[string]interface{}) string {

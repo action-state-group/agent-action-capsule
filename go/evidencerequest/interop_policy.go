@@ -5,13 +5,19 @@ package evidencerequest
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 )
 
 // LogKey is a key the relying party accepts for a log's checkpoints:
-// the CWT iss and sub it signs under, and the raw Ed25519 key in hex.
+// the CWT iss and sub it signs under, and its kid in lowercase hex. An
+// Ed25519 kid is the raw key. An ML-DSA kid is only the key's thumbprint, so
+// such an entry also gives Alg (-49 or -50) and PublicKey, the raw key in
+// lowercase hex; without them the key cannot be resolved (§6.2.1 step 9).
 type LogKey struct {
 	Iss, Sub, Kid string
+	Alg           int64
+	PublicKey     string
 }
 
 // KeyWindow is a key's validity window; a zero bound is open.
@@ -65,7 +71,17 @@ func TrustPolicyFromPin(pin map[string]any) (TrustPolicy, error) {
 		if !ok1 || !ok2 || !ok3 {
 			return t, fmt.Errorf("%w: trust policy log key is not {iss, sub, kid}", ErrInvalid)
 		}
-		t.LogKeys = append(t.LogKeys, LogKey{Iss: iss, Sub: sub, Kid: kid})
+		key := LogKey{Iss: iss, Sub: sub, Kid: kid}
+		if raw, present := entry["public_key"]; present {
+			var err error
+			if key.Alg, err = strconv.ParseInt(fmt.Sprint(entry["alg"]), 10, 64); err != nil {
+				return t, fmt.Errorf("%w: trust policy log key with public_key has no integer alg", ErrInvalid)
+			}
+			if key.PublicKey, _ = raw.(string); key.PublicKey == "" {
+				return t, fmt.Errorf("%w: trust policy log key has a public_key that is not text", ErrInvalid)
+			}
+		}
+		t.LogKeys = append(t.LogKeys, key)
 	}
 	if windows, ok := pin["key_validity"].(map[string]any); ok {
 		t.KeyValidity = map[string]KeyWindow{}
@@ -128,9 +144,17 @@ func (t TrustPolicy) AcceptsLogKey(iss, sub any, kid string, at any) string {
 }
 
 func (t TrustPolicy) acceptsLogKey(iss, sub any, kid string, at any) string {
-	i, ok1 := iss.(string)
-	s, ok2 := sub.(string)
-	return t.accepts(ok1 && ok2 && slices.Contains(t.LogKeys, LogKey{Iss: i, Sub: s, Kid: kid}), kid, at)
+	_, listed := t.logKey(iss, sub, kid)
+	return t.accepts(listed, kid, at)
+}
+
+// logKey is the policy's entry for kid under the log identity (iss, sub).
+func (t TrustPolicy) logKey(iss, sub any, kid string) (LogKey, bool) {
+	i := slices.IndexFunc(t.LogKeys, func(k LogKey) bool { return k.Iss == iss && k.Sub == sub && k.Kid == kid })
+	if i < 0 {
+		return LogKey{}, false
+	}
+	return t.LogKeys[i], true
 }
 
 func (t TrustPolicy) acceptsForeignKey(key any, at any) string {
@@ -155,9 +179,9 @@ type VerificationPolicy struct {
 }
 
 // VerificationPolicyFromPin reads the verification_policy pin; absent lists
-// default to both profile identifiers and the three CLL kinds.
+// default to every profile identifier and material kind implemented.
 func VerificationPolicyFromPin(pin map[string]any) VerificationPolicy {
-	v := VerificationPolicy{ProfilesImplemented: slices.Clone(Profiles), KindsImplemented: slices.Clone(CLLKinds)}
+	v := VerificationPolicy{ProfilesImplemented: slices.Clone(Profiles), KindsImplemented: slices.Clone(MaterialKinds)}
 	v.Online, _ = pin["online"].(bool)
 	for name, list := range map[string]*[]string{"profiles_implemented": &v.ProfilesImplemented, "kinds_implemented": &v.KindsImplemented} {
 		raw, present := pin[name].([]any)

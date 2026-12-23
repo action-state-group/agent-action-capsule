@@ -2,7 +2,7 @@
 """The artifact envelope (interop profile §6.2) built by
 :func:`agent_action_capsule.evidence_request.sign_envelope`.
 
-The reference is the generator of ``vectors/interop-profile-v0/``: for the
+The reference is the generator of ``vectors/interop-profile-v3/``: for the
 same inputs the builder must produce byte-identical replies in both bindings.
 Those vectors are what the profile's reference verifier is tested against.
 """
@@ -18,7 +18,7 @@ import pytest
 import agent_action_capsule.evidence_request as er
 from agent_action_capsule.interop_profile import _cbor
 
-GENERATOR = Path(__file__).resolve().parents[1] / "scripts" / "generate_interop_profile_v0_vectors.py"
+GENERATOR = Path(__file__).resolve().parents[1] / "scripts" / "generate_interop_profile_vectors.py"
 
 
 @pytest.fixture(scope="module")
@@ -48,7 +48,7 @@ ISSUED_AT = "2026-10-15T00:00:00Z"
 
 @pytest.mark.parametrize("binding,media_type", [("json", "application/json"), ("cbor", "application/cbor")])
 @pytest.mark.parametrize("material", [MATERIAL, []])
-@pytest.mark.parametrize("profile", ["evidence-interop/0", "evidence-interop/1"])
+@pytest.mark.parametrize("profile", ["evidence-interop/3"])
 def test_matches_the_vector_generator_byte_for_byte(gen, binding, media_type, material, profile):
     env = er.sign_envelope(REQUEST, er.Subject("record", RECORD), ANCHOR, ARTIFACT,
                            signer=_Signer(gen, "responder"), issued_at=ISSUED_AT, verification=material,
@@ -60,7 +60,7 @@ def test_matches_the_vector_generator_byte_for_byte(gen, binding, media_type, ma
 def test_default_profile_and_unknown_profile(gen):
     signer = _Signer(gen, "responder")
     assert er.sign_envelope(REQUEST, er.Subject("record", RECORD), ANCHOR, ARTIFACT, signer=signer,
-                            issued_at=ISSUED_AT).profile == er.PROFILE == "evidence-interop/0"
+                            issued_at=ISSUED_AT).profile == er.PROFILE == "evidence-interop/3"
     with pytest.raises(ValueError, match="profile"):
         er.sign_envelope(REQUEST, er.Subject("record", RECORD), ANCHOR, ARTIFACT, signer=signer,
                          issued_at=ISSUED_AT, profile="evidence-interop/9")
@@ -76,7 +76,7 @@ def test_signature_covers_the_jcs_of_the_signed_members(gen):
                            "responder", "issued_at", "verification"}
     assert signed["request_digest"] == hashlib.sha256(REQUEST).hexdigest()
     assert signed["artifact_digest"] == hashlib.sha256(ARTIFACT).hexdigest()
-    assert signed["profile"] == er.PROFILE == "evidence-interop/0"
+    assert signed["profile"] == er.PROFILE == "evidence-interop/3"
     Ed25519PublicKey.from_public_bytes(bytes.fromhex(env.responder)).verify(bytes.fromhex(env.sig), env.signing_body())
     # The JSON frame carries the artifact and material as unpadded base64url.
     frame = json.loads(env.encode("json"))

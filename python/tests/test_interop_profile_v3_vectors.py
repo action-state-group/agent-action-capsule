@@ -1,17 +1,13 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""The evidence-interop/0 conformance vectors (``vectors/interop-profile-v0/`` and
-``vectors/interop-profile-v0-requirement-facts/``), checked from their inputs alone.
-
-``test_interop_profile_v1_vectors.py`` and ``test_interop_profile_v2_vectors.py`` run this module
-again with ``_PROFILE_VERSION`` 1 and 2, for the evidence-interop/1 and /2 corpora and their
-profile texts; every version-dependent name below derives from that one value.
+"""The evidence-interop/3 conformance vectors (``vectors/interop-profile-v3/`` and
+``vectors/interop-profile-v3-requirement-facts/``), checked from their inputs alone.
 
 Nothing here imports the generator. Every digest, signature and encoding is recomputed from the
 octets each case carries: JSON through this library's RFC 8785 ``jcs``, CBOR through a strict
 decoder written here (definite lengths, shortest heads, sorted keys, no duplicates), MMR proofs
-through functions written here from the pinned MMR -02 algorithms, and Ed25519 through
+through functions written here from the pinned MMR algorithms, and Ed25519 through
 ``cryptography``. Each expected status is then derived by an evaluator written here from
-``spec/interop-profile-v0.md`` (§3.3, §6.2.1, §7, §8, §11.1, §11.2, §11.4) and compared with the
+``spec/interop-profile-v3.md`` (§3.3, §6.2.1, §7, §8, §11.1, §11.2, §11.4) and compared with the
 status the generator states by hand. The two derivations are independent; a disagreement fails.
 
 The evaluator also runs with named defects switched on (``MUTANTS``); the corpus must catch each.
@@ -38,35 +34,27 @@ from agent_action_capsule._ed25519_strict import strict_encoding
 from agent_action_capsule.canonical import jcs
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSION = globals().get("_PROFILE_VERSION", 0)
-V = f"v{VERSION}"
-VECTORS = ROOT / "vectors" / f"interop-profile-{V}"
-SPEC = ROOT / "spec" / f"interop-profile-{V}.md"
-# v2 is v1 with one change (v2 P-69), so v1's text holds the pins and the §10.1 bytes it keeps.
+VECTORS = ROOT / "vectors" / "interop-profile-v3"
+SPEC = ROOT / "spec" / "interop-profile-v3.md"
 # Each set the generator writes, by its --set name: its directory and its root manifest key.
-SETS = {"interop-profile-v0": (VECTORS, f"interop_profile_{V}"),
-        "requirement-facts": (ROOT / "vectors" / f"interop-profile-{V}-requirement-facts",
-                              f"interop_profile_{V}_requirement_facts")}
-GENERATOR = ROOT / "python" / "scripts" / "generate_interop_profile_v0_vectors.py"
+SETS = {"interop-profile": (VECTORS, "interop_profile_v3"),
+        "requirement-facts": (ROOT / "vectors" / "interop-profile-v3-requirement-facts",
+                              "interop_profile_v3_requirement_facts")}
+GENERATOR = ROOT / "python" / "scripts" / "generate_interop_profile_vectors.py"
 HAND_WRITTEN = ("README.md",)
 DATA = json.loads((VECTORS / "vectors.json").read_text(encoding="utf-8"))
 CASES = DATA["cases"]
-PROFILE = f"evidence-interop/{VERSION}"
-# §3.3 step 2: a request with no profile asks for evidence-interop/0, in both revisions.
-DEFAULT_PROFILE = "evidence-interop/0"
+PROFILE = "evidence-interop/3"
 EXT_URI = "https://datatracker.ietf.org/doc/draft-mih-agent-evidence-request/"
 TIME = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 REASONS = {"not_authorized", "no_such_subject", "coverage_unsatisfiable", "derivation_unsupported",
-           "policy_declined", "deadline_unmet", "request_malformed", "retention_expired"}
-# §9.1 of each revision: v0 pins ER -01's eight tokens, v1 ER -02's ten.
-REASONS_BY_PROFILE = {"evidence-interop/0": frozenset(REASONS),
-                      "evidence-interop/1": frozenset(REASONS | {"capacity_exceeded", "request_unauthenticated"}),
-                      "evidence-interop/2": frozenset(REASONS | {"capacity_exceeded", "request_unauthenticated"})}
-# §6.3 of each revision: the refusal signs the three ERV A7 members; v2 also policy_digest when present.
+           "policy_declined", "deadline_unmet", "request_malformed", "retention_expired",
+           "capacity_exceeded", "request_unauthenticated"}
+# §6.3: the refusal signs the three ERV A7 members, and policy_digest when present and the request asks
+# for this profile.
 REFUSAL_THREE = ("issued_at", "reason", "request_digest")
-SIGNS_POLICY_DIGEST = frozenset({"evidence-interop/2"})
-KINDS = ("cll-checkpoint", "cll-inclusion-proof", "cll-consistency-proof")
+KINDS = ("cll-checkpoint", "cll-inclusion-proof")
 # The Evidence Contract projection [EC contractResult] and §8.1.
 PROJECTION = {"SATISFIED": "SATISFIED", "NOT_FOUND": "GAP", "NOT_COMMITTED": "GAP", "WITHHELD": "GAP",
               "CONTRADICTED": "GAP", "INSUFFICIENT": "INSUFFICIENT", "UNKNOWN": "UNKNOWN"}
@@ -95,8 +83,8 @@ def d64(text: str) -> bytes:
 
 
 def verifies(key_hex: str, sig_hex: str, message: bytes, *, strict: bool = True) -> bool:
-    """Ed25519; at /1 strict (§5.2) unless ``strict`` is False, for a foreign object's own check (§5.1)."""
-    if strict and VERSION >= 1 and not strict_encoding(bytes.fromhex(key_hex), bytes.fromhex(sig_hex)):
+    """Ed25519, strict (§5.2) unless ``strict`` is False, for a foreign object's own check (§5.1)."""
+    if strict and not strict_encoding(bytes.fromhex(key_hex), bytes.fromhex(sig_hex)):
         return False  # §5.2: strict Ed25519, P-68
     try:
         Ed25519PublicKey.from_public_bytes(bytes.fromhex(key_hex)).verify(bytes.fromhex(sig_hex), message)
@@ -205,7 +193,7 @@ def sig_structure(protected: bytes, payload: bytes) -> bytes:
 
 
 # ---------------------------------------------------------------------------
-# MMR, from the pinned MMR -02 algorithms
+# MMR, from the pinned MMR algorithms
 # ---------------------------------------------------------------------------
 
 
@@ -252,11 +240,19 @@ def consistent_roots(ifrom: int, acc: list[bytes], proofs: list[list[bytes]]) ->
     return roots
 
 
-def peak_list(raw: bytes) -> list[bytes]:
-    v = dec1(raw)
-    if not isinstance(v, list) or not v or not all(isinstance(x, bytes) and len(x) == 32 for x in v):
+def peak_list(raw: bytes, size: int) -> list[bytes]:
+    """CLL -04 §4.2: the peaks at ``size`` nodes, 32 octets each, concatenated tallest first."""
+    count = len(peaks(size - 1)) if size else 0
+    if not isinstance(raw, bytes) or len(raw) != 32 * count:
         raise Bad("peak list")
-    return v
+    return [raw[32 * k:32 * k + 32] for k in range(count)]
+
+
+def leaves(size: int) -> int:
+    """The entries of a complete MMR of ``size`` nodes; Bad when the size is not complete."""
+    if size and index_height(size):
+        raise Bad("not a complete MMR size")
+    return sum(1 for i in range(size) if index_height(i) == 0)
 
 
 # ---------------------------------------------------------------------------
@@ -336,37 +332,39 @@ class Verifier:
             ls, ps = claims["log_size"], claims["prev_size"]
             if claims["kind"] != "cll-checkpoint" or not (isinstance(ls, int) and isinstance(ps, int) and 0 <= ps <= ls):
                 raise Bad("claims")
-            commit = peak_list(claims["commitment"])
-            prev = peak_list(claims["prev_commitment"]) if ps else []
-            if not ps and claims["prev_commitment"] != b"":
-                raise Bad("prev_commitment")
+            if leaves(ps) > leaves(ls) or claims.get("leaf_count", leaves(ls)) != leaves(ls):
+                raise Bad("sizes")
+            commit, prev = peak_list(claims["commitment"], ls), peak_list(claims["prev_commitment"], ps)
         except (Bad, KeyError, TypeError, ValueError):
             return "FAIL"
-        if prot[1] != -8 or 2 in prot:
+        assert prot[1] == -8, "these vectors sign checkpoints with Ed25519"
+        if 2 in prot:
             return "NOT_CHECKED"
         key = self.log_key(cwt[1], cwt[2], kid)
         if key is None:
             return "FAIL"
         if not verifies(key, c[3].hex(), sig_structure(c[0], c[2])):
             return "FAIL"
+        # Step 12: the checkpoint's own consistency proof.
+        if ("consistency_proof" in claims) != (0 < ps < ls) or (ps == ls and commit != prev):
+            return "FAIL"
+        if 0 < ps < ls:
+            try:
+                ts1, ts2, paths, right = dec1(claims["consistency_proof"])
+                if (ts1, ts2) != (ps, ls) or len(paths) != len(prev):
+                    raise Bad("shape")
+                if consistent_roots(ps - 1, prev, paths) + right != commit:
+                    raise Bad("accumulator")
+            except (Bad, ValueError, TypeError):
+                return "FAIL"
         try:
             idx, path = dec1(items["cll-inclusion-proof"])
         except (Bad, ValueError, TypeError):
             return "FAIL"
-        if index_height(idx) != 0:
+        if index_height(idx) != 0 or idx >= ls:
             return "FAIL"
         if included_root(idx, sha(b"\x00" + bytes.fromhex(env["artifact_digest"])), path) not in commit:
             return "FAIL"
-        if "cll-consistency-proof" in items:
-            try:
-                ts1, ts2, paths, right = dec1(items["cll-consistency-proof"])
-                if ts1 > ts2 or not ps or not (len(peaks(ts1 - 1)) == len(paths) == len(prev)):
-                    raise Bad("shape")
-                roots = consistent_roots(ts1 - 1, prev, paths)
-                if len(right) != len(peaks(ts2 - 1)) - len(roots) or roots + right != commit:
-                    raise Bad("accumulator")
-            except (Bad, ValueError, TypeError):
-                return "FAIL"
         return "PASS"
 
     # ---- §7.2, §7.3: envelope ----
@@ -375,7 +373,7 @@ class Verifier:
         others = ("envelope_signature", "responder_trust", "responder_key_current", "issued_at_form",
                   "request_binding", "subject_binding", "artifact_digest", "verification_binding",
                   "anchor_match", "anchor_inclusion")
-        asked = req.get("profile", DEFAULT_PROFILE)
+        asked = req.get("profile")
         if "profile" not in env:
             props["profile_version"] = "NOT_PRESENT"
         elif env["profile"] != asked:
@@ -447,37 +445,22 @@ class Verifier:
         return rows
 
     # ---- §6.3, §7.3: refusal ----
-    def reasons(self, req: dict) -> frozenset:
-        """§6.3, §9.1: a refusal is checked against the tokens of the identifier its request asks
-        for, or of every identifier implemented when that one is not."""
-        implemented = [p for p in self.vpolicy["profiles_implemented"] if p in REASONS_BY_PROFILE]
-        if self.m == "reasons-of-the-latest":
-            return REASONS_BY_PROFILE[max(implemented)]
-        asked = req.get("profile", DEFAULT_PROFILE)
-        if asked in implemented:
-            return REASONS_BY_PROFILE[asked]
-        return frozenset().union(*(REASONS_BY_PROFILE[p] for p in implemented))
-
     def refusal_signature(self, ref: dict, req: dict) -> bool:
-        """§6.3: the signing input is that of the identifier the request asks for; when the verifier
-        does not implement that one, the signature passes under any identifier it does implement.
-        Under v2 a policy_digest present is signed and has the §5.2 digest form."""
-        implemented = [p for p in self.vpolicy["profiles_implemented"] if p in REASONS_BY_PROFILE]
-        asked = req.get("profile", DEFAULT_PROFILE)
-        rules = [asked] if asked in implemented else implemented
-        if self.m == "policy-digest-signed-under-any":
-            rules = ["evidence-interop/2"]
-        has_policy = "policy_digest" in ref
-        if asked in implemented and asked in SIGNS_POLICY_DIGEST and has_policy \
-                and not HEX64.match(ref["policy_digest"]) and self.m != "policy-digest-form-unchecked":
-            return False
-        for rule in rules:
-            signs = rule in SIGNS_POLICY_DIGEST and has_policy and self.m != "policy-digest-never-signed"
-            members = REFUSAL_THREE + (("policy_digest",) if signs else ())
-            # The rules of the identifier whose input verified apply: v2's makes a signed
-            # policy_digest a digest.
-            meets = not signs or HEX64.match(ref["policy_digest"]) or self.m == "policy-digest-form-unchecked"
-            if verifies(ref["key_id"], ref["sig"], jcs({k: ref[k] for k in members})) and meets:
+        """§6.3: a request for this profile signs policy_digest when present, which must be a digest;
+        one with no profile signs the three members; for any other identifier either input will do."""
+        asked, has_policy = req.get("profile"), "policy_digest" in ref
+        three, four = REFUSAL_THREE, REFUSAL_THREE + ("policy_digest",)
+        if not has_policy or asked is None or self.m == "policy-digest-never-signed":
+            rules = [three]
+        else:
+            rules = [four] if asked == PROFILE else [three, four]
+        if has_policy and self.m == "policy-digest-signed-under-any":
+            rules = [four]
+        for members in rules:
+            if "policy_digest" in members and not HEX64.match(ref["policy_digest"]) \
+                    and self.m != "policy-digest-form-unchecked":
+                continue
+            if verifies(ref["key_id"], ref["sig"], jcs({k: ref[k] for k in members})):
                 return True
         return False
 
@@ -488,7 +471,7 @@ class Verifier:
             "responder_trust": st(ref["key_id"] in self.policy["responder_keys"] or self.m == "refusal-trust-skipped"),
             "responder_key_current": "NOT_CHECKED",
             "request_binding": st(ref["request_digest"] == shx(req_octets)),
-            "reason_registered": st(ref["reason"] in self.reasons(req)),
+            "reason_registered": st(ref["reason"] in REASONS),
             "issued_at_form": st(isinstance(ref.get("issued_at"), str) and TIME.match(ref["issued_at"])),
         }
 
@@ -991,7 +974,7 @@ def test_expected_statuses_are_derived_from_the_inputs(case):
 
 # Each mutant is a plausible verifier defect; at least one case must expose it.
 MUTANTS = {
-    "version-ignored": f"checks an envelope under {V} rules whatever profile it names (§3.3 step 5)",
+    "version-ignored": "checks an envelope under v3 rules whatever profile it names (§3.3 step 5)",
     "binding-skipped": "never compares request_digest with the retained request octets (§7.2)",
     "invariance-ignored": "does not apply §8.1 row 1 when caller_invariance FAILs",
     "is-check-as-supports": "maps a failed native check under the requirement that IS it to row 6",
@@ -1003,14 +986,10 @@ MUTANTS = {
     "is-error-is-transport": "classifies by MCP isError instead of the reply octets (§11.4.5)",
     "absence-key-id-unsigned": "checks an absence record's sig over the refusal's signing input, key_id left out (§6.4)",
 }
-if VERSION >= 1:
-    MUTANTS["reasons-of-the-latest"] = ("checks every refusal against the newest identifier's tokens, whatever "
-                                        "its request asks for (§6.3, §9.1)")
-if VERSION >= 2:
-    MUTANTS["policy-digest-never-signed"] = "leaves policy_digest out of every signing input (§6.3, P-69)"
-    MUTANTS["policy-digest-signed-under-any"] = ("signs policy_digest whatever identifier the request asks for "
-                                                 "(§6.3, P-69)")
-    MUTANTS["policy-digest-form-unchecked"] = "accepts a signed policy_digest that is not a digest (§5.2, §6.3)"
+MUTANTS["policy-digest-never-signed"] = "leaves policy_digest out of every signing input (§6.3, P-69)"
+MUTANTS["policy-digest-signed-under-any"] = ("signs policy_digest whatever identifier the request asks for "
+                                             "(§6.3, P-69)")
+MUTANTS["policy-digest-form-unchecked"] = "accepts a signed policy_digest that is not a digest (§5.2, §6.3)"
 
 
 @pytest.mark.parametrize("mutant", sorted(MUTANTS))
@@ -1206,8 +1185,7 @@ def test_carriage_moves_one_octet_string():
 def _generate(out: Path, set_name: str) -> None:
     for name in HAND_WRITTEN:
         shutil.copyfile(SETS[set_name][0] / name, out / name)
-    subprocess.run([sys.executable, str(GENERATOR), "--set", set_name, "--profile", str(VERSION), "--out", str(out)],
-                   check=True)
+    subprocess.run([sys.executable, str(GENERATOR), "--set", set_name, "--out", str(out)], check=True)
 
 
 @pytest.mark.parametrize("set_name", sorted(SETS))

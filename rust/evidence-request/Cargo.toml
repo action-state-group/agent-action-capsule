@@ -80,6 +80,10 @@ name = "cll_vectors"
 required-features = ["cll"]
 
 [[test]]
+name = "record_payload_vectors"
+required-features = ["cll"]
+
+[[test]]
 name = "cll_material"
 required-features = ["cll"]
 

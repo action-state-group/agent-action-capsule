@@ -263,11 +263,10 @@ impl evidence_request::cll_material::LogKeyPolicy for ListedLogKeys {
             .0
             .iter()
             .any(|(i, s, k)| i == iss && s == sub && k == kid);
-        match <[u8; 32]>::try_from(kid) {
-            Ok(raw) if listed => VerifyingKey::from_bytes(&raw)
-                .map(KeyDecision::Accept)
-                .unwrap_or(KeyDecision::Reject),
-            _ => KeyDecision::Reject,
+        if listed {
+            KeyDecision::Accept(kid.to_vec())
+        } else {
+            KeyDecision::Reject
         }
     }
 }
@@ -304,8 +303,8 @@ fn check_cll(doc: &Value) -> Result<Value, String> {
             } else {
                 eprintln!("{id}: {:?}: {}", report.status, report.detail);
                 Some(match report.detail.split_once(": ") {
-                    Some(("inclusion", _)) if report.status == Status::Fail => "inclusion",
-                    Some(("consistency", _)) if report.status == Status::Fail => "consistency",
+                    Some(("step 13", _)) if report.status == Status::Fail => "inclusion",
+                    Some(("step 12", _)) if report.status == Status::Fail => "consistency",
                     _ => "other",
                 })
             }

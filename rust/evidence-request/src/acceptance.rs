@@ -1,5 +1,5 @@
 //! Acceptance records, receipts and the acceptance finding of the interop
-//! profile (`evidence-interop/0` §11.1).
+//! profile (`evidence-interop/3` §11.1).
 //!
 //! Given the contract version evaluated, the transaction, the two parties'
 //! keys and every acceptance record, acceptance receipt and execution record
@@ -44,23 +44,13 @@ use crate::registry::is_digest;
 use crate::status::Status;
 use crate::time::{parse_rfc3339, UtcTime};
 
-/// The profile identifier the records and receipts carry under
-/// `evidence-interop/0`.
-pub const PROFILE_ID: &str = "evidence-interop/0";
+/// The profile identifier the records and receipts carry.
+pub const PROFILE_ID: &str = crate::envelope::PROFILE;
 
-/// Every identifier whose records and receipts this module checks, each the
-/// same §11.1 (`spec/interop-profile-v1.md` and `-v2.md` change nothing
-/// there).
-pub const PROFILE_IDS: [&str; 3] = [
-    PROFILE_ID,
-    crate::envelope::PROFILE_V1,
-    crate::envelope::PROFILE_V2,
-];
-
-/// Whether a record or receipt naming `profile` is checked: an identifier
-/// this module implements that the caller's policy lists (§3.3 step 5).
+/// Whether a record or receipt naming `profile` is checked: [`PROFILE_ID`],
+/// when the caller's policy lists it (§3.3 step 5).
 fn implements(profile: Option<&str>, implemented: &[&str]) -> bool {
-    profile.is_some_and(|p| PROFILE_IDS.contains(&p) && implemented.contains(&p))
+    profile.is_some_and(|p| p == PROFILE_ID && implemented.contains(&p))
 }
 
 /// The §11.1.7 properties of a candidate, in report order.
@@ -977,8 +967,8 @@ pub fn form_problems(r: &Map<String, Value>) -> Vec<&'static str> {
     let mut out = Vec::new();
     let state = text(r, "state");
     let digest_at = |k: &str| text(r, k).is_some_and(is_digest);
-    if !text(r, "profile").is_some_and(|p| PROFILE_IDS.contains(&p)) {
-        out.push("profile is not evidence-interop/0, /1 or /2");
+    if !text(r, "profile").is_some_and(|p| p == PROFILE_ID) {
+        out.push("profile is not evidence-interop/3");
     }
     if !state.is_some_and(|s| STATES.contains(&s)) {
         out.push("state is not one of the four tokens, exact case");

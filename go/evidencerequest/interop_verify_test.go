@@ -265,7 +265,7 @@ func rowSeven(t *testing.T) (vectorPins, map[string]any, []er.Exchange) {
 			} `json:"inputs"`
 		} `json:"cases"`
 	}
-	readCorpus(t, "interop-profile-v0", &corpus)
+	readCorpus(t, "interop-profile-v3", &corpus)
 	for _, c := range corpus.Cases {
 		if c.ID == "valid-exchange" {
 			return c.Pins, corpus.Contract.Document, []er.Exchange{{Request: c.Inputs.Request.message(t),
@@ -615,7 +615,7 @@ func TestVerifierRefusesNestedArrayHeadsCheaply(t *testing.T) {
 // request naming the surrogate.
 func TestVerifierKeepsARequestsUnpairedSurrogate(t *testing.T) {
 	s, key := signer(t, 1)
-	request := []byte(`{"coverage":{"expected_pin":"` + anchorPin + `"},"nonce":"n","profile":"evidence-interop/0","subject":{"correlation":"deal-\ud800"}}`)
+	request := []byte(`{"coverage":{"expected_pin":"` + anchorPin + `"},"nonce":"n","profile":"evidence-interop/3","subject":{"correlation":"deal-\ud800"}}`)
 	artifact := []byte("{}")
 	env, err := er.Envelope{Profile: er.ProfileID, RequestDigest: er.Digest(request), Subject: er.Subject{Kind: er.SubjectCorrelation, Correlation: "deal-�"},
 		Anchor: er.Anchor{Digest: anchorPin}, ArtifactDigest: er.Digest(artifact), Responder: key, IssuedAt: "2026-10-15T00:00:00Z", Artifact: artifact}.Sign(context.Background(), s)

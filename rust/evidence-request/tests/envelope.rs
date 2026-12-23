@@ -3,12 +3,10 @@
 
 use ed25519_dalek::SigningKey;
 use evidence_request::envelope::{
-    parse_reply, refusal_reasons, sign, sign_with_profile, Anchor, AnchorFreshness, Binding,
-    Envelope, EnvelopeError, EnvelopeParts, Reply, ReplyError, SignError, PROFILE, PROFILE_V1,
-    PROFILE_V2,
+    parse_reply, sign, sign_with_profile, Anchor, AnchorFreshness, Binding, Envelope,
+    EnvelopeError, EnvelopeParts, Reply, ReplyError, SignError, PROFILE,
 };
 use evidence_request::refusal;
-use evidence_request::registry::Reason;
 use evidence_request::request::{Derivation, Subject};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -125,32 +123,6 @@ fn verify_names_what_is_wrong() {
         t.verify_for(&k.verifying_key(), REQUEST),
         Err(EnvelopeError::Profile)
     );
-    // v1 shares the envelope (spec/interop-profile-v1.md §6.2), and the
-    // envelope must name the identifier requested (§3.3 step 5).
-    let v1 = sign_with_profile(PROFILE_V1, REQUEST, parts(), &k).unwrap();
-    assert_eq!(v1.profile, PROFILE_V1);
-    assert_eq!(
-        v1.verify_for_profile(PROFILE_V1, &k.verifying_key(), REQUEST),
-        Ok(())
-    );
-    assert_eq!(
-        v1.verify_for(&k.verifying_key(), REQUEST),
-        Err(EnvelopeError::Profile)
-    );
-    assert_eq!(
-        env.verify_for_profile(PROFILE_V1, &k.verifying_key(), REQUEST),
-        Err(EnvelopeError::Profile)
-    );
-    // So does v2 (spec/interop-profile-v2.md §6.2).
-    let v2 = sign_with_profile(PROFILE_V2, REQUEST, parts(), &k).unwrap();
-    assert_eq!(
-        v2.verify_for_profile(PROFILE_V2, &k.verifying_key(), REQUEST),
-        Ok(())
-    );
-    assert_eq!(
-        v2.verify_for_profile(PROFILE_V1, &k.verifying_key(), REQUEST),
-        Err(EnvelopeError::Profile)
-    );
 }
 
 #[test]
@@ -160,23 +132,6 @@ fn sign_with_profile_refuses_an_unknown_identifier() {
         sign_with_profile("evidence-interop/9", REQUEST, parts(), &k),
         Err(SignError::Profile)
     );
-}
-
-/// Each revision's §9.1: /0 pins ER -01's eight, /1 and /2 ER -02's ten
-/// (v1 §6.3, v2 §6.3).
-#[test]
-fn refusal_reasons_per_identifier() {
-    let v0 = refusal_reasons(PROFILE);
-    let v1 = refusal_reasons(PROFILE_V1);
-    assert_eq!(v0.len(), 8);
-    assert_eq!(v1.len(), 10);
-    assert_eq!(refusal_reasons(PROFILE_V2), v1);
-    for r in [Reason::CapacityExceeded, Reason::RequestUnauthenticated] {
-        assert!(!v0.contains(&r) && v1.contains(&r), "{r}");
-    }
-    assert!(v0.contains(&Reason::PolicyDeclined));
-    // An identifier the crate does not implement: every token of those it does.
-    assert_eq!(refusal_reasons("evidence-interop/9"), v1);
 }
 
 #[test]
@@ -293,21 +248,12 @@ fn parse_reply_reads_only_what_it_can_authenticate() {
 
 /// Re-signing the corpus's own envelopes with its test responder key gives
 /// the corpus octets, in both bindings: the members, their encodings and the
-/// signing input are those of `vectors/interop-profile-v0/` and of its v1
-/// and v2 regenerations.
+/// signing input are those of `vectors/interop-profile-v3/`.
 #[test]
 fn reproduces_the_corpus_envelopes_byte_for_byte() {
     reproduces_corpus_envelopes(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../vectors/interop-profile-v0/vectors.json"
-    ));
-    reproduces_corpus_envelopes(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../vectors/interop-profile-v1/vectors.json"
-    ));
-    reproduces_corpus_envelopes(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../vectors/interop-profile-v2/vectors.json"
+        "/../../vectors/interop-profile-v3/vectors.json"
     ));
 }
 
@@ -408,7 +354,7 @@ fn signed_members_are_never_byte_strings_or_empty_arrays() {
         parse_reply(&octets, Binding::Cbor),
         Err(ReplyError::Encoding(_))
     ));
-    // Nor in policy_digest, which verification reads under v2 (v2 §6.3).
+    // Nor in policy_digest, which verification reads under the profile (§6.3).
     let refusal = ciborium::Value::Map(vec![
         (
             ciborium::Value::Text("reason".into()),
@@ -456,23 +402,21 @@ fn signed_members_are_never_byte_strings_or_empty_arrays() {
     );
 }
 
-/// The refusal cases of `vectors/interop-profile-v2/` (v2 §6.3, §11.5): for
+/// The refusal cases of `vectors/interop-profile-v3/` (§6.3, §11.5): for
 /// each, read the reply as carried and give `refusal_signature` the
-/// verdict the corpus states. The verifier's rule is the refusal API's:
-/// check under the identifier the request asks for when the verifier
-/// implements it, else under each identifier it does implement.
+/// verdict the corpus states.
 #[test]
-fn v2_refusal_signatures_match_the_corpus() {
+fn refusal_signatures_match_the_corpus() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../vectors/interop-profile-v2/vectors.json"
+        "/../../vectors/interop-profile-v3/vectors.json"
     );
     let corpus: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     let mut checked = 0;
     for case in corpus["cases"].as_array().unwrap() {
         let id = case["id"].as_str().unwrap();
         if !(id.starts_with("refusal-policy-digest-")
-            || id.starts_with("refusal-under-v1-")
+            || id.starts_with("refusal-no-profile-")
             || id.starts_with("refusal-unimplemented-identifier-"))
         {
             continue;
@@ -480,7 +424,7 @@ fn v2_refusal_signatures_match_the_corpus() {
         let request = case["inputs"]["request"]["octets_text"].as_str().unwrap();
         let asked = serde_json::from_str::<Value>(request).unwrap()["profile"]
             .as_str()
-            .unwrap_or(PROFILE)
+            .unwrap_or("")
             .to_string();
         let implemented: Vec<&str> = case["pins"]["verification_policy"]["profiles_implemented"]
             .as_array()
@@ -488,11 +432,8 @@ fn v2_refusal_signatures_match_the_corpus() {
             .iter()
             .map(|p| p.as_str().unwrap())
             .collect();
-        let rules: Vec<&str> = if implemented.contains(&asked.as_str()) {
-            vec![asked.as_str()]
-        } else {
-            implemented.clone()
-        };
+        assert_eq!(implemented, [PROFILE], "{id}");
+        let rules = [asked.as_str()];
         let trusted = case["pins"]["trust_policy"]["responder_keys"][0]
             .as_str()
             .unwrap();
@@ -534,7 +475,7 @@ fn v2_refusal_signatures_match_the_corpus() {
             checked += 1;
         }
     }
-    assert_eq!(checked, 13, "the corpus has thirteen v2 refusal cases");
+    assert_eq!(checked, 12, "the corpus has twelve such refusal cases");
 }
 
 /// A `checkpoint_range` subject (ER -03 §3.1) is signed as its range and

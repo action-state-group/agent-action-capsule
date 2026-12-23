@@ -12,12 +12,16 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/internal/ed25519strict"
 )
 
-// Verification-material kinds (profile §6.2.1). They name the Checkpointed
+// Verification-material kinds (profile §6.2.1). The first two name the Checkpointed
 // Local Log mechanism's proof formats and apply to the record subject only.
 const (
-	KindCLLCheckpoint       = "cll-checkpoint"
-	KindCLLInclusionProof   = "cll-inclusion-proof"
-	KindCLLConsistencyProof = "cll-consistency-proof"
+	KindCLLCheckpoint     = "cll-checkpoint"
+	KindCLLInclusionProof = "cll-inclusion-proof"
+	// KindRecordPreimage and KindRecordHeader are the kinds a
+	// record_payload/1 answer adds (§6.2.3): the record as committed, and its
+	// header when the record binds it only by commitment.
+	KindRecordPreimage = "record-preimage"
+	KindRecordHeader   = "record-header"
 )
 
 // Signer produces a raw Ed25519 signature over the exact bytes given, never
@@ -28,13 +32,13 @@ type Signer interface {
 
 // Refusal is a signed answer declining one request (ER §4.2, profile §6.3).
 // The signature covers the JCS of request_digest, reason and issued_at
-// (ERV A7), and under evidence-interop/2 also policy_digest when present
-// (v2 §6.3, P-69); key_id, sig and detail are outside it. A refusal carries
+// (ERV A7), and under ProfileID also policy_digest when present
+// (profile §6.3, P-69); key_id, sig and detail are outside it. A refusal carries
 // no profile member, so which members are signed is a property of the
 // request it answers, and every method that depends on it has an Under or
 // ForProfile form taking the identifier that request asked for. The forms
-// without one read the refusal as evidence-interop/0 does, which is also
-// how ER alone and evidence-interop/1 sign it.
+// without one, and the identifier "", read the refusal as ER alone does: the
+// request named no profile.
 type Refusal struct {
 	RequestDigest string `json:"request_digest"`
 	Reason        string `json:"reason"`
@@ -45,29 +49,28 @@ type Refusal struct {
 	// the answer (ER §4.2, P-6).
 	Detail string `json:"detail,omitempty"`
 	// PolicyDigest is the SHA-256 of the policy document the responder
-	// declares (v2 §6.3), "" when absent. It is signed only under
-	// evidence-interop/2; under /0 and /1 one beside the signed members binds
-	// nothing.
+	// declares (profile §6.3), "" when absent. It is signed only under
+	// ProfileID; under ER alone one beside the signed members binds nothing.
 	PolicyDigest string `json:"policy_digest,omitempty"`
 }
 
-// SigningBody is the exact bytes a refusal signature covers under ER alone,
-// evidence-interop/0 and evidence-interop/1: the three ERV A7 members,
-// whatever else the refusal carries.
+// SigningBody is the exact bytes a refusal signature covers under ER alone:
+// the three ERV A7 members, whatever else the refusal carries.
 func (r Refusal) SigningBody() ([]byte, error) {
-	return r.SigningBodyUnder(ProfileID)
+	return r.SigningBodyUnder("")
 }
 
 // SigningBodyUnder is the signing input of a refusal answering a request
-// that asks for profile (v2 §6.3): JCS of issued_at, reason and
+// that asks for profile (profile §6.3): JCS of issued_at, reason and
 // request_digest, and of policy_digest when present and profile is
-// ProfileIDv2. Any other identifier signs the three ERV A7 members.
+// ProfileID. Any other identifier signs the three ERV A7 members.
 func (r Refusal) SigningBodyUnder(profile string) ([]byte, error) {
 	value, signed := r.Value(), map[string]any{}
-	for _, k := range append(slices.Clone(refusalSigned), refusalSignedWhenPresent[profile]...) {
-		if x, ok := value[k]; ok {
-			signed[k] = x
-		}
+	for _, k := range refusalSigned {
+		signed[k] = value[k]
+	}
+	if x, ok := value["policy_digest"]; ok && profile == ProfileID {
+		signed["policy_digest"] = x
 	}
 	return EncodeJCS(signed)
 }
@@ -75,21 +78,20 @@ func (r Refusal) SigningBodyUnder(profile string) ([]byte, error) {
 // Sign returns r with Sig set to signer's signature over SigningBody. KeyID
 // must already name signer's public key; it and the signature must have the
 // Ed25519 forms, or Sign returns ErrInvalid. A refusal with a PolicyDigest is
-// refused: under evidence-interop/0 and /1 it would ride unsigned; SignUnder
-// with ProfileIDv2 signs it.
+// refused: it would ride unsigned; SignUnder with ProfileID signs it.
 func (r Refusal) Sign(ctx context.Context, signer Signer) (Refusal, error) {
-	return r.SignUnder(ctx, signer, ProfileID)
+	return r.SignUnder(ctx, signer, "")
 }
 
 // SignUnder is Sign for a refusal answering a request that asks for
 // profile, over SigningBodyUnder. A PolicyDigest is signed with the rest, so
-// it needs profile ProfileIDv2 and must be a digest (v2 §6.3); otherwise
+// it needs profile ProfileID and must be a digest (profile §6.3); otherwise
 // SignUnder returns ErrInvalid instead of building a refusal whose
 // policy_digest binds nothing or is malformed.
 func (r Refusal) SignUnder(ctx context.Context, signer Signer, profile string) (Refusal, error) {
 	if r.PolicyDigest != "" {
-		if profile != ProfileIDv2 {
-			return Refusal{}, fmt.Errorf("%w: policy_digest is signed only under %s; the request asked for %q", ErrInvalid, ProfileIDv2, profile)
+		if profile != ProfileID {
+			return Refusal{}, fmt.Errorf("%w: policy_digest is signed only under %s; the request asked for %q", ErrInvalid, ProfileID, profile)
 		}
 		if !IsDigest(r.PolicyDigest) {
 			return Refusal{}, fmt.Errorf("%w: policy_digest is not 64 lowercase hex characters", ErrInvalid)
@@ -113,15 +115,14 @@ func (r Refusal) SignUnder(ctx context.Context, signer Signer, profile string) (
 // (ERV A13). It is not authentication: anyone can name their own key.
 // VerifyFor is.
 func (r Refusal) Verify() error {
-	return r.VerifyUnder(ProfileID)
+	return r.VerifyUnder("")
 }
 
 // VerifyUnder is Verify for a refusal answering a request that asks for
-// profile (v2 §6.3). Under ProfileIDv2 the signature covers PolicyDigest
+// profile (profile §6.3). Under ProfileID the signature covers PolicyDigest
 // when present, and a PolicyDigest that is not a digest fails it: the signed
 // member is malformed. For an identifier this package does not implement,
-// the signature verifies when it does over the signing input of any
-// identifier the package implements.
+// the signature verifies when it does over either signing input.
 func (r Refusal) VerifyUnder(profile string) error {
 	sig, err := hex.DecodeString(r.Sig)
 	if err != nil || len(sig) != ed25519.SignatureSize || hex.EncodeToString(sig) != r.Sig {
@@ -129,9 +130,9 @@ func (r Refusal) VerifyUnder(profile string) error {
 	}
 	value := r.Value()
 	if refusalPolicyDigestMalformed(value, profile, Profiles) {
-		return fmt.Errorf("%w: policy_digest is signed under %s and is not a digest", ErrInvalid, ProfileIDv2)
+		return fmt.Errorf("%w: policy_digest is signed under %s and is not a digest", ErrInvalid, ProfileID)
 	}
-	verified, wellFormed := refusalSignatureHolds(value, profile, Profiles, func(body []byte) bool {
+	verified, wellFormed := refusalSignatureHolds(value, askedProfile(profile), Profiles, func(body []byte) bool {
 		return VerifySignature(r.KeyID, body, sig) == nil
 	})
 	switch {
@@ -146,19 +147,16 @@ func (r Refusal) VerifyUnder(profile string) error {
 // VerifyFor authenticates the refusal as the answer of the responder whose
 // key is responderKey (lowercase hex) to the request whose digest is
 // requestDigest: the key and the digest must be those, the signature must
-// verify, and the refusal must conform under evidence-interop/0, so a refusal
-// with one of the two -02 reasons is ErrInvalid here. For a refusal answering
-// a request under another identifier use VerifyForProfile; a caller that
-// reads ER -02 alone uses CheckRefusal.
+// verify, and the refusal must conform. It reads the refusal as ER alone does;
+// for one answering a request that names a profile use VerifyForProfile.
 func (r Refusal) VerifyFor(responderKey, requestDigest string) error {
-	return r.VerifyForProfile(ProfileID, responderKey, requestDigest)
+	return r.VerifyForProfile("", responderKey, requestDigest)
 }
 
 // VerifyForProfile is VerifyFor for a refusal answering a request that asks
 // for profile: its signature is checked under that identifier (VerifyUnder),
-// so an evidence-interop/2 request's refusal signs its policy_digest, and it
-// must conform under it (ConformingUnder), so capacity_exceeded is accepted
-// for an evidence-interop/1 or /2 request.
+// so a ProfileID request's refusal signs its policy_digest, and it must
+// conform under it (ConformingUnder).
 func (r Refusal) VerifyForProfile(profile, responderKey, requestDigest string) error {
 	if r.KeyID != responderKey || r.RequestDigest != requestDigest {
 		return fmt.Errorf("%w: refusal is not for this request under the pinned responder key", ErrInvalid)
@@ -167,30 +165,27 @@ func (r Refusal) VerifyForProfile(profile, responderKey, requestDigest string) e
 		return err
 	}
 	if !r.ConformingUnder(profile) {
-		return fmt.Errorf("%w: refusal does not conform under %s", ErrInvalid, profile)
+		return fmt.Errorf("%w: refusal does not conform under %q", ErrInvalid, profile)
 	}
 	return nil
 }
 
 // Conforming reports whether a verified refusal is a conforming one under
-// evidence-interop/0: exactly one registered reason, exact case, and
+// ER alone: exactly one registered reason, exact case, and
 // well-formed members (profile §7.2 reason_registered, issued_at_form).
 // issued_at is the profile's seconds form (§5.2); CheckRefusal reads it as
-// the request draft alone does. The reasons are /0's eight (§9.1), not the
-// ten of ER -02; ConformingUnder checks a refusal to a request under another
-// identifier.
+// the request draft alone does. The reasons are the ten of §9.1.
+// ConformingUnder checks a refusal to a request that names a profile.
 func (r Refusal) Conforming() bool {
-	return r.ConformingUnder(ProfileID)
+	return r.ConformingUnder("")
 }
 
 // ConformingUnder is Conforming for a refusal answering a request that asks
-// for profile (v1 §6.3): its reason is checked against that identifier's
-// §9.1 tokens, or, for an identifier this package does not implement,
-// against every token of those it does. Under ProfileIDv2 a PolicyDigest,
-// being signed, must also be a digest (v2 §6.3).
+// for profile. Under ProfileID a PolicyDigest, being signed, must also be a
+// digest (profile §6.3).
 func (r Refusal) ConformingUnder(profile string) bool {
 	_, timeOK := ParseProfileTime(r.IssuedAt)
-	return slices.Contains(refusalReasonsFor(profile, Profiles), r.Reason) && timeOK && IsDigest(r.RequestDigest) &&
+	return slices.Contains(RefusalReasons, r.Reason) && timeOK && IsDigest(r.RequestDigest) &&
 		!refusalPolicyDigestMalformed(r.Value(), profile, Profiles)
 }
 
@@ -331,8 +326,8 @@ func (e Envelope) Value() map[string]any {
 // the artifact hashes to the signed digest, and that each verification item
 // hashes to the digest at its position. It does not decide whether the key
 // is trusted or whether the artifact answers the request, and it does not
-// compare e.Profile with the identifier the request asked for (ProfileID when
-// it named none, profile §3.3 step 5): the Verifier does, and so must a
+// compare e.Profile with the identifier the request asked for (profile §3.3
+// step 5): the Verifier does, and so must a
 // caller that accepts an envelope with Verify alone.
 func (e Envelope) Verify() error {
 	body, err := e.SigningBody()
@@ -362,7 +357,7 @@ func (e Envelope) Verify() error {
 
 // VerifySignature checks an Ed25519 signature under a key given as the
 // lowercase hex of its raw 32 octets, under strict Ed25519 (A and R canonical
-// and not of small order, S < L), as ProfileIDv2 requires and as the Python
+// and not of small order, S < L), as the profile requires and as the Python
 // and Rust implementations verify. crypto/ed25519 alone accepts a small-order
 // key, which verifies a forged signature over any message (#322).
 func VerifySignature(publicKeyHex string, message, signature []byte) error {
@@ -460,7 +455,7 @@ func textMembers(fields map[string]any, required []string, optional []string) (m
 
 func readRefusal(fields map[string]any) (Refusal, error) {
 	// policy_digest is read as carried: whether it is signed, and so must be
-	// a digest, depends on the request (v2 §6.3), so VerifyUnder and
+	// a digest, depends on the request (profile §6.3), so VerifyUnder and
 	// ConformingUnder judge it. One that is not text has no Refusal form;
 	// CheckRefusalUnder reads such an object.
 	text, err := textMembers(fields, []string{"request_digest", "reason", "issued_at", "key_id", "sig"}, []string{"detail", "policy_digest"})
@@ -570,15 +565,15 @@ type RefusalCheck struct {
 // does, over the three ERV A7 members; CheckRefusalUnder reads one answering
 // a request under a named identifier.
 func CheckRefusal(m Message) RefusalCheck {
-	return CheckRefusalUnder(m, ProfileID)
+	return CheckRefusalUnder(m, "")
 }
 
 // CheckRefusalUnder is CheckRefusal for a refusal answering a request that
-// asks for profile (v2 §6.3): under ProfileIDv2 a policy_digest the refusal
+// asks for profile (profile §6.3): under ProfileID a policy_digest the refusal
 // carries is signed, and one that is not a digest makes it not Conformant;
 // under any other identifier it is outside the signature. For an identifier
 // this package does not implement, SignatureValid holds when the signature
-// verifies over the signing input of any identifier it implements.
+// verifies over either signing input.
 func CheckRefusalUnder(m Message, profile string) RefusalCheck {
 	root, err := Decode(m)
 	fields, ok := root.(map[string]any)
@@ -595,7 +590,7 @@ func CheckRefusalUnder(m Message, profile string) RefusalCheck {
 	sig, sigErr := hex.DecodeString(sigText)
 	wellFormed := false
 	if keyOK && sigOK && sigErr == nil && len(sig) == ed25519.SignatureSize && hex.EncodeToString(sig) == sigText {
-		check.SignatureValid, wellFormed = refusalSignatureHolds(fields, profile, Profiles, func(body []byte) bool {
+		check.SignatureValid, wellFormed = refusalSignatureHolds(fields, askedProfile(profile), Profiles, func(body []byte) bool {
 			return VerifySignature(keyID, body, sig) == nil
 		})
 	}

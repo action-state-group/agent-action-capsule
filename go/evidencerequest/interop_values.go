@@ -22,9 +22,13 @@ const (
 	StatusInconclusive = "INCONCLUSIVE"
 )
 
-// CLLKinds are the three verification material kinds this revision
-// registers (profile §6.2.1).
-var CLLKinds = []string{KindCLLCheckpoint, KindCLLInclusionProof, KindCLLConsistencyProof}
+// CLLKinds are the verification material kinds of a Checkpointed Local Log
+// anchor (profile §6.2.1). MaterialKinds adds the two of a record_payload/1
+// answer (§6.2.3).
+var (
+	CLLKinds      = []string{KindCLLCheckpoint, KindCLLInclusionProof}
+	MaterialKinds = []string{KindCLLCheckpoint, KindCLLInclusionProof, KindRecordPreimage, KindRecordHeader}
+)
 
 // PropertyReport is one checked property: its name, its §7.1 status, the
 // method used and an optional detail (profile §7.1).
@@ -242,7 +246,7 @@ var hex128 = regexp.MustCompile(`^[0-9a-f]{128}$`)
 
 // EnvelopeSigningInput is the artifact response envelope's signing input
 // (interop profile §6.2): UTF-8 of JCS of the signed members that are
-// present. v1 and v2 change no envelope signing input. It is nil when JCS
+// present. It is nil when JCS
 // cannot represent them.
 func EnvelopeSigningInput(env map[string]any) []byte {
 	signed := map[string]any{}

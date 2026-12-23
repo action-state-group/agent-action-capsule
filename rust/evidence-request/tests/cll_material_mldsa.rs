@@ -2,12 +2,12 @@
 //! `cll_material::check_history_card_2_with_keys`: history cards whose
 //! checkpoints are signed with Ed25519 (-8, -19), ML-DSA-65 (-49) or
 //! ML-DSA-87 (-50), checked under trusted keys per log. The cards are built
-//! with checkpointed-local-log's own -01 writer and signers, and again with
+//! with checkpointed-local-log's own writer and signers, and again with
 //! the profile's form re-signed without a content type.
 
 use ciborium::Value as C;
 use cll::checkpoint::{
-    cut_checkpoint_legacy, CheckpointSigner, MlDsaAlgorithm, MlDsaSigner, ALG_ED25519, ALG_EDDSA,
+    cut_checkpoint, CheckpointSigner, MlDsaAlgorithm, MlDsaSigner, ALG_ED25519, ALG_EDDSA,
     ALG_ML_DSA_65, ALG_ML_DSA_87,
 };
 use cll::mmr::{add_leaf, leaf_hash, node_count, MemoryNodeStore};
@@ -66,15 +66,14 @@ fn trusted(signer: &dyn CheckpointSigner, log: &str) -> TrustedKey {
     }
 }
 
-/// A first checkpoint (prev_size 0) over three entries in the -01 claim
-/// form, as checkpointed-local-log's legacy writer signs it (with its
-/// content type).
-fn legacy_checkpoint(signer: &dyn CheckpointSigner) -> Vec<u8> {
+/// A first checkpoint (prev_size 0) over three entries, as
+/// checkpointed-local-log's writer signs it (with its content type).
+fn written_checkpoint(signer: &dyn CheckpointSigner) -> Vec<u8> {
     let mut nodes = MemoryNodeStore::default();
     for i in 0..3u8 {
         add_leaf(&mut nodes, leaf_hash(&[i; 32])).unwrap();
     }
-    cut_checkpoint_legacy(&nodes, node_count(3), 0, LOG, AT, signer)
+    cut_checkpoint(&nodes, node_count(3), 0, LOG, AT, signer)
         .unwrap()
         .statement
         .unwrap()
@@ -170,14 +169,14 @@ fn keyed(checkpoint: &[u8], keys: &[TrustedKey]) -> Option<&'static str> {
 fn each_algorithm_verifies_in_both_forms() {
     for signer in signers() {
         let alg = signer.algorithm();
-        let legacy = legacy_checkpoint(signer.as_ref());
-        let profile = profile_form(&legacy, signer.as_ref());
+        let written = written_checkpoint(signer.as_ref());
+        let profile = profile_form(&written, signer.as_ref());
         // A key for another log, listed first, changes nothing.
         let keys = [
             trusted(signer.as_ref(), "https://log.example/other"),
             trusted(signer.as_ref(), LOG),
         ];
-        assert_eq!(keyed(&legacy, &keys), None, "alg {alg}, legacy writer");
+        assert_eq!(keyed(&written, &keys), None, "alg {alg}, writer form");
         assert_eq!(keyed(&profile, &keys), None, "alg {alg}, profile form");
     }
 }
@@ -186,7 +185,7 @@ fn each_algorithm_verifies_in_both_forms() {
 fn the_unkeyed_check_keeps_to_eddsa() {
     for signer in signers() {
         let alg = signer.algorithm();
-        let (card, anchor) = card(&legacy_checkpoint(signer.as_ref()));
+        let (card, anchor) = card(&written_checkpoint(signer.as_ref()));
         let log_keys = [hex::encode(signer.public_key())];
         let want = if alg == ALG_EDDSA { None } else { INVALID };
         assert_eq!(
@@ -206,7 +205,7 @@ fn another_key_of_the_same_algorithm_does_not_verify() {
         ml_dsa(MlDsaAlgorithm::MlDsa87, 8),
     ];
     for (signer, other) in signers().iter().zip(&others) {
-        let checkpoint = legacy_checkpoint(signer.as_ref());
+        let checkpoint = written_checkpoint(signer.as_ref());
         let alg = signer.algorithm();
         assert_eq!(
             keyed(&checkpoint, &[trusted(other.as_ref(), LOG)]),
@@ -219,7 +218,7 @@ fn another_key_of_the_same_algorithm_does_not_verify() {
 #[test]
 fn a_key_trusted_only_for_another_log_does_not_verify() {
     for signer in signers() {
-        let checkpoint = legacy_checkpoint(signer.as_ref());
+        let checkpoint = written_checkpoint(signer.as_ref());
         let alg = signer.algorithm();
         let keys = [trusted(signer.as_ref(), "https://log.example/other")];
         assert_eq!(keyed(&checkpoint, &keys), INVALID, "alg {alg}");
@@ -229,7 +228,7 @@ fn a_key_trusted_only_for_another_log_does_not_verify() {
 #[test]
 fn no_key_trusts_nothing() {
     for signer in signers() {
-        let checkpoint = legacy_checkpoint(signer.as_ref());
+        let checkpoint = written_checkpoint(signer.as_ref());
         assert_eq!(
             keyed(&checkpoint, &[]),
             INVALID,
@@ -250,9 +249,9 @@ fn a_kid_that_is_not_the_signing_keys_does_not_verify() {
             _ => ed25519(9, alg),
         };
         let theirs = trusted(theirs_signer.as_ref(), LOG);
-        let legacy = legacy_checkpoint(signer.as_ref());
+        let written = written_checkpoint(signer.as_ref());
         // Signed by this key, naming another trusted key.
-        let named_other = resigned(&legacy, signer.as_ref(), |h| {
+        let named_other = resigned(&written, signer.as_ref(), |h| {
             set(h, 4, C::Bytes(theirs.key_id(alg).unwrap()))
         });
         assert_eq!(
@@ -265,7 +264,7 @@ fn a_kid_that_is_not_the_signing_keys_does_not_verify() {
         // kid is.
         let other_form = Sha256::digest(&mine.public_key).to_vec();
         assert_ne!(Some(&other_form), mine.key_id(alg).as_ref(), "alg {alg}");
-        let wrong_form = resigned(&legacy, signer.as_ref(), |h| {
+        let wrong_form = resigned(&written, signer.as_ref(), |h| {
             set(h, 4, C::Bytes(other_form))
         });
         assert_eq!(
@@ -281,7 +280,7 @@ fn an_ml_dsa_65_signature_under_the_ml_dsa_87_alg_does_not_verify() {
     let signer65 = ml_dsa(MlDsaAlgorithm::MlDsa65, 7);
     let key87 = trusted(ml_dsa(MlDsaAlgorithm::MlDsa87, 7).as_ref(), LOG);
     let statement = resigned(
-        &legacy_checkpoint(signer65.as_ref()),
+        &written_checkpoint(signer65.as_ref()),
         signer65.as_ref(),
         |h| {
             set(h, 1, label(ALG_ML_DSA_87));
@@ -294,8 +293,8 @@ fn an_ml_dsa_65_signature_under_the_ml_dsa_87_alg_does_not_verify() {
 #[test]
 fn crit_is_refused_even_when_signed() {
     for signer in signers() {
-        let legacy = legacy_checkpoint(signer.as_ref());
-        let statement = resigned(&legacy, signer.as_ref(), |h| {
+        let written = written_checkpoint(signer.as_ref());
+        let statement = resigned(&written, signer.as_ref(), |h| {
             set(h, 2, C::Array(vec![label(1)]))
         });
         let keys = [trusted(signer.as_ref(), LOG)];
@@ -313,7 +312,7 @@ fn an_unknown_alg_is_refused_even_when_signed() {
     // ES256 (-7) in the header, signed correctly by an Ed25519 key whose raw
     // key is the kid.
     let signer = ed25519(7, ALG_EDDSA);
-    let statement = resigned(&legacy_checkpoint(signer.as_ref()), signer.as_ref(), |h| {
+    let statement = resigned(&written_checkpoint(signer.as_ref()), signer.as_ref(), |h| {
         set(h, 1, label(-7))
     });
     assert_eq!(keyed(&statement, &[trusted(signer.as_ref(), LOG)]), INVALID);
@@ -322,7 +321,7 @@ fn an_unknown_alg_is_refused_even_when_signed() {
 #[test]
 fn a_changed_signature_does_not_verify() {
     for signer in signers() {
-        let mut checkpoint = legacy_checkpoint(signer.as_ref());
+        let mut checkpoint = written_checkpoint(signer.as_ref());
         let last = checkpoint.len() - 1;
         checkpoint[last] ^= 1;
         let keys = [trusted(signer.as_ref(), LOG)];

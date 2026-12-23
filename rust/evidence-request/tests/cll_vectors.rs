@@ -1,10 +1,9 @@
 //! `cll_material::check_anchor_inclusion` and `Envelope::verify` against the
-//! interop profile's conformance vectors (`vectors/interop-profile-v0/`):
+//! interop profile's conformance vectors (`vectors/interop-profile-v3/`):
 //! for every envelope reply, the `anchor_inclusion` status the corpus states,
 //! and `verify` passing exactly when `envelope_signature`, `artifact_digest`
 //! and `verification_binding` all do.
 
-use ed25519_dalek::VerifyingKey;
 use evidence_request::cll_material::{check_anchor_inclusion, KeyDecision, LogKeyPolicy, Status};
 use evidence_request::envelope::{parse_reply, Binding, Reply};
 use serde_json::Value;
@@ -19,11 +18,10 @@ impl LogKeyPolicy for Pins {
             .0
             .iter()
             .any(|(i, s, k)| i == iss && s == sub && *k == kid_hex);
-        match (listed, <[u8; 32]>::try_from(kid)) {
-            (true, Ok(raw)) => {
-                VerifyingKey::from_bytes(&raw).map_or(KeyDecision::Reject, KeyDecision::Accept)
-            }
-            _ => KeyDecision::Reject,
+        if listed {
+            KeyDecision::Accept(kid.to_vec())
+        } else {
+            KeyDecision::Reject
         }
     }
 }
@@ -43,23 +41,7 @@ fn status(name: &str) -> Status {
 fn anchor_inclusion_matches_the_corpus() {
     anchor_inclusion_matches(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../vectors/interop-profile-v0/vectors.json"
-    ));
-}
-
-#[test]
-fn anchor_inclusion_matches_the_v1_corpus() {
-    anchor_inclusion_matches(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../vectors/interop-profile-v1/vectors.json"
-    ));
-}
-
-#[test]
-fn anchor_inclusion_matches_the_v2_corpus() {
-    anchor_inclusion_matches(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../vectors/interop-profile-v2/vectors.json"
+        "/../../vectors/interop-profile-v3/vectors.json"
     ));
 }
 
@@ -154,7 +136,7 @@ fn anchor_inclusion_matches(path: &str) {
                 assert!(got
                     .method
                     .unwrap()
-                    .starts_with("CLL-01 checkpoint (Ed25519) + MMR-02 inclusion"));
+                    .starts_with("CLL-04 checkpoint (Ed25519) + MMR-01 inclusion"));
             }
         }
     }

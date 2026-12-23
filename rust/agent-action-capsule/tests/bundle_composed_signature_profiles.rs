@@ -2,7 +2,7 @@
 //! The carried signature profiles of `composed/v1` (bundle -03, "Carried
 //! Signature Profiles"; #676): `vectors/bundle/composed-signature-profiles/`,
 //! read as `go/bundle/carried_signatures_test.go` reads it, and the four
-//! strict-Ed25519 cases of `vectors/interop-profile-v1/`.
+//! strict-Ed25519 cases of `vectors/interop-profile-v3/`.
 
 use agent_action_capsule::bundle::{
     artifact_response_signing_input, carried_refusal_profile, carried_response_profile,
@@ -149,8 +149,8 @@ fn composed_cases() {
 }
 
 #[test]
-fn interop_v1_forgeries() {
-    let file = read("vectors/interop-profile-v1/vectors.json");
+fn interop_v3_forgeries() {
+    let file = read("vectors/interop-profile-v3/vectors.json");
     let reply = |id: &str| -> Map<String, Value> {
         let case = file["cases"]
             .as_array()

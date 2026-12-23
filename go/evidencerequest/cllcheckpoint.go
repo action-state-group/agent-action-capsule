@@ -54,6 +54,19 @@ func DecodeCLLCheckpoint(octets []byte) (*CLLCheckpoint, error) {
 	return &CLLCheckpoint{Key: kid, Iss: cp.iss, Sub: cp.sub, IssuedAt: cp.issuedAt, LogSize: cp.logSize, Commitment: cp.commitment, cp: cp}, nil
 }
 
+// VerifyConsistency checks the statement's own consistency_proof: that its
+// commitment extends its prev_commitment (step 12; CLL §4.4 steps 6 to 8).
+// The value must come from DecodeCLLCheckpoint.
+func (c *CLLCheckpoint) VerifyConsistency() error {
+	if c == nil || c.cp == nil {
+		return errors.Join(ErrInvalid, errors.New("the checkpoint was not decoded"))
+	}
+	if failure := c.cp.embeddedConsistencyFailure(); failure != "" {
+		return fmt.Errorf("%w: %s", ErrInvalid, failure)
+	}
+	return nil
+}
+
 // VerifySignature checks the statement's COSE_Sign1 signature (step 10)
 // under the kid of its protected header. The value must come from
 // DecodeCLLCheckpoint.

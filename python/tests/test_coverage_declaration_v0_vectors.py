@@ -3,7 +3,7 @@
 
 Every case is run from its inputs alone:
 
-- Each exchange goes through the reference verifier for ``evidence-interop/0``
+- Each exchange goes through the reference verifier for ``evidence-interop/3``
   (``agent_action_capsule.interop_profile``), and the test applies the History profile's §6.1.
 - The History properties of the History profile's §6.2 come from an evaluator written here.
 - So do the coverage properties, the report and the aggregate rule of IP §6.7.2, §6.7.3 and
@@ -392,9 +392,8 @@ def test_corpus_shape_and_pins():
     for case in CASES:
         pins = case["pins"]
         assert pins["contract_digest"] == DATA["contract"]["contract_digest"]
-        assert pins["verification_policy"] == {"online": False, "profiles_implemented": ["evidence-interop/0"],
-                                               "kinds_implemented": ["cll-checkpoint", "cll-inclusion-proof",
-                                                                     "cll-consistency-proof"]}
+        assert pins["verification_policy"] == {"online": False, "profiles_implemented": ["evidence-interop/3"],
+                                               "kinds_implemented": ["cll-checkpoint", "cll-inclusion-proof"]}
         assert case["source"] == "responder" or case["source"].startswith("derived: ")
 
 
@@ -413,13 +412,19 @@ def test_test_keys_derive_from_their_labels():
         assert priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex() == k["public"]
 
 
-def test_responder_cases_carry_the_run_octets_unchanged():
+def test_responder_cases_carry_the_run_exchanges_reasked_under_v3():
+    """The run was recorded under evidence-interop/0. Its exchanges are carried with only the
+    identifier changed, and with it the request digest and the signature."""
+    def recorded(exchange: dict) -> tuple[bytes, bytes]:
+        request, reply = (json.loads(exchange[part]["octets_text"]) for part in ("request", "reply"))
+        return (jcs({k: v for k, v in request.items() if k != "profile"}),
+                jcs({k: v for k, v in reply.items() if k not in ("profile", "request_digest", "sig")}))
+
     run = json.loads((ROOT / "vectors" / DATA["run"]["path"]).read_text(encoding="utf-8"))
-    carried = {(e["request"]["octets_text"], e["reply"]["octets_text"]) for e in run["exchanges"]}
+    carried = {recorded(e) for e in run["exchanges"]}
     for case in SET_CASES:
         if case["source"] == "responder":
-            assert all((x["request"]["octets_text"], x["reply"]["octets_text"]) in carried
-                       for x in case["inputs"]["exchanges"]), case["id"]
+            assert all(recorded(x) in carried for x in case["inputs"]["exchanges"]), case["id"]
             assert jcs(case["inputs"]["definition"]).decode() == run["definitions"]["basic"], case["id"]
 
 

@@ -14,7 +14,8 @@ import (
 )
 
 // testdata/real-history-card.json is a History a real evidencebook v0.13.2
-// Book answered: its history_card/1 carries each checkpoint as a hex
+// Book answered, moved once to evidence-interop/3 and CLL -04 checkpoints and
+// re-signed under test keys (its source member): its history_card/1 carries each checkpoint as a hex
 // cll-checkpoint statement with a consistency proof from the one before
 // (ER §8.1), not the vectors' JSON form.
 
@@ -40,7 +41,7 @@ func loadReal(t *testing.T) realCard {
 func (c realCard) evaluate(t *testing.T, logKey string, reply []byte) inferencehistory.Result {
 	t.Helper()
 	v, err := evidencerequest.NewVerifier(evidencerequest.TrustPolicy{ResponderKeys: []string{c.ResponderKey}},
-		evidencerequest.VerificationPolicy{ProfilesImplemented: []string{"evidence-interop/0"}, KindsImplemented: evidencerequest.CLLKinds},
+		evidencerequest.VerificationPolicy{ProfilesImplemented: []string{evidencerequest.ProfileID}, KindsImplemented: evidencerequest.CLLKinds},
 		c.EvaluationTime, c.Contract)
 	require.NoError(t, err)
 	r, err := inferencehistory.Evaluate(v, inferencehistory.Pins{LogKeys: []string{logKey}}, decode(t, c.Definition),

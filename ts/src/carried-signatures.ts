@@ -47,7 +47,7 @@ const bytes = (hex: string): Uint8Array =>
 /**
  * The profile a carried refusal is read in: one that carries `sig` and no
  * `signature` is in {@link THREE_MEMBER_REFUSAL}, unless it also carries
- * `policy_digest` (an evidence-interop/2 refusal may sign it), in which case
+ * `policy_digest` (an evidence-interop/3 refusal may sign it), in which case
  * it is in none of these profiles (`undefined`); every other refusal is in
  * {@link WHOLE_REFUSAL}. Presence decides; a `null` member is present.
  */

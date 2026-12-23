@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Reference verifier for the Minimum Evidence Interoperability Profile, ``evidence-interop/0``
-(``spec/interop-profile-v0.md``), ``evidence-interop/1`` (``spec/interop-profile-v1.md``) and
-``evidence-interop/2`` (``spec/interop-profile-v2.md``). Each exchange is checked under the
-identifier it names; v1 differs in its refusal reasons (§9.1, §8.1), and v2 in a refusal that signs
-its ``policy_digest`` (§6.3).
+"""Reference verifier for the Minimum Evidence Interoperability Profile, ``evidence-interop/3``
+(``spec/interop-profile-v3.md``). The earlier identifiers are superseded and not implemented.
 
 - :class:`InteropVerifier` checks evidence-request exchanges: per-property statuses with the
   method used (§7), ``caller_invariance`` across every envelope held, ``native_check`` of a
@@ -25,8 +22,6 @@ from ._common import (
     PASS,
     PROFILE_ID,
     PROFILE_IDS,
-    PROFILE_V1,
-    PROFILE_V2,
     STATUSES,
     PropertyReport,
     TrustPolicy,
@@ -46,7 +41,7 @@ from .exchange import (
 from .lifecycle import HeldRecord, LifecycleResult, evaluate_lifecycle
 
 __all__ = [
-    "PROFILE_ID", "PROFILE_V1", "PROFILE_V2", "PROFILE_IDS", "PASS", "FAIL", "NOT_PRESENT", "NOT_CHECKED", "INCONCLUSIVE", "STATUSES",
+    "PROFILE_ID", "PROFILE_IDS", "PASS", "FAIL", "NOT_PRESENT", "NOT_CHECKED", "INCONCLUSIVE", "STATUSES",
     "PropertyReport", "TrustPolicy", "VerificationPolicy",
     "InteropVerifier", "Exchange", "Message", "ForeignObject", "ReplyResult", "RequirementResult",
     "ExchangeResult", "VerificationResult",

@@ -4,7 +4,7 @@
 :meth:`Envelope.verify`, :meth:`Envelope.verify_for` and the Checkpointed Local
 Log material checks.
 
-The envelope corpus is ``vectors/interop-profile-v0/``, the one Go and Rust
+The envelope corpus is ``vectors/interop-profile-v3/``, the one Go and Rust
 check against: every envelope reply in it verifies exactly when the corpus
 says its signature and digests PASS, and gets the ``anchor_inclusion`` status
 the corpus states. The MMR proof checks are also run against the
@@ -28,9 +28,7 @@ pytest.importorskip("cryptography")
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat  # noqa: E402
 
-CORPORA = [Path(__file__).resolve().parents[2] / "vectors" / name / "vectors.json"
-           for name in ("interop-profile-v0", "interop-profile-v1")]
-CORPUS = CORPORA[0]
+CORPUS = Path(__file__).resolve().parents[2] / "vectors" / "interop-profile-v3" / "vectors.json"
 
 
 class _SeedSigner:
@@ -186,18 +184,16 @@ def test_verify_for_binds_profile_responder_and_request():
         env.verify_for(REQUEST, OTHER.key_id)
     with pytest.raises(er.VerificationError, match="request_digest"):
         env.verify_for(REQUEST + b" ", SIGNER.key_id)
-    v1 = er.Envelope(**{**{f.name: getattr(env, f.name) for f in dataclasses.fields(env)},
-                        "profile": "evidence-interop/1", "sig": ""})
-    v1 = dataclasses.replace(v1, sig=SIGNER.sign(v1.signing_body())[0])
-    v1.verify()
-    # §3.3 step 5: the envelope must name the identifier requested; a request with none asks for /0.
-    v1.verify_for(REQUEST, SIGNER.key_id, profile="evidence-interop/1")
+    older = er.Envelope(**{**{f.name: getattr(env, f.name) for f in dataclasses.fields(env)},
+                           "profile": "evidence-interop/2", "sig": ""})
+    older = dataclasses.replace(older, sig=SIGNER.sign(older.signing_body())[0])
+    older.verify()
+    # §3.3 step 5: the envelope must name the identifier the request named.
     with pytest.raises(er.VerificationError, match="profile"):
-        v1.verify_for(REQUEST, SIGNER.key_id)
-    with pytest.raises(er.VerificationError, match="profile"):
-        env.verify_for(REQUEST, SIGNER.key_id, profile="evidence-interop/1")
-    with pytest.raises(ValueError, match="profile"):
-        env.verify_for(REQUEST, SIGNER.key_id, profile="evidence-interop/9")
+        older.verify_for(REQUEST, SIGNER.key_id)
+    for retired in ("evidence-interop/2", "evidence-interop/9"):
+        with pytest.raises(ValueError, match="profile"):
+            env.verify_for(REQUEST, SIGNER.key_id, profile=retired)
 
 
 # --- parse_reply refusals ---------------------------------------------------------------
@@ -296,8 +292,8 @@ def test_a_cbor_frame_need_not_be_deterministic():
 # --- the interop profile corpus ----------------------------------------------------------
 
 
-def _corpus_replies(path: Path = CORPUS):
-    corpus = json.loads(path.read_text())
+def _corpus_replies():
+    corpus = json.loads(CORPUS.read_text())
     for case in corpus["cases"]:
         expected = case["expected"].get("replies") or []
         for i, (reply, want) in enumerate(zip(case["inputs"].get("replies") or [], expected)):
@@ -305,10 +301,9 @@ def _corpus_replies(path: Path = CORPUS):
                 yield case, i, reply, want["properties"]
 
 
-@pytest.mark.parametrize("path", CORPORA, ids=lambda p: p.parent.name)
-def test_corpus_envelopes_verify_and_check_anchor_inclusion(path):
+def test_corpus_envelopes_verify_and_check_anchor_inclusion():
     checked = passed = 0
-    for case, i, reply, props in _corpus_replies(path):
+    for case, i, reply, props in _corpus_replies():
         where = f"{case['id']} reply {i}"
         octets = reply["octets_text"].encode() if "octets_text" in reply else bytes.fromhex(reply["octets_hex"])
         binding = "cbor" if reply["media_type"] == "application/cbor" else "json"
@@ -339,7 +334,7 @@ def test_corpus_envelopes_verify_and_check_anchor_inclusion(path):
         checked += 1
         if report.status == "PASS":
             passed += 1
-            assert report.method.startswith("CLL-01 checkpoint (Ed25519) + MMR-02 inclusion")
+            assert report.method.startswith("CLL-04 checkpoint (Ed25519) + MMR-01 inclusion")
     assert checked >= 17, checked
     assert passed >= 10, passed
 
@@ -355,12 +350,13 @@ def test_corpus_material_checks_one_by_one():
     cp = _decode_checkpoint(items["cll-checkpoint"])
     entry = bytes.fromhex(good.signed_members()["artifact_digest"])
     er.verify_cll_inclusion(cp.commitment, entry, items["cll-inclusion-proof"])
-    er.verify_cll_consistency(cp.prev_commitment, cp.commitment, items["cll-consistency-proof"])
+    embedded = cp.claims["consistency_proof"]
+    er.verify_cll_consistency(cp.prev_commitment, cp.commitment, embedded)
     with pytest.raises(er.VerificationError, match="reaches no peak"):
         er.verify_cll_inclusion(cp.commitment, hashlib.sha256(b"another entry").digest(), items["cll-inclusion-proof"])
     with pytest.raises(er.VerificationError, match="not the peak list"):
         er.verify_cll_consistency(cp.prev_commitment, list(reversed(cp.commitment)) + [b"\x00" * 32],
-                                  items["cll-consistency-proof"])
+                                  embedded)
 
     forged = replies["inclusion-proof-forged-and-signed"]
     forged_env = er.parse_reply(

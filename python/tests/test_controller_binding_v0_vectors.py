@@ -53,7 +53,7 @@ HAND_WRITTEN = ("README.md",)
 DATA = json.loads((VECTORS / "vectors.json").read_text(encoding="utf-8"))
 CASES = DATA["cases"]
 SPEC_TEXT = (ROOT / DATA["spec"]).read_text(encoding="utf-8")
-IP_TEXT = (ROOT / "spec" / "interop-profile-v0.md").read_text(encoding="utf-8")
+IP_TEXT = (ROOT / "spec" / "interop-profile-v3.md").read_text(encoding="utf-8")
 
 # CB §3.1 and §3.2.
 COMMON = {"binding_version", "claim", "method", "keys", "issued_at", "not_before", "not_after", "revocation",

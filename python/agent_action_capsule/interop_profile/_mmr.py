@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """The Merkle Mountain Range functions the profile's CLL material uses (profile §6.2.1).
 
-Written from the algorithms of the pinned MMR revision (draft -02): ``index_height`` (§9),
-``included_root`` (§5.2), ``peaks`` (§7.1.1) and ``consistent_roots`` (§7.1). Node positions are
+Written from the algorithms of the pinned MMR revision: ``index_height`` (§10),
+``included_root`` (§6.2), ``peaks`` (§8.1.1) and ``consistent_roots`` (§8.1). Node positions are
 one-based in the hash (``pos = index + 1``), and an interior node is
-``SHA-256(pos as 8 big-endian octets || left || right)`` (§8.2.1).
-
-The misprinted ``all_ones`` primitive of MMR Appendix B.4 is read as the profile reads it (P-31):
-``pos`` has every bit set below its most significant bit, that is ``pos & (pos + 1) == 0``.
+``SHA-256(pos as 8 big-endian octets || left || right)`` (§9.2).
 """
 from __future__ import annotations
 
 import hashlib
 
-__all__ = ["index_height", "included_root", "peaks", "consistent_roots", "leaf_value"]
+__all__ = ["index_height", "included_root", "peaks", "complete", "leaf_count", "consistent_roots", "leaf_value"]
 
 
 def _all_ones(pos: int) -> bool:
@@ -56,6 +53,17 @@ def peaks(i: int) -> list[int]:
         out.append(peak - 1)
         size -= highest
     return out
+
+
+def complete(size: int) -> bool:
+    """Whether ``size`` nodes make a complete MMR; the empty one does."""
+    return size == 0 or index_height(size) == 0
+
+
+def leaf_count(size: int) -> int:
+    """The number of leaves of a complete MMR of ``size`` nodes: a peak of height ``h`` covers
+    ``2^h`` of them."""
+    return sum(1 << index_height(i) for i in peaks(size - 1)) if size else 0
 
 
 def consistent_roots(ifrom: int, accumulator: list[bytes], proofs: list[list[bytes]]) -> list[bytes]:

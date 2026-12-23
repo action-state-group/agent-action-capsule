@@ -10,23 +10,14 @@ import (
 	"time"
 )
 
-// ProfileID identifies the first revision of the Minimum Evidence
-// Interoperability Profile (spec/interop-profile-v0.md §3.1, frozen). A
-// request without a profile asks for it, under every revision (§3.3 step 2).
-const ProfileID = "evidence-interop/0"
+// ProfileID identifies the revision of the Minimum Evidence Interoperability
+// Profile this package implements (spec/interop-profile-v3.md §3.1). It pins
+// CLL -04. evidence-interop/0 to /2 are superseded (P-74): none of their rules
+// is implemented.
+const ProfileID = "evidence-interop/3"
 
-// ProfileIDv1 identifies the revision that pins ER -02 and registers its two
-// refusal reasons (spec/interop-profile-v1.md §3.1, P-65).
-const ProfileIDv1 = "evidence-interop/1"
-
-// ProfileIDv2 identifies the revision that is evidence-interop/1 with a
-// refusal whose signature also covers its policy_digest when present
-// (spec/interop-profile-v2.md §6.3, P-69).
-const ProfileIDv2 = "evidence-interop/2"
-
-// Profiles are the profile identifiers this package implements, each
-// checked under its own rules.
-var Profiles = []string{ProfileID, ProfileIDv1, ProfileIDv2}
+// Profiles are the profile identifiers this package implements.
+var Profiles = []string{ProfileID}
 
 // RequestDraft is the Internet-Draft this package implements. Its request map
 // is also a valid -01 map, so a manifest's `drafts` (profile §11.4.2) may list
@@ -39,6 +30,10 @@ const Subprotocol = "evidence-request/1"
 // DerivationHistoryCard is the one derivation the request draft registers
 // (ER §8.1).
 const DerivationHistoryCard = "history_card/1"
+
+// DerivationRecordPayload asks for the payload a record's header commits (ER
+// -05 "The Record Payload", profile §6.2.3).
+const DerivationRecordPayload = "record_payload/1"
 
 // SubjectKind is one of the request draft's subject forms (ER §3.1): the
 // six of -02 and -03's checkpoint_range.
@@ -59,8 +54,7 @@ const (
 
 // SubjectForms lists the six forms of -02's §3.1 table in code-point order;
 // SubjectCheckpointRange (-03) is not among them, so a manifest built from
-// this list for a profile that pins -02 (evidence-interop/1) names no token
-// beyond that profile.
+// this list for the profile names no token beyond it.
 var SubjectForms = []SubjectKind{SubjectCheckpoints, SubjectCorrelation, SubjectExchange, SubjectFullHistory, SubjectRange, SubjectRecord}
 
 // Refusal reason tokens: the request draft's registry, verbatim (ER §13):
@@ -196,8 +190,9 @@ type Request struct {
 	Nonce      string
 	Route      string
 	// Profile is the profile identifier the request names. A requester
-	// following the profile sets it to ProfileID; a received request without
-	// one is answered as ProfileID (profile §3.3 step 2).
+	// following the profile sets it to ProfileID. "" is a request under ER
+	// alone, which a responder of the profile refuses (§3.3 step 2,
+	// ParseProfileRequest).
 	Profile string
 }
 
@@ -392,8 +387,18 @@ func ParseRequest(m Message) RequestCheck {
 	if out.Request.Profile != "" && !slices.Contains(supportedProfiles, out.Request.Profile) {
 		return RequestCheck{Reason: ReasonRequestMalformed, Why: "profile is not supported", Detail: "profiles supported: " + strings.Join(supportedProfiles, ", ")}
 	}
-	if out.Request.Profile == "" {
-		out.Request.Profile = ProfileID
+	return out
+}
+
+// ParseProfileRequest is ParseRequest for a responder of the profile: a
+// request that is valid under ER alone and names no profile is refused
+// request_malformed, with a detail that says so and lists the identifiers
+// supported (profile §3.3 step 2).
+func ParseProfileRequest(m Message) RequestCheck {
+	out := ParseRequest(m)
+	if out.Reason == "" && out.Request.Profile == "" {
+		return RequestCheck{Reason: ReasonRequestMalformed, Why: "the request names no profile",
+			Detail: "the request names no profile; profiles supported: " + strings.Join(supportedProfiles, ", ")}
 	}
 	return out
 }
