@@ -43,6 +43,9 @@ CARGO_CONFIG = ROOT / ".cargo" / "config.toml"
 LOCK = ROOT / "rust" / "Cargo.lock"
 LOCK_BACKUP = ROOT / ".cargo" / "Cargo.lock.before-cll"
 PATCH = "[patch.crates-io]\n%s = " % CRATE
+# npm's codes for a network that failed, the only failures worth a second `npm ci`.
+# Read from npm's own `code` line only: the same words appear in log paths and package names.
+NETWORK = re.compile(r"(?m)^npm (?:error|ERR!) code (ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|ENETUNREACH|ERR_SOCKET_TIMEOUT|E50[234])$")
 
 
 class Failed(Exception):
@@ -61,6 +64,24 @@ def run(step, argv, cwd=ROOT, env=None):
     if done.returncode != 0:
         raise Failed("%s: exit %d from %s\n%s" % (step, done.returncode, " ".join(map(str, argv)), done.stdout))
     return done.stdout
+
+
+def npm_ci(step, cwd):
+    """`npm ci`, printing what npm said when it fails, and once more when the network is what failed."""
+    for attempt in (1, 2):
+        try:
+            done = subprocess.run(
+                ["npm", "ci", "--loglevel=error", "--no-audit", "--no-fund"], cwd=str(cwd), stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
+            )
+        except OSError as err:
+            raise Failed("%s: %s" % (step, err))
+        if done.returncode == 0:
+            return
+        said = "%s: exit %d from npm ci\n%s" % (step, done.returncode, done.stdout)
+        if attempt == 2 or not NETWORK.search(done.stdout):
+            raise Failed(said)
+        print("cll_source: %s\ncll_source: a network error, trying once more" % said, file=sys.stderr, flush=True)
 
 
 def say(sha):
@@ -132,7 +153,7 @@ def ts_pack(src, out):
     package = Path(src).resolve() / "ts"
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    run("installing the TypeScript snapshot's dependencies", ["npm", "ci", "--silent"], cwd=package)
+    npm_ci("installing the TypeScript snapshot's dependencies", package)
     run("building the TypeScript snapshot", ["npm", "run", "--silent", "build"], cwd=package)
     run("packing the TypeScript snapshot", ["npm", "pack", "--silent", "--pack-destination", out], cwd=package)
     tarballs = sorted(out.glob("action-state-group-cll-*.tgz"))

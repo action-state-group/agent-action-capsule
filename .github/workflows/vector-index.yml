@@ -5,7 +5,7 @@ name: Vector index
 on:
   push:
     branches: [main]
-    paths: ["vectors/**", "provenance-mode-vectors/**", "VECTORS.md", "scripts/check_vector_index.py", "scripts/test_check_vector_index.py", "scripts/check_moved_to_company.py", "scripts/test_check_moved_to_company.py", "spec/**", "scripts/run_vectors.py", "scripts/vector_sets.json", "scripts/test_run_vectors.py", "scripts/evidence-request-core-deps.sh", "scripts/test_evidence_request_core_deps.py", "scripts/check_touched.py", "scripts/test_check_touched.py", "scripts/scan_merged_terms.py", "scripts/test_scan_merged_terms.py", ".github/workflows/vector-index.yml"]
+    paths: ["vectors/**", "provenance-mode-vectors/**", "VECTORS.md", "scripts/check_vector_index.py", "scripts/test_check_vector_index.py", "scripts/check_moved_to_company.py", "scripts/test_check_moved_to_company.py", "spec/**", "scripts/run_vectors.py", "scripts/vector_sets.json", "scripts/test_run_vectors.py", "scripts/evidence-request-core-deps.sh", "scripts/test_evidence_request_core_deps.py", "scripts/check_touched.py", "scripts/test_check_touched.py", "scripts/scan_merged_terms.py", "scripts/test_scan_merged_terms.py", "scripts/cll_source.py", "scripts/test_cll_source.py", ".github/workflows/vector-index.yml"]
   # No paths filter: the pre-push check is only the touched tests, so every pull
   # request runs the full suite.
   pull_request:
@@ -28,4 +28,4 @@ jobs:
         with: { python-version: "3.12" }
       - run: python3 scripts/check_vector_index.py
       - run: python3 scripts/check_moved_to_company.py
-      - run: pip install pytest && python3 -m pytest -q scripts/test_check_vector_index.py scripts/test_check_moved_to_company.py scripts/test_run_vectors.py scripts/test_evidence_request_core_deps.py scripts/test_check_touched.py scripts/test_scan_merged_terms.py
+      - run: pip install pytest && python3 -m pytest -q scripts/test_check_vector_index.py scripts/test_check_moved_to_company.py scripts/test_run_vectors.py scripts/test_evidence_request_core_deps.py scripts/test_check_touched.py scripts/test_scan_merged_terms.py scripts/test_cll_source.py
