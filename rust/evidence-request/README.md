@@ -80,6 +80,8 @@ an unsigned top-level `witness_receipts` member:
 `Envelope::encode_with_witness_receipts` writes it and
 `envelope::witness_receipts` reads it. No signature covers it and
 `parse_reply` ignores it, so check each Receipt under a witness key you trust.
+The member is this crate's extension: the interop profile does not define it,
+so another implementation may not read it.
 
 Building an artifact from a store or a log is the responder's business. A
 Checkpointed Local Log responder is the `evidencebook` crate; 0.1.0's
