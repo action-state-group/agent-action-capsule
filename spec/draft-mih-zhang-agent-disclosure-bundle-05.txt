@@ -1608,15 +1608,15 @@ Internet-Draft             AAC Evidence Bundle             December 2026
        serialization of a JSON object whose anchor member equals
        anchor.digest.
 
-   5.  *Anchor checkpoint.* SHA-256 of the anchor_checkpoint octets
-       equals anchor.digest, and those octets are a CLL COSE checkpoint
-       in the one form [EVIDENCE-INTEROP] fixes for a checkpoint (a
-       tagged COSE_Sign1 with an empty unprotected header) that verifies
-       under its own key.  A verifier that cannot verify a CLL COSE
-       checkpoint reports the checkpoint unverified: neither failed nor
-       verified.  The responder signed anchor.digest, so the
-       checkpoint's timestamp is the responder's statement of when its
-       History is as of.
+
+
+
+
+
+
+
+
+
 
 
 
@@ -1625,6 +1625,18 @@ Mih & Zhang               Expires 24 June 2027                 [Page 29]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
+
+   5.  *Anchor checkpoint.* SHA-256 of the anchor_checkpoint octets
+       equals anchor.digest, and those octets are a CLL COSE checkpoint
+       in the one form [EVIDENCE-INTEROP] fixes for a checkpoint (a
+       tagged COSE_Sign1 with an empty unprotected header) that verifies
+       under its own key.  Only an Ed25519 checkpoint names its key, so
+       one signed with ML-DSA, which [EVIDENCE-INTEROP] allows, does not
+       pass this check.  A verifier that cannot verify a CLL COSE
+       checkpoint reports the checkpoint unverified: neither failed nor
+       verified.  The responder signed anchor.digest, so the
+       checkpoint's timestamp is the responder's statement of when its
+       History is as of.
 
    A failed check 1 to 5 is a failed check of the member.  It is not a
    fourth outcome, and a verifier MUST NOT present the History as
@@ -1662,6 +1674,14 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
       -  a member neither carries a body nor is listed in missing;
 
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 30]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
       -  a listed member carries a body;
 
       -  a carried body does not reproduce its digest;
@@ -1671,16 +1691,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    A verifier MUST report composition closure separately from the three
    per-member claims and from the containing Bundle's claims.  It MUST
    NOT report it as one of them.
-
-
-
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 30]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
 
    Declaring a member missing withholds its body, not its existence.
    Its id, observer, request_digest, outcome and digest remain in the
@@ -1711,16 +1721,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    [RFC3339] date-time in UTC with a "Z" suffix and seconds precision.
    A root record's timestamp, against which a binding is checked, can
    also carry fractional seconds.  Times compare as instants.
-
-
-
-
-
-
-
-
-
-
 
 
 

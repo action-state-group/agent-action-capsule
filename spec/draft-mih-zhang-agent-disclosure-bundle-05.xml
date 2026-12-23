@@ -1332,7 +1332,9 @@ of a JSON object whose <tt>anchor</tt> member equals <tt>anchor.digest</tt>.</t>
               <t><strong>Anchor checkpoint.</strong> SHA-256 of the <tt>anchor_checkpoint</tt> octets equals
 <tt>anchor.digest</tt>, and those octets are a CLL COSE checkpoint in the one
 form <xref target="EVIDENCE-INTEROP"/> fixes for a checkpoint (a tagged COSE_Sign1
-with an empty unprotected header) that verifies under its own key. A
+with an empty unprotected header) that verifies under its own key. Only
+an Ed25519 checkpoint names its key, so one signed with ML-DSA, which
+<xref target="EVIDENCE-INTEROP"/> allows, does not pass this check. A
 verifier that cannot verify a CLL COSE checkpoint reports the checkpoint
 unverified: neither failed nor verified. The responder signed
 <tt>anchor.digest</tt>, so the checkpoint's <tt>timestamp</tt> is the responder's
@@ -2988,7 +2990,7 @@ disclosure of JSON Web Token (JWT) claims.</t>
         </reference>
       </references>
     </references>
-    <?line 2407?>
+    <?line 2409?>
 
 <section numbered="false" anchor="change-log">
       <name>Change Log</name>

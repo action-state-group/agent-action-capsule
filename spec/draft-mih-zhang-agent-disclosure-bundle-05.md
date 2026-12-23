@@ -1257,7 +1257,9 @@ result on the member:
 5. **Anchor checkpoint.** SHA-256 of the `anchor_checkpoint` octets equals
    `anchor.digest`, and those octets are a CLL COSE checkpoint in the one
    form {{EVIDENCE-INTEROP}} fixes for a checkpoint (a tagged COSE_Sign1
-   with an empty unprotected header) that verifies under its own key. A
+   with an empty unprotected header) that verifies under its own key. Only
+   an Ed25519 checkpoint names its key, so one signed with ML-DSA, which
+   {{EVIDENCE-INTEROP}} allows, does not pass this check. A
    verifier that cannot verify a CLL COSE checkpoint reports the checkpoint
    unverified: neither failed nor verified. The responder signed
    `anchor.digest`, so the checkpoint's `timestamp` is the responder's

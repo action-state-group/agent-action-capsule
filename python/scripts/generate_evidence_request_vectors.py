@@ -1610,7 +1610,7 @@ def registry() -> dict:
 # The stream is a CLL: checkpoint p covers entries 0..p, so it is the MMR of p + 1 leaves, and its
 # log_size is that MMR's node count, as the consistency proofs count it. Checkpoints are the
 # profile's COSE_Sign1 cll-checkpoint statements (interop profile v3 §6.2.1 step 7) and proofs are
-# cll-consistency-proof octets (MMR -02 §7.1), both as lowercase hex. Receipts use a form fixed for
+# cll-consistency-proof octets (MMR -01 §8.1), both as lowercase hex. Receipts use a form fixed for
 # these vectors only (HC2_NOTES).
 
 DRAFT_03 = "draft-mih-agent-evidence-request-03"

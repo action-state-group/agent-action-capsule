@@ -169,8 +169,8 @@ INVALID. A log that signs checkpoints with ML-DSA-65 or ML-DSA-87 needs
 (`cll.checkpoint.sigprofile`; the `bundle` extra installs
 checkpointed-local-log 0.18.0 or later), here and
 in `verify_bundle`; when keys are given, a Bundle checkpoint verifies only under
-one of them for its log (a carried History's anchor checkpoint stays Ed25519, as
-its profile fixes). `proof_source_from_cll(backend, records)` makes a
+one of them for its log (a carried History's anchor checkpoint stays Ed25519, checked under
+the key its `kid` names). `proof_source_from_cll(backend, records)` makes a
 `ProofSource` from a CLL backend (`scan_entries`, `load_cll`) and a record
 store whose `get(capsule_id)` returns `capsule` and `producer_envelope` bytes.
 
