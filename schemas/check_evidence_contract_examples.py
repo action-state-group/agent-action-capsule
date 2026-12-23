@@ -10,7 +10,7 @@ What this enforces:
 
   1. PROVENANCE: the schema is the capsule-engine canonical copy with only its
      $id changed. With the $id line put back to the engine's value, the file's
-     SHA-256 MUST be ENGINE_SHA256, the digest spec/interop-profile-v0.md pins
+     SHA-256 MUST be ENGINE_SHA256, the digest spec/interop-profile-v3.md pins
      as EC. Any other edit changes the digest and fails here.
   2. VECTORS: every vectors/*/vectors.json carrying a `contract.document`
      names evidence-contract-v0.json, its document validates, and its pinned

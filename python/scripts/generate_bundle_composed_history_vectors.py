@@ -110,7 +110,7 @@ S_BINDING = "composed/v1: Controller Binding Records"
 
 A, B = composed.RESPONDER_A, composed.RESPONDER_B
 OTHER = composed.RUNTIME
-PROFILE = "evidence-interop/0"
+PROFILE = "evidence-interop/3"
 DERIVATION = "standard_history/4"
 # The halves' root records are at t(10) (responder-a) and t(11) (responder-b).
 AFTER = composed.t(20)

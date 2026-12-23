@@ -1,8 +1,7 @@
 # Coverage declaration v0: conformance vectors
 
 These vectors exercise the coverage declaration of the Minimum Evidence Interoperability Profile
-(cited as IP) §6.7. Their exchanges are `evidence-interop/0`; `spec/interop-profile-v2.md` §6.7
-states the same rules. They cover:
+(cited as IP) §6.7. Their exchanges are `evidence-interop/3` (`spec/interop-profile-v3.md`). They cover:
 
 - the three coverage kinds;
 - the rule that a valid signature never implies completeness;
@@ -58,7 +57,7 @@ PA-14), so nothing reads them.
 | Pin | Where |
 |---|---|
 | Trust roots | `pins.trust_policy`: the holder key as the accepted responder key, the holder stream's checkpoint log keys, and in `foreign_keys` the source key and the two producer keys |
-| Verification policy | `pins.verification_policy`: offline, `evidence-interop/0`, the three CLL kinds |
+| Verification policy | `pins.verification_policy`: offline, `evidence-interop/3`, the two CLL kinds |
 | Contract version | `pins.contract_ref` and `pins.contract_digest`, over `contract.document`. It has three requirements: `r-deal-steps` (as in the History corpus), `r-complete`, whose condition needs the set to be complete (IP §6.7.3 item 4), and `r-corroborated`, whose condition needs corroboration (IP §6.7.4). Their `coverage` and `independence` texts are opaque (IP P-48) |
 | Evaluation time | `pins.evaluation_time` |
 | Inputs | for a set: `history` (the definition's name), `definition`, `exchanges` (each request and reply as JSON octets, given as text), and where the case needs them, `population` and `aggregate`. For halves: `halves`, the two records' octets |

@@ -2,8 +2,11 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Reading and re-signing the personal-agent History run the coverage declaration vectors are built from.
 
-The run is ``vectors/coverage-declaration-v0/responder-run.json``, a frozen input. The keys are test
-keys derived from the public seed labels below, which the run was signed with. The Basic level
+The run is ``vectors/coverage-declaration-v0/responder-run.json``, a frozen input recorded under
+``evidence-interop/0``, which is superseded. ``load_run`` asks each exchange again under
+``evidence-interop/3``: the request and the reply name it, and the key that signed the reply signs it
+again. The Artifacts are the run's own. The keys are test keys derived from the public seed labels
+below, which the run was signed with. The Basic level
 generator reads its own copy of the same run through these helpers.
 """
 from __future__ import annotations
@@ -15,7 +18,7 @@ from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-from generate_interop_profile_v0_vectors import b64u, env_props, jcs, mapped, ref, sha, shx
+from generate_interop_profile_vectors import PROFILE, b64u, env_props, jcs, mapped, ref, sha, shx
 
 HISTORY = "personal_history_basic/1"
 J = "application/json"
@@ -29,6 +32,7 @@ SEED_LABELS = {
 }
 PRIV = {name: Ed25519PrivateKey.from_private_bytes(sha(label.encode())) for name, label in SEED_LABELS.items()}
 PUB = {name: k.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex() for name, k in PRIV.items()}
+KEY_NAMES = {public: name for name, public in PUB.items()}
 
 # §6.2: the envelope members its signature covers, when present (IP §6.2).
 SIGNED = ("profile", "request_digest", "subject", "derivation", "anchor", "artifact_digest", "verification",
@@ -42,6 +46,18 @@ def load_run(path: Path) -> dict:
     run = json.loads(path.read_text(encoding="utf-8"))
     if run["holder_key"] != PUB["holder"] or run["checkpoints"][0]["log_key"]["kid"] != PUB["holder-log"]:
         raise SystemExit(f"{path}: the run's keys are not this corpus's test keys")
+    for exchange in run["exchanges"]:
+        request = {**json.loads(exchange["request"]["octets_text"]), "profile": PROFILE}
+        exchange["request"] = {"media_type": J, "octets_text": jcs(request)}
+        env = decode(exchange["reply"])
+        digest = shx(jcs(request).encode())
+        if "reason" in env:
+            members = {"issued_at": env["issued_at"], "reason": env["reason"], "request_digest": digest}
+            sig = PRIV[KEY_NAMES[env["key_id"]]].sign(jcs(members).encode()).hex()
+            exchange["reply"] = carried({**env, **members, "sig": sig})
+        else:
+            exchange["reply"] = carried(resign(env, KEY_NAMES[env["responder"]], profile=PROFILE,
+                                               request_digest=digest))
     return run
 
 

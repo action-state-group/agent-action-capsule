@@ -158,7 +158,7 @@ def forgery_cases() -> list[dict]:
         out.append(case(case_id, kind, obj, profile, INVALID,
                         f"Signed in {profile} by {what}. A lenient Ed25519 verifier accepts it; strict Ed25519 "
                         "refuses it, so the signature is invalid (named after the forged-refusal cases of "
-                        "vectors/interop-profile-v1/).", lenient=True))
+                        "vectors/interop-profile-v3/).", lenient=True))
     return out
 
 
@@ -208,13 +208,13 @@ def refusal_cases() -> list[dict]:
     return [
         case("three-member-verified", "refusal", tm, TM, VERIFIED,
              "A refusal carrying sig and no signature: three-member-refusal/v1. sig is the responder's Ed25519 "
-             "signature over the JCS of {issued_at, reason, request_digest}, the signing input of an "
-             "evidence-interop/0 or /1 signed refusal.", signing_input=three_member_input(tm)),
+             "signature over the JCS of {issued_at, reason, request_digest}, the ERV A7 "
+             "refusal signing input.", signing_input=three_member_input(tm)),
         case("three-member-extra-members", "refusal", extra, TM, VERIFIED,
              "As three-member-verified, also carrying detail and another member. Neither is signed in this "
              "profile, so the signature still verifies.", signing_input=three_member_input(extra)),
         case("refusal-with-policy-digest", "refusal", v2, None, UNVERIFIED,
-             "An evidence-interop/2 refusal: sig, no signature, and policy_digest, signed over the four members "
+             "An evidence-interop/3 refusal: sig, no signature, and policy_digest, signed over the four members "
              "policy_digest included. A refusal carrying sig, no signature and policy_digest is in none of these "
              "profiles, so it is signature-unverified, never read as a three-member refusal and reported "
              "invalid."),

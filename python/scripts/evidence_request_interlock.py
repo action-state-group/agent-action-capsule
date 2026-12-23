@@ -135,8 +135,8 @@ def check_envelope(replies):
 def check_cll(doc):
     trust = TrustPolicy(log_keys=frozenset((k["iss"], k["sub"], k["kid"]) for k in doc["log_keys"]))
     # The procedure's own failure details name the step: 12 is the
-    # inclusion proof, 13 the consistency proof.
-    steps = {"step 12": "inclusion", "step 13": "consistency"}
+    # checkpoint's own consistency proof, 13 the inclusion proof.
+    steps = {"step 12": "consistency", "step 13": "inclusion"}
     out = []
     for case in doc["cases"]:
         envelope = er.parse_reply(bytes.fromhex(case["reply_hex"]), case["binding"])

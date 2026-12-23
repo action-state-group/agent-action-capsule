@@ -3,8 +3,8 @@
     "issued_at": "2026-12-01T10:05:00Z",
     "key_id": "e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117",
     "reason": "policy_declined",
-    "request_digest": "a9e39deb265d801217f0e4f729fc20c8bf9580b92c13407ea4ddfe20ca0b318e",
-    "sig": "eec81988b959d40f76feb390b1032cfc6cf6d5d9ab3ac9a7435fd59f1ef5e8ad57371dca652e7d926dbdeb9c996260cf9c184774ba2bfd78ab51c7dc0a189b01"
+    "request_digest": "b6fe2754b9fa564562116b451e9d82ce9735b4ee12ede38533cf0cfefbdf957e",
+    "sig": "b2e777a31d1278e370af452074e957ffa8ba69315c3ff8e53bb814c10c1861365bf10068b648af7e3e185e732a4b3cda888eeeddbf602b8f02a1429d52393f07"
   },
   "id": 8,
   "jsonrpc": "2.0",
@@ -14,8 +14,8 @@
     "resultType": "complete",
     "structuredContent": {
       "media_type": "application/json",
-      "reply": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEyLTAxVDEwOjA1OjAwWiIsImtleV9pZCI6ImU4NGZlZDgxOTBhNjExNjAxNmJmNjhlZjJmYzE3ODBhOTE5ZTllZDJkOWY4OGVmYjg5NWE5NTRmZmQ3ZjAxMTciLCJyZWFzb24iOiJwb2xpY3lfZGVjbGluZWQiLCJyZXF1ZXN0X2RpZ2VzdCI6ImE5ZTM5ZGViMjY1ZDgwMTIxN2YwZTRmNzI5ZmMyMGM4YmY5NTgwYjkyYzEzNDA3ZWE0ZGRmZTIwY2EwYjMxOGUiLCJzaWciOiJlZWM4MTk4OGI5NTlkNDBmNzZmZWIzOTBiMTAzMmNmYzZjZjZkNWQ5YWIzYWM5YTc0MzVmZDU5ZjFlZjVlOGFkNTczNzFkY2E2NTJlN2Q5MjZkYmRlYjljOTk2MjYwY2Y5YzE4NDc3NGJhMmJmZDc4YWI1MWM3ZGMwYTE4OWIwMSJ9"
+      "reply": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEyLTAxVDEwOjA1OjAwWiIsImtleV9pZCI6ImU4NGZlZDgxOTBhNjExNjAxNmJmNjhlZjJmYzE3ODBhOTE5ZTllZDJkOWY4OGVmYjg5NWE5NTRmZmQ3ZjAxMTciLCJyZWFzb24iOiJwb2xpY3lfZGVjbGluZWQiLCJyZXF1ZXN0X2RpZ2VzdCI6ImI2ZmUyNzU0YjlmYTU2NDU2MjExNmI0NTFlOWQ4MmNlOTczNWI0ZWUxMmVkZTM4NTMzY2YwY2ZlZmJkZjk1N2UiLCJzaWciOiJiMmU3NzdhMzFkMTI3OGUzNzBhZjQ1MjA3NGU5NTdmZmE4YmE2OTMxNWMzZmY4ZTUzYmI4MTRjMTBjMTg2MTM2NWJmMTAwNjhiNjQ4YWY3ZTNlMTg1ZTczMmE0YjNjZGE4ODhlZWVkZGJmNjAyYjhmMDJhMTQyOWQ1MjM5M2YwNyJ9"
     }
   },
-  "signing_body": "{\"issued_at\":\"2026-12-01T10:05:00Z\",\"reason\":\"policy_declined\",\"request_digest\":\"a9e39deb265d801217f0e4f729fc20c8bf9580b92c13407ea4ddfe20ca0b318e\"}"
+  "signing_body": "{\"issued_at\":\"2026-12-01T10:05:00Z\",\"reason\":\"policy_declined\",\"request_digest\":\"b6fe2754b9fa564562116b451e9d82ce9735b4ee12ede38533cf0cfefbdf957e\"}"
 }

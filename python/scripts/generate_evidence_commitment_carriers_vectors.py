@@ -13,7 +13,7 @@ carrier entry, commitment, card and answer with its own code.
 The Nostr side reuses the mailbox generator's BIP-340, NIP-01 and bech32 code
 (``python/scripts/generate_nostr_mailbox_vectors.py``); the evidence side reuses the interop profile
 corpus for its responder and impostor keys, its manifest and its envelope builder
-(``python/scripts/generate_interop_profile_v0_vectors.py``), so a V5 answer verifies exactly as it
+(``python/scripts/generate_interop_profile_vectors.py``), so a V5 answer verifies exactly as it
 does there.
 
 Output: ``vectors/adapters/evidence-commitment-carriers/`` (or ``--out DIR``). Deterministic: no
@@ -40,7 +40,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "vectors" / "adapters" / "evidence-commitment-carriers"
 SET = "aac-evidence-commitment-carriers-v0"
 BINDING = "spec/bindings/evidence-commitment-carriers-v0.md"
-STATUS = ("EXPERIMENTAL. Vectors for a carrier binding that is not part of evidence-interop/1 and "
+STATUS = ("EXPERIMENTAL. Vectors for a carrier binding that is not part of evidence-interop/3 and "
           "names no binding token. Every key is a test key derived from a public label; never use one "
           "for anything else.")
 
@@ -52,10 +52,9 @@ def _load(name: str):
     return mod
 
 
-ip = _load("generate_interop_profile_v0_vectors")
+ip = _load("generate_interop_profile_vectors")
 nm = _load("generate_nostr_mailbox_vectors")
 forgeries = _load("ed25519_forgeries")
-ip.use_profile(1)  # the binding pins evidence-interop/1 (binding Status)
 
 # §5.3: a placeholder in NIP-01's addressable range, absent from the kind list at the pinned commit (C-1).
 ANNOUNCE_KIND = 34700
@@ -202,7 +201,7 @@ def a2a(uri: str, digest: str, *, pointer_in_discovery_object: bool = False) -> 
     """§5.2: the evidence-request entry of IP §11.4.4 and, apart from it, the commitment entry."""
     params = {"commitment_digest": digest, "commitment_uri": uri}
     er_params = dict(ip.manifest(), **params) if pointer_in_discovery_object else ip.manifest()
-    er = {"description": "Answers evidence requests under evidence-interop/1", "params": er_params,
+    er = {"description": "Answers evidence requests under evidence-interop/3", "params": er_params,
           "required": False, "uri": ip.EXT_URI}
     ce = {"description": "Points to this agent's signed evidence commitment; verify the commitment, not this entry",
           "params": params, "required": False, "uri": COMMITMENT_EXT_URI}
@@ -678,7 +677,7 @@ def build() -> dict[str, bytes]:
                      "read_at": SENT, "clock_skew": "PT5M"},
         "test_keys": {
             "note": "TEST-ONLY. Ed25519 secret keys are SHA-256(label); responder and impostor are the "
-                    "interop-profile-v1 corpus's keys. Nostr secret keys are SHA-256(label) as a big-endian "
+                    "interop-profile-v3 corpus's keys. Nostr secret keys are SHA-256(label) as a big-endian "
                     "integer, reduced mod (n-1), plus 1; aux_rand is 32 zero bytes.",
             "ed25519": {n: ED_PUB[n] for n in sorted(ED_PUB)},
             "nostr": {n: {"label": NOSTR_LABELS[n], "public": NOSTR_PUB[n]} for n in NOSTR_LABELS},

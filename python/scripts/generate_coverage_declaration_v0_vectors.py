@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Generate the coverage declaration vectors of the Minimum Evidence Interoperability Profile.
 
-The cases are ``evidence-interop/0``. ``spec/interop-profile-v2.md`` §6.7 states the same rules for the
-coverage declaration, and its §6.7.6 lists these cases. They are built from the personal-agent History run in
-``vectors/coverage-declaration-v0/responder-run.json``, which this script reads and never
-rewrites:
+The cases are ``evidence-interop/3``; ``spec/interop-profile-v3.md`` §6.7 states the rules and its §6.7.6
+lists these cases. They are built from the personal-agent History run in
+``vectors/coverage-declaration-v0/responder-run.json``, which this script reads, asked again under
+``evidence-interop/3``, and never rewrites:
 
 - one positive per coverage kind: the Basic level History as it was answered (``holder_selected``),
   the holder's four deals in four streams at one tick (``stream_interval``), and three deals listed
@@ -48,15 +48,15 @@ from coverage_declaration_run import (
 )
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-from generate_interop_profile_v0_vectors import EC_SCHEMA, KINDS, PROFILE, jcs, json_digest, sha, shx
+from generate_interop_profile_vectors import EC_SCHEMA, KINDS, PROFILE, jcs, json_digest, sha, shx
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "vectors" / "coverage-declaration-v0"
 RUN = DEFAULT_OUT / "responder-run.json"
 SET = "aac-coverage-declaration-v0"
-SPEC = "spec/interop-profile-v2.md"
+SPEC = "spec/interop-profile-v3.md"
 STATUS = ("Conformance vectors for the coverage declaration of the informational Minimum Evidence "
-          "Interoperability Profile v0 (evidence-interop/0, §6.7). Every key is a test key derived from a "
+          "Interoperability Profile v3 (evidence-interop/3, §6.7). Every key is a test key derived from a "
           "public seed; never use one for anything else.")
 EXAMPLE = "coverage_declaration_example/0"
 J = "application/json"

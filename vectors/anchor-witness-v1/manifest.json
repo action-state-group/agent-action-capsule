@@ -1,11 +1,11 @@
 {
-  "spec": "spec/interop-profile-v2.md",
+  "spec": "spec/interop-profile-v3.md",
   "provenance": "spec-derived",
   "generator": "python/scripts/generate_anchor_witness_v1_vectors.py",
   "files": [
     {
       "path": "vectors.json",
-      "sha256": "57de567eb6fd7435ce4e2c2ee317431f4b81422041e141cba875108be9d65a74",
+      "sha256": "83019d97f9f2b33b6d49b8a34a61bd05dc99c1976e932de444de2dda12524482",
       "count": 74
     }
   ]

@@ -28,7 +28,7 @@
       "section": [
         "composed/v1: Carried Signature Profiles"
       ],
-      "description": "A refusal carrying sig and no signature: three-member-refusal/v1. sig is the responder's Ed25519 signature over the JCS of {issued_at, reason, request_digest}, the signing input of an evidence-interop/0 or /1 signed refusal.",
+      "description": "A refusal carrying sig and no signature: three-member-refusal/v1. sig is the responder's Ed25519 signature over the JCS of {issued_at, reason, request_digest}, the ERV A7 refusal signing input.",
       "kind": "refusal",
       "object": {
         "request_digest": "0ccc503a18f4763865b66d9ce71fa265f44b2150c9ff411fc05c0099080eb4c7",
@@ -70,7 +70,7 @@
       "section": [
         "composed/v1: Carried Signature Profiles"
       ],
-      "description": "An evidence-interop/2 refusal: sig, no signature, and policy_digest, signed over the four members policy_digest included. A refusal carrying sig, no signature and policy_digest is in none of these profiles, so it is signature-unverified, never read as a three-member refusal and reported invalid.",
+      "description": "An evidence-interop/3 refusal: sig, no signature, and policy_digest, signed over the four members policy_digest included. A refusal carrying sig, no signature and policy_digest is in none of these profiles, so it is signature-unverified, never read as a three-member refusal and reported invalid.",
       "kind": "refusal",
       "object": {
         "request_digest": "0ccc503a18f4763865b66d9ce71fa265f44b2150c9ff411fc05c0099080eb4c7",
@@ -816,7 +816,7 @@
       "section": [
         "composed/v1: Carried Signature Profiles"
       ],
-      "description": "Signed in three-member-refusal/v1 by a key of small order (the identity point) with R = [r]B and S = r, which verifies any message and fails only the small-order key condition. A lenient Ed25519 verifier accepts it; strict Ed25519 refuses it, so the signature is invalid (named after the forged-refusal cases of vectors/interop-profile-v1/).",
+      "description": "Signed in three-member-refusal/v1 by a key of small order (the identity point) with R = [r]B and S = r, which verifies any message and fails only the small-order key condition. A lenient Ed25519 verifier accepts it; strict Ed25519 refuses it, so the signature is invalid (named after the forged-refusal cases of vectors/interop-profile-v3/).",
       "kind": "refusal",
       "object": {
         "request_digest": "0ccc503a18f4763865b66d9ce71fa265f44b2150c9ff411fc05c0099080eb4c7",
@@ -836,7 +836,7 @@
       "section": [
         "composed/v1: Carried Signature Profiles"
       ],
-      "description": "Signed in three-member-refusal/v1 by the responder's own key with R the identity point, a signature only that key holder can make. A lenient Ed25519 verifier accepts it; strict Ed25519 refuses it, so the signature is invalid (named after the forged-refusal cases of vectors/interop-profile-v1/).",
+      "description": "Signed in three-member-refusal/v1 by the responder's own key with R the identity point, a signature only that key holder can make. A lenient Ed25519 verifier accepts it; strict Ed25519 refuses it, so the signature is invalid (named after the forged-refusal cases of vectors/interop-profile-v3/).",
       "kind": "refusal",
       "object": {
         "request_digest": "0ccc503a18f4763865b66d9ce71fa265f44b2150c9ff411fc05c0099080eb4c7",
@@ -856,7 +856,7 @@
       "section": [
         "composed/v1: Carried Signature Profiles"
       ],
-      "description": "Signed in whole-refusal/v1 by a key of small order (the identity point) with R = [r]B and S = r, which verifies any message and fails only the small-order key condition. A lenient Ed25519 verifier accepts it; strict Ed25519 refuses it, so the signature is invalid (named after the forged-refusal cases of vectors/interop-profile-v1/).",
+      "description": "Signed in whole-refusal/v1 by a key of small order (the identity point) with R = [r]B and S = r, which verifies any message and fails only the small-order key condition. A lenient Ed25519 verifier accepts it; strict Ed25519 refuses it, so the signature is invalid (named after the forged-refusal cases of vectors/interop-profile-v3/).",
       "kind": "refusal",
       "object": {
         "request_digest": "0ccc503a18f4763865b66d9ce71fa265f44b2150c9ff411fc05c0099080eb4c7",
@@ -876,7 +876,7 @@
       "section": [
         "composed/v1: Carried Signature Profiles"
       ],
-      "description": "Signed in whole-refusal/v1 by the responder's own key with R the identity point, a signature only that key holder can make. A lenient Ed25519 verifier accepts it; strict Ed25519 refuses it, so the signature is invalid (named after the forged-refusal cases of vectors/interop-profile-v1/).",
+      "description": "Signed in whole-refusal/v1 by the responder's own key with R the identity point, a signature only that key holder can make. A lenient Ed25519 verifier accepts it; strict Ed25519 refuses it, so the signature is invalid (named after the forged-refusal cases of vectors/interop-profile-v3/).",
       "kind": "refusal",
       "object": {
         "request_digest": "0ccc503a18f4763865b66d9ce71fa265f44b2150c9ff411fc05c0099080eb4c7",
@@ -896,7 +896,7 @@
       "section": [
         "composed/v1: Carried Signature Profiles"
       ],
-      "description": "Signed in digest-bound-artifact-response/v1 by a key of small order (the identity point) with R = [r]B and S = r, which verifies any message and fails only the small-order key condition. A lenient Ed25519 verifier accepts it; strict Ed25519 refuses it, so the signature is invalid (named after the forged-refusal cases of vectors/interop-profile-v1/).",
+      "description": "Signed in digest-bound-artifact-response/v1 by a key of small order (the identity point) with R = [r]B and S = r, which verifies any message and fails only the small-order key condition. A lenient Ed25519 verifier accepts it; strict Ed25519 refuses it, so the signature is invalid (named after the forged-refusal cases of vectors/interop-profile-v3/).",
       "kind": "response",
       "object": {
         "request_digest": "0ccc503a18f4763865b66d9ce71fa265f44b2150c9ff411fc05c0099080eb4c7",
@@ -918,7 +918,7 @@
       "section": [
         "composed/v1: Carried Signature Profiles"
       ],
-      "description": "Signed in digest-bound-artifact-response/v1 by the responder's own key with R the identity point, a signature only that key holder can make. A lenient Ed25519 verifier accepts it; strict Ed25519 refuses it, so the signature is invalid (named after the forged-refusal cases of vectors/interop-profile-v1/).",
+      "description": "Signed in digest-bound-artifact-response/v1 by the responder's own key with R the identity point, a signature only that key holder can make. A lenient Ed25519 verifier accepts it; strict Ed25519 refuses it, so the signature is invalid (named after the forged-refusal cases of vectors/interop-profile-v3/).",
       "kind": "response",
       "object": {
         "request_digest": "0ccc503a18f4763865b66d9ce71fa265f44b2150c9ff411fc05c0099080eb4c7",

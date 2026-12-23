@@ -23,7 +23,7 @@ this file and the inputs it reads:
 - vectors/ucp-extension/buyer-card.json (the buyer's standard_history/5 card, kept as committed);
 - python/scripts/generate_ucp_adapter_vectors.py (ES256, AP2 signing input);
 - python/scripts/generate_evidence_commitment_carriers_vectors.py (the commitment);
-- python/scripts/generate_interop_profile_v0_vectors.py (MMR helpers for the log checkpoint);
+- python/scripts/generate_interop_profile_vectors.py (MMR helpers for the log checkpoint);
 - python/scripts/generate_anchor_witness_v1_vectors.py (the witness Receipt form).
 
 The checkout mandate is synthetic: a compact JWS signed with the platform
@@ -70,7 +70,7 @@ def _load(name: str):
 
 adapter = _load("generate_ucp_adapter_vectors")
 carriers = _load("generate_evidence_commitment_carriers_vectors")
-mmr = _load("generate_interop_profile_v0_vectors")
+mmr = _load("generate_interop_profile_vectors")
 cbor = mmr.cbor  # deterministic CBOR with integer and text map keys
 anchor_witness = _load("generate_anchor_witness_v1_vectors")
 
@@ -245,7 +245,7 @@ def spki_hex(key: Ed25519PrivateKey) -> str:
 
 def record_log(entries: list[bytes], *, header_extra: dict | None = None, cwt_extra: dict | None = None,
                claims_extra: dict | None = None, kid: bytes | None = None) -> dict:
-    """The merchant's Checkpointed Local Log over capsule ids (interop-profile-v2 section 6.2.1, with the
+    """The merchant's Checkpointed Local Log over capsule ids (interop-profile-v3 section 6.2.1, with the
     note's entry rule: E is the 32 raw octets of a capsule_id), and one cll-checkpoint of it signed by
     the record key."""
     db: list[bytes] = []
@@ -263,9 +263,9 @@ def record_log(entries: list[bytes], *, header_extra: dict | None = None, cwt_ex
     # The extras exist for the checker's mutants: a public checkpoint carries none of them.
     protected = cbor({1: -8, 4: raw_public(key) if kid is None else kid, 15: {1: LOG_ISS, 2: LOG_SUB, **(cwt_extra or {})},
                       **(header_extra or {})})
-    payload = cbor({"kind": "cll-checkpoint", "log_size": len(entries), "prev_size": 0,
+    payload = cbor({"kind": "cll-checkpoint", "log_size": len(db), "prev_size": 0,
                     "issued_at": CHECKPOINT_AT, "cadence": 86400,
-                    "commitment": cbor(commitment), "prev_commitment": b"", **(claims_extra or {})})
+                    "commitment": b"".join(commitment), "prev_commitment": b"", **(claims_extra or {})})
     signature = key.sign(cbor(["Signature1", protected, b"", payload]))
     checkpoint = b"\xd2" + cbor([protected, {}, payload, signature])
     inclusion = []
@@ -278,7 +278,7 @@ def record_log(entries: list[bytes], *, header_extra: dict | None = None, cwt_ex
 
 def witness_receipt(key: Ed25519PrivateKey, checkpoint: bytes, position: int, others: int,
                     iat: int | None, protected: dict | None = None) -> bytes:
-    """A cll-witness-receipt (interop-profile-v2 section 6.2.2) over the checkpoint's anchor digest, from
+    """A cll-witness-receipt (interop-profile-v3 section 6.2.2) over the checkpoint's anchor digest, from
     a witness log of ``others + 1`` entries with the anchor digest at ``position``."""
     entries = [hashlib.sha256(f"witness log entry {i}".encode()).digest() for i in range(others + 1)]
     entries[position] = hashlib.sha256(checkpoint).digest()
@@ -291,7 +291,7 @@ def stamp(log: dict, n: int, receipts: list[bytes]) -> dict:
 
 
 def countersign(key: Ed25519PrivateKey, capsule_id: str, received_at: str, profile: str = PROOFS_TYPE) -> dict:
-    """The acceptance receipt form of interop-profile-v2 section 11.1.4, naming a record (note, 13.3)."""
+    """The acceptance receipt form of interop-profile-v3 section 11.1.4, naming a record (note, 13.3)."""
     body = {"profile": profile, "acceptance_digest": capsule_id, "received_at": received_at,
             "receiver": raw_public(key).hex()}
     return {**body, "sig": key.sign(jcs(body)).hex()}
@@ -304,7 +304,7 @@ def proof_file(cap: dict, stamps: list[dict], countersignatures: list[dict]) -> 
 
 
 def witness_policy() -> dict:
-    """The relying party's witness policy in the form of interop-profile-v2 section 6.2.2."""
+    """The relying party's witness policy in the form of interop-profile-v3 section 6.2.2."""
     return {"witnesses": [{"name": "witness-a", "keys": [spki_hex(WITNESS_A)]},
                           {"name": "witness-b", "keys": [spki_hex(WITNESS_B)]}]}
 
@@ -313,11 +313,11 @@ def witness_policy() -> dict:
 # The merchant's History card (note, section 14)
 # ---------------------------------------------------------------------------
 
-ENVELOPE_PROFILE = "evidence-interop/2"
+ENVELOPE_PROFILE = "evidence-interop/3"
 
 
 def answer(request: dict, card: dict, key: Ed25519PrivateKey, issued_at: str) -> dict:
-    """An Evidence Request answer (interop-profile-v2 section 6.2, JSON frame) carrying the card as its
+    """An Evidence Request answer (interop-profile-v3 section 6.2, JSON frame) carrying the card as its
     artifact, signed by ``key`` over JCS of its signed members."""
     artifact = jcs(card)
     body = {"profile": ENVELOPE_PROFILE, "request_digest": hashlib.sha256(jcs(request)).hexdigest(),
@@ -792,7 +792,7 @@ def build() -> tuple[dict[str, Any], dict[str, Any]]:
     vectors[f"proofs/{DEAL_ID}-evt_2.proofs.json"] = evt_proofs
     vectors["witness-policy.json"] = witness_policy()
     vectors["history-card.json"] = published
-    # The request as the buyer transmitted it: its digest is over these octets (interop-profile-v2 §6.2).
+    # The request as the buyer transmitted it: its digest is over these octets (interop-profile-v3 §6.2).
     vectors["evidence-request.json"] = jcs(live_request)
     vectors["evidence-answer.json"] = live
     vectors["legacy/04-complete-checkout-response.json"] = legacy_completed

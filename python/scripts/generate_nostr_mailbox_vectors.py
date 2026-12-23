@@ -3,17 +3,17 @@
 """Generate the vectors of the experimental Nostr mailbox carriage (spec/bindings/nostr-mailbox-v0.md).
 
 The binding carries the exchange of the Minimum Evidence Interoperability Profile
-``evidence-interop/1`` (``spec/interop-profile-v1.md``) through a Nostr relay. Every expected classification and status
+``evidence-interop/3`` (``spec/interop-profile-v3.md``) through a Nostr relay. Every expected classification and status
 below is chosen by hand from the binding's text and cites the section it comes from; digests, event
 ids and signatures are computed, and property maps and rows are spelled with the interop
 generator's helpers. Nothing here runs a verifier or contacts a relay: the script builds NIP-01 events around request and reply octets and signs them
 with BIP-340 Schnorr over secp256k1. ``python/tests/test_nostr_mailbox_vectors.py`` checks every
 event with its own code and passes the replies it accepts to the reference verifier.
 
-The evidence side reuses the ``evidence-interop/1`` corpus: its responder key, its Checkpointed
+The evidence side reuses the ``evidence-interop/3`` corpus: its responder key, its Checkpointed
 Local Log, its canonical Artifact and its envelope and refusal builders
-(``python/scripts/generate_interop_profile_v0_vectors.py``, switched to v1 with ``use_profile(1)``).
-So an envelope carried here verifies exactly as it does in ``vectors/interop-profile-v1/``.
+(``python/scripts/generate_interop_profile_vectors.py``).
+So an envelope carried here verifies exactly as it does in ``vectors/interop-profile-v3/``.
 
 Output: ``vectors/adapters/nostr-mailbox/`` (or ``--out DIR``). Deterministic: no clock and no
 randomness. Every Nostr key is SHA-256 of a public label, reduced into the secp256k1 scalar range,
@@ -36,15 +36,14 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "vectors" / "adapters" / "nostr-mailbox"
 SET = "aac-nostr-mailbox-v0"
 BINDING = "spec/bindings/nostr-mailbox-v0.md"
-STATUS = ("EXPERIMENTAL. Vectors for a carriage binding that is not part of evidence-interop/1 and "
+STATUS = ("EXPERIMENTAL. Vectors for a carriage binding that is not part of evidence-interop/3 and "
           "names no binding token. Every key is a test key derived from a public label; never use one "
           "for anything else.")
 
 _spec = importlib.util.spec_from_file_location(
-    "generate_interop_profile_v0_vectors", Path(__file__).with_name("generate_interop_profile_v0_vectors.py"))
+    "generate_interop_profile_vectors", Path(__file__).with_name("generate_interop_profile_vectors.py"))
 ip = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ip)
-ip.use_profile(1)  # the binding pins evidence-interop/1 (binding Status)
 
 # The two event kinds of §4. Placeholders in NIP-01's regular range, outside the 5000-7000 range
 # NIP-90 reserves and absent from the NIPs kind list at the pinned commit; not registered (§10, N-1).
@@ -450,7 +449,7 @@ def build() -> dict[str, bytes]:
             "keys": {name: {"label": NOSTR_LABELS[name], "public": NOSTR_PUB[name]} for name in NOSTR_LABELS},
         },
         "evidence_test_keys": {
-            "note": "The Ed25519 keys of vectors/interop-profile-v1/ (its test_keys), used unchanged.",
+            "note": "The Ed25519 keys of vectors/interop-profile-v3/ (its test_keys), used unchanged.",
             "responder": ip.PUB["responder"], "impostor": ip.PUB["impostor"], "log": ip.PUB["log"],
         },
         "contract": {"document": ip.CONTRACT, "contract_ref": ip.CONTRACT_REF, "contract_digest": ip.CONTRACT_DIGEST},

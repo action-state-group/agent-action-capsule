@@ -312,7 +312,7 @@ A receipt verifies over a leaf when all of these hold:
 **Receipt encoding.** A receipt is at most 10,485,760 octets. The
 COSE_Sign1, its protected header and each inclusion-proof byte string are
 each one CBOR item under the encoding rule of
-`spec/interop-profile-v1.md` §6.2.2, which this check shares with the
+`spec/interop-profile-v3.md` §6.2.2, which this check shares with the
 anchor check of §6.2.2. In short: no trailing octet, definite lengths, every
 argument in its shortest form, no repeated map key, integer or text map
 keys, valid UTF-8, no float, no simple value but `false`, `true` and `null`,

@@ -3,7 +3,7 @@
 A request received in the CBOR binding is read only in core deterministic
 encoding (RFC 8949 §4.2.1) and only when every item in it is `null`, `false`,
 `true`, a text string, an unsigned integer from 0 to 2^53 − 1, an array, or a
-map whose keys are text strings (`spec/interop-profile-v1.md` §5.2, #529). The
+map whose keys are text strings (`spec/interop-profile-v3.md` §5.2, #529). The
 rule holds at every depth, inside members a responder ignores too; anything
 else is `request_malformed`. So every responder reads one request alike, and
 the request has one encoding and one digest whoever encoded it.

@@ -22,8 +22,8 @@ generator. Never use one for anything else.
 | `legacy/` | that deal's completed checkout, mandate and order, and the business profile as the reader retained it at that checkout (its `sealed_terms` are the terms the deal is checked against, note section 16) |
 | `proofs/deal-7f3a1c.proofs.json` | the deal's proof file (`record-proofs/1`): one stamp from witness A, timed, and the merchant's own countersignature (not independent) |
 | `proofs/deal-7f3a1c-evt_2.proofs.json` | the delivery's proof file: one stamp from witnesses A (timed) and B (no time), and a countersignature by another key (independence not shown). The return has no proof file |
-| `witness-policy.json` | the relying party's witness policy (interop-profile-v2 §6.2.2) that names witnesses A and B |
-| `history-card.json` | the merchant's History card as its signed Evidence Request answer (interop-profile-v2 §6.2), signed by the record key. It carries the same corpus test card as `buyer-card.json`, because the checks read only the signed answer |
+| `witness-policy.json` | the relying party's witness policy (interop-profile-v3 §6.2.2) that names witnesses A and B |
+| `history-card.json` | the merchant's History card as its signed Evidence Request answer (interop-profile-v3 §6.2), signed by the record key. It carries the same corpus test card as `buyer-card.json`, because the checks read only the signed answer |
 | `evidence-request.json`, `evidence-answer.json` | a buyer's live Evidence Request to the merchant's endpoint and the merchant's answer |
 | `terms-standing.json` | the terms file the terms capsules seal |
 | `buyer-card.json` | the buyer's `standard_history/5` card, taken from the company-held `standard-history-v0` corpus (`vectors-5.json`, case `shop-purchases-counted`) and kept here as the generator's input |

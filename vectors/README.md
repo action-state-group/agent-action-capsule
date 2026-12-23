@@ -60,16 +60,16 @@ same-commit files in CI.
   not a URI;
   `python/scripts/generate_evidence_layer_retention_vectors.py` regenerates
   them.
-- `cll-material/`: `spec/interop-profile-v2.md` §6.2.1 CLL proof encodings: a
-  responder's inputs and the exact `cll-inclusion-proof` and
-  `cll-consistency-proof` octets, including the §10.1 worked example's;
+- `cll-material/`: `spec/interop-profile-v3.md` §6.2.1 CLL proof encodings: a
+  responder's inputs and the exact octets of a `cll-inclusion-proof` and of a
+  checkpoint's own consistency proof, including the §10.1 worked example's;
   `python/scripts/generate_cll_material_vectors.py` regenerates them.
-- `anchor-witness-v1/`: profile `evidence-interop/2` §6.2.2 witness Receipts
+- `anchor-witness-v1/`: profile `evidence-interop/3` §6.2.2 witness Receipts
   over an anchor and the `anchor_witnessed` report, positive and MUST-reject;
   `python/scripts/generate_anchor_witness_v1_vectors.py` regenerates them.
 - `json-nesting/`: the nesting limit every implementation shares: JSON text
   nested 128 levels deep is read and canonicalized, 129 levels is refused as
-  malformed, and a value past the limit has no RFC 8785 form; `spec/interop-profile-v1.md` §5.2
+  malformed, and a value past the limit has no RFC 8785 form; `spec/interop-profile-v3.md` §5.2
   states the limit (#498);
   `python/scripts/generate_json_nesting_vectors.py` regenerates them.
 - `json-encoding/`: the text encoding every implementation shares: a JSON text
@@ -142,28 +142,19 @@ same-commit files in CI.
   History members, refused and empty-history halves, two Histories under
   `controller_binding`, and malformed blocks;
   `python/scripts/generate_bundle_composed_history_vectors.py` regenerates them.
-- `interop-profile-v0/`: conformance cases for `spec/interop-profile-v0.md`
-  (`evidence-interop/0`): the exchange, a carried foreign object, the acceptance
-  record, lifecycle links and carriage over A2A and MCP, each pinning its trust
-  policy, verification policy, contract version and evaluation time;
-  `python/scripts/generate_interop_profile_v0_vectors.py` regenerates them. Frozen with
-  `evidence-interop/0`.
-- `interop-profile-v1/` and `interop-profile-v1-requirement-facts/`: the same cases for
-  `spec/interop-profile-v1.md` (`evidence-interop/1`, ER -02), plus the two -02 refusal reasons
-  and `capacity_exceeded` answering a request for `evidence-interop/0`;
-  `python/scripts/generate_interop_profile_v0_vectors.py --profile 1` regenerates them.
-- `interop-profile-v2/` and `interop-profile-v2-requirement-facts/`: the same cases for
-  `spec/interop-profile-v2.md` (`evidence-interop/2`), plus the refusal's signed `policy_digest`
-  present, absent, tampered, stripped, unsigned and malformed, and a `evidence-interop/1` refusal
-  that still verifies; `python/scripts/generate_interop_profile_v0_vectors.py --profile 2`
-  regenerates them.
-- `coverage-declaration-v0/`: the coverage declaration of `spec/interop-profile-v2.md` §6.7: one
+- `interop-profile-v3/` and `interop-profile-v3-requirement-facts/`: conformance cases for
+  `spec/interop-profile-v3.md` (`evidence-interop/3`): the exchange, a carried foreign object, the
+  refusals and their signed `policy_digest`, the acceptance record, lifecycle links and carriage over
+  A2A, MCP and HTTP, each pinning its trust policy, verification policy, contract version and
+  evaluation time; `python/scripts/generate_interop_profile_vectors.py` regenerates them. The sets of
+  the superseded v0, v1 and v2 are removed; the set's README maps the v2 cases.
+- `coverage-declaration-v0/`: the coverage declaration of `spec/interop-profile-v3.md` §6.7: one
   positive per coverage kind, the cherry-picked and record-missing negatives, an aggregate
   declaring more than its evidence, two source negatives, and two pairs of agreeing halves for
   issuer independence. Built from the personal-history run;
   `python/scripts/generate_coverage_declaration_v0_vectors.py` regenerates them.
 - `controller-binding-v0/`: the controller binding record of `spec/controller-binding-v0.md` and
-  its use in issuer independence (`spec/interop-profile-v0.md` §6.7.4): one valid binding per claim
+  its use in issuer independence (`spec/interop-profile-v3.md` §6.7.4): one valid binding per claim
   type, and expired, revoked, one-key-signed, same-key, other-keys, no-half-key-bound, forged-credential,
   unknown-method, unbound-delegator and revocation cases, each over a pair of agreeing halves;
   `python/scripts/generate_controller_binding_v0_vectors.py` regenerates them.
@@ -200,7 +191,7 @@ same-commit files in CI.
   regenerates them.
 - `adapters/nostr-mailbox/`: EXPERIMENTAL, not conformance vectors for any profile. The Nostr
   mailbox carriage of `spec/bindings/nostr-mailbox-v0.md`: request and reply events around the
-  `interop-profile-v1` envelopes and refusal, with a positive exchange, a refusal, a redelivery,
+  `interop-profile-v3` envelopes and refusal, with a positive exchange, a refusal, a redelivery,
   wrong-key and replayed envelopes, replies accepted by their content and a limit on them, events
   that are not replies, and absences at a deadline and at a local timeout;
   `python/scripts/generate_nostr_mailbox_vectors.py` regenerates them.
@@ -251,7 +242,7 @@ release asset is a deterministic snapshot at the selected commit; consumers
 must pin the printed SHA-256 digest.
 
 Moved sets: `personal-history-basic-v0/` now lives at the company home (evidencebook
-`testdata/personal-history-basic-v0/`). The frozen `spec/interop-profile-v0.md` §6.7.6 and
+`testdata/personal-history-basic-v0/`). The superseded `spec/interop-profile-v0.md` §6.7.6 and
 `spec/interop-profile-v1.md` §6.7.6 still name it as the coverage declaration set's generation input;
 read that as history: the set is generated from its own `coverage-declaration-v0/responder-run.json`.
 `scripts/check_moved_to_company.py` keeps the moved sets out of this directory.

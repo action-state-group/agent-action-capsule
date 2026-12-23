@@ -63,7 +63,7 @@
   "vectors/evidence-layer/padding/": {"python": ["test_evidence_layer_padding_vectors.py"]},
   "vectors/evidence-layer/retention/": {"python": ["test_evidence_layer_retention_vectors.py"]},
   "vectors/registry-conformance/": {"python": ["test_registry_conformance.py"], "go": ["./registries"]},
-  "vectors/evidence-request/": {"python": ["test_evidence_request_vectors.py", "test_history_card_mldsa.py", "test_evidence_request_small_order_vectors.py"], "ts": ["history-card-mldsa.test.ts", "evidence-request-small-order.test.ts"], "go": ["./evidencerequest"], "rust": ["evidence-request:vectors", "evidence-request:small_order_vectors"]},
+  "vectors/evidence-request/": {"python": ["test_evidence_request_vectors.py", "test_history_card_mldsa.py", "test_evidence_request_small_order_vectors.py", "test_record_payload_vectors.py"], "ts": ["history-card-mldsa.test.ts", "evidence-request-small-order.test.ts", "record-payload-vectors.test.ts"], "go": ["./evidencerequest"], "rust": ["evidence-request:vectors", "evidence-request:small_order_vectors", "evidence-request:record_payload_vectors"]},
   "vectors/settlement/": {
     "python": [
       "test_settlement_vectors.py",
@@ -82,12 +82,8 @@
     ]
   },
   "vectors/interop/": {"python": ["test_ran_under_vectors.py", "test_interop_composition_vectors.py"]},
-  "vectors/interop-profile-v0/": {"python": ["test_interop_profile_v0_vectors.py"], "go": ["./evidencerequest"], "rust": ["evidence-request:acceptance_vectors"]},
-  "vectors/interop-profile-v0-requirement-facts/": {"python": ["test_interop_profile_v0_vectors.py"], "go": ["./evidencerequest"]},
-  "vectors/interop-profile-v1/": {"python": ["test_interop_profile_v1_vectors.py"], "go": ["./evidencerequest"], "rust": ["evidence-request:acceptance_vectors"]},
-  "vectors/interop-profile-v1-requirement-facts/": {"python": ["test_interop_profile_v1_vectors.py"], "go": ["./evidencerequest"]},
-  "vectors/interop-profile-v2/": {"python": ["test_interop_profile_v2_vectors.py"], "go": ["./evidencerequest"], "rust": ["evidence-request:acceptance_vectors"]},
-  "vectors/interop-profile-v2-requirement-facts/": {"python": ["test_interop_profile_v2_vectors.py"], "go": ["./evidencerequest"]},
+  "vectors/interop-profile-v3/": {"python": ["test_interop_profile_v3_vectors.py"], "go": ["./evidencerequest"], "rust": ["evidence-request:acceptance_vectors"]},
+  "vectors/interop-profile-v3-requirement-facts/": {"python": ["test_interop_profile_v3_vectors.py"], "go": ["./evidencerequest"]},
   "vectors/anchor-witness-v1/": {"python": ["test_anchor_witness_v1_vectors.py"], "ts": ["anchor-witness-vectors.test.ts"], "go": ["./witness"], "rust": ["agent-action-capsule:anchor_witness_vectors"]},
   "vectors/cll-material/": {"python": ["test_cll_material_vectors.py"], "go": ["./evidencerequest"], "rust": ["evidence-request:cll_material_vectors"]},
   "vectors/json-encoding/": {"python": ["test_json_encoding_vectors.py"], "ts": ["json-encoding.test.ts"], "go": ["./canonical", "./verify"], "rust": ["agent-action-capsule:json_encoding"]},

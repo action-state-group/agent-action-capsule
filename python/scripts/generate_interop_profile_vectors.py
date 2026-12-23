@@ -1,25 +1,21 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Generate the conformance vectors of the Minimum Evidence Interoperability Profile v0, v1 and v2.
+"""Generate the conformance vectors of the Minimum Evidence Interoperability Profile v3.
 
-The profile is ``spec/interop-profile-v0.md`` (identifier ``evidence-interop/0``), with
-``--profile 1`` ``spec/interop-profile-v1.md`` (``evidence-interop/1``), or with ``--profile 2``
-``spec/interop-profile-v2.md`` (``evidence-interop/2``); its §11.5 describes this corpus. The v0
-and v1 corpora are frozen with their revisions: ``--profile 0`` and ``--profile 1`` must reproduce
-them byte for byte. Every expected status below is written by hand from the profile text, and
-each case cites the sections it comes from. Nothing here imports or runs a verifier: the script
-encodes literal inputs (JSON per RFC 8785, CBOR per RFC 8949 §4.2.1), builds two small
-Checkpointed Local Logs with the MMR algorithms the profile pins, hashes, and signs with fixed
-Ed25519 test keys. ``python/tests/test_interop_profile_v0_vectors.py`` recomputes from the vector
-inputs, with its own code, every digest, signature and encoding a status depends on, and derives
-every expected status with its own evaluator.
+The profile is ``spec/interop-profile-v3.md`` (identifier ``evidence-interop/3``); its §11.5 describes
+this corpus. Every expected status below is written by hand from the profile text, and each case cites
+the sections it comes from. Nothing here imports or runs a verifier: the script encodes literal inputs
+(JSON per RFC 8785, CBOR per RFC 8949 §4.2.1), builds two small Checkpointed Local Logs with the MMR
+algorithms the profile pins, hashes, and signs with fixed Ed25519 test keys.
+``python/tests/test_interop_profile_v3_vectors.py`` recomputes from the vector inputs, with its own
+code, every digest, signature and encoding a status depends on, and derives every expected status with
+its own evaluator.
 
 Each case pins its trust policy (test keys only), its verification policy, the contract version
 (``contract_ref`` and ``contract_digest``), its evaluation time, and its inputs as octets.
 
-Output: ``vectors/interop-profile-v0/`` (``-vN/`` under ``--profile N``, or ``--out DIR``).
-``--set requirement-facts`` writes the second set, ``vectors/interop-profile-v0-requirement-facts/``
-(``-vN-`` under ``--profile N``): its own contract, whose requirements
+Output: ``vectors/interop-profile-v3/`` (or ``--out DIR``). ``--set requirement-facts`` writes the
+second set, ``vectors/interop-profile-v3-requirement-facts/``: its own contract, whose requirements
 carry the facts §8.3 copies into the claim, and its own pins and exchanges. Deterministic: no clock, no
 randomness. Every key is derived from a public seed and is for testing only. ``README.md`` is
 hand-written; when present in the output directory it is included in ``SHA256SUMS`` but never
@@ -42,43 +38,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ed25519_forgeries import IDENTITY, identity_r  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-# The identifier this run writes, and the one the version cases use as the other identifier.
-# use_profile() switches every name _names() gives; the other generators import them at v0.
-DEFAULT_OUT = ROOT / "vectors" / "interop-profile-v0"
-SET = "aac-interop-profile-v0"
-FACTS_OUT = ROOT / "vectors" / "interop-profile-v0-requirement-facts"
-FACTS_SET = "aac-interop-profile-v0-requirement-facts"
-PROFILE = "evidence-interop/0"
-OTHER_PROFILE = "evidence-interop/1"
-VERSION = 0
-SPEC = "spec/interop-profile-v0.md"
-STATUS = ("Conformance vectors for the pre-Internet-Draft profile evidence-interop/0. Every key is a "
+DEFAULT_OUT = ROOT / "vectors" / "interop-profile-v3"
+SET = "aac-interop-profile-v3"
+FACTS_OUT = ROOT / "vectors" / "interop-profile-v3-requirement-facts"
+FACTS_SET = "aac-interop-profile-v3-requirement-facts"
+PROFILE = "evidence-interop/3"
+# The identifier the version cases use as one this profile's verifiers do not implement: superseded.
+OTHER_PROFILE = "evidence-interop/2"
+SPEC = "spec/interop-profile-v3.md"
+STATUS = ("Conformance vectors for the pre-Internet-Draft profile evidence-interop/3. Every key is a "
           "test key derived from a public seed; never use one for anything else.")
-ER_DRAFT = "draft-mih-agent-evidence-request-01"
-
-
-def _names(version: int) -> dict:
-    v = f"v{version}"
-    return {
-        "PROFILE": f"evidence-interop/{version}",
-        # v0 and v1 use each other; v2 uses v1, the identifier it follows.
-        "OTHER_PROFILE": f"evidence-interop/{1 if version != 1 else 0}",
-        "VERSION": version,
-        "DEFAULT_OUT": ROOT / "vectors" / f"interop-profile-{v}",
-        "SET": f"aac-interop-profile-{v}",
-        "FACTS_OUT": ROOT / "vectors" / f"interop-profile-{v}-requirement-facts",
-        "FACTS_SET": f"aac-interop-profile-{v}-requirement-facts",
-        "SPEC": f"spec/interop-profile-{v}.md",
-        "STATUS": (f"Conformance vectors for the pre-Internet-Draft profile evidence-interop/{version}. Every "
-                   "key is a test key derived from a public seed; never use one for anything else."),
-        # The ER revision a responder's manifest names in `drafts` (§11.4.2): -01 for v0 (P-64), -02 for v1.
-        "ER_DRAFT": "draft-mih-agent-evidence-request-01" if version == 0 else "draft-mih-agent-evidence-request-02",
-    }
-
-
-assert _names(0) == {name: globals()[name] for name in _names(0)}, "the v0 names drifted"
+# The ER revision a responder's manifest names in `drafts` (§11.4.2).
+ER_DRAFT = "draft-mih-agent-evidence-request-02"
 EXT_URI = "https://datatracker.ietf.org/doc/draft-mih-agent-evidence-request/"
-KINDS = ["cll-checkpoint", "cll-inclusion-proof", "cll-consistency-proof"]
+KINDS = ["cll-checkpoint", "cll-inclusion-proof"]
 
 # The Evidence Contract v0 schema this corpus's contract validates against (the profile's EC pin).
 EC_SCHEMA = {
@@ -178,7 +151,7 @@ PRIV = {name: Ed25519PrivateKey.from_private_bytes(sha(label.encode())) for name
 PUB = {name: k.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex() for name, k in PRIV.items()}
 
 
-# Strict Ed25519 negatives (/1 only, §5.2). "small-order" is the identity point as a public key, with the
+# Strict Ed25519 negatives (§5.2). "small-order" is the identity point as a public key, with the
 # signature R = identity, S = 0, which verifies over any message under a lenient verifier. "identity-r" is
 # the responder's own signature with R the identity point. Neither is a signature by an honest key under
 # strict verification.
@@ -195,13 +168,13 @@ def sign(name: str, message: bytes) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Checkpointed Local Log material (§6.2.1): MMR algorithms of the pinned MMR -02
+# Checkpointed Local Log material (§6.2.1): MMR algorithms of the pinned MMR profile
 # ---------------------------------------------------------------------------
 
 
 def index_height(i: int) -> int:
     pos = i + 1
-    while pos & (pos + 1):  # all_ones read as intended (§6.2.1 notes)
+    while pos & (pos + 1):
         pos = pos - (1 << (pos.bit_length() - 1)) + 1
     return pos.bit_length() - 1
 
@@ -249,14 +222,26 @@ def included_root(i: int, node: bytes, proof: list[bytes]) -> bytes:
     return root
 
 
+def leaf(_position: int, entry: bytes) -> bytes:
+    """The leaf value of ``entry`` at node index ``_position``: SHA-256(0x00 || E) (§6.2.1, P-75)."""
+    return sha(b"\x00" + entry)
+
+
+def cose_sign1(header: dict, claims: dict, signer: Callable[[bytes], bytes], unprotected: dict | None = None) -> bytes:
+    """The tagged COSE_Sign1 over ``claims``; ``signer`` signs its Sig_structure (RFC 9052 §4.4)."""
+    protected, payload = cbor(header), cbor(claims)
+    signature = signer(cbor(["Signature1", protected, b"", payload]))
+    return b"\xd2" + cbor([protected, unprotected or {}, payload, signature])
+
+
 def build_log(entries: list[bytes], prev_entries: int, sub: str) -> dict:
-    """A Checkpointed Local Log over ``entries``; leaf value SHA-256(0x00 || E) (§6.2.1)."""
+    """A Checkpointed Local Log over ``entries`` and its CLL -04 checkpoint (§6.2.1)."""
     db: list[bytes] = []
     leaf_index = []
     sizes = {}
     for n, e in enumerate(entries):
         leaf_index.append(len(db))
-        db.append(sha(b"\x00" + e))
+        db.append(leaf(len(db), e))
         g = 0
         while index_height(len(db)) > g:
             i = len(db)
@@ -266,12 +251,6 @@ def build_log(entries: list[bytes], prev_entries: int, sub: str) -> dict:
     size, prev_size = sizes[len(entries)], sizes[prev_entries]
     commitment = [db[p] for p in mmr_peaks(size - 1)]
     prev_commitment = [db[p] for p in mmr_peaks(prev_size - 1)]
-    protected = cbor({1: -8, 4: bytes.fromhex(PUB["log"]), 15: {1: "https://producer.example", 2: sub}})
-    payload = cbor({"kind": "cll-checkpoint", "log_size": len(entries), "prev_size": prev_entries,
-                    "issued_at": "2026-10-12T00:00:00Z", "cadence": 3600,
-                    "commitment": cbor(commitment), "prev_commitment": cbor(prev_commitment)})
-    cose_sig = bytes.fromhex(sign("log", cbor(["Signature1", protected, b"", payload])))
-    checkpoint = b"\xd2" + cbor([protected, {}, payload, cose_sig])
     paths, roots = [], []
     for p in mmr_peaks(prev_size - 1):
         path = [db[j] for j in inclusion_path(p, size - 1)]
@@ -281,9 +260,15 @@ def build_log(entries: list[bytes], prev_entries: int, sub: str) -> dict:
             roots.append(r)
     right = commitment[len(roots):]
     assert roots + right == commitment
+    proof = cbor([prev_size, size, paths, right])
+    header = {1: -8, 4: bytes.fromhex(PUB["log"]), 15: {1: "https://producer.example", 2: sub}}
+    claims = {"kind": "cll-checkpoint", "log_size": size, "prev_size": prev_size,
+              "leaf_count": len(entries), "issued_at": "2026-10-12T00:00:00Z", "cadence": 3600,
+              "commitment": b"".join(commitment), "prev_commitment": b"".join(prev_commitment),
+              "consistency_proof": proof}
+    checkpoint = cose_sign1(header, claims, lambda tbs: bytes.fromhex(sign("log", tbs)))
     return {"db": db, "leaf_index": leaf_index, "checkpoint": checkpoint, "commitment": commitment,
-            "sub": sub, "size": size,
-            "consistency": cbor([prev_size, size, paths, right])}
+            "sub": sub, "size": size, "proof": proof, "header": header, "claims": claims}
 
 
 def inclusion_proof(log: dict, entry: int) -> bytes:
@@ -294,8 +279,7 @@ def inclusion_proof(log: dict, entry: int) -> bytes:
 
 
 def material(log: dict, entry: int) -> list[tuple[str, bytes]]:
-    return [("cll-checkpoint", log["checkpoint"]), ("cll-inclusion-proof", inclusion_proof(log, entry)),
-            ("cll-consistency-proof", log["consistency"])]
+    return [("cll-checkpoint", log["checkpoint"]), ("cll-inclusion-proof", inclusion_proof(log, entry))]
 
 
 # The §10.1 log and artifact, reproduced byte for byte.
@@ -306,9 +290,8 @@ _entries1[2] = sha(ARTIFACT)
 LOG1 = build_log(_entries1, 3, "evidence-stream-1")
 ANCHOR1 = shx(LOG1["checkpoint"])
 MATERIAL1 = material(LOG1, 2)
-assert ANCHOR1 == "16f15dd5475d5e8ec1fb7a84470391e11d7663232365c1749c60ca7489cffe99", "§10.1 drifted"
+assert ANCHOR1 == "6a1c8376e5e2a81e20f17812610a430866af39073990116a502a5fc5f9d7f8ab", "§10.1 drifted"
 assert shx(MATERIAL1[1][1]) == "013ac5a3bdff9cf62a3ea2816b3cd197151930f6dd49d67d9286f12c3c47527a"
-assert shx(MATERIAL1[2][1]) == "06550cca75319242ea40e7f3fd9ff0b8e5e3bfa8a06122f678578a57cb4bdc71"
 
 # A carried foreign object (§5.1, §8.1 rows 5 and 6): a JWS compact serialization (RFC 7515)
 # signed with EdDSA (RFC 8037), carried verbatim as a JSON string inside the Artifact.
@@ -434,10 +417,11 @@ def envelope(req_octets: bytes, record: str, anchor: str, artifact: bytes, mat: 
 
 
 def refusal(req_octets: bytes, reason: str, issued_at: str, *, key: str = "responder",
-            signer: str | None = None, signed_policy: Any = None, carried_policy: Any = _PROFILE) -> bytes:
+            signer: str | None = None, signed_policy: Any = None, carried_policy: Any = _PROFILE,
+            detail: str | None = None) -> bytes:
     """A refusal (§6.3), JSON. ``signer`` differs from ``key`` only to forge one.
 
-    ``signed_policy`` is a ``policy_digest`` inside the signing input (v2 §6.3); ``carried_policy``
+    ``signed_policy`` is a ``policy_digest`` inside the signing input (§6.3); ``carried_policy``
     the ``policy_digest`` the object carries, by default the signed one, ``None`` for none. They
     differ only to tamper with, strip or add one outside the signature."""
     body = {"issued_at": issued_at, "reason": reason, "request_digest": shx(req_octets)}
@@ -448,6 +432,8 @@ def refusal(req_octets: bytes, reason: str, issued_at: str, *, key: str = "respo
     carried = signed_policy if carried_policy is _PROFILE else carried_policy
     if carried is not None:
         full["policy_digest"] = carried
+    if detail is not None:
+        full["detail"] = detail
     return jcs(full).encode()
 
 
@@ -503,7 +489,6 @@ ROW = {
     "refusal-no_such_subject": ("NOT_FOUND", "GAP", "not_evaluable"),
     "refusal-withheld": ("WITHHELD", "GAP", "not_evaluable"),
     "refusal-deadline_or_malformed": ("UNKNOWN", "UNKNOWN", "not_evaluable"),
-    # v1 only: the two ER -02 reasons (v1 §8.1, §9.1).
     "refusal-capacity_exceeded": ("UNKNOWN", "UNKNOWN", "not_evaluable"),
     "refusal-request_unauthenticated": ("UNKNOWN", "UNKNOWN", "not_evaluable"),
     "refusal-failed": ("UNKNOWN", "UNKNOWN", "not_evaluable"),
@@ -537,30 +522,22 @@ def proofs_of(mat: list[tuple[str, bytes]]) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 
-# The §10.1 envelope signature each revision prints. The envelope signs `profile`, so it differs.
-SECTION_10_1_SIG = {
-    0: "d98fcb97d551c5accc5094baf58d8d6446d21b74228602a88392dcf1719cc9b9"
-       "ab87f15e6f80792e1199e564a4f263dc35b2e8d015e65046bf2d095ec820800b",
-    1: "311678d69795b9f2786276b5fe73810a6d016e1e92e12909e0580f4e201a76be"
-       "8e56f2a1edc7f34f09836090cac4276766ebde40949aa12753d550b56bfe4205",
-    2: "2ef37b260b599807fcd4efd889f8b74db02e0f1b8587b47887b539d439869b95"
-       "ae4800c82942e8ef3fa2d5fe416a3b3c0378a9e091aa850e0e1f7cf28020f504",
-}
+# The envelope signature §10.1 prints.
+SECTION_10_1_SIG = ("a2d76707af68fab317cb4b4cf623c1631879c2c91658a668942fa20eda8ad8b2"
+                    "b0c98245c834a5270a8ab919807212aa8d059cfcb224b236d80a5ab9ab93ba04")
 
 
-# v2 §6.3 (P-69): the SHA-256 of a responder's signed policy file, as label digests.
-POLICY_DIGEST = shx(b"evidence-interop/2 vectors: responder policy file")
-OTHER_POLICY_DIGEST = shx(b"evidence-interop/2 vectors: another policy file")
+# §6.3 (P-69): the SHA-256 of a responder's signed policy file, as label digests.
+POLICY_DIGEST = shx(b"evidence-interop/3 vectors: responder policy file")
+OTHER_POLICY_DIGEST = shx(b"evidence-interop/3 vectors: another policy file")
 
 
 def policy_digest_cases(refusal_case: Callable[..., dict], req_c: bytes) -> list[dict]:
-    """v2 only: the refusal's policy_digest (§6.3, P-69). Under evidence-interop/2 it is signed when
-    present; a request for evidence-interop/1 gets the ERV A7 refusal, whose policy_digest, if any,
-    is outside the signature."""
+    """The refusal's policy_digest (§6.3, P-69). It is signed when present and the request asks for
+    this profile; a request that names no profile gets the ERV A7 refusal, and a policy_digest
+    beside it is outside the signature."""
     J = "application/json"
-    both = verification_policy(profiles_implemented=sorted([PROFILE, OTHER_PROFILE]))
-    v1_only = verification_policy(profiles_implemented=[OTHER_PROFILE])
-    req_v1 = encode(J, request("2026-10-12T00:00:55Z/p1", ART, ANCHOR1, profile=OTHER_PROFILE))
+    req_er = encode(J, request("2026-10-12T00:00:55Z/p0", ART, ANCHOR1, profile=None))
     req_v9 = encode(J, request("2026-10-12T00:00:56Z/p9", ART, ANCHOR1, profile="evidence-interop/9"))
     at = "2026-10-12T00:00:11Z"
     out = [
@@ -608,50 +585,46 @@ def policy_digest_cases(refusal_case: Callable[..., dict], req_c: bytes) -> list
             refusal(req_c, "no_such_subject", at, signed_policy=POLICY_DIGEST.upper()),
             ref_props(refusal_signature="FAIL"), "refusal-failed"),
         refusal_case(
-            "refusal-under-v1-still-verifies",
-            f"A request for {OTHER_PROFILE} and its ERV A7 refusal, as a responder implementing "
-            f"{OTHER_PROFILE} signs it, checked by a verifier implementing {OTHER_PROFILE} and {PROFILE}: "
-            "the refusal is checked under the identifier its request asks for. Every property PASS; NOT_FOUND.",
-            ["§3.3 step 2", "§6.3", "§8.1 no_such_subject", "P-69"],
-            refusal(req_v1, "no_such_subject", at), ref_props(), "refusal-no_such_subject",
-            req=req_v1, vpolicy=both),
+            "refusal-no-profile-verifies",
+            "A request that names no profile, valid under the Evidence Request draft alone, and its ERV A7 "
+            "refusal. Every property PASS; NOT_FOUND.",
+            ["§3.3 step 2", "§6.3", "§8.1 no_such_subject", "P-74"],
+            refusal(req_er, "no_such_subject", at), ref_props(), "refusal-no_such_subject", req=req_er),
         refusal_case(
-            "refusal-under-v1-policy-digest-unbound",
-            f"A request for {OTHER_PROFILE} answered by an ERV A7 refusal that carries a policy_digest "
-            f"outside its signature. Under {OTHER_PROFILE} the signing input is the three members whatever "
-            "else the refusal carries, so every property PASS and NOT_FOUND, and the policy_digest binds "
-            "nothing: a verifier never reports it as the responder's.",
-            ["§3.3 step 2", "§6.3", "§8.1 no_such_subject", "P-69"],
-            refusal(req_v1, "no_such_subject", at, carried_policy=POLICY_DIGEST), ref_props(),
-            "refusal-no_such_subject", req=req_v1, vpolicy=both),
+            "refusal-no-profile-policy-digest-unbound",
+            "The same request answered by an ERV A7 refusal that carries a policy_digest outside its "
+            "signature. With no profile asked for, the signing input is the three members whatever else the "
+            "refusal carries, so every property PASS and NOT_FOUND, and the policy_digest binds nothing: a "
+            "verifier never reports it as the responder's.",
+            ["§3.3 step 2", "§6.3", "§8.1 no_such_subject", "P-69", "P-74"],
+            refusal(req_er, "no_such_subject", at, carried_policy=POLICY_DIGEST), ref_props(),
+            "refusal-no_such_subject", req=req_er),
         refusal_case(
-            "refusal-under-v1-policy-digest-signed",
-            f"A request for {OTHER_PROFILE} answered by a refusal signed under the {PROFILE} rule, its "
-            f"policy_digest inside the signature. Under {OTHER_PROFILE} the signing input is the three ERV "
-            "A7 members, which the signature does not cover: refusal_signature FAIL; UNKNOWN. A responder "
-            "answers each request under the identifier it asks for.",
-            ["§3.3 step 2", "§6.3", "§7.2 refusal_signature", "§8.1 refusal not PASS", "P-21", "P-69"],
-            refusal(req_v1, "no_such_subject", at, signed_policy=POLICY_DIGEST),
-            ref_props(refusal_signature="FAIL"), "refusal-failed", req=req_v1, vpolicy=both),
+            "refusal-no-profile-policy-digest-signed",
+            "The same request answered by a refusal whose signature covers its policy_digest. With no "
+            "profile asked for, the signing input is the three ERV A7 members, which the signature does not "
+            "cover: refusal_signature FAIL; UNKNOWN.",
+            ["§3.3 step 2", "§6.3", "§7.2 refusal_signature", "§8.1 refusal not PASS", "P-21", "P-69", "P-74"],
+            refusal(req_er, "no_such_subject", at, signed_policy=POLICY_DIGEST),
+            ref_props(refusal_signature="FAIL"), "refusal-failed", req=req_er),
         refusal_case(
             "refusal-unimplemented-identifier-policy-digest-unbound",
             f"A request for evidence-interop/9, which no verifier implements, answered by an ERV A7 refusal "
             f"that carries a policy_digest outside its signature, checked by a verifier implementing "
-            f"{OTHER_PROFILE} and {PROFILE}. The signature verifies over the A7 members, the input of "
-            f"{OTHER_PROFILE}: refusal_signature PASS, every property PASS and NOT_FOUND. That input "
+            f"{PROFILE}. The signature verifies over the A7 members: refusal_signature PASS, every property PASS and NOT_FOUND. That input "
             "excludes policy_digest, so the member binds nothing: a verifier never reports it as the "
             "responder's.",
             ["§3.3 step 2", "§6.3", "§8.1 no_such_subject", "P-69"],
             refusal(req_v9, "no_such_subject", at, carried_policy=POLICY_DIGEST), ref_props(),
-            "refusal-no_such_subject", req=req_v9, vpolicy=both),
+            "refusal-no_such_subject", req=req_v9),
         refusal_case(
             "refusal-unimplemented-identifier-policy-digest-signed",
             f"A request for evidence-interop/9 answered by a refusal signed with the {PROFILE} input over a "
-            f"policy_digest, checked by a verifier implementing {OTHER_PROFILE} and {PROFILE}. The signature "
+            f"policy_digest, checked by a verifier implementing {PROFILE}. The signature "
             f"verifies over the input of {PROFILE}, whose rules the refusal meets: every property PASS; NOT_FOUND.",
             ["§3.3 step 2", "§6.3", "§8.1 no_such_subject", "P-69"],
             refusal(req_v9, "no_such_subject", at, signed_policy=POLICY_DIGEST), ref_props(),
-            "refusal-no_such_subject", req=req_v9, vpolicy=both),
+            "refusal-no_such_subject", req=req_v9),
         refusal_case(
             "refusal-unimplemented-identifier-policy-digest-not-a-digest",
             f"The same, signed over an uppercase policy_digest. The signature verifies only over the input of "
@@ -659,16 +632,7 @@ def policy_digest_cases(refusal_case: Callable[..., dict], req_c: bytes) -> list
             "refusal_signature FAIL; UNKNOWN.",
             ["§3.3 step 2", "§5.2", "§6.3", "§7.2 refusal_signature", "§8.1 refusal not PASS", "P-21", "P-69"],
             refusal(req_v9, "no_such_subject", at, signed_policy=POLICY_DIGEST.upper()),
-            ref_props(refusal_signature="FAIL"), "refusal-failed", req=req_v9, vpolicy=both),
-        refusal_case(
-            "refusal-policy-digest-checked-by-v1-verifier",
-            f"The signed refusal of refusal-policy-digest-signed, checked by a verifier that implements "
-            f"{OTHER_PROFILE} only. It does not implement {PROFILE}, so it checks the signature under the "
-            "identifiers it does implement, none of which signs policy_digest: refusal_signature FAIL; "
-            f"UNKNOWN. A requester that wants policy_digest signed asks for {PROFILE}.",
-            ["§3.3 step 2", "§6.3", "§7.2 refusal_signature", "§8.1 refusal not PASS", "P-21", "P-69"],
-            refusal(req_c, "no_such_subject", at, signed_policy=POLICY_DIGEST),
-            ref_props(refusal_signature="FAIL"), "refusal-failed", vpolicy=v1_only),
+            ref_props(refusal_signature="FAIL"), "refusal-failed", req=req_v9),
     ]
     return out
 
@@ -678,7 +642,7 @@ def exchange_cases() -> list[dict]:
     J, C = "application/json", "application/cbor"
     req_c = encode(J, request("2026-10-12T00:00:10Z/c", ART, ANCHOR1))
     env_c = envelope(req_c, ART, ANCHOR1, ARTIFACT, MATERIAL1, "2026-10-12T00:00:11Z", J)
-    assert json.loads(env_c)["sig"] == SECTION_10_1_SIG[VERSION], "§10.1 drifted"
+    assert json.loads(env_c)["sig"] == SECTION_10_1_SIG, "§10.1 drifted"
     claim_ok = {"evidence": [ref(ART)], "proofs": proofs_of(MATERIAL1)}
 
     out.append({
@@ -810,12 +774,12 @@ def exchange_cases() -> list[dict]:
         "so anchor_inclusion is never run (§6.2.1 step 4); §8.1 row 2 (§10.1, last paragraph).",
         ["§7.2 verification_binding", "§6.2.1 step 4", "§8.1 row 2", "§10.1"],
         jcs(env_vt).encode(), env_props(verification_binding="FAIL", anchor_inclusion="NOT_CHECKED")))
-    forged = [MATERIAL1[0], ("cll-inclusion-proof", flipped), MATERIAL1[2]]
+    forged = [MATERIAL1[0], ("cll-inclusion-proof", flipped)]
     out.append(envelope_case(
         "inclusion-proof-forged-and-signed",
         "The changed inclusion proof, with the envelope re-signed over its digest. The material is bound, "
-        "and does not prove the artifact: anchor_inclusion FAIL at §6.2.1 step 12; §8.1 row 2.",
-        ["§6.2.1 step 12", "§8.1 row 2", "§10.1", "§12"],
+        "and does not prove the artifact: anchor_inclusion FAIL at §6.2.1 step 13; §8.1 row 2.",
+        ["§6.2.1 step 13", "§8.1 row 2", "§10.1", "§12"],
         envelope(req_c, ART, ANCHOR1, ARTIFACT, forged, "2026-10-12T00:00:11Z", J),
         env_props(anchor_inclusion="FAIL")))
 
@@ -844,39 +808,38 @@ def exchange_cases() -> list[dict]:
         ["§6.3", "§7.2 refusal_signature", "§8.1 refusal not PASS", "P-21", "P-54"],
         refusal(req_c, "no_such_subject", "2026-10-12T00:00:11Z", signer="impostor"),
         ref_props(refusal_signature="FAIL"), "refusal-failed"))
-    if VERSION >= 1:
-        strict = trust_policy(responder_keys=[PUB["responder"], SMALL_ORDER_KEY])
-        small = ("signed by a key of small order, the identity point, that the trust policy accepts, with R the "
-                 "identity point and S zero, which a lenient verifier accepts over any message. Strict Ed25519 "
-                 "(§5.2) refuses it: ")
-        ident = ("signed by the trusted responder's own key with R the identity point, a signature only that key "
-                 "holder can make and that a lenient verifier accepts. Strict Ed25519 (§5.2) refuses it: ")
-        out.append(envelope_case(
-            "envelope-small-order-key",
-            "Envelope C " + small + "envelope_signature FAIL, so anchor_inclusion is never run (§6.2.1 step 4). "
-            "responder_trust checks the named key against the policy and passes (reading P-54).",
-            ["§5.2", "§7.2 envelope_signature", "§6.2.1 step 4", "§8.1 row 2", "P-54", "P-68"],
-            envelope(req_c, ART, ANCHOR1, ARTIFACT, MATERIAL1, "2026-10-12T00:00:11Z", J, key="small-order"),
-            env_props(envelope_signature="FAIL", anchor_inclusion="NOT_CHECKED"), policy=strict))
-        out.append(envelope_case(
-            "envelope-identity-r",
-            "Envelope C " + ident + "envelope_signature FAIL, so anchor_inclusion is never run (§6.2.1 step 4).",
-            ["§5.2", "§7.2 envelope_signature", "§6.2.1 step 4", "§8.1 row 2", "P-68"],
-            envelope(req_c, ART, ANCHOR1, ARTIFACT, MATERIAL1, "2026-10-12T00:00:11Z", J, signer="identity-r"),
-            env_props(envelope_signature="FAIL", anchor_inclusion="NOT_CHECKED")))
-        out.append(refusal_case(
-            "forged-refusal-small-order-key",
-            "A refusal " + small + "refusal_signature FAIL; UNKNOWN. responder_trust checks the named key "
-            "against the policy and passes (reading P-54).",
-            ["§5.2", "§6.3", "§7.2 refusal_signature", "§8.1 refusal not PASS", "P-21", "P-54", "P-68"],
-            refusal(req_c, "no_such_subject", "2026-10-12T00:00:11Z", key="small-order"),
-            ref_props(refusal_signature="FAIL"), "refusal-failed", policy=strict))
-        out.append(refusal_case(
-            "forged-refusal-identity-r",
-            "A refusal " + ident + "refusal_signature FAIL; UNKNOWN.",
-            ["§5.2", "§6.3", "§7.2 refusal_signature", "§8.1 refusal not PASS", "P-21", "P-68"],
-            refusal(req_c, "no_such_subject", "2026-10-12T00:00:11Z", signer="identity-r"),
-            ref_props(refusal_signature="FAIL"), "refusal-failed"))
+    strict = trust_policy(responder_keys=[PUB["responder"], SMALL_ORDER_KEY])
+    small = ("signed by a key of small order, the identity point, that the trust policy accepts, with R the "
+             "identity point and S zero, which a lenient verifier accepts over any message. Strict Ed25519 "
+             "(§5.2) refuses it: ")
+    ident = ("signed by the trusted responder's own key with R the identity point, a signature only that key "
+             "holder can make and that a lenient verifier accepts. Strict Ed25519 (§5.2) refuses it: ")
+    out.append(envelope_case(
+        "envelope-small-order-key",
+        "Envelope C " + small + "envelope_signature FAIL, so anchor_inclusion is never run (§6.2.1 step 4). "
+        "responder_trust checks the named key against the policy and passes (reading P-54).",
+        ["§5.2", "§7.2 envelope_signature", "§6.2.1 step 4", "§8.1 row 2", "P-54", "P-68"],
+        envelope(req_c, ART, ANCHOR1, ARTIFACT, MATERIAL1, "2026-10-12T00:00:11Z", J, key="small-order"),
+        env_props(envelope_signature="FAIL", anchor_inclusion="NOT_CHECKED"), policy=strict))
+    out.append(envelope_case(
+        "envelope-identity-r",
+        "Envelope C " + ident + "envelope_signature FAIL, so anchor_inclusion is never run (§6.2.1 step 4).",
+        ["§5.2", "§7.2 envelope_signature", "§6.2.1 step 4", "§8.1 row 2", "P-68"],
+        envelope(req_c, ART, ANCHOR1, ARTIFACT, MATERIAL1, "2026-10-12T00:00:11Z", J, signer="identity-r"),
+        env_props(envelope_signature="FAIL", anchor_inclusion="NOT_CHECKED")))
+    out.append(refusal_case(
+        "forged-refusal-small-order-key",
+        "A refusal " + small + "refusal_signature FAIL; UNKNOWN. responder_trust checks the named key "
+        "against the policy and passes (reading P-54).",
+        ["§5.2", "§6.3", "§7.2 refusal_signature", "§8.1 refusal not PASS", "P-21", "P-54", "P-68"],
+        refusal(req_c, "no_such_subject", "2026-10-12T00:00:11Z", key="small-order"),
+        ref_props(refusal_signature="FAIL"), "refusal-failed", policy=strict))
+    out.append(refusal_case(
+        "forged-refusal-identity-r",
+        "A refusal " + ident + "refusal_signature FAIL; UNKNOWN.",
+        ["§5.2", "§6.3", "§7.2 refusal_signature", "§8.1 refusal not PASS", "P-21", "P-68"],
+        refusal(req_c, "no_such_subject", "2026-10-12T00:00:11Z", signer="identity-r"),
+        ref_props(refusal_signature="FAIL"), "refusal-failed"))
     out.append(refusal_case(
         "declined",
         "A conforming refusal with reason policy_declined. WITHHELD, which projects to GAP; the claim's "
@@ -889,42 +852,21 @@ def exchange_cases() -> list[dict]:
         "A conforming refusal with reason no_such_subject: evidence not found. NOT_FOUND, projecting to GAP.",
         ["§6.3", "§8.1 no_such_subject"],
         refusal(req_c, "no_such_subject", "2026-10-12T00:00:11Z"), ref_props(), "refusal-no_such_subject"))
-    if VERSION >= 1:
-        out.append(refusal_case(
-            "capacity-exceeded",
-            "A conforming refusal with reason capacity_exceeded, registered by ER -02: the responder states a "
-            "limit of its own. UNKNOWN, never WITHHELD: it says nothing about the evidence or the policy.",
-            ["§6.3", "§8.1 capacity_exceeded", "§9.1", "P-65"],
-            refusal(req_c, "capacity_exceeded", "2026-10-12T00:00:11Z"), ref_props(),
-            "refusal-capacity_exceeded"))
-        out.append(refusal_case(
-            "request-unauthenticated",
-            "A conforming refusal with reason request_unauthenticated, registered by ER -02: the request's "
-            "authentication did not verify, a property of the request. UNKNOWN.",
-            ["§6.3", "§8.1 request_unauthenticated", "§9.1", "P-65"],
-            refusal(req_c, "request_unauthenticated", "2026-10-12T00:00:11Z"), ref_props(),
-            "refusal-request_unauthenticated"))
-        req_v0 = encode(J, request("2026-10-12T00:00:50Z/c0", ART, ANCHOR1, profile="evidence-interop/0"))
-        ref_v0 = refusal(req_v0, "capacity_exceeded", "2026-10-12T00:00:51Z")
-        out.append({
-            "id": "capacity-exceeded-under-v0",
-            "description": "The same reason answering a request that asks for evidence-interop/0, checked by a "
-                           "verifier that implements both identifiers. evidence-interop/0 pins ER -01, where "
-                           "capacity_exceeded is unregistered: reason_registered FAIL, a response received and "
-                           "failed, UNKNOWN.",
-            "cites": ["§3.3 step 2", "§6.3", "§9.1", "§8.1 refusal not PASS", "P-21", "P-65"],
-            "pins": pins(EVAL, vpolicy=verification_policy(
-                profiles_implemented=sorted({PROFILE, OTHER_PROFILE, "evidence-interop/0"}))),
-            "inputs": {"request": octets(J, req_v0), "replies": [reply("http", ref_v0, J)]},
-            "expected": {
-                "request_digest": shx(req_v0),
-                "replies": [{"message_type": "refusal", "properties": ref_props(reason_registered="FAIL"),
-                             "requirements": {"r-record": mapped("refusal-failed")},
-                             "claim": {"evidence": [ref(shx(ref_v0))], "proofs": []}}],
-            },
-        })
-    if VERSION >= 2:
-        out.extend(policy_digest_cases(refusal_case, req_c))
+    out.append(refusal_case(
+        "capacity-exceeded",
+        "A conforming refusal with reason capacity_exceeded, registered by ER -02: the responder states a "
+        "limit of its own. UNKNOWN, never WITHHELD: it says nothing about the evidence or the policy.",
+        ["§6.3", "§8.1 capacity_exceeded", "§9.1", "P-65"],
+        refusal(req_c, "capacity_exceeded", "2026-10-12T00:00:11Z"), ref_props(),
+        "refusal-capacity_exceeded"))
+    out.append(refusal_case(
+        "request-unauthenticated",
+        "A conforming refusal with reason request_unauthenticated, registered by ER -02: the request's "
+        "authentication did not verify, a property of the request. UNKNOWN.",
+        ["§6.3", "§8.1 request_unauthenticated", "§9.1", "P-65"],
+        refusal(req_c, "request_unauthenticated", "2026-10-12T00:00:11Z"), ref_props(),
+        "refusal-request_unauthenticated"))
+    out.extend(policy_digest_cases(refusal_case, req_c))
 
     absence_body = {"outcome": "recorded_absence", "recorded_at": "2026-10-12T00:01:10Z",
                     "request_digest": shx(req_c), "route": "peer:example-responder",
@@ -1005,11 +947,11 @@ def exchange_cases() -> list[dict]:
                       profile=OTHER_PROFILE)
     out.append({
         "id": "unsupported-version-mismatch",
-        "description": f"Request C asks for {PROFILE}; the envelope names {OTHER_PROFILE}. The "
-                       "verifier implements both, so only the mismatch rule of §3.3 step 5 applies: "
+        "description": f"Request C asks for {PROFILE}; the envelope names {OTHER_PROFILE}, which the "
+                       "verifier does not implement. The mismatch is decided first (§3.3 step 5): "
                        "profile_version FAIL and every other envelope property NOT_CHECKED; §8.1 row 2.",
         "cites": ["§3.3 step 5", "§7.2", "§8.1 row 2", "P-56"],
-        "pins": pins(EVAL, vpolicy=verification_policy(profiles_implemented=sorted([PROFILE, OTHER_PROFILE]))),
+        "pins": pins(EVAL),
         "inputs": {"request": octets(J, req_c), "replies": [reply("http", env_v1, J)]},
         "expected": {
             "request_digest": shx(req_c),
@@ -1043,7 +985,7 @@ def exchange_cases() -> list[dict]:
         "id": "unsupported-version-unimplemented",
         "description": f"A request and envelope under {OTHER_PROFILE}, checked by a verifier that "
                        f"implements only {PROFILE}. profile_version NOT_CHECKED, every other "
-                       f"property NOT_CHECKED, never checked under v{VERSION} rules; §8.1 row 4.",
+                       f"property NOT_CHECKED, never checked under v3 rules; §8.1 row 4.",
         "cites": ["§3.3 step 5", "§7.2", "§8.1 row 4"],
         "pins": pins(EVAL),
         "inputs": {"request": octets(J, req_v1), "replies": [reply("http", env_v1b, J)]},
@@ -1071,6 +1013,24 @@ def exchange_cases() -> list[dict]:
                          "requirements": {"r-record": mapped("refusal-deadline_or_malformed")},
                          "claim": {"evidence": [ref(shx(ref_v9))],
                                    "proofs": []}}],
+        },
+    })
+    req_none = encode(J, request("2026-10-12T00:00:42Z/none", ART, ANCHOR1, profile=None))
+    ref_none = refusal(req_none, "request_malformed", "2026-10-12T00:00:43Z",
+                       detail=f"the request names no profile; supported profiles: {PROFILE}")
+    out.append({
+        "id": "request-without-profile-refused",
+        "description": "A request that names no profile. The responder refuses it with request_malformed over "
+                       "the ER members only, and detail says why and lists the profiles it supports (§3.3 step "
+                       "2); a conforming refusal, UNKNOWN.",
+        "cites": ["§3.3 step 2", "§6.3", "§8.1 request_malformed", "P-74"],
+        "pins": pins(EVAL),
+        "inputs": {"request": octets(J, req_none), "replies": [reply("http", ref_none, J)]},
+        "expected": {
+            "request_digest": shx(req_none),
+            "replies": [{"message_type": "refusal", "properties": ref_props(),
+                         "requirements": {"r-record": mapped("refusal-deadline_or_malformed")},
+                         "claim": {"evidence": [ref(shx(ref_none))], "proofs": []}}],
         },
     })
     return out
@@ -1516,20 +1476,19 @@ def carriage_cases() -> list[dict]:
                                                "opened": "2026-10-12T00:00:10Z"}}).encode()
 
     manifests_ok = {"a2a_extension": card_entry, "mcp_evidence_manifest": mcp_manifest}
-    if VERSION >= 2:
-        manifests_ok["http_well_known"] = http_manifest(manifest())
+    manifests_ok["http_well_known"] = http_manifest(manifest())
     out = [
         case("carriage-invariance",
              "Request C as deterministic CBOR, sent once over each carriage; three envelopes with distinct "
-             "issued_at. One request digest, one artifact, caller_invariance PASS; one manifest served twice"
-             + (", and fetched over HTTP a third time." if VERSION >= 2 else "."),
+             "issued_at. One request digest, one artifact, caller_invariance PASS; one manifest served twice, "
+             "and fetched over HTTP a third time.",
              carried(e_native, a2a_task("TASK_STATE_COMPLETED", [("1", e_a2a)]), mcp_result(e_mcp), manifests_ok),
              {"native": "reply", "a2a": "reply", "mcp": "reply"}, [ok, ok, ok],
              {"caller_invariance": "PASS"},
              {"manifest_properties": {"a2a_extension": {"manifest_form": "PASS"},
                                       "mcp_evidence_manifest": {"manifest_form": "PASS"},
-                                      "manifest_consistency": "PASS"}
-                                     | ({"http_well_known": {"manifest_form": "PASS"}} if VERSION >= 2 else {})}),
+                                      "http_well_known": {"manifest_form": "PASS"},
+                                      "manifest_consistency": "PASS"}}),
         case("carriage-mcp-rehashes-json",
              "§11.4.8: the MCP adapter hashes a JSON re-encoding of R instead of the octets received. That "
              "envelope's request_binding FAILs: row 2.",
@@ -1591,59 +1550,58 @@ def carriage_cases() -> list[dict]:
                                       "mcp_evidence_manifest": {"manifest_form": "PASS"},
                                       "manifest_consistency": "FAIL"}}),
     ]
-    if VERSION >= 2:
-        other = dict(manifest(), subject_forms=["range", "record"])
-        out.append(case(
-            "carriage-manifest-http-differs",
-            "§11.4.8: the body at /.well-known/evidence-manifest is a different manifest (another "
-            "subject_forms) from the A2A params and the evidence_manifest result. Each copy passes "
-            "manifest_form; manifest_consistency FAIL.",
-            carried(None, None, None, {"a2a_extension": card_entry, "mcp_evidence_manifest": mcp_manifest,
-                                       "http_well_known": http_manifest(other)}),
-            {}, [], {"caller_invariance": "NOT_CHECKED"},
-            {"manifest_properties": {"a2a_extension": {"manifest_form": "PASS"},
-                                     "mcp_evidence_manifest": {"manifest_form": "PASS"},
-                                     "http_well_known": {"manifest_form": "PASS"},
-                                     "manifest_consistency": "FAIL"}}))
-        out.append(case(
-            "carriage-manifest-http-not-jcs",
-            "§11.4.8: the body at /.well-known/evidence-manifest is the same manifest, pretty-printed, not its "
-            "JCS serialization. manifest_form FAIL for that copy and PASS for the others; "
-            "manifest_consistency PASS, since the values are equal.",
-            carried(None, None, None, {"a2a_extension": card_entry, "mcp_evidence_manifest": mcp_manifest,
-                                       "http_well_known": http_manifest(
-                                           manifest(), json.dumps(manifest(), indent=1).encode())}),
-            {}, [], {"caller_invariance": "NOT_CHECKED"},
-            {"manifest_properties": {"a2a_extension": {"manifest_form": "PASS"},
-                                     "mcp_evidence_manifest": {"manifest_form": "PASS"},
-                                     "http_well_known": {"manifest_form": "FAIL"},
-                                     "manifest_consistency": "PASS"}}))
-        out.append(case(
-            "carriage-manifest-http-wrong-media-type",
-            "§11.4.7: the body at /.well-known/evidence-manifest is the same manifest in JCS, served as "
-            "text/plain. manifest_form FAIL for that copy and PASS for the others; manifest_consistency PASS.",
-            carried(None, None, None, {"a2a_extension": card_entry, "mcp_evidence_manifest": mcp_manifest,
-                                       "http_well_known": http_manifest(manifest()) | {"media_type": "text/plain"}}),
-            {}, [], {"caller_invariance": "NOT_CHECKED"},
-            {"manifest_properties": {"a2a_extension": {"manifest_form": "PASS"},
-                                     "mcp_evidence_manifest": {"manifest_form": "PASS"},
-                                     "http_well_known": {"manifest_form": "FAIL"},
-                                     "manifest_consistency": "PASS"}}))
-        member = jcs(manifest()).encode()
-        key = b'"subject_forms":["record"]'
-        assert key in member
-        out.append(case(
-            "carriage-manifest-http-duplicate-member",
-            "§11.4.7: the body at /.well-known/evidence-manifest repeats the member subject_forms, so it "
-            "does not parse as JSON without duplicate member names. manifest_form FAIL for that copy and "
-            "manifest_consistency FAIL.",
-            carried(None, None, None, {"a2a_extension": card_entry, "mcp_evidence_manifest": mcp_manifest,
-                                       "http_well_known": http_manifest(manifest(), member.replace(key, key + b"," + key))}),
-            {}, [], {"caller_invariance": "NOT_CHECKED"},
-            {"manifest_properties": {"a2a_extension": {"manifest_form": "PASS"},
-                                     "mcp_evidence_manifest": {"manifest_form": "PASS"},
-                                     "http_well_known": {"manifest_form": "FAIL"},
-                                     "manifest_consistency": "FAIL"}}))
+    other = dict(manifest(), subject_forms=["range", "record"])
+    out.append(case(
+        "carriage-manifest-http-differs",
+        "§11.4.8: the body at /.well-known/evidence-manifest is a different manifest (another "
+        "subject_forms) from the A2A params and the evidence_manifest result. Each copy passes "
+        "manifest_form; manifest_consistency FAIL.",
+        carried(None, None, None, {"a2a_extension": card_entry, "mcp_evidence_manifest": mcp_manifest,
+                                   "http_well_known": http_manifest(other)}),
+        {}, [], {"caller_invariance": "NOT_CHECKED"},
+        {"manifest_properties": {"a2a_extension": {"manifest_form": "PASS"},
+                                 "mcp_evidence_manifest": {"manifest_form": "PASS"},
+                                 "http_well_known": {"manifest_form": "PASS"},
+                                 "manifest_consistency": "FAIL"}}))
+    out.append(case(
+        "carriage-manifest-http-not-jcs",
+        "§11.4.8: the body at /.well-known/evidence-manifest is the same manifest, pretty-printed, not its "
+        "JCS serialization. manifest_form FAIL for that copy and PASS for the others; "
+        "manifest_consistency PASS, since the values are equal.",
+        carried(None, None, None, {"a2a_extension": card_entry, "mcp_evidence_manifest": mcp_manifest,
+                                   "http_well_known": http_manifest(
+                                       manifest(), json.dumps(manifest(), indent=1).encode())}),
+        {}, [], {"caller_invariance": "NOT_CHECKED"},
+        {"manifest_properties": {"a2a_extension": {"manifest_form": "PASS"},
+                                 "mcp_evidence_manifest": {"manifest_form": "PASS"},
+                                 "http_well_known": {"manifest_form": "FAIL"},
+                                 "manifest_consistency": "PASS"}}))
+    out.append(case(
+        "carriage-manifest-http-wrong-media-type",
+        "§11.4.7: the body at /.well-known/evidence-manifest is the same manifest in JCS, served as "
+        "text/plain. manifest_form FAIL for that copy and PASS for the others; manifest_consistency PASS.",
+        carried(None, None, None, {"a2a_extension": card_entry, "mcp_evidence_manifest": mcp_manifest,
+                                   "http_well_known": http_manifest(manifest()) | {"media_type": "text/plain"}}),
+        {}, [], {"caller_invariance": "NOT_CHECKED"},
+        {"manifest_properties": {"a2a_extension": {"manifest_form": "PASS"},
+                                 "mcp_evidence_manifest": {"manifest_form": "PASS"},
+                                 "http_well_known": {"manifest_form": "FAIL"},
+                                 "manifest_consistency": "PASS"}}))
+    member = jcs(manifest()).encode()
+    key = b'"subject_forms":["record"]'
+    assert key in member
+    out.append(case(
+        "carriage-manifest-http-duplicate-member",
+        "§11.4.7: the body at /.well-known/evidence-manifest repeats the member subject_forms, so it "
+        "does not parse as JSON without duplicate member names. manifest_form FAIL for that copy and "
+        "manifest_consistency FAIL.",
+        carried(None, None, None, {"a2a_extension": card_entry, "mcp_evidence_manifest": mcp_manifest,
+                                   "http_well_known": http_manifest(manifest(), member.replace(key, key + b"," + key))}),
+        {}, [], {"caller_invariance": "NOT_CHECKED"},
+        {"manifest_properties": {"a2a_extension": {"manifest_form": "PASS"},
+                                 "mcp_evidence_manifest": {"manifest_form": "PASS"},
+                                 "http_well_known": {"manifest_form": "FAIL"},
+                                 "manifest_consistency": "FAIL"}}))
     return out
 
 
@@ -1752,7 +1710,7 @@ def _manifest(set_id: str, status: str, files: dict[str, bytes]) -> bytes:
         "status": status,
         "provenance": "spec-derived",
         "spec": SPEC,
-        "generator": "python/scripts/generate_interop_profile_v0_vectors.py",
+        "generator": "python/scripts/generate_interop_profile_vectors.py",
         "files": [{"path": name, "sha256": shx(data), "count": json.loads(data).get("count")}
                   for name, data in sorted(files.items())],
     })
@@ -1799,12 +1757,11 @@ def build() -> dict[str, bytes]:
         "profile": PROFILE,
         "spec": SPEC,
         "test_keys": {
-            "note": "TEST-ONLY. Each private key is the 32-byte Ed25519 seed SHA-256(seed_label)." + (
+            "note": "TEST-ONLY. Each private key is the 32-byte Ed25519 seed SHA-256(seed_label)."
                 " small-order is the identity point as a public key: it has no private key and its signatures "
-                "are forged (§5.2, P-68)." if VERSION >= 1 else ""),
+                "are forged (§5.2, P-68).",
             "keys": {name: {"seed_label": SEED_LABELS[name], "public": PUB[name]} for name in SEED_LABELS}
-            | ({"small-order": {"seed_label": "none: the identity point, a key of small order", "public": SMALL_ORDER_KEY}}
-               if VERSION >= 1 else {}),
+            | {"small-order": {"seed_label": "none: the identity point, a key of small order", "public": SMALL_ORDER_KEY}},
         },
         "contract": {
             "document": CONTRACT,
@@ -1835,22 +1792,14 @@ def build() -> dict[str, bytes]:
     return files
 
 
-# Each set: its builder and default output directory. The main set keeps its v0 name under --set.
-def sets() -> dict:
-    return {"interop-profile-v0": (build, DEFAULT_OUT), "requirement-facts": (build_facts, FACTS_OUT)}
+# Each set: its builder and default output directory.
+SETS: dict[str, tuple[Callable[[], dict[str, bytes]], Path]] = {
+    "interop-profile": (build, DEFAULT_OUT), "requirement-facts": (build_facts, FACTS_OUT)}
 
 
-def use_profile(version: int) -> None:
-    """Switch the identifier, names and output directories this module writes."""
-    global FACTS_STATUS
-    globals().update(_names(version))  # exactly the module-level names above
-    FACTS_STATUS = (f"Conformance vectors for the requirement facts {PROFILE} copies into the claim "
-                    "(§8.3). Every key is a test key derived from a public seed; never use one for anything else.")
-
-
-def write(out: Path, set_name: str = "interop-profile-v0") -> None:
+def write(out: Path, set_name: str = "interop-profile") -> None:
     out.mkdir(parents=True, exist_ok=True)
-    for name, data in sets()[set_name][0]().items():
+    for name, data in SETS[set_name][0]().items():
         (out / name).write_bytes(data)
     lines = [f"{shx(p.read_bytes())}  {p.name}"
              for p in sorted(out.iterdir()) if p.is_file() and p.name != "SHA256SUMS"]
@@ -1859,13 +1808,10 @@ def write(out: Path, set_name: str = "interop-profile-v0") -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--set", choices=sorted(sets()), default="interop-profile-v0")
-    parser.add_argument("--profile", type=int, choices=(0, 1, 2), default=0,
-                        help="the profile revision: 0 or 1 (both frozen), or 2")
+    parser.add_argument("--set", choices=sorted(SETS), default="interop-profile")
     parser.add_argument("--out", type=Path, help="default: the set's directory under vectors/")
     args = parser.parse_args()
-    use_profile(args.profile)
-    write(args.out or sets()[args.set][1], args.set)
+    write(args.out or SETS[args.set][1], args.set)
 
 
 if __name__ == "__main__":

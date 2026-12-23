@@ -2,15 +2,16 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Generate the CLL material encoding vectors.
 
-Profile ``evidence-interop/0`` §6.2.1 carries a Checkpointed Local Log's proofs
-as deterministic CBOR:
+Profile ``evidence-interop/3`` §6.2.1 carries a Checkpointed Local Log's proofs
+as deterministic CBOR, the inclusion proof beside the checkpoint and the
+consistency proof as the checkpoint payload's ``consistency_proof`` claim:
 
 - ``cll-inclusion-proof``: ``[index, inclusion-path]``, where ``index`` is the
   zero-based MMR node index of the leaf and the path runs from the leaf to its
   peak;
-- ``cll-consistency-proof``: ``[tree-size-1, tree-size-2, consistency-paths,
+- consistency proof: ``[tree-size-1, tree-size-2, consistency-paths,
   right-peaks]``, where ``consistency-paths`` holds each old peak's path into
-  the new MMR and ``right-peaks`` the new peaks no old peak reaches (MMR -02
+  the new MMR and ``right-peaks`` the new peaks no old peak reaches (MMR
   §7.1).
 
 Each case gives a responder's inputs (the leaf and its path, or the two sizes,
@@ -37,7 +38,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "vectors" / "cll-material"
-SPEC = "spec/interop-profile-v2.md"
+SPEC = "spec/interop-profile-v3.md"
 SECTION = "§6.2.1"
 # The §10.1 proofs' SHA-256 values, as the profile states them.
 WORKED_INCLUSION = "013ac5a3bdff9cf62a3ea2816b3cd197151930f6dd49d67d9286f12c3c47527a"

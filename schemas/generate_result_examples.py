@@ -1054,15 +1054,15 @@ neg_plan_ref_inline_plan["plan_ref"] = PLAN
 
 # --- pos-example-org-recorded-absence-result -- a story claim about a -------
 #     recorded absence (spec section 2) cites the absence record itself by
-#     digest. The record is interop-profile-v0 section 10's absence-record
+#     digest. The record is interop-profile-v3 section 10's absence-record
 #     example, so its digest is the one printed there
-#     (82108c56...). It is the claims positive's claim-3 replaced by this claim,
-#     mapped as interop-profile-v0 section 8.1 maps a recorded absence:
+#     (3f5e0d17...). It is the claims positive's claim-3 replaced by this claim,
+#     mapped as interop-profile-v3 section 8.1 maps a recorded absence:
 #     UNKNOWN / UNKNOWN / not_evaluable, so unknown_count is 1.
 recorded_absence_content = {
     "outcome": "recorded_absence",
     "recorded_at": "2026-10-12T00:01:05Z",
-    "request_digest": "ba7fee76b7afe9f3ec5ce46975865e06040492f0da733b28cbc86bd2be609d5e",
+    "request_digest": "6e8c4a52f1d147dbd65b20d611f054c54c240c246f4037645ef1fcc849eb8faa",
     "route": "peer:example-responder",
     "window": {"closed": "2026-10-12T00:01:05Z", "opened": "2026-10-12T00:00:05Z"},
 }

@@ -1,14 +1,14 @@
-# Minimum Evidence Interoperability Profile v0: requirement facts
+# Minimum Evidence Interoperability Profile v3: requirement facts
 
-These vectors exercise the facts `spec/interop-profile-v0.md` §8.3 copies from a requirement into
-its claim. They are a second set beside `vectors/interop-profile-v0/`, with their own contract,
+These vectors exercise the facts `spec/interop-profile-v3.md` §8.3 copies from a requirement into
+its claim. They are a second set beside `vectors/interop-profile-v3/`, with their own contract,
 pins and exchanges, so that set's contract and its `contract_digest` references stay unchanged.
 
 ## Derivation
 
-`python/scripts/generate_interop_profile_v0_vectors.py --set requirement-facts` writes every file
+`python/scripts/generate_interop_profile_vectors.py --set requirement-facts` writes every file
 except this README, with the same builders, test keys and log as the main set. Every expected value
-is written by hand from the profile text. `python/tests/test_interop_profile_v0_vectors.py`
+is written by hand from the profile text. `python/tests/test_interop_profile_v3_vectors.py`
 regenerates the directory and requires it to be byte-identical to the committed files. The Go
 verifier (`go/evidencerequest/interop_verify_vectors_test.go`) and the Python reference verifier
 (`python/tests/test_interop_profile_verifier.py`) each reproduce every expected block.

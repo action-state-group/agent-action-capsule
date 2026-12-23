@@ -1,5 +1,5 @@
 {
-  "spec": "spec/interop-profile-v1.md",
+  "spec": "spec/interop-profile-v3.md",
   "provenance": "spec-derived",
   "generator": "python/scripts/generate_cbor_nesting_vectors.py",
   "files": [

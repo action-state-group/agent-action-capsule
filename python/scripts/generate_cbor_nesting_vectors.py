@@ -133,7 +133,7 @@ def write(out: Path) -> None:
     body = dumps(doc)
     (out / "cases.json").write_text(body, encoding="utf-8")
     manifest = {
-        "spec": "spec/interop-profile-v1.md",
+        "spec": "spec/interop-profile-v3.md",
         "provenance": "spec-derived",
         "generator": "python/scripts/generate_cbor_nesting_vectors.py",
         "files": [{
