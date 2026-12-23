@@ -23,7 +23,7 @@ use crate::json::{exceeds_depth, MAX_DEPTH};
 use crate::verify::decode_capsule_json;
 use base64::Engine as _;
 use cll::log::{CheckpointStateStore, EntrySource, MAX_SCAN_LIMIT};
-use cll::mmr::{self, MemoryNodeStore, NodeAppender};
+use cll::mmr::{self, MemoryNodeStore, NodeAppender, NodeReader};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
@@ -176,6 +176,13 @@ pub trait ProofSource {
     fn leaf_content(&self, _seq: u64) -> Result<Option<Value>, BuildError> {
         Ok(None)
     }
+
+    /// Optional capability: the MMR leaf format the log is written in, which
+    /// [`build_evidence_bundle`] names in the certificate. A source that does
+    /// not implement it is taken to be a log in [`mmr::LeafFormat::Cll02`].
+    fn leaf_format(&self) -> Result<mmr::LeafFormat, BuildError> {
+        Ok(mmr::LeafFormat::Cll02)
+    }
 }
 
 /// A record store [`proof_source_from_cll`] reads records from.
@@ -295,6 +302,15 @@ impl<R: RecordSource> ProofSource for CllProofSource<R> {
                 })
             })
             .collect()
+    }
+
+    fn leaf_format(&self) -> Result<mmr::LeafFormat, BuildError> {
+        let first = match self.leaves()?.first() {
+            Some(first) if self.nodes.size() > 0 => *first,
+            _ => return Ok(mmr::LeafFormat::Cll02),
+        };
+        mmr::detect_leaf_format(&self.nodes.node(0), &first)
+            .map_err(|e| BuildError::with_source("reading the log's leaf format", e))
     }
 
     fn record(&self, capsule_id: &str) -> Result<Option<StoredRecord>, BuildError> {
@@ -970,6 +986,10 @@ fn build_inner<S: ProofSource + ?Sized>(
         );
     }
     certificate.insert("memberships".into(), Value::Object(memberships));
+    let format = source.leaf_format()?;
+    if format != mmr::LeafFormat::Cll02 {
+        certificate.insert("leaf".into(), json!(format.as_str()));
+    }
     let records: Vec<&Record> = ordered.iter().map(|cid| &carried[*cid]).collect();
     let mut completeness = completeness(
         &records,
