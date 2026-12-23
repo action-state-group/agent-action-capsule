@@ -1,0 +1,60 @@
+{
+  "draft": "draft-mih-agent-evidence-request-04",
+  "provenance": "spec-derived",
+  "corpus": "refusal-small-order-key",
+  "description": "Signed refusals under a small-order Ed25519 key, in refusal.json's signature profile, with a validly signed control.",
+  "count": 3,
+  "cases": [
+    {
+      "id": "pos-control",
+      "section": [
+        "§5.1 Values"
+      ],
+      "description": "The refusal signed by the responder's own key: a verifier that refuses every refusal fails here.",
+      "refusal": {
+        "issued_at": "2026-09-28T00:00:00Z",
+        "reason": "policy_declined",
+        "request_digest": "78e68275f27c83d0f3054beaf858baa14763b2d1fed830e02b05f875f7e0493d",
+        "key_id": "e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117",
+        "sig": "6076c8cb16bc082d4b615dd9d69f9fb124e744c5845839eeb9ee0c6522c6bbe932c72e7d1b0e5f6727a21f62a3cc2e6942290096566fbcb222068412a91ee405"
+      },
+      "expect": {
+        "signature": "valid"
+      }
+    },
+    {
+      "id": "neg-small-order-key",
+      "section": [
+        "§5.1 Values"
+      ],
+      "description": "key_id is the identity point and sig is R = identity, S = 0, which satisfies the cofactorless equation for any message.",
+      "refusal": {
+        "issued_at": "2026-09-28T00:00:00Z",
+        "reason": "policy_declined",
+        "request_digest": "78e68275f27c83d0f3054beaf858baa14763b2d1fed830e02b05f875f7e0493d",
+        "key_id": "0100000000000000000000000000000000000000000000000000000000000000",
+        "sig": "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expect": {
+        "signature": "invalid"
+      }
+    },
+    {
+      "id": "neg-small-order-key-prime-order-r",
+      "section": [
+        "§5.1 Values"
+      ],
+      "description": "key_id is the identity point, with R = [r]B and S = r: R has prime order and S < L, so only the small-order key condition refuses it.",
+      "refusal": {
+        "issued_at": "2026-09-28T00:00:00Z",
+        "reason": "policy_declined",
+        "request_digest": "78e68275f27c83d0f3054beaf858baa14763b2d1fed830e02b05f875f7e0493d",
+        "key_id": "0100000000000000000000000000000000000000000000000000000000000000",
+        "sig": "def2906945aad9f1e6988558c4da0b0298112c0ad1508f01525804d38993102766dee3eb9d98d97525042f5fbaeb6c1ebf77fb5f4eb5e869a4dbe4f304edf606"
+      },
+      "expect": {
+        "signature": "invalid"
+      }
+    }
+  ]
+}

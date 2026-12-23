@@ -71,6 +71,8 @@ Regenerate with:
 Then check with:
     python3 schemas/check_evidence_result_examples.py
 """
+from __future__ import annotations
+
 import hashlib
 import json
 import sys
@@ -82,7 +84,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from agent_action_capsule.bundle import bundle_digest  # noqa: E402
 from agent_action_capsule.canonical import json_digest  # noqa: E402
-from generate_dataset_examples import DATASET, PLAN  # noqa: E402
+from _result_dataset import DATASET, PLAN  # noqa: E402
 from _result_types import (  # noqa: E402
     AggregateDoc,
     ClaimDoc,
@@ -1314,6 +1316,10 @@ neg_as_of_not_a_date["applicability_as_of"] = "2026-02-30"
 neg_as_of_generated_at_unparseable = _mutated(pos_example_org_applicability_as_of_undated_result)
 neg_as_of_generated_at_unparseable["generated_at"] = "2026-09-22"
 
+#     a value that is not a string at all (#790): the schema's `type`
+neg_as_of_not_a_string = _mutated(pos_example_org_applicability_as_of_result)
+neg_as_of_not_a_string["applicability_as_of"] = 20260301
+
 # ---------------------------------------------------------------------------
 # Section 3: requirements_covered. The claims positive names the three
 # requirements its claims cite and req-claim-4, the one evaluation it
@@ -1776,6 +1782,7 @@ def main() -> int:
     write("neg-as-of-after-generated-at", neg_as_of_after_generated_at)
     write("neg-as-of-not-a-date", neg_as_of_not_a_date)
     write("neg-as-of-generated-at-unparseable", neg_as_of_generated_at_unparseable)
+    write("neg-as-of-not-a-string", neg_as_of_not_a_string)
     write("neg-claim-evidence-empty", neg_claim_evidence_empty)
     write("pos-example-org-requirements-covered-result", pos_example_org_requirements_covered_result)
     write("neg-requirements-covered-omits-claimed", neg_requirements_covered_omits_claimed)

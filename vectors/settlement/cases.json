@@ -25,7 +25,7 @@
       "public_key_hex": "3954c5684ec709945665c50fa166ee5940a66e3e24f6e9ab79938eab8c8e67f7"
     }
   },
-  "count": 26,
+  "count": 27,
   "cases": [
     {
       "id": "pos-x402-two-sided-agreed",
@@ -3142,6 +3142,218 @@
           {
             "terms": "x402-terms",
             "payment_state": "payer_stated",
+            "delivery_state": "none"
+          }
+        ]
+      }
+    },
+    {
+      "id": "neg-envelope-small-order-key",
+      "section": [
+        "§3 Two Independent Sealers",
+        "§9.4 Failures"
+      ],
+      "description": "The payer-observed leg's envelope is under the identity point, a small-order key, with the signature R = identity, S = 0, which satisfies the cofactorless equation for any message. The key policy names that key for the payer. The envelope does not verify, so the leg does not contribute.",
+      "key_policy": {
+        "payer": "0100000000000000000000000000000000000000000000000000000000000000",
+        "payee": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+      },
+      "records": [
+        {
+          "label": "x402-terms",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "x402-terms",
+            "action_type": "fyi",
+            "operator": "payee.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:00:00Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "terms",
+              "sealer_role": "payee",
+              "amount": {
+                "value": "1500000",
+                "assetCode": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+                "assetScale": 6
+              },
+              "wrapped": [
+                {
+                  "type": "x402.offer",
+                  "digest_alg": "SHA-256",
+                  "digest": "75d921f7b22cf6985b81072664a59d7fbde65c3bc0f86d1c2b05c3f306c77dee"
+                }
+              ],
+              "deliverable": {
+                "description_digest": "bc106c9b597b54ae6e69123d7848f50f1d524fc937256dc4fe5c4c2ad80bb190"
+              }
+            },
+            "capsule_id": "ab23fb829bd595e4154f1eb571d87902620edb3a55b89fac6d67a69473fe8c51"
+          },
+          "capsule_id": "ab23fb829bd595e4154f1eb571d87902620edb3a55b89fac6d67a69473fe8c51",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458207125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8a05820ab23fb829bd595e4154f1eb571d87902620edb3a55b89fac6d67a69473fe8c515840a32e3f820a8e413f741c92235e3bd1725372f94333d79678ad15305cfeff9ba5c55b752b454d4b72c9f6ff85758bb0154da7385896ae73d002508a51742f5707",
+          "envelope_kid": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+        },
+        {
+          "label": "x402-payer-observed",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "x402-payer-observed",
+            "action_type": "fyi",
+            "operator": "payer.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:01:06Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "payer_observed",
+              "sealer_role": "payer",
+              "terms_ref": "ab23fb829bd595e4154f1eb571d87902620edb3a55b89fac6d67a69473fe8c51",
+              "payment_ref": {
+                "type": "x402.transaction",
+                "value": "0x7b94cc6ad197dbd27632b947374d81b468c3dad96cc6f01aa581320de456da92",
+                "network": "eip155:8453"
+              },
+              "amount": {
+                "value": "1500000",
+                "assetCode": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+                "assetScale": 6
+              },
+              "status": "settled",
+              "observed_at": "2026-10-01T12:01:05Z",
+              "routing_fee": {
+                "value": "0",
+                "assetCode": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+                "assetScale": 6
+              },
+              "wrapped": [
+                {
+                  "type": "x402.payment-payload",
+                  "digest_alg": "SHA-256",
+                  "digest": "b4aaf69b5284db791ca53747b6b0c8225eb6d6382375b4788e7c5732fe8103ce"
+                },
+                {
+                  "type": "x402.settle-response",
+                  "digest_alg": "SHA-256",
+                  "digest": "7bb6bdc1aaf70dd63e38a8a944516d1f8ea2344ccf1419b0e3d3be8ecd48e88c"
+                }
+              ]
+            },
+            "capsule_id": "5fbb7e8a052145f36b55f24c812837e41015d7799e8d2d4f630c6cc242b968c5"
+          },
+          "capsule_id": "5fbb7e8a052145f36b55f24c812837e41015d7799e8d2d4f630c6cc242b968c5",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458200100000000000000000000000000000000000000000000000000000000000000a058205fbb7e8a052145f36b55f24c812837e41015d7799e8d2d4f630c6cc242b968c5584001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "envelope_kid": "0100000000000000000000000000000000000000000000000000000000000000"
+        },
+        {
+          "label": "x402-payee-observed",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "x402-payee-observed",
+            "action_type": "fyi",
+            "operator": "payee.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:02:06Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "payee_observed",
+              "sealer_role": "payee",
+              "terms_ref": "ab23fb829bd595e4154f1eb571d87902620edb3a55b89fac6d67a69473fe8c51",
+              "payment_ref": {
+                "type": "x402.transaction",
+                "value": "0x7b94cc6ad197dbd27632b947374d81b468c3dad96cc6f01aa581320de456da92",
+                "network": "eip155:8453"
+              },
+              "received": {
+                "value": "1500000",
+                "assetCode": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+                "assetScale": 6
+              },
+              "status": "settled",
+              "observed_at": "2026-10-01T12:02:05Z",
+              "receive_fee": {
+                "value": "0",
+                "assetCode": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+                "assetScale": 6
+              },
+              "wrapped": [
+                {
+                  "type": "x402.settle-response",
+                  "digest_alg": "SHA-256",
+                  "digest": "7bb6bdc1aaf70dd63e38a8a944516d1f8ea2344ccf1419b0e3d3be8ecd48e88c"
+                }
+              ]
+            },
+            "references": [
+              {
+                "type": "agent-action-capsule",
+                "digest_alg": "SHA-256",
+                "digest": "5fbb7e8a052145f36b55f24c812837e41015d7799e8d2d4f630c6cc242b968c5",
+                "citation_purpose": "counterparty_half"
+              }
+            ],
+            "capsule_id": "9b40c605ca261402001fc6feda42863eea4f6f77b8273330d94c1eca081683db"
+          },
+          "capsule_id": "9b40c605ca261402001fc6feda42863eea4f6f77b8273330d94c1eca081683db",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458207125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8a058209b40c605ca261402001fc6feda42863eea4f6f77b8273330d94c1eca081683db5840703413ac02c5fdf1c54a150626516e32841ec4d30a39d693910c62a1f7d875831dfdd0e5d62f70f45e4aef5723aa975930ab58ece69b0c8772f7d69466fd5502",
+          "envelope_kid": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+        }
+      ],
+      "wrapped_objects": [
+        {
+          "type": "x402.offer",
+          "digest": "75d921f7b22cf6985b81072664a59d7fbde65c3bc0f86d1c2b05c3f306c77dee",
+          "octets_b64u": "ZXlKaGJHY2lPaUpGWkVSVFFTSXNJbXRwWkNJNkltUnBaRHAzWldJNmNHRjVaV1V1WlhoaGJYQnNaU052Wm1abGNpMXJaWGtpZlEuZXlKaGJXOTFiblFpT2lJeE5UQXdNREF3SWl3aVlYTnpaWFFpT2lJd2VEZ3pNelU0T1daalpEWmxaR0kyWlRBNFpqUmpOMk16TW1RMFpqY3hZalUwWW1SaE1ESTVNVE1pTENKdVpYUjNiM0pySWpvaVpXbHdNVFUxT2pnME5UTWlMQ0p3WVhsVWJ5STZJakI0TW1ObFl6Sm1OV1ZtT0RRMU9HWmpNMkZqTjJKa05qTmpNV0ZrTlRSaVpXRTFNREV4WW1Vd1ppSXNJbkpsYzI5MWNtTmxWWEpzSWpvaWFIUjBjSE02THk5d1lYbGxaUzVsZUdGdGNHeGxMM1l4TDJsdVptVnlaVzVqWlNJc0luTmphR1Z0WlNJNkltVjRZV04wSWl3aWRtRnNhV1JWYm5ScGJDSTZNVGM1TURBd01EQXdNQ3dpZG1WeWMybHZiaUk2TVgwLnU2ZWQwSlVUT0F2cFlYVlZNOE0zR2JQb1hKdVQxam5IU3FHZndoaUdwV3FpdVFvWkJkRno1dXZjVU1sWWNPTGFtazhheDhtR2xZM2RQSVJMYXBzckFn",
+          "note": "illustrative x402 signed offer, JWS format (EdDSA)"
+        },
+        {
+          "type": "x402.payment-payload",
+          "digest": "b4aaf69b5284db791ca53747b6b0c8225eb6d6382375b4788e7c5732fe8103ce",
+          "octets_b64u": "eyJhY2NlcHRlZCI6eyJhbW91bnQiOiIxNTAwMDAwIiwiYXNzZXQiOiIweDgzMzU4OWZjZDZlZGI2ZTA4ZjRjN2MzMmQ0ZjcxYjU0YmRhMDI5MTMiLCJtYXhUaW1lb3V0U2Vjb25kcyI6NjAsIm5ldHdvcmsiOiJlaXAxNTU6ODQ1MyIsInBheVRvIjoiMHgyY2VjMmY1ZWY4NDU4ZmMzYWM3YmQ2M2MxYWQ1NGJlYTUwMTFiZTBmIiwic2NoZW1lIjoiZXhhY3QifSwicGF5bG9hZCI6eyJhdXRob3JpemF0aW9uIjp7ImZyb20iOiIweDQ0ZGQzMDllNDgyZjI5NDA0MDYwMjcyZDNiZDg5NjU0ZDQ5NDhlM2IiLCJub25jZSI6IjB4ZDkxZTI2MzQwYjg3Mzk0MzU2YzRhYWQ1NWQ0OGEyODFmNWJmZDhmMzM1N2FjNGI5MWM0YmQyMDFhMTZiYjNiZSIsInRvIjoiMHgyY2VjMmY1ZWY4NDU4ZmMzYWM3YmQ2M2MxYWQ1NGJlYTUwMTFiZTBmIiwidmFsaWRBZnRlciI6IjAiLCJ2YWxpZEJlZm9yZSI6IjE3OTAwMDAwMDAiLCJ2YWx1ZSI6IjE1MDAwMDAifSwic2lnbmF0dXJlIjoiMHg5MzllZWYwMGJjNTg5ODYyMjM4ZTY1OWY5MjBjOWQ0ZDU3ODEyNjdkYmFmOTQ1ZjdkMjhhN2Q0M2Y2NjUzZjFmOTM5ZWVmMDBiYzU4OTg2MjIzOGU2NTlmOTIwYzlkNGQ1NzgxMjY3ZGJhZjk0NWY3ZDI4YTdkNDNmNjY1M2YxZjFiIn0sIng0MDJWZXJzaW9uIjoyfQ",
+          "note": "illustrative decoded PAYMENT-SIGNATURE value"
+        },
+        {
+          "type": "x402.settle-response",
+          "digest": "7bb6bdc1aaf70dd63e38a8a944516d1f8ea2344ccf1419b0e3d3be8ecd48e88c",
+          "octets_b64u": "eyJhbW91bnQiOiIxNTAwMDAwIiwibmV0d29yayI6ImVpcDE1NTo4NDUzIiwicGF5ZXIiOiIweDQ0ZGQzMDllNDgyZjI5NDA0MDYwMjcyZDNiZDg5NjU0ZDQ5NDhlM2IiLCJzdWNjZXNzIjp0cnVlLCJ0cmFuc2FjdGlvbiI6IjB4N2I5NGNjNmFkMTk3ZGJkMjc2MzJiOTQ3Mzc0ZDgxYjQ2OGMzZGFkOTZjYzZmMDFhYTU4MTMyMGRlNDU2ZGE5MiJ9",
+          "note": "illustrative decoded PAYMENT-RESPONSE value"
+        }
+      ],
+      "expect": {
+        "conforming": false,
+        "failures": [
+          {
+            "records": [
+              "x402-payer-observed"
+            ],
+            "code": "envelope_invalid"
+          }
+        ],
+        "findings": [],
+        "settlements": [
+          {
+            "terms": "x402-terms",
+            "payment_state": "payee_stated",
             "delivery_state": "none"
           }
         ]

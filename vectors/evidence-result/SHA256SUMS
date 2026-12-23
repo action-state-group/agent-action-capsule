@@ -1,4 +1,4 @@
-463423a102db850faef559a79b710006d741e05499d0ad56465486d3f8aeb5e9  README.md
+1af83ab6445371f2c6adea0b2428be861aaff7d47dfd518ee5799abfaeacb0f0  README.md
 5c6a5b8c72b0e0368da9005222bf09f24074da3457016dc00215243fc0b288bf  binding/subject-bundle.json
 f9973be3fc2072e0a265c5364a1c674d26a7a09f300e9829936718d3ae81e9dc  neg-aggregate-without-coverage.json
 dd9f1fe83f3aae0f2a7ad03354ba1d4cf4893bdaea1cd26e8b1eb1cc721dc932  neg-applies-from-disagrees-in-row.json
@@ -8,6 +8,7 @@ a2e3af9eb129d3226c8d95b16847aabae8d40160045f982a9b868ac2000700f7  neg-applies-fr
 5dc7d48779f8cd25a169eb9d32f956e3b4a8e7a29fca115b0a6cb60ef9096a95  neg-as-of-generated-at-unparseable.json
 526c18632daeefb89f53269a108d249813937f5e12e06dc8c7c37f64894fc316  neg-as-of-ignored.json
 ec875fc2d3b220e62cc9da960472c28a3f944ff98643d9dc4f480884ba217326  neg-as-of-not-a-date.json
+453f4df0afef76f8c1172004427d6cc073eaeb60353bdd6706efe777a2dbaa71  neg-as-of-not-a-string.json
 48080dd663a03b65f2dda8ef213a1d54319724e2cb861036e314cae4ff443128  neg-as-of-trailing-newline.json
 54903829686c3ded12436bf6ccc2730118a8ed58d962fa795f3f7c2d0d22022b  neg-calibration-cites-other-record.json
 3c84bb7e4b75b09bfde4100b1d55e6b0a054652add5905bca8381ae2e6dce23c  neg-calibration-cites-other-record.records.json

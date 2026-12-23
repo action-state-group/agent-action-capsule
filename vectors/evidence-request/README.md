@@ -16,7 +16,8 @@ Each corpus names the revision it is written from in its `draft` member.
 `carries.json`, `categories.json` and `carriage.json` follow text that first
 appears in -01, and name -01; `unavailable-window.json` and `refusal-02.json`
 follow text that first appears in -02, and name -02; `history-card-2.json` and
-`checkpoints-range.json` follow text that first appears in -03, and name -03; every other corpus
+`checkpoints-range.json` follow text that first appears in -03, and name -03;
+`refusal-small-order-key.json` follows -04's signature rule, and names -04; every other corpus
 names -00, and every -00, -01 and -02 case also holds under -03. Section numbers below are those of the revision the
 corpus names.
 
@@ -44,6 +45,7 @@ text that first appears in -05.
 | `digest.json` | The request digest is over the bytes as received (§4.2 item 1): JSON and CBOR, deterministic and not, and a refusal carrying the digest of a re-canonicalized form. |
 | `refusal.json` | Signed refusals: one per registered reason, a CBOR response frame, tampering, and objects that are signed but not conforming. Carries the signature profile and both fixed keys (seed and public key). |
 | `refusal-imported.json` | An existing cross-implementation refusal vector, byte for byte (SHA-256 `885d7981…a66e`). It conforms to -00: a request digest, a registered reason, an issuance time, and a signature over all three. |
+| `refusal-small-order-key.json` | -04 §5.1, which rejects a small-order key or R. A refusal under a small-order responder key (the identity point): R = identity, S = 0, and a forgery with a prime-order R that only the key check refuses, beside a validly signed control. `expect.signature` is `valid` or `invalid`. |
 | `outcomes.json` | The three outcomes and pending, as facts in and one state out, with the states each case must never be recorded as (§4.5). |
 | `invariance.json` | Caller invariance (§5): observations of the same subject under the same anchor must carry byte-identical artifacts. |
 | `retention.json` | Retention commitments (§9): every reason inside and after `until`, absence with and without a commitment, and which subject forms a commitment may name. |

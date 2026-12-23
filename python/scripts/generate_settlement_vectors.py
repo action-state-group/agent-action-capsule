@@ -35,7 +35,7 @@ from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-from ed25519_forgeries import identity_r, mixed_order_r
+from ed25519_forgeries import IDENTITY, identity_r, mixed_order_r
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "vectors" / "settlement"
@@ -151,7 +151,7 @@ class Forger:
     it stands in for ``Key.private.sign``. Not listed in ``keys``: its public key is ``key``'s."""
 
     def __init__(self, key: Key, signs: Any) -> None:
-        self.public, self.sign = key.public, signs
+        self.public, self.public_hex, self.sign = key.public, key.public_hex, signs
         self.private = self
 
 
@@ -159,6 +159,13 @@ class Forger:
 PAYEE_IDENTITY_R = Forger(PAYEE, lambda message: identity_r(PAYEE.private, message))
 #: The payee's own key, signing with R = [r]B + T, T of order 8 (mixed order).
 PAYEE_MIXED_R = Forger(PAYEE, lambda message: mixed_order_r(PAYEE.private, message))
+
+
+#: The identity point as a leg key (#322): R = identity, S = 0 verifies over any message under it
+#: with a lenient verifier.
+SMALL_ORDER = Forger(PAYER, lambda message: IDENTITY + bytes(32))
+SMALL_ORDER.public = IDENTITY
+SMALL_ORDER.public_hex = IDENTITY.hex()
 
 
 def producer_envelope(capsule_id: str, key: Key) -> bytes:
@@ -652,6 +659,25 @@ def cases() -> list[dict]:
                failures=[{"records": ["x402-payee-observed"], "code": "sealer_not_authorized_for_role"},
                          {"records": ["x402-payer-observed", "x402-payee-observed"],
                           "code": "sealer_conflation"}])))
+
+    # A leg envelope under a small-order key (#322). The key policy names that key for the payer, so
+    # a verifier that accepted the signature would join the pair and report agreed.
+    terms, payer, payee, objs = x402_base()
+    forged = observed_leg("x402-payer-observed", "payer", SMALL_ORDER, terms, x402_ref(), USDC_1_5,
+                          payer["capsule"]["settlement"]["wrapped"])
+    payee = observed_leg("x402-payee-observed", "payee", PAYEE, terms, x402_ref(), USDC_1_5,
+                         payee["capsule"]["settlement"]["wrapped"], minute=2, references=[cite(forged)])
+    small_order = case(
+        "neg-envelope-small-order-key", [S_SEALERS, S_FAILURES],
+        "The payer-observed leg's envelope is under the identity point, a small-order key, with the "
+        "signature R = identity, S = 0, which satisfies the cofactorless equation for any message. The "
+        "key policy names that key for the payer. The envelope does not verify, so the leg does not "
+        "contribute.",
+        [terms, forged, payee], objs,
+        expect(conforming=False, payment_state="payee_stated", delivery_state="none",
+               failures=[{"records": ["x402-payer-observed"], "code": "envelope_invalid"}]))
+    small_order["key_policy"] = {**KEY_POLICY, "payer": IDENTITY.hex()}
+    out.append(small_order)
 
     # 14. Delivery mismatch against pinned terms.
     offer = x402_offer()

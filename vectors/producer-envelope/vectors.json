@@ -1,7 +1,7 @@
 {
   "format_version": "1",
   "profile": "draft-mih-scitt-agent-action-capsule-04#producer-envelope",
-  "count": 49,
+  "count": 50,
   "cases": [
     {
       "name": "valid",
@@ -198,6 +198,10 @@
     {
       "name": "protected-trailing-octet",
       "description": "signed protected-header byte string holding the protected map followed by the integer 0"
+    },
+    {
+      "name": "small-order-key",
+      "description": "kid is the identity point, of small order; the signature R = identity, S = 0 satisfies the cofactorless equation for any message"
     }
   ]
 }
