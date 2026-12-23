@@ -1,11 +1,11 @@
 {
-  "draft": "draft-mih-zhang-agent-disclosure-bundle-03 (Joins: key sources)",
+  "draft": "draft-mih-zhang-agent-disclosure-bundle-03 (Joins: key sources); -05 (The leaf of an entry) for the key-source-leaf-* cases",
   "provenance": "spec-derived",
   "generator": "python/scripts/generate_bundle_composed_key_source_vectors.py",
   "files": [
     {
       "path": "vectors.json",
-      "sha256": "ee5790612343958d208ac24345dc2023b5e054c089782ae222706eaae0229d09",
+      "sha256": "ddad6cd5cf7c2c498f33435559707b14015336ab39ac471c86ae980399242f16",
       "count": 21
     }
   ]

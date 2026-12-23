@@ -120,8 +120,8 @@ func TestVerifyHexInclusionTakesLowercaseHexOnly(t *testing.T) {
 	require.NoError(t, err)
 	proof, err := tree.InclusionProofAt(0, tree.Size())
 	require.NoError(t, err)
-	assert.True(t, verifyHexInclusion(mmr.LeafFormatCLL02, root, 1, 0, value, proof))
+	assert.True(t, mmr.VerifyHexInclusionWithLeafFormat(mmr.LeafFormatCLL02, root, 1, 0, value, proof))
 	for _, identity := range []string{strings.ToUpper(value), value[:62], value + "ab", "zz" + value[2:], ""} {
-		assert.False(t, verifyHexInclusion(mmr.LeafFormatCLL02, root, 1, 0, identity, proof), identity)
+		assert.False(t, mmr.VerifyHexInclusionWithLeafFormat(mmr.LeafFormatCLL02, root, 1, 0, identity, proof), identity)
 	}
 }

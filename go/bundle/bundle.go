@@ -680,7 +680,7 @@ func verifyMemberships(format mmr.LeafFormat, root []byte, logID string, first, 
 		bySeq[seq] = id
 		boundRecords[id] = true
 		proof, err := parseInclusionProof(member["inclusion_proof"])
-		if err != nil || !verifyHexInclusion(format, root, proof.Size, uint64(leaf), id, proof) {
+		if err != nil || !mmr.VerifyHexInclusionWithLeafFormat(format, root, proof.Size, uint64(leaf), id, proof) {
 			findings = append(findings, "membership_proof_invalid:"+id)
 		}
 	}

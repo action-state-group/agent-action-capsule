@@ -42,7 +42,7 @@ The log is the 64-leaf padded log of `../non-record-leaves/`.
   wrong one fails as any wrong proof does. Any other value, `null` included,
   fails interval coverage and per-record membership with the one finding
   `leaf_format_invalid`; a producer-selected Bundle's interval coverage stays
-  `withheld`.
+  `withheld`, and so does its per-record membership when its checkpoint fails.
 
 ## Cases
 
@@ -71,6 +71,7 @@ The log is the 64-leaf padded log of `../non-record-leaves/`.
 | `neg-leaf-case` | the `mmr-profile-01` range with `leaf` `MMR-PROFILE-01` | INVALID |
 | `neg-leaf-not-a-string` | the `mmr-profile-01` range with `leaf` an array | INVALID |
 | `neg-leaf-null-producer-selected` | the producer-selected `cll-02` Bundle with `leaf` `null` | INVALID |
+| `neg-leaf-null-producer-selected-certificate-log-id` | the same, the certificate naming another log: per-record membership is `withheld` (`checkpoint_unverified`) | INVALID |
 
 ## Regenerating
 

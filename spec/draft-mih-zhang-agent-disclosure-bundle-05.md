@@ -70,12 +70,12 @@ normative:
   I-D.mih-scitt-checkpointed-local-log:
     title: "The Checkpointed Local Log (CLL)"
     seriesinfo:
-      Internet-Draft: draft-mih-scitt-checkpointed-local-log-02
+      Internet-Draft: draft-mih-scitt-checkpointed-local-log-04
     author:
       - ins: S. Mih
         name: Steven Mih
         organization: Action State Group, Inc.
-    date: 2026-10-14
+    date: 2026-12-15
 
 informative:
   RFC7942:
@@ -608,17 +608,20 @@ entry E in one of two ways, named by the `leaf` member of
 most significant first. It is not the entry's `seq`: interior nodes have
 indexes too. For the zero-based `leaf_index` n, the node index is 2n minus the
 number of 1 bits in n, so entries 1 to 4 have `pos` 1, 2, 4 and 5. SHA-256("")
-is the hash of zero octets. The first is the leaf of the current
-CLL. The second is the leaf of older logs and the only one earlier revisions
-of this document defined, so their Bundles verify unchanged.
+is the hash of zero octets. The first is the leaf of
+{{I-D.mih-scitt-checkpointed-local-log}}. The second is the leaf of logs
+written under that document's revision -02 or earlier, and the only one earlier
+revisions of this document defined, so their Bundles verify unchanged.
 
 A producer MUST carry `leaf` with the value `"mmr-profile-01"` when the log
 has that leaf. A verifier MUST compute every leaf of the certificate's log in
 the one format `leaf` names. It MUST NOT try the other format when a proof
 fails. When `leaf` is present with any other value, `null` among them, the
 verifier MUST report interval coverage and per-record membership as failed
-(finding `leaf_format_invalid`), except that a claim the certificate's mode
-does not establish stays not established.
+(finding `leaf_format_invalid`), with two exceptions for a producer-selected
+certificate: its interval coverage stays not established, and so does its
+per-record membership when the checkpoint anchors no record
+({{producer-selected}}).
 
 The checkpoint does not sign `leaf`. It only selects a computation, whose
 result has to match the root, so it establishes nothing by itself and a

@@ -44,7 +44,8 @@ import generate_bundle_composed_vectors as composed  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "vectors" / "bundle" / "composed-key-source"
-DRAFT = "draft-mih-zhang-agent-disclosure-bundle-03 (Joins: key sources)"
+DRAFT = ("draft-mih-zhang-agent-disclosure-bundle-03 (Joins: key sources); -05 (The leaf of an entry) for the "
+         "key-source-leaf-* cases")
 S_JOINS = "composed/v1: Joins"
 S_BINDING = "composed/v1: Controller Binding Records"
 S_CLAIMS = "Completeness Claims and Log Membership"
@@ -423,7 +424,7 @@ def build() -> dict[str, bytes]:
         "vectors.json": composed._dump({
             "draft": DRAFT,
             "provenance": "spec-derived",
-            "status": "draft -03 text; held for ratification with -03",
+            "status": "draft -03 and -05 text; held for ratification with them",
             "kind": composed.KIND,
             "inputs": "controller_bindings and binding_revocations are delivered beside the containing Bundle.",
             "keys": {k.name: {"seed_hex": k.seed.hex(), "public_key_hex": k.public_hex} for k in (A, B)},

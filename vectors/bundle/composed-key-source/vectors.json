@@ -1,7 +1,7 @@
 {
-  "draft": "draft-mih-zhang-agent-disclosure-bundle-03 (Joins: key sources)",
+  "draft": "draft-mih-zhang-agent-disclosure-bundle-03 (Joins: key sources); -05 (The leaf of an entry) for the key-source-leaf-* cases",
   "provenance": "spec-derived",
-  "status": "draft -03 text; held for ratification with -03",
+  "status": "draft -03 and -05 text; held for ratification with them",
   "kind": "composed/v1",
   "inputs": "controller_bindings and binding_revocations are delivered beside the containing Bundle.",
   "keys": {

@@ -17,6 +17,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/agent-action-capsule/go/verify"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
+	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 )
 
 // SelectionProducerSelected is completeness.selection of a producer-selected
@@ -639,7 +640,7 @@ func selectedMembership(bundle map[string]interface{}, rootHex, sizeValue, logID
 		}
 		seen[seq] = true
 		proof, err := parseInclusionProof(member["inclusion_proof"])
-		if err != nil || size < 0 || proof.Size != uint64(size) || !verifyHexInclusion(format, root, proof.Size, uint64(index), id, proof) {
+		if err != nil || size < 0 || proof.Size != uint64(size) || !mmr.VerifyHexInclusionWithLeafFormat(format, root, proof.Size, uint64(index), id, proof) {
 			findings = append(findings, "membership_proof_invalid:"+id)
 		}
 	}
@@ -729,7 +730,7 @@ func RecordLoggedUnderCheckpointWithKeys(bundle map[string]interface{}, capsuleI
 	}
 	format, known := leafFormatOf(certificate)
 	proof, err := parseInclusionProof(member["inclusion_proof"])
-	if !known || err != nil || proof.Size != signed.MMRSize || proof.LeafIndex != uint64(leaf) || !verifyHexInclusion(format, root, signed.MMRSize, uint64(leaf), capsuleID, proof) {
+	if !known || err != nil || proof.Size != signed.MMRSize || proof.LeafIndex != uint64(leaf) || !mmr.VerifyHexInclusionWithLeafFormat(format, root, signed.MMRSize, uint64(leaf), capsuleID, proof) {
 		return nil
 	}
 	return signed

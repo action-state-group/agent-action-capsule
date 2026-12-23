@@ -139,6 +139,7 @@ type cllProofSource struct {
 	loaded     bool
 	checkpoint *cll.CheckpointState
 	tree       *mmr.Tree
+	firstNode  []byte
 }
 
 func (s *cllProofSource) state(ctx context.Context) (*cll.CheckpointState, *mmr.Tree, error) {
@@ -155,6 +156,9 @@ func (s *cllProofSource) state(ctx context.Context) (*cll.CheckpointState, *mmr.
 				return nil, nil, fmt.Errorf("restore the log's MMR: %w", err)
 			}
 			s.tree = tree
+			if len(state.Nodes) > 0 {
+				s.firstNode = state.Nodes[0]
+			}
 		}
 		s.checkpoint, s.loaded = state.Checkpoint, true
 	}
@@ -174,19 +178,17 @@ func (s *cllProofSource) Checkpoint(ctx context.Context) ([]byte, error) {
 
 // LeafFormat reads the log's format from its first node and first entry.
 func (s *cllProofSource) LeafFormat(ctx context.Context) (mmr.LeafFormat, error) {
-	_, tree, err := s.state(ctx)
-	if err != nil {
+	if _, _, err := s.state(ctx); err != nil {
 		return "", err
 	}
 	first, err := s.backend.ScanEntries(ctx, 0, 1)
 	if err != nil {
 		return "", err
 	}
-	nodes := tree.Nodes()
-	if len(first) == 0 || len(nodes) == 0 {
+	if len(first) == 0 || s.firstNode == nil {
 		return mmr.LeafFormatCLL02, nil
 	}
-	return mmr.DetectLeafFormat(nodes[0], first[0].Value)
+	return mmr.DetectLeafFormat(s.firstNode, first[0].Value)
 }
 
 func (s *cllProofSource) Leaves(ctx context.Context) ([][]byte, error) {

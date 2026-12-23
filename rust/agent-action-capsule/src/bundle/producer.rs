@@ -277,6 +277,15 @@ impl<R> CllProofSource<R> {
     }
 }
 
+fn leaf_value(index: usize, value: &[u8]) -> Result<[u8; 32], BuildError> {
+    value.try_into().map_err(|_| {
+        BuildError::new(format!(
+            "the log's entry at seq {} is not 32 bytes",
+            index + 1
+        ))
+    })
+}
+
 fn no_checkpoint() -> BuildError {
     BuildError::new("the log has no checkpoint: nothing can be proven until one is cut")
 }
@@ -293,20 +302,13 @@ impl<R: RecordSource> ProofSource for CllProofSource<R> {
         self.entries
             .iter()
             .enumerate()
-            .map(|(index, value)| {
-                value.as_slice().try_into().map_err(|_| {
-                    BuildError::new(format!(
-                        "the log's entry at seq {} is not 32 bytes",
-                        index + 1
-                    ))
-                })
-            })
+            .map(|(index, value)| leaf_value(index, value))
             .collect()
     }
 
     fn leaf_format(&self) -> Result<mmr::LeafFormat, BuildError> {
-        let first = match self.leaves()?.first() {
-            Some(first) if self.nodes.size() > 0 => *first,
+        let first = match self.entries.first() {
+            Some(first) if self.nodes.size() > 0 => leaf_value(0, first)?,
             _ => return Ok(mmr::LeafFormat::Cll02),
         };
         mmr::detect_leaf_format(&self.nodes.node(0), &first)

@@ -466,6 +466,17 @@ def leaf_format_cases(log: list[tuple[str, dict]]) -> list[dict]:
             interval_coverage=invalid, per_record_membership=invalid)
     add("neg-leaf-null-producer-selected", "The producer-selected Bundle of the cll-02 log with leaf null.",
         named(old_selected, None), "INVALID", interval_coverage=withheld, per_record_membership=invalid)
+    contradicted = named(old_selected, None)
+    contradicted["completeness_certificate"]["log_id"] = "log:other"
+    cases.append(case(
+        "neg-leaf-null-producer-selected-certificate-log-id", "The same whose certificate names another log than the "
+        "checkpoint: the checkpoint anchors no record, so per-record membership is not established, not failed.",
+        contradicted,
+        {**expect(contradicted, "INVALID",
+                  checkpoint=claim("fail", "checkpoint_field_mismatch:log_id"),
+                  interval_coverage=claim("withheld", "selection_not_checkable", "checkpoint_unverified"),
+                  per_record_membership=claim("withheld", "checkpoint_unverified")),
+         "checkpoint_authenticated": False, "signer_matches_checkpoint": None}))
     return cases
 
 

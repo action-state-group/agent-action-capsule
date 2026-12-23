@@ -4,7 +4,6 @@ package bundle
 
 import (
 	"context"
-	"encoding/hex"
 
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 )
@@ -33,14 +32,4 @@ func leafFormatOf(owner map[string]interface{}) (mmr.LeafFormat, bool) {
 	text, _ := raw.(string)
 	format := mmr.LeafFormat(text)
 	return format, format == mmr.LeafFormatMMR01 || format == mmr.LeafFormatCLL02
-}
-
-// verifyHexInclusion verifies the inclusion of a lowercase-hex identity in a
-// log of the given leaf format.
-func verifyHexInclusion(format mmr.LeafFormat, root []byte, size, leafIndex uint64, identity string, proof mmr.InclusionProof) bool {
-	if !hex64RE.MatchString(identity) {
-		return false
-	}
-	value, err := hex.DecodeString(identity)
-	return err == nil && mmr.VerifyInclusionWithLeafFormat(format, root, size, leafIndex, value, proof)
 }

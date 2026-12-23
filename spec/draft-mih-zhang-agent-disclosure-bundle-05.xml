@@ -575,16 +575,19 @@ entry E in one of two ways, named by the <tt>leaf</tt> member of
 most significant first. It is not the entry's <tt>seq</tt>: interior nodes have
 indexes too. For the zero-based <tt>leaf_index</tt> n, the node index is 2n minus the
 number of 1 bits in n, so entries 1 to 4 have <tt>pos</tt> 1, 2, 4 and 5. SHA-256("")
-is the hash of zero octets. The first is the leaf of the current
-CLL. The second is the leaf of older logs and the only one earlier revisions
-of this document defined, so their Bundles verify unchanged.</t>
+is the hash of zero octets. The first is the leaf of
+<xref target="I-D.mih-scitt-checkpointed-local-log"/>. The second is the leaf of logs
+written under that document's revision -02 or earlier, and the only one earlier
+revisions of this document defined, so their Bundles verify unchanged.</t>
         <t>A producer MUST carry <tt>leaf</tt> with the value <tt>"mmr-profile-01"</tt> when the log
 has that leaf. A verifier MUST compute every leaf of the certificate's log in
 the one format <tt>leaf</tt> names. It MUST NOT try the other format when a proof
 fails. When <tt>leaf</tt> is present with any other value, <tt>null</tt> among them, the
 verifier MUST report interval coverage and per-record membership as failed
-(finding <tt>leaf_format_invalid</tt>), except that a claim the certificate's mode
-does not establish stays not established.</t>
+(finding <tt>leaf_format_invalid</tt>), with two exceptions for a producer-selected
+certificate: its interval coverage stays not established, and so does its
+per-record membership when the checkpoint anchors no record
+(<xref target="producer-selected"/>).</t>
         <t>The checkpoint does not sign <tt>leaf</tt>. It only selects a computation, whose
 result has to match the root, so it establishes nothing by itself and a
 changed value makes a valid proof fail. It does not affect the label
@@ -2939,9 +2942,9 @@ the same values and policy.</t>
             <author initials="S." surname="Mih" fullname="Steven Mih">
               <organization>Action State Group, Inc.</organization>
             </author>
-            <date year="2026" month="October" day="14"/>
+            <date year="2026" month="December" day="15"/>
           </front>
-          <seriesInfo name="Internet-Draft" value="draft-mih-scitt-checkpointed-local-log-02"/>
+          <seriesInfo name="Internet-Draft" value="draft-mih-scitt-checkpointed-local-log-04"/>
         </reference>
         <reference anchor="RFC3986">
           <front>
@@ -3041,7 +3044,7 @@ disclosure of JSON Web Token (JWT) claims.</t>
         </reference>
       </references>
     </references>
-    <?line 2450?>
+    <?line 2453?>
 
 <section numbered="false" anchor="change-log">
       <name>Change Log</name>

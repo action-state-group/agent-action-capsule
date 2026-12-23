@@ -4,7 +4,9 @@ These vectors cover how `draft-mih-zhang-agent-disclosure-bundle-03`
 "Joins" ("Member keys") determines a member Bundle's key under
 `controller_binding` and `same_key` (agent-action-capsule#663). The -03
 revision is held for ratification; the text and these vectors are reviewed
-together.
+together. The three `key-source-leaf-*` cases also need -05's "The leaf of an
+entry": a verifier of -03 or -04 ignores `leaf` and gives
+`key-source-leaf-mmr-profile-01` no key.
 
 A member Bundle's key, its time T and the key's source are:
 
