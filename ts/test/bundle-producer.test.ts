@@ -32,6 +32,7 @@ import {
   Records,
   TIMESTAMP,
 } from "./producer-log.js";
+import { appendBundleLeaf } from "./helpers/bundle-leaf.js";
 
 type Obj = Record<string, unknown>;
 
@@ -934,7 +935,7 @@ describe("round-3 review", () => {
     // bare backend over an MMR that holds the repeat.
     const values = [cid(0), cid(1), cid(0)];
     const tree = new MmrTree();
-    for (const value of values) await tree.appendHexIdentity(value);
+    for (const value of values) await appendBundleLeaf(tree, value);
     const signed = await signCheckpoint({
       logId: LOG_ID,
       mmrSize: tree.size,

@@ -12,6 +12,7 @@ import {
   createEd25519Identity,
   signCapsuleId,
 } from "../../src/producer-envelope.js";
+import { appendBundleLeaf } from "./bundle-leaf.js";
 
 /**
  * Seal a hand-written evidence bundle into one the bundle verifier accepts.
@@ -239,7 +240,7 @@ export async function sealEvidenceBundle(
     .map((alias) => sealed.get(alias)!);
   const tree = new MmrTree();
   for (const record of logged)
-    await tree.appendHexIdentity(record.capsule_id as string);
+    await appendBundleLeaf(tree, record.capsule_id as string);
   const size = tree.size;
   const proofs = await Promise.all(
     logged.map((_, index) => inclusionProof(tree, BigInt(index), size)),

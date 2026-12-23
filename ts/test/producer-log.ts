@@ -17,6 +17,7 @@ import {
   signCapsuleId,
 } from "../src/producer-envelope.js";
 import { computeCapsuleId } from "../src/verify.js";
+import { appendBundleLeaf } from "./helpers/bundle-leaf.js";
 
 type Obj = Record<string, unknown>;
 
@@ -111,7 +112,7 @@ export async function makeLog(
   const tree = new MmrTree();
   for (const [index, value] of leaves.entries()) {
     await backend.append({ value: fromHex(value), appendedAt: new Date(0) });
-    if (index < checkpointAfter) await tree.appendHexIdentity(value);
+    if (index < checkpointAfter) await appendBundleLeaf(tree, value);
   }
   const peaks = tree.peakHashes();
   const signed = await signCheckpoint({

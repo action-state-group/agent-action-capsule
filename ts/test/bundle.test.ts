@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { MmrTree, inclusionProof, rangeProof } from "@action-state-group/cll";
+import { appendBundleLeaf } from "./helpers/bundle-leaf.js";
 import { describe, expect, it } from "vitest";
 import {
   bundleDigest,
@@ -87,7 +88,7 @@ async function testBundle(
 ): Promise<Bundle> {
   const tree = new MmrTree();
   for (const record of records)
-    await tree.appendHexIdentity(record.capsule_id as string);
+    await appendBundleLeaf(tree, record.capsule_id as string);
   const size = tree.size,
     proofs = await Promise.all(
       records.map((_, index) => inclusionProof(tree, BigInt(index), size)),
@@ -311,7 +312,7 @@ describe("shared Evidence Bundle vectors", () => {
       await capsule(4),
     ];
     const tree = new MmrTree();
-    for (const c of caps) await tree.appendHexIdentity(c.capsule_id as string);
+    for (const c of caps) await appendBundleLeaf(tree, c.capsule_id as string);
     const size = tree.size;
     const rootHex = Array.from(await tree.root(), (b) =>
       b.toString(16).padStart(2, "0"),
