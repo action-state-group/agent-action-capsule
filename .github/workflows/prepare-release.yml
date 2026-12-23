@@ -17,7 +17,7 @@ on:
         description: Package to release (.github/releases.json)
         required: true
         type: choice
-        options: [python, ts, crates/agent-action-capsule, crates/evidence-request]
+        options: [python, ts, crates/agent-action-capsule, crates/evidence-request, crates/evidence-result]
       bump:
         description: Version part to raise
         required: true

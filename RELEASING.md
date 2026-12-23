@@ -13,6 +13,7 @@ pull request, and merging it tags and publishes. The packages are listed in
 | `ts` | `ts/package.json` and `ts/package-lock.json` | `ts/v<version>` | `publish-ts.yml` | `npm` (tag rule `ts/v*`) |
 | `crates/agent-action-capsule` | `rust/agent-action-capsule/Cargo.toml` and `rust/Cargo.lock` | `crates/agent-action-capsule-v<version>` | `publish-rust.yml` | `crates-io` (tag rule `crates/*-v*`) |
 | `crates/evidence-request` | `rust/evidence-request/Cargo.toml` and `rust/Cargo.lock` | `crates/evidence-request-v<version>` | `publish-rust.yml` | `crates-io` (tag rule `crates/*-v*`) |
+| `crates/evidence-result` | `rust/evidence-result/Cargo.toml` and `rust/Cargo.lock` | `crates/evidence-result-v<version>` | `publish-rust.yml` | `crates-io` (tag rule `crates/*-v*`) |
 
 The prefix is only on the Git tag. The registry version stays plain (`0.8.0`).
 Python releases up to 0.7.0 were tagged bare `v<version>` (`v0.0.3` to
