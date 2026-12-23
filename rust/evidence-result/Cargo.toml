@@ -1,0 +1,40 @@
+[package]
+name = "evidence-result"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+license = "BSD-3-Clause"
+description = "Evidence Result v0: build a Result document and check it with the companion schema and the cross-element rules."
+repository = "https://github.com/action-state-group/agent-action-capsule"
+readme = "README.md"
+keywords = ["scitt", "evidence", "verification", "agents"]
+categories = ["cryptography", "encoding"]
+# The library and the schema it embeds. The tests read the shared conformance
+# vectors and the schema from the repository root, which does not ship.
+include = ["/src/**/*.rs", "/evidence-result-v0.json", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE"]
+
+[lib]
+name = "evidence_result"
+path = "src/lib.rs"
+
+[features]
+default = []
+# The Result-root gate (`root_of`, `carries_result`): which Result a verified
+# Evidence Bundle is rooted on. Needs the Bundle verifier.
+root = ["agent-action-capsule/bundle"]
+
+[dependencies]
+# Strict JSON decoding, JCS and JSON digests; the Bundle verifier for `root`.
+agent-action-capsule = { version = "0.22.0", path = "../agent-action-capsule" }
+# arbitrary_precision keeps each number's source text, so counts are read
+# exactly, as Go's json.Number is.
+serde_json = { version = "1", features = ["arbitrary_precision"] }
+serde = { version = "1", features = ["derive"] }
+# The schema validator, with no network or file resolution.
+jsonschema = { version = "0.67", default-features = false, features = ["arbitrary-precision"] }
+# Counts and tallies of any size.
+num-bigint = "0.4"
+
+[[test]]
+name = "root"
+required-features = ["root"]
