@@ -16,7 +16,8 @@ Each corpus names the revision it is written from in its `draft` member.
 `carries.json`, `categories.json` and `carriage.json` follow text that first
 appears in -01, and name -01; `unavailable-window.json` and `refusal-02.json`
 follow text that first appears in -02, and name -02; `history-card-2.json` and
-`checkpoints-range.json` follow text that first appears in -03, and name -03; every other corpus
+`checkpoints-range.json` follow text that first appears in -03, and name -03;
+`refusal-small-order-key.json` follows -04's signature rule, and names -04; every other corpus
 names -00, and every -00, -01 and -02 case also holds under -03. Section numbers below are those of the revision the
 corpus names.
 
