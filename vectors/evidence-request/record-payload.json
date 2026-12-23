@@ -6,7 +6,7 @@
   "profile": "evidence-interop/3",
   "spec": "spec/interop-profile-v3.md",
   "test_keys": "TEST-ONLY. Ed25519 seeds are SHA-256 of a public label (vectors/interop-profile-v3/vectors.json); ML-DSA seeds are in checkpoint-forms.json.",
-  "count": 63,
+  "count": 65,
   "cases": [
     {
       "id": "granted-header-committed",
@@ -211,6 +211,63 @@
       "expect": {
         "outcome": "payload",
         "payload_hex": "546865206f726465722077617320706c616365642e0a"
+      }
+    },
+    {
+      "id": "inclusion-with-an-empty-path",
+      "section": "§6.2.1",
+      "description": "The record is the log's last entry and a peak by itself.",
+      "inputs": {
+        "request": {
+          "media_type": "application/json",
+          "octets_text": "{\"coverage\":{\"expected_pin\":\"1f1ab9028ce8217081292b628d4d3e18a9a337883e92257ab9c34c0b3267bdec\"},\"derivation\":\"record_payload/1\",\"nonce\":\"p-empty-path\",\"profile\":\"evidence-interop/3\",\"subject\":{\"record\":\"ce796e501eec052c4f59ef08f58b7b8c6819e5a1fe0579a4f537c581916a09e8\"}}"
+        },
+        "reply": {
+          "media_type": "application/json",
+          "octets_text": "{\"anchor\":{\"digest\":\"1f1ab9028ce8217081292b628d4d3e18a9a337883e92257ab9c34c0b3267bdec\"},\"artifact\":\"VGhlIG9yZGVyIHdhcyBwbGFjZWQuCg\",\"artifact_digest\":\"dd5da8f8b784ef7765588cd8f68b7db7f0facf769d1373a34e83f0613172983c\",\"derivation\":\"record_payload/1\",\"issued_at\":\"2026-10-12T00:00:11Z\",\"profile\":\"evidence-interop/3\",\"request_digest\":\"a4099e73069b293908eb45565593a3987f6acc42b1e31e6cf4d89673903ea562\",\"responder\":\"e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117\",\"sig\":\"705bcf8af25541250ab144c42a5158c0909dea44f3851c44570038e65e8c4dbd9429cb07d65975cfb6ecab9586f9a70abfd302c3ed257d284ac009c66eddf80a\",\"subject\":{\"record\":\"ce796e501eec052c4f59ef08f58b7b8c6819e5a1fe0579a4f537c581916a09e8\"},\"verification\":[{\"digest\":\"1f1ab9028ce8217081292b628d4d3e18a9a337883e92257ab9c34c0b3267bdec\",\"kind\":\"cll-checkpoint\"},{\"digest\":\"d367c707adc3f07361144c3c9bb3f0eb8212241e1d8d51ba8ff1443f90ab1d47\",\"kind\":\"cll-inclusion-proof\"},{\"digest\":\"ce796e501eec052c4f59ef08f58b7b8c6819e5a1fe0579a4f537c581916a09e8\",\"kind\":\"record-preimage\"},{\"digest\":\"d35c92b882e47c6254ae741ac366c50389313e242e44f86635045f853f10d35d\",\"kind\":\"record-header\"}],\"verification_content\":[\"0oRYVqMBJwRYIMgqz2bvK9wQYBdUS5GHPfvckvCWOwmdSbD2Ib7fduKvD6IBeBhodHRwczovL3Byb2R1Y2VyLmV4YW1wbGUCcWV2aWRlbmNlLXN0cmVhbS0xoFkBPalka2luZG5jbGwtY2hlY2twb2ludGdjYWRlbmNlGQ4QaGxvZ19zaXplBGlpc3N1ZWRfYXR0MjAyNi0xMC0xMlQwMDowMDowMFppcHJldl9zaXplAWpjb21taXRtZW50WED16YNsEFXuq6H3RPjrGCbTGNKFeKxSV1h0J9GRgJsdWFiFIv6nTmSeqMWLMXMkx_Rw66vYq63wOJeYjT8q40iIamxlYWZfY291bnQDb3ByZXZfY29tbWl0bWVudFggMvLwhyLdpsheDwBF6uYjm5WCFAUey82ADnCXT1FL0nhxY29uc2lzdGVuY3lfcHJvb2ZYSoQBBIGBWCAymQFQa3UTp77VNi7I44KF-bTIqGEFnCnb6j0TWYB-CoFYIFiFIv6nTmSeqMWLMXMkx_Rw66vYq63wOJeYjT8q40iIWEAUetqmXPIjcyZq6AVNTpLIVnwAI5kHQAl6IoI-isBRgxbe1XtXAJWmMZ4IDeuCfHQ7sjR4v5Hf-AkI4k-KXdkE\",\"ggOA\",\"eyJhY3Rpb25faWQiOiJjb21taXR0ZWQtaGVhZGVyIiwiYWN0aW9uX3R5cGUiOiJkZWNpZGUiLCJjYW5vbmljYWxpemF0aW9uX2lkIjoiamNzIiwiZGV2ZWxvcGVyIjoiYWdlbnRAdjEiLCJkaXNwb3NpdGlvbiI6eyJhcHByb3ZlciI6InBvbGljeSIsImRlY2lzaW9uIjoiYWNjZXB0IiwiaHVtYW5fZGlzcG9zZWQiOmZhbHNlLCJ2ZXJkaWN0X2NsYXNzIjoiZXhlY3V0ZWQifSwiZm9ybWF0X3ZlcnNpb24iOiI0IiwibW9kZWxfYXR0ZXN0YXRpb24iOnsiY29tcHV0ZV9hdHRlc3RhdGlvbiI6eyJhZ2VudF9pbnB1dF9kaWdlc3QiOiJkMzVjOTJiODgyZTQ3YzYyNTRhZTc0MWFjMzY2YzUwMzg5MzEzZTI0MmU0NGY4NjYzNTA0NWY4NTNmMTBkMzVkIn19LCJvcGVyYXRvciI6IkFDTUUtQ08iLCJzcGVjX3ZlcnNpb24iOiJkcmFmdC1taWgtc2NpdHQtYWdlbnQtYWN0aW9uLWNhcHN1bGUtMDQiLCJ0aW1lc3RhbXAiOiIyMDI2LTEwLTExVDIzOjU5OjAwWiJ9\",\"eyJpc3N1ZWRfYXQiOiIyMDI2LTEwLTExVDIzOjU5OjAwWiIsImlzc3VlciI6ImFnZW50QHYxIiwicGF5bG9hZF9jb21taXRtZW50cyI6WyJkZDVkYThmOGI3ODRlZjc3NjU1ODhjZDhmNjhiN2RiN2YwZmFjZjc2OWQxMzczYTM0ZTgzZjA2MTMxNzI5ODNjIl0sInJlY29yZF90eXBlIjoiZGVjaXNpb24iLCJyZXRlbnRpb25fc3RhdGUiOiJSRVRBSU5FRCJ9\"]}"
+        },
+        "responder": "e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117",
+        "log_keys": [
+          {
+            "iss": "https://producer.example",
+            "sub": "evidence-stream-1",
+            "kid": "c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af"
+          }
+        ],
+        "anchor": "1f1ab9028ce8217081292b628d4d3e18a9a337883e92257ab9c34c0b3267bdec"
+      },
+      "expect": {
+        "outcome": "payload",
+        "payload_hex": "546865206f726465722077617320706c616365642e0a"
+      }
+    },
+    {
+      "id": "inclusion-with-an-empty-path-at-another-index",
+      "section": "§6.2.1",
+      "description": "The same with the node index of the log's first entry, also a leaf below log_size. The leaf value commits the index, so it is not the peak.",
+      "inputs": {
+        "request": {
+          "media_type": "application/json",
+          "octets_text": "{\"coverage\":{\"expected_pin\":\"1f1ab9028ce8217081292b628d4d3e18a9a337883e92257ab9c34c0b3267bdec\"},\"derivation\":\"record_payload/1\",\"nonce\":\"p-empty-path\",\"profile\":\"evidence-interop/3\",\"subject\":{\"record\":\"ce796e501eec052c4f59ef08f58b7b8c6819e5a1fe0579a4f537c581916a09e8\"}}"
+        },
+        "reply": {
+          "media_type": "application/json",
+          "octets_text": "{\"anchor\":{\"digest\":\"1f1ab9028ce8217081292b628d4d3e18a9a337883e92257ab9c34c0b3267bdec\"},\"artifact\":\"VGhlIG9yZGVyIHdhcyBwbGFjZWQuCg\",\"artifact_digest\":\"dd5da8f8b784ef7765588cd8f68b7db7f0facf769d1373a34e83f0613172983c\",\"derivation\":\"record_payload/1\",\"issued_at\":\"2026-10-12T00:00:11Z\",\"profile\":\"evidence-interop/3\",\"request_digest\":\"a4099e73069b293908eb45565593a3987f6acc42b1e31e6cf4d89673903ea562\",\"responder\":\"e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117\",\"sig\":\"2229dc2d67bb16dba3b53d87e38283156559ad0ea19209b1814369c2b30f72bea8eacb7c7c2e20cc3e6f13b28a60849742e25f6211fef30337398d79771e7504\",\"subject\":{\"record\":\"ce796e501eec052c4f59ef08f58b7b8c6819e5a1fe0579a4f537c581916a09e8\"},\"verification\":[{\"digest\":\"1f1ab9028ce8217081292b628d4d3e18a9a337883e92257ab9c34c0b3267bdec\",\"kind\":\"cll-checkpoint\"},{\"digest\":\"094b3b7c3e52867c433555bb7810ded35108e3a81e5e7e63cf9fc316b550a137\",\"kind\":\"cll-inclusion-proof\"},{\"digest\":\"ce796e501eec052c4f59ef08f58b7b8c6819e5a1fe0579a4f537c581916a09e8\",\"kind\":\"record-preimage\"},{\"digest\":\"d35c92b882e47c6254ae741ac366c50389313e242e44f86635045f853f10d35d\",\"kind\":\"record-header\"}],\"verification_content\":[\"0oRYVqMBJwRYIMgqz2bvK9wQYBdUS5GHPfvckvCWOwmdSbD2Ib7fduKvD6IBeBhodHRwczovL3Byb2R1Y2VyLmV4YW1wbGUCcWV2aWRlbmNlLXN0cmVhbS0xoFkBPalka2luZG5jbGwtY2hlY2twb2ludGdjYWRlbmNlGQ4QaGxvZ19zaXplBGlpc3N1ZWRfYXR0MjAyNi0xMC0xMlQwMDowMDowMFppcHJldl9zaXplAWpjb21taXRtZW50WED16YNsEFXuq6H3RPjrGCbTGNKFeKxSV1h0J9GRgJsdWFiFIv6nTmSeqMWLMXMkx_Rw66vYq63wOJeYjT8q40iIamxlYWZfY291bnQDb3ByZXZfY29tbWl0bWVudFggMvLwhyLdpsheDwBF6uYjm5WCFAUey82ADnCXT1FL0nhxY29uc2lzdGVuY3lfcHJvb2ZYSoQBBIGBWCAymQFQa3UTp77VNi7I44KF-bTIqGEFnCnb6j0TWYB-CoFYIFiFIv6nTmSeqMWLMXMkx_Rw66vYq63wOJeYjT8q40iIWEAUetqmXPIjcyZq6AVNTpLIVnwAI5kHQAl6IoI-isBRgxbe1XtXAJWmMZ4IDeuCfHQ7sjR4v5Hf-AkI4k-KXdkE\",\"ggCA\",\"eyJhY3Rpb25faWQiOiJjb21taXR0ZWQtaGVhZGVyIiwiYWN0aW9uX3R5cGUiOiJkZWNpZGUiLCJjYW5vbmljYWxpemF0aW9uX2lkIjoiamNzIiwiZGV2ZWxvcGVyIjoiYWdlbnRAdjEiLCJkaXNwb3NpdGlvbiI6eyJhcHByb3ZlciI6InBvbGljeSIsImRlY2lzaW9uIjoiYWNjZXB0IiwiaHVtYW5fZGlzcG9zZWQiOmZhbHNlLCJ2ZXJkaWN0X2NsYXNzIjoiZXhlY3V0ZWQifSwiZm9ybWF0X3ZlcnNpb24iOiI0IiwibW9kZWxfYXR0ZXN0YXRpb24iOnsiY29tcHV0ZV9hdHRlc3RhdGlvbiI6eyJhZ2VudF9pbnB1dF9kaWdlc3QiOiJkMzVjOTJiODgyZTQ3YzYyNTRhZTc0MWFjMzY2YzUwMzg5MzEzZTI0MmU0NGY4NjYzNTA0NWY4NTNmMTBkMzVkIn19LCJvcGVyYXRvciI6IkFDTUUtQ08iLCJzcGVjX3ZlcnNpb24iOiJkcmFmdC1taWgtc2NpdHQtYWdlbnQtYWN0aW9uLWNhcHN1bGUtMDQiLCJ0aW1lc3RhbXAiOiIyMDI2LTEwLTExVDIzOjU5OjAwWiJ9\",\"eyJpc3N1ZWRfYXQiOiIyMDI2LTEwLTExVDIzOjU5OjAwWiIsImlzc3VlciI6ImFnZW50QHYxIiwicGF5bG9hZF9jb21taXRtZW50cyI6WyJkZDVkYThmOGI3ODRlZjc3NjU1ODhjZDhmNjhiN2RiN2YwZmFjZjc2OWQxMzczYTM0ZTgzZjA2MTMxNzI5ODNjIl0sInJlY29yZF90eXBlIjoiZGVjaXNpb24iLCJyZXRlbnRpb25fc3RhdGUiOiJSRVRBSU5FRCJ9\"]}"
+        },
+        "responder": "e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117",
+        "log_keys": [
+          {
+            "iss": "https://producer.example",
+            "sub": "evidence-stream-1",
+            "kid": "c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af"
+          }
+        ],
+        "anchor": "1f1ab9028ce8217081292b628d4d3e18a9a337883e92257ab9c34c0b3267bdec"
+      },
+      "expect": {
+        "outcome": "invalid",
+        "step": "step 13",
+        "anchor_inclusion": "FAIL"
       }
     },
     {

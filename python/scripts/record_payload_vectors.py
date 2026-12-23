@@ -114,6 +114,8 @@ EARLIER = ip.build_log([ip.sha(p) for p in RECORDS.values()][:7], 3, SUB)
 
 # The same entries in a log of the superseded revisions' leaf.
 OLDER_LEAF = ip.build_log([ip.sha(p) for p in RECORDS.values()], 3, SUB, ip.older_leaf)
+# Three entries, the last of them a peak by itself, so its inclusion path is empty.
+LONE_PEAK = ip.build_log([ip.sha(RECORDS[name]) for name in ("carries", "none", "commits")], 1, SUB)
 
 # ---------------------------------------------------------------------------
 # Checkpoint keys
@@ -285,7 +287,23 @@ def record_payload_cases() -> list[dict]:
     mat = material("commits")
     older_anchor = ip.shx(OLDER_LEAF["checkpoint"])
     older_request = canon(request("commits", "p-older-leaf", anchor=older_anchor))
+    lone_anchor = ip.shx(LONE_PEAK["checkpoint"])
+    lone_request = canon(request("commits", "p-empty-path", anchor=lone_anchor))
+
+    def empty_path(index: int) -> bytes:
+        proof = ip.cbor([index, []])
+        return envelope(lone_request, "commits", PAYLOAD,
+                        [("cll-checkpoint", LONE_PEAK["checkpoint"]), ("cll-inclusion-proof", proof), mat[2], mat[3]],
+                        anchor={"digest": lone_anchor})
+
+    assert ip.inclusion_proof(LONE_PEAK, 2) == ip.cbor([3, []])
     out += [
+        case("inclusion-with-an-empty-path", CLL, "The record is the log's last entry and a peak by itself.",
+             lone_request, empty_path(3), granted(PAYLOAD), anchor=lone_anchor),
+        case("inclusion-with-an-empty-path-at-another-index", CLL,
+             "The same with the node index of the log's first entry, also a leaf below log_size. The leaf value commits "
+             "the index, so it is not the peak.", lone_request, empty_path(0), invalid("step 13", "FAIL"),
+             anchor=lone_anchor),
         bad("artifact-not-committed", "commits", "record_payload/1",
             "The artifact is another payload, its own digest correctly signed.", artifact=OTHER_PAYLOAD),
         bad("artifact-is-the-record", "commits", "record_payload/1",

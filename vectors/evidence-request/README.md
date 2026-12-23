@@ -422,6 +422,8 @@ generator hashes them into `SHA256SUMS` but never rewrites them.
 | `granted-record-with-other-numbers` | §6.2.3 | payload |
 | `granted-held-header` | §6.2.3 | payload |
 | `granted-cbor` | §6.2.3 | payload |
+| `inclusion-with-an-empty-path` | §6.2.1 | payload |
+| `inclusion-with-an-empty-path-at-another-index` | §6.2.1 | invalid at step 13, `anchor_inclusion` `FAIL` |
 | `artifact-not-committed` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |
 | `artifact-is-the-record` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |
 | `header-substituted` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |

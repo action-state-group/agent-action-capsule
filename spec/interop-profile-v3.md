@@ -633,10 +633,10 @@ decides. Each status means what §7.1 says. MMR's functions are used as MMR defi
   expressible in v3, because the request has no member naming that anchor (P-13).
 - `log_size` and `prev_size` count MMR nodes, not entries [CLL §4], so step 7 fixes the number of
   peaks from the size.
-- The procedure shows membership, not position. When the inclusion path is not empty, a recomputed
-  root equal to a committed peak also fixes the leaf's node position, because every interior
-  node's hash covers its position [MMR §9.2]. When the path is empty, so the leaf is itself a
-  peak, only step 13's bounds are checked on `index` (P-31).
+- A recomputed root equal to a committed peak shows that the entry is in the log at the node index
+  the proof states, because the leaf value covers that index and every interior node's hash covers
+  its position [MMR §9.2]. This holds for an empty inclusion path too, where the leaf is itself a
+  peak. It does not show that the producer built the rest of the log correctly.
 
 #### 6.2.2 A witness Receipt over a Checkpointed Local Log anchor
 

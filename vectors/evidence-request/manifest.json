@@ -71,8 +71,8 @@
     },
     {
       "path": "record-payload.json",
-      "sha256": "e459e6d0e21118345935232eb7e2738cb5092fe5ad800c8a8ff17cebce23c2a0",
-      "count": 63
+      "sha256": "7327a092e8b13d151d3a7a18bebc8250a006add8c01c9bc56089de47958ff1a8",
+      "count": 65
     },
     {
       "path": "refusal-02.json",
