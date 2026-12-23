@@ -676,13 +676,14 @@ fn integer(value: &Value) -> Option<BigUint> {
         None => (text, 0),
     };
     let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
-    if !(-MAX_EXPONENT..=MAX_EXPONENT).contains(&exponent) {
-        return None;
-    }
     let digits = format!("{whole}{fraction}");
     let significant = digits.trim_end_matches('0');
+    // Zero is zero under any exponent, as Go reads it.
     if significant.is_empty() {
         return Some(BigUint::ZERO);
+    }
+    if !(-MAX_EXPONENT..=MAX_EXPONENT).contains(&exponent) {
+        return None;
     }
     let trailing = (digits.len() - significant.len()) as i64;
     let scale = u32::try_from(exponent - fraction.len() as i64 + trailing).ok()?;
@@ -727,6 +728,12 @@ fn display(value: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zero_is_zero_under_any_exponent() {
+        let value: Value = serde_json::from_str("0e1000001").unwrap();
+        assert_eq!(integer(&value), Some(BigUint::ZERO));
+    }
 
     fn read(text: &str) -> Option<BigUint> {
         integer(&serde_json::from_str(text).expect("a number"))
