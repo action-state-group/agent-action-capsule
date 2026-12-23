@@ -350,10 +350,10 @@ fn signed_members_are_never_byte_strings_or_empty_arrays() {
     )]);
     let mut octets = Vec::new();
     ciborium::into_writer(&refusal, &mut octets).unwrap();
-    assert!(matches!(
+    assert_eq!(
         parse_reply(&octets, Binding::Cbor),
-        Err(ReplyError::Encoding(_))
-    ));
+        Err(ReplyError::RefusalMember)
+    );
     // Nor in policy_digest, which verification reads under the profile (§6.3).
     let refusal = ciborium::Value::Map(vec![
         (
@@ -367,10 +367,10 @@ fn signed_members_are_never_byte_strings_or_empty_arrays() {
     ]);
     let mut octets = Vec::new();
     ciborium::into_writer(&refusal, &mut octets).unwrap();
-    assert!(matches!(
+    assert_eq!(
         parse_reply(&octets, Binding::Cbor),
-        Err(ReplyError::Encoding(_))
-    ));
+        Err(ReplyError::RefusalMember)
+    );
     // A byte string in a member no verification reads passes through, as in Go.
     let refusal = ciborium::Value::Map(vec![
         // "x" encodes shorter, so it comes first in deterministic order.

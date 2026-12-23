@@ -581,7 +581,9 @@ decides. Each status means what §7.1 says. MMR's functions are used as MMR defi
      `sub`;
    - the `kind` claim is not `cll-checkpoint`;
    - `log_size` or `prev_size` is not an unsigned integer that is a complete MMR size, `prev_size`
-     exceeds `log_size`, or `issued_at` is not an RFC 3339 text string;
+     exceeds `log_size`;
+   - `issued_at` is not a text string holding an RFC 3339 date-time, whose offset has hours up to 23
+     and minutes up to 59, or its instant in UTC is not in years 0001 to 9999;
    - `commitment` is not a byte string of 32 octets for each peak of `log_size`, or
      `prev_commitment` is not one of 32 octets for each peak of `prev_size`. At size 0 there are no
      peaks, so the value is zero-length;
@@ -609,7 +611,9 @@ decides. Each status means what §7.1 says. MMR's functions are used as MMR defi
     - `prev_size` is above 0 and below `log_size`, and `consistency_proof` is absent, is malformed,
       names a `tree-size-1` other than `prev_size` or a `tree-size-2` other than `log_size`, or
       does not lead from `prev_commitment` to `commitment` under `consistent_roots` followed by
-      `right-peaks`.
+      `right-peaks`. `consistent_roots` includes the checks of [MMR §8.1.1] on the proof's shape:
+      each consistency path has exactly the length the two sizes imply, zero for a peak of both
+      sizes, and all paths that lead to one peak produce the same value.
 13. Inclusion. Decode the inclusion proof; if it is malformed, `FAIL`. If `index` is not a leaf, or
     is not below `log_size`: `FAIL`. Compute
     `r = included_root(index, SHA-256(0x00 || E), inclusion-path)`. If `r` is not one of the peaks
@@ -791,6 +795,12 @@ After step 13, and before step 14, any of the following is `FAIL` [ERP]:
 `CLL-04 checkpoint (Ed25519) + MMR-01 inclusion + record_payload/1`. A `PASS` shows that the artifact
 is the payload the record committed, under the anchor. It says nothing about what the payload
 states.
+
+The check cannot see every record that binds two headers. When a record carries its header and its
+`agent_input_digest` commits a different one, that digest looks like the digest of any other input,
+and only the responder knows that it commits a header. The responder MUST refuse the question for
+such a record [ERP]. If it answers instead and leaves the second header out, the answer passes, and
+shows the payload the carried header commits.
 
 ### 6.3 Signed refusal
 
@@ -3105,7 +3115,7 @@ validates against the Evidence Contract v0 schema pinned as EC (§11.3), and the
 that pin's SHA-256.
 The requester's check of a `record_payload/1` answer (§6.2.3) and the checkpoint forms of §6.2.1 have
 two files in `vectors/evidence-request/`, `record-payload.json` and `checkpoint-forms.json`, which
-`python/scripts/generate_record_payload_vectors.py` generates. Each case gives whole octets, so an
+`python/scripts/generate_evidence_request_vectors.py` generates. Each case gives whole octets, so an
 implementation in any language runs them.
 A second set, `vectors/interop-profile-v3-requirement-facts/`, has its own contract, pins and
 cases, from the same generator with `--set requirement-facts`; it shows the requirement facts that

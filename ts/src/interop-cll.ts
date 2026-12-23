@@ -117,6 +117,54 @@ const nodeList = (v: CborValue): Uint8Array[] | undefined =>
     ? (v as Uint8Array[])
     : undefined;
 
+/**
+ * MMR -01 `consistent_roots` (§8.1.1): the peaks of the MMR of `to` nodes that
+ * commit `oldPeaks`, given each old peak's consistency path, or undefined
+ * unless the proof has exactly the shape the two sizes imply. An old peak above
+ * the split is a peak of the later MMR and has an empty path; every other one
+ * reaches the peak at the split height, by a path of that length difference,
+ * and all of those reach the same value. Equal sizes are accepted, with every
+ * path empty; the caller decides whether a proof between them is allowed.
+ */
+function consistentRoots(
+  from: bigint,
+  to: bigint,
+  oldPeaks: readonly Uint8Array[],
+  paths: readonly Uint8Array[][],
+): Uint8Array[] | undefined {
+  if (
+    from < 1n ||
+    from > to ||
+    to > MAX_SAFE ||
+    !complete(from) ||
+    !complete(to)
+  )
+    return undefined;
+  const indices = peaksOf(from);
+  if (indices.length !== paths.length || indices.length !== oldPeaks.length)
+    return undefined;
+  const differing = leafCount(from) ^ leafCount(to);
+  const split = differing === 0n ? -1n : bitLength(differing) - 1n;
+  const roots: Uint8Array[] = [];
+  let merged: Uint8Array | undefined;
+  for (let k = 0; k < indices.length; k++) {
+    const height = indexHeight(indices[k]!);
+    const path = paths[k]!;
+    if (BigInt(path.length) !== (height > split ? 0n : split - height))
+      return undefined;
+    if (height > split) {
+      roots.push(oldPeaks[k]!);
+      continue;
+    }
+    const root = includedRoot(indices[k]!, oldPeaks[k]!, path);
+    if (merged === undefined) {
+      merged = root;
+      roots.push(root);
+    } else if (!equalBytes(merged, root)) return undefined;
+  }
+  return roots;
+}
+
 /** Whether MMR consistency proof `octets` (§8.1), between tree sizes `from` and `to`, prove `newPeaks` extends `oldPeaks`. */
 export function consistencyHolds(
   octets: Uint8Array,
@@ -148,21 +196,13 @@ export function consistencyHolds(
     return false;
   const paths = (rawPaths as CborValue[]).map(nodeList);
   if (paths.some((p) => p === undefined)) return false;
-  const oldIndices = peakIndices(size1 - 1n);
-  if (
-    oldIndices.length !== paths.length ||
-    oldIndices.length !== oldPeaks.length
-  )
-    return false;
-  const roots: Uint8Array[] = [];
-  for (let k = 0; k < oldIndices.length; k++) {
-    const path = paths[k]!;
-    if (indexHeight(oldIndices[k]!) + BigInt(path.length) > MAX_HEIGHT)
-      return false;
-    const root = includedRoot(oldIndices[k]!, oldPeaks[k]!, path);
-    if (roots.length === 0 || !equalBytes(roots[roots.length - 1]!, root))
-      roots.push(root);
-  }
+  const roots = consistentRoots(
+    size1,
+    size2,
+    oldPeaks,
+    paths as Uint8Array[][],
+  );
+  if (roots === undefined) return false;
   if (roots.length + right.length !== peakIndices(size2 - 1n).length)
     return false;
   const reached = [...roots, ...right];
@@ -234,30 +274,48 @@ export interface Checkpoint {
 }
 
 // RFC 3339 date-time, read as the profile's other checkers read issued_at:
-// T and Z in either case, a real calendar date, hours below 24, minutes
-// below 60 and seconds up to 60 (a leap second).
+// T and Z in either case, a real calendar date, hours below 24 and minutes
+// below 60 in the time and in the offset, seconds up to 60 (a leap second), and
+// an instant in years 1 to 9999.
 const RFC3339 =
   /^(\d{4})-(\d\d)-(\d\d)[Tt](\d\d):(\d\d):(\d\d)(\.\d+)?([Zz]|[+-]\d\d:\d\d)$/u;
 
-export function isRfc3339(value: string): boolean {
+/** The instant of an RFC 3339 date-time, its fraction dropped, or undefined. */
+export function utcInstant(value: string): Date | undefined {
   const m = RFC3339.exec(value);
-  if (m === null) return false;
+  if (m === null) return undefined;
   const [year, month, day, hour, minute, second] = m
     .slice(1, 7)
     .map(Number) as [number, number, number, number, number, number];
   const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
   const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  return (
-    year >= 1 &&
-    month >= 1 &&
-    month <= 12 &&
-    day >= 1 &&
-    day <= days[month - 1]! &&
-    hour < 24 &&
-    minute < 60 &&
-    second <= 60
-  );
+  if (
+    year < 1 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > days[month - 1]! ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 60
+  )
+    return undefined;
+  const zone = m[8]!;
+  const [hours, minutes] = /^[Zz]$/u.test(zone)
+    ? [0, 0]
+    : [Number(zone.slice(1, 3)), Number(zone.slice(4, 6))];
+  if (hours > 23 || minutes > 59) return undefined;
+  const offset = (zone[0] === "-" ? -1 : 1) * (60 * hours + minutes);
+  const at = new Date(0);
+  at.setUTCFullYear(year, month - 1, day);
+  at.setUTCHours(hour, minute - offset, second);
+  // A leap second or an offset can carry the instant out of years 1 to 9999.
+  const reached = at.getUTCFullYear();
+  return reached >= 1 && reached <= 9999 ? at : undefined;
 }
+
+export const isRfc3339 = (value: string): boolean =>
+  utcInstant(value) !== undefined;
 
 /**
  * A commitment at `size` nodes: the 32-octet peaks concatenated tallest

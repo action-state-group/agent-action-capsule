@@ -653,7 +653,8 @@ func TestCLLMaterialAgainstTheLogTree(t *testing.T) {
 		for _, newSize := range sizes[i:] {
 			proof, err := tree.ConsistencyProofAt(oldSize, newSize)
 			require.NoError(t, err)
-			roots := er.MMRConsistentRoots(oldSize-1, proof.OldPeaks, proof.Witness)
+			roots, err := er.MMRConsistentRoots(oldSize, newSize, proof.OldPeaks, proof.Witness)
+			require.NoError(t, err)
 			require.LessOrEqual(t, len(roots), len(proof.NewPeaks))
 			right := proof.NewPeaks[len(roots):]
 			octets, err := er.EncodeCLLConsistencyProof(oldSize, newSize, proof.Witness, right)

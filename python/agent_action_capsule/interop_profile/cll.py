@@ -392,14 +392,10 @@ def consistency_failure(old_peaks: Sequence[bytes], new_peaks: Sequence[bytes], 
         return "consistency proof is malformed"
     if sizes is not None and (size1, size2) != sizes:
         return "the proof's tree sizes are not prev_size and log_size"
-    if size1 > size2:
-        return "tree-size-1 exceeds tree-size-2"
-    old_indices = _mmr.peaks(size1 - 1)
-    if not len(old_indices) == len(paths) == len(old_peaks):
-        return "peak count, path count and prev_commitment length differ"
-    if not all(_path_fits(index, len(path)) for index, path in zip(old_indices, paths)):
-        return "a consistency path is longer than any MMR can have"
-    roots = _mmr.consistent_roots(size1 - 1, list(old_peaks), paths)
+    try:
+        roots = _mmr.consistent_roots(size1, size2, old_peaks, paths)
+    except ValueError as exc:
+        return str(exc)
     if len(right) != len(_mmr.peaks(size2 - 1)) - len(roots):
         return "right-peaks count does not complete the peaks of tree-size-2"
     if roots + right != list(new_peaks):
@@ -452,11 +448,7 @@ def encode_consistency(old_size: int, new_size: int, old_peaks: Sequence[bytes],
     old = _hash_list(old_peaks, "old peaks")
     new = _hash_list(new_peaks, "new peaks")
     path_lists = [_hash_list(p, "consistency path") for p in paths]
-    if len(path_lists) > _MAX_PATH or len(path_lists) != len(old) or len(old) != len(_mmr.peaks(old_size - 1)):
-        raise ValueError("old peaks and consistency paths do not match tree-size-1")
-    if not all(_path_fits(i, len(p)) for i, p in zip(_mmr.peaks(old_size - 1), path_lists)):
-        raise ValueError("a consistency path is longer than any MMR can have")
-    roots = _mmr.consistent_roots(old_size - 1, old, path_lists)
+    roots = _mmr.consistent_roots(old_size, new_size, old, path_lists)
     if new[:len(roots)] != roots:
         raise ValueError("the consistency paths do not reach the new peaks")
     octets = encode([old_size, new_size, path_lists, new[len(roots):]])

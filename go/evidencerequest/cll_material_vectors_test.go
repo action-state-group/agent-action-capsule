@@ -80,8 +80,9 @@ func TestCLLMaterialVectors(t *testing.T) {
 					paths[i] = hexNodes(t, p)
 				}
 				// Go's encoder takes the right peaks: the new peaks after
-				// the roots the old peaks' paths reach.
-				roots := er.MMRConsistentRoots(c.Inputs.OldSize-1, oldPeaks, paths)
+				// those that commit the old ones.
+				roots, err := er.MMRConsistentRoots(c.Inputs.OldSize, c.Inputs.NewSize, oldPeaks, paths)
+				require.NoError(t, err)
 				require.LessOrEqual(t, len(roots), len(newPeaks))
 				octets, err := er.EncodeCLLConsistencyProof(c.Inputs.OldSize, c.Inputs.NewSize, paths, newPeaks[len(roots):])
 				require.NoError(t, err)

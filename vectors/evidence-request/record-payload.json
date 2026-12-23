@@ -6,7 +6,7 @@
   "profile": "evidence-interop/3",
   "spec": "spec/interop-profile-v3.md",
   "test_keys": "TEST-ONLY. Ed25519 seeds are SHA-256 of a public label (vectors/interop-profile-v3/vectors.json); ML-DSA seeds are in checkpoint-forms.json.",
-  "count": 55,
+  "count": 58,
   "cases": [
     {
       "id": "granted-header-committed",
@@ -1490,9 +1490,9 @@
       }
     },
     {
-      "id": "refusal-reason-unregistered",
+      "id": "refusal-issued-at-fraction",
       "section": "§6.3",
-      "description": "The reason is not registered.",
+      "description": "Its signed issued_at has fractional seconds, which the profile's time form has not (§5.2).",
       "inputs": {
         "request": {
           "media_type": "application/json",
@@ -1500,7 +1500,93 @@
         },
         "reply": {
           "media_type": "application/json",
-          "octets_text": "{\"issued_at\":\"2026-10-12T00:00:11Z\",\"key_id\":\"e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117\",\"reason\":\"payload_withheld\",\"request_digest\":\"1a71ca17ce2e8bf0c604d8bf1f8846d2f30e050a20bfa1b2c485fa587749a5d3\",\"sig\":\"38a29220de3275058a073abb2bbffb6814a08674e4ca89e797bc1b05fffc1695f71412c3602949b05812b6e403237846ad88b3f458b7a4af15ae48563cc1c00f\"}"
+          "octets_text": "{\"issued_at\":\"2026-10-12T00:00:11.123Z\",\"key_id\":\"e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117\",\"reason\":\"not_authorized\",\"request_digest\":\"1a71ca17ce2e8bf0c604d8bf1f8846d2f30e050a20bfa1b2c485fa587749a5d3\",\"sig\":\"d95f6a1844118b3da035e21f1928c9f338f50abd9503641928822994b0416a8ffddf70cc5a4896ea2686d183bdebd4bb39a0f12c050b3c2de045fee98391b50c\"}"
+        },
+        "responder": "e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117",
+        "log_keys": [
+          {
+            "iss": "https://producer.example",
+            "sub": "evidence-stream-1",
+            "kid": "c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af"
+          }
+        ],
+        "anchor": "28979df124f5eab15c690254ddb225a122085f2f890d261fa52fbcfd6adb7356"
+      },
+      "responder_state": "Its signed issued_at has fractional seconds, which the profile's time form has not (§5.2).",
+      "expect": {
+        "outcome": "invalid",
+        "step": "refusal"
+      }
+    },
+    {
+      "id": "refusal-detail-not-text",
+      "section": "§6.3",
+      "description": "detail, which is unsigned, is a number.",
+      "inputs": {
+        "request": {
+          "media_type": "application/json",
+          "octets_text": "{\"coverage\":{\"expected_pin\":\"28979df124f5eab15c690254ddb225a122085f2f890d261fa52fbcfd6adb7356\"},\"derivation\":\"record_payload/1\",\"nonce\":\"p-0053\",\"profile\":\"evidence-interop/3\",\"subject\":{\"record\":\"ce796e501eec052c4f59ef08f58b7b8c6819e5a1fe0579a4f537c581916a09e8\"}}"
+        },
+        "reply": {
+          "media_type": "application/json",
+          "octets_text": "{\"detail\":5,\"issued_at\":\"2026-10-12T00:00:11Z\",\"key_id\":\"e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117\",\"reason\":\"not_authorized\",\"request_digest\":\"3cd1e8942c937460919dc3614614dc007e83b59468fd7fdfd3f6aaab4e042b7b\",\"sig\":\"8975d97385fd00129f00b406afc96b7df3f5695da4699a200f39fb07a06c00de5040b995a2bd65071eb343d437f75ad26dac1acfcb9244ac80d64fbb27ef000f\"}"
+        },
+        "responder": "e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117",
+        "log_keys": [
+          {
+            "iss": "https://producer.example",
+            "sub": "evidence-stream-1",
+            "kid": "c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af"
+          }
+        ],
+        "anchor": "28979df124f5eab15c690254ddb225a122085f2f890d261fa52fbcfd6adb7356"
+      },
+      "responder_state": "detail, which is unsigned, is a number.",
+      "expect": {
+        "outcome": "invalid",
+        "step": "refusal"
+      }
+    },
+    {
+      "id": "refusal-detail-not-text-cbor",
+      "section": "§6.3",
+      "description": "The same refusal with both messages in CBOR.",
+      "inputs": {
+        "request": {
+          "media_type": "application/cbor",
+          "octets_hex": "a5656e6f6e63656e702d7265667573616c2d63626f726770726f66696c657265766964656e63652d696e7465726f702f33677375626a656374a1667265636f726478406365373936653530316565633035326334663539656630386635386237623863363831396535613166653035373961346635333763353831393136613039653868636f766572616765a16c65787065637465645f70696e7840323839373964663132346635656162313563363930323534646462323235613132323038356632663839306432363166613532666263666436616462373335366a64657269766174696f6e707265636f72645f7061796c6f61642f31"
+        },
+        "reply": {
+          "media_type": "application/cbor",
+          "octets_hex": "a663736967788033303065636432326437386134633365356437313564313665396234336139656662656162323461333632393835663733636464316436393232666336383562633966393734396165363535343539356166663761613633393437653335393033626163313362373765383531643031386231393966373533336430356530396664657461696c05666b65795f696478406538346665643831393061363131363031366266363865663266633137383061393139653965643264396638386566623839356139353466666437663031313766726561736f6e6e6e6f745f617574686f72697a6564696973737565645f617474323032362d31302d31325430303a30303a31315a6e726571756573745f646967657374784066663734336532343265356435326534396438626163383062653336666263306135306439313961653838656664363835653132653862386139656133366433"
+        },
+        "responder": "e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117",
+        "log_keys": [
+          {
+            "iss": "https://producer.example",
+            "sub": "evidence-stream-1",
+            "kid": "c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af"
+          }
+        ],
+        "anchor": "28979df124f5eab15c690254ddb225a122085f2f890d261fa52fbcfd6adb7356"
+      },
+      "expect": {
+        "outcome": "invalid",
+        "step": "refusal"
+      }
+    },
+    {
+      "id": "refusal-reason-unregistered",
+      "section": "§6.3",
+      "description": "The reason is not registered.",
+      "inputs": {
+        "request": {
+          "media_type": "application/json",
+          "octets_text": "{\"coverage\":{\"expected_pin\":\"28979df124f5eab15c690254ddb225a122085f2f890d261fa52fbcfd6adb7356\"},\"derivation\":\"record_payload/1\",\"nonce\":\"p-0054\",\"profile\":\"evidence-interop/3\",\"subject\":{\"record\":\"ce796e501eec052c4f59ef08f58b7b8c6819e5a1fe0579a4f537c581916a09e8\"}}"
+        },
+        "reply": {
+          "media_type": "application/json",
+          "octets_text": "{\"issued_at\":\"2026-10-12T00:00:11Z\",\"key_id\":\"e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117\",\"reason\":\"payload_withheld\",\"request_digest\":\"196a1a204822db5e6eba1948cdb5bd5c000bce0353a4b4ec227d5821adefd6f5\",\"sig\":\"5638b78fa52502d3fc827e973062a33c3d07941ebd01b6ec378b9c7d07504be18eb3d00ee05e6b9b76fb3783fe2e2f32742f74411d07d39cdc3516abc42ff800\"}"
         },
         "responder": "e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117",
         "log_keys": [
@@ -1529,7 +1615,7 @@
         },
         "reply": {
           "media_type": "application/json",
-          "octets_text": "{\"issued_at\":\"2026-10-12T00:00:11Z\",\"key_id\":\"e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117\",\"reason\":\"not_authorized\",\"request_digest\":\"3cd1e8942c937460919dc3614614dc007e83b59468fd7fdfd3f6aaab4e042b7b\",\"sig\":\"8975d97385fd00129f00b406afc96b7df3f5695da4699a200f39fb07a06c00de5040b995a2bd65071eb343d437f75ad26dac1acfcb9244ac80d64fbb27ef000f\"}"
+          "octets_text": "{\"issued_at\":\"2026-10-12T00:00:11Z\",\"key_id\":\"e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117\",\"reason\":\"not_authorized\",\"request_digest\":\"0e5d4b43bf48a6837115a2b03d09a804c7589118a5923ffafe89700363d178b1\",\"sig\":\"4aecc10fee9256a0a4e053e78e8217737f7c8ad5629f46a2ae529ca05ff920c7459392a6bbff9b38397f60713b1e5280a9db830793c9aa991a7ea9de356aed08\"}"
         },
         "responder": "e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117",
         "log_keys": [

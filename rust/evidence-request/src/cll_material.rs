@@ -709,6 +709,9 @@ fn utc_seconds(text: &str) -> Option<String> {
         digits(14..16)?,
         second.min(59)
     );
+    if base.starts_with("0000") {
+        return None;
+    }
     let instant = crate::time::parse_utc(&base)?;
     format_utc(instant.seconds + i64::from(second == 60) - offset_seconds)
 }
@@ -727,7 +730,7 @@ fn format_utc(seconds: i64) -> Option<String> {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
-    if !(0..=9999).contains(&year) {
+    if !(1..=9999).contains(&year) {
         return None;
     }
     Some(format!(
@@ -788,6 +791,61 @@ fn peak_indices(last: u64) -> Vec<u64> {
     out
 }
 
+/// MMR -01 `consistent_roots` (§8.1.1): the peaks of the MMR of `new_size`
+/// nodes that commit `old_peaks`, the peaks of the MMR of `old_size` nodes,
+/// given each old peak's consistency path. The proof must have exactly the
+/// shape the two sizes imply: an old peak above the split is a peak of the
+/// later MMR and has an empty path; every other one reaches the peak at the
+/// split height, by a path of that length difference, and all of those reach
+/// the same value. Equal sizes are accepted, with every path empty; the caller
+/// decides whether a proof between equal sizes is allowed.
+fn consistent_roots(
+    old_size: u64,
+    new_size: u64,
+    old_peaks: &[Hash],
+    paths: &[Vec<Hash>],
+) -> Result<Vec<Hash>, &'static str> {
+    if old_size == 0
+        || old_size > new_size
+        || new_size > MAX_INTEGER
+        || !complete(old_size)
+        || !complete(new_size)
+    {
+        return Err("the tree sizes are not two complete MMR sizes in order");
+    }
+    let indices = peak_indices(old_size - 1);
+    if indices.len() != paths.len() || indices.len() != old_peaks.len() {
+        return Err("the proof does not match the earlier commitment");
+    }
+    // One more than the split, the highest bit on which the leaf counts
+    // differ; 0 when they are equal.
+    let above = u64::from(64 - (leaf_count(old_size) ^ leaf_count(new_size)).leading_zeros());
+    let mut roots: Vec<Hash> = Vec::new();
+    let mut merged: Option<Hash> = None;
+    for ((index, path), peak) in indices.iter().zip(paths).zip(old_peaks) {
+        let height = index_height(*index);
+        if path.len() as u64 != above.saturating_sub(height + 1) {
+            return Err("a consistency path does not have the length the tree sizes imply");
+        }
+        if height >= above {
+            roots.push(*peak);
+            continue;
+        }
+        let root = included_root(*index, *peak, path);
+        match merged {
+            None => {
+                merged = Some(root);
+                roots.push(root);
+            }
+            Some(first) if first != root => {
+                return Err("consistency paths to one peak reach different values")
+            }
+            Some(_) => {}
+        }
+    }
+    Ok(roots)
+}
+
 /// The zero-based MMR node index of zero-based leaf `leaf`, or `None` when it
 /// is not a profile integer.
 fn leaf_node_index(leaf: u64) -> Option<u64> {
@@ -844,20 +902,7 @@ pub fn encode_consistency_proof(
     {
         return None;
     }
-    let mut roots: Vec<Hash> = Vec::new();
-    for ((index, path), peak) in peak_indices(old_size - 1)
-        .into_iter()
-        .zip(paths)
-        .zip(old_peaks)
-    {
-        if !path_fits(index, path.len()) {
-            return None;
-        }
-        let root = included_root(index, *peak, path);
-        if roots.last() != Some(&root) {
-            roots.push(root);
-        }
-    }
+    let roots = consistent_roots(old_size, new_size, old_peaks, paths).ok()?;
     if roots.len() > new_peaks.len() || roots[..] != new_peaks[..roots.len()] {
         return None;
     }
@@ -970,20 +1015,7 @@ fn check_consistency(
         .map(hashes)
         .collect::<Option<Vec<_>>>()
         .ok_or("malformed")?;
-    let old_indices = peak_indices(size1 - 1);
-    if old_indices.len() != paths.len() || old_indices.len() != old_peaks.len() {
-        return Err("the proof does not match the earlier commitment");
-    }
-    let mut roots: Vec<Hash> = Vec::new();
-    for ((index, path), peak) in old_indices.iter().zip(&paths).zip(old_peaks) {
-        if !path_fits(*index, path.len()) {
-            return Err("a path is longer than any MMR can have");
-        }
-        let root = included_root(*index, *peak, path);
-        if roots.last() != Some(&root) {
-            roots.push(root);
-        }
-    }
+    let mut roots = consistent_roots(size1, size2, old_peaks, &paths)?;
     let new_count = peak_indices(size2 - 1).len();
     if right.len() + roots.len() != new_count {
         return Err("the proof has the wrong number of right peaks");

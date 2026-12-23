@@ -418,8 +418,8 @@ def envelope(req_octets: bytes, record: str, anchor: str, artifact: bytes, mat: 
 
 def refusal(req_octets: bytes, reason: str, issued_at: str, *, key: str = "responder",
             signer: str | None = None, signed_policy: Any = None, carried_policy: Any = _PROFILE,
-            detail: str | None = None) -> bytes:
-    """A refusal (§6.3), JSON. ``signer`` differs from ``key`` only to forge one.
+            detail: Any = None, media_type: str = "application/json") -> bytes:
+    """A refusal (§6.3). ``signer`` differs from ``key`` only to forge one.
 
     ``signed_policy`` is a ``policy_digest`` inside the signing input (§6.3); ``carried_policy``
     the ``policy_digest`` the object carries, by default the signed one, ``None`` for none. They
@@ -434,7 +434,7 @@ def refusal(req_octets: bytes, reason: str, issued_at: str, *, key: str = "respo
         full["policy_digest"] = carried
     if detail is not None:
         full["detail"] = detail
-    return jcs(full).encode()
+    return encode(media_type, full)
 
 
 def signed_record(body: dict, signer: str) -> dict:

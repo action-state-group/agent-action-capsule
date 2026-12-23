@@ -110,11 +110,19 @@ pub fn verify_record_payload_reply(
         .held_header
         .map(|h| header_text(h).ok_or(RecordPayloadError::HeldHeader))
         .transpose()?;
-    let envelope = match parse_reply(reply, check.binding)? {
+    let reply = parse_reply(reply, check.binding).map_err(|error| match error {
+        ReplyError::RefusalMember => VerifyError::NotConformant.into(),
+        other => RecordPayloadError::from(other),
+    })?;
+    let envelope = match reply {
         Reply::Envelope(envelope) => envelope,
         Reply::Refusal(object) => {
             let digest = request_digest(check.request);
             let reason = verify_for_profile(&object, PROFILE, check.responder, &digest)?;
+            let issued_at = object.get("issued_at").and_then(Value::as_str);
+            if !issued_at.is_some_and(is_profile_time) {
+                return Err(VerifyError::NotConformant.into());
+            }
             return Ok(RecordPayloadAnswer::Refusal(reason, object));
         }
     };

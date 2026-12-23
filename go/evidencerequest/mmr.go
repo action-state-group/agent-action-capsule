@@ -13,8 +13,8 @@ import (
 
 // The Merkle Mountain Range functions the profile's CLL material uses
 // (profile §6.2.1), written from the algorithms of the pinned MMR revision
-// (draft-bryce-cose-receipts-mmr-profile-02): index_height (§9),
-// included_root (§5.2), peaks (§7.1.1) and consistent_roots (§7.1). Node
+// (draft-ietf-scitt-receipts-mmr-profile-01): index_height (§10.1),
+// included_root (§6.2), peaks (§10.2) and consistent_roots (§8.1.1). Node
 // indices are zero-based; positions are one-based in the hash
 // (pos = index + 1), and an interior node is
 // SHA-256(pos as 8 big-endian octets || left || right) (§8.2.1). all_ones is
@@ -75,21 +75,45 @@ func MMRPeaks(i uint64) []uint64 {
 	return out
 }
 
-// MMRConsistentRoots is the roots each old peak reaches by its consistency
-// path, with adjacent repeats merged. ifrom is the index of the old MMR's
-// last node.
-func MMRConsistentRoots(ifrom uint64, accumulator [][]byte, paths [][][]byte) [][]byte {
+// MMRConsistentRoots is the peaks of the MMR of newSize nodes that commit the
+// peaks accumulator of the MMR of oldSize nodes, given each old peak's
+// consistency path (MMR §8.1.1). It fails with ErrInvalid unless the proof has
+// exactly the shape the two sizes imply: an old peak above the split is a peak
+// of the later MMR and has an empty path; every other one reaches the peak at
+// the split height, by a path of that length difference, and all of those
+// reach the same value.
+//
+// Equal sizes are accepted, with every path empty; the caller decides whether
+// a proof between equal sizes is allowed.
+func MMRConsistentRoots(oldSize, newSize uint64, accumulator [][]byte, paths [][][]byte) ([][]byte, error) {
+	if oldSize < 1 || oldSize > newSize || newSize > MaxSafeInteger || !mmrComplete(oldSize) || !mmrComplete(newSize) {
+		return nil, fmt.Errorf("%w: the tree sizes are not two complete MMR sizes in order", ErrInvalid)
+	}
+	indices := MMRPeaks(oldSize - 1)
+	if len(indices) != len(accumulator) || len(indices) != len(paths) {
+		return nil, fmt.Errorf("%w: peak count, path count and the earlier commitment's length differ", ErrInvalid)
+	}
+	split := bits.Len64(mmrLeafCount(oldSize)^mmrLeafCount(newSize)) - 1
 	var roots [][]byte
-	for k, index := range MMRPeaks(ifrom) {
-		if k >= len(accumulator) || k >= len(paths) {
-			break
+	var merged []byte
+	for k, index := range indices {
+		height := int(MMRIndexHeight(index))
+		if len(paths[k]) != max(split-height, 0) {
+			return nil, fmt.Errorf("%w: consistency path %d does not have the length the tree sizes imply", ErrInvalid, k)
+		}
+		if height > split {
+			roots = append(roots, accumulator[k])
+			continue
 		}
 		root := MMRIncludedRoot(index, accumulator[k], paths[k])
-		if len(roots) == 0 || !bytes.Equal(roots[len(roots)-1], root) {
+		if merged == nil {
+			merged = root
 			roots = append(roots, root)
+		} else if !bytes.Equal(merged, root) {
+			return nil, fmt.Errorf("%w: consistency paths to one peak reach different values", ErrInvalid)
 		}
 	}
-	return roots
+	return roots, nil
 }
 
 // mmrComplete is whether size nodes make a complete MMR; the empty one does.
@@ -220,16 +244,10 @@ func VerifyCLLConsistency(oldPeaks, newPeaks [][]byte, consistency []byte) error
 			return fmt.Errorf("%w: consistency path %d is malformed", ErrInvalid, i)
 		}
 	}
-	peaks := MMRPeaks(size1 - 1)
-	if n := len(peaks); n != len(paths) || n != len(oldPeaks) {
-		return fmt.Errorf("%w: consistency proof does not match the earlier commitment", ErrInvalid)
+	roots, err := MMRConsistentRoots(size1, size2, oldPeaks, paths)
+	if err != nil {
+		return err
 	}
-	for k, index := range peaks {
-		if !pathFits(index, len(paths[k])) {
-			return fmt.Errorf("%w: consistency path %d is longer than any MMR can have", ErrInvalid, k)
-		}
-	}
-	roots := MMRConsistentRoots(size1-1, oldPeaks, paths)
 	if len(right) != len(MMRPeaks(size2-1))-len(roots) {
 		return fmt.Errorf("%w: consistency proof has the wrong number of right peaks", ErrInvalid)
 	}

@@ -478,16 +478,10 @@ func consistencyFailure(oldPeaks, newPeaks [][]byte, octets []byte, oldSize, new
 	if size1 != oldSize || size2 != newSize {
 		return "the proof's tree sizes are not prev_size and log_size"
 	}
-	oldIndices := MMRPeaks(size1 - 1)
-	if len(oldIndices) != len(paths) || len(paths) != len(oldPeaks) {
-		return "peak count, path count and prev_commitment length differ"
+	roots, err := MMRConsistentRoots(size1, size2, oldPeaks, paths)
+	if err != nil {
+		return err.Error()
 	}
-	for k, index := range oldIndices {
-		if !pathFits(index, len(paths[k])) {
-			return "a consistency path is longer than any MMR can have"
-		}
-	}
-	roots := MMRConsistentRoots(size1-1, oldPeaks, paths)
 	if len(right) != len(MMRPeaks(size2-1))-len(roots) {
 		return "right-peaks count does not complete the peaks of tree-size-2"
 	}

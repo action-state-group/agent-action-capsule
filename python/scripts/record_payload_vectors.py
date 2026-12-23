@@ -358,12 +358,13 @@ def record_payload_cases() -> list[dict]:
     def no(cid: str, name: str, reason: str, state: str, *, r: bytes | None = None, expect: dict | None = None,
            **kw: Any) -> dict:
         r = r or req(name)
-        return case(cid, "§6.3", state, r, ip.refusal(r, reason, ISSUED_AT, **kw), expect or refused(reason),
+        return case(cid, "§6.3", state, r, ip.refusal(r, reason, kw.pop("issued_at", ISSUED_AT), **kw), expect or refused(reason),
                     responder_state=state)
 
     checkpoints = canon(request("commits", "p-checkpoints", subject={"checkpoints": None}))
     unnamed = canon(request("commits", "p-no-profile", profile=None))
     held = req("commits")
+    r_cbor = ip.cbor(request("commits", "p-refusal-cbor"))
     out += [
         no("refused-payload-not-held", "commits", "no_such_subject", "The responder never held the payload."),
         no("refused-partial", "commits", "no_such_subject", "The payload's state is PARTIAL and no retention commitment covered it."),
@@ -380,6 +381,14 @@ def record_payload_cases() -> list[dict]:
            signed_policy=ip.shx(b"a retention policy")),
         no("refusal-forged", "commits", "not_authorized", "Another key signed for the responder.", signer="impostor",
            expect=invalid("refusal")),
+        no("refusal-issued-at-fraction", "commits", "not_authorized",
+           "Its signed issued_at has fractional seconds, which the profile's time form has not (§5.2).",
+           expect=invalid("refusal"), issued_at="2026-10-12T00:00:11.123Z"),
+        no("refusal-detail-not-text", "commits", "not_authorized", "detail, which is unsigned, is a number.",
+           expect=invalid("refusal"), detail=5),
+        case("refusal-detail-not-text-cbor", "§6.3", "The same refusal with both messages in CBOR.", r_cbor,
+             ip.refusal(r_cbor, "not_authorized", ISSUED_AT, detail=5, media_type=CBOR), invalid("refusal"),
+             media_type=CBOR),
         no("refusal-reason-unregistered", "commits", "payload_withheld", "The reason is not registered.",
            expect=invalid("refusal")),
         case("refusal-of-another-request", "§6.3", "The refusal names another request.", held,
@@ -391,6 +400,34 @@ def record_payload_cases() -> list[dict]:
            "The request names no profile: this is not the profile's question, whatever the reply says.",
            r=unnamed, expect=invalid("request"), detail=f"profiles supported: {ip.PROFILE}"),
     ]
+    return out
+
+
+def _misshapen_proofs() -> list[tuple[str, str, dict]]:
+    """Checkpoint claims whose consistency proof reaches ``commitment`` when each old peak is only
+    walked up its path, but does not have the shape the two sizes imply (MMR §8.1.1)."""
+    # 3 leaves have peaks of heights 1 and 0; 7 leaves have peaks 2, 1 and 0; the split is 2.
+    a, b, x = ip.sha(b"old peak 0"), ip.sha(b"old peak 1"), ip.sha(b"right peak")
+    s, t, u = (ip.sha(b"path node %d" % k) for k in range(3))
+
+    def claims(prev: int, new: int, old: list[bytes], paths: list[list[bytes]], roots: list[bytes],
+               right: list[bytes]) -> dict:
+        assert len(roots) + len(right) == len(ip.mmr_peaks(new - 1))
+        return {"prev_size": prev, "log_size": new, "prev_commitment": b"".join(old),
+                "commitment": b"".join([*roots, *right]), "consistency_proof": ip.cbor([prev, new, paths, right])}
+
+    i, j = ip.mmr_peaks(3)
+    paths = [[s], [t, u]]
+    out = [("roots-disagree", "Two old peaks under one new peak reach different values, and right-peaks is one short.",
+            claims(4, 11, [a, b], paths, [ip.included_root(i, a, paths[0]), ip.included_root(j, b, paths[1])], [x])),
+           ("path-short", "Every path is empty although both old peaks are below the split.",
+            claims(4, 11, [a, b], [[], []], [a, b], [x]))]
+    # 5 leaves have peaks 2 and 0; 6 have 2 and 1: the first is a peak of both and its path must be empty.
+    first, second = ip.mmr_peaks(7)
+    paths = [[s], [t]]
+    out.append(("path-not-empty", "The path of an old peak that is still a peak is not empty.",
+                claims(8, 10, [a, b], paths, [ip.included_root(first, a, paths[0]), ip.included_root(second, b, paths[1])],
+                       [])))
     return out
 
 
@@ -424,6 +461,7 @@ def checkpoint_cases() -> list[dict]:
     assert changed != good
     proof = LOG["claims"]["consistency_proof"]
     wrong_proof = proof[:-1] + bytes([proof[-1] ^ 1])
+    shapes = _misshapen_proofs()
     f7 = invalid("step 7", "FAIL")
     f12 = invalid("step 12", "FAIL")
     out += [
@@ -454,6 +492,26 @@ def checkpoint_cases() -> list[dict]:
           checkpoint(prev_size=0, prev_commitment=b""), f12),
         c("equal-size-other-commitment", CLL, "The log did not grow and the commitment changed.",
           checkpoint(prev_size=size, prev_commitment=b"".join([*peaks[:-1], bytes(32)]), drop=("consistency_proof",)), f12),
+        *(c(f"own-consistency-{name}", CLL, why, checkpoint(drop=("leaf_count",), **claims), f12) for name, why, claims in shapes),
+        c("issued-at-offset", CLL, "issued_at with an offset is a time.",
+          checkpoint(issued_at="2026-10-12T01:30:00+01:30")),
+        c("issued-at-offset-24-hours", CLL, "issued_at has the offset +24:00, which RFC 3339 does not have.",
+          checkpoint(issued_at="2026-10-12T00:00:00+24:00"), f7),
+        c("issued-at-offset-60-minutes", CLL, "issued_at has the offset +00:60, which RFC 3339 does not have.",
+          checkpoint(issued_at="2026-10-12T00:00:00+00:60"), f7),
+        c("issued-at-leap-past-9999", CLL, "issued_at is a leap second whose instant is in year 10000.",
+          checkpoint(issued_at="9999-12-31T23:59:60Z"), f7),
+        c("issued-at-offset-past-9999", CLL, "issued_at has an offset that puts its instant in year 10000.",
+          checkpoint(issued_at="9999-12-31T23:59:59-01:00"), f7),
+        c("issued-at-offset-before-1", CLL, "issued_at has an offset that puts its instant in year 0.",
+          checkpoint(issued_at="0001-01-01T00:00:00+01:00"), f7),
+        c("issued-at-year-0", CLL, "issued_at is in year 0, which the profile's readers do not represent.",
+          checkpoint(issued_at="0000-12-31T23:59:59Z"), f7),
+        c("eddsa-key-given-in-full", CLL, "The policy also gives the Ed25519 public key, which is the kid.",
+          checkpoint(), keys=[{**log_key(EDDSA), "alg": EDDSA, "public_key": ip.PUB["log"]}]),
+        c("eddsa-key-given-is-another", CLL, "The policy accepts the kid and gives another Ed25519 public key for it.",
+          checkpoint(), invalid("step 10", "FAIL"),
+          keys=[{**log_key(EDDSA), "alg": EDDSA, "public_key": ip.PUB["impostor"]}]),
         c("critical-header", CLL, "A critical header parameter.", checkpoint(head={2: [99], 99: 1}),
           invalid("step 8", "NOT_CHECKED")),
         c("algorithm-unknown", CLL, "alg -7 (ES256) is none of the four.", checkpoint(head={1: -7}),

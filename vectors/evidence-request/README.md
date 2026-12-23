@@ -411,7 +411,7 @@ generator hashes them into `SHA256SUMS` but never rewrites them.
 | `r02-deadline-missed-under-load` | 3.4, 11 | `capacity_exceeded`, never `deadline_unmet` |
 | `r02-map-capacity_exceeded` | 4.6 | status unknown; not withheld by policy, not evidence of non-satisfaction |
 | `r02-map-request_unauthenticated` | 4.6 | status unknown; not withheld by policy, not evidence of non-satisfaction |
-### `record-payload.json` (55 cases)
+### `record-payload.json` (58 cases)
 
 | Case | Profile section | Expect |
 |---|---|---|
@@ -466,12 +466,15 @@ generator hashes them into `SHA256SUMS` but never rewrites them.
 | `refused-uniform-oversized` | §6.3 | refusal `capacity_exceeded` |
 | `refused-signed-policy` | §6.3 | refusal `policy_declined` |
 | `refusal-forged` | §6.3 | invalid at refusal |
+| `refusal-issued-at-fraction` | §6.3 | invalid at refusal |
+| `refusal-detail-not-text` | §6.3 | invalid at refusal |
+| `refusal-detail-not-text-cbor` | §6.3 | invalid at refusal |
 | `refusal-reason-unregistered` | §6.3 | invalid at refusal |
 | `refusal-of-another-request` | §6.3 | invalid at refusal |
 | `request-of-another-subject` | §6.3 | invalid at request |
 | `request-without-profile` | §6.3 | invalid at request |
 
-### `checkpoint-forms.json` (28 cases)
+### `checkpoint-forms.json` (40 cases)
 
 | Case | Profile section | Expect |
 |---|---|---|
@@ -499,6 +502,18 @@ generator hashes them into `SHA256SUMS` but never rewrites them.
 | `own-consistency-proof-absent` | §6.2.1 | invalid at step 12, `anchor_inclusion` `FAIL` |
 | `own-consistency-proof-unexpected` | §6.2.1 | invalid at step 12, `anchor_inclusion` `FAIL` |
 | `equal-size-other-commitment` | §6.2.1 | invalid at step 12, `anchor_inclusion` `FAIL` |
+| `own-consistency-roots-disagree` | §6.2.1 | invalid at step 12, `anchor_inclusion` `FAIL` |
+| `own-consistency-path-short` | §6.2.1 | invalid at step 12, `anchor_inclusion` `FAIL` |
+| `own-consistency-path-not-empty` | §6.2.1 | invalid at step 12, `anchor_inclusion` `FAIL` |
+| `issued-at-offset` | §6.2.1 | payload |
+| `issued-at-offset-24-hours` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `issued-at-offset-60-minutes` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `issued-at-leap-past-9999` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `issued-at-offset-past-9999` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `issued-at-offset-before-1` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `issued-at-year-0` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `eddsa-key-given-in-full` | §6.2.1 | payload |
+| `eddsa-key-given-is-another` | §6.2.1 | invalid at step 10, `anchor_inclusion` `FAIL` |
 | `critical-header` | §6.2.1 | invalid at step 8, `anchor_inclusion` `NOT_CHECKED` |
 | `algorithm-unknown` | §6.2.1 | invalid at step 8, `anchor_inclusion` `NOT_CHECKED` |
 | `mldsa65-key-not-listed` | §6.2.1 | invalid at step 9, `anchor_inclusion` `FAIL` |

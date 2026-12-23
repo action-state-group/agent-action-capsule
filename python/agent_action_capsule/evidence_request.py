@@ -1263,7 +1263,7 @@ def verify_record_payload_reply(request_bytes: bytes, reply: bytes, *, responder
     parsed = parse_reply(reply, binding)
     if isinstance(parsed, Refusal):
         if parsed.key_id != responder or parsed.request_digest != request_digest(request_bytes) or \
-                not check_refusal(parsed.to_dict(), profile=PROFILE).conformant:
+                not is_profile_time(parsed.issued_at) or not check_refusal(parsed.to_dict(), profile=PROFILE).conformant:
             raise VerificationError("the refusal is not the responder's conforming answer to this request")
         return parsed
     parsed.verify_for(request_bytes, responder)

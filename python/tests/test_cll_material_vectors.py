@@ -118,12 +118,16 @@ def test_consistency_encoder_refuses_paths_that_do_not_reach():
         er.encode_cll_consistency_proof(old, new, old_peaks, paths, new_peaks + [NODE])
 
 
-def test_consistency_encoder_path_height_bound():
-    # tree-size-1 3 has one peak, at index 2 and height 1: its path may have 51 nodes, not 52.
-    with pytest.raises(ValueError, match="longer than any MMR"):
-        er.encode_cll_consistency_proof(3, 4, [NODE], [[NODE] * 52], [NODE])
+def test_consistency_encoder_path_length():
+    # tree-size-1 3 has one peak, of height 1: a peak of size 4 too, so its path is empty, and below
+    # the peak of height 2 at size 7, so its path has one node.
+    for new, right, length in ((4, [NODE], 0), (7, [], 1)):
+        for wrong in {0, 1, 2, 52} - {length}:
+            with pytest.raises(ValueError, match="length the tree sizes imply"):
+                er.encode_cll_consistency_proof(3, new, [NODE], [[NODE] * wrong], [NODE, *right])
+    assert er.encode_cll_consistency_proof(3, 4, [NODE], [[]], [NODE, NODE])
     with pytest.raises(ValueError, match="do not reach"):
-        er.encode_cll_consistency_proof(3, 4, [NODE], [[NODE] * 51], [NODE])
+        er.encode_cll_consistency_proof(3, 7, [NODE], [[NODE]], [NODE])
 
 
 def test_consistency_encoder_refuses_malformed_nodes():

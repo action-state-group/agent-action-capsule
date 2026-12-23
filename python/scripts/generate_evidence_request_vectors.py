@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import generate_record_payload_vectors as record_payload
+import record_payload_vectors as record_payload
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 

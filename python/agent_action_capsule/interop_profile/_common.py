@@ -163,18 +163,21 @@ def parse_time(value: Any) -> datetime | None:
         return None
     try:
         base = datetime(year, month, day, hour, minute, min(second, 59), tzinfo=timezone.utc)
-    except ValueError:
+        if second == 60:  # a leap second names the instant after second 59
+            base += timedelta(seconds=1)
+    except (ValueError, OverflowError):  # no calendar date, or past year 9999
         return None
-    if second == 60:  # a leap second names the instant after second 59
-        base += timedelta(seconds=1)
     if m.group(7):
         frac = m.group(7)[1:7].ljust(6, "0")
         base += timedelta(microseconds=int(frac))
     offset = m.group(8)
     if offset not in ("Z", "z"):
         sign = 1 if offset[0] == "+" else -1
+        hours, minutes = int(offset[1:3]), int(offset[4:6])
+        if hours > 23 or minutes > 59:
+            return None
         try:
-            base -= sign * timedelta(hours=int(offset[1:3]), minutes=int(offset[4:6]))
+            base -= sign * timedelta(hours=hours, minutes=minutes)
         except OverflowError:  # the instant is outside years 1 to 9999
             return None
     return base
@@ -423,6 +426,13 @@ def _window(entry: Mapping[str, Any]) -> _Window:
     return window
 
 
+def _log_public_key(alg: Any, public: bytes) -> cosekey.Key:
+    """A log key a policy gives in full: an AKP key for the ML-DSA algorithms, else Ed25519."""
+    if alg in (cosekey.ALG_MLDSA65, cosekey.ALG_MLDSA87):
+        return cosekey.Key(cosekey.KTY_AKP, alg, 0, public)
+    return cosekey.Key(cosekey.KTY_OKP, 0, cosekey.CRV_ED25519, public)
+
+
 @dataclass
 class TrustPolicy:
     """The relying party's trust roots and key-to-party map (§6.2.1, §7.2, §11.1.7, §11.2.3).
@@ -439,7 +449,8 @@ class TrustPolicy:
 
     A ``log_keys`` entry names a log key by its ``kid`` as hex. For an ML-DSA key it also gives
     ``public_key``, the raw public key as hex, and ``alg``, -49 or -50: a checkpoint carries only the
-    key's thumbprint (§6.2.1 step 9). Without them the key cannot be resolved.
+    key's thumbprint (§6.2.1 step 9). Without them the key cannot be resolved. For an Ed25519 key,
+    whose ``kid`` is the key, both are optional.
 
     A key absent from every list is not accepted. The policy never decides on its own that a key
     is current now; that is an online check (§7.2 ``responder_key_current``).
@@ -447,13 +458,13 @@ class TrustPolicy:
 
     responder_keys: frozenset = frozenset()
     log_keys: frozenset = frozenset()  # (iss, sub, kid hex)
-    log_public_keys: Mapping[tuple, cosekey.Key] = field(default_factory=dict)  # ML-DSA, by the same triple
     foreign_keys: frozenset = frozenset()
     parties: Mapping[str, str] = field(default_factory=dict)
     successions: frozenset = frozenset()  # (successor key, predecessor key)
     resolvers: tuple = ()
     require_action_time_from_other_party: bool = False
     key_validity: Mapping[str, _Window] = field(default_factory=dict)
+    log_public_keys: Mapping[tuple, cosekey.Key] = field(default_factory=dict)  # by the log_keys triple
 
     @classmethod
     def from_dict(cls, pin: Mapping[str, Any]) -> TrustPolicy:
@@ -461,7 +472,7 @@ class TrustPolicy:
             responder_keys=frozenset(pin.get("responder_keys", ())),
             log_keys=frozenset((e["iss"], e["sub"], e["kid"]) for e in pin.get("log_keys", ())),
             log_public_keys={(e["iss"], e["sub"], e["kid"]):
-                             cosekey.Key(cosekey.KTY_AKP, e["alg"], 0, bytes.fromhex(e["public_key"]))
+                             _log_public_key(e.get("alg"), bytes.fromhex(e["public_key"]))
                              for e in pin.get("log_keys", ()) if "public_key" in e},
             foreign_keys=frozenset(pin.get("foreign_keys", ())),
             parties=dict(pin.get("parties", {})),

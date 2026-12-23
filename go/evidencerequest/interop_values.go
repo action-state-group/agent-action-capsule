@@ -223,11 +223,18 @@ func parseInstant(v any) (time.Time, bool) {
 	if offset := m[8]; offset != "Z" && offset != "z" {
 		hours, _ := strconv.Atoi(offset[1:3])
 		minutes, _ := strconv.Atoi(offset[4:6])
+		if hours > 23 || minutes > 59 {
+			return time.Time{}, false
+		}
 		shift := time.Duration(hours)*time.Hour + time.Duration(minutes)*time.Minute
 		if offset[0] == '+' {
 			shift = -shift
 		}
 		base = base.Add(shift)
+	}
+	// A leap second or an offset can carry the instant out of years 1 to 9999.
+	if base.Year() < 1 || base.Year() > 9999 {
+		return time.Time{}, false
 	}
 	return base, true
 }

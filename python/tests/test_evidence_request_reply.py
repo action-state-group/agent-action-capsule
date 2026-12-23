@@ -418,7 +418,7 @@ def test_cll_material_against_the_log_tree():
             old_peaks = [bytes.fromhex(h) for h in proof.old_peaks]
             new_peaks = [bytes.fromhex(h) for h in proof.new_peaks]
             paths = [[bytes.fromhex(h) for h in path] for path in proof.witness]
-            roots = _mmr.consistent_roots(old - 1, old_peaks, paths)
+            roots = _mmr.consistent_roots(old, new, old_peaks, paths)
             octets = _cbor.encode([old, new, paths, new_peaks[len(roots):]])
             er.verify_cll_consistency(old_peaks, new_peaks, octets)
             with pytest.raises(er.VerificationError):

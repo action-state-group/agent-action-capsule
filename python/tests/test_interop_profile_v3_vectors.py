@@ -231,13 +231,21 @@ def included_root(i: int, node: bytes, proof: list[bytes]) -> bytes:
     return r
 
 
-def consistent_roots(ifrom: int, acc: list[bytes], proofs: list[list[bytes]]) -> list[bytes]:
-    roots = []
-    for p, a, path in zip(peaks(ifrom), acc, proofs):
-        r = included_root(p, a, path)
-        if not roots or roots[-1] != r:
-            roots.append(r)
-    return roots
+def consistent_roots(size_from: int, size_to: int, acc: list[bytes], proofs: list[list[bytes]]) -> list[bytes]:
+    """MMR -01 §8.1.1, with its ERROR conditions, over leaf counts."""
+    def leaves_at(size: int) -> int:
+        return sum(1 << index_height(p) for p in peaks(size - 1))
+    origin = peaks(size_from - 1)
+    if not size_from < size_to or not len(origin) == len(acc) == len(proofs):
+        raise Bad("sizes or counts")
+    split = (leaves_at(size_from) ^ leaves_at(size_to)).bit_length() - 1
+    kept = [a for p, a in zip(origin, acc) if index_height(p) > split]
+    if any(len(path) != max(split - index_height(p), 0) for p, path in zip(origin, proofs)):
+        raise Bad("path length")
+    merged = {included_root(p, a, path) for p, a, path in zip(origin, acc, proofs) if index_height(p) < split}
+    if len(merged) > 1:
+        raise Bad("roots disagree")
+    return kept + list(merged)
 
 
 def peak_list(raw: bytes, size: int) -> list[bytes]:
@@ -353,7 +361,7 @@ class Verifier:
                 ts1, ts2, paths, right = dec1(claims["consistency_proof"])
                 if (ts1, ts2) != (ps, ls) or len(paths) != len(prev):
                     raise Bad("shape")
-                if consistent_roots(ps - 1, prev, paths) + right != commit:
+                if consistent_roots(ps, ls, prev, paths) + right != commit:
                     raise Bad("accumulator")
             except (Bad, ValueError, TypeError):
                 return "FAIL"

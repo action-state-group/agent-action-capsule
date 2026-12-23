@@ -29,6 +29,7 @@ import {
   coseKeyFor,
   inclusionFailure,
   isRfc3339,
+  utcInstant,
   lowerHex,
   ownConsistencyFailure,
   readCheckpoint,
@@ -301,20 +302,8 @@ const isProfileTime = (value: unknown): boolean =>
 
 /** The RFC 3339 time `value` in UTC with its fraction dropped, in the profile's form. */
 function toProfileTime(value: string): string {
-  const m =
-    /^(\d{4})-(\d\d)-(\d\d).(\d\d):(\d\d):(\d\d)(?:\.\d+)?(?:[Zz]|([+-])(\d\d):(\d\d))$/u.exec(
-      value,
-    );
-  if (m === null) return "";
-  const [year, month, day, hour, minute, second] = m.slice(1, 7).map(Number);
-  const offset =
-    m[7] === undefined
-      ? 0
-      : (m[7] === "+" ? 1 : -1) * (60 * Number(m[8]) + Number(m[9]));
-  const at = new Date(0);
-  at.setUTCFullYear(year!, month! - 1, day);
-  at.setUTCHours(hour!, minute! - offset, second);
-  return `${at.toISOString().slice(0, 19)}Z`;
+  const at = utcInstant(value);
+  return at === undefined ? "" : `${at.toISOString().slice(0, 19)}Z`;
 }
 
 // --- signatures ---------------------------------------------------------------
@@ -402,7 +391,7 @@ async function refusalReason(
     !REFUSAL_REASONS.has(reason) ||
     get(refusal, "request_digest") !== digest ||
     get(refusal, "key_id") !== responder ||
-    !isUtc(get(refusal, "issued_at")) ||
+    !isProfileTime(get(refusal, "issued_at")) ||
     (has(refusal, "detail") && typeof refusal.detail !== "string") ||
     (has(refusal, "policy_digest") && !isHex64(refusal.policy_digest))
   )

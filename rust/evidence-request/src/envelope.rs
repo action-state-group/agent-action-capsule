@@ -483,9 +483,9 @@ pub fn sign_with_profile(
 }
 
 /// The profile's time form (§5.2): `YYYY-MM-DDTHH:MM:SSZ`, naming a real
-/// instant, with no fraction.
+/// instant of years 1 to 9999, with no fraction.
 pub fn is_profile_time(s: &str) -> bool {
-    s.len() == 20 && parse_utc(s).is_some()
+    s.len() == 20 && !s.starts_with("0000") && parse_utc(s).is_some()
 }
 
 fn check_subject(subject: &Subject) -> Result<(), &'static str> {
@@ -536,6 +536,8 @@ pub enum ReplyError {
     Neither,
     #[error("the envelope member {0} is missing or has the wrong type")]
     Member(&'static str),
+    #[error("a refusal member is not text")]
+    RefusalMember,
 }
 
 /// Read reply octets as carried in `binding`: a map carrying
@@ -606,8 +608,8 @@ fn write_reply(root: Item, binding: Binding) -> Vec<u8> {
 
 /// The members a refusal's verification reads (-00 §4.2; A7), and
 /// `policy_digest`, which it reads under [`PROFILE`] (profile §6.3).
-/// They are text, so a byte string there is refused, never read as its
-/// base64url text; other members are ignored by verification and pass
+/// They are text, so any other value there is refused, and a byte string is
+/// never read as its base64url text; other members are ignored by verification and pass
 /// through.
 const REFUSAL_MEMBERS: [&str; 7] = [
     "request_digest",
@@ -623,8 +625,10 @@ fn read_refusal(members: Vec<(String, Item)>) -> Result<Reply, ReplyError> {
     let mut out = Map::new();
     for (k, v) in members {
         let value = if REFUSAL_MEMBERS.contains(&k.as_str()) {
-            v.to_plain_json()
-                .ok_or(ReplyError::Encoding("a refusal member is a byte string"))?
+            match v {
+                Item::Text(s) => Value::String(s),
+                _ => return Err(ReplyError::RefusalMember),
+            }
         } else {
             v.to_json()
         };
