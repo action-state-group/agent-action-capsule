@@ -142,7 +142,7 @@ func makeLog(t *testing.T, leaves []string, records RecordSource, covered int) P
 			require.NoError(t, err)
 		}
 	}
-	appendLeaves(leaves[:covered])
+	indexBundleLeaves(t, store, leaves[:covered], producedAt)
 	signer, err := checkpoint.NewEd25519Signer(logKey)
 	require.NoError(t, err)
 	config := checkpoint.DefaultRunnerConfig(producerLogID)
@@ -907,7 +907,7 @@ func newRepeatedLog(t *testing.T, leaves [][]byte) repeatedLog {
 	require.NoError(t, err)
 	log := repeatedLog{}
 	for i, value := range leaves {
-		_, err := tree.Append(value)
+		_, err := tree.AppendLeafValue(bundleLeaf(value))
 		require.NoError(t, err)
 		log.entries = append(log.entries, cll.Entry{Seq: uint64(i + 1), Value: value, AppendedAt: producedAt})
 	}

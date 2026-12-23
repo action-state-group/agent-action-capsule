@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
-	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 	"github.com/action-state-group/checkpointed-local-log/go/store/memory"
 	"github.com/stretchr/testify/assert"
@@ -33,12 +32,7 @@ func mldsaLog(t *testing.T, params mldsa.Parameters, seed byte, logID string, le
 	require.NoError(t, err)
 	store := memory.New()
 	t.Cleanup(func() { assert.NoError(t, store.Close()) })
-	for _, leaf := range leaves {
-		value, err := hex.DecodeString(leaf)
-		require.NoError(t, err)
-		_, err = store.Append(t.Context(), cll.AppendInput{Value: value, AppendedAt: producedAt})
-		require.NoError(t, err)
-	}
+	indexBundleLeaves(t, store, leaves, producedAt)
 	config := checkpoint.DefaultRunnerConfig(logID)
 	config.Cadence.CadenceEntries = 1
 	runner, err := checkpoint.NewRunner(config, store, signer)
@@ -198,8 +192,7 @@ func earlierBlock(t *testing.T, params mldsa.Parameters, leaves []string, record
 	tree, err := mmr.New(nil)
 	require.NoError(t, err)
 	for _, leaf := range leaves {
-		_, err = tree.AppendHexIdentity(leaf)
-		require.NoError(t, err)
+		appendBundleLeaf(t, tree, leaf)
 	}
 	first, err := checkpoint.ParseRecord(cose)
 	require.NoError(t, err)
