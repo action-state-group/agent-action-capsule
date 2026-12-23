@@ -205,7 +205,7 @@ GO_WRITTEN = ("signature-algorithms.json",)
 # randomized, so it cannot be regenerated here). It is read from the committed
 # directory and re-emitted unchanged, pinned by this digest.
 IMPORTED_HC_MLDSA = "history-card-mldsa.json"
-IMPORTED_HC_MLDSA_SHA256 = "d68ed8ddbe55cfd36d2e71ffca4d574ebd031eaf9415f064c72637b8c6fa96af"
+IMPORTED_HC_MLDSA_SHA256 = "77e77f6ee9b7b09abc3e29fc0f777c9aac8aa1ce8c0adc552eaee6d05d908003"
 
 # ---------------------------------------------------------------------------
 # Example values (all fixed)

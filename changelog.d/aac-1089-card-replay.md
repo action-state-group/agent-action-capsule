@@ -1,11 +1,9 @@
 ### Fixed
 
 - `history_card/2` readers (Python, Rust, Go, TypeScript) refuse a card that
-  lists a checkpoint again after one of the same log size, with the new finding
-  `checkpoint_not_successor`: no two entries carry the same signed checkpoint,
-  and an entry of the same `log_size` as the one before it claims that size as
-  `prev_size` and that checkpoint's commitment as `prev_commitment`
-  (ER -05 §8.1.2 check 4)
+  lists the same signed checkpoint twice, or an equal-size checkpoint that does
+  not name the one before it, with the new finding `checkpoint_not_successor`
+  (ER -05 §8.1.2 check 4, not yet posted; the posted -04 accepts these cards)
   ([#1089](https://github.com/action-state-group/agent-action-capsule/issues/1089)).
   Cards whose log grows at every step are unaffected. No time order is
   required. In Rust,
