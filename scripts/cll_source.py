@@ -3,7 +3,7 @@
 """Test against one source snapshot of checkpointed-local-log.
 
 CI and the local checks run this repository's tests against checkpointed-local-log
-at one commit, resolved once per run: ``main``, or the ref given with ``--ref``
+at one commit, resolved once per run: ``DEFAULT_REF``, or the ref given with ``--ref``
 or ``CLL_REF``. The published manifests keep their released pins; release jobs
 do not use this script.
 
@@ -34,9 +34,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY = "https://github.com/action-state-group/checkpointed-local-log.git"
-# "main", except while this repository needs a commit that is only on a
-# checkpointed-local-log branch: then that commit.
-DEFAULT_REF = "main"
+# "main", except while this repository needs another commit: then its full SHA.
+# Pinned to the last commit before checkpointed-local-log #390, which changes the
+# MMR leaf that new logs are written with; back to "main" in the pull request
+# that names the leaf in the Bundle tests and readers.
+DEFAULT_REF = "e4535d960f74c29f4ae64a8366a2f5a97c9b7917"
 GO_MODULE = "github.com/action-state-group/checkpointed-local-log/go"
 CRATE = "checkpointed-local-log"
 CARGO_CONFIG = ROOT / ".cargo" / "config.toml"
