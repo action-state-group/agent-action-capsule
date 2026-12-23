@@ -3,7 +3,8 @@
 How to build, test and change this repository: the Agent Action Capsule
 Internet-Draft (`spec/`), its normative Python reference (`python/`), the
 conforming Go (`go/`), TypeScript (`ts/`) and Rust
-(`rust/agent-action-capsule/`, with the `rust/evidence-request/` crate)
+(`rust/agent-action-capsule/`, with the `rust/evidence-request/` and
+`rust/evidence-result/` crates)
 implementations, and the conformance vectors (`vectors/`,
 `provenance-mode-vectors/`). It is written for coding agents and new
 contributors alike.
