@@ -77,11 +77,14 @@ fn json_vectors_read_the_same_after_encoding() {
                     accepted += 1;
                 }
                 Err(error) => {
-                    // serde_json keeps one of two duplicate members.
-                    if let Err(written) = encode_cbor(&map) {
-                        assert_eq!(written.reason(), error.reason(), "{}", case["id"]);
-                        refused += 1;
+                    // serde_json keeps one of two duplicate members, so
+                    // the map no longer holds what was refused.
+                    if case["id"].as_str().unwrap().contains("duplicate") {
+                        continue;
                     }
+                    let written = encode_cbor(&map).expect_err(case["id"].as_str().unwrap());
+                    assert_eq!(written.reason(), error.reason(), "{}", case["id"]);
+                    refused += 1;
                 }
             }
         }
