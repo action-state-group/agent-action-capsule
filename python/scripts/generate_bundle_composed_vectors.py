@@ -218,14 +218,25 @@ def _b64u(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
 
 
-def logged(bundle: dict, key: Key, log_id: str, timestamp: str) -> dict:
+def _mmr_leaf(store: Any, entry: bytes, leaf: str) -> bytes:
+    """The MMR leaf of ``entry`` when it is appended to ``store`` next, from the
+    formulas of Bundle -05 "The leaf of an entry", not from a CLL function."""
+    if leaf == "cll-02":
+        return leaf_hash(entry)
+    assert leaf == "mmr-profile-01"
+    pos = (store.size() + 1).to_bytes(8, "big")
+    return hashlib.sha256(b"\x00" + pos + hashlib.sha256(b"").digest() + entry).digest()
+
+
+def logged(bundle: dict, key: Key, log_id: str, timestamp: str, leaf: str = "cll-02") -> dict:
     """``bundle`` with its records as the whole log ``log_id`` (seq 1..n): a
     completeness certificate over that interval and the log's first
-    checkpoint, signed by ``key`` as a COSE Signed Statement."""
+    checkpoint, signed by ``key`` as a COSE Signed Statement. Its MMR leaves are
+    in the format ``leaf``, named when it is not ``cll-02``."""
     records = bundle["records"]
     store = MemoryNodeStore()
     for record in records:
-        add_leaf(store, leaf_hash(bytes.fromhex(record["capsule_id"])))
+        add_leaf(store, _mmr_leaf(store, bytes.fromhex(record["capsule_id"]), leaf))
     size = store.size()
     peak_hashes = [store.node(p) for p in peaks(size)]
     root = root_from_peaks(peak_hashes).hex()
@@ -253,6 +264,8 @@ def logged(bundle: dict, key: Key, log_id: str, timestamp: str) -> dict:
                         "to_index": rp.to_index, "witness": list(rp.witness)},
         "memberships": memberships,
     }
+    if leaf != "cll-02":
+        out["completeness_certificate"]["leaf"] = leaf
     out["checkpoint"] = checkpoint
     return out
 

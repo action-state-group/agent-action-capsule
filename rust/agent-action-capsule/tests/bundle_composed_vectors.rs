@@ -540,7 +540,7 @@ fn composed_history_vectors() {
 /// case of vectors/bundle/composed-key-source/ against its whole `expect`.
 #[test]
 fn composed_key_source_vectors() {
-    for case in &cases("composed-key-source", 18) {
+    for case in &cases("composed-key-source", 21) {
         let id = case["id"].as_str().unwrap();
         let container = &case["container"];
         let expect = &case["expect"];

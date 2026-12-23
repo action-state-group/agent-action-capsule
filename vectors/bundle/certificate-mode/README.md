@@ -2,7 +2,9 @@
 
 These vectors pin strict `verify_bundle` on the certificate mode a Bundle
 names in `completeness.selection` (`draft-mih-zhang-agent-disclosure-bundle-02`,
-"Certificate Modes"). Everything not described here is read exactly as in
+"Certificate Modes") and on the leaf format its certificate names in `leaf`
+(`draft-mih-zhang-agent-disclosure-bundle-05`, "The leaf of an entry").
+Everything not described here is read exactly as in
 `../strict/README.md`: the case format, the claims and their order, the
 verdict, and how to consume a case.
 
@@ -32,6 +34,15 @@ The log is the 64-leaf padded log of `../non-record-leaves/`.
   `certificate_mode_unsupported`, so the verdict is at best `INCOMPLETE`. The
   certificate is not read under any other mode, even when it would verify as a
   range, and the verifier never fails the Bundle for the mode.
+- **`completeness_certificate.leaf`** names the format of every MMR leaf of the
+  log. `mmr-profile-01` is SHA-256(0x00 || `pos` || SHA-256("") || E), with
+  `pos` one more than the leaf's MMR node index, as 8 octets, big-endian;
+  `cll-02`, and an absent member, is SHA-256(0x00 || E). The verifier computes
+  that one format and never tries the other, so a certificate that names the
+  wrong one fails as any wrong proof does. Any other value, `null` included,
+  fails interval coverage and per-record membership with the one finding
+  `leaf_format_invalid`; a producer-selected Bundle's interval coverage stays
+  `withheld`.
 
 ## Cases
 
@@ -46,6 +57,20 @@ The log is the 64-leaf padded log of `../non-record-leaves/`.
 | `neg-producer-selected-unsigned-checkpoint-tampered` | the tampered Bundle without `checkpoint.cose` | INVALID |
 | `neg-producer-selected-certificate-log-id` | the certificate names another log | INVALID |
 | `neg-producer-selected-certificate-log-id-non-record-leaves` | the same, with `non_record_leaves` carried: per-record membership fails | INVALID |
+| `pos-leaf-mmr-profile-01-whole-log` | the whole log with `mmr-profile-01` leaves, named | VALID |
+| `pos-leaf-mmr-profile-01-range` | the range [33, 64] of that log | VALID |
+| `pos-leaf-cll-02-named` | the range [33, 64] of the `cll-02` log, naming `cll-02` | VALID |
+| `incomplete-leaf-mmr-profile-01-producer-selected` | the 8 records of the `mmr-profile-01` log, producer-selected | INCOMPLETE |
+| `neg-leaf-removed` | the `mmr-profile-01` range without `leaf` | INVALID |
+| `neg-leaf-names-cll-02` | the `mmr-profile-01` range naming `cll-02` | INVALID |
+| `neg-leaf-names-mmr-profile-01` | the `cll-02` range naming `mmr-profile-01` | INVALID |
+| `neg-leaf-removed-producer-selected` | the producer-selected `mmr-profile-01` Bundle without `leaf` | INVALID |
+| `neg-leaf-names-mmr-profile-01-producer-selected` | the producer-selected `cll-02` Bundle naming `mmr-profile-01` | INVALID |
+| `neg-leaf-null` | the `cll-02` range with `leaf` `null` | INVALID |
+| `neg-leaf-unknown` | the `mmr-profile-01` range with `leaf` `mmr-profile-02` | INVALID |
+| `neg-leaf-case` | the `mmr-profile-01` range with `leaf` `MMR-PROFILE-01` | INVALID |
+| `neg-leaf-not-a-string` | the `mmr-profile-01` range with `leaf` an array | INVALID |
+| `neg-leaf-null-producer-selected` | the producer-selected `cll-02` Bundle with `leaf` `null` | INVALID |
 
 ## Regenerating
 

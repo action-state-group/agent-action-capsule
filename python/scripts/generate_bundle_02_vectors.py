@@ -8,8 +8,9 @@ Three directories, read by strict ``verify_bundle`` as
 - ``vectors/bundle/non-record-leaves/``: a range over a log whose leaves include
   padding records, carried in ``completeness_certificate.non_record_leaves``;
 - ``vectors/bundle/certificate-mode/``: the producer-selected certificate in the
-  shape producers already emit, and ``completeness.selection`` values that name
-  a certificate mode the verifier does not implement;
+  shape producers already emit, ``completeness.selection`` values that name a
+  certificate mode the verifier does not implement, and the ``leaf`` member
+  (Evidence Bundle -05);
 - ``vectors/bundle/category-coverage/``: the ``category_coverage`` member's five
   properties and the strict verdict.
 
@@ -37,7 +38,6 @@ from cll.checkpoint import (
     add_leaf,
     checkpoint_to_cose,
     core,
-    leaf_hash,
     peaks,
     root_from_peaks,
 )
@@ -89,15 +89,16 @@ def padded_log() -> list[tuple[str, dict]]:
     return leaves
 
 
-def bundle_over_log(leaves: list[tuple[str, dict]], first_seq: int | None) -> dict:
+def bundle_over_log(leaves: list[tuple[str, dict]], first_seq: int | None, leaf: str = "cll-02") -> dict:
     """A Bundle over the whole log ``leaves`` with a signed COSE checkpoint at
     its tip. ``first_seq`` starts a range ending at the tip, carrying every
     record of it and every padding leaf in ``non_record_leaves``; ``None``
     builds the producer-selected Bundle of every record, in the shape a
-    producer already emits (``payloads_mode`` ``none``, no range)."""
+    producer already emits (``payloads_mode`` ``none``, no range). The log's
+    MMR leaves are in the format ``leaf``, named when it is not ``cll-02``."""
     store = MemoryNodeStore()
     for _, item in leaves:
-        add_leaf(store, leaf_hash(bytes.fromhex(item["capsule_id"])))
+        add_leaf(store, strict.mmr_leaf(store, bytes.fromhex(item["capsule_id"]), leaf))
     size = store.size()
     peak_hashes = [store.node(p) for p in peaks(size)]
     root = root_from_peaks(peak_hashes).hex()
@@ -115,6 +116,8 @@ def bundle_over_log(leaves: list[tuple[str, dict]], first_seq: int | None) -> di
     start = first_seq or 1
     carried = [(seq, item) for seq, (kind, item) in enumerate(leaves, 1) if kind == "record" and seq >= start]
     certificate: dict[str, Any] = {"log_id": LOG_ID, "range_root": root}
+    if leaf != "cll-02":
+        certificate["leaf"] = leaf
     if first_seq is not None:
         rp = core.range_proof(store, first_seq - 1, tip - 1, size)
         certificate.update({
@@ -401,6 +404,68 @@ def mode_cases() -> list[dict]:
                   interval_coverage=claim("withheld", "selection_not_checkable", "checkpoint_unverified"),
                   per_record_membership=claim("fail", "completeness_certificate_invalid")),
          "checkpoint_authenticated": False, "signer_matches_checkpoint": None}))
+    return cases + leaf_format_cases(log)
+
+
+NEW_LEAF, OLD_LEAF = "mmr-profile-01", "cll-02"
+
+
+def leaf_format_cases(log: list[tuple[str, dict]]) -> list[dict]:
+    """``completeness_certificate.leaf`` (Evidence Bundle -05, "The leaf of an
+    entry"), over the padded log in either leaf format."""
+    cases = []
+
+    def named(bundle: dict, value: Any) -> dict:
+        """``bundle`` with ``leaf`` set to ``value`` (``...`` removes it)."""
+        out = copy.deepcopy(bundle)
+        out["completeness_certificate"].pop("leaf", None)
+        if value is not ...:
+            out["completeness_certificate"]["leaf"] = value
+        return out
+
+    def add(case_id: str, description: str, bundle: dict, verdict: str, **overrides: Any) -> None:
+        cases.append(case(case_id, description, bundle, expect(bundle, verdict, **overrides)))
+
+    new, old = (bundle_over_log(log, 33, leaf) for leaf in (NEW_LEAF, OLD_LEAF))
+    new_selected, old_selected = (bundle_over_log(log, None, leaf) for leaf in (NEW_LEAF, OLD_LEAF))
+    add("pos-leaf-mmr-profile-01-whole-log", "The whole padded log with mmr-profile-01 leaves, named in leaf.",
+        bundle_over_log(log, 1, NEW_LEAF), "VALID")
+    add("pos-leaf-mmr-profile-01-range", "The range [33, 64] of that log: each leaf's position counts MMR nodes, "
+        "not entries.", new, "VALID")
+    add("pos-leaf-cll-02-named", "The range [33, 64] of the log with cll-02 leaves, named in leaf: the same as "
+        "without the member.", named(old, OLD_LEAF), "VALID")
+    withheld = claim("withheld", "selection_not_checkable")
+    add("incomplete-leaf-mmr-profile-01-producer-selected", "The eight records of the mmr-profile-01 log, "
+        "producer-selected: each record's proof checks, the interval is not shown.", new_selected, "INCOMPLETE",
+        interval_coverage=withheld)
+
+    wrong = claim("fail", "range_proof_invalid")
+    for case_id, bundle, value, what in (
+        ("neg-leaf-removed", new, ..., "mmr-profile-01 log without the member: read as cll-02, and never retried"),
+        ("neg-leaf-names-cll-02", new, OLD_LEAF, "mmr-profile-01 log naming cll-02"),
+        ("neg-leaf-names-mmr-profile-01", old, NEW_LEAF, "cll-02 log naming mmr-profile-01"),
+    ):
+        add(case_id, f"The range [33, 64] of the {what}.", named(bundle, value), "INVALID",
+            interval_coverage=wrong, per_record_membership=wrong)
+    for case_id, bundle, value, what in (
+        ("neg-leaf-removed-producer-selected", new_selected, ..., "mmr-profile-01 log without the member"),
+        ("neg-leaf-names-mmr-profile-01-producer-selected", old_selected, NEW_LEAF, "cll-02 log naming mmr-profile-01"),
+    ):
+        failures = [f"membership_proof_invalid:{r['capsule_id']}" for r in bundle["records"]]
+        add(case_id, f"The producer-selected Bundle of the {what}: every record's proof fails.", named(bundle, value),
+            "INVALID", interval_coverage=withheld, per_record_membership=claim("fail", *failures))
+
+    invalid = claim("fail", "leaf_format_invalid")
+    for case_id, bundle, value, what in (
+        ("neg-leaf-null", old, None, "cll-02 log with leaf null: present, so not the default"),
+        ("neg-leaf-unknown", new, "mmr-profile-02", "mmr-profile-01 log with a leaf value this document does not define"),
+        ("neg-leaf-case", new, "MMR-PROFILE-01", "mmr-profile-01 log with the value in uppercase"),
+        ("neg-leaf-not-a-string", new, [NEW_LEAF], "mmr-profile-01 log with the value in an array"),
+    ):
+        add(case_id, f"The range [33, 64] of the {what}.", named(bundle, value), "INVALID",
+            interval_coverage=invalid, per_record_membership=invalid)
+    add("neg-leaf-null-producer-selected", "The producer-selected Bundle of the cll-02 log with leaf null.",
+        named(old_selected, None), "INVALID", interval_coverage=withheld, per_record_membership=invalid)
     return cases
 
 
@@ -657,7 +722,8 @@ def main() -> None:
     write(out / "non-record-leaves", "Strict verify_bundle over ranges that carry padding leaves in "
           "completeness_certificate.non_record_leaves (Evidence Bundle -02). See README.md.", leaf_cases())
     write(out / "certificate-mode", "Strict verify_bundle on the producer-selected certificate and on certificate "
-          "modes a verifier does not implement (Evidence Bundle -02). See README.md.", mode_cases())
+          "modes a verifier does not implement (Evidence Bundle -02), and on the leaf member (Evidence Bundle -05). "
+          "See README.md.", mode_cases())
     write(out / "category-coverage", "verify_bundle on the category_coverage member: its five properties and "
           "the strict verdict (Evidence Bundle -02). See README.md.", coverage_cases())
 

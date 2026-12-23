@@ -57,7 +57,7 @@ fn every_parent_witness_case_matches() {
     let vectors = vectors();
     let directory = &vectors["witness_directory"];
     let cases = vectors["cases"].as_array().expect("cases");
-    assert_eq!(cases.len(), 38);
+    assert_eq!(cases.len(), 46);
     let mut failures = Vec::new();
     for case in cases {
         let options = StrictOptions {

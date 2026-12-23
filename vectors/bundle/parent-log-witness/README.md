@@ -57,6 +57,11 @@ The draft states them; in short:
 - `cose` members are unpadded canonical base64url, as for `checkpoint.cose`
   (`../strict/`). Hashes are 64 lowercase hexadecimal characters. Integers are
   JSON integers (`true` and `4.0` are not integers).
+- `parent.leaf` names the format of the parent log's MMR leaves, as
+  `completeness_certificate.leaf` does for the Bundle's log
+  (`../certificate-mode/`): `mmr-profile-01`, or `cll-02` when absent. The two
+  members are read separately, and any other value fails with
+  `parent_witness_entry_not_included`.
 - When every link holds, the status and findings are those of the strict
   witness check (`../strict/README.md`, "`witnesses`") run on
   `parent.witnesses` over the parent checkpoint, under the case's directory.
@@ -80,6 +85,10 @@ The draft states them; in short:
 | `pos-path-empty` | a path of no hashes: the leaf is the root | VALID, pass, 3 of 3 |
 | `pos-no-directory` | every link holds, no directory | VALID, withheld (`witness_unverified`) |
 | `pos-no-receipts` | every link holds, `parent.witnesses` empty | VALID, withheld (`witness_receipt_absent`) |
+| `pos-parent-leaf-mmr-profile-01` | a `cll-02` Bundle log under a parent log with `mmr-profile-01` leaves, named in `parent.leaf` (-05) | VALID, pass, 3 of 3 |
+| `pos-bundle-leaf-mmr-profile-01` | the reverse: the certificate names `mmr-profile-01`, `parent.leaf` is absent | VALID, pass, 3 of 3 |
+| `pos-both-leaves-mmr-profile-01-part` | both logs with `mmr-profile-01` leaves, the earlier checkpoint the leaf | VALID, pass, 2 of 3 |
+| `pos-parent-leaf-cll-02-named` | a `cll-02` parent log named in `parent.leaf` | VALID, pass, 3 of 3 |
 | `incomplete-bundle-checkpoint-unsigned` | the Bundle's checkpoint has no `cose` | INCOMPLETE, withheld (`checkpoint_unverified`) |
 | `neg-malformed` | the block is an array | INVALID, `parent_witness_malformed` |
 | `neg-earlier-checkpoint-malformed` | `earlier.checkpoint.cose` is not base64url | INVALID, `parent_witness_earlier_checkpoint_malformed` |
@@ -109,6 +118,10 @@ The draft states them; in short:
 | `neg-entry-other` | `entry_index` names the other entry | INVALID, `parent_witness_entry_not_included` |
 | `neg-entry-index-string` | `entry_index` is `"1"` | INVALID, `parent_witness_entry_not_included` |
 | `neg-entry-proof-malformed` | the inclusion proof has no `kind` | INVALID, `parent_witness_entry_not_included` |
+| `neg-parent-leaf-removed` | a parent log with `mmr-profile-01` leaves, `parent.leaf` absent, so read as `cll-02` | INVALID, `parent_witness_entry_not_included` |
+| `neg-parent-leaf-other` | a `cll-02` parent log naming `mmr-profile-01` | INVALID, `parent_witness_entry_not_included` |
+| `neg-parent-leaf-null` | `parent.leaf` is `null` | INVALID, `parent_witness_entry_not_included` |
+| `neg-parent-leaf-unknown` | `parent.leaf` is `mmr-profile-02` | INVALID, `parent_witness_entry_not_included` |
 | `neg-receipt-other-checkpoint` | every link holds; the receipt is over the Bundle's checkpoint | INVALID, fail (`witness_receipt_invalid`) |
 | `neg-parent-receipt-on-bundle-checkpoint` | the parent's receipt carried in `checkpoint.witnesses`, with no block | INVALID, `null`; `witnesses` fail |
 

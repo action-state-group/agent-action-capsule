@@ -84,7 +84,7 @@ func parentWitnessObserved(result *bundle.ParentWitnessResult) interface{} {
 
 func TestParentWitnessVectors(t *testing.T) {
 	vectors := loadParentWitnessVectors(t)
-	require.Len(t, vectors.Cases, 38)
+	require.Len(t, vectors.Cases, 46)
 	directory := witness.DirectoryFromValue(vectors.WitnessDirectory)
 	for _, testCase := range vectors.Cases {
 		t.Run(testCase.ID, func(t *testing.T) {

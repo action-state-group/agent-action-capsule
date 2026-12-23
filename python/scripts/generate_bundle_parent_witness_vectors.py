@@ -35,7 +35,6 @@ from cll.checkpoint import (
     add_leaf,
     checkpoint_to_cose,
     core,
-    leaf_hash,
     peaks,
     root_from_peaks,
 )
@@ -67,11 +66,13 @@ DIRECTORY = {
 
 
 def signed_checkpoint(
-    values: list[bytes], key: Any, log_id: str, *, prior_after: int | None = None, unordered: bool = False
+    values: list[bytes], key: Any, log_id: str, *, prior_after: int | None = None, unordered: bool = False,
+    leaf: str = "cll-02",
 ) -> dict:
     """A CLL log over ``values`` (leaf values, 32 bytes each) and its signed
     checkpoint: ``{"fields", "cose", "store"}``. With ``prior_after``, the
-    checkpoint follows a prior one taken after that many values."""
+    checkpoint follows a prior one taken after that many values. The log's MMR
+    leaves are in the format ``leaf``."""
     store = MemoryNodeStore()
     prev_size, prev_root, prev_peaks = 0, "", None
     for i, value in enumerate(values):
@@ -79,7 +80,7 @@ def signed_checkpoint(
             prev_size = store.size()
             prev_peaks = [store.node(p) for p in peaks(prev_size)]
             prev_root = root_from_peaks(prev_peaks).hex()
-        add_leaf(store, leaf_hash(value))
+        add_leaf(store, strict.mmr_leaf(store, value, leaf))
     size = store.size()
     peak_hashes = [store.node(p) for p in peaks(size)]
     signer = (strict._UnorderedStatementSigner if unordered else strict._StatementSigner)(key)
@@ -132,6 +133,12 @@ EARLIER_LOG = signed_checkpoint(IDS[:2], strict.LOG_KEY, strict.LOG_ID)
 # Signed in insertion order, as checkpointed-local-log (Rust) 0.2.0 and earlier wrote it: the signature holds.
 EARLIER_UNORDERED = signed_checkpoint(IDS[:2], strict.LOG_KEY, strict.LOG_ID, unordered=True)
 assert strict.b64u(BUNDLE_LOG["cose"]) == BASE["checkpoint"]["cose"]
+# The same log with the leaves of Bundle -05's mmr-profile-01.
+NEW_LEAF = "mmr-profile-01"
+NEW_BASE = strict.bundle_over(RECORDS, leaf=NEW_LEAF)
+NEW_LOG = signed_checkpoint(IDS, strict.LOG_KEY, strict.LOG_ID, leaf=NEW_LEAF)
+NEW_EARLIER_LOG = signed_checkpoint(IDS[:2], strict.LOG_KEY, strict.LOG_ID, leaf=NEW_LEAF)
+assert strict.b64u(NEW_LOG["cose"]) == NEW_BASE["checkpoint"]["cose"]
 
 
 def chain(
@@ -143,27 +150,31 @@ def chain(
     parent_key: Any = strict.LOG_KEY,
     parent_unordered: bool = False,
     receipts: list[dict] | None = None,
+    bundle_log: dict = BUNDLE_LOG,
+    parent_leaf: str = "cll-02",
 ) -> dict:
-    """A block covering ``covered`` (the Bundle's checkpoint, or the earlier
-    one with a consistency proof), and a parent log whose entry 1 is the tree
+    """A block covering ``covered`` (the checkpoint of ``bundle_log``, or an
+    earlier one of it with a consistency proof), and a parent log whose entry 1 is the tree
     root (entry 0 is another tree's), witnessed by the CLL witness."""
     leaf = tree_leaf(covered["fields"]["log_id"], covered["fields"]["mmr_size"], covered["cose"], salt)
     root, path = tree(leaf, depth, position)
     parent = signed_checkpoint(
-        [hashlib.sha256(b"earlier tree").digest(), root], parent_key, PARENT_LOG_ID, unordered=parent_unordered)
+        [hashlib.sha256(b"earlier tree").digest(), root], parent_key, PARENT_LOG_ID, unordered=parent_unordered,
+        leaf=parent_leaf)
     if receipts is None:
         receipts = [strict.cll_receipt(strict.entry_hash(parent["fields"]), iat=IAT)]
     block: dict[str, Any] = {
         "log_id": covered["fields"]["log_id"], "size": covered["fields"]["mmr_size"], "salt": salt,
         "index": position, "path": path,
     }
-    if covered is not BUNDLE_LOG:
-        proof = core.consistency_proof(BUNDLE_LOG["store"], covered["fields"]["mmr_size"], BUNDLE_LOG["fields"]["mmr_size"])
+    if covered is not bundle_log:
+        proof = core.consistency_proof(bundle_log["store"], covered["fields"]["mmr_size"], bundle_log["fields"]["mmr_size"])
         block["earlier"] = {"checkpoint": {"cose": strict.b64u(covered["cose"])}, "consistency_proof": consistency_wire(proof)}
     block["parent"] = {
         "log_id": PARENT_LOG_ID, "checkpoint": {"cose": strict.b64u(parent["cose"])}, "entry_index": 1,
         "inclusion_proof": strict.proof_dict(core.inclusion_proof(parent["store"], 1, parent["fields"]["mmr_size"])),
         "witnesses": receipts,
+        **({} if parent_leaf == "cll-02" else {"leaf": parent_leaf}),
     }
     return block
 
@@ -247,6 +258,22 @@ def build_cases() -> list[dict]:
              with_block(chain(receipts=[])), "VALID",
              {"status": "withheld", "findings": ["witness_receipt_absent"], "extent": None, "receipts": []}),
     ]
+    # Bundle -05, "The leaf of an entry": the certificate and the parent block each name their own log's leaf.
+    new_parent = chain(parent_leaf=NEW_LEAF)
+    both = {"covered": NEW_LOG, "bundle_log": NEW_LOG}
+    cases += [
+        case("pos-parent-leaf-mmr-profile-01", "A cll-02 Bundle log under a parent log with mmr-profile-01 leaves, "
+             "named in parent.leaf.", with_block(new_parent), "VALID", passed(3, 3)),
+        case("pos-bundle-leaf-mmr-profile-01", "A Bundle log with mmr-profile-01 leaves under a cll-02 parent log: "
+             "parent.leaf is absent, whatever the certificate names.", with_block(chain(**both), NEW_BASE), "VALID",
+             passed(3, 3)),
+        case("pos-both-leaves-mmr-profile-01-part", "Both logs with mmr-profile-01 leaves, an earlier checkpoint "
+             "(2 of 3 entries) the leaf.",
+             with_block(chain(covered=NEW_EARLIER_LOG, bundle_log=NEW_LOG, parent_leaf=NEW_LEAF), NEW_BASE), "VALID",
+             passed(2, 3)),
+        case("pos-parent-leaf-cll-02-named", "A cll-02 parent log named in parent.leaf: the same as without the "
+             "member.", with_block(edited(whole, (("parent", "leaf"), "cll-02"))), "VALID", passed(3, 3)),
+    ]
     unsigned = with_block(whole)
     del unsigned["checkpoint"]["cose"]
     cases.append(case("incomplete-bundle-checkpoint-unsigned",
@@ -319,6 +346,14 @@ def build_cases() -> list[dict]:
          edited(whole, (("parent", "entry_index"), "1")), "parent_witness_entry_not_included"),
         ("neg-entry-proof-malformed", "The inclusion proof has no kind.",
          edited(whole, (("parent", "inclusion_proof", "kind"), ...)), "parent_witness_entry_not_included"),
+        ("neg-parent-leaf-removed", "An mmr-profile-01 parent log without parent.leaf: read as cll-02.",
+         edited(new_parent, (("parent", "leaf"), ...)), "parent_witness_entry_not_included"),
+        ("neg-parent-leaf-other", "A cll-02 parent log naming mmr-profile-01.",
+         edited(whole, (("parent", "leaf"), NEW_LEAF)), "parent_witness_entry_not_included"),
+        ("neg-parent-leaf-null", "parent.leaf is null: present, so not the default.",
+         edited(whole, (("parent", "leaf"), None)), "parent_witness_entry_not_included"),
+        ("neg-parent-leaf-unknown", "parent.leaf is a value the draft does not define.",
+         edited(new_parent, (("parent", "leaf"), "mmr-profile-02")), "parent_witness_entry_not_included"),
     ]
     for case_id, description, block, finding in negatives:
         cases.append(case(case_id, description, with_block(block), "INVALID", failed(finding)))
@@ -351,8 +386,8 @@ def main() -> None:
     cases = build_cases()
     vectors = {
         "format_version": "1",
-        "description": "Strict verify_bundle on the parent-log-witness/v1 extension (Evidence Bundle -03). "
-        "See README.md.",
+        "description": "Strict verify_bundle on the parent-log-witness/v1 extension (Evidence Bundle -03; parent.leaf, "
+        "-05). See README.md.",
         "keys": {
             "log_public_key": strict.raw_public(strict.LOG_KEY).hex(),
             "other_public_key": strict.raw_public(strict.OTHER).hex(),

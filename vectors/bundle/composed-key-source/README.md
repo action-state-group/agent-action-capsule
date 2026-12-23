@@ -54,6 +54,9 @@ record is unsigned unless the case says otherwise.
 | `key-source-pointer-selects-other-key` | signed records, each stating the other bound key; the pointer selects that member in both | not derivable | `record_signature` |
 | `key-source-signed-without-pointer` | signed records, no pointer | `agree` (redundant) | `record_signature` |
 | `key-source-same-key-unsigned-logged` | history-a `same_key` responder-a's unsigned, logged root | `agree` (redundant, `same_key`) | `log_checkpoint` |
+| `key-source-leaf-mmr-profile-01` | the root is the second entry of a log with `mmr-profile-01` leaves, named in the certificate's `leaf` (-05); responder-b's log has `cll-02` leaves | `agree` (redundant) | `log_checkpoint` |
+| `key-source-leaf-removed` | the same without `leaf`, so read as `cll-02` | not derivable | `none` |
+| `key-source-leaf-invalid` | the same with `leaf` `mmr-profile-02` | not derivable | `none` |
 
 The member Bundles' own completeness claims are reported per member, as the
 Bundle rules give them; a broken membership or an edited record fails them
