@@ -46,6 +46,7 @@ DRAFT = "draft-mih-agent-evidence-request-00"
 # -00 corpora keep DRAFT, which also seeds the refusal keys.
 DRAFT_01 = "draft-mih-agent-evidence-request-01"
 DRAFT_02 = "draft-mih-agent-evidence-request-02"
+DRAFT_04 = "draft-mih-agent-evidence-request-04"
 
 # ---------------------------------------------------------------------------
 # Encodings
@@ -730,7 +731,7 @@ def small_order_key_cases(requests: list[dict]) -> list[dict]:
     _, key_only_sig = forgeries.small_order_key(b"evidence-request vectors: small-order key")
 
     def c(case_id: str, description: str, obj: dict, signature: str) -> dict:
-        return {"id": case_id, "section": [S_REF, "§11 Security Considerations"], "description": description,
+        return {"id": case_id, "section": ["§5.1 Values"], "description": description,
                 "refusal": obj, "expect": {"signature": signature}}
 
     under = {**good, "key_id": forgeries.IDENTITY.hex()}
@@ -2160,7 +2161,7 @@ def build() -> dict[str, bytes]:
             draft=DRAFT_01)),
         "refusal-small-order-key.json": _dump(_corpus(
             "refusal-small-order-key", "Signed refusals under a small-order Ed25519 key, in refusal.json's "
-            "signature profile, with a validly signed control.", small_order_key_cases(requests))),
+            "signature profile, with a validly signed control.", small_order_key_cases(requests), draft=DRAFT_04)),
         "digest.json": _dump(_corpus(
             "digest", "The request digest: SHA-256 over the request bytes as received.", digest_cases())),
         "refusal.json": _dump(_corpus(

@@ -1,5 +1,5 @@
 {
-  "draft": "draft-mih-agent-evidence-request-00",
+  "draft": "draft-mih-agent-evidence-request-04",
   "provenance": "spec-derived",
   "corpus": "refusal-small-order-key",
   "description": "Signed refusals under a small-order Ed25519 key, in refusal.json's signature profile, with a validly signed control.",
@@ -8,8 +8,7 @@
     {
       "id": "pos-control",
       "section": [
-        "§4.2 The Signed Refusal",
-        "§11 Security Considerations"
+        "§5.1 Values"
       ],
       "description": "The refusal signed by the responder's own key: a verifier that refuses every refusal fails here.",
       "refusal": {
@@ -26,8 +25,7 @@
     {
       "id": "neg-small-order-key",
       "section": [
-        "§4.2 The Signed Refusal",
-        "§11 Security Considerations"
+        "§5.1 Values"
       ],
       "description": "key_id is the identity point and sig is R = identity, S = 0, which satisfies the cofactorless equation for any message.",
       "refusal": {
@@ -44,8 +42,7 @@
     {
       "id": "neg-small-order-key-prime-order-r",
       "section": [
-        "§4.2 The Signed Refusal",
-        "§11 Security Considerations"
+        "§5.1 Values"
       ],
       "description": "key_id is the identity point, with R = [r]B and S = r: R has prime order and S < L, so only the small-order key condition refuses it.",
       "refusal": {

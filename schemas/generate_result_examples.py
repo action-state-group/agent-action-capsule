@@ -8,7 +8,9 @@ vectors/evidence-result/, using this repository's own canonicalization
 (agent_action_capsule.canonical.json_digest -- lowercase-hex SHA-256 of
 UTF8(JCS(value)), the same convention the Evidence Bundle draft and the
 Evidence Plan IR v0 fixtures use) to compute every digest in the fixtures.
-No digest in the committed output is hand-typed placeholder hex.
+No digest in the committed output is hand-typed placeholder hex. One exception:
+the company-held dataset's digest is a constant, and its plan is read from the
+committed neg-plan-ref-inline-plan.json, which must stay in place.
 
 One positive fixture (three claims, one per verdict bucket, exercising both
 the sufficiency/verdict rule -- spec/evidence-result-v0.md section 1 -- and
