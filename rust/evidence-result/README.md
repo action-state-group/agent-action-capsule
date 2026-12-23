@@ -3,7 +3,7 @@
 Evidence Result v0 ([spec](https://github.com/action-state-group/agent-action-capsule/blob/main/spec/evidence-result-v0.md),
 [schema](https://github.com/action-state-group/agent-action-capsule/blob/main/schemas/evidence-result-v0.json)) in Rust: the sibling of the Go
 gate `go/evidenceresult`, checked against the same vectors
-([`vectors/evidence-result/`](https://github.com/action-state-group/agent-action-capsule/tree/main/vectors/evidence-result), `vectors/result-root/`).
+([`vectors/evidence-result/`](https://github.com/action-state-group/agent-action-capsule/tree/main/vectors/evidence-result), [`vectors/result-root/`](https://github.com/action-state-group/agent-action-capsule/tree/main/vectors/result-root)).
 
 - `validate(doc, records)` runs the companion JSON Schema, then the
   cross-element rules it cannot express, and returns the claims as read.
