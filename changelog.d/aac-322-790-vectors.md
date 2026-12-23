@@ -1,0 +1,8 @@
+- Conformance vectors for an Ed25519 key of small order (#322):
+  `vectors/producer-envelope/small-order-key/`, the settlement case
+  `neg-envelope-small-order-key` and
+  `vectors/evidence-request/refusal-small-order-key.json`, read by the Python,
+  Go, Rust and TypeScript tests. `vectors/evidence-result/` gains
+  `neg-as-of-not-a-string.json`, an `applicability_as_of` that is not a string
+  (#790). `schemas/generate_result_examples.py` runs again without the
+  evidence-dataset generator removed in #861.

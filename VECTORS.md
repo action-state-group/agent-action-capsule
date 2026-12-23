@@ -82,7 +82,7 @@ of any positive vector's `input.json`, run the language's command, then
 |---|---|---|---|
 | `vectors/capsule/` | `draft-mih-scitt-agent-action-capsule-07` (format 4, Class-1) | record, verify | 147 |
 | `provenance-mode-vectors/` | `draft-mih-scitt-agent-action-capsule-05` (provenance mode) | record, verify | 27 |
-| `vectors/producer-envelope/` | `draft-mih-scitt-agent-action-capsule-04#producer-envelope` | record, verify | 49 |
+| `vectors/producer-envelope/` | `draft-mih-scitt-agent-action-capsule-04#producer-envelope` | record, verify | 50 |
 | `vectors/pq-mldsa/` | `draft-mih-scitt-agent-action-capsule-07` (Signature algorithms; Cross-algorithm re-anchoring); `draft-mih-zhang-agent-disclosure-bundle-04` (`composed/v1` `same_key` over ML-DSA keys) | verify | 55 |
 | `vectors/pq-mldsa/envelope/` | `draft-mih-scitt-agent-action-capsule-07` (Signature algorithms; the envelope subset of the set above, run by the implementations that verify Producer Envelopes) | verify | 11 |
 | `vectors/pq-mldsa/record/` | `draft-mih-scitt-agent-action-capsule-07` (Signature algorithms; the record-level verdict subset of the set above) | verify | 23 |
@@ -119,7 +119,7 @@ Counts that are not a set's own case list: `vectors/cross-language/` is the 54
 Ed25519 and 14 COSE cases of `cll-ed25519-vectors.json` plus one case for each
 of its five other input files; `vectors/bundle/strict/` is its 105 `cases` plus
 its 12 `record_signatures` and its 57 `checkpoint_outcomes` cases;
-`vectors/settlement/` is the 26 cases of `cases.json` plus the 18 of
+`vectors/settlement/` is the 27 cases of `cases.json` plus the 18 of
 `mldsa-cases.json`; `vectors/bundle/verifier-batch/` is its three case lists
 together.
 
@@ -127,9 +127,9 @@ together.
 
 | Set | Owning specification | Verbs | Cases |
 |---|---|---|---|
-| `vectors/evidence-request/` | `draft-mih-agent-evidence-request-00` to `-03`; `signature-algorithms.json` and the `history-card-2.json` check 4 cases (in it and `history-card-mldsa.json`) `-05`, not yet posted | request, respond, verify | 337 |
+| `vectors/evidence-request/` | `draft-mih-agent-evidence-request-00` to `-03`; `signature-algorithms.json` and the `history-card-2.json` check 4 cases (in it and `history-card-mldsa.json`) `-05`, not yet posted | request, respond, verify | 340 |
 | `vectors/record-push-v0/` | `spec/bindings/record-push-v0.md` §2-§4 (carriage over MCP and A2A) | request, respond | 88 |
-| `vectors/settlement/` | `draft-mih-agent-settlement-records-01` | record, verify | 44 |
+| `vectors/settlement/` | `draft-mih-agent-settlement-records-01` | record, verify | 45 |
 | `vectors/checkpoint-consistency/` | checkpoint consistency (`verifyRetainedHead`, a head the reader kept) | verify | 39 |
 | `vectors/interop/` | composition and run-under suites | verify | 29 |
 | `vectors/interop-profile-v0/` | `spec/interop-profile-v0.md` (`evidence-interop/0`) | respond, verify | 55 |
@@ -148,7 +148,7 @@ together.
 
 | Set | Owning specification | Verbs | Cases |
 |---|---|---|---|
-| `vectors/evidence-result/` | `spec/evidence-result-v0.md` (including `plan_ref`, `dataset_ref`, `reason`, `subject_bundle` and `applicability_as_of`) | evaluate, report | 108 |
+| `vectors/evidence-result/` | `spec/evidence-result-v0.md` (including `plan_ref`, `dataset_ref`, `reason`, `subject_bundle` and `applicability_as_of`) | evaluate, report | 109 |
 | `vectors/profiles/` | host-principal and Evidence Contract profiles (illustrative) | record, evaluate | 10 |
 | `vectors/result-root/` | the Result-root gate for `spec/evidence-result-v0.md` roots, as `ts/docs/result-root.md` states it (two carriers, one headline document) | report | 34 |
 | `vectors/adapters/x402/` | `spec/adapters/x402-v0.md` | verify | 2 |

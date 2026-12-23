@@ -13,8 +13,10 @@ The valid envelope has an attached raw 32-byte Capsule-ID payload, an empty
 unprotected map, and a protected map containing exactly `alg=-8`, content type
 `application/agent-action-capsule-id`, and a raw 32-byte Ed25519 public key as
 `kid`. Negative cases cover signature and payload tampering, a wrong algorithm,
-a wrong content type, nonempty unprotected data, extra protected data, and an
-invalid key.
+a wrong content type, nonempty unprotected data, extra protected data, an
+invalid key, and `small-order-key`: the identity point as `kid` with R =
+identity, S = 0, which satisfies the cofactorless equation for every message
+and is `envelope_signature_invalid`.
 
 The encoding cases pin the Producer Envelope CBOR encoding rule: definite
 lengths, the shortest form of every argument and float (outside and inside the

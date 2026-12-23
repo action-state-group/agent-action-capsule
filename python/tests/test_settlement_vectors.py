@@ -157,13 +157,16 @@ def test_producer_envelopes_authenticate_the_stated_key():
     pytest.importorskip("scitt_cose")
     from agent_action_capsule.producer_envelope import verify_producer_envelope
 
-    for case_id, r in _records():
-        if r["capsule_id"] is None:
-            assert "envelope_hex" not in r
-            continue
-        result = verify_producer_envelope(r["capsule_id"], bytes.fromhex(r["envelope_hex"]))
-        assert result.ok, (case_id, r["label"], result.findings)
-        assert result.public_key.hex() == r["envelope_kid"]
+    for c in CASES["cases"]:
+        bad = {lbl for f in c["expect"]["failures"] if f["code"] == "envelope_invalid" for lbl in f["records"]}
+        for r in c["records"]:
+            if r["capsule_id"] is None:
+                assert "envelope_hex" not in r
+                continue
+            result = verify_producer_envelope(r["capsule_id"], bytes.fromhex(r["envelope_hex"]))
+            assert result.ok is (r["label"] not in bad), (c["id"], r["label"], result.findings)
+            if result.ok:
+                assert result.public_key.hex() == r["envelope_kid"]
 
 
 def test_wrapped_objects_hash_to_their_digests_and_keys_derive_from_seeds():

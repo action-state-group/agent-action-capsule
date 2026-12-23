@@ -120,7 +120,7 @@ func TestVectorsParity(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 28, positives)
-	assert.Equal(t, 80, negatives)
+	assert.Equal(t, 81, negatives)
 	assert.Equal(t, 19, sidecars)
 	for name := range crossElementNegatives {
 		_, err := os.Stat(filepath.Join(vectorsDir, name+".json"))

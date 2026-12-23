@@ -284,6 +284,7 @@ on, so no fixture here can show it. Its vector is `aggregate-stronger-than-evide
 | `neg-as-of-after-generated-at.json` | checker: `applicability_as_of` 2026-09-23 after the UTC date of `generated_at`, 2026-09-22. Mutant `skip_as_of_bound` |
 | `neg-as-of-not-a-date.json` | checker: `applicability_as_of` 2026-02-30. Mutant `skip_date_parse` |
 | `neg-as-of-generated-at-unparseable.json` | checker: no claim is dated, but `applicability_as_of` is stated and `generated_at` is a bare date. Mutant `skip_date_parse` |
+| `neg-as-of-not-a-string.json` | schema: the as-of positive with `applicability_as_of` the number 20260301, not a string. Mutant: the member without its `type` accepts it |
 
 Every checker negative validates against the schema and fails `revision_findings`, and its mutant
 (the rule switched off) accepts it.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
-//! go/evidenceresult/vectors_test.go, over the same vectors.
+//! go/evidenceresult/vectors_test.go, over the same vectors/evidence-result/.
 
 mod support;
 
@@ -94,7 +94,7 @@ fn vectors_parity() {
             }
         }
     }
-    assert_eq!((positives, negatives, sidecars), (28, 80, 19));
+    assert_eq!((positives, negatives, sidecars), (28, 81, 19));
     for (name, _) in CROSS_ELEMENT_NEGATIVES {
         assert!(vectors().join(format!("{name}.json")).exists(), "{name}");
     }

@@ -19,7 +19,9 @@ ML-DSA and Ed25519 signatures) is written by ``go/cmd/pq_vectors``, since
 ML-DSA signing here is not deterministic; this script reads the committed
 file and lists it in ``manifest.json``, copying it to any other ``--out``.
 
-Dependencies: the standard library and ``cryptography`` (Ed25519 only).
+Dependencies: the standard library and ``cryptography`` (Ed25519 only);
+``refusal-small-order-key.json`` also takes its key-only forgery from
+``ed25519_forgeries``, whose curve arithmetic is the package's.
 """
 from __future__ import annotations
 
@@ -27,11 +29,15 @@ import argparse
 import base64
 import hashlib
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ed25519_forgeries as forgeries  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "vectors" / "evidence-request"
@@ -711,6 +717,33 @@ def digest_cases() -> list[dict]:
         "ambiguity": AMBIGUITY["A2"],
     })
     return cases
+
+
+# ---------------------------------------------------------------------------
+# refusal-small-order-key.json: a refusal under a small-order key (#322)
+# ---------------------------------------------------------------------------
+
+
+def small_order_key_cases(requests: list[dict]) -> list[dict]:
+    digest = {c["id"]: c for c in requests}["pos-subject-record"]["request_json_digest"]
+    good = refusal(digest, "policy_declined")
+    _, key_only_sig = forgeries.small_order_key(b"evidence-request vectors: small-order key")
+
+    def c(case_id: str, description: str, obj: dict, signature: str) -> dict:
+        return {"id": case_id, "section": [S_REF, "§11 Security Considerations"], "description": description,
+                "refusal": obj, "expect": {"signature": signature}}
+
+    under = {**good, "key_id": forgeries.IDENTITY.hex()}
+    return [
+        c("pos-control", "The refusal signed by the responder's own key: a verifier that refuses every "
+          "refusal fails here.", good, "valid"),
+        c("neg-small-order-key", "key_id is the identity point and sig is R = identity, S = 0, which "
+          "satisfies the cofactorless equation for any message.",
+          {**under, "sig": (forgeries.IDENTITY + bytes(32)).hex()}, "invalid"),
+        c("neg-small-order-key-prime-order-r", "key_id is the identity point, with R = [r]B and S = r: R "
+          "has prime order and S < L, so only the small-order key condition refuses it.",
+          {**under, "sig": key_only_sig.hex()}, "invalid"),
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -2125,6 +2158,9 @@ def build() -> dict[str, bytes]:
             "carriage", "A2A and MCP carriage: the request digest over decoded octets, the envelope's "
             "request digest, media types, and classification by the reply alone.", carriage_cases(),
             draft=DRAFT_01)),
+        "refusal-small-order-key.json": _dump(_corpus(
+            "refusal-small-order-key", "Signed refusals under a small-order Ed25519 key, in refusal.json's "
+            "signature profile, with a validly signed control.", small_order_key_cases(requests))),
         "digest.json": _dump(_corpus(
             "digest", "The request digest: SHA-256 over the request bytes as received.", digest_cases())),
         "refusal.json": _dump(_corpus(

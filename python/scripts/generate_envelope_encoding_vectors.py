@@ -14,6 +14,10 @@ signed honestly with the public test seed, so only the encoding under test
 can fail. Map-key order is not constrained, so one positive case reorders the
 protected labels.
 
+One case is not about encoding (#322): the public key is the identity point, of
+small order, under which the signature R = identity, S = 0 satisfies the
+cofactorless equation for every message.
+
 Only these cases are written; existing, released cases are left untouched.
 The manifest gains the new entries and SHA256SUMS is refreshed. Every
 expected verdict is checked against the Python reference before it is
@@ -45,6 +49,8 @@ CT = bytes([0x03]) + cbor2.dumps(CONTENT_TYPE)
 KID = bytes([0x04]) + cbor2.dumps(PUBLIC_KEY)
 LABELS = ALG + CT + KID
 PROTECTED = bytes([0xA3]) + LABELS
+#: The identity point, a small-order point (#322).
+IDENTITY = bytes([1]) + bytes(31)
 
 
 def _bstr(value: bytes, width: int = 0) -> bytes:
@@ -300,6 +306,16 @@ def producer_envelope_cases() -> list[dict]:
             "signed protected-header byte string holding the protected map followed by the integer 0",
             _envelope(PROTECTED + b"\x00"),
             malformed,
+        ),
+        (
+            "small-order-key",
+            "kid is the identity point, of small order; the signature R = identity, S = 0 satisfies "
+            "the cofactorless equation for any message",
+            _envelope(
+                _protected_map(b"\xa3", ALG, CT, b"\x04" + _bstr(IDENTITY)),
+                signature=_bstr(IDENTITY + bytes(32)),
+            ),
+            "envelope_signature_invalid",
         ),
     ]
     entries = []

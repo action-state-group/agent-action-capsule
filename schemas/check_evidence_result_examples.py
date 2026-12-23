@@ -206,7 +206,9 @@ mechanical half):
      neg-as-of-ignored (the aggregate judged as of generated_at; mutant
      `as_of_generated_at`), neg-as-of-after-generated-at (mutant
      `skip_as_of_bound`), neg-as-of-not-a-date and
-     neg-as-of-generated-at-unparseable (mutant `skip_date_parse`).
+     neg-as-of-generated-at-unparseable (mutant `skip_date_parse`). One
+     schema negative: neg-as-of-not-a-string (applicability_as_of a number;
+     mutant: the member without its `type`).
   14. Which requirements the run covered (spec section 3):
      pos-example-org-requirements-covered-result (the claims positive listing
      its three claimed requirements and req-claim-4, its one exclusion) MUST
@@ -676,6 +678,7 @@ NEGATIVES = [
     "neg-requirements-covered-duplicate",
     "neg-digest-trailing-newline",
     "neg-applies-from-trailing-newline",
+    "neg-as-of-not-a-string",
     "neg-as-of-trailing-newline",
     "neg-contract-ref-ecma-whitespace",
     "neg-dataset-ref-without-plan-ref",
@@ -1292,6 +1295,11 @@ def main() -> int:
             mutant,
             "Aggregate.required's 'coverage' entry",
         )
+
+    if negative_errors_by_name["neg-as-of-not-a-string"]:
+        mutant = copy.deepcopy(schema)
+        del mutant["$defs"]["EvidenceResult"]["properties"]["applicability_as_of"]["type"]
+        _mutant_check("neg-as-of-not-a-string", mutant, "applicability_as_of's `type`")
 
     if negative_errors_by_name["neg-contract-ref-missing"]:
         _mutant_check(

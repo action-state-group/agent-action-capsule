@@ -82,7 +82,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from agent_action_capsule.bundle import bundle_digest  # noqa: E402
 from agent_action_capsule.canonical import json_digest  # noqa: E402
-from generate_dataset_examples import DATASET, PLAN  # noqa: E402
 from _result_types import (  # noqa: E402
     AggregateDoc,
     ClaimDoc,
@@ -1036,9 +1035,15 @@ neg_coverage_declaration_unknown_kind["aggregate"]["coverage_declaration"]["kind
 # dataset plan and dataset of the company-held evidence-dataset case pos-window-and-exclusion,
 # a Result carrying one of the two, and one inlining the plan.
 # ---------------------------------------------------------------------------
+# The plan and dataset are company-held (their generator moved out in #861):
+# the plan is read from the committed fixture that carries it inline, and the
+# dataset's digest is the one the positive already names.
+PLAN = json.loads((REPO_ROOT / "vectors" / "evidence-result" / "neg-plan-ref-inline-plan.json")
+                  .read_text(encoding="utf-8"))["plan_ref"]
+DATASET_DIGEST = "f9019f7aa96d6b67a9a5afdf19c2f0bb6fcae95379be2837fb182843b6aa5c7f"
 pos_example_org_dataset_result = _mutated(pos_example_org_claims_result)
 pos_example_org_dataset_result["plan_ref"] = {"digest_alg": "SHA-256", "digest": json_digest(PLAN)}
-pos_example_org_dataset_result["dataset_ref"] = {"digest_alg": "SHA-256", "digest": json_digest(DATASET)}
+pos_example_org_dataset_result["dataset_ref"] = {"digest_alg": "SHA-256", "digest": DATASET_DIGEST}
 
 # --- neg-dataset-ref-without-plan-ref -- one member without the other -------
 #     (schema: EvidenceResult's dependentRequired).
@@ -1313,6 +1318,10 @@ neg_as_of_not_a_date["applicability_as_of"] = "2026-02-30"
 #     generated_at must parse
 neg_as_of_generated_at_unparseable = _mutated(pos_example_org_applicability_as_of_undated_result)
 neg_as_of_generated_at_unparseable["generated_at"] = "2026-09-22"
+
+#     a value that is not a string at all (#790): the schema's `type`
+neg_as_of_not_a_string = _mutated(pos_example_org_applicability_as_of_result)
+neg_as_of_not_a_string["applicability_as_of"] = 20260301
 
 # ---------------------------------------------------------------------------
 # Section 3: requirements_covered. The claims positive names the three
@@ -1776,6 +1785,7 @@ def main() -> int:
     write("neg-as-of-after-generated-at", neg_as_of_after_generated_at)
     write("neg-as-of-not-a-date", neg_as_of_not_a_date)
     write("neg-as-of-generated-at-unparseable", neg_as_of_generated_at_unparseable)
+    write("neg-as-of-not-a-string", neg_as_of_not_a_string)
     write("neg-claim-evidence-empty", neg_claim_evidence_empty)
     write("pos-example-org-requirements-covered-result", pos_example_org_requirements_covered_result)
     write("neg-requirements-covered-omits-claimed", neg_requirements_covered_omits_claimed)
