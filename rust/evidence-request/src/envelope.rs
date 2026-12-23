@@ -69,6 +69,11 @@ pub fn refusal_reasons(profile: &str) -> &'static [Reason] {
     }
 }
 
+/// The reply member that carries witness Receipts beside an envelope. No
+/// signature covers it, and verification ignores it (ER -05, Signing Input;
+/// profile §6.2.2): each Receipt has to be checked on its own.
+pub const WITNESS_RECEIPTS: &str = "witness_receipts";
+
 /// The largest integer the profile's data model holds exactly: 2^53 - 1.
 const MAX_INTEGER: u64 = (1 << 53) - 1;
 
@@ -195,6 +200,33 @@ impl Envelope {
 
     /// The reply octets in `binding`.
     pub fn encode(&self, binding: Binding) -> Vec<u8> {
+        write_reply(Item::Map(self.reply_members()), binding)
+    }
+
+    /// [`Envelope::encode`] with `receipts` as the unsigned top-level
+    /// [`WITNESS_RECEIPTS`] member; with none, the member is left out and the
+    /// octets are those of [`Envelope::encode`]. What is signed is the same
+    /// either way. A receipt holding a number other than an integer from 0 to
+    /// 2^53 - 1, or nesting the reply deeper than 128 levels, is refused.
+    pub fn encode_with_witness_receipts(
+        &self,
+        binding: Binding,
+        receipts: &[Value],
+    ) -> Result<Vec<u8>, ReplyError> {
+        let mut members = self.reply_members();
+        if !receipts.is_empty() {
+            // Inside the reply map and the array: two levels.
+            let items = receipts
+                .iter()
+                .map(|r| Item::try_from_json(r, 2))
+                .collect::<Option<_>>()
+                .ok_or(ReplyError::Member(WITNESS_RECEIPTS))?;
+            members.push((WITNESS_RECEIPTS.into(), Item::Array(items)));
+        }
+        Ok(write_reply(Item::Map(members), binding))
+    }
+
+    fn reply_members(&self) -> Vec<(String, Item)> {
         let mut members: Vec<(String, Item)> = self
             .signed_members()
             .into_iter()
@@ -210,18 +242,7 @@ impl Envelope {
                 .collect();
             members.push(("verification_content".into(), Item::Array(items)));
         }
-        let root = Item::Map(members);
-        match binding {
-            Binding::Json => crate::jcs::to_string(&root.to_json())
-                .expect("the reply holds only text, maps, arrays and integers")
-                .into_bytes(),
-            Binding::Cbor => {
-                let mut out = Vec::new();
-                ciborium::into_writer(&root.to_cbor(), &mut out)
-                    .expect("writing to a Vec never fails");
-                out
-            }
-        }
+        members
     }
 
     /// Check the envelope under its own `responder` key: the signature
@@ -542,6 +563,37 @@ pub enum ReplyError {
 /// JSON binding byte strings are unpadded base64url and a duplicate member
 /// name makes the reply unreadable.
 pub fn parse_reply(octets: &[u8], binding: Binding) -> Result<Reply, ReplyError> {
+    let members = read_members(octets, binding)?;
+    let get = |name: &str| members.iter().find(|(k, _)| k == name).map(|(_, v)| v);
+    match (get("artifact_digest").is_some(), get("reason").is_some()) {
+        (true, true) => Err(ReplyError::Both),
+        (false, false) => Err(ReplyError::Neither),
+        (false, true) => read_refusal(members),
+        (true, false) => read_envelope(&members, binding).map(|e| Reply::Envelope(Box::new(e))),
+    }
+}
+
+/// The [`WITNESS_RECEIPTS`] a reply carries, in the JSON data model, empty
+/// when it carries none. Nothing signs them and this checks none of them:
+/// read the reply itself with [`parse_reply`], and check each Receipt under a
+/// witness key you trust. A member that is not an array, or that holds a
+/// byte string, is an error here; [`parse_reply`] does not read it.
+pub fn witness_receipts(octets: &[u8], binding: Binding) -> Result<Vec<Value>, ReplyError> {
+    let members = read_members(octets, binding)?;
+    let error = ReplyError::Member(WITNESS_RECEIPTS);
+    match members.iter().find(|(k, _)| k == WITNESS_RECEIPTS) {
+        None => Ok(Vec::new()),
+        Some((_, Item::Array(items))) => items
+            .iter()
+            .map(Item::to_plain_json)
+            .collect::<Option<_>>()
+            .ok_or(error),
+        Some(_) => Err(error),
+    }
+}
+
+/// The reply map's members, read strictly in `binding`.
+fn read_members(octets: &[u8], binding: Binding) -> Result<Vec<(String, Item)>, ReplyError> {
     let root = match binding {
         Binding::Json => Item::from_json_octets(octets)?,
         Binding::Cbor => {
@@ -554,12 +606,20 @@ pub fn parse_reply(octets: &[u8], binding: Binding) -> Result<Reply, ReplyError>
     let Item::Map(members) = root else {
         return Err(ReplyError::NotAMap);
     };
-    let get = |name: &str| members.iter().find(|(k, _)| k == name).map(|(_, v)| v);
-    match (get("artifact_digest").is_some(), get("reason").is_some()) {
-        (true, true) => Err(ReplyError::Both),
-        (false, false) => Err(ReplyError::Neither),
-        (false, true) => read_refusal(members),
-        (true, false) => read_envelope(&members, binding).map(|e| Reply::Envelope(Box::new(e))),
+    Ok(members)
+}
+
+/// `root` as reply octets in `binding`.
+fn write_reply(root: Item, binding: Binding) -> Vec<u8> {
+    match binding {
+        Binding::Json => crate::jcs::to_string(&root.to_json())
+            .expect("the reply holds only text, maps, arrays and integers")
+            .into_bytes(),
+        Binding::Cbor => {
+            let mut out = Vec::new();
+            ciborium::into_writer(&root.to_cbor(), &mut out).expect("writing to a Vec never fails");
+            out
+        }
     }
 }
 
@@ -732,6 +792,30 @@ impl Item {
                     .collect(),
             ),
         }
+    }
+
+    /// A value a caller supplies, `depth` containers down: `None` for a
+    /// number outside the profile's integers, or a container past the
+    /// nesting limit.
+    fn try_from_json(v: &Value, depth: usize) -> Option<Item> {
+        if matches!(v, Value::Array(_) | Value::Object(_)) && depth >= crate::det_cbor::MAX_NESTING
+        {
+            return None;
+        }
+        Some(match v {
+            Value::Number(n) => Item::UInt(n.as_u64().filter(|n| *n <= MAX_INTEGER)?),
+            Value::Array(a) => Item::Array(
+                a.iter()
+                    .map(|v| Item::try_from_json(v, depth + 1))
+                    .collect::<Option<_>>()?,
+            ),
+            Value::Object(o) => Item::Map(
+                o.iter()
+                    .map(|(k, v)| Some((k.clone(), Item::try_from_json(v, depth + 1)?)))
+                    .collect::<Option<_>>()?,
+            ),
+            scalar => Item::from_json(scalar),
+        })
     }
 
     /// Read JSON octets, refusing a duplicate member name at any depth, any

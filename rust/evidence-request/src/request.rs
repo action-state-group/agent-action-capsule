@@ -139,6 +139,20 @@ pub fn parse_cbor(bytes: &[u8]) -> Result<Request, RequestError> {
     from_val(&Val::from_cbor(&value))
 }
 
+/// Write a request in the CBOR binding: the request map, given with its JSON
+/// member names (profile §11.4.1 rule 2), in core deterministic encoding.
+/// Every member is written, those this crate ignores (such as `profile`)
+/// included, so one map has one encoding and one request digest
+/// ([`crate::digest::request_digest`] over the returned octets). A map that
+/// [`parse_cbor`] would refuse is not written: the error is the one it gives.
+pub fn encode_cbor(request: &serde_json::Value) -> Result<Vec<u8>, RequestError> {
+    let octets = crate::det_cbor::encode(request).ok_or(RequestError::Malformed(
+        "a number or nesting outside the request data model",
+    ))?;
+    parse_cbor(&octets)?;
+    Ok(octets)
+}
+
 fn from_val(value: &Val) -> Result<Request, RequestError> {
     let Val::Map(map) = value else {
         return Err(RequestError::Malformed("the request is not a map"));
