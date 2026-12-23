@@ -6,3 +6,5 @@
   `neg-as-of-not-a-string.json`, an `applicability_as_of` that is not a string
   (#790). `schemas/generate_result_examples.py` runs again without the
   evidence-dataset generator removed in #861.
+  `python/tests/test_result_examples_generator.py` now runs that generator and
+  compares its output with the committed fixtures (#1104).

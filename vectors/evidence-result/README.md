@@ -13,11 +13,6 @@ hand-typed. Regenerate with `python3 ../../schemas/generate_result_examples.py` 
 directory's parent's parent to reproduce byte-identical output (the generator is a pure function
 of the literal content objects in that script — no wall-clock or random input).
 
-One exception: the dataset plan and dataset are company-held and their generator is no longer
-here (#861). The script reads the plan from the committed `neg-plan-ref-inline-plan.json`, so
-keep that file when regenerating, and writes the dataset digest of
-`pos-example-org-dataset-result.json` as a constant.
-
 `EXAMPLE-ORG` is the synthetic anchor/prospect placeholder throughout, per the 2026-09-22 ruling; no
 fixture here or in the generator names a company.
 

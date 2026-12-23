@@ -8,9 +8,7 @@ vectors/evidence-result/, using this repository's own canonicalization
 (agent_action_capsule.canonical.json_digest -- lowercase-hex SHA-256 of
 UTF8(JCS(value)), the same convention the Evidence Bundle draft and the
 Evidence Plan IR v0 fixtures use) to compute every digest in the fixtures.
-No digest in the committed output is hand-typed placeholder hex. One exception:
-the company-held dataset's digest is a constant, and its plan is read from the
-committed neg-plan-ref-inline-plan.json, which must stay in place.
+No digest in the committed output is hand-typed placeholder hex.
 
 One positive fixture (three claims, one per verdict bucket, exercising both
 the sufficiency/verdict rule -- spec/evidence-result-v0.md section 1 -- and
@@ -73,6 +71,8 @@ Regenerate with:
 Then check with:
     python3 schemas/check_evidence_result_examples.py
 """
+from __future__ import annotations
+
 import hashlib
 import json
 import sys
@@ -84,6 +84,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from agent_action_capsule.bundle import bundle_digest  # noqa: E402
 from agent_action_capsule.canonical import json_digest  # noqa: E402
+from _result_dataset import DATASET, PLAN  # noqa: E402
 from _result_types import (  # noqa: E402
     AggregateDoc,
     ClaimDoc,
@@ -1037,15 +1038,9 @@ neg_coverage_declaration_unknown_kind["aggregate"]["coverage_declaration"]["kind
 # dataset plan and dataset of the company-held evidence-dataset case pos-window-and-exclusion,
 # a Result carrying one of the two, and one inlining the plan.
 # ---------------------------------------------------------------------------
-# The plan and dataset are company-held (their generator moved out in #861):
-# the plan is read from the committed fixture that carries it inline, and the
-# dataset's digest is the one the positive already names.
-PLAN = json.loads((REPO_ROOT / "vectors" / "evidence-result" / "neg-plan-ref-inline-plan.json")
-                  .read_text(encoding="utf-8"))["plan_ref"]
-DATASET_DIGEST = "f9019f7aa96d6b67a9a5afdf19c2f0bb6fcae95379be2837fb182843b6aa5c7f"
 pos_example_org_dataset_result = _mutated(pos_example_org_claims_result)
 pos_example_org_dataset_result["plan_ref"] = {"digest_alg": "SHA-256", "digest": json_digest(PLAN)}
-pos_example_org_dataset_result["dataset_ref"] = {"digest_alg": "SHA-256", "digest": DATASET_DIGEST}
+pos_example_org_dataset_result["dataset_ref"] = {"digest_alg": "SHA-256", "digest": json_digest(DATASET)}
 
 # --- neg-dataset-ref-without-plan-ref -- one member without the other -------
 #     (schema: EvidenceResult's dependentRequired).
