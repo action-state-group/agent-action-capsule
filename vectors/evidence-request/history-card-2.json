@@ -6,7 +6,7 @@
   "notes": {
     "inputs": "Each case gives a card (the result map of §8.1.2), the anchor the response resolved (SHA-256 of the anchor checkpoint's octets, 64 lowercase hex) and the log keys the requester accepts for the stream (log_keys at the top of the file).",
     "result": "expect.valid is true when every check of §8.1.2 'Verifying' passes. Otherwise expect.finding is the first check that fails, in the order of HC2_FINDINGS: card_malformed (the result or an entry is not the maps and types of §8.1.2), then checks 1 to 7. These finding names are fixed for these vectors only.",
-    "checks": "card_malformed: the card is not a map; window is not an unsigned integer; history is not a list; an entry is not a map with position (unsigned integer), checkpoint (hex text), receipts (a list) and consistency_from_previous (hex text or null). Members a profile adds are ignored. 1 window_out_of_range: window outside 1..64. 2 positions_not_increasing_from_zero: history is empty, the first position is not 0, or the positions do not strictly increase. 3 position_missing / position_unexpected: with n the last position, a position of P(n, window) is not listed (missing is checked first) or a listed position is not in P(n, window). 4 checkpoint_invalid: a checkpoint is not a well-formed cll-checkpoint (interop profile §6.2.1 step 7), its kid is not in log_keys, or its COSE_Sign1 signature does not verify; first_checkpoint_has_predecessor: the checkpoint at position 0 has a prev_size other than 0; checkpoint_shrinks: its log_size is smaller than the previous entry's. Entries are checked in order, each fully, before the next. 5 proof_invalid: the first entry carries a proof, a later entry carries none, the proof is not cll-consistency-proof octets whose tree sizes are the two checkpoints' log_size values, or it does not prove the entry's commitment extends the previous entry's (MMR -02 §7.1). 6 receipt_invalid: a receipt is not {checkpoint, witness, sig}, its checkpoint is not SHA-256 of its own entry's checkpoint octets, or sig is not an Ed25519 signature by witness over UTF-8 of JCS of {checkpoint, witness}. 7 anchor_mismatch: SHA-256 of the last checkpoint's octets is not the anchor.",
+    "checks": "card_malformed: the card is not a map; window is not an unsigned integer; history is not a list; an entry is not a map with position (unsigned integer), checkpoint (hex text), receipts (a list) and consistency_from_previous (hex text or null). Members a profile adds are ignored. 1 window_out_of_range: window outside 1..64. 2 positions_not_increasing_from_zero: history is empty, the first position is not 0, or the positions do not strictly increase. 3 position_missing / position_unexpected: with n the last position, a position of P(n, window) is not listed (missing is checked first) or a listed position is not in P(n, window). 4 checkpoint_invalid: a checkpoint is not a well-formed cll-checkpoint (interop profile §6.2.1 step 7), its kid is not in log_keys, or its COSE_Sign1 signature does not verify; first_checkpoint_has_predecessor: the checkpoint at position 0 has a prev_size other than 0; checkpoint_shrinks: its log_size is smaller than the previous entry's; checkpoint_not_successor (check 4 as -05 states it): it is an earlier entry's signed checkpoint again (the same protected header and payload octets), or its log_size equals the previous entry's and it does not claim that size as prev_size and the previous entry's commitment as prev_commitment. No time order is required. Entries are checked in order, each fully, before the next. 5 proof_invalid: the first entry carries a proof, a later entry carries none, the proof is not cll-consistency-proof octets whose tree sizes are the two checkpoints' log_size values, or it does not prove the entry's commitment extends the previous entry's (MMR -02 §7.1). 6 receipt_invalid: a receipt is not {checkpoint, witness, sig}, its checkpoint is not SHA-256 of its own entry's checkpoint octets, or sig is not an Ed25519 signature by witness over UTF-8 of JCS of {checkpoint, witness}. 7 anchor_mismatch: SHA-256 of the last checkpoint's octets is not the anchor.",
     "log_size": "log_size counts MMR nodes, as the consistency proofs' tree sizes do and as known implementations write it (interop profile v1 open point on the unit of log_size).",
     "receipts": "The receipt form {checkpoint, witness, sig} is fixed for these vectors only and is not registered; -03 leaves receipt encodings to the evidence mechanism. Which witnesses count is requester policy; these vectors only check that each receipt covers its checkpoint."
   },
@@ -19,6 +19,7 @@
     "checkpoint_invalid",
     "first_checkpoint_has_predecessor",
     "checkpoint_shrinks",
+    "checkpoint_not_successor",
     "proof_invalid",
     "receipt_invalid",
     "anchor_mismatch"
@@ -1059,7 +1060,7 @@
       ]
     }
   ],
-  "count": 37,
+  "count": 50,
   "cases": [
     {
       "id": "valid-1100-checkpoints",
@@ -8448,6 +8449,425 @@
       "expect": {
         "valid": true,
         "finding": null
+      }
+    },
+    {
+      "id": "valid-equal-size-later",
+      "section": [
+        "-05 §8.1.2 check 4"
+      ],
+      "description": "Position 1 has no new entries and a later issued_at.",
+      "card": {
+        "window": 8,
+        "history": [
+          {
+            "position": 0,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a0588aa6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30305a69707265765f73697a65006a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e74405840b9d8f89fd00d9a2524163a8463f8a01a4fd8df7d486a1b482559528419211c8a1000f8e6f5a4ee69ecdf51494faccde431b3ce12f783161b45789895d204ab0a",
+            "receipts": [],
+            "consistency_from_previous": null
+          },
+          {
+            "position": 1,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a058aea6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30315a69707265765f73697a65016a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d5840977f4c7afcc7ceeae025d1211d26749285763b697f1b30ecb4a96ac497b26c05ec37655e088a6e2b043a3806de85c0426294824291011a37ad381427e9dd0500",
+            "receipts": [],
+            "consistency_from_previous": "840101818080"
+          }
+        ]
+      },
+      "anchor": "b649e8520dfe3ca75dde0890660f55c4987a7c253706ebb61ed732f54daf9a77",
+      "expect": {
+        "valid": true,
+        "finding": null
+      }
+    },
+    {
+      "id": "valid-equal-size-same-time",
+      "section": [
+        "-05 §8.1.2 check 4"
+      ],
+      "description": "Position 1 is another signed checkpoint with position 0's issued_at; it also declares a cadence.",
+      "card": {
+        "window": 8,
+        "history": [
+          {
+            "position": 0,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a0588aa6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30305a69707265765f73697a65006a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e74405840b9d8f89fd00d9a2524163a8463f8a01a4fd8df7d486a1b482559528419211c8a1000f8e6f5a4ee69ecdf51494faccde431b3ce12f783161b45789895d204ab0a",
+            "receipts": [],
+            "consistency_from_previous": null
+          },
+          {
+            "position": 1,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a058b9a7646b696e646e636c6c2d636865636b706f696e7467636164656e636519012c686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30305a69707265765f73697a65016a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d58408a87cdc338e3e3471333f87a946e5f5c74ff44efd64cef96285eb101efaf4de2d3ee3b380d8f5959dcb662c639e6857622a04fec3950bcc287c4fb9889357708",
+            "receipts": [],
+            "consistency_from_previous": "840101818080"
+          }
+        ]
+      },
+      "anchor": "2b988c141aa42e8b2fe6b7477be5126d5ff1d819c971f14ca2f3993216e76e7c",
+      "expect": {
+        "valid": true,
+        "finding": null
+      }
+    },
+    {
+      "id": "valid-equal-size-earlier-time",
+      "section": [
+        "-05 §8.1.2 check 4"
+      ],
+      "description": "Position 1's issued_at is earlier than position 0's, as after a clock step: no time order is required.",
+      "card": {
+        "window": 8,
+        "history": [
+          {
+            "position": 0,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a0588aa6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30305a69707265765f73697a65006a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e74405840b9d8f89fd00d9a2524163a8463f8a01a4fd8df7d486a1b482559528419211c8a1000f8e6f5a4ee69ecdf51494faccde431b3ce12f783161b45789895d204ab0a",
+            "receipts": [],
+            "consistency_from_previous": null
+          },
+          {
+            "position": 1,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a058aea6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31302d33315432333a35393a35395a69707265765f73697a65016a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d58401bf26b1fc22f0f7f1d287e6fec943b02e75bbf7ad007039782f18b997cccacb3a2ab02be73c4620c29339e3aa672045d409eddd79ff75144e608731ccf31c805",
+            "receipts": [],
+            "consistency_from_previous": "840101818080"
+          }
+        ]
+      },
+      "anchor": "18418dd5d2c496b833dba3cb385e78cabd0c676d05ce71e30984b9353ef6d712",
+      "expect": {
+        "valid": true,
+        "finding": null
+      }
+    },
+    {
+      "id": "valid-equal-size-idle-reversed",
+      "section": [
+        "-05 §8.1.2 check 4"
+      ],
+      "description": "Two different idle checkpoints listed newest first, after the first: neither repeats, and no time order is required.",
+      "card": {
+        "window": 8,
+        "history": [
+          {
+            "position": 0,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a0588aa6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30305a69707265765f73697a65006a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e74405840b9d8f89fd00d9a2524163a8463f8a01a4fd8df7d486a1b482559528419211c8a1000f8e6f5a4ee69ecdf51494faccde431b3ce12f783161b45789895d204ab0a",
+            "receipts": [],
+            "consistency_from_previous": null
+          },
+          {
+            "position": 1,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a058aea6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30325a69707265765f73697a65016a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d584047f7562f1905f66bbd550eaadbbaa44a23e8ef85c450d7c4c7a7d78e24425164714b74630d5440901604e003f7a56a2ede50ca1b22e2dd4f5459b6a585204d05",
+            "receipts": [],
+            "consistency_from_previous": "840101818080"
+          },
+          {
+            "position": 2,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a058aea6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30315a69707265765f73697a65016a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d5840977f4c7afcc7ceeae025d1211d26749285763b697f1b30ecb4a96ac497b26c05ec37655e088a6e2b043a3806de85c0426294824291011a37ad381427e9dd0500",
+            "receipts": [],
+            "consistency_from_previous": "840101818080"
+          }
+        ]
+      },
+      "anchor": "b649e8520dfe3ca75dde0890660f55c4987a7c253706ebb61ed732f54daf9a77",
+      "expect": {
+        "valid": true,
+        "finding": null
+      }
+    },
+    {
+      "id": "equal-size-adjacent-repeat",
+      "section": [
+        "-05 §8.1.2 check 4"
+      ],
+      "description": "Position 2 repeats position 1's checkpoint.",
+      "card": {
+        "window": 8,
+        "history": [
+          {
+            "position": 0,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a0588aa6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30305a69707265765f73697a65006a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e74405840b9d8f89fd00d9a2524163a8463f8a01a4fd8df7d486a1b482559528419211c8a1000f8e6f5a4ee69ecdf51494faccde431b3ce12f783161b45789895d204ab0a",
+            "receipts": [],
+            "consistency_from_previous": null
+          },
+          {
+            "position": 1,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a058aea6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30315a69707265765f73697a65016a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d5840977f4c7afcc7ceeae025d1211d26749285763b697f1b30ecb4a96ac497b26c05ec37655e088a6e2b043a3806de85c0426294824291011a37ad381427e9dd0500",
+            "receipts": [],
+            "consistency_from_previous": "840101818080"
+          },
+          {
+            "position": 2,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a058aea6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30315a69707265765f73697a65016a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d5840977f4c7afcc7ceeae025d1211d26749285763b697f1b30ecb4a96ac497b26c05ec37655e088a6e2b043a3806de85c0426294824291011a37ad381427e9dd0500",
+            "receipts": [],
+            "consistency_from_previous": "840101818080"
+          }
+        ]
+      },
+      "anchor": "b649e8520dfe3ca75dde0890660f55c4987a7c253706ebb61ed732f54daf9a77",
+      "expect": {
+        "valid": false,
+        "finding": "checkpoint_not_successor"
+      }
+    },
+    {
+      "id": "equal-size-replay",
+      "section": [
+        "-05 §8.1.2 check 4"
+      ],
+      "description": "Positions 0, 1, 2 carry B1, B2, B1.",
+      "card": {
+        "window": 8,
+        "history": [
+          {
+            "position": 0,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a0588aa6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30305a69707265765f73697a65006a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e74405840b9d8f89fd00d9a2524163a8463f8a01a4fd8df7d486a1b482559528419211c8a1000f8e6f5a4ee69ecdf51494faccde431b3ce12f783161b45789895d204ab0a",
+            "receipts": [],
+            "consistency_from_previous": null
+          },
+          {
+            "position": 1,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a058aea6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30315a69707265765f73697a65016a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d5840977f4c7afcc7ceeae025d1211d26749285763b697f1b30ecb4a96ac497b26c05ec37655e088a6e2b043a3806de85c0426294824291011a37ad381427e9dd0500",
+            "receipts": [],
+            "consistency_from_previous": "840101818080"
+          },
+          {
+            "position": 2,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a0588aa6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30305a69707265765f73697a65006a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e74405840b9d8f89fd00d9a2524163a8463f8a01a4fd8df7d486a1b482559528419211c8a1000f8e6f5a4ee69ecdf51494faccde431b3ce12f783161b45789895d204ab0a",
+            "receipts": [],
+            "consistency_from_previous": "840101818080"
+          }
+        ]
+      },
+      "anchor": "4fff79424ac3410c84acec938f49604dde19155fd90b11e1d2af424290ec7cc8",
+      "expect": {
+        "valid": false,
+        "finding": "checkpoint_not_successor"
+      }
+    },
+    {
+      "id": "equal-size-replay-of-idle",
+      "section": [
+        "-05 §8.1.2 check 4"
+      ],
+      "description": "Positions 0 to 3 carry B1, B2, B3, B2: the repeat names the right predecessor and is refused as a repeat.",
+      "card": {
+        "window": 8,
+        "history": [
+          {
+            "position": 0,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a0588aa6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30305a69707265765f73697a65006a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e74405840b9d8f89fd00d9a2524163a8463f8a01a4fd8df7d486a1b482559528419211c8a1000f8e6f5a4ee69ecdf51494faccde431b3ce12f783161b45789895d204ab0a",
+            "receipts": [],
+            "consistency_from_previous": null
+          },
+          {
+            "position": 1,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a058aea6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30315a69707265765f73697a65016a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d5840977f4c7afcc7ceeae025d1211d26749285763b697f1b30ecb4a96ac497b26c05ec37655e088a6e2b043a3806de85c0426294824291011a37ad381427e9dd0500",
+            "receipts": [],
+            "consistency_from_previous": "840101818080"
+          },
+          {
+            "position": 2,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a058aea6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30325a69707265765f73697a65016a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d584047f7562f1905f66bbd550eaadbbaa44a23e8ef85c450d7c4c7a7d78e24425164714b74630d5440901604e003f7a56a2ede50ca1b22e2dd4f5459b6a585204d05",
+            "receipts": [],
+            "consistency_from_previous": "840101818080"
+          },
+          {
+            "position": 3,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a058aea6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30315a69707265765f73697a65016a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d5840977f4c7afcc7ceeae025d1211d26749285763b697f1b30ecb4a96ac497b26c05ec37655e088a6e2b043a3806de85c0426294824291011a37ad381427e9dd0500",
+            "receipts": [],
+            "consistency_from_previous": "840101818080"
+          }
+        ]
+      },
+      "anchor": "b649e8520dfe3ca75dde0890660f55c4987a7c253706ebb61ed732f54daf9a77",
+      "expect": {
+        "valid": false,
+        "finding": "checkpoint_not_successor"
+      }
+    },
+    {
+      "id": "equal-size-reencoded-repeat",
+      "section": [
+        "-05 §8.1.2 check 4"
+      ],
+      "description": "Position 2 repeats position 1's signed statement with tag 18 in two octets, so its octets differ.",
+      "card": {
+        "window": 8,
+        "history": [
+          {
+            "position": 0,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a0588aa6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30305a69707265765f73697a65006a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e74405840b9d8f89fd00d9a2524163a8463f8a01a4fd8df7d486a1b482559528419211c8a1000f8e6f5a4ee69ecdf51494faccde431b3ce12f783161b45789895d204ab0a",
+            "receipts": [],
+            "consistency_from_previous": null
+          },
+          {
+            "position": 1,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a058aea6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30315a69707265765f73697a65016a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d5840977f4c7afcc7ceeae025d1211d26749285763b697f1b30ecb4a96ac497b26c05ec37655e088a6e2b043a3806de85c0426294824291011a37ad381427e9dd0500",
+            "receipts": [],
+            "consistency_from_previous": "840101818080"
+          },
+          {
+            "position": 2,
+            "checkpoint": "d812845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a058aea6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30315a69707265765f73697a65016a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d5840977f4c7afcc7ceeae025d1211d26749285763b697f1b30ecb4a96ac497b26c05ec37655e088a6e2b043a3806de85c0426294824291011a37ad381427e9dd0500",
+            "receipts": [],
+            "consistency_from_previous": "840101818080"
+          }
+        ]
+      },
+      "anchor": "8a9369f7b0ef99bf722b0b6f0de52ad16ce50863497c293a341dfee30c6baf61",
+      "expect": {
+        "valid": false,
+        "finding": "checkpoint_not_successor"
+      }
+    },
+    {
+      "id": "equal-size-unprotected-header-copy",
+      "section": [
+        "-05 §8.1.2 check 4"
+      ],
+      "description": "Position 2 repeats position 1's signed statement with an unprotected header member added: not a well-formed cll-checkpoint.",
+      "card": {
+        "window": 8,
+        "history": [
+          {
+            "position": 0,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a0588aa6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30305a69707265765f73697a65006a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e74405840b9d8f89fd00d9a2524163a8463f8a01a4fd8df7d486a1b482559528419211c8a1000f8e6f5a4ee69ecdf51494faccde431b3ce12f783161b45789895d204ab0a",
+            "receipts": [],
+            "consistency_from_previous": null
+          },
+          {
+            "position": 1,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a058aea6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30315a69707265765f73697a65016a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d5840977f4c7afcc7ceeae025d1211d26749285763b697f1b30ecb4a96ac497b26c05ec37655e088a6e2b043a3806de85c0426294824291011a37ad381427e9dd0500",
+            "receipts": [],
+            "consistency_from_previous": "840101818080"
+          },
+          {
+            "position": 2,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a118630158aea6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30315a69707265765f73697a65016a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d5840977f4c7afcc7ceeae025d1211d26749285763b697f1b30ecb4a96ac497b26c05ec37655e088a6e2b043a3806de85c0426294824291011a37ad381427e9dd0500",
+            "receipts": [],
+            "consistency_from_previous": "840101818080"
+          }
+        ]
+      },
+      "anchor": "32ddfd62d99c8416da7ecc6c2822318d51c7b26340b2a046a6822d2a0ed5418d",
+      "expect": {
+        "valid": false,
+        "finding": "checkpoint_invalid"
+      }
+    },
+    {
+      "id": "equal-size-wrong-prev-size",
+      "section": [
+        "-05 §8.1.2 check 4"
+      ],
+      "description": "prev_size is not the size of the checkpoint before.",
+      "card": {
+        "window": 8,
+        "history": [
+          {
+            "position": 0,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a0588aa6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30305a69707265765f73697a65006a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e74405840b9d8f89fd00d9a2524163a8463f8a01a4fd8df7d486a1b482559528419211c8a1000f8e6f5a4ee69ecdf51494faccde431b3ce12f783161b45789895d204ab0a",
+            "receipts": [],
+            "consistency_from_previous": null
+          },
+          {
+            "position": 1,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a0588aa6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30315a69707265765f73697a65006a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e744058407eecab8177cc51be46e2a1f11cf13782bad758f3368980f62090f7e726fdaedbf517f6e3f1297c464a958beffe95a0273c54683f1ef486fec087c08fa8db9f08",
+            "receipts": [],
+            "consistency_from_previous": "840101818080"
+          }
+        ]
+      },
+      "anchor": "2412e91deea173738f94df1a6e388e996d4771f6c75e8d1274455002def11003",
+      "expect": {
+        "valid": false,
+        "finding": "checkpoint_not_successor"
+      }
+    },
+    {
+      "id": "equal-size-wrong-prev-commitment",
+      "section": [
+        "-05 §8.1.2 check 4"
+      ],
+      "description": "prev_commitment is another log's.",
+      "card": {
+        "window": 8,
+        "history": [
+          {
+            "position": 0,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a0588aa6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30305a69707265765f73697a65006a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e74405840b9d8f89fd00d9a2524163a8463f8a01a4fd8df7d486a1b482559528419211c8a1000f8e6f5a4ee69ecdf51494faccde431b3ce12f783161b45789895d204ab0a",
+            "receipts": [],
+            "consistency_from_previous": null
+          },
+          {
+            "position": 1,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a058aea6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30315a69707265765f73697a65016a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e745823815820cff875b46edfe1df771d5c69c0c429607018d0006fc19fb72c8a22d986166c605840354d3c67b6495a4e43fda518a26ea9888134b1ac5719ecc636f16eb8a8f5e9bbcfb2bd65221e86df04403c23836b78350432bb9786d801b3c5c511fec0e0040f",
+            "receipts": [],
+            "consistency_from_previous": "840101818080"
+          }
+        ]
+      },
+      "anchor": "708d96fff38595a0b58f27f6d0908c228ebb2c40da70ca6d5b122af76404d0ff",
+      "expect": {
+        "valid": false,
+        "finding": "checkpoint_not_successor"
+      }
+    },
+    {
+      "id": "equal-size-other-root",
+      "section": [
+        "-05 §8.1.2 check 4"
+      ],
+      "description": "The right predecessor claims, over other entries.",
+      "card": {
+        "window": 8,
+        "history": [
+          {
+            "position": 0,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a0588aa6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30305a69707265765f73697a65006a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e74405840b9d8f89fd00d9a2524163a8463f8a01a4fd8df7d486a1b482559528419211c8a1000f8e6f5a4ee69ecdf51494faccde431b3ce12f783161b45789895d204ab0a",
+            "receipts": [],
+            "consistency_from_previous": null
+          },
+          {
+            "position": 1,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a058aea6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30315a69707265765f73697a65016a636f6d6d69746d656e745823815820cff875b46edfe1df771d5c69c0c429607018d0006fc19fb72c8a22d986166c606f707265765f636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d5840d7634f9ab1f168cdae1e9cdd04945080751c3271ef3b1eb09ae150742c595d0a92b2708c6bde4b73d3d7906e1ebcb6f05d6e0b22b8061fd84cd4d557ec635a06",
+            "receipts": [],
+            "consistency_from_previous": "840101818080"
+          }
+        ]
+      },
+      "anchor": "3fe16dd8e4e88c07c8420587d2f8d81c2e0f61fc6ba8ff19cbb69ae16da80fac",
+      "expect": {
+        "valid": false,
+        "finding": "proof_invalid"
+      }
+    },
+    {
+      "id": "equal-size-proof-absent",
+      "section": [
+        "-05 §8.1.2 check 4"
+      ],
+      "description": "No consistency proof.",
+      "card": {
+        "window": 8,
+        "history": [
+          {
+            "position": 0,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a0588aa6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30305a69707265765f73697a65006a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e74405840b9d8f89fd00d9a2524163a8463f8a01a4fd8df7d486a1b482559528419211c8a1000f8e6f5a4ee69ecdf51494faccde431b3ce12f783161b45789895d204ab0a",
+            "receipts": [],
+            "consistency_from_previous": null
+          },
+          {
+            "position": 1,
+            "checkpoint": "d2845847a301270458202cd359c5a9ffca53a62aa1c5486148f3bf36fe1183f4bb535462c4c0e2da09710fa2017368747470733a2f2f6c6f672e6578616d706c65026873747265616d2d61a058aea6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6501696973737565645f617474323032362d31312d30315430303a30303a30315a69707265765f73697a65016a636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d6f707265765f636f6d6d69746d656e745823815820b0d9d177412b2c6982ab870b53f782f68350e2ae5b0ca75c6f4cd3f757b7ce3d5840977f4c7afcc7ceeae025d1211d26749285763b697f1b30ecb4a96ac497b26c05ec37655e088a6e2b043a3806de85c0426294824291011a37ad381427e9dd0500",
+            "receipts": [],
+            "consistency_from_previous": null
+          }
+        ]
+      },
+      "anchor": "b649e8520dfe3ca75dde0890660f55c4987a7c253706ebb61ed732f54daf9a77",
+      "expect": {
+        "valid": false,
+        "finding": "proof_invalid"
       }
     },
     {

@@ -7,7 +7,9 @@
 // `cll_material` is behind the `cll` feature, which is off by default.
 #![cfg(feature = "cll")]
 
-use evidence_request::cll_material::check_history_card_2;
+use evidence_request::cll_material::{
+    check_history_card_2, check_history_card_2_with_keys, TrustedKey,
+};
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -42,4 +44,32 @@ fn the_unkeyed_check_on_every_recorded_case() {
     }
     assert!(checked > 0);
     assert_eq!(non_text, 2, "alg-8-iss-not-text and alg-8-sub-not-text");
+}
+
+/// ER -05 §8.1.2 check 4 with ML-DSA, whose signatures over one statement
+/// differ: a checkpoint signed twice is still one checkpoint.
+#[test]
+fn a_checkpoint_signed_twice_is_listed_once() {
+    let c = corpus();
+    let mut checked = 0;
+    for case in c["cases"].as_array().unwrap() {
+        if !case["id"].as_str().unwrap().contains("equal-size") {
+            continue;
+        }
+        let keys: Vec<TrustedKey> = case["trusted"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| TrustedKey {
+                log_id: t["log_id"].as_str().unwrap().into(),
+                public_key: hex::decode(c["keys"][t["key"].as_str().unwrap()].as_str().unwrap())
+                    .unwrap(),
+            })
+            .collect();
+        let anchor = case["anchor"].as_str().unwrap();
+        let got = check_history_card_2_with_keys(&case["card"], anchor, &keys);
+        assert_eq!(got, case["expect"].as_str(), "{}", case["id"]);
+        checked += 1;
+    }
+    assert_eq!(checked, 2);
 }

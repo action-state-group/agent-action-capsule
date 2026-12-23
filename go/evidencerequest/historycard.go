@@ -32,6 +32,7 @@ const (
 	FindingCheckpointInvalid  = "checkpoint_invalid"
 	FindingNotFirstCheckpoint = "first_checkpoint_has_predecessor"
 	FindingCheckpointShrinks  = "checkpoint_shrinks"
+	FindingNotSuccessor       = "checkpoint_not_successor"
 	FindingProofInvalid       = "proof_invalid"
 	FindingReceiptInvalid     = "receipt_invalid"
 	FindingAnchorMismatch     = "anchor_mismatch"
@@ -40,8 +41,8 @@ const (
 // HistoryCardFindings lists the findings in check order.
 var HistoryCardFindings = []string{
 	FindingCardMalformed, FindingWindowOutOfRange, FindingPositionsOrder, FindingPositionMissing,
-	FindingPositionUnexpected, FindingCheckpointInvalid, FindingNotFirstCheckpoint, FindingCheckpointShrinks, FindingProofInvalid,
-	FindingReceiptInvalid, FindingAnchorMismatch,
+	FindingPositionUnexpected, FindingCheckpointInvalid, FindingNotFirstCheckpoint, FindingCheckpointShrinks, FindingNotSuccessor,
+	FindingProofInvalid, FindingReceiptInvalid, FindingAnchorMismatch,
 }
 
 // HistoryPositions is P(n, W) of ER -03 §8.1.2: 0, n - 2^k for every
@@ -265,6 +266,24 @@ func CheckHistoryCard2WithKeys(card any, anchor string, keys []TrustedKey) strin
 	})
 }
 
+// succeeds is whether cur may be listed after earlier (ER -05 §8.1.2 check 4):
+// it is none of those signed checkpoints again (the same protected header and
+// payload octets), and one with the log size of the checkpoint before it
+// names that size and commitment as its predecessor.
+func succeeds(earlier []*cllCheckpoint, cur *cllCheckpoint) bool {
+	if len(earlier) == 0 {
+		return true
+	}
+	if slices.ContainsFunc(earlier, func(cp *cllCheckpoint) bool {
+		return bytes.Equal(cp.protected, cur.protected) && bytes.Equal(cp.payload, cur.payload)
+	}) {
+		return false
+	}
+	prev := earlier[len(earlier)-1]
+	return cur.logSize != prev.logSize || (cur.prevSize == prev.logSize &&
+		slices.EqualFunc(cur.prevCommitment, prev.commitment, bytes.Equal))
+}
+
 // checkHistoryCard2 is the checks of ER -03 §8.1.2 "Verifying", with
 // verified returning the decoded checkpoint when its form is read and its
 // signature accepted, else nil.
@@ -307,6 +326,9 @@ func checkHistoryCard2(card any, anchor string, verified func(octets []byte) *cl
 		}
 		if i > 0 && cp.logSize < checkpoints[i-1].logSize {
 			return FindingCheckpointShrinks
+		}
+		if !succeeds(checkpoints[:i], cp) {
+			return FindingNotSuccessor
 		}
 		checkpoints[i] = cp
 	}

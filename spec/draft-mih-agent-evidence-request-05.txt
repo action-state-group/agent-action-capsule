@@ -149,7 +149,7 @@ Internet-Draft              Evidence Request               December 2026
      A.3.  A Route Resolved Through Delegated Routing  . . . . . . .  64
    Appendix B.  Worked Example: An Unavailable Window  . . . . . . .  64
    Changes from -04  . . . . . . . . . . . . . . . . . . . . . . . .  65
-   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  65
+   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  66
    Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  66
 
 1.  Introduction
@@ -1917,7 +1917,12 @@ Internet-Draft              Evidence Request               December 2026
        checkpoint at position 0 commits to no earlier checkpoint (for a
        Checkpointed Local Log, a prev_size of 0), and no checkpoint
        commits to a smaller body of evidence than the checkpoint of the
-       entry before it.
+       entry before it.  For a Checkpointed Local Log, an entry whose
+       log_size equals the previous entry's has that log_size as its
+       prev_size and the previous entry's commitment as its
+       prev_commitment, and no two entries carry the same signed
+       checkpoint (the same protected header and payload octets),
+       whatever their unsigned headers or signature octets.
 
    5.  The first entry carries no proof, and every later entry's proof
        verifies that its checkpoint extends the previous entry's.
@@ -1942,11 +1947,6 @@ Internet-Draft              Evidence Request               December 2026
    A checkpoint_range subject (a, b) with no derivation asks for the
    checkpoints at positions a through b inclusive.  The artifact is a
    map:
-
-
-
-
-
 
 
 
@@ -3626,12 +3626,12 @@ Changes from -04
       whatever Retry-After states, and Retry-After never extends the
       window.
 
+   *  Section 8.1.2: for a Checkpointed Local Log, check 4 also refuses
+      a signed checkpoint listed twice, and an equal-size entry that
+      does not name the entry before it as its predecessor.
+
    *  No other change from -04 as posted.
 
-Acknowledgments
-
-   The author thanks the participants in early discussions that helped
-   shape this model.
 
 
 
@@ -3641,6 +3641,11 @@ Mih                       Expires 22 June 2027                 [Page 65]
 
 Internet-Draft              Evidence Request               December 2026
 
+
+Acknowledgments
+
+   The author thanks the participants in early discussions that helped
+   shape this model.
 
    The author thanks Henk Birkholz and Manu Sheel Gupta, whose advice to
    build the ask as an HTTP API over existing carriage rather than a new
@@ -3656,11 +3661,6 @@ Author's Address
    Steven Mih
    Action State Group, Inc.
    Email: spec@actionstate.ai
-
-
-
-
-
 
 
 

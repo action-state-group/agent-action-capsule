@@ -12,7 +12,7 @@ pub const MAX_WINDOW: u64 = 64;
 
 /// The findings of `cll_material::check_history_card_2`, in check order,
 /// as `vectors/evidence-request/history-card-2.json` names them.
-pub const FINDINGS: [&str; 11] = [
+pub const FINDINGS: [&str; 12] = [
     "card_malformed",
     "window_out_of_range",
     "positions_not_increasing_from_zero",
@@ -21,6 +21,7 @@ pub const FINDINGS: [&str; 11] = [
     "checkpoint_invalid",
     "first_checkpoint_has_predecessor",
     "checkpoint_shrinks",
+    "checkpoint_not_successor",
     "proof_invalid",
     "receipt_invalid",
     "anchor_mismatch",
