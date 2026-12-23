@@ -12,6 +12,19 @@ each says which tags it matches.
 
 ## Unreleased
 
+## go 0.33.0 — 2026-12-23
+
+Tag `go/v0.33.0`. Every change to `go/` after `go/v0.32.0`. The Rust crates keep their own changelogs.
+
+- `history_card/2` readers refuse a card that lists the same signed checkpoint twice, or an equal-size checkpoint that does not name the one before it, with the new finding `checkpoint_not_successor` ([#1090](https://github.com/action-state-group/agent-action-capsule/pull/1090), issue #1089).
+- `standardhistory` reads `standard_history/7` ([#1049](https://github.com/action-state-group/agent-action-capsule/pull/1049)) and `standard_history/8` ([#1083](https://github.com/action-state-group/agent-action-capsule/pull/1083)).
+- `evidencerequest.CheckHistoryCard2WithKeys` checks a `history_card/2` under the checkpoint keys the requester trusts, Ed25519, ML-DSA-65 or ML-DSA-87 ([#1077](https://github.com/action-state-group/agent-action-capsule/pull/1077)).
+- `CheckHistoryCard2` reports `checkpoint_invalid` for a checkpoint whose CWT `iss` or `sub` is not a text string ([#1079](https://github.com/action-state-group/agent-action-capsule/pull/1079)).
+- `evidencerequest.VerifyObject`, `SignObject`, `SigningInput` and `KeyIdentifier` verify and produce Evidence Request -05 signatures with Ed25519, ML-DSA-65 and ML-DSA-87 ([#1066](https://github.com/action-state-group/agent-action-capsule/pull/1066)).
+- JSON text is read as UTF-8 with no byte order mark: `DecodeCapsuleJSON` refuses a leading BOM, UTF-16, UTF-32 and invalid UTF-8 ([#1045](https://github.com/action-state-group/agent-action-capsule/pull/1045)), and the settlement and witness readers refuse invalid UTF-8 inside a string ([#1047](https://github.com/action-state-group/agent-action-capsule/pull/1047)).
+- `bundle`: a producer signing with ML-DSA declares its Ed25519 countersigning key or none, and passes its ML-DSA keys as candidate keys ([#1065](https://github.com/action-state-group/agent-action-capsule/pull/1065)).
+- The embedded `REGISTRY.md` lists the countersignature verification states in §15 ([#565](https://github.com/action-state-group/agent-action-capsule/issues/565)).
+
 ## ts 0.23.1 — 2026-12-18
 
 Tag `ts/v0.23.1`. Everything after `ts/v0.23.0`, which was tagged but never published to npm (its publish run failed the verifier-batch tests against `@action-state-group/cll` 0.9.0).
