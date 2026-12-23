@@ -24,12 +24,5 @@
     "lockfile": "rust/Cargo.lock",
     "tag_prefix": "crates/evidence-request-v",
     "workflow": "publish-rust.yml"
-  },
-  "crates/evidence-result": {
-    "kind": "cargo",
-    "manifest": "rust/evidence-result/Cargo.toml",
-    "lockfile": "rust/Cargo.lock",
-    "tag_prefix": "crates/evidence-result-v",
-    "workflow": "publish-rust.yml"
   }
 }
