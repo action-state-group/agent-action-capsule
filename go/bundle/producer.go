@@ -172,6 +172,23 @@ func (s *cllProofSource) Checkpoint(ctx context.Context) ([]byte, error) {
 	return append([]byte(nil), checkpoint.Bytes...), nil
 }
 
+// LeafFormat reads the log's format from its first node and first entry.
+func (s *cllProofSource) LeafFormat(ctx context.Context) (mmr.LeafFormat, error) {
+	_, tree, err := s.state(ctx)
+	if err != nil {
+		return "", err
+	}
+	first, err := s.backend.ScanEntries(ctx, 0, 1)
+	if err != nil {
+		return "", err
+	}
+	nodes := tree.Nodes()
+	if len(first) == 0 || len(nodes) == 0 {
+		return mmr.LeafFormatCLL02, nil
+	}
+	return mmr.DetectLeafFormat(nodes[0], first[0].Value)
+}
+
 func (s *cllProofSource) Leaves(ctx context.Context) ([][]byte, error) {
 	checkpoint, _, err := s.state(ctx)
 	if err != nil {
@@ -506,6 +523,15 @@ func BuildEvidenceBundle(ctx context.Context, source ProofSource, opts BuildOpti
 		}
 	}
 	certificate["memberships"] = memberships
+	if reader, ok := source.(LeafFormatSource); ok {
+		format, err := reader.LeafFormat(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if format != mmr.LeafFormatCLL02 {
+			certificate["leaf"] = string(format)
+		}
+	}
 	complete, err := completenessBlock(recordMaps, checked, missing, opts.PayloadsMode)
 	if err != nil {
 		return nil, err
