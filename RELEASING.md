@@ -97,6 +97,7 @@ Each registry's trusted publisher names owner `action-state-group`, repository
 | npm | `@action-state-group/agent-action-capsule` | `publish-ts.yml` | `npm` |
 | crates.io | `agent-action-capsule` | `publish-rust.yml` | `crates-io` |
 | crates.io | `evidence-request` | `publish-rust.yml` | `crates-io` |
+| crates.io | `evidence-result` | `publish-rust.yml` | `crates-io` |
 
 A project owner configures it on the registry (PyPI: **Project → Settings →
 Publishing**; npm: the package's **Settings → Trusted Publisher**, with
@@ -115,6 +116,12 @@ does not exist yet. That failure is expected: an owner then runs
 `cargo publish -p agent-action-capsule` from `rust/` with that tag checked
 out, and configures the Trusted Publisher. Do not re-run the failed run after
 the manual publish; its check rejects a version crates.io already has.
+
+`evidence-result` 0.1.0 went the same way as `evidence-request` 0.1.0 below:
+uploaded by hand from the merge commit of #1100, then tagged, with its
+`releases.json` entry added afterwards. Its Trusted Publisher is configured
+right after that first upload; without it the next release fails at the OIDC
+step.
 
 `evidence-request` 0.1.0 differs: its manifest reached `main` (#264) before
 its `releases.json` entry, so merging the entry is not a version change and
