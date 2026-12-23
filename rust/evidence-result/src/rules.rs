@@ -682,7 +682,10 @@ fn integer(value: &Value) -> Option<BigUint> {
     if significant.is_empty() {
         return Some(BigUint::ZERO);
     }
-    if !(-MAX_EXPONENT..=MAX_EXPONENT).contains(&exponent) {
+    // The bound is on the exponent once the fraction is taken into it, as Go
+    // applies it: 0.1e1000001 is 1e1000000.
+    let adjusted = exponent.checked_sub(fraction.len() as i64)?;
+    if !(-MAX_EXPONENT..=MAX_EXPONENT).contains(&adjusted) {
         return None;
     }
     let trailing = (digits.len() - significant.len()) as i64;
@@ -733,6 +736,13 @@ mod tests {
     fn zero_is_zero_under_any_exponent() {
         let value: Value = serde_json::from_str("0e1000001").unwrap();
         assert_eq!(integer(&value), Some(BigUint::ZERO));
+    }
+
+    #[test]
+    fn the_exponent_bound_applies_after_the_fraction() {
+        let read = |text: &str| integer(&serde_json::from_str(text).unwrap());
+        assert!(read("0.1e1000001").is_some());
+        assert!(read("1e1000001").is_none());
     }
 
     fn read(text: &str) -> Option<BigUint> {
