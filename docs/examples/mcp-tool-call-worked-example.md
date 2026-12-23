@@ -16,7 +16,7 @@ The agent asks an MCP server to run one tool. The JSON-RPC message (`mcp-example
 
 ### What the capsule binds to, and what it does not
 
-The capsule does not carry the JSON-RPC `id` (7). The interop profile lists the JSON-RPC `id` among the fields a carriage adds, says none of them is signed, and says they must not influence the artifact (`spec/interop-profile-v0.md@c661ceb7`, section 11.4.1, item 4). No spec text defines a capsule field that names the request id, and this example does not add one.
+The capsule does not carry the JSON-RPC `id` (7). The interop profile lists the JSON-RPC `id` among the fields a carriage adds, says none of them is signed, and says they must not influence the artifact (`spec/interop-profile-v3.md`, section 11.4.1, item 4). No spec text defines a capsule field that names the request id, and this example does not add one.
 
 What the two sides share is the **action digest**: SHA-256 of the JCS of the action, `{action_type, tool, arguments, requested_at}`. The tool name and arguments are in it; the transport's `id` is not.
 
@@ -41,22 +41,22 @@ The existing composition pack joins a capsule to an authorization record the sam
 
 ## Scenario 2: one side's capsule is missing
 
-Suppose the tool host holds no capsule. The caller's capsule still verifies, and its digest is still the call's. What is missing is the other side's record, not a verdict about the call. The caller can ask for it with an evidence request for the tool host's capsule (`mcp-example/evidence-request.json`), here as JSON:
+Suppose the tool host holds no capsule. The caller's capsule still verifies, and its digest is still the call's. What is missing is the other side's record, not a verdict about the call. The caller can ask for it with an evidence request for the tool host's capsule (`mcp-example/evidence-request.json`), here as JSON and naming the interop profile it asks under:
 
 ```
-{"coverage":{"expected_pin":"6441370955d2b408884793962a664daec6bb25e06d76a2f53d8a80f66a675202"},"nonce":"mcp-call-0007","subject":{"record":"d7965fb076dd745abe6454042115efa89046bc94c40c615bd0fa9e675c8ad8aa"}}
+{"coverage":{"expected_pin":"6441370955d2b408884793962a664daec6bb25e06d76a2f53d8a80f66a675202"},"nonce":"mcp-call-0007","profile":"evidence-interop/3","subject":{"record":"d7965fb076dd745abe6454042115efa89046bc94c40c615bd0fa9e675c8ad8aa"}}
 ```
 
-The interop profile carries it over MCP through the `evidence_request` tool: `request` is the request octets in base64url without padding, and `media_type` is required (`spec/interop-profile-v0.md@c661ceb7`, section 11.4.5). The `tools/call` (`mcp-example/tools-call-evidence-request.json`, `id` 8):
+The interop profile carries it over MCP through the `evidence_request` tool: `request` is the request octets in base64url without padding, and `media_type` is required (`spec/interop-profile-v3.md`, section 11.4.5). The `tools/call` (`mcp-example/tools-call-evidence-request.json`, `id` 8):
 
 ```json
-{"id":8,"jsonrpc":"2.0","method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/protocolVersion":"2026-07-28"},"arguments":{"media_type":"application/json","request":"eyJjb3ZlcmFnZSI6eyJleHBlY3RlZF9waW4iOiI2NDQxMzcwOTU1ZDJiNDA4ODg0NzkzOTYyYTY2NGRhZWM2YmIyNWUwNmQ3NmEyZjUzZDhhODBmNjZhNjc1MjAyIn0sIm5vbmNlIjoibWNwLWNhbGwtMDAwNyIsInN1YmplY3QiOnsicmVjb3JkIjoiZDc5NjVmYjA3NmRkNzQ1YWJlNjQ1NDA0MjExNWVmYTg5MDQ2YmM5NGM0MGM2MTViZDBmYTllNjc1YzhhZDhhYSJ9fQ"},"name":"evidence_request"}}
+{"id":8,"jsonrpc":"2.0","method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/protocolVersion":"2026-07-28"},"arguments":{"media_type":"application/json","request":"eyJjb3ZlcmFnZSI6eyJleHBlY3RlZF9waW4iOiI2NDQxMzcwOTU1ZDJiNDA4ODg0NzkzOTYyYTY2NGRhZWM2YmIyNWUwNmQ3NmEyZjUzZDhhODBmNjZhNjc1MjAyIn0sIm5vbmNlIjoibWNwLWNhbGwtMDAwNyIsInByb2ZpbGUiOiJldmlkZW5jZS1pbnRlcm9wLzMiLCJzdWJqZWN0Ijp7InJlY29yZCI6ImQ3OTY1ZmIwNzZkZDc0NWFiZTY0NTQwNDIxMTVlZmE4OTA0NmJjOTRjNDBjNjE1YmQwZmE5ZTY3NWM4YWQ4YWEifX0"},"name":"evidence_request"}}
 ```
 
 The request digest is over the decoded octets, so it is the same over any carriage; the `_meta` members and the JSON-RPC `id` are carriage and not in it (section 11.4.1, item 4):
 
 ```
-request digest = a9e39deb265d801217f0e4f729fc20c8bf9580b92c13407ea4ddfe20ca0b318e
+request digest = b6fe2754b9fa564562116b451e9d82ce9735b4ee12ede38533cf0cfefbdf957e
 ```
 
 The evidence-request carriage vector shows the same rule on other bytes: `vectors/evidence-request/carriage.json@c661ceb7`, case `carry-mcp-request-argument`.
@@ -68,31 +68,31 @@ The tool host can answer that one request in two different signed ways. They are
 **3a. A signed refusal** (`mcp-example/refusal-policy-declined.json`). The responder declines and says why. The signing body is the JCS of `issued_at`, `reason` and `request_digest`:
 
 ```
-{"issued_at":"2026-12-01T10:05:00Z","reason":"policy_declined","request_digest":"a9e39deb265d801217f0e4f729fc20c8bf9580b92c13407ea4ddfe20ca0b318e"}
+{"issued_at":"2026-12-01T10:05:00Z","reason":"policy_declined","request_digest":"b6fe2754b9fa564562116b451e9d82ce9735b4ee12ede38533cf0cfefbdf957e"}
 ```
 
 ```json
-{"id":8,"jsonrpc":"2.0","result":{"content":[],"isError":false,"resultType":"complete","structuredContent":{"media_type":"application/json","reply":"eyJpc3N1ZWRfYXQiOiIyMDI2LTEyLTAxVDEwOjA1OjAwWiIsImtleV9pZCI6ImU4NGZlZDgxOTBhNjExNjAxNmJmNjhlZjJmYzE3ODBhOTE5ZTllZDJkOWY4OGVmYjg5NWE5NTRmZmQ3ZjAxMTciLCJyZWFzb24iOiJwb2xpY3lfZGVjbGluZWQiLCJyZXF1ZXN0X2RpZ2VzdCI6ImE5ZTM5ZGViMjY1ZDgwMTIxN2YwZTRmNzI5ZmMyMGM4YmY5NTgwYjkyYzEzNDA3ZWE0ZGRmZTIwY2EwYjMxOGUiLCJzaWciOiJlZWM4MTk4OGI5NTlkNDBmNzZmZWIzOTBiMTAzMmNmYzZjZjZkNWQ5YWIzYWM5YTc0MzVmZDU5ZjFlZjVlOGFkNTczNzFkY2E2NTJlN2Q5MjZkYmRlYjljOTk2MjYwY2Y5YzE4NDc3NGJhMmJmZDc4YWI1MWM3ZGMwYTE4OWIwMSJ9"}}}
+{"id":8,"jsonrpc":"2.0","result":{"content":[],"isError":false,"resultType":"complete","structuredContent":{"media_type":"application/json","reply":"eyJpc3N1ZWRfYXQiOiIyMDI2LTEyLTAxVDEwOjA1OjAwWiIsImtleV9pZCI6ImU4NGZlZDgxOTBhNjExNjAxNmJmNjhlZjJmYzE3ODBhOTE5ZTllZDJkOWY4OGVmYjg5NWE5NTRmZmQ3ZjAxMTciLCJyZWFzb24iOiJwb2xpY3lfZGVjbGluZWQiLCJyZXF1ZXN0X2RpZ2VzdCI6ImI2ZmUyNzU0YjlmYTU2NDU2MjExNmI0NTFlOWQ4MmNlOTczNWI0ZWUxMmVkZTM4NTMzY2YwY2ZlZmJkZjk1N2UiLCJzaWciOiJiMmU3NzdhMzFkMTI3OGUzNzBhZjQ1MjA3NGU5NTdmZmE4YmE2OTMxNWMzZmY4ZTUzYmI4MTRjMTBjMTg2MTM2NWJmMTAwNjhiNjQ4YWY3ZTNlMTg1ZTczMmE0YjNjZGE4ODhlZWVkZGJmNjAyYjhmMDJhMTQyOWQ1MjM5M2YwNyJ9"}}}
 ```
 
 ```
 key_id = e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117
-sig    = eec81988b959d40f76feb390b1032cfc6cf6d5d9ab3ac9a7435fd59f1ef5e8ad57371dca652e7d926dbdeb9c996260cf9c184774ba2bfd78ab51c7dc0a189b01
+sig    = b2e777a31d1278e370af452074e957ffa8ba69315c3ff8e53bb814c10c1861365bf10068b648af7e3e185e732a4b3cda888eeeddbf602b8f02a1429d52393f07
 ```
 
 **3b. The record was deleted under a retention commitment** (`mcp-example/answer-retention-expired.json`). The responder had committed to keep the record until a time, that time has passed, and it answers with the registered reason `retention_expired`, signed:
 
 ```
-{"issued_at":"2026-12-01T10:06:00Z","reason":"retention_expired","request_digest":"a9e39deb265d801217f0e4f729fc20c8bf9580b92c13407ea4ddfe20ca0b318e"}
+{"issued_at":"2026-12-01T10:06:00Z","reason":"retention_expired","request_digest":"b6fe2754b9fa564562116b451e9d82ce9735b4ee12ede38533cf0cfefbdf957e"}
 ```
 
 ```json
-{"id":8,"jsonrpc":"2.0","result":{"content":[],"isError":false,"resultType":"complete","structuredContent":{"media_type":"application/json","reply":"eyJpc3N1ZWRfYXQiOiIyMDI2LTEyLTAxVDEwOjA2OjAwWiIsImtleV9pZCI6ImU4NGZlZDgxOTBhNjExNjAxNmJmNjhlZjJmYzE3ODBhOTE5ZTllZDJkOWY4OGVmYjg5NWE5NTRmZmQ3ZjAxMTciLCJyZWFzb24iOiJyZXRlbnRpb25fZXhwaXJlZCIsInJlcXVlc3RfZGlnZXN0IjoiYTllMzlkZWIyNjVkODAxMjE3ZjBlNGY3MjlmYzIwYzhiZjk1ODBiOTJjMTM0MDdlYTRkZGZlMjBjYTBiMzE4ZSIsInNpZyI6IjUxNTU2NGU4YzQzNDYwNTcyYjFlODlhODU0Njc0M2Q5MTExNGNhMzYzZmNiZDcxZjMwZWJkZWUyMmU4MzU2ZGQ4NzA3ZGFiZDE1ZGFjZTVhZDI1ZjIxYjZhNTUzY2U1Yjk3ZDQ5NTM2ZWUwMWIwMGQwYjdhNjAwNTY0ZDE1MjA4In0"}}}
+{"id":8,"jsonrpc":"2.0","result":{"content":[],"isError":false,"resultType":"complete","structuredContent":{"media_type":"application/json","reply":"eyJpc3N1ZWRfYXQiOiIyMDI2LTEyLTAxVDEwOjA2OjAwWiIsImtleV9pZCI6ImU4NGZlZDgxOTBhNjExNjAxNmJmNjhlZjJmYzE3ODBhOTE5ZTllZDJkOWY4OGVmYjg5NWE5NTRmZmQ3ZjAxMTciLCJyZWFzb24iOiJyZXRlbnRpb25fZXhwaXJlZCIsInJlcXVlc3RfZGlnZXN0IjoiYjZmZTI3NTRiOWZhNTY0NTYyMTE2YjQ1MWU5ZDgyY2U5NzM1YjRlZTEyZWRlMzg1MzNjZjBjZmVmYmRmOTU3ZSIsInNpZyI6ImNhNDE4YjY4MWMyYTQ1YTQ3ODAwYzk2ODVjY2VhOWQ0MWI0YmY3MmIzNWQyNzk3OGQ0MGE2NDg0MThmYjM3OWRmMDlkZGQ2ZWQ4NmM5M2Q1Y2YxZjRlN2E2MzA4YzE4ZDRiNDZmMzc2N2ZmZGZkZWNjYzAxZjdhY2Y4NGNjYzA0In0"}}}
 ```
 
 ```
 key_id = e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117
-sig    = 515564e8c43460572b1e89a8546743d91114ca363fcbd71f30ebdee22e8356dd8707dabd15dace5ad25f21b6a553ce5b97d49536ee01b00d0b7a600564d15208
+sig    = ca418b681c2a45a47800c9685ccea9d41b4bf72b35d27978d40a648418fb379df09ddd6ed86c93d5cf1f4e7a6308c18d4b46f3767ffdfdeccc01f7acf84ccc04
 ```
 
 Both use the signature profile of `vectors/evidence-request/refusal.json@c661ceb7` and its `primary` test key. The reason `retention_expired` is correct only after the commitment lapses: after `until` it is classed `correct`, and inside `until` the same refusal is a breach (`vectors/evidence-request/retention.json@c661ceb7`, `ret-after-retention_expired`; the reason's own signed case is `pos-reason-retention_expired` in `refusal.json@c661ceb7`). A responder that says nothing is a different outcome, an absence, covered only by a signed unavailable-window statement (`vectors/evidence-request/unavailable-window.json@c661ceb7`, `uw-class-outage`).

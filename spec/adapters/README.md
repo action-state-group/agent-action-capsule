@@ -7,13 +7,12 @@ property and no wire member.
 An adapter declaration says what a verifier can and cannot check about a foreign object: one that
 another protocol produced and an Artifact carries or cites. The rules each declaration applies
 are those of the Minimum Evidence Interoperability Profile
-([`interop-profile-v0.md`](../interop-profile-v0.md), cited here as IP), above all §5.1 (a foreign
+([`interop-profile-v3.md`](../interop-profile-v3.md), cited here as IP), above all §5.1 (a foreign
 signed object, carried as transmitted) and §7 (property statuses and the `native_check` report).
 
 The declarations here are [`x402-v0.md`](x402-v0.md), [`ucp-v0.md`](ucp-v0.md),
 [`acp-v0.md`](acp-v0.md), [`erc-8183-v0.md`](erc-8183-v0.md), which also binds an ERC-8183 job's
-`reason` to a sealed `evaluation-report/v1`, and [`nostr-mailbox-v0.md`](nostr-mailbox-v0.md), which applies `evidence-interop/1`
-([`interop-profile-v1.md`](../interop-profile-v1.md)) instead. A declaration may also live outside this repository, beside the code
+`reason` to a sealed `evaluation-report/v1`, and [`nostr-mailbox-v0.md`](nostr-mailbox-v0.md). A declaration may also live outside this repository, beside the code
 that implements it. The Lightning declaration is `adapters/lightning-v0.md` in
 Mesh-LLM/capsules-plugin.
 

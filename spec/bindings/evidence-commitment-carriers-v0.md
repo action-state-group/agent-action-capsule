@@ -2,8 +2,8 @@
 
 **Status.** EXPERIMENTAL. Informational carrier binding, kept in this repository. It is not an
 Internet-Draft, it is not part of any Internet-Draft revision, and it changes no posted draft. It
-is not part of the Minimum Evidence Interoperability Profile `evidence-interop/1`
-([`interop-profile-v1.md`](../interop-profile-v1.md), cited here as IP) and defines no binding
+is not part of the Minimum Evidence Interoperability Profile `evidence-interop/3`
+([`interop-profile-v3.md`](../interop-profile-v3.md), cited here as IP) and defines no binding
 token. It builds on the experimental Nostr mailbox carriage
 ([`nostr-mailbox-v0.md`](nostr-mailbox-v0.md), cited here as NMB). Its vectors are in
 `vectors/adapters/evidence-commitment-carriers/` (§10).
@@ -99,7 +99,7 @@ with no card; V6 hands the cards to the admission pack, which judges them by its
 **Signing.** The signed octets are the commitment without `sig`, in JCS (RFC 8785). The signature
 is Ed25519 (RFC 8032) over them, verified under the key in `spki` with strict Ed25519 as the
 capsule draft's Conventions section defines it (`spec/draft-mih-scitt-agent-action-capsule-06.md`,
-the rule `spec/interop-profile-v1.md` §5.2 also names): the key and R canonical and not of small
+the rule `spec/interop-profile-v3.md` §5.2 also names): the key and R canonical and not of small
 order, S below the group order, and the cofactorless equation. A signature that fails it is a failed
 signature, whatever trust a reader places in the key.
 
@@ -440,7 +440,7 @@ only hands the cards on, so it has no result of its own to test.
 ## References
 
 - ER: `draft-mih-agent-evidence-request-03`, `spec/draft-mih-agent-evidence-request-03.md`.
-- IP: Minimum Evidence Interoperability Profile v1, `evidence-interop/1`, `spec/interop-profile-v1.md`.
+- IP: Minimum Evidence Interoperability Profile v3, `evidence-interop/3`, `spec/interop-profile-v3.md`.
 - NMB: Nostr Mailbox Carriage v0, `spec/bindings/nostr-mailbox-v0.md`.
 - ARD v0.91, NANDA Index v2, A2A v1.0.1, NIP-01, NIP-19, NIP-21, NIP-24, NIP-65, NIP-94, BIP-340,
   ERC-8004, EIP-55 (informative): §2.

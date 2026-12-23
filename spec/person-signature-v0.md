@@ -23,7 +23,7 @@ verifier's inputs, steps and statuses (§6); and what a verifier reports (§7).
 
 | Tag | Document | What this document takes from it |
 |---|---|---|
-| IP | `spec/interop-profile-v0.md` (`evidence-interop/0`) | the value conventions (§5.2) and the per-property status vocabulary (§7.1) |
+| IP | `spec/interop-profile-v3.md` (`evidence-interop/3`) | the value conventions (§5.2) and the per-property status vocabulary (§7.1) |
 | WebAuthn | W3C, "Web Authentication: An API for accessing Public Key Credentials", Level 3 | the assertion: authenticator data, client data and their serialization, the assertion signature, and the verification of an assertion (§7.2), for the `webauthn` key type |
 | COSE | RFC 9053 | the algorithm identifiers -7 (ES256) and -8 (EdDSA) |
 | RFC 5280 | RFC 5280, RFC 5480 and RFC 8410 | SubjectPublicKeyInfo for P-256 and Ed25519 public keys |

@@ -1181,7 +1181,7 @@ member whose value is JSON <tt>null</tt> is present:</t>
             <li>
               <t>A refusal that carries <tt>sig</tt> and does not carry <tt>signature</tt> is in
 <tt>three-member-refusal/v1</tt>, unless it also carries <tt>policy_digest</tt>. Such a
-refusal can be an <xref target="EVIDENCE-INTEROP"/> <tt>evidence-interop/2</tt> refusal, whose
+refusal can be an <xref target="EVIDENCE-INTEROP"/> <tt>evidence-interop/3</tt> refusal, whose
 signing input includes <tt>policy_digest</tt>, so it is in none of these profiles,
 and a verifier that implements only these profiles reports it as
 signature-unverified. Every other refusal is in <tt>whole-refusal/v1</tt>.</t>
@@ -1199,8 +1199,8 @@ lowercase hexadecimal characters, and the signature is 64 bytes as 128
 lowercase hexadecimal characters. A signature verifies only under strict
 Ed25519 (<xref target="conventions"/>), so a small-order key never verifies.</t>
           <t><strong><tt>three-member-refusal/v1</tt>.</strong> The signature is <tt>sig</tt>, under <tt>key_id</tt>. The
-signing input is that of an <xref target="EVIDENCE-INTEROP"/> signed refusal answering a
-request for <tt>evidence-interop/0</tt> or <tt>evidence-interop/1</tt> (its Section 6.3): the
+signing input is that of an <xref target="EVIDENCE-INTEROP"/> signed refusal that carries no
+<tt>policy_digest</tt> (its Section 6.3): the
 UTF-8 of the JCS <xref target="RFC8785"/> serialization of the object made of the carried
 <tt>issued_at</tt>, <tt>reason</tt> and <tt>request_digest</tt>, whatever else the refusal
 carries. <tt>key_id</tt> is not signed.</t>
@@ -1271,8 +1271,8 @@ and answered by its own request, one subject per request.</t>
 "The Artifact Response") as received, artifact octets included. ER names
 the envelope's members as <xref target="EVIDENCE-INTEROP"/> does. This document reads the
 members as the Minimum Evidence Interoperability Profile <xref target="EVIDENCE-INTEROP"/>
-names them, under its profile identifiers <tt>evidence-interop/0</tt>,
-<tt>evidence-interop/1</tt> and <tt>evidence-interop/2</tt>: <tt>profile</tt>, <tt>request_digest</tt>,
+names them, under its profile identifier <tt>evidence-interop/3</tt>: <tt>profile</tt>,
+<tt>request_digest</tt>,
 <tt>subject</tt>, <tt>derivation</tt>, <tt>anchor</tt> (with <tt>anchor.digest</tt>), <tt>artifact_digest</tt>,
 <tt>verification</tt> when present, <tt>responder</tt>, <tt>issued_at</tt>, <tt>sig</tt> and
 <tt>artifact</tt> (unpadded base64url).</t>
@@ -2923,7 +2923,7 @@ the same values and policy.</t>
           <seriesInfo name="RFC" value="7942"/>
           <seriesInfo name="DOI" value="10.17487/RFC7942"/>
         </reference>
-        <reference anchor="EVIDENCE-INTEROP" target="https://github.com/action-state-group/agent-action-capsule/blob/105231a8560fd0ff8a8b3dc0597efcff5c67c176/spec/interop-profile-v2.md">
+        <reference anchor="EVIDENCE-INTEROP" target="https://github.com/action-state-group/agent-action-capsule/blob/main/spec/interop-profile-v3.md">
           <front>
             <title>Minimum Evidence Interoperability Profile</title>
             <author>
@@ -2931,7 +2931,7 @@ the same values and policy.</t>
             </author>
             <date/>
           </front>
-          <refcontent>Profile identifiers evidence-interop/0, evidence-interop/1 and evidence-interop/2</refcontent>
+          <refcontent>Profile identifier evidence-interop/3</refcontent>
         </reference>
         <reference anchor="I-D.mih-agent-evidence-layer">
           <front>
@@ -3005,6 +3005,13 @@ of the producer. The state names are unchanged.</t>
           <t><tt>producer-key/v1</tt> (<xref target="producer-key"/>): the declared key is the Ed25519 key a
 producer countersigns with; a producer that signs its records with ML-DSA
 declares no ML-DSA key there.</t>
+        </li>
+        <li>
+          <t><xref target="EVIDENCE-INTEROP"/> is the profile's v3, <tt>evidence-interop/3</tt>, which
+supersedes <tt>evidence-interop/0</tt> to <tt>evidence-interop/2</tt>. A History member's
+envelope names that profile, and its <tt>anchor_checkpoint</tt> has the checkpoint
+form v3 reads. The refusal and artifact response signature profiles keep
+their identifiers and signing inputs.</t>
         </li>
       </ul>
       <t>Since -03:</t>

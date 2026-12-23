@@ -1423,7 +1423,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
    *  A refusal that carries sig and does not carry signature is in
       three-member-refusal/v1, unless it also carries policy_digest.
-      Such a refusal can be an [EVIDENCE-INTEROP] evidence-interop/2
+      Such a refusal can be an [EVIDENCE-INTEROP] evidence-interop/3
       refusal, whose signing input includes policy_digest, so it is in
       none of these profiles, and a verifier that implements only these
       profiles reports it as signature-unverified.  Every other refusal
@@ -1442,11 +1442,11 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    verifies.
 
    *three-member-refusal/v1.* The signature is sig, under key_id.  The
-   signing input is that of an [EVIDENCE-INTEROP] signed refusal
-   answering a request for evidence-interop/0 or evidence-interop/1 (its
-   Section 6.3): the UTF-8 of the JCS [RFC8785] serialization of the
-   object made of the carried issued_at, reason and request_digest,
-   whatever else the refusal carries. key_id is not signed.
+   signing input is that of an [EVIDENCE-INTEROP] signed refusal that
+   carries no policy_digest (its Section 6.3): the UTF-8 of the JCS
+   [RFC8785] serialization of the object made of the carried issued_at,
+   reason and request_digest, whatever else the refusal carries. key_id
+   is not signed.
 
 
 
@@ -1542,11 +1542,10 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       ER names the envelope's members as [EVIDENCE-INTEROP] does.  This
       document reads the members as the Minimum Evidence
       Interoperability Profile [EVIDENCE-INTEROP] names them, under its
-      profile identifiers evidence-interop/0, evidence-interop/1 and
-      evidence-interop/2: profile, request_digest, subject, derivation,
-      anchor (with anchor.digest), artifact_digest, verification when
-      present, responder, issued_at, sig and artifact (unpadded
-      base64url).
+      profile identifier evidence-interop/3: profile, request_digest,
+      subject, derivation, anchor (with anchor.digest), artifact_digest,
+      verification when present, responder, issued_at, sig and artifact
+      (unpadded base64url).
 
    *  anchor_checkpoint: the checkpoint that anchor.digest names, as the
       unpadded base64url of its octets: a CLL COSE checkpoint
@@ -1560,6 +1559,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    it is outside the composed digest, so a second envelope over the same
    artifact octets could change a derived join without changing the
    composed digest.  A History member therefore carries no response.
+
 
 
 
@@ -3326,11 +3326,9 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
    [EVIDENCE-INTEROP]
               Action State Group, "Minimum Evidence Interoperability
-              Profile", Profile identifiers evidence-interop/0,
-              evidence-interop/1 and evidence-interop/2,
+              Profile", Profile identifier evidence-interop/3,
               <https://github.com/action-state-group/agent-action-
-              capsule/blob/105231a8560fd0ff8a8b3dc0597efcff5c67c176/
-              spec/interop-profile-v2.md>.
+              capsule/blob/main/spec/interop-profile-v3.md>.
 
    [I-D.mih-agent-evidence-layer]
               Mih, S., "Evidence Layer", Work in Progress, Internet-
@@ -3354,6 +3352,8 @@ Internet-Draft             AAC Evidence Bundle             December 2026
               Countersignatures", STD 96, RFC 9338,
               DOI 10.17487/RFC9338, December 2022,
               <https://www.rfc-editor.org/rfc/rfc9338>.
+
+
 
 
 
@@ -3382,6 +3382,13 @@ Change Log
       a producer countersigns with; a producer that signs its records
       with ML-DSA declares no ML-DSA key there.
 
+   *  [EVIDENCE-INTEROP] is the profile's v3, evidence-interop/3, which
+      supersedes evidence-interop/0 to evidence-interop/2.  A History
+      member's envelope names that profile, and its anchor_checkpoint
+      has the checkpoint form v3 reads.  The refusal and artifact
+      response signature profiles keep their identifiers and signing
+      inputs.
+
    Since -03:
 
    *  The category_coverage signature (Section 7.2) is verified with
@@ -3403,13 +3410,6 @@ Change Log
       thumbprint in the hash the key_id's length selects, which need not
       be the kid's.
 
-   *  References: the Agent Action Capsule profile is cited at -07,
-      which defines the ML-DSA producer signatures and their thumbprint
-      key_id.
-
-   Since -02:
-
-
 
 
 
@@ -3417,6 +3417,12 @@ Mih & Zhang               Expires 24 June 2027                 [Page 61]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
+
+   *  References: the Agent Action Capsule profile is cited at -07,
+      which defines the ML-DSA producer signatures and their thumbprint
+      key_id.
+
+   Since -02:
 
    *  composed/v1 carried signature profiles (Section 8.2.3): three-
       member-refusal/v1, whole-refusal/v1 and digest-bound-artifact-
@@ -3461,12 +3467,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       select that key.  Every such join reports each member's key
       source.
 
-   *  composed/v1: a History answer can be an artifact member, carried
-      as history (its artifact response envelope and anchor checkpoint),
-      with the envelope's digest as the member digest and a join view
-      (its responder key and anchor time) (Section 8.2.4).  Added the
-      join basis same_key, which reads a member Bundle's key from its
-
 
 
 Mih & Zhang               Expires 24 June 2027                 [Page 62]
@@ -3474,6 +3474,11 @@ Mih & Zhang               Expires 24 June 2027                 [Page 62]
 Internet-Draft             AAC Evidence Bundle             December 2026
 
 
+   *  composed/v1: a History answer can be an artifact member, carried
+      as history (its artifact response envelope and anchor checkpoint),
+      with the envelope's digest as the member digest and a join view
+      (its responder key and anchor time) (Section 8.2.4).  Added the
+      join basis same_key, which reads a member Bundle's key from its
       root record's verified producer signature; controller_binding also
       derives with a History member.  A verifier reports a History's
       time against a root record's as facts, with no join state, and
@@ -3517,11 +3522,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    *  Category coverage (Section 7): the OPTIONAL category_coverage
       member, a producer's signed declaration of one status per category
       of a named category set (AVAILABLE, PARTIAL, WITHHELD, DELETED,
-      ABSENT, UNDISCLOSED; UNDISCLOSED requires policy_uri), answering
-      the Evidence Request categories field; five verifier properties,
-      reported separately and never combined; it declares and does not
-      prove.  Created the "Evidence Bundle category set" registry, with
-      no initial values.  The Abstract mentions the declaration.
 
 
 
@@ -3529,6 +3529,12 @@ Mih & Zhang               Expires 24 June 2027                 [Page 63]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
+
+      ABSENT, UNDISCLOSED; UNDISCLOSED requires policy_uri), answering
+      the Evidence Request categories field; five verifier properties,
+      reported separately and never combined; it declares and does not
+      prove.  Created the "Evidence Bundle category set" registry, with
+      no initial values.  The Abstract mentions the declaration.
 
    *  composed/v1: defined the controller binding record
       (Section 8.2.6): its members and claim types, its signing input
@@ -3573,18 +3579,16 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       countersignature type; an entry with no type is processed as
       countersign/v1 (the legacy form).
 
-   *  Defined and registered the producer-key/v1 extension kind, which
-      declares the producer's key and can only cause a countersignature
-      to be reported as not independent.
-
-
-
 
 
 Mih & Zhang               Expires 24 June 2027                 [Page 64]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
+
+   *  Defined and registered the producer-key/v1 extension kind, which
+      declares the producer's key and can only cause a countersignature
+      to be reported as not independent.
 
    *  Defined and registered the composed/v1 extension kind: one member
       per responder carrying its Evidence Request outcome (artifact,
@@ -3615,10 +3619,6 @@ Authors' Addresses
    Yiqun Zhang
    Action State Group, Inc.
    Email: zhangyiqun9164@gmail.com
-
-
-
-
 
 
 

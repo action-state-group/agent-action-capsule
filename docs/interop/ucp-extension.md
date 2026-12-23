@@ -598,9 +598,9 @@ message.
 | Answer-form names (`standard_history/5`) | the card forms |
 | AAC ARD carrier (`evidence-commitment-carriers-v0.md` §5.1) | discovery |
 | AAC wrapped type octets `ucp.checkout` (adapter §6) | what the deal capsule's digest is over |
-| `cll-checkpoint`, `cll-inclusion-proof` (interop-profile-v2 §6.2.1) and `cll-witness-receipt` with its check (§6.2.2) | a witness stamp (section 13.2), with this note's own rule for the logged entry |
-| the acceptance receipt (interop-profile-v2 §11.1.4) and the meaning of `acknowledges` (`spec/REGISTRY.md` §18, §19) | a countersignature (section 13.3) |
-| the Evidence Request answer (interop-profile-v2 §6.2) | the merchant's signed History card (section 14) |
+| `cll-checkpoint`, `cll-inclusion-proof` (interop-profile-v3 §6.2.1) and `cll-witness-receipt` with its check (§6.2.2) | a witness stamp (section 13.2), with this note's own rule for the logged entry |
+| the acceptance receipt (interop-profile-v3 §11.1.4) and the meaning of `acknowledges` (`spec/REGISTRY.md` §18, §19) | a countersignature (section 13.3) |
+| the Evidence Request answer (interop-profile-v3 §6.2) | the merchant's signed History card (section 14) |
 
 **New**, each with the gap in UCP it fills:
 
@@ -769,16 +769,16 @@ the relying party's own knowledge of who runs a witness or countersigner can say
 
 ### 13.2 A witness stamp
 
-A stamp reuses the Checkpointed Local Log material of `spec/interop-profile-v2.md` unchanged in
+A stamp reuses the Checkpointed Local Log material of `spec/interop-profile-v3.md` unchanged in
 form, with this note's own rule for the logged entry:
 
-- `checkpoint`: a `cll-checkpoint` in the one form of interop-profile-v2 §6.2.1, signed by the
+- `checkpoint`: a `cll-checkpoint` in the one form of interop-profile-v3 §6.2.1, signed by the
   merchant's log key. For a public file its protected header carries `alg` EdDSA (-8), `kid` (the
   32 octets of the log's Ed25519 public key) and CWT_Claims with only `iss` and `sub`, the
   merchant's log identity, and its payload only the claims of CLL's Table 1. `iss` is the
   merchant's HTTPS origin (`https://` and a host, with no path, query or fragment) and `sub` a log
   name of 1 to 64 lowercase letters, digits, `.`, `_` or `-`. `issued_at` is the profile's time
-  form (interop-profile-v2 §5.2), and `cadence`, when present, a positive integer.
+  form (interop-profile-v3 §5.2), and `cadence`, when present, a positive integer.
 - `inclusion_proof`: a `cll-inclusion-proof` (§6.2.1) for the entry E, the 32 raw octets of the
   record's `capsule_id`. This is this note's rule, not §6.2.1's: there the entry is an
   artifact's digest. The leaf is SHA-256(0x00 || E), as there.
@@ -795,7 +795,7 @@ A reader checks a stamp as follows, against its own witness policy (the form of 
 
 1. Decode the checkpoint by §6.2.1 step 7, and the inclusion proof. If either fails, or the
    checkpoint's public-file restrictions above do not hold, the stamp does not verify.
-2. Compute the root from E as §6.2.1 step 12 says. If it is not a peak of the checkpoint's
+2. Compute the root from E as §6.2.1 step 13 says. If it is not a peak of the checkpoint's
    `commitment`, the stamp does not verify: it is a stamp of another record.
 3. Check each Receipt by §6.2.2's procedure over the checkpoint's anchor digest, and against the
    Receipt restrictions above. A Receipt that breaks them fails on its own. The stamp is
@@ -815,13 +815,13 @@ A reader checks a stamp as follows, against its own witness policy (the form of 
 ### 13.3 A countersignature
 
 A countersignature reuses the form and the signing of the acceptance receipt of
-interop-profile-v2 §11.1.4, with this note's own rule for what it names, as section 13.2 does
+interop-profile-v3 §11.1.4, with this note's own rule for what it names, as section 13.2 does
 for the logged entry. There the receipt is a proposer's, for an answer it received, used only as
 ordering evidence. Here `profile` is `record-proofs/1` and `acceptance_digest` is the record's
 `capsule_id`. The member's name comes from the reused form: here it holds the record's
 `capsule_id` and never means acceptance of the deal or agreement with the record. `receiver` is
 the countersigner's key identifier (§5.2: the raw 32-byte Ed25519 key, 64 lowercase hex),
-`received_at` the time it states it saw the record, in the profile's time form (interop-profile-v2
+`received_at` the time it states it saw the record, in the profile's time form (interop-profile-v3
 §5.2), and `sig` its Ed25519 signature, verified
 strictly, over UTF-8 of JCS of the other four members. It carries the meaning of the Evidence
 Layer `acknowledges` link and the `acknowledged` predicate (`spec/REGISTRY.md` §18, §19): its
@@ -868,8 +868,8 @@ merchant answers Evidence Requests for more than the card. Either can be present
 other.
 
 `history_card.uri` serves the card's signed answer as an Evidence Request answer carries it: the
-response object of interop-profile-v2 §6.2, with the card as its `artifact`. A response that is
-not JSON, repeats a member name, or lacks the §6.2 members or `profile` `evidence-interop/2` is
+response object of interop-profile-v3 §6.2, with the card as its `artifact`. A response that is
+not JSON, repeats a member name, or lacks the §6.2 members or `profile` `evidence-interop/3` is
 no card; the same holds for a live answer. A buyer takes the
 card as this merchant's only when all of these hold:
 
@@ -882,7 +882,7 @@ card as this merchant's only when all of these hold:
 The published card is not an answer to the reader's own request: its `request_digest`, subject
 and anchor attest nothing to the reader, and these three checks tie the card to the merchant and
 nothing more. An answer from `evidence_requests` is a live answer to the reader's request. The
-reader checks it by interop-profile-v2 §6.2 (its request, subject, verification and anchor
+reader checks it by interop-profile-v3 §6.2 (its request, subject, verification and anchor
 bindings among them), and ties its `responder` to the merchant by checks 1 and 2. A card that cannot be
 fetched, does not verify or is not tied to that merchant counts as no card. A card statement
 (the company copy of `standard-history-v0.md` §13) is an optional registration. A buyer that
