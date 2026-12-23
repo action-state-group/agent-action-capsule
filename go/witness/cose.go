@@ -77,7 +77,7 @@ type COSEReceipt struct {
 	// Continuity is the protected cll-continuity assertion as signed, or nil
 	// when it is absent or malformed. What it says about a checkpoint is
 	// ReceiptResult.Continuity.
-	Continuity *ContinuityClaim
+	Continuity *ContinuityClaim `json:"-"`
 }
 
 // ContinuityClaim is cll-continuity: [status, checkpoint digest].

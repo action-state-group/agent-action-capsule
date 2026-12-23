@@ -41,7 +41,7 @@ func continuityClaim(protected map[interface{}]interface{}) *ContinuityClaim {
 	}
 	status, statusOK := value[0].(uint64)
 	named, namedOK := value[1].([]byte)
-	if !statusOK || !namedOK || len(named) != sha256.Size {
+	if !statusOK || status > 1 || !namedOK || len(named) != sha256.Size {
 		return nil
 	}
 	return &ContinuityClaim{Status: status, Checkpoint: [sha256.Size]byte(named)}

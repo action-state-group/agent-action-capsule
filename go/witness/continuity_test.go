@@ -64,4 +64,24 @@ func TestVerifyReceiptsReportsContinuity(t *testing.T) {
 	checked, err := VerifyCOSEReceipt(unsigned, leaf, public)
 	require.NoError(t, err)
 	require.Nil(t, checked.Continuity)
+
+	// A status outside 0 and 1 is malformed, and the claim is not serialized.
+	for status, want := range map[int]bool{1: true, 2: false} {
+		checked, err = VerifyCOSEReceipt(buildReceipt(t, leaf, receiptSpec{alg: algEdDSA, vds: 1, key: private, continuity: claim(status)}), leaf, public)
+		require.NoError(t, err)
+		require.Equal(t, want, checked.Continuity != nil, "status %d", status)
+		encoded, err := json.Marshal(checked)
+		require.NoError(t, err)
+		require.NotContains(t, string(encoded), "ontinuity")
+	}
+
+	// A witness the reader has no directory row for asserts nothing to it.
+	signed := SignedCheckpoint{LogID: "log", MMRSize: 3, PrevSize: 1}
+	checkpointDigest := CheckpointDigest(signed)
+	entry := sha256.Sum256(checkpointDigest[:])
+	record := map[string]interface{}{"ts_url": "https://other.example", "entry_hash": hex.EncodeToString(entry[:]), "leaf_index": 0, "tree_size": 2,
+		"receipt_b64": base64.StdEncoding.EncodeToString(buildReceipt(t, entry[:], receiptSpec{alg: algEdDSA, vds: 1, key: private, continuity: claim(1)}))}
+	gotStatus, _, results := VerifyReceipts([]interface{}{record}, &signed, statement, directory)
+	require.Equal(t, StatusWithheld, gotStatus)
+	require.Equal(t, ContinuityNotAsserted, results[0].Continuity)
 }
