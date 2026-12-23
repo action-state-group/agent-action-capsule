@@ -173,7 +173,7 @@ def verify_parent_log_witness(
     from cll.checkpoint import verify_consistency, verify_inclusion
     from cll.checkpoint.core import leaf_count
 
-    from .bundle import _checkpoint_keys
+    from .bundle import _checkpoint_keys, leaf_format
 
     checkpoint_keys = _checkpoint_keys(checkpoint_keys)
 
@@ -254,8 +254,10 @@ def verify_parent_log_witness(
         inclusion = _inclusion_proof(parent.get("inclusion_proof"))
     except (KeyError, TypeError, ValueError):
         inclusion = None
+    parent_leaf = leaf_format(parent)
     if (
-        not _uint(entry_index)
+        parent_leaf is None
+        or not _uint(entry_index)
         or inclusion is None
         or inclusion.leaf_index != entry_index
         or (
@@ -263,7 +265,8 @@ def verify_parent_log_witness(
             and (
                 inclusion.size != parent_signed["mmr_size"]
                 or not verify_inclusion(
-                    bytes.fromhex(parent_signed["root"]), parent_signed["mmr_size"], entry_index, root, inclusion
+                    bytes.fromhex(parent_signed["root"]), parent_signed["mmr_size"], entry_index, root, inclusion,
+                    leaf_format=parent_leaf,
                 )
             )
         )
