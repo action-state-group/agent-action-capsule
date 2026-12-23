@@ -1333,6 +1333,7 @@ export function verificationCheckWords(
 const STOPPED_BEFORE_CHECKPOINT = new Set([
   "bundle_malformed",
   "completeness_certificate_invalid",
+  "leaf_format_invalid",
   "range_proof_invalid",
 ]);
 

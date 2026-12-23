@@ -308,7 +308,26 @@ export async function peerCall<T>(
   }
 }
 
+/** The MMR leaf formats `leaf` can name, as checkpointed-local-log names them. */
+export type LeafFormat = "mmr-profile-01" | "cll-02";
+
+/**
+ * The MMR leaf format `owner` (a certificate, or the `parent` block of
+ * `parent-log-witness/v1`) names in `leaf`: the older leaf when the member is
+ * absent, `undefined` for any other value, `null` included (Bundle -05 "The
+ * leaf of an entry"). A verifier computes this one format and never tries the
+ * other.
+ */
+export function leafFormatOf(
+  owner: Record<string, unknown>,
+): LeafFormat | undefined {
+  if (!Object.hasOwn(owner, "leaf")) return "cll-02";
+  const value = owner.leaf;
+  return value === "mmr-profile-01" || value === "cll-02" ? value : undefined;
+}
+
 export async function verifyProof(
+  leafFormat: LeafFormat,
   root: Uint8Array,
   identity: string,
   proof: MmrInclusionProof,
@@ -328,6 +347,7 @@ export async function verifyProof(
       BigInt(leafIndex),
       identity,
       flattened,
+      leafFormat,
     );
   });
 }
