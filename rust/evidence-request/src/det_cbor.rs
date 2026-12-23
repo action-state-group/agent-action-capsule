@@ -141,6 +141,47 @@ pub(crate) fn nests_too_deep(data: &[u8]) -> bool {
     false
 }
 
+/// The deterministic encoding of a request map given in the JSON data model,
+/// or `None` for a value [`check`] would refuse: a number other than an
+/// integer from 0 to 2^53 - 1, or nesting deeper than [`MAX_NESTING`].
+pub(crate) fn encode(value: &serde_json::Value) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    ciborium::into_writer(&deterministic(value, 0)?, &mut out)
+        .expect("writing to a Vec never fails");
+    Some(out)
+}
+
+/// `value` as a CBOR item with every map's keys in the bytewise order of
+/// their encodings: for text keys, shorter first, then by their bytes.
+fn deterministic(value: &serde_json::Value, depth: usize) -> Option<ciborium::Value> {
+    use ciborium::Value as C;
+    use serde_json::Value as J;
+    if matches!(value, J::Array(_) | J::Object(_)) && depth >= MAX_NESTING {
+        return None;
+    }
+    Some(match value {
+        J::Null => C::Null,
+        J::Bool(b) => C::Bool(*b),
+        J::Number(n) => C::Integer(n.as_u64().filter(|n| *n <= MAX_INTEGER)?.into()),
+        J::String(s) => C::Text(s.clone()),
+        J::Array(a) => C::Array(
+            a.iter()
+                .map(|v| deterministic(v, depth + 1))
+                .collect::<Option<_>>()?,
+        ),
+        J::Object(o) => {
+            let mut members: Vec<_> = o.iter().collect();
+            members.sort_by_key(|(k, _)| (k.len(), k.as_bytes()));
+            C::Map(
+                members
+                    .into_iter()
+                    .map(|(k, v)| Some((C::Text(k.clone()), deterministic(v, depth + 1)?)))
+                    .collect::<Option<_>>()?,
+            )
+        }
+    })
+}
+
 /// The largest integer accepted: 2^53 - 1.
 const MAX_INTEGER: u64 = (1 << 53) - 1;
 

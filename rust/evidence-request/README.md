@@ -7,7 +7,7 @@ refusal, or the requester's own record that nothing arrived.
 
 | Module | What |
 | --- | --- |
-| `request` | parse a request in its JSON or CBOR binding (CBOR in core deterministic encoding only, 0.0.4) and check it: the six subject forms and -03's `checkpoint_range`, exactly one coverage member, the optional fields; the exact refusal reason when it is not well formed |
+| `request` | parse a request in its JSON or CBOR binding (CBOR in core deterministic encoding only, 0.0.4) and check it: the six subject forms and -03's `checkpoint_range`, exactly one coverage member, the optional fields; the exact refusal reason when it is not well formed; `encode_cbor` writes a request map in that encoding (unreleased) |
 | `digest` | the request digest: SHA-256 over the bytes as received |
 | `resolve` | exact-match resolution against a responder's holdings (the `Responder` trait): the anchor to serve under, or the most specific refusal reason |
 | `refusal` | sign a refusal; check a received one (signature, registry and conformance, reported separately); under `evidence-interop/2`, sign and check one with a signed `policy_digest` (unreleased) |
@@ -16,7 +16,7 @@ refusal, or the requester's own record that nothing arrived.
 | `retention` | retention commitments and the breach table |
 | `unavailable_window` (unreleased) | -02 §4.7 unavailable-window statements: which ones a reader recognizes (well formed, signed by the responder, registered by an accepted receipt), and how it shows an absence one covers |
 | `receipt` (0.0.3) | check RFC 9162 Ed25519 receipt form and authenticate any matching inclusion proof under a pinned service key |
-| `envelope` (0.2.0) | the interop profile's artifact envelope (`evidence-interop/0` §6.2): sign it, encode it in either binding, read a reply as carried, and accept it as a responder's answer to your request |
+| `envelope` (0.2.0) | the interop profile's artifact envelope (`evidence-interop/0` §6.2): sign it, encode it in either binding, read a reply as carried, and accept it as a responder's answer to your request; carry unsigned `witness_receipts` beside it (unreleased) |
 | `cll_material` (0.2.0, feature `cll`) | check the Checkpointed Local Log verification material an envelope carries (profile §6.2.1, `anchor_inclusion`) |
 | `acceptance` (unreleased, feature `acceptance`) | the interop profile's acceptance records and receipts (§11.1): sign them, read them as both parties must, and evaluate the §11.1.7 properties and the §11.1.8 finding. The profile's, not the request protocol's; it lives beside the profile's envelope |
 | `controller_binding` (unreleased, feature `controller-binding`) | Controller Binding v0 (`spec/controller-binding-v0.md`), which the profile's issuer independence uses (§6.7.4): a binding record's properties, with `ed25519`, `bip340` (Nostr) and `p256` keys, revocation statements and a revocation list declared complete, whether the binding applies to a pair, and the `issuer_independence` it gives |
@@ -70,6 +70,18 @@ request digest, and checks the signature, the artifact digest and each
 verification item's digest. Whether the material proves the artifact under
 the anchor is `cll_material::check_anchor_inclusion` (feature `cll`), which
 takes your policy for the log's key.
+
+To ask in CBOR, `request::encode_cbor` takes the request map with its JSON
+member names, `profile` included, and returns the deterministic octets to
+send; take the request digest over those octets.
+
+A reply in either binding may carry witness Receipts beside the envelope, as
+an unsigned top-level `witness_receipts` member:
+`Envelope::encode_with_witness_receipts` writes it and
+`envelope::witness_receipts` reads it. No signature covers it and
+`parse_reply` ignores it, so check each Receipt under a witness key you trust.
+The member is this crate's extension: the interop profile does not define it,
+so another implementation may not read it.
 
 Building an artifact from a store or a log is the responder's business. A
 Checkpointed Local Log responder is the `evidencebook` crate; 0.1.0's
