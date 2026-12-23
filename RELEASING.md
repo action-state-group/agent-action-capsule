@@ -14,6 +14,7 @@ pull request, and merging it tags and publishes. The packages are listed in
 | `crates/agent-action-capsule` | `rust/agent-action-capsule/Cargo.toml` and `rust/Cargo.lock` | `crates/agent-action-capsule-v<version>` | `publish-rust.yml` | `crates-io` (tag rule `crates/*-v*`) |
 | `crates/evidence-request` | `rust/evidence-request/Cargo.toml` and `rust/Cargo.lock` | `crates/evidence-request-v<version>` | `publish-rust.yml` | `crates-io` (tag rule `crates/*-v*`) |
 | `crates/evidence-result` | `rust/evidence-result/Cargo.toml` and `rust/Cargo.lock` | `crates/evidence-result-v<version>` | `publish-rust.yml` | `crates-io` (tag rule `crates/*-v*`) |
+| `crates/evidence-result` | `rust/evidence-result/Cargo.toml` and `rust/Cargo.lock` | `crates/evidence-result-v<version>` | `publish-rust.yml` | `crates-io` (tag rule `crates/*-v*`) |
 
 The prefix is only on the Git tag. The registry version stays plain (`0.8.0`).
 Python releases up to 0.7.0 were tagged bare `v<version>` (`v0.0.3` to
@@ -120,13 +121,11 @@ does not exist yet. That failure is expected: an owner then runs
 out, and configures the Trusted Publisher. Do not re-run the failed run after
 the manual publish; its check rejects a version crates.io already has.
 
-`evidence-result` 0.1.0 goes the same way as `evidence-request` 0.1.0 below:
-an owner uploads it by hand from the merge commit of #1100, pushes
-`crates/evidence-result-v0.1.0` on that commit, and its `releases.json` entry
-is added afterwards. That tag's publish run fails, because `publish-rust.yml`
-at that commit does not list the crate yet; do not re-run it. The owner also
-configures the crate's Trusted Publisher right after the upload; without it
-the next release fails at the OIDC step.
+`evidence-result` 0.1.0 went the same way as `evidence-request` 0.1.0 below:
+uploaded by hand from the merge commit of #1100 and tagged
+`crates/evidence-result-v0.1.0` on it, with its `releases.json` entry added
+afterwards. That tag's publish run failed, because `publish-rust.yml` at that
+commit did not list the crate yet.
 
 `evidence-request` 0.1.0 differs: its manifest reached `main` (#264) before
 its `releases.json` entry, so merging the entry is not a version change and
