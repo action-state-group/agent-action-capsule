@@ -65,6 +65,19 @@ function hashPosPair(
   return sha256(data);
 }
 
+/**
+ * The leaf at zero-based MMR index `i` for a logged entry, with empty
+ * ts-leaf-data (MMR §4.3; CLL §3; profile P-75):
+ * SHA-256(0x00 || pos || SHA-256("") || E), pos being i + 1.
+ */
+function leafValue(i: bigint, entry: Uint8Array): Uint8Array {
+  const data = new Uint8Array(41 + entry.length);
+  new DataView(data.buffer).setBigUint64(1, i + 1n);
+  data.set(sha256(new Uint8Array(0)), 9);
+  data.set(entry, 41);
+  return sha256(data);
+}
+
 function includedRoot(
   i: bigint,
   node: Uint8Array,
@@ -243,9 +256,7 @@ export function inclusionFailure(
   if (index >= size) return "index is not below log_size";
   if (BigInt(path.length) > MAX_HEIGHT)
     return "the inclusion path is longer than any MMR can have";
-  const leaf = new Uint8Array(1 + entry.length);
-  leaf.set(entry, 1);
-  const root = includedRoot(index, sha256(leaf), path);
+  const root = includedRoot(index, leafValue(index, entry), path);
   return peaks.some((peak) => equalBytes(peak, root))
     ? undefined
     : "the inclusion path reaches no peak of commitment";

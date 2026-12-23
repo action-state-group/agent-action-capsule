@@ -101,6 +101,11 @@ def consistent_roots(size_from: int, size_to: int, accumulator: Sequence[bytes],
     return roots
 
 
-def leaf_value(entry: bytes) -> bytes:
-    """The profile's leaf for a logged entry: SHA-256(0x00 || E) (profile §6.2.1, P-31)."""
-    return hashlib.sha256(b"\x00" + entry).digest()
+_NO_METADATA = hashlib.sha256(b"").digest()
+
+
+def leaf_value(i: int, entry: bytes) -> bytes:
+    """The leaf at zero-based MMR index ``i`` for a logged entry, with empty ts-leaf-data (MMR §4.3;
+    CLL §3; profile P-75): SHA-256(0x00 || pos || SHA-256("") || E), pos being i + 1 as 8
+    big-endian octets."""
+    return hashlib.sha256(b"\x00" + (i + 1).to_bytes(8, "big") + _NO_METADATA + entry).digest()

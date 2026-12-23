@@ -1705,7 +1705,8 @@ class _Hc2Log:
         self.sizes: list[int] = []
         for n in range(leaves):
             entry = hashlib.sha256(f"{DRAFT_03} history_card/2 vectors: entry {n}".encode()).digest()
-            self.db.append(hashlib.sha256(b"\x00" + entry).digest())
+            self.db.append(hashlib.sha256(b"\x00" + (len(self.db) + 1).to_bytes(8, "big")
+                                          + hashlib.sha256(b"").digest() + entry).digest())
             g = 0
             while _mmr_height(len(self.db)) > g:
                 i = len(self.db)

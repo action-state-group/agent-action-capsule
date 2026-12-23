@@ -606,6 +606,17 @@ func TestPolicyDisclose(t *testing.T) {
 	}
 }
 
+// The leaf values of MMR -01 Appendix A with empty ts-leaf-data.
+func TestCLLLeafValueIsTheDraftsLeaf(t *testing.T) {
+	entry := sha256.Sum256([]byte("content-1"))
+	for index, want := range map[uint64]string{
+		0: "60221d6ea9c3744053e7d4d82925dfef8c95e2dc23b89a19000b83a020a34823",
+		7: "3c3d7e81366a85002245413041b304e7fa4e9f4b2b1909bed538b85484848293",
+	} {
+		assert.Equal(t, want, hex.EncodeToString(er.CLLLeafValue(index, entry[:])), "index %d", index)
+	}
+}
+
 // The MMR helpers and the CLL material checks agree with the Checkpointed
 // Local Log's own tree: every leaf's inclusion proof reaches a peak, every
 // consistency proof reaches the later peaks, and a changed octet fails.
@@ -617,8 +628,9 @@ func TestCLLMaterialAgainstTheLogTree(t *testing.T) {
 	for i := range 13 {
 		entry := sha256.Sum256([]byte{byte(i)})
 		entries = append(entries, entry[:])
-		leaf := sha256.Sum256(append([]byte{0}, entry[:]...))
-		_, err := tree.AppendLeafValue(leaf[:])
+		leaf, err := mmr.LeafValue(tree.Size(), nil, entry[:])
+		require.NoError(t, err)
+		_, err = tree.AppendLeafValue(leaf)
 		require.NoError(t, err)
 		sizes = append(sizes, tree.Size())
 	}

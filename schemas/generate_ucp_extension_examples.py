@@ -252,7 +252,7 @@ def record_log(entries: list[bytes], *, header_extra: dict | None = None, cwt_ex
     leaf_index: list[int] = []
     for e in entries:
         leaf_index.append(len(db))
-        db.append(hashlib.sha256(b"\x00" + e).digest())
+        db.append(mmr.leaf(len(db), e))
         g = 0
         while mmr.index_height(len(db)) > g:
             i = len(db)

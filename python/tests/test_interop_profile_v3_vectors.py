@@ -371,7 +371,7 @@ class Verifier:
             return "FAIL"
         if index_height(idx) != 0 or idx >= ls:
             return "FAIL"
-        if included_root(idx, sha(b"\x00" + bytes.fromhex(env["artifact_digest"])), path) not in commit:
+        if included_root(idx, sha(b"\x00" + (idx + 1).to_bytes(8, "big") + sha(b"") + bytes.fromhex(env["artifact_digest"])), path) not in commit:
             return "FAIL"
         return "PASS"
 

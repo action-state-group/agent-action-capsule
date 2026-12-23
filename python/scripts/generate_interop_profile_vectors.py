@@ -222,9 +222,9 @@ def included_root(i: int, node: bytes, proof: list[bytes]) -> bytes:
     return root
 
 
-def leaf(_position: int, entry: bytes) -> bytes:
-    """The leaf value of ``entry`` at node index ``_position``: SHA-256(0x00 || E) (§6.2.1, P-75)."""
-    return sha(b"\x00" + entry)
+def leaf(index: int, entry: bytes) -> bytes:
+    """The leaf of ``entry`` at node index ``index``: SHA-256(0x00 || pos || SHA-256("") || E) (§6.2.1, P-75)."""
+    return sha(b"\x00" + (index + 1).to_bytes(8, "big") + sha(b"") + entry)
 
 
 def cose_sign1(header: dict, claims: dict, signer: Callable[[bytes], bytes], unprotected: dict | None = None) -> bytes:
@@ -234,14 +234,20 @@ def cose_sign1(header: dict, claims: dict, signer: Callable[[bytes], bytes], unp
     return b"\xd2" + cbor([protected, unprotected or {}, payload, signature])
 
 
-def build_log(entries: list[bytes], prev_entries: int, sub: str) -> dict:
+def older_leaf(_index: int, entry: bytes) -> bytes:
+    """The leaf the superseded revisions read, SHA-256(0x00 || E) (P-75)."""
+    return sha(b"\x00" + entry)
+
+
+def build_log(entries: list[bytes], prev_entries: int, sub: str,
+              leaf_of: Callable[[int, bytes], bytes] = leaf) -> dict:
     """A Checkpointed Local Log over ``entries`` and its CLL -04 checkpoint (§6.2.1)."""
     db: list[bytes] = []
     leaf_index = []
     sizes = {}
     for n, e in enumerate(entries):
         leaf_index.append(len(db))
-        db.append(leaf(len(db), e))
+        db.append(leaf_of(len(db), e))
         g = 0
         while index_height(len(db)) > g:
             i = len(db)
@@ -290,8 +296,8 @@ _entries1[2] = sha(ARTIFACT)
 LOG1 = build_log(_entries1, 3, "evidence-stream-1")
 ANCHOR1 = shx(LOG1["checkpoint"])
 MATERIAL1 = material(LOG1, 2)
-assert ANCHOR1 == "6a1c8376e5e2a81e20f17812610a430866af39073990116a502a5fc5f9d7f8ab", "§10.1 drifted"
-assert shx(MATERIAL1[1][1]) == "013ac5a3bdff9cf62a3ea2816b3cd197151930f6dd49d67d9286f12c3c47527a"
+assert ANCHOR1 == "da7f35d32e7da4966bbad6f841134c153c38811d7da656a5374159a29c7cd8f7", "§10.1 drifted"
+assert shx(MATERIAL1[1][1]) == "c4a8de4a9df4d6e38f7f3edbbfa1e9e3ee556882f8d9ed58add048fa9338ecb4"
 
 # A carried foreign object (§5.1, §8.1 rows 5 and 6): a JWS compact serialization (RFC 7515)
 # signed with EdDSA (RFC 8037), carried verbatim as a JSON string inside the Artifact.
@@ -523,8 +529,8 @@ def proofs_of(mat: list[tuple[str, bytes]]) -> list[dict]:
 
 
 # The envelope signature §10.1 prints.
-SECTION_10_1_SIG = ("a2d76707af68fab317cb4b4cf623c1631879c2c91658a668942fa20eda8ad8b2"
-                    "b0c98245c834a5270a8ab919807212aa8d059cfcb224b236d80a5ab9ab93ba04")
+SECTION_10_1_SIG = ("123a22297a41556f81426d7d89dde38432dc870fa2bcdd39b1780bd4cd5a7bff"
+                    "a134ffdbfdee2d884747aae46bebe5817e07115c748fa556331c0ae0916ec70e")
 
 
 # §6.3 (P-69): the SHA-256 of a responder's signed policy file, as label digests.

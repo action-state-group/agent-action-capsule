@@ -781,7 +781,7 @@ form, with this note's own rule for the logged entry:
   form (interop-profile-v3 §5.2), and `cadence`, when present, a positive integer.
 - `inclusion_proof`: a `cll-inclusion-proof` (§6.2.1) for the entry E, the 32 raw octets of the
   record's `capsule_id`. This is this note's rule, not §6.2.1's: there the entry is an
-  artifact's digest. The leaf is SHA-256(0x00 || E), as there.
+  artifact's digest. The leaf value is computed from E as there.
 - `receipts`: one or more `cll-witness-receipt` (§6.2.2), each a Receipt over the anchor digest
   of `checkpoint`, SHA-256 over its octets. For a public file each carries in its protected header
   only `alg`, `vds`, optionally `kid` (32 octets) and optionally CWT_Claims holding only `iat`, a

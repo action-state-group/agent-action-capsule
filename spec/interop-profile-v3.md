@@ -529,9 +529,10 @@ procedure below recomputes a node of the signed commitment from it [MMR §6.1].
 artifact, and the leaf [P-31; P-75]:
 
 - the entry E for an artifact is the 32 raw octets of `artifact_digest`;
-- the leaf value is SHA-256(0x00 || E). This is the leaf the CLL libraries write by default, and an
-  exception to CLL -04: [CLL §3] fixes a leaf that also commits the entry's position. A log built
-  with that leaf fails step 13 below.
+- the leaf value is `leaf_value(index, "", E)` [MMR §4.3], as [CLL §3] fixes it: SHA-256(0x00 || pos
+  || SHA-256("") || E), where pos is the leaf's MMR node index plus one, as 8 big-endian octets. A
+  log built with the leaf SHA-256(0x00 || E), which CLL -02 fixes and the superseded
+  revisions of this profile read, fails step 13 below.
 
 **Scope.** These kinds prove one artifact that is one log entry: the `record` subject, with no
 `derivation`, whose record digest is the artifact's own digest (`subject.record` equal to
@@ -616,7 +617,7 @@ decides. Each status means what §7.1 says. MMR's functions are used as MMR defi
       sizes, and all paths that lead to one peak produce the same value.
 13. Inclusion. Decode the inclusion proof; if it is malformed, `FAIL`. If `index` is not a leaf, or
     is not below `log_size`: `FAIL`. Compute
-    `r = included_root(index, SHA-256(0x00 || E), inclusion-path)`. If `r` is not one of the peaks
+    `r = included_root(index, leaf_value(index, "", E), inclusion-path)`. If `r` is not one of the peaks
     in `commitment`: `FAIL` [MMR; P-31].
 14. Otherwise: `PASS`. `method` names the pinned drafts and the checks run, for example
     `CLL-04 checkpoint (Ed25519) + MMR-01 inclusion`.
@@ -1490,23 +1491,23 @@ Every value is reproducible. The log key is derived from the seed
 is `SHA-256("evidence-interop/0 worked example: log entry k")`, except that E<sub>2</sub> is the
 artifact digest. The labels keep their `evidence-interop/0` text in this revision, so every
 revision shares the key and the entries below. Each leaf value is
-SHA-256(0x00 || E<sub>k</sub>), and interior nodes follow [MMR §9.2].
+`leaf_value(i, "", E`<sub>k</sub>`)` at its node index i (§6.2.1), and interior nodes follow [MMR §9.2].
 
 ```
 log key seed     996d8b3da69fec3bb7d43956f2ea30228ce427628e17f90f75b8c31dc2670f6f
 log key (kid)    c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af
 entry E2         2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244
-node 0   9dd6fa16eda8001ef682c41b1a85486abbfa7d3c6671f0e1b67188ac711c5c13
-node 1   c350182577d6c73e06e21cd8b495cd64b2ff6c065b5248e7eb58f8c61671f466
-node 2   17752cda0f5ae552687612bfe2edb35ce414b769d27de369b3860e04475c2e1f
-node 3   614c868161c3d559bf541d1966141ea1b7269da3c4215504eda9fd4882263f8d
-node 4   4533a265601326452641c2c27001175afc7c240733ffa9f4ed7a8fb535233d75
-node 5   5fd6bcdffa11db57a68be512c36d09ce0abd0044845724b6379d1c77e1af8edc
-node 6   361efe575f427af6b6cee7de0f21a4c5ac4bb768741ba10495ca03023d854a22
-node 7   b3d51096fbe67bc5e7c8da6703552171684e4427ff2db63628019665a2e8a81a
-node 8   a85021d96677a01944104a0b618836427db205a81734bd2d04c3d88f18402c9b
-node 9   00606ac0b2fbff9aea2afaee91782d5fdf59b23c6c1dc80faf18528094c8a5d3
-node 10  41c3925fe360c20b027ba9429cd61455902efb32b1096e3d412d1eeb42184d3f
+node 0   52885e6b1c24fa9539b9087fd53605273ca18a7d381ca4d69f275c14c93f3234
+node 1   55fd3164b984932ba0a930e41278fe596adfbf7fbf148b7f45f30c31fdbf27b0
+node 2   1cb5dd8605504187e9934e441ec3ea660f91e1133cd4f2244be8f68dc4ec1b8c
+node 3   09876001e8ca79d6c28a08a586767ed2ad62dc64d43423aa76d5f85c5e2c1d26
+node 4   09e9a3ac232793687b9a3a981a79dc8b281a512831f3005957a407a987dfc7e9
+node 5   7dcf4dc738f5fa68a50c27da0eee4fa4b2a8487fc9c7a1727acdcbd68d12826c
+node 6   96b13ee66485468f1492d74237b521735739e63c90ea3c21c236b21ea84eddd5
+node 7   857839b723bd1724732d339b3db10bd1ec78885520fd7e61007bfc9b02d76bd1
+node 8   8d6b90d2ccb6c46554e54b2dfcff610a8ce4165c89db8fe4b0aafd560e7af33f
+node 9   6bdcf8f9e35de3fd5a01b884ef516363c5b76d4348dd0020805962b001fcb789
+node 10  7bd18ec09d667bf9c15d53debe3fad1d3a1f1d8c3cbecf41861e2bc896b0bfad
 ```
 
 The leaves are nodes 0, 1, 3, 4, 7, 8 and 10, and E<sub>2</sub>'s leaf is node 3. After three entries
@@ -1517,7 +1518,7 @@ and 10.
 node 10]]`, in hex:
 
 ```
-84040b828158205fd6bcdffa11db57a68be512c36d09ce0abd0044845724b6379d1c77e1af8edc8258204533a265601326452641c2c27001175afc7c240733ffa9f4ed7a8fb535233d75582017752cda0f5ae552687612bfe2edb35ce414b769d27de369b3860e04475c2e1f82582000606ac0b2fbff9aea2afaee91782d5fdf59b23c6c1dc80faf18528094c8a5d3582041c3925fe360c20b027ba9429cd61455902efb32b1096e3d412d1eeb42184d3f
+84040b828158207dcf4dc738f5fa68a50c27da0eee4fa4b2a8487fc9c7a1727acdcbd68d12826c82582009e9a3ac232793687b9a3a981a79dc8b281a512831f3005957a407a987dfc7e958201cb5dd8605504187e9934e441ec3ea660f91e1133cd4f2244be8f68dc4ec1b8c8258206bdcf8f9e35de3fd5a01b884ef516363c5b76d4348dd0020805962b001fcb78958207bd18ec09d667bf9c15d53debe3fad1d3a1f1d8c3cbecf41861e2bc896b0bfad
 ```
 
 Both old peaks, nodes 2 and 3, lead to node 6. Node 6 followed by the right-peaks, nodes 9 and 10,
@@ -1532,15 +1533,15 @@ key. The protected header is `{1: -8, 4: <log key>, 15: {1: "https://producer.ex
 checkpoint octets, in hex:
 
 ```
-d2845856a30127045820c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af0fa201781868747470733a2f2f70726f64756365722e6578616d706c65027165766964656e63652d73747265616d2d31a05901e4a9646b696e646e636c6c2d636865636b706f696e7467636164656e6365190e10686c6f675f73697a650b696973737565645f617474323032362d31302d31325430303a30303a30305a69707265765f73697a65046a636f6d6d69746d656e745860361efe575f427af6b6cee7de0f21a4c5ac4bb768741ba10495ca03023d854a2200606ac0b2fbff9aea2afaee91782d5fdf59b23c6c1dc80faf18528094c8a5d341c3925fe360c20b027ba9429cd61455902efb32b1096e3d412d1eeb42184d3f6a6c6561665f636f756e74076f707265765f636f6d6d69746d656e74584017752cda0f5ae552687612bfe2edb35ce414b769d27de369b3860e04475c2e1f614c868161c3d559bf541d1966141ea1b7269da3c4215504eda9fd4882263f8d71636f6e73697374656e63795f70726f6f6658b184040b828158205fd6bcdffa11db57a68be512c36d09ce0abd0044845724b6379d1c77e1af8edc8258204533a265601326452641c2c27001175afc7c240733ffa9f4ed7a8fb535233d75582017752cda0f5ae552687612bfe2edb35ce414b769d27de369b3860e04475c2e1f82582000606ac0b2fbff9aea2afaee91782d5fdf59b23c6c1dc80faf18528094c8a5d3582041c3925fe360c20b027ba9429cd61455902efb32b1096e3d412d1eeb42184d3f584085d914f4cb8813439fa3834f72a5eaa2a381c096f4b764da3131fd20a62421e78c40e2153a2bc2ecac8000304ade406de8f7b4793af6381867da510b44866808
+d2845856a30127045820c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af0fa201781868747470733a2f2f70726f64756365722e6578616d706c65027165766964656e63652d73747265616d2d31a05901e4a9646b696e646e636c6c2d636865636b706f696e7467636164656e6365190e10686c6f675f73697a650b696973737565645f617474323032362d31302d31325430303a30303a30305a69707265765f73697a65046a636f6d6d69746d656e74586096b13ee66485468f1492d74237b521735739e63c90ea3c21c236b21ea84eddd56bdcf8f9e35de3fd5a01b884ef516363c5b76d4348dd0020805962b001fcb7897bd18ec09d667bf9c15d53debe3fad1d3a1f1d8c3cbecf41861e2bc896b0bfad6a6c6561665f636f756e74076f707265765f636f6d6d69746d656e7458401cb5dd8605504187e9934e441ec3ea660f91e1133cd4f2244be8f68dc4ec1b8c09876001e8ca79d6c28a08a586767ed2ad62dc64d43423aa76d5f85c5e2c1d2671636f6e73697374656e63795f70726f6f6658b184040b828158207dcf4dc738f5fa68a50c27da0eee4fa4b2a8487fc9c7a1727acdcbd68d12826c82582009e9a3ac232793687b9a3a981a79dc8b281a512831f3005957a407a987dfc7e958201cb5dd8605504187e9934e441ec3ea660f91e1133cd4f2244be8f68dc4ec1b8c8258206bdcf8f9e35de3fd5a01b884ef516363c5b76d4348dd0020805962b001fcb78958207bd18ec09d667bf9c15d53debe3fad1d3a1f1d8c3cbecf41861e2bc896b0bfad58402345a83698ba3b8d66e2c8427c53187e251382374251fd2d2c1c14b78baf16b344f1408fb0a5897d62c1ff00f55c42319d8c4c759315d503e85ac3380df39f00
 ```
 
-Their SHA-256, the anchor digest A<sub>C</sub>, is `6a1c8376e5e2a81e20f17812610a430866af39073990116a502a5fc5f9d7f8ab`.
+Their SHA-256, the anchor digest A<sub>C</sub>, is `da7f35d32e7da4966bbad6f841134c153c38811d7da656a5374159a29c7cd8f7`.
 
 **The inclusion proof** is `[3, [node 4, node 2]]`, in hex:
 
 ```
-82038258204533a265601326452641c2c27001175afc7c240733ffa9f4ed7a8fb535233d75582017752cda0f5ae552687612bfe2edb35ce414b769d27de369b3860e04475c2e1f
+820382582009e9a3ac232793687b9a3a981a79dc8b281a512831f3005957a407a987dfc7e958201cb5dd8605504187e9934e441ec3ea660f91e1133cd4f2244be8f68dc4ec1b8c
 ```
 
 `included_root(3, leaf of E2, [node 4, node 2])` gives node 6, the first peak in `commitment`.
@@ -1548,49 +1549,49 @@ Their SHA-256, the anchor digest A<sub>C</sub>, is `6a1c8376e5e2a81e20f17812610a
 **Request C, JSON binding.** It pins the checkpoint and names the artifact's record digest:
 
 ```
-{"coverage":{"expected_pin":"6a1c8376e5e2a81e20f17812610a430866af39073990116a502a5fc5f9d7f8ab"},"nonce":"2026-10-12T00:00:10Z/c","profile":"evidence-interop/3","subject":{"record":"2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244"}}
+{"coverage":{"expected_pin":"da7f35d32e7da4966bbad6f841134c153c38811d7da656a5374159a29c7cd8f7"},"nonce":"2026-10-12T00:00:10Z/c","profile":"evidence-interop/3","subject":{"record":"2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244"}}
 ```
 
-request digest `2b38141ca681a3faab4efd129bdee1fc865c71a1212383a211f6e34cc9afcc15`
+request digest `9510b0a5de26149059346f22c5994cc7df71ed57784f4c8e27456679975588d0`
 
 **Envelope for request C.** Signing input:
 
 ```
-{"anchor":{"digest":"6a1c8376e5e2a81e20f17812610a430866af39073990116a502a5fc5f9d7f8ab"},"artifact_digest":"2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244","issued_at":"2026-10-12T00:00:11Z","profile":"evidence-interop/3","request_digest":"2b38141ca681a3faab4efd129bdee1fc865c71a1212383a211f6e34cc9afcc15","responder":"e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117","subject":{"record":"2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244"},"verification":[{"digest":"6a1c8376e5e2a81e20f17812610a430866af39073990116a502a5fc5f9d7f8ab","kind":"cll-checkpoint"},{"digest":"013ac5a3bdff9cf62a3ea2816b3cd197151930f6dd49d67d9286f12c3c47527a","kind":"cll-inclusion-proof"}]}
+{"anchor":{"digest":"da7f35d32e7da4966bbad6f841134c153c38811d7da656a5374159a29c7cd8f7"},"artifact_digest":"2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244","issued_at":"2026-10-12T00:00:11Z","profile":"evidence-interop/3","request_digest":"9510b0a5de26149059346f22c5994cc7df71ed57784f4c8e27456679975588d0","responder":"e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117","subject":{"record":"2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244"},"verification":[{"digest":"da7f35d32e7da4966bbad6f841134c153c38811d7da656a5374159a29c7cd8f7","kind":"cll-checkpoint"},{"digest":"c4a8de4a9df4d6e38f7f3edbbfa1e9e3ee556882f8d9ed58add048fa9338ecb4","kind":"cll-inclusion-proof"}]}
 ```
 
-`sig` = `a2d76707af68fab317cb4b4cf623c1631879c2c91658a668942fa20eda8ad8b2b0c98245c834a5270a8ab919807212aa8d059cfcb224b236d80a5ab9ab93ba04`
+`sig` = `123a22297a41556f81426d7d89dde38432dc870fa2bcdd39b1780bd4cd5a7bffa134ffdbfdee2d884747aae46bebe5817e07115c748fa556331c0ae0916ec70e`
 
 The complete response object for request C, in the JSON binding:
 
 ```json
 {
  "anchor": {
-  "digest": "6a1c8376e5e2a81e20f17812610a430866af39073990116a502a5fc5f9d7f8ab"
+  "digest": "da7f35d32e7da4966bbad6f841134c153c38811d7da656a5374159a29c7cd8f7"
  },
  "artifact": "eyJleGFtcGxlIjoiZXZpZGVuY2UgcmVjb3JkIiwic2VxIjoxfQ",
  "artifact_digest": "2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244",
  "issued_at": "2026-10-12T00:00:11Z",
  "profile": "evidence-interop/3",
- "request_digest": "2b38141ca681a3faab4efd129bdee1fc865c71a1212383a211f6e34cc9afcc15",
+ "request_digest": "9510b0a5de26149059346f22c5994cc7df71ed57784f4c8e27456679975588d0",
  "responder": "e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117",
- "sig": "a2d76707af68fab317cb4b4cf623c1631879c2c91658a668942fa20eda8ad8b2b0c98245c834a5270a8ab919807212aa8d059cfcb224b236d80a5ab9ab93ba04",
+ "sig": "123a22297a41556f81426d7d89dde38432dc870fa2bcdd39b1780bd4cd5a7bffa134ffdbfdee2d884747aae46bebe5817e07115c748fa556331c0ae0916ec70e",
  "subject": {
   "record": "2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244"
  },
  "verification": [
   {
-   "digest": "6a1c8376e5e2a81e20f17812610a430866af39073990116a502a5fc5f9d7f8ab",
+   "digest": "da7f35d32e7da4966bbad6f841134c153c38811d7da656a5374159a29c7cd8f7",
    "kind": "cll-checkpoint"
   },
   {
-   "digest": "013ac5a3bdff9cf62a3ea2816b3cd197151930f6dd49d67d9286f12c3c47527a",
+   "digest": "c4a8de4a9df4d6e38f7f3edbbfa1e9e3ee556882f8d9ed58add048fa9338ecb4",
    "kind": "cll-inclusion-proof"
   }
  ],
  "verification_content": [
-  "0oRYVqMBJwRYIMgqz2bvK9wQYBdUS5GHPfvckvCWOwmdSbD2Ib7fduKvD6IBeBhodHRwczovL3Byb2R1Y2VyLmV4YW1wbGUCcWV2aWRlbmNlLXN0cmVhbS0xoFkB5Klka2luZG5jbGwtY2hlY2twb2ludGdjYWRlbmNlGQ4QaGxvZ19zaXplC2lpc3N1ZWRfYXR0MjAyNi0xMC0xMlQwMDowMDowMFppcHJldl9zaXplBGpjb21taXRtZW50WGA2Hv5XX0J69rbO594PIaTFrEu3aHQboQSVygMCPYVKIgBgasCy-_-a6ir67pF4LV_fWbI8bB3ID68YUoCUyKXTQcOSX-NgwgsCe6lCnNYUVZAu-zKxCW49QS0e60IYTT9qbGVhZl9jb3VudAdvcHJldl9jb21taXRtZW50WEAXdSzaD1rlUmh2Er_i7bNc5BS3adJ942mzhg4ER1wuH2FMhoFhw9VZv1QdGWYUHqG3Jp2jxCFVBO2p_UiCJj-NcWNvbnNpc3RlbmN5X3Byb29mWLGEBAuCgVggX9a83_oR21emi-USw20Jzgq9AESEVyS2N50cd-GvjtyCWCBFM6JlYBMmRSZBwsJwARda_HwkBzP_qfTteo-1NSM9dVggF3Us2g9a5VJodhK_4u2zXOQUt2nSfeNps4YOBEdcLh-CWCAAYGrAsvv_muoq-u6ReC1f31myPGwdyA-vGFKAlMil01ggQcOSX-NgwgsCe6lCnNYUVZAu-zKxCW49QS0e60IYTT9YQIXZFPTLiBNDn6ODT3Kl6qKjgcCW9Ldk2jEx_SCmJCHnjEDiFTorwuysgAAwSt5Abej3tHk69jgYZ9pRC0SGaAg",
-  "ggOCWCBFM6JlYBMmRSZBwsJwARda_HwkBzP_qfTteo-1NSM9dVggF3Us2g9a5VJodhK_4u2zXOQUt2nSfeNps4YOBEdcLh8"
+  "0oRYVqMBJwRYIMgqz2bvK9wQYBdUS5GHPfvckvCWOwmdSbD2Ib7fduKvD6IBeBhodHRwczovL3Byb2R1Y2VyLmV4YW1wbGUCcWV2aWRlbmNlLXN0cmVhbS0xoFkB5Klka2luZG5jbGwtY2hlY2twb2ludGdjYWRlbmNlGQ4QaGxvZ19zaXplC2lpc3N1ZWRfYXR0MjAyNi0xMC0xMlQwMDowMDowMFppcHJldl9zaXplBGpjb21taXRtZW50WGCWsT7mZIVGjxSS10I3tSFzVznmPJDqPCHCNrIeqE7d1Wvc-PnjXeP9WgG4hO9RY2PFt21DSN0AIIBZYrAB_LeJe9GOwJ1me_nBXVPevj-tHTofHYw8vs9Bhh4ryJawv61qbGVhZl9jb3VudAdvcHJldl9jb21taXRtZW50WEActd2GBVBBh-mTTkQew-pmD5HhEzzU8iRL6PaNxOwbjAmHYAHoynnWwooIpYZ2ftKtYtxk1DQjqnbV-FxeLB0mcWNvbnNpc3RlbmN5X3Byb29mWLGEBAuCgVggfc9Nxzj1-milDCfaDu5PpLKoSH_Jx6Fyes3L1o0SgmyCWCAJ6aOsIyeTaHuaOpgaedyLKBpRKDHzAFlXpAeph9_H6VggHLXdhgVQQYfpk05EHsPqZg-R4RM81PIkS-j2jcTsG4yCWCBr3Pj5413j_VoBuITvUWNjxbdtQ0jdACCAWWKwAfy3iVgge9GOwJ1me_nBXVPevj-tHTofHYw8vs9Bhh4ryJawv61YQCNFqDaYujuNZuLIQnxTGH4lE4I3QlH9LSwcFLeLrxazRPFAj7CliX1iwf8A9VxCMZ2MTHWTFdUD6FrDOA3znwA",
+  "ggOCWCAJ6aOsIyeTaHuaOpgaedyLKBpRKDHzAFlXpAeph9_H6VggHLXdhgVQQYfpk05EHsPqZg-R4RM81PIkS-j2jcTsG4w"
  ]
 }
 ```
@@ -1615,7 +1616,7 @@ accepts the log key for (`https://producer.example`, `evidence-stream-1`). It ru
 
 Every required envelope property is `PASS`, so §8.1 row 7 applies, and the contract evaluates the
 Artifact's content. The claim's `evidence[]` cites the artifact digest. Its `proofs[]` is
-`[{"kind": "inclusion_proof", "digest_alg": "SHA-256", "digest": "013ac5a3bdff9cf62a3ea2816b3cd197151930f6dd49d67d9286f12c3c47527a"}]`
+`[{"kind": "inclusion_proof", "digest_alg": "SHA-256", "digest": "c4a8de4a9df4d6e38f7f3edbbfa1e9e3ee556882f8d9ed58add048fa9338ecb4"}]`
 (§8.3).
 
 Changing any octet of the inclusion proof makes `verification_binding` `FAIL`. Re-signing the
@@ -1626,10 +1627,10 @@ answered request C with this refusal. Its policy digest is
 `SHA-256("evidence-interop/3 vectors: responder policy file")`. Signing input:
 
 ```
-{"issued_at":"2026-10-12T00:00:11Z","policy_digest":"c47befcb94c243564b662056ce8e743384afb6080d5b4fc82f3f6d3cb520b7f9","reason":"no_such_subject","request_digest":"2b38141ca681a3faab4efd129bdee1fc865c71a1212383a211f6e34cc9afcc15"}
+{"issued_at":"2026-10-12T00:00:11Z","policy_digest":"c47befcb94c243564b662056ce8e743384afb6080d5b4fc82f3f6d3cb520b7f9","reason":"no_such_subject","request_digest":"9510b0a5de26149059346f22c5994cc7df71ed57784f4c8e27456679975588d0"}
 ```
 
-`sig` = `ff70b725f598a8029a0484923102731bfe212cb5356409a19e057059710b241d1478fb940ba54bdc46425ab12a796a17cba02506627e99f99695835664a20508`
+`sig` = `eb37136edc41afc7e0f9b1426f61bce25e6f3068221db99a01fd0c5f4c16a953c542d7bc6256a3fd5e31284b6f9a1d2c361683ec59505b967c12a198b7d80c08`
 
 `key_id` is the responder key of §10. Without `policy_digest` the signing input would be the
 three ERV A7 members, as in §10.
@@ -3669,11 +3670,12 @@ where an earlier entry says otherwise, P-74 decides. P-75 is the leaf, and P-76 
   The superseded revisions keep their text. A verifier built from this one reports `profile_version`
   as `NOT_CHECKED` for an envelope of theirs that answers a request for it, and never reads the older
   checkpoint form.
-- **P-75** The leaf value SHA-256(0x00 || E) (§6.2.1). [CLL §3] fixes a leaf that also commits the
-  entry's position and an empty-metadata digest. The logs in use, and the CLL libraries by default,
-  write the older leaf, and an inclusion proof under one leaf does not verify under the other. This
-  revision therefore keeps the older leaf as its one exception to CLL -04. Moving to the leaf of
-  [CLL §3] is a change of byte rule and takes a new identifier (P-1).
+- **P-75** The leaf value is that of [CLL §3], which also commits the entry's position and an
+  empty-metadata digest (§6.2.1). The superseded revisions read the leaf SHA-256(0x00 || E), and an
+  inclusion proof under one leaf does not verify under the other, so an answer from a log written
+  with the older leaf fails `anchor_inclusion` under this revision. One log has one leaf, so such a
+  log is continued with the older leaf, and only a log started with this one answers under
+  `evidence-interop/3`.
 - **P-76** One obligation shape (§11.3.2). The schema the superseded revisions pin accepts an
   obligation requirement in two shapes, the native, pack-declared one and an abstract one, and states
   that the two have not been reconciled; P-52 left that open. The native shape was ruled the one

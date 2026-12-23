@@ -13,7 +13,7 @@
 //! - `cll-inclusion-proof`: deterministic CBOR of `[index, inclusion-path]`;
 //! - `record-preimage` and `record-header`, under `record_payload/1` only.
 //!
-//! The MMR hashing (a leaf is SHA-256(0x00 || entry), an interior node
+//! The MMR hashing (a leaf is MMR -01 `leaf_value` with empty ts-leaf-data, an interior node
 //! SHA-256(position || left || right)) comes
 //! from `checkpointed-local-log`, the reference implementation of the log;
 //! the walks of the pinned MMR revision (`included_root`,
@@ -28,7 +28,8 @@ use crate::envelope::{AnchorFreshness, Envelope};
 use crate::registry::{is_digest, DERIVATION_RECORD_PAYLOAD};
 use crate::request::{Derivation, Subject};
 use ciborium::Value as C;
-use cll::mmr::{height_at, interior_hash, leaf_hash, Hash};
+use cll::mmr::{height_at, interior_hash, Hash};
+use cll::profile01::leaf_value;
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -961,7 +962,8 @@ fn check_inclusion(
     if !path_fits(index, path.len()) {
         return Err("the path is longer than any MMR can have");
     }
-    let root = included_root(index, leaf_hash(entry), &path);
+    let leaf = leaf_value(index, &[], entry).map_err(|_| "the index is not a node of any MMR")?;
+    let root = included_root(index, leaf, &path);
     if peaks.contains(&root) {
         Ok(())
     } else {

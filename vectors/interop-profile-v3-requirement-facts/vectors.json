@@ -127,8 +127,8 @@
         "4db597ba4b1f714ce08604529d301887e01c127d2b4fbc2536f34e47ed78206c",
         "995ecf2d6d4f93dc330ee9264054843ee13145d243cac0fe4c1712d10b8b4de3"
       ],
-      "checkpoint_hex": "d2845856a30127045820c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af0fa201781868747470733a2f2f70726f64756365722e6578616d706c65027165766964656e63652d73747265616d2d31a05901e4a9646b696e646e636c6c2d636865636b706f696e7467636164656e6365190e10686c6f675f73697a650b696973737565645f617474323032362d31302d31325430303a30303a30305a69707265765f73697a65046a636f6d6d69746d656e745860361efe575f427af6b6cee7de0f21a4c5ac4bb768741ba10495ca03023d854a2200606ac0b2fbff9aea2afaee91782d5fdf59b23c6c1dc80faf18528094c8a5d341c3925fe360c20b027ba9429cd61455902efb32b1096e3d412d1eeb42184d3f6a6c6561665f636f756e74076f707265765f636f6d6d69746d656e74584017752cda0f5ae552687612bfe2edb35ce414b769d27de369b3860e04475c2e1f614c868161c3d559bf541d1966141ea1b7269da3c4215504eda9fd4882263f8d71636f6e73697374656e63795f70726f6f6658b184040b828158205fd6bcdffa11db57a68be512c36d09ce0abd0044845724b6379d1c77e1af8edc8258204533a265601326452641c2c27001175afc7c240733ffa9f4ed7a8fb535233d75582017752cda0f5ae552687612bfe2edb35ce414b769d27de369b3860e04475c2e1f82582000606ac0b2fbff9aea2afaee91782d5fdf59b23c6c1dc80faf18528094c8a5d3582041c3925fe360c20b027ba9429cd61455902efb32b1096e3d412d1eeb42184d3f584085d914f4cb8813439fa3834f72a5eaa2a381c096f4b764da3131fd20a62421e78c40e2153a2bc2ecac8000304ade406de8f7b4793af6381867da510b44866808",
-      "anchor_digest": "6a1c8376e5e2a81e20f17812610a430866af39073990116a502a5fc5f9d7f8ab"
+      "checkpoint_hex": "d2845856a30127045820c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af0fa201781868747470733a2f2f70726f64756365722e6578616d706c65027165766964656e63652d73747265616d2d31a05901e4a9646b696e646e636c6c2d636865636b706f696e7467636164656e6365190e10686c6f675f73697a650b696973737565645f617474323032362d31302d31325430303a30303a30305a69707265765f73697a65046a636f6d6d69746d656e74586096b13ee66485468f1492d74237b521735739e63c90ea3c21c236b21ea84eddd56bdcf8f9e35de3fd5a01b884ef516363c5b76d4348dd0020805962b001fcb7897bd18ec09d667bf9c15d53debe3fad1d3a1f1d8c3cbecf41861e2bc896b0bfad6a6c6561665f636f756e74076f707265765f636f6d6d69746d656e7458401cb5dd8605504187e9934e441ec3ea660f91e1133cd4f2244be8f68dc4ec1b8c09876001e8ca79d6c28a08a586767ed2ad62dc64d43423aa76d5f85c5e2c1d2671636f6e73697374656e63795f70726f6f6658b184040b828158207dcf4dc738f5fa68a50c27da0eee4fa4b2a8487fc9c7a1727acdcbd68d12826c82582009e9a3ac232793687b9a3a981a79dc8b281a512831f3005957a407a987dfc7e958201cb5dd8605504187e9934e441ec3ea660f91e1133cd4f2244be8f68dc4ec1b8c8258206bdcf8f9e35de3fd5a01b884ef516363c5b76d4348dd0020805962b001fcb78958207bd18ec09d667bf9c15d53debe3fad1d3a1f1d8c3cbecf41861e2bc896b0bfad58402345a83698ba3b8d66e2c8427c53187e251382374251fd2d2c1c14b78baf16b344f1408fb0a5897d62c1ff00f55c42319d8c4c759315d503e85ac3380df39f00",
+      "anchor_digest": "da7f35d32e7da4966bbad6f841134c153c38811d7da656a5374159a29c7cd8f7"
     }
   },
   "count": 2,
@@ -181,13 +181,13 @@
       "inputs": {
         "request": {
           "media_type": "application/json",
-          "octets_text": "{\"coverage\":{\"expected_pin\":\"6a1c8376e5e2a81e20f17812610a430866af39073990116a502a5fc5f9d7f8ab\"},\"nonce\":\"2026-10-12T00:02:10Z/facts-e\",\"profile\":\"evidence-interop/3\",\"subject\":{\"record\":\"2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244\"}}"
+          "octets_text": "{\"coverage\":{\"expected_pin\":\"da7f35d32e7da4966bbad6f841134c153c38811d7da656a5374159a29c7cd8f7\"},\"nonce\":\"2026-10-12T00:02:10Z/facts-e\",\"profile\":\"evidence-interop/3\",\"subject\":{\"record\":\"2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244\"}}"
         },
         "replies": [
           {
             "carriage": "http",
             "media_type": "application/json",
-            "octets_text": "{\"anchor\":{\"digest\":\"6a1c8376e5e2a81e20f17812610a430866af39073990116a502a5fc5f9d7f8ab\"},\"artifact\":\"eyJleGFtcGxlIjoiZXZpZGVuY2UgcmVjb3JkIiwic2VxIjoxfQ\",\"artifact_digest\":\"2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244\",\"issued_at\":\"2026-10-12T00:02:11Z\",\"profile\":\"evidence-interop/3\",\"request_digest\":\"5931186051bfb9c4412e670d4419f75dd94030f5dbc9c01853909c244a5e59a7\",\"responder\":\"e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117\",\"sig\":\"78e57c65e5ce736c8cc254c2782eeac9ca4fbe741e5c9da4c75359d8b6cfdce8598d5321b5f924d08dd6d40ec2053292a6ad0019daa931f979ed27fad66e260a\",\"subject\":{\"record\":\"2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244\"},\"verification\":[{\"digest\":\"6a1c8376e5e2a81e20f17812610a430866af39073990116a502a5fc5f9d7f8ab\",\"kind\":\"cll-checkpoint\"},{\"digest\":\"013ac5a3bdff9cf62a3ea2816b3cd197151930f6dd49d67d9286f12c3c47527a\",\"kind\":\"cll-inclusion-proof\"}],\"verification_content\":[\"0oRYVqMBJwRYIMgqz2bvK9wQYBdUS5GHPfvckvCWOwmdSbD2Ib7fduKvD6IBeBhodHRwczovL3Byb2R1Y2VyLmV4YW1wbGUCcWV2aWRlbmNlLXN0cmVhbS0xoFkB5Klka2luZG5jbGwtY2hlY2twb2ludGdjYWRlbmNlGQ4QaGxvZ19zaXplC2lpc3N1ZWRfYXR0MjAyNi0xMC0xMlQwMDowMDowMFppcHJldl9zaXplBGpjb21taXRtZW50WGA2Hv5XX0J69rbO594PIaTFrEu3aHQboQSVygMCPYVKIgBgasCy-_-a6ir67pF4LV_fWbI8bB3ID68YUoCUyKXTQcOSX-NgwgsCe6lCnNYUVZAu-zKxCW49QS0e60IYTT9qbGVhZl9jb3VudAdvcHJldl9jb21taXRtZW50WEAXdSzaD1rlUmh2Er_i7bNc5BS3adJ942mzhg4ER1wuH2FMhoFhw9VZv1QdGWYUHqG3Jp2jxCFVBO2p_UiCJj-NcWNvbnNpc3RlbmN5X3Byb29mWLGEBAuCgVggX9a83_oR21emi-USw20Jzgq9AESEVyS2N50cd-GvjtyCWCBFM6JlYBMmRSZBwsJwARda_HwkBzP_qfTteo-1NSM9dVggF3Us2g9a5VJodhK_4u2zXOQUt2nSfeNps4YOBEdcLh-CWCAAYGrAsvv_muoq-u6ReC1f31myPGwdyA-vGFKAlMil01ggQcOSX-NgwgsCe6lCnNYUVZAu-zKxCW49QS0e60IYTT9YQIXZFPTLiBNDn6ODT3Kl6qKjgcCW9Ldk2jEx_SCmJCHnjEDiFTorwuysgAAwSt5Abej3tHk69jgYZ9pRC0SGaAg\",\"ggOCWCBFM6JlYBMmRSZBwsJwARda_HwkBzP_qfTteo-1NSM9dVggF3Us2g9a5VJodhK_4u2zXOQUt2nSfeNps4YOBEdcLh8\"]}"
+            "octets_text": "{\"anchor\":{\"digest\":\"da7f35d32e7da4966bbad6f841134c153c38811d7da656a5374159a29c7cd8f7\"},\"artifact\":\"eyJleGFtcGxlIjoiZXZpZGVuY2UgcmVjb3JkIiwic2VxIjoxfQ\",\"artifact_digest\":\"2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244\",\"issued_at\":\"2026-10-12T00:02:11Z\",\"profile\":\"evidence-interop/3\",\"request_digest\":\"1952ca578eed77f21e1c519267114b8c07f54e201511d8764e4ebbecb602cac5\",\"responder\":\"e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117\",\"sig\":\"35efb5ed961f15a24e6e2516a511578b03b826fed7ddce47479868daf46a80f5cff0eaeef889777c58f6d30fc5dc12ef57aaa626d772ae318d6ea618cb1bed03\",\"subject\":{\"record\":\"2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244\"},\"verification\":[{\"digest\":\"da7f35d32e7da4966bbad6f841134c153c38811d7da656a5374159a29c7cd8f7\",\"kind\":\"cll-checkpoint\"},{\"digest\":\"c4a8de4a9df4d6e38f7f3edbbfa1e9e3ee556882f8d9ed58add048fa9338ecb4\",\"kind\":\"cll-inclusion-proof\"}],\"verification_content\":[\"0oRYVqMBJwRYIMgqz2bvK9wQYBdUS5GHPfvckvCWOwmdSbD2Ib7fduKvD6IBeBhodHRwczovL3Byb2R1Y2VyLmV4YW1wbGUCcWV2aWRlbmNlLXN0cmVhbS0xoFkB5Klka2luZG5jbGwtY2hlY2twb2ludGdjYWRlbmNlGQ4QaGxvZ19zaXplC2lpc3N1ZWRfYXR0MjAyNi0xMC0xMlQwMDowMDowMFppcHJldl9zaXplBGpjb21taXRtZW50WGCWsT7mZIVGjxSS10I3tSFzVznmPJDqPCHCNrIeqE7d1Wvc-PnjXeP9WgG4hO9RY2PFt21DSN0AIIBZYrAB_LeJe9GOwJ1me_nBXVPevj-tHTofHYw8vs9Bhh4ryJawv61qbGVhZl9jb3VudAdvcHJldl9jb21taXRtZW50WEActd2GBVBBh-mTTkQew-pmD5HhEzzU8iRL6PaNxOwbjAmHYAHoynnWwooIpYZ2ftKtYtxk1DQjqnbV-FxeLB0mcWNvbnNpc3RlbmN5X3Byb29mWLGEBAuCgVggfc9Nxzj1-milDCfaDu5PpLKoSH_Jx6Fyes3L1o0SgmyCWCAJ6aOsIyeTaHuaOpgaedyLKBpRKDHzAFlXpAeph9_H6VggHLXdhgVQQYfpk05EHsPqZg-R4RM81PIkS-j2jcTsG4yCWCBr3Pj5413j_VoBuITvUWNjxbdtQ0jdACCAWWKwAfy3iVgge9GOwJ1me_nBXVPevj-tHTofHYw8vs9Bhh4ryJawv61YQCNFqDaYujuNZuLIQnxTGH4lE4I3QlH9LSwcFLeLrxazRPFAj7CliX1iwf8A9VxCMZ2MTHWTFdUD6FrDOA3znwA\",\"ggOCWCAJ6aOsIyeTaHuaOpgaedyLKBpRKDHzAFlXpAeph9_H6VggHLXdhgVQQYfpk05EHsPqZg-R4RM81PIkS-j2jcTsG4w\"]}"
           }
         ],
         "requirements": [
@@ -199,7 +199,7 @@
         ]
       },
       "expected": {
-        "request_digest": "5931186051bfb9c4412e670d4419f75dd94030f5dbc9c01853909c244a5e59a7",
+        "request_digest": "1952ca578eed77f21e1c519267114b8c07f54e201511d8764e4ebbecb602cac5",
         "replies": [
           {
             "message_type": "envelope",
@@ -267,7 +267,7 @@
                 {
                   "kind": "inclusion_proof",
                   "digest_alg": "SHA-256",
-                  "digest": "013ac5a3bdff9cf62a3ea2816b3cd197151930f6dd49d67d9286f12c3c47527a"
+                  "digest": "c4a8de4a9df4d6e38f7f3edbbfa1e9e3ee556882f8d9ed58add048fa9338ecb4"
                 }
               ]
             }
@@ -325,13 +325,13 @@
       "inputs": {
         "request": {
           "media_type": "application/json",
-          "octets_text": "{\"coverage\":{\"expected_pin\":\"6a1c8376e5e2a81e20f17812610a430866af39073990116a502a5fc5f9d7f8ab\"},\"nonce\":\"2026-10-12T00:02:20Z/facts-r\",\"profile\":\"evidence-interop/3\",\"subject\":{\"record\":\"2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244\"}}"
+          "octets_text": "{\"coverage\":{\"expected_pin\":\"da7f35d32e7da4966bbad6f841134c153c38811d7da656a5374159a29c7cd8f7\"},\"nonce\":\"2026-10-12T00:02:20Z/facts-r\",\"profile\":\"evidence-interop/3\",\"subject\":{\"record\":\"2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244\"}}"
         },
         "replies": [
           {
             "carriage": "http",
             "media_type": "application/json",
-            "octets_text": "{\"issued_at\":\"2026-10-12T00:02:21Z\",\"key_id\":\"e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117\",\"reason\":\"no_such_subject\",\"request_digest\":\"6d6a9a1514875553df2d5cb6498e7244e05d99b21dc78717229a663f430a9802\",\"sig\":\"38858a27596df7ed9bf622d5d2e56651a6778958a316465ce17fac31a32d76283ec41aec9c31d74001c5eaf745fd20a53b97370db7d05f67947ecb1189212303\"}"
+            "octets_text": "{\"issued_at\":\"2026-10-12T00:02:21Z\",\"key_id\":\"e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117\",\"reason\":\"no_such_subject\",\"request_digest\":\"c489b19007aebc1e87ac1f06f5957ba6ad1720a33a9834b4cdbdd66c2bc576f7\",\"sig\":\"82e4a4fccca0dbb8d85ab206026659ad8cebca1ec4ca901af9c537d57867c8695082660bf5c641ddbd075287689dd834f951631a3d9ae57cbf8b0b01b09a880e\"}"
           }
         ],
         "requirements": [
@@ -343,7 +343,7 @@
         ]
       },
       "expected": {
-        "request_digest": "6d6a9a1514875553df2d5cb6498e7244e05d99b21dc78717229a663f430a9802",
+        "request_digest": "c489b19007aebc1e87ac1f06f5957ba6ad1720a33a9834b4cdbdd66c2bc576f7",
         "replies": [
           {
             "message_type": "refusal",
@@ -394,7 +394,7 @@
               "evidence": [
                 {
                   "digest_alg": "SHA-256",
-                  "digest": "c7aa2ec34c0cea3a3d243078873db07d8a48ab2a66e6bf7caa951163f9757b7b"
+                  "digest": "c12b8a40cdfe3ebc3858b3e6fe7c621e37e5425be5beb9b5f9f83eacca6c4adf"
                 }
               ],
               "proofs": []

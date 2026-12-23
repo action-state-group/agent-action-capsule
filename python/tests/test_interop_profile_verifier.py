@@ -433,7 +433,7 @@ def test_section_10_1_pass_path_matches_the_table():
     assert method == "CLL-04 checkpoint (Ed25519) + MMR-01 inclusion"
     assert reply.requirements["r-record"].row == "envelope-7"
     assert reply.proofs == [{"kind": "inclusion_proof", "digest_alg": "SHA-256",
-                             "digest": "013ac5a3bdff9cf62a3ea2816b3cd197151930f6dd49d67d9286f12c3c47527a"}]
+                             "digest": "c4a8de4a9df4d6e38f7f3edbbfa1e9e3ee556882f8d9ed58add048fa9338ecb4"}]
 
 
 def _responder_key() -> Ed25519PrivateKey:

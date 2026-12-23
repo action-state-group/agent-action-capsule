@@ -112,6 +112,9 @@ ANCHOR = ip.shx(LOG["checkpoint"])
 # The same log at an earlier size, for an answer under a checkpoint the request did not pin.
 EARLIER = ip.build_log([ip.sha(p) for p in RECORDS.values()][:7], 3, SUB)
 
+# The same entries in a log of the superseded revisions' leaf.
+OLDER_LEAF = ip.build_log([ip.sha(p) for p in RECORDS.values()], 3, SUB, ip.older_leaf)
+
 # ---------------------------------------------------------------------------
 # Checkpoint keys
 # ---------------------------------------------------------------------------
@@ -217,10 +220,11 @@ def envelope(req: bytes, name: str, artifact: bytes, mat: list[tuple[str, bytes]
 
 
 def case(cid: str, section: str, description: str, req: bytes, reply: bytes, expect: dict, *,
-         media_type: str = JSON, keys: list[dict] | None = None, held: Any = None, **extra: Any) -> dict:
+         media_type: str = JSON, keys: list[dict] | None = None, held: Any = None, anchor: str = ANCHOR,
+         **extra: Any) -> dict:
     out = {"id": cid, "section": section, "description": description,
            "inputs": {"request": ip.octets(media_type, req), "reply": ip.octets(media_type, reply),
-                      "responder": RESPONDER, "log_keys": keys or [log_key(EDDSA)], "anchor": ANCHOR}}
+                      "responder": RESPONDER, "log_keys": keys or [log_key(EDDSA)], "anchor": anchor}}
     if held is not None:
         out["inputs"]["held_header"] = held
     out.update(extra)
@@ -279,6 +283,8 @@ def record_payload_cases() -> list[dict]:
                     envelope(r, "commits", PAYLOAD, material("commits"), CBOR), granted(PAYLOAD), media_type=CBOR))
 
     mat = material("commits")
+    older_anchor = ip.shx(OLDER_LEAF["checkpoint"])
+    older_request = canon(request("commits", "p-older-leaf", anchor=older_anchor))
     out += [
         bad("artifact-not-committed", "commits", "record_payload/1",
             "The artifact is another payload, its own digest correctly signed.", artifact=OTHER_PAYLOAD),
@@ -323,6 +329,12 @@ def record_payload_cases() -> list[dict]:
             mat=[*mat, ("record-body", b"x")], status="NOT_CHECKED"),
         bad("inclusion-of-another-record", "commits", "step 13", "The inclusion proof is another record's.",
             section=CLL, mat=material("commits", proof_of="none")),
+        case("inclusion-under-the-older-leaf", CLL,
+             "The whole log, checkpoint and proof are built with the leaf SHA-256(0x00 || E), which does not commit the "
+             "entry's position (P-75).", older_request,
+             envelope(older_request, "commits", PAYLOAD, material("commits", cp=OLDER_LEAF["checkpoint"], log=OLDER_LEAF),
+                      anchor={"digest": older_anchor}),
+             invalid("step 13", "FAIL"), anchor=older_anchor),
         bad("anchor-not-the-carried-checkpoint", "commits", "step 6",
             "The envelope names the pinned anchor and carries another checkpoint of the log.",
             section=CLL, mat=material("commits", cp=EARLIER["checkpoint"], log=EARLIER)),

@@ -108,7 +108,7 @@ func TestGenericCBORKeepsByteKeysApart(t *testing.T) {
 // generic decoder strips the tag.
 func TestCLLProofsAreReadAsSent(t *testing.T) {
 	leaf := []byte("leaf")
-	peak := MMRIncludedRoot(0, CLLLeafValue(leaf), nil)
+	peak := MMRIncludedRoot(0, CLLLeafValue(0, leaf), nil)
 	proof, err := EncodeCLLInclusionProof(0, nil)
 	require.NoError(t, err)
 	require.Equal(t, "", inclusionFailure([][]byte{peak}, leaf, proof, 1), "the proof as encoded")

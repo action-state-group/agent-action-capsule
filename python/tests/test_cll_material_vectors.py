@@ -64,9 +64,9 @@ def test_consistency_encoding(case):
 def test_worked_example_digests_are_the_profiles():
     by_id = {c["id"]: c for c in DATA["cases"]}
     assert by_id["worked-example-inclusion"]["expected"]["sha256"] == \
-        "013ac5a3bdff9cf62a3ea2816b3cd197151930f6dd49d67d9286f12c3c47527a"
+        "c4a8de4a9df4d6e38f7f3edbbfa1e9e3ee556882f8d9ed58add048fa9338ecb4"
     assert by_id["worked-example-consistency"]["expected"]["sha256"] == \
-        "06550cca75319242ea40e7f3fd9ff0b8e5e3bfa8a06122f678578a57cb4bdc71"
+        "9837c9ece7710496a401e9df6f79ceadc2c695cc180cb42a71234e858a4b78d2"
 
 
 NODE = b"\x11" * 32

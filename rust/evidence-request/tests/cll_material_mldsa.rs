@@ -10,7 +10,8 @@ use cll::checkpoint::{
     cut_checkpoint, CheckpointSigner, MlDsaAlgorithm, MlDsaSigner, ALG_ED25519, ALG_EDDSA,
     ALG_ML_DSA_65, ALG_ML_DSA_87,
 };
-use cll::mmr::{add_leaf, leaf_hash, node_count, MemoryNodeStore};
+use cll::mmr::{add_leaf, node_count, MemoryNodeStore, NodeReader};
+use cll::profile01::leaf_value;
 use ed25519_dalek::SigningKey;
 use evidence_request::cll_material::{
     check_history_card_2, check_history_card_2_with_keys, TrustedKey,
@@ -71,7 +72,8 @@ fn trusted(signer: &dyn CheckpointSigner, log: &str) -> TrustedKey {
 fn written_checkpoint(signer: &dyn CheckpointSigner) -> Vec<u8> {
     let mut nodes = MemoryNodeStore::default();
     for i in 0..3u8 {
-        add_leaf(&mut nodes, leaf_hash(&[i; 32])).unwrap();
+        let leaf = leaf_value(nodes.size(), &[], &[i; 32]).unwrap();
+        add_leaf(&mut nodes, leaf).unwrap();
     }
     cut_checkpoint(&nodes, node_count(3), 0, LOG, AT, signer)
         .unwrap()

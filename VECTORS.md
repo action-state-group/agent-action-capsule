@@ -127,7 +127,7 @@ together.
 
 | Set | Owning specification | Verbs | Cases |
 |---|---|---|---|
-| `vectors/evidence-request/` | `draft-mih-agent-evidence-request-00` to `-03`; `refusal-small-order-key.json` `-04`; `signature-algorithms.json` and the `history-card-2.json` check 4 cases (in it and `history-card-mldsa.json`) `-05`, not yet posted; `record-payload.json` and `checkpoint-forms.json` `spec/interop-profile-v3.md` §6.2.1 and §6.2.3 with `-05` | request, respond, verify | 447 |
+| `vectors/evidence-request/` | `draft-mih-agent-evidence-request-00` to `-03`; `refusal-small-order-key.json` `-04`; `signature-algorithms.json` and the `history-card-2.json` check 4 cases (in it and `history-card-mldsa.json`) `-05`, not yet posted; `record-payload.json` and `checkpoint-forms.json` `spec/interop-profile-v3.md` §6.2.1 and §6.2.3 with `-05` | request, respond, verify | 448 |
 | `vectors/record-push-v0/` | `spec/bindings/record-push-v0.md` §2-§4 (carriage over MCP and A2A) | request, respond | 88 |
 | `vectors/settlement/` | `draft-mih-agent-settlement-records-01` | record, verify | 45 |
 | `vectors/checkpoint-consistency/` | checkpoint consistency (`verifyRetainedHead`, a head the reader kept) | verify | 39 |

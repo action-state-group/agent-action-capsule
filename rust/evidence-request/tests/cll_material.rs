@@ -7,9 +7,10 @@
 use ciborium::Value as C;
 use cll::checkpoint::{checkpoint_to_cose, CheckpointRecord};
 use cll::mmr::{
-    add_leaf, commitment_object, consistency_proof, inclusion_proof, leaf_hash, node_count, peaks,
+    add_leaf, commitment_object, consistency_proof, inclusion_proof, node_count, peaks,
     root_from_peaks, Hash, MemoryNodeStore, NodeReader,
 };
+use cll::profile01::leaf_value;
 use ed25519_dalek::{Signer as _, SigningKey, VerifyingKey};
 use evidence_request::cll_material::{
     check_anchor_inclusion, check_consistency_proof, encode_consistency_proof,
@@ -47,7 +48,8 @@ impl Log {
             .map(|i| format!("artifact {i}").into_bytes())
             .collect();
         for a in &artifacts {
-            add_leaf(&mut store, leaf_hash(&sha(a))).unwrap();
+            let leaf = leaf_value(store.size(), &[], &sha(a)).unwrap();
+            add_leaf(&mut store, leaf).unwrap();
         }
         Log { store, artifacts }
     }

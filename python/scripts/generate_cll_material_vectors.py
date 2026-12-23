@@ -19,7 +19,7 @@ both peak lists and the paths) and the octets an encoder must produce, so Go,
 Rust and Python encoders can be checked byte for byte against one corpus.
 
 The log is built here from MMR -02 (§5.2, §7.1, §8.2.1, §9). Leaves are the
-profile's leaf value SHA-256(0x00 || E) (§6.2.1). The first two cases are the
+profile's leaf value SHA-256(0x00 || pos || SHA-256("") || E) (§6.2.1). The first two cases are the
 §10.1 worked example's proofs: their SHA-256 values are the ones the profile
 states, which anchors the MMR code below.
 
@@ -41,8 +41,8 @@ DEFAULT_OUT = ROOT / "vectors" / "cll-material"
 SPEC = "spec/interop-profile-v3.md"
 SECTION = "§6.2.1"
 # The §10.1 proofs' SHA-256 values, as the profile states them.
-WORKED_INCLUSION = "013ac5a3bdff9cf62a3ea2816b3cd197151930f6dd49d67d9286f12c3c47527a"
-WORKED_CONSISTENCY = "06550cca75319242ea40e7f3fd9ff0b8e5e3bfa8a06122f678578a57cb4bdc71"
+WORKED_INCLUSION = "c4a8de4a9df4d6e38f7f3edbbfa1e9e3ee556882f8d9ed58add048fa9338ecb4"
+WORKED_CONSISTENCY = "9837c9ece7710496a401e9df6f79ceadc2c695cc180cb42a71234e858a4b78d2"
 # The general log: leaf counts 1 to LEAVES, every leaf at every count, every
 # pair of counts.
 LEAVES = 13
@@ -146,7 +146,7 @@ class Log:
         self.sizes: dict[int, int] = {}
         for n, entry in enumerate(entries):
             self.leaf_index.append(len(self.db))
-            self.db.append(sha(b"\x00" + entry))
+            self.db.append(sha(b"\x00" + (len(self.db) + 1).to_bytes(8, "big") + sha(b"") + entry))
             g = 0
             while index_height(len(self.db)) > g:
                 i = len(self.db)
@@ -248,7 +248,8 @@ def build() -> dict[str, bytes]:
                                          "peak], right-peaks]; right-peaks are the new peaks after those that "
                                          "commit the old peaks (MMR -01 §8.1.1)",
                 "nodes": "32-octet byte strings, given here as lowercase hex",
-                "leaf": "SHA-256(0x00 || E) (§6.2.1)",
+                "leaf": 'SHA-256(0x00 || pos || SHA-256("") || E), pos being the leaf\'s node index + 1 as 8 '
+                        "big-endian octets (§6.2.1)",
             },
             "count": len(case_list),
             "cases": case_list,

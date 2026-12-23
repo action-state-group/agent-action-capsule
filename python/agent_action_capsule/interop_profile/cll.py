@@ -370,7 +370,7 @@ def inclusion_failure(peaks: Sequence[bytes], entry: bytes, octets: bytes, log_s
         return "index is not below log_size"
     if not _path_fits(index, len(path)):
         return "the inclusion path is longer than any MMR can have"
-    if _mmr.included_root(index, _mmr.leaf_value(entry), path) not in peaks:
+    if _mmr.included_root(index, _mmr.leaf_value(index, entry), path) not in peaks:
         return "the inclusion path reaches no peak of commitment"
     return None
 

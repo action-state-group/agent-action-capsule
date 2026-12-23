@@ -383,15 +383,24 @@ def test_check_cll_material_never_checks_material_of_an_envelope_that_does_not_v
 # --- the MMR proof checks against the log's own tree ----------------------------------------
 
 
+@pytest.mark.parametrize("index, leaf", [
+    (0, "60221d6ea9c3744053e7d4d82925dfef8c95e2dc23b89a19000b83a020a34823"),
+    (7, "3c3d7e81366a85002245413041b304e7fa4e9f4b2b1909bed538b85484848293"),
+])
+def test_the_leaf_value_is_the_drafts(index, leaf):
+    """MMR -01 Appendix A, with empty ts-leaf-data."""
+    assert _mmr.leaf_value(index, hashlib.sha256(b"content-1").digest()).hex() == leaf
+
+
 def test_cll_material_against_the_log_tree():
     core = pytest.importorskip("cll.checkpoint.core")
-    from cll.checkpoint import MemoryNodeStore
+    from cll.checkpoint import MemoryNodeStore, profile01
 
     store = MemoryNodeStore()
     entries, sizes = [], []
     for i in range(13):
         entry = hashlib.sha256(bytes([i])).digest()
-        core.add_leaf(store, core.leaf_hash(entry))
+        core.add_leaf(store, profile01.leaf_value(store.size(), b"", entry))
         entries.append(entry)
         sizes.append(store.size())
 

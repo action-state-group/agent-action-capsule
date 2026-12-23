@@ -411,7 +411,7 @@ generator hashes them into `SHA256SUMS` but never rewrites them.
 | `r02-deadline-missed-under-load` | 3.4, 11 | `capacity_exceeded`, never `deadline_unmet` |
 | `r02-map-capacity_exceeded` | 4.6 | status unknown; not withheld by policy, not evidence of non-satisfaction |
 | `r02-map-request_unauthenticated` | 4.6 | status unknown; not withheld by policy, not evidence of non-satisfaction |
-### `record-payload.json` (62 cases)
+### `record-payload.json` (63 cases)
 
 | Case | Profile section | Expect |
 |---|---|---|
@@ -444,6 +444,7 @@ generator hashes them into `SHA256SUMS` but never rewrites them.
 | `header-repeated` | §6.2.3 | invalid at step 3, `anchor_inclusion` `FAIL` |
 | `kind-unknown` | §6.2.3 | invalid at step 3, `anchor_inclusion` `NOT_CHECKED` |
 | `inclusion-of-another-record` | §6.2.1 | invalid at step 13, `anchor_inclusion` `FAIL` |
+| `inclusion-under-the-older-leaf` | §6.2.1 | invalid at step 13, `anchor_inclusion` `FAIL` |
 | `anchor-not-the-carried-checkpoint` | §6.2.1 | invalid at step 6, `anchor_inclusion` `FAIL` |
 | `log-key-not-accepted` | §6.2.1 | invalid at step 9, `anchor_inclusion` `FAIL` |
 | `envelope-anchor-not-pinned` | §6.2 | invalid at envelope |

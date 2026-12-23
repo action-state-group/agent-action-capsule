@@ -440,7 +440,7 @@ func inclusionFailure(peaks [][]byte, entry, octets []byte, logSize uint64) stri
 	if !pathFits(index, len(path)) {
 		return "the inclusion path is longer than any MMR can have"
 	}
-	root := MMRIncludedRoot(index, CLLLeafValue(entry), path)
+	root := MMRIncludedRoot(index, CLLLeafValue(index, entry), path)
 	for _, peak := range peaks {
 		if bytes.Equal(peak, root) {
 			return ""

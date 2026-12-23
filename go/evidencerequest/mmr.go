@@ -138,10 +138,15 @@ func MMRLeafIndex(n uint64) uint64 {
 	return 2*n - uint64(bits.OnesCount64(n))
 }
 
-// CLLLeafValue is the profile's leaf for a logged entry E: SHA-256(0x00 || E)
-// (profile §6.2.1, P-31).
-func CLLLeafValue(entry []byte) []byte {
-	sum := sha256.Sum256(append([]byte{0}, entry...))
+// CLLLeafValue is the leaf at zero-based MMR node index for a logged entry E,
+// with empty ts-leaf-data (MMR §4.3; CLL §3; profile P-75):
+// SHA-256(0x00 || pos || SHA-256("") || E), pos being index + 1 as 8
+// big-endian octets.
+func CLLLeafValue(index uint64, entry []byte) []byte {
+	noMetadata := sha256.Sum256(nil)
+	data := binary.BigEndian.AppendUint64([]byte{0}, index+1)
+	data = append(data, noMetadata[:]...)
+	sum := sha256.Sum256(append(data, entry...))
 	return sum[:]
 }
 
@@ -212,7 +217,7 @@ func VerifyCLLInclusion(peaks [][]byte, entry, inclusion []byte) error {
 	if !pathFits(index, len(path)) {
 		return fmt.Errorf("%w: inclusion path is longer than any MMR can have", ErrInvalid)
 	}
-	root := MMRIncludedRoot(index, CLLLeafValue(entry), path)
+	root := MMRIncludedRoot(index, CLLLeafValue(index, entry), path)
 	if !slices.ContainsFunc(peaks, func(peak []byte) bool { return bytes.Equal(peak, root) }) {
 		return fmt.Errorf("%w: the inclusion path reaches no peak of the checkpoint", ErrInvalid)
 	}
