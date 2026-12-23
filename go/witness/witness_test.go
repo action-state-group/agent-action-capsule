@@ -353,6 +353,8 @@ type receiptSpec struct {
 	extraBlob []byte
 	key       crypto.Signer
 	signature []byte // used as is, instead of a signature by key
+	// continuity, when not nil, is the protected cll-continuity value.
+	continuity interface{}
 }
 
 func buildReceipt(t *testing.T, leaf []byte, spec receiptSpec) []byte {
@@ -366,6 +368,9 @@ func buildReceipt(t *testing.T, leaf []byte, spec receiptSpec) []byte {
 	}
 	if spec.crit != nil {
 		protected[int64(2)] = spec.crit
+	}
+	if spec.continuity != nil {
+		protected[int64(labelContinuity)] = spec.continuity
 	}
 	protectedBytes, err := deterministicEncoding.Marshal(protected)
 	require.NoError(t, err)

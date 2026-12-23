@@ -74,6 +74,16 @@ type COSEReceipt struct {
 	// RegistrationTimeReason is ReasonIatAbsent or ReasonIatInvalid.
 	RegistrationTime       *int64
 	RegistrationTimeReason string
+	// Continuity is the protected cll-continuity assertion as signed, or nil
+	// when it is absent or malformed. What it says about a checkpoint is
+	// ReceiptResult.Continuity.
+	Continuity *ContinuityClaim
+}
+
+// ContinuityClaim is cll-continuity: [status, checkpoint digest].
+type ContinuityClaim struct {
+	Status     uint64
+	Checkpoint [sha256.Size]byte
 }
 
 // VerifyCOSEReceipt verifies an RFC 9162 COSE Receipt (draft-ietf-cose-
@@ -255,6 +265,7 @@ func verifyCOSEReceipt(receipt, leaf []byte, signer receiptSigner) (COSEReceipt,
 		}
 		result := COSEReceipt{TreeSize: proof.size, LeafIndex: proof.index, Root: root}
 		result.RegistrationTime, result.RegistrationTimeReason = registrationTime(protected)
+		result.Continuity = continuityClaim(protected)
 		if label, present := protected[int64(labelGrade)]; present {
 			result.GradeLabel = true
 			if text, isString := label.(string); isString {

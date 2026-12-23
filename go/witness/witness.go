@@ -99,15 +99,19 @@ var textFields = []string{"ts_url", "entry_hash", "receipt_b64"}
 // RegistrationTime is the iat the witness signed into a passing COSE
 // Receipt's protected header, in seconds since the epoch; when it is nil,
 // RegistrationTimeReason (one of the Reason constants) says why.
+//
+// Continuity is what a passing receipt asserts about the checkpoint; it is
+// for Go callers and is not part of the cross-language output.
 type ReceiptResult struct {
-	TSURL                  string  `json:"ts_url"`
-	Binding                string  `json:"binding"`
-	Status                 string  `json:"status"`
-	Reason                 string  `json:"reason"`
-	Grade                  *string `json:"grade"`
-	KeyID                  *string `json:"key_id"`
-	RegistrationTime       *int64  `json:"registration_time"`
-	RegistrationTimeReason *string `json:"registration_time_reason"`
+	TSURL                  string     `json:"ts_url"`
+	Binding                string     `json:"binding"`
+	Status                 string     `json:"status"`
+	Reason                 string     `json:"reason"`
+	Grade                  *string    `json:"grade"`
+	KeyID                  *string    `json:"key_id"`
+	RegistrationTime       *int64     `json:"registration_time"`
+	RegistrationTimeReason *string    `json:"registration_time_reason"`
+	Continuity             Continuity `json:"-"`
 }
 
 // BindingOf returns the binding a witness URL names: rekor+... is rekor,
@@ -450,6 +454,7 @@ func checkRecord(signed SignedCheckpoint, record map[string]interface{}, checkpo
 		if check.ok {
 			result.Status, result.Grade, result.KeyID = StatusPass, check.grade, &keyIDs[index]
 			result.RegistrationTime, result.RegistrationTimeReason = check.registrationTime, nil
+			result.Continuity = continuityOf(check.continuity, checkpointCOSE, signed.PrevSize)
 			if check.registrationTime == nil {
 				reason := check.registrationTimeReason
 				result.RegistrationTimeReason = &reason
@@ -479,6 +484,7 @@ type receiptCheck struct {
 	grade                  *string
 	registrationTime       *int64
 	registrationTimeReason string
+	continuity             *ContinuityClaim
 }
 
 func failed(reason string) receiptCheck {
@@ -527,7 +533,7 @@ func verifyReceipt(signed SignedCheckpoint, record map[string]interface{}, key c
 	if checked.Grade != nil {
 		grade = *checked.Grade
 	}
-	return receiptCheck{true, "ok", &grade, checked.RegistrationTime, checked.RegistrationTimeReason}
+	return receiptCheck{true, "ok", &grade, checked.RegistrationTime, checked.RegistrationTimeReason, checked.Continuity}
 }
 
 // verifyCLL is a CLL witness stamp under one key: bound to this checkpoint
@@ -555,7 +561,7 @@ func verifyCLL(signed SignedCheckpoint, record map[string]interface{}, key crypt
 	if checked.Grade == nil {
 		reason = "ok (receipt carries no grade label)"
 	}
-	return receiptCheck{true, reason, checked.Grade, checked.RegistrationTime, checked.RegistrationTimeReason}
+	return receiptCheck{true, reason, checked.Grade, checked.RegistrationTime, checked.RegistrationTimeReason, checked.Continuity}
 }
 
 // decodeJSON reads one JSON value with json.Number numbers and no trailing
