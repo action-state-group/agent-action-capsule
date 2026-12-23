@@ -56,7 +56,7 @@ KINDS = ["cll-checkpoint", "cll-inclusion-proof"]
 # The Evidence Contract v0 schema this corpus's contract validates against (the profile's EC pin).
 EC_SCHEMA = {
     "name": "evidence-contract-v0.json",
-    "sha256": "6b969610e6f120a9f5b98555aa5045644c62665f14075bb83fb9e78bab21b770",
+    "sha256": "bf9a1cdee27c8cf6d35b2371fe3b778cf5e1db671dd9c4bce9f503e8842cb78b",
 }
 
 # ---------------------------------------------------------------------------

@@ -37,6 +37,9 @@ same-commit files in CI.
   outcomes, caller invariance, retention, the `categories` field, A2A and MCP
   carriage, unavailable-window statements), derived from the draft text;
   `python/scripts/generate_evidence_request_vectors.py` regenerates them.
+  `record-payload.json` and `checkpoint-forms.json` are the requester's check of
+  a `record_payload/1` answer and the checkpoint forms of
+  `spec/interop-profile-v3.md` §6.2.1 and §6.2.3, run in all four languages.
 - `record-push-v0/`: carriage vectors for `spec/bindings/record-push-v0.md` §3 and §4 (open
   point RP-1): the `record_push` tool call and the A2A `Message`, strict base64url members, an
   error against an answer, how a sender classifies a reply (an answer Artifact on a task not
@@ -148,6 +151,11 @@ same-commit files in CI.
   A2A, MCP and HTTP, each pinning its trust policy, verification policy, contract version and
   evaluation time; `python/scripts/generate_interop_profile_vectors.py` regenerates them. The sets of
   the superseded v0, v1 and v2 are removed; the set's README maps the v2 cases.
+- `evidence-contract-obligation/`: the one obligation shape of
+  `spec/interop-profile-v3.md` §11.3.2 (P-76): a native obligation requirement
+  accepted, the same obligation in the dropped abstract shape refused, and an
+  abstract outcome requirement still accepted. Hand-written;
+  `schemas/check_evidence_contract_examples.py` runs it.
 - `coverage-declaration-v0/`: the coverage declaration of `spec/interop-profile-v3.md` §6.7: one
   positive per coverage kind, the cherry-picked and record-missing negatives, an aggregate
   declaring more than its evidence, two source negatives, and two pairs of agreeing halves for

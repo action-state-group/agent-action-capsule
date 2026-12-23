@@ -86,7 +86,7 @@
     "contract_digest": "d47423f0a358f62b9904cc6331188bbd6e0aaf6a0daaecb8b577ad3bfc0a2ae3",
     "schema": {
       "name": "evidence-contract-v0.json",
-      "sha256": "6b969610e6f120a9f5b98555aa5045644c62665f14075bb83fb9e78bab21b770"
+      "sha256": "bf9a1cdee27c8cf6d35b2371fe3b778cf5e1db671dd9c4bce9f503e8842cb78b"
     }
   },
   "credential_method": "Ed25519 over UTF-8 of JCS of the credential's other members (controller-binding-v0 §10, vectors only)",

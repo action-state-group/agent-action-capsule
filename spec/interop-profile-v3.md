@@ -20,6 +20,7 @@ repository reads them any longer. It is `evidence-interop/2` with these changes 
 - `record_payload/1` has a check procedure and two material kinds, `record-preimage` and
   `record-header` (§6.2.3).
 - A request that names no profile is refused (§3.3).
+- An Evidence Contract's obligation requirement has one shape, the native one (§11.3.2) [P-76].
 
 This document states `evidence-interop/3` in full.
 
@@ -82,7 +83,7 @@ discovery rules and the discovery properties (§11.4).
 | CB | Controller Binding v0 | `spec/controller-binding-v0.md` | the binding record, its properties, and when a binding applies to a pair (§6.7.4) |
 | BA | `draft-mih-agent-bilateral-attestation` | -02 (`spec/draft-mih-agent-bilateral-attestation-02.md`) | the requesting and performing parties, and acknowledgment as receipt without agreement |
 | EL | `draft-mih-agent-evidence-layer` | -00 (`spec/draft-mih-agent-evidence-layer-00.md`) | what a Receipt proves, witnesses, the link shape and its closed vocabulary, and the `cites`, `acknowledges`, `supersedes` and `rebuts` links |
-| EC | Evidence Contract v0 schema | `capsule_engine/schemas/evidence-contract-v0.json` in the capsule-engine repository at commit `773ae9e96285e4442cab8139923b1479b103e14c`, SHA-256 of the file `6b969610e6f120a9f5b98555aa5045644c62665f14075bb83fb9e78bab21b770` | the contract and every member and value of it (§11.3); the eight-value status, its four-value projection, and per-requirement handling of missing and conflicting evidence |
+| EC | Evidence Contract v0 schema | `schemas/evidence-contract-v0.json` in this repository, SHA-256 of the file `bf9a1cdee27c8cf6d35b2371fe3b778cf5e1db671dd9c4bce9f503e8842cb78b`: the capsule-engine copy (`capsule_engine/schemas/evidence-contract-v0.json` at commit `773ae9e96285e4442cab8139923b1479b103e14c`, SHA-256 `6b969610e6f120a9f5b98555aa5045644c62665f14075bb83fb9e78bab21b770`) with its `$id` changed and the abstract obligation shape dropped [P-76]. The digest fixes the bytes, whatever commit carries them | the contract and every member and value of it (§11.3); the eight-value status, its four-value projection, and per-requirement handling of missing and conflicting evidence |
 | CLL | `draft-mih-scitt-checkpointed-local-log` | -04 as posted: <https://www.ietf.org/archive/id/draft-mih-scitt-checkpointed-local-log-04.txt>, SHA-256 of that file `ccde1cfe401aaef1f51e6e231346c66fab345f33ed6c347f4bab32f3f9974ff5` | the checkpoint, its claims and their checks, the commitment encoding, the checkpoint signature algorithms and key identifiers, and the log identity, behind the `cll-*` material kinds (§6.2.1) |
 | A2A | Agent2Agent (A2A) Protocol Specification | v1.0.1, tag commit `3303592588e388e62e0f69f701af531d2f4e3991`: <https://github.com/a2aproject/A2A/blob/v1.0.1/docs/specification.md>, SHA-256 of that file `627ccfe6ffb1be2c56811c3dcc18780deb419f41cdc98248095c939b2d9dc9cb`, with `specification/a2a.proto` at the same tag, SHA-256 `e195bf96ab630c69797851970203e1b2b6b19528f2e9803b7d904b91a5104016` | the Agent Card extension declaration and default modes, the `Message`, `Part`, `Task`, `Artifact` and `TaskArtifactUpdateEvent` objects, task states and multi-turn continuation, `ListTasks` scoping, ProtoJSON bytes, Agent Card signing, and the `A2A-Version` and `A2A-Extensions` service parameters, behind the A2A binding (§11.4.4) |
 | MCP | Model Context Protocol specification | 2026-07-28, as published at <https://modelcontextprotocol.io/specification/2026-07-28>; source `docs/specification/2026-07-28/server/tools.mdx` (SHA-256 `ed550806a58eb7744b858fb9f26001aa5e55dac9e2babe88317cc81d9d4c490d`), `docs/specification/2026-07-28/basic/index.mdx` (SHA-256 `03586b10e3214c55478293f1199fffb0bbf95bbef5df3d6a8378e860697bd63f`), `docs/specification/2026-07-28/changelog.mdx` (SHA-256 `b327e576f4c96b34e92f338f8ffefc35e13d0e953ab76bdb3aab342d104c8e53`) and `schema/2026-07-28/schema.ts` (SHA-256 `742750af0bb8c716e7030c4977c992b55d1adc4407e9e66997db5846baedc2cd`) at commit `3778656b2e0ba6725035e816fe3085374cbaa736` of `github.com/modelcontextprotocol/modelcontextprotocol` | `tools/list`, `tools/call`, tool definitions, `structuredContent`, `content`, `isError`, `_meta`, `input_required` results and their retries, the error classes, `x-mcp-header` and the Streamable HTTP request headers, behind the MCP binding (§11.4.5); not the tasks extension |
@@ -415,7 +416,7 @@ as received, an issuance time, and the responder's signature over at least those
 digest and the resolved anchor [ER §4.1 items 4–6]. It requires the artifact to be byte-identical
 for every requester for the same (subject, resolved anchor, derivation) [ER §5]. It names no
 members and no signature format for the envelope, and lets a deployment profile fix them [ER §4.1;
-ERV A12]. This profile pins them [P-7]. ER -04, unposted at this writing, defines the same members
+ERV A12]. This profile pins them [P-7]. ER -04 defines the same members
 and signing input itself; this table stays this profile's own until a revision re-pins ER (P-72).
 
 **The response object.**
@@ -769,7 +770,11 @@ kind identifiers and their octets.
 
 After step 13, and before step 14, any of the following is `FAIL` [ERP]:
 
-- the `record-preimage` octets are not one JSON object with no duplicate member (§5.2);
+- the `record-preimage` or `record-header` octets are not one JSON object in UTF-8, with no
+  duplicate member and at most 128 levels (§5.2), no unpaired surrogate in a string, and no token
+  JSON lacks, such as `NaN`. A record can hold any JSON number, and one outside the header is not
+  read;
+- a number in the header is not one §5.2 allows. `-0` is not one;
 - the record binds no header, or binds one in both ways. A Capsule binds a header by commitment when
   its `agent_input_digest` is the SHA-256 of the JCS form of the header, and by carrying it when it
   has a member `evidence_record_header`, the one carrying member this profile designates, whose value
@@ -2343,18 +2348,25 @@ of each requirement to be unique within a contract [EC]; this profile does (§11
 
 #### 11.3.2 Requirements and their profiles
 
-Each entry of `requirements` MUST match exactly one of nine shapes [EC `$defs/requirement`,
+Each entry of `requirements` MUST match exactly one of eight shapes [EC `$defs/requirement`,
 `oneOf`]. The requirement's `profile` member names which. `profile` takes one of seven values, and a
-contract MAY mix profiles across its requirements [EC]. The outcome and obligation profiles each
-have two shapes. The schema accepts both and states that the two spellings have not been reconciled
-[EC].
+contract MAY mix profiles across its requirements [EC].
+
+The obligation profile has one shape, the native, pack-declared one [EC; P-76]. The reason is what
+the native shape carries. It requires a structured `clause` (§11.3.4), which gives a claim its
+`applies_from` (§8.3) and is checked for a calendar date before a contract is evaluated (§11.3.7,
+P-62), and it can carry `out_of_scope_allowed`, which only the native shapes carry (§8.3, P-61). The
+abstract obligation shape of the capsule-engine copy carried a free-form `clause_ref` and none of
+these, so an obligation written in it could be evaluated with neither rule applied.
+
+The outcome profile keeps two shapes, a native and an abstract one. The schema states that those two
+spellings have not been reconciled [EC], and this revision does not choose between them [P-52].
 
 | Shape (`$defs`) | `profile` | Required members | Closed |
 |---|---|---|---|
 | native outcome (`requirementOutcomeNative`) | `outcome`, or absent | `id`, `statement`, `evidence_rule`, `forward_verdict`, `backward_verdict` | yes |
 | native obligation (`requirementObligationNative`) | `obligation` | those five, `profile` and `clause` | yes |
 | abstract outcome (`requirementOutcomeGeneric`) | `outcome` | `id`, `profile`, `statement` | yes |
-| abstract obligation (`requirementObligationGeneric`) | `obligation` | `id`, `profile`, `statement`, `clause_ref` | yes |
 | process (`requirementProcess`) | `process` | `id`, `profile`, `statement` | no: a typed stub |
 | quality (`requirementQuality`) | `quality` | `id`, `profile`, `statement` | no: a typed stub |
 | human role (`requirementHumanRole`) | `human_role` | `id`, `profile`, `statement` | no: a typed stub |
@@ -2362,11 +2374,14 @@ have two shapes. The schema accepts both and states that the two spellings have 
 | settlement (`requirementSettlement`) | `settlement` | `id`, `profile`, `ref` | yes: a typed stub |
 
 How a requirement selects its shape follows from the table. A requirement with no `profile` member
-can only be a native outcome. For `outcome` and `obligation`, a requirement carrying `evidence_rule`
-can only be native, because the abstract shapes are closed and do not list it, and one without it
-can only be abstract, because the native shapes require it. The other five values each have one
-shape. A typed stub is a profile whose fields are sketched but not yet normative [EC]. The open
-stubs (process, quality, human role) accept members the schema does not list.
+can only be a native outcome. For `outcome`, a requirement carrying `evidence_rule` can only be
+native, because the abstract shape is closed and does not list it, and one without it can only be
+abstract, because the native shape requires it. Every other value has one shape. So an obligation
+requirement without `evidence_rule` or without `clause`, such as one that cites its clause only by
+`clause_ref`, matches no shape. A contract carrying one is not valid against the pinned schema, so it
+is not a contract version document under this profile (§11.3.7) [P-46; P-76]. A typed stub is a
+profile whose fields are sketched but not yet normative [EC]. The open stubs (process, quality, human
+role) accept members the schema does not list.
 
 Members that appear in several shapes:
 
@@ -2379,7 +2394,7 @@ Members that appear in several shapes:
 - `status`, `result`: forbidden in every shape, the open stubs included. The schema gives each the
   subschema `false`, so a requirement carrying either is invalid. A contract never declares its own
   outcome [EC `$comment`].
-- `evidence_requirements`: the object of §11.3.3. Allowed in the abstract shapes, process and human
+- `evidence_requirements`: the object of §11.3.3. Allowed in abstract outcome, process and human
   role.
 - `obligation_refs`: array of non-empty text. References to obligations the requirement relates to.
   Allowed in abstract outcome, process, quality and human role.
@@ -2467,7 +2482,7 @@ text: the cited instrument and the article within it [EC]. The rest are OPTIONAL
 The native `tier` is not the claim's `tier` (`recomputed` or `judged`) [RES §4], and
 `required_assurance_grade` is not tied by the schema to the claim's `grade` vocabulary [EC; RES §4].
 
-#### 11.3.5 Abstract and stub profile members
+#### 11.3.5 Abstract outcome and stub profile members
 
 **Abstract outcome** (closed). Besides `id`, `profile`, `statement`, `status`, `result`,
 `evidence_requirements` and `obligation_refs` (§11.3.2), all OPTIONAL [EC]:
@@ -2480,12 +2495,6 @@ The native `tier` is not the claim's `tier` (`recomputed` or `judged`) [RES §4]
 - `uncertainty` (`$defs/uncertainty`, closed): `on_missing`, OPTIONAL, one of `insufficient`,
   `unknown`, `escalate`, the handling of missing evidence; `on_conflict`, OPTIONAL, one of
   `contradicted`, `escalate`, the handling of conflicting evidence. §8 gives their effect.
-
-**Abstract obligation** (closed). Besides `id`, `profile`, `statement`, `status`, `result` and
-`evidence_requirements`: `clause_ref`, REQUIRED non-empty text, the citation of the obligation;
-`required_role`, OPTIONAL text, the role the obligation falls on; `retention_check`, OPTIONAL text,
-as in §11.3.4; `exceptions`, OPTIONAL array of text, the exceptions that apply [EC]. The schema
-calls this shape a sketch [EC].
 
 **Process** (open). Besides the common members, all OPTIONAL [EC]: `required_sequence`, array of
 non-empty text, the steps in the order required; `tools_used`, array of non-empty text, the tools
@@ -2606,8 +2615,9 @@ a re-evaluation gives new claims [RES §1; P-47]:
   not say how the type is known, so such evidence never counts toward a requirement that names a
   type [P-48].
 
-**Which shape.** A claim does not record whether its requirement used a native or an abstract shape,
-and this profile reads both as EC accepts them [P-52].
+**Which shape.** A claim does not record whether an outcome requirement used the native or the
+abstract shape, and this profile reads both as EC accepts them [P-52]. An obligation requirement has
+only the native shape (§11.3.2) [P-76].
 
 **Corrected and disputed evidence.** No contract member says whether a requirement is evaluated
 against the historical claim of a record or its latest supported state (§11.2.6), or what an open or
@@ -3093,9 +3103,17 @@ Each case pins:
 Each case also cites the sections its expected values come from. The contract document
 validates against the Evidence Contract v0 schema pinned as EC (§11.3), and the corpus records
 that pin's SHA-256.
+The requester's check of a `record_payload/1` answer (§6.2.3) and the checkpoint forms of §6.2.1 have
+two files in `vectors/evidence-request/`, `record-payload.json` and `checkpoint-forms.json`, which
+`python/scripts/generate_record_payload_vectors.py` generates. Each case gives whole octets, so an
+implementation in any language runs them.
 A second set, `vectors/interop-profile-v3-requirement-facts/`, has its own contract, pins and
 cases, from the same generator with `--set requirement-facts`; it shows the requirement facts that
-§8.3 copies into each requirement block.
+§8.3 copies into each requirement block. A third set, `vectors/evidence-contract-obligation/`, checks
+the one obligation shape against the pinned schema: a native obligation requirement that is valid
+(`pos-obligation-native`), the same obligation in the abstract shape that is refused
+(`neg-obligation-abstract`), and an abstract outcome requirement that is valid
+(`pos-outcome-abstract`) (§11.3.2, P-76). `schemas/check_evidence_contract_examples.py` runs it.
 
 | Cases | What they show | Sections |
 |---|---|---|
@@ -3168,7 +3186,7 @@ P-1 to P-73 are carried over from the superseded revisions: P-1 to P-64 from `ev
 P-65 to P-68 from `evidence-interop/1`, and P-69 to P-73 from `evidence-interop/2`. Where one records
 how a revision came to be, as P-8, P-31, P-64 to P-66 and P-69 to P-73 do, it is kept as written, and
 "this revision" there is the revision it came from. P-74 lists what `evidence-interop/3` changes, and
-where an earlier entry says otherwise, P-74 decides. P-75 is the leaf.
+where an earlier entry says otherwise, P-74 decides. P-75 is the leaf, and P-76 the obligation shape.
 
 - **P-1** The profile identifier names one exact revision. Before first publication, filling a §11
   placeholder that only adds objects, rows and properties keeps it. Any byte-level change requires a new
@@ -3393,7 +3411,7 @@ where an earlier entry says otherwise, P-74 decides. P-75 is the leaf.
   no mapping between them is defined (§11.3.3).
 - **P-51** Open: no contract member says when a requirement does not apply, so this revision gives
   no way to reach `NOT_APPLICABLE` (§11.3.7).
-- **P-52** Open: the outcome and obligation profiles each have a native and an abstract shape, both
+- **P-52** Open: the outcome profile has a native and an abstract shape, both
   accepted, and a claim does not record which was used. The schema states the two are not yet
   reconciled. Nor does it state what an absent `tier`, `mode` or `measurability` means (§11.3.1,
   §11.3.2, §11.3.7).
@@ -3646,6 +3664,21 @@ where an earlier entry says otherwise, P-74 decides. P-75 is the leaf.
   write the older leaf, and an inclusion proof under one leaf does not verify under the other. This
   revision therefore keeps the older leaf as its one exception to CLL -04. Moving to the leaf of
   [CLL §3] is a change of byte rule and takes a new identifier (P-1).
+- **P-76** One obligation shape (§11.3.2). The schema the superseded revisions pin accepts an
+  obligation requirement in two shapes, the native, pack-declared one and an abstract one, and states
+  that the two have not been reconciled; P-52 left that open. The native shape was ruled the one
+  obligation shape on 2026-10-05. This revision:
+  - pins EC to `schemas/evidence-contract-v0.json` in this repository, the capsule-engine copy with
+    its `$id` changed and `requirementObligationGeneric` dropped from the schema's `$defs` and from
+    `$defs/requirement`, so an entry of `requirements` matches one of eight shapes;
+  - so refuses an obligation requirement that carries `clause_ref` without `evidence_rule` and
+    `clause`, which the superseded revisions accept;
+  - leaves the outcome profile's two shapes as they are. P-52 stays open for them, and for what an
+    absent `tier`, `mode` or `measurability` means.
+
+  The change narrows what a valid contract is, so it is part of a new identifier (§3.2). It changes no
+  signing input, canonical byte rule, member name, status word or §8 mapping. The text, the schema
+  change and the vectors are those Steven Mih proposed for `evidence-interop/2` in pull request 649.
 
 ## References
 
