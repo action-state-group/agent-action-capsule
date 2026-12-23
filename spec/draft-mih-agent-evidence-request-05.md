@@ -1261,7 +1261,12 @@ such as the anchor's digest or the stream's identifier.
    under a key the requester accepts for the stream. The checkpoint at
    position 0 commits to no earlier checkpoint (for a Checkpointed Local
    Log, a `prev_size` of 0), and no checkpoint commits to a smaller body
-   of evidence than the checkpoint of the entry before it.
+   of evidence than the checkpoint of the entry before it. For a
+   Checkpointed Local Log, an entry whose `log_size` equals the previous
+   entry's has that `log_size` as its `prev_size` and the previous entry's
+   commitment as its `prev_commitment`, and no two entries carry the same
+   signed checkpoint (the same protected header and payload octets),
+   whatever their unsigned headers or signature octets.
 5. The first entry carries no proof, and every later entry's proof
    verifies that its checkpoint extends the previous entry's.
 6. Every receipt covers its own entry's checkpoint. Which receipts count
@@ -2247,6 +2252,9 @@ neither window (ten and fifteen minutes) would be ({{retention}}).
   `Retry-After` states and stops at its retry cap with the request still
   pending; the one read after the window closes is made whatever
   `Retry-After` states, and `Retry-After` never extends the window.
+- {{history-card-2}}: for a Checkpointed Local Log, check 4 also refuses
+  a signed checkpoint listed twice, and an equal-size entry that does not
+  name the entry before it as its predecessor.
 - No other change from -04 as posted.
 
 # Acknowledgments {#acknowledgments}

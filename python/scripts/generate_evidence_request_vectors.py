@@ -1703,18 +1703,21 @@ def _hc2_time(position: int) -> str:
 
 
 def hc2_checkpoint(position: int, key: Ed25519PrivateKey = HC2_LOG, pub: str = HC2_LOG_PUB,
-                   issued_at: str | None = None, extra_claim: bytes = b"") -> bytes:
+                   issued_at: str | None = None, extra_claim: bytes = b"",
+                   overrides: dict | None = None) -> bytes:
     """The cll-checkpoint statement at ``position``: COSE_Sign1 (tag 18) over the claims, with
     prev_size the node count of the checkpoint before it (0 for the first)."""
     size = HC2_STREAM.sizes[position]
     prev = HC2_STREAM.sizes[position - 1] if position else 0
     protected = cbor({1: -8, 4: bytes.fromhex(pub), 15: {1: "https://log.example", 2: "stream-a"}})
-    payload = cbor({
+    claims = {
         "kind": "cll-checkpoint", "log_size": size, "prev_size": prev,
         "issued_at": issued_at if issued_at is not None else _hc2_time(position),
         "commitment": cbor(HC2_STREAM.peaks(size)),
         "prev_commitment": cbor(HC2_STREAM.peaks(prev)) if prev else b"",
-    })
+    }
+    claims.update(overrides or {})
+    payload = cbor(claims)
     if extra_claim:
         # one more claim, written raw (these vectors' cbor() has no floats): bump the map's count
         assert 0xa0 <= payload[0] < 0xb7
@@ -1753,7 +1756,7 @@ def hc2_anchor(position: int) -> str:
 HC2_FINDINGS = [
     "card_malformed", "window_out_of_range", "positions_not_increasing_from_zero", "position_missing",
     "position_unexpected", "checkpoint_invalid", "first_checkpoint_has_predecessor", "checkpoint_shrinks",
-    "proof_invalid",
+    "checkpoint_not_successor", "proof_invalid",
     "receipt_invalid", "anchor_mismatch",
 ]
 
@@ -1776,7 +1779,10 @@ HC2_NOTES = {
               "cll-checkpoint (interop profile §6.2.1 step 7), its kid is not in log_keys, or its COSE_Sign1 "
               "signature does not verify; first_checkpoint_has_predecessor: the checkpoint at position 0 "
               "has a prev_size other than 0; checkpoint_shrinks: its log_size is smaller than the previous "
-              "entry's. Entries are checked in order, each fully, before the next. 5 proof_invalid: the first entry carries a proof, a later entry carries none, the "
+              "entry's; checkpoint_not_successor (check 4 as -05 states it): it is an earlier entry's signed "
+              "checkpoint again (the same protected header and payload octets), or its log_size equals the "
+              "previous entry's and it does not claim that size as prev_size and the previous entry's "
+              "commitment as prev_commitment. No time order is required. Entries are checked in order, each fully, before the next. 5 proof_invalid: the first entry carries a proof, a later entry carries none, the "
               "proof is not cll-consistency-proof octets whose tree sizes are the two checkpoints' log_size "
               "values, or it does not prove the entry's commitment extends the previous entry's (MMR -02 "
               "§7.1). 6 receipt_invalid: a receipt is not {checkpoint, witness, sig}, its checkpoint is not "
@@ -1805,6 +1811,70 @@ def hc2_position_cases() -> list[dict]:
         for window in (1, 8, 64):
             out.append({"n": n, "window": window, "positions": hc2_positions(n, window)})
     return out
+
+
+def hc2_equal_size_cases() -> list[dict]:
+    """Cards whose entries after position 0 repeat its log size (agent-action-capsule#1089)."""
+    size = HC2_STREAM.sizes[0]
+    root = cbor(HC2_STREAM.peaks(size))
+    other_root = cbor([hashlib.sha256(b"another log").digest()] * len(HC2_STREAM.peaks(size)))
+    same_size_proof = HC2_STREAM.consistency(size, size).hex()
+
+    def idle(issued_at: str, **claims: Any) -> bytes:
+        """A checkpoint of position 0's log, signed at ``issued_at`` with no new entries."""
+        return hc2_checkpoint(0, issued_at=issued_at,
+                              overrides={"prev_size": size, "prev_commitment": root, **claims})
+
+    def card(*checkpoints: bytes, proof: str | None = same_size_proof) -> tuple[dict, str]:
+        history = [{"position": i, "checkpoint": cp.hex(), "receipts": [],
+                    "consistency_from_previous": proof if i else None} for i, cp in enumerate(checkpoints)]
+        return {"window": 8, "history": history}, sha256_hex(checkpoints[-1])
+
+    first = hc2_checkpoint(0, issued_at="2026-11-01T00:00:00Z")
+    second = idle("2026-11-01T00:00:01Z")
+    third = idle("2026-11-01T00:00:02Z")
+    refused = "checkpoint_not_successor"
+    rows = [
+        ("valid-equal-size-later", "Position 1 has no new entries and a later issued_at.",
+         card(first, second), None),
+        ("valid-equal-size-same-time", "Position 1 is another signed checkpoint with position 0's issued_at; "
+         "it also declares a cadence.", card(first, idle("2026-11-01T00:00:00Z", cadence=300)), None),
+        ("valid-equal-size-earlier-time", "Position 1's issued_at is earlier than position 0's, as after a "
+         "clock step: no time order is required.", card(first, idle("2026-10-31T23:59:59Z")), None),
+        ("valid-equal-size-idle-reversed", "Two different idle checkpoints listed newest first, after the first: "
+         "neither repeats, and no time order is required.", card(first, third, second), None),
+        ("equal-size-adjacent-repeat", "Position 2 repeats position 1's checkpoint.",
+         card(first, second, second), refused),
+        ("equal-size-replay", "Positions 0, 1, 2 carry B1, B2, B1.", card(first, second, first), refused),
+        ("equal-size-replay-of-idle", "Positions 0 to 3 carry B1, B2, B3, B2: the repeat names the right "
+         "predecessor and is refused as a repeat.", card(first, second, third, second), refused),
+        ("equal-size-reencoded-repeat", "Position 2 repeats position 1's signed statement with tag 18 in two "
+         "octets, so its octets differ.", card(first, second, b"\xd8\x12" + second[1:]), refused),
+        ("equal-size-unprotected-header-copy", "Position 2 repeats position 1's signed statement with an "
+         "unprotected header member added: not a well-formed cll-checkpoint.",
+         card(first, second, _with_unprotected(second)), "checkpoint_invalid"),
+        ("equal-size-wrong-prev-size", "prev_size is not the size of the checkpoint before.",
+         card(first, idle("2026-11-01T00:00:01Z", prev_size=size - 1,
+                          prev_commitment=root if size > 1 else b"")), refused),
+        ("equal-size-wrong-prev-commitment", "prev_commitment is another log's.",
+         card(first, idle("2026-11-01T00:00:01Z", prev_commitment=other_root)), refused),
+        ("equal-size-other-root", "The right predecessor claims, over other entries.",
+         card(first, idle("2026-11-01T00:00:01Z", commitment=other_root)), "proof_invalid"),
+        ("equal-size-proof-absent", "No consistency proof.",
+         card(first, second, proof=None), "proof_invalid"),
+    ]
+    out = []
+    for case_id, description, (value, anchor), finding in rows:
+        out.append(_hc2_case(case_id, description, value, anchor, finding, ["-05 §8.1.2 check 4"]))
+    return out
+
+
+def _with_unprotected(checkpoint: bytes) -> bytes:
+    """``checkpoint`` with one unprotected header member, {99: 1}, added."""
+    assert checkpoint[2] == 0x58
+    at = 4 + checkpoint[3]  # past tag, array head and the protected header byte string
+    assert checkpoint[at] == 0xa0
+    return checkpoint[:at] + cbor({99: 1}) + checkpoint[at + 1:]
 
 
 def hc2_cases() -> list[dict]:
@@ -1933,6 +2003,7 @@ def hc2_cases() -> list[dict]:
                            {"window": 1, "history": [{"position": 0, "checkpoint": long_tag.hex(), "receipts": [],
                                                       "consistency_from_previous": None}]},
                            sha256_hex(long_tag), None))
+    cases.extend(hc2_equal_size_cases())
     neg("anchor-mismatch", f"The card ends at position {n}, but the response resolved the checkpoint at "
         f"position {n - 1}.", good, "anchor_mismatch", hc2_anchor(n - 1))
     return cases

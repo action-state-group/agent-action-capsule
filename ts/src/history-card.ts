@@ -45,6 +45,7 @@ export const HISTORY_CARD_FINDINGS = [
   "checkpoint_invalid",
   "first_checkpoint_has_predecessor",
   "checkpoint_shrinks",
+  "checkpoint_not_successor",
   "proof_invalid",
   "receipt_invalid",
   "anchor_mismatch",
@@ -227,6 +228,8 @@ interface Checkpoint {
   logSize: bigint;
   prevSize: bigint;
   commitment: Uint8Array[];
+  /** Empty when prevSize is 0. */
+  prevCommitment: Uint8Array[];
 }
 
 // RFC 3339 date-time, read as the profile's other checkers read issued_at:
@@ -252,6 +255,31 @@ function isRfc3339(value: string): boolean {
     hour < 24 &&
     minute < 60 &&
     second <= 60
+  );
+}
+
+/**
+ * Whether `cur` may be listed after `earlier` (ER -05 §8.1.2 check 4): it is none of
+ * those signed checkpoints again (the same protected header and payload
+ * octets), and one with the log size of the checkpoint before it names that
+ * size and commitment as its predecessor.
+ */
+function succeeds(earlier: readonly Checkpoint[], cur: Checkpoint): boolean {
+  const prev = earlier[earlier.length - 1];
+  if (prev === undefined) return true;
+  if (
+    earlier.some(
+      (cp) =>
+        equalBytes(cp.protectedHeader, cur.protectedHeader) &&
+        equalBytes(cp.payload, cur.payload),
+    )
+  )
+    return false;
+  return (
+    cur.logSize !== prev.logSize ||
+    (cur.prevSize === prev.logSize &&
+      cur.prevCommitment.length === prev.commitment.length &&
+      cur.prevCommitment.every((p, i) => equalBytes(p, prev.commitment[i]!)))
   );
 }
 
@@ -368,12 +396,14 @@ function readCheckpoint(octets: Uint8Array): Checkpoint | undefined {
   const commitment = peakList(claims.get("commitment"));
   if (commitment === undefined) return undefined;
   const prev = claims.get("prev_commitment");
-  if (
-    prevSize === 0n
-      ? !(prev instanceof Uint8Array && prev.length === 0)
-      : peakList(prev) === undefined
-  )
-    return undefined;
+  let prevCommitment: Uint8Array[] = [];
+  if (prevSize === 0n) {
+    if (!(prev instanceof Uint8Array && prev.length === 0)) return undefined;
+  } else {
+    const peaks = peakList(prev);
+    if (peaks === undefined) return undefined;
+    prevCommitment = peaks;
+  }
   return {
     alg,
     kid,
@@ -386,6 +416,7 @@ function readCheckpoint(octets: Uint8Array): Checkpoint | undefined {
     logSize,
     prevSize,
     commitment,
+    prevCommitment,
   };
 }
 
@@ -613,6 +644,7 @@ async function checkCard(
       return "first_checkpoint_has_predecessor";
     if (prev !== undefined && cp.logSize < prev.logSize)
       return "checkpoint_shrinks";
+    if (!succeeds(checkpoints, cp)) return "checkpoint_not_successor";
     checkpoints.push(cp);
   }
 

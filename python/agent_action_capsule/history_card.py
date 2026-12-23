@@ -42,7 +42,7 @@ MAX_WINDOW = 64
 FINDINGS = (
     "card_malformed", "window_out_of_range", "positions_not_increasing_from_zero", "position_missing",
     "position_unexpected", "checkpoint_invalid", "first_checkpoint_has_predecessor", "checkpoint_shrinks",
-    "proof_invalid",
+    "checkpoint_not_successor", "proof_invalid",
     "receipt_invalid", "anchor_mismatch",
 )
 
@@ -104,6 +104,18 @@ def _proof_sizes(octets: bytes) -> tuple[Any, Any] | None:
     if not isinstance(value, list) or len(value) != 4:
         return None
     return value[0], value[1]
+
+
+def _succeeds(earlier: Sequence[Any], current: Any) -> bool:
+    """Whether ``current`` may be listed after ``earlier`` (ER -05 §8.1.2 check 4): it is none of those
+    signed checkpoints again (the same protected header and payload octets), and one with the log
+    size of the checkpoint before it names that size and commitment as its predecessor."""
+    if any(cp.protected == current.protected and cp.payload == current.payload for cp in earlier):
+        return False
+    previous = earlier[-1]
+    return current.claims["log_size"] != previous.claims["log_size"] or (
+        current.claims["prev_size"] == previous.claims["log_size"]
+        and current.prev_commitment == previous.commitment)
 
 
 def check_history_card_2(card: Any, anchor: str, log_keys: Collection[str]) -> str | None:
@@ -232,6 +244,8 @@ def _check_card(card: Any, anchor: str, verified: Callable[[bytes], Any]) -> str
             return "first_checkpoint_has_predecessor"
         if decoded and cp.claims["log_size"] < decoded[-1][1].claims["log_size"]:
             return "checkpoint_shrinks"
+        if decoded and not _succeeds([earlier for _, earlier in decoded], cp):
+            return "checkpoint_not_successor"
         decoded.append((octets, cp))
 
     for i, entry in enumerate(history):

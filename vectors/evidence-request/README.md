@@ -28,6 +28,9 @@ no responder or verifier. Every case is marked `"provenance": "spec-derived"`.
 Where -00 leaves a choice open, the case carries an `ambiguity` note with the
 section and the reading used (the most literal one); the list is below, for -01.
 
+The `history-card-2.json` cases whose `section` is `-05 §8.1.2 check 4` follow
+text that first appears in -05.
+
 ## Files
 
 | File | What it pins |
@@ -398,7 +401,7 @@ generator hashes them into `SHA256SUMS` but never rewrites them.
 | `r02-deadline-missed-under-load` | 3.4, 11 | `capacity_exceeded`, never `deadline_unmet` |
 | `r02-map-capacity_exceeded` | 4.6 | status unknown; not withheld by policy, not evidence of non-satisfaction |
 | `r02-map-request_unauthenticated` | 4.6 | status unknown; not withheld by policy, not evidence of non-satisfaction |
-### `history-card-2.json` (37 cases)
+### `history-card-2.json` (50 cases)
 
 | Case | Expect |
 |---|---|
@@ -438,6 +441,19 @@ generator hashes them into `SHA256SUMS` but never rewrites them.
 | `issued-at-not-a-date` | `checkpoint_invalid` |
 | `checkpoint-claim-float` | `checkpoint_invalid` |
 | `checkpoint-tag-long-form` | valid |
+| `valid-equal-size-later` | valid |
+| `valid-equal-size-same-time` | valid |
+| `valid-equal-size-earlier-time` | valid |
+| `valid-equal-size-idle-reversed` | valid |
+| `equal-size-adjacent-repeat` | `checkpoint_not_successor` |
+| `equal-size-replay` | `checkpoint_not_successor` |
+| `equal-size-replay-of-idle` | `checkpoint_not_successor` |
+| `equal-size-reencoded-repeat` | `checkpoint_not_successor` |
+| `equal-size-unprotected-header-copy` | `checkpoint_invalid` |
+| `equal-size-wrong-prev-size` | `checkpoint_not_successor` |
+| `equal-size-wrong-prev-commitment` | `checkpoint_not_successor` |
+| `equal-size-other-root` | `proof_invalid` |
+| `equal-size-proof-absent` | `proof_invalid` |
 | `anchor-mismatch` | `anchor_mismatch` |
 
 `positions` holds 42 rows: n in 0, 1, 2, 3, 7, 8, 9, 63, 64, 65, 1023, 1024, 1099 and 1000000, each with window 1, 8 and 64.

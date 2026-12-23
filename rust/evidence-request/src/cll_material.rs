@@ -973,6 +973,21 @@ pub fn check_history_card_2_with_keys(
     })
 }
 
+/// Whether `cur` may be listed after `earlier` (ER -05 §8.1.2 check 4): it is none
+/// of those signed checkpoints again (the same protected header and payload
+/// octets), and one with the log size of the checkpoint before it names that
+/// size and commitment as its predecessor.
+fn succeeds(earlier: &[Checkpoint], cur: &Checkpoint) -> bool {
+    let Some(prev) = earlier.last() else {
+        return true;
+    };
+    !earlier
+        .iter()
+        .any(|cp| cp.protected == cur.protected && cp.payload == cur.payload)
+        && (cur.log_size != prev.log_size
+            || (cur.prev_size == prev.log_size && cur.prev_commitment == prev.commitment))
+}
+
 /// The checks of ER -03 §8.1.2 "Verifying" on `card`, with `verified`
 /// deciding whether each well-formed checkpoint's signature is accepted.
 fn check_card(
@@ -1016,6 +1031,9 @@ fn check_card(
             .is_some_and(|prev| cp.log_size < prev.log_size)
         {
             return Some("checkpoint_shrinks");
+        }
+        if !succeeds(&checkpoints, &cp) {
+            return Some("checkpoint_not_successor");
         }
         checkpoints.push(cp);
     }
