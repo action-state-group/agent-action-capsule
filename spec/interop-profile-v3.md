@@ -137,10 +137,16 @@ This profile adds:
   profile and reports per-property statuses (§7).
 - **Property:** one named check a verifier runs, reported with exactly one status (§7.1).
 - **Response received and failed:** ER uses this for an artifact response that fails verification
-  [ER §4.5]. This profile uses the same term for any envelope or refusal that arrives in reply to
-  a request and does not verify [P-21]. It is not a fourth outcome.
+  [ER §4.5]. This profile uses the same term for an envelope or refusal that is **authenticated**
+  for the request, carrying its `request_digest` under a signature that verifies with the
+  responder's key, and that fails a check or a limit on what was signed [P-21]. It is not a
+  fourth outcome.
+- **Unverified reply:** a reply that carries `artifact_digest` or `reason` and is not so
+  authenticated, or a reply the requester refuses unread because it exceeds the requester's size
+  limits. It is not an outcome, it never counts as the responder having answered, and it leaves
+  the request pending (§6.4) [P-21].
 - **Message type:** a reply object carrying `artifact_digest` is an envelope (§6.2), and one
-  carrying `reason` is a refusal (§6.3). One carrying both is a response received and failed. A
+  carrying `reason` is a refusal (§6.3). One carrying both is an unverified reply. A
   reply carrying neither is not a response under this profile. It is a transport condition
   (§9.2): the request stays pending, then becomes an absence [P-21].
 
@@ -230,7 +236,7 @@ that to every object it defines.
 | Verification material kinds | `cll-checkpoint`, `cll-inclusion-proof`; `record-preimage`, `record-header` (§6.2.3); `cll-witness-receipt`, beside an answer (§6.2.2) | CLL §4; P-31; P-67; P-74 |
 | Absence record members | `outcome`, `request_digest`, `route`, `window`, `opened`, `closed`, `recorded_at`, `retention`, `key_id`, `sig` | ER §4.4; P-8 |
 | Property report members | `property`, `status`, `method`, `detail` | P-16 |
-| Outcome names | `artifact`, `refusal`, `recorded_absence`; the state `pending` | ER §4; ERV `registry.json` |
+| Outcome names | `artifact`, `refusal`, `recorded_absence`; the state `pending`; `reply_failed_verification`, this profile's close of a noted request (§6.4) | ER §4; ERV `registry.json`; P-21 |
 | Property statuses | `PASS`, `FAIL`, `NOT_PRESENT`, `NOT_CHECKED`, `INCONCLUSIVE` | §7.1 |
 | Property names | the names in §7.2; `anchor_witnessed`, outside §7.2 (§6.2.2) | §7.2; P-67 |
 | Subprotocol | `evidence-request/1` | ER §10 |
@@ -887,6 +893,17 @@ unsigned only because the existing refusal vectors fix that object [ERV A7], and
 vector fixes the absence record. The record digest (§5.1) is over the whole record, `sig`
 included.
 
+**Noted requests.** A requester that records the outcomes of its requests and receives an
+unverified reply to a pending one MUST note that it arrived [P-21]. The note is the requester's
+own record, at most one per request: the request digest, the sender as unknown, and, when the
+reply was read, the SHA-256 of its octets. Its form is otherwise the requester's. The request
+stays pending, so a verified answer can still be recorded. When the window of a noted request
+closes with no verified answer, the requester MUST NOT write `recorded_absence`: it records
+`reply_failed_verification`, with the members of the table above, `outcome` being that text.
+It closes the request, and it is neither an answer nor no reply. Wherever this document says
+that a pending request becomes an absence, a noted one closes this way instead. It is not an
+absence record, and a verifier of absence records does not accept it as one.
+
 Rules:
 
 - An absence record MUST NOT be written before `window.closed`, so `recorded_at` is never earlier
@@ -1260,8 +1277,9 @@ its distinctions as its own normative mapping [P-17].
 | Conforming refusal, `capacity_exceeded` | `UNKNOWN`, with the reason kept in the claim's carrier | `UNKNOWN` | `not_evaluable` |
 | Conforming refusal, `not_authorized`, `policy_declined` or `derivation_unsupported` | `WITHHELD` | `GAP` | `not_evaluable` |
 | Conforming refusal, `deadline_unmet`, `request_malformed` or `request_unauthenticated` | `UNKNOWN` | `UNKNOWN` | `not_evaluable` |
-| Refusal with any required property not `PASS` (response received and failed, P-21) | `UNKNOWN` | `UNKNOWN` | `not_evaluable` |
+| Refusal with any required property not `PASS` (response received and failed, or an unverified reply, P-21) | `UNKNOWN` | `UNKNOWN` | `not_evaluable` |
 | Recorded absence, whether or not an unavailable-window statement covers it (P-66) | `UNKNOWN` | `UNKNOWN` | `not_evaluable` |
+| Noted request closed `reply_failed_verification` (P-21) | `UNKNOWN` | `UNKNOWN` | `not_evaluable` |
 | Pending | no claim is emitted | — | — |
 
 Envelope rows are tried in order 1 to 7, and the first that matches decides.
@@ -3264,9 +3282,13 @@ where an earlier entry says otherwise, P-74 decides. P-75 is the leaf, and P-76 
 - **P-20** Withheld text in a recipient-specific projection is a salted-digest commitment with a
   256-bit nonce, chosen once per commitment and never per request, checked by the DE-3 computation
   (§6.5).
-- **P-21** "Response received and failed" covers any envelope or refusal that does not verify. The
-  message type is decided by `artifact_digest` or `reason`. A reply with neither is a transport
-  condition (§1).
+- **P-21** "Response received and failed" covers an envelope or refusal that is authenticated for
+  the request and fails a check or a limit on what was signed. One that is not authenticated is an
+  unverified reply: it is noted, leaves the request pending, and a noted request whose window
+  closes is `reply_failed_verification`, never an absence (§1, §6.4). So an unauthenticated
+  message can neither become an outcome nor shut out the real answer, and a later record cannot
+  say that nothing came back. The message type is decided by `artifact_digest` or `reason`. A reply
+  with neither is a transport condition (§1).
 - **P-22** HTTP requests under this profile are always POST with a body (§6.1). ER -01 already says
   that a GET is not an artifact response and that a requester needing the request binding sends
   a POST (ER §10); this profile makes it the only form.
