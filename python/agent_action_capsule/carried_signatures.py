@@ -49,7 +49,7 @@ _RESPONSE_SIGNED = ("request_digest", "anchor", "artifact_kind", "artifact_diges
 def refusal_profile(refusal: Mapping[str, Any]) -> str | None:
     """The profile a carried refusal is read in: one that carries ``sig`` and
     no ``signature`` is in :data:`THREE_MEMBER_REFUSAL`, unless it also
-    carries ``policy_digest`` (an evidence-interop/2 refusal may sign it), in
+    carries ``policy_digest`` (an evidence-interop/3 refusal may sign it), in
     which case it is in none of these profiles (``None``); every other refusal
     is in :data:`WHOLE_REFUSAL`. Presence decides; a ``null`` member is
     present."""

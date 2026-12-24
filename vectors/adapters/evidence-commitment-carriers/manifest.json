@@ -1,12 +1,12 @@
 {
  "set": "aac-evidence-commitment-carriers-v0",
- "status": "EXPERIMENTAL. Vectors for a carrier binding that is not part of evidence-interop/1 and names no binding token. Every key is a test key derived from a public label; never use one for anything else.",
+ "status": "EXPERIMENTAL. Vectors for a carrier binding that is not part of evidence-interop/3 and names no binding token. Every key is a test key derived from a public label; never use one for anything else.",
  "document": "spec/bindings/evidence-commitment-carriers-v0.md",
  "generator": "python/scripts/generate_evidence_commitment_carriers_vectors.py",
  "files": [
   {
    "path": "vectors.json",
-   "sha256": "fd57641001009fe77c82ebe03ca85198190c56c599e809ce2255521428e7abaa"
+   "sha256": "dd3551ffde7f3c9a474d7427afde581345718a0a1e53c31270f628fd7e1e44e3"
   }
  ]
 }

@@ -5,16 +5,16 @@
 //! in are asserted through the public checker.
 
 use ciborium::Value as C;
-use cll::checkpoint::{checkpoint_to_cose_legacy, CheckpointRecord};
+use cll::checkpoint::{checkpoint_to_cose, CheckpointRecord};
 use cll::mmr::{
-    add_leaf, commitment_object, consistency_proof, inclusion_proof, leaf_hash, node_count, peaks,
+    add_leaf, commitment_object, consistency_proof, inclusion_proof, node_count, peaks,
     root_from_peaks, Hash, MemoryNodeStore, NodeReader,
 };
+use cll::profile01::leaf_value;
 use ed25519_dalek::{Signer as _, SigningKey, VerifyingKey};
 use evidence_request::cll_material::{
     check_anchor_inclusion, check_consistency_proof, encode_consistency_proof,
-    encode_inclusion_proof, KeyDecision, LogKeyPolicy, Status, KIND_CHECKPOINT, KIND_CONSISTENCY,
-    KIND_INCLUSION,
+    encode_inclusion_proof, KeyDecision, LogKeyPolicy, Status, KIND_CHECKPOINT, KIND_INCLUSION,
 };
 use evidence_request::envelope::{sign, Anchor, AnchorFreshness, Envelope, EnvelopeParts};
 use evidence_request::request::Subject;
@@ -48,7 +48,8 @@ impl Log {
             .map(|i| format!("artifact {i}").into_bytes())
             .collect();
         for a in &artifacts {
-            add_leaf(&mut store, leaf_hash(&sha(a))).unwrap();
+            let leaf = leaf_value(store.size(), &[], &sha(a)).unwrap();
+            add_leaf(&mut store, leaf).unwrap();
         }
         Log { store, artifacts }
     }
@@ -83,8 +84,7 @@ impl Log {
         };
         let prev_peaks = prev.map(|_| self.peaks(prev_size));
         let proof = prev.map(|_| consistency_proof(&self.store, prev_size, size).unwrap());
-        // The -01 writer: the profile reads CLL -01 only (interop-profile-v0 §6.2.1 step 7).
-        checkpoint_to_cose_legacy(
+        checkpoint_to_cose(
             &record,
             signer,
             &self.peaks(size),
@@ -126,7 +126,7 @@ impl LogKeyPolicy for Policy {
             Policy::Pinned(k)
                 if iss == LOG_ID && sub.starts_with(LOG_ID) && kid == k.to_bytes() =>
             {
-                KeyDecision::Accept(*k)
+                KeyDecision::Accept(k.to_bytes().to_vec())
             }
             Policy::Pinned(_) => KeyDecision::Reject,
         }
@@ -187,7 +187,7 @@ fn status(e: &Envelope, policy: &Policy) -> Status {
 }
 
 #[test]
-fn a_real_log_passes_with_and_without_consistency() {
+fn a_real_log_passes_first_and_later_checkpoints() {
     let log_key = key("log");
     let pinned = Policy::Pinned(log_key.verifying_key());
     let log = Log::new(7);
@@ -206,7 +206,7 @@ fn a_real_log_passes_with_and_without_consistency() {
         assert_eq!(r.status, Status::Pass, "leaf {leaf}: {}", r.detail);
         assert_eq!(
             r.method.as_deref(),
-            Some("CLL-01 checkpoint (Ed25519) + MMR-02 inclusion")
+            Some("CLL-04 checkpoint (Ed25519) + MMR-01 inclusion")
         );
     }
     let second = log.checkpoint(7, Some(3), &log_key);
@@ -218,12 +218,10 @@ fn a_real_log_passes_with_and_without_consistency() {
             vec![
                 (KIND_CHECKPOINT, second.clone()),
                 (KIND_INCLUSION, log.inclusion(leaf as u64, 7)),
-                (KIND_CONSISTENCY, log.consistency(3, 7)),
             ],
         );
         let r = check_anchor_inclusion(&e, &pinned);
         assert_eq!(r.status, Status::Pass, "leaf {leaf}: {}", r.detail);
-        assert!(r.method.unwrap().ends_with(" + MMR-02 consistency"));
     }
 }
 
@@ -257,7 +255,9 @@ fn the_policy_decides_steps_9() {
     assert_eq!(
         status(
             &e,
-            &Policy::Always(KeyDecision::Accept(key("other").verifying_key()))
+            &Policy::Always(KeyDecision::Accept(
+                key("other").verifying_key().to_bytes().to_vec()
+            ))
         ),
         Status::Fail
     );
@@ -339,7 +339,7 @@ fn steps_decide_in_order() {
         f.anchor.freshness = Some(fresh.clone());
         assert_eq!(status(&resign(f), &pinned), want, "{fresh:?}");
     }
-    // Step 12: the path of another leaf, and a non-leaf index.
+    // Step 13: the path of another leaf, and a non-leaf index.
     let mut wrong_leaf = good.clone();
     wrong_leaf.verification_content[1] = log.inclusion(2, 3);
     assert_eq!(status(&resign(wrong_leaf), &pinned), Status::Fail);
@@ -347,30 +347,72 @@ fn steps_decide_in_order() {
     interior.verification_content[1] =
         encode_cbor(&C::Array(vec![C::Integer(2.into()), C::Array(vec![])]));
     assert_eq!(status(&resign(interior), &pinned), Status::Fail);
-    // Step 13: a consistency proof on a first checkpoint, and a forged one.
+    // Step 3: the separate consistency proof of earlier revisions is no kind.
     let mut first_cons = good.clone();
     first_cons
         .verification
         .push(first_cons.verification[1].clone());
-    first_cons.verification[2].kind = KIND_CONSISTENCY.into();
+    first_cons.verification[2].kind = "cll-consistency-proof".into();
     first_cons.verification_content.push(log.consistency(1, 3));
-    assert_eq!(status(&resign(first_cons), &pinned), Status::Fail);
-    let log7 = Log::new(7);
-    let second = log7.checkpoint(7, Some(3), &log_key);
-    let mut forged = log7.consistency(3, 7);
-    let n = forged.len();
-    forged[n - 1] ^= 1;
-    let e = envelope(
-        &log7,
-        4,
-        &second,
-        vec![
-            (KIND_CHECKPOINT, second.clone()),
-            (KIND_INCLUSION, log7.inclusion(4, 7)),
-            (KIND_CONSISTENCY, forged),
-        ],
-    );
-    assert_eq!(status(&e, &pinned), Status::Fail);
+    assert_eq!(status(&resign(first_cons), &pinned), Status::NotChecked);
+}
+
+/// Step 12: the checkpoint's own proof, freshly signed each time.
+#[test]
+fn step_12_checks_the_checkpoints_own_consistency_proof() {
+    let log_key = key("log");
+    let pinned = Policy::Pinned(log_key.verifying_key());
+    let log = Log::new(7);
+    let (a, b) = (node_count(3), node_count(7));
+    let check = |from: u64, proof: Option<Vec<u8>>| {
+        let before = if from == 0 {
+            vec![]
+        } else {
+            log.peaks(from).concat()
+        };
+        let mut claims = vec![
+            (C::Text("kind".into()), C::Text("cll-checkpoint".into())),
+            (C::Text("log_size".into()), C::Integer(b.into())),
+            (C::Text("prev_size".into()), C::Integer(from.into())),
+            (C::Text("issued_at".into()), C::Text(TS.into())),
+            (
+                C::Text("commitment".into()),
+                C::Bytes(log.peaks(b).concat()),
+            ),
+            (C::Text("prev_commitment".into()), C::Bytes(before)),
+        ];
+        if let Some(proof) = proof {
+            claims.push((C::Text("consistency_proof".into()), C::Bytes(proof)));
+        }
+        let cp = hand_built(claims, &log_key);
+        let e = envelope(
+            &log,
+            4,
+            &cp,
+            vec![
+                (KIND_CHECKPOINT, cp.clone()),
+                (KIND_INCLUSION, log.inclusion(4, 7)),
+            ],
+        );
+        check_anchor_inclusion(&e, &pinned)
+    };
+    let good = log.consistency(3, 7);
+    let mut forged = good.clone();
+    *forged.last_mut().unwrap() ^= 1;
+    for (from, proof) in [(a, Some(good.clone())), (0, None), (b, None)] {
+        let r = check(from, proof);
+        assert_eq!(r.status, Status::Pass, "from {from}: {}", r.detail);
+    }
+    for (from, proof) in [
+        (a, Some(forged)),
+        (a, None),
+        (0, Some(good.clone())),
+        (b, Some(good)),
+    ] {
+        let r = check(from, proof);
+        assert_eq!(r.status, Status::Fail, "from {from}");
+        assert!(r.detail.starts_with("step 12:"), "{}", r.detail);
+    }
 }
 
 fn encode_cbor(v: &C) -> Vec<u8> {
@@ -421,11 +463,10 @@ fn hand_built_alg(claims: Vec<(C, C)>, signer: &SigningKey, alg: i64) -> Vec<u8>
     ))
 }
 
-/// Step 7 holds `commitment` to the deterministic CBOR array of the peaks
-/// (CLL -01). CLL main writes the peaks concatenated (-04 §4.2): the profile
-/// refuses that form until it is revised, so a checkpoint in it is a FAIL.
+/// Step 7 holds `commitment` to the peaks concatenated tallest first (CLL
+/// -04 §4.2). The CLL -01 form, a CBOR array of them, is a FAIL.
 #[test]
-fn step_7_refuses_peaks_written_as_one_concatenation() {
+fn step_7_refuses_peaks_written_as_a_cbor_array() {
     let log_key = key("log");
     let pinned = Policy::Pinned(log_key.verifying_key());
     let log = Log::new(3);
@@ -454,10 +495,10 @@ fn step_7_refuses_peaks_written_as_one_concatenation() {
         );
         check_anchor_inclusion(&e, &pinned)
     };
-    assert_eq!(check(commitment_object(&peaks)).status, Status::Pass);
-    let r = check(peaks.concat());
+    assert_eq!(check(peaks.concat()).status, Status::Pass);
+    let r = check(commitment_object(&peaks));
     assert_eq!(r.status, Status::Fail);
-    assert!(r.detail.contains("commitment"), "{}", r.detail);
+    assert!(r.detail.starts_with("step 7:"), "{}", r.detail);
 }
 
 #[test]
@@ -474,7 +515,7 @@ fn step_7_refuses_malformed_checkpoints_without_panicking() {
             (C::Text("issued_at".into()), C::Text(issued_at.into())),
             (
                 C::Text("commitment".into()),
-                C::Bytes(commitment_object(&log.peaks(size))),
+                C::Bytes(log.peaks(size).concat()),
             ),
             (C::Text("prev_commitment".into()), C::Bytes(vec![])),
         ];

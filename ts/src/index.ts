@@ -10,6 +10,7 @@ export * from "./controller-binding.js";
 export * from "./key-binding.js";
 export * from "./evidence-graph.js";
 export * from "./history-card.js";
+export * from "./record-payload.js";
 export * from "./standard-history-reader.js";
 export * from "./json.js";
 export * from "./model.js";

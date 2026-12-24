@@ -189,7 +189,7 @@
           "$ref": "#/$defs/terms_ref"
         },
         "history_card": {
-          "description": "The merchant's own History card: form is its answer form, uri serves its signed answer (interop-profile-v2 section 6.2 response, signed by a key record_kids names).",
+          "description": "The merchant's own History card: form is its answer form, uri serves its signed answer (interop-profile-v3 section 6.2 response, signed by a key record_kids names).",
           "type": "object",
           "required": [
             "form",

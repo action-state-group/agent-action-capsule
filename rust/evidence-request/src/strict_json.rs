@@ -21,7 +21,7 @@
 //! binding needs it: a `bip340` signature whose `created_at` is `-1` is a
 //! well-formed record whose signature fails (CB §4.1), not a record that
 //! cannot be read. An integer that fits `i64` or `u64` is kept exactly; any
-//! other number is kept as an `f64`, which has no RFC 8785 form in this
+//! other number, `-0` included, is kept as an `f64`, which has no RFC 8785 form in this
 //! crate (`jcs`). A number beyond f64's range, such as `1e400`, is kept as
 //! `±f64::MAX`, so it too is a non-integer and the document stays readable,
 //! as it is to Go and Python.
@@ -210,7 +210,7 @@ impl Parser<'_> {
             }
         }
         let text = std::str::from_utf8(&self.s[start..self.i]).ok()?;
-        if integer {
+        if integer && text != "-0" {
             if let Ok(n) = text.parse::<i64>() {
                 return Some(Value::from(n));
             }
@@ -359,10 +359,11 @@ mod tests {
         use super::decode_json_numbers;
         assert_eq!(decode_json_numbers(b"-1"), Some(json!(-1)));
         assert_eq!(
-            decode_json_numbers(b"[0,-0,18446744073709551615]"),
-            Some(json!([0, 0, 18446744073709551615u64]))
+            decode_json_numbers(b"[0,18446744073709551615]"),
+            Some(json!([0, 18446744073709551615u64]))
         );
         for text in [
+            "-0",
             "1.5",
             "-2e3",
             "1E+2",

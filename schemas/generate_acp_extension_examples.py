@@ -329,7 +329,7 @@ def build() -> tuple[dict[str, Any], dict[str, Any]]:
     vectors[f"proofs/{evt_name}.proofs.json"] = evt_proofs
     vectors["witness-policy.json"] = gen.witness_policy()
     vectors["history-card.json"] = published
-    # The request as the buyer transmitted it: its digest is over these octets (interop-profile-v2 §6.2).
+    # The request as the buyer transmitted it: its digest is over these octets (interop-profile-v3 §6.2).
     vectors["evidence-request.json"] = jcs(live_request)
     vectors["evidence-answer.json"] = live
     served = {record_uri(name): f"capsules/{name}.json" for name in capsules if name != "terms-standing"}

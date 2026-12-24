@@ -13,15 +13,16 @@
 # 3. verify: every language authenticates every other language's refusals,
 #    and rejects one whose signature was tampered with.
 # 4. envelope: every language builds the interop profile's artifact envelope
-#    (spec/interop-profile-v0.md §6.2) from the same inputs, byte-identical in
+#    (spec/interop-profile-v3.md §6.2) from the same inputs, byte-identical in
 #    both bindings. Each verifies every producer's envelopes and rejects one
 #    with an altered verification item for that item's digest.
 # 5. cll: every language signs envelopes carrying the profile's Checkpointed
 #    Local Log material (§6.2.1) from the worked example's real bytes,
 #    byte-identical. Each checks every producer's envelopes: it accepts the
-#    real material, rejects a signed envelope whose inclusion or consistency
-#    proof is altered in a path node for that proof, and rejects an envelope
-#    whose material was altered after signing for that item's digest.
+#    real material, rejects a signed envelope whose inclusion proof, or whose
+#    freshly signed checkpoint's own consistency proof, is altered in a path
+#    node for that proof, and rejects an envelope whose material was altered
+#    after signing for that item's digest.
 # 6. unavailable: every language reads every case of
 #    vectors/evidence-request/unavailable-window.json (-02 §4.7) and reports
 #    exactly the corpus's expectation, byte-identical.
@@ -304,49 +305,56 @@ EOF
 done
 
 # Step 5: the CLL material (profile §6.2.1), on the real bytes of the
-# profile's worked example (§10.1, vectors/interop-profile-v0
-# valid-exchange): its request, artifact, anchor and three items, in an
+# profile's worked example (§10.1, vectors/interop-profile-v3
+# valid-exchange): its request, artifact, anchor and two items, in an
 # envelope each producer signs with the interlock key. The altered proofs
 # change one path node, so they stay well formed and only the proof check
-# can catch them. Python and Rust read the checkpoint and trust only the
-# example's log keys; Go's library has no checkpoint reader, so it is given
-# the checkpoint's peaks and checks the proofs against them.
-"$python_bin" - "$repo/vectors/interop-profile-v0/vectors.json" "$seed" "$issued_at" \
+# can catch them; the consistency proof is a claim of the checkpoint, which
+# is signed again with the example's test log key and becomes the anchor.
+# Every verifier trusts only the example's log keys.
+"$python_bin" - "$repo/vectors/interop-profile-v3/vectors.json" "$seed" "$issued_at" \
   "$work/cll-envelope-in.json" "$work/cll-check-base.json" <<'EOF'
-import json, sys
+import hashlib, json, sys
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from agent_action_capsule import evidence_request as er
 from agent_action_capsule.interop_profile import _cbor
-from agent_action_capsule.interop_profile.cll import _decode_checkpoint
-case = next(c for c in json.load(open(sys.argv[1]))["cases"] if c["id"] == "valid-exchange")
+corpus = json.load(open(sys.argv[1]))
+case = next(c for c in corpus["cases"] if c["id"] == "valid-exchange")
+log_key = Ed25519PrivateKey.from_private_bytes(
+    hashlib.sha256(corpus["test_keys"]["keys"]["log"]["seed_label"].encode()).digest())
 request = case["inputs"]["request"]["octets_text"].encode()
 envelope = er.parse_reply(case["inputs"]["replies"][0]["octets_text"].encode())
 envelope.verify()
 items = dict(envelope.verification)
-assert list(items) == ["cll-checkpoint", "cll-inclusion-proof", "cll-consistency-proof"]
-checkpoint = _decode_checkpoint(items["cll-checkpoint"])
+assert list(items) == ["cll-checkpoint", "cll-inclusion-proof"]
 def altered(octets, path_of):
     proof = _cbor.decode(octets).value
     node = path_of(proof)
     node[0] = node[0][:-1] + bytes([node[0][-1] ^ 1])
     return _cbor.encode(proof)
 assert _cbor.decode(items["cll-inclusion-proof"]).value[1], "the example's inclusion path is empty"
-assert any(_cbor.decode(items["cll-consistency-proof"]).value[2]), "the example's consistency paths are empty"
-variants = {
-    "inclusion-altered": ("cll-inclusion-proof", lambda p: p[1]),
-    "consistency-altered": ("cll-consistency-proof", lambda p: next(path for path in p[2] if path)),
-}
+def resigned(checkpoint):
+    tag = _cbor.decode(checkpoint).value
+    protected, unprotected, payload, _ = tag.value
+    claims = _cbor.decode(payload).value
+    assert any(_cbor.decode(claims["consistency_proof"]).value[2]), "the example's consistency paths are empty"
+    claims["consistency_proof"] = altered(claims["consistency_proof"], lambda p: next(path for path in p[2] if path))
+    payload = _cbor.encode(claims)
+    signature = log_key.sign(_cbor.encode(["Signature1", protected, b"", payload]))
+    return b"\xd2" + _cbor.encode([protected, unprotected, payload, signature])
 signed = envelope.signed_members()
+pinned = signed["anchor"]["digest"]
 def spec(cid, binding, material):
-    return {"id": cid, "binding": binding, "request_hex": request.hex(), "subject": signed["subject"],
-            "anchor_digest": signed["anchor"]["digest"], "artifact_hex": envelope.artifact.hex(),
+    anchor = hashlib.sha256(material["cll-checkpoint"]).hexdigest()
+    return {"id": cid, "binding": binding, "request_hex": request.replace(pinned.encode(), anchor.encode()).hex(),
+            "subject": signed["subject"], "anchor_digest": anchor, "artifact_hex": envelope.artifact.hex(),
             "verification": [{"kind": k, "hex": v.hex()} for k, v in material.items()]}
-cases = [spec("cll-json", "json", items), spec("cll-cbor", "cbor", items)]
-for (cid, (kind, path_of)), binding in zip(variants.items(), ("json", "cbor")):
-    cases.append(spec(cid, binding, dict(items, **{kind: altered(items[kind], path_of)})))
+inclusion = altered(items["cll-inclusion-proof"], lambda p: p[1])
+cases = [spec("cll-json", "json", items), spec("cll-cbor", "cbor", items),
+         spec("inclusion-altered", "json", {**items, "cll-inclusion-proof": inclusion}),
+         spec("consistency-altered", "cbor", {**items, "cll-checkpoint": resigned(items["cll-checkpoint"])})]
 json.dump({"seed_hex": sys.argv[2], "issued_at": sys.argv[3], "cases": cases}, open(sys.argv[4], "w"))
-json.dump({"log_keys": case["pins"]["trust_policy"]["log_keys"],
-           "peaks_hex": [p.hex() for p in checkpoint.commitment],
-           "old_peaks_hex": [p.hex() for p in checkpoint.prev_commitment]}, open(sys.argv[5], "w"))
+json.dump({"log_keys": case["pins"]["trust_policy"]["log_keys"]}, open(sys.argv[5], "w"))
 EOF
 cll_languages=(python go rust)
 for lang in "${cll_languages[@]}"; do
@@ -360,8 +368,8 @@ for lang in "${cll_languages[@]}"; do
 done
 for producer in "${cll_languages[@]}"; do
   # The producer's envelopes, plus its two unaltered ones with one item
-  # changed after signing: the inclusion proof in JSON, the consistency
-  # proof in CBOR. The frame is re-encoded so it stays well formed.
+  # changed after signing: the inclusion proof in JSON, the checkpoint in
+  # CBOR. The frame is re-encoded so it stays well formed.
   "$python_bin" - "$work/cll-envelope-in.json" "$work/cll-envelope-$producer.json" \
     "$work/cll-check-base.json" "$work/cll-check-$producer.json" "$work/cll-expected.json" <<'EOF'
 import base64, json, sys
@@ -386,12 +394,11 @@ def tampered(reply, cid, item):
     return dict(reply, id=cid, reply_hex=octets.hex())
 by_id = {r["id"]: r for r in replies}
 replies += [tampered(by_id["cll-json"], "inclusion-tampered", 1),
-            tampered(by_id["cll-cbor"], "consistency-tampered", 2)]
+            tampered(by_id["cll-cbor"], "checkpoint-tampered", 0)]
 base = json.load(open(sys.argv[3]))
-json.dump(dict(base, cases=[dict(r, peaks_hex=base["peaks_hex"], old_peaks_hex=base["old_peaks_hex"])
-                            for r in replies]), open(sys.argv[4], "w"))
+json.dump(dict(base, cases=replies), open(sys.argv[4], "w"))
 failed = {"inclusion-altered": "inclusion", "consistency-altered": "consistency",
-          "inclusion-tampered": "envelope", "consistency-tampered": "envelope"}
+          "inclusion-tampered": "envelope", "checkpoint-tampered": "envelope"}
 with open(sys.argv[5], "w") as out:
     json.dump([{"id": r["id"], "failed": failed.get(r["id"])} for r in replies], out,
               sort_keys=True, separators=(",", ":"))
@@ -410,7 +417,7 @@ EOF
       cat "$err" >&2
       exit 1
     fi
-    for probe in "inclusion-tampered: .*verification item 1 " "consistency-tampered: .*verification item 2 "; do
+    for probe in "inclusion-tampered: .*verification item 1 " "checkpoint-tampered: .*verification item 0 "; do
       if ! grep -q "^$probe""does not hash to its signed digest" "$err"; then
         echo "evidence request: $lang rejected $producer's ${probe%%:*} envelope for another reason:" >&2
         cat "$err" >&2

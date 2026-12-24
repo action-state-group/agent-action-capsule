@@ -9,7 +9,7 @@ per-property result with the method that produced it. This revision is stage 1: 
 only. It ships no vectors.
 
 The rules this declaration applies are those of the Minimum Evidence Interoperability Profile
-(`spec/interop-profile-v0.md`, cited as [IP]) and of
+(`spec/interop-profile-v3.md`, cited as [IP]) and of
 `draft-mih-agent-settlement-records-00` (cited as [SR]): a foreign signed object is carried as
 exact octets and never re-signed ([SR] §Wrapping Existing Signed Objects); carrying it by digest
 proves possession of those octets and nothing more; and a verifier runs the object's native

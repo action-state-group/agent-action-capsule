@@ -196,7 +196,7 @@ The three carriers, in descending order of what they show:
   derived characterization exists to share (e.g. a `recorded_absence` — nothing was ever produced
   to analyze). `story.narrative` describes what happened at the process level (a request was
   made, on this date, and no artifact resulted), never a claim about the withheld content itself.
-  A claim about a `recorded_absence` cites the absence record itself (`spec/interop-profile-v0.md`
+  A claim about a `recorded_absence` cites the absence record itself (`spec/interop-profile-v3.md`
   §6.4) by digest in its `evidence[]`: the absence is a record, so it is evidence.
 
 **A Result never re-discloses payload bytes.** This holds for all three carriers, not only
@@ -547,7 +547,7 @@ hold:
 
 **What the Result alone cannot check.** The flag is the producer's copy. A producer that sets it on a
 requirement whose contract does not grant it passes every rule above. A conforming evaluator copies
-the contract's switch (`spec/interop-profile-v0.md` §8.3); checking another party's Result against
+the contract's switch (`spec/interop-profile-v3.md` §8.3); checking another party's Result against
 its contract is not defined by this revision. A relying party that needs the copy to hold
 re-evaluates the contract.
 
@@ -1030,7 +1030,7 @@ needs the independence count to hold MUST recompute it, not read it.
 **Status: PROPOSED.** Not ruled. `aggregate.coverage_declaration` is OPTIONAL. A Result without it
 is unchanged and still valid. It carries one member, `kind`, which names the population the
 aggregate's evidence claims to be. The kinds, and what completeness is relative to under each, are
-the interop profile's (`spec/interop-profile-v0.md` §6.7.1).
+the interop profile's (`spec/interop-profile-v3.md` §6.7.1).
 
 **Never stronger than the evidence (normative).** The kind is the declared kind of every set of
 answers the aggregate's claims rest on, when all of them declare one kind and none has a coverage
@@ -1235,7 +1235,7 @@ proof. The never-stronger rule needs the evidence sets. Its vector is the intero
 
 §1's Traceability rule adds one positive, `pos-example-org-recorded-absence-result.json`: the
 claims positive with `claim-3` a `story` claim about a recorded absence, whose `evidence[]` cites
-the absence record of `spec/interop-profile-v0.md` §10 by digest (§2). It also adds one schema
+the absence record of `spec/interop-profile-v3.md` §10 by digest (§2). It also adds one schema
 negative, `neg-claim-evidence-empty.json`, the same claim with an empty `evidence[]`, with its own
 mutant proof.
 

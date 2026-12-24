@@ -94,7 +94,7 @@ fn json_vectors_read_the_same_after_encoding() {
 
 fn request() -> Value {
     json!({
-        "profile": "evidence-interop/2",
+        "profile": "evidence-interop/3",
         "subject": {"range": [0, 9_007_199_254_740_991u64]},
         "coverage": {"min_freshness": 24},
         "nonce": "n",

@@ -35,7 +35,7 @@ const (
 
 // historyProfiles are the envelope profiles whose member names and signature
 // -03 reads.
-var historyProfiles = map[string]bool{"evidence-interop/0": true, "evidence-interop/1": true, "evidence-interop/2": true}
+var historyProfiles = map[string]bool{"evidence-interop/3": true}
 
 // historyBases are the join bases -03 defines a derivation for with a History
 // member; any other is not derivable with one.

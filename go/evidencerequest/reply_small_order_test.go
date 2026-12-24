@@ -25,13 +25,13 @@ func TestReplyVerifiersRefuseSmallOrderKey(t *testing.T) {
 	s, keyID := signer(t, 3)
 	refusal, err := er.Refusal{RequestDigest: digestOf("req"), Reason: er.ReasonRequestMalformed, IssuedAt: "2026-09-28T00:00:00Z", KeyID: keyID}.Sign(context.Background(), s)
 	require.NoError(t, err)
-	require.NoError(t, refusal.VerifyUnder(er.ProfileIDv2))
+	require.NoError(t, refusal.VerifyUnder(er.ProfileID))
 	forgedRefusal := refusal
 	forgedRefusal.KeyID, forgedRefusal.Sig = identityHex, forgery
-	assert.ErrorIs(t, forgedRefusal.VerifyUnder(er.ProfileIDv2), er.ErrInvalid)
+	assert.ErrorIs(t, forgedRefusal.VerifyUnder(er.ProfileID), er.ErrInvalid)
 	reply, err := er.EncodeReply(er.MediaTypeJSON, nil, &forgedRefusal)
 	require.NoError(t, err)
-	assert.False(t, er.CheckRefusalUnder(reply.Message, er.ProfileIDv2).SignatureValid)
+	assert.False(t, er.CheckRefusalUnder(reply.Message, er.ProfileID).SignatureValid)
 
 	size := uint64(1)
 	artifact := []byte(`{"records":[]}`)

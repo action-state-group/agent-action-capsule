@@ -43,7 +43,7 @@ const RESPONSE_SIGNED: [&str; 5] = [
 
 /// The profile a carried refusal is read in: one that carries `sig` and no
 /// `signature` is in [`THREE_MEMBER_REFUSAL`], unless it also carries
-/// `policy_digest` (an evidence-interop/2 refusal may sign it), in which
+/// `policy_digest` (an evidence-interop/3 refusal may sign it), in which
 /// case it is in none of these profiles (`None`); every other refusal is in
 /// [`WHOLE_REFUSAL`]. Presence decides; a `null` member is present.
 pub fn carried_refusal_profile(refusal: &Map<String, Value>) -> Option<&'static str> {

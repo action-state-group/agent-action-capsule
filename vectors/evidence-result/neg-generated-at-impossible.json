@@ -116,7 +116,7 @@
       "contract_ref": "ec:example-org-claims-eval:2026-09-22@1",
       "evidence": [
         {
-          "digest": "82108c5666f4d2049d620cd9c799289bbb9f5f9bfe2801d7f51fd821df6848d5",
+          "digest": "3f5e0d17b52c7c7e9da4e5db0772177d335fea4b13b1b5c2b2bd6fb5aefd3206",
           "digest_alg": "SHA-256"
         }
       ],

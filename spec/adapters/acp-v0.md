@@ -4,7 +4,7 @@
 Internet-Draft revision and changes no posted draft or profile. For each object ACP produces that
 an Artifact may carry or cite, it makes five declarations (§2). These say what a verifier can and
 cannot check about the object under the Minimum Evidence Interoperability Profile
-([`interop-profile-v0.md`](../interop-profile-v0.md), cited here as IP) and
+([`interop-profile-v3.md`](../interop-profile-v3.md), cited here as IP) and
 `draft-mih-agent-settlement-records-00` (SR).
 
 **Answer in one paragraph.** ACP 2026-04-17 defines no signature by the issuer over any of the

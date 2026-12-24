@@ -1,6 +1,6 @@
 # CLL material encoding vectors
 
-`spec/interop-profile-v2.md` §6.2.1 (the same encoding under `evidence-interop/0`) carries a Checkpointed Local Log's proofs as
+`spec/interop-profile-v3.md` §6.2.1 carries a Checkpointed Local Log's proofs as
 deterministic CBOR. These cases give a responder's inputs and the exact octets
 an encoder must produce, so every implementation's encoder can be checked
 against one corpus:
@@ -8,16 +8,17 @@ against one corpus:
 | Kind | Inputs | Octets |
 |---|---|---|
 | `cll-inclusion-proof` | `leaf` (zero-based leaf number), `path` (the siblings from the leaf to its peak) | `[2·leaf − popcount(leaf), path]` |
-| `cll-consistency-proof` | `old_size`, `new_size` (MMR node counts), `old_peaks`, `paths` (one per old peak, into the new MMR), `new_peaks` | `[old_size, new_size, paths, right-peaks]` |
+| `cll-consistency-proof` (the octets a checkpoint's `consistency_proof` claim holds) | `old_size`, `new_size` (MMR node counts), `old_peaks`, `paths` (one per old peak, into the new MMR), `new_peaks` | `[old_size, new_size, paths, right-peaks]` |
 
-`right-peaks` are the new peaks after the roots the old peaks' paths reach,
-with adjacent repeats merged (MMR -02 §7.1). An encoder that takes the
+`right-peaks` are the new peaks after those that commit the
+old peaks (MMR -01 §8.1.1). An encoder that takes the
 right peaks directly (Go's `EncodeCLLConsistencyProof`) computes them from
 `old_peaks` and `paths` first.
 
 Nodes are 32-octet byte strings, given as lowercase hex. Each case's
 `context` gives what a checker needs to verify the octets as well (the logged
-entry E, whose leaf is SHA-256(0x00 || E), and the peaks of the tree it was proved under); encoders do not read it.
+entry E, whose leaf is SHA-256(0x00 || pos || SHA-256("") || E), pos
+being its node index plus one as 8 big-endian octets, and the peaks of the tree it was proved under); encoders do not read it.
 
 ## Cases
 

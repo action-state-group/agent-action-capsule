@@ -1,19 +1,20 @@
 //! `anchor_inclusion` for Checkpointed Local Log material: the requester's
-//! check of the three verification-material kinds of the interop profile
-//! (`spec/interop-profile-v0.md` §6.2.1, steps 1 to 14). Feature `cll`.
+//! check of the verification-material kinds of the interop profile
+//! (`spec/interop-profile-v3.md` §6.2.1, steps 1 to 14, and §6.2.3 for
+//! `record_payload/1`). Feature `cll`.
 //!
 //! The material proves that an artifact's digest is an entry committed under
 //! a signed checkpoint, the envelope's anchor:
 //!
 //! - `cll-checkpoint`: the checkpoint as a tagged COSE_Sign1 with an empty
-//!   unprotected header and an attached CBOR claims map;
+//!   unprotected header and an attached CBOR claims map (CLL -04). When the
+//!   log grew from an earlier checkpoint, its signed `consistency_proof`
+//!   proves that its `commitment` extends its `prev_commitment`;
 //! - `cll-inclusion-proof`: deterministic CBOR of `[index, inclusion-path]`;
-//! - `cll-consistency-proof` (optional): deterministic CBOR of
-//!   `[tree-size-1, tree-size-2, consistency-paths, right-peaks]`, proving
-//!   that the checkpoint's `commitment` extends its own `prev_commitment`.
+//! - `record-preimage` and `record-header`, under `record_payload/1` only.
 //!
-//! The MMR hashing (a leaf is SHA-256(0x00 || entry), an interior node
-//! SHA-256(position || left || right)) and the commitment's peak list come
+//! The MMR hashing (a leaf is MMR -01 `leaf_value` with empty ts-leaf-data, an interior node
+//! SHA-256(position || left || right)) comes
 //! from `checkpointed-local-log`, the reference implementation of the log;
 //! the walks of the pinned MMR revision (`included_root`,
 //! `consistent_roots`) are written here from that draft, as the Go and
@@ -24,13 +25,17 @@
 //! a log is the responder's business, not this crate's.
 
 use crate::envelope::{AnchorFreshness, Envelope};
-use crate::request::Subject;
+use crate::registry::{is_digest, DERIVATION_RECORD_PAYLOAD};
+use crate::request::{Derivation, Subject};
 use ciborium::Value as C;
-use cll::mmr::{decode_commitment_object, height_at, interior_hash, leaf_hash, Hash};
+use cll::mmr::{height_at, interior_hash, Hash};
+use cll::profile01::leaf_value;
 use ed25519_dalek::{Signature, VerifyingKey};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 /// A checkpoint key the requester trusts for one log, for
-/// [`check_history_card_2_with_keys`]: checkpointed-local-log's type.
+/// [`check_history_card_2_with_keys`] and [`KeyDecision::Accept`]: checkpointed-local-log's type.
 pub use cll::checkpoint::TrustedKey;
 
 /// `cll-checkpoint`: CLL's own string for the checkpoint's `kind` claim.
@@ -38,9 +43,12 @@ pub const KIND_CHECKPOINT: &str = "cll-checkpoint";
 /// `cll-inclusion-proof`: the profile's identifier for an MMR inclusion
 /// proof (P-31).
 pub const KIND_INCLUSION: &str = "cll-inclusion-proof";
-/// `cll-consistency-proof`: the profile's identifier for an MMR consistency
-/// proof (P-31).
-pub const KIND_CONSISTENCY: &str = "cll-consistency-proof";
+/// `record-preimage`: the record as committed, under `record_payload/1`
+/// (§6.2.3).
+pub const KIND_RECORD_PREIMAGE: &str = "record-preimage";
+/// `record-header`: the record's header, under `record_payload/1`, when the
+/// record binds it only by commitment (§6.2.3).
+pub const KIND_RECORD_HEADER: &str = "record-header";
 
 pub use crate::status::Status;
 
@@ -65,8 +73,9 @@ fn report(status: Status, detail: impl Into<String>) -> Report {
 /// The relying party's answer for a checkpoint key (step 9).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KeyDecision {
-    /// The policy accepts this Ed25519 key for the log identity.
-    Accept(VerifyingKey),
+    /// The policy accepts this public key for the log identity: 32 octets for
+    /// Ed25519 (-19, -8), 1952 for ML-DSA-65 (-49), 2592 for ML-DSA-87 (-50).
+    Accept(Vec<u8>),
     /// The policy rejects the key: `FAIL`.
     Reject,
     /// The policy cannot resolve the key's status: `INCONCLUSIVE`.
@@ -77,6 +86,8 @@ pub enum KeyDecision {
 
 /// Resolves a checkpoint's (`iss`, `sub`, `kid`) to the key the relying
 /// party accepts for that log identity as of the checkpoint's `issued_at`.
+/// `kid` is the raw key for Ed25519 and the RFC 9679 SHA-256 COSE Key
+/// Thumbprint for ML-DSA; the check compares it with the accepted key's.
 pub trait LogKeyPolicy {
     fn resolve(&self, iss: &str, sub: &str, kid: &[u8], issued_at: &str) -> KeyDecision;
 }
@@ -97,28 +108,39 @@ struct Checkpoint {
     issued_at: String,
     commitment: Vec<Hash>,
     prev_commitment: Vec<Hash>,
+    /// The `consistency_proof` claim, as carried.
+    consistency_proof: Option<C>,
 }
 
-/// Run `anchor_inclusion` (profile §6.2.1, steps 1 to 14) on a parsed
-/// envelope. The envelope's own signature and digests are checked first
-/// (step 4): material that is not bound to a verified envelope is never
-/// checked. Whether the envelope's responder is the one you expected is
-/// [`Envelope::verify_for`]'s question, not this one's.
+/// Run `anchor_inclusion` (profile §6.2.1, steps 1 to 14, with the readings
+/// of §6.2.3 under `record_payload/1`) on a parsed envelope. The envelope's
+/// own signature and digests are checked first (step 4): material that is
+/// not bound to a verified envelope is never checked. Whether the envelope's
+/// responder is the one you expected is [`Envelope::verify_for`]'s question,
+/// not this one's.
 pub fn check_anchor_inclusion(envelope: &Envelope, policy: &dyn LogKeyPolicy) -> Report {
+    check_with_held_header(envelope, policy, None)
+}
+
+/// [`check_anchor_inclusion`], comparing the record's header with `held`, the
+/// one the requester holds, as RFC 8785 text.
+pub(crate) fn check_with_held_header(
+    envelope: &Envelope,
+    policy: &dyn LogKeyPolicy,
+    held: Option<&str>,
+) -> Report {
     // An envelope of another profile is not checked under this one (§7.3).
-    if !crate::envelope::PROFILES.contains(&envelope.profile.as_str()) {
-        return report(
-            Status::NotChecked,
-            "the envelope is not evidence-interop/0, /1 or /2",
-        );
+    if envelope.profile != crate::envelope::PROFILE {
+        return report(Status::NotChecked, "the envelope is not evidence-interop/3");
     }
     // Step 1.
+    let payload = matches!(&envelope.derivation, Some(Derivation::Token(t)) if t == DERIVATION_RECORD_PAYLOAD);
     let record = match &envelope.subject {
-        Subject::Record(d) if envelope.derivation.is_none() => d,
+        Subject::Record(d) if payload || envelope.derivation.is_none() => d,
         _ => {
             return report(
                 Status::NotChecked,
-                "no kind in this revision proves this subject or derivation",
+                "step 1: no kind in this revision proves this subject or derivation",
             )
         }
     };
@@ -126,108 +148,143 @@ pub fn check_anchor_inclusion(envelope: &Envelope, policy: &dyn LogKeyPolicy) ->
     if envelope.verification.is_empty() {
         return report(
             Status::NotPresent,
-            "the envelope carries no verification material",
+            "step 2: the envelope carries no verification material",
         );
     }
-    // Step 3: an unimplemented kind first, then a repeated one.
-    let slot = |kind: &str| match kind {
-        KIND_CHECKPOINT => Some(0),
-        KIND_INCLUSION => Some(1),
-        KIND_CONSISTENCY => Some(2),
-        _ => None,
-    };
+    // Step 3: an unimplemented kind first, then a repeated one, then a
+    // missing one.
+    const KINDS: [&str; 4] = [
+        KIND_CHECKPOINT,
+        KIND_INCLUSION,
+        KIND_RECORD_PREIMAGE,
+        KIND_RECORD_HEADER,
+    ];
+    let kinds = if payload { &KINDS[..] } else { &KINDS[..2] };
+    let mut at = [None; 4];
     if let Some(entry) = envelope
         .verification
         .iter()
-        .find(|e| slot(&e.kind).is_none())
+        .find(|e| !kinds.contains(&e.kind.as_str()))
     {
         return report(
             Status::NotChecked,
-            format!("kind {:?} is not implemented", entry.kind),
+            format!("step 3: kind {:?} is not implemented", entry.kind),
         );
     }
-    let mut at = [None, None, None];
     for (i, entry) in envelope.verification.iter().enumerate() {
-        let k = slot(&entry.kind).expect("every kind is one of the three");
+        let k = kinds
+            .iter()
+            .position(|k| *k == entry.kind)
+            .expect("every kind is one of these");
         if at[k].replace(i).is_some() {
             return report(
                 Status::Fail,
-                format!("kind {:?} appears more than once", entry.kind),
+                format!("step 3: kind {:?} appears more than once", entry.kind),
             );
         }
     }
-    let (Some(cp_at), Some(incl_at)) = (at[0], at[1]) else {
-        return report(
-            Status::NotPresent,
-            "no cll-checkpoint or no cll-inclusion-proof entry",
-        );
-    };
+    let required = if payload { 3 } else { 2 };
+    if let Some(k) = (0..required).find(|k| at[*k].is_none()) {
+        return report(Status::NotPresent, format!("step 3: no {} entry", KINDS[k]));
+    }
+    let cp_at = at[0].expect("checked just above");
     // Step 4.
     if envelope.verify().is_err() {
         return report(
             Status::NotChecked,
-            "the envelope does not verify, so its material is not checked",
+            "step 4: the envelope does not verify, so its material is not checked",
         );
     }
+    let item = |k: usize| at[k].map(|i| envelope.verification_content[i].as_slice());
+    let (octets, inclusion) = (
+        item(0).expect("checked just above"),
+        item(1).expect("checked just above"),
+    );
     // Step 5.
-    if *record != envelope.artifact_digest {
+    if payload {
+        let preimage = item(2).expect("checked just above");
+        if hex::encode(Sha256::digest(preimage)) != *record {
+            return report(
+                Status::Fail,
+                "step 5: the record-preimage is not the subject record",
+            );
+        }
+    } else if *record != envelope.artifact_digest {
         return report(
             Status::NotChecked,
-            "subject.record is not the artifact's own digest",
+            "step 5: subject.record is not the artifact's own digest",
         );
     }
     // Step 6.
     if envelope.verification[cp_at].digest != envelope.anchor.digest {
-        return report(Status::Fail, "the cll-checkpoint entry is not the anchor");
-    }
-    // Step 7.
-    let cp = match read_checkpoint(&envelope.verification_content[cp_at]) {
-        Ok(cp) => cp,
-        Err(why) => return report(Status::Fail, format!("checkpoint: {why}")),
-    };
-    // Step 8.
-    if cp.alg != -8 || cp.crit {
         return report(
-            Status::NotChecked,
-            "only Ed25519 checkpoints with no critical extensions are checked",
+            Status::Fail,
+            "step 6: the cll-checkpoint entry is not the anchor",
         );
     }
+    // Step 7.
+    let cp = match read_checkpoint(octets) {
+        Ok(cp) => cp,
+        Err(why) => return report(Status::Fail, format!("step 7: {why}")),
+    };
+    // Step 8.
+    let alg =
+        match cp.alg {
+            -19 | -8 | -49 | -50 if !cp.crit => cp.alg as i64,
+            _ => return report(
+                Status::NotChecked,
+                "step 8: only the four algorithms of CLL §4.1 with no critical header are checked",
+            ),
+        };
     // Step 9.
     if cp.kid.len() != 32 {
-        return report(Status::Fail, "kid is not a 32-octet Ed25519 public key");
+        return report(Status::Fail, "step 9: kid is not a 32-octet key identifier");
     }
-    let key = match policy.resolve(&cp.iss, &cp.sub, &cp.kid, &cp.issued_at) {
+    let public_key = match policy.resolve(&cp.iss, &cp.sub, &cp.kid, &cp.issued_at) {
         KeyDecision::Accept(key) => key,
         KeyDecision::Reject => {
-            return report(Status::Fail, "the policy rejects the checkpoint key")
+            return report(
+                Status::Fail,
+                "step 9: the policy rejects the checkpoint key",
+            )
         }
         KeyDecision::Unknown => {
             return report(
                 Status::Inconclusive,
-                "the policy cannot resolve the checkpoint key",
+                "step 9: the policy cannot resolve the checkpoint key",
             )
         }
         KeyDecision::Excluded => {
-            return report(Status::NotChecked, "the policy excludes the check")
+            return report(Status::NotChecked, "step 9: the policy excludes the check")
         }
     };
     // Step 10.
-    let Ok(signature) = <[u8; 64]>::try_from(cp.signature.as_slice()) else {
-        return report(Status::Fail, "the checkpoint signature is not 64 octets");
+    let key = TrustedKey {
+        log_id: cp.iss.clone(),
+        public_key,
     };
-    let to_be_signed = sig_structure(&cp.protected, &cp.payload);
-    if key
-        .verify_strict(&to_be_signed, &Signature::from_bytes(&signature))
-        .is_err()
-    {
-        return report(Status::Fail, "the checkpoint signature does not verify");
+    if key.key_id(alg).as_deref() != Some(cp.kid.as_slice()) {
+        return report(
+            Status::Fail,
+            "step 10: kid is not the identifier of the key the policy gives",
+        );
+    }
+    if !key.verify_signature(
+        alg,
+        &sig_structure(&cp.protected, &cp.payload),
+        &cp.signature,
+    ) {
+        return report(
+            Status::Fail,
+            "step 10: the checkpoint signature does not verify",
+        );
     }
     // Step 11.
     match &envelope.anchor.freshness {
         Some(AnchorFreshness::Size(n)) if *n != cp.log_size => {
             return report(
                 Status::Fail,
-                "anchor.freshness is not the checkpoint's log_size",
+                "step 11: anchor.freshness is not the checkpoint's log_size",
             )
         }
         Some(AnchorFreshness::Time(t))
@@ -235,50 +292,121 @@ pub fn check_anchor_inclusion(envelope: &Envelope, policy: &dyn LogKeyPolicy) ->
         {
             return report(
                 Status::Fail,
-                "anchor.freshness is not the checkpoint's issued_at",
+                "step 11: anchor.freshness is not the checkpoint's issued_at",
             )
         }
         _ => {}
     }
     // Step 12.
-    let entry: Hash = match hex::decode(&envelope.artifact_digest)
-        .ok()
-        .and_then(|b| b.try_into().ok())
-    {
-        Some(e) => e,
-        None => return report(Status::Fail, "artifact_digest is not a digest"),
-    };
-    if let Err(why) = check_inclusion(
-        &cp.commitment,
-        &entry,
-        &envelope.verification_content[incl_at],
-    ) {
-        return report(Status::Fail, format!("inclusion: {why}"));
+    if let Err(why) = check_own_consistency(&cp) {
+        return report(Status::Fail, format!("step 12: {why}"));
     }
-    let mut method = "CLL-01 checkpoint (Ed25519) + MMR-02 inclusion".to_string();
     // Step 13.
-    if let Some(cons_at) = at[2] {
-        if cp.prev_size == 0 {
-            return report(
-                Status::Fail,
-                "consistency: the checkpoint extends no earlier commitment",
-            );
+    let entry: Hash = match hex::decode(record).ok().and_then(|b| b.try_into().ok()) {
+        Some(e) => e,
+        None => return report(Status::Fail, "step 13: subject.record is not a digest"),
+    };
+    if let Err(why) = check_inclusion(&cp.commitment, &entry, inclusion, cp.log_size) {
+        return report(Status::Fail, format!("step 13: {why}"));
+    }
+    let name = match alg {
+        -49 => "ML-DSA-65",
+        -50 => "ML-DSA-87",
+        _ => "Ed25519",
+    };
+    let mut method = format!("CLL-04 checkpoint ({name}) + MMR-01 inclusion");
+    if payload {
+        let preimage = item(2).expect("checked just above");
+        if let Err(why) = check_payload(preimage, item(3), &envelope.artifact_digest, held) {
+            return report(Status::Fail, format!("record_payload/1: {why}"));
         }
-        if let Err(why) = check_consistency(
-            &cp.prev_commitment,
-            &cp.commitment,
-            &envelope.verification_content[cons_at],
-        ) {
-            return report(Status::Fail, format!("consistency: {why}"));
-        }
-        method.push_str(" + MMR-02 consistency");
+        method.push_str(" + record_payload/1");
     }
     // Step 14.
     Report {
         status: Status::Pass,
         method: Some(method),
-        detail: "the artifact's digest is committed under the anchor checkpoint".into(),
+        detail: "steps 1 to 14".into(),
     }
+}
+
+/// The Capsule member that carries the record's Evidence Layer header itself
+/// (§6.2.3).
+const RECORD_HEADER_MEMBER: &str = "evidence_record_header";
+
+/// A record's header as RFC 8785 text, when it is a JSON object within the
+/// profile's data model (§5.2).
+pub(crate) fn header_text(header: &Value) -> Option<String> {
+    fn within(v: &Value) -> bool {
+        match v {
+            Value::Number(n) => n.as_u64().is_some_and(|n| n <= MAX_INTEGER),
+            Value::Array(a) => a.iter().all(within),
+            Value::Object(o) => o.values().all(within),
+            _ => true,
+        }
+    }
+    (header.is_object() && within(header))
+        .then(|| crate::jcs::to_string(header).ok())
+        .flatten()
+}
+
+/// Whether the record in `preimage` commits `artifact_digest` as its one
+/// payload (§6.2.3). `carried` is the `record-header` item, `held` the header
+/// the requester holds, as RFC 8785 text. The record's own digest is the
+/// caller's to check.
+fn check_payload(
+    preimage: &[u8],
+    carried: Option<&[u8]>,
+    artifact_digest: &str,
+    held: Option<&str>,
+) -> Result<(), &'static str> {
+    // A record may hold numbers §5.2 does not allow; only its members' names
+    // must be unambiguous.
+    let record = crate::strict_json::decode_json_numbers(preimage)
+        .filter(Value::is_object)
+        .ok_or("the record-preimage is not one JSON object with no duplicate member")?;
+    let committed = record
+        .pointer("/model_attestation/compute_attestation/agent_input_digest")
+        .and_then(Value::as_str);
+    let digest = |text: &str| hex::encode(Sha256::digest(text.as_bytes()));
+    let (header, text) = match (record.get(RECORD_HEADER_MEMBER), carried) {
+        (Some(_), Some(_)) => {
+            return Err("a record-header is carried beside a record that carries its own header")
+        }
+        (None, None) => {
+            return Err(
+                "the record does not carry its header and the material has no record-header",
+            )
+        }
+        (Some(inline), None) => {
+            let text = header_text(inline).ok_or("the record's header is not a JSON object")?;
+            if committed == Some(digest(&text).as_str()) {
+                return Err("the record binds its header both by commitment and by carrying it");
+            }
+            (inline.clone(), text)
+        }
+        (None, Some(octets)) => {
+            let header = crate::strict_json::decode(octets)
+                .ok_or("the record-header is not one well-formed JSON object")?;
+            let text = header_text(&header)
+                .ok_or("the record-header is not one well-formed JSON object")?;
+            if committed != Some(digest(&text).as_str()) {
+                return Err("the record does not commit the carried record-header");
+            }
+            (header, text)
+        }
+    };
+    let payload = match header.get("payload_commitments").and_then(Value::as_array) {
+        Some(list) if list.len() == 1 => list[0].as_str(),
+        _ => return Err("the record's header does not name exactly one payload commitment"),
+    };
+    if payload != Some(artifact_digest) || !is_digest(artifact_digest) {
+        return Err("the artifact is not the payload the record's header commits");
+    }
+    if held.is_some_and(|held| held != text) {
+        return Err("the record's header is not the one the requester holds");
+    }
+    Ok(())
 }
 
 /// The COSE `Signature1` Sig_structure with an empty external AAD
@@ -432,27 +560,16 @@ fn read_checkpoint(octets: &[u8]) -> Result<Checkpoint, &'static str> {
         Some(C::Text(t)) if utc_seconds(t).is_some() => t.clone(),
         _ => return Err("issued_at is not an RFC 3339 text string"),
     };
-    let peaks = |name: &str, allow_empty: bool| -> Result<Vec<Hash>, &'static str> {
-        let Some(C::Bytes(raw)) = text_key(body, name) else {
-            return Err("a commitment is not a byte string");
-        };
-        if raw.is_empty() && allow_empty {
-            return Ok(Vec::new());
+    if !complete(log_size) || !complete(prev_size) {
+        return Err("log_size or prev_size is not a complete MMR size");
+    }
+    if let Some(count) = text_key(body, "leaf_count") {
+        if uint(Some(count)) != Some(leaf_count(log_size)) {
+            return Err("leaf_count is not the number of entries at log_size");
         }
-        match decode_commitment_object(raw) {
-            Ok(list) if !list.is_empty() && list.len() <= MAX_PROOF_NODES => Ok(list),
-            _ => Err("a commitment is not the deterministic CBOR of one or more 32-octet peaks"),
-        }
-    };
-    let commitment = peaks("commitment", false)?;
-    let prev_commitment = if prev_size == 0 {
-        match text_key(body, "prev_commitment") {
-            Some(C::Bytes(raw)) if raw.is_empty() => Vec::new(),
-            _ => return Err("prev_size is 0 and prev_commitment is not zero-length"),
-        }
-    } else {
-        peaks("prev_commitment", false)?
-    };
+    }
+    let commitment = peak_list(text_key(body, "commitment"), log_size)?;
+    let prev_commitment = peak_list(text_key(body, "prev_commitment"), prev_size)?;
     Ok(Checkpoint {
         protected: protected.clone(),
         payload: payload.clone(),
@@ -467,7 +584,66 @@ fn read_checkpoint(octets: &[u8]) -> Result<Checkpoint, &'static str> {
         issued_at,
         commitment,
         prev_commitment,
+        consistency_proof: text_key(body, "consistency_proof").cloned(),
     })
+}
+
+/// Whether `size` nodes are a whole MMR: the next node is a leaf.
+fn complete(size: u64) -> bool {
+    index_height(size) == 0
+}
+
+/// The number of leaves in an MMR of `size` nodes, a complete size: a peak at
+/// height g covers 2^g of them.
+fn leaf_count(size: u64) -> u64 {
+    match size {
+        0 => 0,
+        _ => peak_indices(size - 1)
+            .iter()
+            .map(|peak| 1u64 << index_height(*peak))
+            .sum(),
+    }
+}
+
+/// A commitment at `size` nodes: the 32-octet peaks concatenated tallest
+/// first, with no framing (CLL §4.2). The size fixes their number.
+fn peak_list(value: Option<&C>, size: u64) -> Result<Vec<Hash>, &'static str> {
+    let Some(C::Bytes(raw)) = value else {
+        return Err("a commitment is not a byte string");
+    };
+    let count = match size {
+        0 => 0,
+        _ => peak_indices(size - 1).len(),
+    };
+    if raw.len() != 32 * count {
+        return Err("a commitment is not 32 octets for each peak of its size");
+    }
+    Ok(raw.as_chunks::<32>().0.to_vec())
+}
+
+/// Step 12: the checkpoint's own `consistency_proof` (CLL §4.4 steps 6 to 8).
+fn check_own_consistency(cp: &Checkpoint) -> Result<(), &'static str> {
+    if cp.prev_size == 0 || cp.prev_size == cp.log_size {
+        if cp.consistency_proof.is_some() {
+            return Err(
+                "consistency_proof is present where the log did not grow from an earlier checkpoint",
+            );
+        }
+        if cp.prev_size == cp.log_size && cp.commitment != cp.prev_commitment {
+            return Err("commitment differs from prev_commitment at one size");
+        }
+        return Ok(());
+    }
+    let Some(C::Bytes(proof)) = &cp.consistency_proof else {
+        return Err("consistency_proof is absent or is not a byte string");
+    };
+    check_consistency_proof(
+        cp.prev_size,
+        &cp.prev_commitment,
+        cp.log_size,
+        &cp.commitment,
+        proof,
+    )
 }
 
 /// An RFC 3339 date-time (`date-time` of RFC 3339 §5.6, `T`/`Z` in either
@@ -534,6 +710,9 @@ fn utc_seconds(text: &str) -> Option<String> {
         digits(14..16)?,
         second.min(59)
     );
+    if base.starts_with("0000") {
+        return None;
+    }
     let instant = crate::time::parse_utc(&base)?;
     format_utc(instant.seconds + i64::from(second == 60) - offset_seconds)
 }
@@ -552,7 +731,7 @@ fn format_utc(seconds: i64) -> Option<String> {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
-    if !(0..=9999).contains(&year) {
+    if !(1..=9999).contains(&year) {
         return None;
     }
     Some(format!(
@@ -582,7 +761,7 @@ fn path_fits(index: u64, len: usize) -> bool {
     index <= MAX_INTEGER && index_height(index) + len as u64 <= MAX_MMR_HEIGHT
 }
 
-/// MMR-02 `included_root` (§5.2): the root reached from the node at
+/// MMR -01 `included_root` (§6.2): the root reached from the node at
 /// zero-based `index` by `path`. Callers check [`path_fits`] first.
 fn included_root(mut index: u64, node: Hash, path: &[Hash]) -> Hash {
     let mut root = node;
@@ -598,7 +777,7 @@ fn included_root(mut index: u64, node: Hash, path: &[Hash]) -> Hash {
     root
 }
 
-/// MMR-02 `peaks` (§7.1.1): the zero-based indices of the peaks of the MMR
+/// MMR -01 `peaks` (§10.2): the zero-based indices of the peaks of the MMR
 /// whose last node is at `last`.
 fn peak_indices(last: u64) -> Vec<u64> {
     let mut out = Vec::new();
@@ -611,6 +790,61 @@ fn peak_indices(last: u64) -> Vec<u64> {
         size -= highest;
     }
     out
+}
+
+/// MMR -01 `consistent_roots` (§8.1.1): the peaks of the MMR of `new_size`
+/// nodes that commit `old_peaks`, the peaks of the MMR of `old_size` nodes,
+/// given each old peak's consistency path. The proof must have exactly the
+/// shape the two sizes imply: an old peak above the split is a peak of the
+/// later MMR and has an empty path; every other one reaches the peak at the
+/// split height, by a path of that length difference, and all of those reach
+/// the same value. Equal sizes are accepted, with every path empty; the caller
+/// decides whether a proof between equal sizes is allowed.
+fn consistent_roots(
+    old_size: u64,
+    new_size: u64,
+    old_peaks: &[Hash],
+    paths: &[Vec<Hash>],
+) -> Result<Vec<Hash>, &'static str> {
+    if old_size == 0
+        || old_size > new_size
+        || new_size > MAX_INTEGER
+        || !complete(old_size)
+        || !complete(new_size)
+    {
+        return Err("the tree sizes are not two complete MMR sizes in order");
+    }
+    let indices = peak_indices(old_size - 1);
+    if indices.len() != paths.len() || indices.len() != old_peaks.len() {
+        return Err("the proof does not match the earlier commitment");
+    }
+    // One more than the split, the highest bit on which the leaf counts
+    // differ; 0 when they are equal.
+    let above = u64::from(64 - (leaf_count(old_size) ^ leaf_count(new_size)).leading_zeros());
+    let mut roots: Vec<Hash> = Vec::new();
+    let mut merged: Option<Hash> = None;
+    for ((index, path), peak) in indices.iter().zip(paths).zip(old_peaks) {
+        let height = index_height(*index);
+        if path.len() as u64 != above.saturating_sub(height + 1) {
+            return Err("a consistency path does not have the length the tree sizes imply");
+        }
+        if height >= above {
+            roots.push(*peak);
+            continue;
+        }
+        let root = included_root(*index, *peak, path);
+        match merged {
+            None => {
+                merged = Some(root);
+                roots.push(root);
+            }
+            Some(first) if first != root => {
+                return Err("consistency paths to one peak reach different values")
+            }
+            Some(_) => {}
+        }
+    }
+    Ok(roots)
 }
 
 /// The zero-based MMR node index of zero-based leaf `leaf`, or `None` when it
@@ -647,7 +881,7 @@ pub fn encode_inclusion_proof(leaf: u64, path: &[Hash]) -> Option<Vec<u8>> {
     ])))
 }
 
-/// The `cll-consistency-proof` octets proving that the MMR of `old_size`
+/// The consistency proof octets proving that the MMR of `old_size`
 /// nodes, whose peaks are `old_peaks`, extends to the MMR of `new_size` nodes
 /// whose peaks are `new_peaks`, given each old peak's path into the new MMR:
 /// deterministic CBOR of `[tree-size-1, tree-size-2, consistency-paths,
@@ -669,20 +903,7 @@ pub fn encode_consistency_proof(
     {
         return None;
     }
-    let mut roots: Vec<Hash> = Vec::new();
-    for ((index, path), peak) in peak_indices(old_size - 1)
-        .into_iter()
-        .zip(paths)
-        .zip(old_peaks)
-    {
-        if !path_fits(index, path.len()) {
-            return None;
-        }
-        let root = included_root(index, *peak, path);
-        if roots.last() != Some(&root) {
-            roots.push(root);
-        }
-    }
+    let roots = consistent_roots(old_size, new_size, old_peaks, paths).ok()?;
     if roots.len() > new_peaks.len() || roots[..] != new_peaks[..roots.len()] {
         return None;
     }
@@ -721,18 +942,28 @@ fn proof_parts(octets: &[u8], n: usize) -> Result<Vec<C>, &'static str> {
     }
 }
 
-/// Step 12: `entry` is a leaf whose inclusion path reaches one of `peaks`.
-fn check_inclusion(peaks: &[Hash], entry: &Hash, octets: &[u8]) -> Result<(), &'static str> {
+/// Step 13: `entry` is a leaf of the MMR of `log_size` nodes whose inclusion
+/// path reaches one of `peaks`.
+fn check_inclusion(
+    peaks: &[Hash],
+    entry: &Hash,
+    octets: &[u8],
+    log_size: u64,
+) -> Result<(), &'static str> {
     let parts = proof_parts(octets, 2)?;
     let index = uint(Some(&parts[0])).ok_or("malformed")?;
     let path = hashes(&parts[1]).ok_or("malformed")?;
     if index_height(index) != 0 {
         return Err("the index is not a leaf");
     }
+    if index >= log_size {
+        return Err("the index is not below log_size");
+    }
     if !path_fits(index, path.len()) {
         return Err("the path is longer than any MMR can have");
     }
-    let root = included_root(index, leaf_hash(entry), &path);
+    let leaf = leaf_value(index, &[], entry).map_err(|_| "the index is not a node of any MMR")?;
+    let root = included_root(index, leaf, &path);
     if peaks.contains(&root) {
         Ok(())
     } else {
@@ -740,11 +971,12 @@ fn check_inclusion(peaks: &[Hash], entry: &Hash, octets: &[u8]) -> Result<(), &'
     }
 }
 
-/// Whether `octets`, a `cll-consistency-proof` item (profile §6.2.1 step 13),
+/// Whether `octets`, deterministic CBOR of `[tree-size-1, tree-size-2,
+/// consistency-paths, right-peaks]` (profile §6.2.1 step 12),
 /// proves that the MMR of `to_size` nodes with peaks `to_peaks` extends the
 /// one of `from_size` nodes with peaks `from_peaks`. The proof's own sizes
 /// must be those two; otherwise the check is the one `check_anchor_inclusion`
-/// runs at step 13 (deterministic CBOR, the size and path limits, and the
+/// runs at step 12 (deterministic CBOR, the size and path limits, and the
 /// peaks re-derived). For a reader that holds both checkpoints itself, such
 /// as one checking a chain of checkpoints.
 pub fn check_consistency_proof(
@@ -764,7 +996,7 @@ pub fn check_consistency_proof(
     check_consistency(from_peaks, to_peaks, octets)
 }
 
-/// Step 13: `new_peaks` extends `old_peaks` by the consistency proof.
+/// Step 12: `new_peaks` extends `old_peaks` by the consistency proof.
 fn check_consistency(
     old_peaks: &[Hash],
     new_peaks: &[Hash],
@@ -785,20 +1017,7 @@ fn check_consistency(
         .map(hashes)
         .collect::<Option<Vec<_>>>()
         .ok_or("malformed")?;
-    let old_indices = peak_indices(size1 - 1);
-    if old_indices.len() != paths.len() || old_indices.len() != old_peaks.len() {
-        return Err("the proof does not match the earlier commitment");
-    }
-    let mut roots: Vec<Hash> = Vec::new();
-    for ((index, path), peak) in old_indices.iter().zip(&paths).zip(old_peaks) {
-        if !path_fits(*index, path.len()) {
-            return Err("a path is longer than any MMR can have");
-        }
-        let root = included_root(*index, *peak, path);
-        if roots.last() != Some(&root) {
-            roots.push(root);
-        }
-    }
+    let mut roots = consistent_roots(size1, size2, old_peaks, &paths)?;
     let new_count = peak_indices(size2 - 1).len();
     if right.len() + roots.len() != new_count {
         return Err("the proof has the wrong number of right peaks");
@@ -860,7 +1079,6 @@ fn read_card(card: &serde_json::Value) -> Option<(u64, Vec<CardEntry<'_>>)> {
 /// of `checkpoint`, signed by `witness` over UTF-8 of JCS of `{checkpoint,
 /// witness}`: the form `history-card-2.json` fixes for its vectors.
 fn receipt_covers(receipt: &serde_json::Value, checkpoint: &[u8]) -> bool {
-    use sha2::{Digest, Sha256};
     let Some(map) = receipt.as_object() else {
         return false;
     };
@@ -896,7 +1114,7 @@ fn receipt_covers(receipt: &serde_json::Value, checkpoint: &[u8]) -> bool {
 }
 
 /// Check `card`, the result map of a `history_card/2` in Checkpointed Local
-/// Log form (hex `cll-checkpoint` statements and `cll-consistency-proof`
+/// Log form (hex `cll-checkpoint` statements and consistency proof
 /// octets), against `anchor`, SHA-256 of the octets of the checkpoint the
 /// response resolved, and the log keys the requester accepts for the
 /// stream (lowercase hex). `None` when every check of ER -03 §8.1.2
@@ -948,10 +1166,9 @@ pub fn check_history_card_2(
 /// (ER §8.1.2 check 4: the deployment's evidence mechanism); an empty slice
 /// trusts nothing.
 ///
-/// The checkpoint keeps the profile's form (interop profile §6.2.1): each
-/// commitment the deterministic CBOR of a peak list, as checkpointed-local-log's
-/// `checkpoint_to_cose_legacy` and `cut_checkpoint_legacy` write it. Its
-/// current default form, the peaks concatenated, is `checkpoint_invalid` here.
+/// The checkpoint is in the profile's form (interop profile §6.2.1), CLL
+/// -04's: each commitment the peaks concatenated. The CLL -01 form, a CBOR
+/// array of the peaks, is `checkpoint_invalid`.
 pub fn check_history_card_2_with_keys(
     card: &serde_json::Value,
     anchor: &str,
@@ -996,7 +1213,6 @@ fn check_card(
     verified: impl Fn(&Checkpoint) -> bool,
 ) -> Option<&'static str> {
     use crate::history_card::{positions, MAX_WINDOW};
-    use sha2::{Digest, Sha256};
     let Some((window, entries)) = read_card(card) else {
         return Some("card_malformed");
     };
@@ -1020,7 +1236,7 @@ fn check_card(
         let Ok(cp) = read_checkpoint(&e.checkpoint) else {
             return Some("checkpoint_invalid");
         };
-        if !verified(&cp) {
+        if !verified(&cp) || check_own_consistency(&cp).is_err() {
             return Some("checkpoint_invalid");
         }
         if checkpoints.is_empty() && cp.prev_size != 0 {
@@ -1090,7 +1306,7 @@ mod tests {
 
     #[test]
     fn mmr_walks_match_the_pinned_draft() {
-        // MMR-02's eleven-node example: peaks of the MMR ending at index 10
+        // The MMR draft's eleven-node example: peaks of the MMR ending at index 10
         // are 6, 9, 10; index 7 is a leaf, 6 has height 2.
         assert_eq!(peak_indices(10), vec![6, 9, 10]);
         assert_eq!(peak_indices(0), vec![0]);

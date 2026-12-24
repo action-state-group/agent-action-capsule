@@ -1,7 +1,7 @@
 # Controller binding v0: conformance vectors
 
 These vectors exercise `spec/controller-binding-v0.md` (cited as CB) and its use in issuer
-independence (`spec/interop-profile-v0.md`, `evidence-interop/0`, cited as IP, §6.7.4). They cover:
+independence (`spec/interop-profile-v3.md`, `evidence-interop/3`, cited as IP, §6.7.4). They cover:
 
 - the binding record's form and the methods of its three claim types (CB §3);
 - the rule that both keys sign the same bytes (CB §4), how a `bip340` (Nostr) key signs them

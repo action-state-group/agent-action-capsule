@@ -11,7 +11,7 @@
 //! - no tags, no floating-point values, no byte strings and no simple
 //!   values other than `false`, `true` and `null`;
 //! - integers unsigned and at most 2^53 - 1, so that the JSON data model
-//!   holds them exactly (`evidence-interop/0` §5.2).
+//!   holds them exactly (`evidence-interop/3` §5.2).
 //!
 //! These hold at every depth, inside members this crate ignores too.
 

@@ -377,13 +377,14 @@ func ProfileTime(t time.Time) string {
 
 var profileTimeForm = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$`)
 
-// ParseProfileTime reads a time in exactly the §5.2 form.
+// ParseProfileTime reads a time in exactly the §5.2 form: a real instant of
+// years 1 to 9999, with seconds 00 to 59.
 func ParseProfileTime(s string) (time.Time, bool) {
 	if !profileTimeForm.MatchString(s) {
 		return time.Time{}, false
 	}
 	t, err := time.Parse(ProfileTimeLayout, s)
-	return t, err == nil
+	return t, err == nil && t.Year() > 0
 }
 
 var rfc3339UTC = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`)

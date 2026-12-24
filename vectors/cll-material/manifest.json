@@ -1,11 +1,11 @@
 {
-  "spec": "spec/interop-profile-v2.md",
+  "spec": "spec/interop-profile-v3.md",
   "provenance": "spec-derived",
   "generator": "python/scripts/generate_cll_material_vectors.py",
   "files": [
     {
       "path": "cases.json",
-      "sha256": "5f9c92ba915fb82af30aa53087771574d5bb0574fd5a9d1b2185e005e0849b25",
+      "sha256": "79d167152fd37e997719e17150bedfdd8cf2cb5240e68d5b17047f5387efce4b",
       "count": 184
     }
   ]

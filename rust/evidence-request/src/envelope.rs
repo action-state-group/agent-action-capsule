@@ -1,5 +1,5 @@
 //! The artifact response in the interop profile's form: the signed envelope
-//! of `evidence-interop/0` (the repository's `spec/interop-profile-v0.md`
+//! of `evidence-interop/3` (the repository's `spec/interop-profile-v3.md`
 //! §6.2, identifier [`PROFILE`]).
 //!
 //! -00 says what an artifact response carries (§4.1) but fixes no members
@@ -32,7 +32,7 @@
 //! responder's business, not this crate's.
 
 use crate::digest::request_digest;
-use crate::registry::{is_digest, Reason};
+use crate::registry::{is_digest, DERIVATION_RECORD_PAYLOAD};
 use crate::request::{Derivation, Subject};
 use crate::time::parse_utc;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -41,33 +41,12 @@ use ed25519_dalek::{Signature, SigningKey, VerifyingKey};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
-/// The profile identifier an envelope carries by default (profile §3.1):
-/// `evidence-interop/0`, frozen.
-pub const PROFILE: &str = "evidence-interop/0";
+/// The profile identifier an envelope carries (profile §3.1).
+pub const PROFILE: &str = "evidence-interop/3";
 
-/// `evidence-interop/1` (`spec/interop-profile-v1.md`): ER -02 and its two
-/// refusal reasons. Its envelope is the same.
-pub const PROFILE_V1: &str = "evidence-interop/1";
-
-/// `evidence-interop/2` (`spec/interop-profile-v2.md`): `/1` with a refusal
-/// whose signature also covers its `policy_digest` (v2 §6.3, P-69; see
-/// [`crate::refusal::sign_with_profile`]). Its envelope is the same.
-pub const PROFILE_V2: &str = "evidence-interop/2";
-
-/// Every identifier whose envelope this module reads.
-pub const PROFILES: [&str; 3] = [PROFILE, PROFILE_V1, PROFILE_V2];
-
-/// The refusal reasons registered under `profile` (each revision's §9.1):
-/// /0 pins ER -01 and its eight, /1 and /2 pin ER -02 and its ten. A refusal
-/// carries no profile, so read it under the identifier its request asked
-/// for (v1 §6.3). For an identifier this crate does not implement, every
-/// token of those it does: the ten.
-pub fn refusal_reasons(profile: &str) -> &'static [Reason] {
-    match profile {
-        PROFILE => &Reason::ALL[..8],
-        _ => &Reason::ALL[..],
-    }
-}
+/// Every identifier whose envelope this module reads: [`PROFILE`] alone.
+/// `/0`, `/1` and `/2` are superseded.
+pub const PROFILES: [&str; 1] = [PROFILE];
 
 /// The reply member that carries witness Receipts beside an envelope. No
 /// signature covers it, and verification ignores it (ER -05, Signing Input;
@@ -277,7 +256,7 @@ impl Envelope {
 
     /// Accept the envelope as the answer of the responder whose key is
     /// `responder_key` to the request whose octets as sent are
-    /// `request_bytes`, a request that named [`PROFILE`] or no profile:
+    /// `request_bytes`, a request that named [`PROFILE`]:
     /// [`Envelope::verify_for_profile`] with [`PROFILE`].
     pub fn verify_for(
         &self,
@@ -327,7 +306,7 @@ pub enum EnvelopeError {
     VerificationCount,
     #[error("verification item {0} does not hash to its signed digest")]
     VerificationDigest(usize),
-    #[error("the envelope does not name the profile requested, or that profile is not evidence-interop/0, /1 or /2")]
+    #[error("the envelope does not name the profile requested, or that profile is not evidence-interop/3")]
     Profile,
     #[error("the envelope is signed by another key than the responder's")]
     WrongKey,
@@ -403,7 +382,7 @@ pub enum SignError {
     Subject(&'static str),
     #[error("anchor digest must be 64 lowercase hex")]
     AnchorDigest,
-    #[error("artifact must not be empty (profile §6.2)")]
+    #[error("artifact must not be empty but under record_payload/1 (profile §6.2)")]
     EmptyArtifact,
     #[error("issued_at must be YYYY-MM-DDTHH:MM:SSZ (profile §5.2)")]
     IssuedAt,
@@ -413,7 +392,7 @@ pub enum SignError {
     Kind,
     #[error("the signer signed under a key other than its key_id")]
     SignerKey,
-    #[error("the profile is not evidence-interop/0, /1 or /2")]
+    #[error("the profile is not evidence-interop/3")]
     Profile,
     #[error("the signer failed: {0}")]
     Signer(String),
@@ -423,7 +402,7 @@ pub enum SignError {
 /// the request whose octets as received are `request_bytes`. Refuses,
 /// before anything is signed, an envelope the profile does not allow: a
 /// subject or derivation a request could not carry, an anchor that is not a
-/// digest, an empty artifact, an `issued_at` or time freshness outside the
+/// digest, an empty artifact but under `record_payload/1`, an `issued_at` or time freshness outside the
 /// §5.2 form, or a size freshness outside the profile's integers. The
 /// envelope names [`PROFILE`]; [`sign_with_profile`] signs under another.
 pub fn sign(
@@ -452,7 +431,9 @@ pub fn sign_with_profile(
     if !is_digest(&parts.anchor.digest) {
         return Err(SignError::AnchorDigest);
     }
-    if parts.artifact.is_empty() {
+    let payload =
+        matches!(&parts.derivation, Some(Derivation::Token(t)) if t == DERIVATION_RECORD_PAYLOAD);
+    if parts.artifact.is_empty() && !payload {
         return Err(SignError::EmptyArtifact);
     }
     if !is_profile_time(&parts.issued_at) {
@@ -502,9 +483,9 @@ pub fn sign_with_profile(
 }
 
 /// The profile's time form (§5.2): `YYYY-MM-DDTHH:MM:SSZ`, naming a real
-/// instant, with no fraction.
+/// instant of years 1 to 9999, with no fraction.
 pub fn is_profile_time(s: &str) -> bool {
-    s.len() == 20 && parse_utc(s).is_some()
+    s.len() == 20 && !s.starts_with("0000") && parse_utc(s).is_some()
 }
 
 fn check_subject(subject: &Subject) -> Result<(), &'static str> {
@@ -555,6 +536,8 @@ pub enum ReplyError {
     Neither,
     #[error("the envelope member {0} is missing or has the wrong type")]
     Member(&'static str),
+    #[error("a refusal member is not text")]
+    RefusalMember,
 }
 
 /// Read reply octets as carried in `binding`: a map carrying
@@ -624,9 +607,9 @@ fn write_reply(root: Item, binding: Binding) -> Vec<u8> {
 }
 
 /// The members a refusal's verification reads (-00 §4.2; A7), and
-/// `policy_digest`, which it reads under `evidence-interop/2` (v2 §6.3).
-/// They are text, so a byte string there is refused, never read as its
-/// base64url text; other members are ignored by verification and pass
+/// `policy_digest`, which it reads under [`PROFILE`] (profile §6.3).
+/// They are text, so any other value there is refused, and a byte string is
+/// never read as its base64url text; other members are ignored by verification and pass
 /// through.
 const REFUSAL_MEMBERS: [&str; 7] = [
     "request_digest",
@@ -642,8 +625,10 @@ fn read_refusal(members: Vec<(String, Item)>) -> Result<Reply, ReplyError> {
     let mut out = Map::new();
     for (k, v) in members {
         let value = if REFUSAL_MEMBERS.contains(&k.as_str()) {
-            v.to_plain_json()
-                .ok_or(ReplyError::Encoding("a refusal member is a byte string"))?
+            match v {
+                Item::Text(s) => Value::String(s),
+                _ => return Err(ReplyError::RefusalMember),
+            }
         } else {
             v.to_json()
         };

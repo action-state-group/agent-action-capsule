@@ -1,0 +1,407 @@
+{
+  "set": "aac-interop-profile-v3-requirement-facts",
+  "status": "Conformance vectors for the requirement facts evidence-interop/3 copies into the claim (§8.3). Every key is a test key derived from a public seed; never use one for anything else.",
+  "provenance": "spec-derived",
+  "profile": "evidence-interop/3",
+  "spec": "spec/interop-profile-v3.md",
+  "test_keys": {
+    "note": "TEST-ONLY. Each private key is the 32-byte Ed25519 seed SHA-256(seed_label).",
+    "keys": {
+      "responder": {
+        "seed_label": "draft-mih-agent-evidence-request-00 conformance vectors: primary responder key",
+        "public": "e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117"
+      },
+      "log": {
+        "seed_label": "evidence-interop/0 worked example: CLL log key",
+        "public": "c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af"
+      },
+      "impostor": {
+        "seed_label": "evidence-interop/0 conformance vectors: key impostor",
+        "public": "89787d3b350075c8a32fb00397204edcd437d30da54d773031c1294bc34d362d"
+      },
+      "foreign-signer": {
+        "seed_label": "evidence-interop/0 conformance vectors: key foreign-signer",
+        "public": "74322f82fb8bd29ef804cbf7a116920a5b01c1cd455001e025e1050d6a16df79"
+      },
+      "P": {
+        "seed_label": "evidence-interop/0 conformance vectors: key P",
+        "public": "4d07edfe7a7f129b7761d232b3a92db1aae3b5b8641faa275e63126fbe40caa6"
+      },
+      "Q": {
+        "seed_label": "evidence-interop/0 conformance vectors: key Q",
+        "public": "c081a4d45df35cf57352fe0327bc88d7e49ba1ef8e9138b8a1e2cfd52e49a415"
+      },
+      "I": {
+        "seed_label": "evidence-interop/0 conformance vectors: key I",
+        "public": "4587dde2be741edca000a5d8550d6851d665c20388ab09a3e8e80e276adbd4f3"
+      },
+      "N": {
+        "seed_label": "evidence-interop/0 conformance vectors: key N",
+        "public": "30b35087eb37cc40fbdbb724069f99202006d5ca4eb18aa9bcf0f42dc9ac2cc0"
+      },
+      "I2": {
+        "seed_label": "evidence-interop/0 conformance vectors: key I2",
+        "public": "5323c7f148ca12022e9fa49c1ed29caf619b21cd601e87b994903bde75d75b94"
+      },
+      "requester": {
+        "seed_label": "evidence-interop/0 conformance vectors: key requester",
+        "public": "1fdc3e56ad2204c8dc9ab5da9f96ca2239c13b7c3ee5ae6798dd8dfac3a325d0"
+      }
+    }
+  },
+  "contract": {
+    "document": {
+      "id": "C-facts",
+      "version": "1",
+      "requirements": [
+        {
+          "id": "r-obligation-dated",
+          "profile": "obligation",
+          "statement": "The evidence record named by the request is kept as the example instrument requires.",
+          "evidence_rule": "the record is served under a verified envelope",
+          "forward_verdict": "DETERMINISTIC",
+          "backward_verdict": "DETERMINISTIC",
+          "clause": {
+            "instrument": "Example Instrument A",
+            "article": "Article 1",
+            "effective_from": "2027-08-02"
+          }
+        },
+        {
+          "id": "r-outcome-dated",
+          "profile": "outcome",
+          "statement": "The evidence record named by the request is served under a verified envelope.",
+          "evidence_rule": "the record is served under a verified envelope",
+          "forward_verdict": "DETERMINISTIC",
+          "backward_verdict": "DETERMINISTIC",
+          "clause": {
+            "instrument": "Example Instrument B",
+            "article": "Article 2",
+            "effective_from": "2026-01-01"
+          }
+        },
+        {
+          "id": "r-outcome",
+          "profile": "outcome",
+          "statement": "The evidence record named by the request is served at all.",
+          "evidence_rule": "a reply names the record",
+          "forward_verdict": "DETERMINISTIC",
+          "backward_verdict": "DETERMINISTIC"
+        },
+        {
+          "id": "r-outcome-switched-on",
+          "profile": "outcome",
+          "statement": "The situation the evidence record answers arose in the session.",
+          "evidence_rule": "a reply names the record",
+          "forward_verdict": "DETERMINISTIC",
+          "backward_verdict": "DETERMINISTIC",
+          "out_of_scope_allowed": true
+        },
+        {
+          "id": "r-process-stub",
+          "profile": "process",
+          "statement": "The steps were taken in order.",
+          "out_of_scope_allowed": true
+        }
+      ]
+    },
+    "document_jcs": "{\"id\":\"C-facts\",\"requirements\":[{\"backward_verdict\":\"DETERMINISTIC\",\"clause\":{\"article\":\"Article 1\",\"effective_from\":\"2027-08-02\",\"instrument\":\"Example Instrument A\"},\"evidence_rule\":\"the record is served under a verified envelope\",\"forward_verdict\":\"DETERMINISTIC\",\"id\":\"r-obligation-dated\",\"profile\":\"obligation\",\"statement\":\"The evidence record named by the request is kept as the example instrument requires.\"},{\"backward_verdict\":\"DETERMINISTIC\",\"clause\":{\"article\":\"Article 2\",\"effective_from\":\"2026-01-01\",\"instrument\":\"Example Instrument B\"},\"evidence_rule\":\"the record is served under a verified envelope\",\"forward_verdict\":\"DETERMINISTIC\",\"id\":\"r-outcome-dated\",\"profile\":\"outcome\",\"statement\":\"The evidence record named by the request is served under a verified envelope.\"},{\"backward_verdict\":\"DETERMINISTIC\",\"evidence_rule\":\"a reply names the record\",\"forward_verdict\":\"DETERMINISTIC\",\"id\":\"r-outcome\",\"profile\":\"outcome\",\"statement\":\"The evidence record named by the request is served at all.\"},{\"backward_verdict\":\"DETERMINISTIC\",\"evidence_rule\":\"a reply names the record\",\"forward_verdict\":\"DETERMINISTIC\",\"id\":\"r-outcome-switched-on\",\"out_of_scope_allowed\":true,\"profile\":\"outcome\",\"statement\":\"The situation the evidence record answers arose in the session.\"},{\"id\":\"r-process-stub\",\"out_of_scope_allowed\":true,\"profile\":\"process\",\"statement\":\"The steps were taken in order.\"}],\"version\":\"1\"}",
+    "contract_ref": "C-facts@1",
+    "contract_digest": "1760bd4feecad1d279a92bdb95d242a97595ffc8ca5a43df04f324788b9aee5b",
+    "schema": {
+      "name": "evidence-contract-v0.json",
+      "sha256": "bf9a1cdee27c8cf6d35b2371fe3b778cf5e1db671dd9c4bce9f503e8842cb78b"
+    }
+  },
+  "logs": {
+    "log-1": {
+      "iss": "https://producer.example",
+      "sub": "evidence-stream-1",
+      "log_key": "c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af",
+      "entries": [
+        "09db50f3aed718e0cbf2ba2fe6511552ea05d89c1582042e75e26609cf64d1a2",
+        "dc2f4bbbffb30f081396c3b197faa2492627ccfcaf1626bb8368259098dbd85e",
+        "2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244",
+        "cbfff69177f9b7425e821132b9c1fcebc946492308fc43c22bb6641f32de2431",
+        "c68907754ef3fc1b806916cb97cfc5bd522961cda9d1c3ee2d2e328418bbe85a",
+        "4db597ba4b1f714ce08604529d301887e01c127d2b4fbc2536f34e47ed78206c",
+        "995ecf2d6d4f93dc330ee9264054843ee13145d243cac0fe4c1712d10b8b4de3"
+      ],
+      "checkpoint_hex": "d2845856a30127045820c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af0fa201781868747470733a2f2f70726f64756365722e6578616d706c65027165766964656e63652d73747265616d2d31a05901e4a9646b696e646e636c6c2d636865636b706f696e7467636164656e6365190e10686c6f675f73697a650b696973737565645f617474323032362d31302d31325430303a30303a30305a69707265765f73697a65046a636f6d6d69746d656e74586096b13ee66485468f1492d74237b521735739e63c90ea3c21c236b21ea84eddd56bdcf8f9e35de3fd5a01b884ef516363c5b76d4348dd0020805962b001fcb7897bd18ec09d667bf9c15d53debe3fad1d3a1f1d8c3cbecf41861e2bc896b0bfad6a6c6561665f636f756e74076f707265765f636f6d6d69746d656e7458401cb5dd8605504187e9934e441ec3ea660f91e1133cd4f2244be8f68dc4ec1b8c09876001e8ca79d6c28a08a586767ed2ad62dc64d43423aa76d5f85c5e2c1d2671636f6e73697374656e63795f70726f6f6658b184040b828158207dcf4dc738f5fa68a50c27da0eee4fa4b2a8487fc9c7a1727acdcbd68d12826c82582009e9a3ac232793687b9a3a981a79dc8b281a512831f3005957a407a987dfc7e958201cb5dd8605504187e9934e441ec3ea660f91e1133cd4f2244be8f68dc4ec1b8c8258206bdcf8f9e35de3fd5a01b884ef516363c5b76d4348dd0020805962b001fcb78958207bd18ec09d667bf9c15d53debe3fad1d3a1f1d8c3cbecf41861e2bc896b0bfad58402345a83698ba3b8d66e2c8427c53187e251382374251fd2d2c1c14b78baf16b344f1408fb0a5897d62c1ff00f55c42319d8c4c759315d503e85ac3380df39f00",
+      "anchor_digest": "da7f35d32e7da4966bbad6f841134c153c38811d7da656a5374159a29c7cd8f7"
+    }
+  },
+  "count": 2,
+  "cases": [
+    {
+      "id": "facts-row-7",
+      "description": "A verified envelope for the record, evaluated against three native requirements: a dated obligation, a dated outcome and an undated outcome. §8.1 row 7 with no content evaluator, so each is UNKNOWN; each dated block carries its clause's effective_from as applies_from, whether or not that date has passed at the evaluation time.",
+      "cites": [
+        "§8.1 row 7",
+        "§8.3",
+        "§11.3.4",
+        "§11.3.7"
+      ],
+      "pins": {
+        "trust_policy": {
+          "responder_keys": [
+            "e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117"
+          ],
+          "log_keys": [
+            {
+              "iss": "https://producer.example",
+              "sub": "evidence-stream-1",
+              "kid": "c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af"
+            },
+            {
+              "iss": "https://producer.example",
+              "sub": "evidence-stream-2",
+              "kid": "c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af"
+            }
+          ],
+          "foreign_keys": [],
+          "parties": {},
+          "successions": [],
+          "require_action_time_from_other_party": false
+        },
+        "verification_policy": {
+          "online": false,
+          "profiles_implemented": [
+            "evidence-interop/3"
+          ],
+          "kinds_implemented": [
+            "cll-checkpoint",
+            "cll-inclusion-proof"
+          ]
+        },
+        "contract_ref": "C-facts@1",
+        "contract_digest": "1760bd4feecad1d279a92bdb95d242a97595ffc8ca5a43df04f324788b9aee5b",
+        "evaluation_time": "2026-10-12T01:00:00Z"
+      },
+      "inputs": {
+        "request": {
+          "media_type": "application/json",
+          "octets_text": "{\"coverage\":{\"expected_pin\":\"da7f35d32e7da4966bbad6f841134c153c38811d7da656a5374159a29c7cd8f7\"},\"nonce\":\"2026-10-12T00:02:10Z/facts-e\",\"profile\":\"evidence-interop/3\",\"subject\":{\"record\":\"2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244\"}}"
+        },
+        "replies": [
+          {
+            "carriage": "http",
+            "media_type": "application/json",
+            "octets_text": "{\"anchor\":{\"digest\":\"da7f35d32e7da4966bbad6f841134c153c38811d7da656a5374159a29c7cd8f7\"},\"artifact\":\"eyJleGFtcGxlIjoiZXZpZGVuY2UgcmVjb3JkIiwic2VxIjoxfQ\",\"artifact_digest\":\"2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244\",\"issued_at\":\"2026-10-12T00:02:11Z\",\"profile\":\"evidence-interop/3\",\"request_digest\":\"1952ca578eed77f21e1c519267114b8c07f54e201511d8764e4ebbecb602cac5\",\"responder\":\"e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117\",\"sig\":\"35efb5ed961f15a24e6e2516a511578b03b826fed7ddce47479868daf46a80f5cff0eaeef889777c58f6d30fc5dc12ef57aaa626d772ae318d6ea618cb1bed03\",\"subject\":{\"record\":\"2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244\"},\"verification\":[{\"digest\":\"da7f35d32e7da4966bbad6f841134c153c38811d7da656a5374159a29c7cd8f7\",\"kind\":\"cll-checkpoint\"},{\"digest\":\"c4a8de4a9df4d6e38f7f3edbbfa1e9e3ee556882f8d9ed58add048fa9338ecb4\",\"kind\":\"cll-inclusion-proof\"}],\"verification_content\":[\"0oRYVqMBJwRYIMgqz2bvK9wQYBdUS5GHPfvckvCWOwmdSbD2Ib7fduKvD6IBeBhodHRwczovL3Byb2R1Y2VyLmV4YW1wbGUCcWV2aWRlbmNlLXN0cmVhbS0xoFkB5Klka2luZG5jbGwtY2hlY2twb2ludGdjYWRlbmNlGQ4QaGxvZ19zaXplC2lpc3N1ZWRfYXR0MjAyNi0xMC0xMlQwMDowMDowMFppcHJldl9zaXplBGpjb21taXRtZW50WGCWsT7mZIVGjxSS10I3tSFzVznmPJDqPCHCNrIeqE7d1Wvc-PnjXeP9WgG4hO9RY2PFt21DSN0AIIBZYrAB_LeJe9GOwJ1me_nBXVPevj-tHTofHYw8vs9Bhh4ryJawv61qbGVhZl9jb3VudAdvcHJldl9jb21taXRtZW50WEActd2GBVBBh-mTTkQew-pmD5HhEzzU8iRL6PaNxOwbjAmHYAHoynnWwooIpYZ2ftKtYtxk1DQjqnbV-FxeLB0mcWNvbnNpc3RlbmN5X3Byb29mWLGEBAuCgVggfc9Nxzj1-milDCfaDu5PpLKoSH_Jx6Fyes3L1o0SgmyCWCAJ6aOsIyeTaHuaOpgaedyLKBpRKDHzAFlXpAeph9_H6VggHLXdhgVQQYfpk05EHsPqZg-R4RM81PIkS-j2jcTsG4yCWCBr3Pj5413j_VoBuITvUWNjxbdtQ0jdACCAWWKwAfy3iVgge9GOwJ1me_nBXVPevj-tHTofHYw8vs9Bhh4ryJawv61YQCNFqDaYujuNZuLIQnxTGH4lE4I3QlH9LSwcFLeLrxazRPFAj7CliX1iwf8A9VxCMZ2MTHWTFdUD6FrDOA3znwA\",\"ggOCWCAJ6aOsIyeTaHuaOpgaedyLKBpRKDHzAFlXpAeph9_H6VggHLXdhgVQQYfpk05EHsPqZg-R4RM81PIkS-j2jcTsG4w\"]}"
+          }
+        ],
+        "requirements": [
+          "r-obligation-dated",
+          "r-outcome-dated",
+          "r-outcome",
+          "r-outcome-switched-on",
+          "r-process-stub"
+        ]
+      },
+      "expected": {
+        "request_digest": "1952ca578eed77f21e1c519267114b8c07f54e201511d8764e4ebbecb602cac5",
+        "replies": [
+          {
+            "message_type": "envelope",
+            "properties": {
+              "profile_version": "PASS",
+              "envelope_signature": "PASS",
+              "responder_trust": "PASS",
+              "responder_key_current": "NOT_CHECKED",
+              "issued_at_form": "PASS",
+              "request_binding": "PASS",
+              "subject_binding": "PASS",
+              "artifact_digest": "PASS",
+              "verification_binding": "PASS",
+              "anchor_match": "PASS",
+              "anchor_inclusion": "PASS"
+            },
+            "requirements": {
+              "r-obligation-dated": {
+                "row": "envelope-7",
+                "status": "UNKNOWN",
+                "sufficiency": "UNKNOWN",
+                "verdict": "not_evaluable",
+                "note": "§8.1 row 7: the contract evaluates the Artifact's content; SATISFIED gives met, not_met or, where the requirement allows it, out_of_scope, and any other sufficiency gives not_evaluable [RES §1]. This profile fixes no content rule, so with no content evaluator the requirement is UNKNOWN (§11.3.7).",
+                "applies_from": "2027-08-02"
+              },
+              "r-outcome-dated": {
+                "row": "envelope-7",
+                "status": "UNKNOWN",
+                "sufficiency": "UNKNOWN",
+                "verdict": "not_evaluable",
+                "note": "§8.1 row 7: the contract evaluates the Artifact's content; SATISFIED gives met, not_met or, where the requirement allows it, out_of_scope, and any other sufficiency gives not_evaluable [RES §1]. This profile fixes no content rule, so with no content evaluator the requirement is UNKNOWN (§11.3.7).",
+                "applies_from": "2026-01-01"
+              },
+              "r-outcome": {
+                "row": "envelope-7",
+                "status": "UNKNOWN",
+                "sufficiency": "UNKNOWN",
+                "verdict": "not_evaluable",
+                "note": "§8.1 row 7: the contract evaluates the Artifact's content; SATISFIED gives met, not_met or, where the requirement allows it, out_of_scope, and any other sufficiency gives not_evaluable [RES §1]. This profile fixes no content rule, so with no content evaluator the requirement is UNKNOWN (§11.3.7)."
+              },
+              "r-outcome-switched-on": {
+                "row": "envelope-7",
+                "status": "UNKNOWN",
+                "sufficiency": "UNKNOWN",
+                "verdict": "not_evaluable",
+                "note": "§8.1 row 7: the contract evaluates the Artifact's content; SATISFIED gives met, not_met or, where the requirement allows it, out_of_scope, and any other sufficiency gives not_evaluable [RES §1]. This profile fixes no content rule, so with no content evaluator the requirement is UNKNOWN (§11.3.7).",
+                "out_of_scope_allowed": true
+              },
+              "r-process-stub": {
+                "row": "envelope-7",
+                "status": "UNKNOWN",
+                "sufficiency": "UNKNOWN",
+                "verdict": "not_evaluable",
+                "note": "§8.1 row 7: the contract evaluates the Artifact's content; SATISFIED gives met, not_met or, where the requirement allows it, out_of_scope, and any other sufficiency gives not_evaluable [RES §1]. This profile fixes no content rule, so with no content evaluator the requirement is UNKNOWN (§11.3.7)."
+              }
+            },
+            "claim": {
+              "evidence": [
+                {
+                  "digest_alg": "SHA-256",
+                  "digest": "2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244"
+                }
+              ],
+              "proofs": [
+                {
+                  "kind": "inclusion_proof",
+                  "digest_alg": "SHA-256",
+                  "digest": "c4a8de4a9df4d6e38f7f3edbbfa1e9e3ee556882f8d9ed58add048fa9338ecb4"
+                }
+              ]
+            }
+          }
+        ],
+        "set_properties": {
+          "caller_invariance": "NOT_CHECKED"
+        }
+      }
+    },
+    {
+      "id": "facts-refusal",
+      "description": "A conforming refusal with reason no_such_subject for the same requirements. NOT_FOUND, projecting to GAP; the copied facts do not depend on the row.",
+      "cites": [
+        "§6.3",
+        "§8.1 no_such_subject",
+        "§8.3"
+      ],
+      "pins": {
+        "trust_policy": {
+          "responder_keys": [
+            "e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117"
+          ],
+          "log_keys": [
+            {
+              "iss": "https://producer.example",
+              "sub": "evidence-stream-1",
+              "kid": "c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af"
+            },
+            {
+              "iss": "https://producer.example",
+              "sub": "evidence-stream-2",
+              "kid": "c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af"
+            }
+          ],
+          "foreign_keys": [],
+          "parties": {},
+          "successions": [],
+          "require_action_time_from_other_party": false
+        },
+        "verification_policy": {
+          "online": false,
+          "profiles_implemented": [
+            "evidence-interop/3"
+          ],
+          "kinds_implemented": [
+            "cll-checkpoint",
+            "cll-inclusion-proof"
+          ]
+        },
+        "contract_ref": "C-facts@1",
+        "contract_digest": "1760bd4feecad1d279a92bdb95d242a97595ffc8ca5a43df04f324788b9aee5b",
+        "evaluation_time": "2026-10-12T01:00:00Z"
+      },
+      "inputs": {
+        "request": {
+          "media_type": "application/json",
+          "octets_text": "{\"coverage\":{\"expected_pin\":\"da7f35d32e7da4966bbad6f841134c153c38811d7da656a5374159a29c7cd8f7\"},\"nonce\":\"2026-10-12T00:02:20Z/facts-r\",\"profile\":\"evidence-interop/3\",\"subject\":{\"record\":\"2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244\"}}"
+        },
+        "replies": [
+          {
+            "carriage": "http",
+            "media_type": "application/json",
+            "octets_text": "{\"issued_at\":\"2026-10-12T00:02:21Z\",\"key_id\":\"e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117\",\"reason\":\"no_such_subject\",\"request_digest\":\"c489b19007aebc1e87ac1f06f5957ba6ad1720a33a9834b4cdbdd66c2bc576f7\",\"sig\":\"82e4a4fccca0dbb8d85ab206026659ad8cebca1ec4ca901af9c537d57867c8695082660bf5c641ddbd075287689dd834f951631a3d9ae57cbf8b0b01b09a880e\"}"
+          }
+        ],
+        "requirements": [
+          "r-obligation-dated",
+          "r-outcome-dated",
+          "r-outcome",
+          "r-outcome-switched-on",
+          "r-process-stub"
+        ]
+      },
+      "expected": {
+        "request_digest": "c489b19007aebc1e87ac1f06f5957ba6ad1720a33a9834b4cdbdd66c2bc576f7",
+        "replies": [
+          {
+            "message_type": "refusal",
+            "properties": {
+              "refusal_signature": "PASS",
+              "responder_trust": "PASS",
+              "responder_key_current": "NOT_CHECKED",
+              "request_binding": "PASS",
+              "reason_registered": "PASS",
+              "issued_at_form": "PASS"
+            },
+            "requirements": {
+              "r-obligation-dated": {
+                "row": "refusal-no_such_subject",
+                "status": "NOT_FOUND",
+                "sufficiency": "GAP",
+                "verdict": "not_evaluable",
+                "applies_from": "2027-08-02"
+              },
+              "r-outcome-dated": {
+                "row": "refusal-no_such_subject",
+                "status": "NOT_FOUND",
+                "sufficiency": "GAP",
+                "verdict": "not_evaluable",
+                "applies_from": "2026-01-01"
+              },
+              "r-outcome": {
+                "row": "refusal-no_such_subject",
+                "status": "NOT_FOUND",
+                "sufficiency": "GAP",
+                "verdict": "not_evaluable"
+              },
+              "r-outcome-switched-on": {
+                "row": "refusal-no_such_subject",
+                "status": "NOT_FOUND",
+                "sufficiency": "GAP",
+                "verdict": "not_evaluable",
+                "out_of_scope_allowed": true
+              },
+              "r-process-stub": {
+                "row": "refusal-no_such_subject",
+                "status": "NOT_FOUND",
+                "sufficiency": "GAP",
+                "verdict": "not_evaluable"
+              }
+            },
+            "claim": {
+              "evidence": [
+                {
+                  "digest_alg": "SHA-256",
+                  "digest": "c12b8a40cdfe3ebc3858b3e6fe7c621e37e5425be5beb9b5f9f83eacca6c4adf"
+                }
+              ],
+              "proofs": []
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

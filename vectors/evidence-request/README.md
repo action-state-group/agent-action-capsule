@@ -30,7 +30,9 @@ Where -00 leaves a choice open, the case carries an `ambiguity` note with the
 section and the reading used (the most literal one); the list is below, for -01.
 
 The `history-card-2.json` cases whose `section` is `-05 §8.1.2 check 4` follow
-text that first appears in -05.
+text that first appears in -05. `record-payload.json` and
+`checkpoint-forms.json` name -05 and take their steps from
+`spec/interop-profile-v3.md` (`evidence-interop/3`).
 
 ## Files
 
@@ -55,6 +57,8 @@ text that first appears in -05.
 | `history-card-mldsa.json` | `history_card/2` cards whose checkpoints are signed with Ed25519 (-8, -19), ML-DSA-65 (-49) or ML-DSA-87 (-50), checked under trusted keys per log (-03 §8.1.2 check 4). `keys` names each public key by algorithm and seed; each case gives the `card`, its `anchor`, the `trusted` keys as `{log_id, key}`, and `expect`: `null`, `checkpoint_invalid`, or `checkpoint_not_successor`. A checkpoint verifies only under a key whose `log_id` is its CWT `iss` and whose identifier under its `alg` is its `kid`: the raw key for -8 and -19, the RFC 9679 SHA-256 COSE Key Thumbprint for -49 and -50. Cases: both the checkpointed-local-log legacy writer's form and the profile's form without `content_type`; a wrong key, a key for another log, no key, a re-signed kid swap with both keys trusted, a kid in the wrong form, signed `crit`, a changed signature, an ML-DSA-65 signature under -50, an unknown alg, and a non-text `iss` or `sub`; and, for -05 §8.1.2 check 4, an equal-size checkpoint that names the one before it, and one signed checkpoint listed twice under two ML-DSA signatures (appended once with `cryptography`'s ML-DSA-65). `expect_unkeyed` is what the Ed25519-only check gives under the 32-octet keys of `log_keys` (absent for the `alg-49` non-text `iss` and `sub` cases, which the Ed25519-only entry points refuse for their algorithm whatever the claims; the `alg-8` cases carry it, as every implementation refuses a non-text claim). **Not derived from the draft text:** written once by the Rust crate (`provenance` `implementation-generated`), because ML-DSA signing is randomized; `python/scripts/generate_evidence_request_vectors.py` reads the file and pins it by SHA-256. |
 | `checkpoints-range.json` | The `checkpoint_range` subject (-03 §3.1, §8.1.3), the content-free `checkpoints` subject beside it, and `history_card/2` resolution. `request_cases` are request maps as in `request.json`; `cases` resolve against `responder`, whose `anchors` are its checkpoints in issue order, at the `checkpoint_positions` given. `derivations` is the -03 derivation registry. |
 | `signature-algorithms.json` | The signature algorithms of -05 (unposted) §5.2: refusals, envelopes, a retention commitment and an unavailable-window statement signed with Ed25519 (no `alg`, as -04 writes them, and `alg` `Ed25519`), ML-DSA-65 and ML-DSA-87, and the negatives: a wrong-length or altered signature, a member changed after signing, `alg` removed, an unknown or miscased `alg`, a `key_id` that is not the COSE Key Thumbprint, a key that is not accepted, and a key whose type or algorithm is not the object's. Each case gives the `object`, its `signing_input`, the `accepted_keys` (names in `keys`, COSE_Key hex) and `expect.result`: `verified` (with `expect.alg`), `failed`, or `unverified` (no accepted key has the key identifier). Written by `go/cmd/pq_vectors` with the keys of `vectors/pq-mldsa/` (deterministic ML-DSA); `go/evidencerequest` verifies every case and re-signs every verified one byte for byte. |
+| `record-payload.json` | The requester's check of a `record_payload/1` reply (`spec/interop-profile-v3.md` §6.2.3, following -05 "The Record Payload"; -05 is unposted). Each case gives the request octets as sent, the reply octets, the keys and anchor the requester trusts and, in some, the header it holds; expect the payload octets, a refusal reason, or `invalid` with the first `step` that fails and, once the envelope passed, the `anchor_inclusion` status. |
+| `checkpoint-forms.json` | Checkpoints of the Checkpointed Local Log -04 form (`spec/interop-profile-v3.md` §6.2.1), each the anchor of a `record_payload/1` reply that is otherwise valid: the four signature algorithms, the concatenated commitment, complete sizes and the consistency proof inside the signed payload, with their negatives. Same case form as `record-payload.json`. |
 | `manifest.json` | SHA-256 and case count of every generated file, and the ambiguity list. |
 | `SHA256SUMS` | SHA-256 of every file in this directory except itself. |
 | `DIFFS.md` | Known differences between one existing Python responder and -00. |
@@ -123,6 +127,10 @@ text that first appears in -05.
    `expect.valid`, and on failure exactly `expect.finding`.
 14. `checkpoints-range.json`: feed `request_cases` as in step 2 and resolve
    `cases` as in step 3 against the corpus's `responder`.
+15. `record-payload.json` and `checkpoint-forms.json`: give the requester's
+   `record_payload/1` check the `inputs` of a case. The result must equal
+   `expect`: its `outcome`, and the `payload_hex`, the `reason`, or the `step`
+   and `anchor_inclusion`.
 
 Regenerate from the repository root with
 `python3 python/scripts/generate_evidence_request_vectors.py`. The output is a
@@ -403,7 +411,125 @@ generator hashes them into `SHA256SUMS` but never rewrites them.
 | `r02-deadline-missed-under-load` | 3.4, 11 | `capacity_exceeded`, never `deadline_unmet` |
 | `r02-map-capacity_exceeded` | 4.6 | status unknown; not withheld by policy, not evidence of non-satisfaction |
 | `r02-map-request_unauthenticated` | 4.6 | status unknown; not withheld by policy, not evidence of non-satisfaction |
-### `history-card-2.json` (50 cases)
+### `record-payload.json` (63 cases)
+
+| Case | Profile section | Expect |
+|---|---|---|
+| `granted-header-committed` | §6.2.3 | payload |
+| `granted-header-carried` | §6.2.3 | payload |
+| `granted-header-carried-with-input-digest` | §6.2.3 | payload |
+| `granted-empty-payload` | §6.2.3 | payload |
+| `granted-record-with-other-numbers` | §6.2.3 | payload |
+| `granted-held-header` | §6.2.3 | payload |
+| `granted-cbor` | §6.2.3 | payload |
+| `inclusion-with-an-empty-path` | §6.2.1 | payload |
+| `inclusion-with-an-empty-path-at-another-index` | §6.2.1 | invalid at step 13, `anchor_inclusion` `FAIL` |
+| `artifact-not-committed` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |
+| `artifact-is-the-record` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |
+| `header-substituted` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |
+| `header-missing` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |
+| `header-not-json` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |
+| `double-binding-same-header` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |
+| `double-binding-different-header` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |
+| `header-carried-twice` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |
+| `no-header-bound` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |
+| `zero-payload-commitments` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |
+| `two-payload-commitments` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |
+| `held-header-differs` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |
+| `preimage-duplicate-member` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |
+| `preimage-not-json` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |
+| `header-number-outside-the-model` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |
+| `preimage-unpaired-surrogate` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |
+| `header-number-minus-zero` | §6.2.3 | invalid at record_payload/1, `anchor_inclusion` `FAIL` |
+| `preimage-of-another-record` | §6.2.3 | invalid at step 5, `anchor_inclusion` `FAIL` |
+| `preimage-missing` | §6.2.3 | invalid at step 3, `anchor_inclusion` `NOT_PRESENT` |
+| `header-repeated` | §6.2.3 | invalid at step 3, `anchor_inclusion` `FAIL` |
+| `kind-unknown` | §6.2.3 | invalid at step 3, `anchor_inclusion` `NOT_CHECKED` |
+| `inclusion-of-another-record` | §6.2.1 | invalid at step 13, `anchor_inclusion` `FAIL` |
+| `inclusion-under-the-older-leaf` | §6.2.1 | invalid at step 13, `anchor_inclusion` `FAIL` |
+| `anchor-not-the-carried-checkpoint` | §6.2.1 | invalid at step 6, `anchor_inclusion` `FAIL` |
+| `log-key-not-accepted` | §6.2.1 | invalid at step 9, `anchor_inclusion` `FAIL` |
+| `envelope-anchor-not-pinned` | §6.2 | invalid at envelope |
+| `envelope-another-request` | §6.2 | invalid at envelope |
+| `envelope-issued-at-leap-second` | §6.2 | invalid at envelope |
+| `envelope-issued-at-year-0` | §6.2 | invalid at envelope |
+| `envelope-signature-invalid` | §6.2 | invalid at envelope |
+| `envelope-responder-not-pinned` | §6.2 | invalid at envelope |
+| `envelope-material-altered` | §6.2 | invalid at envelope |
+| `envelope-another-derivation` | §6.2 | invalid at envelope |
+| `envelope-another-subject` | §6.2 | invalid at envelope |
+| `envelope-retired-profile` | §6.2 | invalid at envelope |
+| `reply-not-json` | §6.2 | invalid at envelope |
+| `refused-payload-not-held` | §6.3 | refusal `no_such_subject` |
+| `refused-partial` | §6.3 | refusal `no_such_subject` |
+| `refused-withheld` | §6.3 | refusal `not_authorized` |
+| `refused-undisclosed-state` | §6.3 | refusal `policy_declined` |
+| `refused-retention-lapsed` | §6.3 | refusal `retention_expired` |
+| `refused-withheld-after-lapse` | §6.3 | refusal `not_authorized` |
+| `refused-uniform-not-held` | §6.3 | refusal `policy_declined` |
+| `refused-uniform-two-commitments` | §6.3 | refusal `policy_declined` |
+| `refused-uniform-oversized` | §6.3 | refusal `capacity_exceeded` |
+| `refused-signed-policy` | §6.3 | refusal `policy_declined` |
+| `refusal-forged` | §6.3 | invalid at refusal |
+| `refusal-issued-at-fraction` | §6.3 | invalid at refusal |
+| `refusal-issued-at-leap-second` | §6.3 | invalid at refusal |
+| `refusal-issued-at-year-0` | §6.3 | invalid at refusal |
+| `refusal-detail-not-text` | §6.3 | invalid at refusal |
+| `refusal-detail-not-text-cbor` | §6.3 | invalid at refusal |
+| `refusal-reason-unregistered` | §6.3 | invalid at refusal |
+| `refusal-of-another-request` | §6.3 | invalid at refusal |
+| `request-of-another-subject` | §6.3 | invalid at request |
+| `request-without-profile` | §6.3 | invalid at request |
+
+### `checkpoint-forms.json` (43 cases)
+
+| Case | Profile section | Expect |
+|---|---|---|
+| `eddsa-valid` | §6.2.1 | payload |
+| `eddsa-signature-invalid` | §6.2.1 | invalid at step 10, `anchor_inclusion` `FAIL` |
+| `ed25519-valid` | §6.2.1 | payload |
+| `ed25519-signature-invalid` | §6.2.1 | invalid at step 10, `anchor_inclusion` `FAIL` |
+| `mldsa65-valid` | §6.2.1 | payload |
+| `mldsa65-signature-invalid` | §6.2.1 | invalid at step 10, `anchor_inclusion` `FAIL` |
+| `mldsa87-valid` | §6.2.1 | payload |
+| `mldsa87-signature-invalid` | §6.2.1 | invalid at step 10, `anchor_inclusion` `FAIL` |
+| `changed-after-signing` | §6.2.1 | invalid at step 10, `anchor_inclusion` `FAIL` |
+| `first-checkpoint` | §6.2.1 | payload |
+| `equal-size` | §6.2.1 | payload |
+| `without-leaf-count` | §6.2.1 | payload |
+| `commitment-cbor-array` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `prev-commitment-cbor-array` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `peak-missing` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `peak-extra` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `peak-cut-short` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `log-size-incomplete` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `leaf-count-wrong` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `unprotected-header` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `own-consistency-proof-invalid` | §6.2.1 | invalid at step 12, `anchor_inclusion` `FAIL` |
+| `own-consistency-proof-absent` | §6.2.1 | invalid at step 12, `anchor_inclusion` `FAIL` |
+| `own-consistency-proof-unexpected` | §6.2.1 | invalid at step 12, `anchor_inclusion` `FAIL` |
+| `equal-size-other-commitment` | §6.2.1 | invalid at step 12, `anchor_inclusion` `FAIL` |
+| `own-consistency-roots-disagree` | §6.2.1 | invalid at step 12, `anchor_inclusion` `FAIL` |
+| `own-consistency-path-short` | §6.2.1 | invalid at step 12, `anchor_inclusion` `FAIL` |
+| `own-consistency-path-not-empty` | §6.2.1 | invalid at step 12, `anchor_inclusion` `FAIL` |
+| `issued-at-offset` | §6.2.1 | payload |
+| `issued-at-offset-24-hours` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `issued-at-offset-60-minutes` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `issued-at-leap-past-9999` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `issued-at-leap-second` | §6.2.1 | payload |
+| `issued-at-leap-and-offset` | §6.2.1 | payload |
+| `issued-at-offset-past-9999` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `issued-at-offset-before-1` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `issued-at-year-0` | §6.2.1 | invalid at step 7, `anchor_inclusion` `FAIL` |
+| `eddsa-key-given-in-full` | §6.2.1 | payload |
+| `eddsa-key-given-without-alg` | §6.2.1 | payload |
+| `eddsa-key-given-is-another` | §6.2.1 | invalid at step 10, `anchor_inclusion` `FAIL` |
+| `critical-header` | §6.2.1 | invalid at step 8, `anchor_inclusion` `NOT_CHECKED` |
+| `algorithm-unknown` | §6.2.1 | invalid at step 8, `anchor_inclusion` `NOT_CHECKED` |
+| `mldsa65-key-not-listed` | §6.2.1 | invalid at step 9, `anchor_inclusion` `FAIL` |
+| `mldsa65-under-mldsa87-key` | §6.2.1 | invalid at step 10, `anchor_inclusion` `FAIL` |
+
+### `history-card-2.json` (52 cases)
 
 | Case | Expect |
 |---|---|
@@ -428,6 +554,8 @@ generator hashes them into `SHA256SUMS` but never rewrites them.
 | `checkpoint-unaccepted-key` | `checkpoint_invalid` |
 | `checkpoint-bad-signature` | `checkpoint_invalid` |
 | `checkpoint-not-cose` | `checkpoint_invalid` |
+| `checkpoint-commitment-cbor-array` | `checkpoint_invalid` |
+| `checkpoint-own-consistency-invalid` | `checkpoint_invalid` |
 | `checkpoint-shrinks` | `checkpoint_shrinks` |
 | `proof-broken` | `proof_invalid` |
 | `proof-tampered` | `proof_invalid` |
@@ -454,7 +582,7 @@ generator hashes them into `SHA256SUMS` but never rewrites them.
 | `equal-size-unprotected-header-copy` | `checkpoint_invalid` |
 | `equal-size-wrong-prev-size` | `checkpoint_not_successor` |
 | `equal-size-wrong-prev-commitment` | `checkpoint_not_successor` |
-| `equal-size-other-root` | `proof_invalid` |
+| `equal-size-other-root` | `checkpoint_invalid` |
 | `equal-size-proof-absent` | `proof_invalid` |
 | `anchor-mismatch` | `anchor_mismatch` |
 

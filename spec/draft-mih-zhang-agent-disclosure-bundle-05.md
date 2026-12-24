@@ -81,11 +81,11 @@ informative:
   RFC7942:
   EVIDENCE-INTEROP:
     title: "Minimum Evidence Interoperability Profile"
-    target: https://github.com/action-state-group/agent-action-capsule/blob/105231a8560fd0ff8a8b3dc0597efcff5c67c176/spec/interop-profile-v2.md
+    target: https://github.com/action-state-group/agent-action-capsule/blob/main/spec/interop-profile-v3.md
     author:
       - org: Action State Group
     date: false
-    refcontent: "Profile identifiers evidence-interop/0, evidence-interop/1 and evidence-interop/2"
+    refcontent: "Profile identifier evidence-interop/3"
   I-D.mih-agent-evidence-layer:
     title: "Evidence Layer"
     seriesinfo:
@@ -1120,7 +1120,7 @@ member whose value is JSON `null` is present:
 
 - A refusal that carries `sig` and does not carry `signature` is in
   `three-member-refusal/v1`, unless it also carries `policy_digest`. Such a
-  refusal can be an {{EVIDENCE-INTEROP}} `evidence-interop/2` refusal, whose
+  refusal can be an {{EVIDENCE-INTEROP}} `evidence-interop/3` refusal, whose
   signing input includes `policy_digest`, so it is in none of these profiles,
   and a verifier that implements only these profiles reports it as
   signature-unverified. Every other refusal is in `whole-refusal/v1`.
@@ -1136,8 +1136,8 @@ lowercase hexadecimal characters. A signature verifies only under strict
 Ed25519 ({{conventions}}), so a small-order key never verifies.
 
 **`three-member-refusal/v1`.** The signature is `sig`, under `key_id`. The
-signing input is that of an {{EVIDENCE-INTEROP}} signed refusal answering a
-request for `evidence-interop/0` or `evidence-interop/1` (its Section 6.3): the
+signing input is that of an {{EVIDENCE-INTEROP}} signed refusal that carries no
+`policy_digest` (its Section 6.3): the
 UTF-8 of the JCS {{RFC8785}} serialization of the object made of the carried
 `issued_at`, `reason` and `request_digest`, whatever else the refusal
 carries. `key_id` is not signed.
@@ -1205,8 +1205,8 @@ A History member carries, as its body, `history`:
   "The Artifact Response") as received, artifact octets included. ER names
   the envelope's members as {{EVIDENCE-INTEROP}} does. This document reads the
   members as the Minimum Evidence Interoperability Profile {{EVIDENCE-INTEROP}}
-  names them, under its profile identifiers `evidence-interop/0`,
-  `evidence-interop/1` and `evidence-interop/2`: `profile`, `request_digest`,
+  names them, under its profile identifier `evidence-interop/3`: `profile`,
+  `request_digest`,
   `subject`, `derivation`, `anchor` (with `anchor.digest`), `artifact_digest`,
   `verification` when present, `responder`, `issued_at`, `sig` and
   `artifact` (unpadded base64url).
@@ -1257,7 +1257,9 @@ result on the member:
 5. **Anchor checkpoint.** SHA-256 of the `anchor_checkpoint` octets equals
    `anchor.digest`, and those octets are a CLL COSE checkpoint in the one
    form {{EVIDENCE-INTEROP}} fixes for a checkpoint (a tagged COSE_Sign1
-   with an empty unprotected header) that verifies under its own key. A
+   with an empty unprotected header) that verifies under its own key. Only
+   an Ed25519 checkpoint names its key, so one signed with ML-DSA, which
+   {{EVIDENCE-INTEROP}} allows, does not pass this check. A
    verifier that cannot verify a CLL COSE checkpoint reports the checkpoint
    unverified: neither failed nor verified. The responder signed
    `anchor.digest`, so the checkpoint's `timestamp` is the responder's
@@ -2419,6 +2421,11 @@ Since -04:
 - `producer-key/v1` ({{producer-key}}): the declared key is the Ed25519 key a
   producer countersigns with; a producer that signs its records with ML-DSA
   declares no ML-DSA key there.
+- {{EVIDENCE-INTEROP}} is the profile's v3, `evidence-interop/3`, which
+  supersedes `evidence-interop/0` to `evidence-interop/2`. A History member's
+  envelope names that profile, and its `anchor_checkpoint` has the checkpoint
+  form v3 reads. The refusal and artifact response signature profiles keep
+  their identifiers and signing inputs.
 
 Since -03:
 

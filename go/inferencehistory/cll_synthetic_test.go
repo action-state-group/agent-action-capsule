@@ -43,7 +43,10 @@ func (l synthLog) marshal(t *testing.T, v any) []byte {
 func (l synthLog) statement(t *testing.T, issuedAt string, logSize uint64, seed string) string {
 	t.Helper()
 	peak := sha256.Sum256([]byte(seed))
-	commitment := l.marshal(t, [][]byte{peak[:]})
+	commitment := peak[:]
+	if logSize == 0 {
+		commitment = []byte{} // an empty log has no peak
+	}
 	protected := l.marshal(t, map[int]any{1: -8, 4: []byte(l.pub), 15: map[int]any{1: "iss", 2: "sub"}})
 	payload := l.marshal(t, map[string]any{
 		"kind": "cll-checkpoint", "log_size": logSize, "prev_size": uint64(0), "prev_commitment": []byte{},
@@ -129,8 +132,8 @@ func TestCLLCardPeriods(t *testing.T) {
 	// A period that starts after the first checkpoint that commits a record.
 	late := period("2026-10-02T00:00:00Z", "2026-10-03T00:00:00Z")
 	assert.False(t, periodsOK(d, build(pc(late),
-		entry(l.statement(t, "2026-10-01T12:00:00Z", 2, "a"), nil),
-		entry(l.statement(t, "2026-10-03T00:00:00Z", 2, "a"), nil))))
+		entry(l.statement(t, "2026-10-01T12:00:00Z", 1, "a"), nil),
+		entry(l.statement(t, "2026-10-03T00:00:00Z", 1, "a"), nil))))
 	// A statement that cannot be read gives no time.
 	assert.False(t, anchorOK(d, build(pc(day1), map[string]any{"checkpoint": "zz"})))
 }

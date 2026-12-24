@@ -11,7 +11,7 @@ has no MCP or A2A entry for its `Receive` call yet: its design leaves the wire f
 document (EBL `docs/design/461-shelf-facts.md` §1 and §5; `shelf_stamp_proof.go`, the
 `StampProof` comment). This binding reuses the conventions of the evidence request carriage that
 EBL already serves, `interop_mcp.go` and `interop_a2a.go`, specified in
-[`../interop-profile-v1.md`](../interop-profile-v1.md) §11.4 (cited as IP): the same protocol
+[`../interop-profile-v3.md`](../interop-profile-v3.md) §11.4 (cited as IP): the same protocol
 revisions, the same JSON-RPC handling, opaque bytes never re-serialized, carriage fields never
 read as an identity, errors never presented as answers, and discovery the same for every caller.
 
@@ -25,7 +25,7 @@ A2A extension that carries the push (§4).
 | Tag | Document | What this document takes from it |
 |---|---|---|
 | SF | `spec/shelf-forms-v0.md` | the record push, its parts, the order a receiver handles them in, and the answers (§6); the stamp proof's JSON encoding (§5.2) and checks (§5.3) |
-| IP | `spec/interop-profile-v1.md` | the pinned A2A (v1.0.1) and MCP (2026-07-28) revisions and the sections read (Dependency boundary table); the carriage conventions of §11.4.3 to §11.4.5 that this document names where it uses them |
+| IP | `spec/interop-profile-v3.md` | the pinned A2A (v1.0.1) and MCP (2026-07-28) revisions and the sections read (Dependency boundary table); the carriage conventions of §11.4.3 to §11.4.5 that this document names where it uses them |
 | B64U | RFC 4648 §5 | base64url without padding, for the opaque octets in the push object |
 | JCS | RFC 8785 | the canonical form of the push and answer objects in the examples |
 

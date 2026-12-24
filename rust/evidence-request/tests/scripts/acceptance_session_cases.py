@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Freeze session-scoped acceptance cases from the profile's Python verifier.
 
-The corpus acceptance cases (vectors/interop-profile-v0) are all transaction
+The corpus acceptance cases (vectors/interop-profile-v3) are all transaction
 scoped. These cases run `evaluate_acceptance(session=True)` on the backdated
 acceptance fixtures of a session (a positive case, a citation
 alone, a late receipt, a self-admitted late acceptance, a receipt by the
@@ -33,7 +33,7 @@ from agent_action_capsule.interop_profile._common import (  # noqa: E402
 from agent_action_capsule.interop_profile.acceptance import evaluate_acceptance  # noqa: E402
 
 OUT = ROOT / "rust" / "evidence-request" / "tests" / "vectors" / "acceptance-session.json"
-PROFILE = "evidence-interop/0"
+PROFILE = "evidence-interop/3"
 EVALUATION = "2026-10-12T02:00:00Z"
 CONTRACT = {"id": "C", "version": "1", "requirements": [
     {"id": "R-prior", "statement": "accepted before the action"},

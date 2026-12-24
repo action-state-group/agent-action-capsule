@@ -156,7 +156,7 @@ func receiptCovers(r any, checkpoint []byte) bool {
 
 // CheckHistoryCard2 checks card, the decoded result map of a history_card/2
 // in Checkpointed Local Log form (profile §6.2.1: hex cll-checkpoint
-// statements and cll-consistency-proof octets), against anchor, SHA-256 of
+// statements and MMR consistency proof octets), against anchor, SHA-256 of
 // the octets of the checkpoint the response resolved, and the log keys the
 // requester accepts for the stream (lowercase hex). It returns "" when every
 // check of ER -03 §8.1.2 "Verifying" passes, else the first finding:
@@ -241,7 +241,8 @@ func (k TrustedKey) verify(alg int64, message, signature []byte) bool {
 // such key is checkpoint_invalid. Give only the keys accepted for the card's
 // stream (ER -03 §8.1.2 check 4); no key trusts nothing.
 //
-// The checkpoint keeps the profile's -01 claim form (interop profile §6.2.1).
+// The checkpoint has the profile's CLL -04 claim form (interop profile v3
+// §6.2.1), and its own consistency_proof must hold (step 12).
 func CheckHistoryCard2WithKeys(card any, anchor string, keys []TrustedKey) string {
 	return checkHistoryCard2(card, anchor, func(octets []byte) *cllCheckpoint {
 		cp, err := decodeCLLCheckpoint(octets)
@@ -318,7 +319,7 @@ func checkHistoryCard2(card any, anchor string, verified func(octets []byte) *cl
 	checkpoints := make([]*cllCheckpoint, len(entries))
 	for i, e := range entries {
 		cp := verified(e.checkpoint)
-		if cp == nil {
+		if cp == nil || cp.embeddedConsistencyFailure() != "" {
 			return FindingCheckpointInvalid
 		}
 		if i == 0 && cp.prevSize != 0 {
@@ -362,7 +363,7 @@ func checkHistoryCard2(card any, anchor string, verified func(octets []byte) *cl
 	return ""
 }
 
-// proofSpans is whether cll-consistency-proof octets are a four-element
+// proofSpans is whether MMR consistency proof octets are a four-element
 // array whose tree sizes are the two checkpoints' log sizes, so the proof
 // checked is the one for this pair.
 func proofSpans(octets []byte, from, to uint64) bool {

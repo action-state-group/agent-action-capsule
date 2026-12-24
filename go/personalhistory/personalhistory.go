@@ -125,7 +125,7 @@ type TickPath struct {
 	EvidenceStream string
 	// Tick is the earlier tick's cll-checkpoint octets.
 	Tick []byte
-	// Consistency is the cll-consistency-proof octets from the earlier
+	// Consistency is the MMR consistency proof octets from the earlier
 	// tick's commitment to the anchor tick's.
 	Consistency []byte
 }
@@ -315,7 +315,7 @@ func checkTickPath(trust evidencerequest.TrustPolicy, anchor string, streams map
 		if status := trust.AcceptsLogKey(cp.Iss, cp.Sub, hex.EncodeToString(cp.Key), cp.IssuedAt); status != evidencerequest.StatusPass {
 			return status, "step 2: the trust policy does not accept the tick's log key"
 		}
-		if err := cp.VerifySignature(); err != nil {
+		if err := errors.Join(cp.VerifySignature(), cp.VerifyConsistency()); err != nil {
 			return evidencerequest.StatusFail, "step 2: " + err.Error()
 		}
 		ticks[i] = cp

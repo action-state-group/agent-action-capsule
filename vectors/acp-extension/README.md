@@ -22,8 +22,8 @@ each one at random (note, section 4).
 | `capsules/acp-deal-7f3a1c-adj_1.json` | the record of adjustment `adj_1`, a completed return, signed by the new record key |
 | `proofs/acp-deal-7f3a1c.proofs.json` | the deal's proof file (`record-proofs/1`): one stamp from witness A, timed, and the merchant's own countersignature (not independent) |
 | `proofs/acp-deal-7f3a1c-evt_2.proofs.json` | the delivery's proof file: one stamp from witnesses A (timed) and B (no time), and a countersignature by another key (independence not shown). The return has no proof file |
-| `witness-policy.json` | the relying party's witness policy (interop-profile-v2 §6.2.2) that names witnesses A and B |
-| `history-card.json` | the merchant's History card as its signed Evidence Request answer (interop-profile-v2 §6.2), signed by the record key. It carries the same corpus test card as `buyer-card.json`, because the checks read only the signed answer |
+| `witness-policy.json` | the relying party's witness policy (interop-profile-v3 §6.2.2) that names witnesses A and B |
+| `history-card.json` | the merchant's History card as its signed Evidence Request answer (interop-profile-v3 §6.2), signed by the record key. It carries the same corpus test card as `buyer-card.json`, because the checks read only the signed answer |
 | `evidence-request.json`, `evidence-answer.json` | a buyer's live Evidence Request to the merchant's endpoint and the merchant's answer |
 | `terms-standing.json` | the terms file the terms capsule seals |
 | `buyer-card.json` | the buyer's `standard_history/5` card, the same input the UCP extension's generator reads |

@@ -42,14 +42,10 @@ pub const HISTORY_MISMATCH: &str = "mismatch";
 /// The bases that derive with a History member (-03 "Joins"); any other is
 /// not derivable with one.
 const HISTORY_BASES: [&str; 2] = ["controller_binding", "same_key"];
-/// The envelope profiles whose member names and signature -03 reads.
-const HISTORY_PROFILES: [&str; 3] = [
-    "evidence-interop/0",
-    "evidence-interop/1",
-    "evidence-interop/2",
-];
+/// The envelope profile whose member names and signature are read.
+const HISTORY_PROFILE: &str = evidence_request::envelope::PROFILE;
 /// The members covered by the envelope signature, when present
-/// (evidence-interop §6.2; one list for every profile identifier).
+/// (evidence-interop/3 §6.2).
 const ENVELOPE_SIGNED: [&str; 9] = [
     "profile",
     "request_digest",
@@ -1078,7 +1074,7 @@ fn verify_history(
     let computed = canonical::json_digest(&Value::Object(env.clone())).ok();
 
     let profile = env.get("profile").and_then(Value::as_str);
-    let envelope_signature = if profile.is_some_and(|p| HISTORY_PROFILES.contains(&p)) {
+    let envelope_signature = if profile == Some(HISTORY_PROFILE) {
         if envelope_signature_verifies(env) {
             SIGNATURE_VERIFIED
         } else {

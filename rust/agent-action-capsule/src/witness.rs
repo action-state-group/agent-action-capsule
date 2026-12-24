@@ -1893,7 +1893,7 @@ mod tests {
 }
 
 /// The verification-material kind of a witness Receipt over a Checkpointed
-/// Local Log anchor (`spec/interop-profile-v2.md` §6.2.2).
+/// Local Log anchor (`spec/interop-profile-v3.md` §6.2.2).
 pub const ANCHOR_WITNESS_KIND: &str = "cll-witness-receipt";
 /// The check §6.2.2 defines. It is not an envelope property and never enters
 /// the profile's §8 mapping.

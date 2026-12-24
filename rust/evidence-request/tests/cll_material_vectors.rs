@@ -3,7 +3,7 @@
 //! Python's and Go's encoders are checked against the same file.
 
 use evidence_request::cll_material::{
-    encode_consistency_proof, encode_inclusion_proof, KIND_CONSISTENCY, KIND_INCLUSION,
+    encode_consistency_proof, encode_inclusion_proof, KIND_INCLUSION,
 };
 use serde_json::Value;
 
@@ -40,7 +40,7 @@ fn encoders_match_the_corpus() {
             KIND_INCLUSION => {
                 encode_inclusion_proof(inputs["leaf"].as_u64().unwrap(), &nodes(&inputs["path"]))
             }
-            KIND_CONSISTENCY => {
+            "cll-consistency-proof" => {
                 let paths: Vec<Vec<Hash>> = inputs["paths"]
                     .as_array()
                     .unwrap()

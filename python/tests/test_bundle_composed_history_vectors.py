@@ -31,7 +31,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey  
 ROOT = Path(__file__).resolve().parents[2]
 DATA = json.loads((ROOT / "vectors" / "bundle" / "composed-history" / "vectors.json").read_text(encoding="utf-8"))
 CASES = DATA["cases"]
-PROFILES = {"evidence-interop/0", "evidence-interop/1", "evidence-interop/2"}
+PROFILES = {"evidence-interop/3"}
 SIGNED = ("profile", "request_digest", "subject", "derivation", "anchor", "artifact_digest", "verification",
           "responder", "issued_at")
 

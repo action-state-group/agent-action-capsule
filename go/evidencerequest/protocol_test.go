@@ -68,14 +68,21 @@ func TestParseRequestReasons(t *testing.T) {
 		})
 	}
 	unknown := er.ParseRequest(er.Message{Octets: []byte(`{` + subject + `,` + coverage + `,"profile":"evidence-interop/9"}`), MediaType: er.MediaTypeJSON})
-	assert.Equal(t, "profiles supported: evidence-interop/0, evidence-interop/1, evidence-interop/2", unknown.Detail,
+	assert.Equal(t, "profiles supported: evidence-interop/3", unknown.Detail,
 		"an unknown profile's refusal lists the ones supported")
 	plain := er.ParseRequest(er.Message{Octets: []byte(`{` + subject + `,` + coverage + `}`), MediaType: er.MediaTypeJSON})
-	assert.Equal(t, er.ProfileID, plain.Request.Profile, "a request without a profile asks for evidence-interop/0 (v1 §3.3 step 2)")
-	assert.Empty(t, plain.Detail)
-	v1 := er.ParseRequest(er.Message{Octets: []byte(`{` + subject + `,` + coverage + `,"profile":"evidence-interop/1"}`), MediaType: er.MediaTypeJSON})
-	assert.Empty(t, v1.Reason, v1.Why)
-	assert.Equal(t, er.ProfileIDv1, v1.Request.Profile)
+	assert.Empty(t, plain.Reason, "valid under ER alone")
+	assert.Empty(t, plain.Request.Profile)
+	refused := er.ParseProfileRequest(er.Message{Octets: []byte(`{` + subject + `,` + coverage + `}`), MediaType: er.MediaTypeJSON})
+	assert.Equal(t, er.ReasonRequestMalformed, refused.Reason, "a responder of the profile refuses it (§3.3 step 2)")
+	assert.Equal(t, "the request names no profile; profiles supported: evidence-interop/3", refused.Detail)
+	v3 := er.ParseProfileRequest(er.Message{Octets: []byte(`{` + subject + `,` + coverage + `,"profile":"evidence-interop/3"}`), MediaType: er.MediaTypeJSON})
+	assert.Empty(t, v3.Reason, v3.Why)
+	assert.Equal(t, er.ProfileID, v3.Request.Profile)
+	for _, retired := range []string{"evidence-interop/0", "evidence-interop/1", "evidence-interop/2"} {
+		old := er.ParseProfileRequest(er.Message{Octets: []byte(`{` + subject + `,` + coverage + `,"profile":"` + retired + `"}`), MediaType: er.MediaTypeJSON})
+		assert.Equal(t, er.ReasonRequestMalformed, old.Reason, retired)
+	}
 }
 
 // A request round-trips through either encoding, and Request.Value refuses
@@ -263,9 +270,9 @@ func TestRefusalSignatureCoversReasonAndTime(t *testing.T) {
 	assert.Error(t, unregistered.VerifyFor(keyID, digestOf("req")))
 	capacity, err := er.Refusal{RequestDigest: digestOf("req"), Reason: er.ReasonCapacityExceeded, IssuedAt: "2026-09-28T00:00:00Z", KeyID: keyID}.Sign(context.Background(), s)
 	require.NoError(t, err)
-	assert.Error(t, capacity.VerifyFor(keyID, digestOf("req")), "capacity_exceeded is unregistered under evidence-interop/0")
-	assert.NoError(t, capacity.VerifyForProfile(er.ProfileIDv1, keyID, digestOf("req")), "and registered under /1")
-	assert.Error(t, capacity.VerifyForProfile(er.ProfileIDv1, otherKey, digestOf("req")), "another responder's key")
+	assert.NoError(t, capacity.VerifyFor(keyID, digestOf("req")))
+	assert.NoError(t, capacity.VerifyForProfile(er.ProfileID, keyID, digestOf("req")))
+	assert.Error(t, capacity.VerifyForProfile(er.ProfileID, otherKey, digestOf("req")), "another responder's key")
 
 	for _, mediaType := range []string{er.MediaTypeJSON, er.MediaTypeCBOR} {
 		reply, err := er.EncodeReply(mediaType, nil, &original)
@@ -279,11 +286,12 @@ func TestRefusalSignatureCoversReasonAndTime(t *testing.T) {
 	}
 }
 
-// Under evidence-interop/2 a refusal's policy_digest is signed when present
-// (v2 §6.3, P-69); under /0 and /1 the signing input stays the three ERV A7
-// members, so a policy_digest there binds nothing. Which rule applies is the
+// Under evidence-interop/3 a refusal's policy_digest is signed when present
+// (profile §6.3, P-69); under ER alone, when the request names no profile, the
+// signing input stays the three ERV A7 members, so a policy_digest there binds
+// nothing. Which rule applies is the
 // identifier the request asked for.
-func TestRefusalPolicyDigestIsSignedUnderV2(t *testing.T) {
+func TestRefusalPolicyDigestIsSignedUnderTheProfile(t *testing.T) {
 	ctx := context.Background()
 	s, keyID := signer(t, 1)
 	req, policy := digestOf("req"), digestOf("policy")
@@ -291,33 +299,33 @@ func TestRefusalPolicyDigestIsSignedUnderV2(t *testing.T) {
 
 	withPolicy := base
 	withPolicy.PolicyDigest = policy
-	signed, err := withPolicy.SignUnder(ctx, s, er.ProfileIDv2)
+	signed, err := withPolicy.SignUnder(ctx, s, er.ProfileID)
 	require.NoError(t, err)
-	body, err := signed.SigningBodyUnder(er.ProfileIDv2)
+	body, err := signed.SigningBodyUnder(er.ProfileID)
 	require.NoError(t, err)
 	assert.Equal(t, `{"issued_at":"2026-10-12T00:00:11Z","policy_digest":"`+policy+`","reason":"policy_declined","request_digest":"`+req+`"}`, string(body))
-	assert.NoError(t, signed.VerifyForProfile(er.ProfileIDv2, keyID, req), "signed")
-	assert.True(t, signed.ConformingUnder(er.ProfileIDv2))
+	assert.NoError(t, signed.VerifyForProfile(er.ProfileID, keyID, req), "signed")
+	assert.True(t, signed.ConformingUnder(er.ProfileID))
 
-	absent, err := base.SignUnder(ctx, s, er.ProfileIDv2)
+	absent, err := base.SignUnder(ctx, s, er.ProfileID)
 	require.NoError(t, err)
-	v1Body, err := absent.SigningBody()
+	erBody, err := absent.SigningBody()
 	require.NoError(t, err)
-	v2Body, err := absent.SigningBodyUnder(er.ProfileIDv2)
+	profileBody, err := absent.SigningBodyUnder(er.ProfileID)
 	require.NoError(t, err)
-	assert.Equal(t, v1Body, v2Body, "without policy_digest the v2 signing input is the A7 bytes")
-	assert.NoError(t, absent.VerifyForProfile(er.ProfileIDv2, keyID, req), "absent")
-	assert.NoError(t, absent.VerifyForProfile(er.ProfileIDv1, keyID, req), "and the same object under /1")
+	assert.Equal(t, erBody, profileBody, "without policy_digest the signing input is the A7 bytes")
+	assert.NoError(t, absent.VerifyForProfile(er.ProfileID, keyID, req), "absent")
+	assert.NoError(t, absent.VerifyForProfile("", keyID, req), "and the same object under ER alone")
 
 	tampered := signed
 	tampered.PolicyDigest = digestOf("other policy")
-	assert.Error(t, tampered.VerifyUnder(er.ProfileIDv2), "tampered")
+	assert.Error(t, tampered.VerifyUnder(er.ProfileID), "tampered")
 	stripped := signed
 	stripped.PolicyDigest = ""
-	assert.Error(t, stripped.VerifyUnder(er.ProfileIDv2), "stripped")
+	assert.Error(t, stripped.VerifyUnder(er.ProfileID), "stripped")
 	unsigned := absent
 	unsigned.PolicyDigest = policy
-	assert.Error(t, unsigned.VerifyUnder(er.ProfileIDv2), "added outside the signature")
+	assert.Error(t, unsigned.VerifyUnder(er.ProfileID), "added outside the signature")
 
 	// Signed over a policy_digest that is not a digest: the signature
 	// verifies over the bytes, and is still FAIL, the signed member being
@@ -327,26 +335,25 @@ func TestRefusalPolicyDigestIsSignedUnderV2(t *testing.T) {
 	malformedSig, err := er.EncodeJCS(map[string]any{"issued_at": base.IssuedAt, "policy_digest": malformed.PolicyDigest, "reason": base.Reason, "request_digest": req})
 	require.NoError(t, err)
 	malformed.Sig = hex.EncodeToString(ed25519.Sign(s.key, malformedSig))
-	assert.Error(t, malformed.VerifyUnder(er.ProfileIDv2), "not a digest")
-	assert.False(t, malformed.ConformingUnder(er.ProfileIDv2))
-	_, err = malformed.SignUnder(ctx, s, er.ProfileIDv2)
+	assert.Error(t, malformed.VerifyUnder(er.ProfileID), "not a digest")
+	assert.False(t, malformed.ConformingUnder(er.ProfileID))
+	_, err = malformed.SignUnder(ctx, s, er.ProfileID)
 	assert.ErrorIs(t, err, er.ErrInvalid, "a responder never signs a malformed policy_digest")
 
-	// Under /1: the A7 refusal verifies, with or without a policy_digest
-	// outside the signature, and the v2 signing input fails.
-	v1 := absent
-	assert.NoError(t, v1.VerifyForProfile(er.ProfileIDv1, keyID, req), "a /1 refusal still verifies")
-	assert.NoError(t, unsigned.VerifyForProfile(er.ProfileIDv1, keyID, req), "a /1 refusal with an unbound policy_digest")
-	assert.True(t, unsigned.ConformingUnder(er.ProfileIDv1))
+	// Under ER alone: the A7 refusal verifies, with or without a policy_digest
+	// outside the signature, and the profile's signing input fails.
+	assert.NoError(t, absent.VerifyForProfile("", keyID, req), "a plain ER refusal verifies")
+	assert.NoError(t, unsigned.VerifyForProfile("", keyID, req), "a plain ER refusal with an unbound policy_digest")
+	assert.True(t, unsigned.ConformingUnder(""))
 	assert.NoError(t, unsigned.Verify(), "Verify reads the A7 members, as before")
-	assert.Error(t, signed.VerifyForProfile(er.ProfileIDv1, keyID, req), "the v2 signing input answering a /1 request")
+	assert.Error(t, signed.VerifyForProfile("", keyID, req), "the profile's signing input answering a request that names none")
 	assert.Error(t, signed.Verify())
-	// An identifier this package does not implement: any implemented
-	// identifier's signing input will do.
+	// An identifier this package does not implement: either signing input will
+	// do.
 	assert.NoError(t, signed.VerifyUnder("evidence-interop/9"))
 	// ... provided the refusal meets that identifier's rules: a signature
-	// that verifies only over the v2 input brings the v2 rule that a signed
-	// policy_digest is a digest (v2 §6.3).
+	// that verifies only over the profile's input brings its rule that a signed
+	// policy_digest is a digest (profile §6.3).
 	assert.Error(t, malformed.VerifyUnder("evidence-interop/9"), "malformed under an unimplemented identifier")
 	malformedJSON, err := json.Marshal(malformed.Value())
 	require.NoError(t, err)
@@ -363,11 +370,11 @@ func TestRefusalPolicyDigestIsSignedUnderV2(t *testing.T) {
 	assert.NoError(t, unsigned.VerifyUnder("evidence-interop/9"))
 	assert.Error(t, tampered.VerifyUnder("evidence-interop/9"))
 
-	// policy_digest is signed only under /2: Sign and SignUnder another
+	// policy_digest is signed only under the profile: Sign and SignUnder another
 	// identifier refuse to build a refusal whose policy_digest binds nothing.
 	_, err = withPolicy.Sign(ctx, s)
 	assert.ErrorIs(t, err, er.ErrInvalid)
-	_, err = withPolicy.SignUnder(ctx, s, er.ProfileIDv1)
+	_, err = withPolicy.SignUnder(ctx, s, "")
 	assert.ErrorIs(t, err, er.ErrInvalid)
 
 	// ParseReply keeps policy_digest as carried, and CheckRefusalUnder reads
@@ -380,18 +387,18 @@ func TestRefusalPolicyDigestIsSignedUnderV2(t *testing.T) {
 		require.NotNil(t, parsed.Refusal)
 		assert.Equal(t, signed, *parsed.Refusal)
 		all := er.RefusalCheck{SignatureValid: true, ReasonRegistered: true, Conformant: true}
-		assert.Equal(t, all, er.CheckRefusalUnder(reply.Message, er.ProfileIDv2))
-		assert.Equal(t, er.RefusalCheck{ReasonRegistered: true}, er.CheckRefusalUnder(reply.Message, er.ProfileIDv1))
+		assert.Equal(t, all, er.CheckRefusalUnder(reply.Message, er.ProfileID))
+		assert.Equal(t, er.RefusalCheck{ReasonRegistered: true}, er.CheckRefusalUnder(reply.Message, ""))
 		assert.Equal(t, er.RefusalCheck{ReasonRegistered: true}, er.CheckRefusal(reply.Message))
 
 		reply, err = er.EncodeReply(mediaType, nil, &unsigned)
 		require.NoError(t, err)
 		assert.Equal(t, all, er.CheckRefusal(reply.Message), "unbound under ER alone")
-		assert.Equal(t, er.RefusalCheck{ReasonRegistered: true}, er.CheckRefusalUnder(reply.Message, er.ProfileIDv2))
+		assert.Equal(t, er.RefusalCheck{ReasonRegistered: true}, er.CheckRefusalUnder(reply.Message, er.ProfileID))
 
 		reply, err = er.EncodeReply(mediaType, nil, &malformed)
 		require.NoError(t, err)
-		assert.Equal(t, er.RefusalCheck{SignatureValid: true, ReasonRegistered: true}, er.CheckRefusalUnder(reply.Message, er.ProfileIDv2))
+		assert.Equal(t, er.RefusalCheck{SignatureValid: true, ReasonRegistered: true}, er.CheckRefusalUnder(reply.Message, er.ProfileID))
 	}
 	notText, err := er.Encode(er.MediaTypeJSON, map[string]any{"request_digest": req, "reason": base.Reason, "issued_at": base.IssuedAt,
 		"key_id": keyID, "sig": absent.Sig, "policy_digest": uint64(7)})
@@ -399,8 +406,8 @@ func TestRefusalPolicyDigestIsSignedUnderV2(t *testing.T) {
 	_, err = er.ParseReply(er.Message{Octets: notText, MediaType: er.MediaTypeJSON})
 	assert.ErrorIs(t, err, er.ErrInvalid, "a policy_digest that is not text has no Refusal form")
 	assert.Equal(t, er.RefusalCheck{SignatureValid: true, ReasonRegistered: true, Conformant: true},
-		er.CheckRefusalUnder(er.Message{Octets: notText, MediaType: er.MediaTypeJSON}, er.ProfileIDv1), "outside the signature under /1")
-	assert.False(t, er.CheckRefusalUnder(er.Message{Octets: notText, MediaType: er.MediaTypeJSON}, er.ProfileIDv2).Conformant)
+		er.CheckRefusalUnder(er.Message{Octets: notText, MediaType: er.MediaTypeJSON}, ""), "outside the signature under ER alone")
+	assert.False(t, er.CheckRefusalUnder(er.Message{Octets: notText, MediaType: er.MediaTypeJSON}, er.ProfileID).Conformant)
 }
 
 // An envelope round-trips through either encoding and verifies; a changed
@@ -599,6 +606,17 @@ func TestPolicyDisclose(t *testing.T) {
 	}
 }
 
+// The leaf values of MMR -01 Appendix A with empty ts-leaf-data.
+func TestCLLLeafValueIsTheDraftsLeaf(t *testing.T) {
+	entry := sha256.Sum256([]byte("content-1"))
+	for index, want := range map[uint64]string{
+		0: "60221d6ea9c3744053e7d4d82925dfef8c95e2dc23b89a19000b83a020a34823",
+		7: "3c3d7e81366a85002245413041b304e7fa4e9f4b2b1909bed538b85484848293",
+	} {
+		assert.Equal(t, want, hex.EncodeToString(er.CLLLeafValue(index, entry[:])), "index %d", index)
+	}
+}
+
 // The MMR helpers and the CLL material checks agree with the Checkpointed
 // Local Log's own tree: every leaf's inclusion proof reaches a peak, every
 // consistency proof reaches the later peaks, and a changed octet fails.
@@ -610,8 +628,9 @@ func TestCLLMaterialAgainstTheLogTree(t *testing.T) {
 	for i := range 13 {
 		entry := sha256.Sum256([]byte{byte(i)})
 		entries = append(entries, entry[:])
-		leaf := sha256.Sum256(append([]byte{0}, entry[:]...))
-		_, err := tree.AppendLeafValue(leaf[:])
+		leaf, err := mmr.LeafValue(tree.Size(), nil, entry[:])
+		require.NoError(t, err)
+		_, err = tree.AppendLeafValue(leaf)
 		require.NoError(t, err)
 		sizes = append(sizes, tree.Size())
 	}
@@ -646,7 +665,8 @@ func TestCLLMaterialAgainstTheLogTree(t *testing.T) {
 		for _, newSize := range sizes[i:] {
 			proof, err := tree.ConsistencyProofAt(oldSize, newSize)
 			require.NoError(t, err)
-			roots := er.MMRConsistentRoots(oldSize-1, proof.OldPeaks, proof.Witness)
+			roots, err := er.MMRConsistentRoots(oldSize, newSize, proof.OldPeaks, proof.Witness)
+			require.NoError(t, err)
 			require.LessOrEqual(t, len(roots), len(proof.NewPeaks))
 			right := proof.NewPeaks[len(roots):]
 			octets, err := er.EncodeCLLConsistencyProof(oldSize, newSize, proof.Witness, right)

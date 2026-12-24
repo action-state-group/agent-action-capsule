@@ -2,8 +2,8 @@
 
 **Status.** EXPERIMENTAL. Informational carriage binding, kept in this repository. It is not an
 Internet-Draft, it is not part of any Internet-Draft revision, and it changes no posted draft. It
-is not part of the Minimum Evidence Interoperability Profile `evidence-interop/1`
-([`interop-profile-v1.md`](../interop-profile-v1.md), cited here as IP), whose exchange it
+is not part of the Minimum Evidence Interoperability Profile `evidence-interop/3`
+([`interop-profile-v3.md`](../interop-profile-v3.md), cited here as IP), whose exchange it
 carries, and defines no binding token. A responder MUST NOT list a token for this binding in a manifest's `bindings` [IP §11.4.2].
 That rule already follows from IP, which allows no token beyond those its listed profiles define.
 Its adapter declaration is [`../adapters/nostr-mailbox-v0.md`](../adapters/nostr-mailbox-v0.md).
@@ -400,7 +400,7 @@ is signed: the envelope and refusal stay end to end, inside it.
 The vectors are in `vectors/adapters/nostr-mailbox/`.
 `python/scripts/generate_nostr_mailbox_vectors.py` generates them deterministically, and
 `python/tests/test_nostr_mailbox_vectors.py` checks them offline. The evidence side reuses the IP
-corpus of `vectors/interop-profile-v1/`: its responder key, log, artifact and envelope builders, and its contract pin. Each case
+corpus of `vectors/interop-profile-v3/`: its responder key, log, artifact and envelope builders, and its contract pin. Each case
 carries the request octets, the request event, the events the relay delivered, and, where the
 window closed, the absence record and any events delivered after it, each with the time it reached
 the requester. The test recomputes every event `id`, verifies every BIP-340
@@ -454,7 +454,7 @@ committed files differ, and runs the test. No relay is contacted, in the vectors
 ## References
 
 - ER: `draft-mih-agent-evidence-request-02`, `spec/draft-mih-agent-evidence-request-02.md`.
-- IP: Minimum Evidence Interoperability Profile v1, `evidence-interop/1`, `spec/interop-profile-v1.md`.
+- IP: Minimum Evidence Interoperability Profile v3, `evidence-interop/3`, `spec/interop-profile-v3.md`.
 - NIP-01, NIP-19, NIP-21, NIP-40, NIP-44, NIP-59, NIP-65, NIP-90, NIP-94 (informative): §2.
 - BIP-340 (informative): §2.
 - RFC 4648, The Base16, Base32, and Base64 Data Encodings: §4 (base64url).

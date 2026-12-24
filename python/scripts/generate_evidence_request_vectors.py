@@ -33,6 +33,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import record_payload_vectors as record_payload
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
@@ -212,7 +213,7 @@ GO_WRITTEN = ("signature-algorithms.json",)
 # randomized, so it cannot be regenerated here). It is read from the committed
 # directory and re-emitted unchanged, pinned by this digest.
 IMPORTED_HC_MLDSA = "history-card-mldsa.json"
-IMPORTED_HC_MLDSA_SHA256 = "77e77f6ee9b7b09abc3e29fc0f777c9aac8aa1ce8c0adc552eaee6d05d908003"
+IMPORTED_HC_MLDSA_SHA256 = "c70879019cdd7462592cd1b101cfb886059e7e1406f304da8e072dc6e5ed3777"
 
 # ---------------------------------------------------------------------------
 # Example values (all fixed)
@@ -790,7 +791,7 @@ def refusal_cases(requests: list[dict]) -> list[dict]:
                    "The policy_declined refusal as a deterministic CBOR response frame. The signature is "
                    "unchanged: it covers the RFC 8785 body, not the frame.",
                    good, valid, refusal_cbor_hex=frame.hex(), refusal_cbor_digest=sha256_hex(frame)))
-    with_detail = refusal(digest, "request_malformed", detail="profiles supported: evidence-interop/0")
+    with_detail = refusal(digest, "request_malformed", detail="profiles supported: evidence-interop/3")
     detail_frame = cbor(with_detail)
     cases.append(c("pos-detail-outside-signature", [S_REF, S_BIND],
                    "A request_malformed refusal with an optional detail (profile P-6), in both bindings. detail "
@@ -1608,8 +1609,8 @@ def registry() -> dict:
 #
 # The stream is a CLL: checkpoint p covers entries 0..p, so it is the MMR of p + 1 leaves, and its
 # log_size is that MMR's node count, as the consistency proofs count it. Checkpoints are the
-# profile's COSE_Sign1 cll-checkpoint statements (interop profile §6.2.1 step 7) and proofs are
-# cll-consistency-proof octets (MMR -02 §7.1), both as lowercase hex. Receipts use a form fixed for
+# profile's COSE_Sign1 cll-checkpoint statements (interop profile v3 §6.2.1 step 7) and proofs are
+# cll-consistency-proof octets (MMR -01 §8.1), both as lowercase hex. Receipts use a form fixed for
 # these vectors only (HC2_NOTES).
 
 DRAFT_03 = "draft-mih-agent-evidence-request-03"
@@ -1704,7 +1705,8 @@ class _Hc2Log:
         self.sizes: list[int] = []
         for n in range(leaves):
             entry = hashlib.sha256(f"{DRAFT_03} history_card/2 vectors: entry {n}".encode()).digest()
-            self.db.append(hashlib.sha256(b"\x00" + entry).digest())
+            self.db.append(hashlib.sha256(b"\x00" + (len(self.db) + 1).to_bytes(8, "big")
+                                          + hashlib.sha256(b"").digest() + entry).digest())
             g = 0
             while _mmr_height(len(self.db)) > g:
                 i = len(self.db)
@@ -1747,9 +1749,11 @@ def hc2_checkpoint(position: int, key: Ed25519PrivateKey = HC2_LOG, pub: str = H
     claims = {
         "kind": "cll-checkpoint", "log_size": size, "prev_size": prev,
         "issued_at": issued_at if issued_at is not None else _hc2_time(position),
-        "commitment": cbor(HC2_STREAM.peaks(size)),
-        "prev_commitment": cbor(HC2_STREAM.peaks(prev)) if prev else b"",
+        "commitment": b"".join(HC2_STREAM.peaks(size)),
+        "prev_commitment": b"".join(HC2_STREAM.peaks(prev)) if prev else b"",
     }
+    if prev:
+        claims["consistency_proof"] = HC2_STREAM.consistency(prev, size)
     claims.update(overrides or {})
     payload = cbor(claims)
     if extra_claim:
@@ -1810,8 +1814,8 @@ HC2_NOTES = {
               "positions do not strictly increase. 3 position_missing / position_unexpected: with n the last "
               "position, a position of P(n, window) is not listed (missing is checked first) or a listed "
               "position is not in P(n, window). 4 checkpoint_invalid: a checkpoint is not a well-formed "
-              "cll-checkpoint (interop profile §6.2.1 step 7), its kid is not in log_keys, or its COSE_Sign1 "
-              "signature does not verify; first_checkpoint_has_predecessor: the checkpoint at position 0 "
+              "cll-checkpoint (interop profile v3 §6.2.1 step 7), its kid is not in log_keys, or its COSE_Sign1 "
+              "signature does not verify, or its own consistency_proof does not hold (step 12); first_checkpoint_has_predecessor: the checkpoint at position 0 "
               "has a prev_size other than 0; checkpoint_shrinks: its log_size is smaller than the previous "
               "entry's; checkpoint_not_successor (check 4 as -05 states it): it is an earlier entry's signed "
               "checkpoint again (the same protected header and payload octets), or its log_size equals the "
@@ -1824,7 +1828,7 @@ HC2_NOTES = {
               "over UTF-8 of JCS of {checkpoint, witness}. 7 anchor_mismatch: SHA-256 of the last "
               "checkpoint's octets is not the anchor.",
     "log_size": "log_size counts MMR nodes, as the consistency proofs' tree sizes do and as known "
-                "implementations write it (interop profile v1 open point on the unit of log_size).",
+                "implementations write it (CLL -04 §4).",
     "receipts": "The receipt form {checkpoint, witness, sig} is fixed for these vectors only and is not "
                 "registered; -03 leaves receipt encodings to the evidence mechanism. Which witnesses count "
                 "is requester policy; these vectors only check that each receipt covers its checkpoint.",
@@ -1850,8 +1854,8 @@ def hc2_position_cases() -> list[dict]:
 def hc2_equal_size_cases() -> list[dict]:
     """Cards whose entries after position 0 repeat its log size (agent-action-capsule#1089)."""
     size = HC2_STREAM.sizes[0]
-    root = cbor(HC2_STREAM.peaks(size))
-    other_root = cbor([hashlib.sha256(b"another log").digest()] * len(HC2_STREAM.peaks(size)))
+    root = b"".join(HC2_STREAM.peaks(size))
+    other_root = hashlib.sha256(b"another log").digest() * len(HC2_STREAM.peaks(size))
     same_size_proof = HC2_STREAM.consistency(size, size).hex()
 
     def idle(issued_at: str, **claims: Any) -> bytes:
@@ -1890,10 +1894,12 @@ def hc2_equal_size_cases() -> list[dict]:
         ("equal-size-wrong-prev-size", "prev_size is not the size of the checkpoint before.",
          card(first, idle("2026-11-01T00:00:01Z", prev_size=size - 1,
                           prev_commitment=root if size > 1 else b"")), refused),
-        ("equal-size-wrong-prev-commitment", "prev_commitment is another log's.",
-         card(first, idle("2026-11-01T00:00:01Z", prev_commitment=other_root)), refused),
-        ("equal-size-other-root", "The right predecessor claims, over other entries.",
-         card(first, idle("2026-11-01T00:00:01Z", commitment=other_root)), "proof_invalid"),
+        ("equal-size-wrong-prev-commitment", "commitment and prev_commitment are both another log's: the "
+         "checkpoint agrees with itself, not with the entry before it.",
+         card(first, idle("2026-11-01T00:00:01Z", commitment=other_root, prev_commitment=other_root)), refused),
+        ("equal-size-other-root", "The right predecessor claims, over other entries: the checkpoint "
+         "contradicts itself, since commitment differs from prev_commitment at one size.",
+         card(first, idle("2026-11-01T00:00:01Z", commitment=other_root)), "checkpoint_invalid"),
         ("equal-size-proof-absent", "No consistency proof.",
          card(first, second, proof=None), "proof_invalid"),
     ]
@@ -1979,6 +1985,17 @@ def hc2_cases() -> list[dict]:
         replaced(5, checkpoint=bytes(good_cp).hex()), "checkpoint_invalid")
     neg("checkpoint-not-cose", "One checkpoint is not a cll-checkpoint statement.",
         replaced(5, checkpoint="a0"), "checkpoint_invalid")
+    size, prev = HC2_STREAM.sizes[listed[5]], HC2_STREAM.sizes[listed[5] - 1]
+    array_form = hc2_checkpoint(listed[5], overrides={"commitment": cbor(HC2_STREAM.peaks(size)),
+                                                      "prev_commitment": cbor(HC2_STREAM.peaks(prev))})
+    neg("checkpoint-commitment-cbor-array", "One checkpoint's commitments are the CBOR arrays of peaks of CLL -01, "
+        "signed, not the concatenated peaks.", replaced(5, checkpoint=array_form.hex()), "checkpoint_invalid")
+    broken = bytearray(HC2_STREAM.consistency(prev, size))
+    broken[-1] ^= 0x01
+    neg("checkpoint-own-consistency-invalid", "One checkpoint's own consistency_proof has a flipped bit and is "
+        "signed that way; the card's proofs still chain.",
+        replaced(5, checkpoint=hc2_checkpoint(listed[5], overrides={"consistency_proof": bytes(broken)}).hex()),
+        "checkpoint_invalid")
     neg("checkpoint-shrinks", f"The entry at position {listed[6]} carries the checkpoint of position "
         f"{listed[4]}, which covers fewer entries than the one before it.",
         replaced(6, checkpoint=hc2_checkpoint(listed[4]).hex()), "checkpoint_shrinks")
@@ -2203,6 +2220,11 @@ def build() -> dict[str, bytes]:
     }
     for name in GO_WRITTEN:
         files[name] = (DEFAULT_OUT / name).read_bytes()
+    for name, corpus in record_payload.corpora().items():
+        corpus = {"draft": record_payload.DRAFT, "provenance": "spec-derived", **corpus}
+        corpus["count"] = len(corpus["cases"])
+        corpus["cases"] = corpus.pop("cases")  # last, after count
+        files[name] = _dump(corpus)
     if sha256_hex(files["refusal-imported.json"]) != IMPORTED_REFUSAL_SHA256:
         raise SystemExit("imported refusal vector bytes drifted")
     if sha256_hex(files[IMPORTED_HC_MLDSA]) != IMPORTED_HC_MLDSA_SHA256:

@@ -12,7 +12,7 @@ below.
 Not changed:
 
 - The COSE Receipt and anchor encoding rule keeps its own, stricter bound of
-  16 levels (`spec/interop-profile-v1.md` §6.2.2).
+  16 levels (`spec/interop-profile-v3.md` §6.2.2).
 - The Producer Envelope readers (Go and TypeScript stop at 8) read a
   COSE_Sign1 that nests two levels and refuse any other header or element
   whatever its depth, so no input is read by one implementation and refused

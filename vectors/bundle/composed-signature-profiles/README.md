@@ -7,14 +7,14 @@ that a `composed/v1` member carries:
 
 | Identifier | Signature | Signing input (UTF-8 of RFC 8785 JCS) |
 |---|---|---|
-| `three-member-refusal/v1` | `sig` under `key_id` | `{issued_at, reason, request_digest}` (the evidence-interop/0 and /1 refusal signing input) |
+| `three-member-refusal/v1` | `sig` under `key_id` | `{issued_at, reason, request_digest}` (the signing input of an evidence-interop/3 refusal with no `policy_digest`) |
 | `whole-refusal/v1` | `signature` under `key_id` | the refusal without `signature` |
 | `digest-bound-artifact-response/v1` | `sig` under `key_id` | `{type: "evidence-artifact-response/v1", request_digest, anchor, artifact_kind, artifact_digest, issued_at}`, where `type` is supplied by the verifier |
 
 The members present decide which profile applies, and a member that is JSON
 `null` counts as present. A refusal that carries `sig` and no `signature` is in
 `three-member-refusal/v1`, unless it also carries `policy_digest` (an
-evidence-interop/2 refusal can sign it): such a refusal is in none of these
+evidence-interop/3 refusal can sign it): such a refusal is in none of these
 profiles and is `signature_unverified`. Any other refusal is in
 `whole-refusal/v1`. A response that carries `responder` is in none of these
 profiles and is `signature_unverified`.

@@ -12,8 +12,8 @@ receipts and the consistency proof from the entry listed before it.
   ML-DSA-65 (-49) or ML-DSA-87 (-50), under :class:`TrustedKey` keys per log.
 
 The checkpoint, receipt and proof encodings are the evidence mechanism's (§8.1.2). This module
-reads the Checkpointed Local Log form of the interop profile (§6.2.1): checkpoints are COSE_Sign1
-``cll-checkpoint`` statements and proofs ``cll-consistency-proof`` octets, both as lowercase hex.
+reads the Checkpointed Local Log form of the interop profile v3 (§6.2.1): checkpoints are COSE_Sign1
+``cll-checkpoint`` statements of CLL -04 and proofs ``cll-consistency-proof`` octets, both as lowercase hex.
 Receipts are read in the form ``vectors/evidence-request/history-card-2.json`` fixes:
 ``{checkpoint, witness, sig}``, Ed25519 by ``witness`` over UTF-8 of JCS of ``{checkpoint,
 witness}``, where ``checkpoint`` is SHA-256 of the checkpoint octets.
@@ -28,7 +28,13 @@ from typing import Any, Callable
 
 from . import cosekey
 from .interop_profile._common import ed25519_verify, is_uint, jcs_or_none
-from .interop_profile.cll import _decode_checkpoint, _Malformed, _sig_structure, consistency_failure
+from .interop_profile.cll import (
+    _decode_checkpoint,
+    _Malformed,
+    _sig_structure,
+    consistency_failure,
+    embedded_consistency_failure,
+)
 
 __all__ = [
     "DERIVATION_HISTORY_CARD_2", "MAX_WINDOW", "FINDINGS", "TrustedKey", "positions", "check_history_card_2",
@@ -193,7 +199,8 @@ def check_history_card_2_with_keys(card: Any, anchor: str, keys: Sequence[Truste
     algorithm, with a non-text ``iss`` or ``sub``, or under no such key is ``checkpoint_invalid``.
     Give only the keys accepted for the card's stream (§8.1.2 check 4); no key trusts nothing.
 
-    The checkpoint keeps the profile's -01 claim form (interop profile §6.2.1).
+    The checkpoint has the claim form of the interop profile v3 (§6.2.1 step 7), and its own
+    ``consistency_proof`` holds (step 12).
 
     Raises :class:`cosekey.BackendUnavailable`, never returning None, when a checkpoint under a
     matching ML-DSA key cannot be checked because the runtime has no ML-DSA backend."""
@@ -238,7 +245,7 @@ def _check_card(card: Any, anchor: str, verified: Callable[[bytes], Any]) -> str
     for entry in history:
         octets = bytes.fromhex(entry["checkpoint"])
         cp = verified(octets)
-        if cp is None:
+        if cp is None or embedded_consistency_failure(cp) is not None:
             return "checkpoint_invalid"
         if not decoded and cp.claims["prev_size"] != 0:
             return "first_checkpoint_has_predecessor"

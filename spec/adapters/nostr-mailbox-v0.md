@@ -5,8 +5,8 @@ part of any Internet-Draft revision and changes no posted draft or profile. It d
 foreign object the experimental Nostr mailbox carriage handles, the NIP-01 event, using the five
 declarations the other adapter declarations in this directory make. The carriage itself is
 specified in [`../bindings/nostr-mailbox-v0.md`](../bindings/nostr-mailbox-v0.md), cited here as
-NMB. The Minimum Evidence Interoperability Profile `evidence-interop/1`
-([`interop-profile-v1.md`](../interop-profile-v1.md)), whose exchange NMB carries, is cited as IP. No binding token exists for
+NMB. The Minimum Evidence Interoperability Profile `evidence-interop/3`
+([`interop-profile-v3.md`](../interop-profile-v3.md)), whose exchange NMB carries, is cited as IP. No binding token exists for
 this carriage, and none appears in a conformant manifest (NMB Status; IP §11.4.2).
 
 **Answer in one paragraph.** A Nostr event is signed, so it has a native check: recompute its `id`

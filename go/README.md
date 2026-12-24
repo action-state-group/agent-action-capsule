@@ -83,7 +83,7 @@ one log. The list covers the Bundle's checkpoint, its composed members' and its
 it directly. When `CheckpointKeys` is non-nil, an empty slice included, a
 checkpoint verifies only under a signer trusted for its log, never under the
 key its `kid` names; nil keeps the Ed25519 behaviour. A carried History's anchor
-checkpoint stays Ed25519, as its profile fixes.
+checkpoint stays Ed25519: it is checked under the key its `kid` names.
 
 - `IntervalFrom: N` carries every record from seq N to the checkpoint tip, and
   none below N, with a range proof: the Bundle can read VALID. `N = 1` is the
@@ -128,11 +128,13 @@ counts by kind added in `returns`, `condition_claims`, `deliveries` and
 or final as of the card's time (`Derivation7`; its disputes carry `finality`,
 `by_outcome` splits into `<outcome>_provisional` and `<outcome>_final`, and
 `condition_claims.lost` counts final losses only; `Finality` is the section
-16.1 rule).
+16.1 rule), or `standard_history/8` (section 17), which is `/7` with two seller
+tallies added (`Derivation8`; its disputes carry `answer`, its deal entries
+`forums`, and its card adds `unanswered` and `agreed_forums`).
 `/1` to `/5` are at parity with the Python reference
-`agent_action_capsule.standard_history`, and `/6` and `/7` with the company's
+`agent_action_capsule.standard_history`, and `/6` to `/8` with the company's
 `evidencebook.standard_history`, and all run the company-held
-`standard-history-v0` vectors (`/7`: `vectors-7.json` and `finality-7.json`).
+`standard-history-v0` vectors (`/7`: `vectors-7.json` and `finality-7.json`; `/8`: `vectors-8.json`).
 
 ## Controller binding v0
 

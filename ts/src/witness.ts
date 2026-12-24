@@ -800,7 +800,7 @@ export async function verifyWitnessReceipts(
 
 /**
  * The verification-material kind of a witness Receipt over a Checkpointed
- * Local Log anchor, and the check over it (spec/interop-profile-v2.md
+ * Local Log anchor, and the check over it (spec/interop-profile-v3.md
  * §6.2.2). `anchor_witnessed` is not an envelope property and never enters
  * the profile's §8 mapping: it says when a witness the relying party accepts
  * registered the anchor, and nothing about any artifact under it.

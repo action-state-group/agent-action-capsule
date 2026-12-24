@@ -476,7 +476,7 @@ defines the controller binding record it rests on ("Controller Binding Records")
 A `-01` verifier reads a block that carries it as malformed, so a producer MUST NOT
 put it in a `composed/v1` block until `-02` is posted; from then on it MAY. Until
 then, the binding is used beside the composition, under issuer independence
-(`spec/interop-profile-v0.md` §6.7.4). Conformance vectors:
+(`spec/interop-profile-v3.md` §6.7.4). Conformance vectors:
 `vectors/bundle/composed-controller-binding/` (the join) and
 `vectors/controller-binding-v0/` (the binding record under issuer independence).
 **`-03` registers `same_key`** with its derivation, and defines the History
@@ -510,7 +510,7 @@ to a signing input is a new identifier. Conformance vectors:
 
 | Identifier | Name | Signature and signing input (UTF-8 of RFC 8785 JCS) |
 |---|---|---|
-| `three-member-refusal/v1` | three-member refusal signature | A refusal that carries `sig`, no `signature` and no `policy_digest`. `sig` under `key_id` over `{issued_at, reason, request_digest}`, the evidence-interop/0 and /1 refusal signing input of the Minimum Evidence Interoperability Profile (`spec/interop-profile-v2.md`), Section 6.3, the document the draft cites as EVIDENCE-INTEROP. A refusal that carries `sig`, no `signature` and `policy_digest` (an evidence-interop/2 refusal can sign it) is in none of these profiles and is `signature_unverified`. |
+| `three-member-refusal/v1` | three-member refusal signature | A refusal that carries `sig`, no `signature` and no `policy_digest`. `sig` under `key_id` over `{issued_at, reason, request_digest}`, the signing input of an `evidence-interop/3` refusal with no `policy_digest` in the Minimum Evidence Interoperability Profile (`spec/interop-profile-v3.md`), Section 6.3, the document the draft cites as EVIDENCE-INTEROP. A refusal that carries `sig`, no `signature` and `policy_digest` (an `evidence-interop/3` refusal can sign it) is in none of these profiles and is `signature_unverified`. |
 | `whole-refusal/v1` | whole-refusal signature | A refusal that carries `signature`, or does not carry `sig`. `signature` under `key_id` over the refusal without `signature`. |
 | `digest-bound-artifact-response/v1` | digest-bound artifact response signature | A response that carries no `responder`. `sig` under `key_id` over the five members `request_digest`, `anchor`, `artifact_kind`, `artifact_digest` and `issued_at`, plus `type` `evidence-artifact-response/v1`, which the verifier supplies. |
 
@@ -709,7 +709,7 @@ The columns are:
 Sources are cited at these revisions, each the file of that name in `spec/`: ID,
 `draft-mih-scitt-agent-action-capsule-05`; BA, `draft-mih-agent-bilateral-attestation-03`; EL,
 `draft-mih-agent-evidence-layer-00`; ER, `draft-mih-agent-evidence-request-02`; SR,
-`draft-mih-agent-settlement-records-00`. Other tags: IP, `spec/interop-profile-v1.md`; AD,
+`draft-mih-agent-settlement-records-00`. Other tags: IP, `spec/interop-profile-v3.md`; AD,
 `spec/adapters/README.md`. A section number without a tag is a section of this document.
 
 **An undeclared predicate is not checked.** A verifier reports a predicate that this table does

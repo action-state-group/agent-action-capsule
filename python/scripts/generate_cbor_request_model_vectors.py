@@ -5,7 +5,7 @@
 A request in the CBOR binding is read only in core deterministic encoding
 (RFC 8949 §4.2.1) and only when every item, at every depth and inside members
 a responder ignores, is null, false, true, a text string, an unsigned integer
-up to 2^53 - 1, an array or a map with text keys (``spec/interop-profile-v1.md``
+up to 2^53 - 1, an array or a map with text keys (``spec/interop-profile-v3.md``
 §5.2, #529). Anything else is ``request_malformed``. Before, Go read such a
 request when the value sat in a member it ignores, while Python and Rust
 refused it, so one request was answered by one implementation and refused by
@@ -85,7 +85,7 @@ def write(out: Path) -> None:
     body = dumps(doc)
     (out / "cases.json").write_text(body, encoding="utf-8")
     manifest = {
-        "spec": "spec/interop-profile-v1.md",
+        "spec": "spec/interop-profile-v3.md",
         "provenance": "spec-derived",
         "generator": "python/scripts/generate_cbor_request_model_vectors.py",
         "files": [{

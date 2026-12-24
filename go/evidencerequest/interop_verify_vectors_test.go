@@ -18,11 +18,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The exchange cases of vectors/interop-profile-v0 and
-// vectors/interop-profile-v0-requirement-facts, and of the v1 and v2 sets
-// vectors/interop-profile-v1, vectors/interop-profile-v1-requirement-facts,
-// vectors/interop-profile-v2 and vectors/interop-profile-v2-requirement-facts,
-// each set with its own contract, run through the Verifier
+// The exchange cases of vectors/interop-profile-v3 and
+// vectors/interop-profile-v3-requirement-facts, each set with its own contract, run through the Verifier
 // from their inputs alone, and the result is compared with each case's
 // whole expected block, as python/tests/test_interop_profile_verifier.py
 // compares the Python reference verifier's. The carriage, acceptance and
@@ -141,9 +138,7 @@ func normalize(t *testing.T, v any) any {
 
 func TestInteropProfileExchangeVectors(t *testing.T) {
 	// Each set and the number of its exchange cases.
-	for set, want := range map[string]int{"interop-profile-v0": 26, "interop-profile-v0-requirement-facts": 2,
-		"interop-profile-v1": 33, "interop-profile-v1-requirement-facts": 2,
-		"interop-profile-v2": 46, "interop-profile-v2-requirement-facts": 2} {
+	for set, want := range map[string]int{"interop-profile-v3": 45, "interop-profile-v3-requirement-facts": 2} {
 		t.Run(set, func(t *testing.T) { runExchangeVectors(t, set, want) })
 	}
 }
@@ -292,7 +287,7 @@ func TestCheckpointUnprotectedHeaderIsReadAsSent(t *testing.T) {
 			} `json:"inputs"`
 		} `json:"cases"`
 	}
-	readCorpus(t, "interop-profile-v0", &corpus)
+	readCorpus(t, "interop-profile-v3", &corpus)
 	seed := sha256.Sum256([]byte(corpus.TestKeys.Keys["responder"].SeedLabel))
 	key := ed25519.NewKeyFromSeed(seed[:])
 	for _, c := range corpus.Cases {

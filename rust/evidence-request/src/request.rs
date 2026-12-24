@@ -426,9 +426,9 @@ mod tests {
         );
     }
 
-    /// `evidence-interop/0` §10 request B: the 228 deterministic CBOR
+    /// `evidence-interop/3` §10 request B: the 228 deterministic CBOR
     /// octets the stream, A2A and MCP bindings all carry.
-    const REQUEST_B: &str = "a4656e6f6e636576323032362d31302d31325430303a30303a30355a2f626770726f66696c657265766964656e63652d696e7465726f702f30677375626a656374a1667265636f726478403261623335303839356638363764353461356366646331646431616132313463626337323363363539363633343630653735313164666631366135636363383568636f766572616765a16c65787065637465645f70696e784036343431333730393535643262343038383834373933393632613636346461656336626232356530366437366132663533643861383066363661363735323032";
+    const REQUEST_B: &str = "a4656e6f6e636576323032362d31302d31325430303a30303a30355a2f626770726f66696c657265766964656e63652d696e7465726f702f33677375626a656374a1667265636f726478403261623335303839356638363764353461356366646331646431616132313463626337323363363539363633343630653735313164666631366135636363383568636f766572616765a16c65787065637465645f70696e784036343431333730393535643262343038383834373933393632613636346461656336626232356530366437366132663533643861383066363661363735323032";
 
     /// Request B's members, in the order given.
     fn request_b_members(order: &[&str]) -> Vec<(ciborium::Value, ciborium::Value)> {
@@ -436,7 +436,7 @@ mod tests {
         let member = |k: &str| {
             let v = match k {
                 "nonce" => C::Text("2026-10-12T00:00:05Z/b".into()),
-                "profile" => C::Text("evidence-interop/0".into()),
+                "profile" => C::Text("evidence-interop/3".into()),
                 "subject" => C::Map(vec![(
                     C::Text("record".into()),
                     C::Text(
@@ -457,13 +457,26 @@ mod tests {
         bytes
     }
 
+    /// `-0` is no unsigned integer of the profile's data model, as Go and
+    /// Python read it.
+    #[test]
+    fn minus_zero_is_not_an_unsigned_integer() {
+        let request = |start: &str| {
+            format!(
+                r#"{{"subject":{{"range":[{start},3]}},"coverage":{{"expected_pin":"{PIN}"}}}}"#
+            )
+        };
+        assert!(parse_json(request("0").as_bytes()).is_ok());
+        assert!(parse_json(request("-0").as_bytes()).is_err());
+    }
+
     #[test]
     fn request_b_is_accepted_byte_for_byte() {
         let bytes = hex::decode(REQUEST_B).unwrap();
         assert_eq!(bytes.len(), 228);
         assert_eq!(
             crate::digest::request_digest(&bytes),
-            "ba7fee76b7afe9f3ec5ce46975865e06040492f0da733b28cbc86bd2be609d5e"
+            "6e8c4a52f1d147dbd65b20d611f054c54c240c246f4037645ef1fcc849eb8faa"
         );
         let r = parse_cbor(&bytes).unwrap();
         assert_eq!(r.coverage, Coverage::ExpectedPin(PIN.into()));

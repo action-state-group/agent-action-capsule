@@ -61,14 +61,14 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature, encode_dss_signature
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from generate_coverage_declaration_v0_vectors import CONTRACT, CONTRACT_DIGEST, CONTRACT_REF, half
-from generate_interop_profile_v0_vectors import EC_SCHEMA, PROFILE, jcs, sha, shx
+from generate_interop_profile_vectors import EC_SCHEMA, PROFILE, jcs, sha, shx
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "vectors" / "controller-binding-v0"
 SET = "aac-controller-binding-v0"
 SPEC = "spec/controller-binding-v0.md"
 STATUS = ("Conformance vectors for the informational Controller Binding v0 (spec/controller-binding-v0.md) "
-          "and its use in issuer independence (evidence-interop/0, §6.7.4). Every key is a test key derived "
+          "and its use in issuer independence (evidence-interop/3, §6.7.4). Every key is a test key derived "
           "from a public seed; never use one for anything else.")
 J = "application/json"
 

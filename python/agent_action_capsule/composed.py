@@ -47,7 +47,7 @@ _JOIN_BASES = frozenset(
 #: The bases that derive with a History member (-03 "Joins"); any other is not derivable with one.
 _HISTORY_BASES = frozenset({"controller_binding", "same_key"})
 #: The envelope profiles whose member names and signature -03 reads ("History Members").
-_HISTORY_PROFILES = frozenset({"evidence-interop/0", "evidence-interop/1", "evidence-interop/2"})
+_HISTORY_PROFILES = frozenset({"evidence-interop/3"})
 
 HISTORY_VERIFIED = "verified"
 HISTORY_INVALID = "invalid"

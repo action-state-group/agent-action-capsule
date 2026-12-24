@@ -650,7 +650,7 @@ def verify_witness_receipts(
 
 
 #: The verification-material kind of a witness Receipt over a Checkpointed Local
-#: Log anchor, and the check over it (``spec/interop-profile-v2.md`` §6.2.2).
+#: Log anchor, and the check over it (``spec/interop-profile-v3.md`` §6.2.2).
 #: ``anchor_witnessed`` is not an envelope property and never enters the
 #: profile's §8 mapping: it says when a witness the relying party accepts
 #: registered the anchor, and nothing about any artifact under it. Statuses
@@ -662,7 +662,7 @@ _ANCHOR_DIGEST = re.compile(r"[0-9a-f]{64}")
 
 _ALG_EDDSA, _ALG_ES256 = -8, -7
 _ALG_ED25519 = -19  # RFC 9864; admitted on receipts beside -8
-_METHOD = "RFC 9942 Receipt (RFC9162_SHA256) over the CLL-01 anchor digest (§6.2.2)"
+_METHOD = "RFC 9942 Receipt (RFC9162_SHA256) over the CLL-04 anchor digest (§6.2.2)"
 
 
 @dataclass(frozen=True)

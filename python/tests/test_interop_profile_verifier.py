@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""The reference verifier for ``evidence-interop/0`` and ``evidence-interop/1`` against the
-conformance vectors and the profile's worked examples.
+"""The reference verifier for ``evidence-interop/3`` against the conformance vectors and the
+profile's worked examples.
 
-Every case of ``vectors/interop-profile-v0/vectors.json`` and ``vectors/interop-profile-v1/`` is run through the library verifier
+Every case of ``vectors/interop-profile-v3/vectors.json`` is run through the library verifier
 (``agent_action_capsule.interop_profile``) from its inputs alone, and the result is compared with
 the case's whole ``expected`` block. Only one thing in that block is not compared: the corpus's
 own labels for statements (``name``), which no verifier can know. Cases are dispatched by the
@@ -48,17 +48,13 @@ from agent_action_capsule.interop_profile._common import ENVELOPE_SIGNED  # noqa
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "python" / "agent_action_capsule" / "interop_profile"
-DATA = json.loads((ROOT / "vectors" / "interop-profile-v0" / "vectors.json").read_text(encoding="utf-8"))
+DATA = json.loads((ROOT / "vectors" / "interop-profile-v3" / "vectors.json").read_text(encoding="utf-8"))
 CASES = DATA["cases"]
 CONTRACT = DATA["contract"]["document"]
 # The second set: its own contract, whose requirements carry the facts §8.3 copies.
-FACTS = json.loads((ROOT / "vectors" / "interop-profile-v0-requirement-facts" / "vectors.json")
+FACTS = json.loads((ROOT / "vectors" / "interop-profile-v3-requirement-facts" / "vectors.json")
                    .read_text(encoding="utf-8"))
-PROFILE_TEXT = (ROOT / "spec" / "interop-profile-v0.md").read_text(encoding="utf-8")
-# evidence-interop/1: the same builders, the ER -02 reasons, and three more cases (P-65).
-DATA_V1 = json.loads((ROOT / "vectors" / "interop-profile-v1" / "vectors.json").read_text(encoding="utf-8"))
-FACTS_V1 = json.loads((ROOT / "vectors" / "interop-profile-v1-requirement-facts" / "vectors.json")
-                      .read_text(encoding="utf-8"))
+PROFILE_TEXT = (ROOT / "spec" / "interop-profile-v3.md").read_text(encoding="utf-8")
 
 
 def sha(b: bytes) -> str:
@@ -273,7 +269,7 @@ def comparable(expected: dict) -> dict:
 
 
 def test_corpus_size_and_contract_pin():
-    assert DATA["count"] == len(CASES) == 55
+    assert DATA["count"] == len(CASES)
     verifier = InteropVerifier(TrustPolicy(), VerificationPolicy(), "2026-10-12T00:00:00Z", contract=CONTRACT)
     assert verifier.contract_digest == DATA["contract"]["contract_digest"]
     assert verifier.contract_ref == DATA["contract"]["contract_ref"]
@@ -304,60 +300,26 @@ def test_verifier_reproduces_the_requirement_facts_set(case):
         assert dated == {"r-obligation-dated", "r-outcome-dated"}
 
 
-def test_v1_corpus_size_and_contract_pin():
-    assert DATA_V1["count"] == len(DATA_V1["cases"]) == 62
-    assert DATA_V1["contract"]["contract_digest"] == DATA["contract"]["contract_digest"]
-    assert {c["id"] for c in DATA_V1["cases"]} - {c["id"] for c in CASES} == {
-        "capacity-exceeded", "request-unauthenticated", "capacity-exceeded-under-v0",
-        "envelope-small-order-key", "envelope-identity-r", "forged-refusal-small-order-key",
-        "forged-refusal-identity-r"}
-
-
-@pytest.mark.parametrize("case", DATA_V1["cases"], ids=lambda c: c["id"])
-def test_verifier_reproduces_every_v1_expected_value(case):
-    assert run_case(case) == comparable(case["expected"])
-
-
-@pytest.mark.parametrize("case", FACTS_V1["cases"], ids=lambda c: c["id"])
-def test_verifier_reproduces_the_v1_requirement_facts_set(case):
-    assert run_exchange_case(case, FACTS_V1["contract"]["document"]) == case["expected"]
-
-
-def _capacity_refusal(profile: str | None, implemented: set[str]) -> dict:
-    """capacity_exceeded answering a request under ``profile``, checked by a verifier implementing
-    ``implemented`` (v1 §6.3, §9.1)."""
-    case = copy.deepcopy(next(c for c in DATA_V1["cases"] if c["id"] == "capacity-exceeded"))
-    if profile != "evidence-interop/1":
-        request = json.loads(case["inputs"]["request"]["octets_text"])
-        if profile is None:
-            del request["profile"]
-        else:
-            request["profile"] = profile
-        octets = jcs(request)
-        reply = json.loads(case["inputs"]["replies"][0]["octets_text"])
-        body = {"issued_at": reply["issued_at"], "reason": reply["reason"], "request_digest": sha(octets)}
-        signed = dict(body, key_id=reply["key_id"], sig=_responder_key().sign(jcs(body)).hex())
-        case["inputs"]["request"]["octets_text"] = octets.decode()
-        case["inputs"]["replies"][0]["octets_text"] = jcs(signed).decode()
+@pytest.mark.parametrize("profile, implemented", [
+    ("evidence-interop/3", {"evidence-interop/3"}), (None, {"evidence-interop/3"}),
+    ("evidence-interop/2", {"evidence-interop/3"}),
+])
+def test_capacity_exceeded_is_registered_whatever_the_request_asks_for(profile, implemented):
+    """§6.3, §9.1: one token list. A conforming capacity_exceeded maps to UNKNOWN, never WITHHELD."""
+    case = copy.deepcopy(next(c for c in CASES if c["id"] == "capacity-exceeded"))
+    request = json.loads(case["inputs"]["request"]["octets_text"])
+    request.pop("profile")
+    if profile is not None:
+        request["profile"] = profile
+    octets = jcs(request)
+    reply = json.loads(case["inputs"]["replies"][0]["octets_text"])
+    body = {"issued_at": reply["issued_at"], "reason": reply["reason"], "request_digest": sha(octets)}
+    signed = dict(body, key_id=reply["key_id"], sig=_responder_key().sign(jcs(body)).hex())
+    case["inputs"]["request"]["octets_text"] = octets.decode()
+    case["inputs"]["replies"][0]["octets_text"] = jcs(signed).decode()
     case["pins"]["verification_policy"]["profiles_implemented"] = sorted(implemented)
     out = run_exchange_case(case)["replies"][0]
-    return {"reason_registered": out["properties"]["reason_registered"],
-            "status": out["requirements"]["r-record"]["status"]}
-
-
-@pytest.mark.parametrize("profile, implemented, registered", [
-    ("evidence-interop/1", {"evidence-interop/1"}, "PASS"),
-    ("evidence-interop/1", {"evidence-interop/0", "evidence-interop/1"}, "PASS"),
-    ("evidence-interop/0", {"evidence-interop/0", "evidence-interop/1"}, "FAIL"),
-    ("evidence-interop/0", {"evidence-interop/0"}, "FAIL"),
-    (None, {"evidence-interop/0", "evidence-interop/1"}, "FAIL"),  # §3.3 step 2: no profile asks for /0
-    ("evidence-interop/9", {"evidence-interop/0", "evidence-interop/1"}, "PASS"),  # every implemented token
-    ("evidence-interop/9", {"evidence-interop/0"}, "FAIL"),
-])
-def test_capacity_exceeded_is_registered_under_v1_only(profile, implemented, registered):
-    """A /1 verifier accepts a conforming capacity_exceeded and maps it to UNKNOWN; under /0 it is
-    unregistered, a response received and failed, which is UNKNOWN too (v1 §8.1, never WITHHELD)."""
-    assert _capacity_refusal(profile, implemented) == {"reason_registered": registered, "status": "UNKNOWN"}
+    assert (out["properties"]["reason_registered"], out["requirements"]["r-record"]["status"]) == ("PASS", "UNKNOWN")
 
 
 def test_no_claim_from_the_verifier_breaks_the_met_rule():
@@ -373,7 +335,9 @@ def test_no_claim_from_the_verifier_breaks_the_met_rule():
                 seen += 1
                 if r["verdict"] in ("met", "not_met"):
                     assert r["sufficiency"] == "SATISFIED"
-    assert seen == 41  # the claims the corpus states
+    stated = [r["requirements"] for c in CASES for r in c["expected"].get("replies", [])]
+    stated += [c["expected"]["absence"]["requirements"] for c in CASES if "absence" in c["expected"]]
+    assert seen == sum(map(len, stated)) > 40
 
 
 # ---------------------------------------------------------------------------
@@ -386,7 +350,7 @@ def _corpus_disagrees() -> list[str]:
 
 
 def test_mutant_inclusion_path_not_checked(monkeypatch):
-    """§6.2.1 step 12 skipped: every recomputed root is taken as a committed peak."""
+    """§6.2.1 step 13 skipped: every recomputed root is taken as a committed peak."""
     real = cll_mod._mmr.included_root
     monkeypatch.setattr(cll_mod._mmr, "included_root", lambda i, node, proof: b"\x00" * 32)
     assert "valid-exchange" in _corpus_disagrees()
@@ -396,7 +360,7 @@ def test_mutant_inclusion_path_not_checked(monkeypatch):
         def __contains__(self, item):
             return True
     original = cll_mod._peak_list
-    monkeypatch.setattr(cll_mod, "_peak_list", lambda raw: AnyPeak(original(raw)))
+    monkeypatch.setattr(cll_mod, "_peak_list", lambda *a: AnyPeak(original(*a)))
     assert "inclusion-proof-forged-and-signed" in _corpus_disagrees()
 
 
@@ -442,56 +406,6 @@ SECTION_10_TRUST = TrustPolicy(
                          "c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af")}))
 
 
-def _section_10() -> dict:
-    request_a = _block_after("**Request A, JSON binding**").encode("utf-8")
-    request_b = bytes.fromhex(_block_after("**Request B, CBOR stream binding.**"))
-    env_a = json.loads(_block_after("The complete response object for request A"))
-    env_b = dict(env_a, issued_at="2026-10-12T00:00:06Z",
-                 request_digest="ba7fee76b7afe9f3ec5ce46975865e06040492f0da733b28cbc86bd2be609d5e",
-                 sig="986dca488661a2519c11d8285e6d85871f164b30c5bd9b9211df25e6038d98197684f93bcbf989ebee0f38"
-                     "b596cdee757c73ee8c9db89766e9bb29ae812b810c")
-    return {"request_a": request_a, "request_b": request_b, "env_a": env_a, "env_b": env_b}
-
-
-def test_section_10_envelopes_refusal_and_absence():
-    s = _section_10()
-    assert sha(s["request_a"]) == "8620853807eecfc80e6056bb64aab0c2493aa9625a687f7780222e3b5aa0bd96"
-    assert sha(s["request_b"]) == "ba7fee76b7afe9f3ec5ce46975865e06040492f0da733b28cbc86bd2be609d5e"
-    # Envelope B travels over the CBOR stream binding in the profile's words, but its JSON form is
-    # what §10 prints; the signature is over JCS either way (§5.1).
-    verifier = InteropVerifier(SECTION_10_TRUST, VerificationPolicy(), "2026-10-12T01:00:00Z", contract=CONTRACT)
-    result = verifier.verify(
-        [Exchange(Message(s["request_a"], "application/json"), [Message(jcs(s["env_a"]), "application/json")]),
-         Exchange(Message(s["request_a"], "application/json"), [Message(jcs(s["env_b"]), "application/json")])],
-        requirements=["r-record"])
-    a, b = result.exchanges[0].replies[0], result.exchanges[1].replies[0]
-    assert a.status("envelope_signature") == "PASS"
-    assert a.status("anchor_inclusion") == "NOT_PRESENT"  # §10: no material, so row 3
-    assert a.requirements["r-record"].row == "envelope-3"
-    assert (a.requirements["r-record"].status, a.requirements["r-record"].sufficiency) == ("INSUFFICIENT",) * 2
-    assert b.status("envelope_signature") == "PASS" and b.status("request_binding") == "FAIL"
-    assert result.caller_invariance.status == "PASS"  # one artifact digest for the pair (§6.2)
-
-    refusal_body = json.loads(_block_after("**Refusal.** Had the responder"))
-    refusal = dict(refusal_body, key_id=RESPONDER,
-                   sig="b2725d52678fb9a652e9033c5c0756936b2f5567f4b94b239210f14938932fa044fc90a7962d086789add8170"
-                       "397a80847cc8dcaaf5f3a455b8044e4f56d570c")
-    absence = _block_after("**Absence record.**").encode("utf-8")
-    result = verifier.verify(
-        [Exchange(Message(s["request_a"], "application/json"), [Message(jcs(refusal), "application/json")]),
-         Exchange(Message(s["request_b"], "application/cbor"), [], Message(absence, "application/json"))],
-        requirements=["r-record"])
-    ref = result.exchanges[0].replies[0]
-    assert {p.property: p.status for p in ref.properties} == {
-        "refusal_signature": "PASS", "responder_trust": "PASS", "responder_key_current": "NOT_CHECKED",
-        "request_binding": "PASS", "reason_registered": "PASS", "issued_at_form": "PASS"}
-    assert ref.requirements["r-record"].status == "NOT_FOUND"
-    gone = result.exchanges[1].absence
-    assert gone.form == "conforming"
-    assert gone.evidence == [{"digest_alg": "SHA-256",
-                              "digest": "82108c5666f4d2049d620cd9c799289bbb9f5f9bfe2801d7f51fd821df6848d5"}]
-
-
 def _section_10_1() -> tuple[bytes, dict]:
     request_c = _block_after("**Request C, JSON binding.**").encode("utf-8")
     env_c = json.loads(_block_after("The complete response object for request C"))
@@ -516,10 +430,10 @@ def test_section_10_1_pass_path_matches_the_table():
     assert {p.property: p.status for p in reply.properties} == table
     assert out.caller_invariance.status == "NOT_CHECKED"
     method = next(p.method for p in reply.properties if p.property == "anchor_inclusion")
-    assert method == "CLL-01 checkpoint (Ed25519) + MMR-02 inclusion + MMR-02 consistency"
+    assert method == "CLL-04 checkpoint (Ed25519) + MMR-01 inclusion"
     assert reply.requirements["r-record"].row == "envelope-7"
     assert reply.proofs == [{"kind": "inclusion_proof", "digest_alg": "SHA-256",
-                             "digest": "013ac5a3bdff9cf62a3ea2816b3cd197151930f6dd49d67d9286f12c3c47527a"}]
+                             "digest": "c4a8de4a9df4d6e38f7f3edbbfa1e9e3ee556882f8d9ed58add048fa9338ecb4"}]
 
 
 def _responder_key() -> Ed25519PrivateKey:
@@ -529,7 +443,7 @@ def _responder_key() -> Ed25519PrivateKey:
 
 def test_section_10_1_closing_sentences():
     """"Changing any octet of the inclusion proof makes verification_binding FAIL. Re-signing the
-    envelope over the changed digest instead makes anchor_inclusion FAIL at step 12." """
+    envelope over the changed digest instead makes anchor_inclusion FAIL at step 13." """
     _, env_c = _section_10_1()
     proof = bytearray(base64.urlsafe_b64decode(env_c["verification_content"][1] + "=="))
     proof[-1] ^= 0x01
@@ -544,7 +458,7 @@ def test_section_10_1_closing_sentences():
     reply, _ = _verify_c(env)
     assert reply.status("envelope_signature") == "PASS"
     report = next(p for p in reply.properties if p.property == "anchor_inclusion")
-    assert report.status == "FAIL" and report.detail.startswith("step 12")
+    assert report.status == "FAIL" and report.detail.startswith("step 13")
 
 
 def test_section_11_4_examples_one_request_digest():
@@ -555,7 +469,7 @@ def test_section_11_4_examples_one_request_digest():
     sent_mcp = carriage_mod.mcp_request_octets(mcp["params"])
     assert sent_a2a is not None and sent_mcp is not None
     assert len(sent_a2a[0]) == 228 and sent_a2a == sent_mcp
-    assert sha(sent_a2a[0]) == "ba7fee76b7afe9f3ec5ce46975865e06040492f0da733b28cbc86bd2be609d5e"
+    assert sha(sent_a2a[0]) == _value_after(PROFILE_TEXT, "**Request B, CBOR stream binding.**", "request digest")
 
 
 def _value_after(text: str, marker: str, label: str) -> str:
@@ -564,12 +478,9 @@ def _value_after(text: str, marker: str, label: str) -> str:
     return re.match(r"\s*`([0-9a-f]+)`", text[at:]).group(1)
 
 
-@pytest.mark.parametrize("version", [1, 2])
-def test_worked_examples_verify_under_their_identifier(version):
-    """The §10 and §11.4 bytes of spec/interop-profile-v1.md and -v2.md, which re-sign the v0
-    examples under their identifiers: every printed digest and signature checks."""
-    text = (ROOT / "spec" / f"interop-profile-v{version}.md").read_text(encoding="utf-8")
-    identifier = f"evidence-interop/{version}"
+def test_worked_examples_verify():
+    """The §10 and §11.4 bytes: every printed digest and signature checks."""
+    text, identifier = PROFILE_TEXT, "evidence-interop/3"
     block = lambda marker: _block_after(marker, text=text)  # noqa: E731
     request_a = block("**Request A, JSON binding**").encode("utf-8")
     request_b = bytes.fromhex(block("**Request B, CBOR stream binding.**"))
@@ -586,8 +497,10 @@ def test_worked_examples_verify_under_their_identifier(version):
         [Exchange(Message(request_a, "application/json"), [Message(jcs(env_a), "application/json")]),
          Exchange(Message(request_b, "application/cbor"), [Message(jcs(env_b), "application/json")])],
         requirements=["r-record"])
+    assert result.caller_invariance.status == "PASS"  # one artifact digest for the pair (§6.2)
     for ex in result.exchanges:
         reply = ex.replies[0]
+        assert reply.requirements["r-record"].row == "envelope-3"  # §10: no material
         assert [reply.status(p) for p in ("profile_version", "envelope_signature", "request_binding")] == ["PASS"] * 3
     refusal = dict(json.loads(block("**Refusal.** Had the responder")), key_id=RESPONDER,
                    sig=_value_after(text, "**Refusal.** Had the responder", "`sig` ="))
@@ -606,21 +519,16 @@ def test_worked_examples_verify_under_their_identifier(version):
     assert text.count(digest_b) >= 4  # §10, §11.4.4 and §11.4.5 name request B's digest
 
 
-V2_TEXT = (ROOT / "spec" / "interop-profile-v2.md").read_text(encoding="utf-8")
-
-
-def test_v2_worked_refusal_signs_its_policy_digest():
-    """The §10 refusal of spec/interop-profile-v2.md: its printed signing input and sig verify
-    under evidence-interop/2, and changing or removing policy_digest, or reading the request as
-    evidence-interop/1, makes refusal_signature FAIL (§6.3, P-69)."""
-    block = lambda marker: _block_after(marker, text=V2_TEXT)  # noqa: E731
-    request_c = block("**Request C, JSON binding.**").encode("utf-8")
-    at = V2_TEXT.index("**Refusal with a policy digest.**")
-    sig = re.search(r"`sig` = `([0-9a-f]{128})`", V2_TEXT[at:]).group(1)
-    body = json.loads(block("**Refusal with a policy digest.**"))
+def test_worked_refusal_signs_its_policy_digest():
+    """The §10.1 refusal: its printed signing input and sig verify, and changing or removing
+    policy_digest, or a request that names no profile, makes refusal_signature FAIL (§6.3, P-69)."""
+    request_c = _block_after("**Request C, JSON binding.**").encode("utf-8")
+    at = PROFILE_TEXT.index("**Refusal with a policy digest.**")
+    sig = re.search(r"`sig` = `([0-9a-f]{128})`", PROFILE_TEXT[at:]).group(1)
+    body = json.loads(_block_after("**Refusal with a policy digest.**"))
     assert body["request_digest"] == sha(request_c) and set(body) == {
         "issued_at", "policy_digest", "reason", "request_digest"}
-    assert body["policy_digest"] == sha(b"evidence-interop/2 vectors: responder policy file")
+    assert body["policy_digest"] == sha(b"evidence-interop/3 vectors: responder policy file")
     refusal = dict(body, key_id=RESPONDER, sig=sig)
     verifier = InteropVerifier(SECTION_10_TRUST, VerificationPolicy(), "2026-10-12T01:00:00Z", contract=CONTRACT)
 
@@ -632,8 +540,8 @@ def test_v2_worked_refusal_signs_its_policy_digest():
     assert signature(refusal) == "PASS"
     assert signature(dict(refusal, policy_digest="0" * 64)) == "FAIL"
     assert signature({k: v for k, v in refusal.items() if k != "policy_digest"}) == "FAIL"
-    as_v1 = request_c.replace(b"evidence-interop/2", b"evidence-interop/1")
-    assert signature(dict(refusal, request_digest=sha(as_v1)), as_v1) == "FAIL"
+    plain = jcs({k: v for k, v in json.loads(request_c).items() if k != "profile"})
+    assert signature(dict(refusal, request_digest=sha(plain)), plain) == "FAIL"
 
 
 # ---------------------------------------------------------------------------
@@ -651,7 +559,7 @@ def test_offline_the_whole_corpus_opens_no_socket(monkeypatch):
 
 
 def test_verifier_imports():
-    """Stdlib, the package's own canonical and strict Ed25519 modules and ``cryptography`` only:
+    """Stdlib, the package's own canonical, COSE key and strict Ed25519 modules and ``cryptography`` only:
     nothing from the vector generator, evidencebook or any other company code, and no clock or
     network module."""
     # An explicit allowlist (``sys.stdlib_module_names`` needs Python 3.10; CI also runs 3.9).
@@ -664,7 +572,9 @@ def test_verifier_imports():
                 names = [a.name for a in node.names]
             elif isinstance(node, ast.ImportFrom):
                 if node.level:
-                    assert node.level == 1 or node.module in ("canonical", "_ed25519_strict"), f"{path.name}: {ast.dump(node)}"
+                    names = [node.module] if node.module else [a.name for a in node.names]
+                    assert node.level == 1 or set(names) <= {"canonical", "cosekey", "_ed25519_strict"}, \
+                        f"{path.name}: {ast.dump(node)}"
                     continue
                 names = [node.module]
             else:
@@ -673,7 +583,7 @@ def test_verifier_imports():
                 top = name.split(".")[0]
                 assert top in allowed, f"{path.name} imports {name}"
         text = path.read_text(encoding="utf-8")
-        for needle in ("evidencebook", "generate_interop_profile_v0_vectors", ".now(", "utcnow", "today("):
+        for needle in ("evidencebook", "generate_interop_profile_vectors", ".now(", "utcnow", "today("):
             assert needle not in text, f"{path.name} mentions {needle}"
     tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
     imported = [a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names] + \
@@ -768,7 +678,7 @@ def test_mutated_replies_never_raise_and_never_reach_row_7_changed():
 
 @pytest.mark.parametrize("data", [b"", b"[]", b"null", b"{", b'{"reason": 1, "artifact_digest": 2}',
                                   b'{"artifact_digest": "x"}', b'{"reason": "no_such_subject"}',
-                                  b'{"artifact_digest": "x", "profile": "evidence-interop/0", "subject": 3,'
+                                  b'{"artifact_digest": "x", "profile": "evidence-interop/3", "subject": 3,'
                                   b' "anchor": [], "verification": [1], "verification_content": [2]}'])
 def test_garbage_replies_are_classified_not_raised(data):
     case, ex = _valid_exchange()
@@ -952,7 +862,7 @@ def test_duplicate_requirement_ids_are_not_evaluated():
 
 # ---------------------------------------------------------------------------
 # §6.2.1 step by step, from the §10.1 bytes re-signed with the public test seeds. The corpus
-# exercises steps 2, 4 and 12; these cover the others, each asserting which step decides.
+# exercises steps 2, 4 and 13; these cover the others, each asserting which step decides.
 # ---------------------------------------------------------------------------
 
 
@@ -965,7 +875,7 @@ def _b64u(b: bytes) -> str:
     return base64.urlsafe_b64encode(b).decode().rstrip("=")
 
 
-def _rebuild_c(checkpoint=None, consistency=None, entries=None, coverage=None, record=None, freshness=None,
+def _rebuild_c(checkpoint=None, inclusion=None, entries=None, coverage=None, record=None, freshness=None,
                resign_checkpoint=True, derivation=None):
     """Envelope C of §10.1 with one thing changed, every digest recomputed and every signature
     remade, so that only the change can decide ``anchor_inclusion``."""
@@ -984,9 +894,9 @@ def _rebuild_c(checkpoint=None, consistency=None, entries=None, coverage=None, r
     else:
         signature = bytes([signature[0] ^ 1]) + signature[1:]
     items[0] = cbor2.dumps(cbor2.CBORTag(18, [protected, unprotected, payload, signature]), canonical=True)
-    if consistency is not None:
-        items[2] = consistency(cbor2, items[2])
-    kinds = ["cll-checkpoint", "cll-inclusion-proof", "cll-consistency-proof"]
+    if inclusion is not None:
+        items[1] = cbor2.dumps(inclusion(*cbor2.loads(items[1])), canonical=True)
+    kinds = ["cll-checkpoint", "cll-inclusion-proof"]
     pairs = list(zip(kinds, items))
     if entries is not None:
         pairs = entries(pairs)
@@ -996,7 +906,7 @@ def _rebuild_c(checkpoint=None, consistency=None, entries=None, coverage=None, r
     if freshness is not None:
         env["anchor"]["freshness"] = freshness
     request = {"coverage": coverage or {"expected_pin": env["anchor"]["digest"]}, "nonce": "rebuilt",
-               "profile": "evidence-interop/0", "subject": {"record": record or env["artifact_digest"]}}
+               "profile": "evidence-interop/3", "subject": {"record": record or env["artifact_digest"]}}
     env["subject"] = request["subject"]
     if derivation is not None:
         request["derivation"] = env["derivation"] = derivation
@@ -1014,29 +924,71 @@ def _set(d, k, v):
     d[k] = v
 
 
+def _array(peaks: bytes) -> bytes:
+    """The CBOR array of peaks CLL -01 wrote."""
+    cbor2 = pytest.importorskip("cbor2")
+    return cbor2.dumps([peaks[i:i + 32] for i in range(0, len(peaks), 32)])
+
+
+def _proof(claims: dict, change) -> bytes:
+    cbor2 = pytest.importorskip("cbor2")
+    return cbor2.dumps(change(cbor2.loads(claims["consistency_proof"])), canonical=True)
+
+
+def _first(claims: dict) -> None:
+    """The log's first checkpoint: no predecessor and no proof."""
+    del claims["consistency_proof"]
+    claims.update(prev_size=0, prev_commitment=b"")
+
+
+def _same_size(claims: dict, previous: bytes) -> None:
+    """A checkpoint of a log that did not grow."""
+    del claims["consistency_proof"]
+    claims.update(prev_size=claims["log_size"], prev_commitment=previous)
+
+
 @pytest.mark.parametrize("change, status, step", [
     ({}, "PASS", "steps 1 to 14"),
     ({"derivation": "33" * 32}, "NOT_CHECKED", "step 1"),
     ({"entries": lambda p: p + [p[1]]}, "FAIL", "step 3"),
-    ({"entries": lambda p: p + [("cll-witness", b"\x00")]}, "NOT_CHECKED", "step 3"),
-    ({"entries": lambda p: [p[0], p[2]]}, "NOT_PRESENT", "step 3"),
+    ({"entries": lambda p: p + [("cll-consistency-proof", b"\x00")]}, "NOT_CHECKED", "step 3"),
+    ({"entries": lambda p: p + [("record-preimage", b"\x00")]}, "NOT_CHECKED", "step 3"),
+    ({"entries": lambda p: [p[0]]}, "NOT_PRESENT", "step 3"),
     ({"record": "11" * 32}, "NOT_CHECKED", "step 5"),
     ({"checkpoint": lambda h, c, u: {4: b"x"}}, "FAIL", "step 7"),
     ({"checkpoint": lambda h, c, u: _set(c, "kind", "other")}, "FAIL", "step 7"),
-    ({"checkpoint": lambda h, c, u: _set(c, "prev_size", 9)}, "FAIL", "step 7"),
+    ({"checkpoint": lambda h, c, u: _set(c, "prev_size", 15)}, "FAIL", "step 7"),  # above log_size
+    ({"checkpoint": lambda h, c, u: _set(c, "prev_size", 5)}, "FAIL", "step 7"),  # not a complete size
+    ({"checkpoint": lambda h, c, u: _set(c, "log_size", 7)}, "FAIL", "step 7"),  # one peak, three carried
+    ({"checkpoint": lambda h, c, u: _set(c, "leaf_count", 6)}, "FAIL", "step 7"),
+    ({"checkpoint": lambda h, c, u: c.pop("leaf_count") and None}, "PASS", "steps 1 to 14"),
+    ({"checkpoint": lambda h, c, u: _set(c, "commitment", _array(c["commitment"]))}, "FAIL", "step 7"),  # CLL -01
+    ({"checkpoint": lambda h, c, u: _set(c, "commitment", c["commitment"][32:])}, "FAIL", "step 7"),
+    ({"checkpoint": lambda h, c, u: _set(h[15], 2, b"evidence-stream-1")}, "FAIL", "step 7"),
     ({"checkpoint": lambda h, c, u: _set(h, 2, [99])}, "NOT_CHECKED", "step 8"),
     ({"checkpoint": lambda h, c, u: _set(h, 1, -7)}, "NOT_CHECKED", "step 8"),
     ({"checkpoint": lambda h, c, u: _set(h[15], 1, "https://other.example")}, "FAIL", "step 9"),
     ({"resign_checkpoint": False}, "FAIL", "step 10"),
-    ({"coverage": {"min_freshness": 5}, "freshness": 7}, "PASS", "steps 1 to 14"),
-    ({"coverage": {"min_freshness": 5}, "freshness": 6}, "FAIL", "step 11"),
+    ({"checkpoint": lambda h, c, u: _set(h, 1, -49)}, "INCONCLUSIVE", "step 9"),  # no public key in the policy
+    ({"checkpoint": lambda h, c, u: _set(h, 1, -19)}, "PASS", "steps 1 to 14"),
+    ({"coverage": {"min_freshness": 5}, "freshness": 11}, "PASS", "steps 1 to 14"),
+    ({"coverage": {"min_freshness": 5}, "freshness": 7}, "FAIL", "step 11"),
     ({"coverage": {"min_freshness": "2026-10-11T00:00:00Z"}, "freshness": "2026-10-12T00:00:00Z"}, "PASS",
      "steps 1 to 14"),
     ({"coverage": {"min_freshness": "2026-10-11T00:00:00Z"}, "freshness": "2026-10-12T00:00:01Z"}, "FAIL",
      "step 11"),
-    ({"consistency": lambda cbor2, raw: cbor2.dumps(cbor2.loads(raw)[:3] + [cbor2.loads(raw)[3][::-1]])},
-     "FAIL", "step 13"),
-    ({"consistency": lambda cbor2, raw: cbor2.dumps([5] + cbor2.loads(raw)[1:])}, "FAIL", "step 13"),
+    ({"checkpoint": lambda h, c, u: c.pop("consistency_proof") and None}, "FAIL", "step 12"),
+    ({"checkpoint": lambda h, c, u: _set(c, "consistency_proof", _proof(c, lambda p: p[:3] + [p[3][::-1]]))},
+     "FAIL", "step 12"),
+    ({"checkpoint": lambda h, c, u: _set(c, "consistency_proof", _proof(c, lambda p: [3] + p[1:]))}, "FAIL", "step 12"),
+    ({"checkpoint": lambda h, c, u: c.update(prev_size=0, prev_commitment=b"")}, "FAIL", "step 12"),
+    ({"checkpoint": lambda h, c, u: c.update(prev_size=11, prev_commitment=c["commitment"])}, "FAIL", "step 12"),
+    ({"checkpoint": lambda h, c, u: _first(c)}, "PASS", "steps 1 to 14"),
+    ({"checkpoint": lambda h, c, u: _same_size(c, c["commitment"])}, "PASS", "steps 1 to 14"),
+    ({"checkpoint": lambda h, c, u: _same_size(c, c["commitment"][::-1])}, "FAIL", "step 12"),
+    ({"inclusion": lambda i, p: [i, p[::-1]]}, "FAIL", "step 13"),
+    ({"inclusion": lambda i, p: [2, p]}, "FAIL", "step 13"),
+    ({"inclusion": lambda i, p: [11, p]}, "FAIL", "step 13"),
 ])
 def test_anchor_inclusion_each_step_decides(change, status, step):
     _, report = _rebuild_c(**change)
@@ -1053,7 +1005,7 @@ def test_anchor_not_the_checkpoint_fails_step_6():
     env = copy.deepcopy(env)
     other = "22" * 32
     env["anchor"] = {"digest": other}
-    request = {"coverage": {"expected_pin": other}, "nonce": "step 6", "profile": "evidence-interop/0",
+    request = {"coverage": {"expected_pin": other}, "nonce": "step 6", "profile": "evidence-interop/3",
                "subject": env["subject"]}
     env["request_digest"] = sha(jcs(request))
     env["sig"] = _responder_key().sign(jcs({k: env[k] for k in ENVELOPE_SIGNED if k in env})).hex()
@@ -1160,12 +1112,12 @@ def test_poisoned_carriage_wrappers_never_raise():
     for v in list(_poisoned(inp["mcp"]["call"])) + [[1], None]:
         carriage_mod.mcp_request_octets(v)
     manifest = inp["manifests"]["a2a_extension"]["params"]
-    implemented = frozenset({"evidence-interop/0"})
+    implemented = frozenset({"evidence-interop/3"})
     for v in _poisoned(manifest):
         carriage_mod.manifest_form(v, implemented)
         carriage_mod.manifest_consistency([manifest, v])
     for bad in ({**manifest, "refusal_policy": ["uniform"]}, {**manifest, "retention": ["a"]},
-                {**manifest, "drafts": [1]}, {**manifest, "profiles": "evidence-interop/0"}):
+                {**manifest, "drafts": [1]}, {**manifest, "profiles": "evidence-interop/3"}):
         assert carriage_mod.manifest_form(bad, implemented).status == "FAIL"
 
 

@@ -644,7 +644,7 @@ func cllEntry(pins Pins, h map[string]any, statement string, prev *evidencereque
 		return nil, false
 	}
 	cp, err := evidencerequest.DecodeCLLCheckpoint(octets)
-	if err != nil || !slices.Contains(pins.LogKeys, hex.EncodeToString(cp.Key)) || cp.VerifySignature() != nil {
+	if err != nil || !slices.Contains(pins.LogKeys, hex.EncodeToString(cp.Key)) || cp.VerifySignature() != nil || cp.VerifyConsistency() != nil {
 		return nil, false
 	}
 	proof := h["consistency_from_previous"]
@@ -671,7 +671,7 @@ func cllEntry(pins Pins, h map[string]any, statement string, prev *evidencereque
 	return cp, true
 }
 
-// proofSpans is whether cll-consistency-proof octets are between the two
+// proofSpans is whether MMR consistency proof octets are between the two
 // signed log sizes, so the proof checked is the one for this pair of
 // statements.
 func proofSpans(octets []byte, from, to uint64) bool {

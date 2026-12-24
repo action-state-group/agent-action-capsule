@@ -4,7 +4,7 @@ Every strict reader and canonicalizer that more than one implementation
 shares reads objects and arrays nested up to 128 levels deep (`[]` is one
 level, `[[]]` two) and refuses anything deeper, so one document never reads
 differently across Go, Python, TypeScript and Rust (#498). The
-evidence-interop/1 profile states the limit (`spec/interop-profile-v1.md`
+evidence-interop/3 profile states the limit (`spec/interop-profile-v3.md`
 §5.2), and so does the capsule draft, in the Conventions section of its
 working revision (`spec/draft-mih-scitt-agent-action-capsule-06.md`); 128
 is the limit the four share. Go's

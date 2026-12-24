@@ -318,11 +318,7 @@ const JOIN_BASES = new Set([
 /** The bases that derive with a History member (-03 "Joins"). */
 const HISTORY_BASES = new Set(["controller_binding", "same_key"]);
 /** The envelope profiles whose member names and signature -03 reads. */
-const HISTORY_PROFILES = new Set([
-  "evidence-interop/0",
-  "evidence-interop/1",
-  "evidence-interop/2",
-]);
+const HISTORY_PROFILES = new Set(["evidence-interop/3"]);
 /** The evidence-interop envelope's signed members (IP §6.2), when present. */
 const ENVELOPE_SIGNED = [
   "profile",

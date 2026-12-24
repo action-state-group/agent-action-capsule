@@ -3,7 +3,7 @@
 **Status.** Informational, pre-Internet-Draft, kept in this repository. It changes no
 Internet-Draft. It defines one signed object, the **binding record**, by which the holders of two
 signing keys jointly state how the two keys are related, and the properties a verifier reports for
-it. The Minimum Evidence Interoperability Profile (`spec/interop-profile-v0.md`, cited here as IP)
+it. The Minimum Evidence Interoperability Profile (`spec/interop-profile-v3.md`, cited here as IP)
 uses it in issuer independence (IP §6.7.4). Evidence Bundle `-02` restates the binding record and
 defines the `controller_binding` `composed/v1` join basis from it (§8). Where this document needs a rule that no other
 document states, it lists it under [Open points](#11-open-points) (CB-1, CB-2, …).
@@ -23,19 +23,16 @@ adopts (§8).
 
 | Tag | Document | What this document takes from it |
 |---|---|---|
-| IP | `spec/interop-profile-v0.md` (`evidence-interop/0`) | the value conventions (§5.2), the as-transmitted rule for foreign objects (§5.1), the per-property status vocabulary (§7.1), issuer independence (§6.7.4) |
+| IP | `spec/interop-profile-v3.md` (`evidence-interop/3`) | the value conventions (§5.2), the as-transmitted rule for foreign objects (§5.1), the per-property status vocabulary (§7.1), issuer independence (§6.7.4) |
 | EB | `draft-mih-zhang-agent-disclosure-bundle` -02 (`spec/draft-mih-zhang-agent-disclosure-bundle-02.md`; -01 posted 2026-10-20) | the `composed/v1` block, its joins and its redundancy rule ("The composed/v1 Extension") |
 | BIP-340 | Bitcoin Improvement Proposal 340, "Schnorr Signatures for secp256k1" | x-only public keys and signature verification, for the `bip340` key type (§3.3, §4.1) |
 | NIP-01 | Nostr Implementation Possibilities 01, "Basic protocol flow description" | the event, its serialization and its id, for the `bip340` key type (§4.1) |
 | SEC 1 | SEC 1 v2, "Elliptic Curve Cryptography" | the compressed encoding of an elliptic curve point (§2.3.3) and its decoding (§2.3.4), for the `p256` key type (§3.3) |
 | FIPS 186-5 | NIST FIPS 186-5, "Digital Signature Standard" | the P-256 curve and ECDSA signature verification, for the `p256` key type (§4.1) |
 
-**Interop profile revision.** This profile stays on `evidence-interop/0`: IP is
-`spec/interop-profile-v0.md` as of commit `1456285979bd759b7828fd3ccc4a24296074e552`, which is
-frozen, not `spec/interop-profile-v1.md` (`evidence-interop/1`). The IP sections it cites (§5.1,
-§5.2, §6.7.4, §7.1) are the same in `evidence-interop/1`, which changes only the ER pin, the refusal
-reasons and their mapping (IP v1 P-65). Re-pinning to `evidence-interop/1` is a revision of this
-profile.
+**Interop profile revision.** This profile is on `evidence-interop/3`, moved from
+`evidence-interop/0`, which is superseded. The IP sections it cites (§5.1, §5.2, §6.7.4, §7.1)
+state the same rules in both, so no binding record, signing input or property changes.
 
 **Does not define:** any identity, account or naming scheme; any identity provider; any registry of
 keys, controllers or organizations; any trust policy; how two key holders meet to sign; or what a

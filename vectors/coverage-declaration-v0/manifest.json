@@ -1,7 +1,7 @@
 {
   "set": "aac-coverage-declaration-v0",
-  "status": "Conformance vectors for the coverage declaration of the informational Minimum Evidence Interoperability Profile v0 (evidence-interop/0, §6.7). Every key is a test key derived from a public seed; never use one for anything else.",
-  "spec": "spec/interop-profile-v2.md",
+  "status": "Conformance vectors for the coverage declaration of the informational Minimum Evidence Interoperability Profile v3 (evidence-interop/3, §6.7). Every key is a test key derived from a public seed; never use one for anything else.",
+  "spec": "spec/interop-profile-v3.md",
   "generator": "python/scripts/generate_coverage_declaration_v0_vectors.py",
   "run": {
     "path": "coverage-declaration-v0/responder-run.json",
@@ -10,7 +10,7 @@
   "files": [
     {
       "path": "vectors.json",
-      "sha256": "068742a97f49045bdfbddff596f13aec48fbd3a928dea2bd31e9bc2764828957",
+      "sha256": "dc927423f722201aa50df99b0bd228516813868f47da2679033f7c9fc4028106",
       "count": 13
     }
   ]

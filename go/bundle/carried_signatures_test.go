@@ -186,13 +186,13 @@ func memberSignature(t *testing.T, result ComposedResult, id, name string) strin
 	return ""
 }
 
-// The four strict-Ed25519 cases of vectors/interop-profile-v1/: the forged
+// The four strict-Ed25519 cases of vectors/interop-profile-v3/: the forged
 // refusals are three-member refusals that do not verify; a forged envelope
 // carries responder (in none of these profiles). The small-order key's
 // forgery verifies any message under ed25519.Verify, so carried as key_id
 // and sig of a digest-bound response it tests strictness; the identity-R
 // signature is over the envelope's own body, so it is not rehomed.
-func TestCarriedSignatureInteropV1Forgeries(t *testing.T) {
+func TestCarriedSignatureInteropV3Forgeries(t *testing.T) {
 	var file struct {
 		Cases []struct {
 			ID     string `json:"id"`
@@ -203,7 +203,7 @@ func TestCarriedSignatureInteropV1Forgeries(t *testing.T) {
 			} `json:"inputs"`
 		} `json:"cases"`
 	}
-	readRepoJSON(t, &file, "vectors", "interop-profile-v1", "vectors.json")
+	readRepoJSON(t, &file, "vectors", "interop-profile-v3", "vectors.json")
 	reply := func(id string) map[string]interface{} {
 		for _, c := range file.Cases {
 			if c.ID == id {
@@ -212,7 +212,7 @@ func TestCarriedSignatureInteropV1Forgeries(t *testing.T) {
 				return value
 			}
 		}
-		t.Fatalf("no interop-profile-v1 case %s", id)
+		t.Fatalf("no interop-profile-v3 case %s", id)
 		return nil
 	}
 	for _, id := range []string{"forged-refusal-small-order-key", "forged-refusal-identity-r"} {

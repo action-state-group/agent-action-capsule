@@ -110,10 +110,10 @@ of any positive vector's `input.json`, run the language's command, then
 | `vectors/evidence-layer/padding/` | `draft-mih-agent-evidence-layer-00` (What a Checkpoint Reveals) | record, verify | 17 |
 | `vectors/evidence-layer/retention/` | `draft-mih-agent-evidence-layer-01` (UNDISCLOSED and policy_uri) | record, verify | 12 |
 | `vectors/registry-conformance/` | `spec/REGISTRY.md` | verify | 26 |
-| `vectors/cbor-nesting/` | `spec/interop-profile-v1.md` §5.2 (CBOR nesting limit) | record, verify | 9 |
-| `vectors/cbor-request-model/` | `spec/interop-profile-v1.md` §5.2 (CBOR request data model) | record, verify | 18 |
+| `vectors/cbor-nesting/` | `spec/interop-profile-v3.md` §5.2 (CBOR nesting limit) | record, verify | 9 |
+| `vectors/cbor-request-model/` | `spec/interop-profile-v3.md` §5.2 (CBOR request data model) | record, verify | 18 |
 | `vectors/json-encoding/` | RFC 8259 §8.1; `spec/draft-mih-scitt-agent-action-capsule-08.md` (JSON text encoding) (#1043, #1044) | record, verify | 15 |
-| `vectors/json-nesting/` | `draft-mih-scitt-agent-action-capsule-06` (Conventions, JSON nesting limit); `spec/interop-profile-v1.md` §5.2 | record, verify | 9 |
+| `vectors/json-nesting/` | `draft-mih-scitt-agent-action-capsule-06` (Conventions, JSON nesting limit); `spec/interop-profile-v3.md` §5.2 | record, verify | 9 |
 
 Counts that are not a set's own case list: `vectors/cross-language/` is the 54
 Ed25519 and 14 COSE cases of `cll-ed25519-vectors.json` plus one case for each
@@ -127,20 +127,17 @@ together.
 
 | Set | Owning specification | Verbs | Cases |
 |---|---|---|---|
-| `vectors/evidence-request/` | `draft-mih-agent-evidence-request-00` to `-03`; `refusal-small-order-key.json` `-04`; `signature-algorithms.json` and the `history-card-2.json` check 4 cases (in it and `history-card-mldsa.json`) `-05`, not yet posted | request, respond, verify | 340 |
+| `vectors/evidence-request/` | `draft-mih-agent-evidence-request-00` to `-03`; `refusal-small-order-key.json` `-04`; `signature-algorithms.json` and the `history-card-2.json` check 4 cases (in it and `history-card-mldsa.json`) `-05`, not yet posted; `record-payload.json` and `checkpoint-forms.json` `spec/interop-profile-v3.md` §6.2.1 and §6.2.3 with `-05` | request, respond, verify | 450 |
 | `vectors/record-push-v0/` | `spec/bindings/record-push-v0.md` §2-§4 (carriage over MCP and A2A) | request, respond | 88 |
 | `vectors/settlement/` | `draft-mih-agent-settlement-records-01` | record, verify | 45 |
 | `vectors/checkpoint-consistency/` | checkpoint consistency (`verifyRetainedHead`, a head the reader kept) | verify | 39 |
 | `vectors/interop/` | composition and run-under suites | verify | 29 |
-| `vectors/interop-profile-v0/` | `spec/interop-profile-v0.md` (`evidence-interop/0`) | respond, verify | 55 |
-| `vectors/interop-profile-v0-requirement-facts/` | `spec/interop-profile-v0.md` §8.3 | evaluate | 2 |
-| `vectors/interop-profile-v1/` | `spec/interop-profile-v1.md` (`evidence-interop/1`) | respond, verify | 62 |
-| `vectors/interop-profile-v1-requirement-facts/` | `spec/interop-profile-v1.md` §8.3 | evaluate | 2 |
-| `vectors/interop-profile-v2/` | `spec/interop-profile-v2.md` (`evidence-interop/2`) | respond, verify | 79 |
-| `vectors/interop-profile-v2-requirement-facts/` | `spec/interop-profile-v2.md` §8.3 | evaluate | 2 |
-| `vectors/cll-material/` | `spec/interop-profile-v2.md` §6.2.1 | respond, verify | 184 |
-| `vectors/anchor-witness-v1/` | `spec/interop-profile-v2.md` §6.2.2 | verify | 74 |
-| `vectors/coverage-declaration-v0/` | `spec/interop-profile-v2.md` §6.7 | evaluate, verify | 13 |
+| `vectors/interop-profile-v3/` | `spec/interop-profile-v3.md` (`evidence-interop/3`) | respond, verify | 78 |
+| `vectors/interop-profile-v3-requirement-facts/` | `spec/interop-profile-v3.md` §8.3 | evaluate | 2 |
+| `vectors/evidence-contract-obligation/` | `spec/interop-profile-v3.md` §11.3.2 (one obligation shape) | evaluate | 3 |
+| `vectors/cll-material/` | `spec/interop-profile-v3.md` §6.2.1 | respond, verify | 184 |
+| `vectors/anchor-witness-v1/` | `spec/interop-profile-v3.md` §6.2.2 | verify | 74 |
+| `vectors/coverage-declaration-v0/` | `spec/interop-profile-v3.md` §6.7 | evaluate, verify | 13 |
 | `vectors/controller-binding-v0/` | `spec/controller-binding-v0.md` | verify | 65 |
 | `vectors/person-signature-v0/` | `spec/person-signature-v0.md` | verify | 55 |
 

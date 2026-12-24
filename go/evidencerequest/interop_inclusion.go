@@ -4,13 +4,13 @@ package evidencerequest
 
 import (
 	"bytes"
-	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"slices"
 	"strings"
 
-	"github.com/action-state-group/agent-action-capsule/go/internal/ed25519strict"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 )
 
 // anchor_inclusion for Checkpointed Local Log material (profile §6.2.1,
@@ -41,20 +41,21 @@ func deterministicItem(octets []byte, label string) (any, error) {
 	return d.value, nil
 }
 
-func peakList(raw any) ([][]byte, error) {
+// peakList is a commitment at size nodes: the 32-octet peaks concatenated
+// tallest first, with no framing (CLL §4.2). The size fixes their number.
+func peakList(raw any, size uint64, label string) ([][]byte, error) {
 	data, ok := raw.([]byte)
 	if !ok {
-		return nil, malformed("commitment is not a byte string")
+		return nil, malformed(label + " is not a byte string")
 	}
-	item, err := deterministicItem(data, "commitment")
-	if err != nil {
-		return nil, err
+	count := 0
+	if size > 0 {
+		count = len(MMRPeaks(size - 1))
 	}
-	list, ok := byteStrings32(item)
-	if !ok || len(list) == 0 {
-		return nil, malformed("commitment is not an array of one or more 32-octet byte strings")
+	if len(data) != 32*count {
+		return nil, malformed(fmt.Sprintf("%s is not 32 octets for each of the %d peaks of its size", label, count))
 	}
-	return list, nil
+	return slices.Collect(slices.Chunk(data, 32)), nil
 }
 
 func genericCBOR(octets []byte, label string) (any, error) {
@@ -77,6 +78,9 @@ type cllCheckpoint struct {
 	issuedAt                      string
 	logSize, prevSize             uint64
 	commitment, prevCommitment    [][]byte
+	// consistency is the consistency_proof claim as decoded, when present.
+	consistency    any
+	hasConsistency bool
 }
 
 func intKey(m map[any]any, k int64) (any, bool) {
@@ -152,8 +156,8 @@ func decodeCLLCheckpoint(octets []byte) (*cllCheckpoint, error) {
 	cwt, ok := cwtRaw.(map[any]any)
 	iss, hasIss := intKey(cwt, 1)
 	sub, hasSub := intKey(cwt, 2)
-	if !ok || !hasIss || !hasSub {
-		return nil, malformed("protected header lacks CWT_Claims with iss and sub")
+	if !ok || !hasIss || !hasSub || !isText(iss) || !isText(sub) {
+		return nil, malformed("protected header lacks CWT_Claims with text-string iss and sub")
 	}
 	_, cp.crit = intKey(h, 2)
 	cp.alg, cp.kid, cp.iss, cp.sub = alg, kid, iss, sub
@@ -169,24 +173,47 @@ func decodeCLLCheckpoint(octets []byte) (*cllCheckpoint, error) {
 	if !ok1 || !ok2 || prevSize > logSize {
 		return nil, malformed("log_size or prev_size is not a valid unsigned integer pair")
 	}
+	if !mmrComplete(logSize) || !mmrComplete(prevSize) {
+		return nil, malformed("log_size or prev_size is not a complete MMR size")
+	}
+	if raw, has := c["leaf_count"]; has {
+		if n, ok := asUint(raw); !ok || n != mmrLeafCount(logSize) {
+			return nil, malformed("leaf_count is not the number of entries at log_size")
+		}
+	}
 	cp.logSize, cp.prevSize = logSize, prevSize
 	issued, isString := c["issued_at"].(string)
 	if _, ok := parseInstant(issued); !isString || !ok {
 		return nil, malformed("issued_at is not an RFC 3339 text string")
 	}
 	cp.issuedAt = issued
-	if cp.commitment, err = peakList(c["commitment"]); err != nil {
+	if cp.commitment, err = peakList(c["commitment"], logSize, "commitment"); err != nil {
 		return nil, err
 	}
-	prev := c["prev_commitment"]
-	if prevSize == 0 {
-		if b, isBytes := prev.([]byte); !isBytes || len(b) != 0 {
-			return nil, malformed("prev_size is 0 and prev_commitment is not zero-length")
-		}
-	} else if cp.prevCommitment, err = peakList(prev); err != nil {
+	if cp.prevCommitment, err = peakList(c["prev_commitment"], prevSize, "prev_commitment"); err != nil {
 		return nil, err
 	}
+	cp.consistency, cp.hasConsistency = c["consistency_proof"]
 	return cp, nil
+}
+
+// embeddedConsistencyFailure is why the checkpoint's own consistency_proof
+// breaks CLL §4.4 steps 6 to 8 (§6.2.1 step 12), or "" when it does not.
+func (cp *cllCheckpoint) embeddedConsistencyFailure() string {
+	if cp.prevSize == 0 || cp.prevSize == cp.logSize {
+		if cp.hasConsistency {
+			return "consistency_proof is present where the log did not grow from an earlier checkpoint"
+		}
+		if cp.prevSize == cp.logSize && !slices.EqualFunc(cp.commitment, cp.prevCommitment, bytes.Equal) {
+			return "commitment differs from prev_commitment at one size"
+		}
+		return ""
+	}
+	proof, ok := cp.consistency.([]byte)
+	if !ok {
+		return "consistency_proof is absent or is not a byte string"
+	}
+	return consistencyFailure(cp.prevCommitment, cp.commitment, proof, cp.prevSize, cp.logSize)
 }
 
 // sigStructure is the Signature1 Sig_structure with an empty external AAD
@@ -196,17 +223,51 @@ func sigStructure(protected, payload []byte) []byte {
 	return out
 }
 
-func checkAnchorInclusion(env map[string]any, material [][]byte, prerequisites map[string]string, trust TrustPolicy, kindsImplemented []string) PropertyReport {
+// algNames are the checkpoint signature algorithms of CLL §4.1, Table 2.
+var algNames = map[int64]string{
+	cosekey.AlgEdDSA: "Ed25519", cosekey.AlgEd25519: "Ed25519",
+	cosekey.AlgMLDSA65: "ML-DSA-65", cosekey.AlgMLDSA87: "ML-DSA-87",
+}
+
+// signatureStatus is steps 9 and 10 for a key the policy accepts: its public
+// key is resolved, and the signature verified under it (CLL §4.1).
+func (cp *cllCheckpoint) signatureStatus(alg int64, kid []byte, listed LogKey) (status, detail string) {
+	key := TrustedKey{PublicKey: kid}
+	if alg == cosekey.AlgMLDSA65 || alg == cosekey.AlgMLDSA87 {
+		if listed.PublicKey == "" {
+			return StatusInconclusive, "step 9: the trust policy gives no public key for this ML-DSA key identifier"
+		}
+		if key.PublicKey, _ = hex.DecodeString(listed.PublicKey); listed.Alg != alg {
+			key.PublicKey = nil
+		}
+	} else if listed.PublicKey != "" {
+		key.PublicKey, _ = hex.DecodeString(listed.PublicKey)
+	}
+	if id := key.keyID(alg); id == nil || !bytes.Equal(id, kid) {
+		return StatusFail, "step 10: kid is not the identifier under alg of the key the trust policy gives"
+	}
+	if !key.verify(alg, sigStructure(cp.protected, cp.payload), cp.signature) {
+		return StatusFail, "step 10: the checkpoint's COSE_Sign1 signature does not verify"
+	}
+	return StatusPass, ""
+}
+
+// checkAnchorInclusion runs §6.2.1 steps 1 to 14 for one envelope, with the
+// readings of §6.2.3 when its derivation is record_payload/1. heldHeader is
+// the record's header, when the requester holds it independently.
+func checkAnchorInclusion(env map[string]any, material [][]byte, prerequisites map[string]string, trust TrustPolicy, kindsImplemented []string, heldHeader *recordHeader) PropertyReport {
 	subject, isMap := env["subject"].(map[string]any)
 	_, hasRecord := subject["record"]
-	// Step 1. Only the record subject with no derivation has a method in
-	// this revision (P-13).
-	if !isMap || len(subject) != 1 || !hasRecord || present(env, "derivation") {
+	payload := env["derivation"] == DerivationRecordPayload
+	otherDerivation := present(env, "derivation") && !payload
+	// Step 1. Only the record subject, with no derivation or under
+	// record_payload/1, has a method in this revision (P-13).
+	if !isMap || len(subject) != 1 || !hasRecord || otherDerivation {
 		why := "the subject is not the record form"
-		if present(env, "derivation") {
-			why = "a derivation is present"
+		if otherDerivation {
+			why = "the derivation has no method here"
 		}
-		return inclusionReport(StatusNotChecked, "step 1: "+why+"; no kind in this revision defines a method (P-13)")
+		return inclusionReport(StatusNotChecked, "step 1: "+why+"; no kind in this revision defines one (P-13)")
 	}
 	// Step 2.
 	rawVerification, has := env["verification"]
@@ -218,6 +279,10 @@ func checkAnchorInclusion(env map[string]any, material [][]byte, prerequisites m
 		return inclusionReport(StatusNotChecked, "step 3: verification is not an array of entries")
 	}
 	// Step 3.
+	allowed, needed := CLLKinds, CLLKinds
+	if payload {
+		allowed, needed = MaterialKinds, []string{KindCLLCheckpoint, KindCLLInclusionProof, KindRecordPreimage}
+	}
 	kinds := make([]any, len(verification))
 	for i, e := range verification {
 		if m, ok := e.(map[string]any); ok {
@@ -226,7 +291,7 @@ func checkAnchorInclusion(env map[string]any, material [][]byte, prerequisites m
 	}
 	for _, k := range kinds {
 		s, ok := k.(string)
-		if !ok || !slices.Contains(CLLKinds, s) || !slices.Contains(kindsImplemented, s) {
+		if !ok || !slices.Contains(allowed, s) || !slices.Contains(kindsImplemented, s) {
 			return inclusionReport(StatusNotChecked, fmt.Sprintf("step 3: kind %s is not implemented (§6.2)", pyRepr(k)))
 		}
 	}
@@ -239,12 +304,12 @@ func checkAnchorInclusion(env map[string]any, material [][]byte, prerequisites m
 		}
 		return n
 	}
-	for _, k := range CLLKinds {
+	for _, k := range allowed {
 		if count(k) > 1 {
 			return inclusionReport(StatusFail, "step 3: kind "+k+" appears more than once")
 		}
 	}
-	for _, need := range []string{KindCLLCheckpoint, KindCLLInclusionProof} {
+	for _, need := range needed {
 		if count(need) == 0 {
 			return inclusionReport(StatusNotPresent, "step 3: no "+need+" entry")
 		}
@@ -263,11 +328,6 @@ func checkAnchorInclusion(env map[string]any, material [][]byte, prerequisites m
 		}
 		return inclusionReport(StatusNotChecked, "step 4: "+named+" is not PASS")
 	}
-	// Step 5.
-	artifactDigest := env["artifact_digest"]
-	if !strictEqual(subject["record"], artifactDigest) {
-		return inclusionReport(StatusNotChecked, "step 5: subject.record is not the artifact digest; outside the scope of the cll-* kinds (P-31)")
-	}
 	items := map[string][]byte{}
 	var checkpointEntry map[string]any
 	for i, k := range kinds {
@@ -275,6 +335,15 @@ func checkAnchorInclusion(env map[string]any, material [][]byte, prerequisites m
 		if k == KindCLLCheckpoint {
 			checkpointEntry = verification[i].(map[string]any)
 		}
+	}
+	// Step 5.
+	record, artifactDigest := subject["record"], env["artifact_digest"]
+	if payload {
+		if Digest(items[KindRecordPreimage]) != record {
+			return inclusionReport(StatusFail, "step 5: the record-preimage is not the subject record (§6.2.3)")
+		}
+	} else if !strictEqual(record, artifactDigest) {
+		return inclusionReport(StatusNotChecked, "step 5: subject.record is not the artifact digest; outside the scope of the cll-* kinds (P-31)")
 	}
 	// Step 6.
 	anchor, _ := env["anchor"].(map[string]any)
@@ -287,23 +356,26 @@ func checkAnchorInclusion(env map[string]any, material [][]byte, prerequisites m
 		return inclusionReport(StatusFail, "step 7: "+err.Error())
 	}
 	// Step 8.
-	if alg, ok := cp.alg.(int64); !ok || alg != -8 || cp.crit {
-		return inclusionReport(StatusNotChecked, "step 8: only EdDSA (-8) checkpoint signatures with no crit are checked in this revision (P-31)")
+	alg, ok := cp.alg.(int64)
+	if _, known := algNames[alg]; !ok || !known || cp.crit {
+		return inclusionReport(StatusNotChecked, "step 8: only the four algorithms of CLL §4.1 with no crit are checked")
 	}
 	// Step 9. The log key, as of the checkpoint's own issued_at.
 	kid, ok := cp.kid.([]byte)
-	if !ok || len(kid) != ed25519.PublicKeySize {
-		return inclusionReport(StatusFail, "step 9: kid is not a 32-octet Ed25519 public key")
+	if !ok || len(kid) != sha256.Size {
+		return inclusionReport(StatusFail, "step 9: kid is not a 32-octet key identifier")
 	}
-	switch trust.acceptsLogKey(cp.iss, cp.sub, hex.EncodeToString(kid), cp.issuedAt) {
+	kidHex := hex.EncodeToString(kid)
+	switch trust.acceptsLogKey(cp.iss, cp.sub, kidHex, cp.issuedAt) {
 	case StatusFail:
 		return inclusionReport(StatusFail, fmt.Sprintf("step 9: the trust policy does not accept this key for (iss %s, sub %s) as of the checkpoint's issued_at", pyRepr(cp.iss), pyRepr(cp.sub)))
 	case StatusInconclusive:
 		return inclusionReport(StatusInconclusive, "step 9: the trust policy cannot resolve the log key's status")
 	}
 	// Step 10.
-	if len(cp.signature) != ed25519.SignatureSize || !ed25519strict.Verify(kid, sigStructure(cp.protected, cp.payload), cp.signature) {
-		return inclusionReport(StatusFail, "step 10: the checkpoint's COSE_Sign1 signature does not verify")
+	listed, _ := trust.logKey(cp.iss, cp.sub, kidHex)
+	if status, detail := cp.signatureStatus(alg, kid, listed); status != StatusPass {
+		return inclusionReport(status, detail)
 	}
 	// Step 11.
 	if fresh, ok := anchor["freshness"]; ok {
@@ -319,36 +391,33 @@ func checkAnchorInclusion(env map[string]any, material [][]byte, prerequisites m
 		}
 	}
 	// Step 12.
-	if !isDigestValue(artifactDigest) {
-		return inclusionReport(StatusFail, "step 12: artifact_digest is not a digest")
-	}
-	entry, _ := hex.DecodeString(artifactDigest.(string))
-	if failure := inclusionFailure(cp.commitment, entry, items[KindCLLInclusionProof]); failure != "" {
+	if failure := cp.embeddedConsistencyFailure(); failure != "" {
 		return inclusionReport(StatusFail, "step 12: "+failure)
 	}
-	method := "CLL-01 checkpoint (Ed25519) + MMR-02 inclusion"
 	// Step 13.
-	if consistency, ok := items[KindCLLConsistencyProof]; ok {
-		failure := ""
-		if cp.prevSize == 0 {
-			failure = "prev_size is 0, so there is no earlier commitment to extend"
-		} else {
-			failure = consistencyFailure(cp.prevCommitment, cp.commitment, consistency)
+	if !isDigestValue(record) {
+		return inclusionReport(StatusFail, "step 13: subject.record is not a digest")
+	}
+	entry, _ := hex.DecodeString(record.(string))
+	if failure := inclusionFailure(cp.commitment, entry, items[KindCLLInclusionProof], cp.logSize); failure != "" {
+		return inclusionReport(StatusFail, "step 13: "+failure)
+	}
+	method := "CLL-04 checkpoint (" + algNames[alg] + ") + MMR-01 inclusion"
+	if payload {
+		if failure := payloadFailure(items[KindRecordPreimage], items[KindRecordHeader], artifactDigest, heldHeader); failure != "" {
+			return inclusionReport(StatusFail, DerivationRecordPayload+": "+failure)
 		}
-		if failure != "" {
-			return inclusionReport(StatusFail, "step 13: "+failure)
-		}
-		method += " + MMR-02 consistency"
+		method += " + " + DerivationRecordPayload
 	}
 	// Step 14.
 	return report("anchor_inclusion", StatusPass, method, "steps 1 to 14")
 }
 
 // inclusionFailure is why cll-inclusion-proof octets do not prove entry a
-// leaf whose path reaches one of peaks (§6.2.1 step 12), or "" when they
-// do. The proof is checked as the strict decoder read it, so nothing a
+// leaf below logSize whose path reaches one of peaks (§6.2.1 step 13), or ""
+// when they do. The proof is checked as the strict decoder read it, so nothing a
 // generic decoder would strip (a tag) passes unseen.
-func inclusionFailure(peaks [][]byte, entry, octets []byte) string {
+func inclusionFailure(peaks [][]byte, entry, octets []byte, logSize uint64) string {
 	proof, err := deterministicItem(octets, "inclusion proof")
 	if err != nil {
 		return err.Error()
@@ -365,10 +434,13 @@ func inclusionFailure(peaks [][]byte, entry, octets []byte) string {
 	if MMRIndexHeight(index) != 0 {
 		return "index is not a leaf"
 	}
+	if index >= logSize {
+		return "index is not below log_size"
+	}
 	if !pathFits(index, len(path)) {
 		return "the inclusion path is longer than any MMR can have"
 	}
-	root := MMRIncludedRoot(index, CLLLeafValue(entry), path)
+	root := MMRIncludedRoot(index, CLLLeafValue(index, entry), path)
 	for _, peak := range peaks {
 		if bytes.Equal(peak, root) {
 			return ""
@@ -377,10 +449,11 @@ func inclusionFailure(peaks [][]byte, entry, octets []byte) string {
 	return "the inclusion path reaches no peak of commitment"
 }
 
-// consistencyFailure is why cll-consistency-proof octets do not prove the
-// commitment newPeaks extends oldPeaks (§6.2.1 step 13; MMR §7.1, §7.1.1),
-// or "" when they do, checked as the strict decoder read them.
-func consistencyFailure(oldPeaks, newPeaks [][]byte, octets []byte) string {
+// consistencyFailure is why MMR consistency proof octets do not prove the
+// commitment newPeaks at newSize extends oldPeaks at oldSize (§6.2.1 step 12;
+// MMR §8.1, §8.1.1), or "" when they do, checked as the strict decoder read
+// them.
+func consistencyFailure(oldPeaks, newPeaks [][]byte, octets []byte, oldSize, newSize uint64) string {
 	decoded, err := deterministicItem(octets, "consistency proof")
 	if err != nil {
 		return err.Error()
@@ -402,19 +475,13 @@ func consistencyFailure(oldPeaks, newPeaks [][]byte, octets []byte) string {
 			return "consistency proof is malformed"
 		}
 	}
-	if size1 > size2 {
-		return "tree-size-1 exceeds tree-size-2"
+	if size1 != oldSize || size2 != newSize {
+		return "the proof's tree sizes are not prev_size and log_size"
 	}
-	oldIndices := MMRPeaks(size1 - 1)
-	if len(oldIndices) != len(paths) || len(paths) != len(oldPeaks) {
-		return "peak count, path count and prev_commitment length differ"
+	roots, err := MMRConsistentRoots(size1, size2, oldPeaks, paths)
+	if err != nil {
+		return err.Error()
 	}
-	for k, index := range oldIndices {
-		if !pathFits(index, len(paths[k])) {
-			return "a consistency path is longer than any MMR can have"
-		}
-	}
-	roots := MMRConsistentRoots(size1-1, oldPeaks, paths)
 	if len(right) != len(MMRPeaks(size2-1))-len(roots) {
 		return "right-peaks count does not complete the peaks of tree-size-2"
 	}

@@ -47,7 +47,7 @@ Checks, numbered as the note's section 12 numbers them:
      diagnostic (MUTANTS below), and passes on valid variants (POSITIVES);
  10. proof files: the record-proofs/1 form and nothing else, each witness
      stamp (public checkpoint and Receipt restrictions, inclusion of the
-     record's capsule_id, each Receipt by interop-profile-v2 section 6.2.2
+     record's capsule_id, each Receipt by interop-profile-v3 section 6.2.2
      under the witness policy, the witnessed time only from a Receipt's iat)
      and each countersignature, with the results section 13 defines;
  11. the merchant's History card and a live Evidence Request answer, tied to
@@ -969,8 +969,9 @@ def check_8b_mldsa_records(_world: World, _v: Validator | None) -> list[str]:
 PROOF_FILE_MEMBERS = {"type", "record", "stamps", "countersignatures"}
 STAMP_MEMBERS = {"checkpoint", "inclusion_proof", "receipts"}
 COUNTERSIGNATURE_MEMBERS = {"profile", "acceptance_digest", "received_at", "receiver", "sig"}
-# CLL's Table 1 claims, the only payload claims a public checkpoint carries (interop-profile-v2 6.2.1).
-CLL_CLAIMS = {"kind", "log_size", "prev_size", "issued_at", "cadence", "commitment", "prev_commitment"}
+# CLL's Table 1 claims, the only payload claims a public checkpoint carries (interop-profile-v3 6.2.1).
+CLL_CLAIMS = {"kind", "log_size", "prev_size", "issued_at", "cadence", "commitment", "prev_commitment",
+              "consistency_proof"}
 
 
 LOG_NAME = re.compile(r"[a-z0-9._-]{1,64}")
@@ -1174,7 +1175,7 @@ def answer_tie_failure(env: Any, record_keys: set[str]) -> str | None:
                 "artifact"}
     if not isinstance(env, dict) or not required <= set(env) or set(env) - required - {"derivation", "verification",
                                                                                          "verification_content", "retention"}:
-        return "not an Evidence Request answer (interop-profile-v2 6.2 members)"
+        return "not an Evidence Request answer (interop-profile-v3 6.2 members)"
     if env["profile"] != gen.ENVELOPE_PROFILE or not all(isinstance(env[k], str) for k in ("responder", "sig")) \
             or not is_profile_time(env["issued_at"]):
         return f"not an {gen.ENVELOPE_PROFILE} answer"
@@ -2107,7 +2108,7 @@ def m_card_not_json(w: World) -> None:
 
 
 def v_card_retention(w: World) -> None:
-    """A card answer carrying the optional retention commitment (interop-profile-v2 6.2), re-signed."""
+    """A card answer carrying the optional retention commitment (interop-profile-v3 6.2), re-signed."""
     env = vec_json(w, "history-card.json")
     env["retention"] = {"digest": "4" * 64}
     env["sig"] = gen.record_key().sign(envelope_signing_input(env)).hex()

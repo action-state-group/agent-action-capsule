@@ -1,0 +1,14 @@
+{
+  "set": "aac-interop-profile-v3",
+  "status": "Conformance vectors for the pre-Internet-Draft profile evidence-interop/3. Every key is a test key derived from a public seed; never use one for anything else.",
+  "provenance": "spec-derived",
+  "spec": "spec/interop-profile-v3.md",
+  "generator": "python/scripts/generate_interop_profile_vectors.py",
+  "files": [
+    {
+      "path": "vectors.json",
+      "sha256": "2dabed764d60b29cebf3496caae05be16be7c13bc125278c6a8db9ad0be03b8f",
+      "count": 78
+    }
+  ]
+}

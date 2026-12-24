@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[2]
 VECTORS = ROOT / "vectors" / "adapters" / "nostr-mailbox"
 GENERATOR = ROOT / "python" / "scripts" / "generate_nostr_mailbox_vectors.py"
 BINDING_TEXT = (ROOT / "spec" / "bindings" / "nostr-mailbox-v0.md").read_text(encoding="utf-8")
-PROFILE_TEXT = (ROOT / "spec" / "interop-profile-v1.md").read_text(encoding="utf-8")
+PROFILE_TEXT = (ROOT / "spec" / "interop-profile-v3.md").read_text(encoding="utf-8")
 DATA = json.loads((VECTORS / "vectors.json").read_text(encoding="utf-8"))
 CASES = DATA["cases"]
 CONTRACT = DATA["contract"]["document"]

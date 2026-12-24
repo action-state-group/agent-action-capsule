@@ -1,5 +1,8 @@
 # Minimum Evidence Interoperability Profile — v0
 
+**Superseded by [v3](interop-profile-v3.md) (`evidence-interop/3`).** Kept as published; no implementation in
+this repository reads this revision any longer.
+
 **Status.** Informational profile, pre-Internet-Draft, kept in this repository. It is not part of
 any Internet-Draft revision and changes no posted draft. It **pins** existing documents: it picks
 one reading wherever they leave a choice open, and fixes the concrete bytes a requester and a

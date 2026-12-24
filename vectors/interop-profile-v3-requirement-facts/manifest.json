@@ -1,0 +1,14 @@
+{
+  "set": "aac-interop-profile-v3-requirement-facts",
+  "status": "Conformance vectors for the requirement facts evidence-interop/3 copies into the claim (§8.3). Every key is a test key derived from a public seed; never use one for anything else.",
+  "provenance": "spec-derived",
+  "spec": "spec/interop-profile-v3.md",
+  "generator": "python/scripts/generate_interop_profile_vectors.py",
+  "files": [
+    {
+      "path": "vectors.json",
+      "sha256": "2df4ba08ed563b3bdff3f4f2858d05b5f76ce76ea1055149dc1fb5c42cbd2fd0",
+      "count": 2
+    }
+  ]
+}

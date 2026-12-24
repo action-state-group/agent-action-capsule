@@ -21,13 +21,15 @@ must agree on, and the responder's decision logic:
 * :func:`sign_envelope`: the signed :class:`Envelope` an artifact travels in
   under the interop profile (:data:`PROFILE`). -00 fixes no members for the
   artifact response, so the envelope is the profile's
-  (``spec/interop-profile-v0.md`` §6.2), not a reading of -00.
+  (``spec/interop-profile-v3.md`` §6.2), not a reading of -00.
 * :func:`parse_reply`, :meth:`Envelope.verify`, :meth:`Envelope.verify_for`:
   a requester reads a reply (an envelope or a refusal) in either binding and
   authenticates an envelope. :func:`check_cll_material`,
   :func:`verify_cll_inclusion` and :func:`verify_cll_consistency` check the
   profile's Checkpointed Local Log material (§6.2.1). Building artifacts or
   material from a log is not here: that belongs to the store.
+* :func:`verify_record_payload_reply`: a requester checks a whole
+  ``record_payload/1`` reply (§6.2.3).
 * :func:`record_outcome`, :func:`compare_observations`,
   :func:`classify_refusal`, :func:`classify_absence` and
   :func:`commitment_well_formed`: the three-state discipline, caller
@@ -100,14 +102,15 @@ from .canonical import MAX_NESTING_DEPTH, jcs, json_text_too_deep
 from .interop_profile import _cbor
 from .interop_profile import cll as _cll
 from .interop_profile._common import (
-    CLL_KINDS,
     FAIL,
+    MATERIAL_KINDS,
     NOT_CHECKED,
     PASS,
     PropertyReport,
     TrustPolicy,
     b64url_decode,
     is_profile_time,
+    no_lone_surrogate,
 )
 
 __all__ = [
@@ -145,7 +148,9 @@ __all__ = [
     "Artifact",
     "PROFILE",
     "PROFILES",
-    "PROFILE_V2",
+    "DERIVATION_RECORD_PAYLOAD",
+    "refuse_unsupported_profile",
+    "verify_record_payload_reply",
     "Envelope",
     "sign_envelope",
     "VerificationError",
@@ -189,30 +194,25 @@ DRAFT = "draft-mih-agent-evidence-request-00"
 SUBPROTOCOL = "evidence-request/1"
 
 #: The interoperability profile whose artifact envelope :class:`Envelope`
-#: implements (``spec/interop-profile-v0.md`` §6.2), and the one
-#: :func:`sign_envelope` signs under by default. -00 says what an artifact
+#: implements (``spec/interop-profile-v3.md`` §6.2). It also signs a refusal's
+#: ``policy_digest`` when present (§6.3, P-69). -00 says what an artifact
 #: response carries but fixes no wire members (§4.1); the profile does.
-PROFILE = "evidence-interop/0"
+PROFILE = "evidence-interop/3"
 
-#: The interoperability profile revision whose refusal also signs
-#: ``policy_digest`` when present (``spec/interop-profile-v2.md`` §6.3, P-69).
-PROFILE_V2 = "evidence-interop/2"
-
-#: Every profile identifier whose envelope :class:`Envelope` reads:
-#: ``evidence-interop/0``, ``evidence-interop/1``
-#: (``spec/interop-profile-v1.md``) and ``evidence-interop/2``
-#: (``spec/interop-profile-v2.md``), which share the envelope and differ in
-#: the refusal reasons they register and the refusal members they sign.
-PROFILES = frozenset({"evidence-interop/0", "evidence-interop/1", PROFILE_V2})
+#: Every profile identifier whose envelope :class:`Envelope` reads. The
+#: earlier ones, ``evidence-interop/0`` to ``/2``, are superseded.
+PROFILES = frozenset({PROFILE})
 
 #: The one derivation -00 registers (§8.1, §13).
 DERIVATION_HISTORY_CARD = "history_card/1"
 #: -03 §8.1.2; checked by :mod:`agent_action_capsule.history_card`.
 DERIVATION_HISTORY_CARD_2 = "history_card/2"
+#: -05 "The Record Payload"; checked by :func:`verify_record_payload_reply`.
+DERIVATION_RECORD_PAYLOAD = _cll.RECORD_PAYLOAD
 
 #: The six subject forms of -02's §3.1 table, in the draft's order. ``checkpoint_range``
 #: (-03) is not among them, so a list built from this one for a profile that pins -02
-#: (``evidence-interop/1``) names no token beyond that profile.
+#: (``evidence-interop/3``) names no token beyond that profile.
 SUBJECT_FORMS = ("full_history", "checkpoints", "record", "range", "correlation", "exchange")
 #: -03 §3.1 adds a seventh form: the checkpoints at positions a through b. It has its
 #: own token so that a responder can list it without ``checkpoints``.
@@ -259,7 +259,7 @@ OUTCOMES = ("artifact", "refusal", "recorded_absence")
 REQUEST_STATES = ("pending",)
 
 #: The refusal members the signature covers (A7). Under
-#: ``evidence-interop/2`` the signature also covers ``policy_digest`` when the
+#: ``evidence-interop/3`` the signature also covers ``policy_digest`` when the
 #: refusal carries it (:func:`refusal_signed_members`).
 SIGNED_MEMBERS = ("issued_at", "reason", "request_digest")
 
@@ -267,10 +267,11 @@ SIGNED_MEMBERS = ("issued_at", "reason", "request_digest")
 def refusal_signed_members(profile: str | None = None) -> tuple[str, ...]:
     """The members a refusal's signature covers when its request asked for
     ``profile`` (``None`` for ER alone, read as A7): :data:`SIGNED_MEMBERS`,
-    plus ``policy_digest`` under :data:`PROFILE_V2` (v2 §6.3). Each is signed
+    plus ``policy_digest`` under :data:`PROFILE` (profile §6.3). Each is signed
     when present. Under every other identifier a ``policy_digest`` the
     refusal carries is outside the signature and binds nothing."""
-    return SIGNED_MEMBERS + (("policy_digest",) if profile == PROFILE_V2 else ())
+    return SIGNED_MEMBERS + (("policy_digest",) if profile == PROFILE else ())
+
 
 _MAX_UINT = (1 << 53) - 1
 _HEX64 = re.compile(r"[0-9a-f]{64}\Z")
@@ -540,13 +541,8 @@ def _optional_text(data: dict, key: str) -> str | None:
     return value
 
 
-def parse_request(request_bytes: bytes, *, binding: str = "json") -> Request:
-    """Parse and check a request from its bytes as received.
-
-    ``binding`` is ``"json"`` or ``"cbor"`` (core deterministic encoding only).
-    Raises :class:`RequestError` carrying the refusal reason when the request
-    is not well formed.
-    """
+def _decode_request(request_bytes: bytes, binding: str) -> dict:
+    """The request map, its members not yet checked."""
     if binding == "json":
         data = _decode_json(request_bytes)
     elif binding == "cbor":
@@ -555,6 +551,17 @@ def parse_request(request_bytes: bytes, *, binding: str = "json") -> Request:
         raise ValueError(f"binding must be 'json' or 'cbor', not {binding!r}")
     if not isinstance(data, dict):
         raise _malformed("the request is not a map")
+    return data
+
+
+def parse_request(request_bytes: bytes, *, binding: str = "json") -> Request:
+    """Parse and check a request from its bytes as received.
+
+    ``binding`` is ``"json"`` or ``"cbor"`` (core deterministic encoding only).
+    Raises :class:`RequestError` carrying the refusal reason when the request
+    is not well formed.
+    """
+    data = _decode_request(request_bytes, binding)
     if "subject" not in data:
         raise _malformed("subject is missing")
     subject = _parse_subject(data["subject"])
@@ -788,7 +795,7 @@ def _json_model(value: Any) -> Any:
 @dataclass(frozen=True)
 class Envelope:
     """The artifact response in the interop profile's form
-    (``spec/interop-profile-v0.md`` §6.2, profile :data:`PROFILE`): the
+    (``spec/interop-profile-v3.md`` §6.2, profile :data:`PROFILE`): the
     artifact octets and each item of verification material travel beside the
     signed members, which carry their digests. ``sig`` is Ed25519 by
     ``responder`` over the JCS of the signed members (:meth:`signing_body`).
@@ -896,8 +903,7 @@ class Envelope:
 
     def verify_for(self, request_bytes: bytes, responder: str, *, profile: str = PROFILE) -> None:
         """:meth:`verify`, and that the envelope names ``profile``, the
-        identifier your request asked for (:data:`PROFILE` when it named
-        none, profile §3.3 steps 2 and 5), is signed by ``responder`` (the key
+        identifier your request asked for (profile §3.3 step 5), is signed by ``responder`` (the key
         you pinned for the responder, as lowercase hex) and answers the
         request whose octets you sent were ``request_bytes`` (§6.2
         ``request_digest``). Raises :class:`VerificationError`, and
@@ -932,7 +938,8 @@ def sign_envelope(
     same for every requester (ER §5). Raises :class:`ValueError`, before
     anything is signed, for an envelope the profile does not allow: a subject
     or derivation a request could not carry, an ``anchor_digest`` that is not
-    a digest, an empty ``artifact`` (§6.2), an ``issued_at`` not in the §5.2
+    a digest, an empty ``artifact`` under any derivation but
+    ``record_payload/1`` (§6.2), an ``issued_at`` not in the §5.2
     time form, a ``freshness`` that is neither a size nor a §5.2 time, a
     ``profile`` not in :data:`PROFILES`, or a signer whose ``key_id`` is not in
     the Ed25519 form. Raises it after signing when the signature is not: the
@@ -948,7 +955,7 @@ def sign_envelope(
         raise ValueError(f"not an envelope a request could ask for: {err}") from None
     if not is_digest(anchor_digest):
         raise ValueError("anchor_digest must be 64 lowercase hex")
-    if not artifact:
+    if not artifact and derivation != DERIVATION_RECORD_PAYLOAD:
         raise ValueError("artifact must not be empty (profile §6.2)")
     if not is_profile_time(issued_at):
         raise ValueError("issued_at must be YYYY-MM-DDTHH:MM:SSZ (profile §5.2)")
@@ -1004,26 +1011,6 @@ def _reply_value(value: Any) -> Any:
     return _OUTSIDE
 
 
-def _no_lone_surrogate(value: Any) -> bool:
-    """True unless a text anywhere in ``value`` holds an unpaired surrogate
-    (a JSON escape such as ``\\ud800``), which has no UTF-8 form. Iterative,
-    so a deeply nested unknown member cannot exhaust the stack."""
-    stack = [value]
-    while stack:
-        item = stack.pop()
-        if isinstance(item, str):
-            try:
-                item.encode("utf-8")
-            except UnicodeEncodeError:
-                return False
-        elif isinstance(item, list):
-            stack.extend(item)
-        elif isinstance(item, dict):
-            stack.extend(item)
-            stack.extend(item.values())
-    return True
-
-
 def _decode_reply(octets: bytes, binding: str) -> dict:
     if binding == "json":
         try:
@@ -1032,7 +1019,7 @@ def _decode_reply(octets: bytes, binding: str) -> dict:
             if isinstance(exc.__cause__, _DuplicateMember):
                 raise VerificationError(f"reply: a duplicate member {exc.__cause__}") from None
             raise VerificationError(f"reply: not well-formed JSON: {exc.__cause__}") from None
-        if not _no_lone_surrogate(value):
+        if not no_lone_surrogate(value):
             raise VerificationError("reply: a text holds an unpaired surrogate")
     elif binding == "cbor":
         # The signature covers RFC 8785 of the signed members whatever the
@@ -1159,7 +1146,7 @@ def parse_reply(octets: bytes, binding: str = "json") -> Envelope | Refusal:
         raise VerificationError("reply carries both artifact_digest and reason")
     if is_refusal:
         # policy_digest is read as carried text: whether it is signed, and so must be a digest,
-        # depends on the request (v2 §6.3), so check_refusal and verify_refusal_offline judge it.
+        # depends on the request (profile §6.3), so check_refusal and verify_refusal_offline judge it.
         text = _text_members(fields, ("request_digest", "reason", "issued_at", "key_id", "sig"),
                              ("detail", "policy_digest"))
         return Refusal(**text)
@@ -1174,16 +1161,17 @@ def parse_reply(octets: bytes, binding: str = "json") -> Envelope | Refusal:
 def verify_cll_inclusion(peaks: Sequence[bytes], entry: bytes, inclusion: bytes) -> None:
     """Check ``cll-inclusion-proof`` octets: that ``entry`` is a leaf whose
     path reaches one of ``peaks``, a checkpoint's commitment (profile §6.2.1
-    step 12; MMR-02). Raises :class:`VerificationError`."""
+    step 13; MMR §6.2). Raises :class:`VerificationError`."""
     failure = _cll.inclusion_failure(peaks, entry, inclusion)
     if failure:
         raise VerificationError(failure)
 
 
 def verify_cll_consistency(old_peaks: Sequence[bytes], new_peaks: Sequence[bytes], consistency: bytes) -> None:
-    """Check ``cll-consistency-proof`` octets: that the commitment
+    """Check MMR consistency proof octets, as a checkpoint's ``consistency_proof``
+    claim or a history card carries them: that the commitment
     ``new_peaks`` extends the commitment ``old_peaks`` (profile §6.2.1 step
-    13; MMR-02 §7.1). Raises :class:`VerificationError`."""
+    12; MMR §8.1). Raises :class:`VerificationError`."""
     failure = _cll.consistency_failure(old_peaks, new_peaks, consistency)
     if failure:
         raise VerificationError(failure)
@@ -1202,24 +1190,26 @@ def encode_cll_inclusion_proof(leaf: int, path: Sequence[bytes]) -> bytes:
 
 def encode_cll_consistency_proof(old_size: int, new_size: int, old_peaks: Sequence[bytes],
                                  paths: Sequence[Sequence[bytes]], new_peaks: Sequence[bytes]) -> bytes:
-    """The ``cll-consistency-proof`` octets proving that the MMR of
+    """The MMR consistency proof octets proving that the MMR of
     ``old_size`` nodes, whose peaks are ``old_peaks``, extends to the MMR of
     ``new_size`` nodes, whose peaks are ``new_peaks``, given each old peak's
     path into the new MMR: deterministic CBOR of ``[tree-size-1,
-    tree-size-2, consistency-paths, right-peaks]`` (profile §6.2.1; MMR
-    §7.1). The right peaks are the new peaks no old peak's path reaches.
+    tree-size-2, consistency-paths, right-peaks]`` (CLL §4.3; MMR
+    §8.1). The right peaks are the new peaks no old peak's path reaches.
     Same octets as Rust's ``encode_consistency_proof`` and Go's
     ``EncodeCLLConsistencyProof``. Raises ``ValueError`` when the paths do
     not reach ``new_peaks``, so no such proof exists."""
     return _cll.encode_consistency(old_size, new_size, old_peaks, paths, new_peaks)
 
 
-def check_cll_material(envelope: Envelope, trust: TrustPolicy) -> PropertyReport:
+def check_cll_material(envelope: Envelope, trust: TrustPolicy, *, held_header: Any = None) -> PropertyReport:
     """The profile's ``anchor_inclusion`` for an envelope carrying
     Checkpointed Local Log material (§6.2.1, steps 1 to 14): the checkpoint
     is the envelope's anchor, signed by a log key ``trust`` accepts for its
     issuer and stream as of its ``issued_at``, and the artifact's digest is a
-    committed entry under it.
+    committed entry under it. Under ``record_payload/1`` the committed entry is
+    the record, and the artifact is the payload its header commits (§6.2.3);
+    ``held_header`` is that header when you hold it independently.
 
     Returns the §7.1 report: ``PASS``, ``FAIL``, ``NOT_PRESENT`` (no
     material), ``NOT_CHECKED`` (a subject, derivation or kind this revision
@@ -1241,8 +1231,52 @@ def check_cll_material(envelope: Envelope, trust: TrustPolicy) -> PropertyReport
         [octets for _, octets in envelope.verification],
         prerequisites,
         trust,
-        frozenset(CLL_KINDS),
+        frozenset(MATERIAL_KINDS),
+        held_header,
     )
+
+
+def verify_record_payload_reply(request_bytes: bytes, reply: bytes, *, responder: str, trust: TrustPolicy,
+                                anchor_digest: str, held_header: Any = None,
+                                binding: str = "json") -> bytes | Refusal:
+    """Check a whole ``record_payload/1`` reply as the requester (ER -05 "The Record Payload",
+    profile §6.2.3): the payload the record commits, or the responder's signed refusal.
+
+    ``request_bytes`` are the request's octets exactly as sent, ``responder`` the responder's key as
+    pinned (lowercase hex), ``trust`` the policy listing the checkpoint keys accepted, and
+    ``anchor_digest`` the checkpoint digest the request pinned, each obtained independently of the
+    reply. ``held_header`` is the record's header as a JSON value, when the requester holds it
+    independently, for example from a page it verified. ``binding`` is that of both messages.
+
+    Raises :class:`ValueError` for a request that does not ask this question under
+    :data:`PROFILE` with that pin, and :class:`VerificationError` for a reply that fails a check,
+    which is never a refusal."""
+    try:
+        request = parse_request(request_bytes, binding=binding)
+        profile = _decode_request(request_bytes, binding).get("profile")
+    except RequestError as exc:
+        raise ValueError(f"the request sent is not well formed: {exc}") from None
+    if profile != PROFILE or request.derivation != DERIVATION_RECORD_PAYLOAD or \
+            request.subject.form != "record" or request.coverage.expected_pin != anchor_digest:
+        raise ValueError(f"the request does not ask {DERIVATION_RECORD_PAYLOAD} of a record under {PROFILE}, "
+                         "pinning that anchor")
+    parsed = parse_reply(reply, binding)
+    if isinstance(parsed, Refusal):
+        if parsed.key_id != responder or parsed.request_digest != request_digest(request_bytes) or \
+                not is_profile_time(parsed.issued_at) or not check_refusal(parsed.to_dict(), profile=PROFILE).conformant:
+            raise VerificationError("the refusal is not the responder's conforming answer to this request")
+        return parsed
+    parsed.verify_for(request_bytes, responder)
+    if not is_profile_time(parsed.issued_at):
+        raise VerificationError("issued_at is not in the profile's time form")
+    if parsed.subject != request.subject or parsed.derivation != request.derivation:
+        raise VerificationError("the envelope answers another subject or derivation")
+    if parsed.anchor_digest != anchor_digest:
+        raise VerificationError("the envelope's anchor is not the checkpoint pinned")
+    report = check_cll_material(parsed, trust, held_header=held_header)
+    if report.status != PASS:
+        raise VerificationError(f"anchor_inclusion is {report.status}: {report.detail}")
+    return parsed.artifact
 
 
 def _now_iso() -> str:
@@ -1309,10 +1343,10 @@ def _signing_body(members: Mapping[str, Any], profile: str | None = None) -> byt
 
 
 def _signature_holds(members: Mapping[str, Any], profile: str | None) -> tuple[bool, bool]:
-    """v2 §6.3: whether the signature verifies over the signing input of ``profile`` (for an
-    identifier not in :data:`PROFILES`, of any identifier implemented), and whether it verifies
+    """Profile §6.3: whether the signature verifies over the signing input of ``profile`` (for an
+    identifier not in :data:`PROFILES`, of ER alone or of :data:`PROFILE`), and whether it verifies
     over one whose rules the refusal meets, so a ``policy_digest`` that input signs is a digest."""
-    rules = [profile] if profile is None or profile in PROFILES else [None, PROFILE_V2]
+    rules = [profile] if profile is None or profile in PROFILES else [None, PROFILE]
     verified = well_formed = False
     for p in rules:
         if _ed25519_verifies(members.get("key_id"), members.get("sig"), _signing_body(members, p)):
@@ -1329,7 +1363,7 @@ class Refusal:
     not authenticated, and the token, not the prose, is the answer. ``None``
     and ``""`` are both absent on the wire. ``policy_digest`` is the SHA-256
     of the responder's signed disclosure policy, signed only when the request
-    asked for :data:`PROFILE_V2` (v2 §6.3); ``None`` is absent. A refusal
+    asked for :data:`PROFILE` (profile §6.3); ``None`` is absent. A refusal
     carries no profile member, so which members are signed is a property of
     the request it answers, and every method that needs it takes ``profile``."""
 
@@ -1344,7 +1378,7 @@ class Refusal:
     def signing_body(self, profile: str | None = None) -> bytes:
         """The bytes the signature covers: RFC 8785 of ``issued_at``,
         ``reason`` and ``request_digest``, and of ``policy_digest`` when
-        present and ``profile`` is :data:`PROFILE_V2`. For text members that
+        present and ``profile`` is :data:`PROFILE`. For text members that
         are ASCII, as every conforming refusal's are, this is the same bytes
         as sorted, compact JSON."""
         return _signing_body(self.to_dict(), profile)
@@ -1388,7 +1422,7 @@ def sign_refusal(
 
     ``profile`` is the identifier the refused request asked for. A
     ``policy_digest`` is signed with the rest, so it needs ``profile``
-    :data:`PROFILE_V2` (v2 §6.3) and must be a digest; under any other
+    :data:`PROFILE` (profile §6.3) and must be a digest; under any other
     identifier it would ride unsigned, so this raises :class:`ValueError`
     instead of building that refusal. Also raises it when the signer returns a
     key identifier or signature that is not in the Ed25519 form."""
@@ -1399,8 +1433,8 @@ def sign_refusal(
     if parse_utc(issued_at) is None:
         raise ValueError("issued_at must be an RFC 3339 UTC time")
     if policy_digest is not None:
-        if profile != PROFILE_V2:
-            raise ValueError(f"policy_digest is signed only under {PROFILE_V2}; the request asked for {profile!r}")
+        if profile != PROFILE:
+            raise ValueError(f"policy_digest is signed only under {PROFILE}; the request asked for {profile!r}")
         if not is_digest(policy_digest):
             raise ValueError("policy_digest must be 64 lowercase hex")
     stub = Refusal(request_digest=request_digest, reason=reason, issued_at=issued_at, key_id="", sig="",
@@ -1412,6 +1446,22 @@ def sign_refusal(
         request_digest=request_digest, reason=reason, issued_at=issued_at, key_id=key_id, sig=sig,
         detail=detail or None, policy_digest=policy_digest,
     )
+
+
+def refuse_unsupported_profile(request_bytes: bytes, *, signer: Signer, issued_at: str,
+                               binding: str = "json") -> Refusal | None:
+    """The refusal a responder of this profile owes a well-formed request that does not ask for
+    :data:`PROFILE` (profile §3.3 steps 2 and 4), or None when it does ask for it:
+    ``request_malformed`` over the ER members only, with a ``detail`` that says why and lists the
+    supported identifiers. Raises :class:`RequestError` for a request that is not well formed."""
+    parse_request(request_bytes, binding=binding)
+    fields = _decode_request(request_bytes, binding)
+    if fields.get("profile") == PROFILE:
+        return None
+    why = "the request names a profile this responder does not support" if "profile" in fields else \
+        "the request names no profile"
+    return sign_refusal(request_digest(request_bytes), REASON_REQUEST_MALFORMED, signer=signer, issued_at=issued_at,
+                        detail=f"{why}; supported profiles: {', '.join(sorted(PROFILES))}")
 
 
 def _ed25519_verifies(key_hex: Any, sig_hex: Any, body: bytes) -> bool:
@@ -1460,10 +1510,10 @@ def check_refusal(obj: Any, *, profile: str | None = None) -> RefusalCheck:
     """Check a refusal object in the JSON binding (a decoded map): its shape
     and self-consistency, not who signed it (see :func:`verify_refusal_offline`).
     ``profile`` is the identifier the refused request asked for: under
-    :data:`PROFILE_V2` a ``policy_digest`` the refusal carries is signed and
-    must be a digest (v2 §6.3); under ``evidence-interop/0`` and ``/1`` it is
+    :data:`PROFILE` a ``policy_digest`` the refusal carries is signed and
+    must be a digest (profile §6.3); when the request named no profile it is
     outside the signature; under an identifier not in :data:`PROFILES` the
-    signature passes over the signing input of any identifier implemented."""
+    signature passes over either signing input."""
     if not isinstance(obj, Mapping):
         return RefusalCheck(False, False, False)
     try:

@@ -5,7 +5,7 @@ reference verifiers in :mod:`agent_action_capsule.carried_signatures`.
 Bundle -03, "Carried Signature Profiles". Each object case pins the profile a
 carried refusal or response is read in and its signature state; each composed
 case pins the member's state and the block's status with both verifiers set.
-The four strict-Ed25519 cases of ``vectors/interop-profile-v1/`` are run
+The four strict-Ed25519 cases of ``vectors/interop-profile-v3/`` are run
 against the same verifiers.
 """
 from __future__ import annotations
@@ -31,7 +31,7 @@ from agent_action_capsule.composed import (  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 VECTORS = ROOT / "vectors" / "bundle" / "composed-signature-profiles"
 GENERATOR = ROOT / "python" / "scripts" / "generate_bundle_composed_signature_profile_vectors.py"
-INTEROP_V1 = ROOT / "vectors" / "interop-profile-v1" / "vectors.json"
+INTEROP_V3 = ROOT / "vectors" / "interop-profile-v3" / "vectors.json"
 HAND_WRITTEN = ("README.md",)
 
 DATA = json.loads((VECTORS / "vectors.json").read_text(encoding="utf-8"))
@@ -100,19 +100,19 @@ def test_composed_default_is_unverified(case):
 
 
 def _interop_reply(case_id: str) -> dict:
-    case = next(c for c in json.loads(INTEROP_V1.read_text(encoding="utf-8"))["cases"] if c["id"] == case_id)
+    case = next(c for c in json.loads(INTEROP_V3.read_text(encoding="utf-8"))["cases"] if c["id"] == case_id)
     return json.loads(case["inputs"]["replies"][0]["octets_text"])
 
 
 @pytest.mark.parametrize("case_id", ["forged-refusal-small-order-key", "forged-refusal-identity-r"])
-def test_interop_v1_forged_refusal_is_invalid(case_id):
+def test_interop_v3_forged_refusal_is_invalid(case_id):
     refusal = _interop_reply(case_id)
     assert cs.refusal_profile(refusal) == cs.THREE_MEMBER_REFUSAL
     assert cs.verify_carried_refusal(refusal) == "invalid"
 
 
 @pytest.mark.parametrize("case_id", ["envelope-small-order-key", "envelope-identity-r"])
-def test_interop_v1_forged_envelope(case_id):
+def test_interop_v3_forged_envelope(case_id):
     """An interop envelope carries responder, so it is in none of these
     profiles. The small-order key's forgery (R the identity, S zero) verifies
     any message under a lenient verifier, so carried as key_id and sig of a
