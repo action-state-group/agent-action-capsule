@@ -526,14 +526,19 @@ def comparable(expected: dict) -> dict:
 
 
 def test_corpus_shape_and_pins():
-    assert DATA["count"] == len(CASES) == 65
+    assert DATA["count"] == len(CASES) == 66
     assert sha(DATA["contract"]["document_jcs"].encode()) == DATA["contract"]["contract_digest"]
     for case in CASES:
         assert case["pins"]["contract_digest"] == DATA["contract"]["contract_digest"]
         assert case["pins"]["verification_policy"]["online"] is False
         assert case["source"].startswith("derived: ")
         for o in [*case["inputs"]["halves"], case["inputs"]["binding"], *case["inputs"].get("revocations", [])]:
-            assert o["octets_text"].encode() == jcs(parse(o["octets_text"])), case["id"]
+            text = o["octets_text"]
+            if case["id"] == "nostr-created-at-negative-zero" and o is case["inputs"]["binding"]:
+                # The one token the case is about: -0, which JCS writes 0.
+                assert text.count('"created_at":-0,') == 1
+                text = text.replace('"created_at":-0,', '"created_at":0,')
+            assert text.encode() == jcs(parse(text)), case["id"]
 
 
 def test_test_keys_derive_from_their_labels():

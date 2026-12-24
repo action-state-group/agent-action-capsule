@@ -17,14 +17,17 @@
 //! share the nesting limit (`vectors/json-nesting/`).
 //!
 //! [`decode_json_numbers`] is the same decoder with every RFC 8259 number
-//! accepted, as Go's `evidencerequest.DecodeJSON` reads one. A controller
-//! binding needs it: a `bip340` signature whose `created_at` is `-1` is a
-//! well-formed record whose signature fails (CB §4.1), not a record that
-//! cannot be read. An integer that fits `i64` or `u64` is kept exactly; any
+//! accepted, as Go's `evidencerequest.DecodeJSON` reads one. An integer that fits `i64` or `u64` is kept exactly; any
 //! other number, `-0` included, is kept as an `f64`, which has no RFC 8785 form in this
 //! crate (`jcs`). A number beyond f64's range, such as `1e400`, is kept as
 //! `±f64::MAX`, so it too is a non-integer and the document stays readable,
 //! as it is to Go and Python.
+//!
+//! [`decode_binding`] is [`decode_json_numbers`] with the token `-0` read as
+//! the integer 0, for a controller binding. A `bip340` signature whose
+//! `created_at` is `-1` is a well-formed record whose signature fails (CB
+//! §4.1), not a record that cannot be read, and one whose `created_at` is
+//! written `-0` is signed at 0. A request or a record header refuses `-0`.
 
 use serde_json::{Map, Number, Value};
 
@@ -39,6 +42,9 @@ enum Numbers {
     Profile,
     /// Any RFC 8259 number.
     Json,
+    /// Any RFC 8259 number, `-0` as the integer 0.
+    #[cfg(feature = "controller-binding")]
+    Binding,
 }
 
 /// The value the octets hold, or `None` when they are refused.
@@ -49,6 +55,12 @@ pub(crate) fn decode(octets: &[u8]) -> Option<Value> {
 /// [`decode`], with any RFC 8259 number accepted.
 pub(crate) fn decode_json_numbers(octets: &[u8]) -> Option<Value> {
     decode_with(octets, Numbers::Json)
+}
+
+/// [`decode_json_numbers`], with the token `-0` read as the integer 0.
+#[cfg(feature = "controller-binding")]
+pub(crate) fn decode_binding(octets: &[u8]) -> Option<Value> {
+    decode_with(octets, Numbers::Binding)
 }
 
 fn decode_with(octets: &[u8], numbers: Numbers) -> Option<Value> {
@@ -100,7 +112,7 @@ impl Parser<'_> {
             b't' => self.literal(b"true", Value::Bool(true)),
             b'f' => self.literal(b"false", Value::Bool(false)),
             b'n' => self.literal(b"null", Value::Null),
-            b'0'..=b'9' | b'-' if self.numbers == Numbers::Json => self.json_number(),
+            b'0'..=b'9' | b'-' if self.numbers != Numbers::Profile => self.json_number(),
             b'0'..=b'9' => self.integer(),
             // A sign, a leading `.` or anything else is not a profile integer.
             _ => None,
@@ -210,7 +222,7 @@ impl Parser<'_> {
             }
         }
         let text = std::str::from_utf8(&self.s[start..self.i]).ok()?;
-        if integer && text != "-0" {
+        if integer && (text != "-0" || self.numbers != Numbers::Json) {
             if let Ok(n) = text.parse::<i64>() {
                 return Some(Value::from(n));
             }
@@ -385,6 +397,21 @@ mod tests {
         );
         for text in ["01", "-", "1.", ".5", "1e", "+1", "--1", r#"{"a":1,"a":2}"#] {
             assert_eq!(decode_json_numbers(text.as_bytes()), None, "{text:?}");
+        }
+    }
+
+    /// Only the integer token `-0` is 0 in a binding; `-0.0` and `-0e0` are
+    /// no integers there either.
+    #[cfg(feature = "controller-binding")]
+    #[test]
+    fn a_binding_reads_minus_zero_as_zero() {
+        use super::{decode_binding, decode_json_numbers};
+        assert_eq!(decode_binding(b"[-0,0,-1]"), Some(json!([0, 0, -1])));
+        for text in ["-0.0", "-0e0", "0.0", "0e0"] {
+            let value = decode_binding(text.as_bytes()).expect(text);
+            assert!(value.as_i64().is_none(), "{text}");
+            assert!(value.as_u64().is_none(), "{text}");
+            assert_eq!(decode_json_numbers(text.as_bytes()), Some(value));
         }
     }
 

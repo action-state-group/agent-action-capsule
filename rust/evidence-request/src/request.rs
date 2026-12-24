@@ -467,7 +467,8 @@ mod tests {
             )
         };
         assert!(parse_json(request("0").as_bytes()).is_ok());
-        assert!(parse_json(request("-0").as_bytes()).is_err());
+        let refused = parse_json(request("-0").as_bytes()).unwrap_err();
+        assert_eq!(refused.reason(), Reason::RequestMalformed);
     }
 
     #[test]

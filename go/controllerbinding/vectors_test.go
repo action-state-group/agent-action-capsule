@@ -75,7 +75,7 @@ func readCorpus(t *testing.T) corpus {
 	require.NoError(t, err)
 	var c corpus
 	require.NoError(t, json.Unmarshal(data, &c))
-	require.Len(t, c.Cases, 65)
+	require.Len(t, c.Cases, 66)
 	return c
 }
 

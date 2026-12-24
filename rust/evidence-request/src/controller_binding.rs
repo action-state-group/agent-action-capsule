@@ -24,7 +24,8 @@
 //! Records, statements and lists are read with a strict decoder: a
 //! duplicate member name, invalid UTF-8 or an unpaired surrogate makes them
 //! unreadable. Numbers are read as JSON numbers, so a `created_at` of `-1`
-//! is a signature that fails, not a record that cannot be read. As in Go's
+//! is a signature that fails, not a record that cannot be read, and `-0` is
+//! the integer 0. As in Go's
 //! `canonical.JCS`, a number that is not an integer, or an integer beyond
 //! ±(2^53 − 1), has no RFC 8785 form, so a record with one outside `sigs`
 //! (malformed anyway) reports no binding digest, and a statement with one
@@ -45,7 +46,7 @@ use sha2::{Digest, Sha256};
 use crate::envelope::is_profile_time;
 use crate::jcs;
 use crate::status::Status;
-use crate::strict_json::decode_json_numbers;
+use crate::strict_json::decode_binding;
 use crate::time::{parse_utc, UtcTime};
 
 /// The `binding_version` of a binding record (CB §3.1).
@@ -227,7 +228,7 @@ fn read_declaration(octets: &[u8]) -> (Declaration, Result<(), DeclarationError>
         as_of: String::new(),
         max_age: 0,
     };
-    let Some(value) = decode_json_numbers(octets) else {
+    let Some(value) = decode_binding(octets) else {
         return (d, Err(DeclarationError::NotJson));
     };
     let Some(m) = value.as_object() else {
@@ -437,7 +438,7 @@ pub fn verify(record: &[u8], times: &[UtcTime], opts: &Options) -> Report {
         proves: Vec::new(),
         revocation_list: None,
     };
-    let Some(Value::Object(r)) = decode_json_numbers(record) else {
+    let Some(Value::Object(r)) = decode_binding(record) else {
         report.properties.insert(PROPERTY_FORM, Status::Fail);
         return report;
     };
@@ -482,7 +483,7 @@ pub fn verify(record: &[u8], times: &[UtcTime], opts: &Options) -> Report {
     let mut statements: Vec<Value> = opts
         .revocations
         .iter()
-        .filter_map(|o| decode_json_numbers(o))
+        .filter_map(|o| decode_binding(o))
         .collect();
     if let Some(list) = &opts.revocation_list {
         statements.extend(list_entries(&list.list).unwrap_or_default());
@@ -893,7 +894,7 @@ fn revocation_status(
 /// array (CB §5.1). An entry that is not an object is no statement, and
 /// [`revocation_status`] skips it.
 fn list_entries(list: &[u8]) -> Option<Vec<Value>> {
-    match decode_json_numbers(list) {
+    match decode_binding(list) {
         Some(Value::Array(items)) => Some(items),
         _ => None,
     }

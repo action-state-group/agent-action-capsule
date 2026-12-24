@@ -112,6 +112,7 @@ already. No case reaches it, as in `vectors/coverage-declaration-v0/`.
 | `nostr-sig-malformed` | the `bip340` key's `sig` object has a third member | `controller_binding_signatures` | `NOT_CHECKED` |
 | `nostr-created-at-negative` | the Nostr event is validly signed over `created_at` −1 | `controller_binding_signatures` | `NOT_CHECKED` |
 | `nostr-created-at-text` | the same over `created_at` written as text | `controller_binding_signatures` | `NOT_CHECKED` |
+| `nostr-created-at-negative-zero` | the Nostr event is validly signed over `created_at` 0, which the record writes `-0` | nothing | `NOT_CHECKED` |
 | `key-types-malformed` | `key_types` holds one token | `controller_binding_form` | `NOT_CHECKED` |
 | `key-types-unknown` | `key_types` names an unlisted token: signatures `NOT_CHECKED`; a revocation by that key, signed with Ed25519, does not apply | nothing | `NOT_CHECKED` |
 | `no-half-key-bound` | valid, but binds the third key to the `bip340` key, so it names neither half's key | nothing; it does not bind the pair | `NOT_CHECKED` |
