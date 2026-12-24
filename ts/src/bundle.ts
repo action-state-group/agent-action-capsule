@@ -1,5 +1,11 @@
 import type { MmrRangeProof, MmrTree } from "@action-state-group/cll";
-import { loadCll, requireCll, requireCllForLeaf, type Cll } from "./cll.js";
+import {
+  CllLeafFormatError,
+  loadCll,
+  requireCll,
+  requireCllForLeaf,
+  type Cll,
+} from "./cll.js";
 export { CllLeafFormatError, CllUnavailableError } from "./cll.js";
 export type { TrustedKey } from "@action-state-group/cll";
 import type { TrustedKey } from "@action-state-group/cll";
@@ -1401,6 +1407,8 @@ export async function recordLoggedUnderCheckpoint(
       return undefined;
   } catch (error) {
     rethrowComputationFailure(error);
+    // Not an answer about the proof: the installed cll cannot check it.
+    if (error instanceof CllLeafFormatError) throw error;
     return undefined;
   }
   return signed;
