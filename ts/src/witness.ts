@@ -14,6 +14,7 @@ import {
   CborTag,
   type CborValue,
   decodeReceiptItem,
+  decodeWellFormedItem,
   HDR_CWT_CLAIMS,
   HDR_GRADE,
   spkiKeyType,
@@ -103,6 +104,8 @@ export interface WitnessReceiptResult {
   readonly keyId: string | null;
   readonly registrationTime: number | null;
   readonly registrationTimeReason: RegistrationTimeReason | null;
+  /** `not_asserted` unless the receipt passed and says otherwise. */
+  readonly continuity: ReceiptContinuity;
 }
 
 /** The checkpoint fields the signed COSE checkpoint states. */
@@ -291,6 +294,58 @@ export async function checkpointDigest(
 }
 
 /**
+ * What a passing COSE Receipt says about the witness's continuity check of the
+ * checkpoint, as Go's `witness.Continuity`. A fact for the caller, not a
+ * verdict: a Receipt with no assertion still passes. `not_asserted`: no usable
+ * `cll-continuity` (absent, malformed, for another checkpoint, a status that
+ * does not apply, or a binding with none). `first_checkpoint`: status 0, the
+ * first checkpoint the service holds for the log. `checked`: status 1, the
+ * service checked that the checkpoint continues the state it held. The
+ * assertion means this only from a service known to apply a Consistency
+ * Registration Policy. It is not part of the cross-language contract.
+ */
+export type ReceiptContinuity = "not_asserted" | "first_checkpoint" | "checked";
+
+/** `cll-continuity`'s protected header label, a private-use stand-in for the
+ * draft's TBD1. */
+const HDR_CONTINUITY = -65538n;
+
+// The claim in `headers` about the checkpoint statement `cose`, whose
+// signature the caller verified.
+function continuityOf(
+  headers: CborMap,
+  cose: Uint8Array | undefined,
+  prevSize: number,
+): ReceiptContinuity {
+  const claim = headers.get(HDR_CONTINUITY);
+  if (cose === undefined || !Array.isArray(claim) || claim.length !== 2)
+    return "not_asserted";
+  const [status, named] = claim as readonly unknown[];
+  if (!(named instanceof Uint8Array) || named.length !== 32)
+    return "not_asserted";
+  let digest: Uint8Array;
+  try {
+    const item = decodeWellFormedItem(cose, true);
+    const parts = item instanceof CborTag ? item.value : item;
+    if (!Array.isArray(parts) || parts.length !== 4) return "not_asserted";
+    const [protectedBytes, , payload] = parts as readonly unknown[];
+    if (
+      !(protectedBytes instanceof Uint8Array) ||
+      !(payload instanceof Uint8Array)
+    )
+      return "not_asserted";
+    digest = sha256(producerEnvelopeSigningBytes(protectedBytes, payload));
+  } catch (error) {
+    rethrowComputationFailure(error);
+    return "not_asserted";
+  }
+  if (hex(named) !== hex(digest)) return "not_asserted";
+  if (status === 1n) return "checked";
+  if (status === 0n && prevSize === 0) return "first_checkpoint";
+  return "not_asserted";
+}
+
+/**
  * One receipt checked under one key. `notChecked` marks a check this verifier
  * could not run at all (a missing key, COSE statement or WebCrypto
  * algorithm): the receipt is then `withheld`, never `fail`. `reason` is not
@@ -303,12 +358,17 @@ export type ReceiptOutcome =
       readonly grade: WitnessGrade | null;
       readonly registrationTime: number | null;
       readonly registrationTimeReason: RegistrationTimeReason | null;
+      /** Set by {@link verifyReceipt}, which knows the checkpoint. */
+      readonly continuity?: ReceiptContinuity;
     }
   | {
       readonly ok: false;
       readonly reason: string;
       readonly notChecked?: true;
     };
+
+// An outcome with the passing receipt's protected headers, for verifyReceipt.
+type Checked = ReceiptOutcome & { readonly headers?: CborMap };
 
 const failed = (reason: string): ReceiptOutcome => ({ ok: false, reason });
 const notChecked = (reason: string): ReceiptOutcome => ({
@@ -354,7 +414,7 @@ async function verifyCll(
   signed: SignedCheckpointFields,
   record: Row,
   key: Uint8Array,
-): Promise<ReceiptOutcome> {
+): Promise<Checked> {
   const expected = await sha256Hex(hexToBytes(await checkpointDigest(signed)));
   if (record.entry_hash !== expected)
     return failed("entry_hash is not this checkpoint's digest");
@@ -372,6 +432,7 @@ async function verifyCll(
     reason: "ok",
     grade: gradeOf(label),
     ...registrationTimeOf(result.protectedHeaders),
+    headers: result.protectedHeaders,
   };
 }
 
@@ -389,6 +450,22 @@ export async function verifyScrapiReceipt(
     readonly servicePublicKeySpki: Uint8Array | undefined;
   },
 ): Promise<ReceiptOutcome> {
+  return withoutHeaders(await checkScrapiReceipt(receipt, options));
+}
+
+function withoutHeaders(checked: Checked): ReceiptOutcome {
+  if (!checked.ok) return checked;
+  const { headers: _, ...outcome } = checked;
+  return outcome;
+}
+
+async function checkScrapiReceipt(
+  receipt: Uint8Array,
+  options: {
+    readonly checkpointCose: Uint8Array;
+    readonly servicePublicKeySpki: Uint8Array | undefined;
+  },
+): Promise<Checked> {
   if (options.servicePublicKeySpki === undefined)
     return notChecked("no key pinned for this service");
   try {
@@ -405,6 +482,7 @@ export async function verifyScrapiReceipt(
       reason: "ok",
       grade: gradeOf(label) ?? GRADE_OBSERVED_ONLY,
       ...registrationTimeOf(result.protectedHeaders),
+      headers: result.protectedHeaders,
     };
   } catch (error) {
     rethrowComputationFailure(error);
@@ -609,6 +687,23 @@ export async function verifyReceipt(
   key: Uint8Array,
   checkpointCose: Uint8Array | undefined,
 ): Promise<ReceiptOutcome> {
+  const checked = await checkReceipt(signed, record, key, checkpointCose);
+  if (!checked.ok) return checked;
+  return {
+    ...withoutHeaders(checked),
+    continuity:
+      checked.headers === undefined
+        ? "not_asserted"
+        : continuityOf(checked.headers, checkpointCose, signed.prev_size),
+  } as ReceiptOutcome;
+}
+
+async function checkReceipt(
+  signed: SignedCheckpointFields,
+  record: Readonly<Record<string, unknown>>,
+  key: Uint8Array,
+  checkpointCose: Uint8Array | undefined,
+): Promise<Checked> {
   if (typeof record.ts_url !== "string")
     return failed("ts_url is not a string");
   const binding = bindingOf(record.ts_url);
@@ -622,7 +717,7 @@ export async function verifyReceipt(
     return failed(`unreadable receipt: ${String(error)}`);
   }
   if (binding === BINDING_SCRAPI)
-    return verifyScrapiReceipt(receipt, {
+    return checkScrapiReceipt(receipt, {
       checkpointCose,
       servicePublicKeySpki: key,
     });
@@ -751,6 +846,7 @@ export async function verifyWitnessReceipts(
           keyId,
           registrationTime: outcome.registrationTime,
           registrationTimeReason: outcome.registrationTimeReason,
+          continuity: outcome.continuity ?? "not_asserted",
         });
       } else if (outcome === undefined) {
         findings.push(`witness_unverified:${tsUrl}`);
@@ -763,6 +859,7 @@ export async function verifyWitnessReceipts(
           keyId: null,
           registrationTime: null,
           registrationTimeReason: "receipt_not_passed",
+          continuity: "not_asserted",
         });
       } else {
         findings.push(`witness_receipt_invalid:${tsUrl}`);
@@ -775,6 +872,7 @@ export async function verifyWitnessReceipts(
           keyId: null,
           registrationTime: null,
           registrationTimeReason: "receipt_not_passed",
+          continuity: "not_asserted",
         });
       }
     } catch (error) {
