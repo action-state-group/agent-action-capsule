@@ -429,3 +429,48 @@ def test_cosekey_ed25519_beside_eddsa() -> None:
         assert not cosekey.verify(okp, alg, message, signature[:-1])
     assert cosekey.ALG_ED25519 not in cosekey.ALGORITHMS
     assert not cosekey.verify(okp, -7, message, signature)
+
+
+def _raw_envelope(protected: dict) -> bytes:
+    """An unsigned envelope with exactly this protected header."""
+    return cbor2.dumps(
+        cbor2.CBORTag(18, [cbor2.dumps(protected, canonical=True), {}, bytes(32), bytes(64)]), canonical=True
+    )
+
+
+@pytest.mark.parametrize(
+    "protected,code",
+    [
+        ({1: -8, 3: CONTENT_TYPE, 4: bytes(32), 2**63: 0}, "envelope_protected_headers_invalid"),
+        ({1: 2**63, 3: CONTENT_TYPE, 4: bytes(32)}, "envelope_algorithm_mismatch"),
+    ],
+    ids=["label-past-int64", "alg-past-int64"],
+)
+@pytest.mark.parametrize("library", ["installed", "before-0.8.0"])
+def test_integer_past_int64_names_the_member_it_breaks(protected, code, library, monkeypatch) -> None:
+    if library == "before-0.8.0":
+        # 0.7.0 and earlier: no ``statement`` keyword and no statement limits.
+        installed, options = pe.strict_decode, pe._DECODE_OPTIONS
+
+        def old_strict_decode(data):
+            return installed(data, **options)
+
+        assert pe._decode_options(old_strict_decode) == {}
+        monkeypatch.setattr(pe, "strict_decode", old_strict_decode)
+        monkeypatch.setattr(pe, "_DECODE_OPTIONS", {})
+    result = verify_producer_envelope("00" * 32, _raw_envelope(protected))
+    assert not result.ok
+    assert [f.code for f in result.findings] == [code]
+
+
+@pytest.mark.parametrize(
+    "encoded",
+    [
+        b"\xd2" + b"\x81" * 8000 + b"\x00",
+        _raw_envelope({1: -8, 3: CONTENT_TYPE, 4: bytes(32), 5: [0] * 4000}),
+    ],
+    ids=["nested-8000-levels", "container-of-4000"],
+)
+def test_oversized_structure_is_malformed_and_never_raises(encoded) -> None:
+    result = verify_producer_envelope("00" * 32, encoded)
+    assert [f.code for f in result.findings] == ["envelope_malformed"]

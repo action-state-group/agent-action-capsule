@@ -13,6 +13,7 @@ cryptographic self-attestation verdict.
 """
 from __future__ import annotations
 
+import inspect
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -42,6 +43,16 @@ _MAX_CONTAINER = 16
 
 _CAPSULE_ID_RE = re.compile(r"^[0-9a-f]{64}$")
 _PROTECTED_LABELS = frozenset({1, 3, 4})
+
+# scitt-cose 0.8.0 made strict_decode apply its Signed Statement limits by
+# default. This profile has its own, tighter bounds and names its own findings
+# (a protected label past int64 is an extra label, not a parse error), so ask
+# for the encoding rules alone where the installed library offers the choice.
+def _decode_options(decode) -> dict:
+    return {"statement": False} if "statement" in inspect.signature(decode).parameters else {}
+
+
+_DECODE_OPTIONS = _decode_options(strict_decode)
 
 
 @dataclass(frozen=True)
@@ -166,7 +177,7 @@ def verify_producer_envelope(
         )
 
     try:
-        outer = strict_decode(data)
+        outer = strict_decode(data, **_DECODE_OPTIONS)
         if outer.tag != 18 or not isinstance(outer.value, (list, tuple)) or len(outer.value) != 4:
             raise CoseError("top-level value MUST be a four-element COSE_Sign1 tag 18")
         # strict_decode has already required the shortest form of every
