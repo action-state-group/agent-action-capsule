@@ -48,6 +48,7 @@ it("exports all seven registries and the disclosure eligibility table", () => {
       "counterparty_half",
       "counterparty_inclusion",
       "checkpoint_equivocation",
+      "judged_from",
     ]),
   );
   expect(disclosureEligibleFields).toEqual({
