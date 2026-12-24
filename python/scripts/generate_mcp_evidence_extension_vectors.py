@@ -13,8 +13,8 @@ writes the cases:
   re-encoding of that request);
 - vectors/interop/composition/mcp-example/: a JCS request and two signed refusals.
 
-The must-fail cases alter octets in transit or break a rule of the extension's own (settings,
-wake payload, event citation digest). Output: ``cases.json``, ``manifest.json`` and
+The must-fail cases alter octets in transit, show a responder that digested other octets, or break a
+rule of the ER's wake or of the extension's own (settings revision, event citation digest). Output: ``cases.json``, ``manifest.json`` and
 ``SHA256SUMS`` (``--out DIR`` to redirect). ``README.md`` is hand-written. Deterministic: no
 clock, randomness or keys.
 
@@ -127,8 +127,8 @@ def discover_cases() -> list[dict]:
          dict(SETTINGS), True, False),
         ("discover-no-entry", "No entry for the identifier. The extension is not offered; the ER's tools may "
          "still be called (§3.4), and nothing here is an absence.", None, False, False),
-        ("discover-extra-member", "MUST FAIL: a settings member this revision does not define. Not this "
-         "revision's declaration.", {"revision": "v0", "media_types": ["application/json"]}, False, True),
+        ("discover-extra-member", "A settings member this revision does not define. It is ignored: still "
+         "this revision's declaration (§3.2).", {"revision": "v0", "media_types": ["application/json"]}, True, False),
         ("discover-other-revision", "MUST FAIL: another revision string. Not this revision's declaration.",
          {"revision": "v1"}, False, True),
     ]
@@ -138,7 +138,7 @@ def discover_cases() -> list[dict]:
 
 def exchange(cid, description, sent, sent_media_type, received_call, result, expect, *, must_fail=False) -> dict:
     """A requester sent ``sent`` labeled ``sent_media_type``; ``received_call`` is the tools/call as the
-    responder received it, which differs from what was sent only when an intermediary changed it.
+    responder received it.
     ``expect.sent_digest`` is SHA-256 of the octets sent, ``expect.received_digest`` that of the octets
     decoded from the received call."""
     return {"id": cid, "kind": "exchange", "section": EXCHANGE_SECTIONS, "must_fail": must_fail,
@@ -214,11 +214,11 @@ def exchange_cases() -> list[dict]:
                  c, cbor_mt, call(2, c, cbor_mt), complete(2, cbor_as_json, json_mt),
                  no_reply("transport_condition", c), must_fail=True),
         exchange("exchange-request-reencoded",
-                 "MUST FAIL: an intermediary re-encoded the CBOR request as JCS JSON in transit, and the responder "
-                 "digested the octets it received (IP carriage-mcp-rehashes-json). The received digest is not the "
-                 "sent one; the envelope verifies on its own (self_verifies) and does not bind to the octets sent.",
-                 c, cbor_mt, call(2, REENCODED_REQUEST, json_mt), complete(2, REHASH_REPLY, cbor_mt),
-                 reply_expect("artifact", REENCODED_REQUEST, REHASH_REPLY, binds=False, verifies=False,
+                 "MUST FAIL: the responder received the CBOR request unchanged and digested a JCS JSON re-encoding "
+                 "of it (IP carriage-mcp-rehashes-json). The envelope verifies on its own (self_verifies) and does "
+                 "not bind to the octets sent.",
+                 c, cbor_mt, call(2, c, cbor_mt), complete(2, REHASH_REPLY, cbor_mt),
+                 reply_expect("artifact", c, REHASH_REPLY, binds=False, verifies=False,
                               self_verifies=True), must_fail=True),
     ]
 

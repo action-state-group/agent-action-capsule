@@ -38,7 +38,7 @@ status (Final) and an extension's stage (Beta) are different things: the first s
 was accepted, the second where the extension's text stands in its lifecycle (SEP-3392 "Stages").
 
 **Does not define:** any Evidence Request rule; any MCP method; webhook delivery of a wake; MCP's
-tasks extension (IP §11.4.9 leaves it unpinned); and the Post Pack for any upstream step (§8).
+tasks extension (IP §11.4.9 leaves it unpinned); and any proposal to the MCP project (§8).
 
 ## 1. Conventions
 
@@ -112,9 +112,10 @@ The value is the settings object:
 ```
 
 `revision` names this document's revision, as SEP-3392 allows an Experimental extension to do
-("Identifiers and compatibility"). It is the only member. A settings object with any other member,
-or another `revision`, is not this revision's declaration. A party that reads it ignores the entry
-and falls back as §3.4 says. A later revision that adds a member changes `revision`.
+("Identifiers and compatibility"). It is the only member this revision defines. A party ignores any
+other member, so a later optional setting does not break a v0 peer. A settings object with another
+`revision` is not this revision's declaration: a party that reads it ignores the entry and falls
+back as §3.4 says. A change that would break a v0 peer changes `revision`.
 
 The settings object carries no media types, no manifest and no capability count. The manifest is
 already served, the same for every caller, by `evidence_manifest` (ER -04 §11.2.1 / -05 §11.2.1;
@@ -175,14 +176,15 @@ in -04 (posted) and -05 (in tree). The text of ER §11.1, §11.4 and §11.5 is i
 A recorded absence (M8) has no MCP message: it is what the requester records when the window closes
 with nothing in the reply position (ER §4.4). Pending over the HTTP API, with its status resource and
 polling, is ER -04 §11.2.4 / -05 §11.2.4. Over MCP, pending is M7, and the wake (M9, M10) is what
-spares a party polling.
+spares a party polling. A wake can be forged or lost, so a requester still checks the carriage itself
+before it records an absence (ER §11.5).
 
 Request octets and reply octets are carried unchanged (ER §11.1 rule 1). The request digest is
 SHA-256 over the octets decoded from `arguments.request`, never over the JSON text and never over a
 re-encoding (ER -04 §5.2 / -05 §5.3). A reply binds to a request only when its `request_digest` is
 the digest of the octets the requester sent (ER §4.1, §4.2). The vectors check both: the digest
-over the decoded octets of every call, and, in `exchange-request-reencoded`, a call whose octets an
-intermediary changed, so that the responder's digest and the requester's differ (§7).
+over the decoded octets of every call, and, in `exchange-request-reencoded`, a responder that
+digested a re-encoding of them, so that its digest and the requester's differ (§7).
 
 ## 5. Wake
 
@@ -214,8 +216,8 @@ push paths unspecified, and a webhook needs a callback a party without inbound r
 
 **SEP-3415's status.** ER -04 and -05 cite SEP-3415 with "Status: Final, as of commit
 `d0a2822daf2abd9b22c822a1e28af938b1a93320`" (reference `MCP-EVENTS`). The SEP index showed it as
-Final on 2026-12-23, so the ER is not wrong and this document proposes no ER change. The commit pin
-was not re-checked against the repository (§9).
+Final on 2026-12-23, and the SEP file at the pinned commit says Final, so the ER is not wrong and
+this document proposes no ER change.
 
 ## 6. Record side
 
@@ -289,8 +291,8 @@ pinned by SHA-256 in `cases.json` (`sources`):
 
 | Kind | What a case checks | Must-fail cases |
 |---|---|---|
-| `discover` | a `server/discover` result: whether it declares this revision (§3.2) | an extra settings member; another `revision`; no entry |
-| `exchange` | a `tools/call` and its result: the digest of the octets sent and of the octets the call carries, the classification against the media type sent (artifact, refusal, pending, transport condition), and for a reply, that it binds to the octets sent and verifies | the reply altered by one octet in transit; the CBOR reply re-encoded as JSON in transit; the request re-encoded as JSON by an intermediary, so the responder digested other octets; a result with `isError` and text saying the caller is not authorized; a JSON-RPC error |
+| `discover` | a `server/discover` result: whether it declares this revision (§3.2) | another `revision` |
+| `exchange` | a `tools/call` and its result: the digest of the octets sent and of the octets the call carries, the classification against the media type sent (artifact, refusal, pending, transport condition), and for a reply, that it binds to the octets sent and verifies | the reply altered by one octet in transit; the CBOR reply re-encoded as JSON in transit; a responder that digested a JSON re-encoding of the request instead of the octets it received; a result with `isError` and text saying the caller is not authorized; a JSON-RPC error |
 | `carriage` | the same request with and without the client's extension declaration and `_meta`: one digest | none (it is an invariance case) |
 | `wake` | an `events/list` entry and an occurrence against §5 | a payload schema that admits other members; the wake's `data` carries the request octets in an extra member; `eventId` differs from `carriage_id` |
 | `record` | a `references` entry citing a wake (§6.2) | the digest taken with `cursor` included |
@@ -311,7 +313,7 @@ These are choices MCP forces and the ER does not make. None is decided here.
 1. **The identifier.** `org.agentactioncapsule/evidence-request` reuses the namespace of the UCP
    and ACP notes. If the extension were ever taken into MCP's official repositories, MCP's own
    extensions use `io.modelcontextprotocol/...`. SEP-3392 does not let an identifier change with its
-   stage, so moving to that prefix would make a new extension. Naming is an operator decision.
+   stage, so moving to that prefix would make a new extension. The name is not settled.
 2. **Tool binding or dedicated methods.** This revision keeps the ER's two tools and adds no
    method (§2). MCP extensions may define methods (SEP-3415 defines `events/*`). Dedicated methods
    would give a requester a typed error space and keep evidence calls out of a model's tool list.
@@ -332,9 +334,9 @@ These are choices MCP forces and the ER does not make. None is decided here.
 ## 9. What was read, and what was not
 
 Read on 2026-12-23 (UTC): the SEP index <https://modelcontextprotocol.io/seps>; the SEP-3392 page
-in full; the SEP-3415 page up to and through "Webhook-Based Delivery"; the MCP specification
-landing page for 2026-07-28 and `specification/latest`; the MCP Extensions overview. Not re-read:
-SEP-3415's later sections (Error Handling and after) and SEP-2133's page beyond its index row. Not
-checked: that commit `d0a2822daf2abd9b22c822a1e28af938b1a93320`, which the ER pins, is the commit at
-which SEP-3415 became Final. The MCP pages carry no revision date beyond the specification's
+in full; the SEP-3415 page up to and through "Webhook-Based Delivery"; the SEP-3415 file at commit
+`d0a2822daf2abd9b22c822a1e28af938b1a93320`, which the ER pins and where it says "Status: Final"; the
+MCP specification landing page for 2026-07-28 and `specification/latest`; the MCP Extensions
+overview. Not re-read: SEP-3415's later sections (Error Handling and after) and SEP-2133's page
+beyond its index row. The MCP pages carry no revision date beyond the specification's
 `2026-07-28`, so "read on" is the only date this document can give for them.

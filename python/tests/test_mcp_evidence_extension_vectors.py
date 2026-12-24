@@ -11,12 +11,14 @@ The discover, wake and record cases are checked by a small reader written here f
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import subprocess
 import sys
 from pathlib import Path
 
+import cbor2
 import pytest
 
 from agent_action_capsule import evidence_request as er
@@ -45,9 +47,9 @@ def sha256(data: bytes) -> str:
 # --- §3.2: the server's declaration -----------------------------------------------------------
 
 def declares_v0(discover_result: dict) -> bool:
-    """§3.2: the identifier's settings object is exactly {"revision": "v0"}."""
+    """§3.2: the identifier's settings object says revision "v0". Other members are ignored."""
     extensions = discover_result.get("result", {}).get("capabilities", {}).get("extensions", {})
-    return extensions.get(IDENTIFIER) == {"revision": "v0"}
+    return extensions.get(IDENTIFIER, {}).get("revision") == "v0"
 
 
 @pytest.mark.parametrize("case", by_kind("discover"))
@@ -112,6 +114,72 @@ def test_every_must_fail_exchange_is_not_a_verified_reply():
     for case in flagged:
         got = read_exchange(case)
         assert not (got["outcome"] in {"artifact", "refusal"} and got.get("verifies")), case["id"]
+
+
+# --- each must-fail case fails for the reason it states ---------------------------------------
+
+def case_of(case_id: str) -> dict:
+    return next(c for c in CASES if c["id"] == case_id)
+
+
+def reply_of(case: dict, media_type: str) -> bytes:
+    (reply,) = classify_mcp_result(case["result"]["result"], media_type).replies
+    return reply
+
+
+def sent_of(case: dict) -> bytes:
+    return bytes.fromhex(case["sent_request_hex"])
+
+
+def test_the_altered_reply_differs_by_one_artifact_octet():
+    altered, good = (case_of(i) for i in ("exchange-reply-octet-altered", "exchange-artifact-cbor"))
+    before, after = reply_of(good, "application/cbor"), reply_of(altered, "application/cbor")
+    assert len(before) == len(after)
+    assert sum(a != b for a, b in zip(before, after)) == 1
+    with pytest.raises(er.VerificationError, match="artifact does not hash"):
+        er.parse_reply(after, "cbor").verify_for(sent_of(altered), RESPONDER)
+
+
+def test_the_transport_conditions_have_their_stated_shape():
+    denied = case_of("exchange-error-not-authorized")["result"]["result"]
+    assert denied["isError"] is True and "structuredContent" not in denied
+    assert "not authorized" in denied["content"][0]["text"]
+    error = case_of("exchange-jsonrpc-error")["result"]
+    assert "error" in error and "result" not in error
+    relabeled = case_of("exchange-reply-reencoded-json")
+    assert relabeled["sent_media_type"] == "application/cbor"
+    # Under its own label it is a good reply to the request sent: only the label stops it.
+    er.parse_reply(reply_of(relabeled, "application/json"), "json").verify_for(sent_of(relabeled), RESPONDER)
+
+
+def test_the_rehashing_responder_digested_a_re_encoding_of_what_it_received():
+    case, good = (case_of(i) for i in ("exchange-request-reencoded", "exchange-artifact-cbor"))
+    assert case["call"]["params"]["arguments"] == good["call"]["params"]["arguments"]
+    envelope = er.parse_reply(reply_of(case, "application/cbor"), "cbor")
+    envelope.verify_for(jcs(cbor2.loads(sent_of(case))), RESPONDER)
+    with pytest.raises(er.VerificationError, match="request_digest"):
+        envelope.verify_for(sent_of(case), RESPONDER)
+
+
+def test_the_other_must_fail_cases_differ_from_a_passing_case_in_one_thing():
+    settings = case_of("discover-other-revision")["input"]["result"]["capabilities"]["extensions"]
+    assert settings[IDENTIFIER] == {"revision": "v1"}
+
+    expected = json.loads(json.dumps(case_of("wake-listing")["listing"]))
+    del expected["payloadSchema"]["additionalProperties"]
+    assert case_of("wake-listing-open-payload")["listing"] == expected
+
+    (good,) = case_of("wake-poll-occurrence")["poll_result"]["result"]["events"]
+    (carries,) = case_of("wake-carries-request")["poll_result"]["result"]["events"]
+    request = sent_of(case_of("exchange-artifact-cbor"))
+    encoded = base64.urlsafe_b64encode(request).rstrip(b"=").decode("ascii")
+    assert carries == dict(good, data=dict(good["data"], request=encoded))
+    (renamed,) = case_of("wake-event-id-differs")["poll_result"]["result"]["events"]
+    assert renamed == dict(good, eventId="e-77")
+
+    cited, with_cursor = (case_of(i) for i in ("record-cites-wake", "record-digest-with-cursor"))
+    assert with_cursor["occurrence"] == cited["occurrence"]
+    assert with_cursor["reference"] == dict(cited["reference"], digest=sha256(jcs(cited["occurrence"])))
 
 
 # --- §2, ER §11.1 rule 4: the client's declaration is carriage ---------------------------------

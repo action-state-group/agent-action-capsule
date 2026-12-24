@@ -116,8 +116,8 @@
         ]
       },
       "id": "discover-extra-member",
-      "must_fail": true,
-      "description": "MUST FAIL: a settings member this revision does not define. Not this revision's declaration.",
+      "must_fail": false,
+      "description": "A settings member this revision does not define. It is ignored: still this revision's declaration (§3.2).",
       "input": {
         "jsonrpc": "2.0",
         "id": 1,
@@ -139,7 +139,7 @@
         }
       },
       "expect": {
-        "declares_v0": false
+        "declares_v0": true
       }
     },
     {
@@ -788,7 +788,7 @@
         ]
       },
       "must_fail": true,
-      "description": "MUST FAIL: an intermediary re-encoded the CBOR request as JCS JSON in transit, and the responder digested the octets it received (IP carriage-mcp-rehashes-json). The received digest is not the sent one; the envelope verifies on its own (self_verifies) and does not bind to the octets sent.",
+      "description": "MUST FAIL: the responder received the CBOR request unchanged and digested a JCS JSON re-encoding of it (IP carriage-mcp-rehashes-json). The envelope verifies on its own (self_verifies) and does not bind to the octets sent.",
       "sent_request_hex": "a4656e6f6e636576323032362d31302d31325430303a30303a31305a2f636770726f66696c657265766964656e63652d696e7465726f702f33677375626a656374a1667265636f726478403266626462393562646562613632663934396263623630323630363166636436366330323135323361333965353866633264653163643434666636333132343468636f766572616765a16c65787065637465645f70696e784064613766333564333265376461343936366262616436663834313133346331353363333838313164376461363536613533373431353961323963376364386637",
       "sent_media_type": "application/cbor",
       "call": {
@@ -808,8 +808,8 @@
           },
           "name": "evidence_request",
           "arguments": {
-            "request": "eyJjb3ZlcmFnZSI6eyJleHBlY3RlZF9waW4iOiJkYTdmMzVkMzJlN2RhNDk2NmJiYWQ2Zjg0MTEzNGMxNTNjMzg4MTFkN2RhNjU2YTUzNzQxNTlhMjljN2NkOGY3In0sIm5vbmNlIjoiMjAyNi0xMC0xMlQwMDowMDoxMFovYyIsInByb2ZpbGUiOiJldmlkZW5jZS1pbnRlcm9wLzMiLCJzdWJqZWN0Ijp7InJlY29yZCI6IjJmYmRiOTViZGViYTYyZjk0OWJjYjYwMjYwNjFmY2Q2NmMwMjE1MjNhMzllNThmYzJkZTFjZDQ0ZmY2MzEyNDQifX0",
-            "media_type": "application/json"
+            "request": "pGVub25jZXYyMDI2LTEwLTEyVDAwOjAwOjEwWi9jZ3Byb2ZpbGVyZXZpZGVuY2UtaW50ZXJvcC8zZ3N1YmplY3ShZnJlY29yZHhAMmZiZGI5NWJkZWJhNjJmOTQ5YmNiNjAyNjA2MWZjZDY2YzAyMTUyM2EzOWU1OGZjMmRlMWNkNDRmZjYzMTI0NGhjb3ZlcmFnZaFsZXhwZWN0ZWRfcGlueEBkYTdmMzVkMzJlN2RhNDk2NmJiYWQ2Zjg0MTEzNGMxNTNjMzg4MTFkN2RhNjU2YTUzNzQxNTlhMjljN2NkOGY3",
+            "media_type": "application/cbor"
           }
         }
       },
@@ -828,7 +828,7 @@
       },
       "expect": {
         "sent_digest": "3b8720405ccad566b78f332b4e7257a9e47167e9e53d7e865a713ac024c8ba44",
-        "received_digest": "9510b0a5de26149059346f22c5994cc7df71ed57784f4c8e27456679975588d0",
+        "received_digest": "3b8720405ccad566b78f332b4e7257a9e47167e9e53d7e865a713ac024c8ba44",
         "outcome": "artifact",
         "reply_sha256": "da4159401e9481f83482a518a200dd9a07f416d1be3ac19613e3d103ee79527c",
         "binds": false,
