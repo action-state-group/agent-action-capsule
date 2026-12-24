@@ -16,12 +16,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ._common import (
-    PROFILE_ID,
     FAIL,
     MEDIA_CBOR,
     MEDIA_JSON,
     NOT_CHECKED,
     PASS,
+    PROFILE_ID,
     PropertyReport,
     b64_any_decode,
     b64url_decode,
