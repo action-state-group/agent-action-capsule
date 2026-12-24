@@ -21,6 +21,7 @@ repository reads them any longer. It is `evidence-interop/2` with these changes 
   `record-header` (§6.2.3).
 - A request that names no profile is refused (§3.3).
 - An Evidence Contract's obligation requirement has one shape, the native one (§11.3.2) [P-76].
+- The manifest has `request_url`, required when it lists `http`, and `requester_auth` (§11.4.2) [P-71].
 
 This document states `evidence-interop/3` in full.
 
@@ -2729,7 +2730,7 @@ profile fixes one manifest object and serves it unchanged over every carriage [P
 | `derivations` | OPTIONAL | array of derivation identifiers (§5.2) that any requester may name [ER §10] |
 | `bindings` | REQUIRED | array of binding tokens: `evidence-request/1` (the native stream), `http`, `a2a`, `mcp` [P-41] |
 | `refusal_policy` | OPTIONAL | `uniform` or `specific` [P-41] |
-| `request_url` | REQUIRED when `bindings` lists `http` | the URL a requester POSTs its requests to, as a text string [P-71] |
+| `request_url` | REQUIRED when `bindings` lists `http` | the URL a requester POSTs its requests to: an absolute `https` or `http` URI, as a text string [P-71] |
 | `requester_auth` | OPTIONAL | `accepted` or `required`; absent means the responder authenticates no requester [P-71] |
 | `retention` | OPTIONAL | a URI, as a text string, where the responder's retention commitments can be fetched [ER §9, §10] |
 
@@ -3146,7 +3147,7 @@ the one obligation shape against the pinned schema: a native obligation requirem
 | `refusal-no-profile-verifies`, `refusal-no-profile-policy-digest-unbound`, `refusal-no-profile-policy-digest-signed` | a request that names no profile and its ERV A7 refusal: with no `policy_digest`, with one outside the signature (every property `PASS`, and the member binds nothing), and with one inside it (`refusal_signature` `FAIL`) | §3.3, §6.3, P-69, P-74 |
 | `refusal-unimplemented-identifier-policy-digest-unbound`, `-signed`, `-not-a-digest` | a request for an identifier the verifier does not implement, answered by an ERV A7 refusal with a `policy_digest` outside the signature (every property `PASS`, and the member binds nothing), by the signing input of §6.3 with `policy_digest` (`PASS`), and by that input over a `policy_digest` that is not a digest (`refusal_signature` `FAIL`) | §5.2, §6.3, P-69 |
 | `carriage-manifest-http-not-jcs`, `carriage-manifest-http-wrong-media-type`, `carriage-manifest-http-duplicate-member`, `carriage-manifest-http-differs` | the manifest fetched over HTTP, pretty-printed instead of in JCS or served as `text/plain` (that copy's `manifest_form` `FAIL`, `manifest_consistency` `PASS`), with a repeated member name (both `FAIL`), and another manifest (`manifest_consistency` `FAIL`); `carriage-invariance` gains the HTTP copy | §11.4.2, §11.4.7, §11.4.8, P-70 |
-| `carriage-manifest-http-request-url`, `-requester-auth-required`, `-no-request-url`, `-requester-auth-unknown`, `-requester-auth-unknown-profile`, `-request-url-older-profile` | a manifest that lists `http`: with `request_url` and either `requester_auth` token (`manifest_form` `PASS`), with no `request_url` or an unknown token (`FAIL`), and with an unimplemented identifier listed (`NOT_CHECKED`) | §11.4.2, §11.4.7, P-71 |
+| `carriage-manifest-http-request-url`, `-requester-auth-required`, `-no-request-url`, `-requester-auth-unknown`, `-requester-auth-unknown-profile`, `-request-url-older-profile`, `-request-url-not-a-url` | a manifest that lists `http`: with `request_url` and either `requester_auth` token (`manifest_form` `PASS`), with no `request_url`, one that is no absolute URI or an unknown token (`FAIL`), and with an unimplemented identifier listed (`NOT_CHECKED`) | §11.4.2, §11.4.7, P-71 |
 
 Two record formats that §11.1.9 and §11.2.7 leave to this section are fixed for the vectors
 only, and are not registered:
@@ -3197,8 +3198,8 @@ Each is a requirement this profile adds that no pinned document states. Each is 
 a later draft revision.
 
 P-1 to P-73 are carried over from the superseded revisions: P-1 to P-64 from `evidence-interop/0`,
-P-65 to P-68 from `evidence-interop/1`, and P-69 to P-73 from `evidence-interop/2`. Where one records
-how a revision came to be, as P-8, P-31, P-64 to P-66 and P-69 to P-73 do, it is kept as written, and
+P-65 to P-68 from `evidence-interop/1`, and P-69 to P-73 from `evidence-interop/2`, P-71 rewritten here. Where one records
+how a revision came to be, as P-8, P-31, P-64 to P-66, P-69, P-70, P-72 and P-73 do, it is kept as written, and
 "this revision" there is the revision it came from. P-74 lists what `evidence-interop/3` changes, and
 where an earlier entry says otherwise, P-74 decides. P-75 is the leaf, and P-76 the obligation shape.
 
@@ -3668,6 +3669,8 @@ where an earlier entry says otherwise, P-74 decides. P-75 is the leaf, and P-76 
     `evidence-interop/0`.
   - An envelope naming another identifier than the one sent is a mismatch before it is an unknown
     version (P-56).
+  - The manifest gains `request_url`, required when it lists `http`, and `requester_auth`, so
+    `manifest_form` can differ for the same manifest (§11.4.2, P-71).
   - Every signed object that names the identifier names `evidence-interop/3`. The signing inputs, the
     refusal's included, are those of `evidence-interop/2`.
 

@@ -10,6 +10,7 @@ absent. The replies found are then verified like any other (``InteropVerifier``)
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -190,6 +191,10 @@ def manifest_from_http(body: bytes, media_type: str) -> tuple[Any, bool]:
     return value, essence == MEDIA_JSON and jcs_or_none(value) == body
 
 
+# An absolute http or https URI with a host: no network module is needed to say so.
+_HTTP_URI = re.compile(r"https?://(?:[^\s/?#@]*@)?(?:\[[0-9A-Fa-f:.]+\]|[^\s/?#@:\[\]]+)(?::[0-9]*)?(?:[/?#]\S*)?")
+
+
 def manifest_form(manifest: Any, profiles_implemented: frozenset,
                   recipient_specific: frozenset = frozenset()) -> PropertyReport:
     """``manifest_form`` (§11.4.7): required members, value forms, sorted unique arrays, and
@@ -201,6 +206,11 @@ def manifest_form(manifest: Any, profiles_implemented: frozenset,
     missing = _MANIFEST_REQUIRED - set(manifest)
     if missing:
         return PropertyReport("manifest_form", FAIL, method, f"required members are absent: {sorted(missing)}")
+    # §11.4.2: the HTTP members exist only for a manifest that lists this profile (P-71).
+    members = _MANIFEST_MEMBERS
+    profiles = manifest["profiles"]
+    if isinstance(profiles, list) and PROFILE_ID in profiles:
+        members = members | _HTTP_MEMBERS
     for name, value in manifest.items():
         if name in _ARRAY_MEMBERS or not isinstance(value, str):
             # §11.4.2: the list members are non-empty arrays of text, sorted and unique; any
@@ -208,17 +218,18 @@ def manifest_form(manifest: Any, profiles_implemented: frozenset,
             if not (isinstance(value, list) and value and all(isinstance(x, str) for x in value)):
                 return PropertyReport("manifest_form", FAIL, method,
                                       f"{name} is not of its §11.4.2 form (no number, boolean or map)")
-            if name in (_MANIFEST_MEMBERS | _HTTP_MEMBERS) and name not in _ARRAY_MEMBERS:
+            if name in members and name not in _ARRAY_MEMBERS:
                 return PropertyReport("manifest_form", FAIL, method, f"{name} is not a text string")
             if not _sorted_unique(value):
                 return PropertyReport("manifest_form", FAIL, method, f"{name} is not sorted by code point, unique")
     if recipient_specific & set(manifest.get("derivations") or []):
         return PropertyReport("manifest_form", FAIL, method, "derivations lists a recipient-specific derivation")
-    members = _MANIFEST_MEMBERS
-    if PROFILE_ID in manifest["profiles"]:
-        members = members | _HTTP_MEMBERS
-        if "http" in manifest["bindings"] and "request_url" not in manifest:
-            return PropertyReport("manifest_form", FAIL, method, "bindings lists http and request_url is absent")
+    if "request_url" in members:
+        if "request_url" not in manifest:
+            if "http" in manifest["bindings"]:
+                return PropertyReport("manifest_form", FAIL, method, "bindings lists http and request_url is absent")
+        elif not _HTTP_URI.fullmatch(manifest["request_url"]):
+            return PropertyReport("manifest_form", FAIL, method, "request_url is not an absolute http(s) URI")
     extra = set(manifest) - members
     unknown_tokens = (set(manifest["subject_forms"]) - _SUBJECT_FORMS) | (set(manifest["bindings"]) - _BINDINGS)
     if manifest.get("refusal_policy") not in (None, "uniform", "specific"):

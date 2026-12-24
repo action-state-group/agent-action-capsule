@@ -1623,12 +1623,15 @@ def carriage_cases() -> list[dict]:
          "NOT_CHECKED", "has an unknown requester_auth and lists an identifier that is not implemented"),
         ("request-url-older-profile", {"request_url": url, "profiles": ["evidence-interop/2"]}, "NOT_CHECKED",
          "lists only evidence-interop/2, which does not define request_url and is not implemented"),
+        ("request-url-not-a-url", {"request_url": "not a URL"}, "FAIL",
+         "has a request_url that is not an absolute http or https URI"),
     ):
         m = dict(served, **members)
         out.append(case(
             "carriage-manifest-http-" + name,
             f"§11.4.2: the manifest {what}. manifest_form {form} for every copy; manifest_consistency PASS.",
-            carried(None, None, None, {"a2a_extension": dict(card_entry, params=m),
+            carried(None, None, None, {"a2a_extension": dict(
+                card_entry, params=m, description=f"Evidence request exchange, profile {m['profiles'][0]}."),
                                        "mcp_evidence_manifest": dict(mcp_manifest, structuredContent=m),
                                        "http_well_known": http_manifest(m)}),
             {}, [], {"caller_invariance": "NOT_CHECKED"},
@@ -1636,6 +1639,7 @@ def carriage_cases() -> list[dict]:
                                      "mcp_evidence_manifest": {"manifest_form": form},
                                      "http_well_known": {"manifest_form": form},
                                      "manifest_consistency": "PASS"}}))
+        out[-1]["cites"] = ["§11.4.2", *cites]
     return out
 
 

@@ -823,13 +823,16 @@ class Verifier:
             return "FAIL"
         listed = PROFILE in m["profiles"]
         if listed:
-            if "http" in m["bindings"] and "request_url" not in m:
-                return "FAIL"
             allowed |= {"request_url", "requester_auth"}
+            if "request_url" not in m:
+                if "http" in m["bindings"]:
+                    return "FAIL"
+            elif not re.fullmatch(r"https?://[^\s/?#]+[^\s]*", str(m["request_url"])):
+                return "FAIL"
         for k, v in m.items():
             if isinstance(v, str):
                 continue
-            if k in ("request_url", "requester_auth"):
+            if listed and k in ("request_url", "requester_auth"):
                 return "FAIL"
             if not (isinstance(v, list) and v and all(isinstance(x, str) for x in v) and v == sorted(set(v))):
                 return "FAIL"
