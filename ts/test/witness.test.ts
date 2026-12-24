@@ -984,3 +984,121 @@ describe("registration time", () => {
     });
   });
 });
+
+describe("receipt continuity", () => {
+  // The signed checkpoint statement: tag 18, {1: -8}, {}, "abc", no signature
+  // (the caller verified it; continuity reads its signing bytes only).
+  const cose = hexToBytes("d28443a10127a04361626340");
+  const digestHex = createHash("sha256")
+    .update(
+      producerEnvelopeSigningBytes(
+        hexToBytes("a10127"),
+        new TextEncoder().encode("abc"),
+      ),
+    )
+    .digest("hex");
+  const claim = (status: string, digest = `5820${digestHex}`) =>
+    `3a0001000182${status}${digest}`;
+
+  /** An EdDSA receipt over `leaf`, its protected header holding `claimHex`. */
+  function stamp(leaf: Uint8Array, claimHex: string): string {
+    const top = new Uint8Array(
+      createHash("sha256")
+        .update(concat(Uint8Array.of(0), leaf))
+        .digest(),
+    );
+    const protectedBytes = hexToBytes(
+      `${claimHex === "" ? "a2" : "a3"}012719018b01${claimHex}`,
+    );
+    const length =
+      protectedBytes.length < 24
+        ? [0x40 + protectedBytes.length]
+        : [0x58, protectedBytes.length];
+    const signature = new Uint8Array(
+      sign(
+        null,
+        producerEnvelopeSigningBytes(protectedBytes, top),
+        ed25519.privateKey,
+      ),
+    );
+    return Buffer.from(
+      concat(
+        Uint8Array.of(0xd2, 0x84, ...length),
+        protectedBytes,
+        unprotected,
+        hexToBytes("f6"),
+        Uint8Array.of(0x58, signature.length),
+        signature,
+      ),
+    ).toString("base64");
+  }
+
+  async function read(
+    binding: "cll" | "scrapi",
+    claimHex: string,
+    prevSize = 2,
+    checkpointCose: Uint8Array | null = cose,
+  ) {
+    const checkpoint: SignedCheckpointFields = {
+      log_id: "log:a",
+      mmr_size: 4,
+      root: "ab".repeat(32),
+      key_id: "cd".repeat(32),
+      timestamp: "2026-10-15T00:00:00Z",
+      prev_size: prevSize,
+      prev_root: "",
+    };
+    const entry = createHash("sha256")
+      .update(hexToBytes(await checkpointDigest(checkpoint)))
+      .digest("hex");
+    const leaf =
+      binding === "cll"
+        ? hexToBytes(entry)
+        : new Uint8Array(createHash("sha256").update(cose).digest());
+    return verifyReceipt(
+      checkpoint,
+      {
+        ts_url: binding === "cll" ? "https://w.example" : "scrapi+https://s",
+        entry_hash: entry,
+        receipt_b64: stamp(leaf, claimHex),
+      },
+      spki(ed25519.publicKey),
+      checkpointCose ?? undefined,
+    );
+  }
+
+  it.each(["cll", "scrapi"] as const)(
+    "reports what a %s receipt asserts",
+    async (binding) => {
+      const cases = [
+        [claim("01"), 2, "checked"],
+        [claim("00"), 0, "first_checkpoint"],
+        [claim("00"), 2, "not_asserted"],
+        [claim("02"), 2, "not_asserted"],
+        [claim("20"), 2, "not_asserted"],
+        [claim("01", `5820${"00".repeat(32)}`), 2, "not_asserted"],
+        [claim("01", "4100"), 2, "not_asserted"],
+        ["3a0001000101", 2, "not_asserted"],
+        ["", 2, "not_asserted"],
+      ] as const;
+      for (const [claimHex, prevSize, want] of cases)
+        expect(await read(binding, claimHex, prevSize), claimHex).toMatchObject(
+          { ok: true, continuity: want },
+        );
+    },
+  );
+
+  it("asserts nothing without a readable checkpoint statement", async () => {
+    // A SCRAPI receipt's leaf is the statement, so only a CLL one passes.
+    for (const bad of [
+      null,
+      hexToBytes("00"),
+      hexToBytes("ff"),
+      cose.subarray(1), // untagged
+    ])
+      expect(await read("cll", claim("01"), 2, bad)).toMatchObject({
+        ok: true,
+        continuity: "not_asserted",
+      });
+  });
+});

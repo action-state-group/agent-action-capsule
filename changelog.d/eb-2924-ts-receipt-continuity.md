@@ -1,0 +1,1 @@
+- TypeScript: a witness receipt result now says what the Receipt asserts about continuity (`continuity`: `not_asserted`, `first_checkpoint` or `checked`), as Go's `witness.Continuity` does. A fact for the caller, not a verdict: statuses and reasons are unchanged.
