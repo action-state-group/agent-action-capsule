@@ -10,6 +10,8 @@
 
 - **Breaking.** A `composed/v1` carried History is checked under `evidence-interop/3` only; an envelope naming a superseded identifier is `signature_unverified`. ([#1023](https://github.com/action-state-group/agent-action-capsule/issues/1023))
 
+- The canonicalizer's float and unsafe-integer errors name the field's JSON path (`float at $.a.b[1]: ...`); before, the path was empty. A member name that is empty or holds `.`, `[`, `]`, a quote, a backslash or a control character is written quoted (`$["a.b"]`). The same holds in Go (`go/canonical`). ([capsule-evidence#1204](https://github.com/action-state-group/capsule-evidence/issues/1204))
+
 - docs: `README.md` names `checkpointed-local-log` 0.14, the version the `bundle` feature depends on, as the source of `bundle::TrustedKey`.
 
 - The crate verifies a person signature (`spec/person-signature-v0.md` §6) behind the new
