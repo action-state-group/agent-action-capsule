@@ -7,20 +7,20 @@ refusal, or the requester's own record that nothing arrived.
 
 | Module | What |
 | --- | --- |
-| `request` | parse a request in its JSON or CBOR binding (CBOR in core deterministic encoding only, 0.0.4) and check it: the six subject forms and -03's `checkpoint_range`, exactly one coverage member, the optional fields; the exact refusal reason when it is not well formed; `encode_cbor` writes a request map in that encoding (unreleased) |
+| `request` | parse a request in its JSON or CBOR binding (CBOR in core deterministic encoding only, 0.0.4) and check it: the six subject forms and -03's `checkpoint_range`, exactly one coverage member, the optional fields; the exact refusal reason when it is not well formed; `encode_cbor` writes a request map in that encoding |
 | `digest` | the request digest: SHA-256 over the bytes as received |
 | `resolve` | exact-match resolution against a responder's holdings (the `Responder` trait): the anchor to serve under, or the most specific refusal reason |
-| `refusal` | sign a refusal; check a received one (signature, registry and conformance, reported separately); under `evidence-interop/3`, sign and check one with a signed `policy_digest` (unreleased) |
+| `refusal` | sign a refusal; check a received one (signature, registry and conformance, reported separately); under `evidence-interop/3`, sign and check one with a signed `policy_digest` |
 | `outcome` | the one state an interaction is recorded as; a signed refusal is never an absence, and silence is never a refusal |
 | `invariance` | caller invariance: the same subject under the same anchor gives the same bytes |
 | `retention` | retention commitments and the breach table |
-| `unavailable_window` (unreleased) | -02 §4.7 unavailable-window statements: which ones a reader recognizes (well formed, signed by the responder, registered by an accepted receipt), and how it shows an absence one covers |
+| `unavailable_window` | -02 §4.7 unavailable-window statements: which ones a reader recognizes (well formed, signed by the responder, registered by an accepted receipt), and how it shows an absence one covers |
 | `receipt` (0.0.3) | check RFC 9162 Ed25519 receipt form and authenticate any matching inclusion proof under a pinned service key |
-| `envelope` (0.2.0) | the interop profile's artifact envelope (`evidence-interop/3` §6.2): sign it, encode it in either binding, read a reply as carried, and accept it as a responder's answer to your request; carry unsigned `witness_receipts` beside it (unreleased) |
+| `envelope` (0.2.0) | the interop profile's artifact envelope (`evidence-interop/3` §6.2): sign it, encode it in either binding, read a reply as carried, and accept it as a responder's answer to your request; carry unsigned `witness_receipts` beside it |
 | `cll_material` (0.2.0, feature `cll`) | check the Checkpointed Local Log verification material an envelope carries (profile §6.2.1, `anchor_inclusion`): the checkpoint, its own consistency proof and the artifact's inclusion |
-| `record_payload` (unreleased, feature `cll`) | a requester's whole check of a reply to a `record_payload/1` request (`spec/REGISTRY.md`, profile §6.2.3): the refusal, or the envelope, its log material and the payload bytes |
-| `acceptance` (unreleased, feature `acceptance`) | the interop profile's acceptance records and receipts (§11.1): sign them, read them as both parties must, and evaluate the §11.1.7 properties and the §11.1.8 finding. The profile's, not the request protocol's; it lives beside the profile's envelope |
-| `controller_binding` (unreleased, feature `controller-binding`) | Controller Binding v0 (`spec/controller-binding-v0.md`), which the profile's issuer independence uses (§6.7.4): a binding record's properties, with `ed25519`, `bip340` (Nostr) and `p256` keys, revocation statements and a revocation list declared complete, whether the binding applies to a pair, and the `issuer_independence` it gives |
+| `record_payload` (feature `cll`) | a requester's whole check of a reply to a `record_payload/1` request (`spec/REGISTRY.md`, profile §6.2.3): the refusal, or the envelope, its log material and the payload bytes |
+| `acceptance` (feature `acceptance`) | the interop profile's acceptance records and receipts (§11.1): sign them, read them as both parties must, and evaluate the §11.1.7 properties and the §11.1.8 finding. The profile's, not the request protocol's; it lives beside the profile's envelope |
+| `controller_binding` (feature `controller-binding`) | Controller Binding v0 (`spec/controller-binding-v0.md`), which the profile's issuer independence uses (§6.7.4): a binding record's properties, with `ed25519`, `bip340` (Nostr) and `p256` keys, revocation statements and a revocation list declared complete, whether the binding applies to a pair, and the `issuer_independence` it gives |
 
 **Features.** None is on by default: with no features the crate is the
 protocol core (every module above except `receipt`, `cll_material`,
@@ -34,13 +34,13 @@ ECDSA P-256.
 For the protocol core:
 
 ```toml
-evidence-request = "0.12"
+evidence-request = "0.13"
 ```
 
 Or, with the CLL material checks:
 
 ```toml
-evidence-request = { version = "0.12", features = ["cll"] }
+evidence-request = { version = "0.13", features = ["cll"] }
 ```
 
 ```rust
