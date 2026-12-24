@@ -141,14 +141,16 @@ This profile adds:
   for the request, carrying its `request_digest` under a signature that verifies with the key
   the requester trusts for that responder (`responder_trust`, §7.2), and that fails a check or a limit on what was signed [P-21]. It is not a
   fourth outcome.
-- **Unverified reply:** a reply that carries `artifact_digest` or `reason` and is not so
-  authenticated, or a reply the requester refuses unread because it exceeds the requester's size
-  limits. It is not an outcome, it never counts as the responder having answered, and it leaves
+- **Unverified reply:** a reply that is not so authenticated, unless it decodes cleanly to an
+  object carrying neither `artifact_digest` nor `reason` (a transport condition), or a reply the
+  requester refuses unread because it exceeds the requester's size limits. A reply that does not
+  decode cleanly (an HTML error page in the reply position, a repeated member, bytes after the
+  object) is one. It is not an outcome, it never counts as the responder having answered, and it leaves
   the request pending (§6.4) [P-21]. A reply the requester could not check for a reason of its own,
   such as a missing key or a failed read or write, is not thereby unverified.
 - **Message type:** a reply object carrying `artifact_digest` is an envelope (§6.2), and one
   carrying `reason` is a refusal (§6.3). One carrying both is an unverified reply. A
-  reply carrying neither is not a response under this profile. It is a transport condition
+  reply that decodes cleanly to an object carrying neither is not a response under this profile. It is a transport condition
   (§9.2): the request stays pending, then becomes an absence [P-21].
 
 ## 2. Roles and the exchange, in one paragraph
@@ -1408,7 +1410,7 @@ A transport condition is never a refusal, and no party manufactures a refusal fr
 | connection failure, reset, or timeout inside the waiting window | pending [ER §4.3; ERV A8] |
 | the same, with the window closed and no answer received | recorded absence [ER §4.4] |
 | peer does not offer the `evidence-request/1` subprotocol | absence once the window closes, never `policy_declined` [ER §10] |
-| HTTP error status with no signed refusal body | pending, then absence; never a refusal [ER §10]. A body carrying `artifact_digest` or `reason` that is not authenticated is an unverified reply (§1, §6.4) |
+| HTTP error status with no signed refusal body | pending, then absence; never a refusal [ER §10]. A body in the reply position that is not authenticated is an unverified reply unless it decodes cleanly to an object with neither member (§1, §6.4) |
 | HTTP response carrying a signed refusal | a refusal: a successful transport exchange carrying a refusal answer [ER §10] |
 
 In the HTTP binding a responder SHOULD send a refusal with a success status (`200`) and a JSON
@@ -3301,7 +3303,8 @@ where an earlier entry says otherwise, P-74 decides. P-75 is the leaf, and P-76 
   closes is `reply_failed_verification`, never an absence (§1, §6.4). So an unauthenticated
   message can neither become an outcome nor shut out the real answer, and a later record cannot
   say that nothing came back. The message type is decided by `artifact_digest` or `reason`. A reply
-  with neither is a transport condition (§1).
+  that decodes cleanly to an object with neither is a transport condition; any other that is not
+  authenticated, an undecodable one included, is unverified (§1).
 - **P-22** HTTP requests under this profile are always POST with a body (§6.1). ER -01 already says
   that a GET is not an artifact response and that a requester needing the request binding sends
   a POST (ER §10); this profile makes it the only form.
