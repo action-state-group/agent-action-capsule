@@ -1,1 +1,0 @@
-- docs: `CONFORMANCE.md` states what an implementation must match to claim conformance to each draft: the vector sets, the fields that count, the independent runs on public record, the gaps, and a run-record template.

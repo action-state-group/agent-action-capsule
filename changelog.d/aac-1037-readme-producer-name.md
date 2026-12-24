@@ -1,1 +1,0 @@
-- docs: `README.md` names the producer by its current repository and package, capsule-evidence (formerly capsule-emit), and links the current repository.
