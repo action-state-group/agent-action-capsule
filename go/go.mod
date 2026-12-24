@@ -2,6 +2,8 @@ module github.com/action-state-group/agent-action-capsule/go
 
 go 1.27.0
 
+toolchain go1.27.5
+
 require (
 	filippo.io/edwards25519 v1.2.0
 	github.com/action-state-group/checkpointed-local-log/go v0.11.1-0.20261224033646-e84e41b5784e

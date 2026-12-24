@@ -79,10 +79,13 @@ the package it builds against the released version its manifest declares.
 
 ## Other artifacts
 
-- **Go:** an admin pushes `go/v<version>`, only after
-  `python3 scripts/check_released_cll.py --go` passes on that commit: it refuses
-  a `go.mod` that requires an unreleased checkpointed-local-log. A bad release
-  can only be withdrawn with a `retract` directive in a later version.
+- **Go:** an admin pushes `go/v<version>`, only after both of these pass on that
+  commit. `python3 scripts/check_released_cll.py --go` refuses a `go.mod` that
+  requires an unreleased checkpointed-local-log. From `go/`,
+  `bash ../.github/scripts/govulncheck.sh` refuses a reachable known
+  vulnerability; it needs the vulnerability database, so it also fails while
+  `vuln.go.dev` is unreachable. A bad release can only be withdrawn with a
+  `retract` directive in a later version.
 - **Conformance vectors:** run `vectors-release.yml`, which creates
   `vectors/v<version>`.
 
