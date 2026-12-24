@@ -14,6 +14,7 @@
 //! | `bundle` (feature `bundle`) | Evidence Bundle v2; strict verification with feature `strict` | `go/bundle` |
 //! | `witness` (feature `strict`) | witness receipts in `checkpoint.witnesses` | (Python `witness`) |
 //! | `inference_history` (feature `inference-history`) | inference-service history, Standard level (the company copy of `inference-service-history-profile-v0.md`) | none yet |
+//! | `person_signature` (feature `person-signature`) | verification of a person signature (`spec/person-signature-v0.md` §6) | none yet |
 //! | `settlement` (feature `settlement`) | two-party settlement records (`draft-mih-agent-settlement-records-01`) | (Python `settlement`) |
 //!
 //! Decode capsules with [`verify::decode_capsule_json`], not `serde_json`'s
@@ -30,6 +31,8 @@ pub mod envelope;
 #[cfg(feature = "inference-history")]
 pub mod inference_history;
 mod json;
+#[cfg(feature = "person-signature")]
+pub mod person_signature;
 mod references;
 pub mod registries;
 pub mod verify;
