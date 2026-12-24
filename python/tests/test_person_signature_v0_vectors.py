@@ -16,6 +16,7 @@ from __future__ import annotations
 import ast
 import base64
 import binascii
+import copy
 import hashlib
 import json
 import re
@@ -289,7 +290,7 @@ def _check_one(ps: dict, inp: dict, skip: frozenset[str]) -> dict:
             return fail("wrong challenge")
     if "origin" not in skip and cd.get("origin") not in inp["allowed_origins"]:
         return fail("origin not allowed")
-    if "cross_origin" not in skip and (cd.get("crossOrigin", False) is not False or "topOrigin" in cd):
+    if "cross_origin" not in skip and (cd.get("crossOrigin") is True or "topOrigin" in cd):
         if cd.get("topOrigin") not in inp["allowed_top_origins"]:
             return fail("cross-origin")
     # 6. Authenticator data.
@@ -379,6 +380,19 @@ def test_policy_negatives_are_correctly_signed():
 @pytest.mark.parametrize("check", CHECKS)
 def test_every_defective_evaluator_is_caught(check):
     assert any(evaluate(c, frozenset({check})) != expected(c) for c in CASES), check
+
+
+@pytest.mark.parametrize("value, reason", [(True, "cross-origin"), (None, "bad signature"), ("true", "bad signature"),
+                                          (1, "bad signature")])
+def test_only_a_true_cross_origin_is_cross_origin(value, reason):
+    # PS §6.2 step 5. The changed client data no longer matches the signature, so a value that is
+    # not cross-origin gets past step 5 and fails at step 7.
+    case = copy.deepcopy(next(c for c in CASES if c["id"] == "valid-client-data-not-compact"))
+    ps = candidates(case, frozenset())[0]
+    cd = json.loads(b64u_decode(ps["proof"]["client_data_json"]))
+    cd["crossOrigin"] = value
+    ps["proof"]["client_data_json"] = base64.urlsafe_b64encode(json.dumps(cd).encode()).rstrip(b"=").decode()
+    assert check_one(ps, case["inputs"])["reason"] == reason
 
 
 def test_verification_is_repeatable_and_order_free():
