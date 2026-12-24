@@ -131,7 +131,7 @@ function inputs(c: Case): {
 }
 
 describe("controller-binding-v0 vectors", () => {
-  it("has 65 cases", () => expect(corpus.cases).toHaveLength(65));
+  it("has 66 cases", () => expect(corpus.cases).toHaveLength(66));
   for (const c of corpus.cases)
     it(c.id, async () => {
       const { keys, times } = inputs(c);

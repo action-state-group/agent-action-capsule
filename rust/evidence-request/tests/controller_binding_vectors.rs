@@ -1,5 +1,5 @@
 //! The Controller Binding v0 conformance vectors
-//! (`vectors/controller-binding-v0/vectors.json`, all 65 cases), read in
+//! (`vectors/controller-binding-v0/vectors.json`, all 66 cases), read in
 //! place and checked against the directory's `SHA256SUMS` first.
 //!
 //! Every case runs from its inputs alone, and every member of its
@@ -23,7 +23,7 @@ use evidence_request::time::{parse_utc, UtcTime};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-const CASES: usize = 65;
+const CASES: usize = 66;
 
 fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vectors/controller-binding-v0")
@@ -511,6 +511,24 @@ fn a_number_beyond_f64_keeps_the_input_readable() {
     assert_eq!(listed.profile, text(&l["declaration"], "profile"));
     assert_eq!(listed.asserted_by, text(&l["declaration"], "asserted_by"));
     assert_eq!(listed.as_of, text(&l["declaration"], "as_of"));
+}
+
+/// A declaration whose `max_age` is written `-0` has the integer 0; `-0.0` and
+/// `-0e0` are no integers.
+#[test]
+fn a_max_age_of_minus_zero_is_zero() {
+    let corpus = corpus();
+    let l = &find(&corpus, "complete-list")["inputs"]["revocation_list"];
+    let declaration = serde_json::to_string(&l["declaration"]).unwrap();
+    assert!(declaration.contains("\"max_age\":86400"));
+    let with = |max_age: &str| {
+        let text = declaration.replace("\"max_age\":86400", &format!("\"max_age\":{max_age}"));
+        parse_declaration(text.as_bytes())
+    };
+    assert_eq!(with("-0").unwrap().max_age, 0);
+    for token in ["-0.0", "-0e0"] {
+        assert_eq!(with(token), Err(DeclarationError::MaxAge), "{token}");
+    }
 }
 
 /// An integer beyond ±(2^53 − 1) outside `sigs` has no RFC 8785 form, as

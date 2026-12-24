@@ -576,6 +576,7 @@ These formats are fixed for the vectors only and are not registered:
 | `nostr-sig-malformed` | the `bip340` key's `sig` object carries a third member beside a valid signature: signatures `FAIL` |
 | `nostr-created-at-negative` | the Nostr event is validly signed over a `created_at` of −1, which §4.1 does not allow: signatures `FAIL` |
 | `nostr-created-at-text` | the same over a `created_at` written as text: signatures `FAIL` |
+| `nostr-created-at-negative-zero` | the Nostr event is validly signed over a `created_at` of 0, which the record writes `-0`, the same integer: signatures `PASS` |
 | `key-types-malformed` | `key_types` names one type for two keys: form `FAIL` |
 | `key-types-unknown` | `key_types` names a token §3.3 does not list: signatures `NOT_CHECKED`, the binding does not apply; a revocation by that key signed with Ed25519 does not apply either, so revocation is `NOT_CHECKED` |
 | `no-half-key-bound` | a valid binding of a third key to the `bip340` key, naming neither half's key: form, signatures and window `PASS`, it does not bind the pair, `NOT_CHECKED` |

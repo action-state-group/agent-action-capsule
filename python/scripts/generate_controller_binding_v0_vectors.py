@@ -522,6 +522,19 @@ def cases() -> list[dict]:
                         binds_pair=False, applies=False, independence="NOT_CHECKED", reason=None,
                         fails=["controller_binding_signatures"]))
 
+    # The token -0 is the integer 0, so the event is the one serialized with 0. Python has no integer
+    # -0, so the token goes into the octets as text; no digest covers it (`sigs` is not signed).
+    r = binding("same_controller_asserted", an, nonce=n1)
+    r["sigs"] = [dict(s, sig=nostr_sig("controller-binding/0", signing_input, created_at=0))
+                 if s["key_id"] == PUB[NOSTR] else s for s in r["sigs"]]
+    c = case("nostr-created-at-negative-zero", "The Nostr event is signed over created_at 0, which the record writes -0",
+             ["CB §4.1", "CB §6.1"], r, ok(),
+             binds_pair=False, applies=False, independence="NOT_CHECKED", reason=None, fails=[])
+    text = c["inputs"]["binding"]["octets_text"]
+    assert text.count('"created_at":0,') == 1
+    c["inputs"]["binding"]["octets_text"] = text.replace('"created_at":0,', '"created_at":-0,')
+    out.append(c)
+
     r = binding("same_controller_asserted", ab, types=["ed25519"])
     out.append(case("key-types-malformed", "key_types names one type for two keys",
                     ["CB §3.1", "CB §6.1"], r, {"controller_binding_form": "FAIL"},
