@@ -2,7 +2,7 @@
 title: "Requesting Verifiable Evidence: Messages and an HTTP API"
 abbrev: "Evidence Request"
 docname: draft-mih-agent-evidence-request-05
-date: 2026-12-19
+date: 2026-12-23
 category: info
 submissiontype: IETF
 ipr: trust200902
@@ -77,15 +77,31 @@ informative:
   RFC9205:
   RFC9942:
   RFC9943:
-  I-D.ietf-scitt-scrapi:
+  RFC10103:
+    title: "Supply Chain Integrity, Transparency, and Trust (SCITT) Reference APIs"
+    author:
+      - ins: H. Birkholz
+        name: Henk Birkholz
+        org: Fraunhofer SIT
+      - ins: J. Geater
+        name: Jon Geater
+        org: Bowball Technologies Ltd
+      - ins: A. Delignat-Lavaud
+        name: Antoine Delignat-Lavaud
+        org: Microsoft Research
+    date: 2026-12
+    seriesinfo:
+      RFC: "10103"
+      DOI: 10.17487/RFC10103
+    target: https://www.rfc-editor.org/info/rfc10103
   I-D.mih-agent-evidence-layer:
     title: "Evidence Layer"
     seriesinfo:
-      Internet-Draft: draft-mih-agent-evidence-layer-00
+      Internet-Draft: draft-mih-agent-evidence-layer-01
     author:
       - ins: S. Mih
         name: Steven Mih
-    date: 2026-10
+    date: 2026-11
     refcontent: Work in Progress
   I-D.mih-scitt-agent-action-capsule:
     title: "An Agent Action Capsule Profile for SCITT"
@@ -99,11 +115,11 @@ informative:
   I-D.mih-scitt-checkpointed-local-log:
     title: "The Checkpointed Local Log (CLL)"
     seriesinfo:
-      Internet-Draft: draft-mih-scitt-checkpointed-local-log-02
+      Internet-Draft: draft-mih-scitt-checkpointed-local-log-04
     author:
       - ins: S. Mih
         name: Steven Mih
-    date: 2026-10
+    date: 2026-12
     refcontent: Work in Progress
   NOSTR-MAILBOX:
     title: "Nostr Mailbox Carriage, v0"
@@ -153,13 +169,13 @@ informative:
   I-D.mih-zhang-agent-disclosure-bundle:
     title: "AAC Evidence Bundle"
     seriesinfo:
-      Internet-Draft: draft-mih-zhang-agent-disclosure-bundle-01
+      Internet-Draft: draft-mih-zhang-agent-disclosure-bundle-04
     author:
       - ins: S. Mih
         name: Steven Mih
       - ins: Y. Zhang
         name: Yiqun Zhang
-    date: 2026-10
+    date: 2026-12
     refcontent: Work in Progress
 
 --- abstract
@@ -264,7 +280,7 @@ This document does not define:
 
 ## Related Work {#related}
 
-The SCITT Reference APIs {{I-D.ietf-scitt-scrapi}} define an HTTP API for
+The SCITT Reference APIs {{RFC10103}} define an HTTP API for
 registering signed statements with a Transparency Service. This document
 follows the same style for a different question, asking a counterparty for
 evidence it holds, and is untouched by registration: a responder's
@@ -1498,7 +1514,7 @@ checkpoint key:
 2. **An enrolment:** a key the parties exchanged out of band under an
    agreement or by configuration, as a log verifier obtains a log's key
    "by a means outside" the log's specification
-   ({{I-D.mih-scitt-checkpointed-local-log}}).
+   ({{Section 4.1 of I-D.mih-scitt-checkpointed-local-log}}).
 3. **A witness or log publication:** a checkpoint key published for a log
    identity by a party the requester accepts as independent of the
    responder, such as a witness that countersigns the log's checkpoints or
@@ -1590,7 +1606,7 @@ These rules apply to every binding, normative or not.
 ## HTTP API {#http-api}
 
 The HTTP API follows the conventions of {{RFC9205}} and the style of
-{{I-D.ietf-scitt-scrapi}}: a discovery document at a well-known URI, one
+{{RFC10103}}: a discovery document at a well-known URI, one
 POST, and problem details for errors. Its URLs are the responder's to
 choose; the only fixed path is the registered well-known URI.
 
@@ -1604,7 +1620,7 @@ knows only the origin fetches it with GET. The manifest is a JSON object:
 | Member | Presence | Value |
 |---|---|---|
 | `request_url` | REQUIRED when `bindings` lists `http` | the URL the requester POSTs requests to ({{http-request}}) |
-| `drafts` | REQUIRED | the Internet-Draft names, with revision, whose request map the responder accepts, for example `draft-mih-agent-evidence-request-04` |
+| `drafts` | REQUIRED | the Internet-Draft names, with revision, whose request map the responder accepts, for example `draft-mih-agent-evidence-request-05` |
 | `subject_forms` | REQUIRED | the subject form tokens the responder answers ({{subject}}) |
 | `bindings` | REQUIRED | binding tokens: `http`, `a2a`, `mcp`, and any token a listed profile defines for another carriage |
 | `profiles` | OPTIONAL | identifiers of deployment profiles the responder implements |
@@ -1718,7 +1734,7 @@ A 202 and a 204 SHOULD carry a `Retry-After` field ({{Section 10.2.3 of
 RFC9110}}). While its window is open, a requester MUST NOT GET the
 `Location` again before the time it states, and without one MUST apply
 exponential backoff with jitter, the retry rule of {{Section 5.1 of
-I-D.ietf-scitt-scrapi}}, and cap its number of retries. A requester that
+RFC10103}}, and cap its number of retries. A requester that
 reaches its cap while the window is open stops polling; the request is
 still pending ({{pending}}), and the requester MUST NOT record an absence
 until it has made the read described below. Once the reply is
@@ -2255,6 +2271,15 @@ neither window (ten and fifteen minutes) would be ({{retention}}).
 - {{history-card-2}}: for a Checkpointed Local Log, check 4 also refuses
   a signed checkpoint listed twice, and an equal-size entry that does not
   name the entry before it as its predecessor.
+- References: the SCITT Reference APIs are cited as {{RFC10103}}, in
+  place of draft-ietf-scitt-scrapi-11; the Evidence Layer moves from -00
+  to -01, the Checkpointed Local Log from -02 to -04, and the Evidence
+  Bundle from -01 to -04, their latest posted revisions. Every section
+  this document cites in them keeps its number and title. The phrase
+  quoted from the Checkpointed Local Log now cites its Section 4.1.
+- {{manifest}}: the `drafts` example names this revision.
+- {{acknowledgments}}: the credit for the HTTP API design names -04, the
+  revision it shaped.
 - No other change from -04 as posted.
 
 # Acknowledgments {#acknowledgments}
@@ -2265,7 +2290,7 @@ this model.
 
 The author thanks Henk Birkholz and Manu Sheel Gupta, whose advice to
 build the ask as an HTTP API over existing carriage rather than a new wire
-protocol shaped this revision.
+protocol shaped revision -04.
 
 The evidence formats this exchange carries, and the transparency
 mechanisms its anchors lean on, are the work of the SCITT and COSE

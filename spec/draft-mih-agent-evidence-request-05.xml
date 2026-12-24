@@ -18,14 +18,14 @@
         <email>spec@actionstate.ai</email>
       </address>
     </author>
-    <date year="2026" month="December" day="19"/>
+    <date year="2026" month="December" day="23"/>
     <area>Security</area>
     <keyword>transparency</keyword>
     <keyword>audit</keyword>
     <keyword>evidence</keyword>
     <keyword>HTTP API</keyword>
     <abstract>
-      <?line 165?>
+      <?line 181?>
 
 <t>This document defines how one party asks another for verifiable evidence,
 and what counts as an answer: request and response messages, and an HTTP
@@ -41,7 +41,7 @@ policy is defined.</t>
     </abstract>
   </front>
   <middle>
-    <?line 179?>
+    <?line 195?>
 
 <section anchor="intro">
       <name>Introduction</name>
@@ -137,7 +137,7 @@ witnesses already publish; this document adds no key list.</t>
       </section>
       <section anchor="related">
         <name>Related Work</name>
-        <t>The SCITT Reference APIs <xref target="I-D.ietf-scitt-scrapi"/> define an HTTP API for
+        <t>The SCITT Reference APIs <xref target="RFC10103"/> define an HTTP API for
 registering signed statements with a Transparency Service. This document
 follows the same style for a different question, asking a counterparty for
 evidence it holds, and is untouched by registration: a responder's
@@ -1915,7 +1915,7 @@ source cannot serve a first exchange.</t>
           <t><strong>An enrolment:</strong> a key the parties exchanged out of band under an
 agreement or by configuration, as a log verifier obtains a log's key
 "by a means outside" the log's specification
-(<xref target="I-D.mih-scitt-checkpointed-local-log"/>).</t>
+(<xref section="4.1" sectionFormat="of" target="I-D.mih-scitt-checkpointed-local-log"/>).</t>
         </li>
         <li>
           <t><strong>A witness or log publication:</strong> a checkpoint key published for a log
@@ -2021,7 +2021,7 @@ compared as any two artifacts are (<xref target="invariance"/>).</t>
       <section anchor="http-api">
         <name>HTTP API</name>
         <t>The HTTP API follows the conventions of <xref target="RFC9205"/> and the style of
-<xref target="I-D.ietf-scitt-scrapi"/>: a discovery document at a well-known URI, one
+<xref target="RFC10103"/>: a discovery document at a well-known URI, one
 POST, and problem details for errors. Its URLs are the responder's to
 choose; the only fixed path is the registered well-known URI.</t>
         <section anchor="manifest">
@@ -2051,7 +2051,7 @@ knows only the origin fetches it with GET. The manifest is a JSON object:</t>
                   <tt>drafts</tt></td>
                 <td align="left">
                   <bcp14>REQUIRED</bcp14></td>
-                <td align="left">the Internet-Draft names, with revision, whose request map the responder accepts, for example <tt>draft-mih-agent-evidence-request-04</tt></td>
+                <td align="left">the Internet-Draft names, with revision, whose request map the responder accepts, for example <tt>draft-mih-agent-evidence-request-05</tt></td>
               </tr>
               <tr>
                 <td align="left">
@@ -2210,7 +2210,7 @@ to the POST. A 202 is not a reply and records nothing; any other response
 to the GET is not a reply.</t>
           <t>A 202 and a 204 <bcp14>SHOULD</bcp14> carry a <tt>Retry-After</tt> field (<xref section="10.2.3" sectionFormat="of" target="RFC9110"/>). While its window is open, a requester <bcp14>MUST NOT</bcp14> GET the
 <tt>Location</tt> again before the time it states, and without one <bcp14>MUST</bcp14> apply
-exponential backoff with jitter, the retry rule of <xref section="5.1" sectionFormat="of" target="I-D.ietf-scitt-scrapi"/>, and cap its number of retries. A requester that
+exponential backoff with jitter, the retry rule of <xref section="5.1" sectionFormat="of" target="RFC10103"/>, and cap its number of retries. A requester that
 reaches its cap while the window is open stops polling; the request is
 still pending (<xref target="pending"/>), and the requester <bcp14>MUST NOT</bcp14> record an absence
 until it has made the read described below. Once the reply is
@@ -3087,29 +3087,22 @@ action. This document makes no other requests of IANA.</t>
           <seriesInfo name="RFC" value="9943"/>
           <seriesInfo name="DOI" value="10.17487/RFC9943"/>
         </reference>
-        <reference anchor="I-D.ietf-scitt-scrapi">
+        <reference anchor="RFC10103" target="https://www.rfc-editor.org/info/rfc10103">
           <front>
             <title>Supply Chain Integrity, Transparency, and Trust (SCITT) Reference APIs</title>
-            <author fullname="Henk Birkholz" initials="H." surname="Birkholz">
+            <author initials="H." surname="Birkholz" fullname="Henk Birkholz">
               <organization>Fraunhofer SIT</organization>
             </author>
-            <author fullname="Jon Geater" initials="J." surname="Geater">
+            <author initials="J." surname="Geater" fullname="Jon Geater">
               <organization>Bowball Technologies Ltd</organization>
             </author>
-            <author fullname="Antoine Delignat-Lavaud" initials="A." surname="Delignat-Lavaud">
+            <author initials="A." surname="Delignat-Lavaud" fullname="Antoine Delignat-Lavaud">
               <organization>Microsoft Research</organization>
             </author>
-            <date day="26" month="June" year="2026"/>
-            <abstract>
-              <t>   This document specifies a REST API with the HTTP resources, request
-   and response messages, and error handling needed for an interoperable
-   implementation of a SCITT Transparency Service, as defined by the
-   Supply Chain Integrity, Transparency, and Trust (SCITT) Architecture.
-
-              </t>
-            </abstract>
+            <date year="2026" month="December"/>
           </front>
-          <seriesInfo name="Internet-Draft" value="draft-ietf-scitt-scrapi-11"/>
+          <seriesInfo name="RFC" value="10103"/>
+          <seriesInfo name="DOI" value="10.17487/RFC10103"/>
         </reference>
         <reference anchor="I-D.mih-agent-evidence-layer">
           <front>
@@ -3117,9 +3110,9 @@ action. This document makes no other requests of IANA.</t>
             <author initials="S." surname="Mih" fullname="Steven Mih">
               <organization/>
             </author>
-            <date year="2026" month="October"/>
+            <date year="2026" month="November"/>
           </front>
-          <seriesInfo name="Internet-Draft" value="draft-mih-agent-evidence-layer-00"/>
+          <seriesInfo name="Internet-Draft" value="draft-mih-agent-evidence-layer-01"/>
           <refcontent>Work in Progress</refcontent>
         </reference>
         <reference anchor="I-D.mih-scitt-agent-action-capsule">
@@ -3139,9 +3132,9 @@ action. This document makes no other requests of IANA.</t>
             <author initials="S." surname="Mih" fullname="Steven Mih">
               <organization/>
             </author>
-            <date year="2026" month="October"/>
+            <date year="2026" month="December"/>
           </front>
-          <seriesInfo name="Internet-Draft" value="draft-mih-scitt-checkpointed-local-log-02"/>
+          <seriesInfo name="Internet-Draft" value="draft-mih-scitt-checkpointed-local-log-04"/>
           <refcontent>Work in Progress</refcontent>
         </reference>
         <reference anchor="NOSTR-MAILBOX" target="https://github.com/action-state-group/agent-action-capsule/blob/563dcb8010e5942c07c14453bd22bbc397cca0e3/spec/bindings/nostr-mailbox-v0.md">
@@ -3224,14 +3217,14 @@ action. This document makes no other requests of IANA.</t>
             <author initials="Y." surname="Zhang" fullname="Yiqun Zhang">
               <organization/>
             </author>
-            <date year="2026" month="October"/>
+            <date year="2026" month="December"/>
           </front>
-          <seriesInfo name="Internet-Draft" value="draft-mih-zhang-agent-disclosure-bundle-01"/>
+          <seriesInfo name="Internet-Draft" value="draft-mih-zhang-agent-disclosure-bundle-04"/>
           <refcontent>Work in Progress</refcontent>
         </reference>
       </references>
     </references>
-    <?line 2173?>
+    <?line 2189?>
 
 <section anchor="other-carriages">
       <name>Other Carriages (Informative)</name>
@@ -3352,6 +3345,21 @@ a signed checkpoint listed twice, and an equal-size entry that does not
 name the entry before it as its predecessor.</t>
         </li>
         <li>
+          <t>References: the SCITT Reference APIs are cited as <xref target="RFC10103"/>, in
+place of draft-ietf-scitt-scrapi-11; the Evidence Layer moves from -00
+to -01, the Checkpointed Local Log from -02 to -04, and the Evidence
+Bundle from -01 to -04, their latest posted revisions. Every section
+this document cites in them keeps its number and title. The phrase
+quoted from the Checkpointed Local Log now cites its Section 4.1.</t>
+        </li>
+        <li>
+          <t><xref target="manifest"/>: the <tt>drafts</tt> example names this revision.</t>
+        </li>
+        <li>
+          <t><xref target="acknowledgments"/>: the credit for the HTTP API design names -04, the
+revision it shaped.</t>
+        </li>
+        <li>
           <t>No other change from -04 as posted.</t>
         </li>
       </ul>
@@ -3362,7 +3370,7 @@ name the entry before it as its predecessor.</t>
 this model.</t>
       <t>The author thanks Henk Birkholz and Manu Sheel Gupta, whose advice to
 build the ask as an HTTP API over existing carriage rather than a new wire
-protocol shaped this revision.</t>
+protocol shaped revision -04.</t>
       <t>The evidence formats this exchange carries, and the transparency
 mechanisms its anchors lean on, are the work of the SCITT and COSE
 communities (<xref target="RFC9943"/>, <xref target="RFC9942"/>); this document exists because those
