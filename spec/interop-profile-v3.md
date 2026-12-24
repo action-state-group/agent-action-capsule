@@ -909,7 +909,12 @@ that a pending request becomes an absence, a noted one closes this way instead. 
 absence record, and a verifier of absence records does not accept it as one. Its record digest
 is taken as any object's (§5.1). This is about the requester's record of the request's outcome:
 a verifier that is handed an unverified reply still reports its properties and maps it by §8.1.
-§8 has no row for `reply_failed_verification`, so no claim is emitted from it.
+
+§8 has no row for `reply_failed_verification`, so no claim is emitted from it. When it is the only
+evidence an evaluation has for a requirement, the Result MUST carry `requirements_covered` and
+leave that requirement out of it, so that a reader shows the requirement as not run [RES §3]. The
+first two rules below apply to this record as they do to an absence record. Whether it counts
+against a retention commitment is not defined in this revision.
 
 Rules:
 
