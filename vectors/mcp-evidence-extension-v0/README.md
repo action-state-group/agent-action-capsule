@@ -20,13 +20,13 @@ Each case cites its sections in `section`: `doc` (this extension's document), `e
 (the Evidence Request), and for `record` cases `aac_07` and `aac_08` (the Capsule draft).
 Every case has `must_fail`: true for a case whose input breaks a rule. An `exchange` case gives
 the octets the requester sent (`sent_request_hex`, `sent_media_type`) apart from the `call` as the
-responder received it; they differ only in `exchange-request-reencoded`.
+responder received it.
 
 | Case | What it checks |
 |---|---|
 | `discover-declares-v0` | the server's `server/discover` result declares this revision |
 | `discover-no-entry` | no entry: not offered, and not an absence |
-| `discover-extra-member` | must fail: a settings member this revision does not define |
+| `discover-extra-member` | a settings member this revision does not define is ignored: still declared |
 | `discover-other-revision` | must fail: another `revision` |
 | `exchange-artifact-cbor` | an artifact response to a deterministic CBOR request: binds and verifies |
 | `exchange-refusal-policy-declined` | a signed refusal, `policy_declined` |
@@ -37,7 +37,7 @@ responder received it; they differ only in `exchange-request-reencoded`.
 | `exchange-jsonrpc-error` | must fail as a refusal: a JSON-RPC error: a transport condition |
 | `exchange-reply-octet-altered` | must fail: one artifact octet altered in transit: binds, does not verify |
 | `exchange-reply-reencoded-json` | must fail: the CBOR envelope re-encoded as JSON in transit: not a reply |
-| `exchange-request-reencoded` | must fail: an intermediary re-encoded the request; the responder digested what it received: verifies alone, does not bind to what was sent |
+| `exchange-request-reencoded` | must fail: the responder digested a JSON re-encoding of the request it received: verifies alone, does not bind to what was sent |
 | `carriage-client-declaration-invariant` | the client's declaration and `_meta` are carriage: one request digest |
 | `wake-listing` | the `evidence_request.arrived` event type, in the form the document's §5 shows |
 | `wake-listing-empty-properties` | an input schema with an empty `properties` map still admits no arguments |
