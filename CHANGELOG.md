@@ -12,6 +12,34 @@ each says which tags it matches.
 
 ## Unreleased
 
+## go 0.35.0 — 2026-12-24
+
+Tag `go/v0.35.0`. Every change to `go/` after `go/v0.34.0`. The Rust crates keep their own changelogs.
+
+**This version drops the profile versions `evidence-interop/0`, `/1` and `/2`.** It reads and answers `evidence-interop/3` only.
+
+**A log written with the old leaf (`cll-02`) cannot answer under `evidence-interop/3`.** It is not converted: its owner starts a new log with the `mmr-profile-01` leaf.
+
+- **Breaking.** In `evidencerequest`, `ProfileID` is `evidence-interop/3`, `Profiles` lists it alone, and `ProfileIDv1`, `ProfileIDv2` and `KindCLLConsistencyProof` are removed ([#1103](https://github.com/action-state-group/agent-action-capsule/pull/1103)).
+- **Breaking.** `evidencerequest.CLLLeafValue` takes the leaf's node index, and `evidencerequest.MMRConsistentRoots` takes the two tree sizes and returns an error. A consistency proof whose shape its two sizes do not imply is refused ([#1103](https://github.com/action-state-group/agent-action-capsule/pull/1103)).
+- **Breaking.** `ParseRequest` still accepts a request that names no profile, as the Evidence Request draft does, but leaves `Request.Profile` empty; before, it set `evidence-interop/0`. A responder of the profile calls the new `ParseProfileRequest`, which refuses such a request ([#1103](https://github.com/action-state-group/agent-action-capsule/pull/1103)).
+- **Breaking.** `Refusal.Conforming` and `Refusal.VerifyFor` read a refusal as the draft alone does, so they now also accept the reasons `capacity_exceeded` and `request_unauthenticated`. For the answer to a request that names a profile, call `VerifyForProfile`, which also checks a signed `policy_digest` ([#1103](https://github.com/action-state-group/agent-action-capsule/pull/1103)).
+- `evidencerequest.LogKey` gains `Alg` and `PublicKey`; an ML-DSA log key needs both. Write the struct with field names, since a literal without them no longer compiles ([#1103](https://github.com/action-state-group/agent-action-capsule/pull/1103)).
+- New `evidencerequest.VerifyRecordPayloadReply` checks a `record_payload/1` answer, and `CLLCheckpoint.VerifyConsistency` checks a checkpoint's own consistency proof ([#1103](https://github.com/action-state-group/agent-action-capsule/pull/1103)).
+- **Breaking.** `history_card/2` checks read checkpoints in the form of Checkpointed Local Log -04, where a commitment is the peaks concatenated. A card whose checkpoints have the -01 form, an array of peaks, is `checkpoint_invalid`. So is a checkpoint whose own consistency proof does not hold; `inferencehistory` and `personalhistory` check that proof too ([#1103](https://github.com/action-state-group/agent-action-capsule/pull/1103)).
+- Times: a time in the profile's own form is refused in year 0 or with a leap second. A checkpoint's `issued_at` may have a leap second, and is refused with an offset over 23:59 or an instant outside years 1 to 9999 ([#1103](https://github.com/action-state-group/agent-action-capsule/pull/1103)).
+- `bundle` reads and builds Evidence Bundles over logs with either leaf format, `cll-02` or `mmr-profile-01`, named in `leaf`. Bundles over existing logs are unchanged. A proof source of your own over an `mmr-profile-01` log has to implement `bundle.LeafFormatSource`, or its Bundles do not verify. An earlier version of this module cannot verify a Bundle over such a log ([#1111](https://github.com/action-state-group/agent-action-capsule/pull/1111)).
+- An unknown `leaf` value fails with the new finding `leaf_format_invalid`, or with `parent_witness_entry_not_included` for a parent log. Code that lists the strict findings adds the new one ([#1111](https://github.com/action-state-group/agent-action-capsule/pull/1111)).
+- The module requires checkpointed-local-log `go/v0.12.0` ([#1128](https://github.com/action-state-group/agent-action-capsule/pull/1128)) and names the toolchain `go1.27.5`; a consumer still needs Go 1.27.0 or later ([#1123](https://github.com/action-state-group/agent-action-capsule/pull/1123)).
+- The embedded `REGISTRY.md` lists `record_payload/1` ([#1102](https://github.com/action-state-group/agent-action-capsule/pull/1102)) and the `citation_purpose` value `judged_from` ([#1127](https://github.com/action-state-group/agent-action-capsule/pull/1127)).
+
+## go 0.34.0 — 2026-12-23
+
+Tag `go/v0.34.0`. Every change to `go/` after `go/v0.33.0`. The Rust crates keep their own changelogs.
+
+- `witness.ReceiptResult.Continuity` says what a verified Receipt asserts about the checkpoint's continuity: `ContinuityChecked`, `ContinuityFirstCheckpoint` or `ContinuityNotAsserted`. Verdicts are unchanged: a Receipt that asserts nothing still passes ([#1094](https://github.com/action-state-group/agent-action-capsule/pull/1094)).
+- `witness.COSEReceipt.Continuity` is the signed claim as it stands, or nil. It can name another checkpoint, so read `ReceiptResult.Continuity` for the answer about yours. Both structs gain a field: write them with field names ([#1094](https://github.com/action-state-group/agent-action-capsule/pull/1094)).
+
 ## go 0.33.0 — 2026-12-23
 
 Tag `go/v0.33.0`. Every change to `go/` after `go/v0.32.0`. The Rust crates keep their own changelogs.
