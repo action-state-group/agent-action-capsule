@@ -25,7 +25,7 @@
       "public_key_hex": "3954c5684ec709945665c50fa166ee5940a66e3e24f6e9ab79938eab8c8e67f7"
     }
   },
-  "count": 27,
+  "count": 33,
   "cases": [
     {
       "id": "pos-x402-two-sided-agreed",
@@ -5370,6 +5370,906 @@
             "differs": [
               "amount"
             ],
+            "delivery_state": "none"
+          }
+        ]
+      }
+    },
+    {
+      "id": "pos-uetr-nominal-120",
+      "section": [
+        "§6 Amounts",
+        "§7.2 Initial Types",
+        "§9.2 Payment State"
+      ],
+      "description": "Terms 120.00 EUR; payer and payee each report 120.00 EUR settled under one UETR, fees zero. Agreed, and the amount equals the terms. Contributed by Laurent Lemonnier (interop): settlement-records-dps-120-150-20261210.zip, SHA-256 6510630a14aa400641e783b261e3ce12704d106be208e065a575254762c373f1.",
+      "key_policy": {
+        "payer": "2cbfe3c87a19f0621a0b3231f64696ace6aa1a466495a947ced9ab21dfe5dcd0",
+        "payee": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+      },
+      "records": [
+        {
+          "label": "eur-120-terms",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "eur-120-terms",
+            "action_type": "fyi",
+            "operator": "payee.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:00:00Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "terms",
+              "sealer_role": "payee",
+              "amount": {
+                "value": "12000",
+                "assetCode": "EUR",
+                "assetScale": 2
+              }
+            },
+            "capsule_id": "52e6bb1eae5b919b2c733d9ecad4a3d5769f5a33f1b5897c23f662cafca2f203"
+          },
+          "capsule_id": "52e6bb1eae5b919b2c733d9ecad4a3d5769f5a33f1b5897c23f662cafca2f203",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458207125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8a0582052e6bb1eae5b919b2c733d9ecad4a3d5769f5a33f1b5897c23f662cafca2f20358402af91da77938e47c62bce277e2950f1db411b2fda12eddfe4fffed27889d6eaa7bb998bd5b92df8e16b7a43bbb734517494c47ecf922ce787a9e73cc51cc8d08",
+          "envelope_kid": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+        },
+        {
+          "label": "eur-120-payer-observed",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "eur-120-payer-observed",
+            "action_type": "fyi",
+            "operator": "payer.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:01:06Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "payer_observed",
+              "sealer_role": "payer",
+              "terms_ref": "52e6bb1eae5b919b2c733d9ecad4a3d5769f5a33f1b5897c23f662cafca2f203",
+              "payment_ref": {
+                "type": "iso20022.uetr",
+                "value": "374ad7bd-bcfc-4cc6-83c3-6a55c4b3473c"
+              },
+              "amount": {
+                "value": "12000",
+                "assetCode": "EUR",
+                "assetScale": 2
+              },
+              "status": "settled",
+              "observed_at": "2026-10-01T12:01:05Z",
+              "routing_fee": {
+                "value": "0",
+                "assetCode": "EUR",
+                "assetScale": 2
+              }
+            },
+            "capsule_id": "df0a9481b384317f40bfcc88217af7c9f4d5147efe0d4b93707e9c9f3084e815"
+          },
+          "capsule_id": "df0a9481b384317f40bfcc88217af7c9f4d5147efe0d4b93707e9c9f3084e815",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458202cbfe3c87a19f0621a0b3231f64696ace6aa1a466495a947ced9ab21dfe5dcd0a05820df0a9481b384317f40bfcc88217af7c9f4d5147efe0d4b93707e9c9f3084e815584072ce2741b660590e8f390e5dadbfca55a0a5361f15b866b1d988ae0c205d7a208b863639741069e9c2b0177e2d5328066ffa5ced0f24106c3c4fbcf90c870f0d",
+          "envelope_kid": "2cbfe3c87a19f0621a0b3231f64696ace6aa1a466495a947ced9ab21dfe5dcd0"
+        },
+        {
+          "label": "eur-120-payee-observed",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "eur-120-payee-observed",
+            "action_type": "fyi",
+            "operator": "payee.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:02:06Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "payee_observed",
+              "sealer_role": "payee",
+              "terms_ref": "52e6bb1eae5b919b2c733d9ecad4a3d5769f5a33f1b5897c23f662cafca2f203",
+              "payment_ref": {
+                "type": "iso20022.uetr",
+                "value": "374ad7bd-bcfc-4cc6-83c3-6a55c4b3473c"
+              },
+              "received": {
+                "value": "12000",
+                "assetCode": "EUR",
+                "assetScale": 2
+              },
+              "status": "settled",
+              "observed_at": "2026-10-01T12:02:05Z",
+              "receive_fee": {
+                "value": "0",
+                "assetCode": "EUR",
+                "assetScale": 2
+              }
+            },
+            "references": [
+              {
+                "type": "agent-action-capsule",
+                "digest_alg": "SHA-256",
+                "digest": "df0a9481b384317f40bfcc88217af7c9f4d5147efe0d4b93707e9c9f3084e815",
+                "citation_purpose": "counterparty_half"
+              }
+            ],
+            "capsule_id": "47ab45fd753bf7a733675a2a8e22a059a63c3015eb9cecfc8808a10dd0ba51b7"
+          },
+          "capsule_id": "47ab45fd753bf7a733675a2a8e22a059a63c3015eb9cecfc8808a10dd0ba51b7",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458207125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8a0582047ab45fd753bf7a733675a2a8e22a059a63c3015eb9cecfc8808a10dd0ba51b75840b54754d47c825981af1022d23847fc12e4a9dc84c06ed8a789fa12861da55bfa3a1035fa6e7322d06a6fd7b2cf36aaa1c571f831d092b2eaa34284f3605ecd08",
+          "envelope_kid": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+        }
+      ],
+      "wrapped_objects": [],
+      "expect": {
+        "conforming": true,
+        "failures": [],
+        "findings": [],
+        "settlements": [
+          {
+            "terms": "eur-120-terms",
+            "payment_state": "agreed",
+            "agreed_status": "settled",
+            "terms_amount": "equal",
+            "delivery_state": "none"
+          }
+        ]
+      }
+    },
+    {
+      "id": "state-uetr-both-report-150-terms-120",
+      "section": [
+        "§6 Amounts",
+        "§7.2 Initial Types",
+        "§9.2 Payment State"
+      ],
+      "description": "Terms 120.00 EUR; payer and payee each report 150.00 EUR settled under one UETR. The two observations agree with each other, so the state is agreed; the agreed amount is not the terms amount, so terms_amount is differs (§9.2). Agreement on what moved is not agreement with the terms. Contributed by Laurent Lemonnier (interop): settlement-records-dps-120-150-20261210.zip, SHA-256 6510630a14aa400641e783b261e3ce12704d106be208e065a575254762c373f1.",
+      "key_policy": {
+        "payer": "2cbfe3c87a19f0621a0b3231f64696ace6aa1a466495a947ced9ab21dfe5dcd0",
+        "payee": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+      },
+      "records": [
+        {
+          "label": "eur-150-120-terms",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "eur-150-120-terms",
+            "action_type": "fyi",
+            "operator": "payee.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:00:00Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "terms",
+              "sealer_role": "payee",
+              "amount": {
+                "value": "12000",
+                "assetCode": "EUR",
+                "assetScale": 2
+              }
+            },
+            "capsule_id": "fd3a12addc002fcf6a33845f92ec1b9957c8c10624f21c836179de4445d98049"
+          },
+          "capsule_id": "fd3a12addc002fcf6a33845f92ec1b9957c8c10624f21c836179de4445d98049",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458207125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8a05820fd3a12addc002fcf6a33845f92ec1b9957c8c10624f21c836179de4445d980495840d9c652a9c8428e6ec513f329b4b2c743c8174126bb6831891266600fabbe7e22c4fadf94ff41b09c6c0220cb361a614b8c6a25eede9bc276f5715d3c92391b00",
+          "envelope_kid": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+        },
+        {
+          "label": "eur-150-120-payer-observed",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "eur-150-120-payer-observed",
+            "action_type": "fyi",
+            "operator": "payer.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:01:06Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "payer_observed",
+              "sealer_role": "payer",
+              "terms_ref": "fd3a12addc002fcf6a33845f92ec1b9957c8c10624f21c836179de4445d98049",
+              "payment_ref": {
+                "type": "iso20022.uetr",
+                "value": "17e43119-272c-48bd-852e-1d3dd2c82811"
+              },
+              "amount": {
+                "value": "15000",
+                "assetCode": "EUR",
+                "assetScale": 2
+              },
+              "status": "settled",
+              "observed_at": "2026-10-01T12:01:05Z",
+              "routing_fee": {
+                "value": "0",
+                "assetCode": "EUR",
+                "assetScale": 2
+              }
+            },
+            "capsule_id": "6af9d1c9e1ccae7f84fed22dc19bddb04427637fb89f9a7fbc6b7721a59294a4"
+          },
+          "capsule_id": "6af9d1c9e1ccae7f84fed22dc19bddb04427637fb89f9a7fbc6b7721a59294a4",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458202cbfe3c87a19f0621a0b3231f64696ace6aa1a466495a947ced9ab21dfe5dcd0a058206af9d1c9e1ccae7f84fed22dc19bddb04427637fb89f9a7fbc6b7721a59294a458401573ef67d8479233bd3ffaf62b6b38f63251bb9f51c260b3bce8fe7d1b41eaa5d68ec62b1d0ab444eb3602ce78bd6b4cddf07d6f06e7d638389e14c3c1183408",
+          "envelope_kid": "2cbfe3c87a19f0621a0b3231f64696ace6aa1a466495a947ced9ab21dfe5dcd0"
+        },
+        {
+          "label": "eur-150-120-payee-observed",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "eur-150-120-payee-observed",
+            "action_type": "fyi",
+            "operator": "payee.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:02:06Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "payee_observed",
+              "sealer_role": "payee",
+              "terms_ref": "fd3a12addc002fcf6a33845f92ec1b9957c8c10624f21c836179de4445d98049",
+              "payment_ref": {
+                "type": "iso20022.uetr",
+                "value": "17e43119-272c-48bd-852e-1d3dd2c82811"
+              },
+              "received": {
+                "value": "15000",
+                "assetCode": "EUR",
+                "assetScale": 2
+              },
+              "status": "settled",
+              "observed_at": "2026-10-01T12:02:05Z",
+              "receive_fee": {
+                "value": "0",
+                "assetCode": "EUR",
+                "assetScale": 2
+              }
+            },
+            "references": [
+              {
+                "type": "agent-action-capsule",
+                "digest_alg": "SHA-256",
+                "digest": "6af9d1c9e1ccae7f84fed22dc19bddb04427637fb89f9a7fbc6b7721a59294a4",
+                "citation_purpose": "counterparty_half"
+              }
+            ],
+            "capsule_id": "5ebe4c256f17450cf652918446e9e4246ab0461ac90ae3912f94cbd563899abb"
+          },
+          "capsule_id": "5ebe4c256f17450cf652918446e9e4246ab0461ac90ae3912f94cbd563899abb",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458207125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8a058205ebe4c256f17450cf652918446e9e4246ab0461ac90ae3912f94cbd563899abb5840ca806cb7537e1c5faa820463bb75d7665b4e706719abf098e63ffdde397ccaf05d20706e3ec0cca5add98b40e18e90963d2755b5cf58d38651e6cbd7a5c60602",
+          "envelope_kid": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+        }
+      ],
+      "wrapped_objects": [],
+      "expect": {
+        "conforming": true,
+        "failures": [],
+        "findings": [],
+        "settlements": [
+          {
+            "terms": "eur-150-120-terms",
+            "payment_state": "agreed",
+            "agreed_status": "settled",
+            "terms_amount": "differs",
+            "delivery_state": "none"
+          }
+        ]
+      }
+    },
+    {
+      "id": "pos-uetr-both-report-150-terms-150",
+      "section": [
+        "§6 Amounts",
+        "§7.2 Initial Types",
+        "§9.2 Payment State"
+      ],
+      "description": "As state-uetr-both-report-150-terms-120, but the terms also say 150.00 EUR: agreed, and the amount equals the terms. Contributed by Laurent Lemonnier (interop): settlement-records-dps-120-150-20261210.zip, SHA-256 6510630a14aa400641e783b261e3ce12704d106be208e065a575254762c373f1.",
+      "key_policy": {
+        "payer": "2cbfe3c87a19f0621a0b3231f64696ace6aa1a466495a947ced9ab21dfe5dcd0",
+        "payee": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+      },
+      "records": [
+        {
+          "label": "eur-150-terms",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "eur-150-terms",
+            "action_type": "fyi",
+            "operator": "payee.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:00:00Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "terms",
+              "sealer_role": "payee",
+              "amount": {
+                "value": "15000",
+                "assetCode": "EUR",
+                "assetScale": 2
+              }
+            },
+            "capsule_id": "2082dcad3dc0cacd4d694902afb95e548d3864953475f8b94a413e354fd95ea6"
+          },
+          "capsule_id": "2082dcad3dc0cacd4d694902afb95e548d3864953475f8b94a413e354fd95ea6",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458207125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8a058202082dcad3dc0cacd4d694902afb95e548d3864953475f8b94a413e354fd95ea65840e3d8a588f258824df1eb2d3c16c6781a18c1a1657398323db47f7d5c05665ceeb4ad8e5d87682024ef3b05b89169f98a21008c6a16751a16b298d9bbe9ced308",
+          "envelope_kid": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+        },
+        {
+          "label": "eur-150-payer-observed",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "eur-150-payer-observed",
+            "action_type": "fyi",
+            "operator": "payer.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:01:06Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "payer_observed",
+              "sealer_role": "payer",
+              "terms_ref": "2082dcad3dc0cacd4d694902afb95e548d3864953475f8b94a413e354fd95ea6",
+              "payment_ref": {
+                "type": "iso20022.uetr",
+                "value": "b9413db5-1133-40b3-919c-8327908b0860"
+              },
+              "amount": {
+                "value": "15000",
+                "assetCode": "EUR",
+                "assetScale": 2
+              },
+              "status": "settled",
+              "observed_at": "2026-10-01T12:01:05Z",
+              "routing_fee": {
+                "value": "0",
+                "assetCode": "EUR",
+                "assetScale": 2
+              }
+            },
+            "capsule_id": "f851eadcf80f99d09d776b5cd86bbcd8103729db8ce600aed4c5c68618c38d23"
+          },
+          "capsule_id": "f851eadcf80f99d09d776b5cd86bbcd8103729db8ce600aed4c5c68618c38d23",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458202cbfe3c87a19f0621a0b3231f64696ace6aa1a466495a947ced9ab21dfe5dcd0a05820f851eadcf80f99d09d776b5cd86bbcd8103729db8ce600aed4c5c68618c38d235840066a7168ff2dcf35363d0d2c8ee38e4917511dffb192560c08df51a3f897b20e978ecadd278a0877c618515c73e44b69d1ef4cb6fb626f60566950c9def04400",
+          "envelope_kid": "2cbfe3c87a19f0621a0b3231f64696ace6aa1a466495a947ced9ab21dfe5dcd0"
+        },
+        {
+          "label": "eur-150-payee-observed",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "eur-150-payee-observed",
+            "action_type": "fyi",
+            "operator": "payee.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:02:06Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "payee_observed",
+              "sealer_role": "payee",
+              "terms_ref": "2082dcad3dc0cacd4d694902afb95e548d3864953475f8b94a413e354fd95ea6",
+              "payment_ref": {
+                "type": "iso20022.uetr",
+                "value": "b9413db5-1133-40b3-919c-8327908b0860"
+              },
+              "received": {
+                "value": "15000",
+                "assetCode": "EUR",
+                "assetScale": 2
+              },
+              "status": "settled",
+              "observed_at": "2026-10-01T12:02:05Z",
+              "receive_fee": {
+                "value": "0",
+                "assetCode": "EUR",
+                "assetScale": 2
+              }
+            },
+            "references": [
+              {
+                "type": "agent-action-capsule",
+                "digest_alg": "SHA-256",
+                "digest": "f851eadcf80f99d09d776b5cd86bbcd8103729db8ce600aed4c5c68618c38d23",
+                "citation_purpose": "counterparty_half"
+              }
+            ],
+            "capsule_id": "f2cdb7e191984d843410c72e4affa82faf224ae68aa8cf104e2ed92eef3d2bb7"
+          },
+          "capsule_id": "f2cdb7e191984d843410c72e4affa82faf224ae68aa8cf104e2ed92eef3d2bb7",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458207125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8a05820f2cdb7e191984d843410c72e4affa82faf224ae68aa8cf104e2ed92eef3d2bb75840c2ee3b999fa067ad43d780b2241ef69442f6bdf202060980ca591be002a0e333ded9e4c262fa05734c9da4cdc4f358225cc863ddd52b86bfde8c6bdc268d7a01",
+          "envelope_kid": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+        }
+      ],
+      "wrapped_objects": [],
+      "expect": {
+        "conforming": true,
+        "failures": [],
+        "findings": [],
+        "settlements": [
+          {
+            "terms": "eur-150-terms",
+            "payment_state": "agreed",
+            "agreed_status": "settled",
+            "terms_amount": "equal",
+            "delivery_state": "none"
+          }
+        ]
+      }
+    },
+    {
+      "id": "state-uetr-payer-150-payee-149-99",
+      "section": [
+        "§6 Amounts",
+        "§7.2 Initial Types",
+        "§9.2 Payment State"
+      ],
+      "description": "Terms 120.00 EUR; the payer reports 150.00 EUR, the payee 149.99 EUR received with a zero fee. 15000 != 14999 + 0: mismatch, differs amount. Contributed by Laurent Lemonnier (interop): settlement-records-dps-120-150-20261210.zip, SHA-256 6510630a14aa400641e783b261e3ce12704d106be208e065a575254762c373f1.",
+      "key_policy": {
+        "payer": "2cbfe3c87a19f0621a0b3231f64696ace6aa1a466495a947ced9ab21dfe5dcd0",
+        "payee": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+      },
+      "records": [
+        {
+          "label": "eur-150-14999-terms",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "eur-150-14999-terms",
+            "action_type": "fyi",
+            "operator": "payee.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:00:00Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "terms",
+              "sealer_role": "payee",
+              "amount": {
+                "value": "12000",
+                "assetCode": "EUR",
+                "assetScale": 2
+              }
+            },
+            "capsule_id": "d5fb958bbd762007b084c7a8c06db6b0e338c2ad01e01dc1b724dabafceee192"
+          },
+          "capsule_id": "d5fb958bbd762007b084c7a8c06db6b0e338c2ad01e01dc1b724dabafceee192",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458207125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8a05820d5fb958bbd762007b084c7a8c06db6b0e338c2ad01e01dc1b724dabafceee1925840c4097c38d77a92a117faafed941a4c103e6f2430d9b101833e5d89e2c9b96a4862f9fd1846ecc2e3ee0b1c2e374b854ca6ab3da6e8ca87443d9236e2c370af0b",
+          "envelope_kid": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+        },
+        {
+          "label": "eur-150-14999-payer-observed",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "eur-150-14999-payer-observed",
+            "action_type": "fyi",
+            "operator": "payer.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:01:06Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "payer_observed",
+              "sealer_role": "payer",
+              "terms_ref": "d5fb958bbd762007b084c7a8c06db6b0e338c2ad01e01dc1b724dabafceee192",
+              "payment_ref": {
+                "type": "iso20022.uetr",
+                "value": "0b0fe18e-d1dc-4473-8653-f5e6f31ea3ca"
+              },
+              "amount": {
+                "value": "15000",
+                "assetCode": "EUR",
+                "assetScale": 2
+              },
+              "status": "settled",
+              "observed_at": "2026-10-01T12:01:05Z",
+              "routing_fee": {
+                "value": "0",
+                "assetCode": "EUR",
+                "assetScale": 2
+              }
+            },
+            "capsule_id": "49a0939a159f4d4457369b7b9629e55d19ef2ec300465f0afa6c70898a77e91f"
+          },
+          "capsule_id": "49a0939a159f4d4457369b7b9629e55d19ef2ec300465f0afa6c70898a77e91f",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458202cbfe3c87a19f0621a0b3231f64696ace6aa1a466495a947ced9ab21dfe5dcd0a0582049a0939a159f4d4457369b7b9629e55d19ef2ec300465f0afa6c70898a77e91f58400894a4599ba78f8e66067f9045f11ec023a22d2d735903cbbe0b5d70ec5dcc7a5339498f189e0cd9e819887050aaed5199210bf415226692e634b22d2671db0d",
+          "envelope_kid": "2cbfe3c87a19f0621a0b3231f64696ace6aa1a466495a947ced9ab21dfe5dcd0"
+        },
+        {
+          "label": "eur-150-14999-payee-observed",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "eur-150-14999-payee-observed",
+            "action_type": "fyi",
+            "operator": "payee.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:02:06Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "payee_observed",
+              "sealer_role": "payee",
+              "terms_ref": "d5fb958bbd762007b084c7a8c06db6b0e338c2ad01e01dc1b724dabafceee192",
+              "payment_ref": {
+                "type": "iso20022.uetr",
+                "value": "0b0fe18e-d1dc-4473-8653-f5e6f31ea3ca"
+              },
+              "received": {
+                "value": "14999",
+                "assetCode": "EUR",
+                "assetScale": 2
+              },
+              "status": "settled",
+              "observed_at": "2026-10-01T12:02:05Z",
+              "receive_fee": {
+                "value": "0",
+                "assetCode": "EUR",
+                "assetScale": 2
+              }
+            },
+            "references": [
+              {
+                "type": "agent-action-capsule",
+                "digest_alg": "SHA-256",
+                "digest": "49a0939a159f4d4457369b7b9629e55d19ef2ec300465f0afa6c70898a77e91f",
+                "citation_purpose": "counterparty_half"
+              }
+            ],
+            "capsule_id": "90538b45e2171b7d355621c1eed88e11c5071833cc0ffc49ff0808bae4e4f6f7"
+          },
+          "capsule_id": "90538b45e2171b7d355621c1eed88e11c5071833cc0ffc49ff0808bae4e4f6f7",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458207125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8a0582090538b45e2171b7d355621c1eed88e11c5071833cc0ffc49ff0808bae4e4f6f7584043af17a48069cfa70df7432a0e2402e2ad9c1d3da383b206c2ab4f571cf9fe6680e9170ceb6ca55581583e7da39d8e3f7f040d977b745f86be077e8689bfde05",
+          "envelope_kid": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+        }
+      ],
+      "wrapped_objects": [],
+      "expect": {
+        "conforming": true,
+        "failures": [],
+        "findings": [],
+        "settlements": [
+          {
+            "terms": "eur-150-14999-terms",
+            "payment_state": "mismatch",
+            "differs": [
+              "amount"
+            ],
+            "delivery_state": "none"
+          }
+        ]
+      }
+    },
+    {
+      "id": "pos-uetr-payer-only-150",
+      "section": [
+        "§6 Amounts",
+        "§7.2 Initial Types",
+        "§9.2 Payment State"
+      ],
+      "description": "Terms 120.00 EUR; only the payer's observed leg, 150.00 EUR. A stated claim: payer_stated. Contributed by Laurent Lemonnier (interop): settlement-records-dps-120-150-20261210.zip, SHA-256 6510630a14aa400641e783b261e3ce12704d106be208e065a575254762c373f1.",
+      "key_policy": {
+        "payer": "2cbfe3c87a19f0621a0b3231f64696ace6aa1a466495a947ced9ab21dfe5dcd0",
+        "payee": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+      },
+      "records": [
+        {
+          "label": "eur-150-payer-terms",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "eur-150-payer-terms",
+            "action_type": "fyi",
+            "operator": "payee.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:00:00Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "terms",
+              "sealer_role": "payee",
+              "amount": {
+                "value": "12000",
+                "assetCode": "EUR",
+                "assetScale": 2
+              }
+            },
+            "capsule_id": "7e9fe4da0c9b84bfb7e74fdeeca18406535ec42f4c0e1cbb0fd7c6bb46fb6e8a"
+          },
+          "capsule_id": "7e9fe4da0c9b84bfb7e74fdeeca18406535ec42f4c0e1cbb0fd7c6bb46fb6e8a",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458207125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8a058207e9fe4da0c9b84bfb7e74fdeeca18406535ec42f4c0e1cbb0fd7c6bb46fb6e8a58402b7deb6ce525c763e900e6ead1fdab486820c1e129e687802d77869f68b19ab1f59db61360b8ad304384e20406bf36b4ee48de44e7a6f79c3e39430d87b8c703",
+          "envelope_kid": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+        },
+        {
+          "label": "eur-150-payer-payer-observed",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "eur-150-payer-payer-observed",
+            "action_type": "fyi",
+            "operator": "payer.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:01:06Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "payer_observed",
+              "sealer_role": "payer",
+              "terms_ref": "7e9fe4da0c9b84bfb7e74fdeeca18406535ec42f4c0e1cbb0fd7c6bb46fb6e8a",
+              "payment_ref": {
+                "type": "iso20022.uetr",
+                "value": "c10c9328-9ef6-415a-a412-62e7bf6e3557"
+              },
+              "amount": {
+                "value": "15000",
+                "assetCode": "EUR",
+                "assetScale": 2
+              },
+              "status": "settled",
+              "observed_at": "2026-10-01T12:01:05Z",
+              "routing_fee": {
+                "value": "0",
+                "assetCode": "EUR",
+                "assetScale": 2
+              }
+            },
+            "capsule_id": "45658e5817da9be978c9787dea6e462c655af1e0be130e284e5435dd4a552788"
+          },
+          "capsule_id": "45658e5817da9be978c9787dea6e462c655af1e0be130e284e5435dd4a552788",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458202cbfe3c87a19f0621a0b3231f64696ace6aa1a466495a947ced9ab21dfe5dcd0a0582045658e5817da9be978c9787dea6e462c655af1e0be130e284e5435dd4a55278858404d95a24e3be48576f0b6cad5b59e0f44ac3169461a2271ebcf902e9418f29fa7d222f61fd991abe778f188079cd98ad12780cf0362c79e0f56e0468e47f40e06",
+          "envelope_kid": "2cbfe3c87a19f0621a0b3231f64696ace6aa1a466495a947ced9ab21dfe5dcd0"
+        }
+      ],
+      "wrapped_objects": [],
+      "expect": {
+        "conforming": true,
+        "failures": [],
+        "findings": [],
+        "settlements": [
+          {
+            "terms": "eur-150-payer-terms",
+            "payment_state": "payer_stated",
+            "delivery_state": "none"
+          }
+        ]
+      }
+    },
+    {
+      "id": "neg-uetr-both-report-150-payee-signature-flipped",
+      "section": [
+        "§3 Two Independent Sealers",
+        "§9.2 Payment State",
+        "§9.4 Failures"
+      ],
+      "description": "As state-uetr-both-report-150-terms-120, with one bit of the payee leg's envelope signature flipped. The envelope does not verify, so the payee leg does not contribute: payer_stated. Contributed by Laurent Lemonnier (interop): settlement-records-dps-120-150-20261210.zip, SHA-256 6510630a14aa400641e783b261e3ce12704d106be208e065a575254762c373f1.",
+      "key_policy": {
+        "payer": "2cbfe3c87a19f0621a0b3231f64696ace6aa1a466495a947ced9ab21dfe5dcd0",
+        "payee": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+      },
+      "records": [
+        {
+          "label": "eur-150-120-terms",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "eur-150-120-terms",
+            "action_type": "fyi",
+            "operator": "payee.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:00:00Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "terms",
+              "sealer_role": "payee",
+              "amount": {
+                "value": "12000",
+                "assetCode": "EUR",
+                "assetScale": 2
+              }
+            },
+            "capsule_id": "fd3a12addc002fcf6a33845f92ec1b9957c8c10624f21c836179de4445d98049"
+          },
+          "capsule_id": "fd3a12addc002fcf6a33845f92ec1b9957c8c10624f21c836179de4445d98049",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458207125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8a05820fd3a12addc002fcf6a33845f92ec1b9957c8c10624f21c836179de4445d980495840d9c652a9c8428e6ec513f329b4b2c743c8174126bb6831891266600fabbe7e22c4fadf94ff41b09c6c0220cb361a614b8c6a25eede9bc276f5715d3c92391b00",
+          "envelope_kid": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+        },
+        {
+          "label": "eur-150-120-payer-observed",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "eur-150-120-payer-observed",
+            "action_type": "fyi",
+            "operator": "payer.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:01:06Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "payer_observed",
+              "sealer_role": "payer",
+              "terms_ref": "fd3a12addc002fcf6a33845f92ec1b9957c8c10624f21c836179de4445d98049",
+              "payment_ref": {
+                "type": "iso20022.uetr",
+                "value": "17e43119-272c-48bd-852e-1d3dd2c82811"
+              },
+              "amount": {
+                "value": "15000",
+                "assetCode": "EUR",
+                "assetScale": 2
+              },
+              "status": "settled",
+              "observed_at": "2026-10-01T12:01:05Z",
+              "routing_fee": {
+                "value": "0",
+                "assetCode": "EUR",
+                "assetScale": 2
+              }
+            },
+            "capsule_id": "6af9d1c9e1ccae7f84fed22dc19bddb04427637fb89f9a7fbc6b7721a59294a4"
+          },
+          "capsule_id": "6af9d1c9e1ccae7f84fed22dc19bddb04427637fb89f9a7fbc6b7721a59294a4",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458202cbfe3c87a19f0621a0b3231f64696ace6aa1a466495a947ced9ab21dfe5dcd0a058206af9d1c9e1ccae7f84fed22dc19bddb04427637fb89f9a7fbc6b7721a59294a458401573ef67d8479233bd3ffaf62b6b38f63251bb9f51c260b3bce8fe7d1b41eaa5d68ec62b1d0ab444eb3602ce78bd6b4cddf07d6f06e7d638389e14c3c1183408",
+          "envelope_kid": "2cbfe3c87a19f0621a0b3231f64696ace6aa1a466495a947ced9ab21dfe5dcd0"
+        },
+        {
+          "label": "eur-150-120-payee-observed",
+          "capsule": {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_id": "eur-150-120-payee-observed",
+            "action_type": "fyi",
+            "operator": "payee.example",
+            "developer": "settlement-example-agent@1",
+            "timestamp": "2026-10-01T12:02:06Z",
+            "assurance": {
+              "attestation_mode": "self_attested",
+              "effect_mode": "not_applicable",
+              "ledger_mode": "standalone"
+            },
+            "settlement": {
+              "version": "0",
+              "leg": "payee_observed",
+              "sealer_role": "payee",
+              "terms_ref": "fd3a12addc002fcf6a33845f92ec1b9957c8c10624f21c836179de4445d98049",
+              "payment_ref": {
+                "type": "iso20022.uetr",
+                "value": "17e43119-272c-48bd-852e-1d3dd2c82811"
+              },
+              "received": {
+                "value": "15000",
+                "assetCode": "EUR",
+                "assetScale": 2
+              },
+              "status": "settled",
+              "observed_at": "2026-10-01T12:02:05Z",
+              "receive_fee": {
+                "value": "0",
+                "assetCode": "EUR",
+                "assetScale": 2
+              }
+            },
+            "references": [
+              {
+                "type": "agent-action-capsule",
+                "digest_alg": "SHA-256",
+                "digest": "6af9d1c9e1ccae7f84fed22dc19bddb04427637fb89f9a7fbc6b7721a59294a4",
+                "citation_purpose": "counterparty_half"
+              }
+            ],
+            "capsule_id": "5ebe4c256f17450cf652918446e9e4246ab0461ac90ae3912f94cbd563899abb"
+          },
+          "capsule_id": "5ebe4c256f17450cf652918446e9e4246ab0461ac90ae3912f94cbd563899abb",
+          "envelope_hex": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458207125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8a058205ebe4c256f17450cf652918446e9e4246ab0461ac90ae3912f94cbd563899abb5840ca806cb7537e1c5faa820463bb75d7665b4e706719abf098e63ffdde397ccaf05d20706e3ec0cca5add98b40e18e90963d2755b5cf58d38651e6cbd7a5c60603",
+          "envelope_kid": "7125e78196a360c3a278d00944a6133f53265c295fe8e1ed7f75a2a65d4681f8"
+        }
+      ],
+      "wrapped_objects": [],
+      "expect": {
+        "conforming": false,
+        "failures": [
+          {
+            "records": [
+              "eur-150-120-payee-observed"
+            ],
+            "code": "envelope_invalid"
+          }
+        ],
+        "findings": [],
+        "settlements": [
+          {
+            "terms": "eur-150-120-terms",
+            "payment_state": "payer_stated",
             "delivery_state": "none"
           }
         ]
