@@ -114,7 +114,7 @@ def is_http_uri(value: str) -> bool:
     if not re.fullmatch(r"(?:[A-Za-z0-9\-._~:/?\[\]@!$&'()*+,;=]|%[0-9A-Fa-f]{2})+", value):
         return False  # a character no URI has, a fragment, or a broken percent-encoding
     try:
-        parts = urlsplit(value)
+        parts = urlsplit(value.replace("[V", "[v"))
         _ = parts.port
     except ValueError:
         return False
@@ -130,6 +130,8 @@ def is_http_uri(value: str) -> bool:
         if literal[:1] in ("v", "V"):  # IPvFuture
             return re.fullmatch(r"[vV][0-9A-Fa-f]+\.[A-Za-z0-9\-._~!$&'()*+,;=:]+", literal) is not None
         try:
+            if "%" in literal:
+                return False  # a URI has no zone identifier in RFC 3986
             ipaddress.IPv6Address(literal)
         except ValueError:
             return False
