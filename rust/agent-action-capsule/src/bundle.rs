@@ -557,10 +557,6 @@ fn certificate_data(
     Some((root, log_id, first, last, proof))
 }
 
-/// CLL #13 per-record range membership: every leaf in `[first, last]`
-/// participates (via the ordered `body_digests` plus the flat witness), so
-/// an altered/deleted/replaced interior leaf is caught here, not only at the
-/// two endpoints.
 /// Finding for a `leaf` member with any value but the two leaf formats.
 const LEAF_FORMAT_INVALID: &str = "leaf_format_invalid";
 
@@ -577,6 +573,10 @@ pub(crate) fn leaf_format(owner: &Map<String, Value>) -> Option<mmr::LeafFormat>
     }
 }
 
+/// CLL #13 per-record range membership: every leaf in `[first, last]`
+/// participates (via the ordered `body_digests` plus the flat witness), so
+/// an altered/deleted/replaced interior leaf is caught here, not only at the
+/// two endpoints.
 fn verify_range_claim(
     format: mmr::LeafFormat,
     root: &[u8; 32],

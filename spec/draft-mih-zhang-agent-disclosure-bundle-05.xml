@@ -3051,6 +3051,15 @@ disclosure of JSON Web Token (JWT) claims.</t>
       <t>Since -04:</t>
       <ul spacing="normal">
         <li>
+          <t>Leaf formats: <tt>completeness_certificate</tt> and the <tt>parent</tt> block of
+<tt>parent-log-witness/v1</tt> each name the MMR leaf of their log in <tt>leaf</tt>.
+Without it the leaf is that of earlier revisions, so existing Bundles verify
+unchanged.</t>
+        </li>
+        <li>
+          <t>Cites the Checkpointed Local Log -04, in place of -02.</t>
+        </li>
+        <li>
           <t>Countersignature states (<xref target="countersign-verify"/>): <tt>unresolved signer</tt> and
 <tt>resolved</tt> describe an entry signed by a key that matches none of the
 producer's keys, so not tied to any record key in this Bundle, no longer an
@@ -3135,12 +3144,6 @@ Considerations for it.</t>
         </li>
         <li>
           <t>Cites the Checkpointed Local Log -02.</t>
-        </li>
-        <li>
-          <t>Leaf formats: <tt>completeness_certificate</tt> and the <tt>parent</tt> block of
-<tt>parent-log-witness/v1</tt> each name the MMR leaf of their log in <tt>leaf</tt>.
-Without it the leaf is that of earlier revisions, so existing Bundles verify
-unchanged.</t>
         </li>
         <li>
           <t><tt>composed/v1</tt> member keys: under <tt>controller_binding</tt> and

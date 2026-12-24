@@ -2457,6 +2457,11 @@ the same values and policy.
 
 Since -04:
 
+- Leaf formats: `completeness_certificate` and the `parent` block of
+  `parent-log-witness/v1` each name the MMR leaf of their log in `leaf`.
+  Without it the leaf is that of earlier revisions, so existing Bundles verify
+  unchanged.
+- Cites the Checkpointed Local Log -04, in place of -02.
 - Countersignature states ({{countersign-verify}}): `unresolved signer` and
   `resolved` describe an entry signed by a key that matches none of the
   producer's keys, so not tied to any record key in this Bundle, no longer an
@@ -2517,10 +2522,6 @@ Since -02:
   extent of what was witnessed itself. Added Security and Privacy
   Considerations for it.
 - Cites the Checkpointed Local Log -02.
-- Leaf formats: `completeness_certificate` and the `parent` block of
-  `parent-log-witness/v1` each name the MMR leaf of their log in `leaf`.
-  Without it the leaf is that of earlier revisions, so existing Bundles verify
-  unchanged.
 - `composed/v1` member keys: under `controller_binding` and
   `same_key`, a member Bundle's key comes from its root record's verified
   producer signature or, for a root record with neither `signature` nor

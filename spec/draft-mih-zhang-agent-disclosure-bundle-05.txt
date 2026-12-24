@@ -3427,6 +3427,13 @@ Change Log
 
    Since -04:
 
+   *  Leaf formats: completeness_certificate and the parent block of
+      parent-log-witness/v1 each name the MMR leaf of their log in leaf.
+      Without it the leaf is that of earlier revisions, so existing
+      Bundles verify unchanged.
+
+   *  Cites the Checkpointed Local Log -04, in place of -02.
+
    *  Countersignature states (Section 9.2): unresolved signer and
       resolved describe an entry signed by a key that matches none of
       the producer's keys, so not tied to any record key in this Bundle,
@@ -3452,6 +3459,21 @@ Change Log
       for a signature that fails only a strict condition.  The four
       implementations already verified it this way.
 
+
+
+
+
+
+
+
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 62]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
    *  same_key (Section 8.2.7): two members have the same key when their
       keys are one public key.  An ML-DSA record_signature key, which a
       root record names by its SHA-256 or SHA-384 COSE Key Thumbprint
@@ -3465,14 +3487,6 @@ Change Log
       envelope verifies: the raw Ed25519 key, or the ML-DSA key's
       thumbprint in the hash the key_id's length selects, which need not
       be the kid's.
-
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 62]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
 
    *  References: the Agent Action Capsule profile is cited at -07,
       which defines the ML-DSA producer signatures and their thumbprint
@@ -3501,6 +3515,21 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       Ed25519 now cites the capsule draft's definition, which -06
       states, in place of restating it.
 
+
+
+
+
+
+
+
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 63]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
    *  Defined and registered the parent-log-witness/v1 extension kind
       (Section 8.3): a chain from the Bundle's checkpoint, or an earlier
       checkpoint of the same log with a consistency proof, through a
@@ -3512,24 +3541,11 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
    *  Cites the Checkpointed Local Log -02.
 
-   *  Leaf formats: completeness_certificate and the parent block of
-      parent-log-witness/v1 each name the MMR leaf of their log in leaf.
-      Without it the leaf is that of earlier revisions, so existing
-      Bundles verify unchanged.
-
    *  composed/v1 member keys: under controller_binding and same_key, a
       member Bundle's key comes from its root record's verified producer
       signature or, for a root record with neither signature nor key_id,
       from the Bundle's checkpoint signer when the record's identity and
       its own membership under that checkpoint hold, at that
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 63]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
-
       checkpoint's time.  A present signature that fails never falls
       back.  A key is never read from a value the record states:
       controller_binding's pointer is optional and, when present, must
@@ -3563,28 +3579,17 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       does not implement as not established
       (certificate_mode_unsupported), never as failed or invalid.
 
-   *  Defined the producer-selected certificate (Section 6.2), in the
-      shape producers already emit: selection producer-selected, no
-      range, each record proven on its own; interval coverage is never
-      established for it.  Added none to payloads_mode.
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 Mih & Zhang               Expires 24 June 2027                 [Page 64]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
+
+   *  Defined the producer-selected certificate (Section 6.2), in the
+      shape producers already emit: selection producer-selected, no
+      range, each record proven on its own; interval coverage is never
+      established for it.  Added none to payloads_mode.
 
    *  Non-record leaves (Section 6.3): a range covers padding leaves in
       completeness_certificate.non_record_leaves, each carried in full;
@@ -3629,11 +3634,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       as failed and never as an absence.  In composed/v1 it is an
       artifact member, and a join with it derives one_sided; a
       controller_binding join derives from the key that signed its
-      checkpoint, and is not_derivable without one.  Security
-      Considerations: no history.  Privacy Considerations: a cleared
-      history's checkpoint is signed by the cleared stream's key.
-
-
 
 
 
@@ -3641,6 +3641,10 @@ Mih & Zhang               Expires 24 June 2027                 [Page 65]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
+
+      checkpoint, and is not_derivable without one.  Security
+      Considerations: no history.  Privacy Considerations: a cleared
+      history's checkpoint is signed by the cleared stream's key.
 
    *  composed/v1 composed digest: a join without pointer sorts before
       every join with one, including a pointer that is the empty string.
@@ -3685,10 +3689,6 @@ Acknowledgments
 
 Authors' Addresses
 
-   Steven Mih
-   Action State Group, Inc.
-   Email: spec@actionstate.ai
-
 
 
 
@@ -3698,14 +3698,14 @@ Mih & Zhang               Expires 24 June 2027                 [Page 66]
 Internet-Draft             AAC Evidence Bundle             December 2026
 
 
+   Steven Mih
+   Action State Group, Inc.
+   Email: spec@actionstate.ai
+
+
    Yiqun Zhang
    Action State Group, Inc.
    Email: zhangyiqun9164@gmail.com
-
-
-
-
-
 
 
 
