@@ -25,7 +25,7 @@ root = ["agent-action-capsule/bundle"]
 
 [dependencies]
 # Strict JSON decoding, JCS and JSON digests; the Bundle verifier for `root`.
-agent-action-capsule = { version = "0.22.0", path = "../agent-action-capsule" }
+agent-action-capsule = { version = "0.23.0", path = "../agent-action-capsule" }
 # arbitrary_precision keeps each number's source text, so counts are read
 # exactly, as Go's json.Number is.
 serde_json = { version = "1", features = ["arbitrary_precision"] }
