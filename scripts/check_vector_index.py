@@ -84,6 +84,12 @@ def profile_count():
     return len(jload("vectors/profiles/manifest.json")["cases"])
 
 
+def salted_digest_commitment_count():
+    # The positive and negative openings plus the one equality case.
+    doc = jload("vectors/salted-digest-commitment/vectors.json")
+    return len(doc["positive"]) + len(doc["negative"]) + 1
+
+
 # Row path -> how its case count is recomputed. A "case" is one entry of the
 # set's own case list, or one case file or directory where the set has no list.
 COUNTERS = {
@@ -102,6 +108,7 @@ COUNTERS = {
     + cases("vectors/cnsa-sha384/reanchor/vectors.json"),
     "vectors/disclosure-envelope/": lambda: cases("vectors/disclosure-envelope/vectors.json"),
     "vectors/disclosure-policy/": lambda: cases("vectors/disclosure-policy/vectors.json"),
+    "vectors/salted-digest-commitment/": salted_digest_commitment_count,
     "vectors/cross-language/": cross_language_count,
     "vectors/bundle/vectors.json": lambda: cases("vectors/bundle/vectors.json"),
     "vectors/bundle/composed/": lambda: cases("vectors/bundle/composed/vectors.json"),

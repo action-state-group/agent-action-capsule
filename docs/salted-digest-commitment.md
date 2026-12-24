@@ -63,7 +63,7 @@ that uses the construction says where its commitments sit and where an opening i
 ## Not the Selective Disclosure profile
 
 This construction is not the Selective Disclosure profile
-(`draft-mih-scitt-agent-action-capsule-sel-disc-00`). That profile conceals members drawn from a
+(`draft-mih-scitt-agent-action-capsule-sel-disc-01`). That profile conceals members drawn from a
 closed set of SD-eligible Capsule fields, each under its own 128-bit salt in a
 `[salt, name, value]` disclosure, with base64url digests in `_sd` arrays signalled by `_sd_alg`.
 A salted JSON-DIGEST commitment covers a text that a profile carries in its own payload, so it

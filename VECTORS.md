@@ -95,6 +95,7 @@ of any positive vector's `input.json`, run the language's command, then
 | `vectors/cnsa-sha384/` | `draft-mih-scitt-agent-action-capsule-07` (Signature algorithms, CNSA 2.0 profile; Cross-algorithm re-anchoring) | verify | 31 |
 | `vectors/disclosure-envelope/` | `draft-mih-agent-disclosure-envelope-00` | record, verify | 9 |
 | `vectors/disclosure-policy/` | none: non-normative tooling (the plain disclosure policy file, `docs/disclosure-policy.md`) | record | 28 |
+| `vectors/salted-digest-commitment/` | none: informative note `docs/salted-digest-commitment.md` (`sha256-jcs-nonce256`, opened and checked like `draft-mih-agent-disclosure-envelope-00` DE-3) | verify | 9 |
 | `vectors/cross-language/` | Class-1 and Evidence Bundle inputs shared by every implementation | record, pack, verify | 73 |
 | `vectors/bundle/vectors.json` | `draft-mih-zhang-agent-disclosure-bundle-00` | pack, verify | 14 |
 | `vectors/bundle/composed/` | `draft-mih-zhang-agent-disclosure-bundle-01` (`composed/v1`); -02 for the join order | pack, verify | 9 |
