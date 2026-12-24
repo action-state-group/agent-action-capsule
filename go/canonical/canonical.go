@@ -25,6 +25,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
 )
@@ -252,7 +253,7 @@ func jcsValue(v interface{}) (string, error) {
 		for i, k := range keys {
 			vs, err := jcsValue(tv[k])
 			if err != nil {
-				return "", under(err, "."+k)
+				return "", under(err, keyStep(k))
 			}
 			parts[i] = jcsString(k) + ":" + vs
 		}
@@ -260,6 +261,28 @@ func jcsValue(v interface{}) (string, error) {
 	default:
 		return "", fmt.Errorf("unsupported type %T in JCS serialization", v)
 	}
+}
+
+// keyStep is a member name as one step of an error's path: ".name", or, for a
+// name that would read as something else (empty, or holding a path character
+// or a control character), a quoted and escaped `["..."]`, so that the path
+// names one field and the message stays on one line.
+func keyStep(key string) string {
+	if key != "" && !strings.ContainsFunc(key, func(r rune) bool {
+		return unicode.IsControl(r) || strings.ContainsRune(`.[]"\`, r)
+	}) {
+		return "." + key
+	}
+	var quoted strings.Builder
+	for _, r := range jcsString(key) {
+		// jcsString escapes below U+0020 only.
+		if unicode.IsControl(r) {
+			fmt.Fprintf(&quoted, `\u%04x`, r)
+		} else {
+			quoted.WriteRune(r)
+		}
+	}
+	return "[" + quoted.String() + "]"
 }
 
 // under puts one step of the way to the refused number in front of the path a

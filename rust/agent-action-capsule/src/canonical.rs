@@ -138,6 +138,33 @@ fn jcs_string(s: &str, out: &mut String) {
     out.push('"');
 }
 
+/// A member name as one step of an error's path: `.name`, or, for a name that
+/// would read as something else (empty, or holding a path character or a
+/// control character), a quoted and escaped `["..."]`, so that the path names
+/// one field and the message stays on one line.
+fn key_step(key: &str) -> String {
+    let plain = !key.is_empty()
+        && !key
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '.' | '[' | ']' | '"' | '\\'));
+    if plain {
+        return format!(".{key}");
+    }
+    let mut quoted = String::new();
+    jcs_string(key, &mut quoted);
+    let mut step = String::from("[");
+    for c in quoted.chars() {
+        // jcs_string escapes below U+0020 only.
+        if c.is_control() {
+            step.push_str(&format!("\\u{:04x}", u32::from(c)));
+        } else {
+            step.push(c);
+        }
+    }
+    step.push(']');
+    step
+}
+
 fn jcs_value(v: &Value, out: &mut String) -> Result<(), CanonicalError> {
     match v {
         Value::Null => {
@@ -184,7 +211,7 @@ fn jcs_value(v: &Value, out: &mut String) -> Result<(), CanonicalError> {
                 }
                 jcs_string(key, out);
                 out.push(':');
-                jcs_value(&map[key], out).map_err(|e| e.under(&format!(".{key}")))?;
+                jcs_value(&map[key], out).map_err(|e| e.under(&key_step(key)))?;
             }
             out.push('}');
             Ok(())
@@ -458,6 +485,16 @@ mod tests {
         assert!(err.to_string().starts_with("float at $.a.b[1]: "), "{err}");
         let err = json_digest(&json!([{"n": 9007199254740993u64}])).unwrap_err();
         assert_eq!(err, CanonicalError::UnsafeInt("$[0].n".into()));
+        // A name that would read as another path, or break the line, is quoted.
+        for (key, path) in [
+            ("a.b", r#"$["a.b"]"#),
+            ("a[0]", r#"$["a[0]"]"#),
+            ("", r#"$[""]"#),
+            ("a\nb\u{1b}\u{9b}", r#"$["a\nb\u001b\u009b"]"#),
+        ] {
+            let err = jcs(&json!({ key: 1.5 })).unwrap_err();
+            assert_eq!(err, CanonicalError::Float(path.into()));
+        }
         let err = jcs(&json!(1.5)).unwrap_err();
         assert_eq!(err, CanonicalError::Float("$".into()));
     }
