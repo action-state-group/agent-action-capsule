@@ -1284,7 +1284,7 @@ its distinctions as its own normative mapping [P-17].
 | Conforming refusal, `capacity_exceeded` | `UNKNOWN`, with the reason kept in the claim's carrier | `UNKNOWN` | `not_evaluable` |
 | Conforming refusal, `not_authorized`, `policy_declined` or `derivation_unsupported` | `WITHHELD` | `GAP` | `not_evaluable` |
 | Conforming refusal, `deadline_unmet`, `request_malformed` or `request_unauthenticated` | `UNKNOWN` | `UNKNOWN` | `not_evaluable` |
-| Refusal with any required property not `PASS` (response received and failed, P-21) | `UNKNOWN` | `UNKNOWN` | `not_evaluable` |
+| Refusal with any required property not `PASS` (P-21) | `UNKNOWN` | `UNKNOWN` | `not_evaluable` |
 | Recorded absence, whether or not an unavailable-window statement covers it (P-66) | `UNKNOWN` | `UNKNOWN` | `not_evaluable` |
 | Pending | no claim is emitted | — | — |
 
