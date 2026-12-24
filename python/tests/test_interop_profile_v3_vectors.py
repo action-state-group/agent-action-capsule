@@ -821,12 +821,20 @@ class Verifier:
         allowed = {"profiles", "drafts", "subject_forms", "derivations", "bindings", "refusal_policy", "retention"}
         if not isinstance(m, dict) or not {"profiles", "drafts", "subject_forms", "bindings"} <= set(m):
             return "FAIL"
-        for v in m.values():
+        listed = PROFILE in m["profiles"]
+        if listed:
+            if "http" in m["bindings"] and "request_url" not in m:
+                return "FAIL"
+            allowed |= {"request_url", "requester_auth"}
+        for k, v in m.items():
             if isinstance(v, str):
                 continue
+            if k in ("request_url", "requester_auth"):
+                return "FAIL"
             if not (isinstance(v, list) and v and all(isinstance(x, str) for x in v) and v == sorted(set(v))):
                 return "FAIL"
-        if set(m) - allowed:
+        unknown_auth = listed and m.get("requester_auth") not in (None, "accepted", "required")
+        if set(m) - allowed or unknown_auth:
             return "FAIL" if set(m["profiles"]) <= set(self.vpolicy["profiles_implemented"]) else "NOT_CHECKED"
         return "PASS"
 

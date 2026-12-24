@@ -1608,6 +1608,34 @@ def carriage_cases() -> list[dict]:
                                  "mcp_evidence_manifest": {"manifest_form": "PASS"},
                                  "http_well_known": {"manifest_form": "FAIL"},
                                  "manifest_consistency": "FAIL"}}))
+    served = dict(manifest(), bindings=["a2a", "evidence-request/1", "http", "mcp"])
+    url = "https://responder.example/evidence"
+    for name, members, form, what in (
+        ("request-url", {"request_url": url, "requester_auth": "accepted"}, "PASS",
+         "lists http with request_url and requester_auth accepted"),
+        ("requester-auth-required", {"request_url": url, "requester_auth": "required"}, "PASS",
+         "lists http with request_url and requester_auth required"),
+        ("no-request-url", {}, "FAIL", "lists http and no request_url"),
+        ("requester-auth-unknown", {"request_url": url, "requester_auth": "optional"}, "FAIL",
+         "has a requester_auth that is neither accepted nor required, and every listed profile is implemented"),
+        ("requester-auth-unknown-profile",
+         {"request_url": url, "requester_auth": "optional", "profiles": [PROFILE, "evidence-interop/9"]},
+         "NOT_CHECKED", "has an unknown requester_auth and lists an identifier that is not implemented"),
+        ("request-url-older-profile", {"request_url": url, "profiles": ["evidence-interop/2"]}, "NOT_CHECKED",
+         "lists only evidence-interop/2, which does not define request_url and is not implemented"),
+    ):
+        m = dict(served, **members)
+        out.append(case(
+            "carriage-manifest-http-" + name,
+            f"§11.4.2: the manifest {what}. manifest_form {form} for every copy; manifest_consistency PASS.",
+            carried(None, None, None, {"a2a_extension": dict(card_entry, params=m),
+                                       "mcp_evidence_manifest": dict(mcp_manifest, structuredContent=m),
+                                       "http_well_known": http_manifest(m)}),
+            {}, [], {"caller_invariance": "NOT_CHECKED"},
+            {"manifest_properties": {"a2a_extension": {"manifest_form": form},
+                                     "mcp_evidence_manifest": {"manifest_form": form},
+                                     "http_well_known": {"manifest_form": form},
+                                     "manifest_consistency": "PASS"}}))
     return out
 
 

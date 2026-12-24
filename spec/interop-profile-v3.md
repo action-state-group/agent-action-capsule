@@ -2729,6 +2729,8 @@ profile fixes one manifest object and serves it unchanged over every carriage [P
 | `derivations` | OPTIONAL | array of derivation identifiers (§5.2) that any requester may name [ER §10] |
 | `bindings` | REQUIRED | array of binding tokens: `evidence-request/1` (the native stream), `http`, `a2a`, `mcp` [P-41] |
 | `refusal_policy` | OPTIONAL | `uniform` or `specific` [P-41] |
+| `request_url` | REQUIRED when `bindings` lists `http` | the URL a requester POSTs its requests to, as a text string [P-71] |
+| `requester_auth` | OPTIONAL | `accepted` or `required`; absent means the responder authenticates no requester [P-71] |
 | `retention` | OPTIONAL | a URI, as a text string, where the responder's retention commitments can be fetched [ER §9, §10] |
 
 Rules:
@@ -3144,6 +3146,7 @@ the one obligation shape against the pinned schema: a native obligation requirem
 | `refusal-no-profile-verifies`, `refusal-no-profile-policy-digest-unbound`, `refusal-no-profile-policy-digest-signed` | a request that names no profile and its ERV A7 refusal: with no `policy_digest`, with one outside the signature (every property `PASS`, and the member binds nothing), and with one inside it (`refusal_signature` `FAIL`) | §3.3, §6.3, P-69, P-74 |
 | `refusal-unimplemented-identifier-policy-digest-unbound`, `-signed`, `-not-a-digest` | a request for an identifier the verifier does not implement, answered by an ERV A7 refusal with a `policy_digest` outside the signature (every property `PASS`, and the member binds nothing), by the signing input of §6.3 with `policy_digest` (`PASS`), and by that input over a `policy_digest` that is not a digest (`refusal_signature` `FAIL`) | §5.2, §6.3, P-69 |
 | `carriage-manifest-http-not-jcs`, `carriage-manifest-http-wrong-media-type`, `carriage-manifest-http-duplicate-member`, `carriage-manifest-http-differs` | the manifest fetched over HTTP, pretty-printed instead of in JCS or served as `text/plain` (that copy's `manifest_form` `FAIL`, `manifest_consistency` `PASS`), with a repeated member name (both `FAIL`), and another manifest (`manifest_consistency` `FAIL`); `carriage-invariance` gains the HTTP copy | §11.4.2, §11.4.7, §11.4.8, P-70 |
+| `carriage-manifest-http-request-url`, `-requester-auth-required`, `-no-request-url`, `-requester-auth-unknown`, `-requester-auth-unknown-profile`, `-request-url-older-profile` | a manifest that lists `http`: with `request_url` and either `requester_auth` token (`manifest_form` `PASS`), with no `request_url` or an unknown token (`FAIL`), and with an unimplemented identifier listed (`NOT_CHECKED`) | §11.4.2, §11.4.7, P-71 |
 
 Two record formats that §11.1.9 and §11.2.7 leave to this section are fixed for the vectors
 only, and are not registered:
@@ -3597,16 +3600,17 @@ where an earlier entry says otherwise, P-74 decides. P-75 is the leaf, and P-76 
   open: a requester has no fixed path for a responder that shares its origin with another
   responder, since the path belongs to the origin. ER -04, unposted at this writing, adopts the path
   and carries that registration request (P-71).
-- **P-71** ER -04 (`spec/draft-mih-agent-evidence-request-04.md`, unposted at this writing) moves
-  the manifest and its well-known path into the draft, requests the `evidence-manifest`
-  registration, and adds two manifest members: `request_url`, the URL a requester POSTs to, REQUIRED
-  when `bindings` lists `http`, and `requester_auth`, OPTIONAL, `accepted` or `required`. It also
-  makes `profiles` OPTIONAL in ER, where this profile keeps it REQUIRED. This profile still pins
-  ER -02 (§3.2), so neither member is defined by `evidence-interop/2`: a responder that lists only
-  this profile in `profiles` omits both (§11.4.2), and the conformance vectors are unchanged. The
-  path rule of §11.4.2 stays this profile's own (P-70) until a profile revision re-pins ER to a
-  posted revision that carries it, which would adopt both members and take a new identifier
-  (§3.1).
+- **P-71** The two members of §11.4.2 for the HTTP binding, `request_url` and `requester_auth`. A
+  manifest of a responder that serves HTTP has to say where a requester POSTs and whether it
+  authenticates one. ER -04 (`spec/draft-mih-agent-evidence-request-04.md`) defines both members, and
+  a responder built to it lists `request_url`, which this profile's table did not have, so its
+  manifest failed `manifest_form`. This profile still pins ER -02 (§3.2), which has neither, so it
+  states both as its own, with -04's presence rules, as it does the manifest path (P-70). The
+  presence rule and the two members belong to a manifest whose `profiles` lists
+  `evidence-interop/3`; under an earlier identifier alone they are not defined. -04 also moves the
+  manifest and its well-known path into the draft, requests the `evidence-manifest` registration and
+  makes `profiles` OPTIONAL in ER, where this profile keeps it REQUIRED. Left open: re-pinning ER to
+  a posted revision that carries the manifest, which changes more members than these two.
 - **P-72** ER -04 (`spec/draft-mih-agent-evidence-request-04.md`, unposted at this writing) defines
   in the draft what this profile pins as its own: the value conventions of §5.2, the request digest
   rule of §5.1, the envelope's members and signing input (§6.2, P-7), the refusal's members and

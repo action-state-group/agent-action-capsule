@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ._common import (
+    PROFILE_ID,
     FAIL,
     MEDIA_CBOR,
     MEDIA_JSON,
@@ -45,6 +46,8 @@ _A2A_PENDING = frozenset({"TASK_STATE_SUBMITTED", "TASK_STATE_WORKING", "TASK_ST
                           "TASK_STATE_AUTH_REQUIRED", "TASK_STATE_UNSPECIFIED"})
 _MANIFEST_REQUIRED = frozenset({"profiles", "drafts", "subject_forms", "bindings"})
 _MANIFEST_MEMBERS = _MANIFEST_REQUIRED | {"derivations", "refusal_policy", "retention"}
+# §11.4.2: defined for a manifest that lists this profile (P-71).
+_HTTP_MEMBERS = frozenset({"request_url", "requester_auth"})
 _ARRAY_MEMBERS = frozenset({"profiles", "drafts", "subject_forms", "derivations", "bindings"})
 _SUBJECT_FORMS = frozenset({"full_history", "checkpoints", "record", "range", "correlation", "exchange"})
 _BINDINGS = frozenset({"evidence-request/1", "http", "a2a", "mcp"})
@@ -205,16 +208,23 @@ def manifest_form(manifest: Any, profiles_implemented: frozenset,
             if not (isinstance(value, list) and value and all(isinstance(x, str) for x in value)):
                 return PropertyReport("manifest_form", FAIL, method,
                                       f"{name} is not of its §11.4.2 form (no number, boolean or map)")
-            if name in _MANIFEST_MEMBERS and name not in _ARRAY_MEMBERS:
+            if name in (_MANIFEST_MEMBERS | _HTTP_MEMBERS) and name not in _ARRAY_MEMBERS:
                 return PropertyReport("manifest_form", FAIL, method, f"{name} is not a text string")
             if not _sorted_unique(value):
                 return PropertyReport("manifest_form", FAIL, method, f"{name} is not sorted by code point, unique")
     if recipient_specific & set(manifest.get("derivations") or []):
         return PropertyReport("manifest_form", FAIL, method, "derivations lists a recipient-specific derivation")
-    extra = set(manifest) - _MANIFEST_MEMBERS
+    members = _MANIFEST_MEMBERS
+    if PROFILE_ID in manifest["profiles"]:
+        members = members | _HTTP_MEMBERS
+        if "http" in manifest["bindings"] and "request_url" not in manifest:
+            return PropertyReport("manifest_form", FAIL, method, "bindings lists http and request_url is absent")
+    extra = set(manifest) - members
     unknown_tokens = (set(manifest["subject_forms"]) - _SUBJECT_FORMS) | (set(manifest["bindings"]) - _BINDINGS)
     if manifest.get("refusal_policy") not in (None, "uniform", "specific"):
         unknown_tokens.add(manifest["refusal_policy"])
+    if "requester_auth" in members and manifest.get("requester_auth") not in (None, "accepted", "required"):
+        unknown_tokens.add(manifest["requester_auth"])
     if extra or unknown_tokens:
         what = f"members {sorted(extra)}" if extra else f"tokens {sorted(unknown_tokens)}"
         if set(manifest["profiles"]) <= profiles_implemented:
