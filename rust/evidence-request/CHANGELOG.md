@@ -6,6 +6,7 @@
 
 Reads and answers `evidence-interop/3` only, and builds with checkpointed-local-log 0.14, whose types appear in this crate's `cll` API.
 
+- **Breaking.** `history_card/2` checks refuse a card that lists the same signed checkpoint twice, or an equal-size checkpoint that does not name the one before it, with the new finding `checkpoint_not_successor`; `history_card::FINDINGS` has 12 entries (from 11).
 - **Breaking.** The crate reads `evidence-interop/3` only. `PROFILE`, `PROFILE_ID` and `PROFILES` name it; `PROFILE_V1`, `PROFILE_V2`, `PROFILE_IDS`, `refusal_reasons`, `SIGNED_MEMBERS_V2` and `KIND_CONSISTENCY` are gone. Checkpoints are read in the Checkpointed Local Log -04 form, with their consistency proof inside, with the log's key supplied in full: `KeyDecision::Accept` now holds the public key as a `Vec<u8>`, for ML-DSA. The request parsers do not check `profile`; a responder refuses a request that names none itself. ([#1023](https://github.com/action-state-group/agent-action-capsule/issues/1023))
 - **Breaking.** `check_history_card_2` and `check_history_card_2_with_keys` read checkpoints in the -04 form, the default of checkpointed-local-log, and refuse the -01 form as `checkpoint_invalid`. ([#1023](https://github.com/action-state-group/agent-action-capsule/issues/1023))
 - `record_payload::verify_record_payload_reply` (feature `cll`) checks a `record_payload/1` answer from the request octets to the payload octets or a verified refusal. ([#1023](https://github.com/action-state-group/agent-action-capsule/issues/1023))
