@@ -236,8 +236,7 @@ func testBundle(t *testing.T, records []map[string]interface{}, root map[string]
 	tree, err := mmr.New(nil)
 	require.NoError(t, err)
 	for _, record := range records {
-		_, err := tree.AppendHexIdentity(record["capsule_id"].(string))
-		require.NoError(t, err)
+		appendBundleLeaf(t, tree, record["capsule_id"].(string))
 	}
 	size := tree.Size()
 	rootHash, err := tree.Root()
@@ -327,8 +326,7 @@ func TestIntervalRejectsSubTipRange(t *testing.T) {
 	tree, err := mmr.New(nil)
 	require.NoError(t, err)
 	for _, c := range caps {
-		_, err := tree.AppendHexIdentity(c["capsule_id"].(string))
-		require.NoError(t, err)
+		appendBundleLeaf(t, tree, c["capsule_id"].(string))
 	}
 	size := tree.Size()
 	rootHash, err := tree.Root()

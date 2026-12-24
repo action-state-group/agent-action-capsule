@@ -12,6 +12,15 @@ each says which tags it matches.
 
 ## Unreleased
 
+## go 0.34.1 — 2026-12-24
+
+Tag `go/v0.34.1`, on `go/v0.34.0` and not on `main`: `main` already holds the breaking change of `go/v0.35.0`. For a program that has to read Evidence Bundles over new logs before it moves to `evidence-interop/3`.
+
+- `bundle` reads and builds Evidence Bundles over logs with either leaf format, `cll-02` or `mmr-profile-01`, named in `leaf`. Bundles over existing logs are unchanged. A proof source of your own over an `mmr-profile-01` log has to implement `bundle.LeafFormatSource`, or its Bundles do not verify. `go/v0.34.0` and earlier cannot verify a Bundle over such a log ([#1111](https://github.com/action-state-group/agent-action-capsule/pull/1111)).
+- An unknown `leaf` value fails with the new finding `leaf_format_invalid`, or with `parent_witness_entry_not_included` for a parent log. In strict mode a producer-selected Bundle whose checkpoint does not verify, or is contradicted, keeps its membership withheld with `checkpoint_unverified` instead. Code that lists the strict findings adds the new one ([#1111](https://github.com/action-state-group/agent-action-capsule/pull/1111)).
+- `evidencerequest` is unchanged: it still speaks `evidence-interop/0` to `/2`.
+- The module requires checkpointed-local-log `go/v0.12.0`.
+
 ## go 0.33.0 — 2026-12-23
 
 Tag `go/v0.33.0`. Every change to `go/` after `go/v0.32.0`. The Rust crates keep their own changelogs.

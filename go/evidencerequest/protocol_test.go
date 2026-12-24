@@ -610,7 +610,8 @@ func TestCLLMaterialAgainstTheLogTree(t *testing.T) {
 	for i := range 13 {
 		entry := sha256.Sum256([]byte{byte(i)})
 		entries = append(entries, entry[:])
-		_, err := tree.Append(entry[:])
+		leaf := sha256.Sum256(append([]byte{0}, entry[:]...))
+		_, err := tree.AppendLeafValue(leaf[:])
 		require.NoError(t, err)
 		sizes = append(sizes, tree.Size())
 	}
