@@ -49,7 +49,7 @@ that they read the record, or when they signed (§7).
 use agent_action_capsule::person_signature::{verify_person_signatures, Status};
 
 let report = verify_person_signatures(person_signatures_json, &inputs)?;
-let signed_by_the_person = report.status == Status::Pass;
+let person_signature_passed = report.status == Status::Pass;
 ```
 
 The `bundle` feature adds `checkpointed-local-log`, which also carries an HTTP

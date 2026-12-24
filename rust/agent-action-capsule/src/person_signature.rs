@@ -17,6 +17,8 @@
 //!
 //! The crate's strict JSON decoder reads the client data and the carrier, so
 //! an unpaired surrogate escape or nesting deeper than 128 levels is refused.
+//! An Ed25519 person key of small order never passes: it verifies forged
+//! signatures over any message.
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
