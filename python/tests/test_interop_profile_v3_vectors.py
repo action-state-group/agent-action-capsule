@@ -120,12 +120,17 @@ def is_http_uri(value: str) -> bool:
         return False
     if parts.scheme not in ("http", "https") or not parts.hostname:
         return False
+    if parts.netloc.count("@") > 1:
+        return False  # userinfo has no "@" of its own
     host = parts.netloc.rsplit("@", 1)[-1]
     if "[" in parts.path + parts.query or "]" in parts.path + parts.query:
         return False
     if host.startswith("["):
+        literal = host[1:].split("]", 1)[0]
+        if literal[:1] in ("v", "V"):  # IPvFuture
+            return re.fullmatch(r"[vV][0-9A-Fa-f]+\.[A-Za-z0-9\-._~!$&'()*+,;=:]+", literal) is not None
         try:
-            ipaddress.IPv6Address(parts.hostname)
+            ipaddress.IPv6Address(literal)
         except ValueError:
             return False
     return True
@@ -1270,6 +1275,8 @@ def test_sha256sums_and_registration(set_name):
     ("https://[::1]/", True), ("https://[2001:db8::7]:443/x", True), ("https://u@example.org/%2F", True),
     ("", False), ("not a URL", False), ("ftp://example.org/", False), ("https://", False), ("https://:443/", False),
     ("https://[1]/", False), ("https://example.org/%ZZ", False), ("https://example.org/a#b", False),
+    ("https://[v1.a]/", True), ("https://[V1.a]/", True), ("https://u@u@example.org/", False),
+    ("https://[v1.]/", False), ("https://[fe80::1%25en0]/", False),
     ("https://exa mple.org/", False), ("http://[", False), ("https://example.org:x/", False),
 ])
 def test_request_url_form(url: str, ok: bool) -> None:

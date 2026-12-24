@@ -209,7 +209,7 @@ _IPV6 = "|".join((
     rf"(?:(?:{_H16}:){{0,5}}{_H16})?::{_H16}",
     rf"(?:(?:{_H16}:){{0,6}}{_H16})?::",
 ))
-_HOST = rf"(?:\[(?:{_IPV6}|v[0-9A-Fa-f]+\.[{_PLAIN}:]+)\]|(?:[{_PLAIN}]|{_PCT})+)"
+_HOST = rf"(?:\[(?:{_IPV6}|[vV][0-9A-Fa-f]+\.[{_PLAIN}:]+)\]|(?:[{_PLAIN}]|{_PCT})+)"
 _PCHAR = rf"(?:[{_PLAIN}:@]|{_PCT})"
 _HTTP_URI = re.compile(
     rf"[Hh][Tt][Tt][Pp][Ss]?://(?:(?:[{_PLAIN}:]|{_PCT})*@)?{_HOST}(?::[0-9]*)?"
