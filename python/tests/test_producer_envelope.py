@@ -446,7 +446,18 @@ def _raw_envelope(protected: dict) -> bytes:
     ],
     ids=["label-past-int64", "alg-past-int64"],
 )
-def test_integer_past_int64_names_the_member_it_breaks(protected, code) -> None:
+@pytest.mark.parametrize("library", ["installed", "before-0.8.0"])
+def test_integer_past_int64_names_the_member_it_breaks(protected, code, library, monkeypatch) -> None:
+    if library == "before-0.8.0":
+        # 0.7.0 and earlier: no ``statement`` keyword and no statement limits.
+        installed, options = pe.strict_decode, pe._DECODE_OPTIONS
+
+        def old_strict_decode(data):
+            return installed(data, **options)
+
+        assert pe._decode_options(old_strict_decode) == {}
+        monkeypatch.setattr(pe, "strict_decode", old_strict_decode)
+        monkeypatch.setattr(pe, "_DECODE_OPTIONS", {})
     result = verify_producer_envelope("00" * 32, _raw_envelope(protected))
     assert not result.ok
     assert [f.code for f in result.findings] == [code]

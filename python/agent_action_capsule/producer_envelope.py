@@ -48,7 +48,11 @@ _PROTECTED_LABELS = frozenset({1, 3, 4})
 # default. This profile has its own, tighter bounds and names its own findings
 # (a protected label past int64 is an extra label, not a parse error), so ask
 # for the encoding rules alone where the installed library offers the choice.
-_DECODE_OPTIONS = {"statement": False} if "statement" in inspect.signature(strict_decode).parameters else {}
+def _decode_options(decode) -> dict:
+    return {"statement": False} if "statement" in inspect.signature(decode).parameters else {}
+
+
+_DECODE_OPTIONS = _decode_options(strict_decode)
 
 
 @dataclass(frozen=True)
