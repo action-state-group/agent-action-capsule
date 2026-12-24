@@ -191,8 +191,29 @@ def manifest_from_http(body: bytes, media_type: str) -> tuple[Any, bool]:
     return value, essence == MEDIA_JSON and jcs_or_none(value) == body
 
 
-# An absolute http or https URI with a host: no network module is needed to say so.
-_HTTP_URI = re.compile(r"https?://(?:[^\s/?#@]*@)?(?:\[[0-9A-Fa-f:.]+\]|[^\s/?#@:\[\]]+)(?::[0-9]*)?(?:[/?#]\S*)?")
+# An absolute http or https URI with a host, built from the ABNF of RFC 3986 §3 (no fragment), so no
+# network module is needed to say so. The scheme is case-insensitive (§3.1).
+_PCT = r"%[0-9A-Fa-f]{2}"
+_PLAIN = r"A-Za-z0-9\-._~!$&'()*+,;="  # unreserved and sub-delims
+_H16 = r"[0-9A-Fa-f]{1,4}"
+_OCTET = r"(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])"
+_LS32 = rf"(?:{_H16}:{_H16}|(?:{_OCTET}\.){{3}}{_OCTET})"
+_IPV6 = "|".join((
+    rf"(?:{_H16}:){{6}}{_LS32}",
+    rf"::(?:{_H16}:){{5}}{_LS32}",
+    rf"(?:{_H16})?::(?:{_H16}:){{4}}{_LS32}",
+    rf"(?:(?:{_H16}:){{0,1}}{_H16})?::(?:{_H16}:){{3}}{_LS32}",
+    rf"(?:(?:{_H16}:){{0,2}}{_H16})?::(?:{_H16}:){{2}}{_LS32}",
+    rf"(?:(?:{_H16}:){{0,3}}{_H16})?::{_H16}:{_LS32}",
+    rf"(?:(?:{_H16}:){{0,4}}{_H16})?::{_LS32}",
+    rf"(?:(?:{_H16}:){{0,5}}{_H16})?::{_H16}",
+    rf"(?:(?:{_H16}:){{0,6}}{_H16})?::",
+))
+_HOST = rf"(?:\[(?:{_IPV6}|v[0-9A-Fa-f]+\.[{_PLAIN}:]+)\]|(?:[{_PLAIN}]|{_PCT})+)"
+_PCHAR = rf"(?:[{_PLAIN}:@]|{_PCT})"
+_HTTP_URI = re.compile(
+    rf"[Hh][Tt][Tt][Pp][Ss]?://(?:(?:[{_PLAIN}:]|{_PCT})*@)?{_HOST}(?::[0-9]*)?"
+    rf"(?:/{_PCHAR}*)*(?:\?(?:{_PCHAR}|[/?])*)?")
 
 
 def manifest_form(manifest: Any, profiles_implemented: frozenset,
