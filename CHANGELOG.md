@@ -20,15 +20,15 @@ Tag `python/v0.26.0`. Every change to `python/` after `python/v0.25.0`, and the 
 
 **New:** Bundles over a log with the new entry hash (`mmr-profile-01`) can be read and built. The `bundle` extra now requires checkpointed-local-log 0.19.0 or later (from 0.18.0), the first release that computes that hash.
 
-**This version drops the profile versions `evidence-interop/0`, `/1` and `/2`.** It reads and answers `evidence-interop/3` only, and `PROFILE_V1` and `PROFILE_V2` are gone.
+**Breaking: only `evidence-interop/3` is read and answered.** `evidence-interop/0`, `/1` and `/2` are dropped. `PROFILE_V1`, `PROFILE_V2`, `DEFAULT_REQUEST_PROFILE`, `REFUSAL_REASONS_BY_PROFILE`, `refusal_reasons_for` and `refusal_rules_met` are gone.
 
 **A log written with the old leaf (`cll-02`) cannot answer under `evidence-interop/3`.** It is not converted: its owner starts a new log with the `mmr-profile-01` leaf.
 
 **Breaking for data that was accepted before:**
 
 - A `history_card/2` whose checkpoints have the Checkpointed Local Log -01 form is now `checkpoint_invalid`. A card that lists the same signed checkpoint twice, or an equal-size checkpoint that does not name the one before it, is refused with `checkpoint_not_successor`.
-- In a composed Bundle, the signature of a history answer under `evidence-interop/0`, `/1` or `/2` is no longer checked and is reported as `signature_unverified`. Only `evidence-interop/3` is read.
-- JSON that starts with a byte order mark is refused, and JSON bytes are read as UTF-8 only: UTF-16 and UTF-32 input, with or without a mark, is refused.
+- In a composed Bundle, the signature of a history answer under `evidence-interop/0`, `/1` or `/2` is no longer checked and is reported as `signature_unverified`.
+- JSON that starts with a byte order mark, or is UTF-16 or UTF-32, is refused.
 
 - Registry: `spec/REGISTRY.md` §16 registers the Evidence Request derivation `record_payload/1`, defined in Evidence Request -05 ([#1032](https://github.com/action-state-group/agent-action-capsule/issues/1032)). The `producer-key/v1` row says which key it declares: the Ed25519 key a producer countersigns with; a producer that signs its records with ML-DSA declares no ML-DSA key there ([#1063](https://github.com/action-state-group/agent-action-capsule/issues/1063)). `go/README.md` states that a Bundle does not carry ML-DSA public keys ([#1064](https://github.com/action-state-group/agent-action-capsule/issues/1064)).
 - Interop composition vectors: `verify_composition.py` now finds the repository's `python/` directory when the package is not installed (the fallback import path was one directory short), recorded as a re-freeze in `FREEZE-LOG.md`, and a pytest module runs it with `check_revoked_grant.py` over the composition vectors in the Python CI job. ([#1051](https://github.com/action-state-group/agent-action-capsule/issues/1051), [#1052](https://github.com/action-state-group/agent-action-capsule/issues/1052))
