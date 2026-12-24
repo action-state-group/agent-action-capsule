@@ -14,7 +14,7 @@
 //! Strict [`super::verify_bundle_strict`] calls it when the Bundle carries the
 //! block; see `vectors/bundle/parent-log-witness/`.
 
-use super::{as_bundle_int, is_b64url, parse_inclusion_proof, B64};
+use super::{as_bundle_int, is_b64url, leaf_format, parse_inclusion_proof, B64};
 use crate::canonical;
 use crate::verify::is_hex64;
 use crate::witness::{self, SignedCheckpoint, WitnessReceiptResult};
@@ -361,15 +361,17 @@ pub(super) fn verify_inner(
         return ParentWitnessResult::fail("parent_witness_parent_log_id_mismatch");
     }
     let included = match (
+        leaf_format(parent),
         uint(parent.get("entry_index")),
         parse_inclusion_proof(parent.get("inclusion_proof")),
     ) {
-        (Some(entry_index), Some(proof)) => {
+        (Some(format), Some(entry_index), Some(proof)) => {
             proof.leaf_index == entry_index
                 && parent_signed.is_none_or(|p| {
                     proof.size == p.mmr_size
                         && root_bytes(&p.root).is_some_and(|parent_root| {
-                            mmr::verify_inclusion(
+                            mmr::verify_inclusion_with_format(
+                                format,
                                 &parent_root,
                                 p.mmr_size,
                                 entry_index,

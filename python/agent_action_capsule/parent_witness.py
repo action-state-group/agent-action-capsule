@@ -173,7 +173,7 @@ def verify_parent_log_witness(
     from cll.checkpoint import verify_consistency, verify_inclusion
     from cll.checkpoint.core import leaf_count
 
-    from .bundle import _checkpoint_keys
+    from .bundle import _checkpoint_keys, _cll_available, leaf_argument, leaf_format
 
     checkpoint_keys = _checkpoint_keys(checkpoint_keys)
 
@@ -254,16 +254,23 @@ def verify_parent_log_witness(
         inclusion = _inclusion_proof(parent.get("inclusion_proof"))
     except (KeyError, TypeError, ValueError):
         inclusion = None
+    parent_leaf = leaf_format(parent)
+    leaf_known = parent_leaf is not None and _cll_available(parent_leaf)
     if (
-        not _uint(entry_index)
+        parent_leaf is None
+        or not _uint(entry_index)
         or inclusion is None
         or inclusion.leaf_index != entry_index
         or (
             parent_checked
             and (
                 inclusion.size != parent_signed["mmr_size"]
-                or not verify_inclusion(
-                    bytes.fromhex(parent_signed["root"]), parent_signed["mmr_size"], entry_index, root, inclusion
+                or (
+                    leaf_known
+                    and not verify_inclusion(
+                        bytes.fromhex(parent_signed["root"]), parent_signed["mmr_size"], entry_index, root, inclusion,
+                        **leaf_argument(parent_leaf),
+                    )
                 )
             )
         )
@@ -277,5 +284,8 @@ def verify_parent_log_witness(
     status, findings, receipts = verify_witness_receipts(parent.get("witnesses"), parent_signed, parent_cose, directory)
     if covered is None and status != "fail":
         return unchecked
+    if not leaf_known and status != "fail":
+        # The installed CLL does not compute the leaf the parent log names.
+        return ParentWitnessResult("withheld", ("membership_verifier_unavailable",))
     extent = (leaf_count(covered["mmr_size"]), leaf_count(signed["mmr_size"])) if status == "pass" else None
     return ParentWitnessResult(status, findings, extent, receipts)

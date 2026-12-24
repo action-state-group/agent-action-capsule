@@ -198,6 +198,16 @@ class _StatementSigner:
         )
 
 
+def mmr_leaf(store: Any, entry: bytes, leaf: str) -> bytes:
+    """The MMR leaf of ``entry`` when it is appended to ``store`` next, from the
+    formulas of Bundle -05 "The leaf of an entry", not from a CLL function."""
+    if leaf == "cll-02":
+        return hashlib.sha256(b"\x00" + entry).digest()
+    assert leaf == "mmr-profile-01"
+    pos = (store.size() + 1).to_bytes(8, "big")
+    return hashlib.sha256(b"\x00" + pos + hashlib.sha256(b"").digest() + entry).digest()
+
+
 def proof_dict(p: Any) -> dict:
     return {
         "v": p.v,
@@ -218,9 +228,10 @@ def bundle_over(
     prior_after: int | None = None,
     log_id: str = LOG_ID,
     signer: Any = None,
+    leaf: str = "cll-02",
 ) -> dict:
     """A Bundle over a whole log of ``records`` (seq 1..n), checkpoint signed by
-    ``log_key`` (or ``signer``). With ``prior_after``, the checkpoint follows a prior one taken
+    ``log_key`` (or ``signer``), its MMR leaves in the format ``leaf``, named when it is not ``cll-02``. With ``prior_after``, the checkpoint follows a prior one taken
     after that many records and carries the consistency proof between them."""
     store = MemoryNodeStore()
     prev_size, prev_root, prev_peaks = 0, "", None
@@ -229,7 +240,7 @@ def bundle_over(
             prev_size = store.size()
             prev_peaks = [store.node(p) for p in peaks(prev_size)]
             prev_root = root_from_peaks(prev_peaks).hex()
-        add_leaf(store, leaf_hash(bytes.fromhex(record["capsule_id"])))
+        add_leaf(store, mmr_leaf(store, bytes.fromhex(record["capsule_id"]), leaf))
     size = store.size()
     peak_hashes = [store.node(p) for p in peaks(size)]
     root = root_from_peaks(peak_hashes).hex()
@@ -271,6 +282,7 @@ def bundle_over(
                 }
                 for i, cid in enumerate(ids)
             },
+            **({} if leaf == "cll-02" else {"leaf": leaf}),
         },
         "checkpoint": checkpoint,
     }

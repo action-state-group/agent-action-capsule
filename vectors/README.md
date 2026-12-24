@@ -110,12 +110,14 @@ same-commit files in CI.
   `completeness_certificate.non_record_leaves`, the producer-selected
   certificate in the shape producers emit, `completeness.selection` values
   naming a mode the verifier does not implement
-  (`certificate_mode_unsupported`, never a failure), and the
+  (`certificate_mode_unsupported`, never a failure), the certificate's `leaf`
+  (Bundle -05: the format of the log's MMR leaves), and the
   `category_coverage` member's five properties;
   `python/scripts/generate_bundle_02_vectors.py` regenerates them.
 - `bundle/parent-log-witness/`: Evidence Bundle -03's `parent-log-witness/v1`
   extension under strict verification: a checkpoint witnessed through a parent
   log, whole or up to an earlier checkpoint, the extent the verifier computes,
+  parent and Bundle logs in different leaf formats (`parent.leaf`, Bundle -05),
   and one failing case per broken link;
   `python/scripts/generate_bundle_parent_witness_vectors.py` regenerates them.
 - `checkpoint-consistency/`: `verifyRetainedHead` (checkpoint consistency): whether a
@@ -134,7 +136,8 @@ same-commit files in CI.
   `controller_binding` and `same_key`: a key read from a root record's verified
   signature, or for an unsigned root record from its log's checkpoint when the
   record's identity and own membership hold (at the checkpoint's time); the
-  forged and broken cases that give no key; and the optional `pointer`;
+  forged and broken cases that give no key; the optional `pointer`; and a log
+  in the other leaf format (Bundle -05);
   `python/scripts/generate_bundle_composed_key_source_vectors.py` regenerates them.
 - `bundle/composed-history/`: History members and the `same_key` join basis of
   Evidence Bundle -03's `composed/v1`: two parties' halves of one exchange

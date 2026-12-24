@@ -44,7 +44,8 @@ import generate_bundle_composed_vectors as composed  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "vectors" / "bundle" / "composed-key-source"
-DRAFT = "draft-mih-zhang-agent-disclosure-bundle-03 (Joins: key sources)"
+DRAFT = ("draft-mih-zhang-agent-disclosure-bundle-03 (Joins: key sources); -05 (The leaf of an entry) for the "
+         "key-source-leaf-* cases")
 S_JOINS = "composed/v1: Joins"
 S_BINDING = "composed/v1: Controller Binding Records"
 S_CLAIMS = "Completeness Claims and Log Membership"
@@ -65,14 +66,15 @@ def unsign(record: dict) -> dict:
     return {k: v for k, v in record.items() if k not in ("signature", "key_id")}
 
 
-def logged_member(member_id: str, observer: str, records: list[dict], key: composed.Key, root: dict) -> dict:
+def logged_member(member_id: str, observer: str, records: list[dict], key: composed.Key, root: dict,
+                  leaf: str = "cll-02") -> dict:
     """A member Bundle that is its responder's whole log (``records`` in log
     order), its root ``root``, with a certificate and a checkpoint signed by
-    ``key`` at t(12)."""
+    ``key`` at t(12), its MMR leaves in the format ``leaf``."""
     bundle = {"bundle_version": "2", "bundle_kind": "evidence-bundle/v2", "root": root["capsule_id"],
               "records": records,
               "completeness": {"closure_depth": 0, "records_mode": "complete", "payloads_mode": "all"}}
-    bundle = composed.logged(bundle, key, f"log:composed-key-source/{member_id}", composed.t(12))
+    bundle = composed.logged(bundle, key, f"log:composed-key-source/{member_id}", composed.t(12), leaf)
     return {"id": member_id, "observer": observer,
             "request_digest": composed.sha256_hex(composed.jcs(composed.request(member_id))),
             "outcome": "artifact", "digest": composed.bundle_digest(bundle), "bundle": bundle}
@@ -84,16 +86,17 @@ def records() -> tuple[dict, dict]:
     return rec_a, rec_b
 
 
-def halves(*, a_record=None, a_records=None, a_logged: bool = True, b_record=None) -> tuple[list[dict], list[dict]]:
+def halves(*, a_record=None, a_records=None, a_logged: bool = True, b_record=None,
+           a_leaf: str = "cll-02") -> tuple[list[dict], list[dict]]:
     """The two halves, each logged; responder-a's root record unsigned by
     default. ``a_record`` replaces it; ``a_records`` sets responder-a's whole
-    log (root first)."""
+    log, ``a_leaf`` the format of its MMR leaves."""
     rec_a, rec_b = records()
     if b_record is not None:
         rec_b = b_record
     root = a_record if a_record is not None else unsign(rec_a)
     log_a = a_records if a_records is not None else [root]
-    member_a = (logged_member("responder-a", "obs-a", log_a, A, root) if a_logged else
+    member_a = (logged_member("responder-a", "obs-a", log_a, A, root, a_leaf) if a_logged else
                 {"id": "responder-a", "observer": "obs-a",
                  "request_digest": composed.sha256_hex(composed.jcs(composed.request("responder-a"))),
                  "outcome": "artifact", "digest": composed.bundle_digest(composed.member_bundle(root)),
@@ -368,6 +371,34 @@ def cases() -> list[dict]:
     case["expect"]["joins"][0]["history_times"] = hv.times("history-a", hv.AFTER, "responder-a", composed.t(10),
                                                            "after")
     out.append(case)
+
+    # Bundle -05, "The leaf of an entry". The root is the log's second entry, so its position is not 1.
+    rec_a, _ = records()
+    for case_id, value, description in (
+        ("key-source-leaf-mmr-profile-01", "mmr-profile-01",
+         "responder-a's log has mmr-profile-01 leaves, named in its certificate, and responder-b's cll-02 leaves. "
+         "The unsigned root's membership holds in the named format, so its key is the checkpoint signer: agree, "
+         "redundant."),
+        ("key-source-leaf-removed", ...,
+         "The same without the leaf member: the root's leaf is computed as cll-02, its membership does not hold, "
+         "and there is no key: not_derivable."),
+        ("key-source-leaf-invalid", "mmr-profile-02",
+         "The same with a leaf value the draft does not define: no leaf can be computed, so no membership and no "
+         "key: not_derivable."),
+    ):
+        members, observers = halves(a_records=[other, unsign(rec_a)], a_leaf="mmr-profile-01")
+        holds = value == "mmr-profile-01"
+        if not holds:
+            bundle = members[0]["bundle"]
+            del bundle["completeness_certificate"]["leaf"]
+            if value is not ...:
+                bundle["completeness_certificate"]["leaf"] = value
+            members[0]["digest"] = composed.bundle_digest(bundle)
+        out.append(make(
+            case_id, description, members, observers, cb_join(binding, "agree", pointer=None),
+            derived="agree" if holds else None, sources=(LOG if holds else NONE, RECORD),
+            claims_a=LOGGED if holds else CLAIMS_LEAF,
+            corroboration=REDUNDANT_CB if holds else NOT_APPLICABLE, bindings=[binding]))
     return out
 
 
@@ -382,6 +413,8 @@ CLAIMS_STATED_ROOT = {"graph_closure": "pass", "interval_coverage": "fail", "per
 # membership entry, so the Bundle's own membership claim fails too; the key
 # rule must not read the other record's proof as the root's.
 CLAIMS_OWN_MEMBERSHIP_MISSING = {"graph_closure": "fail", "interval_coverage": "pass", "per_record_membership": "fail"}
+# Every leaf is computed in another format than the log's, or in none.
+CLAIMS_LEAF = {"graph_closure": "pass", "interval_coverage": "fail", "per_record_membership": "fail"}
 CLAIMS_UNRELATED_FAIL = {"graph_closure": "pass", "interval_coverage": "pass", "per_record_membership": "fail"}
 
 
@@ -391,7 +424,7 @@ def build() -> dict[str, bytes]:
         "vectors.json": composed._dump({
             "draft": DRAFT,
             "provenance": "spec-derived",
-            "status": "draft -03 text; held for ratification with -03",
+            "status": "draft -03 and -05 text; held for ratification with them",
             "kind": composed.KIND,
             "inputs": "controller_bindings and binding_revocations are delivered beside the containing Bundle.",
             "keys": {k.name: {"seed_hex": k.seed.hex(), "public_key_hex": k.public_hex} for k in (A, B)},

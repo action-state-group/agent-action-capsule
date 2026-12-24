@@ -189,14 +189,32 @@ fn appended_at() -> Timestamp {
     Timestamp::from_unix_millis(1_792_368_000_000)
 }
 
+/// The MMR leaf of `entry` at node `index`, computed from Bundle -05's table
+/// and not by the library.
+fn bundle_leaf(format: &str, index: u64, entry: &[u8; 32]) -> [u8; 32] {
+    let mut hash = Sha256::new();
+    hash.update([0]);
+    if format == "mmr-profile-01" {
+        hash.update((index + 1).to_be_bytes());
+        hash.update(Sha256::digest([]));
+    }
+    hash.update(entry);
+    hash.finalize().into()
+}
+
 /// The CLL state of an MMR over `leaves` (hex values), with a signed COSE
 /// checkpoint at its size.
 fn signed_state(leaves: &[String]) -> State {
+    signed_state_in("cll-02", leaves)
+}
+
+fn signed_state_in(format: &str, leaves: &[String]) -> State {
     let mut nodes = MemoryNodeStore::new();
     let covered = leaves.len();
     for value in leaves {
         let raw: [u8; 32] = hex::decode(value).unwrap().try_into().unwrap();
-        mmr::add_leaf(&mut nodes, mmr::leaf_hash(&raw)).unwrap();
+        let leaf = bundle_leaf(format, nodes.size(), &raw);
+        mmr::add_leaf(&mut nodes, leaf).unwrap();
     }
     let size = nodes.size();
     let peak_hashes: Vec<mmr::Hash> = mmr::peaks(size)
@@ -242,6 +260,95 @@ fn make_log(
     checkpoint_after: Option<usize>,
 ) -> CllProofSource<Records> {
     proof_source_from_cll(&make_backend(leaves, checkpoint_after), records).unwrap()
+}
+
+/// A Bundle over five entries of a log in `format`: from the third entry on, a
+/// leaf's MMR position is not its `seq`.
+fn leaf_bundle(format: &str, interval: Interval, depth: u64) -> Value {
+    let mut records = Records::default();
+    let backend = MemoryStore::new();
+    let mut leaves: Vec<String> = Vec::new();
+    let mut root = Value::Null;
+    for i in 0..5 {
+        let spec = CapsuleSpec {
+            parent: leaves.last().map(String::as_str),
+            ..Default::default()
+        };
+        root = capsule(&format!("r{i}"), spec);
+        records.put(&root, true);
+        leaves.push(cid(&root));
+        backend
+            .append(&AppendInput {
+                value: hex::decode(cid(&root)).unwrap(),
+                appended_at: appended_at(),
+            })
+            .unwrap();
+    }
+    backend
+        .commit_cll(0, None, &signed_state_in(format, &leaves))
+        .unwrap();
+    let source = proof_source_from_cll(&backend, records).unwrap();
+    let mut opts = options(&root, interval);
+    opts.closure_depth = depth;
+    build_evidence_bundle(&source, &opts).unwrap()
+}
+
+#[test]
+fn the_certificate_names_the_leaf_and_a_verifier_computes_only_that_one() {
+    let (new, old) = ("mmr-profile-01", "cll-02");
+    // The closure stops at the interval: a record below it cannot be carried.
+    for (interval, depth) in [
+        (Interval::From(1), 4),
+        (Interval::From(2), 3),
+        (Interval::ProducerSelected, 4),
+    ] {
+        let ranged = matches!(interval, Interval::From(_));
+        for format in [new, old] {
+            let built = leaf_bundle(format, interval, depth);
+            let status = |leaf: Option<Value>| {
+                let mut bundle = built.clone();
+                let certificate = bundle["completeness_certificate"].as_object_mut().unwrap();
+                certificate.remove("leaf");
+                if let Some(leaf) = leaf {
+                    certificate.insert("leaf".into(), leaf);
+                }
+                let result = verify_bundle_strict(&bundle, &StrictOptions::default());
+                let claim = |name: &str| {
+                    let (_, claim) = result.claims.iter().find(|(n, _)| *n == name).unwrap();
+                    (claim.status.clone(), claim.findings.clone())
+                };
+                (claim("interval_coverage"), claim("per_record_membership"))
+            };
+            let stated = built["completeness_certificate"].get("leaf").cloned();
+            assert_eq!(stated, (format == new).then(|| json!(new)));
+            let (interval_claim, membership) = status(stated);
+            assert_eq!(membership.0, "pass");
+            assert_eq!(interval_claim.0, if ranged { "pass" } else { "withheld" });
+            let other = if format == new { old } else { new };
+            assert_eq!(status(Some(json!(other))).1 .0, "fail");
+            let absent = if format == new { "fail" } else { "pass" };
+            assert_eq!(status(None).1 .0, absent);
+            for value in [
+                json!(null),
+                json!(""),
+                json!("MMR-PROFILE-01"),
+                json!("cll-03"),
+                json!(1),
+                json!(true),
+                json!([new]),
+                json!({}),
+            ] {
+                let invalid = ("fail".to_string(), vec!["leaf_format_invalid".to_string()]);
+                let (interval_claim, membership) = status(Some(value));
+                assert_eq!(membership, invalid);
+                if ranged {
+                    assert_eq!(interval_claim, invalid);
+                } else {
+                    assert_eq!(interval_claim.0, "withheld");
+                }
+            }
+        }
+    }
 }
 
 fn verdict(bundle: &Value) -> &'static str {

@@ -107,12 +107,14 @@ export async function makeLog(
   leaves: readonly string[],
   records: RecordStore,
   checkpointAfter = leaves.length,
+  leafFormat: "mmr-profile-01" | "cll-02" = "cll-02",
 ): Promise<ProofSource> {
   const backend = new MemoryStore();
   const tree = new MmrTree();
   for (const [index, value] of leaves.entries()) {
     await backend.append({ value: fromHex(value), appendedAt: new Date(0) });
-    if (index < checkpointAfter) await appendBundleLeaf(tree, value);
+    if (index < checkpointAfter)
+      await appendBundleLeaf(tree, value, leafFormat);
   }
   const peaks = tree.peakHashes();
   const signed = await signCheckpoint({

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import copy
+import hashlib
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -23,7 +24,6 @@ from cll.checkpoint import (  # noqa: E402
     MemoryNodeStore,
     add_leaf,
     checkpoint_to_cose,
-    leaf_hash,
     peaks,
     root_from_peaks,
 )
@@ -129,10 +129,19 @@ class Records:
         return self.held[capsule_id]
 
 
-def make_log(leaves: list[str], records: Records, *, checkpoint_after: int | None = None, signer: object = None):
+def bundle_leaf(leaf: str, index: int, entry: bytes) -> bytes:
+    """The leaf of ``entry`` at MMR node ``index``, computed from Bundle -05's
+    table and not by the library."""
+    if leaf == "cll-02":
+        return hashlib.sha256(b"\0" + entry).digest()
+    return hashlib.sha256(b"\0" + (index + 1).to_bytes(8, "big") + hashlib.sha256(b"").digest() + entry).digest()
+
+
+def make_log(leaves: list[str], records: Records, *, checkpoint_after: int | None = None, signer: object = None,
+             leaf: str = "cll-02"):
     """A CLL memory backend holding ``leaves`` (hex values), checkpointed after
     the first ``checkpoint_after`` leaves (all by default), by ``signer``
-    (the log's Ed25519 key by default)."""
+    (the log's Ed25519 key by default), its MMR leaves in the format ``leaf``."""
     signer = signer or _Signer()
     backend = MemoryStore()
     nodes = MemoryNodeStore()
@@ -140,7 +149,7 @@ def make_log(leaves: list[str], records: Records, *, checkpoint_after: int | Non
     for index, value in enumerate(leaves):
         backend.append(AppendInput(value=bytes.fromhex(value), appended_at=APPENDED_AT))
         if index < covered:
-            add_leaf(nodes, leaf_hash(bytes.fromhex(value)))
+            add_leaf(nodes, bundle_leaf(leaf, nodes.size(), bytes.fromhex(value)))
     size = nodes.size()
     peak_hashes = [nodes.node(p) for p in peaks(size)]
     root = root_from_peaks(peak_hashes).hex()

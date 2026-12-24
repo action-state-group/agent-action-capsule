@@ -127,11 +127,14 @@ unset GOFLAGS
 
 ```bash
 cd ts
-npm ci
+npm ci --ignore-scripts
 tgz="$(python3 ../scripts/cll_source.py ts-pack "$CLL" "$CLL-ts")"
 python3 ../scripts/cll_source.py ts-install "$tgz"
 CLL_PACKAGE="$tgz" npm run check
 ```
+
+`--ignore-scripts` leaves out the package build, which could fail before the
+snapshot replaces the released checkpointed-local-log.
 
 **Rust** (`rust/`, one Cargo workspace):
 

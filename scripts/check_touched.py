@@ -227,7 +227,7 @@ def plan(root, files, base, base_allowlist, cll=CLL):
     if ts:
         # Prettier also reads ts/'s Markdown.
         steps += [
-            step(["npm", "ci"], "ts"),
+            step(["npm", "ci", "--ignore-scripts"], "ts"),
             cll_step("ts-pack", cll + "/src", cll + "/ts"),
             cll_step("ts-install", cll + "/ts"),
             step(["npm", "run", "format:check"], "ts"),

@@ -463,7 +463,12 @@ func completeness(bundle map[string]interface{}, records map[string]map[string]i
 		failure := ClaimResult{Status: "fail", Findings: []string{"completeness_certificate_invalid"}}
 		return failure, failure
 	}
-	if !verifyRange(root, first, last, certificate, rangeProof) {
+	format, known := leafFormatOf(certificate)
+	if !known {
+		failure := ClaimResult{Status: "fail", Findings: []string{leafFormatInvalid}}
+		return failure, failure
+	}
+	if !verifyRange(format, root, first, last, certificate, rangeProof) {
 		failure := ClaimResult{Status: "fail", Findings: []string{"range_proof_invalid"}}
 		return failure, failure
 	}
@@ -472,7 +477,7 @@ func completeness(bundle map[string]interface{}, records map[string]map[string]i
 		failure := ClaimResult{Status: "fail", Findings: []string{"checkpoint_authentication_invalid"}}
 		return failure, failure
 	}
-	findings, failed := verifyMemberships(root, logID, first, last, certificate, order, records, bundle["completeness"])
+	findings, failed := verifyMemberships(format, root, logID, first, last, certificate, order, records, bundle["completeness"])
 	interval := checkpointClaim(authentication)
 	switch {
 	case failed:
@@ -597,7 +602,7 @@ type rangeProof struct {
 // [first, last] participates (via the ordered body_digests plus the flat
 // witness), so an altered/deleted/replaced interior leaf is caught here, not
 // only at the two endpoints.
-func verifyRange(root []byte, first, last int64, certificate map[string]interface{}, proof rangeProof) bool {
+func verifyRange(format mmr.LeafFormat, root []byte, first, last int64, certificate map[string]interface{}, proof rangeProof) bool {
 	if proof.FromSeq != first || proof.ToSeq != last ||
 		proof.Proof.FromIndex != uint64(first-1) || proof.Proof.ToIndex != uint64(last-1) {
 		return false
@@ -617,7 +622,7 @@ func verifyRange(root []byte, first, last int64, certificate map[string]interfac
 	if err != nil {
 		return false
 	}
-	return mmr.VerifyRange(root, proof.Size, proof.Proof.FromIndex, proof.Proof.ToIndex, bodyDigests, proof.Proof)
+	return mmr.VerifyRangeWithLeafFormat(format, root, proof.Size, proof.Proof.FromIndex, proof.Proof.ToIndex, bodyDigests, proof.Proof)
 }
 
 // verifyMemberships checks per-record membership over [first, last]. It
@@ -630,7 +635,7 @@ func verifyRange(root []byte, first, last int64, certificate map[string]interfac
 // that state one seq the later record's is the duplicate; entries naming no
 // supplied record follow, sorted by id. Unbound records are listed in records
 // array order too.
-func verifyMemberships(root []byte, logID string, first, last int64, certificate map[string]interface{}, order []string, records map[string]map[string]interface{}, completeness interface{}) ([]string, bool) {
+func verifyMemberships(format mmr.LeafFormat, root []byte, logID string, first, last int64, certificate map[string]interface{}, order []string, records map[string]map[string]interface{}, completeness interface{}) ([]string, bool) {
 	members, ok := certificate["memberships"].(map[string]interface{})
 	if !ok {
 		return []string{"memberships_absent"}, true
@@ -675,7 +680,7 @@ func verifyMemberships(root []byte, logID string, first, last int64, certificate
 		bySeq[seq] = id
 		boundRecords[id] = true
 		proof, err := parseInclusionProof(member["inclusion_proof"])
-		if err != nil || !mmr.VerifyHexInclusion(root, proof.Size, uint64(leaf), id, proof) {
+		if err != nil || !mmr.VerifyHexInclusionWithLeafFormat(format, root, proof.Size, uint64(leaf), id, proof) {
 			findings = append(findings, "membership_proof_invalid:"+id)
 		}
 	}

@@ -557,11 +557,28 @@ fn certificate_data(
     Some((root, log_id, first, last, proof))
 }
 
+/// Finding for a `leaf` member with any value but the two leaf formats.
+const LEAF_FORMAT_INVALID: &str = "leaf_format_invalid";
+
+/// The MMR leaf format `owner` (a certificate, or the `parent` block of
+/// `parent-log-witness/v1`) names in `leaf`: the older leaf when the member is
+/// absent, `None` for any other value, `null` included (Bundle -05 "The leaf of
+/// an entry"). A verifier computes this one format and never tries the other.
+pub(crate) fn leaf_format(owner: &Map<String, Value>) -> Option<mmr::LeafFormat> {
+    match owner.get("leaf") {
+        None => Some(mmr::LeafFormat::Cll02),
+        Some(Value::String(name)) if name == "cll-02" => Some(mmr::LeafFormat::Cll02),
+        Some(Value::String(name)) if name == "mmr-profile-01" => Some(mmr::LeafFormat::Mmr01),
+        Some(_) => None,
+    }
+}
+
 /// CLL #13 per-record range membership: every leaf in `[first, last]`
 /// participates (via the ordered `body_digests` plus the flat witness), so
 /// an altered/deleted/replaced interior leaf is caught here, not only at the
 /// two endpoints.
 fn verify_range_claim(
+    format: mmr::LeafFormat,
     root: &[u8; 32],
     first: i64,
     last: i64,
@@ -592,7 +609,8 @@ fn verify_range_claim(
         Some(d) => d,
         None => return false,
     };
-    range_proof::verify_range(
+    range_proof::verify_range_with_format(
+        format,
         root,
         proof.size,
         proof.proof.from_index,
@@ -673,6 +691,9 @@ fn verify_memberships(
     bundle: &Map<String, Value>,
     records: &BTreeMap<String, Map<String, Value>>,
 ) -> (Vec<String>, bool) {
+    let Some(format) = leaf_format(certificate) else {
+        return (vec![LEAF_FORMAT_INVALID.to_string()], true);
+    };
     let members = match certificate.get("memberships").and_then(Value::as_object) {
         Some(m) => m,
         None => return (vec!["memberships_absent".to_string()], true),
@@ -732,7 +753,9 @@ fn verify_memberships(
         let proof = parse_inclusion_proof(member.get("inclusion_proof"));
         let body_digest: Option<[u8; 32]> = hex::decode(id).ok().and_then(|b| b.try_into().ok());
         let proof_ok = match (&proof, body_digest) {
-            (Some(p), Some(bd)) => mmr::verify_inclusion(root, p.size, leaf as u64, &bd, p),
+            (Some(p), Some(bd)) => {
+                mmr::verify_inclusion_with_format(format, root, p.size, leaf as u64, &bd, p)
+            }
             _ => false,
         };
         if !proof_ok {
@@ -942,7 +965,11 @@ fn completeness(
             return (failure.clone(), failure);
         }
     };
-    if !verify_range_claim(&root, first, last, certificate, &proof) {
+    let Some(format) = leaf_format(certificate) else {
+        let failure = ClaimResult::fail(vec![LEAF_FORMAT_INVALID.to_string()]);
+        return (failure.clone(), failure);
+    };
+    if !verify_range_claim(format, &root, first, last, certificate, &proof) {
         let failure = ClaimResult::fail(vec!["range_proof_invalid".to_string()]);
         return (failure.clone(), failure);
     }
@@ -1069,6 +1096,9 @@ fn selected_membership(
         Some(r) => r,
         None => return invalid(),
     };
+    let Some(format) = leaf_format(certificate) else {
+        return ClaimResult::fail(vec![LEAF_FORMAT_INVALID.to_string()]);
+    };
     let ids: Vec<String> = bundle
         .get("records")
         .and_then(Value::as_array)
@@ -1118,7 +1148,14 @@ fn selected_membership(
         let proof_ok = match (proof, leaf, u64::try_from(size)) {
             (Some(proof), Some(leaf), Ok(size)) => {
                 proof.size == size
-                    && mmr::verify_inclusion(&root, size, index as u64, &leaf, &proof)
+                    && mmr::verify_inclusion_with_format(
+                        format,
+                        &root,
+                        size,
+                        index as u64,
+                        &leaf,
+                        &proof,
+                    )
             }
             _ => false,
         };
@@ -1368,12 +1405,20 @@ pub(crate) fn record_logged_under_checkpoint(
     {
         return None;
     }
+    let format = leaf_format(certificate)?;
     let proof = parse_inclusion_proof(member.get("inclusion_proof"))?;
     let root: [u8; 32] = hex::decode(&signed.root).ok()?.try_into().ok()?;
     let leaf: [u8; 32] = hex::decode(capsule_id).ok()?.try_into().ok()?;
     if proof.size != signed.mmr_size
         || proof.leaf_index != index as u64
-        || !mmr::verify_inclusion(&root, signed.mmr_size, index as u64, &leaf, &proof)
+        || !mmr::verify_inclusion_with_format(
+            format,
+            &root,
+            signed.mmr_size,
+            index as u64,
+            &leaf,
+            &proof,
+        )
     {
         return None;
     }

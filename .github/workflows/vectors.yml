@@ -50,7 +50,7 @@ jobs:
           cache-dependency-path: ts/package-lock.json
       - name: install TypeScript dependencies
         run: |
-          npm ci --prefix ts
+          npm ci --ignore-scripts --prefix ts
           tgz=$(python scripts/cll_source.py ts-pack "$RUNNER_TEMP/cll" "$RUNNER_TEMP/cll-ts")
           python scripts/cll_source.py ts-install "$tgz"
       - name: regenerate

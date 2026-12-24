@@ -80,32 +80,32 @@ Table of Contents
      6.2.  Producer-Selected Certificates  . . . . . . . . . . . . .  10
      6.3.  Non-Record Leaves . . . . . . . . . . . . . . . . . . . .  11
      6.4.  Wire Forms  . . . . . . . . . . . . . . . . . . . . . . .  13
-   7.  Category Coverage . . . . . . . . . . . . . . . . . . . . . .  16
-     7.1.  Statuses  . . . . . . . . . . . . . . . . . . . . . . . .  17
-     7.2.  Signature . . . . . . . . . . . . . . . . . . . . . . . .  18
-     7.3.  Verifier Properties . . . . . . . . . . . . . . . . . . .  18
-   8.  Typed Extensions  . . . . . . . . . . . . . . . . . . . . . .  19
-     8.1.  The producer-key/v1 Extension . . . . . . . . . . . . . .  20
-     8.2.  The composed/v1 Extension . . . . . . . . . . . . . . . .  20
-       8.2.1.  Block . . . . . . . . . . . . . . . . . . . . . . . .  22
-       8.2.2.  Members and Outcomes  . . . . . . . . . . . . . . . .  24
-       8.2.3.  Carried Signature Profiles  . . . . . . . . . . . . .  25
-       8.2.4.  History Members . . . . . . . . . . . . . . . . . . .  28
-       8.2.5.  Composition Closure . . . . . . . . . . . . . . . . .  30
-       8.2.6.  Controller Binding Records  . . . . . . . . . . . . .  31
-       8.2.7.  Joins . . . . . . . . . . . . . . . . . . . . . . . .  34
-       8.2.8.  Observers and Redundancy  . . . . . . . . . . . . . .  39
-       8.2.9.  Composed Digest . . . . . . . . . . . . . . . . . . .  40
-       8.2.10. Verifying composed/v1 . . . . . . . . . . . . . . . .  41
-     8.3.  The parent-log-witness/v1 Extension . . . . . . . . . . .  42
-     8.4.  Provisional Extension Kinds . . . . . . . . . . . . . . .  46
-   9.  Bundle Digest and Countersignatures . . . . . . . . . . . . .  46
-     9.1.  The countersign/v1 Entry  . . . . . . . . . . . . . . . .  47
-     9.2.  Verifying a countersign/v1 Entry  . . . . . . . . . . . .  49
-     9.3.  Self-Countersignature . . . . . . . . . . . . . . . . . .  49
-   10. Fragment Codec  . . . . . . . . . . . . . . . . . . . . . . .  50
-   11. Verification  . . . . . . . . . . . . . . . . . . . . . . . .  50
-   12. Implementation Status . . . . . . . . . . . . . . . . . . . .  50
+   7.  Category Coverage . . . . . . . . . . . . . . . . . . . . . .  17
+     7.1.  Statuses  . . . . . . . . . . . . . . . . . . . . . . . .  18
+     7.2.  Signature . . . . . . . . . . . . . . . . . . . . . . . .  19
+     7.3.  Verifier Properties . . . . . . . . . . . . . . . . . . .  19
+   8.  Typed Extensions  . . . . . . . . . . . . . . . . . . . . . .  20
+     8.1.  The producer-key/v1 Extension . . . . . . . . . . . . . .  21
+     8.2.  The composed/v1 Extension . . . . . . . . . . . . . . . .  21
+       8.2.1.  Block . . . . . . . . . . . . . . . . . . . . . . . .  23
+       8.2.2.  Members and Outcomes  . . . . . . . . . . . . . . . .  25
+       8.2.3.  Carried Signature Profiles  . . . . . . . . . . . . .  26
+       8.2.4.  History Members . . . . . . . . . . . . . . . . . . .  29
+       8.2.5.  Composition Closure . . . . . . . . . . . . . . . . .  31
+       8.2.6.  Controller Binding Records  . . . . . . . . . . . . .  32
+       8.2.7.  Joins . . . . . . . . . . . . . . . . . . . . . . . .  35
+       8.2.8.  Observers and Redundancy  . . . . . . . . . . . . . .  40
+       8.2.9.  Composed Digest . . . . . . . . . . . . . . . . . . .  41
+       8.2.10. Verifying composed/v1 . . . . . . . . . . . . . . . .  42
+     8.3.  The parent-log-witness/v1 Extension . . . . . . . . . . .  43
+     8.4.  Provisional Extension Kinds . . . . . . . . . . . . . . .  47
+   9.  Bundle Digest and Countersignatures . . . . . . . . . . . . .  47
+     9.1.  The countersign/v1 Entry  . . . . . . . . . . . . . . . .  48
+     9.2.  Verifying a countersign/v1 Entry  . . . . . . . . . . . .  50
+     9.3.  Self-Countersignature . . . . . . . . . . . . . . . . . .  50
+   10. Fragment Codec  . . . . . . . . . . . . . . . . . . . . . . .  51
+   11. Verification  . . . . . . . . . . . . . . . . . . . . . . . .  51
+   12. Implementation Status . . . . . . . . . . . . . . . . . . . .  51
 
 
 
@@ -114,21 +114,21 @@ Mih & Zhang               Expires 24 June 2027                  [Page 2]
 Internet-Draft             AAC Evidence Bundle             December 2026
 
 
-     12.1.  Agent Action Capsule reference implementations . . . . .  51
-     12.2.  checkpointed-local-log . . . . . . . . . . . . . . . . .  52
-     12.3.  scitt-cose . . . . . . . . . . . . . . . . . . . . . . .  52
-   13. Security Considerations . . . . . . . . . . . . . . . . . . .  53
-     13.1.  composed/v1  . . . . . . . . . . . . . . . . . . . . . .  54
-     13.2.  Category Coverage  . . . . . . . . . . . . . . . . . . .  55
-     13.3.  parent-log-witness/v1  . . . . . . . . . . . . . . . . .  56
-   14. Privacy Considerations  . . . . . . . . . . . . . . . . . . .  56
-   15. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  57
-   16. References  . . . . . . . . . . . . . . . . . . . . . . . . .  58
-     16.1.  Normative References . . . . . . . . . . . . . . . . . .  58
-     16.2.  Informative References . . . . . . . . . . . . . . . . .  60
-   Change Log  . . . . . . . . . . . . . . . . . . . . . . . . . . .  61
-   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  65
-   Authors' Addresses  . . . . . . . . . . . . . . . . . . . . . . .  65
+     12.1.  Agent Action Capsule reference implementations . . . . .  52
+     12.2.  checkpointed-local-log . . . . . . . . . . . . . . . . .  53
+     12.3.  scitt-cose . . . . . . . . . . . . . . . . . . . . . . .  53
+   13. Security Considerations . . . . . . . . . . . . . . . . . . .  54
+     13.1.  composed/v1  . . . . . . . . . . . . . . . . . . . . . .  55
+     13.2.  Category Coverage  . . . . . . . . . . . . . . . . . . .  56
+     13.3.  parent-log-witness/v1  . . . . . . . . . . . . . . . . .  57
+   14. Privacy Considerations  . . . . . . . . . . . . . . . . . . .  57
+   15. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  58
+   16. References  . . . . . . . . . . . . . . . . . . . . . . . . .  59
+     16.1.  Normative References . . . . . . . . . . . . . . . . . .  59
+     16.2.  Informative References . . . . . . . . . . . . . . . . .  61
+   Change Log  . . . . . . . . . . . . . . . . . . . . . . . . . . .  62
+   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  66
+   Authors' Addresses  . . . . . . . . . . . . . . . . . . . . . . .  66
 
 1.  Introduction
 
@@ -718,14 +718,70 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    these to vectors and to the CLL reference.
 
    *The log entry of a record.* A record's log entry is the 32 octets of
-   its capsule_id.  Its MMR leaf is SHA-256 of the octet 0x00 followed
-   by those 32 octets.  Interior nodes are those of the CLL
+   its capsule_id.  Interior nodes are those of the CLL
    [I-D.mih-scitt-checkpointed-local-log].  A padding leaf (Section 6.3)
    is an entry in the same way, through its capsule_id.
 
 
 
+
 Mih & Zhang               Expires 24 June 2027                 [Page 13]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
+   *The leaf of an entry.* A log forms the MMR leaf of every entry E in
+   one of two ways, named by the leaf member of
+   completeness_certificate, in either certificate mode:
+
+      +==================+==========================================+
+      | leaf             | MMR leaf of the entry E                  |
+      +==================+==========================================+
+      | "mmr-profile-01" | SHA-256(0x00 || pos || SHA-256("") || E) |
+      +------------------+------------------------------------------+
+      | "cll-02", or no  | SHA-256(0x00 || E)                       |
+      | leaf member      |                                          |
+      +------------------+------------------------------------------+
+
+                           Table 1: Leaf formats
+
+   pos is one more than the index of the leaf's node in the MMR, as 8
+   octets, most significant first.  It is not the entry's seq: interior
+   nodes have indexes too.  For the zero-based leaf_index n, the node
+   index is 2n minus the number of 1 bits in n, so entries 1 to 4 have
+   pos 1, 2, 4 and 5.  SHA-256("") is the hash of zero octets.  The
+   first is the leaf of [I-D.mih-scitt-checkpointed-local-log].  The
+   second is the leaf of logs written under that document's revision -02
+   or earlier, and the only one earlier revisions of this document
+   defined, so their Bundles verify unchanged.
+
+   A producer MUST carry leaf with the value "mmr-profile-01" when the
+   log has that leaf.  A verifier MUST compute every leaf of the
+   certificate's log in the one format leaf names.  It MUST NOT try the
+   other format when a proof fails.  When leaf is present with any other
+   value, null among them, the verifier MUST report interval coverage
+   and per-record membership as failed (finding leaf_format_invalid),
+   with two exceptions for a producer-selected certificate: its interval
+   coverage stays not established, and so does its per-record membership
+   when the checkpoint anchors no record (Section 6.2).
+
+   The checkpoint does not sign leaf.  It only selects a computation,
+   whose result has to match the root, so it establishes nothing by
+   itself and a changed value makes a valid proof fail.  It does not
+   affect the label checkpoint_unverified (Section 6).  Like every
+   member it is covered by the bundle digest, so changing it, or adding
+   or removing it even where the meaning stays the same, invalidates the
+   Bundle's countersignatures.
+
+   A verifier of an earlier revision ignores leaf and computes the older
+   leaf.  It therefore reports the proofs of an "mmr-profile-01" log as
+   failed, never as passed.
+
+
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 14]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -764,7 +820,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    |           | [RFC4648]                 |                          |
    +-----------+---------------------------+--------------------------+
 
-                       Table 1: checkpoint members
+                       Table 2: checkpoint members
 
    When checkpoint.cose verifies, a stated member that differs from the
    signed value, including in JSON type, is not the checkpoint's.  A
@@ -781,7 +837,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 14]
+Mih & Zhang               Expires 24 June 2027                 [Page 15]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -837,7 +893,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 15]
+Mih & Zhang               Expires 24 June 2027                 [Page 16]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -893,7 +949,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 16]
+Mih & Zhang               Expires 24 June 2027                 [Page 17]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -924,7 +980,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    |             | policy policy_uri names                             |
    +-------------+-----------------------------------------------------+
 
-                                  Table 2
+                                  Table 3
 
    AVAILABLE, PARTIAL, WITHHELD and DELETED are retention states of the
    Evidence Layer [I-D.mih-agent-evidence-layer], with the same
@@ -949,7 +1005,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 17]
+Mih & Zhang               Expires 24 June 2027                 [Page 18]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -1005,7 +1061,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 18]
+Mih & Zhang               Expires 24 June 2027                 [Page 19]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -1061,7 +1117,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 19]
+Mih & Zhang               Expires 24 June 2027                 [Page 20]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -1117,7 +1173,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 20]
+Mih & Zhang               Expires 24 June 2027                 [Page 21]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -1173,7 +1229,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 21]
+Mih & Zhang               Expires 24 June 2027                 [Page 22]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -1229,7 +1285,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 22]
+Mih & Zhang               Expires 24 June 2027                 [Page 23]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -1285,7 +1341,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 23]
+Mih & Zhang               Expires 24 June 2027                 [Page 24]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -1341,7 +1397,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 24]
+Mih & Zhang               Expires 24 June 2027                 [Page 25]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -1397,7 +1453,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 25]
+Mih & Zhang               Expires 24 June 2027                 [Page 26]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -1415,7 +1471,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       | response/v1             | response signature    | response  |
       +-------------------------+-----------------------+-----------+
 
-                                  Table 3
+                                  Table 4
 
    A carried refusal or response does not name its profile.  Which
    profile applies is read from the members the object carries.
@@ -1453,7 +1509,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 26]
+Mih & Zhang               Expires 24 June 2027                 [Page 27]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -1509,7 +1565,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 27]
+Mih & Zhang               Expires 24 June 2027                 [Page 28]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -1565,7 +1621,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 28]
+Mih & Zhang               Expires 24 June 2027                 [Page 29]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -1621,7 +1677,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 29]
+Mih & Zhang               Expires 24 June 2027                 [Page 30]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -1677,7 +1733,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 30]
+Mih & Zhang               Expires 24 June 2027                 [Page 31]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -1733,7 +1789,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 31]
+Mih & Zhang               Expires 24 June 2027                 [Page 32]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -1789,7 +1845,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 32]
+Mih & Zhang               Expires 24 June 2027                 [Page 33]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -1845,7 +1901,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 33]
+Mih & Zhang               Expires 24 June 2027                 [Page 34]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -1901,7 +1957,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 34]
+Mih & Zhang               Expires 24 June 2027                 [Page 35]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -1957,7 +2013,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 35]
+Mih & Zhang               Expires 24 June 2027                 [Page 36]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -2013,7 +2069,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 36]
+Mih & Zhang               Expires 24 June 2027                 [Page 37]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -2069,7 +2125,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 37]
+Mih & Zhang               Expires 24 June 2027                 [Page 38]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -2125,7 +2181,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 38]
+Mih & Zhang               Expires 24 June 2027                 [Page 39]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -2181,7 +2237,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 39]
+Mih & Zhang               Expires 24 June 2027                 [Page 40]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -2237,7 +2293,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 40]
+Mih & Zhang               Expires 24 June 2027                 [Page 41]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -2293,7 +2349,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 41]
+Mih & Zhang               Expires 24 June 2027                 [Page 42]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -2349,7 +2405,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 42]
+Mih & Zhang               Expires 24 June 2027                 [Page 43]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -2373,6 +2429,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
        },
        "parent": {
          "log_id": "<log identifier of the parent log>",
+         "leaf": "mmr-profile-01|cll-02",
          "checkpoint": { "cose": "<unpadded base64url>" },
          "entry_index": <zero-based leaf index of the entry>,
          "inclusion_proof": { ... },
@@ -2404,8 +2461,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-
-Mih & Zhang               Expires 24 June 2027                 [Page 43]
+Mih & Zhang               Expires 24 June 2027                 [Page 44]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -2427,7 +2483,11 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    path holds from 0 to 32 hashes, and index is below 2 to the power of
    the length of path.  The root, as 32 octets, is the value of the
    parent log's entry at entry_index: its CLL leaf is formed from the
-   root as a record's leaf is formed from its Capsule ID.
+   root as a record's leaf is formed from its Capsule ID, in the format
+   parent.leaf names and with entry_index as its leaf_index.  The parent
+   log and the Bundle's log can have different formats, so parent.leaf
+   is independent of the certificate's leaf; its values, and the meaning
+   of its absence, are the same (Section 6.4).
 
    A verifier that implements this kind checks the block only when it
    has verified the Bundle's checkpoint signature (Section 6); otherwise
@@ -2452,19 +2512,21 @@ Internet-Draft             AAC Evidence Bundle             December 2026
             log identifier differs from those of the Bundle's
             checkpoint, or its MMR size is not below the Bundle's.
 
+
+
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 45]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
         4.  parent_witness_earlier_checkpoint_not_a_prefix:
             consistency_proof is not of the shape above, its old_size
             and new_size are not the MMR sizes of the covered checkpoint
             and the Bundle's checkpoint, or it does not prove that the
             Bundle's checkpoint extends the covered one.
-
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 44]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
 
    3.   parent_witness_leaf_does_not_name_this_checkpoint: log_id is not
         the covered checkpoint's log identifier, or size is not its MMR
@@ -2491,9 +2553,10 @@ Internet-Draft             AAC Evidence Bundle             December 2026
         parent checkpoint's log identifier.
 
    10.  parent_witness_entry_not_included: entry_index is not a non-
-        negative integer, or inclusion_proof is malformed, does not
-        state the parent checkpoint's MMR size and entry_index, or does
-        not prove the root's leaf at entry_index under the parent
+        negative integer, parent.leaf is present with a value this
+        document does not define, or inclusion_proof is malformed, does
+        not state the parent checkpoint's MMR size and entry_index, or
+        does not prove the root's leaf at entry_index under the parent
         checkpoint's root.
 
    When every link holds, the result is that of the Receipts in
@@ -2503,29 +2566,18 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    the verifier trusts, and withheld otherwise, including when there is
    none.
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 45]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
-
    When the result passes, the verifier reports the *extent*: the number
    of log entries under the covered checkpoint and under the Bundle's
    checkpoint, each the leaf count of an MMR of that size.  Entries up
    to the first number were witnessed when the parent checkpoint was;
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 46]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
    the extent is whole when the two numbers are equal.  The verifier
    MUST compute the extent from the verified checkpoints and MUST NOT
    read it from the block.  A verifier MUST ignore members of the block
@@ -2570,18 +2622,18 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    The registered types are cose-sign1 and countersign/v1.  A cose-sign1
    object is {type: "cose-sign1", signature: "<base64url tagged
    COSE_Sign1>"}. It is a reserved neutral slot whose population and
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 46]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
-
    verification are future scope; a current verifier MUST surface each
    such entry as unverified and MUST NOT present pass-through data as a
    verified countersignature.  The countersign/v1 object is defined in
    Section 9.1.  A verifier MUST report an entry of a type it does not
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 47]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
    implement as unverified and MUST NOT let it change any other result.
    An entry with no type member is the legacy form of countersign/v1.  A
    verifier MUST process it as countersign/v1, and its signing input
@@ -2627,15 +2679,16 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       result, which is exactly one of the five values below.  A check
       name is unique within a statement.
 
+   *  recomputed_at is the [RFC3339] UTC time, with a "Z" suffix, at
+      which the countersigner finished recomputing.
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 47]
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 48]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
-
-   *  recomputed_at is the [RFC3339] UTC time, with a "Z" suffix, at
-      which the countersigner finished recomputing.
 
    *  scope.ledger_id identifies the ledger whose records the Bundle
       carries, as the issuer identified it to the countersigner.
@@ -2660,7 +2713,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    | inconclusive | The check ran but resolved only in part.           |
    +--------------+----------------------------------------------------+
 
-                                  Table 4
+                                  Table 5
 
    Each result stands alone.  A statement MUST NOT carry an aggregate
    result, a score, a rating, or a claim of compliance, and a verifier
@@ -2683,15 +2736,15 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    encoding.  A verifier that cannot verify it MUST report it as
    unverified; its absence does not invalidate the entry.
 
+   A verifier MUST ignore entry members not defined here, and they MUST
+   NOT change any result it reports.
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 48]
+
+Mih & Zhang               Expires 24 June 2027                 [Page 49]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
-
-   A verifier MUST ignore entry members not defined here, and they MUST
-   NOT change any result it reports.
 
 9.2.  Verifying a countersign/v1 Entry
 
@@ -2741,7 +2794,10 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 49]
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 50]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -2797,7 +2853,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 50]
+Mih & Zhang               Expires 24 June 2027                 [Page 51]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -2853,7 +2909,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 51]
+Mih & Zhang               Expires 24 June 2027                 [Page 52]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -2909,7 +2965,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 52]
+Mih & Zhang               Expires 24 June 2027                 [Page 53]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -2965,7 +3021,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 53]
+Mih & Zhang               Expires 24 June 2027                 [Page 54]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -3021,7 +3077,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 54]
+Mih & Zhang               Expires 24 June 2027                 [Page 55]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -3077,7 +3133,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 55]
+Mih & Zhang               Expires 24 June 2027                 [Page 56]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -3133,7 +3189,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 56]
+Mih & Zhang               Expires 24 June 2027                 [Page 57]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -3189,7 +3245,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 57]
+Mih & Zhang               Expires 24 June 2027                 [Page 58]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -3231,9 +3287,9 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    [I-D.mih-scitt-checkpointed-local-log]
               Mih, S., "The Checkpointed Local Log (CLL)", Work in
               Progress, Internet-Draft, draft-mih-scitt-checkpointed-
-              local-log-02, 14 October 2026,
+              local-log-04, 15 December 2026,
               <https://datatracker.ietf.org/doc/html/draft-mih-scitt-
-              checkpointed-local-log-02>.
+              checkpointed-local-log-04>.
 
    [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate
               Requirement Levels", BCP 14, RFC 2119,
@@ -3245,7 +3301,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 58]
+Mih & Zhang               Expires 24 June 2027                 [Page 59]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -3301,7 +3357,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 59]
+Mih & Zhang               Expires 24 June 2027                 [Page 60]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -3357,7 +3413,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 60]
+Mih & Zhang               Expires 24 June 2027                 [Page 61]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
@@ -3370,6 +3426,13 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 Change Log
 
    Since -04:
+
+   *  Leaf formats: completeness_certificate and the parent block of
+      parent-log-witness/v1 each name the MMR leaf of their log in leaf.
+      Without it the leaf is that of earlier revisions, so existing
+      Bundles verify unchanged.
+
+   *  Cites the Checkpointed Local Log -04, in place of -02.
 
    *  Countersignature states (Section 9.2): unresolved signer and
       resolved describe an entry signed by a key that matches none of
@@ -3396,6 +3459,21 @@ Change Log
       for a signature that fails only a strict condition.  The four
       implementations already verified it this way.
 
+
+
+
+
+
+
+
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 62]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
    *  same_key (Section 8.2.7): two members have the same key when their
       keys are one public key.  An ML-DSA record_signature key, which a
       root record names by its SHA-256 or SHA-384 COSE Key Thumbprint
@@ -3409,14 +3487,6 @@ Change Log
       envelope verifies: the raw Ed25519 key, or the ML-DSA key's
       thumbprint in the hash the key_id's length selects, which need not
       be the kid's.
-
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 61]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
 
    *  References: the Agent Action Capsule profile is cited at -07,
       which defines the ML-DSA producer signatures and their thumbprint
@@ -3445,6 +3515,21 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       Ed25519 now cites the capsule draft's definition, which -06
       states, in place of restating it.
 
+
+
+
+
+
+
+
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 63]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
    *  Defined and registered the parent-log-witness/v1 extension kind
       (Section 8.3): a chain from the Bundle's checkpoint, or an earlier
       checkpoint of the same log with a consistency proof, through a
@@ -3466,13 +3551,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       controller_binding's pointer is optional and, when present, must
       select that key.  Every such join reports each member's key
       source.
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 62]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
 
    *  composed/v1: a History answer can be an artifact member, carried
       as history (its artifact response envelope and anchor checkpoint),
@@ -3501,6 +3579,13 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       does not implement as not established
       (certificate_mode_unsupported), never as failed or invalid.
 
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 64]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
    *  Defined the producer-selected certificate (Section 6.2), in the
       shape producers already emit: selection producer-selected, no
       range, each record proven on its own; interval coverage is never
@@ -3522,14 +3607,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    *  Category coverage (Section 7): the OPTIONAL category_coverage
       member, a producer's signed declaration of one status per category
       of a named category set (AVAILABLE, PARTIAL, WITHHELD, DELETED,
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 63]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
-
       ABSENT, UNDISCLOSED; UNDISCLOSED requires policy_uri), answering
       the Evidence Request categories field; five verifier properties,
       reported separately and never combined; it declares and does not
@@ -3557,6 +3634,14 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       as failed and never as an absence.  In composed/v1 it is an
       artifact member, and a join with it derives one_sided; a
       controller_binding join derives from the key that signed its
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 65]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
       checkpoint, and is not_derivable without one.  Security
       Considerations: no history.  Privacy Considerations: a cleared
       history's checkpoint is signed by the cleared stream's key.
@@ -3578,13 +3663,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       independent; registered countersign/v1 as a second
       countersignature type; an entry with no type is processed as
       countersign/v1 (the legacy form).
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 64]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
 
    *  Defined and registered the producer-key/v1 extension kind, which
       declares the producer's key and can only cause a countersignature
@@ -3610,6 +3688,15 @@ Acknowledgments
    architecture review for the evidence-bundle starting shape.
 
 Authors' Addresses
+
+
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 66]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
 
    Steven Mih
    Action State Group, Inc.
@@ -3637,4 +3724,29 @@ Authors' Addresses
 
 
 
-Mih & Zhang               Expires 24 June 2027                 [Page 65]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 67]

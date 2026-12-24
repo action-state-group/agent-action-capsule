@@ -70,12 +70,12 @@ normative:
   I-D.mih-scitt-checkpointed-local-log:
     title: "The Checkpointed Local Log (CLL)"
     seriesinfo:
-      Internet-Draft: draft-mih-scitt-checkpointed-local-log-02
+      Internet-Draft: draft-mih-scitt-checkpointed-local-log-04
     author:
       - ins: S. Mih
         name: Steven Mih
         organization: Action State Group, Inc.
-    date: 2026-10-14
+    date: 2026-12-15
 
 informative:
   RFC7942:
@@ -589,11 +589,50 @@ how a record becomes a log entry. Earlier revisions left these to vectors and
 to the CLL reference.
 
 **The log entry of a record.** A record's log entry is the 32 octets of its
-`capsule_id`. Its MMR leaf is SHA-256 of the octet 0x00 followed by those 32
-octets. Interior nodes are those of the CLL
+`capsule_id`. Interior nodes are those of the CLL
 {{I-D.mih-scitt-checkpointed-local-log}}. A padding leaf
 ({{non-record-leaves}}) is an entry in the same way, through its
 `capsule_id`.
+
+**The leaf of an entry.** A log forms the MMR leaf of every
+entry E in one of two ways, named by the `leaf` member of
+`completeness_certificate`, in either certificate mode:
+
+| `leaf` | MMR leaf of the entry E |
+|---|---|
+| `"mmr-profile-01"` | SHA-256(0x00 \|\| pos \|\| SHA-256("") \|\| E) |
+| `"cll-02"`, or no `leaf` member | SHA-256(0x00 \|\| E) |
+{: title="Leaf formats"}
+
+`pos` is one more than the index of the leaf's node in the MMR, as 8 octets,
+most significant first. It is not the entry's `seq`: interior nodes have
+indexes too. For the zero-based `leaf_index` n, the node index is 2n minus the
+number of 1 bits in n, so entries 1 to 4 have `pos` 1, 2, 4 and 5. SHA-256("")
+is the hash of zero octets. The first is the leaf of
+{{I-D.mih-scitt-checkpointed-local-log}}. The second is the leaf of logs
+written under that document's revision -02 or earlier, and the only one earlier
+revisions of this document defined, so their Bundles verify unchanged.
+
+A producer MUST carry `leaf` with the value `"mmr-profile-01"` when the log
+has that leaf. A verifier MUST compute every leaf of the certificate's log in
+the one format `leaf` names. It MUST NOT try the other format when a proof
+fails. When `leaf` is present with any other value, `null` among them, the
+verifier MUST report interval coverage and per-record membership as failed
+(finding `leaf_format_invalid`), with two exceptions for a producer-selected
+certificate: its interval coverage stays not established, and so does its
+per-record membership when the checkpoint anchors no record
+({{producer-selected}}).
+
+The checkpoint does not sign `leaf`. It only selects a computation, whose
+result has to match the root, so it establishes nothing by itself and a
+changed value makes a valid proof fail. It does not affect the label
+`checkpoint_unverified` ({{completeness}}). Like every member it is covered by
+the bundle digest, so changing it, or adding or removing it even where the
+meaning stays the same, invalidates the Bundle's countersignatures.
+
+A verifier of an earlier revision ignores `leaf` and computes the older leaf.
+It therefore reports the proofs of an `"mmr-profile-01"` log as failed, never
+as passed.
 
 **The root.** A CLL checkpoint commits to the list of its MMR's peaks, left
 to right. `root`, `range_root` and `prev_root` are that list folded to one
@@ -1780,6 +1819,7 @@ it were.
     },
     "parent": {
       "log_id": "<log identifier of the parent log>",
+      "leaf": "mmr-profile-01|cll-02",
       "checkpoint": { "cose": "<unpadded base64url>" },
       "entry_index": <zero-based leaf index of the entry>,
       "inclusion_proof": { ... },
@@ -1821,7 +1861,10 @@ separated:
 `path` holds from 0 to 32 hashes, and `index` is below 2 to the power of the
 length of `path`. The root, as 32 octets, is the value of the parent log's
 entry at `entry_index`: its CLL leaf is formed from the root as a record's
-leaf is formed from its Capsule ID.
+leaf is formed from its Capsule ID, in the format `parent.leaf` names and with
+`entry_index` as its `leaf_index`. The parent log and the Bundle's log can have
+different formats, so `parent.leaf` is independent of the certificate's `leaf`;
+its values, and the meaning of its absence, are the same ({{wire-forms}}).
 
 A verifier that implements this kind checks the block only when it has
 verified the Bundle's checkpoint signature ({{completeness}}); otherwise the
@@ -1859,7 +1902,8 @@ finding. Integers are JSON integers: `true` and `1.0` are not `1`.
 9. `parent_witness_parent_log_id_mismatch`: `parent.log_id` is not the parent
    checkpoint's log identifier.
 10. `parent_witness_entry_not_included`: `entry_index` is not a non-negative
-    integer, or `inclusion_proof` is malformed, does not state the parent
+    integer, `parent.leaf` is present with a value this document does not
+    define, or `inclusion_proof` is malformed, does not state the parent
     checkpoint's MMR size and `entry_index`, or does not prove the root's leaf
     at `entry_index` under the parent checkpoint's root.
 
@@ -2413,6 +2457,11 @@ the same values and policy.
 
 Since -04:
 
+- Leaf formats: `completeness_certificate` and the `parent` block of
+  `parent-log-witness/v1` each name the MMR leaf of their log in `leaf`.
+  Without it the leaf is that of earlier revisions, so existing Bundles verify
+  unchanged.
+- Cites the Checkpointed Local Log -04, in place of -02.
 - Countersignature states ({{countersign-verify}}): `unresolved signer` and
   `resolved` describe an entry signed by a key that matches none of the
   producer's keys, so not tied to any record key in this Bundle, no longer an

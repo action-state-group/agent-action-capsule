@@ -21,6 +21,7 @@ import {
   consistencyProof,
   decodeCose,
   hex,
+  leafFormatOf,
   object,
   parseProof,
   requireCheckpointKeySupport,
@@ -273,13 +274,16 @@ export async function verifyParentLogWitness(
     return failed("parent_witness_parent_log_id_mismatch");
   const entryIndex = stated.entry_index;
   const inclusion = parseProof(stated.inclusion_proof);
+  const leafFormat = leafFormatOf(stated);
   if (
+    leafFormat === undefined ||
     !uint(entryIndex) ||
     inclusion === undefined ||
     inclusion.leaf_index !== entryIndex ||
     (parentSigned !== undefined &&
       (inclusion.size !== parentSigned.mmr_size ||
         !(await verifyProof(
+          leafFormat,
           hex(parentSigned.root),
           Array.from(root, (byte) => byte.toString(16).padStart(2, "0")).join(
             "",

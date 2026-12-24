@@ -74,6 +74,12 @@ __all__ = [
 # ``completeness_certificate_invalid``, which means the certificate is wrong.
 COMPLETENESS_VERIFIER_UNAVAILABLE = "completeness_verifier_unavailable"
 
+# The two MMR leaf formats ``leaf`` can name (Bundle -05 "The leaf of an
+# entry"), as checkpointed-local-log names them, and the finding for any other.
+LEAF_MMR01 = "mmr-profile-01"
+LEAF_CLL02 = "cll-02"
+LEAF_FORMAT_INVALID = "leaf_format_invalid"
+
 # ``completeness.selection`` of a producer-selected Bundle: records the producer
 # picked from its log, each proven on its own, with no claim about the records
 # between them (Bundle -02). Deliberately not named ``PRODUCER_SELECTED``:
@@ -246,13 +252,15 @@ class BundleVerificationResult:
     def verdict(self) -> str | None:
         """Strict mode: ``VALID`` (every claim passed), ``INCOMPLETE`` (nothing
         failed, something is not shown) or ``INVALID``; ``None`` otherwise.
-        A parent-log-witness checkpoint that no key covers is also something
-        not shown."""
+        A parent-log-witness checkpoint that no key covers, or an entry whose
+        leaf the installed CLL does not compute, is also something not shown."""
         if self.kind_ok is None:
             return None
         if not self.ok:
             return "INVALID"
-        if self.parent_witness is not None and "checkpoint_unverified" in self.parent_witness.findings:
+        if self.parent_witness is not None and not {"checkpoint_unverified", "membership_verifier_unavailable"}.isdisjoint(
+            self.parent_witness.findings
+        ):
             return "INCOMPLETE"
         return "VALID" if all(claim.status == "pass" for _, claim in self.claims) else "INCOMPLETE"
 
@@ -838,7 +846,10 @@ def _selected_membership(bundle: Mapping[str, Any], root_hex: Any, size: Any, lo
         or not _safe_int(size)
     ):
         return ClaimResult("fail", ("completeness_certificate_invalid",))
-    if not _cll_available():
+    leaf = leaf_format(certificate)
+    if leaf is None:
+        return ClaimResult("fail", (LEAF_FORMAT_INVALID,))
+    if not _cll_available(leaf):
         return ClaimResult("withheld", ("membership_verifier_unavailable",))
     from cll.checkpoint import verify_inclusion
 
@@ -867,7 +878,9 @@ def _selected_membership(bundle: Mapping[str, Any], root_hex: Any, size: Any, lo
         seen.add(seq)
         try:
             proof = _inclusion_proof(member.get("inclusion_proof"))
-            if proof.size != size or not verify_inclusion(root, size, index, bytes.fromhex(cid), proof):
+            if proof.size != size or not verify_inclusion(
+                root, size, index, bytes.fromhex(cid), proof, **leaf_argument(leaf)
+            ):
                 findings.append(f"membership_proof_invalid:{cid}")
         except (TypeError, ValueError, KeyError, AttributeError):
             findings.append(f"membership_proof_invalid:{cid}")
@@ -953,6 +966,9 @@ def record_logged_under_checkpoint(
         return None
     seq, index = coords.get("seq"), coords.get("leaf_index")
     size, root = signed.get("mmr_size"), signed.get("root")
+    leaf = leaf_format(certificate)
+    if leaf is None or not _cll_available(leaf):
+        return None
     if (coords.get("log_id") != signed.get("log_id") or not _safe_int(seq) or not _safe_int(index) or seq < 1
             or index != seq - 1 or not _safe_int(size) or not isinstance(root, str) or not _HEX64.fullmatch(root)):
         return None
@@ -961,11 +977,21 @@ def record_logged_under_checkpoint(
 
         proof = _inclusion_proof(member.get("inclusion_proof"))
         if (proof.size != size or proof.leaf_index != index
-                or not verify_inclusion(bytes.fromhex(root), size, index, bytes.fromhex(capsule_id), proof)):
+                or not verify_inclusion(
+                    bytes.fromhex(root), size, index, bytes.fromhex(capsule_id), proof, **leaf_argument(leaf))):
             return None
     except (ImportError, TypeError, ValueError, KeyError, AttributeError):
         return None
     return dict(signed)
+
+
+def leaf_format(owner: Mapping[str, Any]) -> str | None:
+    """The MMR leaf format ``owner`` (a certificate, or the ``parent`` block of
+    ``parent-log-witness/v1``) names in ``leaf``: the older leaf when the member
+    is absent, ``None`` when it holds any other value (Bundle -05 "The leaf of
+    an entry"). A verifier computes this one format and never tries the other."""
+    value = owner.get("leaf", LEAF_CLL02)
+    return value if isinstance(value, str) and value in (LEAF_MMR01, LEAF_CLL02) else None
 
 
 def _safe_int(value: Any) -> bool:
@@ -1105,7 +1131,11 @@ def _verify_completeness(
     if parsed is None:
         failure = ClaimResult("fail", ("completeness_certificate_invalid",))
         return failure, failure
-    if not _cll_available():
+    leaf = leaf_format(certificate)
+    if leaf is None:
+        failure = ClaimResult("fail", (LEAF_FORMAT_INVALID,))
+        return failure, failure
+    if not _cll_available(leaf):
         # The certificate is well formed, but the MMR proofs cannot be checked
         # without the CLL reference (the optional `bundle` extra). Fail closed
         # (never pass) without accusing the producer: "invalid" is reserved for
@@ -1222,14 +1252,28 @@ def _authenticate_checkpoint(
         return "invalid"
 
 
-def _cll_available() -> bool:
-    """Whether the CLL reference that verifies the MMR proofs is importable."""
+def _cll_available(leaf: str = LEAF_CLL02) -> bool:
+    """Whether the CLL reference that verifies the MMR proofs is importable
+    and computes ``leaf``: checkpointed-local-log 0.18 knows only the older."""
     try:
         import cll.checkpoint  # noqa: F401
         import cll.checkpoint.index  # noqa: F401
     except ImportError:
         return False
-    return True
+    return leaf == LEAF_CLL02 or _cll_names_leaves()
+
+
+def _cll_names_leaves() -> bool:
+    from cll.checkpoint import core
+
+    return hasattr(core, "detect_leaf_format")
+
+
+def leaf_argument(leaf: str) -> dict[str, str]:
+    """The keyword that has CLL's verifiers compute ``leaf``, none for a CLL
+    that takes none and computes the older leaf only (:func:`_cll_available`
+    refuses the other before this)."""
+    return {"leaf_format": leaf} if _cll_names_leaves() else {}
 
 
 def _certificate(certificate: Mapping[str, Any], checkpoint: Mapping[str, Any]) -> tuple[bytes, str, int, int, dict[str, Any]] | None:
@@ -1286,7 +1330,9 @@ def _verify_range(root: bytes, first_seq: int, last_seq: int, certificate: Mappi
         if any(not isinstance(digest, str) or not _HEX64.fullmatch(digest) for digest in raw):
             return False
         body_digests = [bytes.fromhex(digest) for digest in raw]
-        return verify_range(root, first_seq, last_seq, body_digests, range_proof)
+        return verify_range(
+            root, first_seq, last_seq, body_digests, range_proof, **leaf_argument(leaf_format(certificate))
+        )
     except (ImportError, KeyError, TypeError, ValueError):
         return False
 
@@ -1347,7 +1393,10 @@ def _verify_memberships(
             from cll.checkpoint import verify_inclusion
 
             proof = _inclusion_proof(member.get("inclusion_proof"))
-            if not verify_inclusion(root, proof.size, leaf_index, bytes.fromhex(capsule_id), proof):
+            if not verify_inclusion(
+                root, proof.size, leaf_index, bytes.fromhex(capsule_id), proof,
+                **leaf_argument(leaf_format(certificate)),
+            ):
                 findings.append(f"membership_proof_invalid:{capsule_id}")
         except (ImportError, TypeError, ValueError, KeyError):
             findings.append(f"membership_proof_invalid:{capsule_id}")
@@ -1608,6 +1657,10 @@ class ProofSource(Protocol):
     source does not hold it. ``build_evidence_bundle`` reads it only with
     ``carry_non_record_leaves=True``; a source without it builds exactly as
     before.
+
+    Optional capability: ``leaf_format()``, the MMR leaf format the log is
+    written in, ``"mmr-profile-01"`` or ``"cll-02"``. A source without it is
+    taken to be a ``"cll-02"`` log.
     """
 
     def checkpoint(self) -> bytes: ...
@@ -1658,6 +1711,16 @@ class _CllProofSource:
                 break
             out.extend(bytes(entry.value) for entry in page)
         return out
+
+    def leaf_format(self) -> str:
+        from cll.checkpoint import core
+
+        if not _cll_names_leaves():
+            return LEAF_CLL02  # the only leaf that CLL writes
+        first = self._backend.scan_entries(0, 1)
+        if not first or not self._nodes.size():
+            return LEAF_CLL02
+        return core.detect_leaf_format(self._nodes.node(0), bytes(first[0].value))
 
     def record(self, capsule_id: str) -> Any:
         try:
@@ -2012,6 +2075,10 @@ def build_evidence_bundle(
         }
         for cid in ordered
     }
+    read_format = getattr(source, "leaf_format", None)
+    leaf = LEAF_CLL02 if read_format is None else read_format()
+    if leaf != LEAF_CLL02:
+        certificate["leaf"] = leaf
     completeness = _completeness(records, closure_depth, missing, disclosures, suppressed_fields, payloads_mode)
     if interval_from is None:
         completeness["selection"] = SELECTION_PRODUCER_SELECTED

@@ -543,11 +543,60 @@ log without that result uses a producer-selected certificate.</t>
 how a record becomes a log entry. Earlier revisions left these to vectors and
 to the CLL reference.</t>
         <t><strong>The log entry of a record.</strong> A record's log entry is the 32 octets of its
-<tt>capsule_id</tt>. Its MMR leaf is SHA-256 of the octet 0x00 followed by those 32
-octets. Interior nodes are those of the CLL
+<tt>capsule_id</tt>. Interior nodes are those of the CLL
 <xref target="I-D.mih-scitt-checkpointed-local-log"/>. A padding leaf
 (<xref target="non-record-leaves"/>) is an entry in the same way, through its
 <tt>capsule_id</tt>.</t>
+        <t><strong>The leaf of an entry.</strong> A log forms the MMR leaf of every
+entry E in one of two ways, named by the <tt>leaf</tt> member of
+<tt>completeness_certificate</tt>, in either certificate mode:</t>
+        <table>
+          <name>Leaf formats</name>
+          <thead>
+            <tr>
+              <th align="left">leaf</th>
+              <th align="left">MMR leaf of the entry E</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td align="left">
+                <tt>"mmr-profile-01"</tt></td>
+              <td align="left">SHA-256(0x00 || pos || SHA-256("") || E)</td>
+            </tr>
+            <tr>
+              <td align="left">
+                <tt>"cll-02"</tt>, or no <tt>leaf</tt> member</td>
+              <td align="left">SHA-256(0x00 || E)</td>
+            </tr>
+          </tbody>
+        </table>
+        <t><tt>pos</tt> is one more than the index of the leaf's node in the MMR, as 8 octets,
+most significant first. It is not the entry's <tt>seq</tt>: interior nodes have
+indexes too. For the zero-based <tt>leaf_index</tt> n, the node index is 2n minus the
+number of 1 bits in n, so entries 1 to 4 have <tt>pos</tt> 1, 2, 4 and 5. SHA-256("")
+is the hash of zero octets. The first is the leaf of
+<xref target="I-D.mih-scitt-checkpointed-local-log"/>. The second is the leaf of logs
+written under that document's revision -02 or earlier, and the only one earlier
+revisions of this document defined, so their Bundles verify unchanged.</t>
+        <t>A producer MUST carry <tt>leaf</tt> with the value <tt>"mmr-profile-01"</tt> when the log
+has that leaf. A verifier MUST compute every leaf of the certificate's log in
+the one format <tt>leaf</tt> names. It MUST NOT try the other format when a proof
+fails. When <tt>leaf</tt> is present with any other value, <tt>null</tt> among them, the
+verifier MUST report interval coverage and per-record membership as failed
+(finding <tt>leaf_format_invalid</tt>), with two exceptions for a producer-selected
+certificate: its interval coverage stays not established, and so does its
+per-record membership when the checkpoint anchors no record
+(<xref target="producer-selected"/>).</t>
+        <t>The checkpoint does not sign <tt>leaf</tt>. It only selects a computation, whose
+result has to match the root, so it establishes nothing by itself and a
+changed value makes a valid proof fail. It does not affect the label
+<tt>checkpoint_unverified</tt> (<xref target="completeness"/>). Like every member it is covered by
+the bundle digest, so changing it, or adding or removing it even where the
+meaning stays the same, invalidates the Bundle's countersignatures.</t>
+        <t>A verifier of an earlier revision ignores <tt>leaf</tt> and computes the older leaf.
+It therefore reports the proofs of an <tt>"mmr-profile-01"</tt> log as failed, never
+as passed.</t>
         <t><strong>The root.</strong> A CLL checkpoint commits to the list of its MMR's peaks, left
 to right. <tt>root</tt>, <tt>range_root</tt> and <tt>prev_root</tt> are that list folded to one
 hash: while the list holds more than one hash, take off its last hash R and
@@ -1927,6 +1976,7 @@ it were.</t>
     },
     "parent": {
       "log_id": "<log identifier of the parent log>",
+      "leaf": "mmr-profile-01|cll-02",
       "checkpoint": { "cose": "<unpadded base64url>" },
       "entry_index": <zero-based leaf index of the entry>,
       "inclusion_proof": { ... },
@@ -1972,7 +2022,10 @@ when it is 1.</t>
         <t><tt>path</tt> holds from 0 to 32 hashes, and <tt>index</tt> is below 2 to the power of the
 length of <tt>path</tt>. The root, as 32 octets, is the value of the parent log's
 entry at <tt>entry_index</tt>: its CLL leaf is formed from the root as a record's
-leaf is formed from its Capsule ID.</t>
+leaf is formed from its Capsule ID, in the format <tt>parent.leaf</tt> names and with
+<tt>entry_index</tt> as its <tt>leaf_index</tt>. The parent log and the Bundle's log can have
+different formats, so <tt>parent.leaf</tt> is independent of the certificate's <tt>leaf</tt>;
+its values, and the meaning of its absence, are the same (<xref target="wire-forms"/>).</t>
         <t>A verifier that implements this kind checks the block only when it has
 verified the Bundle's checkpoint signature (<xref target="completeness"/>); otherwise the
 result is withheld (<tt>checkpoint_unverified</tt>). It applies these checks in order
@@ -2037,7 +2090,8 @@ checkpoint's log identifier.</t>
           </li>
           <li>
             <t><tt>parent_witness_entry_not_included</tt>: <tt>entry_index</tt> is not a non-negative
-integer, or <tt>inclusion_proof</tt> is malformed, does not state the parent
+integer, <tt>parent.leaf</tt> is present with a value this document does not
+define, or <tt>inclusion_proof</tt> is malformed, does not state the parent
 checkpoint's MMR size and <tt>entry_index</tt>, or does not prove the root's leaf
 at <tt>entry_index</tt> under the parent checkpoint's root.</t>
           </li>
@@ -2888,9 +2942,9 @@ the same values and policy.</t>
             <author initials="S." surname="Mih" fullname="Steven Mih">
               <organization>Action State Group, Inc.</organization>
             </author>
-            <date year="2026" month="October" day="14"/>
+            <date year="2026" month="December" day="15"/>
           </front>
-          <seriesInfo name="Internet-Draft" value="draft-mih-scitt-checkpointed-local-log-02"/>
+          <seriesInfo name="Internet-Draft" value="draft-mih-scitt-checkpointed-local-log-04"/>
         </reference>
         <reference anchor="RFC3986">
           <front>
@@ -2990,12 +3044,21 @@ disclosure of JSON Web Token (JWT) claims.</t>
         </reference>
       </references>
     </references>
-    <?line 2409?>
+    <?line 2453?>
 
 <section numbered="false" anchor="change-log">
       <name>Change Log</name>
       <t>Since -04:</t>
       <ul spacing="normal">
+        <li>
+          <t>Leaf formats: <tt>completeness_certificate</tt> and the <tt>parent</tt> block of
+<tt>parent-log-witness/v1</tt> each name the MMR leaf of their log in <tt>leaf</tt>.
+Without it the leaf is that of earlier revisions, so existing Bundles verify
+unchanged.</t>
+        </li>
+        <li>
+          <t>Cites the Checkpointed Local Log -04, in place of -02.</t>
+        </li>
         <li>
           <t>Countersignature states (<xref target="countersign-verify"/>): <tt>unresolved signer</tt> and
 <tt>resolved</tt> describe an entry signed by a key that matches none of the

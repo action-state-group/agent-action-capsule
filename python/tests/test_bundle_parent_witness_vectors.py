@@ -125,3 +125,27 @@ def test_a_salt_jcs_cannot_write_is_a_malformed_leaf():
     result = verify_bundle(bundle, strict=True, witness_directory=VECTORS["witness_directory"])
     assert result.parent_witness.status == "fail"
     assert result.parent_witness.findings == ("parent_witness_leaf_malformed",)
+
+
+def test_a_log_package_that_knows_one_leaf_leaves_the_other_parent_not_shown(monkeypatch):
+    """With checkpointed-local-log 0.18, an entry of a parent log that names
+    the other leaf is not shown, whether its proof is right or wrong; what
+    needs no leaf still fails, and the older leaf is still checked."""
+    from cll.checkpoint import core
+
+    monkeypatch.delattr(core, "detect_leaf_format", raising=False)
+    cases = {c["id"]: c["bundle"] for c in VECTORS["cases"]}
+
+    def check(bundle):
+        result = verify_bundle(bundle, strict=True, witness_directory=VECTORS["witness_directory"])
+        return result.verdict, result.parent_witness.status, result.parent_witness.findings
+
+    not_shown = ("INCOMPLETE", "withheld", ("membership_verifier_unavailable",))
+    not_included = ("INVALID", "fail", ("parent_witness_entry_not_included",))
+    assert check(cases["pos-parent-leaf-mmr-profile-01"]) == not_shown
+    assert check(cases["neg-parent-leaf-other"]) == not_shown
+    assert check(cases["pos-witnessed-whole"])[:2] == ("VALID", "pass")
+    for member in ("inclusion_proof", "entry_index"):
+        broken = json.loads(json.dumps(cases["pos-parent-leaf-mmr-profile-01"]))
+        del broken["extensions"][PARENT_LOG_WITNESS_KIND]["parent"][member]
+        assert check(broken) == not_included, member

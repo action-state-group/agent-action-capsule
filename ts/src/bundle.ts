@@ -32,6 +32,7 @@ import {
   encodeBase64Url,
   hex,
   integer,
+  leafFormatOf,
   loadCheckpointMetadata,
   object,
   parseProof,
@@ -39,7 +40,9 @@ import {
   signedCheckpointFields,
   verifyProof,
   type CheckpointMetadata,
+  type LeafFormat,
 } from "./cll-checkpoint.js";
+export type { LeafFormat } from "./cll-checkpoint.js";
 import {
   DISCLOSURE_INELIGIBLE_FIELD,
   DISCLOSURE_MATCH,
@@ -724,6 +727,8 @@ export const SELECTION_NOT_CHECKABLE = "selection_not_checkable";
  * per-record membership are withheld, never failed.
  */
 export const CERTIFICATE_MODE_UNSUPPORTED = "certificate_mode_unsupported";
+/** The finding for a `leaf` with any value but the two leaf formats (Bundle -05). */
+export const LEAF_FORMAT_INVALID = "leaf_format_invalid";
 /** A well-formed completeness certificate that cannot be checked without cll. */
 export const COMPLETENESS_VERIFIER_UNAVAILABLE =
   "completeness_verifier_unavailable";
@@ -1272,6 +1277,8 @@ async function selectedMembership(
     !integer(size)
   )
     return fail("completeness_certificate_invalid");
+  const leafFormat = leafFormatOf(certificate);
+  if (leafFormat === undefined) return fail(LEAF_FORMAT_INVALID);
   if ((await loadCll()) === undefined)
     return {
       status: "withheld",
@@ -1313,7 +1320,7 @@ async function selectedMembership(
       proof.size !== size ||
       proof.leaf_index !== index ||
       !(await computations.attempt(
-        () => verifyProof(root, id, proof, index),
+        () => verifyProof(leafFormat, root, id, proof, index),
         true,
       ))
     )
@@ -1384,11 +1391,13 @@ export async function recordLoggedUnderCheckpoint(
     !isHex64(root)
   )
     return undefined;
+  const leafFormat = leafFormatOf(certificate);
+  if (leafFormat === undefined) return undefined;
   const proof = parseProof((member as Bundle).inclusion_proof);
   if (proof === undefined || proof.size !== size || proof.leaf_index !== index)
     return undefined;
   try {
-    if (!(await verifyProof(hex(root), capsuleId, proof, index)))
+    if (!(await verifyProof(leafFormat, hex(root), capsuleId, proof, index)))
       return undefined;
   } catch (error) {
     rethrowComputationFailure(error);
@@ -1569,6 +1578,9 @@ async function completeness(
       fail("completeness_certificate_invalid"),
       fail("completeness_certificate_invalid"),
     ];
+  const leafFormat = leafFormatOf(certificate);
+  if (leafFormat === undefined)
+    return [fail(LEAF_FORMAT_INVALID), fail(LEAF_FORMAT_INVALID)];
   // A well-formed certificate whose MMR proofs cannot be checked without cll:
   // fail closed, never pass, and do not call the certificate invalid.
   if ((await loadCll()) === undefined)
@@ -1580,6 +1592,7 @@ async function completeness(
     !(await computations.attempt(
       () =>
         rangeValid(
+          leafFormat,
           parsed.root,
           parsed.firstSeq,
           parsed.lastSeq,
@@ -1608,6 +1621,7 @@ async function completeness(
       fail("checkpoint_authentication_invalid"),
     ];
   const { findings, failed } = await memberships(
+    leafFormat,
     parsed.root,
     parsed.logId,
     parsed.firstSeq,
@@ -1838,6 +1852,7 @@ function parseRangeProof(raw: unknown):
   return { fromSeq, toSeq, size, fromIndex, toIndex, witness };
 }
 async function rangeValid(
+  leafFormat: LeafFormat,
   root: Uint8Array,
   first: number,
   last: number,
@@ -1883,6 +1898,7 @@ async function rangeValid(
       BigInt(proof.toIndex),
       raw.map(hex),
       proof.proof,
+      leafFormat,
     ),
   );
 }
@@ -1896,6 +1912,7 @@ async function rangeValid(
  * `membership_record_missing`.
  */
 async function memberships(
+  leafFormat: LeafFormat,
   root: Uint8Array,
   logId: string,
   first: number,
@@ -1957,7 +1974,7 @@ async function memberships(
       proof.leaf_index !== leaf ||
       proof.size !== checkpointSize ||
       !(await computations.attempt(
-        () => verifyProof(root, id, proof, leaf),
+        () => verifyProof(leafFormat, root, id, proof, leaf),
         true,
       ))
     )
@@ -2948,6 +2965,11 @@ export interface ProofSource {
   inclusionProof(seq: number): Promise<BundleInclusionProof>;
   rangeProof(firstSeq: number): Promise<BundleRangeProof>;
   leafContent?(seq: number): Promise<unknown>;
+  /**
+   * The MMR leaf format the log is written in, which the certificate names. A
+   * source without it is taken to be a `"cll-02"` log.
+   */
+  leafFormat?(): Promise<LeafFormat>;
 }
 
 /** The CLL backend members {@link proofSourceFromCll} reads. */
@@ -3111,6 +3133,14 @@ export function proofSourceFromCll(
         for (const entry of page) out.push(Uint8Array.from(entry.value));
       }
       return out;
+    },
+    async leafFormat() {
+      const { cll, state } = await load();
+      const [first] = await backend.scanEntries(0n, 1);
+      const node = state.nodes[0];
+      return first === undefined || node === undefined
+        ? "cll-02"
+        : cll.detectLeafFormat(node, first.value);
     },
     async record(capsuleId) {
       try {
@@ -3648,6 +3678,8 @@ export async function buildEvidenceBundle(
     });
   }
   certificate.memberships = memberships;
+  const leafFormat = (await source.leafFormat?.()) ?? "cll-02";
+  if (leafFormat !== "cll-02") certificate.leaf = leafFormat;
   const completeness = completenessBlock(
     records,
     closureDepth,
