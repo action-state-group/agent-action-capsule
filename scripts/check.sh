@@ -134,7 +134,7 @@ venv index 3.12 pytest
 venv drift 3.12 -e "python[dev]" jsonschema
 venv build 3.12 build twine
 gem install --no-document --silent --install-dir "$tmp/gems" kramdown-rfc
-(cd ts && npm ci)
+(cd ts && npm ci --ignore-scripts)
 CLL_PACKAGE="$(python3 scripts/cll_source.py ts-pack "$cll" "$tmp/cll-ts")"
 export CLL_PACKAGE
 python3 scripts/cll_source.py ts-install "$CLL_PACKAGE"

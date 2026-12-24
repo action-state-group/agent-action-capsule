@@ -51,6 +51,11 @@ The runner itself never touches the network.
 | Go | `cd go && GOWORK=off go mod vendor` (the runner then uses `-mod=vendor` and `GOPROXY=off`) |
 | Rust | `cd rust && mkdir -p .cargo && cargo vendor --locked vendor > .cargo/config.toml` (the runner passes `--offline --locked`) |
 
+This installs the released checkpointed-local-log. Between releases `main` may
+use one that is not released yet, and the setup or some cases then fail: use a
+release tag, or the source snapshot as
+[AGENTS.md](AGENTS.md#build-and-test-one-tree) shows.
+
 The vendored trees and `python/.venv` are local build output; do not commit
 them. [`scripts/build_offline_bundle.sh`](scripts/build_offline_bundle.sh) packs
 all of the above, with a Python wheelhouse and an npm cache, into one tarball

@@ -207,6 +207,10 @@ npm ci
 npm run check
 ```
 
+On `main` the code may use a checkpointed-local-log that is not released yet,
+and these commands then fail: install the source snapshot as
+[AGENTS.md](../AGENTS.md#build-and-test-one-tree) shows.
+
 The tests consume the same-commit corpora under `../vectors/`.
 
 ### A computation that failed
