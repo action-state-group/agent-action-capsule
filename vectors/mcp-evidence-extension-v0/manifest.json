@@ -1,0 +1,12 @@
+{
+  "binding": "spec/mcp-evidence-extension-v0.md",
+  "provenance": "spec-derived",
+  "generator": "python/scripts/generate_mcp_evidence_extension_vectors.py",
+  "files": [
+    {
+      "path": "cases.json",
+      "sha256": "a8d004e863eb3bf67dc5df1d89a9c3157fcea1c3510beb8d9f5f17d719d9fe0f",
+      "count": 23
+    }
+  ]
+}

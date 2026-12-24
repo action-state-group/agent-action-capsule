@@ -123,6 +123,7 @@ COUNTERS = {
     "vectors/evidence-request/": request_count,
     "vectors/settlement/": settlement_count,
     "vectors/record-push-v0/": lambda: cases("vectors/record-push-v0/carriage.json"),
+    "vectors/mcp-evidence-extension-v0/": lambda: cases("vectors/mcp-evidence-extension-v0/cases.json"),
     "vectors/checkpoint-consistency/": lambda: cases("vectors/checkpoint-consistency/vectors.json"),
     "vectors/evidence-layer/padding/": lambda: cases("vectors/evidence-layer/padding/cases.json"),
     "vectors/evidence-layer/retention/": lambda: cases("vectors/evidence-layer/retention/cases.json"),

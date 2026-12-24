@@ -120,6 +120,8 @@ GENERATORS = (
     "generate_json_encoding_vectors.py",
     "generate_cbor_nesting_vectors.py",
     "generate_cbor_request_model_vectors.py",
+    # Experimental; reads the interop profile corpus and vectors/interop/composition/mcp-example/.
+    "generate_mcp_evidence_extension_vectors.py",
 )
 
 

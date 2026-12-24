@@ -46,6 +46,11 @@ same-commit files in CI.
   completed is still the answer), and the fixed tool definition and extension entry. Carriage
   only: no record, no stamp proof, no push rule; only the Python reference reader checks them
   yet; `python/scripts/generate_record_push_vectors.py` regenerates them.
+- `mcp-evidence-extension-v0/`: experimental vectors for `spec/mcp-evidence-extension-v0.md`:
+  Evidence Request octets reused from `interop-profile-v3/` and `interop/composition/mcp-example/`,
+  framed over the MCP extension (declaration, exchange, wake, and a Capsule reference citing a wake),
+  with must-fail cases for octets altered in transit. Python only;
+  `python/scripts/generate_mcp_evidence_extension_vectors.py` regenerates them.
 - `settlement/`: draft-mih-agent-settlement-records-01 cases (two-party
   payer/payee leg records, the payment reference join, wrapped objects by
   digest, exact amounts, delivered-content digests, derived states), derived
