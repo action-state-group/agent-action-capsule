@@ -120,13 +120,11 @@ does not exist yet. That failure is expected: an owner then runs
 out, and configures the Trusted Publisher. Do not re-run the failed run after
 the manual publish; its check rejects a version crates.io already has.
 
-`evidence-result` 0.1.0 goes the same way as `evidence-request` 0.1.0 below:
-an owner uploads it by hand from the merge commit of #1100, pushes
-`crates/evidence-result-v0.1.0` on that commit, and its `releases.json` entry
-is added afterwards. That tag's publish run fails, because `publish-rust.yml`
-at that commit does not list the crate yet; do not re-run it. The owner also
-configures the crate's Trusted Publisher right after the upload; without it
-the next release fails at the OIDC step.
+`evidence-result` 0.1.0 went the same way as `evidence-request` 0.1.0 below:
+uploaded by hand from the merge commit of #1100 and tagged
+`crates/evidence-result-v0.1.0` on it, with its `releases.json` entry added
+afterwards. `publish-rust.yml` at that commit does not list the crate, so that
+tag's publish run stops there; do not re-run it.
 
 `evidence-request` 0.1.0 differs: its manifest reached `main` (#264) before
 its `releases.json` entry, so merging the entry is not a version change and
