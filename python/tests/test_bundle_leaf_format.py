@@ -86,3 +86,17 @@ def test_any_other_value_is_invalid(value, log, interval_from):
     else:
         assert got["interval_coverage"] == ("fail", ("leaf_format_invalid",))
     assert not any(record_logged_under_checkpoint(bundle, r["capsule_id"]) for r in bundle["records"])
+
+
+def test_a_log_package_that_knows_one_leaf_checks_that_leaf_only(monkeypatch):
+    """checkpointed-local-log 0.18 takes no leaf_format. A Bundle that names the
+    other leaf cannot be checked with it, which is not a finding against it."""
+    from cll.checkpoint import core
+
+    ranged = {leaf: build(leaf, 1) for leaf in (OLD, NEW)}
+    picked = {leaf: build(leaf, None) for leaf in (OLD, NEW)}
+    monkeypatch.delattr(core, "detect_leaf_format")
+    assert membership(ranged[OLD]) == membership(picked[OLD]) == "pass"
+    assert claims(picked[NEW])["per_record_membership"] == ("withheld", ("membership_verifier_unavailable",))
+    assert claims(ranged[NEW])["per_record_membership"] == ("fail", ("completeness_verifier_unavailable",))
+    assert not any(record_logged_under_checkpoint(picked[NEW], r["capsule_id"]) for r in picked[NEW]["records"])
