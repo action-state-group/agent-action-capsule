@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.23.0 — 2026-12-24
+
+**New:** Bundles over a log with the new entry hash (`mmr-profile-01`) can be read and built. A `ProofSource` of your own states the format with `leaf_format()`; without it the log is taken to have `cll-02` leaves. Strict findings gain `leaf_format_invalid`.
+
+**Breaking:** the `bundle` feature builds with checkpointed-local-log 0.14 (from 0.13), whose types appear in its API (`bundle::TrustedKey`), and with evidence-request 0.13.
+
 - **Breaking.** A `composed/v1` carried History is checked under `evidence-interop/3` only; an envelope naming a superseded identifier is `signature_unverified`. ([#1023](https://github.com/action-state-group/agent-action-capsule/issues/1023))
 
 - docs: `README.md` names `checkpointed-local-log` 0.13, the version the `bundle` feature depends on, as the source of `bundle::TrustedKey`.
