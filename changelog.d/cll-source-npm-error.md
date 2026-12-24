@@ -1,1 +1,0 @@
-- `scripts/cll_source.py` prints what `npm ci` said when it fails, and runs it once more only when the network failed (actionstate#2692).

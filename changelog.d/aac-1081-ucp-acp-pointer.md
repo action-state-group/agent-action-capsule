@@ -1,1 +1,0 @@
-- Docs: section 15 of the UCP extension note (`docs/interop/ucp-extension.md`) now points to the ACP extension note (`docs/interop/acp-extension.md`) for an ACP-only merchant's evidence profile and the buyer's card pointer. No normative text changes (#1081).

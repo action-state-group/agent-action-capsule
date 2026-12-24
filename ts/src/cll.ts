@@ -19,6 +19,19 @@ export class CllUnavailableError extends Error {
   }
 }
 
+/**
+ * Thrown when the installed cll cannot compute the leaf format a proof names.
+ * cll before 0.12.0 ignores the format argument and would check the proof by
+ * the `cll-02` rule, so no such proof is handed to it.
+ */
+export class CllLeafFormatError extends CllUnavailableError {
+  constructor(what: string, leafFormat: string) {
+    super(what);
+    this.message = `${what} under the ${leafFormat} leaf needs ${CLL_PEER} 0.12.0 or later; the installed one does not compute that leaf`;
+    this.name = "CllLeafFormatError";
+  }
+}
+
 let loaded: Cll | undefined;
 
 /** cll, or undefined when the optional peer is not installed. */
@@ -36,5 +49,19 @@ export async function loadCll(): Promise<Cll | undefined> {
 export async function requireCll(what: string): Promise<Cll> {
   const cll = await loadCll();
   if (cll === undefined) throw new CllUnavailableError(what);
+  return cll;
+}
+
+/**
+ * cll for a proof under `leafFormat`; throws {@link CllLeafFormatError} when it
+ * cannot compute that leaf. Every cll has `cll-02`, its only rule before 0.12.0.
+ */
+export async function requireCllForLeaf(
+  what: string,
+  leafFormat: "mmr-profile-01" | "cll-02",
+): Promise<Cll> {
+  const cll = await requireCll(what);
+  if (leafFormat !== "cll-02" && !("requireLeafFormat" in cll))
+    throw new CllLeafFormatError(what, leafFormat);
   return cll;
 }

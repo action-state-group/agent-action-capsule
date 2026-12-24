@@ -1,1 +1,0 @@
-- Docs: CONFORMANCE.md lists the capsule draft as posted at -07 (Datatracker, 2026-12-20), so its corpus targets are -04 to -07, and adds `vectors/json-encoding/` (15) for -08, with what a run must match: `accept`, and `jcs_sha256` for an accepted case.

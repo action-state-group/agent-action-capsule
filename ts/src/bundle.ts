@@ -1,6 +1,12 @@
 import type { MmrRangeProof, MmrTree } from "@action-state-group/cll";
-import { loadCll, requireCll, type Cll } from "./cll.js";
-export { CllUnavailableError } from "./cll.js";
+import {
+  CllLeafFormatError,
+  loadCll,
+  requireCll,
+  requireCllForLeaf,
+  type Cll,
+} from "./cll.js";
+export { CllLeafFormatError, CllUnavailableError } from "./cll.js";
 export type { TrustedKey } from "@action-state-group/cll";
 import type { TrustedKey } from "@action-state-group/cll";
 import {
@@ -1401,6 +1407,8 @@ export async function recordLoggedUnderCheckpoint(
       return undefined;
   } catch (error) {
     rethrowComputationFailure(error);
+    // Not an answer about the proof: the installed cll cannot check it.
+    if (error instanceof CllLeafFormatError) throw error;
     return undefined;
   }
   return signed;
@@ -1873,8 +1881,9 @@ async function rangeValid(
   // CLL's index-level verify_range enforces this (the Python verifier uses it);
   // the core verifyRange does not, so bind it here or a sub-tip range would let
   // records after `last` be silently omitted.
-  const { leafCount, verifyRange } = await requireCll(
+  const { leafCount, verifyRange } = await requireCllForLeaf(
     "verifying a completeness range proof",
+    leafFormat,
   );
   const leaves = leafCount(BigInt(proof.size));
   const raw = certificate.body_digests;

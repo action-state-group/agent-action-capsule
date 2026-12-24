@@ -6,7 +6,7 @@ import type {
   MmrInclusionProof,
 } from "@action-state-group/cll";
 import type { TrustedKey } from "@action-state-group/cll";
-import { loadCll, requireCll } from "./cll.js";
+import { loadCll, requireCll, requireCllForLeaf } from "./cll.js";
 import {
   isHex64,
   JsonNumber,
@@ -333,8 +333,9 @@ export async function verifyProof(
   proof: MmrInclusionProof,
   leafIndex = proof.leaf_index,
 ): Promise<boolean> {
-  const { rootFromPeaks, verifyHexInclusion } = await requireCll(
+  const { rootFromPeaks, verifyHexInclusion } = await requireCllForLeaf(
     "verifying an inclusion proof",
+    leafFormat,
   );
   const flattened = proof.witness.map(hex);
   return peerCall("inclusion proof hash", async () => {
