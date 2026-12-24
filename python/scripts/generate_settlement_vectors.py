@@ -815,6 +815,70 @@ def cases() -> list[dict]:
             settlement("dec-micro-terms", delivery_state="none", payment_state="agreed", agreed_status="settled",
                        terms_amount="equal"),
             settlement("dec-usd-terms", delivery_state="none", payment_state="mismatch", differs=["amount"])])))
+
+    # 23-28. An ordinary EUR transfer joined by UETR, after the cases Laurent Lemonnier (iSoluce) sent
+    # on 2026-12-10 (settlement-records-dps-120-150-20261210.zip, SHA-256
+    # 6510630a14aa400641e783b261e3ce12704d106be208e065a575254762c373f1, run against this repository at
+    # c37f241b9d8cdd7e4d3acaeb807703b34dfa3008). He is a co-author of another draft in this family, so
+    # this is an interop contribution, not an independent implementation. The amounts, states and the
+    # tamper are his; the records here are rebuilt with this generator's keys and values, so the bytes
+    # are not his. The first one is the first case of agreed with terms_amount differs (§9.2).
+    from_laurent = ("Contributed by Laurent Lemonnier (interop): settlement-records-dps-120-150-20261210.zip, "
+                    "SHA-256 6510630a14aa400641e783b261e3ce12704d106be208e065a575254762c373f1.")
+
+    def eur(minor: str) -> dict:
+        return {"value": minor, "assetCode": "EUR", "assetScale": 2}
+
+    def eur_settlement(tag: str, terms_minor: str, payer_minor: str, payee_minor: str | None) -> list[dict]:
+        ref = {"type": "iso20022.uetr", "value": uuid4_like(f"iso20022 uetr {tag}")}
+        eterms = terms_leg(f"{tag}-terms", "payee", PAYEE, eur(terms_minor), [])
+        epayer = observed_leg(f"{tag}-payer-observed", "payer", PAYER, eterms, ref, eur(payer_minor), [])
+        legs = [eterms, epayer]
+        if payee_minor is not None:
+            legs.append(observed_leg(f"{tag}-payee-observed", "payee", PAYEE, eterms, ref, eur(payee_minor), [],
+                                     minute=2, references=[cite(epayer)]))
+        return legs
+
+    def eur_case(case_id: str, tag: str, description: str, legs: list[dict], **state: Any) -> dict:
+        return case(case_id, [S_AMOUNTS, S_TYPES, S_PAYMENT], f"{description} {from_laurent}", legs, [],
+                    expect(conforming=True, terms=f"{tag}-terms", delivery_state="none", **state))
+
+    agreed_equal = {"payment_state": "agreed", "agreed_status": "settled", "terms_amount": "equal"}
+    out.append(eur_case(
+        "pos-uetr-nominal-120", "eur-120", "Terms 120.00 EUR; payer and payee each report 120.00 EUR settled "
+        "under one UETR, fees zero. Agreed, and the amount equals the terms.",
+        eur_settlement("eur-120", "12000", "12000", "12000"), **agreed_equal))
+    out.append(eur_case(
+        "state-uetr-both-report-150-terms-120", "eur-150-120", "Terms 120.00 EUR; payer and payee each report "
+        "150.00 EUR settled under one UETR. The two observations agree with each other, so the state is agreed; "
+        "the agreed amount is not the terms amount, so terms_amount is differs (§9.2). Agreement on what moved "
+        "is not agreement with the terms.",
+        eur_settlement("eur-150-120", "12000", "15000", "15000"),
+        payment_state="agreed", agreed_status="settled", terms_amount="differs"))
+    out.append(eur_case(
+        "pos-uetr-both-report-150-terms-150", "eur-150", "As state-uetr-both-report-150-terms-120, but the terms "
+        "also say 150.00 EUR: agreed, and the amount equals the terms.",
+        eur_settlement("eur-150", "15000", "15000", "15000"), **agreed_equal))
+    out.append(eur_case(
+        "state-uetr-payer-150-payee-149-99", "eur-150-14999", "Terms 120.00 EUR; the payer reports 150.00 EUR, "
+        "the payee 149.99 EUR received with a zero fee. 15000 != 14999 + 0: mismatch, differs amount.",
+        eur_settlement("eur-150-14999", "12000", "15000", "14999"),
+        payment_state="mismatch", differs=["amount"]))
+    out.append(eur_case(
+        "pos-uetr-payer-only-150", "eur-150-payer", "Terms 120.00 EUR; only the payer's observed leg, 150.00 "
+        "EUR. A stated claim: payer_stated.",
+        eur_settlement("eur-150-payer", "12000", "15000", None), payment_state="payer_stated"))
+    flipped = eur_settlement("eur-150-120", "12000", "15000", "15000")
+    envelope = bytearray.fromhex(flipped[2]["envelope_hex"])
+    envelope[-1] ^= 0x01  # the last octet of the 64-byte Ed25519 signature
+    flipped[2]["envelope_hex"] = envelope.hex()
+    out.append(case(
+        "neg-uetr-both-report-150-payee-signature-flipped", [S_SEALERS, S_PAYMENT, S_FAILURES],
+        "As state-uetr-both-report-150-terms-120, with one bit of the payee leg's envelope signature flipped. "
+        f"The envelope does not verify, so the payee leg does not contribute: payer_stated. {from_laurent}",
+        flipped, [],
+        expect(conforming=False, terms="eur-150-120-terms", payment_state="payer_stated", delivery_state="none",
+               failures=[{"records": ["eur-150-120-payee-observed"], "code": "envelope_invalid"}])))
     return out
 
 

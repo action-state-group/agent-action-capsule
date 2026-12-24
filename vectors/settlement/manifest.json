@@ -5,8 +5,8 @@
   "files": [
     {
       "path": "cases.json",
-      "sha256": "60c0ee0c48ee91f9002270eb20b603a29a6694e0c87d486e68a9e67a22242a70",
-      "count": 27
+      "sha256": "47667946aa46e89dd570602f358b69e4fae6e18a784e46dc5e6d35e8e0805888",
+      "count": 33
     },
     {
       "path": "mldsa-cases.json",

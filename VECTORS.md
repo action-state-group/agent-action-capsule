@@ -119,7 +119,7 @@ Counts that are not a set's own case list: `vectors/cross-language/` is the 54
 Ed25519 and 14 COSE cases of `cll-ed25519-vectors.json` plus one case for each
 of its five other input files; `vectors/bundle/strict/` is its 105 `cases` plus
 its 12 `record_signatures` and its 57 `checkpoint_outcomes` cases;
-`vectors/settlement/` is the 27 cases of `cases.json` plus the 18 of
+`vectors/settlement/` is the 33 cases of `cases.json` plus the 18 of
 `mldsa-cases.json`; `vectors/bundle/verifier-batch/` is its three case lists
 together.
 
@@ -129,7 +129,7 @@ together.
 |---|---|---|---|
 | `vectors/evidence-request/` | `draft-mih-agent-evidence-request-00` to `-03`; `refusal-small-order-key.json` `-04`; `signature-algorithms.json` and the `history-card-2.json` check 4 cases (in it and `history-card-mldsa.json`) `-05`, not yet posted; `record-payload.json` and `checkpoint-forms.json` `spec/interop-profile-v3.md` §6.2.1 and §6.2.3 with `-05` | request, respond, verify | 450 |
 | `vectors/record-push-v0/` | `spec/bindings/record-push-v0.md` §2-§4 (carriage over MCP and A2A) | request, respond | 88 |
-| `vectors/settlement/` | `draft-mih-agent-settlement-records-01` | record, verify | 45 |
+| `vectors/settlement/` | `draft-mih-agent-settlement-records-01` | record, verify | 51 |
 | `vectors/checkpoint-consistency/` | checkpoint consistency (`verifyRetainedHead`, a head the reader kept) | verify | 39 |
 | `vectors/interop/` | composition and run-under suites | verify | 29 |
 | `vectors/interop-profile-v3/` | `spec/interop-profile-v3.md` (`evidence-interop/3`) | respond, verify | 78 |

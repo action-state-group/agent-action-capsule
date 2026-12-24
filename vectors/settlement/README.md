@@ -66,6 +66,23 @@ independent reading of the draft.
 | `neg-ln-both-fee-assets-differ` | Both fees are in USD, both amounts in BTC. | one finding `fee_asset_differs` naming the payer leg, then the payee leg, `unjoined` |
 | `pos-amount-decimals-mixed-scales` | Non-trivial decimals at mixed scales: 0.000001 USDC as value 1 at scale 6, reported by the payee as 100 at scale 8; 1234.56 USD as value 123456 at scale 2, reported by the payee as 1234500 received plus 60 fee at scale 3. | both settlements `agreed`, compared exactly at the largest scale |
 | `state-amount-decimals-off-by-one-unit` | The same, but the payee reports 1234501 at scale 3 (1234.561 with the fee). | the USD settlement `mismatch`, differs `amount`; the USDC one `agreed` |
+| `pos-uetr-nominal-120` | An ordinary EUR transfer joined by `iso20022.uetr`: terms 120.00 EUR; payer and payee each report 120.00 EUR. | `agreed` (`settled`), `terms_amount` `equal` |
+| `state-uetr-both-report-150-terms-120` | Terms 120.00 EUR; payer and payee each report 150.00 EUR. The two sides agree with each other but not with the terms. | `agreed` (`settled`), `terms_amount` `differs` |
+| `pos-uetr-both-report-150-terms-150` | The same, with terms of 150.00 EUR. | `agreed` (`settled`), `terms_amount` `equal` |
+| `state-uetr-payer-150-payee-149-99` | Terms 120.00 EUR; the payer reports 150.00 EUR, the payee 149.99 EUR. | `mismatch`, differs `amount` |
+| `pos-uetr-payer-only-150` | Terms 120.00 EUR; only the payer's leg, 150.00 EUR. | `payer_stated` |
+| `neg-uetr-both-report-150-payee-signature-flipped` | `state-uetr-both-report-150-terms-120` with one bit of the payee leg's envelope signature flipped. | failure `envelope_invalid`: `payer_stated` |
+
+The six `uetr` cases were contributed by Laurent Lemonnier (iSoluce) on
+2026-12-10, as an interop and vector contribution (he is a co-author of
+another draft in this family, so this is not an independent implementation).
+Source: his run package `settlement-records-dps-120-150-20261210.zip`
+(SHA-256 `6510630a14aa400641e783b261e3ce12704d106be208e065a575254762c373f1`),
+run against this repository at `c37f241b9d8cdd7e4d3acaeb807703b34dfa3008`.
+The amounts, expected states and the tamper are his; the generator rebuilds
+the records with its own keys, timestamps and UETRs, so the bytes differ from
+his. `state-uetr-both-report-150-terms-120` is the first case of `agreed` with
+`terms_amount` `differs` (§9.2).
 
 Every observed leg in the other cases carries explicit fee members:
 `routing_fee` 0 on the payer side and `receive_fee` 0 on the payee side.
