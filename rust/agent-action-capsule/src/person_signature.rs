@@ -207,7 +207,8 @@ pub struct SignatureResult {
     pub reason: Option<Reason>,
     /// Its `key_type`, when that is a text string.
     pub key_type: Option<String>,
-    /// Its `key.alg`, for a `webauthn` one that has an integer there.
+    /// Its `key.alg`, for a `webauthn` one that has an integer there; `None`
+    /// also for one outside `i64`, which is no COSE algorithm of PS §4.2.
     pub alg: Option<i64>,
     /// Set, with `sign_count`, for a signature that reached step 7.
     pub flags: Option<Flags>,
@@ -553,8 +554,8 @@ impl Context<'_> {
         if !listed("origin", &self.inputs.allowed_origins) {
             return fail(Reason::OriginNotAllowed);
         }
-        // Anything but an absent or false crossOrigin counts as cross-origin.
-        let cross_origin = !matches!(data.get("crossOrigin"), None | Some(Value::Bool(false)));
+        // PS §6.2: cross-origin when crossOrigin is true or topOrigin is there.
+        let cross_origin = data.get("crossOrigin") == Some(&Value::Bool(true));
         if (cross_origin || data.contains_key("topOrigin"))
             && !listed("topOrigin", &self.inputs.allowed_top_origins)
         {

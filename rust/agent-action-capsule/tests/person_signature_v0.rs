@@ -170,6 +170,29 @@ fn an_ed25519_alg_identifier_is_not_checked() {
     );
 }
 
+/// Only `true`, or a `topOrigin`, makes a ceremony cross-origin (PS §6.2).
+/// The client data is changed after signing, so a signature that gets past
+/// step 5 fails at step 7.
+#[test]
+fn only_a_true_cross_origin_is_cross_origin() {
+    let case = case("valid-es256");
+    for (cross_origin, reason) in [
+        (json!(true), Reason::CrossOrigin),
+        (json!(false), Reason::BadSignature),
+        (json!(null), Reason::BadSignature),
+        (json!("true"), Reason::BadSignature),
+    ] {
+        let mut case = case.clone();
+        let proof = &mut case["person_signatures"][0]["proof"];
+        let mut data: Value =
+            serde_json::from_slice(&b64(&proof["client_data_json"])).expect("JSON");
+        data["crossOrigin"] = cross_origin.clone();
+        proof["client_data_json"] = json!(URL_SAFE_NO_PAD.encode(data.to_string()));
+        let report = run(&case, &inputs(&case));
+        assert_eq!(report.signatures[0].reason, Some(reason), "{cross_origin}");
+    }
+}
+
 #[test]
 fn a_repeated_member_spoils_only_its_own_signature() {
     let case = case("valid-es256");
