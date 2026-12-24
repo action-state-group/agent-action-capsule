@@ -55,6 +55,7 @@ export const registries = Object.freeze({
     "counterparty_half",
     "counterparty_inclusion",
     "checkpoint_equivocation",
+    "judged_from",
   ]),
 });
 
