@@ -187,6 +187,8 @@ fn only_a_true_cross_origin_is_cross_origin() {
         let mut data: Value =
             serde_json::from_slice(&b64(&proof["client_data_json"])).expect("JSON");
         data["crossOrigin"] = cross_origin.clone();
+        // An ignored member, so that the octets change in every row.
+        data["x"] = json!(1);
         proof["client_data_json"] = json!(URL_SAFE_NO_PAD.encode(data.to_string()));
         let report = run(&case, &inputs(&case));
         assert_eq!(report.signatures[0].reason, Some(reason), "{cross_origin}");
