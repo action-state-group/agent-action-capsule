@@ -1,0 +1,1248 @@
+{
+  "binding": "spec/mcp-evidence-extension-v0.md",
+  "status": "experimental",
+  "provenance": "spec-derived",
+  "generator": "python/scripts/generate_mcp_evidence_extension_vectors.py",
+  "description": "Evidence Request request and reply octets, reused from existing sets, framed as MCP JSON-RPC messages over the extension. Kinds: discover (the server's declaration), exchange (a tools/call and its result: digest, classification, binding, verification), carriage (the client declaration is carriage), wake (the ER's MCP Events wake), record (a Capsule references entry citing an event).",
+  "identifier": "org.agentactioncapsule/evidence-request",
+  "settings": {
+    "revision": "v0"
+  },
+  "responder_key": "e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117",
+  "sources": [
+    {
+      "path": "vectors/interop-profile-v3/vectors.json",
+      "sha256": "2dabed764d60b29cebf3496caae05be16be7c13bc125278c6a8db9ad0be03b8f"
+    },
+    {
+      "path": "vectors/interop/composition/mcp-example/tools-call-evidence-request.json",
+      "sha256": "0e8ae0c095a5e947e2bac460ebdde261c3d55c0abee0e82a91eb5d0f24dca7d4"
+    },
+    {
+      "path": "vectors/interop/composition/mcp-example/refusal-policy-declined.json",
+      "sha256": "0777caed7585b7b9690991b19759663c8994491e0b99f159c437f67dc29f9143"
+    },
+    {
+      "path": "vectors/interop/composition/mcp-example/answer-retention-expired.json",
+      "sha256": "fb51a85a94cd513e8d2c645996598ebc9390b3c3000cef00dc3acbe2761df0d0"
+    }
+  ],
+  "cases": [
+    {
+      "kind": "discover",
+      "section": {
+        "doc": [
+          "§3.2",
+          "§3.4"
+        ],
+        "er_04": [
+          "§11.4"
+        ],
+        "er_05": [
+          "§11.4"
+        ]
+      },
+      "id": "discover-declares-v0",
+      "must_fail": false,
+      "description": "The server declares this revision: exactly {\"revision\": \"v0\"}.",
+      "input": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "resultType": "complete",
+          "capabilities": {
+            "extensions": {
+              "io.modelcontextprotocol/events": {
+                "listChanged": true
+              },
+              "org.agentactioncapsule/evidence-request": {
+                "revision": "v0"
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "declares_v0": true
+      }
+    },
+    {
+      "kind": "discover",
+      "section": {
+        "doc": [
+          "§3.2",
+          "§3.4"
+        ],
+        "er_04": [
+          "§11.4"
+        ],
+        "er_05": [
+          "§11.4"
+        ]
+      },
+      "id": "discover-no-entry",
+      "must_fail": false,
+      "description": "No entry for the identifier. The extension is not offered; the ER's tools may still be called (§3.4), and nothing here is an absence.",
+      "input": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "resultType": "complete",
+          "capabilities": {
+            "extensions": {
+              "io.modelcontextprotocol/events": {
+                "listChanged": true
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "declares_v0": false
+      }
+    },
+    {
+      "kind": "discover",
+      "section": {
+        "doc": [
+          "§3.2",
+          "§3.4"
+        ],
+        "er_04": [
+          "§11.4"
+        ],
+        "er_05": [
+          "§11.4"
+        ]
+      },
+      "id": "discover-extra-member",
+      "must_fail": false,
+      "description": "A settings member this revision does not define. It is ignored: still this revision's declaration (§3.2).",
+      "input": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "resultType": "complete",
+          "capabilities": {
+            "extensions": {
+              "io.modelcontextprotocol/events": {
+                "listChanged": true
+              },
+              "org.agentactioncapsule/evidence-request": {
+                "revision": "v0",
+                "media_types": [
+                  "application/json"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "declares_v0": true
+      }
+    },
+    {
+      "kind": "discover",
+      "section": {
+        "doc": [
+          "§3.2",
+          "§3.4"
+        ],
+        "er_04": [
+          "§11.4"
+        ],
+        "er_05": [
+          "§11.4"
+        ]
+      },
+      "id": "discover-other-revision",
+      "must_fail": true,
+      "description": "MUST FAIL: another revision string. Not this revision's declaration.",
+      "input": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "resultType": "complete",
+          "capabilities": {
+            "extensions": {
+              "io.modelcontextprotocol/events": {
+                "listChanged": true
+              },
+              "org.agentactioncapsule/evidence-request": {
+                "revision": "v1"
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "declares_v0": false
+      }
+    },
+    {
+      "id": "exchange-artifact-cbor",
+      "kind": "exchange",
+      "section": {
+        "doc": [
+          "§3.3",
+          "§4"
+        ],
+        "er_04": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ],
+        "er_05": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ]
+      },
+      "must_fail": false,
+      "description": "An artifact response to a deterministic CBOR request (IP carriage-invariance), over the extension.",
+      "sent_request_hex": "a4656e6f6e636576323032362d31302d31325430303a30303a31305a2f636770726f66696c657265766964656e63652d696e7465726f702f33677375626a656374a1667265636f726478403266626462393562646562613632663934396263623630323630363166636436366330323135323361333965353866633264653163643434666636333132343468636f766572616765a16c65787065637465645f70696e784064613766333564333265376461343936366262616436663834313133346331353363333838313164376461363536613533373431353961323963376364386637",
+      "sent_media_type": "application/cbor",
+      "call": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "org.agentactioncapsule/evidence-request": {
+                  "revision": "v0"
+                }
+              }
+            }
+          },
+          "name": "evidence_request",
+          "arguments": {
+            "request": "pGVub25jZXYyMDI2LTEwLTEyVDAwOjAwOjEwWi9jZ3Byb2ZpbGVyZXZpZGVuY2UtaW50ZXJvcC8zZ3N1YmplY3ShZnJlY29yZHhAMmZiZGI5NWJkZWJhNjJmOTQ5YmNiNjAyNjA2MWZjZDY2YzAyMTUyM2EzOWU1OGZjMmRlMWNkNDRmZjYzMTI0NGhjb3ZlcmFnZaFsZXhwZWN0ZWRfcGlueEBkYTdmMzVkMzJlN2RhNDk2NmJiYWQ2Zjg0MTEzNGMxNTNjMzg4MTFkN2RhNjU2YTUzNzQxNTlhMjljN2NkOGY3",
+            "media_type": "application/cbor"
+          }
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "resultType": "complete",
+          "content": [],
+          "isError": false,
+          "structuredContent": {
+            "reply": "q2NzaWd4gGJlODk5OGYzOWVkNWFiM2RmNzg2ZTRmNTU1NzRkOTcxNmQzMWM1ZTgyMTQ3ZWUyZWJiNGFhNWI3MWYxYjQ0MDU0ZGE5N2Q4Y2VmMjI5ZjZkNzgyOGE3YjVhODQyYmNkMjNlMzM2YjYzNGJjZDQyNDdmMjQzMTBiNzI4MzM2YzBlZmFuY2hvcqFmZGlnZXN0eEBkYTdmMzVkMzJlN2RhNDk2NmJiYWQ2Zjg0MTEzNGMxNTNjMzg4MTFkN2RhNjU2YTUzNzQxNTlhMjljN2NkOGY3Z3Byb2ZpbGVyZXZpZGVuY2UtaW50ZXJvcC8zZ3N1YmplY3ShZnJlY29yZHhAMmZiZGI5NWJkZWJhNjJmOTQ5YmNiNjAyNjA2MWZjZDY2YzAyMTUyM2EzOWU1OGZjMmRlMWNkNDRmZjYzMTI0NGhhcnRpZmFjdFgleyJleGFtcGxlIjoiZXZpZGVuY2UgcmVjb3JkIiwic2VxIjoxfWlpc3N1ZWRfYXR0MjAyNi0xMC0xMlQwMDowMDoxNFppcmVzcG9uZGVyeEBlODRmZWQ4MTkwYTYxMTYwMTZiZjY4ZWYyZmMxNzgwYTkxOWU5ZWQyZDlmODhlZmI4OTVhOTU0ZmZkN2YwMTE3bHZlcmlmaWNhdGlvboKiZGtpbmRuY2xsLWNoZWNrcG9pbnRmZGlnZXN0eEBkYTdmMzVkMzJlN2RhNDk2NmJiYWQ2Zjg0MTEzNGMxNTNjMzg4MTFkN2RhNjU2YTUzNzQxNTlhMjljN2NkOGY3omRraW5kc2NsbC1pbmNsdXNpb24tcHJvb2ZmZGlnZXN0eEBjNGE4ZGU0YTlkZjRkNmUzOGY3ZjNlZGJiZmExZTllM2VlNTU2ODgyZjhkOWVkNThhZGQwNDhmYTkzMzhlY2I0bnJlcXVlc3RfZGlnZXN0eEAzYjg3MjA0MDVjY2FkNTY2Yjc4ZjMzMmI0ZTcyNTdhOWU0NzE2N2U5ZTUzZDdlODY1YTcxM2FjMDI0YzhiYTQ0b2FydGlmYWN0X2RpZ2VzdHhAMmZiZGI5NWJkZWJhNjJmOTQ5YmNiNjAyNjA2MWZjZDY2YzAyMTUyM2EzOWU1OGZjMmRlMWNkNDRmZjYzMTI0NHR2ZXJpZmljYXRpb25fY29udGVudIJZAoTShFhWowEnBFggyCrPZu8r3BBgF1RLkYc9-9yS8JY7CZ1JsPYhvt924q8PogF4GGh0dHBzOi8vcHJvZHVjZXIuZXhhbXBsZQJxZXZpZGVuY2Utc3RyZWFtLTGgWQHkqWRraW5kbmNsbC1jaGVja3BvaW50Z2NhZGVuY2UZDhBobG9nX3NpemULaWlzc3VlZF9hdHQyMDI2LTEwLTEyVDAwOjAwOjAwWmlwcmV2X3NpemUEamNvbW1pdG1lbnRYYJaxPuZkhUaPFJLXQje1IXNXOeY8kOo8IcI2sh6oTt3Va9z4-eNd4_1aAbiE71FjY8W3bUNI3QAggFlisAH8t4l70Y7AnWZ7-cFdU96-P60dOh8djDy-z0GGHivIlrC_rWpsZWFmX2NvdW50B29wcmV2X2NvbW1pdG1lbnRYQBy13YYFUEGH6ZNORB7D6mYPkeETPNTyJEvo9o3E7BuMCYdgAejKedbCigilhnZ-0q1i3GTUNCOqdtX4XF4sHSZxY29uc2lzdGVuY3lfcHJvb2ZYsYQEC4KBWCB9z03HOPX6aKUMJ9oO7k-ksqhIf8nHoXJ6zcvWjRKCbIJYIAnpo6wjJ5Noe5o6mBp53IsoGlEoMfMAWVekB6mH38fpWCActd2GBVBBh-mTTkQew-pmD5HhEzzU8iRL6PaNxOwbjIJYIGvc-PnjXeP9WgG4hO9RY2PFt21DSN0AIIBZYrAB_LeJWCB70Y7AnWZ7-cFdU96-P60dOh8djDy-z0GGHivIlrC_rVhAI0WoNpi6O41m4shCfFMYfiUTgjdCUf0tLBwUt4uvFrNE8UCPsKWJfWLB_wD1XEIxnYxMdZMV1QPoWsM4DfOfAFhHggOCWCAJ6aOsIyeTaHuaOpgaedyLKBpRKDHzAFlXpAeph9_H6VggHLXdhgVQQYfpk05EHsPqZg-R4RM81PIkS-j2jcTsG4w",
+            "media_type": "application/cbor"
+          }
+        }
+      },
+      "expect": {
+        "sent_digest": "3b8720405ccad566b78f332b4e7257a9e47167e9e53d7e865a713ac024c8ba44",
+        "received_digest": "3b8720405ccad566b78f332b4e7257a9e47167e9e53d7e865a713ac024c8ba44",
+        "outcome": "artifact",
+        "reply_sha256": "a05475f8a700fb10a75f035181f8458f7e55b0447e8c76a1d7fd2ff593a84f56",
+        "binds": true,
+        "verifies": true,
+        "self_verifies": true
+      }
+    },
+    {
+      "id": "exchange-refusal-policy-declined",
+      "kind": "exchange",
+      "section": {
+        "doc": [
+          "§3.3",
+          "§4"
+        ],
+        "er_04": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ],
+        "er_05": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ]
+      },
+      "must_fail": false,
+      "description": "A signed refusal, policy_declined, to a JCS request (mcp-example).",
+      "sent_request_hex": "7b22636f766572616765223a7b2265787065637465645f70696e223a2236343431333730393535643262343038383834373933393632613636346461656336626232356530366437366132663533643861383066363661363735323032227d2c226e6f6e6365223a226d63702d63616c6c2d30303037222c2270726f66696c65223a2265766964656e63652d696e7465726f702f33222c227375626a656374223a7b227265636f7264223a2264373936356662303736646437343561626536343534303432313135656661383930343662633934633430633631356264306661396536373563386164386161227d7d",
+      "sent_media_type": "application/json",
+      "call": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "method": "tools/call",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "org.agentactioncapsule/evidence-request": {
+                  "revision": "v0"
+                }
+              }
+            }
+          },
+          "name": "evidence_request",
+          "arguments": {
+            "request": "eyJjb3ZlcmFnZSI6eyJleHBlY3RlZF9waW4iOiI2NDQxMzcwOTU1ZDJiNDA4ODg0NzkzOTYyYTY2NGRhZWM2YmIyNWUwNmQ3NmEyZjUzZDhhODBmNjZhNjc1MjAyIn0sIm5vbmNlIjoibWNwLWNhbGwtMDAwNyIsInByb2ZpbGUiOiJldmlkZW5jZS1pbnRlcm9wLzMiLCJzdWJqZWN0Ijp7InJlY29yZCI6ImQ3OTY1ZmIwNzZkZDc0NWFiZTY0NTQwNDIxMTVlZmE4OTA0NmJjOTRjNDBjNjE1YmQwZmE5ZTY3NWM4YWQ4YWEifX0",
+            "media_type": "application/json"
+          }
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "result": {
+          "resultType": "complete",
+          "content": [],
+          "isError": false,
+          "structuredContent": {
+            "reply": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEyLTAxVDEwOjA1OjAwWiIsImtleV9pZCI6ImU4NGZlZDgxOTBhNjExNjAxNmJmNjhlZjJmYzE3ODBhOTE5ZTllZDJkOWY4OGVmYjg5NWE5NTRmZmQ3ZjAxMTciLCJyZWFzb24iOiJwb2xpY3lfZGVjbGluZWQiLCJyZXF1ZXN0X2RpZ2VzdCI6ImI2ZmUyNzU0YjlmYTU2NDU2MjExNmI0NTFlOWQ4MmNlOTczNWI0ZWUxMmVkZTM4NTMzY2YwY2ZlZmJkZjk1N2UiLCJzaWciOiJiMmU3NzdhMzFkMTI3OGUzNzBhZjQ1MjA3NGU5NTdmZmE4YmE2OTMxNWMzZmY4ZTUzYmI4MTRjMTBjMTg2MTM2NWJmMTAwNjhiNjQ4YWY3ZTNlMTg1ZTczMmE0YjNjZGE4ODhlZWVkZGJmNjAyYjhmMDJhMTQyOWQ1MjM5M2YwNyJ9",
+            "media_type": "application/json"
+          }
+        }
+      },
+      "expect": {
+        "sent_digest": "b6fe2754b9fa564562116b451e9d82ce9735b4ee12ede38533cf0cfefbdf957e",
+        "received_digest": "b6fe2754b9fa564562116b451e9d82ce9735b4ee12ede38533cf0cfefbdf957e",
+        "outcome": "refusal",
+        "reply_sha256": "52785687418c97496d479ea51b00ea451ded86955b67ea45ad4e0dfe3edc46ac",
+        "binds": true,
+        "verifies": true,
+        "reason": "policy_declined"
+      }
+    },
+    {
+      "id": "exchange-refusal-retention-expired",
+      "kind": "exchange",
+      "section": {
+        "doc": [
+          "§3.3",
+          "§4"
+        ],
+        "er_04": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ],
+        "er_05": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ]
+      },
+      "must_fail": false,
+      "description": "A signed refusal, retention_expired, to the same request: a separate reply.",
+      "sent_request_hex": "7b22636f766572616765223a7b2265787065637465645f70696e223a2236343431333730393535643262343038383834373933393632613636346461656336626232356530366437366132663533643861383066363661363735323032227d2c226e6f6e6365223a226d63702d63616c6c2d30303037222c2270726f66696c65223a2265766964656e63652d696e7465726f702f33222c227375626a656374223a7b227265636f7264223a2264373936356662303736646437343561626536343534303432313135656661383930343662633934633430633631356264306661396536373563386164386161227d7d",
+      "sent_media_type": "application/json",
+      "call": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "method": "tools/call",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "org.agentactioncapsule/evidence-request": {
+                  "revision": "v0"
+                }
+              }
+            }
+          },
+          "name": "evidence_request",
+          "arguments": {
+            "request": "eyJjb3ZlcmFnZSI6eyJleHBlY3RlZF9waW4iOiI2NDQxMzcwOTU1ZDJiNDA4ODg0NzkzOTYyYTY2NGRhZWM2YmIyNWUwNmQ3NmEyZjUzZDhhODBmNjZhNjc1MjAyIn0sIm5vbmNlIjoibWNwLWNhbGwtMDAwNyIsInByb2ZpbGUiOiJldmlkZW5jZS1pbnRlcm9wLzMiLCJzdWJqZWN0Ijp7InJlY29yZCI6ImQ3OTY1ZmIwNzZkZDc0NWFiZTY0NTQwNDIxMTVlZmE4OTA0NmJjOTRjNDBjNjE1YmQwZmE5ZTY3NWM4YWQ4YWEifX0",
+            "media_type": "application/json"
+          }
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "result": {
+          "resultType": "complete",
+          "content": [],
+          "isError": false,
+          "structuredContent": {
+            "reply": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEyLTAxVDEwOjA2OjAwWiIsImtleV9pZCI6ImU4NGZlZDgxOTBhNjExNjAxNmJmNjhlZjJmYzE3ODBhOTE5ZTllZDJkOWY4OGVmYjg5NWE5NTRmZmQ3ZjAxMTciLCJyZWFzb24iOiJyZXRlbnRpb25fZXhwaXJlZCIsInJlcXVlc3RfZGlnZXN0IjoiYjZmZTI3NTRiOWZhNTY0NTYyMTE2YjQ1MWU5ZDgyY2U5NzM1YjRlZTEyZWRlMzg1MzNjZjBjZmVmYmRmOTU3ZSIsInNpZyI6ImNhNDE4YjY4MWMyYTQ1YTQ3ODAwYzk2ODVjY2VhOWQ0MWI0YmY3MmIzNWQyNzk3OGQ0MGE2NDg0MThmYjM3OWRmMDlkZGQ2ZWQ4NmM5M2Q1Y2YxZjRlN2E2MzA4YzE4ZDRiNDZmMzc2N2ZmZGZkZWNjYzAxZjdhY2Y4NGNjYzA0In0",
+            "media_type": "application/json"
+          }
+        }
+      },
+      "expect": {
+        "sent_digest": "b6fe2754b9fa564562116b451e9d82ce9735b4ee12ede38533cf0cfefbdf957e",
+        "received_digest": "b6fe2754b9fa564562116b451e9d82ce9735b4ee12ede38533cf0cfefbdf957e",
+        "outcome": "refusal",
+        "reply_sha256": "2d754e61caa26177d29a5ac95879619d6bee8a7e0e8078fdc8956bdc1c0b5117",
+        "binds": true,
+        "verifies": true,
+        "reason": "retention_expired"
+      }
+    },
+    {
+      "id": "exchange-refusal-with-error-flag",
+      "kind": "exchange",
+      "section": {
+        "doc": [
+          "§3.3",
+          "§4"
+        ],
+        "er_04": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ],
+        "er_05": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ]
+      },
+      "must_fail": false,
+      "description": "The refusal with isError true. The reply position decides: still the refusal (ER §11.4).",
+      "sent_request_hex": "7b22636f766572616765223a7b2265787065637465645f70696e223a2236343431333730393535643262343038383834373933393632613636346461656336626232356530366437366132663533643861383066363661363735323032227d2c226e6f6e6365223a226d63702d63616c6c2d30303037222c2270726f66696c65223a2265766964656e63652d696e7465726f702f33222c227375626a656374223a7b227265636f7264223a2264373936356662303736646437343561626536343534303432313135656661383930343662633934633430633631356264306661396536373563386164386161227d7d",
+      "sent_media_type": "application/json",
+      "call": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "method": "tools/call",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "org.agentactioncapsule/evidence-request": {
+                  "revision": "v0"
+                }
+              }
+            }
+          },
+          "name": "evidence_request",
+          "arguments": {
+            "request": "eyJjb3ZlcmFnZSI6eyJleHBlY3RlZF9waW4iOiI2NDQxMzcwOTU1ZDJiNDA4ODg0NzkzOTYyYTY2NGRhZWM2YmIyNWUwNmQ3NmEyZjUzZDhhODBmNjZhNjc1MjAyIn0sIm5vbmNlIjoibWNwLWNhbGwtMDAwNyIsInByb2ZpbGUiOiJldmlkZW5jZS1pbnRlcm9wLzMiLCJzdWJqZWN0Ijp7InJlY29yZCI6ImQ3OTY1ZmIwNzZkZDc0NWFiZTY0NTQwNDIxMTVlZmE4OTA0NmJjOTRjNDBjNjE1YmQwZmE5ZTY3NWM4YWQ4YWEifX0",
+            "media_type": "application/json"
+          }
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "result": {
+          "resultType": "complete",
+          "content": [],
+          "isError": true,
+          "structuredContent": {
+            "reply": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEyLTAxVDEwOjA1OjAwWiIsImtleV9pZCI6ImU4NGZlZDgxOTBhNjExNjAxNmJmNjhlZjJmYzE3ODBhOTE5ZTllZDJkOWY4OGVmYjg5NWE5NTRmZmQ3ZjAxMTciLCJyZWFzb24iOiJwb2xpY3lfZGVjbGluZWQiLCJyZXF1ZXN0X2RpZ2VzdCI6ImI2ZmUyNzU0YjlmYTU2NDU2MjExNmI0NTFlOWQ4MmNlOTczNWI0ZWUxMmVkZTM4NTMzY2YwY2ZlZmJkZjk1N2UiLCJzaWciOiJiMmU3NzdhMzFkMTI3OGUzNzBhZjQ1MjA3NGU5NTdmZmE4YmE2OTMxNWMzZmY4ZTUzYmI4MTRjMTBjMTg2MTM2NWJmMTAwNjhiNjQ4YWY3ZTNlMTg1ZTczMmE0YjNjZGE4ODhlZWVkZGJmNjAyYjhmMDJhMTQyOWQ1MjM5M2YwNyJ9",
+            "media_type": "application/json"
+          }
+        }
+      },
+      "expect": {
+        "sent_digest": "b6fe2754b9fa564562116b451e9d82ce9735b4ee12ede38533cf0cfefbdf957e",
+        "received_digest": "b6fe2754b9fa564562116b451e9d82ce9735b4ee12ede38533cf0cfefbdf957e",
+        "outcome": "refusal",
+        "reply_sha256": "52785687418c97496d479ea51b00ea451ded86955b67ea45ad4e0dfe3edc46ac",
+        "binds": true,
+        "verifies": true,
+        "reason": "policy_declined"
+      }
+    },
+    {
+      "id": "exchange-pending-input-required",
+      "kind": "exchange",
+      "section": {
+        "doc": [
+          "§3.3",
+          "§4"
+        ],
+        "er_04": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ],
+        "er_05": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ]
+      },
+      "must_fail": false,
+      "description": "A result asking for further input, with no reply: pending (ER §4.3).",
+      "sent_request_hex": "7b22636f766572616765223a7b2265787065637465645f70696e223a2236343431333730393535643262343038383834373933393632613636346461656336626232356530366437366132663533643861383066363661363735323032227d2c226e6f6e6365223a226d63702d63616c6c2d30303037222c2270726f66696c65223a2265766964656e63652d696e7465726f702f33222c227375626a656374223a7b227265636f7264223a2264373936356662303736646437343561626536343534303432313135656661383930343662633934633430633631356264306661396536373563386164386161227d7d",
+      "sent_media_type": "application/json",
+      "call": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "method": "tools/call",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "org.agentactioncapsule/evidence-request": {
+                  "revision": "v0"
+                }
+              }
+            }
+          },
+          "name": "evidence_request",
+          "arguments": {
+            "request": "eyJjb3ZlcmFnZSI6eyJleHBlY3RlZF9waW4iOiI2NDQxMzcwOTU1ZDJiNDA4ODg0NzkzOTYyYTY2NGRhZWM2YmIyNWUwNmQ3NmEyZjUzZDhhODBmNjZhNjc1MjAyIn0sIm5vbmNlIjoibWNwLWNhbGwtMDAwNyIsInByb2ZpbGUiOiJldmlkZW5jZS1pbnRlcm9wLzMiLCJzdWJqZWN0Ijp7InJlY29yZCI6ImQ3OTY1ZmIwNzZkZDc0NWFiZTY0NTQwNDIxMTVlZmE4OTA0NmJjOTRjNDBjNjE1YmQwZmE5ZTY3NWM4YWQ4YWEifX0",
+            "media_type": "application/json"
+          }
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "result": {
+          "resultType": "input_required",
+          "isError": false,
+          "content": []
+        }
+      },
+      "expect": {
+        "sent_digest": "b6fe2754b9fa564562116b451e9d82ce9735b4ee12ede38533cf0cfefbdf957e",
+        "received_digest": "b6fe2754b9fa564562116b451e9d82ce9735b4ee12ede38533cf0cfefbdf957e",
+        "outcome": "pending"
+      }
+    },
+    {
+      "id": "exchange-error-not-authorized",
+      "kind": "exchange",
+      "section": {
+        "doc": [
+          "§3.3",
+          "§4"
+        ],
+        "er_04": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ],
+        "er_05": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ]
+      },
+      "must_fail": true,
+      "description": "MUST FAIL as a refusal: isError true, no structuredContent, text saying the caller is not authorized. A transport condition, never a refusal (ER §11.1 rule 5).",
+      "sent_request_hex": "7b22636f766572616765223a7b2265787065637465645f70696e223a2236343431333730393535643262343038383834373933393632613636346461656336626232356530366437366132663533643861383066363661363735323032227d2c226e6f6e6365223a226d63702d63616c6c2d30303037222c2270726f66696c65223a2265766964656e63652d696e7465726f702f33222c227375626a656374223a7b227265636f7264223a2264373936356662303736646437343561626536343534303432313135656661383930343662633934633430633631356264306661396536373563386164386161227d7d",
+      "sent_media_type": "application/json",
+      "call": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "method": "tools/call",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "org.agentactioncapsule/evidence-request": {
+                  "revision": "v0"
+                }
+              }
+            }
+          },
+          "name": "evidence_request",
+          "arguments": {
+            "request": "eyJjb3ZlcmFnZSI6eyJleHBlY3RlZF9waW4iOiI2NDQxMzcwOTU1ZDJiNDA4ODg0NzkzOTYyYTY2NGRhZWM2YmIyNWUwNmQ3NmEyZjUzZDhhODBmNjZhNjc1MjAyIn0sIm5vbmNlIjoibWNwLWNhbGwtMDAwNyIsInByb2ZpbGUiOiJldmlkZW5jZS1pbnRlcm9wLzMiLCJzdWJqZWN0Ijp7InJlY29yZCI6ImQ3OTY1ZmIwNzZkZDc0NWFiZTY0NTQwNDIxMTVlZmE4OTA0NmJjOTRjNDBjNjE1YmQwZmE5ZTY3NWM4YWQ4YWEifX0",
+            "media_type": "application/json"
+          }
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "result": {
+          "resultType": "complete",
+          "isError": true,
+          "content": [
+            {
+              "type": "text",
+              "text": "caller not authorized"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "sent_digest": "b6fe2754b9fa564562116b451e9d82ce9735b4ee12ede38533cf0cfefbdf957e",
+        "received_digest": "b6fe2754b9fa564562116b451e9d82ce9735b4ee12ede38533cf0cfefbdf957e",
+        "outcome": "transport_condition"
+      }
+    },
+    {
+      "id": "exchange-jsonrpc-error",
+      "kind": "exchange",
+      "section": {
+        "doc": [
+          "§3.3",
+          "§4"
+        ],
+        "er_04": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ],
+        "er_05": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ]
+      },
+      "must_fail": true,
+      "description": "MUST FAIL as a refusal: a JSON-RPC error. A transport condition (ER §11.4 Reply).",
+      "sent_request_hex": "7b22636f766572616765223a7b2265787065637465645f70696e223a2236343431333730393535643262343038383834373933393632613636346461656336626232356530366437366132663533643861383066363661363735323032227d2c226e6f6e6365223a226d63702d63616c6c2d30303037222c2270726f66696c65223a2265766964656e63652d696e7465726f702f33222c227375626a656374223a7b227265636f7264223a2264373936356662303736646437343561626536343534303432313135656661383930343662633934633430633631356264306661396536373563386164386161227d7d",
+      "sent_media_type": "application/json",
+      "call": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "method": "tools/call",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "org.agentactioncapsule/evidence-request": {
+                  "revision": "v0"
+                }
+              }
+            }
+          },
+          "name": "evidence_request",
+          "arguments": {
+            "request": "eyJjb3ZlcmFnZSI6eyJleHBlY3RlZF9waW4iOiI2NDQxMzcwOTU1ZDJiNDA4ODg0NzkzOTYyYTY2NGRhZWM2YmIyNWUwNmQ3NmEyZjUzZDhhODBmNjZhNjc1MjAyIn0sIm5vbmNlIjoibWNwLWNhbGwtMDAwNyIsInByb2ZpbGUiOiJldmlkZW5jZS1pbnRlcm9wLzMiLCJzdWJqZWN0Ijp7InJlY29yZCI6ImQ3OTY1ZmIwNzZkZDc0NWFiZTY0NTQwNDIxMTVlZmE4OTA0NmJjOTRjNDBjNjE1YmQwZmE5ZTY3NWM4YWQ4YWEifX0",
+            "media_type": "application/json"
+          }
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "error": {
+          "code": -32602,
+          "message": "Invalid params"
+        }
+      },
+      "expect": {
+        "sent_digest": "b6fe2754b9fa564562116b451e9d82ce9735b4ee12ede38533cf0cfefbdf957e",
+        "received_digest": "b6fe2754b9fa564562116b451e9d82ce9735b4ee12ede38533cf0cfefbdf957e",
+        "outcome": "transport_condition"
+      }
+    },
+    {
+      "id": "exchange-reply-octet-altered",
+      "kind": "exchange",
+      "section": {
+        "doc": [
+          "§3.3",
+          "§4"
+        ],
+        "er_04": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ],
+        "er_05": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ]
+      },
+      "must_fail": true,
+      "description": "MUST FAIL: one octet of the envelope's artifact bytes altered in transit. It parses and binds, and does not verify (artifact_digest).",
+      "sent_request_hex": "a4656e6f6e636576323032362d31302d31325430303a30303a31305a2f636770726f66696c657265766964656e63652d696e7465726f702f33677375626a656374a1667265636f726478403266626462393562646562613632663934396263623630323630363166636436366330323135323361333965353866633264653163643434666636333132343468636f766572616765a16c65787065637465645f70696e784064613766333564333265376461343936366262616436663834313133346331353363333838313164376461363536613533373431353961323963376364386637",
+      "sent_media_type": "application/cbor",
+      "call": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "org.agentactioncapsule/evidence-request": {
+                  "revision": "v0"
+                }
+              }
+            }
+          },
+          "name": "evidence_request",
+          "arguments": {
+            "request": "pGVub25jZXYyMDI2LTEwLTEyVDAwOjAwOjEwWi9jZ3Byb2ZpbGVyZXZpZGVuY2UtaW50ZXJvcC8zZ3N1YmplY3ShZnJlY29yZHhAMmZiZGI5NWJkZWJhNjJmOTQ5YmNiNjAyNjA2MWZjZDY2YzAyMTUyM2EzOWU1OGZjMmRlMWNkNDRmZjYzMTI0NGhjb3ZlcmFnZaFsZXhwZWN0ZWRfcGlueEBkYTdmMzVkMzJlN2RhNDk2NmJiYWQ2Zjg0MTEzNGMxNTNjMzg4MTFkN2RhNjU2YTUzNzQxNTlhMjljN2NkOGY3",
+            "media_type": "application/cbor"
+          }
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "resultType": "complete",
+          "content": [],
+          "isError": false,
+          "structuredContent": {
+            "reply": "q2NzaWd4gGJlODk5OGYzOWVkNWFiM2RmNzg2ZTRmNTU1NzRkOTcxNmQzMWM1ZTgyMTQ3ZWUyZWJiNGFhNWI3MWYxYjQ0MDU0ZGE5N2Q4Y2VmMjI5ZjZkNzgyOGE3YjVhODQyYmNkMjNlMzM2YjYzNGJjZDQyNDdmMjQzMTBiNzI4MzM2YzBlZmFuY2hvcqFmZGlnZXN0eEBkYTdmMzVkMzJlN2RhNDk2NmJiYWQ2Zjg0MTEzNGMxNTNjMzg4MTFkN2RhNjU2YTUzNzQxNTlhMjljN2NkOGY3Z3Byb2ZpbGVyZXZpZGVuY2UtaW50ZXJvcC8zZ3N1YmplY3ShZnJlY29yZHhAMmZiZGI5NWJkZWJhNjJmOTQ5YmNiNjAyNjA2MWZjZDY2YzAyMTUyM2EzOWU1OGZjMmRlMWNkNDRmZjYzMTI0NGhhcnRpZmFjdFgleyJkeGFtcGxlIjoiZXZpZGVuY2UgcmVjb3JkIiwic2VxIjoxfWlpc3N1ZWRfYXR0MjAyNi0xMC0xMlQwMDowMDoxNFppcmVzcG9uZGVyeEBlODRmZWQ4MTkwYTYxMTYwMTZiZjY4ZWYyZmMxNzgwYTkxOWU5ZWQyZDlmODhlZmI4OTVhOTU0ZmZkN2YwMTE3bHZlcmlmaWNhdGlvboKiZGtpbmRuY2xsLWNoZWNrcG9pbnRmZGlnZXN0eEBkYTdmMzVkMzJlN2RhNDk2NmJiYWQ2Zjg0MTEzNGMxNTNjMzg4MTFkN2RhNjU2YTUzNzQxNTlhMjljN2NkOGY3omRraW5kc2NsbC1pbmNsdXNpb24tcHJvb2ZmZGlnZXN0eEBjNGE4ZGU0YTlkZjRkNmUzOGY3ZjNlZGJiZmExZTllM2VlNTU2ODgyZjhkOWVkNThhZGQwNDhmYTkzMzhlY2I0bnJlcXVlc3RfZGlnZXN0eEAzYjg3MjA0MDVjY2FkNTY2Yjc4ZjMzMmI0ZTcyNTdhOWU0NzE2N2U5ZTUzZDdlODY1YTcxM2FjMDI0YzhiYTQ0b2FydGlmYWN0X2RpZ2VzdHhAMmZiZGI5NWJkZWJhNjJmOTQ5YmNiNjAyNjA2MWZjZDY2YzAyMTUyM2EzOWU1OGZjMmRlMWNkNDRmZjYzMTI0NHR2ZXJpZmljYXRpb25fY29udGVudIJZAoTShFhWowEnBFggyCrPZu8r3BBgF1RLkYc9-9yS8JY7CZ1JsPYhvt924q8PogF4GGh0dHBzOi8vcHJvZHVjZXIuZXhhbXBsZQJxZXZpZGVuY2Utc3RyZWFtLTGgWQHkqWRraW5kbmNsbC1jaGVja3BvaW50Z2NhZGVuY2UZDhBobG9nX3NpemULaWlzc3VlZF9hdHQyMDI2LTEwLTEyVDAwOjAwOjAwWmlwcmV2X3NpemUEamNvbW1pdG1lbnRYYJaxPuZkhUaPFJLXQje1IXNXOeY8kOo8IcI2sh6oTt3Va9z4-eNd4_1aAbiE71FjY8W3bUNI3QAggFlisAH8t4l70Y7AnWZ7-cFdU96-P60dOh8djDy-z0GGHivIlrC_rWpsZWFmX2NvdW50B29wcmV2X2NvbW1pdG1lbnRYQBy13YYFUEGH6ZNORB7D6mYPkeETPNTyJEvo9o3E7BuMCYdgAejKedbCigilhnZ-0q1i3GTUNCOqdtX4XF4sHSZxY29uc2lzdGVuY3lfcHJvb2ZYsYQEC4KBWCB9z03HOPX6aKUMJ9oO7k-ksqhIf8nHoXJ6zcvWjRKCbIJYIAnpo6wjJ5Noe5o6mBp53IsoGlEoMfMAWVekB6mH38fpWCActd2GBVBBh-mTTkQew-pmD5HhEzzU8iRL6PaNxOwbjIJYIGvc-PnjXeP9WgG4hO9RY2PFt21DSN0AIIBZYrAB_LeJWCB70Y7AnWZ7-cFdU96-P60dOh8djDy-z0GGHivIlrC_rVhAI0WoNpi6O41m4shCfFMYfiUTgjdCUf0tLBwUt4uvFrNE8UCPsKWJfWLB_wD1XEIxnYxMdZMV1QPoWsM4DfOfAFhHggOCWCAJ6aOsIyeTaHuaOpgaedyLKBpRKDHzAFlXpAeph9_H6VggHLXdhgVQQYfpk05EHsPqZg-R4RM81PIkS-j2jcTsG4w",
+            "media_type": "application/cbor"
+          }
+        }
+      },
+      "expect": {
+        "sent_digest": "3b8720405ccad566b78f332b4e7257a9e47167e9e53d7e865a713ac024c8ba44",
+        "received_digest": "3b8720405ccad566b78f332b4e7257a9e47167e9e53d7e865a713ac024c8ba44",
+        "outcome": "artifact",
+        "reply_sha256": "eac1ccf3a4a2f045906161df6cf7f6d84eac515283d80ca527818abb4e490ba4",
+        "binds": true,
+        "verifies": false,
+        "self_verifies": false
+      }
+    },
+    {
+      "id": "exchange-reply-reencoded-json",
+      "kind": "exchange",
+      "section": {
+        "doc": [
+          "§3.3",
+          "§4"
+        ],
+        "er_04": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ],
+        "er_05": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ]
+      },
+      "must_fail": true,
+      "description": "MUST FAIL: the CBOR envelope re-encoded as JSON in transit and labeled application/json. The label is not the request's, so it is not a reply (ER §11.4 Reply): a transport condition.",
+      "sent_request_hex": "a4656e6f6e636576323032362d31302d31325430303a30303a31305a2f636770726f66696c657265766964656e63652d696e7465726f702f33677375626a656374a1667265636f726478403266626462393562646562613632663934396263623630323630363166636436366330323135323361333965353866633264653163643434666636333132343468636f766572616765a16c65787065637465645f70696e784064613766333564333265376461343936366262616436663834313133346331353363333838313164376461363536613533373431353961323963376364386637",
+      "sent_media_type": "application/cbor",
+      "call": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "org.agentactioncapsule/evidence-request": {
+                  "revision": "v0"
+                }
+              }
+            }
+          },
+          "name": "evidence_request",
+          "arguments": {
+            "request": "pGVub25jZXYyMDI2LTEwLTEyVDAwOjAwOjEwWi9jZ3Byb2ZpbGVyZXZpZGVuY2UtaW50ZXJvcC8zZ3N1YmplY3ShZnJlY29yZHhAMmZiZGI5NWJkZWJhNjJmOTQ5YmNiNjAyNjA2MWZjZDY2YzAyMTUyM2EzOWU1OGZjMmRlMWNkNDRmZjYzMTI0NGhjb3ZlcmFnZaFsZXhwZWN0ZWRfcGlueEBkYTdmMzVkMzJlN2RhNDk2NmJiYWQ2Zjg0MTEzNGMxNTNjMzg4MTFkN2RhNjU2YTUzNzQxNTlhMjljN2NkOGY3",
+            "media_type": "application/cbor"
+          }
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "resultType": "complete",
+          "content": [],
+          "isError": false,
+          "structuredContent": {
+            "reply": "eyJhbmNob3IiOnsiZGlnZXN0IjoiZGE3ZjM1ZDMyZTdkYTQ5NjZiYmFkNmY4NDExMzRjMTUzYzM4ODExZDdkYTY1NmE1Mzc0MTU5YTI5YzdjZDhmNyJ9LCJhcnRpZmFjdCI6ImV5SmxlR0Z0Y0d4bElqb2laWFpwWkdWdVkyVWdjbVZqYjNKa0lpd2ljMlZ4SWpveGZRIiwiYXJ0aWZhY3RfZGlnZXN0IjoiMmZiZGI5NWJkZWJhNjJmOTQ5YmNiNjAyNjA2MWZjZDY2YzAyMTUyM2EzOWU1OGZjMmRlMWNkNDRmZjYzMTI0NCIsImlzc3VlZF9hdCI6IjIwMjYtMTAtMTJUMDA6MDA6MTRaIiwicHJvZmlsZSI6ImV2aWRlbmNlLWludGVyb3AvMyIsInJlcXVlc3RfZGlnZXN0IjoiM2I4NzIwNDA1Y2NhZDU2NmI3OGYzMzJiNGU3MjU3YTllNDcxNjdlOWU1M2Q3ZTg2NWE3MTNhYzAyNGM4YmE0NCIsInJlc3BvbmRlciI6ImU4NGZlZDgxOTBhNjExNjAxNmJmNjhlZjJmYzE3ODBhOTE5ZTllZDJkOWY4OGVmYjg5NWE5NTRmZmQ3ZjAxMTciLCJzaWciOiJiZTg5OThmMzllZDVhYjNkZjc4NmU0ZjU1NTc0ZDk3MTZkMzFjNWU4MjE0N2VlMmViYjRhYTViNzFmMWI0NDA1NGRhOTdkOGNlZjIyOWY2ZDc4MjhhN2I1YTg0MmJjZDIzZTMzNmI2MzRiY2Q0MjQ3ZjI0MzEwYjcyODMzNmMwZSIsInN1YmplY3QiOnsicmVjb3JkIjoiMmZiZGI5NWJkZWJhNjJmOTQ5YmNiNjAyNjA2MWZjZDY2YzAyMTUyM2EzOWU1OGZjMmRlMWNkNDRmZjYzMTI0NCJ9LCJ2ZXJpZmljYXRpb24iOlt7ImRpZ2VzdCI6ImRhN2YzNWQzMmU3ZGE0OTY2YmJhZDZmODQxMTM0YzE1M2MzODgxMWQ3ZGE2NTZhNTM3NDE1OWEyOWM3Y2Q4ZjciLCJraW5kIjoiY2xsLWNoZWNrcG9pbnQifSx7ImRpZ2VzdCI6ImM0YThkZTRhOWRmNGQ2ZTM4ZjdmM2VkYmJmYTFlOWUzZWU1NTY4ODJmOGQ5ZWQ1OGFkZDA0OGZhOTMzOGVjYjQiLCJraW5kIjoiY2xsLWluY2x1c2lvbi1wcm9vZiJ9XSwidmVyaWZpY2F0aW9uX2NvbnRlbnQiOlsiMG9SWVZxTUJKd1JZSU1ncXoyYnZLOXdRWUJkVVM1R0hQZnZja3ZDV093bWRTYkQySWI3ZmR1S3ZENklCZUJob2RIUndjem92TDNCeWIyUjFZMlZ5TG1WNFlXMXdiR1VDY1dWMmFXUmxibU5sTFhOMGNtVmhiUzB4b0ZrQjVLbGthMmx1Wkc1amJHd3RZMmhsWTJ0d2IybHVkR2RqWVdSbGJtTmxHUTRRYUd4dloxOXphWHBsQzJscGMzTjFaV1JmWVhSME1qQXlOaTB4TUMweE1sUXdNRG93TURvd01GcHBjSEpsZGw5emFYcGxCR3BqYjIxdGFYUnRaVzUwV0dDV3NUN21aSVZHanhTUzEwSTN0U0Z6VnpubVBKRHFQQ0hDTnJJZXFFN2QxV3ZjLVBualhlUDlXZ0c0aE85UlkyUEZ0MjFEU04wQUlJQlpZckFCX0xlSmU5R093SjFtZV9uQlhWUGV2ai10SFRvZkhZdzh2czlCaGg0cnlKYXd2NjFxYkdWaFpsOWpiM1Z1ZEFkdmNISmxkbDlqYjIxdGFYUnRaVzUwV0VBY3RkMkdCVkJCaC1tVFRrUWV3LXBtRDVIaEV6elU4aVJMNlBhTnhPd2JqQW1IWUFIb3lubld3b29JcFlaMmZ0S3RZdHhrMURRanFuYlYtRnhlTEIwbWNXTnZibk5wYzNSbGJtTjVYM0J5YjI5bVdMR0VCQXVDZ1ZnZ2ZjOU54emoxLW1pbERDZmFEdTVQcExLb1NIX0p4NkZ5ZXMzTDFvMFNnbXlDV0NBSjZhT3NJeWVUYUh1YU9wZ2FlZHlMS0JwUktESHpBRmxYcEFlcGg5X0g2VmdnSExYZGhnVlFRWWZwazA1RUhzUHFaZy1SNFJNODFQSWtTLWoyamNUc0c0eUNXQ0JyM1BqNTQxM2pfVm9CdUlUdlVXTmp4YmR0UTBqZEFDQ0FXV0t3QWZ5M2lWZ2dlOUdPd0oxbWVfbkJYVlBldmotdEhUb2ZIWXc4dnM5QmhoNHJ5SmF3djYxWVFDTkZxRGFZdWp1Tlp1TElRbnhUR0g0bEU0STNRbEg5TFN3Y0ZMZUxyeGF6UlBGQWo3Q2xpWDFpd2Y4QTlWeENNWjJNVEhXVEZkVUQ2RnJET0Ezem53QSIsImdnT0NXQ0FKNmFPc0l5ZVRhSHVhT3BnYWVkeUxLQnBSS0RIekFGbFhwQWVwaDlfSDZWZ2dITFhkaGdWUVFZZnBrMDVFSHNQcVpnLVI0Uk04MVBJa1MtajJqY1RzRzR3Il19",
+            "media_type": "application/json"
+          }
+        }
+      },
+      "expect": {
+        "sent_digest": "3b8720405ccad566b78f332b4e7257a9e47167e9e53d7e865a713ac024c8ba44",
+        "received_digest": "3b8720405ccad566b78f332b4e7257a9e47167e9e53d7e865a713ac024c8ba44",
+        "outcome": "transport_condition"
+      }
+    },
+    {
+      "id": "exchange-request-reencoded",
+      "kind": "exchange",
+      "section": {
+        "doc": [
+          "§3.3",
+          "§4"
+        ],
+        "er_04": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ],
+        "er_05": [
+          "§4",
+          "§11.1",
+          "§11.4"
+        ]
+      },
+      "must_fail": true,
+      "description": "MUST FAIL: the responder received the CBOR request unchanged and digested a JCS JSON re-encoding of it (IP carriage-mcp-rehashes-json). The envelope verifies on its own (self_verifies) and does not bind to the octets sent.",
+      "sent_request_hex": "a4656e6f6e636576323032362d31302d31325430303a30303a31305a2f636770726f66696c657265766964656e63652d696e7465726f702f33677375626a656374a1667265636f726478403266626462393562646562613632663934396263623630323630363166636436366330323135323361333965353866633264653163643434666636333132343468636f766572616765a16c65787065637465645f70696e784064613766333564333265376461343936366262616436663834313133346331353363333838313164376461363536613533373431353961323963376364386637",
+      "sent_media_type": "application/cbor",
+      "call": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "org.agentactioncapsule/evidence-request": {
+                  "revision": "v0"
+                }
+              }
+            }
+          },
+          "name": "evidence_request",
+          "arguments": {
+            "request": "pGVub25jZXYyMDI2LTEwLTEyVDAwOjAwOjEwWi9jZ3Byb2ZpbGVyZXZpZGVuY2UtaW50ZXJvcC8zZ3N1YmplY3ShZnJlY29yZHhAMmZiZGI5NWJkZWJhNjJmOTQ5YmNiNjAyNjA2MWZjZDY2YzAyMTUyM2EzOWU1OGZjMmRlMWNkNDRmZjYzMTI0NGhjb3ZlcmFnZaFsZXhwZWN0ZWRfcGlueEBkYTdmMzVkMzJlN2RhNDk2NmJiYWQ2Zjg0MTEzNGMxNTNjMzg4MTFkN2RhNjU2YTUzNzQxNTlhMjljN2NkOGY3",
+            "media_type": "application/cbor"
+          }
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "resultType": "complete",
+          "content": [],
+          "isError": false,
+          "structuredContent": {
+            "reply": "q2NzaWd4gGUxMmI2OGQyYTZkMDU5ZjkwMTc4Nzk0ZjdmN2Y1MWYxMGM1NjJhNGNhZjUxNGVlZTVjNWJkNTk1ZTI5NTgyNDg2NDI3MTdmMzdkODY3MDQ3M2E2NGIxMzZiNjk5NzI1MDNjNWI0YmE1NWEyZDljODYyMDYyZTRiNmYxNzU5NTBkZmFuY2hvcqFmZGlnZXN0eEBkYTdmMzVkMzJlN2RhNDk2NmJiYWQ2Zjg0MTEzNGMxNTNjMzg4MTFkN2RhNjU2YTUzNzQxNTlhMjljN2NkOGY3Z3Byb2ZpbGVyZXZpZGVuY2UtaW50ZXJvcC8zZ3N1YmplY3ShZnJlY29yZHhAMmZiZGI5NWJkZWJhNjJmOTQ5YmNiNjAyNjA2MWZjZDY2YzAyMTUyM2EzOWU1OGZjMmRlMWNkNDRmZjYzMTI0NGhhcnRpZmFjdFgleyJleGFtcGxlIjoiZXZpZGVuY2UgcmVjb3JkIiwic2VxIjoxfWlpc3N1ZWRfYXR0MjAyNi0xMC0xMlQwMDowMDoxNFppcmVzcG9uZGVyeEBlODRmZWQ4MTkwYTYxMTYwMTZiZjY4ZWYyZmMxNzgwYTkxOWU5ZWQyZDlmODhlZmI4OTVhOTU0ZmZkN2YwMTE3bHZlcmlmaWNhdGlvboKiZGtpbmRuY2xsLWNoZWNrcG9pbnRmZGlnZXN0eEBkYTdmMzVkMzJlN2RhNDk2NmJiYWQ2Zjg0MTEzNGMxNTNjMzg4MTFkN2RhNjU2YTUzNzQxNTlhMjljN2NkOGY3omRraW5kc2NsbC1pbmNsdXNpb24tcHJvb2ZmZGlnZXN0eEBjNGE4ZGU0YTlkZjRkNmUzOGY3ZjNlZGJiZmExZTllM2VlNTU2ODgyZjhkOWVkNThhZGQwNDhmYTkzMzhlY2I0bnJlcXVlc3RfZGlnZXN0eEA5NTEwYjBhNWRlMjYxNDkwNTkzNDZmMjJjNTk5NGNjN2RmNzFlZDU3Nzg0ZjRjOGUyNzQ1NjY3OTk3NTU4OGQwb2FydGlmYWN0X2RpZ2VzdHhAMmZiZGI5NWJkZWJhNjJmOTQ5YmNiNjAyNjA2MWZjZDY2YzAyMTUyM2EzOWU1OGZjMmRlMWNkNDRmZjYzMTI0NHR2ZXJpZmljYXRpb25fY29udGVudIJZAoTShFhWowEnBFggyCrPZu8r3BBgF1RLkYc9-9yS8JY7CZ1JsPYhvt924q8PogF4GGh0dHBzOi8vcHJvZHVjZXIuZXhhbXBsZQJxZXZpZGVuY2Utc3RyZWFtLTGgWQHkqWRraW5kbmNsbC1jaGVja3BvaW50Z2NhZGVuY2UZDhBobG9nX3NpemULaWlzc3VlZF9hdHQyMDI2LTEwLTEyVDAwOjAwOjAwWmlwcmV2X3NpemUEamNvbW1pdG1lbnRYYJaxPuZkhUaPFJLXQje1IXNXOeY8kOo8IcI2sh6oTt3Va9z4-eNd4_1aAbiE71FjY8W3bUNI3QAggFlisAH8t4l70Y7AnWZ7-cFdU96-P60dOh8djDy-z0GGHivIlrC_rWpsZWFmX2NvdW50B29wcmV2X2NvbW1pdG1lbnRYQBy13YYFUEGH6ZNORB7D6mYPkeETPNTyJEvo9o3E7BuMCYdgAejKedbCigilhnZ-0q1i3GTUNCOqdtX4XF4sHSZxY29uc2lzdGVuY3lfcHJvb2ZYsYQEC4KBWCB9z03HOPX6aKUMJ9oO7k-ksqhIf8nHoXJ6zcvWjRKCbIJYIAnpo6wjJ5Noe5o6mBp53IsoGlEoMfMAWVekB6mH38fpWCActd2GBVBBh-mTTkQew-pmD5HhEzzU8iRL6PaNxOwbjIJYIGvc-PnjXeP9WgG4hO9RY2PFt21DSN0AIIBZYrAB_LeJWCB70Y7AnWZ7-cFdU96-P60dOh8djDy-z0GGHivIlrC_rVhAI0WoNpi6O41m4shCfFMYfiUTgjdCUf0tLBwUt4uvFrNE8UCPsKWJfWLB_wD1XEIxnYxMdZMV1QPoWsM4DfOfAFhHggOCWCAJ6aOsIyeTaHuaOpgaedyLKBpRKDHzAFlXpAeph9_H6VggHLXdhgVQQYfpk05EHsPqZg-R4RM81PIkS-j2jcTsG4w",
+            "media_type": "application/cbor"
+          }
+        }
+      },
+      "expect": {
+        "sent_digest": "3b8720405ccad566b78f332b4e7257a9e47167e9e53d7e865a713ac024c8ba44",
+        "received_digest": "3b8720405ccad566b78f332b4e7257a9e47167e9e53d7e865a713ac024c8ba44",
+        "outcome": "artifact",
+        "reply_sha256": "da4159401e9481f83482a518a200dd9a07f416d1be3ac19613e3d103ee79527c",
+        "binds": false,
+        "verifies": false,
+        "self_verifies": true
+      }
+    },
+    {
+      "id": "carriage-client-declaration-invariant",
+      "kind": "carriage",
+      "must_fail": false,
+      "section": {
+        "doc": [
+          "§2",
+          "§3.3"
+        ],
+        "er_04": [
+          "§11.1 rule 4"
+        ],
+        "er_05": [
+          "§11.1 rule 4"
+        ]
+      },
+      "description": "The same request sent with and without the client's extension declaration, under two JSON-RPC ids. The declaration and _meta are carriage: one request digest.",
+      "calls": [
+        {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "method": "tools/call",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {
+                "extensions": {
+                  "org.agentactioncapsule/evidence-request": {
+                    "revision": "v0"
+                  }
+                }
+              }
+            },
+            "name": "evidence_request",
+            "arguments": {
+              "request": "pGVub25jZXYyMDI2LTEwLTEyVDAwOjAwOjEwWi9jZ3Byb2ZpbGVyZXZpZGVuY2UtaW50ZXJvcC8zZ3N1YmplY3ShZnJlY29yZHhAMmZiZGI5NWJkZWJhNjJmOTQ5YmNiNjAyNjA2MWZjZDY2YzAyMTUyM2EzOWU1OGZjMmRlMWNkNDRmZjYzMTI0NGhjb3ZlcmFnZaFsZXhwZWN0ZWRfcGlueEBkYTdmMzVkMzJlN2RhNDk2NmJiYWQ2Zjg0MTEzNGMxNTNjMzg4MTFkN2RhNjU2YTUzNzQxNTlhMjljN2NkOGY3",
+              "media_type": "application/cbor"
+            }
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 3,
+          "method": "tools/call",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {}
+            },
+            "name": "evidence_request",
+            "arguments": {
+              "request": "pGVub25jZXYyMDI2LTEwLTEyVDAwOjAwOjEwWi9jZ3Byb2ZpbGVyZXZpZGVuY2UtaW50ZXJvcC8zZ3N1YmplY3ShZnJlY29yZHhAMmZiZGI5NWJkZWJhNjJmOTQ5YmNiNjAyNjA2MWZjZDY2YzAyMTUyM2EzOWU1OGZjMmRlMWNkNDRmZjYzMTI0NGhjb3ZlcmFnZaFsZXhwZWN0ZWRfcGlueEBkYTdmMzVkMzJlN2RhNDk2NmJiYWQ2Zjg0MTEzNGMxNTNjMzg4MTFkN2RhNjU2YTUzNzQxNTlhMjljN2NkOGY3",
+              "media_type": "application/cbor"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "request_digest": "3b8720405ccad566b78f332b4e7257a9e47167e9e53d7e865a713ac024c8ba44",
+        "equal": true
+      }
+    },
+    {
+      "id": "wake-listing",
+      "kind": "wake",
+      "section": {
+        "doc": [
+          "§3.3",
+          "§5"
+        ],
+        "er_04": [
+          "§11.5"
+        ],
+        "er_05": [
+          "§11.5"
+        ]
+      },
+      "must_fail": false,
+      "description": "The events/list entry in the form §5 shows.",
+      "listing": {
+        "name": "evidence_request.arrived",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "payloadSchema": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "request",
+                "reply"
+              ]
+            },
+            "request_digest": {
+              "type": "string"
+            },
+            "carriage_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "request_digest"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "expect": {
+        "conforms": true
+      }
+    },
+    {
+      "id": "wake-listing-empty-properties",
+      "kind": "wake",
+      "section": {
+        "doc": [
+          "§3.3",
+          "§5"
+        ],
+        "er_04": [
+          "§11.5"
+        ],
+        "er_05": [
+          "§11.5"
+        ]
+      },
+      "must_fail": false,
+      "description": "An inputSchema with an empty properties map: it still admits no arguments (ER §11.5).",
+      "listing": {
+        "name": "evidence_request.arrived",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        },
+        "payloadSchema": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "request",
+                "reply"
+              ]
+            },
+            "request_digest": {
+              "type": "string"
+            },
+            "carriage_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "request_digest"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "expect": {
+        "conforms": true
+      }
+    },
+    {
+      "id": "wake-listing-open-payload",
+      "kind": "wake",
+      "section": {
+        "doc": [
+          "§3.3",
+          "§5"
+        ],
+        "er_04": [
+          "§11.5"
+        ],
+        "er_05": [
+          "§11.5"
+        ]
+      },
+      "must_fail": true,
+      "description": "MUST FAIL: a payloadSchema that admits members beyond the wake's (ER §11.5: exactly those).",
+      "listing": {
+        "name": "evidence_request.arrived",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "payloadSchema": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "request",
+                "reply"
+              ]
+            },
+            "request_digest": {
+              "type": "string"
+            },
+            "carriage_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "request_digest"
+          ]
+        }
+      },
+      "expect": {
+        "conforms": false
+      }
+    },
+    {
+      "id": "wake-poll-occurrence",
+      "kind": "wake",
+      "section": {
+        "doc": [
+          "§3.3",
+          "§5"
+        ],
+        "er_04": [
+          "§11.5"
+        ],
+        "er_05": [
+          "§11.5"
+        ]
+      },
+      "must_fail": false,
+      "description": "A wake of kind request in an events/poll result; eventId is the carriage_id.",
+      "poll_result": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "result": {
+          "resultType": "complete",
+          "events": [
+            {
+              "eventId": "c-0001",
+              "name": "evidence_request.arrived",
+              "timestamp": "2026-12-12T12:00:00Z",
+              "data": {
+                "kind": "request",
+                "request_digest": "3b8720405ccad566b78f332b4e7257a9e47167e9e53d7e865a713ac024c8ba44",
+                "carriage_id": "c-0001"
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "conforms": true,
+        "request_digest": "3b8720405ccad566b78f332b4e7257a9e47167e9e53d7e865a713ac024c8ba44"
+      }
+    },
+    {
+      "id": "wake-carries-request",
+      "kind": "wake",
+      "section": {
+        "doc": [
+          "§3.3",
+          "§5"
+        ],
+        "er_04": [
+          "§11.5"
+        ],
+        "er_05": [
+          "§11.5"
+        ]
+      },
+      "must_fail": true,
+      "description": "MUST FAIL: the wake's data carries the request octets in an extra member (ER §11.5: never the bytes).",
+      "poll_result": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "result": {
+          "resultType": "complete",
+          "events": [
+            {
+              "eventId": "c-0001",
+              "name": "evidence_request.arrived",
+              "timestamp": "2026-12-12T12:00:00Z",
+              "data": {
+                "kind": "request",
+                "request_digest": "3b8720405ccad566b78f332b4e7257a9e47167e9e53d7e865a713ac024c8ba44",
+                "carriage_id": "c-0001",
+                "request": "pGVub25jZXYyMDI2LTEwLTEyVDAwOjAwOjEwWi9jZ3Byb2ZpbGVyZXZpZGVuY2UtaW50ZXJvcC8zZ3N1YmplY3ShZnJlY29yZHhAMmZiZGI5NWJkZWJhNjJmOTQ5YmNiNjAyNjA2MWZjZDY2YzAyMTUyM2EzOWU1OGZjMmRlMWNkNDRmZjYzMTI0NGhjb3ZlcmFnZaFsZXhwZWN0ZWRfcGlueEBkYTdmMzVkMzJlN2RhNDk2NmJiYWQ2Zjg0MTEzNGMxNTNjMzg4MTFkN2RhNjU2YTUzNzQxNTlhMjljN2NkOGY3"
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "conforms": false
+      }
+    },
+    {
+      "id": "wake-event-id-differs",
+      "kind": "wake",
+      "section": {
+        "doc": [
+          "§3.3",
+          "§5"
+        ],
+        "er_04": [
+          "§11.5"
+        ],
+        "er_05": [
+          "§11.5"
+        ]
+      },
+      "must_fail": true,
+      "description": "MUST FAIL: a carriage_id exists and eventId is not it (ER §11.5).",
+      "poll_result": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "result": {
+          "resultType": "complete",
+          "events": [
+            {
+              "eventId": "e-77",
+              "name": "evidence_request.arrived",
+              "timestamp": "2026-12-12T12:00:00Z",
+              "data": {
+                "kind": "request",
+                "request_digest": "3b8720405ccad566b78f332b4e7257a9e47167e9e53d7e865a713ac024c8ba44",
+                "carriage_id": "c-0001"
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "conforms": false
+      }
+    },
+    {
+      "id": "record-cites-wake",
+      "kind": "record",
+      "section": {
+        "doc": [
+          "§6"
+        ],
+        "aac_07": [
+          "§5.5.5"
+        ],
+        "aac_08": [
+          "§5.5.5"
+        ]
+      },
+      "must_fail": false,
+      "description": "A references entry naming the wake that triggered the action, delivered on push with a cursor. The digest leaves cursor out, so it equals that of the poll delivery in wake-poll-occurrence.",
+      "occurrence": {
+        "eventId": "c-0001",
+        "name": "evidence_request.arrived",
+        "timestamp": "2026-12-12T12:00:00Z",
+        "data": {
+          "kind": "request",
+          "request_digest": "3b8720405ccad566b78f332b4e7257a9e47167e9e53d7e865a713ac024c8ba44",
+          "carriage_id": "c-0001"
+        },
+        "cursor": "cur-0042"
+      },
+      "reference": {
+        "type": "mcp-event-occurrence",
+        "digest_alg": "SHA-256",
+        "digest": "e7d3461dfe2d3200a7c63518b0ece2f973188f3c2820f90286f3a135e8d6e693",
+        "citation_purpose": "responds_to"
+      },
+      "expect": {
+        "matches": true
+      }
+    },
+    {
+      "id": "record-digest-with-cursor",
+      "kind": "record",
+      "section": {
+        "doc": [
+          "§6"
+        ],
+        "aac_07": [
+          "§5.5.5"
+        ],
+        "aac_08": [
+          "§5.5.5"
+        ]
+      },
+      "must_fail": true,
+      "description": "MUST FAIL: the digest taken over the occurrence with cursor included.",
+      "occurrence": {
+        "eventId": "c-0001",
+        "name": "evidence_request.arrived",
+        "timestamp": "2026-12-12T12:00:00Z",
+        "data": {
+          "kind": "request",
+          "request_digest": "3b8720405ccad566b78f332b4e7257a9e47167e9e53d7e865a713ac024c8ba44",
+          "carriage_id": "c-0001"
+        },
+        "cursor": "cur-0042"
+      },
+      "reference": {
+        "type": "mcp-event-occurrence",
+        "digest_alg": "SHA-256",
+        "digest": "4fe699b15c4844f803a6ec5e2a0f9af3a38fe68375a2d297ef2593274d8630b8",
+        "citation_purpose": "responds_to"
+      },
+      "expect": {
+        "matches": false
+      }
+    }
+  ]
+}
