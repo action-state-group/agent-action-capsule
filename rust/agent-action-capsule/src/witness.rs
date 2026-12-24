@@ -1102,6 +1102,620 @@ pub fn verify_witness_receipts(
     }
 }
 
+/// The verification-material kind of a witness Receipt over a Checkpointed
+/// Local Log anchor (`spec/interop-profile-v3.md` §6.2.2).
+pub const ANCHOR_WITNESS_KIND: &str = "cll-witness-receipt";
+/// The check §6.2.2 defines. It is not an envelope property and never enters
+/// the profile's §8 mapping.
+pub const ANCHOR_WITNESS_PROPERTY: &str = "anchor_witnessed";
+
+/// One Receipt's `anchor_witnessed` result: its status (`PASS`, `FAIL` or
+/// `NOT_CHECKED`), its witness's name when it passed, and its registration
+/// time (a NumericDate) when it passed with a protected `iat`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnchorReceiptReport {
+    pub status: &'static str,
+    pub witness: Option<String>,
+    pub registration_time: Option<u64>,
+}
+
+/// `anchor_witnessed` over every Receipt for one anchor. `witness` and
+/// `witnessed_time` always come from the same Receipt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnchorWitnessReport {
+    pub status: &'static str,
+    pub receipts: Vec<AnchorReceiptReport>,
+    pub witness: Option<String>,
+    pub witnessed_time: Option<u64>,
+}
+
+const ANCHOR_ED25519_PREFIX: [u8; 12] = [
+    0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+];
+const ANCHOR_P256_PREFIX: [u8; 27] = [
+    0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a,
+    0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04,
+];
+const MAX_RECEIPT_OCTETS: usize = 10 * 1024 * 1024;
+const MAX_RECEIPT_PROOFS: usize = 16;
+const MAX_RECEIPT_DEPTH: usize = 16;
+const MAX_RECEIPT_TREE_SIZE: u64 = 1 << 62;
+/// Labels below this are private use (RFC 9052 section 16.4).
+const PRIVATE_LABEL: i128 = -65536;
+
+/// The policy's listed keys in order (§6.2.2 step 2), as `(name, alg, DER
+/// SubjectPublicKeyInfo)`: lowercase hex of one of two exact shapes. Any
+/// other entry lists no key.
+fn anchor_policy_keys(policy: &Value) -> Vec<(String, Algorithm, Vec<u8>)> {
+    let rows = policy.get("witnesses").and_then(Value::as_array);
+    let mut out = Vec::new();
+    for row in rows.into_iter().flatten() {
+        let (Some(name), Some(keys)) = (
+            row.get("name").and_then(Value::as_str),
+            row.get("keys").and_then(Value::as_array),
+        ) else {
+            continue;
+        };
+        for key in keys.iter().filter_map(Value::as_str) {
+            if !key
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            {
+                continue;
+            }
+            let Ok(der) = hex::decode(key) else { continue };
+            let alg = if der.len() == 44 && der.starts_with(&ANCHOR_ED25519_PREFIX) {
+                Algorithm::EdDSA
+            } else if der.len() == 91 && der.starts_with(&ANCHOR_P256_PREFIX) {
+                Algorithm::ES256
+            } else {
+                continue;
+            };
+            out.push((name.to_string(), alg, der));
+        }
+    }
+    out
+}
+
+/// A CBOR item under the receipt encoding rule of profile v2 §6.2.2, which
+/// the strict Bundle check (`cose_receipt`) and the anchor check share.
+#[derive(Debug, PartialEq)]
+enum ReceiptItem {
+    Int(i128),
+    Bytes(Vec<u8>),
+    Text(String),
+    Array(Vec<ReceiptItem>),
+    Map(Vec<(ReceiptItem, ReceiptItem)>),
+    Tag(u64, Box<ReceiptItem>),
+    Bool(bool),
+    Null,
+}
+
+impl ReceiptItem {
+    fn get(&self, key: i128) -> Option<&ReceiptItem> {
+        match self {
+            ReceiptItem::Map(pairs) => pairs
+                .iter()
+                .find(|(k, _)| *k == ReceiptItem::Int(key))
+                .map(|(_, v)| v),
+            _ => None,
+        }
+    }
+}
+
+struct ReceiptReader<'a> {
+    data: &'a [u8],
+    offset: usize,
+    top_tag: bool,
+}
+
+impl ReceiptReader<'_> {
+    fn take(&mut self, n: u64) -> Option<&[u8]> {
+        let end = self.offset.checked_add(usize::try_from(n).ok()?)?;
+        let bytes = self.data.get(self.offset..end)?;
+        self.offset = end;
+        Some(bytes)
+    }
+
+    /// The major type and argument, refusing a longer argument, an
+    /// indefinite length and every float.
+    fn head(&mut self) -> Option<(u8, u64)> {
+        let first = self.take(1)?[0];
+        let (major, info) = (first >> 5, first & 31);
+        let width = match info {
+            0..=23 => return Some((major, u64::from(info))),
+            24..=27 if major != 7 => 1usize << (info - 24),
+            _ => return None,
+        };
+        let arg = self
+            .take(width as u64)?
+            .iter()
+            .fold(0u64, |arg, byte| arg << 8 | u64::from(*byte));
+        (arg >= [24, 1 << 8, 1 << 16, 1 << 32][usize::from(info - 24)]).then_some((major, arg))
+    }
+
+    fn item(&mut self, depth: usize) -> Option<ReceiptItem> {
+        if depth > MAX_RECEIPT_DEPTH {
+            return None;
+        }
+        let (major, arg) = self.head()?;
+        Some(match major {
+            0 => ReceiptItem::Int(i128::from(arg)),
+            // §6.2.2 admits no integer below -2^63.
+            1 if arg <= i64::MAX as u64 => ReceiptItem::Int(-1 - i128::from(arg)),
+            2 => ReceiptItem::Bytes(self.take(arg)?.to_vec()),
+            3 => ReceiptItem::Text(String::from_utf8(self.take(arg)?.to_vec()).ok()?),
+            4 => {
+                let mut items = Vec::new();
+                for _ in 0..arg {
+                    items.push(self.item(depth + 1)?);
+                }
+                ReceiptItem::Array(items)
+            }
+            5 => {
+                let mut pairs: Vec<(ReceiptItem, ReceiptItem)> = Vec::new();
+                // A set, not a scan of `pairs`: a 10 MiB map holds millions
+                // of pairs, and a quadratic check would stall on it.
+                let mut seen: BTreeSet<Result<i128, String>> = BTreeSet::new();
+                for _ in 0..arg {
+                    let key = self.item(depth + 1)?;
+                    let fresh = match &key {
+                        ReceiptItem::Int(i) => seen.insert(Ok(*i)),
+                        ReceiptItem::Text(t) => seen.insert(Err(t.clone())),
+                        _ => false,
+                    };
+                    if !fresh {
+                        return None;
+                    }
+                    let value = self.item(depth + 1)?;
+                    pairs.push((key, value));
+                }
+                ReceiptItem::Map(pairs)
+            }
+            6 if depth == 0 && self.top_tag && arg == 18 => {
+                ReceiptItem::Tag(arg, Box::new(self.item(depth + 1)?))
+            }
+            7 => match arg {
+                20 => ReceiptItem::Bool(false),
+                21 => ReceiptItem::Bool(true),
+                22 => ReceiptItem::Null,
+                _ => return None,
+            },
+            _ => return None,
+        })
+    }
+}
+
+/// One CBOR item under the receipt encoding rule, with no trailing octet:
+/// definite lengths, shortest arguments, no repeated key, integer or text
+/// keys, valid UTF-8, no float, no simple value but false, true and null, no
+/// tag but an outer 18 when `top_tag`, and at most `MAX_RECEIPT_DEPTH` levels.
+fn strict_receipt_item(data: &[u8], top_tag: bool) -> Option<ReceiptItem> {
+    let mut reader = ReceiptReader {
+        data,
+        offset: 0,
+        top_tag,
+    };
+    let item = reader.item(0)?;
+    (reader.offset == data.len()).then_some(item)
+}
+
+fn receipt_path_length(mut size: u64, mut index: u64) -> usize {
+    let mut count = 0;
+    while size > 1 {
+        let k = 1u64 << (63 - (size - 1).leading_zeros());
+        if index < k {
+            size = k;
+        } else {
+            (size, index) = (size - k, index - k);
+        }
+        count += 1;
+    }
+    count
+}
+
+/// Step 1 of profile v2 §6.2.2: the Receipt's `alg` and registration time,
+/// or `None` when the octets are not in the one form.
+fn parse_anchor_receipt(receipt: &[u8]) -> Option<(Algorithm, Option<u64>)> {
+    if receipt.is_empty() || receipt.len() > MAX_RECEIPT_OCTETS {
+        return None;
+    }
+    let ReceiptItem::Tag(18, body) = strict_receipt_item(receipt, true)? else {
+        return None;
+    };
+    let ReceiptItem::Array(parts) = *body else {
+        return None;
+    };
+    let [ReceiptItem::Bytes(protected), unprotected, ReceiptItem::Null, ReceiptItem::Bytes(signature)] =
+        parts.as_slice()
+    else {
+        return None;
+    };
+    if protected.is_empty() || signature.len() != 64 {
+        return None;
+    }
+    let headers = strict_receipt_item(protected, false)?;
+    let ReceiptItem::Map(pairs) = &headers else {
+        return None;
+    };
+    let mut time = None;
+    for (label, value) in pairs {
+        let ok = match (label, value) {
+            (ReceiptItem::Int(1), ReceiptItem::Int(alg)) => *alg == -8 || *alg == -19 || *alg == -7,
+            (ReceiptItem::Int(395), ReceiptItem::Int(vds)) => *vds == 1,
+            (ReceiptItem::Int(4), ReceiptItem::Bytes(_)) => true,
+            (ReceiptItem::Int(15), claims @ ReceiptItem::Map(_)) => {
+                if let Some(ReceiptItem::Int(iat)) = claims.get(i128::from(CWT_IAT)) {
+                    time = u64::try_from(*iat).ok().filter(|t| *t <= MAX_IAT);
+                }
+                true
+            }
+            (ReceiptItem::Int(label), _) => *label < PRIVATE_LABEL,
+            _ => false,
+        };
+        if !ok {
+            return None;
+        }
+    }
+    let alg = match (headers.get(1)?, headers.get(395)?) {
+        (ReceiptItem::Int(-8 | -19), _) => Algorithm::EdDSA,
+        _ => Algorithm::ES256,
+    };
+    let ReceiptItem::Map(outer) = unprotected else {
+        return None;
+    };
+    let [(ReceiptItem::Int(396), vdp @ ReceiptItem::Map(vdp_pairs))] = outer.as_slice() else {
+        return None;
+    };
+    if vdp_pairs.len() != 1 {
+        return None;
+    }
+    let ReceiptItem::Array(proofs) = vdp.get(-1)? else {
+        return None;
+    };
+    if proofs.is_empty() || proofs.len() > MAX_RECEIPT_PROOFS {
+        return None;
+    }
+    for blob in proofs {
+        let ReceiptItem::Bytes(blob) = blob else {
+            return None;
+        };
+        let ReceiptItem::Array(proof) = strict_receipt_item(blob, false)? else {
+            return None;
+        };
+        let [ReceiptItem::Int(size), ReceiptItem::Int(index), ReceiptItem::Array(path)] =
+            proof.as_slice()
+        else {
+            return None;
+        };
+        let (Ok(size), Ok(index)) = (u64::try_from(*size), u64::try_from(*index)) else {
+            return None;
+        };
+        if index >= size
+            || size > MAX_RECEIPT_TREE_SIZE
+            || path.len() != receipt_path_length(size, index)
+            || !path
+                .iter()
+                .all(|node| matches!(node, ReceiptItem::Bytes(n) if n.len() == 32))
+        {
+            return None;
+        }
+    }
+    Some((alg, time))
+}
+
+/// Steps 1 to 5 of profile v2 §6.2.2 for one Receipt over the anchor whose
+/// digest is `anchor` (64 lowercase hex characters), under the relying
+/// party's witness `policy`. The signature is checked as a `scrapi` Receipt
+/// is, with the anchor digest's 32 octets as the leaf entry.
+pub fn check_anchor_receipt(anchor: &str, receipt: &[u8], policy: &Value) -> AnchorReceiptReport {
+    let report = |status, witness, registration_time| AnchorReceiptReport {
+        status,
+        witness,
+        registration_time,
+    };
+    match hex::decode(anchor) {
+        Ok(leaf) if leaf.len() == 32 && !anchor.bytes().any(|b| b.is_ascii_uppercase()) => {
+            receipt_over_entry(&leaf, receipt, policy)
+        }
+        _ => report("FAIL", None, None),
+    }
+}
+
+/// Steps 1 to 5 of profile v2 §6.2.2 for one Receipt whose leaf entry is
+/// `leaf` (32 octets): the anchor digest for `anchor_witnessed`, a card
+/// statement's entry for `card_registered` (standard-history-v0 §13.2).
+fn receipt_over_entry(leaf: &[u8], receipt: &[u8], policy: &Value) -> AnchorReceiptReport {
+    let report = |status, witness, registration_time| AnchorReceiptReport {
+        status,
+        witness,
+        registration_time,
+    };
+    let Some((alg, time)) = parse_anchor_receipt(receipt) else {
+        return report("FAIL", None, None);
+    };
+    let keys: Vec<_> = anchor_policy_keys(policy)
+        .into_iter()
+        .filter(|(_, key_alg, _)| *key_alg == alg)
+        .collect();
+    if keys.is_empty() {
+        return report("NOT_CHECKED", None, None);
+    }
+    for (name, _, der) in keys {
+        if cose_receipt(receipt, leaf, &der).is_ok() {
+            return report("PASS", Some(name), time);
+        }
+    }
+    report("FAIL", None, None)
+}
+
+/// `anchor_witnessed` over `receipts`, in the order received, for the anchor
+/// `anchor` under `policy` (profile v2 §6.2.2). The anchor's witnessed time
+/// is the earliest registration time of a passing Receipt, with that
+/// Receipt's witness; the first received wins a tie. With no timed passing
+/// Receipt, the first passing one names the witness.
+pub fn check_anchor_witnessed(
+    anchor: &str,
+    receipts: &[Vec<u8>],
+    policy: &Value,
+) -> AnchorWitnessReport {
+    let reports: Vec<_> = receipts
+        .iter()
+        .map(|receipt| check_anchor_receipt(anchor, receipt, policy))
+        .collect();
+    let has = |status| reports.iter().any(|r| r.status == status);
+    let status = if reports.is_empty() {
+        "NOT_PRESENT"
+    } else if has("PASS") {
+        "PASS"
+    } else if has("FAIL") {
+        "FAIL"
+    } else {
+        "NOT_CHECKED"
+    };
+    let chosen = earliest(reports.iter().filter(|r| r.status == "PASS"), |r| {
+        r.registration_time
+    });
+    AnchorWitnessReport {
+        status,
+        witness: chosen.and_then(|c| c.witness.clone()),
+        witnessed_time: chosen.and_then(|c| c.registration_time),
+        receipts: reports,
+    }
+}
+
+/// Profile v2 §6.2.2's choice over passing results, in the order received:
+/// the earliest registration time, the first received of equal times, and
+/// with no time the first passing one.
+fn earliest<'a, T>(
+    passed: impl IntoIterator<Item = &'a T>,
+    time: impl Fn(&T) -> Option<u64>,
+) -> Option<&'a T> {
+    let mut chosen: Option<&T> = None;
+    for r in passed {
+        let earlier = match (time(r), chosen.and_then(&time)) {
+            (Some(t), Some(best)) => t < best,
+            (Some(_), None) => true,
+            (None, _) => false,
+        };
+        if chosen.is_none() || earlier {
+            chosen = Some(r);
+        }
+    }
+    chosen
+}
+
+/// The check the company copy of `standard-history-v0.md` §13.3 defines. It is not a card
+/// property and never changes an envelope property or a profile §8 status.
+pub const CARD_REGISTERED_PROPERTY: &str = "card_registered";
+/// How `card_registered` is checked, as the Python reference names it.
+pub const CARD_REGISTERED_METHOD: &str =
+    "SCITT Transparent Statement over the card digest, RFC 9942 Receipts (standard-history-v0 §13)";
+/// The COSE `receipts` header label (SCITT).
+const RECEIPTS_LABEL: i128 = 394;
+
+/// One card statement's `card_registered` result: its status (`PASS`,
+/// `FAIL` or `NOT_CHECKED`), and when it passed, its service and its
+/// registration time (a NumericDate) when the chosen Receipt carries one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardStatementReport {
+    pub status: &'static str,
+    pub service: Option<String>,
+    pub registration_time: Option<u64>,
+}
+
+/// `card_registered` over every card statement beside one card
+/// (standard-history-v0 §13.3). `service` and `registration_time` always
+/// come from the same Receipt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardRegisteredReport {
+    pub status: &'static str,
+    pub method: &'static str,
+    pub statements: Vec<CardStatementReport>,
+    pub service: Option<String>,
+    pub registration_time: Option<u64>,
+}
+
+/// A card statement in the one form of standard-history-v0 §13.1.
+struct CardStatement {
+    protected: Vec<u8>,
+    iss: String,
+    sub: String,
+    payload: Vec<u8>,
+    signature: Vec<u8>,
+    receipts: Vec<Vec<u8>>,
+}
+
+/// Step 1 of standard-history-v0 §13.3: the card statement in the one form
+/// of §13.1, decoded under the receipt encoding rule of profile v2 §6.2.2,
+/// or `None`.
+fn parse_card_statement(octets: &[u8]) -> Option<CardStatement> {
+    if octets.is_empty() || octets.len() > MAX_RECEIPT_OCTETS {
+        return None;
+    }
+    let ReceiptItem::Tag(18, body) = strict_receipt_item(octets, true)? else {
+        return None;
+    };
+    let ReceiptItem::Array(parts) = *body else {
+        return None;
+    };
+    let [ReceiptItem::Bytes(protected), ReceiptItem::Map(unprotected), ReceiptItem::Bytes(payload), ReceiptItem::Bytes(signature)] =
+        parts.as_slice()
+    else {
+        return None;
+    };
+    if protected.is_empty() || payload.len() != 32 || signature.len() != 64 {
+        return None;
+    }
+    let headers = strict_receipt_item(protected, false)?;
+    let ReceiptItem::Map(pairs) = &headers else {
+        return None;
+    };
+    let text = |item: Option<&ReceiptItem>| match item {
+        Some(ReceiptItem::Text(t)) => Some(t.clone()),
+        _ => None,
+    };
+    for (label, value) in pairs {
+        let ok = match (label, value) {
+            (ReceiptItem::Int(1), ReceiptItem::Int(alg)) => *alg == -8,
+            (ReceiptItem::Int(15), claims @ ReceiptItem::Map(_)) => {
+                text(claims.get(1)).is_some() && text(claims.get(2)).is_some()
+            }
+            (ReceiptItem::Int(4), ReceiptItem::Bytes(_)) => true,
+            (ReceiptItem::Int(3), ReceiptItem::Text(_)) => true,
+            (ReceiptItem::Int(label), _) => *label < PRIVATE_LABEL,
+            _ => false,
+        };
+        if !ok {
+            return None;
+        }
+    }
+    headers.get(1)?;
+    let claims = headers.get(15)?;
+    let [(ReceiptItem::Int(RECEIPTS_LABEL), ReceiptItem::Array(items))] = unprotected.as_slice()
+    else {
+        return None;
+    };
+    if items.is_empty() || items.len() > MAX_RECEIPT_PROOFS {
+        return None;
+    }
+    let receipts = items
+        .iter()
+        .map(|item| match item {
+            ReceiptItem::Bytes(receipt) => Some(receipt.clone()),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(CardStatement {
+        protected: protected.clone(),
+        iss: text(claims.get(1))?,
+        sub: text(claims.get(2))?,
+        payload: payload.clone(),
+        signature: signature.clone(),
+        receipts,
+    })
+}
+
+/// Steps 1 to 5 of standard-history-v0 §13.3 for one card statement beside
+/// `card` (the card octets, hashed and never parsed), under the holder key
+/// identifier `holder` (the envelope's `responder`, 64 lowercase hex
+/// characters), the anchor `anchor` (the envelope's `anchor.digest`) and the
+/// relying party's transparency `policy` (profile v2 §6.2.2's witness policy
+/// form).
+pub fn check_card_statement(
+    card: &[u8],
+    holder: &str,
+    anchor: &str,
+    statement: &[u8],
+    policy: &Value,
+) -> CardStatementReport {
+    let fail = CardStatementReport {
+        status: "FAIL",
+        service: None,
+        registration_time: None,
+    };
+    let Some(statement) = parse_card_statement(statement) else {
+        return fail;
+    };
+    if statement.payload != Sha256::digest(card).as_slice()
+        || statement.iss != holder
+        || statement.sub != anchor
+    {
+        return fail;
+    }
+    let key = match <[u8; 32]>::try_from(hex::decode(holder).unwrap_or_default()) {
+        Ok(key) if !holder.bytes().any(|b| b.is_ascii_uppercase()) => key,
+        _ => return fail,
+    };
+    let message = sig_structure(&statement.protected, &statement.payload);
+    if !(strict_ed25519(&key, &statement.signature)
+        && ed25519_verify(&key, &message, &statement.signature))
+    {
+        return fail;
+    }
+    let entry = Sha256::digest(&message);
+    let reports: Vec<_> = statement
+        .receipts
+        .iter()
+        .map(|receipt| receipt_over_entry(&entry, receipt, policy))
+        .collect();
+    if let Some(chosen) = earliest(reports.iter().filter(|r| r.status == "PASS"), |r| {
+        r.registration_time
+    }) {
+        return CardStatementReport {
+            status: "PASS",
+            service: chosen.witness.clone(),
+            registration_time: chosen.registration_time,
+        };
+    }
+    CardStatementReport {
+        status: if reports.iter().any(|r| r.status == "FAIL") {
+            "FAIL"
+        } else {
+            "NOT_CHECKED"
+        },
+        ..fail
+    }
+}
+
+/// `card_registered` over `statements` (each the octets of a card statement,
+/// in the order received) beside `card`, under the holder key identifier
+/// `holder`, the envelope's `anchor.digest` `anchor` and the relying party's
+/// transparency `policy` (standard-history-v0 §13.3). The card's service and registration time are
+/// chosen over the passing statements as §6.2.2 chooses over Receipts.
+pub fn check_card_registered(
+    card: &[u8],
+    holder: &str,
+    anchor: &str,
+    statements: &[Vec<u8>],
+    policy: &Value,
+) -> CardRegisteredReport {
+    let reports: Vec<_> = statements
+        .iter()
+        .map(|statement| check_card_statement(card, holder, anchor, statement, policy))
+        .collect();
+    let has = |status| reports.iter().any(|r| r.status == status);
+    let status = if reports.is_empty() {
+        "NOT_PRESENT"
+    } else if has("PASS") {
+        "PASS"
+    } else if has("FAIL") {
+        "FAIL"
+    } else {
+        "NOT_CHECKED"
+    };
+    let chosen = earliest(reports.iter().filter(|r| r.status == "PASS"), |r| {
+        r.registration_time
+    });
+    CardRegisteredReport {
+        status,
+        method: CARD_REGISTERED_METHOD,
+        service: chosen.and_then(|c| c.service.clone()),
+        registration_time: chosen.and_then(|c| c.registration_time),
+        statements: reports,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1889,619 +2503,5 @@ mod tests {
             checkpoint_digest(&signed),
             hex::encode(Sha256::digest(body.as_bytes()))
         );
-    }
-}
-
-/// The verification-material kind of a witness Receipt over a Checkpointed
-/// Local Log anchor (`spec/interop-profile-v3.md` §6.2.2).
-pub const ANCHOR_WITNESS_KIND: &str = "cll-witness-receipt";
-/// The check §6.2.2 defines. It is not an envelope property and never enters
-/// the profile's §8 mapping.
-pub const ANCHOR_WITNESS_PROPERTY: &str = "anchor_witnessed";
-
-/// One Receipt's `anchor_witnessed` result: its status (`PASS`, `FAIL` or
-/// `NOT_CHECKED`), its witness's name when it passed, and its registration
-/// time (a NumericDate) when it passed with a protected `iat`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AnchorReceiptReport {
-    pub status: &'static str,
-    pub witness: Option<String>,
-    pub registration_time: Option<u64>,
-}
-
-/// `anchor_witnessed` over every Receipt for one anchor. `witness` and
-/// `witnessed_time` always come from the same Receipt.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AnchorWitnessReport {
-    pub status: &'static str,
-    pub receipts: Vec<AnchorReceiptReport>,
-    pub witness: Option<String>,
-    pub witnessed_time: Option<u64>,
-}
-
-const ANCHOR_ED25519_PREFIX: [u8; 12] = [
-    0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
-];
-const ANCHOR_P256_PREFIX: [u8; 27] = [
-    0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a,
-    0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04,
-];
-const MAX_RECEIPT_OCTETS: usize = 10 * 1024 * 1024;
-const MAX_RECEIPT_PROOFS: usize = 16;
-const MAX_RECEIPT_DEPTH: usize = 16;
-const MAX_RECEIPT_TREE_SIZE: u64 = 1 << 62;
-/// Labels below this are private use (RFC 9052 section 16.4).
-const PRIVATE_LABEL: i128 = -65536;
-
-/// The policy's listed keys in order (§6.2.2 step 2), as `(name, alg, DER
-/// SubjectPublicKeyInfo)`: lowercase hex of one of two exact shapes. Any
-/// other entry lists no key.
-fn anchor_policy_keys(policy: &Value) -> Vec<(String, Algorithm, Vec<u8>)> {
-    let rows = policy.get("witnesses").and_then(Value::as_array);
-    let mut out = Vec::new();
-    for row in rows.into_iter().flatten() {
-        let (Some(name), Some(keys)) = (
-            row.get("name").and_then(Value::as_str),
-            row.get("keys").and_then(Value::as_array),
-        ) else {
-            continue;
-        };
-        for key in keys.iter().filter_map(Value::as_str) {
-            if !key
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-            {
-                continue;
-            }
-            let Ok(der) = hex::decode(key) else { continue };
-            let alg = if der.len() == 44 && der.starts_with(&ANCHOR_ED25519_PREFIX) {
-                Algorithm::EdDSA
-            } else if der.len() == 91 && der.starts_with(&ANCHOR_P256_PREFIX) {
-                Algorithm::ES256
-            } else {
-                continue;
-            };
-            out.push((name.to_string(), alg, der));
-        }
-    }
-    out
-}
-
-/// A CBOR item under the receipt encoding rule of profile v2 §6.2.2, which
-/// the strict Bundle check (`cose_receipt`) and the anchor check share.
-#[derive(Debug, PartialEq)]
-enum ReceiptItem {
-    Int(i128),
-    Bytes(Vec<u8>),
-    Text(String),
-    Array(Vec<ReceiptItem>),
-    Map(Vec<(ReceiptItem, ReceiptItem)>),
-    Tag(u64, Box<ReceiptItem>),
-    Bool(bool),
-    Null,
-}
-
-impl ReceiptItem {
-    fn get(&self, key: i128) -> Option<&ReceiptItem> {
-        match self {
-            ReceiptItem::Map(pairs) => pairs
-                .iter()
-                .find(|(k, _)| *k == ReceiptItem::Int(key))
-                .map(|(_, v)| v),
-            _ => None,
-        }
-    }
-}
-
-struct ReceiptReader<'a> {
-    data: &'a [u8],
-    offset: usize,
-    top_tag: bool,
-}
-
-impl ReceiptReader<'_> {
-    fn take(&mut self, n: u64) -> Option<&[u8]> {
-        let end = self.offset.checked_add(usize::try_from(n).ok()?)?;
-        let bytes = self.data.get(self.offset..end)?;
-        self.offset = end;
-        Some(bytes)
-    }
-
-    /// The major type and argument, refusing a longer argument, an
-    /// indefinite length and every float.
-    fn head(&mut self) -> Option<(u8, u64)> {
-        let first = self.take(1)?[0];
-        let (major, info) = (first >> 5, first & 31);
-        let width = match info {
-            0..=23 => return Some((major, u64::from(info))),
-            24..=27 if major != 7 => 1usize << (info - 24),
-            _ => return None,
-        };
-        let arg = self
-            .take(width as u64)?
-            .iter()
-            .fold(0u64, |arg, byte| arg << 8 | u64::from(*byte));
-        (arg >= [24, 1 << 8, 1 << 16, 1 << 32][usize::from(info - 24)]).then_some((major, arg))
-    }
-
-    fn item(&mut self, depth: usize) -> Option<ReceiptItem> {
-        if depth > MAX_RECEIPT_DEPTH {
-            return None;
-        }
-        let (major, arg) = self.head()?;
-        Some(match major {
-            0 => ReceiptItem::Int(i128::from(arg)),
-            // §6.2.2 admits no integer below -2^63.
-            1 if arg <= i64::MAX as u64 => ReceiptItem::Int(-1 - i128::from(arg)),
-            2 => ReceiptItem::Bytes(self.take(arg)?.to_vec()),
-            3 => ReceiptItem::Text(String::from_utf8(self.take(arg)?.to_vec()).ok()?),
-            4 => {
-                let mut items = Vec::new();
-                for _ in 0..arg {
-                    items.push(self.item(depth + 1)?);
-                }
-                ReceiptItem::Array(items)
-            }
-            5 => {
-                let mut pairs: Vec<(ReceiptItem, ReceiptItem)> = Vec::new();
-                // A set, not a scan of `pairs`: a 10 MiB map holds millions
-                // of pairs, and a quadratic check would stall on it.
-                let mut seen: BTreeSet<Result<i128, String>> = BTreeSet::new();
-                for _ in 0..arg {
-                    let key = self.item(depth + 1)?;
-                    let fresh = match &key {
-                        ReceiptItem::Int(i) => seen.insert(Ok(*i)),
-                        ReceiptItem::Text(t) => seen.insert(Err(t.clone())),
-                        _ => false,
-                    };
-                    if !fresh {
-                        return None;
-                    }
-                    let value = self.item(depth + 1)?;
-                    pairs.push((key, value));
-                }
-                ReceiptItem::Map(pairs)
-            }
-            6 if depth == 0 && self.top_tag && arg == 18 => {
-                ReceiptItem::Tag(arg, Box::new(self.item(depth + 1)?))
-            }
-            7 => match arg {
-                20 => ReceiptItem::Bool(false),
-                21 => ReceiptItem::Bool(true),
-                22 => ReceiptItem::Null,
-                _ => return None,
-            },
-            _ => return None,
-        })
-    }
-}
-
-/// One CBOR item under the receipt encoding rule, with no trailing octet:
-/// definite lengths, shortest arguments, no repeated key, integer or text
-/// keys, valid UTF-8, no float, no simple value but false, true and null, no
-/// tag but an outer 18 when `top_tag`, and at most `MAX_RECEIPT_DEPTH` levels.
-fn strict_receipt_item(data: &[u8], top_tag: bool) -> Option<ReceiptItem> {
-    let mut reader = ReceiptReader {
-        data,
-        offset: 0,
-        top_tag,
-    };
-    let item = reader.item(0)?;
-    (reader.offset == data.len()).then_some(item)
-}
-
-fn receipt_path_length(mut size: u64, mut index: u64) -> usize {
-    let mut count = 0;
-    while size > 1 {
-        let k = 1u64 << (63 - (size - 1).leading_zeros());
-        if index < k {
-            size = k;
-        } else {
-            (size, index) = (size - k, index - k);
-        }
-        count += 1;
-    }
-    count
-}
-
-/// Step 1 of profile v2 §6.2.2: the Receipt's `alg` and registration time,
-/// or `None` when the octets are not in the one form.
-fn parse_anchor_receipt(receipt: &[u8]) -> Option<(Algorithm, Option<u64>)> {
-    if receipt.is_empty() || receipt.len() > MAX_RECEIPT_OCTETS {
-        return None;
-    }
-    let ReceiptItem::Tag(18, body) = strict_receipt_item(receipt, true)? else {
-        return None;
-    };
-    let ReceiptItem::Array(parts) = *body else {
-        return None;
-    };
-    let [ReceiptItem::Bytes(protected), unprotected, ReceiptItem::Null, ReceiptItem::Bytes(signature)] =
-        parts.as_slice()
-    else {
-        return None;
-    };
-    if protected.is_empty() || signature.len() != 64 {
-        return None;
-    }
-    let headers = strict_receipt_item(protected, false)?;
-    let ReceiptItem::Map(pairs) = &headers else {
-        return None;
-    };
-    let mut time = None;
-    for (label, value) in pairs {
-        let ok = match (label, value) {
-            (ReceiptItem::Int(1), ReceiptItem::Int(alg)) => *alg == -8 || *alg == -19 || *alg == -7,
-            (ReceiptItem::Int(395), ReceiptItem::Int(vds)) => *vds == 1,
-            (ReceiptItem::Int(4), ReceiptItem::Bytes(_)) => true,
-            (ReceiptItem::Int(15), claims @ ReceiptItem::Map(_)) => {
-                if let Some(ReceiptItem::Int(iat)) = claims.get(i128::from(CWT_IAT)) {
-                    time = u64::try_from(*iat).ok().filter(|t| *t <= MAX_IAT);
-                }
-                true
-            }
-            (ReceiptItem::Int(label), _) => *label < PRIVATE_LABEL,
-            _ => false,
-        };
-        if !ok {
-            return None;
-        }
-    }
-    let alg = match (headers.get(1)?, headers.get(395)?) {
-        (ReceiptItem::Int(-8 | -19), _) => Algorithm::EdDSA,
-        _ => Algorithm::ES256,
-    };
-    let ReceiptItem::Map(outer) = unprotected else {
-        return None;
-    };
-    let [(ReceiptItem::Int(396), vdp @ ReceiptItem::Map(vdp_pairs))] = outer.as_slice() else {
-        return None;
-    };
-    if vdp_pairs.len() != 1 {
-        return None;
-    }
-    let ReceiptItem::Array(proofs) = vdp.get(-1)? else {
-        return None;
-    };
-    if proofs.is_empty() || proofs.len() > MAX_RECEIPT_PROOFS {
-        return None;
-    }
-    for blob in proofs {
-        let ReceiptItem::Bytes(blob) = blob else {
-            return None;
-        };
-        let ReceiptItem::Array(proof) = strict_receipt_item(blob, false)? else {
-            return None;
-        };
-        let [ReceiptItem::Int(size), ReceiptItem::Int(index), ReceiptItem::Array(path)] =
-            proof.as_slice()
-        else {
-            return None;
-        };
-        let (Ok(size), Ok(index)) = (u64::try_from(*size), u64::try_from(*index)) else {
-            return None;
-        };
-        if index >= size
-            || size > MAX_RECEIPT_TREE_SIZE
-            || path.len() != receipt_path_length(size, index)
-            || !path
-                .iter()
-                .all(|node| matches!(node, ReceiptItem::Bytes(n) if n.len() == 32))
-        {
-            return None;
-        }
-    }
-    Some((alg, time))
-}
-
-/// Steps 1 to 5 of profile v2 §6.2.2 for one Receipt over the anchor whose
-/// digest is `anchor` (64 lowercase hex characters), under the relying
-/// party's witness `policy`. The signature is checked as a `scrapi` Receipt
-/// is, with the anchor digest's 32 octets as the leaf entry.
-pub fn check_anchor_receipt(anchor: &str, receipt: &[u8], policy: &Value) -> AnchorReceiptReport {
-    let report = |status, witness, registration_time| AnchorReceiptReport {
-        status,
-        witness,
-        registration_time,
-    };
-    match hex::decode(anchor) {
-        Ok(leaf) if leaf.len() == 32 && !anchor.bytes().any(|b| b.is_ascii_uppercase()) => {
-            receipt_over_entry(&leaf, receipt, policy)
-        }
-        _ => report("FAIL", None, None),
-    }
-}
-
-/// Steps 1 to 5 of profile v2 §6.2.2 for one Receipt whose leaf entry is
-/// `leaf` (32 octets): the anchor digest for `anchor_witnessed`, a card
-/// statement's entry for `card_registered` (standard-history-v0 §13.2).
-fn receipt_over_entry(leaf: &[u8], receipt: &[u8], policy: &Value) -> AnchorReceiptReport {
-    let report = |status, witness, registration_time| AnchorReceiptReport {
-        status,
-        witness,
-        registration_time,
-    };
-    let Some((alg, time)) = parse_anchor_receipt(receipt) else {
-        return report("FAIL", None, None);
-    };
-    let keys: Vec<_> = anchor_policy_keys(policy)
-        .into_iter()
-        .filter(|(_, key_alg, _)| *key_alg == alg)
-        .collect();
-    if keys.is_empty() {
-        return report("NOT_CHECKED", None, None);
-    }
-    for (name, _, der) in keys {
-        if cose_receipt(receipt, leaf, &der).is_ok() {
-            return report("PASS", Some(name), time);
-        }
-    }
-    report("FAIL", None, None)
-}
-
-/// `anchor_witnessed` over `receipts`, in the order received, for the anchor
-/// `anchor` under `policy` (profile v2 §6.2.2). The anchor's witnessed time
-/// is the earliest registration time of a passing Receipt, with that
-/// Receipt's witness; the first received wins a tie. With no timed passing
-/// Receipt, the first passing one names the witness.
-pub fn check_anchor_witnessed(
-    anchor: &str,
-    receipts: &[Vec<u8>],
-    policy: &Value,
-) -> AnchorWitnessReport {
-    let reports: Vec<_> = receipts
-        .iter()
-        .map(|receipt| check_anchor_receipt(anchor, receipt, policy))
-        .collect();
-    let has = |status| reports.iter().any(|r| r.status == status);
-    let status = if reports.is_empty() {
-        "NOT_PRESENT"
-    } else if has("PASS") {
-        "PASS"
-    } else if has("FAIL") {
-        "FAIL"
-    } else {
-        "NOT_CHECKED"
-    };
-    let chosen = earliest(reports.iter().filter(|r| r.status == "PASS"), |r| {
-        r.registration_time
-    });
-    AnchorWitnessReport {
-        status,
-        witness: chosen.and_then(|c| c.witness.clone()),
-        witnessed_time: chosen.and_then(|c| c.registration_time),
-        receipts: reports,
-    }
-}
-
-/// Profile v2 §6.2.2's choice over passing results, in the order received:
-/// the earliest registration time, the first received of equal times, and
-/// with no time the first passing one.
-fn earliest<'a, T>(
-    passed: impl IntoIterator<Item = &'a T>,
-    time: impl Fn(&T) -> Option<u64>,
-) -> Option<&'a T> {
-    let mut chosen: Option<&T> = None;
-    for r in passed {
-        let earlier = match (time(r), chosen.and_then(&time)) {
-            (Some(t), Some(best)) => t < best,
-            (Some(_), None) => true,
-            (None, _) => false,
-        };
-        if chosen.is_none() || earlier {
-            chosen = Some(r);
-        }
-    }
-    chosen
-}
-
-/// The check the company copy of `standard-history-v0.md` §13.3 defines. It is not a card
-/// property and never changes an envelope property or a profile §8 status.
-pub const CARD_REGISTERED_PROPERTY: &str = "card_registered";
-/// How `card_registered` is checked, as the Python reference names it.
-pub const CARD_REGISTERED_METHOD: &str =
-    "SCITT Transparent Statement over the card digest, RFC 9942 Receipts (standard-history-v0 §13)";
-/// The COSE `receipts` header label (SCITT).
-const RECEIPTS_LABEL: i128 = 394;
-
-/// One card statement's `card_registered` result: its status (`PASS`,
-/// `FAIL` or `NOT_CHECKED`), and when it passed, its service and its
-/// registration time (a NumericDate) when the chosen Receipt carries one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CardStatementReport {
-    pub status: &'static str,
-    pub service: Option<String>,
-    pub registration_time: Option<u64>,
-}
-
-/// `card_registered` over every card statement beside one card
-/// (standard-history-v0 §13.3). `service` and `registration_time` always
-/// come from the same Receipt.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CardRegisteredReport {
-    pub status: &'static str,
-    pub method: &'static str,
-    pub statements: Vec<CardStatementReport>,
-    pub service: Option<String>,
-    pub registration_time: Option<u64>,
-}
-
-/// A card statement in the one form of standard-history-v0 §13.1.
-struct CardStatement {
-    protected: Vec<u8>,
-    iss: String,
-    sub: String,
-    payload: Vec<u8>,
-    signature: Vec<u8>,
-    receipts: Vec<Vec<u8>>,
-}
-
-/// Step 1 of standard-history-v0 §13.3: the card statement in the one form
-/// of §13.1, decoded under the receipt encoding rule of profile v2 §6.2.2,
-/// or `None`.
-fn parse_card_statement(octets: &[u8]) -> Option<CardStatement> {
-    if octets.is_empty() || octets.len() > MAX_RECEIPT_OCTETS {
-        return None;
-    }
-    let ReceiptItem::Tag(18, body) = strict_receipt_item(octets, true)? else {
-        return None;
-    };
-    let ReceiptItem::Array(parts) = *body else {
-        return None;
-    };
-    let [ReceiptItem::Bytes(protected), ReceiptItem::Map(unprotected), ReceiptItem::Bytes(payload), ReceiptItem::Bytes(signature)] =
-        parts.as_slice()
-    else {
-        return None;
-    };
-    if protected.is_empty() || payload.len() != 32 || signature.len() != 64 {
-        return None;
-    }
-    let headers = strict_receipt_item(protected, false)?;
-    let ReceiptItem::Map(pairs) = &headers else {
-        return None;
-    };
-    let text = |item: Option<&ReceiptItem>| match item {
-        Some(ReceiptItem::Text(t)) => Some(t.clone()),
-        _ => None,
-    };
-    for (label, value) in pairs {
-        let ok = match (label, value) {
-            (ReceiptItem::Int(1), ReceiptItem::Int(alg)) => *alg == -8,
-            (ReceiptItem::Int(15), claims @ ReceiptItem::Map(_)) => {
-                text(claims.get(1)).is_some() && text(claims.get(2)).is_some()
-            }
-            (ReceiptItem::Int(4), ReceiptItem::Bytes(_)) => true,
-            (ReceiptItem::Int(3), ReceiptItem::Text(_)) => true,
-            (ReceiptItem::Int(label), _) => *label < PRIVATE_LABEL,
-            _ => false,
-        };
-        if !ok {
-            return None;
-        }
-    }
-    headers.get(1)?;
-    let claims = headers.get(15)?;
-    let [(ReceiptItem::Int(RECEIPTS_LABEL), ReceiptItem::Array(items))] = unprotected.as_slice()
-    else {
-        return None;
-    };
-    if items.is_empty() || items.len() > MAX_RECEIPT_PROOFS {
-        return None;
-    }
-    let receipts = items
-        .iter()
-        .map(|item| match item {
-            ReceiptItem::Bytes(receipt) => Some(receipt.clone()),
-            _ => None,
-        })
-        .collect::<Option<Vec<_>>>()?;
-    Some(CardStatement {
-        protected: protected.clone(),
-        iss: text(claims.get(1))?,
-        sub: text(claims.get(2))?,
-        payload: payload.clone(),
-        signature: signature.clone(),
-        receipts,
-    })
-}
-
-/// Steps 1 to 5 of standard-history-v0 §13.3 for one card statement beside
-/// `card` (the card octets, hashed and never parsed), under the holder key
-/// identifier `holder` (the envelope's `responder`, 64 lowercase hex
-/// characters), the anchor `anchor` (the envelope's `anchor.digest`) and the
-/// relying party's transparency `policy` (profile v2 §6.2.2's witness policy
-/// form).
-pub fn check_card_statement(
-    card: &[u8],
-    holder: &str,
-    anchor: &str,
-    statement: &[u8],
-    policy: &Value,
-) -> CardStatementReport {
-    let fail = CardStatementReport {
-        status: "FAIL",
-        service: None,
-        registration_time: None,
-    };
-    let Some(statement) = parse_card_statement(statement) else {
-        return fail;
-    };
-    if statement.payload != Sha256::digest(card).as_slice()
-        || statement.iss != holder
-        || statement.sub != anchor
-    {
-        return fail;
-    }
-    let key = match <[u8; 32]>::try_from(hex::decode(holder).unwrap_or_default()) {
-        Ok(key) if !holder.bytes().any(|b| b.is_ascii_uppercase()) => key,
-        _ => return fail,
-    };
-    let message = sig_structure(&statement.protected, &statement.payload);
-    if !(strict_ed25519(&key, &statement.signature)
-        && ed25519_verify(&key, &message, &statement.signature))
-    {
-        return fail;
-    }
-    let entry = Sha256::digest(&message);
-    let reports: Vec<_> = statement
-        .receipts
-        .iter()
-        .map(|receipt| receipt_over_entry(&entry, receipt, policy))
-        .collect();
-    if let Some(chosen) = earliest(reports.iter().filter(|r| r.status == "PASS"), |r| {
-        r.registration_time
-    }) {
-        return CardStatementReport {
-            status: "PASS",
-            service: chosen.witness.clone(),
-            registration_time: chosen.registration_time,
-        };
-    }
-    CardStatementReport {
-        status: if reports.iter().any(|r| r.status == "FAIL") {
-            "FAIL"
-        } else {
-            "NOT_CHECKED"
-        },
-        ..fail
-    }
-}
-
-/// `card_registered` over `statements` (each the octets of a card statement,
-/// in the order received) beside `card`, under the holder key identifier
-/// `holder`, the envelope's `anchor.digest` `anchor` and the relying party's
-/// transparency `policy` (standard-history-v0 §13.3). The card's service and registration time are
-/// chosen over the passing statements as §6.2.2 chooses over Receipts.
-pub fn check_card_registered(
-    card: &[u8],
-    holder: &str,
-    anchor: &str,
-    statements: &[Vec<u8>],
-    policy: &Value,
-) -> CardRegisteredReport {
-    let reports: Vec<_> = statements
-        .iter()
-        .map(|statement| check_card_statement(card, holder, anchor, statement, policy))
-        .collect();
-    let has = |status| reports.iter().any(|r| r.status == status);
-    let status = if reports.is_empty() {
-        "NOT_PRESENT"
-    } else if has("PASS") {
-        "PASS"
-    } else if has("FAIL") {
-        "FAIL"
-    } else {
-        "NOT_CHECKED"
-    };
-    let chosen = earliest(reports.iter().filter(|r| r.status == "PASS"), |r| {
-        r.registration_time
-    });
-    CardRegisteredReport {
-        status,
-        method: CARD_REGISTERED_METHOD,
-        service: chosen.and_then(|c| c.service.clone()),
-        registration_time: chosen.and_then(|c| c.registration_time),
-        statements: reports,
     }
 }
