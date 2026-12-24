@@ -25,6 +25,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
 )
@@ -106,6 +107,7 @@ var LocalOnlyFields = map[string]bool{
 }
 
 // FloatError is returned when a JSON float appears in a digest-bearing field.
+// Path is the field's JSON path from the serialized value, such as "$.a.b[0]".
 type FloatError struct{ Path string }
 
 func (e *FloatError) Error() string {
@@ -240,7 +242,7 @@ func jcsValue(v interface{}) (string, error) {
 		for i, x := range tv {
 			s, err := jcsValue(x)
 			if err != nil {
-				return "", err
+				return "", under(err, "["+strconv.Itoa(i)+"]")
 			}
 			parts[i] = s
 		}
@@ -251,7 +253,7 @@ func jcsValue(v interface{}) (string, error) {
 		for i, k := range keys {
 			vs, err := jcsValue(tv[k])
 			if err != nil {
-				return "", err
+				return "", under(err, keyStep(k))
 			}
 			parts[i] = jcsString(k) + ":" + vs
 		}
@@ -259,6 +261,43 @@ func jcsValue(v interface{}) (string, error) {
 	default:
 		return "", fmt.Errorf("unsupported type %T in JCS serialization", v)
 	}
+}
+
+// keyStep is a member name as one step of an error's path: ".name", or, for a
+// name that would read as something else (empty, or holding a path character
+// or a control character), a quoted and escaped `["..."]`, so that the path
+// names one field and the message stays on one line.
+func keyStep(key string) string {
+	if key != "" && !strings.ContainsFunc(key, func(r rune) bool {
+		return breaksLine(r) || strings.ContainsRune(`.[]"\`, r)
+	}) {
+		return "." + key
+	}
+	var quoted strings.Builder
+	for _, r := range jcsString(key) {
+		// jcsString escapes below U+0020 only.
+		if breaksLine(r) {
+			fmt.Fprintf(&quoted, `\u%04x`, r)
+		} else {
+			quoted.WriteRune(r)
+		}
+	}
+	return "[" + quoted.String() + "]"
+}
+
+// breaksLine is a control character, or U+2028 or U+2029, which also end a line.
+func breaksLine(r rune) bool { return unicode.IsControl(r) || r == 0x2028 || r == 0x2029 }
+
+// under puts one step of the way to the refused number in front of the path a
+// number error carries, as the error returns up through the value.
+func under(err error, step string) error {
+	switch e := err.(type) {
+	case *FloatError:
+		e.Path = step + e.Path
+	case *UnsafeIntError:
+		e.Path = step + e.Path
+	}
+	return err
 }
 
 // JCS returns the RFC 8785 JCS serialization of v as UTF-8 bytes (no normalization).
@@ -271,7 +310,7 @@ func JCS(v interface{}) ([]byte, error) {
 	}
 	s, err := jcsValue(v)
 	if err != nil {
-		return nil, err
+		return nil, under(err, "$")
 	}
 	return []byte(s), nil
 }

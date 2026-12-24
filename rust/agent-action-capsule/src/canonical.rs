@@ -28,7 +28,9 @@ pub fn is_local_only_field(key: &str) -> bool {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CanonicalError {
+    /// A float, at this JSON path from the serialized value (`$.a.b[0]`).
     Float(String),
+    /// An integer outside ±`MAX_SAFE_INTEGER`, at this path.
     UnsafeInt(String),
     UnsupportedType,
     NotFormat4,
@@ -38,6 +40,18 @@ pub enum CanonicalError {
     /// The value nests arrays and objects more than 128 levels deep, the
     /// limit every implementation shares (`vectors/json-nesting/`).
     TooDeep,
+}
+
+impl CanonicalError {
+    /// Puts one step of the way to the refused number in front of the path a
+    /// number error carries, as the error returns up through the value.
+    fn under(self, step: &str) -> Self {
+        match self {
+            CanonicalError::Float(path) => CanonicalError::Float(format!("{step}{path}")),
+            CanonicalError::UnsafeInt(path) => CanonicalError::UnsafeInt(format!("{step}{path}")),
+            other => other,
+        }
+    }
 }
 
 impl fmt::Display for CanonicalError {
@@ -124,6 +138,38 @@ fn jcs_string(s: &str, out: &mut String) {
     out.push('"');
 }
 
+/// A control character, or U+2028 or U+2029, which also end a line.
+fn breaks_line(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')
+}
+
+/// A member name as one step of an error's path: `.name`, or, for a name that
+/// would read as something else (empty, or holding a path character or a
+/// control character), a quoted and escaped `["..."]`, so that the path names
+/// one field and the message stays on one line.
+fn key_step(key: &str) -> String {
+    let plain = !key.is_empty()
+        && !key
+            .chars()
+            .any(|c| breaks_line(c) || matches!(c, '.' | '[' | ']' | '"' | '\\'));
+    if plain {
+        return format!(".{key}");
+    }
+    let mut quoted = String::new();
+    jcs_string(key, &mut quoted);
+    let mut step = String::from("[");
+    for c in quoted.chars() {
+        // jcs_string escapes below U+0020 only.
+        if breaks_line(c) {
+            step.push_str(&format!("\\u{:04x}", u32::from(c)));
+        } else {
+            step.push(c);
+        }
+    }
+    step.push(']');
+    step
+}
+
 fn jcs_value(v: &Value, out: &mut String) -> Result<(), CanonicalError> {
     match v {
         Value::Null => {
@@ -157,7 +203,7 @@ fn jcs_value(v: &Value, out: &mut String) -> Result<(), CanonicalError> {
                 if i > 0 {
                     out.push(',');
                 }
-                jcs_value(item, out)?;
+                jcs_value(item, out).map_err(|e| e.under(&format!("[{i}]")))?;
             }
             out.push(']');
             Ok(())
@@ -170,7 +216,7 @@ fn jcs_value(v: &Value, out: &mut String) -> Result<(), CanonicalError> {
                 }
                 jcs_string(key, out);
                 out.push(':');
-                jcs_value(&map[key], out)?;
+                jcs_value(&map[key], out).map_err(|e| e.under(&key_step(key)))?;
             }
             out.push('}');
             Ok(())
@@ -187,7 +233,7 @@ pub fn jcs(v: &Value) -> Result<Vec<u8>, CanonicalError> {
         return Err(CanonicalError::TooDeep);
     }
     let mut out = String::new();
-    jcs_value(v, &mut out)?;
+    jcs_value(v, &mut out).map_err(|e| e.under("$"))?;
     Ok(out.into_bytes())
 }
 
@@ -436,6 +482,28 @@ impl Clipped {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_refused_number_names_its_path() {
+        let err = jcs(&json!({"a": {"b": [1, 2.5]}})).unwrap_err();
+        assert_eq!(err, CanonicalError::Float("$.a.b[1]".into()));
+        assert!(err.to_string().starts_with("float at $.a.b[1]: "), "{err}");
+        let err = json_digest(&json!([{"n": 9007199254740993u64}])).unwrap_err();
+        assert_eq!(err, CanonicalError::UnsafeInt("$[0].n".into()));
+        // A name that would read as another path, or break the line, is quoted.
+        for (key, path) in [
+            ("a.b", r#"$["a.b"]"#),
+            ("a[0]", r#"$["a[0]"]"#),
+            ("", r#"$[""]"#),
+            ("a\u{2028}b\u{2029}", r#"$["a\u2028b\u2029"]"#),
+            ("a\nb\u{1b}\u{9b}", r#"$["a\nb\u001b\u009b"]"#),
+        ] {
+            let err = jcs(&json!({ key: 1.5 })).unwrap_err();
+            assert_eq!(err, CanonicalError::Float(path.into()));
+        }
+        let err = jcs(&json!(1.5)).unwrap_err();
+        assert_eq!(err, CanonicalError::Float("$".into()));
+    }
 
     #[test]
     fn normalize_removes_absent_members_bottom_up() {
