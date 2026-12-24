@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	filippo.io/edwards25519 v1.2.0
-	github.com/action-state-group/checkpointed-local-log/go v0.11.1-0.20261224033646-e84e41b5784e
+	github.com/action-state-group/checkpointed-local-log/go v0.12.0
 	github.com/btcsuite/btcd/btcec/v2 v2.5.1
 	github.com/fxamacker/cbor/v2 v2.9.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
