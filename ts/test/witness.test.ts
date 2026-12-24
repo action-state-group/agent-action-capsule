@@ -1090,7 +1090,12 @@ describe("receipt continuity", () => {
 
   it("asserts nothing without a readable checkpoint statement", async () => {
     // A SCRAPI receipt's leaf is the statement, so only a CLL one passes.
-    for (const bad of [null, hexToBytes("00"), hexToBytes("ff")])
+    for (const bad of [
+      null,
+      hexToBytes("00"),
+      hexToBytes("ff"),
+      cose.subarray(1), // untagged
+    ])
       expect(await read("cll", claim("01"), 2, bad)).toMatchObject({
         ok: true,
         continuity: "not_asserted",

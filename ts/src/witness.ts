@@ -326,7 +326,7 @@ function continuityOf(
   let digest: Uint8Array;
   try {
     const item = decodeWellFormedItem(cose, true);
-    const parts = item instanceof CborTag ? item.value : item;
+    const parts = item instanceof CborTag ? item.value : undefined;
     if (!Array.isArray(parts) || parts.length !== 4) return "not_asserted";
     const [protectedBytes, , payload] = parts as readonly unknown[];
     if (
