@@ -287,7 +287,7 @@ type in both encodings (§5.2).
 | Envelope signing input | UTF-8 of JCS (RFC 8785) of the signed-members object (§6.2) | [P-7]; same rule as the refusal |
 | Refusal signing input | UTF-8 of JCS of `{issued_at, reason, request_digest}` | ER leaves the format to the deployment [ER §4.2 item 4]; the vectors fix this one [ERV A7] |
 | Absence record signing input | UTF-8 of JCS of every member of the record except `sig`, `key_id` included | [P-8] (§6.4) |
-| Absence record digest | SHA-256 over UTF-8 of JCS of the record, `sig` included when present | [P-8] |
+| Absence record digest | SHA-256 over UTF-8 of JCS of the record, `sig` included when present; the same for a noted request's close (§6.4) | [P-8; P-21] |
 | A JSON value whose digest a Disclosure Envelope commits to | SHA-256 over UTF-8 of JCS of the value | [DE §2, §5.1.3] |
 | A foreign signed object | the octets as the originating protocol delivered them | as-transmitted, below |
 
@@ -1404,7 +1404,7 @@ A transport condition is never a refusal, and no party manufactures a refusal fr
 | connection failure, reset, or timeout inside the waiting window | pending [ER §4.3; ERV A8] |
 | the same, with the window closed and no answer received | recorded absence [ER §4.4] |
 | peer does not offer the `evidence-request/1` subprotocol | absence once the window closes, never `policy_declined` [ER §10] |
-| HTTP error status with no signed refusal body | pending, then absence; never a refusal [ER §10] |
+| HTTP error status with no signed refusal body | pending, then absence; never a refusal [ER §10]. A body carrying `artifact_digest` or `reason` that is not authenticated is an unverified reply (§1, §6.4) |
 | HTTP response carrying a signed refusal | a refusal: a successful transport exchange carrying a refusal answer [ER §10] |
 
 In the HTTP binding a responder SHOULD send a refusal with a success status (`200`) and a JSON
@@ -2739,7 +2739,9 @@ and 7 together are its rule 3, and rule 8 is its rule 7 [ER §10.1]:
    (RFC 8785).
 8. Each distinct reply is classified and verified on its own (§7). Two replies to one request
    digest, whether over one carriage or several, are compared through `caller_invariance` like
-   any two envelopes [ER §5; P-43]. The requester keeps every reply it receives.
+   any two envelopes [ER §5; P-43]. The requester keeps every reply it receives, except one it
+   refuses unread for exceeding its size limits and the octets of an unverified reply, of which the
+   note's digest is enough (§6.4).
 
 #### 11.4.2 The manifest
 
