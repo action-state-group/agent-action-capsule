@@ -17,6 +17,7 @@ from __future__ import annotations
 import base64
 import copy
 import hashlib
+import ipaddress
 import json
 import re
 import shutil
@@ -24,6 +25,7 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import pytest
 from cryptography.exceptions import InvalidSignature
@@ -105,6 +107,35 @@ def strict_json(text: str) -> Any:
 # ---------------------------------------------------------------------------
 # Strict deterministic CBOR decoder
 # ---------------------------------------------------------------------------
+
+
+def is_http_uri(value: str) -> bool:
+    """This file's own reading of an absolute http(s) URI (RFC 3986), apart from the checker's."""
+    if not re.fullmatch(r"(?:[A-Za-z0-9\-._~:/?\[\]@!$&'()*+,;=]|%[0-9A-Fa-f]{2})+", value):
+        return False  # a character no URI has, a fragment, or a broken percent-encoding
+    try:
+        parts = urlsplit(value.replace("[V", "[v"))
+        _ = parts.port
+    except ValueError:
+        return False
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return False
+    if parts.netloc.count("@") > 1:
+        return False  # userinfo has no "@" of its own
+    host = parts.netloc.rsplit("@", 1)[-1]
+    if "[" in parts.path + parts.query or "]" in parts.path + parts.query:
+        return False
+    if host.startswith("["):
+        literal = host[1:].split("]", 1)[0]
+        if literal[:1] in ("v", "V"):  # IPvFuture
+            return re.fullmatch(r"[vV][0-9A-Fa-f]+\.[A-Za-z0-9\-._~!$&'()*+,;=:]+", literal) is not None
+        try:
+            if "%" in literal:
+                return False  # a URI has no zone identifier in RFC 3986
+            ipaddress.IPv6Address(literal)
+        except ValueError:
+            return False
+    return True
 
 
 class Bad(Exception):
@@ -821,12 +852,23 @@ class Verifier:
         allowed = {"profiles", "drafts", "subject_forms", "derivations", "bindings", "refusal_policy", "retention"}
         if not isinstance(m, dict) or not {"profiles", "drafts", "subject_forms", "bindings"} <= set(m):
             return "FAIL"
-        for v in m.values():
+        listed = PROFILE in m["profiles"]
+        if listed:
+            allowed |= {"request_url", "requester_auth"}
+            if "request_url" not in m:
+                if "http" in m["bindings"]:
+                    return "FAIL"
+            elif not is_http_uri(str(m["request_url"])):
+                return "FAIL"
+        for k, v in m.items():
             if isinstance(v, str):
                 continue
+            if listed and k in ("request_url", "requester_auth"):
+                return "FAIL"
             if not (isinstance(v, list) and v and all(isinstance(x, str) for x in v) and v == sorted(set(v))):
                 return "FAIL"
-        if set(m) - allowed:
+        unknown_auth = listed and m.get("requester_auth") not in (None, "accepted", "required")
+        if set(m) - allowed or unknown_auth:
             return "FAIL" if set(m["profiles"]) <= set(self.vpolicy["profiles_implemented"]) else "NOT_CHECKED"
         return "PASS"
 
@@ -1228,3 +1270,20 @@ def test_sha256sums_and_registration(set_name):
     manifest = json.loads((vectors / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["files"] == [{"path": "vectors.json", "sha256": listed["vectors.json"],
                                   "count": len(data["cases"])}]
+
+
+@pytest.mark.parametrize("url,ok", [
+    ("https://responder.example/evidence", True), ("HTTPS://example.org/", True), ("http://example.org:8080/a?b=c", True),
+    ("https://[::1]/", True), ("https://[2001:db8::7]:443/x", True), ("https://u@example.org/%2F", True),
+    ("", False), ("not a URL", False), ("ftp://example.org/", False), ("https://", False), ("https://:443/", False),
+    ("https://[1]/", False), ("https://example.org/%ZZ", False), ("https://example.org/a#b", False),
+    ("https://[v1.a]/", True), ("https://[V1.a]/", True), ("https://u@u@example.org/", False),
+    ("https://[v1.]/", False), ("https://[fe80::1%25en0]/", False),
+    ("https://exa mple.org/", False), ("http://[", False), ("https://example.org:x/", False),
+])
+def test_request_url_form(url: str, ok: bool) -> None:
+    from agent_action_capsule.interop_profile.carriage import manifest_form
+
+    m = {"profiles": [PROFILE], "drafts": ["d"], "subject_forms": ["record"], "bindings": ["http"], "request_url": url}
+    assert is_http_uri(url) is ok
+    assert manifest_form(m, frozenset({PROFILE})).status == ("PASS" if ok else "FAIL")
