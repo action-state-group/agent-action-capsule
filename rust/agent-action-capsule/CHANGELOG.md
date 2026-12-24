@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## 0.23.0 — 2026-12-24
+
+Tag `crates/agent-action-capsule-v0.23.0`. Everything after `crates/agent-action-capsule-v0.22.0`.
+
+**Release gate:** both crates must require checkpointed-local-log 0.14.0, once it is on crates.io. That is a breaking change for a caller that passes its own CLL backend or `TrustedKey` values from 0.13: move to 0.14 with this release. Publish evidence-request 0.13.0 first: this crate requires it, and the publishers are dispatched without waiting for each other.
+
+- **Breaking.** The Bundle verifier reads both MMR leaf formats, the one a certificate's or a parent log witness's `leaf` names (`mmr-profile-01`, or `cll-02` when absent). Any other value is `leaf_format_invalid` on a certificate and `parent_witness_entry_not_included` on a parent log witness. The builder names the format of the log it reads, when it is not `cll-02`. A `ProofSource` of your own states it with `leaf_format()`; without that the log is taken to have `cll-02` leaves, so a source over an `mmr-profile-01` log must state it or its Bundles do not verify. ([#1023](https://github.com/action-state-group/agent-action-capsule/issues/1023))
+
+- **Breaking.** A `composed/v1` carried History is checked under `evidence-interop/3` only; an envelope naming a superseded identifier is `signature_unverified`. ([#1023](https://github.com/action-state-group/agent-action-capsule/issues/1023))
+
+- docs: `README.md` names `checkpointed-local-log`, the `bundle` feature's dependency, as the source of `bundle::TrustedKey`.
+
+- The crate verifies a person signature (`spec/person-signature-v0.md` §6) behind the new
+  `person-signature` feature: `person_signature::verify_person_signatures` (#1108).
+
 ## 0.22.0 — 2026-12-21
 
 Tag `crates/agent-action-capsule-v0.22.0`. Everything after `crates/agent-action-capsule-v0.21.0`. Pull requests: #1045, #1047, #1065, #1074.

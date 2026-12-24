@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 0.13.0 — 2026-12-24
+
+Tag `crates/evidence-request-v0.13.0`. Everything after `crates/evidence-request-v0.12.0`.
+
+**Release gate:** both crates must require checkpointed-local-log 0.14.0, once it is on crates.io. That is a breaking change for a caller that passes its own CLL backend or `TrustedKey` values from 0.13: move to 0.14 with this release.
+
+- **Breaking.** `check_history_card_2` and `check_history_card_2_with_keys` refuse a card that lists the same signed checkpoint twice, or an equal-size checkpoint that does not name the one before it, with the new finding `checkpoint_not_successor`; `history_card::FINDINGS` is now 12 entries long. ([#1089](https://github.com/action-state-group/agent-action-capsule/issues/1089))
+
+- **Breaking.** The crate reads `evidence-interop/3` only. `PROFILE`, `PROFILE_ID` and `PROFILES` name it; `PROFILE_V1`, `PROFILE_V2`, `PROFILE_IDS`, `refusal_reasons`, `SIGNED_MEMBERS_V2` and `KIND_CONSISTENCY` are gone. Checkpoints are read in the Checkpointed Local Log -04 form, with their consistency proof inside, with the log's key supplied in full: `KeyDecision::Accept` now holds the public key as a `Vec<u8>`, for ML-DSA. The request parsers do not check `profile`; a responder refuses a request that names none itself. ([#1023](https://github.com/action-state-group/agent-action-capsule/issues/1023))
+- **Breaking.** `check_history_card_2` and `check_history_card_2_with_keys` read checkpoints in the -04 form, the default of checkpointed-local-log, and refuse the -01 form as `checkpoint_invalid`. ([#1023](https://github.com/action-state-group/agent-action-capsule/issues/1023))
+- `record_payload::verify_record_payload_reply` (feature `cll`) checks a `record_payload/1` answer from the request octets to the payload octets or a verified refusal. ([#1023](https://github.com/action-state-group/agent-action-capsule/issues/1023))
+- A JSON request holding `-0` is refused `request_malformed`, as the other libraries refuse it. ([#1023](https://github.com/action-state-group/agent-action-capsule/issues/1023))
+- **Breaking.** A consistency proof must have exactly the shape its two tree sizes imply (MMR -01 §8.1.1); before, one that broke this could verify. A refusal member that is not text makes the reply unreadable (`ReplyError::RefusalMember`). ([#1023](https://github.com/action-state-group/agent-action-capsule/issues/1023))
+- **Breaking.** `cll-inclusion-proof` material is checked against the leaf value of MMR -01, which commits the entry's position; a proof from a log written with the leaf SHA-256(0x00 || entry) fails. ([#1023](https://github.com/action-state-group/agent-action-capsule/issues/1023))
+
+- `request::encode_cbor` writes a request map in the CBOR binding's core deterministic encoding (`evidence-interop/2` §11.4.1), refusing a map `parse_cbor` would refuse. `Envelope::encode_with_witness_receipts` writes witness Receipts as an unsigned top-level `witness_receipts` reply member in either binding, and `envelope::witness_receipts` reads them. What is signed, and what `parse_reply` returns, are unchanged; there is no specification change ([#1095](https://github.com/action-state-group/agent-action-capsule/issues/1095)).
+
 ## 0.12.0 — 2026-12-21
 
 Tag `crates/evidence-request-v0.12.0`. Everything after `crates/evidence-request-v0.11.0`. Pull requests: #1047, #1074.
