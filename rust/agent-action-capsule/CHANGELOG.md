@@ -10,7 +10,7 @@
 
 - **Breaking.** A `composed/v1` carried History is checked under `evidence-interop/3` only; an envelope naming a superseded identifier is `signature_unverified`. ([#1023](https://github.com/action-state-group/agent-action-capsule/issues/1023))
 
-- docs: `README.md` names `checkpointed-local-log` 0.13, the version the `bundle` feature depends on, as the source of `bundle::TrustedKey`.
+- docs: `README.md` names `checkpointed-local-log` 0.14, the version the `bundle` feature depends on, as the source of `bundle::TrustedKey`.
 
 - The crate verifies a person signature (`spec/person-signature-v0.md` §6) behind the new
   `person-signature` feature: `person_signature::verify_person_signatures` (#1108).
