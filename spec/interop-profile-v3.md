@@ -144,7 +144,8 @@ This profile adds:
 - **Unverified reply:** a reply that carries `artifact_digest` or `reason` and is not so
   authenticated, or a reply the requester refuses unread because it exceeds the requester's size
   limits. It is not an outcome, it never counts as the responder having answered, and it leaves
-  the request pending (§6.4) [P-21].
+  the request pending (§6.4) [P-21]. A reply the requester could not check for a reason of its own,
+  such as a missing key or a failed read or write, is not thereby unverified.
 - **Message type:** a reply object carrying `artifact_digest` is an envelope (§6.2), and one
   carrying `reason` is a refusal (§6.3). One carrying both is an unverified reply. A
   reply carrying neither is not a response under this profile. It is a transport condition
@@ -897,12 +898,16 @@ included.
 unverified reply to a pending one MUST note that it arrived [P-21]. The note is the requester's
 own record, at most one per request: the request digest, the sender as unknown, and, when the
 reply was read, the SHA-256 of its octets. Its form is otherwise the requester's. The request
-stays pending, so a verified answer can still be recorded. When the window of a noted request
-closes with no verified answer, the requester MUST NOT write `recorded_absence`: it records
+stays pending, so a verified answer can still be recorded, and yields no claim of the
+requester's while it is pending (§8.2). When the window of a noted request closes while it is
+still pending (no authenticated envelope or refusal recorded, conforming or not), the requester
+MUST NOT write `recorded_absence`: it records
 `reply_failed_verification`, with the members of the table above, `outcome` being that text.
 It closes the request, and it is neither an answer nor no reply. Wherever this document says
 that a pending request becomes an absence, a noted one closes this way instead. It is not an
-absence record, and a verifier of absence records does not accept it as one.
+absence record, and a verifier of absence records does not accept it as one. Its record digest
+is taken as any object's (§5.1). This is about the requester's record of the request's outcome:
+a verifier that is handed an unverified reply still reports its properties and maps it by §8.1.
 
 Rules:
 
@@ -1253,7 +1258,8 @@ how to treat missing or conflicting evidence, through `uncertainty.on_missing` a
 `uncertainty.on_conflict` [EC requirement `uncertainty`]. Where it does:
 
 - **Missing rows.** These are envelope rows 3 and 4, and the `no_such_subject`, `UNKNOWN`-mapped
-  refusal and recorded-absence rows. `on_missing: insufficient` gives `INSUFFICIENT`, and
+  refusal, recorded-absence and `reply_failed_verification` rows.
+  `on_missing: insufficient` gives `INSUFFICIENT`, and
   `on_missing: unknown` gives `UNKNOWN`.
 - **Conflict row.** This is envelope row 1. `on_conflict: contradicted` gives `CONTRADICTED`.
 - **`escalate`.** This value leaves the default status in place. What escalation does is outside
@@ -1349,7 +1355,8 @@ The claim's fields [RES §4, §5] are filled as follows:
 - `evidence[]` [RES §5] names the outcome's object:
   - for an envelope, `artifact_digest`;
   - for a refusal, SHA-256 over the refusal octets as received [P-18];
-  - for an absence, the absence record digest (§5.1).
+  - for an absence, the absence record digest (§5.1);
+  - for a noted request's close (§6.4), the digest of that record (§5.1).
 - `proofs[]` [RES §5] lists those `verification` entries actually used whose shape RES can name,
   each by its `digest` with `digest_alg` `SHA-256`. RES §5 closes `proof-ref.kind` to
   `inclusion_proof` and `receipt`. A `cll-inclusion-proof` entry is listed with `kind`
