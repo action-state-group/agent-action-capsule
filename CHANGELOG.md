@@ -18,7 +18,7 @@ each says which tags it matches.
 
 Tag `python/v0.26.0`. Every change to `python/` after `python/v0.25.0`, and the entries since then that changed no package directory. Python changes that are listed with their other languages are under `ts 0.24.0` and `go 0.35.0` below.
 
-**New:** Bundles over a log with the new entry hash (`mmr-profile-01`) can be read and built. The `bundle` extra now requires checkpointed-local-log 0.19.0 or later (from 0.18.0), the first release that computes that hash.
+**New:** Bundles over a log with the new entry hash (`mmr-profile-01`) can be read and built. The `bundle` extra now requires checkpointed-local-log 0.19.1 or later (from 0.18.0), the first release that computes that hash.
 
 **Breaking: only `evidence-interop/3` is read and answered.** `evidence-interop/0`, `/1` and `/2` are dropped. `PROFILE_V1`, `PROFILE_V2`, `DEFAULT_REQUEST_PROFILE`, `REFUSAL_REASONS_BY_PROFILE`, `refusal_reasons_for` and `refusal_rules_met` are gone. `PROFILE_IDS` stays and now holds only `evidence-interop/3`.
 
