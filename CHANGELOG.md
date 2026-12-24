@@ -20,7 +20,7 @@ Tag `python/v0.26.0`. Every change to `python/` after `python/v0.25.0`, and the 
 
 **New:** Bundles over a log with the new entry hash (`mmr-profile-01`) can be read and built. The `bundle` extra now requires checkpointed-local-log 0.19.0 or later (from 0.18.0), the first release that computes that hash.
 
-**Breaking: only `evidence-interop/3` is read and answered.** `evidence-interop/0`, `/1` and `/2` are dropped. `PROFILE_V1`, `PROFILE_V2`, `DEFAULT_REQUEST_PROFILE`, `REFUSAL_REASONS_BY_PROFILE`, `refusal_reasons_for` and `refusal_rules_met` are gone.
+**Breaking: only `evidence-interop/3` is read and answered.** `evidence-interop/0`, `/1` and `/2` are dropped. `PROFILE_V1`, `PROFILE_V2`, `DEFAULT_REQUEST_PROFILE`, `REFUSAL_REASONS_BY_PROFILE`, `refusal_reasons_for` and `refusal_rules_met` are gone. `PROFILE_IDS` stays and now holds only `evidence-interop/3`.
 
 **A log written with the old leaf (`cll-02`) cannot answer under `evidence-interop/3`.** It is not converted: its owner starts a new log with the `mmr-profile-01` leaf.
 
