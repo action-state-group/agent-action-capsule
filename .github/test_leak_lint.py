@@ -854,3 +854,52 @@ def test_malformed_url_in_other_lockfiles_is_a_text_free_finding(tmp_path, name,
     assert "Traceback" not in result.stderr + result.stdout
     assert "crates.io" not in result.stdout + result.stderr
     assert "yarnpkg" not in result.stdout + result.stderr
+
+
+# ---- page text --------------------------------------------------------------------------------
+
+PAGE_DIRS = ("docs-site/content", "docs-site/app", "docs-site/components")
+PAGE_FILES = {
+    "docs-site/content/index.mdx": "# Home\n",
+    "docs-site/app/layout.tsx": "export default 1\n",
+    "docs-site/components/data.tsx": "export default 1\n",
+}
+
+
+def _run_pages(repo: Path) -> subprocess.CompletedProcess:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("LEAK_LINT_")}
+    env["LEAK_LINT_TERMS"] = json.dumps(TERMS)
+    args = [a for d in PAGE_DIRS for a in ("--page-dir", d)]
+    return subprocess.run(
+        [sys.executable, str(LINT), str(repo), *args], capture_output=True, text=True, env=env
+    )
+
+
+@pytest.mark.parametrize("name", ["docs-site/content/page.mdx", "docs-site/components/part.tsx"])
+def test_a_term_in_a_page_file_fails_then_passes(tmp_path, name):
+    repo = _init_repo(tmp_path)
+    for rel, text in PAGE_FILES.items():
+        _write(repo, rel, text)
+    doc = _write(repo, name, "// synthetic-buffer\n")
+    _commit_all(repo)
+    assert _run_pages(repo).returncode == 1
+    doc.write_text("// clean\n")
+    _commit_all(repo)
+    green = _run_pages(repo)
+    assert green.returncode == 0, green.stdout + green.stderr
+
+
+@pytest.mark.parametrize("folder", PAGE_DIRS)
+@pytest.mark.parametrize("instead", [None, ("blank.mdx", " \n\n"), ("data.json", '{"a": 1}\n')])
+def test_a_page_folder_with_no_page_text_fails_closed(tmp_path, folder, instead):
+    repo = _init_repo(tmp_path)
+    for rel, text in PAGE_FILES.items():
+        if not rel.startswith(folder + "/"):
+            _write(repo, rel, text)
+    if instead:
+        _write(repo, f"{folder}/{instead[0]}", instead[1])
+    _commit_all(repo)
+    result = _run_pages(repo)
+    assert result.returncode == 2, result.stdout
+    assert folder in result.stderr
+    assert "clean" not in result.stdout
