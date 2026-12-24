@@ -138,6 +138,11 @@ fn jcs_string(s: &str, out: &mut String) {
     out.push('"');
 }
 
+/// A control character, or U+2028 or U+2029, which also end a line.
+fn breaks_line(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')
+}
+
 /// A member name as one step of an error's path: `.name`, or, for a name that
 /// would read as something else (empty, or holding a path character or a
 /// control character), a quoted and escaped `["..."]`, so that the path names
@@ -146,7 +151,7 @@ fn key_step(key: &str) -> String {
     let plain = !key.is_empty()
         && !key
             .chars()
-            .any(|c| c.is_control() || matches!(c, '.' | '[' | ']' | '"' | '\\'));
+            .any(|c| breaks_line(c) || matches!(c, '.' | '[' | ']' | '"' | '\\'));
     if plain {
         return format!(".{key}");
     }
@@ -155,7 +160,7 @@ fn key_step(key: &str) -> String {
     let mut step = String::from("[");
     for c in quoted.chars() {
         // jcs_string escapes below U+0020 only.
-        if c.is_control() {
+        if breaks_line(c) {
             step.push_str(&format!("\\u{:04x}", u32::from(c)));
         } else {
             step.push(c);
@@ -490,6 +495,7 @@ mod tests {
             ("a.b", r#"$["a.b"]"#),
             ("a[0]", r#"$["a[0]"]"#),
             ("", r#"$[""]"#),
+            ("a\u{2028}b\u{2029}", r#"$["a\u2028b\u2029"]"#),
             ("a\nb\u{1b}\u{9b}", r#"$["a\nb\u001b\u009b"]"#),
         ] {
             let err = jcs(&json!({ key: 1.5 })).unwrap_err();

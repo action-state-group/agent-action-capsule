@@ -114,6 +114,9 @@ func TestARefusedNumberNamesItsPath(t *testing.T) {
 		`float at $["a\nb\u001b\u009b"]: §5.1 forbids floating-point values in digest-bearing fields`: map[string]any{
 			"a\nb\x1b\u009b": json.Number("1.5"),
 		},
+		`float at $["a\u2028b\u2029"]: §5.1 forbids floating-point values in digest-bearing fields`: map[string]any{
+			"a\u2028b\u2029": json.Number("1.5"),
+		},
 		"float at $: §5.1 forbids floating-point values in digest-bearing fields": json.Number("1.5"),
 		"unsafe integer at $[0].n: outside ±9007199254740991 (§5.1)": []any{
 			map[string]any{"n": json.Number("9007199254740993")},

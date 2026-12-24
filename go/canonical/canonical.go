@@ -269,14 +269,14 @@ func jcsValue(v interface{}) (string, error) {
 // names one field and the message stays on one line.
 func keyStep(key string) string {
 	if key != "" && !strings.ContainsFunc(key, func(r rune) bool {
-		return unicode.IsControl(r) || strings.ContainsRune(`.[]"\`, r)
+		return breaksLine(r) || strings.ContainsRune(`.[]"\`, r)
 	}) {
 		return "." + key
 	}
 	var quoted strings.Builder
 	for _, r := range jcsString(key) {
 		// jcsString escapes below U+0020 only.
-		if unicode.IsControl(r) {
+		if breaksLine(r) {
 			fmt.Fprintf(&quoted, `\u%04x`, r)
 		} else {
 			quoted.WriteRune(r)
@@ -284,6 +284,9 @@ func keyStep(key string) string {
 	}
 	return "[" + quoted.String() + "]"
 }
+
+// breaksLine is a control character, or U+2028 or U+2029, which also end a line.
+func breaksLine(r rune) bool { return unicode.IsControl(r) || r == 0x2028 || r == 0x2029 }
 
 // under puts one step of the way to the refused number in front of the path a
 // number error carries, as the error returns up through the value.
