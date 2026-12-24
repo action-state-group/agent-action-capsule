@@ -1,0 +1,1 @@
+- TypeScript: the path in `JcsFloatError` and `JcsUnsafeIntegerError` writes a member name that is empty or holds `.`, `[`, `]`, a quote, a backslash, a control character or a line separator quoted and escaped (`$["a.b"]`), as Go and Rust do; before, names were joined raw. ([#1138](https://github.com/action-state-group/agent-action-capsule/issues/1138))

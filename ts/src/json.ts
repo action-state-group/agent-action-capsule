@@ -255,6 +255,25 @@ function renderString(value: string): string {
   return JSON.stringify(value);
 }
 
+const lineBreaking = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/gu;
+
+/**
+ * A member name as one step of an error's path, as Go and Rust write it:
+ * `.name`, or, for a name that would read as something else (empty, or holding
+ * a path character, a control character or a line separator), a quoted and
+ * escaped `["..."]`, so that the path names one field on one line.
+ */
+function keyStep(key: string): string {
+  if (key !== "" && !/[.[\]"\\]/u.test(key) && key.search(lineBreaking) < 0)
+    return `.${key}`;
+  // JSON.stringify escapes below U+0020 only.
+  const quoted = JSON.stringify(key).replace(
+    lineBreaking,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+  return `[${quoted}]`;
+}
+
 function render(
   value: unknown,
   path: string,
@@ -297,7 +316,7 @@ function render(
       throw new TypeError(`non-plain object at ${path}`);
     const record = value as Record<string, unknown>;
     const keys = Object.keys(record).sort();
-    return `{${keys.map((key) => `${renderString(key)}:${render(record[key], `${path}.${key}`, seen, depth + 1)}`).join(",")}}`;
+    return `{${keys.map((key) => `${renderString(key)}:${render(record[key], `${path}${keyStep(key)}`, seen, depth + 1)}`).join(",")}}`;
   } finally {
     seen.delete(value);
   }
