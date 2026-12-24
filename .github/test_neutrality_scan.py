@@ -151,3 +151,12 @@ def test_an_adoption_claim_in_a_page_file_fails_then_passes(tmp_path, name):
     assert name not in full.stdout and "Buzz" not in full.stdout, full.stdout
     _repo(tmp_path, {name: "clean\n"})
     assert _run(repo).returncode == 0
+
+
+def test_claims_only_refuses_arguments_it_would_ignore(tmp_path):
+    repo = _repo(tmp_path, {"a.md": "clean\n"})
+    result = subprocess.run(
+        [sys.executable, str(SCAN), "--claims-only", str(repo), "--page-dir", "nowhere"],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 2

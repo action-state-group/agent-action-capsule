@@ -444,6 +444,11 @@ def scan(
     if reveal is None:
         reveal = _reveal_matches()
     tracked = _git_tracked_files(root)
+    if tracked is None and pages is not None:
+        # The walk used without git reads untracked files, which could stand in for a
+        # page folder's text.
+        print("error: git ls-files failed; --page-dir counts tracked files only.", file=sys.stderr)
+        raise SystemExit(2)
     candidates: list[Path] = tracked if tracked is not None else sorted(root.rglob("*"))
     offenders: list[str] = []
     for path in candidates:
@@ -2078,6 +2083,9 @@ def main(argv: list[str] | None = None) -> int:
         return run_deps(Path(rest[0]), base)
 
     if argv and argv[0] == "--claims-only":
+        if len(argv) > 2:
+            print("usage: neutrality_scan.py --claims-only [ROOT]", file=sys.stderr)
+            return 2
         root = Path(argv[1]) if len(argv) > 1 else Path(".")
         found = scan_claims(root, reveal=True)
         for o in found:
@@ -2091,13 +2099,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     root = Path(args.root)
     pattern, allow = _load_config()
-    if args.page_dir and _git_tracked_files(root) is None:
-        # The walk used without git reads untracked files, which could stand in for a
-        # page folder's text.
-        print("error: git ls-files failed; --page-dir counts tracked files only.", file=sys.stderr)
-        return 2
     pages: set[Path] = set()
-    offenders = scan(root, pattern, allow, pages=pages) + scan_claims(root)
+    offenders = scan(root, pattern, allow, pages=pages if args.page_dir else None) + scan_claims(root)
     empty = [d for d in args.page_dir if not any(p.is_relative_to(d) for p in pages)]
     if empty:
         print(f"error: no page text read under: {', '.join(empty)}", file=sys.stderr)

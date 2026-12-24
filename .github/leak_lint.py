@@ -80,7 +80,7 @@ SCAN_SUFFIXES = (
     ".py", ".go", ".rs", ".ts", ".js", ".mjs",
     ".md", ".rst", ".txt", ".xml",
     ".toml", ".cfg", ".yml", ".yaml", ".json",
-    ".html", ".sh", ".mdx", ".tsx",
+    ".html", ".sh", ".mdx", ".tsx", ".svg",
 )
 
 #: A site's page text: what --page-dir requires the scan to have read.
