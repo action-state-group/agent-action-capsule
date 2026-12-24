@@ -16,6 +16,7 @@ Go-, TypeScript- and Rust-sealed capsules in every implementation.
 | `bundle` (feature `bundle`) | Evidence Bundle v2 codec and verifier; `verify_bundle_strict` and the producer `build_evidence_bundle` with feature `strict` | `go/bundle` |
 | `witness` (feature `strict`) | witness receipts (`cll`, `rekor`, `scrapi`) in `checkpoint.witnesses` | Python `witness` |
 | `inference_history` (feature `inference-history`) | the Standard level of inference-service history: `period_counts`, the artifact, and the checks over one, under `inference-service-history/0`, `/1` or `/2` (the company copy of `inference-service-history-profile-v0.md`) | none yet |
+| `person_signature` (feature `person-signature`) | a person's WebAuthn signature over the digest of a record another party signed (`spec/person-signature-v0.md` §6) | none yet |
 | `settlement` (feature `settlement`) | two-party settlement records (`draft-mih-agent-settlement-records-01`) | Python `settlement` |
 
 ```rust
@@ -36,6 +37,20 @@ it turns an object holding `serde_json`'s private number token into a number,
 which changes the Capsule ID. Cargo unifies features, so
 `arbitrary_precision` applies to every `serde_json` user in a build that
 depends on this crate.
+
+The `person-signature` feature adds `person_signature::verify_person_signatures`,
+the check of `spec/person-signature-v0.md` §6, and `p256`. The caller supplies
+the person keys, relying party id and origins from its own enrolment; none is
+read from the signature. A `PASS` shows that whoever could use the person key
+signed the record's digest there. It does not show that this was the person,
+that they read the record, or when they signed (§7).
+
+```rust
+use agent_action_capsule::person_signature::{verify_person_signatures, Status};
+
+let report = verify_person_signatures(person_signatures_json, &inputs)?;
+let person_signature_passed = report.status == Status::Pass;
+```
 
 The `bundle` feature adds `checkpointed-local-log`, which also carries an HTTP
 witness client; record verification does not need it.

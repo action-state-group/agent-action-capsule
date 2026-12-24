@@ -83,6 +83,7 @@ fn decode_with(data: &[u8], reject_duplicates: bool) -> Result<Value, DecodeErro
         bytes: data,
         pos: 0,
         reject_duplicates,
+        repeated: false,
     };
     parser.skip_ws();
     let value = parser.value(0)?;
@@ -93,11 +94,63 @@ fn decode_with(data: &[u8], reject_duplicates: bool) -> Result<Value, DecodeErro
     Ok(value)
 }
 
+/// Decodes a top-level array, saying for each element whether any object
+/// inside it repeats a member name (which keeps its last value). A person
+/// signature with a repeated name is malformed on its own, without spoiling
+/// its neighbours (`person_signature`).
+#[cfg(feature = "person-signature")]
+pub(crate) fn decode_array_elements(data: &[u8]) -> Result<Vec<(Value, bool)>, DecodeError> {
+    let text = std::str::from_utf8(data).map_err(|e| DecodeError {
+        offset: e.valid_up_to(),
+        message: "input is not UTF-8",
+    })?;
+    let mut parser = Parser {
+        text,
+        bytes: data,
+        pos: 0,
+        reject_duplicates: false,
+        repeated: false,
+    };
+    parser.skip_ws();
+    if parser.peek() != Some(b'[') {
+        return Err(parser.error("expected an array"));
+    }
+    parser.pos += 1;
+    let mut items = Vec::new();
+    parser.skip_ws();
+    if parser.peek() == Some(b']') {
+        parser.pos += 1;
+    } else {
+        loop {
+            parser.skip_ws();
+            parser.repeated = false;
+            let value = parser.value(1)?;
+            items.push((value, parser.repeated));
+            parser.skip_ws();
+            match parser.peek() {
+                Some(b',') => parser.pos += 1,
+                Some(b']') => {
+                    parser.pos += 1;
+                    break;
+                }
+                _ => return Err(parser.error("expected ',' or ']'")),
+            }
+        }
+    }
+    parser.skip_ws();
+    if parser.pos != data.len() {
+        return Err(parser.error("trailing data after the JSON value"));
+    }
+    Ok(items)
+}
+
 struct Parser<'a> {
     text: &'a str,
     bytes: &'a [u8],
     pos: usize,
     reject_duplicates: bool,
+    /// Set when any object read so far repeats a member name.
+    repeated: bool,
 }
 
 impl Parser<'_> {
@@ -165,8 +218,11 @@ impl Parser<'_> {
             self.pos += 1;
             self.skip_ws();
             let value = self.value(depth)?;
-            if self.reject_duplicates && map.contains_key(&key) {
-                return Err(self.error("repeated object member name"));
+            if map.contains_key(&key) {
+                if self.reject_duplicates {
+                    return Err(self.error("repeated object member name"));
+                }
+                self.repeated = true;
             }
             map.insert(key, value);
             self.skip_ws();

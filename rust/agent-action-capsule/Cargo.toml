@@ -27,6 +27,9 @@ bundle = ["dep:checkpointed-local-log", "dep:base64", "dep:serde", "dep:evidence
 # Strict Evidence Bundle verification (`bundle::verify_bundle_strict`) and
 # the witness receipt checks (`witness`).
 strict = ["bundle", "dep:p256"]
+# Verification of a person signature (`person_signature`): a person's WebAuthn
+# assertion over the digest of a record another party signed.
+person-signature = ["dep:base64", "dep:p256"]
 # The two-party settlement verifier (`settlement`).
 settlement = ["dep:base64", "dep:curve25519-dalek"]
 # The inference-service history profile's Standard level
@@ -56,7 +59,8 @@ base64 = { version = "0.22", optional = true }
 evidence-request = { version = ">=0.4.0, <0.13.0", path = "../evidence-request", default-features = false, features = ["controller-binding"], optional = true }
 # Witness receipts (`strict`): the ECDSA P-256 keys and signatures of COSE
 # Receipts and of a Rekor entry's Signed Entry Timestamp. Receipts are decoded
-# by the crate's own strict CBOR reader.
+# by the crate's own strict CBOR reader. `person-signature` verifies ES256
+# assertions with it.
 p256 = { version = "0.13", features = ["ecdsa", "pkcs8"], optional = true }
 
 [dev-dependencies]
@@ -94,6 +98,10 @@ required-features = ["strict"]
 [[test]]
 name = "bundle_02_vectors"
 required-features = ["strict"]
+
+[[test]]
+name = "person_signature_v0"
+required-features = ["person-signature"]
 
 [[test]]
 name = "settlement_vectors"
