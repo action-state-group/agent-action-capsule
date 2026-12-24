@@ -106,6 +106,7 @@ var LocalOnlyFields = map[string]bool{
 }
 
 // FloatError is returned when a JSON float appears in a digest-bearing field.
+// Path is the field's JSON path from the serialized value, such as "$.a.b[0]".
 type FloatError struct{ Path string }
 
 func (e *FloatError) Error() string {
@@ -240,7 +241,7 @@ func jcsValue(v interface{}) (string, error) {
 		for i, x := range tv {
 			s, err := jcsValue(x)
 			if err != nil {
-				return "", err
+				return "", under(err, "["+strconv.Itoa(i)+"]")
 			}
 			parts[i] = s
 		}
@@ -251,7 +252,7 @@ func jcsValue(v interface{}) (string, error) {
 		for i, k := range keys {
 			vs, err := jcsValue(tv[k])
 			if err != nil {
-				return "", err
+				return "", under(err, "."+k)
 			}
 			parts[i] = jcsString(k) + ":" + vs
 		}
@@ -259,6 +260,18 @@ func jcsValue(v interface{}) (string, error) {
 	default:
 		return "", fmt.Errorf("unsupported type %T in JCS serialization", v)
 	}
+}
+
+// under puts one step of the way to the refused number in front of the path a
+// number error carries, as the error returns up through the value.
+func under(err error, step string) error {
+	switch e := err.(type) {
+	case *FloatError:
+		e.Path = step + e.Path
+	case *UnsafeIntError:
+		e.Path = step + e.Path
+	}
+	return err
 }
 
 // JCS returns the RFC 8785 JCS serialization of v as UTF-8 bytes (no normalization).
@@ -271,7 +284,7 @@ func JCS(v interface{}) ([]byte, error) {
 	}
 	s, err := jcsValue(v)
 	if err != nil {
-		return nil, err
+		return nil, under(err, "$")
 	}
 	return []byte(s), nil
 }

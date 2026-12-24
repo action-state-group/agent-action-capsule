@@ -28,7 +28,9 @@ pub fn is_local_only_field(key: &str) -> bool {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CanonicalError {
+    /// A float, at this JSON path from the serialized value (`$.a.b[0]`).
     Float(String),
+    /// An integer outside ±`MAX_SAFE_INTEGER`, at this path.
     UnsafeInt(String),
     UnsupportedType,
     NotFormat4,
@@ -38,6 +40,18 @@ pub enum CanonicalError {
     /// The value nests arrays and objects more than 128 levels deep, the
     /// limit every implementation shares (`vectors/json-nesting/`).
     TooDeep,
+}
+
+impl CanonicalError {
+    /// Puts one step of the way to the refused number in front of the path a
+    /// number error carries, as the error returns up through the value.
+    fn under(self, step: &str) -> Self {
+        match self {
+            CanonicalError::Float(path) => CanonicalError::Float(format!("{step}{path}")),
+            CanonicalError::UnsafeInt(path) => CanonicalError::UnsafeInt(format!("{step}{path}")),
+            other => other,
+        }
+    }
 }
 
 impl fmt::Display for CanonicalError {
@@ -157,7 +171,7 @@ fn jcs_value(v: &Value, out: &mut String) -> Result<(), CanonicalError> {
                 if i > 0 {
                     out.push(',');
                 }
-                jcs_value(item, out)?;
+                jcs_value(item, out).map_err(|e| e.under(&format!("[{i}]")))?;
             }
             out.push(']');
             Ok(())
@@ -170,7 +184,7 @@ fn jcs_value(v: &Value, out: &mut String) -> Result<(), CanonicalError> {
                 }
                 jcs_string(key, out);
                 out.push(':');
-                jcs_value(&map[key], out)?;
+                jcs_value(&map[key], out).map_err(|e| e.under(&format!(".{key}")))?;
             }
             out.push('}');
             Ok(())
@@ -187,7 +201,7 @@ pub fn jcs(v: &Value) -> Result<Vec<u8>, CanonicalError> {
         return Err(CanonicalError::TooDeep);
     }
     let mut out = String::new();
-    jcs_value(v, &mut out)?;
+    jcs_value(v, &mut out).map_err(|e| e.under("$"))?;
     Ok(out.into_bytes())
 }
 
@@ -436,6 +450,17 @@ impl Clipped {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_refused_number_names_its_path() {
+        let err = jcs(&json!({"a": {"b": [1, 2.5]}})).unwrap_err();
+        assert_eq!(err, CanonicalError::Float("$.a.b[1]".into()));
+        assert!(err.to_string().starts_with("float at $.a.b[1]: "), "{err}");
+        let err = json_digest(&json!([{"n": 9007199254740993u64}])).unwrap_err();
+        assert_eq!(err, CanonicalError::UnsafeInt("$[0].n".into()));
+        let err = jcs(&json!(1.5)).unwrap_err();
+        assert_eq!(err, CanonicalError::Float("$".into()));
+    }
 
     #[test]
     fn normalize_removes_absent_members_bottom_up() {
