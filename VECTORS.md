@@ -138,7 +138,7 @@ together.
 | `vectors/settlement/` | `draft-mih-agent-settlement-records-01` | record, verify | 51 |
 | `vectors/checkpoint-consistency/` | checkpoint consistency (`verifyRetainedHead`, a head the reader kept) | verify | 39 |
 | `vectors/interop/` | composition and run-under suites | verify | 29 |
-| `vectors/interop-profile-v3/` | `spec/interop-profile-v3.md` (`evidence-interop/3`) | respond, verify | 78 |
+| `vectors/interop-profile-v3/` | `spec/interop-profile-v3.md` (`evidence-interop/3`) | respond, verify | 85 |
 | `vectors/interop-profile-v3-requirement-facts/` | `spec/interop-profile-v3.md` §8.3 | evaluate | 2 |
 | `vectors/evidence-contract-obligation/` | `spec/interop-profile-v3.md` §11.3.2 (one obligation shape) | evaluate | 3 |
 | `vectors/cll-material/` | `spec/interop-profile-v3.md` §6.2.1 | respond, verify | 184 |
