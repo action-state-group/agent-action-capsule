@@ -72,6 +72,10 @@ jobs:
       - name: leak-lint tests
         run: python -m pytest -q .github/test_leak_lint.py
 
+      # Same for the neutrality scanner's page-file and redaction tests.
+      - name: neutrality scanner tests
+        run: python -m pytest -q .github/test_neutrality_scan.py
+
       - name: release helper tests
         run: python -m pytest -q .github/test_release.py
 

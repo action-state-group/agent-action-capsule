@@ -63,7 +63,12 @@ dependency must be allowed by both, so a pull request cannot allow its own new
 dependency, and an allowlist change cannot drop an entry still in use.
 ``deps_problems`` states the rule exactly.
 
-Usage: python .github/neutrality_scan.py [ROOT=.]
+Page folders: ``--page-dir DIR`` (repeatable, relative to ROOT) makes the gate
+fail (exit 2) unless the scan read page text (a non-blank ``.mdx`` or ``.tsx``
+file) under DIR, so a page folder that moved or stopped being read cannot pass
+as clean.
+
+Usage: python .github/neutrality_scan.py [ROOT=.] [--page-dir DIR]...
        python .github/neutrality_scan.py --self-test
        python .github/neutrality_scan.py --claims-only [ROOT=.]   (no secret needed)
        python .github/neutrality_scan.py --deps ROOT [--base-allowlist PATH]
@@ -78,6 +83,7 @@ import ast
 import base64
 import contextlib
 import io
+import argparse
 import json
 import os
 import re
@@ -92,8 +98,11 @@ from pathlib import Path
 
 SCAN_SUFFIXES = (
     ".html", ".py", ".go", ".rs", ".md", ".rst", ".txt", ".xml", ".toml",
-    ".cfg", ".yml", ".yaml", ".json",
+    ".cfg", ".yml", ".yaml", ".json", ".mdx", ".tsx", ".js", ".svg",
 )
+
+#: A site's page text: what --page-dir requires the scan to have read.
+PAGE_SUFFIXES = (".mdx", ".tsx")
 
 
 #: Open-source projects this repo may name as reference examples but must never
@@ -103,7 +112,7 @@ REFERENCE_PROJECTS: tuple[str, ...] = ("Buzz",)
 #: Files the adoption-claim check reads. Wider than SCAN_SUFFIXES (it adds the
 #: TS/JS sources) because this rule is public and adding a suffix here cannot
 #: change what the secret-driven check reports.
-CLAIM_SUFFIXES = SCAN_SUFFIXES + (".ts", ".js", ".mjs")
+CLAIM_SUFFIXES = SCAN_SUFFIXES + (".ts", ".mjs")
 
 #: The whole output of a failing full scan without the reveal opt-in, which is
 #: every CI run. It is constant so the public log carries nothing that varies
@@ -428,10 +437,18 @@ def scan(
     pattern: re.Pattern[str],
     allow: tuple[str, ...],
     reveal: bool | None = None,
+    pages: set[Path] | None = None,
 ) -> list[str]:
+    """Reserved-vocabulary hits. *pages*, when given, collects the page files (relative
+    to *root*) that were read and hold text."""
     if reveal is None:
         reveal = _reveal_matches()
     tracked = _git_tracked_files(root)
+    if tracked is None and pages is not None:
+        # The walk used without git reads untracked files, which could stand in for a
+        # page folder's text.
+        print("error: git ls-files failed; --page-dir counts tracked files only.", file=sys.stderr)
+        raise SystemExit(2)
     candidates: list[Path] = tracked if tracked is not None else sorted(root.rglob("*"))
     offenders: list[str] = []
     for path in candidates:
@@ -441,6 +458,8 @@ def scan(
         text = _read_regular_file(root, path)
         if text is None:
             continue
+        if pages is not None and path.suffix.lower() in PAGE_SUFFIXES and text.strip():
+            pages.add(path.relative_to(root))
         text, echo = _split_source_echo(path.relative_to(root), text)
         lines = list(enumerate(text.splitlines(), 1))
         # Hits in the decoded echo are reported at the comment's line.
@@ -2064,6 +2083,9 @@ def main(argv: list[str] | None = None) -> int:
         return run_deps(Path(rest[0]), base)
 
     if argv and argv[0] == "--claims-only":
+        if len(argv) > 2 or argv[1:2] and argv[1].startswith("-"):
+            print("usage: neutrality_scan.py --claims-only [ROOT]", file=sys.stderr)
+            return 2
         root = Path(argv[1]) if len(argv) > 1 else Path(".")
         found = scan_claims(root, reveal=True)
         for o in found:
@@ -2071,9 +2093,18 @@ def main(argv: list[str] | None = None) -> int:
         print(f"adoption claims: {len(found)}")
         return 1 if found else 0
 
-    root = Path(argv[0]) if argv else Path(".")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("root", nargs="?", default=".")
+    parser.add_argument("--page-dir", action="append", default=[])
+    args = parser.parse_args(argv)
+    root = Path(args.root)
     pattern, allow = _load_config()
-    offenders = scan(root, pattern, allow) + scan_claims(root)
+    pages: set[Path] = set()
+    offenders = scan(root, pattern, allow, pages=pages if args.page_dir else None) + scan_claims(root)
+    empty = [d for d in args.page_dir if not any(p.is_relative_to(d) for p in pages)]
+    if empty:
+        print(f"error: no page text read under: {', '.join(empty)}", file=sys.stderr)
+        return 2
     if offenders:
         if not _reveal_matches():
             # Every CI run: verdict only. The location count is the same oracle

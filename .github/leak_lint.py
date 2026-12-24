@@ -48,11 +48,17 @@ Design:
   - **Scans the COMMITTED tree** (`git ls-files -z`) of ROOT, and never follows a symbolic link
     or reads outside ROOT: on a fork run ROOT is untrusted content.
 
-Usage: python leak_lint.py [ROOT=.]
-Exit 0 = clean; 1 = leak(s) found; 2 = misconfiguration (no term list).
+  - **Page folders:** `--page-dir DIR` (repeatable, relative to ROOT) makes the lint fail unless
+    the scan read page text (a non-blank `.mdx` or `.tsx` file) under DIR, so a page folder that
+    moved or stopped being read cannot pass as clean.
+
+Usage: python leak_lint.py [ROOT=.] [--page-dir DIR]...
+Exit 0 = clean; 1 = leak(s) found; 2 = misconfiguration (no term list, or a --page-dir that
+yields no page text).
 """
 from __future__ import annotations
 
+import argparse
 import base64
 import json
 import os
@@ -74,8 +80,11 @@ SCAN_SUFFIXES = (
     ".py", ".go", ".rs", ".ts", ".js", ".mjs",
     ".md", ".rst", ".txt", ".xml",
     ".toml", ".cfg", ".yml", ".yaml", ".json",
-    ".html", ".sh",
+    ".html", ".sh", ".mdx", ".tsx", ".svg",
 )
+
+#: A site's page text: what --page-dir requires the scan to have read.
+PAGE_SUFFIXES = (".mdx", ".tsx")
 
 #: Files scanned by name whose suffix is not in SCAN_SUFFIXES.
 SCAN_NAMES = {"yarn.lock"}
@@ -344,8 +353,11 @@ def classify(
     ]
 
 
-def scan(root: Path, terms: dict[str, tuple[str, ...]]) -> tuple[list[str], list[str]]:
-    """(bracket-only hits, hits on lines where a term matched), each `path:line:classes: text`."""
+def scan(
+    root: Path, terms: dict[str, tuple[str, ...]], pages: set[Path] | None = None
+) -> tuple[list[str], list[str]]:
+    """(bracket-only hits, hits on lines where a term matched), each `path:line:classes: text`.
+    `pages`, when given, collects the page files (relative to root) that were read and hold text."""
     allow = _load_allowlist(Path(__file__).resolve().parent.parent)
     bracket_only: list[str] = []
     term_hits: list[str] = []
@@ -359,6 +371,8 @@ def scan(root: Path, terms: dict[str, tuple[str, ...]]) -> tuple[list[str], list
             # Not a readable regular file inside ROOT (deleted-but-staged, a link, a
             # directory): not a leak either way.
             continue
+        if pages is not None and f.suffix in PAGE_SUFFIXES and text.strip():
+            pages.add(f.relative_to(root))
         for i, line in enumerate(text.splitlines(), start=1):
             stripped = line.strip()
             if stripped in allow:
@@ -380,10 +394,17 @@ def scan(root: Path, terms: dict[str, tuple[str, ...]]) -> tuple[list[str], list
 
 
 def main(argv: list[str] | None = None) -> int:
-    argv = sys.argv[1:] if argv is None else argv
-    root = Path(argv[0] if argv else ".")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("root", nargs="?", default=".")
+    parser.add_argument("--page-dir", action="append", default=[])
+    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     terms = load_terms()
-    bracket_only, term_hits = scan(root, terms)
+    pages: set[Path] = set()
+    bracket_only, term_hits = scan(Path(args.root), terms, pages)
+    empty = [d for d in args.page_dir if not any(p.is_relative_to(d) for p in pages)]
+    if empty:
+        print(f"error: no page text read under: {', '.join(empty)}", file=sys.stderr)
+        return 2
     if term_hits and not reveal_matches():
         print(UNTRUSTED_VERDICT)
         return 1

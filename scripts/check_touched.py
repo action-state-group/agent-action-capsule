@@ -184,7 +184,8 @@ def plan(root, files, base, base_allowlist, cll=CLL):
         steps += [
             step(uv([], "python", ".github/neutrality_scan.py", "--self-test")),
             step(uv(py_env("python[dev,transparent,anchor]", cll),
-                    "python", "-m", "pytest", "-q", ".github/test_leak_lint.py", ".github/test_release.py")),
+                    "python", "-m", "pytest", "-q", ".github/test_leak_lint.py", ".github/test_neutrality_scan.py",
+                    ".github/test_release.py")),
             step(["python3", "-m", "unittest", "-v", "test_changelog_fragments"], ".github"),
         ]
     # The index job runs these tests with the index check, so a change that

@@ -150,6 +150,7 @@ lane_python() { # lane_python <version>
   "$py" -c "import cll.checkpoint, cll.checkpoint.index, jsonschema"
   (cd python && "$py" -m ruff check . && "$py" -m pytest -q)
   "$py" -m pytest -q .github/test_leak_lint.py
+  "$py" -m pytest -q .github/test_neutrality_scan.py
   "$py" -m pytest -q .github/test_release.py
 }
 lane_py39() { lane_python 3.9; }
