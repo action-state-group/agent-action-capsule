@@ -153,10 +153,10 @@ def test_an_adoption_claim_in_a_page_file_fails_then_passes(tmp_path, name):
     assert _run(repo).returncode == 0
 
 
-def test_claims_only_refuses_arguments_it_would_ignore(tmp_path):
+@pytest.mark.parametrize("args", [(".", "--page-dir", "nowhere"), ("--page-dir=nowhere",)])
+def test_claims_only_refuses_arguments_it_would_ignore(tmp_path, args):
     repo = _repo(tmp_path, {"a.md": "clean\n"})
     result = subprocess.run(
-        [sys.executable, str(SCAN), "--claims-only", str(repo), "--page-dir", "nowhere"],
-        capture_output=True, text=True,
+        [sys.executable, str(SCAN), "--claims-only", *args], cwd=repo, capture_output=True, text=True
     )
-    assert result.returncode == 2
+    assert result.returncode == 2, result.stdout

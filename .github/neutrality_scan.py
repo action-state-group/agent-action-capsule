@@ -2083,7 +2083,7 @@ def main(argv: list[str] | None = None) -> int:
         return run_deps(Path(rest[0]), base)
 
     if argv and argv[0] == "--claims-only":
-        if len(argv) > 2:
+        if len(argv) > 2 or argv[1:2] and argv[1].startswith("-"):
             print("usage: neutrality_scan.py --claims-only [ROOT]", file=sys.stderr)
             return 2
         root = Path(argv[1]) if len(argv) > 1 else Path(".")
