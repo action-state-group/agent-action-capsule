@@ -13,7 +13,6 @@ cryptographic self-attestation verdict.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
 
 import inspect
 import re
@@ -146,6 +145,52 @@ def _sig_structure(protected: bytes, payload: bytes) -> bytes:
     return cbor2.dumps(["Signature1", protected, b"", payload])
 
 
+def _decode_envelope(data: bytes) -> tuple[bytes, dict, bytes, bytes]:
+    """The protected header bytes and map, payload and signature of a
+    COSE_Sign1 of this profile's shape; raises on anything else."""
+    outer = strict_decode(data, **_DECODE_OPTIONS)
+    if outer.tag != 18 or not isinstance(outer.value, (list, tuple)) or len(outer.value) != 4:
+        raise CoseError("top-level value MUST be a four-element COSE_Sign1 tag 18")
+    # strict_decode has already required the shortest form of every
+    # argument and float, inside the protected header too. The profile
+    # also allows no tag but the single outer tag 18.
+    if data[0] != 0xD2 or not _untagged(data[1:]):
+        raise CoseError("only the outer COSE_Sign1 tag 18 may be a CBOR tag")
+    protected_bytes, unprotected_value, payload_value, signature_value = outer.value
+    if not isinstance(protected_bytes, bytes) or not protected_bytes:
+        raise CoseError("protected header MUST be a non-empty byte string")
+    if not _untagged(protected_bytes):
+        raise CoseError("protected header MUST NOT contain a CBOR tag")
+    protected = _plain_map(cbor2.loads(protected_bytes))
+    if not _within_limits(outer.value, 1) or not _within_limits(protected):
+        raise CoseError("CBOR nesting or container size exceeds the limit")
+    # Labels are CBOR integers. Python treats True as 1 and -8.0 as -8, so
+    # check types explicitly, as the Go decoder's int64 labels do.
+    if any(type(label) is not int for label in protected):
+        raise CoseError("protected header labels MUST be integers")
+    unprotected = _plain_map(unprotected_value)
+    if unprotected:
+        raise CoseError("unprotected header MUST be an empty map")
+    if not isinstance(payload_value, bytes):
+        raise CoseError("attached payload MUST be a byte string")
+    if not isinstance(signature_value, bytes):
+        raise CoseError("signature MUST be a byte string")
+    return protected_bytes, protected, payload_value, signature_value
+
+
+def envelope_header(envelope: bytes) -> tuple[int, bytes] | None:
+    """The protected ``alg`` and ``kid`` of an envelope of this profile's shape.
+
+    It verifies nothing and never raises.
+    """
+    try:
+        _, protected, _, _ = _decode_envelope(envelope)
+    except Exception:  # hostile bytes: whatever the decoder raises, no header
+        return None
+    alg, kid = protected.get(1), protected.get(4)
+    return (alg, kid) if type(alg) is int and isinstance(kid, bytes) else None
+
+
 def verify_producer_envelope(
     capsule_id: str, data: bytes, keys: Sequence[cosekey.Key] | None = None
 ) -> VerificationResult:
@@ -179,33 +224,7 @@ def verify_producer_envelope(
         )
 
     try:
-        outer = strict_decode(data, **_DECODE_OPTIONS)
-        if outer.tag != 18 or not isinstance(outer.value, (list, tuple)) or len(outer.value) != 4:
-            raise CoseError("top-level value MUST be a four-element COSE_Sign1 tag 18")
-        # strict_decode has already required the shortest form of every
-        # argument and float, inside the protected header too. The profile
-        # also allows no tag but the single outer tag 18.
-        if data[0] != 0xD2 or not _untagged(data[1:]):
-            raise CoseError("only the outer COSE_Sign1 tag 18 may be a CBOR tag")
-        protected_bytes, unprotected_value, payload_value, signature_value = outer.value
-        if not isinstance(protected_bytes, bytes) or not protected_bytes:
-            raise CoseError("protected header MUST be a non-empty byte string")
-        if not _untagged(protected_bytes):
-            raise CoseError("protected header MUST NOT contain a CBOR tag")
-        protected = _plain_map(cbor2.loads(protected_bytes))
-        if not _within_limits(outer.value, 1) or not _within_limits(protected):
-            raise CoseError("CBOR nesting or container size exceeds the limit")
-        # Labels are CBOR integers. Python treats True as 1 and -8.0 as -8, so
-        # check types explicitly, as the Go decoder's int64 labels do.
-        if any(type(label) is not int for label in protected):
-            raise CoseError("protected header labels MUST be integers")
-        unprotected = _plain_map(unprotected_value)
-        if unprotected:
-            raise CoseError("unprotected header MUST be an empty map")
-        if not isinstance(payload_value, bytes):
-            raise CoseError("attached payload MUST be a byte string")
-        if not isinstance(signature_value, bytes):
-            raise CoseError("signature MUST be a byte string")
+        protected_bytes, protected, payload_value, signature_value = _decode_envelope(data)
     except Exception as exc:  # parser boundary: never raise
         return _failed(result, "envelope_malformed", str(exc))
 
@@ -369,34 +388,6 @@ def _protected_alg(envelope: bytes) -> int | None:
     protected_bytes = strict_decode(envelope).value[0]
     alg = cbor2.loads(protected_bytes).get(1)
     return alg if type(alg) is int else None
-
-
-def envelope_header(envelope: bytes) -> tuple[int, bytes] | None:
-    """The protected ``alg`` and ``kid`` of an envelope of this profile's shape.
-
-    It verifies nothing and never raises.
-    """
-    try:
-        if _untagged(envelope):
-            return None
-        top = strict_decode(envelope)
-        parts = top.value
-        # A map with keys 0 to 3 would index like the four-element array.
-        if top.tag != 18 or not isinstance(parts, (list, tuple)) or len(parts) != 4:
-            return None
-        protected_bytes, unprotected, payload, signature = parts
-        if not all(isinstance(part, bytes) for part in (protected_bytes, payload, signature)):
-            return None
-        if not isinstance(unprotected, Mapping) or unprotected:
-            return None
-        protected = strict_decode(protected_bytes)
-        # No map of this profile's envelopes holds more than 16 entries.
-        if not isinstance(protected, Mapping) or len(protected) > 16 or not all(type(label) is int for label in protected):
-            return None
-        alg, kid = protected.get(1), protected.get(4)
-    except Exception:  # hostile bytes: whatever the decoder raises, no header
-        return None
-    return (alg, kid) if type(alg) is int and isinstance(kid, bytes) else None
 
 
 def _key_id_could_bind(key_id: bytes, kid: bytes | None, alg: int | None) -> bool:
