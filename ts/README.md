@@ -47,10 +47,13 @@ A record signed with ML-DSA (-49, -50) names its key only by thumbprint:
 `verifyBundle(bundle, { strict: true, candidateKeys })` takes the candidate
 COSE_Key public keys (`parseCoseKey`) from the caller, as does the
 `candidateKeys` option of `verifyComposed`. For such a record, `authored` means
-verified with a key the caller supplied: the signature matches that key, not that
-the key belongs to any named signer. A signature that neither of this
-runtime's verifiers can check is `unchecked`, never a pass. A Bundle does not carry
-ML-DSA public keys: the caller supplies them (agent-action-capsule#842).
+the signature matches a key the caller supplied, or one the Bundle carries (see
+below), not that the key belongs to any named signer. A signature that neither of this
+runtime's verifiers can check is `unchecked`, never a pass. A Bundle may also
+carry the keys in a `record-keys/v1` extension, which the strict reading uses:
+`strict.records[].keySource` says whether a record's key came from the `caller`
+or the `bundle`, and `strict.recordKeys` reports the entries it did not use. A
+carried key takes part in no join and no trust decision.
 
 ML-DSA-65 and ML-DSA-87 signatures are checked with the runtime's own WebCrypto
 first (Node from 24.7). Where WebCrypto has no ML-DSA, as in Safari and on iOS,

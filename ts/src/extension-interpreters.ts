@@ -29,6 +29,9 @@ export type ExtensionInterpreterId =
   // never applies this id.
   | "contract-report"
   | "result-root"
+  // the strict reading's record signatures -> record-keys.ts readRecordKeys.
+  // Not in INTERPRETERS: a plain reading does not apply the block.
+  | "record-keys"
   // The composition section's module id (the built-in manifest
   // aac.builtin.composed/v0, which capsule-viewer's registry carries).
   | "aac.builtin.composed/v0";
