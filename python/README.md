@@ -45,10 +45,15 @@ for store-level chain checks (supersedes / concurrent-supersedes / open-items).
 
 ### What `--store` reads
 
-- **A ledger store directory**, one holding `manifest.json`: checkpointed-local-log's
-  managed `LedgerStore`, which capsule-emit plans to make `seal()`'s default ledger
-  (capsule-emit#358). Its segments are read in manifest order; the SQLite indexes
-  are not opened. The store's entries are its complete lines, the first per
+- **A directory holding `ledger.db`**: capsule-evidence's SQL ledger, `seal()`'s
+  default (`./capsule-ledger/`), read through the installed capsule-evidence loader
+  (entry point group `agent_action_capsule.ledger_loaders`; exactly one must be
+  installed). It is never read as segments or as `*.json` files; a `manifest.json`
+  beside `ledger.db` makes the capsule-evidence loader refuse it (exit 2).
+- **A ledger store directory**, one holding `manifest.json` and no `ledger.db`:
+  capsule-evidence's earlier store layout, checkpointed-local-log's managed
+  `LedgerStore`. Its segments are read in manifest order; the SQLite indexes are
+  not opened. The store's entries are its complete lines, the first per
   `capsule_id`: the active segment's unterminated last line is skipped with a notice,
   as is a later line identical to an earlier one under the same `capsule_id`. Any
   other line that does not parse, a different line under a `capsule_id` already
