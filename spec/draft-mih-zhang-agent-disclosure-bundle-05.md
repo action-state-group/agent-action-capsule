@@ -936,8 +936,12 @@ this block lets such a record be checked from the Bundle's own bytes:
 ~~~
 
 `cose_keys` is a non-empty array. Each entry is the lowercase hexadecimal
-encoding of one AKP public COSE_Key {{!RFC9964}}. A producer MUST NOT add
-other members to the block, and a verifier MUST ignore any it finds.
+encoding of one public COSE_Key {{!RFC9964}}: `kty` AKP, `alg` -49
+(ML-DSA-65) or -50 (ML-DSA-87), and a `pub` of exactly 1952 or 2592 octets
+respectively, with no private-key parameter. The array holds at most 16
+entries, so the block is bounded in size. A producer MUST NOT add other
+members to the block, and a verifier MUST ignore any it finds. A producer adds
+the block when it builds the Bundle.
 
 **Only named keys.** A producer MUST include a key only when the `kid` of the
 record signature of at least one record in this Bundle's `records` is that
@@ -958,10 +962,10 @@ caller supplied.
 signature as failed, and MUST NOT fail the Bundle or any claim, because of
 the block's content. It MUST ignore, and MUST report as ignored:
 
-- a block that is not an object with a non-empty array `cose_keys`
-  (**malformed block**);
-- an entry that is not the lowercase hexadecimal encoding of an AKP public
-  COSE_Key (**malformed**);
+- a block that is not an object with an array `cose_keys` of one to 16
+  entries (**malformed block**);
+- an entry that is not the lowercase hexadecimal encoding of a public
+  COSE_Key of the form above (**malformed**);
 - an entry whose key an earlier entry already holds, as compared by SHA-256
   thumbprint (**duplicate**);
 - an entry that no record signature's `kid` selects (**unnamed**).
@@ -976,13 +980,16 @@ block says nothing about whose key it is. A verifier MUST NOT use it to
 determine independence ({{self-countersignature}}), to add to the producer's
 keys, to tie a countersignature's signer to a record, or in any trust or
 authorization decision; those use only the keys the verifier's caller
-supplies.
+supplies. A key from the Bundle is never a trusted key and never shows who
+signed.
 
 **Key source.** A verifier that reports a record signature as verified under
 an ML-DSA key MUST state whether that key was supplied by its caller or
 carried in the Bundle. A key supplied by both is reported as the caller's.
 
-Like every extension, the block is covered by the bundle digest. A verifier
+Like every extension, the block is covered by the bundle digest: adding it to
+a Bundle that was already built changes that digest and makes every
+countersignature over the earlier digest `invalid`. A verifier
 that does not implement this kind follows the rule for unknown kinds
 ({{extensions}}) and reports each ML-DSA record signature it has no caller
 key for as one it could not check.
