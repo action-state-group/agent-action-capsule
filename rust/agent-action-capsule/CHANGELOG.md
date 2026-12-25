@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.23.0 — 2026-12-24
+## 0.23.0 — 2026-12-25
 
 **New:** Bundles over a log with the new entry hash (`mmr-profile-01`) can be read and built. A `ProofSource` of your own states the format with `leaf_format()`; without it the log is taken to have `cll-02` leaves. Strict findings gain `leaf_format_invalid`.
 
