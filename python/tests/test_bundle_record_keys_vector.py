@@ -47,9 +47,9 @@ def test_vector(case):
     keys = [cosekey.parse(bytes.fromhex(text)) for text in case["caller_keys"]]
     result = verify_bundle(case["bundle"], strict=True, candidate_keys=keys)
     expect = case["expect"]
-    [record] = result.records
-    assert record.signature == VERDICTS[expect["producer_signature"]], record.messages
-    assert record.key_source == expect.get("key_source")
+    want = expect.get("records", [expect])
+    assert [r.signature for r in result.records] == [VERDICTS[w["producer_signature"]] for w in want]
+    assert [r.key_source for r in result.records] == [w.get("key_source") for w in want]
     report = result.record_keys
     ignored = [{"index": i.index, "reason": i.reason} for i in report.ignored] if report else []
     assert ignored == expect["ignored"]
@@ -61,5 +61,5 @@ def test_vector(case):
     without = copy.deepcopy(case["bundle"])
     without.get("extensions", {}).pop("record-keys/v1", None)
     plain = verify_bundle(without, strict=True, candidate_keys=keys)
-    assert plain.records[0].signature == VERDICTS[case["producer_signature_without_kind"]]
+    assert {r.signature for r in plain.records} == {VERDICTS[case["producer_signature_without_kind"]]}
     assert plain.record_keys is None
