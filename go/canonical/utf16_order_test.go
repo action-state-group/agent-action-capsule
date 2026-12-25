@@ -36,7 +36,7 @@ var (
 		{name: "ascii_equal", a: "format_version", b: "format_version"},
 		{name: "ascii_prefix", a: "chain", b: "chain_id"},
 		{name: "astral_low_surr", a: "prefix_\U0001F600_a", b: "prefix_\U0001F601_a"},
-		{name: "astral_vs_bmp_high", a: "prefix_\U00010FFFF", b: "prefix_\uE000"},
+		{name: "astral_vs_bmp_high", a: "prefix_\U0010FFFF", b: "prefix_\uE000"},
 		{name: "invalid_lone", a: "\x80", b: "\xff"},
 		{name: "invalid_cesu8", a: "\xed\xa0\x80", b: "\U00010000"},
 		{name: "ascii_then_invalid", a: "key_\x80", b: "key_\uE000"},
@@ -68,7 +68,8 @@ var utf16OrderCorpus = []string{
 	"prefix_\uD7FF",
 	"prefix_\U00010000",
 	"prefix_\U00010001",
-	"prefix_\U00010FFFF",
+	"prefix_\U0010FFFE",
+	"prefix_\U0010FFFF",
 	"prefix_\uE000",
 	"prefix_\uFFFD",
 	"prefix_\uFFFF",
@@ -87,7 +88,8 @@ var utf16OrderCorpus = []string{
 	"😀", // U+1F600 (\ud83d\ude00)
 	"\U0001F600a",
 	"\U0001F601",
-	"\U00010FFFF",
+	"\U0010FFFE",
+	"\U0010FFFF",
 	"\uE000",
 	"\ufb33",
 	"\uFFFD",
@@ -153,10 +155,17 @@ func TestCompareUTF16OrderMatchesOracle(t *testing.T) {
 
 	// Exact UTF-8 vs UTF-16 inversion boundary:
 	// BMP < 0xD800 < astral 0x10000..0x10FFFF < BMP 0xE000..0xFFFF.
+	if got := []rune("\U0010FFFE"); len(got) != 1 || got[0] != 0x10FFFE {
+		t.Fatalf("expected single rune U+10FFFE, got %U", got)
+	}
+	if got := []rune("\U0010FFFF"); len(got) != 1 || got[0] != 0x10FFFF {
+		t.Fatalf("expected single rune U+10FFFF, got %U", got)
+	}
 	assertStrictOrder(t, "utf8_utf16_inversion", []string{
 		"\uD7FF",
 		"\U00010000",
-		"\U00010FFFF",
+		"\U0010FFFE",
+		"\U0010FFFF",
 		"\uE000",
 		"\uFFFD",
 		"\uFFFF",
@@ -289,7 +298,8 @@ func FuzzCompareUTF16Order(f *testing.F) {
 		{"€", "😀"},
 		{"😀", "\ufb33"},
 		{"\uD7FF", "\U00010000"},
-		{"\U00010FFFF", "\uE000"},
+		{"\U0010FFFE", "\U0010FFFF"},
+		{"\U0010FFFF", "\uE000"},
 		{"\uE000", "\uFFFD"},
 		{"\uFFFD", "\uFFFF"},
 		{"\U00010000", "\U00010001"},
@@ -370,7 +380,7 @@ func nonASCIIAstralMap() map[string]interface{} {
 		"\U00010000":            "astral-min",
 		"\U00010000a":           "astral-min-a",
 		"\U00010001":            "astral-next",
-		"\U00010FFFF":           "astral-max",
+		"\U0010FFFF":            "astral-max",
 		"\uE000":                "pua-min",
 		"\uFFFD":                "replacement",
 		"\uFFFF":                "bmp-max",
