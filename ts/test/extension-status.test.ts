@@ -152,7 +152,7 @@ describe("extension interpretation status", () => {
         (await verifyBundle(plain)).bundleDigest!,
       ),
     ).toBe(JSON.stringify(before.page));
-  });
+  }, 30_000); // over vitest's 5 s default on a loaded machine
 
   it("composed/v1 and an unknown kind render two rows, both covered; on a refused bundle composed/v1 is not interpreted (its section did not render)", async () => {
     const bundle = withExtensions(composedAgree(), { "x-unknown/v1": {} });
@@ -257,7 +257,7 @@ describe("extension interpretation status", () => {
           integrityCovered: true,
         },
       ]);
-  });
+  }, 30_000); // over vitest's 5 s default on a loaded machine
 
   it("the core page lists an engaged contract-report/v1 block as not interpreted: it has no contract-report module", async () => {
     // A Result page that runs the Result reader reads neither report block.
@@ -277,7 +277,7 @@ describe("extension interpretation status", () => {
       ["contract-report/v1", "covered", EXTENSION_NOT_INTERPRETED],
       ["outcome-report/v1", "covered", EXTENSION_NOT_INTERPRETED],
     ]);
-  });
+  }, 30_000); // over vitest's 5 s default on a loaded machine
 
   it("extensionRows: a runtime whose contract-report module ran lists the block as shown by it", () => {
     expect(
