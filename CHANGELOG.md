@@ -12,7 +12,7 @@ each says which tags it matches.
 
 ## Unreleased
 
-## python 0.26.0 — 2026-12-24
+## python 0.26.0 — 2026-12-25
 
 Tag `python/v0.26.0`. Every change to `python/` after `python/v0.25.0`, and the entries since then that changed no package directory. Python changes that are listed with their other languages are under `ts 0.24.0` and `go 0.35.0` below.
 
