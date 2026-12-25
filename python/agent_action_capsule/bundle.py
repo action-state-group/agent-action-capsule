@@ -18,7 +18,8 @@ import hashlib
 import inspect
 import json
 import re
-from collections.abc import Mapping, Sequence
+import warnings
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
@@ -1692,7 +1693,7 @@ class ProofSource(Protocol):
 
 
 #: Extension kinds this package owns; ``extensions`` cannot set them.
-_OWNED_EXTENSIONS = ("producer-key/v1", "composed/v1")
+_OWNED_EXTENSIONS = ("producer-key/v1", "composed/v1", "record-keys/v1")
 _PAYLOADS_MODES = ("all", "selected")
 
 
@@ -1955,6 +1956,7 @@ def build_evidence_bundle(
     carry_non_record_leaves: bool = False,
     candidate_keys: Sequence[Any] | None = None,
     checkpoint_keys: Sequence[Any] | None = None,
+    left_out_record_keys: Callable[[list[str]], None] | None = None,
 ) -> dict[str, Any]:
     """Build an Evidence Bundle around ``root`` from ``source``.
 
@@ -1983,7 +1985,10 @@ def build_evidence_bundle(
     stored ML-DSA envelope that does not verify under one of them (or that this
     runtime cannot check) is refused. A signature that verifies shows a key
     the caller supplied, not that the key belongs to any named signer. Ed25519
-    records need no key.
+    records need no key. Each ML-DSA key a carried record's signature names
+    goes into the Bundle's ``record-keys/v1`` block, at most 16; the ``kid``
+    of each one left out is given to ``left_out_record_keys``, or warned of
+    without it.
 
     ``checkpoint_keys`` are the keys trusted to sign the source's checkpoint,
     as in ``verify_bundle``: required for an ML-DSA checkpoint, each bound to
@@ -2125,7 +2130,7 @@ def build_evidence_bundle(
         bundle["extensions"] = copy.deepcopy(extensions)
     if verification is not None:
         bundle["verification"] = copy.deepcopy(dict(verification))
-    return _self_checked(bundle, candidate_keys, checkpoint_keys)
+    return _checked_with_record_keys(bundle, left_out_record_keys, candidate_keys, checkpoint_keys)
 
 
 def _padding_content(source: Any, seq: int, leaf_hex: str) -> dict[str, Any] | None:
@@ -2152,6 +2157,26 @@ def _padding_content(source: Any, seq: int, leaf_hex: str) -> dict[str, Any] | N
     return copy.deepcopy(dict(content))
 
 
+def _checked_with_record_keys(
+    bundle: dict[str, Any],
+    report: Callable[[list[str]], None] | None,
+    candidate_keys: Sequence[Any],
+    checkpoint_keys: Sequence[Any] | None = None,
+) -> dict[str, Any]:
+    """Add record-keys/v1, self-check, and only then tell the caller which keys
+    were left out: nothing done there can change what was checked."""
+    from .record_keys import add_record_keys
+
+    left_out = add_record_keys(bundle, candidate_keys)
+    checked = _self_checked(bundle, candidate_keys, checkpoint_keys)
+    if left_out:
+        if report is not None:
+            report(left_out)
+        else:
+            warnings.warn(f"record-keys/v1 holds 16 keys; left out: {', '.join(left_out)}", stacklevel=3)
+    return checked
+
+
 def _self_checked(
     bundle: dict[str, Any], candidate_keys: Sequence[Any], checkpoint_keys: Sequence[Any] | None = None
 ) -> dict[str, Any]:
@@ -2175,6 +2200,7 @@ def build_unproven_bundle(
     disclosures: Mapping[str, Mapping[str, Any]] | None = None,
     suppressed_fields: Sequence[str] = (),
     candidate_keys: Sequence[Any] | None = None,
+    left_out_record_keys: Callable[[list[str]], None] | None = None,
 ) -> dict[str, Any]:
     """An Evidence Bundle with no log proof: no checkpoint and no certificate,
     for Capsules that belong to no log. Every given record is carried; the
@@ -2187,7 +2213,9 @@ def build_unproven_bundle(
     key that verifies it. A record whose signature does not verify under them is
     refused. One whose ``kid`` none of them matches, while its ``key_id`` could
     name that key, or one this runtime cannot check, is carried as
-    ``unchecked``, and ``verify_bundle`` never counts it as a pass."""
+    ``unchecked``, and ``verify_bundle`` never counts it as a pass.
+
+    ``record-keys/v1`` is written as in :func:`build_evidence_bundle`."""
     candidate_keys = tuple(candidate_keys or ())
     disclosures = {k: dict(v) if isinstance(v, Mapping) else v for k, v in (disclosures or {}).items()}
     _check_options(closure_depth, disclosures, suppressed_fields, None, {})
@@ -2213,4 +2241,4 @@ def build_unproven_bundle(
     }
     if disclosures:
         bundle["disclosures"] = copy.deepcopy(disclosures)
-    return _self_checked(bundle, candidate_keys)
+    return _checked_with_record_keys(bundle, left_out_record_keys, candidate_keys)
