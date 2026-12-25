@@ -1,0 +1,43 @@
+"""Every case of vectors/bundle/record-keys/ is read as it states."""
+
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+from agent_action_capsule import cosekey
+from agent_action_capsule.bundle import verify_bundle
+from agent_action_capsule.producer_envelope import AUTHORED, INVALID, UNCHECKED
+
+VECTORS = Path(__file__).resolve().parents[2] / "vectors" / "bundle" / "record-keys" / "vectors.json"
+CORPUS = json.loads(VECTORS.read_text(encoding="utf-8"))
+VERDICTS = {"verified": AUTHORED, "not checked": UNCHECKED, "does not verify": INVALID}
+
+
+def test_has_the_cases_it_counts():
+    assert CORPUS["count"] == len(CORPUS["cases"]) > 0
+
+
+@pytest.mark.parametrize("case", CORPUS["cases"], ids=lambda case: case["id"])
+def test_vector(case):
+    pytest.importorskip("cryptography.hazmat.primitives.asymmetric.mldsa")
+    keys = [cosekey.parse(bytes.fromhex(text)) for text in case["caller_keys"]]
+    result = verify_bundle(case["bundle"], strict=True, candidate_keys=keys)
+    expect = case["expect"]
+    [record] = result.records
+    assert record.signature == VERDICTS[expect["producer_signature"]], record.messages
+    assert record.key_source == expect.get("key_source")
+    report = result.record_keys
+    ignored = [{"index": i.index, "reason": i.reason} for i in report.ignored] if report else []
+    assert ignored == expect["ignored"]
+    assert bool(report and report.malformed_block) == expect["malformed_block"]
+    for extension in result.extensions:
+        if extension.kind == "record-keys/v1":
+            assert extension.status == ("uninterpreted" if expect["malformed_block"] else "interpreted")
+
+    without = copy.deepcopy(case["bundle"])
+    without.get("extensions", {}).pop("record-keys/v1", None)
+    plain = verify_bundle(without, strict=True, candidate_keys=keys)
+    assert plain.records[0].signature == VERDICTS[case["producer_signature_without_kind"]]
+    assert plain.record_keys is None

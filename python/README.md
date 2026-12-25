@@ -141,10 +141,13 @@ A record signed with ML-DSA (-49, -50) names its key only by thumbprint:
 `verify_bundle(bundle, strict=True, candidate_keys=keys)` takes the candidate
 COSE_Key public keys (`agent_action_capsule.cosekey.parse`) from the caller, as
 does `ComposedOptions(candidate_keys=keys)` for `verify_composed`. For such a
-record, `authored` means verified with a key the caller supplied: the signature
-matches that key, not that the key belongs to any named signer. A signature this
-runtime cannot check is `unchecked`, never a pass. A Bundle does not carry
-ML-DSA public keys: the caller supplies them (agent-action-capsule#842).
+record, `authored` means the signature matches a key the caller supplied, or one
+the Bundle carries, not that the key belongs to any named signer. A signature
+this runtime cannot check is `unchecked`, never a pass. A Bundle may carry the
+keys in a `record-keys/v1` extension, which the strict reading uses:
+`records[].key_source` says whether a record's key came from the `caller` or the
+`bundle`, and `record_keys` reports the entries it did not use. A carried key
+takes part in no join and no trust decision.
 
 The Bundle producers take the same keys.
 `build_evidence_bundle(..., candidate_keys=keys)` refuses a stored ML-DSA record

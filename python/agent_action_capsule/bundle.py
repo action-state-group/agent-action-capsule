@@ -163,6 +163,10 @@ class RecordResult:
     key_id: str | None
     seq: int | None
     messages: tuple[str, ...] = ()
+    #: For an ``authored`` record under an ML-DSA key, ``caller`` or ``bundle``
+    #: (record-keys/v1). A carried key shows only that the key the record names
+    #: signed it, never whose key it is.
+    key_source: str | None = None
 
 
 @dataclass
@@ -194,6 +198,8 @@ class BundleVerificationResult:
     disclosure_claim: ClaimResult | None = None
     witnesses: ClaimResult | None = None
     records: tuple[RecordResult, ...] = ()
+    #: The record-keys/v1 block's report; ``None`` when there is no block.
+    record_keys: Any = None
     witness_receipts: tuple[WitnessReceiptResult, ...] = ()
     signed_checkpoint: dict[str, Any] = field(default_factory=dict)
     """The signed checkpoint's own fields (from ``checkpoint.cose``) plus the
@@ -369,8 +375,9 @@ def verify_bundle(
     ML-DSA-65 (-49) or ML-DSA-87 (-50), used for strict record signatures and
     for the signatures a ``composed/v1`` extension derives from; when given
     (an empty list included), they replace ``composed_options.candidate_keys``. For such a record,
-    ``authored`` means verified with a key the caller supplied: the signature
-    matches that key, not that the key belongs to any named signer.
+    ``authored`` means the signature matches a key the caller supplied, or, in
+    the strict reading, one the Bundle carries in ``record-keys/v1``, not that
+    the key belongs to any named signer.
 
     ``checkpoint_keys`` are the keys the caller trusts to sign checkpoints
     (``cll.checkpoint.sigprofile.TrustedKey``, each bound to one log), needed
@@ -528,7 +535,8 @@ def _apply_strict(
     checkpoint_keys: Sequence[Any] | None,
 ) -> None:
     from .parent_witness import PARENT_LOG_WITNESS_KIND, verify_parent_log_witness
-    from .producer_envelope import INVALID, UNCHECKED, UNCLAIMED, verify_record_signature
+    from .producer_envelope import AUTHORED, INVALID, UNCHECKED, UNCLAIMED, verify_record_signature
+    from .record_keys import RECORD_KEYS_KIND, read_record_keys, record_keys_for
     from .witness import verify_witness_receipts
 
     if bundle.get("bundle_kind") != BUNDLE_KIND or bundle.get("bundle_version") != "2":
@@ -543,11 +551,13 @@ def _apply_strict(
     seqs = _membership_seqs(bundle)
     records: list[RecordResult] = []
     seen: set[str] = set()
+    carried, result.record_keys = read_record_keys(bundle)
     for record in raw_records:
         if not isinstance(record, Mapping):
             continue
         cid = record.get("capsule_id") if isinstance(record.get("capsule_id"), str) else ""
-        verdict, messages = verify_record_signature(dict(record), candidate_keys)
+        keys, source = record_keys_for(record, candidate_keys, carried)
+        verdict, messages = verify_record_signature(dict(record), keys)
         # A repeated capsule_id is a second record the plain verifier skipped.
         aac = result.capsule_results.get(cid) if cid not in seen else None
         seen.add(cid)
@@ -560,6 +570,8 @@ def _apply_strict(
                 key_id=key_id if isinstance(key_id, str) else None,
                 seq=seqs.get(cid),
                 messages=tuple(messages),
+                # Authored under an ML-DSA kid: an EdDSA envelope names no thumbprint.
+                key_source=source if verdict == AUTHORED else None,
             )
         )
     result.records = tuple(records)
@@ -637,6 +649,12 @@ def _apply_strict(
         )
         result.extensions = [
             ExtensionResult(e.kind, result.parent_witness.status) if e.kind == PARENT_LOG_WITNESS_KIND else e
+            for e in result.extensions
+        ]
+    # This reading applies a well-formed record-keys/v1 block.
+    if result.record_keys is not None and not result.record_keys.malformed_block:
+        result.extensions = [
+            ExtensionResult(e.kind, "interpreted") if e.kind == RECORD_KEYS_KIND else e
             for e in result.extensions
         ]
     if authenticated:
@@ -1966,7 +1984,7 @@ def build_evidence_bundle(
     stored ML-DSA envelope that does not verify under one of them (or that this
     runtime cannot check) is refused. A signature that verifies shows a key
     the caller supplied, not that the key belongs to any named signer. Ed25519
-    records need no key. The Bundle does not carry the keys.
+    records need no key.
 
     ``checkpoint_keys`` are the keys trusted to sign the source's checkpoint,
     as in ``verify_bundle``: required for an ML-DSA checkpoint, each bound to

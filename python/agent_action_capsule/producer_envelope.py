@@ -369,6 +369,24 @@ def _protected_alg(envelope: bytes) -> int | None:
     return alg if type(alg) is int else None
 
 
+def envelope_header(envelope: bytes) -> tuple[int, bytes] | None:
+    """The protected ``alg`` and ``kid`` of an envelope of this profile's shape.
+
+    It verifies nothing and never raises.
+    """
+    try:
+        if _untagged(envelope):
+            return None
+        parts = strict_decode(envelope).value
+        if len(parts) != 4 or parts[1] != {}:
+            return None
+        protected = cbor2.loads(parts[0])
+        alg, kid = protected.get(1), protected.get(4)
+    except Exception:  # hostile bytes: whatever the decoder raises, no header
+        return None
+    return (alg, kid) if type(alg) is int and isinstance(kid, bytes) else None
+
+
 def _key_id_could_bind(key_id: bytes, kid: bytes | None, alg: int | None) -> bool:
     """Whether ``key_id`` could name the key ``kid`` names, with no key to check.
 
