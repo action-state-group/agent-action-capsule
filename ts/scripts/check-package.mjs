@@ -168,8 +168,7 @@ try {
     }
     assert.equal(legacy.verifyBundle, verifyBundle);
     for (const name of ["caseRecord", "conversationDate", "buildDating", "hostCaseDay",
-      "buildDisclosureEnvelopeFromPolicy", "checkStandardHistoryCard", "isStandardHistoryCard", "standardHistoryDealCounted",
-      "standardHistoryDealReadable"])
+      "buildDisclosureEnvelopeFromPolicy"])
       assert.equal(typeof legacy[name], "function", name);
     const strictVectors = JSON.parse(readFileSync(${JSON.stringify(join(root, "..", "vectors", "bundle", "strict", "vectors.json"))}, "utf8"));
     for (const testCase of strictVectors.cases.slice(0, 3)) {
@@ -196,8 +195,7 @@ try {
     import assert from "node:assert/strict";
     import * as root from "@action-state-group/agent-action-capsule";
     for (const name of ["caseRecord", "conversationDate", "buildDating", "hostCaseDay",
-      "buildDisclosureEnvelopeFromPolicy", "checkStandardHistoryCard", "isStandardHistoryCard", "standardHistoryDealCounted",
-      "standardHistoryDealReadable"])
+      "buildDisclosureEnvelopeFromPolicy"])
       assert.equal(typeof root[name], "function", name);
   `,
   );

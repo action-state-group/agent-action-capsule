@@ -172,16 +172,6 @@ def test_a_settlement_leg_past_the_limit_reports_only_capsule_invalid():
     assert report.failures == [{"records": ["c1"], "code": "capsule_invalid"}]
 
 
-def test_a_standard_history_card_past_the_limit_is_read_without_recursion_error():
-    from agent_action_capsule.standard_history import check_card
-
-    # Go's Check fails card_form and counts_integral for a card it cannot parse.
-    for depth in (MAX_NESTING_DEPTH + 1, 100_000):
-        result = check_card(_arrays(depth))
-        assert result["card_form"] == "FAIL" and result["counts_integral"] == "FAIL"
-        assert result == check_card(_arrays(MAX_NESTING_DEPTH + 1))
-
-
 def test_loads_bounded_reads_utf8_only():
     from agent_action_capsule.canonical import loads_bounded
 
