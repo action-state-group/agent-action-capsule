@@ -191,6 +191,12 @@ func namesMLDSA(data []byte) bool {
 	return known && alg != COSEAlgorithmEdDSA
 }
 
+// ProtectedAlg returns the protected alg header of a producer envelope, when
+// it is one this package knows. It verifies nothing.
+func ProtectedAlg(data []byte) (int64, bool) {
+	return protectedAlg(data)
+}
+
 // protectedAlg is an envelope's protected alg, when it is one this profile
 // knows; it verifies nothing.
 func protectedAlg(data []byte) (int64, bool) {
