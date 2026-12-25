@@ -1,5 +1,0 @@
-- **Breaking.** The Standard History card code is removed: the Go package `go/standardhistory`, the Python module `agent_action_capsule.standard_history` and the TypeScript exports of `standard-history-reader` (among them `checkStandardHistoryCard` and `isStandardHistoryCard`). The company that owns the specification keeps its own copy. ([#866](https://github.com/action-state-group/agent-action-capsule/issues/866))
-  - The last versions that carry it, which stay installable: Go `go/v0.36.0`, PyPI `agent-action-capsule` 0.26.0 and npm `@action-state-group/agent-action-capsule` 0.25.0.
-  - Go: import `github.com/action-state-group/actionstate/deal/go/standardhistory`, which has the same exported names.
-  - Python: import `actionstate_deal.standard_history_card`, from the `actionstate-deal` package.
-  - TypeScript: `checkCard` in `@action-state-group/capsule-viewer`. It is not a drop-in replacement: its name and signature differ from those of `checkStandardHistoryCard`.
