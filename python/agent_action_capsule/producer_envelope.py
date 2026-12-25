@@ -13,7 +13,6 @@ cryptographic self-attestation verdict.
 """
 from __future__ import annotations
 
-
 import inspect
 import re
 from collections.abc import Sequence
