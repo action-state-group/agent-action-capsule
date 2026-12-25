@@ -3108,7 +3108,8 @@ export interface BuildEvidenceBundleOptions {
   readonly candidateKeys?: readonly CoseKey[];
   /**
    * Given the `kid` of each named key that did not fit in `record-keys/v1`,
-   * after the Bundle has checked itself.
+   * after the Bundle has checked itself. Without it, they go to
+   * `console.warn`.
    */
   readonly leftOutRecordKeys?: (kids: readonly string[]) => void;
   /**
@@ -3853,7 +3854,14 @@ async function checkedWithRecordKeys(
     candidateKeys,
     checkpointKeys,
   );
-  if (added.leftOut.length) report?.(added.leftOut);
+  if (added.leftOut.length) {
+    // The caller is always told: to the console when it takes no callback.
+    if (report) report(added.leftOut);
+    else
+      console.warn(
+        `record-keys/v1 holds 16 keys; left out: ${added.leftOut.join(", ")}`,
+      );
+  }
   return checked;
 }
 

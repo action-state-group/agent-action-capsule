@@ -6,7 +6,7 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   buildEvidenceBundle,
@@ -128,6 +128,20 @@ describe.runIf(capable)("record-keys/v1 from the Bundle producers", () => {
     expect(left).toEqual([[signed[16]!.record.key_id]]);
     const read = await verifyBundle(built, { strict: true });
     expect(read.strict.records[16]!.signature).toBe("unchecked");
+  });
+
+  it("warns of the keys left out when given no callback", async () => {
+    const signed = await seventeen();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await buildUnprovenBundle(
+      signed.map((s) => s.record),
+      {
+        root: signed[0]!.record.capsule_id as string,
+        candidateKeys: signed.map((s) => s.key),
+      },
+    );
+    expect(warn.mock.calls.join()).toContain(signed[16]!.record.key_id);
+    warn.mockRestore();
   });
 
   it("reports nothing when it refuses the Bundle", async () => {

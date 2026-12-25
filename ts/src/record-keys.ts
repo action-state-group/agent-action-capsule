@@ -56,7 +56,10 @@ function unhex(value: unknown, limit: number): Uint8Array | undefined {
 function headerOf(
   record: unknown,
 ): { alg: number; kid: Uint8Array } | undefined {
-  const signature = object(record)?.signature;
+  const given = object(record);
+  // Its own member, as the verifier reads it.
+  const signature =
+    given && Object.hasOwn(given, "signature") ? given.signature : undefined;
   if (typeof signature !== "string" || signature.length > MAX_ENVELOPE_HEX)
     return undefined;
   // A record's signature may be in either case of hex.
@@ -217,15 +220,10 @@ export async function addRecordKeys<T extends Record<string, unknown>>(
     if (entries.length < MAX_RECORD_KEYS) entries.push(text);
     else leftOut.push(hex(header.kid));
   }
-  if (entries.length === 0) return { bundle, leftOut };
-  return {
-    bundle: {
-      ...bundle,
-      extensions: {
-        ...(object(bundle.extensions) ?? {}),
-        [RECORD_KEYS_V1]: { cose_keys: entries },
-      },
-    },
-    leftOut,
-  };
+  // The producer owns the block: one a caller slipped in is dropped.
+  const extensions = { ...(object(bundle.extensions) ?? {}) };
+  delete extensions[RECORD_KEYS_V1];
+  if (entries.length) extensions[RECORD_KEYS_V1] = { cose_keys: entries };
+  if (Object.keys(extensions).length === 0) return { bundle, leftOut };
+  return { bundle: { ...bundle, extensions }, leftOut };
 }
