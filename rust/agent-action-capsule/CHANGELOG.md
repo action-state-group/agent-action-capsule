@@ -17,8 +17,6 @@
 - The crate verifies a person signature (`spec/person-signature-v0.md` §6) behind the new
   `person-signature` feature: `person_signature::verify_person_signatures` (#1108).
 
-- The canonicalizer's float and unsafe-integer errors name the field's JSON path (`float at $.a.b[1]: ...`); before, the path was empty. A member name that is empty or holds `.`, `[`, `]`, a quote, a backslash or a control character is written quoted (`$["a.b"]`). The same holds in Go (`go/canonical`). ([capsule-evidence#1204](https://github.com/action-state-group/capsule-evidence/issues/1204))
-
 ## 0.22.0 — 2026-12-21
 
 Tag `crates/agent-action-capsule-v0.22.0`. Everything after `crates/agent-action-capsule-v0.21.0`. Pull requests: #1045, #1047, #1065, #1074.
