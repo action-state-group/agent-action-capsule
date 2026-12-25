@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"sort"
 	"strconv"
 	"strings"
@@ -326,8 +327,8 @@ type BuildOptions struct {
 	// Each one a carried record's signature names goes into the Bundle's
 	// record-keys/v1 block, at most 16.
 	CandidateKeys []cosekey.Key
-	// LeftOutRecordKeys, when set, is given the kid of each named key that
-	// did not fit in record-keys/v1.
+	// LeftOutRecordKeys is given the kid of each named key that did not fit in
+	// record-keys/v1; without it they go to the log.
 	LeftOutRecordKeys func(keyIDs []string)
 	// CheckpointKeys are the signers trusted to sign the source's checkpoint
 	// (see Options.CheckpointKeys). An ML-DSA checkpoint needs its signer.
@@ -911,8 +912,13 @@ func decodeRecord(capsuleID string, stored StoredRecord, keys []cosekey.Key) (ma
 func checkedWithRecordKeys(bundle map[string]interface{}, opts Options, report func([]string)) (map[string]interface{}, error) {
 	leftOut := addRecordKeys(bundle, opts.CandidateKeys)
 	checked, err := selfChecked(bundle, opts)
-	if err == nil && len(leftOut) != 0 && report != nil {
-		report(leftOut)
+	if err == nil && len(leftOut) != 0 {
+		// The caller is always told: to the log when it takes no callback.
+		if report != nil {
+			report(leftOut)
+		} else {
+			log.Printf("record-keys/v1 holds %d keys; left out: %s", maxRecordKeys, strings.Join(leftOut, ", "))
+		}
 	}
 	return checked, err
 }

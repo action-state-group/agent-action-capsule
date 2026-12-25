@@ -1,9 +1,12 @@
 package bundle
 
 import (
+	"bytes"
 	"crypto"
 	"encoding/hex"
 	"fmt"
+	"log"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -72,6 +75,22 @@ func TestProducerAboveTheKeyLimit(t *testing.T) {
 	result := VerifyStrict(built, StrictOptions{})
 	assert.False(t, result.RecordKeys.MalformedBlock)
 	assert.Equal(t, envelope.Unchecked, result.Records[last].Signature)
+}
+
+func TestProducerLogsTheKeysLeftOutWithoutACallback(t *testing.T) {
+	var records []map[string]interface{}
+	var keys []cosekey.Key
+	var root string
+	for i := 0; i < maxRecordKeys+1; i++ {
+		r := newMLDSARecord(t, byte(i+1))
+		records, keys, root = append(records, r.record), append(keys, r.key), r.id
+	}
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	defer log.SetOutput(os.Stderr)
+	_, err := BuildUnprovenBundle(records, root, UnprovenOptions{CandidateKeys: keys})
+	require.NoError(t, err)
+	assert.Contains(t, logged.String(), records[maxRecordKeys]["key_id"].(string))
 }
 
 func TestProducerReportsNothingWhenItRefuses(t *testing.T) {
