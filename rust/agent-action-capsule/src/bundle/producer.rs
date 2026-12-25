@@ -808,7 +808,9 @@ pub fn build_evidence_bundle<S: ProofSource + ?Sized>(
 /// refused. Its `key_id` is written as the thumbprint its envelope's `kid`
 /// carries, and the self-check runs with the same keys
 /// ([`super::verify_bundle_strict_with_keys`]). The keys are the caller's to
-/// trust; this function writes none into the Bundle.
+/// trust. Each one a carried record's signature names goes into the Bundle's
+/// `record-keys/v1` block, at most 16
+/// ([`BuildOptions::left_out_record_keys`]).
 pub fn build_evidence_bundle_with_keys<S: ProofSource + ?Sized>(
     source: &S,
     options: &BuildOptions,

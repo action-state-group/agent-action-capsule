@@ -70,6 +70,17 @@ fn only_named_keys_in_record_order() {
 }
 
 #[test]
+fn a_key_two_records_share_is_written_once() {
+    let (mut records, keys) = signed(2);
+    let id = records[1]["capsule_id"].as_str().unwrap().to_string();
+    let (envelope, _, kid) = mldsa_envelope(-49, 1, ThumbprintHash::Sha256, &id);
+    records[1]["signature"] = json!(hex::encode(envelope));
+    records[1]["key_id"] = json!(hex::encode(kid));
+    let built = build_unproven_bundle_with_keys(&records, &options(&records), &keys[..1]).unwrap();
+    assert_eq!(entries(&built), keys[..1].to_vec());
+}
+
+#[test]
 fn the_first_16_are_carried_and_the_rest_reported() {
     let (records, keys) = signed(17);
     let reversed: Vec<_> = keys.iter().rev().cloned().collect();
