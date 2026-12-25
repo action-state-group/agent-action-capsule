@@ -15,6 +15,7 @@ import {
 } from "../src/bundle.js";
 import { coseKeyThumbprint } from "../src/cosekey.js";
 import { probeMlDsaNative } from "../src/json.js";
+import { addRecordKeys } from "../src/record-keys.js";
 import type { CoseKey } from "../src/producer-envelope-verification.js";
 import {
   CONTENT_TYPE,
@@ -168,6 +169,14 @@ describe.runIf(capable)("record-keys/v1 from the Bundle producers", () => {
     const root = one.record.capsule_id as string;
     const built = await buildUnprovenBundle([one.record], { root });
     expect(built.extensions).toBeUndefined();
+  });
+
+  it("drops a block it did not build", async () => {
+    const added = await addRecordKeys(
+      { records: [], extensions: { "record-keys/v1": {} } },
+      [],
+    );
+    expect(Object.hasOwn(added.bundle, "extensions")).toBe(false);
   });
 
   it("refuses a caller's block", async () => {

@@ -221,9 +221,13 @@ export async function addRecordKeys<T extends Record<string, unknown>>(
     else leftOut.push(hex(header.kid));
   }
   // The producer owns the block: one a caller slipped in is dropped.
-  const extensions = { ...(object(bundle.extensions) ?? {}) };
+  const out: Record<string, unknown> = { ...bundle };
+  const extensions = {
+    ...(Object.hasOwn(out, "extensions") ? object(out.extensions) : undefined),
+  };
   delete extensions[RECORD_KEYS_V1];
   if (entries.length) extensions[RECORD_KEYS_V1] = { cose_keys: entries };
-  if (Object.keys(extensions).length === 0) return { bundle, leftOut };
-  return { bundle: { ...bundle, extensions }, leftOut };
+  if (Object.keys(extensions).length) out.extensions = extensions;
+  else delete out.extensions;
+  return { bundle: out as T, leftOut };
 }
