@@ -211,7 +211,8 @@ fn too_deep(base: VerificationResult) -> StrictVerificationResult {
 /// (`INVALID`).
 ///
 /// It takes no candidate keys, so an ML-DSA (-49, -50) record signature is
-/// `invalid` here; see [`verify_bundle_strict_with_keys`].
+/// checked only under a key the Bundle carries in `record-keys/v1`; see
+/// [`verify_bundle_strict_with_keys`].
 pub fn verify_bundle_strict(value: &Value, options: &StrictOptions) -> StrictVerificationResult {
     verify_bundle_strict_with_keys(value, options, &[])
 }
@@ -224,11 +225,10 @@ pub fn verify_bundle_strict(value: &Value, options: &StrictOptions) -> StrictVer
 /// record signatures only, including the root records a `composed/v1` join
 /// reads ([`super::verify_composed_with_keys`]).
 ///
-/// For such a record, [`envelope::AUTHORED`] means verified with a key the
-/// caller supplied: the signature matches that key, not that the key belongs
-/// to any named signer. This function takes them from the caller. The Bundle
-/// carries no ML-DSA public keys: the caller supplies them
-/// (agent-action-capsule#842).
+/// For such a record, [`envelope::AUTHORED`] means the signature matches a key
+/// the caller supplied or one the Bundle carries in `record-keys/v1`
+/// ([`RecordResult::key_source`] says which), not that the key belongs to any
+/// named signer.
 pub fn verify_bundle_strict_with_keys(
     value: &Value,
     options: &StrictOptions,

@@ -96,5 +96,59 @@ fn record_keys_vectors() {
             "{id}"
         );
         assert!(plain.record_keys.is_none(), "{id}");
+
+        // The block changes the signatures claim and nothing else: no other
+        // claim, join, witness or signer comparison.
+        let others = |claims: &[(&'static str, _)]| {
+            claims
+                .iter()
+                .filter(|(name, _)| *name != "signatures")
+                .map(|claim| format!("{claim:?}"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(others(&result.claims), others(&plain.claims), "{id}");
+        assert_eq!(
+            result.signer_matches_checkpoint, plain.signer_matches_checkpoint,
+            "{id}"
+        );
+        assert_eq!(
+            format!("{:?}", result.witnesses),
+            format!("{:?}", plain.witnesses),
+            "{id}"
+        );
+        assert_eq!(
+            format!("{:?}", result.base.graph_closure),
+            format!("{:?}", plain.base.graph_closure),
+            "{id}"
+        );
     }
+}
+
+/// A carried key counts only for the record that names it.
+#[test]
+fn a_carried_key_grades_only_its_own_record() {
+    let corpus: Value = serde_json::from_str(include_str!(
+        "../../../vectors/bundle/record-keys/vectors.json"
+    ))
+    .unwrap();
+    let case = corpus["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "carried-key")
+        .unwrap();
+    let mut bundle = case["bundle"].clone();
+    let mut unsigned = bundle["records"][0].clone();
+    let members = unsigned.as_object_mut().unwrap();
+    members.remove("signature");
+    members.remove("key_id");
+    bundle["records"].as_array_mut().unwrap().push(unsigned);
+    let result = verify_bundle_strict_with_keys(&bundle, &StrictOptions::default(), &[]);
+    let [signed, other] = result.records.as_slice() else {
+        panic!("two records expected");
+    };
+    assert_eq!(signed.signature, envelope::AUTHORED);
+    assert_eq!(signed.key_source, Some(KeySource::Bundle));
+    assert_eq!(other.signature, envelope::UNCLAIMED);
+    assert_eq!(other.key_source, None);
 }
