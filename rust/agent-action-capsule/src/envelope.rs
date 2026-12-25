@@ -653,6 +653,13 @@ fn protected_header(data: &[u8]) -> Option<Vec<(i128, Item)>> {
     Some(decode_envelope(data).ok()?.protected)
 }
 
+/// The protected `alg` and `kid` of an envelope of this profile's shape, when
+/// the profile knows the alg. It verifies nothing.
+#[cfg(feature = "strict")]
+pub(crate) fn protected_alg_and_kid(data: &[u8]) -> Option<(i64, Vec<u8>)> {
+    Some((protected_alg(data)?, protected_kid(data)?))
+}
+
 /// Whether `key_id` could name the key an unresolved envelope's `kid` names,
 /// with no key to check: a thumbprint length its alg allows (SHA-384 for -50
 /// only), equal to `kid` under `kid`'s own hash. Under the other hash

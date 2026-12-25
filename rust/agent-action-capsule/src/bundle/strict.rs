@@ -5,6 +5,7 @@
 
 use super::category_coverage::category_coverage_fails;
 use super::parent_witness::{ParentWitnessResult, PARENT_LOG_WITNESS_KIND};
+use super::record_keys::{KeySource, Keys, RecordKeys, RECORD_KEYS_KIND};
 use super::BundleOptions;
 use super::{as_bundle_int, is_str, selected_membership, verify_bundle_with};
 use super::{CategoryInputs, ClaimResult, VerificationResult, SELECTION_PRODUCER_SELECTED};
@@ -48,6 +49,8 @@ pub struct RecordResult {
     pub seq: Option<i64>,
     /// Why the signature is invalid; not part of any contract.
     pub messages: Vec<String>,
+    /// For an `authored` record under an ML-DSA key, who supplied that key.
+    pub key_source: Option<KeySource>,
 }
 
 /// The result of [`verify_bundle_strict`].
@@ -55,7 +58,8 @@ pub struct RecordResult {
 pub struct StrictVerificationResult {
     /// The plain verifier's result ([`verify_bundle`](super::verify_bundle)), unchanged except
     /// that the `parent-log-witness/v1` entry of `extensions` carries
-    /// [`Self::parent_witness`]'s status instead of `uninterpreted`.
+    /// [`Self::parent_witness`]'s status instead of `uninterpreted`, and a
+    /// well-formed `record-keys/v1` entry is `interpreted`.
     pub base: VerificationResult,
     /// The Bundle is a JSON object of kind `evidence-bundle/v2`, version
     /// `"2"`. When it is not, `records` is the only claim. It is also false
@@ -73,6 +77,8 @@ pub struct StrictVerificationResult {
     pub witnesses: Option<ClaimResult>,
     pub witness_receipts: Vec<WitnessReceiptResult>,
     pub records: Vec<RecordResult>,
+    /// The `record-keys/v1` block's report; `None` when there is no block.
+    pub record_keys: Option<RecordKeys>,
     /// The signed checkpoint's own fields, when the `checkpoint` claim
     /// passed.
     pub signed_checkpoint: Option<SignedCheckpoint>,
@@ -143,6 +149,7 @@ fn withheld(findings: Vec<String>) -> ClaimResult {
 fn not_v2(base: VerificationResult) -> StrictVerificationResult {
     StrictVerificationResult {
         base,
+        record_keys: None,
         kind_ok: false,
         claims: vec![(
             "records",
@@ -162,6 +169,7 @@ fn too_deep(base: VerificationResult) -> StrictVerificationResult {
     let malformed = || ClaimResult::fail(vec!["bundle_malformed".to_string()]);
     StrictVerificationResult {
         base,
+        record_keys: None,
         kind_ok: false,
         claims: [
             "records",
@@ -203,7 +211,8 @@ fn too_deep(base: VerificationResult) -> StrictVerificationResult {
 /// (`INVALID`).
 ///
 /// It takes no candidate keys, so an ML-DSA (-49, -50) record signature is
-/// `invalid` here; see [`verify_bundle_strict_with_keys`].
+/// checked only under a key the Bundle carries in `record-keys/v1`; see
+/// [`verify_bundle_strict_with_keys`].
 pub fn verify_bundle_strict(value: &Value, options: &StrictOptions) -> StrictVerificationResult {
     verify_bundle_strict_with_keys(value, options, &[])
 }
@@ -216,11 +225,10 @@ pub fn verify_bundle_strict(value: &Value, options: &StrictOptions) -> StrictVer
 /// record signatures only, including the root records a `composed/v1` join
 /// reads ([`super::verify_composed_with_keys`]).
 ///
-/// For such a record, [`envelope::AUTHORED`] means verified with a key the
-/// caller supplied: the signature matches that key, not that the key belongs
-/// to any named signer. This function takes them from the caller. The Bundle
-/// carries no ML-DSA public keys: the caller supplies them
-/// (agent-action-capsule#842).
+/// For such a record, [`envelope::AUTHORED`] means the signature matches a key
+/// the caller supplied or one the Bundle carries in `record-keys/v1`
+/// ([`RecordResult::key_source`] says which), not that the key belongs to any
+/// named signer.
 pub fn verify_bundle_strict_with_keys(
     value: &Value,
     options: &StrictOptions,
@@ -279,6 +287,7 @@ fn verify_strict_inner(
         .and_then(Value::as_array)
         .map_or(&[], Vec::as_slice);
     let seqs = membership_seqs(bundle);
+    let (carried, record_keys) = Keys::read(bundle, keys);
     let mut records = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     for record in raw_records {
@@ -291,7 +300,8 @@ fn verify_strict_inner(
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
-        let (verdict, messages) = envelope::verify_record_signature_with_keys(record, keys);
+        let (verdict, messages) =
+            envelope::verify_record_signature_with_keys(record, carried.for_record(record));
         // A repeated capsule_id is a second record the plain verifier
         // skipped: its identity does not hold.
         let first = seen.insert(cid.clone());
@@ -307,6 +317,11 @@ fn verify_strict_inner(
             identity_ok,
             signature: verdict.to_string(),
             messages,
+            key_source: if verdict == envelope::AUTHORED {
+                carried.source(record)
+            } else {
+                None
+            },
         });
     }
 
@@ -439,6 +454,14 @@ fn verify_strict_inner(
         options.witness_directory,
     );
     let mut base = base;
+    // This reading applies a well-formed record-keys/v1 block.
+    if record_keys.as_ref().is_some_and(|r| !r.malformed_block) {
+        for extension in &mut base.extensions {
+            if extension.kind == RECORD_KEYS_KIND {
+                extension.status = "interpreted".to_string();
+            }
+        }
+    }
     let parent_witness = bundle
         .get("extensions")
         .and_then(Value::as_object)
@@ -468,6 +491,7 @@ fn verify_strict_inner(
 
     StrictVerificationResult {
         base,
+        record_keys,
         kind_ok: true,
         claims,
         witnesses: Some(ClaimResult {

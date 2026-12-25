@@ -291,6 +291,34 @@ const uncheckedKeys = new WeakMap<
 >();
 
 /**
+ * The protected alg and kid of an envelope, when it is one this profile knows.
+ * It verifies nothing.
+ */
+export function envelopeHeader(
+  data: Uint8Array,
+): { readonly alg: number; readonly kid: Uint8Array } | undefined {
+  try {
+    const reader = new Reader(data);
+    if (reader.byte() !== 0xd2 || reader.length(4) !== 4) return undefined;
+    const protectedBytes = reader.bytes();
+    if (reader.byte() !== 0xa0) return undefined;
+    reader.bytes();
+    reader.bytes();
+    if (reader.offset !== data.length) return undefined;
+    const headers = protectedHeaderMap(protectedBytes);
+    const item = headers.get(1n);
+    const alg =
+      typeof item === "object" && "int" in item ? Number(item.int) : undefined;
+    const kid = headers.get(4n);
+    if (alg === undefined || !ALGORITHMS.has(alg)) return undefined;
+    if (!(kid instanceof Uint8Array)) return undefined;
+    return { alg, kid: Uint8Array.from(kid) };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Verify an attached AAC Producer Envelope with platform WebCrypto, as the Go
  * verifier `envelope.VerifyWithKeys` does. EdDSA (-8) verifies under the raw
  * key in `kid`. ML-DSA-65 (-49) and ML-DSA-87 (-50) verify under the `keys`
