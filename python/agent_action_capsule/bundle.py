@@ -17,8 +17,8 @@ import copy
 import hashlib
 import inspect
 import json
+import logging
 import re
-import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
@@ -1987,7 +1987,7 @@ def build_evidence_bundle(
     the caller supplied, not that the key belongs to any named signer. Ed25519
     records need no key. Each ML-DSA key a carried record's signature names
     goes into the Bundle's ``record-keys/v1`` block, at most 16; the ``kid``
-    of each one left out is given to ``left_out_record_keys``, or warned of
+    of each one left out is given to ``left_out_record_keys``, or logged
     without it.
 
     ``checkpoint_keys`` are the keys trusted to sign the source's checkpoint,
@@ -2173,7 +2173,8 @@ def _checked_with_record_keys(
         if report is not None:
             report(left_out)
         else:
-            warnings.warn(f"record-keys/v1 holds 16 keys; left out: {', '.join(left_out)}", stacklevel=3)
+            # Logged, not warned: a repeated warning is shown only once.
+            logging.getLogger(__name__).warning("record-keys/v1 holds 16 keys; left out: %s", ", ".join(left_out))
     return checked
 
 

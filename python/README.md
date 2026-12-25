@@ -150,7 +150,7 @@ keys in a `record-keys/v1` extension, which the strict reading uses:
 takes part in no join and no trust decision.
 The builders write the block from `candidate_keys`: each ML-DSA key a carried
 record's signature names, at most 16, the rest reported to
-`left_out_record_keys` or warned of.
+`left_out_record_keys` or logged.
 
 The Bundle producers take the same keys.
 `build_evidence_bundle(..., candidate_keys=keys)` refuses a stored ML-DSA record
