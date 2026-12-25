@@ -73,9 +73,12 @@ and `bundle::verify_composed_with_keys` (for a `composed/v1` block) and the
 producers `bundle::build_evidence_bundle_with_keys` and
 `bundle::build_unproven_bundle_with_keys`. The record's `key_id` is then the hex of
 the key's RFC 9679 COSE Key Thumbprint (SHA-256, or SHA-384 for -50), not of the key itself as for Ed25519. Such a record
-verifies with a key the caller supplied, which does not show that the key
-belongs to any named signer. A Bundle does not carry
-ML-DSA public keys: the caller supplies them (agent-action-capsule#842).
+verifies with a key the caller supplied, or one the Bundle carries, which does
+not show that the key belongs to any named signer. A Bundle may carry the keys in
+a `record-keys/v1` extension, which the strict reading uses:
+`records[].key_source` says whether a record's key came from the caller or the
+Bundle, and `record_keys` reports the entries it did not use. A carried key takes
+part in no join and no trust decision.
 
 A log that signs checkpoints with ML-DSA-65 or ML-DSA-87 needs its key too:
 `bundle::verify_bundle_with_checkpoint_keys`,

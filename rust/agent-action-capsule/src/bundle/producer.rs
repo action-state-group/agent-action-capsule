@@ -798,7 +798,7 @@ pub fn build_evidence_bundle<S: ProofSource + ?Sized>(
 /// refused. Its `key_id` is written as the thumbprint its envelope's `kid`
 /// carries, and the self-check runs with the same keys
 /// ([`super::verify_bundle_strict_with_keys`]). The keys are the caller's to
-/// trust; a Bundle does not carry them (agent-action-capsule#842).
+/// trust; this function writes none into the Bundle.
 pub fn build_evidence_bundle_with_keys<S: ProofSource + ?Sized>(
     source: &S,
     options: &BuildOptions,
