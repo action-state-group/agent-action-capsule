@@ -27,6 +27,11 @@ interface Case {
     malformed_block: boolean;
     ignored: { index: number; reason: string }[];
     stamp?: "not independent" | "unresolved signer" | "invalid";
+    /** Stated instead for a Bundle of several records. */
+    records?: {
+      producer_signature: "verified" | "not checked" | "does not verify";
+      key_source?: "caller" | "bundle";
+    }[];
   };
   producer_signature_without_kind: Case["expect"]["producer_signature"];
 }
@@ -114,10 +119,13 @@ describe("record-keys/v1 vectors", () => {
         strict: true,
         candidateKeys,
       });
-      expect(strict.records).toHaveLength(1);
-      const [record] = strict.records;
-      expect(record!.signature).toBe(VERDICT[c.expect.producer_signature]);
-      expect(record!.keySource).toBe(c.expect.key_source);
+      const want = c.expect.records ?? [c.expect];
+      expect(strict.records.map((r) => r.signature)).toEqual(
+        want.map((w) => VERDICT[w.producer_signature!]),
+      );
+      expect(strict.records.map((r) => r.keySource)).toEqual(
+        want.map((w) => w.key_source),
+      );
       expect(strict.recordKeys?.ignored ?? []).toEqual(c.expect.ignored);
       expect(strict.recordKeys?.malformedBlock ?? false).toBe(
         c.expect.malformed_block,
@@ -140,8 +148,8 @@ describe("record-keys/v1 vectors", () => {
         strict: true,
         candidateKeys,
       });
-      expect(plain.strict.records[0]!.signature).toBe(
-        VERDICT[c.producer_signature_without_kind],
+      expect(new Set(plain.strict.records.map((r) => r.signature))).toEqual(
+        new Set([VERDICT[c.producer_signature_without_kind]]),
       );
       expect(plain.strict.recordKeys).toBeUndefined();
     });
