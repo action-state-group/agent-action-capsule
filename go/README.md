@@ -105,43 +105,6 @@ checkpoint are refused by name. A missing citation or an unsigned record is
 stated, not refused, and reads INCOMPLETE. `bundle.BuildUnprovenBundle` is
 the form with no log proof, for Capsules that belong to no log.
 
-## Standard history
-
-`standardhistory` derives a company card: this repository's `REGISTRY.md`
-registers none of its tokens.
-
-`standardhistory.Check(card, policy, asOf, deals)` reports the six card
-properties of the `standard_history/1` derivation (the company copy of
-`standard-history-v0.md` section 6) for a card's JSON octets, from whatever
-the caller holds beside it: a property that needs a missing input is
-`NOT_CHECKED`. `standardhistory.Derive` builds the card from the deal
-entries. `CheckAs` and `DeriveAs` do the same for a token they are given,
-`standard_history/1`, `standard_history/2`, whose card also counts deals
-with no recorded amount (`Deal.Unpriced`) in `unpriced`, in no value band, or
-`standard_history/3` (section 11), which counts each deal from its term rows
-(`Deal.Rows`, `Outcome`) in the three outcomes, counts the deals that did
-not hold that the holder remedied or whose ruling it did not honour, and
-carries the shelf log's coverage start
-(`AsOf.CoverageStartTime`), `standard_history/4` (section 12), which is
-`/3` with no deal left out for want of a witness time (`Derivation4`), or
-`standard_history/5` (section 14), which is `/4` counting every deal in the
-window, shop purchases paid up front included, in a `shop_preauth` tally
-(`Derivation5`), or `standard_history/6` (section 15), which is `/5` with the
-counts by kind added in `returns`, `condition_claims`, `deliveries` and
-`kind_not_stated` (`Derivation6`; its deal entries carry `returns`, its rows
-`kind` and `stated_by`, and its disputes `row_kind`), or `standard_history/7`
-(section 16), which is `/6` with each ruled dispute counted once as provisional
-or final as of the card's time (`Derivation7`; its disputes carry `finality`,
-`by_outcome` splits into `<outcome>_provisional` and `<outcome>_final`, and
-`condition_claims.lost` counts final losses only; `Finality` is the section
-16.1 rule), or `standard_history/8` (section 17), which is `/7` with two seller
-tallies added (`Derivation8`; its disputes carry `answer`, its deal entries
-`forums`, and its card adds `unanswered` and `agreed_forums`).
-`/1` to `/5` are at parity with the Python reference
-`agent_action_capsule.standard_history`, and `/6` to `/8` with the company's
-`evidencebook.standard_history`, and all run the company-held
-`standard-history-v0` vectors (`/7`: `vectors-7.json` and `finality-7.json`; `/8`: `vectors-8.json`).
-
 ## Controller binding v0
 
 `controllerbinding.Verify(record, times, opts)` checks one binding record
