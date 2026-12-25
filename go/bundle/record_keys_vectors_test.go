@@ -66,6 +66,15 @@ func TestRecordKeysVectors(t *testing.T) {
 			record := result.Records[0]
 			assert.Equal(t, verdicts[c.Expect.ProducerSignature], record.Signature, record.Messages)
 			assert.Equal(t, c.Expect.KeySource, record.KeySource)
+			for _, extension := range result.Extensions {
+				if extension.Kind == bundle.RecordKeysKind {
+					want := "interpreted"
+					if c.Expect.MalformedBlock {
+						want = "uninterpreted"
+					}
+					assert.Equal(t, want, extension.Status)
+				}
+			}
 
 			var got []bundle.IgnoredKey
 			malformed := false

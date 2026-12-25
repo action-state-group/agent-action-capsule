@@ -330,6 +330,16 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 		}
 	}
 
+	// This reading applies a well-formed record-keys/v1 block.
+	if result.RecordKeys != nil && !result.RecordKeys.MalformedBlock {
+		result.Extensions = slices.Clone(result.Extensions)
+		for i := range result.Extensions {
+			if result.Extensions[i].Kind == RecordKeysKind {
+				result.Extensions[i].Status = "interpreted"
+			}
+		}
+	}
+
 	if authenticated {
 		result.SignedCheckpoint = signed
 		if signed.KeyID != "" && len(result.Records) != 0 {
