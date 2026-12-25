@@ -38,7 +38,7 @@ func TestRecordKeysVectors(t *testing.T) {
 					ProducerSignature string `json:"producer_signature"`
 					KeySource         string `json:"key_source"`
 				}
-				Ignored           []struct {
+				Ignored []struct {
 					Index  int
 					Reason string
 				}
