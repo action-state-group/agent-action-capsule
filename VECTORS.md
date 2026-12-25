@@ -188,8 +188,8 @@ lists it, and these rows are not checked by CI.
 | capsule-viewer (archived) `vectors/presentation-resolution/` `descriptors.json` | capsule-viewer `spec/presentation-contract-v0.md` §4.2 | report | `f6880200f8376306bb30514fe89ff75dab627967` | 565 |
 | actionstate (formerly evidencebook) `testdata/derivation/` | `spec/interop-profile-v0.md` (derivations) | respond | `f509823c7ed34e8dc52dc2dedee7fdae9ec06d74` | 12 |
 
-capsule-engine and capsule-viewer are archived; each pinned commit above stays
-readable there. Their sets continue in
+capsule-engine and capsule-viewer are archived; the capsule-engine and
+capsule-viewer pins stay readable there. Their sets continue in
 [action-state-group/actionstate](https://github.com/action-state-group/actionstate),
 under `vectors/engine/guard/v0/` and `report/viewer/vectors/presentation-resolution/`;
 the rows keep the archived pins and counts until they are re-pinned there. The
