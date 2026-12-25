@@ -20,6 +20,12 @@ export * from "./retained-head.js";
 export * from "./contract-report.js";
 export * from "./presentation.js";
 export * from "./producer-envelope.js";
+export {
+  RECORD_KEYS_V1,
+  type IgnoredRecordKey,
+  type RecordKeySource,
+  type RecordKeysReport,
+} from "./record-keys.js";
 export * from "./registries.js";
 export * from "./report-rows.js";
 export * from "./result-root.js";

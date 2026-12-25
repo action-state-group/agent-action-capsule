@@ -112,7 +112,7 @@ All participants are expected to follow the project
 
 ## Licensing
 
-- Tooling (`capsule-emit`, `scitt-cose`, `capsule-anchor`): **Apache-2.0**.
+- Tooling (`capsule-evidence`, `scitt-cose`, `capsule-anchor`): **Apache-2.0**.
 - Specification (`agent-action-capsule`): **IETF Trust BCP 78/79**, with code
   components under the **Revised BSD License**.
 

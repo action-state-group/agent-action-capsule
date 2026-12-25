@@ -73,6 +73,13 @@ import {
 } from "./producer-envelope-verification.js";
 import { snapshotKeys, type CoseKey } from "./cosekey.js";
 import {
+  readRecordKeys,
+  RECORD_KEYS_V1,
+  recordKeysFor,
+  type RecordKeySource,
+  type RecordKeysReport,
+} from "./record-keys.js";
+import {
   categoryCoverageFails,
   checkCategoryCoverage,
   type CategoryCoverageInputs,
@@ -232,8 +239,9 @@ export interface VerifyBundleOptions extends CategoryCoverageInputs {
    * The caller's COSE_Key public keys for records signed with ML-DSA-65
    * (-49) or ML-DSA-87 (-50): used for strict record signatures and for the
    * signatures a `composed/v1` extension derives from, nested ones included.
-   * A signature that verifies shows a key the caller supplied, not that the
-   * key belongs to any named signer.
+   * The strict reading also uses the keys a `record-keys/v1` block carries,
+   * for record signatures alone. A signature that verifies shows it matches
+   * the key, not that the key belongs to any named signer.
    */
   readonly candidateKeys?: readonly CoseKey[];
   /**
@@ -305,6 +313,13 @@ export interface StrictRecordResult {
    * name it in the other thumbprint hash).
    */
   readonly kid?: string;
+  /**
+   * For an `authored` record under an ML-DSA key, whether that key was
+   * supplied by the caller or carried in the Bundle's record-keys/v1 block. A
+   * carried key shows only that the key the record names signed it, never
+   * whose key it is.
+   */
+  readonly keySource?: RecordKeySource;
   /** `log_coordinates.seq` as the record's membership states it. */
   readonly seq: number | null;
   readonly messages: readonly string[];
@@ -334,6 +349,8 @@ export interface StrictBundleResult {
    */
   readonly witnesses: StrictWitnessesResult | null;
   readonly records: readonly StrictRecordResult[];
+  /** The record-keys/v1 block's report; absent when there is no block. */
+  readonly recordKeys?: RecordKeysReport;
   /** The `checkpoint` claim passed. */
   readonly checkpointAuthenticated: boolean;
   /**
@@ -771,12 +788,20 @@ async function strict(
   // failure of that record.
   const identityUncomputed = new Set<StrictRecordResult>(),
     signatureUncomputed = new Set<StrictRecordResult>();
+  const carried = await computations.attempt(() => readRecordKeys(bundle));
   for (const record of Array.isArray(bundle.records) ? bundle.records : []) {
     if (!object(record)) continue;
     const id = capsuleIdOf(record);
-    const graded = await computations.attempt(() =>
-      verifyRecordSignature(record, options.candidateKeys),
-    );
+    let source: RecordKeySource | undefined;
+    const graded = await computations.attempt(async () => {
+      const chosen = await recordKeysFor(
+        record,
+        options.candidateKeys ?? [],
+        carried?.keys ?? [],
+      );
+      source = chosen.source;
+      return verifyRecordSignature(record, chosen.keys);
+    });
     const { verdict, messages, kid } = graded ?? {
       verdict: "unchecked" as const,
       messages: [`capsule_id=${id}: signature not checked: computation failed`],
@@ -795,6 +820,9 @@ async function strict(
       signature: verdict,
       keyId: typeof record.key_id === "string" ? record.key_id : null,
       ...(kid === undefined ? {} : { kid }),
+      ...(verdict === "authored" && source !== undefined
+        ? { keySource: source }
+        : {}),
       seq: seqs.get(id) ?? null,
       messages,
     });
@@ -971,20 +999,26 @@ async function strict(
       : {
           historyCheckpoint: unpassed(historyCheckpoint, computations),
         }),
-    ...(parentWitness === null
-      ? {}
-      : {
-          extensions: plain.extensions.map(
-            (extension): ExtensionResult =>
-              extension.kind === PARENT_LOG_WITNESS_KIND
-                ? {
-                    kind: PARENT_LOG_WITNESS_KIND,
-                    status: parentShown!.status,
-                    integrityCovered: extension.integrityCovered,
-                  }
-                : extension,
-          ),
-        }),
+    extensions: plain.extensions.map((extension): ExtensionResult => {
+      if (parentShown !== null && extension.kind === PARENT_LOG_WITNESS_KIND)
+        return {
+          kind: PARENT_LOG_WITNESS_KIND,
+          status: parentShown.status,
+          integrityCovered: extension.integrityCovered,
+        };
+      // This reading applies a well-formed block to the record signatures.
+      if (
+        extension.kind === RECORD_KEYS_V1 &&
+        carried?.report?.malformedBlock === false
+      )
+        return {
+          kind: RECORD_KEYS_V1,
+          status: "interpreted",
+          interpreter: "record-keys",
+          integrityCovered: extension.integrityCovered,
+        };
+      return extension;
+    }),
     intervalCoverage: unpassed(intervalCoverage, computations),
     perRecordMembership: unpassed(perRecordMembership, computations),
     strict: {
@@ -1001,6 +1035,7 @@ async function strict(
       witnesses: unpassed(witnesses, computations),
       // identityOk is a boolean: a record whose identity was not computed is
       // left out. Its signature finding, if any, is in the claims.
+      ...(carried?.report === undefined ? {} : { recordKeys: carried.report }),
       records: records.filter((r) => !identityUncomputed.has(r)),
       checkpointAuthenticated: authenticated,
       ...(checkpoint.signed === undefined
@@ -2519,7 +2554,20 @@ function readForViewer(
   plain: BundleVerificationResult,
   strict: StrictBundleVerificationResult | undefined,
 ): BundleVerificationResult {
-  const read = readSelection(bundle, plain, strict);
+  const selection = readSelection(bundle, plain, strict);
+  // A block the strict reading applied is shown as applied.
+  const applied = strict?.extensions.find(
+    (extension) => extension.kind === RECORD_KEYS_V1,
+  );
+  const read =
+    applied === undefined
+      ? selection
+      : {
+          ...selection,
+          extensions: selection.extensions.map((extension) =>
+            extension.kind === RECORD_KEYS_V1 ? applied : extension,
+          ),
+        };
   return strict !== undefined && strict.strict.refusals.length > 0
     ? { ...read, strict: strict.strict }
     : read;
@@ -3050,7 +3098,7 @@ export interface BuildEvidenceBundleOptions {
    * stored ML-DSA envelope that does not verify under one of them (or that
    * this runtime cannot check) is refused. A signature that verifies shows a
    * key the caller supplied, not that the key belongs to any named signer.
-   * Ed25519 records need no key. The Bundle does not carry the keys.
+   * Ed25519 records need no key.
    */
   readonly candidateKeys?: readonly CoseKey[];
   /**

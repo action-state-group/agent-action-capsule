@@ -10,10 +10,12 @@ import (
 	_ "embed"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 )
 
 //go:generate go run ./internal/generate
@@ -164,10 +166,23 @@ func seededValuesInSection(lines []string) []string {
 	return values
 }
 
-// LoadAuthoritative returns AAC's current registry table. Callers that need a
+var authoritativeOnce = sync.OnceValues(func() (map[string]map[string]bool, error) {
+	return parse(bytes.NewReader(authoritativeRegistry))
+})
+
+// LoadAuthoritative returns AAC's current registry table as a fresh deep copy
+// so mutating the result cannot affect subsequent callers. Callers that need a
 // pinned historical table should use Load with that snapshot's path instead.
 func LoadAuthoritative() (map[string]map[string]bool, error) {
-	return parse(bytes.NewReader(authoritativeRegistry))
+	parsed, err := authoritativeOnce()
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]map[string]bool, len(parsed))
+	for name, values := range parsed {
+		out[name] = maps.Clone(values)
+	}
+	return out, nil
 }
 
 // Load parses a pinned REGISTRY.md at path and returns

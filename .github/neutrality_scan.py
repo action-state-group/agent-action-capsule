@@ -99,6 +99,7 @@ from pathlib import Path
 SCAN_SUFFIXES = (
     ".html", ".py", ".go", ".rs", ".md", ".rst", ".txt", ".xml", ".toml",
     ".cfg", ".yml", ".yaml", ".json", ".mdx", ".tsx", ".js", ".svg",
+    ".ts", ".mjs", ".css", ".sh", ".sol", ".jsonl",
 )
 
 #: A site's page text: what --page-dir requires the scan to have read.
@@ -109,10 +110,8 @@ PAGE_SUFFIXES = (".mdx", ".tsx")
 #: present as users, adopters or endorsers of its work.
 REFERENCE_PROJECTS: tuple[str, ...] = ("Buzz",)
 
-#: Files the adoption-claim check reads. Wider than SCAN_SUFFIXES (it adds the
-#: TS/JS sources) because this rule is public and adding a suffix here cannot
-#: change what the secret-driven check reports.
-CLAIM_SUFFIXES = SCAN_SUFFIXES + (".ts", ".mjs")
+#: Files the adoption-claim check reads.
+CLAIM_SUFFIXES = SCAN_SUFFIXES
 
 #: The whole output of a failing full scan without the reveal opt-in, which is
 #: every CI run. It is constant so the public log carries nothing that varies

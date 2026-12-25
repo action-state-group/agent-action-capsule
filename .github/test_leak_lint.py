@@ -907,3 +907,16 @@ def test_a_page_folder_with_no_page_text_fails_closed(tmp_path, folder, instead)
     assert result.returncode == 2, result.stdout
     assert folder in result.stderr
     assert "clean" not in result.stdout
+
+
+@pytest.mark.parametrize("suffix", [".css", ".sol", ".jsonl"])
+def test_a_term_in_these_file_types_fails_then_passes(tmp_path: Path, suffix: str) -> None:
+    repo = _init_repo(tmp_path)
+    planted = repo / f"a{suffix}"
+    planted.write_text("// synthetic-buffer\n", encoding="utf-8")
+    _commit_all(repo)
+    assert _run(repo).returncode == 1
+    planted.write_text("// clean\n", encoding="utf-8")
+    _commit_all(repo)
+    green = _run(repo)
+    assert green.returncode == 0, green.stdout + green.stderr
