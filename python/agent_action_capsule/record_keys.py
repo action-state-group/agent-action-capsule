@@ -114,14 +114,25 @@ def read_record_keys(bundle: Mapping[str, object]) -> tuple[list[cosekey.Key], R
 _MLDSA = (cosekey.ALG_MLDSA65, cosekey.ALG_MLDSA87)
 
 
+def key_lists(
+    caller: Sequence[cosekey.Key], carried: Sequence[cosekey.Key]
+) -> list[tuple[cosekey.Key, Sequence[cosekey.Key]]]:
+    """Each carried key with the list to grade a record naming it under: the
+    caller's, then it. Built once, so no record copies the caller's keys."""
+    return [(key, [*caller, key]) for key in carried]
+
+
 def record_keys_for(
-    record: object, caller: Sequence[cosekey.Key], carried: Sequence[cosekey.Key]
+    record: object,
+    caller: Sequence[cosekey.Key],
+    lists: Sequence[tuple[cosekey.Key, Sequence[cosekey.Key]]],
 ) -> Sequence[cosekey.Key]:
     """The keys to grade ``record`` under: the caller's, then the carried key
     its envelope names, if any. The first match is used, so the caller's wins."""
+    if not lists:
+        return caller
     header = _header_of(record)
-    named = next((key for key in carried if _selects(key, header)), None)
-    return caller if named is None else [*caller, named]
+    return next((keys for key, keys in lists if _selects(key, header)), caller)
 
 
 def key_source(record: object, caller: Sequence[cosekey.Key]) -> str | None:
