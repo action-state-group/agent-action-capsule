@@ -238,8 +238,9 @@ export interface VerifyBundleOptions extends CategoryCoverageInputs {
    * The caller's COSE_Key public keys for records signed with ML-DSA-65
    * (-49) or ML-DSA-87 (-50): used for strict record signatures and for the
    * signatures a `composed/v1` extension derives from, nested ones included.
-   * A signature that verifies shows a key the caller supplied, not that the
-   * key belongs to any named signer.
+   * The strict reading also uses the keys a `record-keys/v1` block carries,
+   * for record signatures alone. A signature that verifies shows it matches
+   * the key, not that the key belongs to any named signer.
    */
   readonly candidateKeys?: readonly CoseKey[];
   /**
@@ -3077,7 +3078,7 @@ export interface BuildEvidenceBundleOptions {
    * stored ML-DSA envelope that does not verify under one of them (or that
    * this runtime cannot check) is refused. A signature that verifies shows a
    * key the caller supplied, not that the key belongs to any named signer.
-   * Ed25519 records need no key. The Bundle does not carry the keys.
+   * Ed25519 records need no key.
    */
   readonly candidateKeys?: readonly CoseKey[];
   /**
