@@ -73,6 +73,12 @@ import {
 } from "./producer-envelope-verification.js";
 import { snapshotKeys, type CoseKey } from "./cosekey.js";
 import {
+  readRecordKeys,
+  recordKeysFor,
+  type RecordKeySource,
+  type RecordKeysReport,
+} from "./record-keys.js";
+import {
   categoryCoverageFails,
   checkCategoryCoverage,
   type CategoryCoverageInputs,
@@ -305,6 +311,13 @@ export interface StrictRecordResult {
    * name it in the other thumbprint hash).
    */
   readonly kid?: string;
+  /**
+   * For an `authored` record under an ML-DSA key, whether that key was
+   * supplied by the caller or carried in the Bundle's record-keys/v1 block. A
+   * carried key shows only that the key the record names signed it, never
+   * whose key it is.
+   */
+  readonly keySource?: RecordKeySource;
   /** `log_coordinates.seq` as the record's membership states it. */
   readonly seq: number | null;
   readonly messages: readonly string[];
@@ -334,6 +347,8 @@ export interface StrictBundleResult {
    */
   readonly witnesses: StrictWitnessesResult | null;
   readonly records: readonly StrictRecordResult[];
+  /** The record-keys/v1 block's report; absent when there is no block. */
+  readonly recordKeys?: RecordKeysReport;
   /** The `checkpoint` claim passed. */
   readonly checkpointAuthenticated: boolean;
   /**
@@ -771,12 +786,20 @@ async function strict(
   // failure of that record.
   const identityUncomputed = new Set<StrictRecordResult>(),
     signatureUncomputed = new Set<StrictRecordResult>();
+  const carried = await computations.attempt(() => readRecordKeys(bundle));
   for (const record of Array.isArray(bundle.records) ? bundle.records : []) {
     if (!object(record)) continue;
     const id = capsuleIdOf(record);
-    const graded = await computations.attempt(() =>
-      verifyRecordSignature(record, options.candidateKeys),
-    );
+    let source: RecordKeySource | undefined;
+    const graded = await computations.attempt(async () => {
+      const chosen = await recordKeysFor(
+        record,
+        options.candidateKeys ?? [],
+        carried?.keys ?? [],
+      );
+      source = chosen.source;
+      return verifyRecordSignature(record, chosen.keys);
+    });
     const { verdict, messages, kid } = graded ?? {
       verdict: "unchecked" as const,
       messages: [`capsule_id=${id}: signature not checked: computation failed`],
@@ -795,6 +818,9 @@ async function strict(
       signature: verdict,
       keyId: typeof record.key_id === "string" ? record.key_id : null,
       ...(kid === undefined ? {} : { kid }),
+      ...(verdict === "authored" && source !== undefined
+        ? { keySource: source }
+        : {}),
       seq: seqs.get(id) ?? null,
       messages,
     });
@@ -1001,6 +1027,7 @@ async function strict(
       witnesses: unpassed(witnesses, computations),
       // identityOk is a boolean: a record whose identity was not computed is
       // left out. Its signature finding, if any, is in the claims.
+      ...(carried?.report === undefined ? {} : { recordKeys: carried.report }),
       records: records.filter((r) => !identityUncomputed.has(r)),
       checkpointAuthenticated: authenticated,
       ...(checkpoint.signed === undefined

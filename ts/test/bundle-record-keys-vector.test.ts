@@ -1,0 +1,96 @@
+// Every case of vectors/bundle/record-keys/ is read as it states.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  bundleDigest,
+  bundleProducerKeys,
+  classifyCountersignatures,
+  parseCoseKey,
+  verifyBundle,
+  type RecordSignatureVerdict,
+} from "../src/index.js";
+
+const DIR = resolve(__dirname, "../../vectors/bundle/record-keys");
+
+interface Case {
+  id: string;
+  bundle: Record<string, unknown>;
+  caller_keys: string[];
+  expect: {
+    producer_signature: "verified" | "not checked" | "does not verify";
+    key_source?: "caller" | "bundle";
+    malformed_block: boolean;
+    ignored: { index: number; reason: string }[];
+    stamp?: "not independent" | "unresolved signer" | "invalid";
+  };
+  producer_signature_without_kind: Case["expect"]["producer_signature"];
+}
+
+const corpus = JSON.parse(
+  readFileSync(resolve(DIR, "vectors.json"), "utf8"),
+) as { count: number; cases: Case[] };
+
+const VERDICT: Record<
+  Case["expect"]["producer_signature"],
+  RecordSignatureVerdict
+> = {
+  verified: "authored",
+  "not checked": "unchecked",
+  "does not verify": "invalid",
+};
+const STAMP = {
+  "not independent": "not_independent",
+  "unresolved signer": "unresolved_signer",
+  invalid: "invalid",
+} as const;
+
+const fromHex = (hex: string): Uint8Array =>
+  Uint8Array.from(hex.match(/../g)!, (pair) => parseInt(pair, 16));
+
+describe("record-keys/v1 vectors", () => {
+  it("has the cases it counts", () => {
+    expect(corpus.cases).toHaveLength(corpus.count);
+    expect(corpus.count).toBeGreaterThan(0);
+  });
+
+  for (const c of corpus.cases) {
+    it(c.id, async () => {
+      const candidateKeys = c.caller_keys.map((k) => parseCoseKey(fromHex(k)));
+      const { strict } = await verifyBundle(c.bundle, {
+        strict: true,
+        candidateKeys,
+      });
+      expect(strict.records).toHaveLength(1);
+      const [record] = strict.records;
+      expect(record!.signature).toBe(VERDICT[c.expect.producer_signature]);
+      expect(record!.keySource).toBe(c.expect.key_source);
+      expect(strict.recordKeys?.ignored ?? []).toEqual(c.expect.ignored);
+      expect(strict.recordKeys?.malformedBlock ?? false).toBe(
+        c.expect.malformed_block,
+      );
+      if (c.expect.stamp !== undefined) {
+        const [stamp] = await classifyCountersignatures(
+          c.bundle.countersignatures as unknown[],
+          await bundleDigest(c.bundle as never),
+          await bundleProducerKeys(c.bundle),
+          undefined,
+        );
+        expect(stamp!.kind).toBe(STAMP[c.expect.stamp]);
+      }
+
+      const without = structuredClone(c.bundle);
+      delete (without.extensions as Record<string, unknown> | undefined)?.[
+        "record-keys/v1"
+      ];
+      const plain = await verifyBundle(without, {
+        strict: true,
+        candidateKeys,
+      });
+      expect(plain.strict.records[0]!.signature).toBe(
+        VERDICT[c.producer_signature_without_kind],
+      );
+      expect(plain.strict.recordKeys).toBeUndefined();
+    });
+  }
+});
