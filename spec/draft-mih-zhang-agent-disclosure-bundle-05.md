@@ -922,6 +922,71 @@ characters. A verifier MUST ignore a malformed block when determining
 independence, MUST NOT fail the Bundle or any claim because of it, and still
 treats the block as digest-covered.
 
+## The record-keys/v1 Extension {#record-keys}
+
+The `record-keys/v1` extension kind carries the public keys under which
+ML-DSA record signatures of the Bundle verify. An Ed25519 record's `key_id`
+is its key; an ML-DSA record's `key_id` is only the key's thumbprint, and
+this block lets such a record be checked from the Bundle's own bytes:
+
+~~~
+"extensions": {
+  "record-keys/v1": { "cose_keys": ["<lowercase hex COSE_Key>", ...] }
+}
+~~~
+
+`cose_keys` is a non-empty array. Each entry is the lowercase hexadecimal
+encoding of one AKP public COSE_Key {{!RFC9964}}. A producer MUST NOT add
+other members to the block, and a verifier MUST ignore any it finds.
+
+**Only named keys.** A producer MUST include a key only when the `kid` of the
+record signature of at least one record in this Bundle's `records` is that
+key's COSE Key Thumbprint {{RFC9679}}, and MUST NOT include a key twice. A
+key of a record that is not carried would disclose that another signer
+exists.
+
+**Key selection.** A verifier that implements this kind adds the block's keys
+to the candidates it selects from for record signatures. For an envelope, it
+computes a carried key's thumbprint with the hash the length of `kid` selects
+(SHA-384 for a 48-octet `kid`) and takes the key only when that thumbprint
+equals `kid` and the key's `kty` is AKP and its `alg` is the envelope's. A
+verifier MUST NOT take a carried key on any other match. A signature that
+does not verify under a key so selected does not verify, as with a key the
+caller supplied.
+
+**The block never fails a record.** A verifier MUST NOT report a record
+signature as failed, and MUST NOT fail the Bundle or any claim, because of
+the block's content. It MUST ignore, and MUST report as ignored:
+
+- a block that is not an object with a non-empty array `cose_keys`
+  (**malformed block**);
+- an entry that is not the lowercase hexadecimal encoding of an AKP public
+  COSE_Key (**malformed**);
+- an entry whose key an earlier entry already holds, as compared by SHA-256
+  thumbprint (**duplicate**);
+- an entry that no record signature's `kid` selects (**unnamed**).
+
+A record for which neither the caller nor the block supplies a key keeps the
+result it has without the block: a producer signature the verifier could not
+check.
+
+**No claim beyond the signature.** A record verified under a carried key was
+signed by the key the record names, and nothing more is established. The
+block says nothing about whose key it is. A verifier MUST NOT use it to
+determine independence ({{self-countersignature}}), to add to the producer's
+keys, to tie a countersignature's signer to a record, or in any trust or
+authorization decision; those use only the keys the verifier's caller
+supplies.
+
+**Key source.** A verifier that reports a record signature as verified under
+an ML-DSA key MUST state whether that key was supplied by its caller or
+carried in the Bundle. A key supplied by both is reported as the caller's.
+
+Like every extension, the block is covered by the bundle digest. A verifier
+that does not implement this kind follows the rule for unknown kinds
+({{extensions}}) and reports each ML-DSA record signature it has no caller
+key for as one it could not check.
+
 ## The composed/v1 Extension {#composed}
 
 The `composed/v1` extension kind carries an evidence set built from the
@@ -2470,6 +2535,9 @@ Since -04:
 - `producer-key/v1` ({{producer-key}}): the declared key is the Ed25519 key a
   producer countersigns with; a producer that signs its records with ML-DSA
   declares no ML-DSA key there.
+- `record-keys/v1` ({{record-keys}}): a Bundle may carry the ML-DSA public
+  keys its record signatures name. A verifier that does not implement the
+  kind reports those signatures as before.
 - {{EVIDENCE-INTEROP}} is the profile's v3, `evidence-interop/3`, which
   supersedes `evidence-interop/0` to `evidence-interop/2`. A History member's
   envelope names that profile, and its `anchor_checkpoint` has the checkpoint
