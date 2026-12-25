@@ -2,14 +2,24 @@
 
 ## Unreleased
 
+## 0.23.0 — 2026-12-25
+
+**New:** Bundles over a log with the new entry hash (`mmr-profile-01`) can be read and built. A `ProofSource` of your own states the format with `leaf_format()`; without it the log is taken to have `cll-02` leaves. Strict findings gain `leaf_format_invalid`.
+
+**Breaking:** the `bundle` feature builds with checkpointed-local-log 0.14 (from 0.13), whose types appear in its API (`bundle::TrustedKey`), and with evidence-request 0.13.
+
 - **Breaking.** A `composed/v1` carried History is checked under `evidence-interop/3` only; an envelope naming a superseded identifier is `signature_unverified`. ([#1023](https://github.com/action-state-group/agent-action-capsule/issues/1023))
 
-- docs: `README.md` names `checkpointed-local-log` 0.13, the version the `bundle` feature depends on, as the source of `bundle::TrustedKey`.
+- The canonicalizer's float and unsafe-integer errors name the field's JSON path (`float at $.a.b[1]: ...`); before, the path was empty. A member name that is empty or holds `.`, `[`, `]`, a quote, a backslash or a control character is written quoted (`$["a.b"]`). The same holds in Go (`go/canonical`). ([capsule-evidence#1204](https://github.com/action-state-group/capsule-evidence/issues/1204))
+
+- docs: `README.md` names `checkpointed-local-log` 0.14, the version the `bundle` feature depends on, as the source of `bundle::TrustedKey`.
 
 - The crate verifies a person signature (`spec/person-signature-v0.md` §6) behind the new
   `person-signature` feature: `person_signature::verify_person_signatures` (#1108).
 
-- The canonicalizer's float and unsafe-integer errors name the field's JSON path (`float at $.a.b[1]: ...`); before, the path was empty. A member name that is empty or holds `.`, `[`, `]`, a quote, a backslash or a control character is written quoted (`$["a.b"]`). The same holds in Go (`go/canonical`). ([capsule-evidence#1204](https://github.com/action-state-group/capsule-evidence/issues/1204))
+- **Breaking.** Rust `verify_bundle_strict` reads the `record-keys/v1` extension: an ML-DSA record signature verifies under a key the Bundle carries, `key_source` says whether the key came from the caller or the Bundle, and `record_keys` reports the entries it ignored. `RecordResult` and `StrictVerificationResult` gain a field each, so code that builds them by name needs them.
+
+- **Breaking.** The Bundle builders add `record-keys/v1`: each of the caller's ML-DSA keys that a carried record's signature names, once, at most 16; `left_out_record_keys` (a new field of `BuildOptions` and `UnprovenOptions`) reports the rest. This changes the bundle digest of a Bundle built with ML-DSA keys.
 
 ## 0.22.0 — 2026-12-21
 
