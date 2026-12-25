@@ -19,6 +19,13 @@ const RecordKeysKind = "record-keys/v1"
 
 const maxRecordKeys = 16
 
+// The longest hex a carried key (an ML-DSA-87 COSE_Key) and a Producer
+// Envelope (8192 octets) can be: nothing longer is decoded here.
+const (
+	maxRecordKeyHex = 2 * (2592 + 16)
+	maxEnvelopeHex  = 2 * 8192
+)
+
 // Key sources of a record signature verified under an ML-DSA key.
 const (
 	KeyFromCaller = "caller"
@@ -83,6 +90,9 @@ func recordKeys(bundle map[string]interface{}) ([]cosekey.Key, *RecordKeys) {
 // deterministic encoding.
 func carriedKey(entry interface{}) (cosekey.Key, []byte, bool) {
 	text, _ := entry.(string)
+	if len(text) > maxRecordKeyHex {
+		return cosekey.Key{}, nil, false
+	}
 	data, err := hex.DecodeString(text)
 	if err != nil || text == "" || hex.EncodeToString(data) != text {
 		return cosekey.Key{}, nil, false
@@ -114,6 +124,9 @@ func selects(key cosekey.Key, record interface{}) bool {
 func recordKID(record interface{}) ([]byte, int64, bool) {
 	object, _ := record.(map[string]interface{})
 	text, _ := object["signature"].(string)
+	if len(text) > maxEnvelopeHex {
+		return nil, 0, false
+	}
 	data, err := hex.DecodeString(text)
 	if err != nil {
 		return nil, 0, false
@@ -137,7 +150,8 @@ func named(key cosekey.Key, records []interface{}) bool {
 // the ML-DSA key of an authored record came from, and is empty otherwise.
 func gradeWithRecordKeys(record map[string]interface{}, caller, carried []cosekey.Key) (verdict string, messages []string, source string) {
 	candidates, from := caller, KeyFromCaller
-	if kid, _, ok := recordKID(record); ok {
+	kid, alg, ok := recordKID(record)
+	if ok {
 		if _, found := cosekey.Select(kid, caller); !found {
 			for _, key := range carried {
 				if selects(key, record) {
@@ -148,7 +162,8 @@ func gradeWithRecordKeys(record map[string]interface{}, caller, carried []coseke
 		}
 	}
 	verdict, messages = envelope.VerifyRecordSignatureWithKeys(record, candidates)
-	if signer, ok := envelope.RecordSigner(record, candidates); ok && signer.Alg != envelope.COSEAlgorithmEdDSA {
+	// Authored means the envelope verified under its protected alg.
+	if verdict == envelope.Authored && alg != envelope.COSEAlgorithmEdDSA {
 		source = from
 	}
 	return verdict, messages, source
