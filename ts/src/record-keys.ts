@@ -5,6 +5,7 @@ import { asJsonObject, type ParsedJson } from "./json.js";
 import { equalBytes } from "./producer-envelope-wire.js";
 import { envelopeHeader } from "./producer-envelope-verification.js";
 import {
+  ALG_EDDSA,
   coseKeyThumbprint,
   KTY_AKP,
   parseCoseKey,
@@ -149,7 +150,9 @@ export async function recordKeysFor(
   carried: readonly CoseKey[],
 ): Promise<{ keys: readonly CoseKey[]; source?: RecordKeySource }> {
   const header = headerOf(record);
-  if (!header || header.kid.length === 0) return { keys: caller };
+  // Only an ML-DSA kid is a thumbprint a key has to be matched to.
+  if (!header || header.alg === ALG_EDDSA || header.kid.length === 0)
+    return { keys: caller };
   if ((await selectKey(header.kid, caller)).found)
     return { keys: caller, source: "caller" };
   for (const key of carried)
