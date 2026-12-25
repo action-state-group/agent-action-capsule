@@ -56,7 +56,10 @@ function unhex(value: unknown, limit: number): Uint8Array | undefined {
 function headerOf(
   record: unknown,
 ): { alg: number; kid: Uint8Array } | undefined {
-  const signature = object(record)?.signature;
+  const given = object(record);
+  // Its own member, as the verifier reads it.
+  const signature =
+    given && Object.hasOwn(given, "signature") ? given.signature : undefined;
   if (typeof signature !== "string" || signature.length > MAX_ENVELOPE_HEX)
     return undefined;
   // A record's signature may be in either case of hex.
@@ -159,4 +162,72 @@ export async function recordKeysFor(
     if (await selects(key, record))
       return { keys: [...caller, key], source: "bundle" };
   return { keys: caller };
+}
+
+/**
+ * The deterministically encoded COSE_Key of an ML-DSA public key, holding
+ * exactly kty, alg and pub: the octets its thumbprint is computed over.
+ */
+function akpKey({ alg, pub }: CoseKey): Uint8Array {
+  // {1: 7, 3: alg, -1: pub}; alg is -49 or -50, pub over 255 octets.
+  const out = new Uint8Array(10 + pub.length);
+  out.set([
+    0xa3,
+    0x01,
+    KTY_AKP,
+    0x03,
+    0x38,
+    -1 - alg,
+    0x20,
+    0x59,
+    pub.length >> 8,
+    pub.length & 0xff,
+  ]);
+  out.set(pub, 10);
+  return out;
+}
+
+const hex = (data: Uint8Array): string =>
+  Array.from(data, (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+/**
+ * The bundle with record-keys/v1 added: each of the caller's ML-DSA keys that
+ * a carried record's signature names, once, in the order the records first
+ * name them. No block when none is named. Past 16 keys the rest are left out
+ * and their kids returned: a reader treats their records as with no block.
+ */
+export async function addRecordKeys<T extends Record<string, unknown>>(
+  bundle: T,
+  candidates: readonly CoseKey[],
+): Promise<{ bundle: T; leftOut: string[] }> {
+  const records = Array.isArray(bundle.records) ? bundle.records : [];
+  const entries: string[] = [];
+  const leftOut: string[] = [];
+  const seen = new Set<string>();
+  for (const record of records) {
+    const header = headerOf(record);
+    if (!header || header.alg === ALG_EDDSA) continue;
+    const selected = await selectKey(header.kid, candidates);
+    if (
+      !selected.found ||
+      selected.key.kty !== KTY_AKP ||
+      selected.key.alg !== header.alg
+    )
+      continue;
+    const text = hex(akpKey(selected.key));
+    if (seen.has(text)) continue;
+    seen.add(text);
+    if (entries.length < MAX_RECORD_KEYS) entries.push(text);
+    else leftOut.push(hex(header.kid));
+  }
+  // The producer owns the block: one a caller slipped in is dropped.
+  const out: Record<string, unknown> = { ...bundle };
+  const extensions = {
+    ...(Object.hasOwn(out, "extensions") ? object(out.extensions) : undefined),
+  };
+  delete extensions[RECORD_KEYS_V1];
+  if (entries.length) extensions[RECORD_KEYS_V1] = { cose_keys: entries };
+  if (Object.keys(extensions).length) out.extensions = extensions;
+  else delete out.extensions;
+  return { bundle: out as T, leftOut };
 }

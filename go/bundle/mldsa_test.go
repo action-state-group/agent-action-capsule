@@ -197,7 +197,9 @@ func TestBuildAndStrictVerifyMLDSA(t *testing.T) {
 				verified := VerifyStrict(value, StrictOptions{Options: Options{CandidateKeys: keys}})
 				require.Len(t, verified.Records, 1)
 				assert.Equal(t, envelope.Authored, verified.Records[0].Signature)
-				// No candidate key: unresolved, a check that could not run.
+				// No candidate key and none carried: unresolved, a check that
+				// could not run. The block is taken off on purpose.
+				dropRecordKeys(value)
 				without := VerifyStrict(value, StrictOptions{})
 				assert.Equal(t, envelope.Unchecked, without.Records[0].Signature)
 				assert.Equal(t, VerdictIncomplete, without.Verdict)
@@ -296,6 +298,8 @@ func TestVerifyBundleForPageWithCandidateKeys(t *testing.T) {
 				BuildOptions{Root: cid(record), NoRange: true, CandidateKeys: keyed.CandidateKeys})
 			require.NoError(t, err)
 			carried := built["records"].([]interface{})[0].(map[string]interface{})
+			// Only the caller's keys are under test here.
+			dropRecordKeys(built)
 
 			check := func(signature string, opts Options, verdict string, page bool) {
 				t.Helper()
@@ -384,4 +388,14 @@ func TestVerifyBundleForPageCallsCallbacksOnce(t *testing.T) {
 		total += plain
 	}
 	require.NotZero(t, total, "no composed vector calls a callback")
+}
+
+// dropRecordKeys takes a built Bundle's record-keys/v1 block off.
+func dropRecordKeys(value map[string]interface{}) {
+	if extensions, ok := value["extensions"].(map[string]interface{}); ok {
+		delete(extensions, RecordKeysKind)
+		if len(extensions) == 0 {
+			delete(value, "extensions")
+		}
+	}
 }

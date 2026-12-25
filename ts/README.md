@@ -54,6 +54,8 @@ carry the keys in a `record-keys/v1` extension, which the strict reading uses:
 `strict.records[].keySource` says whether a record's key came from the `caller`
 or the `bundle`, and `strict.recordKeys` reports the entries it did not use. A
 carried key takes part in no join and no trust decision.
+The producers write the block from `candidateKeys`: each ML-DSA key a carried
+record's signature names, at most 16, the rest reported to `leftOutRecordKeys`.
 
 ML-DSA-65 and ML-DSA-87 signatures are checked with the runtime's own WebCrypto
 first (Node from 24.7). Where WebCrypto has no ML-DSA, as in Safari and on iOS,
