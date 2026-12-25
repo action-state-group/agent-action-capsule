@@ -33,6 +33,11 @@ func TestRecordKeysVectors(t *testing.T) {
 				ProducerSignature string `json:"producer_signature"`
 				KeySource         string `json:"key_source"`
 				MalformedBlock    bool   `json:"malformed_block"`
+				// Stated instead for a Bundle of several records.
+				Records []struct {
+					ProducerSignature string `json:"producer_signature"`
+					KeySource         string `json:"key_source"`
+				}
 				Ignored           []struct {
 					Index  int
 					Reason string
@@ -62,10 +67,18 @@ func TestRecordKeysVectors(t *testing.T) {
 			require.NoError(t, decoder.Decode(&value))
 			opts := bundle.StrictOptions{Options: bundle.Options{CandidateKeys: caller}}
 			result := bundle.VerifyStrict(value, opts)
-			require.Len(t, result.Records, 1)
-			record := result.Records[0]
-			assert.Equal(t, verdicts[c.Expect.ProducerSignature], record.Signature, record.Messages)
-			assert.Equal(t, c.Expect.KeySource, record.KeySource)
+			wantRecords := c.Expect.Records
+			if wantRecords == nil {
+				wantRecords = append(wantRecords, struct {
+					ProducerSignature string `json:"producer_signature"`
+					KeySource         string `json:"key_source"`
+				}{c.Expect.ProducerSignature, c.Expect.KeySource})
+			}
+			require.Len(t, result.Records, len(wantRecords))
+			for i, record := range result.Records {
+				assert.Equal(t, verdicts[wantRecords[i].ProducerSignature], record.Signature, record.Messages)
+				assert.Equal(t, wantRecords[i].KeySource, record.KeySource)
+			}
 			for _, extension := range result.Extensions {
 				if extension.Kind == bundle.RecordKeysKind {
 					want := "interpreted"
@@ -93,7 +106,9 @@ func TestRecordKeysVectors(t *testing.T) {
 				delete(blocks, bundle.RecordKeysKind)
 			}
 			without := bundle.VerifyStrict(value, opts)
-			assert.Equal(t, verdicts[c.Without], without.Records[0].Signature)
+			for _, record := range without.Records {
+				assert.Equal(t, verdicts[c.Without], record.Signature)
+			}
 			assert.Nil(t, without.RecordKeys)
 		})
 	}
