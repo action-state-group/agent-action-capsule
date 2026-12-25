@@ -115,6 +115,7 @@ COUNTERS = {
     "vectors/bundle/category-coverage/": lambda: cases("vectors/bundle/category-coverage/vectors.json"),
     "vectors/bundle/parent-log-witness/": lambda: cases("vectors/bundle/parent-log-witness/vectors.json"),
     "vectors/bundle/producer-key/": lambda: cases("vectors/bundle/producer-key/vectors.json"),
+    "vectors/bundle/record-keys/": lambda: cases("vectors/bundle/record-keys/vectors.json"),
     "vectors/bundle/report-single-record.json": lambda: cases("vectors/bundle/report-single-record.json"),
     "vectors/bundle/strict/": strict_count,
     "vectors/bundle/verifier-batch/": verifier_batch_count,
