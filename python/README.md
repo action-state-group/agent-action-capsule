@@ -266,9 +266,9 @@ one, in ~40 lines.
 
 `Capsule.seal()` is this package's sealing boundary. Recording an agent's
 actions as they happen (default dispositions, chaining, framework adapters) is
-[capsule-emit](https://github.com/action-state-group/capsule-emit)'s job: use
-its `capsule_emit.seal` and its LangChain and CrewAI adapters
-(`capsule_emit.adapters.langchain`, `capsule_emit.adapters.crewai`).
+[capsule-evidence](https://github.com/action-state-group/capsule-evidence)'s job: use
+its `capsule_evidence.seal` and its LangChain and CrewAI adapters
+(`capsule_evidence.adapters.langchain`, `capsule_evidence.adapters.crewai`).
 `agent_action_capsule.emit()` and `agent_action_capsule.integrations` (with the
 `langchain` and `crewai` extras), deprecated in 0.9.0, are removed in 0.10.0. The
 version constants (`DEFAULT_SPEC_VERSION`, `ACCEPTED_SPEC_VERSIONS`, ...) live

@@ -122,9 +122,9 @@ checkpoint fails is refused. Classify countersignatures with the keys
 `bundleProducerKeys(bundle)` returns: the declared `producer-key/v1` key and
 every Ed25519 key a record's signature verifies under, so none of them reads as
 independent. `buildVerificationPageModel`
-and `verificationCheckLists` give the rest of the verification page. This package draws no page: capsule-viewer
-([`action-state-group/capsule-viewer`](https://github.com/action-state-group/capsule-viewer),
-`ts/src/evidence-graph-view.ts` there) draws it from this model. The banner's
+and `verificationCheckLists` give the rest of the verification page. This package draws no page: the viewer in
+[`action-state-group/actionstate`](https://github.com/action-state-group/actionstate)
+(`report/viewer/ts/src/evidence-graph-view.ts` there; formerly capsule-viewer) draws it from this model. The banner's
 `state` is `verified` only for a `valid` verdict with an outside witness
 vouching for the whole log (a verified witness receipt, or a verified parent-log
 witness covering every entry); a `valid` verdict with no such witness is

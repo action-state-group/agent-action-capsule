@@ -182,12 +182,17 @@ lists it, and these rows are not checked by CI.
 
 | Set | Owning specification | Verbs | Pinned commit | Cases |
 |---|---|---|---|---|
-| capsule-engine `conformance-vectors/guard/v0/` | guard gates (capsule-engine) | evaluate | `1679214500543b4620ab3cc6b24fa956b6080c1a` | 942 (44 case files; `KNOWN-DIFFERENCES.json` not counted) |
-| capsule-viewer `vectors/presentation-resolution/` `table.json` | capsule-viewer `spec/presentation-contract-v0.md` Appendix A.3 | report | `f6880200f8376306bb30514fe89ff75dab627967` | 3072 |
-| capsule-viewer `vectors/presentation-resolution/` `registration.json` | capsule-viewer `spec/presentation-contract-v0.md` §3.2, §4.3, §4.5 | report | `f6880200f8376306bb30514fe89ff75dab627967` | 63 |
-| capsule-viewer `vectors/presentation-resolution/` `descriptors.json` | capsule-viewer `spec/presentation-contract-v0.md` §4.2 | report | `f6880200f8376306bb30514fe89ff75dab627967` | 565 |
-| evidencebook `testdata/derivation/` | `spec/interop-profile-v0.md` (derivations) | respond | `f509823c7ed34e8dc52dc2dedee7fdae9ec06d74` | 12 |
+| capsule-engine (archived) `conformance-vectors/guard/v0/` | guard gates (capsule-engine) | evaluate | `1679214500543b4620ab3cc6b24fa956b6080c1a` | 942 (44 case files; `KNOWN-DIFFERENCES.json` not counted) |
+| capsule-viewer (archived) `vectors/presentation-resolution/` `table.json` | capsule-viewer `spec/presentation-contract-v0.md` Appendix A.3 | report | `f6880200f8376306bb30514fe89ff75dab627967` | 3072 |
+| capsule-viewer (archived) `vectors/presentation-resolution/` `registration.json` | capsule-viewer `spec/presentation-contract-v0.md` §3.2, §4.3, §4.5 | report | `f6880200f8376306bb30514fe89ff75dab627967` | 63 |
+| capsule-viewer (archived) `vectors/presentation-resolution/` `descriptors.json` | capsule-viewer `spec/presentation-contract-v0.md` §4.2 | report | `f6880200f8376306bb30514fe89ff75dab627967` | 565 |
+| actionstate (formerly evidencebook) `testdata/derivation/` | `spec/interop-profile-v0.md` (derivations) | respond | `f509823c7ed34e8dc52dc2dedee7fdae9ec06d74` | 12 |
 
-The `contract-report/v1` page vectors of capsule-viewer are not yet merged and
-have no row. Downstream indexes, such as evidencebook's `VECTORS.md`, point
+capsule-engine and capsule-viewer are archived; each pinned commit above stays
+readable there. Their sets continue in
+[action-state-group/actionstate](https://github.com/action-state-group/actionstate),
+under `vectors/engine/guard/v0/` and `report/viewer/vectors/presentation-resolution/`;
+the rows keep the archived pins and counts until they are re-pinned there. The
+`contract-report/v1` page vectors of capsule-viewer are not yet merged and
+have no row. Downstream indexes, such as actionstate's `VECTORS.md`, point
 here instead of repeating this table.
