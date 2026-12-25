@@ -36,9 +36,8 @@ ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY = "https://github.com/action-state-group/checkpointed-local-log.git"
 # "main", except while this repository needs one commit: one that is only on a
 # checkpointed-local-log branch, or the last one its Cargo.toml requirements
-# accept. Now the latter: the commit before crate 0.14.0. The change that
-# raises those requirements to 0.14.0 sets this back to "main".
-DEFAULT_REF = "8d598b883b6711c662a5f6b1d26c31188d434be4"
+# accept.
+DEFAULT_REF = "main"
 GO_MODULE = "github.com/action-state-group/checkpointed-local-log/go"
 CRATE = "checkpointed-local-log"
 CARGO_CONFIG = ROOT / ".cargo" / "config.toml"

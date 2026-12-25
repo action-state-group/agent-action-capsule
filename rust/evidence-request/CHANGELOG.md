@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.13.0 — 2026-12-24
+
+**Breaking.** Reads and answers `evidence-interop/3` only, and builds with checkpointed-local-log 0.14.
+
+- **Breaking.** `history_card/2` checks refuse a card that lists the same signed checkpoint twice, or an equal-size checkpoint that does not name the one before it, with the new finding `checkpoint_not_successor`.
+- **Breaking.** A `history_card/2` whose checkpoints have the Checkpointed Local Log -01 form is now `checkpoint_invalid`.
+- **Breaking.** Inclusion proofs from a log written with the old leaf (`cll-02`) fail. Such a log is not converted: its owner starts a new log with the `mmr-profile-01` leaf.
+- **Breaking.** `KeyDecision::Accept` now holds the public key as a `Vec<u8>`.
+- **Breaking.** `history_card::FINDINGS` has 12 entries (from 11).
 - **Breaking.** The crate reads `evidence-interop/3` only. `PROFILE`, `PROFILE_ID` and `PROFILES` name it; `PROFILE_V1`, `PROFILE_V2`, `PROFILE_IDS`, `refusal_reasons`, `SIGNED_MEMBERS_V2` and `KIND_CONSISTENCY` are gone. Checkpoints are read in the Checkpointed Local Log -04 form, with their consistency proof inside, with the log's key supplied in full: `KeyDecision::Accept` now holds the public key as a `Vec<u8>`, for ML-DSA. The request parsers do not check `profile`; a responder refuses a request that names none itself. ([#1023](https://github.com/action-state-group/agent-action-capsule/issues/1023))
 - **Breaking.** `check_history_card_2` and `check_history_card_2_with_keys` read checkpoints in the -04 form, the default of checkpointed-local-log, and refuse the -01 form as `checkpoint_invalid`. ([#1023](https://github.com/action-state-group/agent-action-capsule/issues/1023))
 - `record_payload::verify_record_payload_reply` (feature `cll`) checks a `record_payload/1` answer from the request octets to the payload octets or a verified refusal. ([#1023](https://github.com/action-state-group/agent-action-capsule/issues/1023))
