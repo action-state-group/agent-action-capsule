@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"sort"
 	"strconv"
 	"strings"
@@ -310,7 +311,8 @@ type BuildOptions struct {
 	// in CandidateKeys (agent-action-capsule#1062).
 	ProducerKey ed25519.PublicKey
 	// Extensions adds extension blocks of any kind except producer-key/v1
-	// (set through ProducerKey) and composed/v1.
+	// (set through ProducerKey), composed/v1 and record-keys/v1 (built from
+	// CandidateKeys).
 	Extensions map[string]interface{}
 	// Verification is the producer's self-report, carried as given.
 	Verification map[string]interface{}
@@ -322,7 +324,12 @@ type BuildOptions struct {
 	CarryNonRecordLeaves bool
 	// CandidateKeys are the public keys for records signed with ML-DSA-65
 	// (-49) or ML-DSA-87 (-50) (see Options.CandidateKeys). Without the key, such a record is refused.
+	// Each one a carried record's signature names goes into the Bundle's
+	// record-keys/v1 block, at most 16.
 	CandidateKeys []cosekey.Key
+	// LeftOutRecordKeys is given the kid of each named key that did not fit in
+	// record-keys/v1; without it they go to the log.
+	LeftOutRecordKeys func(keyIDs []string)
 	// CheckpointKeys are the signers trusted to sign the source's checkpoint
 	// (see Options.CheckpointKeys). An ML-DSA checkpoint needs its signer.
 	CheckpointKeys []checkpoint.TrustedSigner
@@ -338,11 +345,14 @@ type UnprovenOptions struct {
 	SuppressedFields []string
 	// CandidateKeys are the public keys for records signed with ML-DSA-65
 	// (-49) or ML-DSA-87 (-50) (see Options.CandidateKeys). Without the key, the Bundle does not self-check.
+	// Each one a record's signature names goes into record-keys/v1, at most 16.
 	CandidateKeys []cosekey.Key
+	// LeftOutRecordKeys is as in BuildOptions.
+	LeftOutRecordKeys func(keyIDs []string)
 }
 
 // ownedExtensions are the extension kinds this package owns.
-var ownedExtensions = []string{"producer-key/v1", ComposedKind}
+var ownedExtensions = []string{"producer-key/v1", ComposedKind, RecordKeysKind}
 
 // BuildEvidenceBundle builds an Evidence Bundle around opts.Root from source
 // (see BuildOptions for the interval forms). It returns the Bundle as a JSON
@@ -574,7 +584,7 @@ func BuildEvidenceBundle(ctx context.Context, source ProofSource, opts BuildOpti
 	if verification != nil {
 		bundle["verification"] = verification
 	}
-	return selfChecked(bundle, Options{CandidateKeys: opts.CandidateKeys, CheckpointKeys: opts.CheckpointKeys})
+	return checkedWithRecordKeys(bundle, Options{CandidateKeys: opts.CandidateKeys, CheckpointKeys: opts.CheckpointKeys}, opts.LeftOutRecordKeys)
 }
 
 // paddingContent is the source's content for the non-record leaf at seq, when
@@ -668,7 +678,7 @@ func BuildUnprovenBundle(records []map[string]interface{}, root string, opts Unp
 	if len(checked.disclosures) != 0 {
 		bundle["disclosures"] = checked.disclosures
 	}
-	return selfChecked(bundle, Options{CandidateKeys: opts.CandidateKeys})
+	return checkedWithRecordKeys(bundle, Options{CandidateKeys: opts.CandidateKeys}, opts.LeftOutRecordKeys)
 }
 
 // checkedOptions are the options both builders share, validated and in JSON
@@ -894,6 +904,23 @@ func decodeRecord(capsuleID string, stored StoredRecord, keys []cosekey.Key) (ma
 		capsule["key_id"] = hex.EncodeToString(envelope.ProtectedKID(stored.ProducerEnvelope))
 	}
 	return capsule, nil
+}
+
+// checkedWithRecordKeys adds record-keys/v1, self-checks, and only then tells
+// the caller which keys were left out: nothing the caller does in report can
+// change what was checked.
+func checkedWithRecordKeys(bundle map[string]interface{}, opts Options, report func([]string)) (map[string]interface{}, error) {
+	leftOut := addRecordKeys(bundle, opts.CandidateKeys)
+	checked, err := selfChecked(bundle, opts)
+	if err == nil && len(leftOut) != 0 {
+		// The caller is always told: to the log when it takes no callback.
+		if report != nil {
+			report(leftOut)
+		} else {
+			log.Printf("record-keys/v1 holds %d keys; left out: %s", maxRecordKeys, strings.Join(leftOut, ", "))
+		}
+	}
+	return checked, err
 }
 
 // selfChecked returns bundle unless its digest cannot be computed (a number

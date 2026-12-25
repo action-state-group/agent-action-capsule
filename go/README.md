@@ -73,6 +73,9 @@ the key belongs to any named signer. A Bundle may also carry them in a
 says whether a record's key came from the caller or the Bundle, and
 `StrictResult.RecordKeys` reports the entries it did not use. A carried key
 takes part in no join and no trust decision.
+The builders write that block themselves from `CandidateKeys`: each ML-DSA key a
+carried record's signature names, at most 16, the rest reported to
+`LeftOutRecordKeys`.
 `VerifyBundleForPage` takes no keys and is Ed25519-only. A page reading carries
 no record signature verdicts: the keys decide its composed/v1 joins and whether
 a producer selection is refused, and `VerifyStrict` reports each record's verdict.

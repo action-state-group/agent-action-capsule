@@ -79,6 +79,9 @@ a `record-keys/v1` extension, which the strict reading uses:
 `records[].key_source` says whether a record's key came from the caller or the
 Bundle, and `record_keys` reports the entries it did not use. A carried key takes
 part in no join and no trust decision.
+The builders write the block from the keys they are given: each ML-DSA key a
+carried record's signature names, at most 16, the rest reported to
+`left_out_record_keys` or on standard error.
 
 A log that signs checkpoints with ML-DSA-65 or ML-DSA-87 needs its key too:
 `bundle::verify_bundle_with_checkpoint_keys`,
