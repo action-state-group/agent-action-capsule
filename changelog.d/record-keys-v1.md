@@ -1,0 +1,1 @@
+- Evidence Bundle -05 adds the `record-keys/v1` extension: a bundle may carry the ML-DSA public keys that its record signatures name, so those records check from the bundle's own bytes. A verifier that does not implement the kind reports them as before.

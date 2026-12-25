@@ -17,12 +17,13 @@
 package canonical
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -150,22 +151,75 @@ func IsUnsafeInt(n json.Number) bool {
 	return s > "9007199254740991"
 }
 
-// utf16Units encodes a Go string to UTF-16 code units (for JCS key sorting).
-func utf16Units(s string) []uint16 {
-	return utf16.Encode([]rune(s))
+// nextUTF16Unit yields the next UTF-16 code unit from s starting at byte offset
+// idx, using pending to carry a buffered low surrogate (0xDC00..0xDFFF, never 0)
+// from an astral rune. Invalid UTF-8 bytes and CESU-8 surrogate encodings decode
+// via utf8.DecodeRuneInString to utf8.RuneError (0xFFFD), matching
+// utf16.Encode([]rune(s)).
+func nextUTF16Unit(s string, idx int, pending uint16) (unit uint16, nextIdx int, nextPending uint16, ok bool) {
+	if pending != 0 {
+		return pending, idx, 0, true
+	}
+	if idx >= len(s) {
+		return 0, idx, 0, false
+	}
+	if s[idx] < utf8.RuneSelf {
+		return uint16(s[idx]), idx + 1, 0, true
+	}
+	r, size := utf8.DecodeRuneInString(s[idx:])
+	if r <= 0xFFFF {
+		return uint16(r), idx + size, 0, true
+	}
+	r1, r2 := utf16.EncodeRune(r)
+	return uint16(r1), idx + size, uint16(r2), true
 }
 
-// compareUTF16 implements the RFC 8785 §3.2.3 key-ordering comparison:
-// object members sorted by the UTF-16 code-unit sequence of the member name.
-func compareUTF16(a, b string) bool {
-	au := utf16Units(a)
-	bu := utf16Units(b)
-	for i := 0; i < len(au) && i < len(bu); i++ {
-		if au[i] != bu[i] {
-			return au[i] < bu[i]
+// compareUTF16Cmp compares a and b in RFC 8785 §3.2.3 UTF-16 code-unit order
+// without allocating. Ordering invariant: BMP < 0xD800 < astral 0x10000..0x10FFFF
+// (surrogate pairs 0xD800..0xDBFF followed by 0xDC00..0xDFFF) < BMP 0xE000..0xFFFF;
+// invalid UTF-8 bytes and CESU-8 surrogates map to 0xFFFD, matching
+// utf16.Encode([]rune(s)).
+func compareUTF16Cmp(a, b string) int {
+	i := 0
+	for i < len(a) && i < len(b) {
+		ca, cb := a[i], b[i]
+		if ca >= utf8.RuneSelf || cb >= utf8.RuneSelf {
+			break
 		}
+		if ca != cb {
+			return cmp.Compare(ca, cb)
+		}
+		i++
 	}
-	return len(au) < len(bu)
+	if i == len(a) && i == len(b) {
+		return 0
+	}
+	if i == len(a) {
+		return -1
+	}
+	if i == len(b) {
+		return 1
+	}
+	ia, ib := i, i
+	var pendA, pendB uint16
+	for {
+		ua, nextA, nextPendA, okA := nextUTF16Unit(a, ia, pendA)
+		ub, nextB, nextPendB, okB := nextUTF16Unit(b, ib, pendB)
+		if !okA && !okB {
+			return 0
+		}
+		if !okA {
+			return -1
+		}
+		if !okB {
+			return 1
+		}
+		if ua != ub {
+			return cmp.Compare(ua, ub)
+		}
+		ia, pendA = nextA, nextPendA
+		ib, pendB = nextB, nextPendB
+	}
 }
 
 func sortedKeys(m map[string]interface{}) []string {
@@ -173,9 +227,7 @@ func sortedKeys(m map[string]interface{}) []string {
 	for k := range m {
 		keys = append(keys, k)
 	}
-	sort.Slice(keys, func(i, j int) bool {
-		return compareUTF16(keys[i], keys[j])
-	})
+	slices.SortFunc(keys, compareUTF16Cmp)
 	return keys
 }
 

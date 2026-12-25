@@ -160,3 +160,15 @@ def test_claims_only_refuses_arguments_it_would_ignore(tmp_path, args):
         [sys.executable, str(SCAN), "--claims-only", *args], cwd=repo, capture_output=True, text=True
     )
     assert result.returncode == 2, result.stdout
+
+
+# ---- source text ------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("suffix", [".ts", ".mjs", ".css", ".sh", ".sol", ".jsonl"])
+def test_a_term_in_a_source_file_fails_then_passes(tmp_path, suffix):
+    name = f"src/a{suffix}"
+    repo = _repo(tmp_path, {name: f"// {TERM}\n"})
+    assert _run(repo).returncode == 1
+    _repo(tmp_path, {name: "// clean\n"})
+    green = _run(repo)
+    assert green.returncode == 0, green.stdout + green.stderr
