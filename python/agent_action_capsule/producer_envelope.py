@@ -378,7 +378,7 @@ def envelope_header(envelope: bytes) -> tuple[int, bytes] | None:
         if _untagged(envelope):
             return None
         parts = strict_decode(envelope).value
-        if len(parts) != 4 or parts[1] != {}:
+        if len(parts) != 4 or parts[1] != {} or not all(isinstance(parts[i], bytes) for i in (0, 2, 3)):
             return None
         protected = cbor2.loads(parts[0])
         alg, kid = protected.get(1), protected.get(4)

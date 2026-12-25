@@ -121,7 +121,8 @@ def record_keys_for(
     no ML-DSA key.
     """
     header = _header_of(record)
-    if header is None:
+    # Only an ML-DSA kid is a thumbprint a key has to be matched to.
+    if header is None or header[0] not in (cosekey.ALG_MLDSA65, cosekey.ALG_MLDSA87):
         return caller, None
     if cosekey.select(header[1], caller) is not None:
         return caller, KEY_FROM_CALLER

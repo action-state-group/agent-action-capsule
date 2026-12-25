@@ -4,6 +4,7 @@ import copy
 import json
 from pathlib import Path
 
+import cbor2
 import pytest
 
 from agent_action_capsule import cosekey
@@ -13,6 +14,17 @@ from agent_action_capsule.producer_envelope import AUTHORED, INVALID, UNCHECKED
 VECTORS = Path(__file__).resolve().parents[2] / "vectors" / "bundle" / "record-keys" / "vectors.json"
 CORPUS = json.loads(VECTORS.read_text(encoding="utf-8"))
 VERDICTS = {"verified": AUTHORED, "not checked": UNCHECKED, "does not verify": INVALID}
+
+
+def test_an_envelope_with_no_payload_bytes_names_no_key():
+    case = next(c for c in CORPUS["cases"] if c["id"] == "carried-key")
+    bundle = copy.deepcopy(case["bundle"])
+    signature = bytes.fromhex(bundle["records"][0]["signature"])
+    envelope = cbor2.loads(signature)
+    envelope.value[2] = None
+    bundle["records"][0]["signature"] = cbor2.dumps(envelope).hex()
+    result = verify_bundle(bundle, strict=True)
+    assert [i.reason for i in result.record_keys.ignored] == ["unnamed"]
 
 
 def test_has_the_cases_it_counts():
