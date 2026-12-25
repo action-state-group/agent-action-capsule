@@ -22,6 +22,7 @@
   "vectors/bundle/category-coverage/": {"python": ["test_bundle_02_vectors.py"]},
   "vectors/bundle/parent-log-witness/": {"python": ["test_bundle_parent_witness_vectors.py"], "ts": ["bundle-parent-witness-vectors.test.ts"], "go": ["./bundle"], "rust": ["agent-action-capsule:bundle_parent_witness_vectors"]},
   "vectors/bundle/producer-key/": {"python": ["test_bundle_producer_key_vectors.py"], "ts": ["bundle-producer-key-vector.test.ts"]},
+  "vectors/bundle/record-keys/": {"go": ["./cmd/record_keys_vectors"]},
   "vectors/bundle/report-single-record.json": {"python": ["test_bundle_report_vector.py"], "ts": ["bundle-report-vector.test.ts"]},
   "vectors/bundle/verifier-batch/": {
     "python": [

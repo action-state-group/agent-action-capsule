@@ -107,6 +107,7 @@ of any positive vector's `input.json`, run the language's command, then
 | `vectors/bundle/category-coverage/` | `draft-mih-zhang-agent-disclosure-bundle-02` (Category Coverage); -04 strict Ed25519 (#680) | verify | 36 |
 | `vectors/bundle/parent-log-witness/` | `draft-mih-zhang-agent-disclosure-bundle-03` (`parent-log-witness/v1`); -05 for `parent.leaf` | verify | 46 |
 | `vectors/bundle/producer-key/` | `draft-mih-zhang-agent-disclosure-bundle-01` (`producer-key/v1`); -03 strict `countersign/v1` (#677) | pack, verify | 10 |
+| `vectors/bundle/record-keys/` | `draft-mih-zhang-agent-disclosure-bundle-05` (`record-keys/v1`) | pack, verify | 34 |
 | `vectors/bundle/report-single-record.json` | `draft-mih-zhang-agent-disclosure-bundle-00` (report of one record) | report | 3 |
 | `vectors/bundle/strict/` | Evidence Bundle strict verification | verify | 178 |
 | `vectors/bundle/verifier-batch/` | Evidence Bundle verification: empty history, repeated `seq`, `chain.parent_capsule_id` | verify | 24 |

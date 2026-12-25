@@ -255,9 +255,33 @@ function renderString(value: string): string {
   return JSON.stringify(value);
 }
 
+const lineBreaking = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/gu;
+
+/**
+ * A member name as one step of an error's path, as Go and Rust write it:
+ * `.name`, or, for a name that would read as something else (empty, or holding
+ * a path character, a control character or a line separator), a quoted and
+ * escaped `["..."]`, so that the path names one field on one line.
+ */
+function keyStep(key: string): string {
+  if (key !== "" && !/[.[\]"\\]/u.test(key) && key.search(lineBreaking) < 0)
+    return `.${key}`;
+  // JSON.stringify escapes below U+0020 only.
+  const quoted = JSON.stringify(key).replace(
+    lineBreaking,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+  return `[${quoted}]`;
+}
+
+/** The path of a refused value, built only when it is refused. */
+function pathOf(steps: readonly (string | number)[]): string {
+  return `$${steps.map((s) => (typeof s === "number" ? `[${s}]` : keyStep(s))).join("")}`;
+}
+
 function render(
   value: unknown,
-  path: string,
+  steps: (string | number)[],
   seen: Set<object>,
   depth: number,
 ): string {
@@ -265,39 +289,54 @@ function render(
   if (typeof value === "boolean") return value ? "true" : "false";
   if (typeof value === "string") return renderString(value);
   if (value instanceof JsonNumber) {
-    if (/[.eE]/u.test(value.raw)) throw new JcsFloatError(path);
+    if (/[.eE]/u.test(value.raw)) throw new JcsFloatError(pathOf(steps));
     const integer = BigInt(value.raw);
     if (
       integer > BigInt(Number.MAX_SAFE_INTEGER) ||
       integer < BigInt(Number.MIN_SAFE_INTEGER)
     )
-      throw new JcsUnsafeIntegerError(path);
+      throw new JcsUnsafeIntegerError(pathOf(steps));
     return integer === 0n ? "0" : value.raw;
   }
   if (typeof value === "number") {
     if (!Number.isFinite(value) || !Number.isInteger(value))
-      throw new JcsFloatError(path);
-    if (!Number.isSafeInteger(value)) throw new JcsUnsafeIntegerError(path);
+      throw new JcsFloatError(pathOf(steps));
+    if (!Number.isSafeInteger(value))
+      throw new JcsUnsafeIntegerError(pathOf(steps));
     return Object.is(value, -0) ? "0" : String(value);
   }
   if (typeof value !== "object" || value === undefined)
-    throw new TypeError(`unsupported JSON value at ${path}`);
+    throw new TypeError(`unsupported JSON value at ${pathOf(steps)}`);
   if (depth >= MAX_NESTING_DEPTH)
     throw new TypeError(`JSON nesting exceeds ${MAX_NESTING_DEPTH}`);
-  if (seen.has(value)) throw new TypeError(`cyclic JSON value at ${path}`);
+  if (seen.has(value))
+    throw new TypeError(`cyclic JSON value at ${pathOf(steps)}`);
   seen.add(value);
   try {
     if (Array.isArray(value)) {
       for (let i = 0; i < value.length; i += 1)
-        if (!(i in value)) throw new TypeError(`sparse array at ${path}[${i}]`);
-      return `[${value.map((item, i) => render(item, `${path}[${i}]`, seen, depth + 1)).join(",")}]`;
+        if (!(i in value))
+          throw new TypeError(`sparse array at ${pathOf(steps)}[${i}]`);
+      const items = value.map((item, i) => {
+        steps.push(i);
+        const out = render(item, steps, seen, depth + 1);
+        steps.pop();
+        return out;
+      });
+      return `[${items.join(",")}]`;
     }
     const proto = Object.getPrototypeOf(value) as object | null;
     if (proto !== Object.prototype && proto !== null)
-      throw new TypeError(`non-plain object at ${path}`);
+      throw new TypeError(`non-plain object at ${pathOf(steps)}`);
     const record = value as Record<string, unknown>;
     const keys = Object.keys(record).sort();
-    return `{${keys.map((key) => `${renderString(key)}:${render(record[key], `${path}.${key}`, seen, depth + 1)}`).join(",")}}`;
+    const members = keys.map((key) => {
+      steps.push(key);
+      const out = `${renderString(key)}:${render(record[key], steps, seen, depth + 1)}`;
+      steps.pop();
+      return out;
+    });
+    return `{${members.join(",")}}`;
   } finally {
     seen.delete(value);
   }
@@ -305,7 +344,7 @@ function render(
 
 /** RFC 8785 JCS bytes for the AAC integer-only profile. */
 export function jcs(value: unknown): Uint8Array {
-  return encoder.encode(render(value, "$", new Set<object>(), 0));
+  return encoder.encode(render(value, [], new Set<object>(), 0));
 }
 
 /**

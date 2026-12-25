@@ -20,6 +20,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/registries"
@@ -1198,6 +1199,10 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 	return VerificationResult{OK: ok, Findings: findings, Assurance: derived, CapsuleID: recomputedID}
 }
 
+// defaultRegistriesOnce loads verify's private copy of the authoritative
+// registry once per process; verify only reads it and never returns or mutates it.
+var defaultRegistriesOnce = sync.OnceValues(registries.LoadAuthoritative)
+
 // Verify runs Class 1 verification (§6) over a single Capsule. Never panics.
 // store is the ledger of capsules for chain-level checks; nil means store-level
 // checks are skipped. Its entries are Capsules, each of which counts as a
@@ -1208,7 +1213,7 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 func Verify(capsule interface{}, store []interface{}, regs map[string]map[string]bool) VerificationResult {
 	if regs == nil {
 		var err error
-		regs, err = registries.LoadAuthoritative()
+		regs, err = defaultRegistriesOnce()
 		if err != nil {
 			return VerificationResult{
 				OK: false,
@@ -1258,7 +1263,7 @@ func verifyOne(capsule interface{}, store []interface{}, parents *parentIndex, r
 func VerifyStore(capsules []interface{}, regs map[string]map[string]bool) []VerificationResult {
 	if regs == nil {
 		var err error
-		regs, err = registries.LoadAuthoritative()
+		regs, err = defaultRegistriesOnce()
 		if err != nil {
 			out := make([]VerificationResult, len(capsules))
 			for i := range out {
