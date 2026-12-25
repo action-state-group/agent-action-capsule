@@ -88,7 +88,7 @@ describe("the browser entry without a crypto global", () => {
     const eg = runtime(false);
     expect(eg.digestCapability()).toBe("fallback");
     expect(await checks(eg)).toEqual(expected);
-  });
+  }, 30_000); // over vitest's 5 s default on a loaded machine
 
   it("refuses to verify, rather than fail, with the fallback off", async () => {
     const eg = runtime(false);

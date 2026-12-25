@@ -96,10 +96,7 @@ GENERATORS = (
     "generate_coverage_declaration_v0_vectors.py",
     "generate_controller_binding_v0_vectors.py",
     "generate_person_signature_v0_vectors.py",
-    # Builds on the standard-history-v0 generator's cards.
     "generate_record_push_vectors.py",
-    # Reads a card of the standard-history corpus.
-    # Built on the base inference-service history generator's stream and definitions.
     "generate_registry_conformance_vectors.py",
     "generate_adapter_x402_vectors.py",
     "generate_ucp_adapter_vectors.py",

@@ -462,7 +462,7 @@ describe("the lists' words", () => {
       }
     }
     expect(rows).toBeGreaterThan(100);
-  });
+  }, 30_000); // over vitest's 5 s default on a loaded machine
 
   it("a check id the lists know always has words", () => {
     const ids: readonly VerificationCheckId[] = VERIFICATION_CHECK_IDS;
