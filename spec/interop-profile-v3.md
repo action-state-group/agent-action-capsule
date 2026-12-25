@@ -137,12 +137,26 @@ This profile adds:
   profile and reports per-property statuses (§7).
 - **Property:** one named check a verifier runs, reported with exactly one status (§7.1).
 - **Response received and failed:** ER uses this for an artifact response that fails verification
-  [ER §4.5]. This profile uses the same term for any envelope or refusal that arrives in reply to
-  a request and does not verify [P-21]. It is not a fourth outcome.
+  [ER §4.5]. This profile uses the same term for an envelope or refusal that is **authenticated**
+  for the request, carrying its `request_digest` under a signature that verifies with the key
+  the requester trusts for that responder (`responder_trust`, §7.2), and that fails a check or a limit on what was signed [P-21]. It is not a
+  fourth outcome.
+- **Unverified reply:** a reply that decodes cleanly to an object carrying `artifact_digest` or
+  `reason` and is not so authenticated, or a reply the requester refuses unread because it exceeds
+  the requester's size limits. It is not an outcome, it never counts as the responder having answered, and it leaves
+  the request pending (§6.4) [P-21]. A reply the requester could not check for a reason of its own,
+  such as a missing key or a failed read or write, is not thereby unverified.
 - **Message type:** a reply object carrying `artifact_digest` is an envelope (§6.2), and one
-  carrying `reason` is a refusal (§6.3). One carrying both is a response received and failed. A
-  reply carrying neither is not a response under this profile. It is a transport condition
+  carrying `reason` is a refusal (§6.3). One carrying both is an unverified reply. A
+  reply that does not decode cleanly, or that carries neither, is not a response under this profile. It is a transport condition
   (§9.2): the request stays pending, then becomes an absence [P-21].
+- **Decodes cleanly:** the whole reply is one value of its media type, with no duplicate member
+  name at any depth and nothing after it, nested within the bound of §5.2 [P-12]. A JSON reply is
+  JSON text in UTF-8 with no unpaired surrogate. A CBOR reply is in core deterministic encoding
+  (RFC 8949 §4.2.1) and every item in it is `null`, `false`, `true`, a text or byte string, an
+  unsigned integer from 0 to 2^53 − 1, an array, or a map whose keys are text strings. An HTML
+  error page, a cut-off envelope, a repeated member and bytes after the object do not decode
+  cleanly.
 
 ## 2. Roles and the exchange, in one paragraph
 
@@ -230,7 +244,7 @@ that to every object it defines.
 | Verification material kinds | `cll-checkpoint`, `cll-inclusion-proof`; `record-preimage`, `record-header` (§6.2.3); `cll-witness-receipt`, beside an answer (§6.2.2) | CLL §4; P-31; P-67; P-74 |
 | Absence record members | `outcome`, `request_digest`, `route`, `window`, `opened`, `closed`, `recorded_at`, `retention`, `key_id`, `sig` | ER §4.4; P-8 |
 | Property report members | `property`, `status`, `method`, `detail` | P-16 |
-| Outcome names | `artifact`, `refusal`, `recorded_absence`; the state `pending` | ER §4; ERV `registry.json` |
+| Outcome names | `artifact`, `refusal`, `recorded_absence`; the state `pending`; `reply_failed_verification`, this profile's close of a noted request (§6.4) | ER §4; ERV `registry.json`; P-21 |
 | Property statuses | `PASS`, `FAIL`, `NOT_PRESENT`, `NOT_CHECKED`, `INCONCLUSIVE` | §7.1 |
 | Property names | the names in §7.2; `anchor_witnessed`, outside §7.2 (§6.2.2) | §7.2; P-67 |
 | Subprotocol | `evidence-request/1` | ER §10 |
@@ -280,7 +294,7 @@ type in both encodings (§5.2).
 | Envelope signing input | UTF-8 of JCS (RFC 8785) of the signed-members object (§6.2) | [P-7]; same rule as the refusal |
 | Refusal signing input | UTF-8 of JCS of `{issued_at, reason, request_digest}` | ER leaves the format to the deployment [ER §4.2 item 4]; the vectors fix this one [ERV A7] |
 | Absence record signing input | UTF-8 of JCS of every member of the record except `sig`, `key_id` included | [P-8] (§6.4) |
-| Absence record digest | SHA-256 over UTF-8 of JCS of the record, `sig` included when present | [P-8] |
+| Absence record digest | SHA-256 over UTF-8 of JCS of the record, `sig` included when present; the same for a noted request's close (§6.4) | [P-8; P-21] |
 | A JSON value whose digest a Disclosure Envelope commits to | SHA-256 over UTF-8 of JCS of the value | [DE §2, §5.1.3] |
 | A foreign signed object | the octets as the originating protocol delivered them | as-transmitted, below |
 
@@ -887,6 +901,28 @@ unsigned only because the existing refusal vectors fix that object [ERV A7], and
 vector fixes the absence record. The record digest (§5.1) is over the whole record, `sig`
 included.
 
+**Noted requests.** A requester that records the outcomes of its requests and receives an
+unverified reply to a pending one MUST note that it arrived [P-21]. The note is the requester's
+own record, at most one per request (the first stays as written, and later unverified replies
+add nothing to it): the request digest, the sender as unknown, and, when the
+reply was read, the SHA-256 of its octets. Its form is otherwise the requester's. The request
+stays pending, so a verified answer can still be recorded, and yields no claim of the
+requester's while it is pending (§8.2). When the window of a noted request closes while it is
+still pending (no authenticated envelope or refusal recorded, conforming or not), the requester
+MUST NOT write `recorded_absence`: it records
+`reply_failed_verification`, with the members of the table above, `outcome` being that text.
+It closes the request, and it is neither an answer nor no reply. Wherever this document says
+that a pending request becomes an absence, a noted one closes this way instead. It is not an
+absence record, and a verifier of absence records does not accept it as one. Its record digest
+is taken as any object's (§5.1). This is about the requester's record of the request's outcome:
+a verifier that is handed an unverified reply still reports its properties and maps it by §8.1.
+
+§8 has no row for `reply_failed_verification`, so no claim is emitted from it. When it is the only
+evidence an evaluation has for a requirement, the Result MUST carry `requirements_covered` and
+leave that requirement out of it, so that a reader shows the requirement as not run [RES §3]. The
+first two rules below apply to this record as they do to an absence record. Whether it counts
+against a retention commitment is not defined in this revision.
+
 Rules:
 
 - An absence record MUST NOT be written before `window.closed`, so `recorded_at` is never earlier
@@ -1260,7 +1296,7 @@ its distinctions as its own normative mapping [P-17].
 | Conforming refusal, `capacity_exceeded` | `UNKNOWN`, with the reason kept in the claim's carrier | `UNKNOWN` | `not_evaluable` |
 | Conforming refusal, `not_authorized`, `policy_declined` or `derivation_unsupported` | `WITHHELD` | `GAP` | `not_evaluable` |
 | Conforming refusal, `deadline_unmet`, `request_malformed` or `request_unauthenticated` | `UNKNOWN` | `UNKNOWN` | `not_evaluable` |
-| Refusal with any required property not `PASS` (response received and failed, P-21) | `UNKNOWN` | `UNKNOWN` | `not_evaluable` |
+| Refusal with any required property not `PASS` (P-21) | `UNKNOWN` | `UNKNOWN` | `not_evaluable` |
 | Recorded absence, whether or not an unavailable-window statement covers it (P-66) | `UNKNOWN` | `UNKNOWN` | `not_evaluable` |
 | Pending | no claim is emitted | — | — |
 
@@ -1379,7 +1415,7 @@ A transport condition is never a refusal, and no party manufactures a refusal fr
 | connection failure, reset, or timeout inside the waiting window | pending [ER §4.3; ERV A8] |
 | the same, with the window closed and no answer received | recorded absence [ER §4.4] |
 | peer does not offer the `evidence-request/1` subprotocol | absence once the window closes, never `policy_declined` [ER §10] |
-| HTTP error status with no signed refusal body | pending, then absence; never a refusal [ER §10] |
+| HTTP error status with no signed refusal body | pending, then absence; never a refusal [ER §10]. A body that decodes cleanly and carries `artifact_digest` or `reason` but is not authenticated is an unverified reply (§1, §6.4) |
 | HTTP response carrying a signed refusal | a refusal: a successful transport exchange carrying a refusal answer [ER §10] |
 
 In the HTTP binding a responder SHOULD send a refusal with a success status (`200`) and a JSON
@@ -2714,7 +2750,9 @@ and 7 together are its rule 3, and rule 8 is its rule 7 [ER §10.1]:
    (RFC 8785).
 8. Each distinct reply is classified and verified on its own (§7). Two replies to one request
    digest, whether over one carriage or several, are compared through `caller_invariance` like
-   any two envelopes [ER §5; P-43]. The requester keeps every reply it receives.
+   any two envelopes [ER §5; P-43]. The requester keeps every reply it receives, except one it
+   refuses unread for exceeding its size limits and the octets of an unverified reply, of which the
+   note's digest is enough (§6.4).
 
 #### 11.4.2 The manifest
 
@@ -3264,9 +3302,13 @@ where an earlier entry says otherwise, P-74 decides. P-75 is the leaf, and P-76 
 - **P-20** Withheld text in a recipient-specific projection is a salted-digest commitment with a
   256-bit nonce, chosen once per commitment and never per request, checked by the DE-3 computation
   (§6.5).
-- **P-21** "Response received and failed" covers any envelope or refusal that does not verify. The
-  message type is decided by `artifact_digest` or `reason`. A reply with neither is a transport
-  condition (§1).
+- **P-21** "Response received and failed" covers an envelope or refusal that is authenticated for
+  the request and fails a check or a limit on what was signed. One that is not authenticated is an
+  unverified reply: it is noted, leaves the request pending, and a noted request whose window
+  closes is `reply_failed_verification`, never an absence (§1, §6.4). So an unauthenticated
+  message can neither become an outcome nor shut out the real answer, and a later record cannot
+  say that nothing came back. The message type is decided by `artifact_digest` or `reason`. A reply
+  that does not decode cleanly, or that carries neither, is a transport condition (§1).
 - **P-22** HTTP requests under this profile are always POST with a body (§6.1). ER -01 already says
   that a GET is not an artifact response and that a requester needing the request binding sends
   a POST (ER §10); this profile makes it the only form.
