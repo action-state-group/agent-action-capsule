@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"math"
 	"os"
 	"path/filepath"
@@ -234,12 +235,20 @@ type ignored struct {
 	Reason string `json:"reason"`
 }
 
+type recordExpected struct {
+	ProducerSignature string `json:"producer_signature"`
+	KeySource         string `json:"key_source,omitempty"`
+}
+
 type expected struct {
-	ProducerSignature string    `json:"producer_signature"`
+	ProducerSignature string    `json:"producer_signature,omitempty"`
 	KeySource         string    `json:"key_source,omitempty"`
 	MalformedBlock    bool      `json:"malformed_block"`
 	Ignored           []ignored `json:"ignored"`
 	Stamp             string    `json:"stamp,omitempty"`
+	// Records is stated, in place of the two members above it, for a Bundle
+	// of several records: one entry per record, in order.
+	Records []recordExpected `json:"records,omitempty"`
 }
 
 type vector struct {
@@ -270,7 +279,7 @@ func cases(base []byte) []vector {
 			callerKeys = []string{}
 		}
 		without := notChecked
-		if len(callerKeys) > 0 {
+		if len(callerKeys) > 0 && e.Records == nil {
 			without = e.ProducerSignature
 		}
 		out = append(out, vector{ID: name, Description: description, CapsuleID: id, Bundle: bundle,
@@ -392,7 +401,60 @@ func cases(base []byte) []vector {
 	declared["extensions"].(object)["producer-key/v1"] = object{"public_key": countersigner}
 	stamped("declared-producer-countersigns", "producer-key/v1 still decides independence beside the block",
 		countersigned(declared, declared), fromBundle, "not independent")
+	seventeen, first, carried := manyKeys(base)
+	perRecord := make([]recordExpected, 17)
+	for i := range perRecord {
+		perRecord[i] = recordExpected{ProducerSignature: verified, KeySource: "bundle"}
+	}
+	perRecord[16] = recordExpected{ProducerSignature: notChecked}
+	id = first
+	add("seventeen-named-keys", "17 records name 17 keys: the block carries the first 16 in record order, and the 17th record is not checked",
+		withBlock(seventeen, keys(carried...)), nil, expected{Records: perRecord})
 	return out
+}
+
+// manyKeys is the base Bundle with 17 records, each its own Capsule signed by
+// its own key, with the first record's Capsule ID and the first 16 keys.
+func manyKeys(base []byte) (object, string, []string) {
+	bundle, _ := signedBundle(base, mldsaSigner(algMLDSA65, "many-00"), false, false)
+	template := bundle["records"].([]interface{})[0].(object)
+	var records []interface{}
+	var carried []string
+	var first string
+	for i := 0; i < 17; i++ {
+		s := mldsaSigner(algMLDSA65, fmt.Sprintf("many-%02d", i))
+		record := object{}
+		for name, value := range template {
+			if name != "signature" && name != "key_id" && name != "capsule_id" {
+				record[name] = value
+			}
+		}
+		record["action_id"] = fmt.Sprintf("record-keys-%02d", i)
+		id, err := canonical.ComputeCapsuleID(record)
+		if err != nil {
+			panic(err)
+		}
+		raw, err := hex.DecodeString(id)
+		if err != nil {
+			panic(err)
+		}
+		record["capsule_id"] = id
+		record["signature"] = s.sign(raw, thumbprint(s.cose(), false), false)
+		record["key_id"] = hex.EncodeToString(thumbprint(s.cose(), false))
+		records = append(records, record)
+		if i == 0 {
+			first = id
+		}
+		if i < 16 {
+			carried = append(carried, s.hexKey())
+		}
+	}
+	out := object{}
+	for name, value := range bundle {
+		out[name] = value
+	}
+	out["records"], out["root"] = records, first
+	return out, first, carried
 }
 
 // Generate returns every file of vectors/bundle/record-keys/ by name, from the
@@ -523,7 +585,7 @@ const readme = `# Evidence Bundle record-keys/v1 vectors
 These vectors cover the record-keys/v1 extension kind of
 draft-mih-zhang-agent-disclosure-bundle-05, "The record-keys/v1 Extension".
 
-Each case of vectors.json is a Bundle whose one record carries an ML-DSA
+Each case of vectors.json is a Bundle whose record, or records, carry an ML-DSA
 Producer Envelope, the caller_keys a verifier is given (hex COSE_Key), and
 what it reports in expect:
 
@@ -533,8 +595,11 @@ what it reports in expect:
   reason ("malformed", "duplicate" or "unnamed");
 - stamp, when the Bundle carries a countersignature.
 
+- records, in place of producer_signature and key_source, for a Bundle of
+  several records: one entry per record, in order.
+
 producer_signature_without_kind is what a verifier that does not implement
-the kind reports for the same Bundle and caller keys.
+the kind reports for the same Bundle and caller keys, for each of its records.
 
 Keys are TEST-ONLY: each seed is SHA-256 of "aac-record-keys-vectors/<label>".
 ML-DSA signatures use the deterministic variant, so the directory regenerates

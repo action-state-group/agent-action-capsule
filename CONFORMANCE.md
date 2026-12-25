@@ -110,7 +110,7 @@ Evidence Request cases divide by role. A **requester** runs `carries`, `digest`,
 | `vectors/bundle/composed-signature-profiles/` | 50 | -03 | each signature's `state` |
 | `vectors/pq-mldsa/same-key/` | 6 | -04 | as for `composed/` |
 | `vectors/bundle/producer-key/` | 10 | -01, -03 | `bundle_digest`, `signature`, `declared_producer_keys`, `stamp` |
-| `vectors/bundle/record-keys/` | 33 | -05 | `producer_signature`, `key_source`, `malformed_block`, `ignored`, `stamp` |
+| `vectors/bundle/record-keys/` | 34 | -05 | `producer_signature`, `key_source`, `malformed_block`, `ignored`, `stamp` |
 | `vectors/bundle/certificate-mode/` | 9 | -02 | the three claims; the finding codes -04 names |
 | `vectors/bundle/non-record-leaves/` | 26 | -02 | the three claims; the finding codes -04 names |
 | `vectors/bundle/category-coverage/` | 36 | -02, -04 | each `category_coverage_*` result |

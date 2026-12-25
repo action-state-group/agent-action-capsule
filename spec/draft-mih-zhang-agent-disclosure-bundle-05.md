@@ -951,6 +951,13 @@ and MUST NOT include a key twice. A
 key of a record that is not carried would disclose that another signer
 exists.
 
+**More than sixteen keys.** When the record signatures of a Bundle name more
+than 16 keys a producer would include, it MUST include 16 of them, those
+named first in the order of the Bundle's `records`, so that two producers of
+the same records write the same block. It MUST NOT write a 17th entry, and it
+MUST report to its caller the `kid` of each key left out. A verifier treats a
+record under a key left out as it does when there is no block.
+
 **Key selection.** A verifier that implements this kind adds the block's keys
 to the candidates it selects from for record signatures. For an envelope, it
 computes a carried key's thumbprint with the hash the length of `kid` selects
