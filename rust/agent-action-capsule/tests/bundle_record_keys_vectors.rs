@@ -1,0 +1,100 @@
+//! Every case of vectors/bundle/record-keys/ is read as it states.
+#![cfg(feature = "strict")]
+
+use agent_action_capsule::bundle::{
+    verify_bundle_strict_with_keys, IgnoredKey, KeySource, StrictOptions, RECORD_KEYS_KIND,
+};
+use agent_action_capsule::{cosekey, envelope};
+use serde_json::Value;
+
+fn unhex(text: &str) -> Vec<u8> {
+    (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+fn verdict(state: &Value) -> &'static str {
+    match state.as_str().unwrap() {
+        "verified" => envelope::AUTHORED,
+        "not checked" => envelope::UNCHECKED,
+        "does not verify" => envelope::INVALID,
+        other => panic!("unknown state {other}"),
+    }
+}
+
+#[test]
+fn record_keys_vectors() {
+    let corpus: Value = serde_json::from_str(include_str!(
+        "../../../vectors/bundle/record-keys/vectors.json"
+    ))
+    .unwrap();
+    let cases = corpus["cases"].as_array().unwrap();
+    assert_eq!(Some(cases.len() as u64), corpus["count"].as_u64());
+    assert!(!cases.is_empty());
+    for case in cases {
+        let id = case["id"].as_str().unwrap();
+        let keys: Vec<cosekey::Key> = case["caller_keys"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|k| cosekey::parse(&unhex(k.as_str().unwrap())).unwrap())
+            .collect();
+        let expect = &case["expect"];
+        let options = StrictOptions::default();
+        let result = verify_bundle_strict_with_keys(&case["bundle"], &options, &keys);
+        let [record] = result.records.as_slice() else {
+            panic!("{id}: one record expected");
+        };
+        assert_eq!(
+            record.signature,
+            verdict(&expect["producer_signature"]),
+            "{id}"
+        );
+        let source = record.key_source.map(|s| match s {
+            KeySource::Caller => "caller",
+            KeySource::Bundle => "bundle",
+        });
+        assert_eq!(source, expect["key_source"].as_str(), "{id}");
+        let report = result.record_keys.unwrap_or_default();
+        let ignored: Vec<(u64, &str)> = report
+            .ignored
+            .iter()
+            .map(|IgnoredKey { index, reason }| (*index as u64, *reason))
+            .collect();
+        let stated: Vec<(u64, &str)> = expect["ignored"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| (i["index"].as_u64().unwrap(), i["reason"].as_str().unwrap()))
+            .collect();
+        assert_eq!(ignored, stated, "{id}");
+        assert_eq!(
+            Some(report.malformed_block),
+            expect["malformed_block"].as_bool(),
+            "{id}"
+        );
+        for extension in &result.base.extensions {
+            if extension.kind == RECORD_KEYS_KIND {
+                let want = if report.malformed_block {
+                    "uninterpreted"
+                } else {
+                    "interpreted"
+                };
+                assert_eq!(extension.status, want, "{id}");
+            }
+        }
+
+        let mut without = case["bundle"].clone();
+        if let Some(extensions) = without.get_mut("extensions").and_then(Value::as_object_mut) {
+            extensions.remove(RECORD_KEYS_KIND);
+        }
+        let plain = verify_bundle_strict_with_keys(&without, &options, &keys);
+        assert_eq!(
+            plain.records[0].signature,
+            verdict(&case["producer_signature_without_kind"]),
+            "{id}"
+        );
+        assert!(plain.record_keys.is_none(), "{id}");
+    }
+}

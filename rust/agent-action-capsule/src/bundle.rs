@@ -57,7 +57,11 @@ pub use parent_witness::{
     ParentWitnessResult, PARENT_LOG_WITNESS_KIND, PARENT_WITNESS_MAX_PATH,
 };
 #[cfg(feature = "strict")]
+mod record_keys;
+#[cfg(feature = "strict")]
 mod strict;
+#[cfg(feature = "strict")]
+pub use record_keys::{IgnoredKey, KeySource, RecordKeys, RECORD_KEYS_KIND};
 #[cfg(feature = "strict")]
 pub use strict::{
     verify_bundle_strict, verify_bundle_strict_with_checkpoint_keys,
