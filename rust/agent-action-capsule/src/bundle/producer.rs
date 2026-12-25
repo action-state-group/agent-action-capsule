@@ -8,6 +8,7 @@
 //! is verified over its Capsule ID, and every proof and record is checked by
 //! the strict verifier.
 
+use super::record_keys::{add_record_keys, RECORD_KEYS_KIND};
 use super::SELECTION_PRODUCER_SELECTED;
 use super::{
     bundle_digest, is_str, padding_leaf, parse_inclusion_proof, parse_range_proof, PADDING,
@@ -32,7 +33,7 @@ const BUNDLE_KIND: &str = "evidence-bundle/v2";
 
 /// Extension kinds this crate owns; [`BuildOptions::extensions`] cannot set
 /// them.
-const OWNED_EXTENSIONS: [&str; 2] = ["producer-key/v1", "composed/v1"];
+const OWNED_EXTENSIONS: [&str; 3] = ["producer-key/v1", "composed/v1", RECORD_KEYS_KIND];
 
 type BoxedError = Box<dyn std::error::Error + Send + Sync + 'static>;
 
@@ -423,8 +424,8 @@ pub struct BuildOptions {
     /// Ed25519 countersigning key here, or none; its ML-DSA keys go to
     /// [`build_evidence_bundle_with_keys`] (agent-action-capsule#1062).
     pub producer_key: Option<[u8; 32]>,
-    /// Extension blocks of any kind except `producer-key/v1` and
-    /// `composed/v1`.
+    /// Extension blocks of any kind except `producer-key/v1`, `composed/v1`
+    /// and `record-keys/v1` (built from the caller's ML-DSA keys).
     pub extensions: Map<String, Value>,
     /// The producer's self-report (`verification`), carried as given.
     pub verification: Option<Map<String, Value>>,
@@ -434,6 +435,11 @@ pub struct BuildOptions {
     /// default because a verifier that predates -02 reads such a Bundle as
     /// missing those seqs; turn it on only for readers that check the member.
     pub carry_non_record_leaves: bool,
+    /// Receives the `kid` of each named ML-DSA key that did not fit in
+    /// `record-keys/v1` (at most 16), after the Bundle has checked itself.
+    /// Without it, or when it is already set, they are written to standard
+    /// error.
+    pub left_out_record_keys: Option<std::sync::Arc<std::sync::OnceLock<Vec<String>>>>,
 }
 
 impl BuildOptions {
@@ -452,6 +458,7 @@ impl BuildOptions {
             extensions: Map::new(),
             verification: None,
             carry_non_record_leaves: false,
+            left_out_record_keys: None,
         }
     }
 }
@@ -463,6 +470,8 @@ pub struct UnprovenOptions {
     pub closure_depth: u64,
     pub disclosures: BTreeMap<String, Map<String, Value>>,
     pub suppressed_fields: Vec<String>,
+    /// As [`BuildOptions::left_out_record_keys`].
+    pub left_out_record_keys: Option<std::sync::Arc<std::sync::OnceLock<Vec<String>>>>,
 }
 
 impl UnprovenOptions {
@@ -474,6 +483,7 @@ impl UnprovenOptions {
             closure_depth: 2,
             disclosures: BTreeMap::new(),
             suppressed_fields: Vec::new(),
+            left_out_record_keys: None,
         }
     }
 }
@@ -798,7 +808,9 @@ pub fn build_evidence_bundle<S: ProofSource + ?Sized>(
 /// refused. Its `key_id` is written as the thumbprint its envelope's `kid`
 /// carries, and the self-check runs with the same keys
 /// ([`super::verify_bundle_strict_with_keys`]). The keys are the caller's to
-/// trust; this function writes none into the Bundle.
+/// trust. Each one a carried record's signature names goes into the Bundle's
+/// `record-keys/v1` block, at most 16
+/// ([`BuildOptions::left_out_record_keys`]).
 pub fn build_evidence_bundle_with_keys<S: ProofSource + ?Sized>(
     source: &S,
     options: &BuildOptions,
@@ -837,6 +849,7 @@ fn build_inner<S: ProofSource + ?Sized>(
         extensions,
         verification,
         carry_non_record_leaves,
+        left_out_record_keys: _,
     } = options;
     check_options(
         *closure_depth,
@@ -1047,7 +1060,12 @@ fn build_inner<S: ProofSource + ?Sized>(
     if let Some(verification) = verification {
         bundle.insert("verification".into(), Value::Object(verification.clone()));
     }
-    self_checked(Value::Object(bundle), keys, trusted)
+    checked_with_record_keys(
+        Value::Object(bundle),
+        options.left_out_record_keys.as_deref(),
+        keys,
+        trusted,
+    )
 }
 
 /// The source's inclusion proof as the verifier reads it: parsed by the
@@ -1161,6 +1179,7 @@ pub fn build_unproven_bundle_with_keys(
         closure_depth,
         disclosures,
         suppressed_fields,
+        left_out_record_keys: _,
     } = options;
     check_options(
         *closure_depth,
@@ -1226,5 +1245,36 @@ pub fn build_unproven_bundle_with_keys(
     if !disclosures.is_empty() {
         bundle.insert("disclosures".into(), json!(disclosures));
     }
-    self_checked(Value::Object(bundle), keys, None)
+    checked_with_record_keys(
+        Value::Object(bundle),
+        options.left_out_record_keys.as_deref(),
+        keys,
+        None,
+    )
+}
+
+/// Adds record-keys/v1, self-checks, and only then tells the caller which keys
+/// were left out.
+fn checked_with_record_keys(
+    mut bundle: Value,
+    report: Option<&std::sync::OnceLock<Vec<String>>>,
+    keys: &[cosekey::Key],
+    trusted: super::TrustedKeys,
+) -> Result<Value, BuildError> {
+    let left_out = add_record_keys(&mut bundle, keys);
+    let checked = self_checked(bundle, keys, trusted)?;
+    if !left_out.is_empty() {
+        // The caller is always told: on standard error when nothing takes it.
+        let untaken = match report {
+            Some(report) => report.set(left_out).err(),
+            None => Some(left_out),
+        };
+        if let Some(kids) = untaken {
+            eprintln!(
+                "record-keys/v1 holds 16 keys; left out: {}",
+                kids.join(", ")
+            );
+        }
+    }
+    Ok(checked)
 }

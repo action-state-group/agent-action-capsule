@@ -553,6 +553,14 @@ fn the_builders_take_mldsa_candidate_keys() {
         let build = options(&record, Interval::From(1));
         let keys = std::slice::from_ref(&key);
         let bundle = build_evidence_bundle_with_keys(&source(), &build, keys).unwrap();
+        // The log builder writes the named key into record-keys/v1, so a
+        // reader needs no key of its own.
+        let carried_keys = bundle["extensions"]["record-keys/v1"]["cose_keys"]
+            .as_array()
+            .unwrap();
+        assert_eq!(carried_keys.len(), 1);
+        let read = verify_bundle_strict(&bundle, &StrictOptions::default());
+        assert_eq!(read.records[0].signature, AUTHORED, "alg {alg}");
         // The envelope's own kid, so a SHA-384 signer keeps SHA-384.
         assert_eq!(bundle["records"][0]["key_id"], json!(hex::encode(&kid)));
         let refusal = "its producer envelope does not verify";
@@ -1045,7 +1053,7 @@ fn extensions_verification_and_producer_key() {
         json!({"producer": "tests", "checks": []})
     );
     assert_eq!(verdict(&bundle), "VALID");
-    for owned in ["producer-key/v1", "composed/v1"] {
+    for owned in ["producer-key/v1", "composed/v1", "record-keys/v1"] {
         let mut bad = options(&caps[0], Interval::From(1));
         bad.extensions.insert(owned.into(), json!({}));
         refused(build_evidence_bundle(&source, &bad), "owns");

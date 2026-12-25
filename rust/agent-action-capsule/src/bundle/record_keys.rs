@@ -165,3 +165,63 @@ impl<'a> Keys<'a> {
         })
     }
 }
+
+/// The deterministically encoded COSE_Key of an ML-DSA public key, holding
+/// exactly kty, alg and pub: the octets its thumbprint is computed over.
+fn akp_key(key: &cosekey::Key) -> Vec<u8> {
+    // {1: 7, 3: alg, -1: pub}; alg is -49 or -50, pub over 255 octets.
+    let mut out = vec![
+        0xa3,
+        0x01,
+        0x07,
+        0x03,
+        0x38,
+        (-1 - key.alg) as u8,
+        0x20,
+        0x59,
+    ];
+    out.extend_from_slice(&(key.public.len() as u16).to_be_bytes());
+    out.extend_from_slice(&key.public);
+    out
+}
+
+/// Adds record-keys/v1: each of the caller's ML-DSA keys that a carried
+/// record's signature names, once, in the order the records first name them.
+/// No block when none is named. Past 16 keys the rest are left out and their
+/// kids returned: a reader treats their records as with no block.
+pub(super) fn add_record_keys(bundle: &mut Value, keys: &[cosekey::Key]) -> Vec<String> {
+    let mut entries: Vec<String> = Vec::new();
+    let mut left_out = Vec::new();
+    let mut seen = HashSet::new();
+    let records = bundle.get("records").and_then(Value::as_array);
+    for header in records.into_iter().flatten().filter_map(header_of) {
+        let (alg, kid) = header;
+        let Some(key) =
+            cosekey::select(&kid, keys).filter(|key| key.kty == cosekey::KTY_AKP && key.alg == alg)
+        else {
+            continue;
+        };
+        let text = hex::encode(akp_key(key));
+        if !seen.insert(text.clone()) {
+            continue;
+        }
+        if entries.len() < MAX_RECORD_KEYS {
+            entries.push(text);
+        } else {
+            left_out.push(hex::encode(&kid));
+        }
+    }
+    if entries.is_empty() {
+        return left_out;
+    }
+    if let Some(bundle) = bundle.as_object_mut() {
+        let extensions = bundle
+            .entry("extensions")
+            .or_insert_with(|| Value::Object(Map::new()));
+        if let Some(extensions) = extensions.as_object_mut() {
+            let block = serde_json::json!({ "cose_keys": entries });
+            extensions.insert(RECORD_KEYS_KIND.into(), block);
+        }
+    }
+    left_out
+}
