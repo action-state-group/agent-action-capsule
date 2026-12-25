@@ -21,8 +21,9 @@ def test_an_envelope_with_no_payload_bytes_names_no_key():
     bundle = copy.deepcopy(case["bundle"])
     signature = bytes.fromhex(bundle["records"][0]["signature"])
     envelope = cbor2.loads(signature)
-    envelope.value[2] = None
-    bundle["records"][0]["signature"] = cbor2.dumps(envelope).hex()
+    protected, unprotected, _, sig = envelope.value
+    shaped = cbor2.CBORTag(envelope.tag, [protected, dict(unprotected), None, sig])
+    bundle["records"][0]["signature"] = cbor2.dumps(shaped).hex()
     result = verify_bundle(bundle, strict=True)
     assert [i.reason for i in result.record_keys.ignored] == ["unnamed"]
 
