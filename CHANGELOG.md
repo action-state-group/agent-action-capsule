@@ -12,6 +12,48 @@ each says which tags it matches.
 
 ## Unreleased
 
+## python 0.27.0 — 2026-12-25
+
+Tag `python/v0.27.0`. Every change to `python/` after `python/v0.26.0`, and the specification and vector entries since then. The Rust crates keep their own changelogs.
+
+- **Breaking.** The Standard History card code is removed: the Go package `go/standardhistory`, the Python module `agent_action_capsule.standard_history` and the TypeScript exports of `standard-history-reader` (among them `checkStandardHistoryCard` and `isStandardHistoryCard`). The company that owns the specification keeps its own copy. ([#866](https://github.com/action-state-group/agent-action-capsule/issues/866))
+  - The last versions that carry it, which stay installable: Go `go/v0.36.0`, PyPI `agent-action-capsule` 0.26.0 and npm `@action-state-group/agent-action-capsule` 0.25.0.
+  - Go: import `github.com/action-state-group/actionstate/deal/go/standardhistory`, which has the same exported names.
+  - Python: import `actionstate_deal.standard_history_card`, from the `actionstate-deal` package.
+  - TypeScript: `checkCard` in `@action-state-group/capsule-viewer`. It is not a drop-in replacement: its name and signature differ from those of `checkStandardHistoryCard`.
+
+- Spec: `evidence-interop/3` separates an unverified reply from a response received and failed (P-21). Only an envelope or refusal authenticated for the request can be received and failed; any other is noted by the requester and leaves the request pending, and a noted request whose window closes is recorded `reply_failed_verification`, never `recorded_absence` (§1, §6.4). No signing input, canonical byte rule, member name, status or §8 row of an existing message changes. ([capsule-evidence#1160](https://github.com/action-state-group/capsule-evidence/issues/1160))
+
+- Vectors: `vectors/bundle/record-keys/` gains `wrong-caller-key`: a caller's key that the signature's `kid` does not name selects nothing, and the signature verified under the carried key is reported with key source `bundle`.
+
+## ts 0.26.0 — 2026-12-25
+
+Tag `ts/v0.26.0`. Every change to `ts/` after `ts/v0.25.0`, and the specification and vector entries since then. The Rust crates keep their own changelogs.
+
+- **Breaking.** The Standard History card code is removed: the Go package `go/standardhistory`, the Python module `agent_action_capsule.standard_history` and the TypeScript exports of `standard-history-reader` (among them `checkStandardHistoryCard` and `isStandardHistoryCard`). The company that owns the specification keeps its own copy. ([#866](https://github.com/action-state-group/agent-action-capsule/issues/866))
+  - The last versions that carry it, which stay installable: Go `go/v0.36.0`, PyPI `agent-action-capsule` 0.26.0 and npm `@action-state-group/agent-action-capsule` 0.25.0.
+  - Go: import `github.com/action-state-group/actionstate/deal/go/standardhistory`, which has the same exported names.
+  - Python: import `actionstate_deal.standard_history_card`, from the `actionstate-deal` package.
+  - TypeScript: `checkCard` in `@action-state-group/capsule-viewer`. It is not a drop-in replacement: its name and signature differ from those of `checkStandardHistoryCard`.
+
+- Spec: `evidence-interop/3` separates an unverified reply from a response received and failed (P-21). Only an envelope or refusal authenticated for the request can be received and failed; any other is noted by the requester and leaves the request pending, and a noted request whose window closes is recorded `reply_failed_verification`, never `recorded_absence` (§1, §6.4). No signing input, canonical byte rule, member name, status or §8 row of an existing message changes. ([capsule-evidence#1160](https://github.com/action-state-group/capsule-evidence/issues/1160))
+
+- Vectors: `vectors/bundle/record-keys/` gains `wrong-caller-key`: a caller's key that the signature's `kid` does not name selects nothing, and the signature verified under the carried key is reported with key source `bundle`.
+
+## go 0.37.0 — 2026-12-25
+
+Tag `go/v0.37.0`. Every change to `go/` after `go/v0.36.0`, and the specification and vector entries since then. The Rust crates keep their own changelogs.
+
+- **Breaking.** The Standard History card code is removed: the Go package `go/standardhistory`, the Python module `agent_action_capsule.standard_history` and the TypeScript exports of `standard-history-reader` (among them `checkStandardHistoryCard` and `isStandardHistoryCard`). The company that owns the specification keeps its own copy. ([#866](https://github.com/action-state-group/agent-action-capsule/issues/866))
+  - The last versions that carry it, which stay installable: Go `go/v0.36.0`, PyPI `agent-action-capsule` 0.26.0 and npm `@action-state-group/agent-action-capsule` 0.25.0.
+  - Go: import `github.com/action-state-group/actionstate/deal/go/standardhistory`, which has the same exported names.
+  - Python: import `actionstate_deal.standard_history_card`, from the `actionstate-deal` package.
+  - TypeScript: `checkCard` in `@action-state-group/capsule-viewer`. It is not a drop-in replacement: its name and signature differ from those of `checkStandardHistoryCard`.
+
+- Spec: `evidence-interop/3` separates an unverified reply from a response received and failed (P-21). Only an envelope or refusal authenticated for the request can be received and failed; any other is noted by the requester and leaves the request pending, and a noted request whose window closes is recorded `reply_failed_verification`, never `recorded_absence` (§1, §6.4). No signing input, canonical byte rule, member name, status or §8 row of an existing message changes. ([capsule-evidence#1160](https://github.com/action-state-group/capsule-evidence/issues/1160))
+
+- Vectors: `vectors/bundle/record-keys/` gains `wrong-caller-key`: a caller's key that the signature's `kid` does not name selects nothing, and the signature verified under the carried key is reported with key source `bundle`.
+
 ## python 0.26.0 — 2026-12-25
 
 Tag `python/v0.26.0`. Every change to `python/` after `python/v0.25.0`, and the entries since then that changed no package directory. Python changes that are listed with their other languages are under `ts 0.24.0` and `go 0.35.0` below.

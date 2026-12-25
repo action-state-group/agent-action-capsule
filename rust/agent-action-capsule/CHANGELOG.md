@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Breaking.** `agent-action-capsule` and `evidence-request` require `checkpointed-local-log` `>=0.15.0, <0.17` (was 0.14). Both re-export its `TrustedKey`, and `agent-action-capsule` takes its backend traits, so a program must use one version of it with them. Neither crate creates a log, so what they write does not change; a log an application creates with 0.15 or later in the memory, JSONL or SQLite store gets the `mmr-profile-01` leaf unless it names `cll-02`, and a Bundle built from it names that leaf.
+
 ## 0.23.0 — 2026-12-25
 
 **New:** Bundles over a log with the new entry hash (`mmr-profile-01`) can be read and built. A `ProofSource` of your own states the format with `leaf_format()`; without it the log is taken to have `cll-02` leaves. Strict findings gain `leaf_format_invalid`.

@@ -1,1 +1,0 @@
-- Vectors: `vectors/bundle/record-keys/` gains `wrong-caller-key`: a caller's key that the signature's `kid` does not name selects nothing, and the signature verified under the carried key is reported with key source `bundle`.
