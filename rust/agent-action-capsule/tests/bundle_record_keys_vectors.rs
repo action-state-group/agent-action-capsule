@@ -43,19 +43,23 @@ fn record_keys_vectors() {
         let expect = &case["expect"];
         let options = StrictOptions::default();
         let result = verify_bundle_strict_with_keys(&case["bundle"], &options, &keys);
-        let [record] = result.records.as_slice() else {
-            panic!("{id}: one record expected");
+        let want = match expect["records"].as_array() {
+            Some(records) => records.clone(),
+            None => vec![expect.clone()],
         };
-        assert_eq!(
-            record.signature,
-            verdict(&expect["producer_signature"]),
-            "{id}"
-        );
-        let source = record.key_source.map(|s| match s {
-            KeySource::Caller => "caller",
-            KeySource::Bundle => "bundle",
-        });
-        assert_eq!(source, expect["key_source"].as_str(), "{id}");
+        assert_eq!(result.records.len(), want.len(), "{id}");
+        for (record, want) in result.records.iter().zip(&want) {
+            assert_eq!(
+                record.signature,
+                verdict(&want["producer_signature"]),
+                "{id}"
+            );
+            let source = record.key_source.map(|s| match s {
+                KeySource::Caller => "caller",
+                KeySource::Bundle => "bundle",
+            });
+            assert_eq!(source, want["key_source"].as_str(), "{id}");
+        }
         let report = result.record_keys.unwrap_or_default();
         let ignored: Vec<(u64, &str)> = report
             .ignored
@@ -90,11 +94,13 @@ fn record_keys_vectors() {
             extensions.remove(RECORD_KEYS_KIND);
         }
         let plain = verify_bundle_strict_with_keys(&without, &options, &keys);
-        assert_eq!(
-            plain.records[0].signature,
-            verdict(&case["producer_signature_without_kind"]),
-            "{id}"
-        );
+        for record in &plain.records {
+            assert_eq!(
+                record.signature,
+                verdict(&case["producer_signature_without_kind"]),
+                "{id}"
+            );
+        }
         assert!(plain.record_keys.is_none(), "{id}");
 
         // The block changes the signatures claim and nothing else: no other
