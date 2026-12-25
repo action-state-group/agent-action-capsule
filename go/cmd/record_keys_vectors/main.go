@@ -249,6 +249,9 @@ type expected struct {
 	// Records is stated, in place of the two members above it, for a Bundle
 	// of several records: one entry per record, in order.
 	Records []recordExpected `json:"records,omitempty"`
+	// LeftOutKids is what a producer building this Bundle reports: the kid of
+	// each key left out of the block.
+	LeftOutKids []string `json:"left_out_kids,omitempty"`
 }
 
 type vector struct {
@@ -401,7 +404,7 @@ func cases(base []byte) []vector {
 	declared["extensions"].(object)["producer-key/v1"] = object{"public_key": countersigner}
 	stamped("declared-producer-countersigns", "producer-key/v1 still decides independence beside the block",
 		countersigned(declared, declared), fromBundle, "not independent")
-	seventeen, first, carried := manyKeys(base)
+	seventeen, first, carried, leftOut := manyKeys(base)
 	perRecord := make([]recordExpected, 17)
 	for i := range perRecord {
 		perRecord[i] = recordExpected{ProducerSignature: verified, KeySource: "bundle"}
@@ -409,17 +412,17 @@ func cases(base []byte) []vector {
 	perRecord[16] = recordExpected{ProducerSignature: notChecked}
 	id = first
 	add("seventeen-named-keys", "17 records name 17 keys: the block carries the first 16 in record order, and the 17th record is not checked",
-		withBlock(seventeen, keys(carried...)), nil, expected{Records: perRecord})
+		withBlock(seventeen, keys(carried...)), nil, expected{Records: perRecord, LeftOutKids: leftOut})
 	return out
 }
 
 // manyKeys is the base Bundle with 17 records, each its own Capsule signed by
 // its own key, with the first record's Capsule ID and the first 16 keys.
-func manyKeys(base []byte) (object, string, []string) {
+func manyKeys(base []byte) (object, string, []string, []string) {
 	bundle, _ := signedBundle(base, mldsaSigner(algMLDSA65, "many-00"), false, false)
 	template := bundle["records"].([]interface{})[0].(object)
 	var records []interface{}
-	var carried []string
+	var carried, leftOut []string
 	var first string
 	for i := 0; i < 17; i++ {
 		s := mldsaSigner(algMLDSA65, fmt.Sprintf("many-%02d", i))
@@ -447,6 +450,8 @@ func manyKeys(base []byte) (object, string, []string) {
 		}
 		if i < 16 {
 			carried = append(carried, s.hexKey())
+		} else {
+			leftOut = append(leftOut, hex.EncodeToString(thumbprint(s.cose(), false)))
 		}
 	}
 	out := object{}
@@ -454,7 +459,7 @@ func manyKeys(base []byte) (object, string, []string) {
 		out[name] = value
 	}
 	out["records"], out["root"] = records, first
-	return out, first, carried
+	return out, first, carried, leftOut
 }
 
 // Generate returns every file of vectors/bundle/record-keys/ by name, from the
@@ -596,7 +601,9 @@ what it reports in expect:
 - stamp, when the Bundle carries a countersignature.
 
 - records, in place of producer_signature and key_source, for a Bundle of
-  several records: one entry per record, in order.
+  several records: one entry per record, in order;
+- left_out_kids, where records name more than 16 keys: the kid of each key a
+  producer of this Bundle leaves out of the block and reports to its caller.
 
 producer_signature_without_kind is what a verifier that does not implement
 the kind reports for the same Bundle and caller keys, for each of its records.

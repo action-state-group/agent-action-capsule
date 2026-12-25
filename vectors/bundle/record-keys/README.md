@@ -14,7 +14,9 @@ what it reports in expect:
 - stamp, when the Bundle carries a countersignature.
 
 - records, in place of producer_signature and key_source, for a Bundle of
-  several records: one entry per record, in order.
+  several records: one entry per record, in order;
+- left_out_kids, where records name more than 16 keys: the kid of each key a
+  producer of this Bundle leaves out of the block and reports to its caller.
 
 producer_signature_without_kind is what a verifier that does not implement
 the kind reports for the same Bundle and caller keys, for each of its records.

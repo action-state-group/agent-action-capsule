@@ -978,11 +978,13 @@ key's COSE Key Thumbprint <xref target="RFC9679"/> and the key's <tt>alg</tt> is
 and MUST NOT include a key twice. A
 key of a record that is not carried would disclose that another signer
 exists.</t>
+        <t><strong>Order.</strong> A producer MUST write the entries of <tt>cose_keys</tt> in the order in
+which the Bundle's <tt>records</tt> first name their keys, so that two producers of
+the same records and keys write the same block.</t>
         <t><strong>More than sixteen keys.</strong> When the record signatures of a Bundle name more
 than 16 keys a producer would include, it MUST include 16 of them, those
-named first in the order of the Bundle's <tt>records</tt>, so that two producers of
-the same records write the same block. It MUST NOT write a 17th entry, and it
-MUST report to its caller the <tt>kid</tt> of each key left out. A verifier treats a
+named first in the order of the Bundle's <tt>records</tt>. It MUST NOT write a 17th
+entry, and it MUST report to its caller the <tt>kid</tt> of each key left out. A verifier treats a
 record under a key left out as it does when there is no block.</t>
         <t><strong>Key selection.</strong> A verifier that implements this kind adds the block's keys
 to the candidates it selects from for record signatures. For an envelope, it
@@ -3156,7 +3158,7 @@ disclosure of JSON Web Token (JWT) claims.</t>
         </reference>
       </references>
     </references>
-    <?line 2538?>
+    <?line 2541?>
 
 <section numbered="false" anchor="change-log">
       <name>Change Log</name>

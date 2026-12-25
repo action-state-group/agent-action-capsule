@@ -88,12 +88,12 @@ Table of Contents
      8.1.  The producer-key/v1 Extension . . . . . . . . . . . . . .  21
      8.2.  The record-keys/v1 Extension  . . . . . . . . . . . . . .  21
      8.3.  The composed/v1 Extension . . . . . . . . . . . . . . . .  23
-       8.3.1.  Block . . . . . . . . . . . . . . . . . . . . . . . .  24
-       8.3.2.  Members and Outcomes  . . . . . . . . . . . . . . . .  26
+       8.3.1.  Block . . . . . . . . . . . . . . . . . . . . . . . .  25
+       8.3.2.  Members and Outcomes  . . . . . . . . . . . . . . . .  27
        8.3.3.  Carried Signature Profiles  . . . . . . . . . . . . .  28
-       8.3.4.  History Members . . . . . . . . . . . . . . . . . . .  30
+       8.3.4.  History Members . . . . . . . . . . . . . . . . . . .  31
        8.3.5.  Composition Closure . . . . . . . . . . . . . . . . .  33
-       8.3.6.  Controller Binding Records  . . . . . . . . . . . . .  33
+       8.3.6.  Controller Binding Records  . . . . . . . . . . . . .  34
        8.3.7.  Joins . . . . . . . . . . . . . . . . . . . . . . . .  37
        8.3.8.  Observers and Redundancy  . . . . . . . . . . . . . .  42
        8.3.9.  Composed Digest . . . . . . . . . . . . . . . . . . .  43
@@ -1194,13 +1194,16 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    envelope's, and MUST NOT include a key twice.  A key of a record that
    is not carried would disclose that another signer exists.
 
+   *Order.* A producer MUST write the entries of cose_keys in the order
+   in which the Bundle's records first name their keys, so that two
+   producers of the same records and keys write the same block.
+
    *More than sixteen keys.* When the record signatures of a Bundle name
    more than 16 keys a producer would include, it MUST include 16 of
-   them, those named first in the order of the Bundle's records, so that
-   two producers of the same records write the same block.  It MUST NOT
-   write a 17th entry, and it MUST report to its caller the kid of each
-   key left out.  A verifier treats a record under a key left out as it
-   does when there is no block.
+   them, those named first in the order of the Bundle's records.  It
+   MUST NOT write a 17th entry, and it MUST report to its caller the kid
+   of each key left out.  A verifier treats a record under a key left
+   out as it does when there is no block.
 
    *Key selection.* A verifier that implements this kind adds the
    block's keys to the candidates it selects from for record signatures.
@@ -1223,9 +1226,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    *  a block that is not an object with an array cose_keys of one to 16
       entries (*malformed block*);
 
-   *  an entry that is not the lowercase hexadecimal encoding of a
-      public COSE_Key of the form above (*malformed*);
-
 
 
 
@@ -1233,6 +1233,9 @@ Mih & Zhang               Expires 24 June 2027                 [Page 22]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
+
+   *  an entry that is not the lowercase hexadecimal encoding of a
+      public COSE_Key of the form above (*malformed*);
 
    *  an entry whose octets are those of an earlier entry that is not
       malformed (*duplicate*);
@@ -1279,9 +1282,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
    *  a signed refusal;
 
-   *  a recorded absence.
-
-   Each answer is a _member_ of the composition.  The block declares:
 
 
 
@@ -1289,6 +1289,10 @@ Mih & Zhang               Expires 24 June 2027                 [Page 23]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
+
+   *  a recorded absence.
+
+   Each answer is a _member_ of the composition.  The block declares:
 
    *  each member's digest and outcome;
 
@@ -1332,10 +1336,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
      }
    }
 
-8.3.1.  Block
-
-   The block is a JSON object conforming to this CDDL [RFC8610]:
-
 
 
 
@@ -1345,6 +1345,10 @@ Mih & Zhang               Expires 24 June 2027                 [Page 24]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
+
+8.3.1.  Block
+
+   The block is a JSON object conforming to this CDDL [RFC8610]:
 
    composed-v1 = {
      members: [+ composed-member],
@@ -1391,10 +1395,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
      * tstr => any,                  ; deployment members and signature
    }
 
-   recorded-absence = {              ; the requester's own record
-     request_digest: digest-hex,
-     window: { from: tstr, to: tstr },   ; RFC 3339
-
 
 
 Mih & Zhang               Expires 24 June 2027                 [Page 25]
@@ -1402,6 +1402,9 @@ Mih & Zhang               Expires 24 June 2027                 [Page 25]
 Internet-Draft             AAC Evidence Bundle             December 2026
 
 
+   recorded-absence = {              ; the requester's own record
+     request_digest: digest-hex,
+     window: { from: tstr, to: tstr },   ; RFC 3339
      ? route: tstr,
      ? commitment: digest-hex,       ; a retention commitment it held
    }
@@ -1443,12 +1446,9 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    malformed.  A verifier reports a malformed block as a failed
    composed/v1 check and MUST NOT report any composition result from it.
 
-8.3.2.  Members and Outcomes
 
-   A member records the outcome of one request to one responder, and
-   nothing else.  The three outcomes are those of
-   [I-D.mih-agent-evidence-request].  They are never converted into one
-   another:
+
+
 
 
 
@@ -1457,6 +1457,13 @@ Mih & Zhang               Expires 24 June 2027                 [Page 26]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
+
+8.3.2.  Members and Outcomes
+
+   A member records the outcome of one request to one responder, and
+   nothing else.  The three outcomes are those of
+   [I-D.mih-agent-evidence-request].  They are never converted into one
+   another:
 
    *  A refusal member exists only when the responder signed a refusal.
 
@@ -1499,13 +1506,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    refusal's or absence's own request_digest does.  The response's
    signature is verified under the deployment's signature profile,
    exactly as a refusal's is (Section 8.3.3).  A verifier that does not
-   implement that profile reports the response as signature-unverified,
-   which is neither failed nor absent.  A response that is an artifact
-   envelope of [I-D.mih-agent-evidence-request] carrying responder is
-   checked, by a verifier that implements that document, under its
-   signing input (Section 5.3 of [I-D.mih-agent-evidence-request]), and
-   is not reported as signature-unverified. response is not part of the
-   composed digest (Section 8.3.9).
 
 
 
@@ -1513,6 +1513,14 @@ Mih & Zhang               Expires 24 June 2027                 [Page 27]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
+
+   implement that profile reports the response as signature-unverified,
+   which is neither failed nor absent.  A response that is an artifact
+   envelope of [I-D.mih-agent-evidence-request] carrying responder is
+   checked, by a verifier that implements that document, under its
+   signing input (Section 5.3 of [I-D.mih-agent-evidence-request]), and
+   is not reported as signature-unverified. response is not part of the
+   composed digest (Section 8.3.9).
 
    An artifact that fails verification is still an artifact member.  The
    verifier reports the failure on that member.  It is not a fourth
@@ -1545,6 +1553,23 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    reports which profile it checked a signature under names that profile
    by its identifier:
 
+
+
+
+
+
+
+
+
+
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 28]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
       +=========================+=======================+===========+
       | Identifier              | Name                  | Checks    |
       +=========================+=======================+===========+
@@ -1559,16 +1584,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       +-------------------------+-----------------------+-----------+
 
                                   Table 4
-
-
-
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 28]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
 
    A carried refusal or response does not name its profile.  Which
    profile applies is read from the members the object carries.
@@ -1601,6 +1616,16 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    reason and request_digest, whatever else the refusal carries. key_id
    is not signed.
 
+
+
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 29]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
    *whole-refusal/v1.* The signature is signature, under key_id.  The
    signing input is the UTF-8 of the JCS serialization of the carried
    refusal object without its signature member, so key_id and every
@@ -1616,15 +1641,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    bytes.
 
    A verifier reports exactly one of three states for each signature:
-
-
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 29]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
 
    *  *Signature-unverified* (signature_unverified) when the object
       carries no signature to check under these profiles: a refusal in
@@ -1652,6 +1668,20 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       category_coverage_signature in Section 7.3, or a string with an
       unpaired surrogate), or a signature that does not verify.
 
+
+
+
+
+
+
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 30]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
    An empty string is a string.  The signature state covers the
    signature alone.  A verifier MUST NOT add checks of the signed
    values, such as a timestamp's format, a digest's form or whether
@@ -1674,13 +1704,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    for and answered by its own request, one subject per request.
 
    A History member carries, as its body, history:
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 30]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
 
    *  envelope: the artifact response ([I-D.mih-agent-evidence-request],
       "The Artifact Response") as received, artifact octets included.
@@ -1705,6 +1728,16 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    artifact octets could change a derived join without changing the
    composed digest.  A History member therefore carries no response.
 
+
+
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 31]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
    The history body is malformed, and the block with it, when envelope
    is not an object; when its subject is not {"full_history": null};
    when it carries no derivation; when responder is not a key identifier
@@ -1721,22 +1754,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
    A verifier checks a carried History member as follows, and reports
    each result on the member:
-
-
-
-
-
-
-
-
-
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 31]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
 
    1.  *Envelope signature.* Under the profile identifiers above, sig is
        the Ed25519 [RFC8032] signature, in lowercase hexadecimal, by
@@ -1758,6 +1775,24 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    4.  *Artifact anchor.* The artifact octets are the UTF-8 JCS
        serialization of a JSON object whose anchor member equals
        anchor.digest.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 32]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
 
    5.  *Anchor checkpoint.* SHA-256 of the anchor_checkpoint octets
        equals anchor.digest, and those octets are a CLL COSE checkpoint
@@ -1786,14 +1821,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    envelope does not reproduce the member's digest: it is not the
    History the composed digest names.
 
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 32]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
-
 8.3.5.  Composition Closure
 
    A composed/v1 block makes a fourth completeness claim, _composition
@@ -1814,6 +1841,14 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    *  *fail*: in any of these cases:
 
       -  a member neither carries a body nor is listed in missing;
+
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 33]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
 
       -  a listed member carries a body;
 
@@ -1842,14 +1877,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    held each private key signed the record.  They do not show who holds
    either key, and this document never states who a key holder is.
 
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 33]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
-
    A binding record is not a member of the composed/v1 block.  It is
    delivered beside the containing Bundle, with any revocation
    statements that withdraw it; how they are delivered is outside this
@@ -1862,33 +1889,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    [RFC3339] date-time in UTC with a "Z" suffix and seconds precision.
    A root record's timestamp, against which a binding is checked, can
    also carry fractional seconds.  Times compare as instants.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 

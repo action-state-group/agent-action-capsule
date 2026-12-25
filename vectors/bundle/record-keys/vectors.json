@@ -4917,6 +4917,9 @@
           {
             "producer_signature": "not checked"
           }
+        ],
+        "left_out_kids": [
+          "ff33b0d2ca17cf546f2b935a74e1b81cd236c54091d0f7ca570f85548d5875d3"
         ]
       },
       "producer_signature_without_kind": "not checked"

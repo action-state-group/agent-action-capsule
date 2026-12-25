@@ -951,11 +951,14 @@ and MUST NOT include a key twice. A
 key of a record that is not carried would disclose that another signer
 exists.
 
+**Order.** A producer MUST write the entries of `cose_keys` in the order in
+which the Bundle's `records` first name their keys, so that two producers of
+the same records and keys write the same block.
+
 **More than sixteen keys.** When the record signatures of a Bundle name more
 than 16 keys a producer would include, it MUST include 16 of them, those
-named first in the order of the Bundle's `records`, so that two producers of
-the same records write the same block. It MUST NOT write a 17th entry, and it
-MUST report to its caller the `kid` of each key left out. A verifier treats a
+named first in the order of the Bundle's `records`. It MUST NOT write a 17th
+entry, and it MUST report to its caller the `kid` of each key left out. A verifier treats a
 record under a key left out as it does when there is no block.
 
 **Key selection.** A verifier that implements this kind adds the block's keys
