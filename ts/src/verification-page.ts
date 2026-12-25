@@ -559,11 +559,14 @@ export interface VerificationCheckLists {
    */
   readonly passedWithoutCheckpoint: boolean;
   /**
-   * Who supplied the ML-DSA keys that record signatures verified under: the
-   * caller, the Bundle's record-keys/v1 block, or each for some records.
-   * Absent when no record verified under an ML-DSA key.
+   * For each record whose signature verified under an ML-DSA key, who
+   * supplied that key: the caller or the Bundle's record-keys/v1 block.
+   * Absent when there is none.
    */
-  readonly recordKeySources?: readonly RecordKeySource[];
+  readonly recordKeySources?: readonly {
+    readonly capsuleId: string;
+    readonly source: RecordKeySource;
+  }[];
 }
 
 /** Added to the producer-signatures line for each source of an ML-DSA key. */
@@ -1331,6 +1334,23 @@ export const CHECKPOINT_NOT_CHECKED_NOTE =
 export const CHECKPOINT_NOT_CHECKED_SELECTION_NOTE =
   "This page could not check it, so the membership check rests on a checkpoint the producer asserted.";
 
+/** One note per source; where both occur, each names its records. */
+function recordKeyNotes(
+  sources: NonNullable<VerificationCheckLists["recordKeySources"]>,
+): string[] {
+  const used = (["caller", "bundle"] as const).filter((source) =>
+    sources.some((entry) => entry.source === source),
+  );
+  return used.map((source) =>
+    used.length === 1
+      ? RECORD_KEY_SOURCE_NOTES[source]
+      : `${RECORD_KEY_SOURCE_NOTES[source]} Records: ${sources
+          .filter((entry) => entry.source === source)
+          .map((entry) => entry.capsuleId)
+          .join(", ")}.`,
+  );
+}
+
 /** The words a list item shows for `id` under `list`. */
 export function verificationCheckWords(
   id: VerificationCheckId,
@@ -1342,12 +1362,7 @@ export function verificationCheckWords(
 ): string {
   const words = VERIFICATION_CHECK_WORDS[id];
   if (id === "producer-signatures" && lists.recordKeySources)
-    return [
-      words,
-      ...lists.recordKeySources.map(
-        (source) => RECORD_KEY_SOURCE_NOTES[source],
-      ),
-    ].join(" ");
+    return [words, ...recordKeyNotes(lists.recordKeySources)].join(" ");
   return id === "checkpoint-signature" &&
     list === "notChecked" &&
     lists.passedWithoutCheckpoint
@@ -1585,8 +1600,10 @@ export function verificationCheckLists(
   const pick = (which: "page" | "failed" | "notChecked") =>
     VERIFICATION_CHECK_IDS.filter((id) => outcome.get(id) === which);
   const failed = pick("failed");
-  const recordKeySources = (["caller", "bundle"] as const).filter((source) =>
-    strict?.records.some((record) => record.keySource === source),
+  const recordKeySources = (strict?.records ?? []).flatMap((record) =>
+    record.keySource === undefined
+      ? []
+      : [{ capsuleId: record.capsuleId, source: record.keySource }],
   );
   return {
     ...(recordKeySources.length > 0 ? { recordKeySources } : {}),

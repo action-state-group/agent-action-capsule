@@ -2556,18 +2556,16 @@ function readForViewer(
 ): BundleVerificationResult {
   const selection = readSelection(bundle, plain, strict);
   // A block the strict reading applied is shown as applied.
+  const applied = strict?.extensions.find(
+    (extension) => extension.kind === RECORD_KEYS_V1,
+  );
   const read =
-    strict === undefined
+    applied === undefined
       ? selection
       : {
           ...selection,
-          extensions: selection.extensions.map(
-            (extension) =>
-              strict.extensions.find(
-                (applied) =>
-                  applied.kind === RECORD_KEYS_V1 &&
-                  applied.kind === extension.kind,
-              ) ?? extension,
+          extensions: selection.extensions.map((extension) =>
+            extension.kind === RECORD_KEYS_V1 ? applied : extension,
           ),
         };
   return strict !== undefined && strict.strict.refusals.length > 0

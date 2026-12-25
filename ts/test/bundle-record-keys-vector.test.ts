@@ -70,11 +70,28 @@ describe("record-keys/v1 on the verification page", () => {
     it(`says a signature verified under the ${source}'s key`, async () => {
       const c = corpus.cases.find((x) => x.expect.key_source === source)!;
       const model = await page(c);
-      expect(model.checkLists.recordKeySources).toEqual([source]);
+      expect(
+        model.checkLists.recordKeySources?.map((entry) => entry.source),
+      ).toEqual([source]);
       expect(
         verificationCheckWords("producer-signatures", "page", model.checkLists),
       ).toContain(RECORD_KEY_SOURCE_NOTES[source]);
     });
+
+  it("names each record's source where they differ", () => {
+    const words = verificationCheckWords("producer-signatures", "page", {
+      page: ["producer-signatures"],
+      failed: [],
+      notChecked: [],
+      passedWithoutCheckpoint: false,
+      recordKeySources: [
+        { capsuleId: "aa", source: "bundle" },
+        { capsuleId: "bb", source: "caller" },
+      ],
+    });
+    expect(words).toContain(`${RECORD_KEY_SOURCE_NOTES.caller} Records: bb.`);
+    expect(words).toContain(`${RECORD_KEY_SOURCE_NOTES.bundle} Records: aa.`);
+  });
 
   it("reports a block it applied as interpreted", async () => {
     const model = await page(named("carried-key"));
