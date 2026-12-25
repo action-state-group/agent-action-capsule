@@ -28,7 +28,7 @@ Tag `ts/v0.25.0`. Every change to `ts/` after `ts/v0.24.0`, and the `record-keys
 
 - TypeScript `verifyBundle(..., { strict: true })` reads the `record-keys/v1` extension: an ML-DSA record signature verifies under a key the Bundle carries, `keySource` says whether the key came from the caller or the Bundle, and `recordKeys` reports the entries it ignored.
 
-- TypeScript Bundle producers add `record-keys/v1`: each of the caller's ML-DSA keys that a carried record's signature names, once, at most 16; `leftOutRecordKeys` reports the rest. This changes the bundle digest of a Bundle built with ML-DSA `candidateKeys`.
+- TypeScript Bundle producers add `record-keys/v1`: each of the caller's ML-DSA keys that a carried record's signature names, once, at most 16; `leftOutRecordKeys` reports the rest. When a block is written, the bundle digest differs from before. The builders now refuse a `record-keys/v1` block passed in `extensions`; pass the keys in `candidateKeys`.
 
 - TypeScript: the path in `JcsFloatError` and `JcsUnsafeIntegerError` writes a member name that is empty or holds `.`, `[`, `]`, a quote, a backslash, a control character or a line separator quoted and escaped (`$["a.b"]`), as Go and Rust do; before, names were joined raw. ([#1138](https://github.com/action-state-group/agent-action-capsule/issues/1138))
 
@@ -40,7 +40,7 @@ Tag `go/v0.36.0`. Every change to `go/` after `go/v0.35.1`. The Rust crates keep
 
 - Go `bundle.VerifyStrict` reads the `record-keys/v1` extension: an ML-DSA record signature verifies under a key the Bundle carries, `RecordResult.KeySource` says whether the key came from the caller or the Bundle, and `StrictResult.RecordKeys` reports the entries it ignored.
 
-- Go Bundle producers add `record-keys/v1`: each of the caller's ML-DSA keys that a carried record's signature names, once, at most 16; `LeftOutRecordKeys` reports the rest. This changes the bundle digest of a Bundle built with ML-DSA `CandidateKeys`.
+- Go Bundle producers add `record-keys/v1`: each of the caller's ML-DSA keys that a carried record's signature names, once, at most 16; `LeftOutRecordKeys` reports the rest. When a block is written, the bundle digest differs from before. The builders now refuse a `record-keys/v1` block passed in `Extensions`; pass the keys in `CandidateKeys`.
 
 - Evidence Bundle -05 adds the `record-keys/v1` extension: a bundle may carry the ML-DSA public keys that its record signatures name, so those records check from the bundle's own bytes. A verifier that does not implement the kind reports them as before.
 
