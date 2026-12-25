@@ -302,6 +302,10 @@ func cases(base []byte) []vector {
 		expected{ProducerSignature: verified, KeySource: "bundle", Ignored: []ignored{{1, "duplicate"}}})
 	add("caller-and-bundle", "a key both supply is reported as the caller's", withBlock(plain, keys(own.hexKey())), []string{own.hexKey()},
 		expected{ProducerSignature: verified, KeySource: "caller"})
+	add("wrong-caller-key", "the caller's key is not the one kid names; the carried key is used and reported as the Bundle's",
+		withBlock(plain, keys(own.hexKey())), []string{other.hexKey()}, fromBundle)
+	// Without the block that key checks nothing.
+	out[len(out)-1].WithoutKind = notChecked
 
 	bad, _ := signedBundle(base, own, false, true)
 	add("tampered-signature", "a signature that does not verify under the carried key does not verify, as under a caller's key",
