@@ -159,6 +159,12 @@ func integers(v interface{}) interface{} {
 // signedBundle is the base report Bundle whose first record carries s's
 // envelope and key_id.
 func signedBundle(base []byte, s signer, long, tamper bool) (object, string) {
+	return signedWith(base, s, long, long, tamper)
+}
+
+// signedWith is signedBundle with the hash of the envelope's kid and of the
+// record's key_id chosen apart.
+func signedWith(base []byte, s signer, longKid, longKeyID, tamper bool) (object, string) {
 	for _, c := range decode(base)["cases"].([]interface{}) {
 		c := c.(object)
 		if c["name"] != "pos-single-record-report" {
@@ -171,9 +177,8 @@ func signedBundle(base []byte, s signer, long, tamper bool) (object, string) {
 		if err != nil {
 			panic(err)
 		}
-		kid := thumbprint(s.cose(), long)
-		record["signature"] = s.sign(raw, kid, tamper)
-		record["key_id"] = hex.EncodeToString(kid)
+		record["signature"] = s.sign(raw, thumbprint(s.cose(), longKid), tamper)
+		record["key_id"] = hex.EncodeToString(thumbprint(s.cose(), longKeyID))
 		return bundle, id
 	}
 	panic("base case not found")
@@ -294,6 +299,40 @@ func cases(base []byte) []vector {
 	add("sha384-kid", "a 48-octet kid selects the SHA-384 thumbprint of the carried ML-DSA-87 key",
 		withBlock(long, keys(large.hexKey())), nil, fromBundle)
 
+	for _, m := range []struct {
+		name, description  string
+		longKid, longKeyID bool
+	}{
+		{"sha256-kid-mldsa87", "an ML-DSA-87 record may name its key by SHA-256: the hash follows kid, not the algorithm", false, false},
+		{"sha384-kid-sha256-key-id", "the hash of a carried key's thumbprint follows kid, not key_id", true, false},
+		{"sha256-kid-sha384-key-id", "the hash of a carried key's thumbprint follows kid, not key_id", false, true},
+	} {
+		mixed, _ := signedWith(base, large, m.longKid, m.longKeyID, false)
+		add(m.name, m.description, withBlock(mixed, keys(large.hexKey())), nil, fromBundle)
+	}
+
+	mismatch, _ := signedBundle(base, own, false, false)
+	mismatch["records"].([]interface{})[0].(object)["key_id"] = hex.EncodeToString(thumbprint(other.cose(), false))
+	add("key-id-is-not-kid", "a key_id of kid's length and another value does not verify, with or without a key",
+		withBlock(mismatch, keys(own.hexKey())), nil, expected{ProducerSignature: failed})
+	out[len(out)-1].WithoutKind = failed
+
+	// The envelope says ML-DSA-65; its kid is the thumbprint of an ML-DSA-87 key.
+	crossed, _ := signedBundle(base, own, false, false)
+	record := crossed["records"].([]interface{})[0].(object)
+	raw, err := hex.DecodeString(id)
+	if err != nil {
+		panic(err)
+	}
+	kid := thumbprint(large.cose(), false)
+	record["signature"] = own.sign(raw, kid, false)
+	record["key_id"] = hex.EncodeToString(kid)
+	add("kid-selects-a-key-of-another-alg", "a carried key whose alg is not the envelope's is no candidate; the record is not failed",
+		withBlock(crossed, keys(large.hexKey())), nil, unresolved(ignored{0, "unnamed"}))
+
+	add("two-entries-for-an-unnamed-key", "the second is a duplicate, the first unnamed", withBlock(plain, keys(other.hexKey(), other.hexKey())), nil,
+		unresolved(ignored{0, "unnamed"}, ignored{1, "duplicate"}))
+
 	pub := own.key.PublicKey().Bytes()
 	for _, m := range []struct{ name, description, entry string }{
 		{"uppercase-hex", "the entry is not lowercase hex", strings.ToUpper(own.hexKey())},
@@ -302,6 +341,9 @@ func cases(base []byte) []vector {
 		{"wrong-alg-for-pub", "alg -50 with an ML-DSA-65 pub", hex.EncodeToString(coseKey(algMLDSA87, pub))},
 		{"private-parameter", "the COSE_Key holds a private-key parameter (-2)", hex.EncodeToString(coseKey(algMLDSA65, pub, cborInt(-2), cborBytes(make([]byte, 32))))},
 		{"not-a-cose-key", "the entry is not a COSE_Key", "00"},
+		{"long-pub", "pub is one octet longer than ML-DSA-65's length", hex.EncodeToString(coseKey(algMLDSA65, append(append([]byte{}, pub...), 0)))},
+		{"not-akp", "an Ed25519 (OKP) key", hex.EncodeToString(cborMap(cborInt(1), cborInt(1), cborInt(-1), cborInt(6), cborInt(-2), cborBytes(make([]byte, 32))))},
+		{"extra-parameter", "the COSE_Key holds a kid (2) beside the three parameters", hex.EncodeToString(coseKey(algMLDSA65, pub, cborInt(2), cborBytes([]byte{1})))},
 	} {
 		add("malformed-entry-"+m.name, m.description, withBlock(plain, keys(m.entry)), nil, unresolved(ignored{0, "malformed"}))
 	}
@@ -325,6 +367,13 @@ func cases(base []byte) []vector {
 		countersigned(with, with), fromBundle, "unresolved signer")
 	stamped("block-added-after-countersigning", "adding the block changes the bundle digest, so the earlier countersignature is invalid",
 		countersigned(with, plain), fromBundle, "invalid")
+
+	seed := sha256.Sum256([]byte(labelPrefix + "countersigner"))
+	countersigner := hex.EncodeToString(ed25519.NewKeyFromSeed(seed[:]).Public().(ed25519.PublicKey))
+	declared := withBlock(plain, keys(own.hexKey()))
+	declared["extensions"].(object)["producer-key/v1"] = object{"public_key": countersigner}
+	stamped("declared-producer-countersigns", "producer-key/v1 still decides independence beside the block",
+		countersigned(declared, declared), fromBundle, "not independent")
 	return out
 }
 
