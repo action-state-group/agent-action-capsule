@@ -13,6 +13,8 @@ cryptographic self-attestation verdict.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 import inspect
 import re
 from collections.abc import Sequence
@@ -377,10 +379,19 @@ def envelope_header(envelope: bytes) -> tuple[int, bytes] | None:
     try:
         if _untagged(envelope):
             return None
-        parts = strict_decode(envelope).value
-        if len(parts) != 4 or parts[1] != {} or not all(isinstance(parts[i], bytes) for i in (0, 2, 3)):
+        top = strict_decode(envelope)
+        parts = top.value
+        # A map with keys 0 to 3 would index like the four-element array.
+        if top.tag != 18 or not isinstance(parts, (list, tuple)) or len(parts) != 4:
             return None
-        protected = cbor2.loads(parts[0])
+        protected_bytes, unprotected, payload, signature = parts
+        if not all(isinstance(part, bytes) for part in (protected_bytes, payload, signature)):
+            return None
+        if not isinstance(unprotected, Mapping) or unprotected:
+            return None
+        protected = cbor2.loads(protected_bytes)
+        if not isinstance(protected, Mapping) or not all(type(label) is int for label in protected):
+            return None
         alg, kid = protected.get(1), protected.get(4)
     except Exception:  # hostile bytes: whatever the decoder raises, no header
         return None

@@ -117,16 +117,16 @@ def record_keys_for(
     """The keys to grade ``record`` under, and where its ML-DSA key comes from.
 
     The caller's keys, with a carried key added only when the caller has none
-    for the envelope's kid. The source is ``None`` for an envelope that names
-    no ML-DSA key.
+    for the envelope's kid. The source counts only if the signature verifies;
+    it is ``None`` for an envelope that names no ML-DSA key.
     """
     header = _header_of(record)
     # Only an ML-DSA kid is a thumbprint a key has to be matched to.
     if header is None or header[0] not in (cosekey.ALG_MLDSA65, cosekey.ALG_MLDSA87):
         return caller, None
-    if cosekey.select(header[1], caller) is not None:
+    # The caller's keys are searched only where a carried key is named: any
+    # other ML-DSA signature that verifies did so under one of theirs.
+    named = next((key for key in carried if _selects(key, header)), None)
+    if named is None or cosekey.select(header[1], caller) is not None:
         return caller, KEY_FROM_CALLER
-    for key in carried:
-        if _selects(key, header):
-            return [*caller, key], KEY_FROM_BUNDLE
-    return caller, None
+    return [*caller, named], KEY_FROM_BUNDLE

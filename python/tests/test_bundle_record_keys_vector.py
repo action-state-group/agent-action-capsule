@@ -16,13 +16,21 @@ CORPUS = json.loads(VECTORS.read_text(encoding="utf-8"))
 VERDICTS = {"verified": AUTHORED, "not checked": UNCHECKED, "does not verify": INVALID}
 
 
-def test_an_envelope_with_no_payload_bytes_names_no_key():
+@pytest.mark.parametrize(
+    "reshape",
+    [
+        lambda p, u, _, s: [p, u, None, s],
+        lambda p, u, d, s: {0: p, 1: u, 2: d, 3: s},
+        lambda p, u, d, s: [cbor2.dumps({**cbor2.loads(p), "x": 1}), u, d, s],
+    ],
+    ids=["null-payload", "map-for-array", "text-label"],
+)
+def test_an_envelope_of_the_wrong_shape_names_no_key(reshape):
     case = next(c for c in CORPUS["cases"] if c["id"] == "carried-key")
     bundle = copy.deepcopy(case["bundle"])
-    signature = bytes.fromhex(bundle["records"][0]["signature"])
-    envelope = cbor2.loads(signature)
-    protected, unprotected, _, sig = envelope.value
-    shaped = cbor2.CBORTag(envelope.tag, [protected, dict(unprotected), None, sig])
+    envelope = cbor2.loads(bytes.fromhex(bundle["records"][0]["signature"]))
+    protected, unprotected, payload, signature = envelope.value
+    shaped = cbor2.CBORTag(envelope.tag, reshape(protected, dict(unprotected), payload, signature))
     bundle["records"][0]["signature"] = cbor2.dumps(shaped).hex()
     result = verify_bundle(bundle, strict=True)
     assert [i.reason for i in result.record_keys.ignored] == ["unnamed"]
