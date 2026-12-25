@@ -19,6 +19,8 @@
 
 - **Breaking.** Rust `verify_bundle_strict` reads the `record-keys/v1` extension: an ML-DSA record signature verifies under a key the Bundle carries, `key_source` says whether the key came from the caller or the Bundle, and `record_keys` reports the entries it ignored. `RecordResult` and `StrictVerificationResult` gain a field each, so code that builds them by name needs them.
 
+- **Breaking.** The Bundle builders add `record-keys/v1`: each of the caller's ML-DSA keys that a carried record's signature names, once, at most 16; `left_out_record_keys` (a new field of `BuildOptions` and `UnprovenOptions`) reports the rest. This changes the bundle digest of a Bundle built with ML-DSA keys.
+
 ## 0.22.0 — 2026-12-21
 
 Tag `crates/agent-action-capsule-v0.22.0`. Everything after `crates/agent-action-capsule-v0.21.0`. Pull requests: #1045, #1047, #1065, #1074.
