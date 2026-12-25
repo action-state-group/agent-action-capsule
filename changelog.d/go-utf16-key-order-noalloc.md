@@ -1,1 +1,0 @@
-- Go: `go/canonical` now compares JCS object member names in RFC 8785 §3.2.3 UTF-16 code-unit order without allocating per comparison (`slices.SortFunc` over a streaming UTF-16 comparator with an ASCII fast path instead of `utf16.Encode([]rune(s))`). Ordering is unchanged, including invalid UTF-8 and CESU-8 surrogates mapping to `U+FFFD`.
