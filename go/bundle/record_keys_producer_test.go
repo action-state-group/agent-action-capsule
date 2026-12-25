@@ -45,22 +45,48 @@ func TestProducerCarriesOnlyNamedKeys(t *testing.T) {
 func TestProducerAboveTheKeyLimit(t *testing.T) {
 	var records []map[string]interface{}
 	var keys []cosekey.Key
+	var want []interface{}
 	var root string
 	for i := 0; i < maxRecordKeys+2; i++ {
 		r := newMLDSARecord(t, byte(i+1))
-		records, keys, root = append(records, r.record), append(keys, r.key), r.id
+		records, root = append(records, r.record), r.id
+		// The caller's order is the reverse of the records'.
+		keys = append([]cosekey.Key{r.key}, keys...)
+		if i < maxRecordKeys {
+			want = append(want, hex.EncodeToString(akpKey(r.key)))
+		}
 	}
+	// A second record under the first key adds no second entry.
+	again := newMLDSASigner(t, envelope.COSEAlgorithmMLDSA65, 1).record(t, "again", crypto.SHA256)
+	records = append(records[:1], append([]map[string]interface{}{again}, records[1:]...)...)
+
 	var left []string
 	built, err := BuildUnprovenBundle(records, root, UnprovenOptions{CandidateKeys: keys, LeftOutRecordKeys: func(ids []string) { left = ids }})
 	require.NoError(t, err)
 	block := built["extensions"].(map[string]interface{})[RecordKeysKind].(map[string]interface{})
-	assert.Len(t, block["cose_keys"], maxRecordKeys)
+	assert.Equal(t, want, block["cose_keys"])
 	// The helper names each key by the same thumbprint in kid and key_id.
-	assert.Equal(t, []string{records[maxRecordKeys]["key_id"].(string), records[maxRecordKeys+1]["key_id"].(string)}, left)
+	last := len(records) - 1
+	assert.Equal(t, []string{records[last-1]["key_id"].(string), records[last]["key_id"].(string)}, left)
 
 	result := VerifyStrict(built, StrictOptions{})
 	assert.False(t, result.RecordKeys.MalformedBlock)
-	assert.Equal(t, envelope.Unchecked, result.Records[maxRecordKeys].Signature)
+	assert.Equal(t, envelope.Unchecked, result.Records[last].Signature)
+}
+
+func TestProducerReportsNothingWhenItRefuses(t *testing.T) {
+	var records []map[string]interface{}
+	var keys []cosekey.Key
+	var root string
+	for i := 0; i < maxRecordKeys+1; i++ {
+		r := newMLDSARecord(t, byte(i+1))
+		records, keys, root = append(records, r.record), append(keys, r.key), r.id
+	}
+	signature := []byte(records[maxRecordKeys]["signature"].(string))
+	signature[len(signature)-1] ^= 1
+	records[maxRecordKeys]["signature"] = string(signature)
+	_, err := BuildUnprovenBundle(records, root, UnprovenOptions{CandidateKeys: keys, LeftOutRecordKeys: func([]string) { t.Fatal("reported") }})
+	assert.Error(t, err)
 }
 
 func TestProducerRefusesACallersRecordKeys(t *testing.T) {

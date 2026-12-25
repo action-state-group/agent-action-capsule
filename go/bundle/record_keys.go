@@ -173,12 +173,11 @@ func gradeWithRecordKeys(record map[string]interface{}, caller, carried []coseke
 // addRecordKeys adds record-keys/v1 to bundle: each of the caller's ML-DSA
 // keys that a carried record's signature names, once, in the order the records
 // first name them. No block when none is named. Past maxRecordKeys the rest
-// are left out, and leftOut, when not nil, is given the kid of each: a reader
-// treats their records as it does with no block.
-func addRecordKeys(bundle map[string]interface{}, candidates []cosekey.Key, leftOut func([]string)) {
+// are left out and their kids returned: a reader treats their records as it
+// does with no block.
+func addRecordKeys(bundle map[string]interface{}, candidates []cosekey.Key) (leftOut []string) {
 	records, _ := bundle["records"].([]interface{})
 	var entries []interface{}
-	var over []string
 	seen := map[string]bool{}
 	for _, record := range records {
 		kid, alg, ok := recordKID(record)
@@ -198,13 +197,10 @@ func addRecordKeys(bundle map[string]interface{}, candidates []cosekey.Key, left
 			entries = append(entries, text)
 			continue
 		}
-		over = append(over, hex.EncodeToString(kid))
-	}
-	if len(over) != 0 && leftOut != nil {
-		leftOut(over)
+		leftOut = append(leftOut, hex.EncodeToString(kid))
 	}
 	if len(entries) == 0 {
-		return
+		return nil
 	}
 	extensions, _ := bundle["extensions"].(map[string]interface{})
 	if extensions == nil {
@@ -212,6 +208,7 @@ func addRecordKeys(bundle map[string]interface{}, candidates []cosekey.Key, left
 		bundle["extensions"] = extensions
 	}
 	extensions[RecordKeysKind] = map[string]interface{}{"cose_keys": entries}
+	return leftOut
 }
 
 // akpKey is the deterministically encoded COSE_Key of an ML-DSA public key,

@@ -583,8 +583,7 @@ func BuildEvidenceBundle(ctx context.Context, source ProofSource, opts BuildOpti
 	if verification != nil {
 		bundle["verification"] = verification
 	}
-	addRecordKeys(bundle, opts.CandidateKeys, opts.LeftOutRecordKeys)
-	return selfChecked(bundle, Options{CandidateKeys: opts.CandidateKeys, CheckpointKeys: opts.CheckpointKeys})
+	return checkedWithRecordKeys(bundle, Options{CandidateKeys: opts.CandidateKeys, CheckpointKeys: opts.CheckpointKeys}, opts.LeftOutRecordKeys)
 }
 
 // paddingContent is the source's content for the non-record leaf at seq, when
@@ -678,8 +677,7 @@ func BuildUnprovenBundle(records []map[string]interface{}, root string, opts Unp
 	if len(checked.disclosures) != 0 {
 		bundle["disclosures"] = checked.disclosures
 	}
-	addRecordKeys(bundle, opts.CandidateKeys, opts.LeftOutRecordKeys)
-	return selfChecked(bundle, Options{CandidateKeys: opts.CandidateKeys})
+	return checkedWithRecordKeys(bundle, Options{CandidateKeys: opts.CandidateKeys}, opts.LeftOutRecordKeys)
 }
 
 // checkedOptions are the options both builders share, validated and in JSON
@@ -905,6 +903,18 @@ func decodeRecord(capsuleID string, stored StoredRecord, keys []cosekey.Key) (ma
 		capsule["key_id"] = hex.EncodeToString(envelope.ProtectedKID(stored.ProducerEnvelope))
 	}
 	return capsule, nil
+}
+
+// checkedWithRecordKeys adds record-keys/v1, self-checks, and only then tells
+// the caller which keys were left out: nothing the caller does in report can
+// change what was checked.
+func checkedWithRecordKeys(bundle map[string]interface{}, opts Options, report func([]string)) (map[string]interface{}, error) {
+	leftOut := addRecordKeys(bundle, opts.CandidateKeys)
+	checked, err := selfChecked(bundle, opts)
+	if err == nil && len(leftOut) != 0 && report != nil {
+		report(leftOut)
+	}
+	return checked, err
 }
 
 // selfChecked returns bundle unless its digest cannot be computed (a number
