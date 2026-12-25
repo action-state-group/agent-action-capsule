@@ -1,6 +1,6 @@
 //! The builders write record-keys/v1: only the keys the records name, once
 //! each, in record order, at most 16.
-#![cfg(feature = "bundle")]
+#![cfg(feature = "strict")]
 
 use std::sync::{Arc, OnceLock};
 
