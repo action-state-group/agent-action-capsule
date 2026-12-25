@@ -946,7 +946,8 @@ when it builds the Bundle.
 
 **Only named keys.** A producer MUST include a key only when the `kid` of the
 record signature of at least one record in this Bundle's `records` is that
-key's COSE Key Thumbprint {{RFC9679}}, and MUST NOT include a key twice. A
+key's COSE Key Thumbprint {{RFC9679}} and the key's `alg` is that envelope's,
+and MUST NOT include a key twice. A
 key of a record that is not carried would disclose that another signer
 exists.
 

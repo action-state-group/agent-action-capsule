@@ -348,6 +348,24 @@ func cases(base []byte) []vector {
 		add("malformed-entry-"+m.name, m.description, withBlock(plain, keys(m.entry)), nil, unresolved(ignored{0, "malformed"}))
 	}
 
+	add("malformed-entry-beside-a-good-one", "one bad entry does not cost the block its other keys",
+		withBlock(plain, keys("00", own.hexKey())), nil,
+		expected{ProducerSignature: verified, KeySource: "bundle", Ignored: []ignored{{0, "malformed"}}})
+	// The same key with alg written before kty: not the core deterministic order.
+	reordered := append(head(0xa0, 3), bytes.Join([][]byte{cborInt(3), cborInt(algMLDSA65), cborInt(1), cborInt(ktyAKP), cborInt(-1), cborBytes(pub)}, nil)...)
+	add("malformed-entry-not-deterministic", "the right key in another CBOR member order",
+		withBlock(plain, keys(hex.EncodeToString(reordered))), nil, unresolved(ignored{0, "malformed"}))
+	full := make([]string, 16)
+	repeats := make([]ignored, 0, 15)
+	for i := range full {
+		full[i] = own.hexKey()
+		if i > 0 {
+			repeats = append(repeats, ignored{i, "duplicate"})
+		}
+	}
+	add("block-at-the-size-limit", "16 entries are read", withBlock(plain, keys(full...)), nil,
+		expected{ProducerSignature: verified, KeySource: "bundle", Ignored: repeats})
+
 	many := make([]string, 17)
 	for i := range many {
 		many[i] = own.hexKey()

@@ -974,7 +974,8 @@ the block, and a verifier MUST ignore any it finds. A producer adds the block
 when it builds the Bundle.</t>
         <t><strong>Only named keys.</strong> A producer MUST include a key only when the <tt>kid</tt> of the
 record signature of at least one record in this Bundle's <tt>records</tt> is that
-key's COSE Key Thumbprint <xref target="RFC9679"/>, and MUST NOT include a key twice. A
+key's COSE Key Thumbprint <xref target="RFC9679"/> and the key's <tt>alg</tt> is that envelope's,
+and MUST NOT include a key twice. A
 key of a record that is not carried would disclose that another signer
 exists.</t>
         <t><strong>Key selection.</strong> A verifier that implements this kind adds the block's keys
@@ -3149,7 +3150,7 @@ disclosure of JSON Web Token (JWT) claims.</t>
         </reference>
       </references>
     </references>
-    <?line 2530?>
+    <?line 2531?>
 
 <section numbered="false" anchor="change-log">
       <name>Change Log</name>
