@@ -1,0 +1,1 @@
+- Go `bundle.VerifyStrict` reads the `record-keys/v1` extension: an ML-DSA record signature verifies under a key the Bundle carries, `RecordResult.KeySource` says whether the key came from the caller or the Bundle, and `StrictResult.RecordKeys` reports the entries it ignored.

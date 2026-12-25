@@ -67,6 +67,10 @@ type RecordResult struct {
 	KeyID      *string
 	Seq        *int64
 	Messages   []string
+	// KeySource is KeyFromCaller or KeyFromBundle for a record Authored under
+	// an ML-DSA key, and empty otherwise. A key from the Bundle shows only
+	// that the key the record names signed it, never whose key it is.
+	KeySource string
 }
 
 // StrictResult is the result of VerifyStrict. The embedded VerificationResult
@@ -91,6 +95,8 @@ type StrictResult struct {
 	// Extensions, and a fail makes the verdict INVALID.
 	ParentWitness *ParentWitnessResult
 	Records       []RecordResult
+	// RecordKeys reports the record-keys/v1 block; nil when there is none.
+	RecordKeys *RecordKeys
 	// SignedCheckpoint is the checkpoint as its COSE statement states it,
 	// when the checkpoint claim passed (the checkpoint is authenticated).
 	SignedCheckpoint *witness.SignedCheckpoint
@@ -171,13 +177,15 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 	rawRecords, _ := bundle["records"].([]interface{})
 	seqs := membershipSeqs(bundle)
 	seen := map[string]bool{}
+	carried, report := recordKeys(bundle)
+	result.RecordKeys = report
 	for _, raw := range rawRecords {
 		record, isObject := raw.(map[string]interface{})
 		if !isObject {
 			continue
 		}
 		id, _ := record["capsule_id"].(string)
-		verdict, messages := envelope.VerifyRecordSignatureWithKeys(record, opts.Options.CandidateKeys)
+		verdict, messages, source := gradeWithRecordKeys(record, opts.Options.CandidateKeys, carried)
 		// A repeated capsule_id is a second record the plain verifier skipped.
 		plain, verified := result.CapsuleResults[id]
 		verified = verified && !seen[id]
@@ -187,6 +195,7 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 			IdentityOK: verified && plain.OK && plain.CapsuleID != nil && *plain.CapsuleID == id,
 			Signature:  verdict,
 			Messages:   messages,
+			KeySource:  source,
 		}
 		if keyID, isString := record["key_id"].(string); isString {
 			entry.KeyID = &keyID
@@ -317,6 +326,16 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 				if result.Extensions[i].Kind == ParentLogWitnessKind {
 					result.Extensions[i].Status = parentWitness.Status
 				}
+			}
+		}
+	}
+
+	// This reading applies a well-formed record-keys/v1 block.
+	if result.RecordKeys != nil && !result.RecordKeys.MalformedBlock {
+		result.Extensions = slices.Clone(result.Extensions)
+		for i := range result.Extensions {
+			if result.Extensions[i].Kind == RecordKeysKind {
+				result.Extensions[i].Status = "interpreted"
 			}
 		}
 	}
