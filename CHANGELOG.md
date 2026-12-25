@@ -41,6 +41,8 @@ Tag `python/v0.26.0`. Every change to `python/` after `python/v0.25.0`, and the 
 
 - Python `verify_bundle(..., strict=True)` reads the `record-keys/v1` extension: an ML-DSA record signature verifies under a key the Bundle carries, `key_source` says whether the key came from the caller or the Bundle, and `record_keys` reports the entries it ignored.
 
+- The Bundle builders add `record-keys/v1`: each of the caller's ML-DSA keys that a carried record's signature names, once, at most 16; `left_out_record_keys` reports the rest. This changes the bundle digest of a Bundle built with ML-DSA `candidate_keys`.
+
 ## go 0.35.1 — 2026-12-24
 
 Tag `go/v0.35.1`. Every change to `go/` after `go/v0.35.0`. No exported API changes. The Rust crates keep their own changelogs.
