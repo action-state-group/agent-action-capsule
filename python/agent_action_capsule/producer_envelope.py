@@ -389,8 +389,9 @@ def envelope_header(envelope: bytes) -> tuple[int, bytes] | None:
             return None
         if not isinstance(unprotected, Mapping) or unprotected:
             return None
-        protected = cbor2.loads(protected_bytes)
-        if not isinstance(protected, Mapping) or not all(type(label) is int for label in protected):
+        protected = strict_decode(protected_bytes)
+        # No map of this profile's envelopes holds more than 16 entries.
+        if not isinstance(protected, Mapping) or len(protected) > 16 or not all(type(label) is int for label in protected):
             return None
         alg, kid = protected.get(1), protected.get(4)
     except Exception:  # hostile bytes: whatever the decoder raises, no header

@@ -111,22 +111,23 @@ def read_record_keys(bundle: Mapping[str, object]) -> tuple[list[cosekey.Key], R
     return keys, RecordKeys(ignored=tuple(ignored))
 
 
+_MLDSA = (cosekey.ALG_MLDSA65, cosekey.ALG_MLDSA87)
+
+
 def record_keys_for(
     record: object, caller: Sequence[cosekey.Key], carried: Sequence[cosekey.Key]
-) -> tuple[Sequence[cosekey.Key], str | None]:
-    """The keys to grade ``record`` under, and where its ML-DSA key comes from.
-
-    The caller's keys, with a carried key added only when the caller has none
-    for the envelope's kid. The source counts only if the signature verifies;
-    it is ``None`` for an envelope that names no ML-DSA key.
-    """
+) -> Sequence[cosekey.Key]:
+    """The keys to grade ``record`` under: the caller's, then the carried key
+    its envelope names, if any. The first match is used, so the caller's wins."""
     header = _header_of(record)
-    # Only an ML-DSA kid is a thumbprint a key has to be matched to.
-    if header is None or header[0] not in (cosekey.ALG_MLDSA65, cosekey.ALG_MLDSA87):
-        return caller, None
-    # The caller's keys are searched only where a carried key is named: any
-    # other ML-DSA signature that verifies did so under one of theirs.
     named = next((key for key in carried if _selects(key, header)), None)
-    if named is None or cosekey.select(header[1], caller) is not None:
-        return caller, KEY_FROM_CALLER
-    return [*caller, named], KEY_FROM_BUNDLE
+    return caller if named is None else [*caller, named]
+
+
+def key_source(record: object, caller: Sequence[cosekey.Key]) -> str | None:
+    """Who supplied the key of a record signature that verified: ``None`` for an
+    envelope that names no ML-DSA key."""
+    header = _header_of(record)
+    if header is None or header[0] not in _MLDSA:
+        return None
+    return KEY_FROM_CALLER if cosekey.select(header[1], caller) is not None else KEY_FROM_BUNDLE

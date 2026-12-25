@@ -536,7 +536,7 @@ def _apply_strict(
 ) -> None:
     from .parent_witness import PARENT_LOG_WITNESS_KIND, verify_parent_log_witness
     from .producer_envelope import AUTHORED, INVALID, UNCHECKED, UNCLAIMED, verify_record_signature
-    from .record_keys import RECORD_KEYS_KIND, read_record_keys, record_keys_for
+    from .record_keys import RECORD_KEYS_KIND, key_source, read_record_keys, record_keys_for
     from .witness import verify_witness_receipts
 
     if bundle.get("bundle_kind") != BUNDLE_KIND or bundle.get("bundle_version") != "2":
@@ -556,8 +556,7 @@ def _apply_strict(
         if not isinstance(record, Mapping):
             continue
         cid = record.get("capsule_id") if isinstance(record.get("capsule_id"), str) else ""
-        keys, source = record_keys_for(record, candidate_keys, carried)
-        verdict, messages = verify_record_signature(dict(record), keys)
+        verdict, messages = verify_record_signature(dict(record), record_keys_for(record, candidate_keys, carried))
         # A repeated capsule_id is a second record the plain verifier skipped.
         aac = result.capsule_results.get(cid) if cid not in seen else None
         seen.add(cid)
@@ -570,8 +569,7 @@ def _apply_strict(
                 key_id=key_id if isinstance(key_id, str) else None,
                 seq=seqs.get(cid),
                 messages=tuple(messages),
-                # Authored under an ML-DSA kid: an EdDSA envelope names no thumbprint.
-                key_source=source if verdict == AUTHORED else None,
+                key_source=key_source(record, candidate_keys) if verdict == AUTHORED else None,
             )
         )
     result.records = tuple(records)

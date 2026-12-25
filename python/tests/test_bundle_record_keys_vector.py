@@ -22,8 +22,9 @@ VERDICTS = {"verified": AUTHORED, "not checked": UNCHECKED, "does not verify": I
         lambda p, u, _, s: [p, u, None, s],
         lambda p, u, d, s: {0: p, 1: u, 2: d, 3: s},
         lambda p, u, d, s: [cbor2.dumps({**cbor2.loads(p), "x": 1}), u, d, s],
+        lambda p, u, d, s: [cbor2.dumps({**cbor2.loads(p), **{n: 1 for n in range(10, 24)}}, canonical=True), u, d, s],
     ],
-    ids=["null-payload", "map-for-array", "text-label"],
+    ids=["null-payload", "map-for-array", "text-label", "17-headers"],
 )
 def test_an_envelope_of_the_wrong_shape_names_no_key(reshape):
     case = next(c for c in CORPUS["cases"] if c["id"] == "carried-key")
