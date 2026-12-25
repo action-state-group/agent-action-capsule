@@ -160,3 +160,72 @@ export async function recordKeysFor(
       return { keys: [...caller, key], source: "bundle" };
   return { keys: caller };
 }
+
+/**
+ * The deterministically encoded COSE_Key of an ML-DSA public key, holding
+ * exactly kty, alg and pub: the octets its thumbprint is computed over.
+ */
+function akpKey({ alg, pub }: CoseKey): Uint8Array {
+  // {1: 7, 3: alg, -1: pub}; alg is -49 or -50, pub over 255 octets.
+  const out = new Uint8Array(10 + pub.length);
+  out.set([
+    0xa3,
+    0x01,
+    KTY_AKP,
+    0x03,
+    0x38,
+    -1 - alg,
+    0x20,
+    0x59,
+    pub.length >> 8,
+    pub.length & 0xff,
+  ]);
+  out.set(pub, 10);
+  return out;
+}
+
+const hex = (data: Uint8Array): string =>
+  Array.from(data, (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+/**
+ * The bundle with record-keys/v1 added: each of the caller's ML-DSA keys that
+ * a carried record's signature names, once, in the order the records first
+ * name them. No block when none is named. Past 16 keys the rest are left out
+ * and their kids returned: a reader treats their records as with no block.
+ */
+export async function addRecordKeys<T extends Record<string, unknown>>(
+  bundle: T,
+  candidates: readonly CoseKey[],
+): Promise<{ bundle: T; leftOut: string[] }> {
+  const records = Array.isArray(bundle.records) ? bundle.records : [];
+  const entries: string[] = [];
+  const leftOut: string[] = [];
+  const seen = new Set<string>();
+  for (const record of records) {
+    const header = headerOf(record);
+    if (!header || header.alg === ALG_EDDSA) continue;
+    const selected = await selectKey(header.kid, candidates);
+    if (
+      !selected.found ||
+      selected.key.kty !== KTY_AKP ||
+      selected.key.alg !== header.alg
+    )
+      continue;
+    const text = hex(akpKey(selected.key));
+    if (seen.has(text)) continue;
+    seen.add(text);
+    if (entries.length < MAX_RECORD_KEYS) entries.push(text);
+    else leftOut.push(hex(header.kid));
+  }
+  if (entries.length === 0) return { bundle, leftOut };
+  return {
+    bundle: {
+      ...bundle,
+      extensions: {
+        ...(object(bundle.extensions) ?? {}),
+        [RECORD_KEYS_V1]: { cose_keys: entries },
+      },
+    },
+    leftOut,
+  };
+}

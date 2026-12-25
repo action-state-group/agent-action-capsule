@@ -73,6 +73,7 @@ import {
 } from "./producer-envelope-verification.js";
 import { snapshotKeys, type CoseKey } from "./cosekey.js";
 import {
+  addRecordKeys,
   readRecordKeys,
   RECORD_KEYS_V1,
   recordKeysFor,
@@ -3081,7 +3082,10 @@ export interface BuildEvidenceBundleOptions {
   readonly payloadsMode?: "all" | "selected";
   /** A raw 32-byte Ed25519 public key: adds `producer-key/v1`. */
   readonly producerKey?: Uint8Array;
-  /** Extension blocks of any kind but `producer-key/v1` and `composed/v1`. */
+  /**
+   * Extension blocks of any kind but `producer-key/v1`, `composed/v1` and
+   * `record-keys/v1` (built from `candidateKeys`).
+   */
   readonly extensions?: Readonly<Record<string, unknown>>;
   /** The producer's self-report, carried as given. */
   readonly verification?: Readonly<Record<string, unknown>>;
@@ -3098,9 +3102,15 @@ export interface BuildEvidenceBundleOptions {
    * stored ML-DSA envelope that does not verify under one of them (or that
    * this runtime cannot check) is refused. A signature that verifies shows a
    * key the caller supplied, not that the key belongs to any named signer.
-   * Ed25519 records need no key.
+   * Ed25519 records need no key. Each ML-DSA key a carried record's signature
+   * names goes into the Bundle's `record-keys/v1` block, at most 16.
    */
   readonly candidateKeys?: readonly CoseKey[];
+  /**
+   * Given the `kid` of each named key that did not fit in `record-keys/v1`,
+   * after the Bundle has checked itself.
+   */
+  readonly leftOutRecordKeys?: (kids: readonly string[]) => void;
   /**
    * The keys trusted to sign the source's checkpoint, as in
    * {@link verifyBundle}. An ML-DSA checkpoint needs its key.
@@ -3122,13 +3132,20 @@ export interface BuildUnprovenBundleOptions {
    * record whose signature does not verify under them is refused. One whose
    * `kid` none of them matches, while its `key_id` could name that key, or one
    * this runtime cannot check, is carried as `unchecked`, and
-   * {@link verifyBundle} never counts it as a pass.
+   * {@link verifyBundle} never counts it as a pass. Each key a record's
+   * signature names goes into `record-keys/v1`, at most 16.
    */
   readonly candidateKeys?: readonly CoseKey[];
+  /** As in {@link BuildEvidenceBundleOptions.leftOutRecordKeys}. */
+  readonly leftOutRecordKeys?: (kids: readonly string[]) => void;
 }
 
 // Extension kinds this package owns; `extensions` cannot set them.
-const OWNED_EXTENSIONS = ["producer-key/v1", COMPOSED_KIND] as const;
+const OWNED_EXTENSIONS = [
+  "producer-key/v1",
+  COMPOSED_KIND,
+  RECORD_KEYS_V1,
+] as const;
 const PAYLOADS_MODES = ["all", "selected"] as const;
 
 const toHex = (bytes: Uint8Array): string =>
@@ -3557,6 +3574,7 @@ export async function buildEvidenceBundle(
   options: BuildEvidenceBundleOptions,
 ): Promise<Record<string, unknown>> {
   // Copied before the first await: later changes by the caller have no effect.
+  const { leftOutRecordKeys } = options;
   const candidateKeys = snapshotKeys(options.candidateKeys);
   const checkpointKeys = snapshotCheckpointKeys(options.checkpointKeys);
   await requireCheckpointKeySupport(checkpointKeys);
@@ -3771,7 +3789,12 @@ export async function buildEvidenceBundle(
   if (Object.keys(extensions).length) bundle.extensions = extensions;
   if (copied.verification !== undefined)
     bundle.verification = copied.verification;
-  return selfChecked(bundle, candidateKeys, checkpointKeys);
+  return checkedWithRecordKeys(
+    bundle,
+    leftOutRecordKeys,
+    candidateKeys,
+    checkpointKeys,
+  );
 }
 
 /**
@@ -3814,6 +3837,26 @@ async function paddingContent(
   return copied;
 }
 
+/**
+ * Adds record-keys/v1, self-checks, and only then tells the caller which keys
+ * were left out: nothing the caller does there can change what was checked.
+ */
+async function checkedWithRecordKeys(
+  bundle: Bundle,
+  report: ((kids: readonly string[]) => void) | undefined,
+  candidateKeys: readonly CoseKey[],
+  checkpointKeys?: readonly TrustedKey[],
+): Promise<Bundle> {
+  const added = await addRecordKeys(bundle, candidateKeys);
+  const checked = await selfChecked(
+    added.bundle,
+    candidateKeys,
+    checkpointKeys,
+  );
+  if (added.leftOut.length) report?.(added.leftOut);
+  return checked;
+}
+
 async function selfChecked(
   bundle: Bundle,
   candidateKeys: readonly CoseKey[],
@@ -3849,7 +3892,7 @@ export async function buildUnprovenBundle(
   given: readonly Readonly<Record<string, unknown>>[],
   options: BuildUnprovenBundleOptions,
 ): Promise<Record<string, unknown>> {
-  const { root } = options;
+  const { root, leftOutRecordKeys } = options;
   const candidateKeys = snapshotKeys(options.candidateKeys);
   const copied = canonicalInput({
     records: given,
@@ -3898,5 +3941,5 @@ export async function buildUnprovenBundle(
     ),
   };
   if (Object.keys(disclosures).length) bundle.disclosures = disclosures;
-  return selfChecked(bundle, candidateKeys);
+  return checkedWithRecordKeys(bundle, leftOutRecordKeys, candidateKeys);
 }
