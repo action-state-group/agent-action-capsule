@@ -169,3 +169,55 @@ func gradeWithRecordKeys(record map[string]interface{}, caller, carried []coseke
 	}
 	return verdict, messages, source
 }
+
+// addRecordKeys adds record-keys/v1 to bundle: each of the caller's ML-DSA
+// keys that a carried record's signature names, once, in the order the records
+// first name them. No block when none is named. Past maxRecordKeys the rest
+// are left out, and leftOut, when not nil, is given the kid of each: a reader
+// treats their records as it does with no block.
+func addRecordKeys(bundle map[string]interface{}, candidates []cosekey.Key, leftOut func([]string)) {
+	records, _ := bundle["records"].([]interface{})
+	var entries []interface{}
+	var over []string
+	seen := map[string]bool{}
+	for _, record := range records {
+		kid, alg, ok := recordKID(record)
+		if !ok || alg == envelope.COSEAlgorithmEdDSA {
+			continue
+		}
+		key, found := cosekey.Select(kid, candidates)
+		if !found || key.Kty != cosekey.KtyAKP || key.Alg != alg {
+			continue
+		}
+		text := hex.EncodeToString(akpKey(key))
+		if seen[text] {
+			continue
+		}
+		seen[text] = true
+		if len(entries) < maxRecordKeys {
+			entries = append(entries, text)
+			continue
+		}
+		over = append(over, hex.EncodeToString(kid))
+	}
+	if len(over) != 0 && leftOut != nil {
+		leftOut(over)
+	}
+	if len(entries) == 0 {
+		return
+	}
+	extensions, _ := bundle["extensions"].(map[string]interface{})
+	if extensions == nil {
+		extensions = map[string]interface{}{}
+		bundle["extensions"] = extensions
+	}
+	extensions[RecordKeysKind] = map[string]interface{}{"cose_keys": entries}
+}
+
+// akpKey is the deterministically encoded COSE_Key of an ML-DSA public key,
+// holding exactly kty, alg and pub: the octets its thumbprint is computed over.
+func akpKey(key cosekey.Key) []byte {
+	// {1: 7, 3: alg, -1: pub}; alg is -49 or -50, pub over 255 octets.
+	out := []byte{0xa3, 0x01, byte(cosekey.KtyAKP), 0x03, 0x38, byte(-1 - key.Alg), 0x20, 0x59, byte(len(key.Pub) >> 8), byte(len(key.Pub))}
+	return append(out, key.Pub...)
+}

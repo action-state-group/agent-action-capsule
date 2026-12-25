@@ -400,6 +400,7 @@ func TestBuildMLDSAProducerDeclaresItsEd25519CountersigningKey(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, map[string]interface{}{
 				"producer-key/v1": map[string]interface{}{"public_key": hex.EncodeToString(node)},
+				"record-keys/v1":  map[string]interface{}{"cose_keys": []interface{}{hex.EncodeToString(akpKey(signer.key))}},
 			}, built["extensions"])
 			carried := built["records"].([]interface{})[0].(map[string]interface{})
 			assert.Equal(t, hex.EncodeToString(cosekey.Thumbprint(signer.key, tc.hash)), carried["key_id"])

@@ -310,7 +310,8 @@ type BuildOptions struct {
 	// in CandidateKeys (agent-action-capsule#1062).
 	ProducerKey ed25519.PublicKey
 	// Extensions adds extension blocks of any kind except producer-key/v1
-	// (set through ProducerKey) and composed/v1.
+	// (set through ProducerKey), composed/v1 and record-keys/v1 (built from
+	// CandidateKeys).
 	Extensions map[string]interface{}
 	// Verification is the producer's self-report, carried as given.
 	Verification map[string]interface{}
@@ -322,7 +323,12 @@ type BuildOptions struct {
 	CarryNonRecordLeaves bool
 	// CandidateKeys are the public keys for records signed with ML-DSA-65
 	// (-49) or ML-DSA-87 (-50) (see Options.CandidateKeys). Without the key, such a record is refused.
+	// Each one a carried record's signature names goes into the Bundle's
+	// record-keys/v1 block, at most 16.
 	CandidateKeys []cosekey.Key
+	// LeftOutRecordKeys, when set, is given the kid of each named key that
+	// did not fit in record-keys/v1.
+	LeftOutRecordKeys func(keyIDs []string)
 	// CheckpointKeys are the signers trusted to sign the source's checkpoint
 	// (see Options.CheckpointKeys). An ML-DSA checkpoint needs its signer.
 	CheckpointKeys []checkpoint.TrustedSigner
@@ -338,11 +344,14 @@ type UnprovenOptions struct {
 	SuppressedFields []string
 	// CandidateKeys are the public keys for records signed with ML-DSA-65
 	// (-49) or ML-DSA-87 (-50) (see Options.CandidateKeys). Without the key, the Bundle does not self-check.
+	// Each one a record's signature names goes into record-keys/v1, at most 16.
 	CandidateKeys []cosekey.Key
+	// LeftOutRecordKeys is as in BuildOptions.
+	LeftOutRecordKeys func(keyIDs []string)
 }
 
 // ownedExtensions are the extension kinds this package owns.
-var ownedExtensions = []string{"producer-key/v1", ComposedKind}
+var ownedExtensions = []string{"producer-key/v1", ComposedKind, RecordKeysKind}
 
 // BuildEvidenceBundle builds an Evidence Bundle around opts.Root from source
 // (see BuildOptions for the interval forms). It returns the Bundle as a JSON
@@ -574,6 +583,7 @@ func BuildEvidenceBundle(ctx context.Context, source ProofSource, opts BuildOpti
 	if verification != nil {
 		bundle["verification"] = verification
 	}
+	addRecordKeys(bundle, opts.CandidateKeys, opts.LeftOutRecordKeys)
 	return selfChecked(bundle, Options{CandidateKeys: opts.CandidateKeys, CheckpointKeys: opts.CheckpointKeys})
 }
 
@@ -668,6 +678,7 @@ func BuildUnprovenBundle(records []map[string]interface{}, root string, opts Unp
 	if len(checked.disclosures) != 0 {
 		bundle["disclosures"] = checked.disclosures
 	}
+	addRecordKeys(bundle, opts.CandidateKeys, opts.LeftOutRecordKeys)
 	return selfChecked(bundle, Options{CandidateKeys: opts.CandidateKeys})
 }
 

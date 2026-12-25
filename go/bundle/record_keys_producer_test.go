@@ -1,0 +1,69 @@
+package bundle
+
+import (
+	"crypto"
+	"encoding/hex"
+	"fmt"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
+	"github.com/action-state-group/agent-action-capsule/go/envelope"
+)
+
+type namedRecord struct {
+	id     string
+	record map[string]interface{}
+	key    cosekey.Key
+}
+
+// newMLDSARecord is a capsule signed by its own ML-DSA-65 key.
+func newMLDSARecord(t *testing.T, seed byte) namedRecord {
+	t.Helper()
+	signer := newMLDSASigner(t, envelope.COSEAlgorithmMLDSA65, seed)
+	record := signer.record(t, fmt.Sprintf("action-%d", seed), crypto.SHA256)
+	return namedRecord{cid(record), record, signer.key}
+}
+
+func TestProducerCarriesOnlyNamedKeys(t *testing.T) {
+	named, other := newMLDSARecord(t, 1), newMLDSARecord(t, 2)
+	keys := []cosekey.Key{other.key, named.key, named.key}
+	built, err := BuildUnprovenBundle([]map[string]interface{}{named.record}, named.id, UnprovenOptions{CandidateKeys: keys})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]interface{}{"cose_keys": []interface{}{hex.EncodeToString(akpKey(named.key))}},
+		built["extensions"].(map[string]interface{})[RecordKeysKind])
+
+	// The Bundle's own bytes now check the record.
+	result := VerifyStrict(built, StrictOptions{})
+	require.Len(t, result.Records, 1)
+	assert.Equal(t, KeyFromBundle, result.Records[0].KeySource)
+	assert.Empty(t, result.RecordKeys.Ignored)
+}
+
+func TestProducerAboveTheKeyLimit(t *testing.T) {
+	var records []map[string]interface{}
+	var keys []cosekey.Key
+	var root string
+	for i := 0; i < maxRecordKeys+2; i++ {
+		r := newMLDSARecord(t, byte(i+1))
+		records, keys, root = append(records, r.record), append(keys, r.key), r.id
+	}
+	var left []string
+	built, err := BuildUnprovenBundle(records, root, UnprovenOptions{CandidateKeys: keys, LeftOutRecordKeys: func(ids []string) { left = ids }})
+	require.NoError(t, err)
+	block := built["extensions"].(map[string]interface{})[RecordKeysKind].(map[string]interface{})
+	assert.Len(t, block["cose_keys"], maxRecordKeys)
+	// The helper names each key by the same thumbprint in kid and key_id.
+	assert.Equal(t, []string{records[maxRecordKeys]["key_id"].(string), records[maxRecordKeys+1]["key_id"].(string)}, left)
+
+	result := VerifyStrict(built, StrictOptions{})
+	assert.False(t, result.RecordKeys.MalformedBlock)
+	assert.Equal(t, envelope.Unchecked, result.Records[maxRecordKeys].Signature)
+}
+
+func TestProducerRefusesACallersRecordKeys(t *testing.T) {
+	_, err := checkOptions(nil, nil, nil, "", map[string]interface{}{RecordKeysKind: map[string]interface{}{}})
+	assert.ErrorContains(t, err, RecordKeysKind)
+}
