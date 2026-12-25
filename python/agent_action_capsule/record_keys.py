@@ -142,3 +142,40 @@ def key_source(record: object, caller: Sequence[cosekey.Key]) -> str | None:
     if header is None or header[0] not in _MLDSA:
         return None
     return KEY_FROM_CALLER if cosekey.select(header[1], caller) is not None else KEY_FROM_BUNDLE
+
+
+def _akp_key(key: cosekey.Key) -> bytes:
+    """The deterministically encoded COSE_Key of an ML-DSA public key, holding
+    exactly kty, alg and pub: the octets its thumbprint is computed over."""
+    # {1: 7, 3: alg, -1: pub}; alg is -49 or -50, pub over 255 octets.
+    head = bytes((0xA3, 0x01, cosekey.KTY_AKP, 0x03, 0x38, -1 - key.alg, 0x20, 0x59))
+    return head + len(key.pub).to_bytes(2, "big") + key.pub
+
+
+def add_record_keys(bundle: dict[str, object], candidates: Sequence[cosekey.Key]) -> list[str]:
+    """Add record-keys/v1: each of the caller's ML-DSA keys that a carried
+    record's signature names, once, in the order the records first name them.
+    No block when none is named. Past 16 keys the rest are left out and their
+    kids returned: a reader treats their records as with no block."""
+    entries: list[str] = []
+    left_out: list[str] = []
+    seen: set[str] = set()
+    for record in bundle.get("records") or ():
+        header = _header_of(record)
+        if header is None:
+            continue
+        alg, kid = header
+        key = cosekey.select(kid, candidates)
+        if key is None or key.kty != cosekey.KTY_AKP or key.alg != alg:
+            continue
+        text = _akp_key(key).hex()
+        if text in seen:
+            continue
+        seen.add(text)
+        if len(entries) < _MAX_RECORD_KEYS:
+            entries.append(text)
+        else:
+            left_out.append(kid.hex())
+    if entries:
+        bundle["extensions"] = {**bundle.get("extensions", {}), RECORD_KEYS_KIND: {"cose_keys": entries}}
+    return left_out
