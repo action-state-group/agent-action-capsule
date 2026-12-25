@@ -151,7 +151,8 @@ func named(key cosekey.Key, records []interface{}) bool {
 func gradeWithRecordKeys(record map[string]interface{}, caller, carried []cosekey.Key) (verdict string, messages []string, source string) {
 	candidates, from := caller, KeyFromCaller
 	kid, alg, ok := recordKID(record)
-	if ok {
+	// Only an ML-DSA kid is a thumbprint a key has to be matched to.
+	if ok && alg != envelope.COSEAlgorithmEdDSA {
 		if _, found := cosekey.Select(kid, caller); !found {
 			for _, key := range carried {
 				if selects(key, record) {
