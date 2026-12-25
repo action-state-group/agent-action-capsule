@@ -1,3 +1,4 @@
+import type { RecordKeySource } from "./record-keys.js";
 import type {
   BundleVerificationResult,
   ClaimResult,
@@ -154,6 +155,7 @@ export const EXTENSION_READ_BY_PAGE = Object.freeze({
 const CORE_INTERPRETERS: ReadonlySet<ExtensionInterpreterId> = new Set([
   "presentation-header",
   "countersignature-stamp",
+  "record-keys",
 ]);
 
 /**
@@ -556,7 +558,22 @@ export interface VerificationCheckLists {
    * that rest on it passed (the verifier recorded `checkpoint_unverified`).
    */
   readonly passedWithoutCheckpoint: boolean;
+  /**
+   * Who supplied the ML-DSA keys that record signatures verified under: the
+   * caller, the Bundle's record-keys/v1 block, or each for some records.
+   * Absent when no record verified under an ML-DSA key.
+   */
+  readonly recordKeySources?: readonly RecordKeySource[];
 }
+
+/** Added to the producer-signatures line for each source of an ML-DSA key. */
+export const RECORD_KEY_SOURCE_NOTES: Readonly<
+  Record<RecordKeySource, string>
+> = Object.freeze({
+  caller: "ML-DSA signatures were verified with a key the caller supplied.",
+  bundle:
+    "ML-DSA signatures were verified with a key this file carries, which does not show whose key it is.",
+});
 
 /** What else this runtime checked, beyond the verification result. */
 export interface CheckListInputs {
@@ -1317,10 +1334,20 @@ export const CHECKPOINT_NOT_CHECKED_SELECTION_NOTE =
 /** The words a list item shows for `id` under `list`. */
 export function verificationCheckWords(
   id: VerificationCheckId,
-  list: keyof Omit<VerificationCheckLists, "passedWithoutCheckpoint">,
+  list: keyof Omit<
+    VerificationCheckLists,
+    "passedWithoutCheckpoint" | "recordKeySources"
+  >,
   lists: VerificationCheckLists,
 ): string {
   const words = VERIFICATION_CHECK_WORDS[id];
+  if (id === "producer-signatures" && lists.recordKeySources)
+    return [
+      words,
+      ...lists.recordKeySources.map(
+        (source) => RECORD_KEY_SOURCE_NOTES[source],
+      ),
+    ].join(" ");
   return id === "checkpoint-signature" &&
     list === "notChecked" &&
     lists.passedWithoutCheckpoint
@@ -1558,7 +1585,11 @@ export function verificationCheckLists(
   const pick = (which: "page" | "failed" | "notChecked") =>
     VERIFICATION_CHECK_IDS.filter((id) => outcome.get(id) === which);
   const failed = pick("failed");
+  const recordKeySources = (["caller", "bundle"] as const).filter((source) =>
+    strict?.records.some((record) => record.keySource === source),
+  );
   return {
+    ...(recordKeySources.length > 0 ? { recordKeySources } : {}),
     page: pick("page"),
     failed,
     notChecked: pick("notChecked"),

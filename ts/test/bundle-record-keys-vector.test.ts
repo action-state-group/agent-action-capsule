@@ -4,9 +4,13 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   bundleDigest,
+  buildVerificationPageModel,
+  buildVerifiedBundleContext,
   bundleProducerKeys,
   classifyCountersignatures,
   parseCoseKey,
+  RECORD_KEY_SOURCE_NOTES,
+  verificationCheckWords,
   verifyBundle,
   type RecordSignatureVerdict,
 } from "../src/index.js";
@@ -47,6 +51,38 @@ const STAMP = {
 
 const fromHex = (hex: string): Uint8Array =>
   Uint8Array.from(hex.match(/../g)!, (pair) => parseInt(pair, 16));
+
+describe("record-keys/v1 on the verification page", () => {
+  const named = (id: string) => corpus.cases.find((c) => c.id === id)!;
+  const page = async (c: Case) => {
+    const context = await buildVerifiedBundleContext(c.bundle, {
+      candidateKeys: c.caller_keys.map((k) => parseCoseKey(fromHex(k))),
+    });
+    return buildVerificationPageModel(
+      context.bundle,
+      context.verification,
+      undefined,
+      context.strict ? { strict: context.strict } : {},
+    );
+  };
+
+  for (const source of ["caller", "bundle"] as const)
+    it(`says a signature verified under the ${source}'s key`, async () => {
+      const c = corpus.cases.find((x) => x.expect.key_source === source)!;
+      const model = await page(c);
+      expect(model.checkLists.recordKeySources).toEqual([source]);
+      expect(
+        verificationCheckWords("producer-signatures", "page", model.checkLists),
+      ).toContain(RECORD_KEY_SOURCE_NOTES[source]);
+    });
+
+  it("reports a block it applied as interpreted", async () => {
+    const model = await page(named("carried-key"));
+    expect(
+      model.extensions.find((row) => row.id === "record-keys/v1")?.interpreter,
+    ).toBe("record-keys");
+  });
+});
 
 describe("record-keys/v1 vectors", () => {
   it("has the cases it counts", () => {

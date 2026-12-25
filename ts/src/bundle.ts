@@ -74,6 +74,7 @@ import {
 import { snapshotKeys, type CoseKey } from "./cosekey.js";
 import {
   readRecordKeys,
+  RECORD_KEYS_V1,
   recordKeysFor,
   type RecordKeySource,
   type RecordKeysReport,
@@ -998,20 +999,26 @@ async function strict(
       : {
           historyCheckpoint: unpassed(historyCheckpoint, computations),
         }),
-    ...(parentWitness === null
-      ? {}
-      : {
-          extensions: plain.extensions.map(
-            (extension): ExtensionResult =>
-              extension.kind === PARENT_LOG_WITNESS_KIND
-                ? {
-                    kind: PARENT_LOG_WITNESS_KIND,
-                    status: parentShown!.status,
-                    integrityCovered: extension.integrityCovered,
-                  }
-                : extension,
-          ),
-        }),
+    extensions: plain.extensions.map((extension): ExtensionResult => {
+      if (parentShown !== null && extension.kind === PARENT_LOG_WITNESS_KIND)
+        return {
+          kind: PARENT_LOG_WITNESS_KIND,
+          status: parentShown.status,
+          integrityCovered: extension.integrityCovered,
+        };
+      // This reading applies a well-formed block to the record signatures.
+      if (
+        extension.kind === RECORD_KEYS_V1 &&
+        carried?.report?.malformedBlock === false
+      )
+        return {
+          kind: RECORD_KEYS_V1,
+          status: "interpreted",
+          interpreter: "record-keys",
+          integrityCovered: extension.integrityCovered,
+        };
+      return extension;
+    }),
     intervalCoverage: unpassed(intervalCoverage, computations),
     perRecordMembership: unpassed(perRecordMembership, computations),
     strict: {
@@ -2547,7 +2554,22 @@ function readForViewer(
   plain: BundleVerificationResult,
   strict: StrictBundleVerificationResult | undefined,
 ): BundleVerificationResult {
-  const read = readSelection(bundle, plain, strict);
+  const selection = readSelection(bundle, plain, strict);
+  // A block the strict reading applied is shown as applied.
+  const read =
+    strict === undefined
+      ? selection
+      : {
+          ...selection,
+          extensions: selection.extensions.map(
+            (extension) =>
+              strict.extensions.find(
+                (applied) =>
+                  applied.kind === RECORD_KEYS_V1 &&
+                  applied.kind === extension.kind,
+              ) ?? extension,
+          ),
+        };
   return strict !== undefined && strict.strict.refusals.length > 0
     ? { ...read, strict: strict.strict }
     : read;
