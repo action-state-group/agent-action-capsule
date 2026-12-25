@@ -152,3 +152,45 @@ fn a_carried_key_grades_only_its_own_record() {
     assert_eq!(other.signature, envelope::UNCLAIMED);
     assert_eq!(other.key_source, None);
 }
+
+/// A carried key never reaches a `composed/v1` join, even one whose root
+/// records name it.
+#[test]
+fn a_carried_key_takes_part_in_no_join() {
+    let corpus: Value = serde_json::from_str(include_str!(
+        "../../../vectors/pq-mldsa/same-key/vectors.json"
+    ))
+    .unwrap();
+    let case = &corpus["cases"][0];
+    let member = &case["composed"]["members"][0]["bundle"];
+    let bundle = serde_json::json!({
+        "bundle_kind": member["bundle_kind"],
+        "bundle_version": member["bundle_version"],
+        "records": member["records"],
+        "extensions": {
+            "composed/v1": case["composed"],
+            RECORD_KEYS_KIND: {"cose_keys": case["keys"]},
+        },
+    });
+    let mut without = bundle.clone();
+    without["extensions"]
+        .as_object_mut()
+        .unwrap()
+        .remove(RECORD_KEYS_KIND);
+    let composed = |value: &Value| {
+        let result = verify_bundle_strict_with_keys(value, &StrictOptions::default(), &[]);
+        let block = result
+            .base
+            .extensions
+            .iter()
+            .find(|e| e.kind == "composed/v1")
+            .and_then(|e| e.composed.clone())
+            .expect("a composed result");
+        (format!("{block:?}"), result.records)
+    };
+    let (with_block, records) = composed(&bundle);
+    assert!(records
+        .iter()
+        .any(|r| r.key_source == Some(KeySource::Bundle)));
+    assert_eq!(with_block, composed(&without).0);
+}
