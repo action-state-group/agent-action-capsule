@@ -491,15 +491,32 @@ describe("buildResultRoot", () => {
       expect(await failedOn()).toBe("close_state");
     });
 
-    it("a reconcile body on a claim of an unknown type is left to a later schema", async () => {
-      const vector = load("neg-reconcile-sufficiency-gap-as-satisfied");
-      (vector.claims as Obj[])[1]!.type = "adjudication";
-      expect((await withReconcile(vector)).claims[2]).toMatchObject({
-        type: "adjudication",
-        recognized: false,
-        failed: false,
-      });
-    });
+    it.each<[string, (tallies: Obj) => void, boolean]>([
+      ["wrong tallies", () => undefined, true],
+      ["unreadable tallies", (t) => delete t.unresolved, true],
+      [
+        "agreeing tallies",
+        (t) => Object.assign(t, { insufficient: 0, unresolved: 0 }),
+        false,
+      ],
+    ])(
+      "a claim of an unknown type is judged by its reconcile body: %s",
+      async (_, edit, failed) => {
+        const vector = load("neg-reconcile-sufficiency-gap-as-satisfied");
+        const claim = (vector.claims as Obj[])[1]!;
+        claim.type = "reconcilation";
+        edit(talliesOf(claim));
+        const result = await withReconcile(vector);
+        expect(result.claims[2]).toMatchObject({
+          type: "reconcilation",
+          recognized: false,
+          failed,
+          ...(failed ? { failedOn: "sufficiency" } : {}),
+        });
+        expect(result.claims[2]!.reconcile).toBeUndefined();
+        expect(result.bucketCounts.failed).toBe(failed ? 1 : 0);
+      },
+    );
 
     it("a later claim is held to its tallies, and stays out of the population and verdict counts", async () => {
       const result = await withReconcile(
@@ -1664,6 +1681,219 @@ describe("headline values are recomputed, never taken on the producer's word", (
         expect(claim.close!.stateMismatch).toBe(true);
         expect(claim.failedOn).toBe("evidence");
       });
+    });
+
+    describe("the close rules of spec section 4.1 beyond the link walk", () => {
+      const ABSENT = "a".repeat(64);
+      const PEER_ABSENT = "b".repeat(64);
+      const claimOf = (source: Obj) => (resultOf(source).claims as Obj[])[1]!;
+      /** The fixture with close-1 citing a Close and a peer record it does not hold. */
+      function absent(state: string, verdict: string): Obj {
+        const source = fixture("result-root-close-bundle.json");
+        const claim = claimOf(source);
+        const refs = [ABSENT, PEER_ABSENT].map((digest) => ({
+          digest_alg: "SHA-256",
+          digest,
+        }));
+        claim.evidence = refs;
+        claim.presentation = {
+          kind: "disclosure",
+          status: "SATISFIED",
+          evidence: refs,
+        };
+        Object.assign(claim.close as Obj, {
+          close_state: state,
+          close_ref: refs[0],
+          peer_close_ref: refs[1],
+        });
+        setVerdict(source, verdict);
+        return source;
+      }
+      function setVerdict(source: Obj, verdict: string): void {
+        claimOf(source).verdict = verdict;
+        const claims = resultOf(source).claims as Obj[];
+        (resultOf(source).aggregate as Obj).buckets = Object.fromEntries(
+          ["met", "not_met", "not_evaluable"].map((bucket) => [
+            bucket,
+            claims.filter((c) => c.verdict === bucket).map((c) => c.id),
+          ]),
+        );
+      }
+      const read = async (source: Obj) =>
+        buildResultRoot((await sealEvidenceBundle(source)).bundle);
+      /** Over a supplied Close whose counterparty link is a rebuttal. */
+      function rebutted(state: string, verdict: string): Obj {
+        const source = fixture("result-root-close-bundle.json");
+        closeLink(source).type = "rebuts";
+        closeClaim(source).close_state = state;
+        setVerdict(source, verdict);
+        return source;
+      }
+
+      it.each([
+        ["recomputed", () => rebutted("CONTESTED", "met"), "recomputed"],
+        [
+          "asserted, the Close absent",
+          () => absent("CONTESTED", "met"),
+          "producer-asserted",
+        ],
+      ])("CONTESTED is never met: %s", async (_, source, derivation) => {
+        const result = await read(source());
+        expect(result.claims[1]).toMatchObject({
+          recognized: true,
+          failed: true,
+          failedOn: "close_state",
+          failure: "a CONTESTED close is never met",
+          close: { state: "CONTESTED", derivation },
+        });
+        expect(result.bucketCounts).toMatchObject({ met: 1, failed: 1 });
+      });
+
+      it.each([
+        [
+          "CONTESTED not_met, recomputed",
+          () => rebutted("CONTESTED", "not_met"),
+        ],
+        ["CONTESTED not_met, asserted", () => absent("CONTESTED", "not_met")],
+        ["AGREED met, asserted", () => absent("AGREED", "met")],
+        [
+          "UNILATERAL without a peer, asserted",
+          () => {
+            const source = absent("UNILATERAL", "met");
+            delete closeClaim(source).peer;
+            delete closeClaim(source).peer_close_ref;
+            return source;
+          },
+        ],
+      ])("%s stands", async (_, source) => {
+        const result = await read(source());
+        expect(result.claims[1]).toMatchObject({
+          recognized: true,
+          failed: false,
+        });
+        expect(result.bucketCounts.failed).toBe(0);
+      });
+
+      const without: [string, (close: Obj) => void][] = [
+        ["no peer", (c) => delete c.peer],
+        ["an empty peer", (c) => (c.peer = "")],
+        ["no peer_close_ref", (c) => delete c.peer_close_ref],
+      ];
+      it.each(
+        ["AGREED", "CONTESTED"].flatMap((state) =>
+          without.map(([label, edit]) => [state, label, edit] as const),
+        ),
+      )("%s with %s fails, the Close absent", async (state, _, edit) => {
+        const source = absent(state, state === "AGREED" ? "met" : "not_met");
+        edit(closeClaim(source));
+        const result = await read(source);
+        expect(result.claims[1]).toMatchObject({
+          failed: true,
+          failedOn: "close_state",
+          failure: `${state} needs the named peer and the peer's record (peer, peer_close_ref)`,
+        });
+        expect(result.bucketCounts.failed).toBe(1);
+      });
+
+      it("a peer_close_ref that is no digest fails it", async () => {
+        const source = absent("AGREED", "met");
+        closeClaim(source).peer_close_ref = {
+          digest_alg: "SHA-256",
+          digest: 5,
+        };
+        expect((await read(source)).claims[1]).toMatchObject({
+          failed: true,
+          failedOn: "close_state",
+        });
+      });
+
+      it("AGREED without peer_close_ref over a supplied Close keeps its reason", async () => {
+        const source = fixture("result-root-close-bundle.json");
+        delete closeClaim(source).peer_close_ref;
+        expect((await read(source)).claims[1]).toMatchObject({
+          failed: true,
+          failedOn: "peer_close_ref",
+        });
+      });
+
+      it.each<[string, () => Obj, boolean]>([
+        ["CONTESTED with met", () => absent("CONTESTED", "met"), true],
+        ["AGREED over a rebuttal", () => rebutted("AGREED", "met"), true],
+        [
+          "an unreadable body",
+          () => {
+            const source = absent("AGREED", "met");
+            closeClaim(source).close_state = "SETTLED";
+            return source;
+          },
+          true,
+        ],
+        ["an agreeing body", () => absent("AGREED", "met"), false],
+      ])(
+        "a claim of an unknown type is judged by its close body: %s",
+        async (_, make, failed) => {
+          const source = make();
+          claimOf(source).type = "closing";
+          const result = await read(source);
+          expect(result.claims[1]).toMatchObject({
+            type: "closing",
+            recognized: false,
+            failed,
+            ...(failed ? { failedOn: "close_state" } : {}),
+          });
+          expect(result.claims[1]!.close).toBeUndefined();
+          expect(result.bucketCounts.failed).toBe(failed ? 1 : 0);
+        },
+      );
+
+      it("reads the counterparty's links for a claim of an unknown type", async () => {
+        // no claim has the close type, so only the body asks for the links
+        const over = async (source: Obj) => {
+          claimOf(source).type = "closing";
+          return (await read(source)).claims[1]!;
+        };
+        expect(
+          await over(fixture("result-root-close-bundle.json")),
+        ).toMatchObject({ recognized: false, failed: false });
+        expect((await over(rebutted("AGREED", "met"))).failure).toBe(
+          "close_state mismatch: asserted AGREED, the cited Close's links read CONTESTED",
+        );
+      });
+
+      it.each([
+        ["reconcile", 1, "not_met", "sufficiency"],
+        ["close", 0, "met", "close_state"],
+      ])(
+        "a claim of an unknown type with both bodies is judged by both: the %s body fails",
+        async (_, unresolved, verdict, on) => {
+          const source = absent("CONTESTED", verdict);
+          Object.assign(claimOf(source), {
+            type: "closing",
+            reconcile: {
+              join_key: "order_id",
+              peer: "book-b",
+              period: {
+                start: "2026-09-01T00:00:00Z",
+                end: "2026-10-01T00:00:00Z",
+              },
+              tallies: {
+                matched: 1,
+                a_only: 0,
+                b_only: 0,
+                conflicting: 0,
+                insufficient: 0,
+                unresolved,
+              },
+              state_of_record: "none",
+            },
+          });
+          expect((await read(source)).claims[1]).toMatchObject({
+            recognized: false,
+            failed: true,
+            failedOn: on,
+          });
+        },
+      );
     });
 
     it("a close body on a claim without the close type fails it", async () => {

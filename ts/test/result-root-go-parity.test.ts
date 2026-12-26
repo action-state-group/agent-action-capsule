@@ -38,9 +38,9 @@ const ABSENT_ID = "f".repeat(64);
 
 /**
  * A Result of two claims, both stated met: a requirement claim that stands,
- * and a reconcile claim edited so that its tallies cannot be checked.
+ * and a reconcile claim edited so that it cannot stand.
  */
-function uncheckable(edit: (claim: Obj) => void): Obj {
+function withFailing(edit: (claim: Obj) => void): Obj {
   const claim = (id: string, digest: string): Obj => {
     const evidence = [{ digest_alg: "SHA-256", digest }];
     return {
@@ -57,7 +57,7 @@ function uncheckable(edit: (claim: Obj) => void): Obj {
     };
   };
   const reconcile: Obj = {
-    ...claim("reconcile-1", "other-2"),
+    ...claim("claim-2", "other-2"),
     type: "reconcile",
     reconcile: {
       join_key: "order_id",
@@ -86,7 +86,7 @@ function uncheckable(edit: (claim: Obj) => void): Obj {
         unknown_count: 0,
       },
       buckets: {
-        met: ["claim-1", "reconcile-1"],
+        met: ["claim-1", "claim-2"],
         not_met: [],
         not_evaluable: [],
       },
@@ -94,10 +94,32 @@ function uncheckable(edit: (claim: Obj) => void): Obj {
   };
 }
 /** What a verifier that keeps the page makes of such a Result. */
-const ONE_FAILED = {
-  failed_claims: [{ id: "reconcile-1", failed_on: "sufficiency" }],
+const oneFailed = (failed_on: string) => ({
+  failed_claims: [{ id: "claim-2", failed_on }],
   bucket_counts: { met: 1, not_met: 0, not_evaluable: 0, failed: 1 },
-};
+});
+type Verified = ReturnType<typeof oneFailed>;
+
+/** Make the second claim a close claim over a Close the bundle does not hold. */
+function asClose(claim: Obj, close: Obj): void {
+  const refs = ["a", "b"].map((c) => ({
+    digest_alg: "SHA-256",
+    digest: c.repeat(64),
+  }));
+  delete claim.reconcile;
+  Object.assign(claim, {
+    type: "close",
+    evidence: refs,
+    presentation: { kind: "disclosure", status: "SATISFIED", evidence: refs },
+    close: {
+      period: { start: "2026-09-01T00:00:00Z", end: "2026-10-01T00:00:00Z" },
+      close_ref: refs[0],
+      peer: "book-b",
+      peer_close_ref: refs[1],
+      ...close,
+    },
+  });
+}
 
 interface Source {
   /** Per alias: the record's extra members and its disclosed members. */
@@ -129,7 +151,7 @@ interface Case {
    * claims that fail and the recomputed counts. A verifier that decides on
    * the whole document (Go, Rust) refuses it.
    */
-  readonly verified?: typeof ONE_FAILED;
+  readonly verified?: Verified;
 }
 
 const ALIASES = ["result", "other-1", "other-2"] as const;
@@ -659,15 +681,38 @@ const CASES: readonly Case[] = [
         "a reconcile claim without its unresolved tally, stated SATISFIED and met: its sufficiency cannot be recomputed, so the claim fails",
         (claim: Obj) =>
           delete ((claim.reconcile as Obj).tallies as Obj).unresolved,
+        "sufficiency",
       ],
       [
         "reconcile-type-removed",
         "a reconcile body on a claim without its type, stated SATISFIED and met over tallies that give UNKNOWN: the claim fails",
         (claim: Obj) => delete claim.type,
+        "sufficiency",
+      ],
+      [
+        "reconcile-type-unknown",
+        "a reconcile body on a claim of a misspelt type, stated SATISFIED and met over tallies that give UNKNOWN: the claim is judged by its body and fails",
+        (claim: Obj) => (claim.type = "reconcilation"),
+        "sufficiency",
+      ],
+      [
+        "close-contested-met",
+        "a CONTESTED close claim stated met, over a Close the bundle does not hold: a contested Close is never met, so the claim fails",
+        (claim: Obj) => asClose(claim, { close_state: "CONTESTED" }),
+        "close_state",
+      ],
+      [
+        "close-agreed-no-peer",
+        "an AGREED close claim that names no peer, over a Close the bundle does not hold: the claim fails",
+        (claim: Obj) => {
+          asClose(claim, { close_state: "AGREED" });
+          delete (claim.close as Obj).peer;
+        },
+        "close_state",
       ],
     ] as const
-  ).map(([name, description, edit]): Case => {
-    const document = uncheckable(edit);
+  ).map(([name, description, edit, on]): Case => {
+    const document = withFailing(edit);
     return {
       name,
       description,
@@ -676,7 +721,7 @@ const CASES: readonly Case[] = [
         carries: true,
         root: { member: "agent_input", form: "payload", document },
       },
-      verified: ONE_FAILED,
+      verified: oneFailed(on),
     };
   }),
 ];
@@ -811,7 +856,7 @@ const corpus = (
       name: string;
       bundle: Obj;
       expect: Obj;
-      verified?: typeof ONE_FAILED;
+      verified?: Verified;
     }[];
   }
 ).cases;

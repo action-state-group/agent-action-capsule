@@ -7233,7 +7233,7 @@
           "suppressed_fields": [],
           "missing": []
         },
-        "root": "264e7c2055cb3f33f331bc94bcf06591fb8784bb08c49e17b29218e8928dda63",
+        "root": "416c08574689edcda587c83f34becea17e464878df16992683f7ee5701b1f8b4",
         "records": [
           {
             "spec_version": "draft-mih-scitt-agent-action-capsule-04",
@@ -7265,10 +7265,10 @@
             ],
             "model_attestation": {
               "compute_attestation": {
-                "agent_input_digest": "6163b5d47c9d2b76bff5450e8d651525d2b82f8b434508509e283ca3455d7c5c"
+                "agent_input_digest": "3fe4f86691fce358b43b8f4425ace98bc29ac8c78fde9ad270197ad0db595a7b"
               }
             },
-            "capsule_id": "264e7c2055cb3f33f331bc94bcf06591fb8784bb08c49e17b29218e8928dda63"
+            "capsule_id": "416c08574689edcda587c83f34becea17e464878df16992683f7ee5701b1f8b4"
           },
           {
             "spec_version": "draft-mih-scitt-agent-action-capsule-04",
@@ -7324,7 +7324,7 @@
               "report": "day 2"
             }
           },
-          "264e7c2055cb3f33f331bc94bcf06591fb8784bb08c49e17b29218e8928dda63": {
+          "416c08574689edcda587c83f34becea17e464878df16992683f7ee5701b1f8b4": {
             "agent_input": {
               "result_version": "evidence-result-v0",
               "generated_at": "2026-10-01T00:00:00Z",
@@ -7356,9 +7356,9 @@
                   }
                 },
                 {
-                  "id": "reconcile-1",
+                  "id": "claim-2",
                   "contract_ref": "contract-1@1",
-                  "requirement_ref": "req-reconcile-1",
+                  "requirement_ref": "req-claim-2",
                   "tier": "recomputed",
                   "grade": "self-attested",
                   "sufficiency": "SATISFIED",
@@ -7408,7 +7408,7 @@
                 "buckets": {
                   "met": [
                     "claim-1",
-                    "reconcile-1"
+                    "claim-2"
                   ],
                   "not_met": [],
                   "not_evaluable": []
@@ -7419,11 +7419,11 @@
         },
         "completeness_certificate": {
           "log_id": "sealed-fixture-log",
-          "range_root": "4ba37406667c2a3ca75267e28f447abc24b79b9025db495c98fd88620ed66798",
+          "range_root": "4a58d4e182f76d80aa0037db9080e645deac1af5b3650fdd493fd39368802275",
           "first_seq": 1,
           "last_seq": 3,
           "body_digests": [
-            "264e7c2055cb3f33f331bc94bcf06591fb8784bb08c49e17b29218e8928dda63",
+            "416c08574689edcda587c83f34becea17e464878df16992683f7ee5701b1f8b4",
             "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2",
             "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
           ],
@@ -7436,7 +7436,7 @@
             "witness": []
           },
           "memberships": {
-            "264e7c2055cb3f33f331bc94bcf06591fb8784bb08c49e17b29218e8928dda63": {
+            "416c08574689edcda587c83f34becea17e464878df16992683f7ee5701b1f8b4": {
               "log_coordinates": {
                 "log_id": "sealed-fixture-log",
                 "seq": 1,
@@ -7468,7 +7468,7 @@
                 "size": 4,
                 "leaf_index": 1,
                 "witness": [
-                  "47201650f97bd5ce4ed3b7ec264d7d8179002f2c156bcfa612cced7c41d545fa"
+                  "98ed42992f11ee09f8ab6705cf66c2c744384cf58d7469d3e30237da508d6492"
                 ],
                 "peaks_left": [],
                 "peaks_right": [
@@ -7489,7 +7489,7 @@
                 "leaf_index": 2,
                 "witness": [],
                 "peaks_left": [
-                  "aa39b66d79d33e8ab07945a6f3a6699b34c9b550a04288e8ec5d1d41482016b1"
+                  "a5eecf1ab89d9d9f2418cdaae2f5b29666b0c09d56a702aeb8adc6aa3ba8b1fa"
                 ],
                 "peaks_right": []
               }
@@ -7497,14 +7497,14 @@
           }
         },
         "checkpoint": {
-          "root": "4ba37406667c2a3ca75267e28f447abc24b79b9025db495c98fd88620ed66798",
+          "root": "4a58d4e182f76d80aa0037db9080e645deac1af5b3650fdd493fd39368802275",
           "mmr_size": 4
         }
       },
       "expect": {
         "carries": true,
         "root": {
-          "capsule_id": "264e7c2055cb3f33f331bc94bcf06591fb8784bb08c49e17b29218e8928dda63",
+          "capsule_id": "416c08574689edcda587c83f34becea17e464878df16992683f7ee5701b1f8b4",
           "member": "agent_input",
           "form": "payload",
           "document": {
@@ -7538,9 +7538,9 @@
                 }
               },
               {
-                "id": "reconcile-1",
+                "id": "claim-2",
                 "contract_ref": "contract-1@1",
-                "requirement_ref": "req-reconcile-1",
+                "requirement_ref": "req-claim-2",
                 "tier": "recomputed",
                 "grade": "self-attested",
                 "sufficiency": "SATISFIED",
@@ -7590,7 +7590,7 @@
               "buckets": {
                 "met": [
                   "claim-1",
-                  "reconcile-1"
+                  "claim-2"
                 ],
                 "not_met": [],
                 "not_evaluable": []
@@ -7602,7 +7602,7 @@
       "verified": {
         "failed_claims": [
           {
-            "id": "reconcile-1",
+            "id": "claim-2",
             "failed_on": "sufficiency"
           }
         ],
@@ -7627,7 +7627,7 @@
           "suppressed_fields": [],
           "missing": []
         },
-        "root": "baf61e7292bbb9a600c22f952845226601701ae4a75fda8b83564f985c8ad680",
+        "root": "f258090b35d4a5f25ce2c8bbf715c6fef6bc0defe6bda305b94ccdc109bda290",
         "records": [
           {
             "spec_version": "draft-mih-scitt-agent-action-capsule-04",
@@ -7659,10 +7659,10 @@
             ],
             "model_attestation": {
               "compute_attestation": {
-                "agent_input_digest": "4e1b444c7377bb38735853ac3479a04c73af78ccfc67670f59fea858cedbe37b"
+                "agent_input_digest": "f962ee49644045f8792243bcffc9728fa5136973a02007160b0b90a71c670fa6"
               }
             },
-            "capsule_id": "baf61e7292bbb9a600c22f952845226601701ae4a75fda8b83564f985c8ad680"
+            "capsule_id": "f258090b35d4a5f25ce2c8bbf715c6fef6bc0defe6bda305b94ccdc109bda290"
           },
           {
             "spec_version": "draft-mih-scitt-agent-action-capsule-04",
@@ -7718,7 +7718,7 @@
               "report": "day 2"
             }
           },
-          "baf61e7292bbb9a600c22f952845226601701ae4a75fda8b83564f985c8ad680": {
+          "f258090b35d4a5f25ce2c8bbf715c6fef6bc0defe6bda305b94ccdc109bda290": {
             "agent_input": {
               "result_version": "evidence-result-v0",
               "generated_at": "2026-10-01T00:00:00Z",
@@ -7750,9 +7750,9 @@
                   }
                 },
                 {
-                  "id": "reconcile-1",
+                  "id": "claim-2",
                   "contract_ref": "contract-1@1",
-                  "requirement_ref": "req-reconcile-1",
+                  "requirement_ref": "req-claim-2",
                   "tier": "recomputed",
                   "grade": "self-attested",
                   "sufficiency": "SATISFIED",
@@ -7802,7 +7802,7 @@
                 "buckets": {
                   "met": [
                     "claim-1",
-                    "reconcile-1"
+                    "claim-2"
                   ],
                   "not_met": [],
                   "not_evaluable": []
@@ -7813,11 +7813,11 @@
         },
         "completeness_certificate": {
           "log_id": "sealed-fixture-log",
-          "range_root": "68e90a3848da6dd5a5559a1443bc4782b892f7d3dbe7ff3dd712d1fdb9bfe221",
+          "range_root": "86b99c1873ecaa70a45a3aff5693d2c8b6e2dff03d5c8ad8fc648f0757b97a00",
           "first_seq": 1,
           "last_seq": 3,
           "body_digests": [
-            "baf61e7292bbb9a600c22f952845226601701ae4a75fda8b83564f985c8ad680",
+            "f258090b35d4a5f25ce2c8bbf715c6fef6bc0defe6bda305b94ccdc109bda290",
             "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2",
             "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
           ],
@@ -7830,7 +7830,7 @@
             "witness": []
           },
           "memberships": {
-            "baf61e7292bbb9a600c22f952845226601701ae4a75fda8b83564f985c8ad680": {
+            "f258090b35d4a5f25ce2c8bbf715c6fef6bc0defe6bda305b94ccdc109bda290": {
               "log_coordinates": {
                 "log_id": "sealed-fixture-log",
                 "seq": 1,
@@ -7862,7 +7862,7 @@
                 "size": 4,
                 "leaf_index": 1,
                 "witness": [
-                  "7bbcd62b560afd2e278eed9474bbc0c17dc304de204c1e23058ca3bb757a9c80"
+                  "0b6020316d5e0c4d43bfa3aa3a13daa473318a6c2810354491ded7db22ba07e8"
                 ],
                 "peaks_left": [],
                 "peaks_right": [
@@ -7883,7 +7883,7 @@
                 "leaf_index": 2,
                 "witness": [],
                 "peaks_left": [
-                  "2cc81c5927a8924e366fc468d184df168c5cfa5e03a65ba32e2b0eb524086ad3"
+                  "87306dd4006e53ad05928ce8ac871ec47f311222b48c92c7924110112d418af7"
                 ],
                 "peaks_right": []
               }
@@ -7891,14 +7891,14 @@
           }
         },
         "checkpoint": {
-          "root": "68e90a3848da6dd5a5559a1443bc4782b892f7d3dbe7ff3dd712d1fdb9bfe221",
+          "root": "86b99c1873ecaa70a45a3aff5693d2c8b6e2dff03d5c8ad8fc648f0757b97a00",
           "mmr_size": 4
         }
       },
       "expect": {
         "carries": true,
         "root": {
-          "capsule_id": "baf61e7292bbb9a600c22f952845226601701ae4a75fda8b83564f985c8ad680",
+          "capsule_id": "f258090b35d4a5f25ce2c8bbf715c6fef6bc0defe6bda305b94ccdc109bda290",
           "member": "agent_input",
           "form": "payload",
           "document": {
@@ -7932,9 +7932,9 @@
                 }
               },
               {
-                "id": "reconcile-1",
+                "id": "claim-2",
                 "contract_ref": "contract-1@1",
-                "requirement_ref": "req-reconcile-1",
+                "requirement_ref": "req-claim-2",
                 "tier": "recomputed",
                 "grade": "self-attested",
                 "sufficiency": "SATISFIED",
@@ -7984,7 +7984,7 @@
               "buckets": {
                 "met": [
                   "claim-1",
-                  "reconcile-1"
+                  "claim-2"
                 ],
                 "not_met": [],
                 "not_evaluable": []
@@ -7996,8 +7996,1222 @@
       "verified": {
         "failed_claims": [
           {
-            "id": "reconcile-1",
+            "id": "claim-2",
             "failed_on": "sufficiency"
+          }
+        ],
+        "bucket_counts": {
+          "met": 1,
+          "not_met": 0,
+          "not_evaluable": 0,
+          "failed": 1
+        }
+      }
+    },
+    {
+      "name": "reconcile-type-unknown",
+      "description": "a reconcile body on a claim of a misspelt type, stated SATISFIED and met over tallies that give UNKNOWN: the claim is judged by its body and fails",
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "completeness": {
+          "closure_depth": 2,
+          "records_mode": "complete",
+          "payloads_mode": "all",
+          "suppressed_fields": [],
+          "missing": []
+        },
+        "root": "20751447a62c2a805b12abe11dbf461f01292a06c4cc155be80c23f30a693156",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_type": "fyi",
+            "operator": "sealed-fixture",
+            "developer": "sealed-fixture@v1",
+            "timestamp": "2026-09-14T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "action_id": "result",
+            "references": [
+              {
+                "digest_alg": "SHA-256",
+                "type": "agent-action-capsule",
+                "citation_purpose": "acted_on",
+                "digest": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+              },
+              {
+                "digest_alg": "SHA-256",
+                "type": "agent-action-capsule",
+                "citation_purpose": "acted_on",
+                "digest": "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
+              }
+            ],
+            "model_attestation": {
+              "compute_attestation": {
+                "agent_input_digest": "49100e73c8a585ba5b59ff126ab1fa99199ec280039db4c00dfbfbb656bd031b"
+              }
+            },
+            "capsule_id": "20751447a62c2a805b12abe11dbf461f01292a06c4cc155be80c23f30a693156"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_type": "fyi",
+            "operator": "sealed-fixture",
+            "developer": "sealed-fixture@v1",
+            "timestamp": "2026-09-14T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "action_id": "other-1",
+            "model_attestation": {
+              "compute_attestation": {
+                "agent_input_digest": "227610c6d52c073d7678c1e73ecabac67b63f0d5751a9f5d6d002f777ee74325"
+              }
+            },
+            "capsule_id": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_type": "fyi",
+            "operator": "sealed-fixture",
+            "developer": "sealed-fixture@v1",
+            "timestamp": "2026-09-14T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "action_id": "other-2",
+            "model_attestation": {
+              "compute_attestation": {
+                "agent_input_digest": "f0711389a9e1500c7f7e8b8cef1eac5ec1be1880d3ffcd6596e4caad197ee155"
+              }
+            },
+            "capsule_id": "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
+          }
+        ],
+        "disclosures": {
+          "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2": {
+            "agent_input": {
+              "report": "day 1"
+            }
+          },
+          "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f": {
+            "agent_input": {
+              "report": "day 2"
+            }
+          },
+          "20751447a62c2a805b12abe11dbf461f01292a06c4cc155be80c23f30a693156": {
+            "agent_input": {
+              "result_version": "evidence-result-v0",
+              "generated_at": "2026-10-01T00:00:00Z",
+              "claims": [
+                {
+                  "id": "claim-1",
+                  "contract_ref": "contract-1@1",
+                  "requirement_ref": "req-claim-1",
+                  "tier": "recomputed",
+                  "grade": "self-attested",
+                  "sufficiency": "SATISFIED",
+                  "verdict": "met",
+                  "evidence": [
+                    {
+                      "digest_alg": "SHA-256",
+                      "digest": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+                    }
+                  ],
+                  "proofs": [],
+                  "presentation": {
+                    "kind": "disclosure",
+                    "status": "SATISFIED",
+                    "evidence": [
+                      {
+                        "digest_alg": "SHA-256",
+                        "digest": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "claim-2",
+                  "contract_ref": "contract-1@1",
+                  "requirement_ref": "req-claim-2",
+                  "tier": "recomputed",
+                  "grade": "self-attested",
+                  "sufficiency": "SATISFIED",
+                  "verdict": "met",
+                  "evidence": [
+                    {
+                      "digest_alg": "SHA-256",
+                      "digest": "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
+                    }
+                  ],
+                  "proofs": [],
+                  "presentation": {
+                    "kind": "disclosure",
+                    "status": "SATISFIED",
+                    "evidence": [
+                      {
+                        "digest_alg": "SHA-256",
+                        "digest": "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
+                      }
+                    ]
+                  },
+                  "type": "reconcilation",
+                  "reconcile": {
+                    "join_key": "order_id",
+                    "peer": "book-b",
+                    "period": {
+                      "start": "2026-09-01T00:00:00Z",
+                      "end": "2026-10-01T00:00:00Z"
+                    },
+                    "tallies": {
+                      "matched": 5,
+                      "a_only": 0,
+                      "b_only": 0,
+                      "conflicting": 0,
+                      "insufficient": 0,
+                      "unresolved": 2
+                    },
+                    "state_of_record": "none"
+                  }
+                }
+              ],
+              "aggregate": {
+                "coverage": {
+                  "evaluated_population": 2,
+                  "excluded_not_applicable": 0,
+                  "unknown_count": 0
+                },
+                "buckets": {
+                  "met": [
+                    "claim-1",
+                    "claim-2"
+                  ],
+                  "not_met": [],
+                  "not_evaluable": []
+                }
+              }
+            }
+          }
+        },
+        "completeness_certificate": {
+          "log_id": "sealed-fixture-log",
+          "range_root": "7ad6597a26dc59634d19308a4d11d63198137624548cef1fc72d2aa53c3ce9b3",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "20751447a62c2a805b12abe11dbf461f01292a06c4cc155be80c23f30a693156",
+            "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2",
+            "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "20751447a62c2a805b12abe11dbf461f01292a06c4cc155be80c23f30a693156": {
+              "log_coordinates": {
+                "log_id": "sealed-fixture-log",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "3dab4f621c5322479247cc131bc4d6baf564c628e5f330f52f3b7659769975d6"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "657824fd8bc27784408edc66cf1df6797ee328c55bd63b30c60a522356048806"
+                ]
+              }
+            },
+            "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2": {
+              "log_coordinates": {
+                "log_id": "sealed-fixture-log",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "4fd55db1c41faaa86ecd878998e8a019c6e2d380b0b2976821d8c0ff865fb4a7"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "657824fd8bc27784408edc66cf1df6797ee328c55bd63b30c60a522356048806"
+                ]
+              }
+            },
+            "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f": {
+              "log_coordinates": {
+                "log_id": "sealed-fixture-log",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "71788a59a9aa2769552a56eb0b9f85f36394ece923c7ba571adf82e38c5a5ecf"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "root": "7ad6597a26dc59634d19308a4d11d63198137624548cef1fc72d2aa53c3ce9b3",
+          "mmr_size": 4
+        }
+      },
+      "expect": {
+        "carries": true,
+        "root": {
+          "capsule_id": "20751447a62c2a805b12abe11dbf461f01292a06c4cc155be80c23f30a693156",
+          "member": "agent_input",
+          "form": "payload",
+          "document": {
+            "result_version": "evidence-result-v0",
+            "generated_at": "2026-10-01T00:00:00Z",
+            "claims": [
+              {
+                "id": "claim-1",
+                "contract_ref": "contract-1@1",
+                "requirement_ref": "req-claim-1",
+                "tier": "recomputed",
+                "grade": "self-attested",
+                "sufficiency": "SATISFIED",
+                "verdict": "met",
+                "evidence": [
+                  {
+                    "digest_alg": "SHA-256",
+                    "digest": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+                  }
+                ],
+                "proofs": [],
+                "presentation": {
+                  "kind": "disclosure",
+                  "status": "SATISFIED",
+                  "evidence": [
+                    {
+                      "digest_alg": "SHA-256",
+                      "digest": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "claim-2",
+                "contract_ref": "contract-1@1",
+                "requirement_ref": "req-claim-2",
+                "tier": "recomputed",
+                "grade": "self-attested",
+                "sufficiency": "SATISFIED",
+                "verdict": "met",
+                "evidence": [
+                  {
+                    "digest_alg": "SHA-256",
+                    "digest": "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
+                  }
+                ],
+                "proofs": [],
+                "presentation": {
+                  "kind": "disclosure",
+                  "status": "SATISFIED",
+                  "evidence": [
+                    {
+                      "digest_alg": "SHA-256",
+                      "digest": "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
+                    }
+                  ]
+                },
+                "type": "reconcilation",
+                "reconcile": {
+                  "join_key": "order_id",
+                  "peer": "book-b",
+                  "period": {
+                    "start": "2026-09-01T00:00:00Z",
+                    "end": "2026-10-01T00:00:00Z"
+                  },
+                  "tallies": {
+                    "matched": 5,
+                    "a_only": 0,
+                    "b_only": 0,
+                    "conflicting": 0,
+                    "insufficient": 0,
+                    "unresolved": 2
+                  },
+                  "state_of_record": "none"
+                }
+              }
+            ],
+            "aggregate": {
+              "coverage": {
+                "evaluated_population": 2,
+                "excluded_not_applicable": 0,
+                "unknown_count": 0
+              },
+              "buckets": {
+                "met": [
+                  "claim-1",
+                  "claim-2"
+                ],
+                "not_met": [],
+                "not_evaluable": []
+              }
+            }
+          }
+        }
+      },
+      "verified": {
+        "failed_claims": [
+          {
+            "id": "claim-2",
+            "failed_on": "sufficiency"
+          }
+        ],
+        "bucket_counts": {
+          "met": 1,
+          "not_met": 0,
+          "not_evaluable": 0,
+          "failed": 1
+        }
+      }
+    },
+    {
+      "name": "close-contested-met",
+      "description": "a CONTESTED close claim stated met, over a Close the bundle does not hold: a contested Close is never met, so the claim fails",
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "completeness": {
+          "closure_depth": 2,
+          "records_mode": "complete",
+          "payloads_mode": "all",
+          "suppressed_fields": [],
+          "missing": []
+        },
+        "root": "467c015f3e9e733904f1f470a2c0b0f73c8046efd60fd0697dedfb38546bbc0a",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_type": "fyi",
+            "operator": "sealed-fixture",
+            "developer": "sealed-fixture@v1",
+            "timestamp": "2026-09-14T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "action_id": "result",
+            "references": [
+              {
+                "digest_alg": "SHA-256",
+                "type": "agent-action-capsule",
+                "citation_purpose": "acted_on",
+                "digest": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+              },
+              {
+                "digest_alg": "SHA-256",
+                "type": "agent-action-capsule",
+                "citation_purpose": "acted_on",
+                "digest": "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
+              }
+            ],
+            "model_attestation": {
+              "compute_attestation": {
+                "agent_input_digest": "d8193f9209b9ab392eba648bec4b33dd354232126fd0be27a994473e6262de97"
+              }
+            },
+            "capsule_id": "467c015f3e9e733904f1f470a2c0b0f73c8046efd60fd0697dedfb38546bbc0a"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_type": "fyi",
+            "operator": "sealed-fixture",
+            "developer": "sealed-fixture@v1",
+            "timestamp": "2026-09-14T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "action_id": "other-1",
+            "model_attestation": {
+              "compute_attestation": {
+                "agent_input_digest": "227610c6d52c073d7678c1e73ecabac67b63f0d5751a9f5d6d002f777ee74325"
+              }
+            },
+            "capsule_id": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_type": "fyi",
+            "operator": "sealed-fixture",
+            "developer": "sealed-fixture@v1",
+            "timestamp": "2026-09-14T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "action_id": "other-2",
+            "model_attestation": {
+              "compute_attestation": {
+                "agent_input_digest": "f0711389a9e1500c7f7e8b8cef1eac5ec1be1880d3ffcd6596e4caad197ee155"
+              }
+            },
+            "capsule_id": "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
+          }
+        ],
+        "disclosures": {
+          "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2": {
+            "agent_input": {
+              "report": "day 1"
+            }
+          },
+          "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f": {
+            "agent_input": {
+              "report": "day 2"
+            }
+          },
+          "467c015f3e9e733904f1f470a2c0b0f73c8046efd60fd0697dedfb38546bbc0a": {
+            "agent_input": {
+              "result_version": "evidence-result-v0",
+              "generated_at": "2026-10-01T00:00:00Z",
+              "claims": [
+                {
+                  "id": "claim-1",
+                  "contract_ref": "contract-1@1",
+                  "requirement_ref": "req-claim-1",
+                  "tier": "recomputed",
+                  "grade": "self-attested",
+                  "sufficiency": "SATISFIED",
+                  "verdict": "met",
+                  "evidence": [
+                    {
+                      "digest_alg": "SHA-256",
+                      "digest": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+                    }
+                  ],
+                  "proofs": [],
+                  "presentation": {
+                    "kind": "disclosure",
+                    "status": "SATISFIED",
+                    "evidence": [
+                      {
+                        "digest_alg": "SHA-256",
+                        "digest": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "claim-2",
+                  "contract_ref": "contract-1@1",
+                  "requirement_ref": "req-claim-2",
+                  "tier": "recomputed",
+                  "grade": "self-attested",
+                  "sufficiency": "SATISFIED",
+                  "verdict": "met",
+                  "evidence": [
+                    {
+                      "digest_alg": "SHA-256",
+                      "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                    },
+                    {
+                      "digest_alg": "SHA-256",
+                      "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                    }
+                  ],
+                  "proofs": [],
+                  "presentation": {
+                    "kind": "disclosure",
+                    "status": "SATISFIED",
+                    "evidence": [
+                      {
+                        "digest_alg": "SHA-256",
+                        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                      },
+                      {
+                        "digest_alg": "SHA-256",
+                        "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                      }
+                    ]
+                  },
+                  "type": "close",
+                  "close": {
+                    "period": {
+                      "start": "2026-09-01T00:00:00Z",
+                      "end": "2026-10-01T00:00:00Z"
+                    },
+                    "close_ref": {
+                      "digest_alg": "SHA-256",
+                      "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                    },
+                    "peer": "book-b",
+                    "peer_close_ref": {
+                      "digest_alg": "SHA-256",
+                      "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                    },
+                    "close_state": "CONTESTED"
+                  }
+                }
+              ],
+              "aggregate": {
+                "coverage": {
+                  "evaluated_population": 2,
+                  "excluded_not_applicable": 0,
+                  "unknown_count": 0
+                },
+                "buckets": {
+                  "met": [
+                    "claim-1",
+                    "claim-2"
+                  ],
+                  "not_met": [],
+                  "not_evaluable": []
+                }
+              }
+            }
+          }
+        },
+        "completeness_certificate": {
+          "log_id": "sealed-fixture-log",
+          "range_root": "9b8e97c6eab13af0832b80166c115775eef6dac1909a13a0a74b248877eb267c",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "467c015f3e9e733904f1f470a2c0b0f73c8046efd60fd0697dedfb38546bbc0a",
+            "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2",
+            "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "467c015f3e9e733904f1f470a2c0b0f73c8046efd60fd0697dedfb38546bbc0a": {
+              "log_coordinates": {
+                "log_id": "sealed-fixture-log",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "3dab4f621c5322479247cc131bc4d6baf564c628e5f330f52f3b7659769975d6"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "657824fd8bc27784408edc66cf1df6797ee328c55bd63b30c60a522356048806"
+                ]
+              }
+            },
+            "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2": {
+              "log_coordinates": {
+                "log_id": "sealed-fixture-log",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "4ac63f0079b6ac02ab061c97a4490860b62aafda5c8de60e966705e28d6d4d04"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "657824fd8bc27784408edc66cf1df6797ee328c55bd63b30c60a522356048806"
+                ]
+              }
+            },
+            "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f": {
+              "log_coordinates": {
+                "log_id": "sealed-fixture-log",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "06267755fa63c0db3147f6f71e3c33f62f86f9ed56197e9e511bf7901a98b3af"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "root": "9b8e97c6eab13af0832b80166c115775eef6dac1909a13a0a74b248877eb267c",
+          "mmr_size": 4
+        }
+      },
+      "expect": {
+        "carries": true,
+        "root": {
+          "capsule_id": "467c015f3e9e733904f1f470a2c0b0f73c8046efd60fd0697dedfb38546bbc0a",
+          "member": "agent_input",
+          "form": "payload",
+          "document": {
+            "result_version": "evidence-result-v0",
+            "generated_at": "2026-10-01T00:00:00Z",
+            "claims": [
+              {
+                "id": "claim-1",
+                "contract_ref": "contract-1@1",
+                "requirement_ref": "req-claim-1",
+                "tier": "recomputed",
+                "grade": "self-attested",
+                "sufficiency": "SATISFIED",
+                "verdict": "met",
+                "evidence": [
+                  {
+                    "digest_alg": "SHA-256",
+                    "digest": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+                  }
+                ],
+                "proofs": [],
+                "presentation": {
+                  "kind": "disclosure",
+                  "status": "SATISFIED",
+                  "evidence": [
+                    {
+                      "digest_alg": "SHA-256",
+                      "digest": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "claim-2",
+                "contract_ref": "contract-1@1",
+                "requirement_ref": "req-claim-2",
+                "tier": "recomputed",
+                "grade": "self-attested",
+                "sufficiency": "SATISFIED",
+                "verdict": "met",
+                "evidence": [
+                  {
+                    "digest_alg": "SHA-256",
+                    "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  },
+                  {
+                    "digest_alg": "SHA-256",
+                    "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                  }
+                ],
+                "proofs": [],
+                "presentation": {
+                  "kind": "disclosure",
+                  "status": "SATISFIED",
+                  "evidence": [
+                    {
+                      "digest_alg": "SHA-256",
+                      "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                    },
+                    {
+                      "digest_alg": "SHA-256",
+                      "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                    }
+                  ]
+                },
+                "type": "close",
+                "close": {
+                  "period": {
+                    "start": "2026-09-01T00:00:00Z",
+                    "end": "2026-10-01T00:00:00Z"
+                  },
+                  "close_ref": {
+                    "digest_alg": "SHA-256",
+                    "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  },
+                  "peer": "book-b",
+                  "peer_close_ref": {
+                    "digest_alg": "SHA-256",
+                    "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                  },
+                  "close_state": "CONTESTED"
+                }
+              }
+            ],
+            "aggregate": {
+              "coverage": {
+                "evaluated_population": 2,
+                "excluded_not_applicable": 0,
+                "unknown_count": 0
+              },
+              "buckets": {
+                "met": [
+                  "claim-1",
+                  "claim-2"
+                ],
+                "not_met": [],
+                "not_evaluable": []
+              }
+            }
+          }
+        }
+      },
+      "verified": {
+        "failed_claims": [
+          {
+            "id": "claim-2",
+            "failed_on": "close_state"
+          }
+        ],
+        "bucket_counts": {
+          "met": 1,
+          "not_met": 0,
+          "not_evaluable": 0,
+          "failed": 1
+        }
+      }
+    },
+    {
+      "name": "close-agreed-no-peer",
+      "description": "an AGREED close claim that names no peer, over a Close the bundle does not hold: the claim fails",
+      "bundle": {
+        "bundle_version": "2",
+        "bundle_kind": "evidence-bundle/v2",
+        "completeness": {
+          "closure_depth": 2,
+          "records_mode": "complete",
+          "payloads_mode": "all",
+          "suppressed_fields": [],
+          "missing": []
+        },
+        "root": "cdd49316caa2c1c9147bcb3ff3dec3e9ae1030486214cd36486d9f66e0b48761",
+        "records": [
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_type": "fyi",
+            "operator": "sealed-fixture",
+            "developer": "sealed-fixture@v1",
+            "timestamp": "2026-09-14T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "action_id": "result",
+            "references": [
+              {
+                "digest_alg": "SHA-256",
+                "type": "agent-action-capsule",
+                "citation_purpose": "acted_on",
+                "digest": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+              },
+              {
+                "digest_alg": "SHA-256",
+                "type": "agent-action-capsule",
+                "citation_purpose": "acted_on",
+                "digest": "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
+              }
+            ],
+            "model_attestation": {
+              "compute_attestation": {
+                "agent_input_digest": "20237cc331debfd0740fb1bd2b095d36bf29dc6199bb6160407a353f4e17dd6a"
+              }
+            },
+            "capsule_id": "cdd49316caa2c1c9147bcb3ff3dec3e9ae1030486214cd36486d9f66e0b48761"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_type": "fyi",
+            "operator": "sealed-fixture",
+            "developer": "sealed-fixture@v1",
+            "timestamp": "2026-09-14T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "action_id": "other-1",
+            "model_attestation": {
+              "compute_attestation": {
+                "agent_input_digest": "227610c6d52c073d7678c1e73ecabac67b63f0d5751a9f5d6d002f777ee74325"
+              }
+            },
+            "capsule_id": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+          },
+          {
+            "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+            "format_version": "4",
+            "canonicalization_id": "jcs",
+            "action_type": "fyi",
+            "operator": "sealed-fixture",
+            "developer": "sealed-fixture@v1",
+            "timestamp": "2026-09-14T00:00:00Z",
+            "assurance": {
+              "effect_mode": "not_applicable",
+              "attestation_mode": "self_attested",
+              "ledger_mode": "standalone"
+            },
+            "action_id": "other-2",
+            "model_attestation": {
+              "compute_attestation": {
+                "agent_input_digest": "f0711389a9e1500c7f7e8b8cef1eac5ec1be1880d3ffcd6596e4caad197ee155"
+              }
+            },
+            "capsule_id": "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
+          }
+        ],
+        "disclosures": {
+          "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2": {
+            "agent_input": {
+              "report": "day 1"
+            }
+          },
+          "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f": {
+            "agent_input": {
+              "report": "day 2"
+            }
+          },
+          "cdd49316caa2c1c9147bcb3ff3dec3e9ae1030486214cd36486d9f66e0b48761": {
+            "agent_input": {
+              "result_version": "evidence-result-v0",
+              "generated_at": "2026-10-01T00:00:00Z",
+              "claims": [
+                {
+                  "id": "claim-1",
+                  "contract_ref": "contract-1@1",
+                  "requirement_ref": "req-claim-1",
+                  "tier": "recomputed",
+                  "grade": "self-attested",
+                  "sufficiency": "SATISFIED",
+                  "verdict": "met",
+                  "evidence": [
+                    {
+                      "digest_alg": "SHA-256",
+                      "digest": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+                    }
+                  ],
+                  "proofs": [],
+                  "presentation": {
+                    "kind": "disclosure",
+                    "status": "SATISFIED",
+                    "evidence": [
+                      {
+                        "digest_alg": "SHA-256",
+                        "digest": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "claim-2",
+                  "contract_ref": "contract-1@1",
+                  "requirement_ref": "req-claim-2",
+                  "tier": "recomputed",
+                  "grade": "self-attested",
+                  "sufficiency": "SATISFIED",
+                  "verdict": "met",
+                  "evidence": [
+                    {
+                      "digest_alg": "SHA-256",
+                      "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                    },
+                    {
+                      "digest_alg": "SHA-256",
+                      "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                    }
+                  ],
+                  "proofs": [],
+                  "presentation": {
+                    "kind": "disclosure",
+                    "status": "SATISFIED",
+                    "evidence": [
+                      {
+                        "digest_alg": "SHA-256",
+                        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                      },
+                      {
+                        "digest_alg": "SHA-256",
+                        "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                      }
+                    ]
+                  },
+                  "type": "close",
+                  "close": {
+                    "period": {
+                      "start": "2026-09-01T00:00:00Z",
+                      "end": "2026-10-01T00:00:00Z"
+                    },
+                    "close_ref": {
+                      "digest_alg": "SHA-256",
+                      "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                    },
+                    "peer_close_ref": {
+                      "digest_alg": "SHA-256",
+                      "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                    },
+                    "close_state": "AGREED"
+                  }
+                }
+              ],
+              "aggregate": {
+                "coverage": {
+                  "evaluated_population": 2,
+                  "excluded_not_applicable": 0,
+                  "unknown_count": 0
+                },
+                "buckets": {
+                  "met": [
+                    "claim-1",
+                    "claim-2"
+                  ],
+                  "not_met": [],
+                  "not_evaluable": []
+                }
+              }
+            }
+          }
+        },
+        "completeness_certificate": {
+          "log_id": "sealed-fixture-log",
+          "range_root": "66832338e2a9c0c193fc2c2c5072fe601d19da8ea9dfab756731fa119fe6a0ac",
+          "first_seq": 1,
+          "last_seq": 3,
+          "body_digests": [
+            "cdd49316caa2c1c9147bcb3ff3dec3e9ae1030486214cd36486d9f66e0b48761",
+            "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2",
+            "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f"
+          ],
+          "range_proof": {
+            "from_seq": 1,
+            "to_seq": 3,
+            "size": 4,
+            "from_index": 0,
+            "to_index": 2,
+            "witness": []
+          },
+          "memberships": {
+            "cdd49316caa2c1c9147bcb3ff3dec3e9ae1030486214cd36486d9f66e0b48761": {
+              "log_coordinates": {
+                "log_id": "sealed-fixture-log",
+                "seq": 1,
+                "leaf_index": 0
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 0,
+                "witness": [
+                  "3dab4f621c5322479247cc131bc4d6baf564c628e5f330f52f3b7659769975d6"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "657824fd8bc27784408edc66cf1df6797ee328c55bd63b30c60a522356048806"
+                ]
+              }
+            },
+            "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2": {
+              "log_coordinates": {
+                "log_id": "sealed-fixture-log",
+                "seq": 2,
+                "leaf_index": 1
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 1,
+                "witness": [
+                  "5c86590a2cf572cab8040e93d3eeb6a46332d6cffc470f7668c7661400d9ec95"
+                ],
+                "peaks_left": [],
+                "peaks_right": [
+                  "657824fd8bc27784408edc66cf1df6797ee328c55bd63b30c60a522356048806"
+                ]
+              }
+            },
+            "bf46f88b69d06b809b200cedd79cb59d62a25a6a20132f251df358c5a327e75f": {
+              "log_coordinates": {
+                "log_id": "sealed-fixture-log",
+                "seq": 3,
+                "leaf_index": 2
+              },
+              "inclusion_proof": {
+                "v": 1,
+                "kind": "inclusion",
+                "size": 4,
+                "leaf_index": 2,
+                "witness": [],
+                "peaks_left": [
+                  "f152005db5a18f01090eb6ec16297fc6715d78de6cc4bedf9f97136fe8470ec3"
+                ],
+                "peaks_right": []
+              }
+            }
+          }
+        },
+        "checkpoint": {
+          "root": "66832338e2a9c0c193fc2c2c5072fe601d19da8ea9dfab756731fa119fe6a0ac",
+          "mmr_size": 4
+        }
+      },
+      "expect": {
+        "carries": true,
+        "root": {
+          "capsule_id": "cdd49316caa2c1c9147bcb3ff3dec3e9ae1030486214cd36486d9f66e0b48761",
+          "member": "agent_input",
+          "form": "payload",
+          "document": {
+            "result_version": "evidence-result-v0",
+            "generated_at": "2026-10-01T00:00:00Z",
+            "claims": [
+              {
+                "id": "claim-1",
+                "contract_ref": "contract-1@1",
+                "requirement_ref": "req-claim-1",
+                "tier": "recomputed",
+                "grade": "self-attested",
+                "sufficiency": "SATISFIED",
+                "verdict": "met",
+                "evidence": [
+                  {
+                    "digest_alg": "SHA-256",
+                    "digest": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+                  }
+                ],
+                "proofs": [],
+                "presentation": {
+                  "kind": "disclosure",
+                  "status": "SATISFIED",
+                  "evidence": [
+                    {
+                      "digest_alg": "SHA-256",
+                      "digest": "d5a4033dfa52ff55209bae5b8b68516325ac66fb46a273348785884aa65544d2"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "claim-2",
+                "contract_ref": "contract-1@1",
+                "requirement_ref": "req-claim-2",
+                "tier": "recomputed",
+                "grade": "self-attested",
+                "sufficiency": "SATISFIED",
+                "verdict": "met",
+                "evidence": [
+                  {
+                    "digest_alg": "SHA-256",
+                    "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  },
+                  {
+                    "digest_alg": "SHA-256",
+                    "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                  }
+                ],
+                "proofs": [],
+                "presentation": {
+                  "kind": "disclosure",
+                  "status": "SATISFIED",
+                  "evidence": [
+                    {
+                      "digest_alg": "SHA-256",
+                      "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                    },
+                    {
+                      "digest_alg": "SHA-256",
+                      "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                    }
+                  ]
+                },
+                "type": "close",
+                "close": {
+                  "period": {
+                    "start": "2026-09-01T00:00:00Z",
+                    "end": "2026-10-01T00:00:00Z"
+                  },
+                  "close_ref": {
+                    "digest_alg": "SHA-256",
+                    "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  },
+                  "peer_close_ref": {
+                    "digest_alg": "SHA-256",
+                    "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                  },
+                  "close_state": "AGREED"
+                }
+              }
+            ],
+            "aggregate": {
+              "coverage": {
+                "evaluated_population": 2,
+                "excluded_not_applicable": 0,
+                "unknown_count": 0
+              },
+              "buckets": {
+                "met": [
+                  "claim-1",
+                  "claim-2"
+                ],
+                "not_met": [],
+                "not_evaluable": []
+              }
+            }
+          }
+        }
+      },
+      "verified": {
+        "failed_claims": [
+          {
+            "id": "claim-2",
+            "failed_on": "close_state"
           }
         ],
         "bucket_counts": {

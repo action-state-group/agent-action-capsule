@@ -39,7 +39,7 @@ func rootCases(t *testing.T) []rootCase {
 // A case with `verified` carries a Result with one claim that fails: a verifier
 // that keeps the page fails the claim, and this gate refuses the document for
 // that claim alone.
-func TestRootVectorsUncheckableClaims(t *testing.T) {
+func TestRootVectorsFailingClaims(t *testing.T) {
 	seen := 0
 	for _, tc := range rootCases(t) {
 		if tc.Verified == nil {
@@ -57,7 +57,7 @@ func TestRootVectorsUncheckableClaims(t *testing.T) {
 			assert.Equal(t, 1, claim, "%s: %v", tc.Name, refused.Findings)
 		}
 	}
-	assert.Equal(t, 2, seen)
+	assert.Equal(t, 5, seen)
 }
 
 // decide is the Go gate's answer for one bundle in the vectors' wire shape

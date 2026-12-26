@@ -497,12 +497,15 @@ export interface ResultClaim {
    * recomputed from this bundle's counterparty links, is not the state the
    * Result asserts; or `close_ref` / `peer_close_ref` is not among the
    * claim's `evidence[]` digests; or `peer_close_ref` is not the
-   * counterparty record carrying the link that makes the recomputed state.
+   * counterparty record carrying the link that makes the recomputed state;
+   * or it is AGREED or CONTESTED and names no peer or no `peer_close_ref`; or
+   * it is CONTESTED and its verdict is `met`.
    * A reconcile claim fails when its sufficiency is not the one its tallies
    * give. A close or reconcile claim whose body cannot be read fails too, as
    * does a claim that carries the body of another type. A calibration claim
    * fails when its cited records are not those its type allows (`failedOn`
-   * names the rule). A failed claim's
+   * names the rule). A claim of a type this module does not know fails by the
+   * rules of the `reconcile` or `close` body it carries. A failed claim's
    * `sufficiency` and `verdict` are the producer's words and are never
    * drawn as the claim's; it is counted under `bucketCounts.failed`, never
    * under its stated verdict.
@@ -1956,7 +1959,7 @@ export async function buildResultRoot(input: unknown): Promise<ResultRoot> {
   };
 
   const hasCloseClaim = (document.claims as ObjectValue[]).some(
-    (raw) => raw.type === CLOSE_CLAIM,
+    (raw) => raw.type === CLOSE_CLAIM || Object.hasOwn(raw, "close"),
   );
   const inbound = hasCloseClaim
     ? await inboundCloseLinks(context)
@@ -1984,8 +1987,16 @@ export async function buildResultRoot(input: unknown): Promise<ResultRoot> {
         : JSON.stringify(raw.type)
       : REQUIREMENT_CLAIM;
     const presentation = raw.presentation as ObjectValue;
-    const body = type === CLOSE_CLAIM ? closeBody(raw) : undefined;
-    const reconcile = type === RECONCILE_CLAIM ? reconcileBody(raw) : undefined;
+    // A claim of a type this module does not know is judged by the bodies it
+    // carries, so a misspelt type does not avoid a body's check. Its row stays
+    // unrecognized (spec section 4.1) and it stands when its bodies agree.
+    const known = KNOWN_CLAIM_TYPES.has(type);
+    const judgeClose =
+      type === CLOSE_CLAIM || (!known && Object.hasOwn(raw, "close"));
+    const judgeReconcile =
+      type === RECONCILE_CLAIM || (!known && Object.hasOwn(raw, "reconcile"));
+    const body = judgeClose ? closeBody(raw) : undefined;
+    const reconcile = judgeReconcile ? reconcileBody(raw) : undefined;
     let close: ResultClose | undefined;
     if (body !== undefined) {
       const closeRef = body.close_ref.digest as string;
@@ -2080,8 +2091,7 @@ export async function buildResultRoot(input: unknown): Promise<ResultRoot> {
     }
     // A body on a claim whose type has no such body (the schema's type to
     // body binding): dropping the `type` must not avoid the body's check.
-    // A type this module does not know is left to a later schema.
-    if (KNOWN_CLAIM_TYPES.has(type)) {
+    if (known) {
       if (type !== RECONCILE_CLAIM && Object.hasOwn(raw, "reconcile")) {
         fail(
           "sufficiency",
@@ -2097,13 +2107,13 @@ export async function buildResultRoot(input: unknown): Promise<ResultRoot> {
     }
     // A body this module cannot read cannot be checked, so the claim fails:
     // leaving out one tally must not avoid the check on the tallies.
-    if (type === RECONCILE_CLAIM && reconcile === undefined) {
+    if (judgeReconcile && reconcile === undefined) {
       fail(
         "sufficiency",
         "tallies cannot be read: the claim's reconcile body is absent or malformed",
       );
     }
-    if (type === CLOSE_CLAIM && body === undefined) {
+    if (judgeClose && body === undefined) {
       fail(
         "close_state",
         "close_state cannot be read: the claim's close body is absent or malformed",
@@ -2151,6 +2161,18 @@ export async function buildResultRoot(input: unknown): Promise<ResultRoot> {
           `peer_close_ref ${close.peerCloseRef ?? "(absent)"} is not the counterparty record carrying the ${close.state === "AGREED" ? "acknowledges" : "rebuts"} link that makes this Close ${close.state}`,
         );
       }
+      if (
+        close.asserted !== "UNILATERAL" &&
+        (!nonEmptyString(close.peer) || !isHex64(close.peerCloseRef))
+      )
+        fail(
+          "close_state",
+          `${close.asserted} needs the named peer and the peer's record (peer, peer_close_ref)`,
+        );
+      // Spec section 4.1: a contested Close is never met, whichever state the
+      // Result asserts.
+      if (close.state === "CONTESTED" && raw.verdict === "met")
+        fail("close_state", "a CONTESTED close is never met");
     }
     const failed = failures[0];
     claims.push({
@@ -2159,8 +2181,8 @@ export async function buildResultRoot(input: unknown): Promise<ResultRoot> {
       recognized:
         type === REQUIREMENT_CLAIM ||
         type === CALIBRATION_CLAIM ||
-        body !== undefined ||
-        reconcile !== undefined,
+        (type === CLOSE_CLAIM && body !== undefined) ||
+        (type === RECONCILE_CLAIM && reconcile !== undefined),
       contractRef: raw.contract_ref as string,
       requirementRef: raw.requirement_ref as string,
       tier: raw.tier as Tier,
@@ -2211,8 +2233,8 @@ export async function buildResultRoot(input: unknown): Promise<ResultRoot> {
             }
           : {}),
       },
-      ...(close === undefined ? {} : { close }),
-      ...(reconcile === undefined ? {} : { reconcile }),
+      ...(close === undefined || !known ? {} : { close }),
+      ...(reconcile === undefined || !known ? {} : { reconcile }),
       failed: failed !== undefined,
       ...(failed === undefined
         ? {}

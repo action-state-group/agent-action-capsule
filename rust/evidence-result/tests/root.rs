@@ -19,7 +19,7 @@ struct Case {
     bundle: Value,
     expect: Value,
     /// A claim of the carried Result fails.
-    uncheckable: bool,
+    fails: bool,
 }
 
 fn cases() -> Vec<Case> {
@@ -34,7 +34,7 @@ fn cases() -> Vec<Case> {
             name: c["name"].as_str().expect("a name").to_string(),
             bundle: c["bundle"].clone(),
             expect: c["expect"].clone(),
-            uncheckable: c.get("verified").is_some(),
+            fails: c.get("verified").is_some(),
         })
         .collect();
     assert!(!cases.is_empty());
@@ -102,9 +102,9 @@ fn root_vectors() {
 /// verifier that keeps the page fails the claim, and this gate refuses the
 /// document for that claim alone.
 #[test]
-fn root_vectors_uncheckable_claims() {
+fn root_vectors_failing_claims() {
     let mut seen = 0;
-    for case in cases().iter().filter(|c| c.uncheckable) {
+    for case in cases().iter().filter(|c| c.fails) {
         seen += 1;
         let refused =
             evidence_result::validate(&case.expect["root"]["document"], &[]).expect_err(&case.name);
@@ -113,7 +113,7 @@ fn root_vectors_uncheckable_claims() {
             assert!(finding.contains("/claims/1"), "{}: {finding}", case.name);
         }
     }
-    assert_eq!(seen, 2);
+    assert_eq!(seen, 5);
 }
 
 /// The corpus covers every refusal and every not_result reason.
