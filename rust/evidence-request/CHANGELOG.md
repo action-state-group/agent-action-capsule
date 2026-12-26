@@ -2,8 +2,6 @@
 
 ## Unreleased
 
-## 0.14.0 — 2026-12-26
-
 - **Breaking.** `agent-action-capsule` and `evidence-request` require `checkpointed-local-log` `>=0.15.0, <0.17` (was 0.14). Both re-export its `TrustedKey`, and `agent-action-capsule` takes its backend traits, so a program must use one version of it with them. Neither crate creates a log, so what they write does not change; a log an application creates with 0.15 or later in the memory, JSONL or SQLite store gets the `mmr-profile-01` leaf unless it names `cll-02`, and a Bundle built from it names that leaf.
 
 - `refusal::check_for_asked` and `refusal::verify_for_asked`, with `check_cbor_for_asked` and `verify_for_asked_cbor`, take the asked profile as an `Option<&str>`, so a caller can check the refusal of a request whose `profile` is the empty string, an identifier no responder implements (`evidence-interop/3` §3.3 step 4 and §6.3). The functions that take a string still read `""` as no profile ([#1175](https://github.com/action-state-group/agent-action-capsule/issues/1175)).
