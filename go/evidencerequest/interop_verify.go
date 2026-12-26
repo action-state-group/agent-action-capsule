@@ -51,6 +51,15 @@ func askedProfile(profile string) any {
 	return profile
 }
 
+// askedValue is the profile a request asks for as a wire value: nil for a nil
+// pointer, a request that names none, and the text, "" included, otherwise.
+func askedValue(profile *string) any {
+	if profile == nil {
+		return nil
+	}
+	return *profile
+}
+
 // refusalSigningInputs is profile §6.3: the objects whose JCS a refusal's
 // signature may cover, by what its request asks for (nil: no profile). Under
 // ProfileID, when implemented holds it, policy_digest is signed when present;

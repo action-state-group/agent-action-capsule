@@ -1,0 +1,2 @@
+<!-- changelog: rust/evidence-request/CHANGELOG.md -->
+- `refusal::check_for_asked` and `refusal::verify_for_asked`, with `check_cbor_for_asked` and `verify_for_asked_cbor`, take the asked profile as an `Option<&str>`, so a caller can check the refusal of a request whose `profile` is the empty string, an identifier no responder implements (`evidence-interop/3` §3.3 step 4 and §6.3). The functions that take a string still read `""` as no profile ([#1175](https://github.com/action-state-group/agent-action-capsule/issues/1175)).
