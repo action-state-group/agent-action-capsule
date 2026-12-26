@@ -57,6 +57,8 @@ func TestParseRequestReasons(t *testing.T) {
 		{"no coverage member", `{` + subject + `,"coverage":{}}`, er.ReasonCoverageUnsatisfiable},
 		{"coverage missing", `{` + subject + `}`, er.ReasonCoverageUnsatisfiable},
 		{"unknown profile", `{` + subject + `,` + coverage + `,"profile":"evidence-interop/9"}`, er.ReasonRequestMalformed},
+		{"empty profile", `{` + subject + `,` + coverage + `,"profile":""}`, er.ReasonRequestMalformed},
+		{"empty profile, coverage empty", `{` + subject + `,"coverage":{},"profile":""}`, er.ReasonCoverageUnsatisfiable},
 		{"pin alone", `{` + subject + `,` + coverage + `}`, ""},
 		{"unknown member is ignored", `{` + subject + `,` + coverage + `,"page":{"size":10,"x":-1.5}}`, ""},
 		{"fractional deadline", `{` + subject + `,` + coverage + `,"deadline":"2026-01-01T00:00:00.5Z"}`, ""},
@@ -82,6 +84,30 @@ func TestParseRequestReasons(t *testing.T) {
 	for _, retired := range []string{"evidence-interop/0", "evidence-interop/1", "evidence-interop/2"} {
 		old := er.ParseProfileRequest(er.Message{Octets: []byte(`{` + subject + `,` + coverage + `,"profile":"` + retired + `"}`), MediaType: er.MediaTypeJSON})
 		assert.Equal(t, er.ReasonRequestMalformed, old.Reason, retired)
+	}
+}
+
+// A profile present with the empty string names an identifier no responder
+// implements; it is not a request that names none (§3.3 step 4).
+func TestParseRequestEmptyProfile(t *testing.T) {
+	for _, mediaType := range []string{er.MediaTypeJSON, er.MediaTypeCBOR} {
+		message := func(coverage map[string]any) er.Message {
+			octets, err := er.Encode(mediaType, map[string]any{
+				"subject": map[string]any{"record": digestOf("r")}, "coverage": coverage, "profile": ""})
+			require.NoError(t, err)
+			return er.Message{Octets: octets, MediaType: mediaType}
+		}
+		for name, parse := range map[string]func(er.Message) er.RequestCheck{
+			"ParseRequest": er.ParseRequest, "ParseProfileRequest": er.ParseProfileRequest} {
+			t.Run(mediaType+" "+name, func(t *testing.T) {
+				got := parse(message(map[string]any{"expected_pin": digestOf("a")}))
+				assert.Equal(t, er.ReasonRequestMalformed, got.Reason)
+				assert.Equal(t, "profile is not supported", got.Why)
+				assert.Equal(t, "profiles supported: evidence-interop/3", got.Detail)
+				assert.Equal(t, er.ReasonCoverageUnsatisfiable, parse(message(map[string]any{})).Reason,
+					"the coverage step comes before the profile step (§6.1)")
+			})
+		}
 	}
 }
 

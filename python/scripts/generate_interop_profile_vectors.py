@@ -1039,6 +1039,26 @@ def exchange_cases() -> list[dict]:
                          "claim": {"evidence": [ref(shx(ref_none))], "proofs": []}}],
         },
     })
+    req_empty = encode(J, request("2026-10-12T00:00:44Z/empty", ART, ANCHOR1, profile=""))
+    ref_empty = refusal(req_empty, "request_malformed", "2026-10-12T00:00:45Z",
+                        detail=f"the request names a profile this responder does not support; supported profiles: "
+                               f"{PROFILE}")
+    out.append({
+        "id": "request-empty-profile-refused",
+        "description": "A request whose profile is the empty string. It names an identifier no responder "
+                       "implements, not no profile, so the responder refuses it with request_malformed (§3.3 "
+                       "step 4) and detail does not say that the request names no profile; a conforming "
+                       "refusal, UNKNOWN.",
+        "cites": ["§3.3 step 4", "§6.1 validation step 5", "§8.1 request_malformed"],
+        "pins": pins(EVAL),
+        "inputs": {"request": octets(J, req_empty), "replies": [reply("http", ref_empty, J)]},
+        "expected": {
+            "request_digest": shx(req_empty),
+            "replies": [{"message_type": "refusal", "properties": ref_props(),
+                         "requirements": {"r-record": mapped("refusal-deadline_or_malformed")},
+                         "claim": {"evidence": [ref(shx(ref_empty))], "proofs": []}}],
+        },
+    })
     return out
 
 

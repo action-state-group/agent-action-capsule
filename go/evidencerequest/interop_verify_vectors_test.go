@@ -138,7 +138,7 @@ func normalize(t *testing.T, v any) any {
 
 func TestInteropProfileExchangeVectors(t *testing.T) {
 	// Each set and the number of its exchange cases.
-	for set, want := range map[string]int{"interop-profile-v3": 45, "interop-profile-v3-requirement-facts": 2} {
+	for set, want := range map[string]int{"interop-profile-v3": 46, "interop-profile-v3-requirement-facts": 2} {
 		t.Run(set, func(t *testing.T) { runExchangeVectors(t, set, want) })
 	}
 }
