@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## evidence-result 0.2.0 — 2026-12-26
+
+- **Breaking.** The `root` feature builds with `agent-action-capsule` 0.24 (0.1.0 used 0.22). `carries_result` and `root_of` take that crate's `VerificationResult`, so a caller of them moves its own `agent-action-capsule` dependency to 0.24.
 - **Breaking.** `validate` and `validate_records` refuse a Result with a reconcile claim whose asserted `sufficiency` is not the one its tallies give: `GAP` when `insufficient` is above 0, else `UNKNOWN` when `unresolved` is, else `SATISFIED` (`spec/evidence-result-v0.md` section 4.1). Before, it was accepted as written ([#1098](https://github.com/action-state-group/agent-action-capsule/issues/1098)).
 
 ## evidence-result 0.1.0 — 2026-12-23
