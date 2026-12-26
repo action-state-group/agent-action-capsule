@@ -12,9 +12,25 @@ each says which tags it matches.
 
 ## Unreleased
 
-## python 0.27.0 — 2026-12-25
+## python 0.27.0 — 2026-12-26
 
 Tag `python/v0.27.0`. Every change to `python/` after `python/v0.26.0`, and the specification entry since then. The Rust crates keep their own changelogs.
+
+- `agent-action-capsule verify` states what it did not check. Under each `ok` line it prints
+  `not checked: any signature`, and for a ledger `not checked: any signature, or the ledger against its
+  checkpoints`; each `--json` result has a `not_checked` list, `signatures` and for a ledger
+  `ledger_checkpoints`. Before, a Capsule file with an invalid signature printed `ok: True` with nothing
+  said. The checks and the exit codes do not change, and `--transparent`, which checks the issuer's
+  signature, prints no such line (#1168).
+
+- The README examples run as written from the published packages, and CI runs them (#1031).
+
+- Interop profile and Go: a request whose `profile` is the empty string names an identifier no
+  responder implements, not no profile, so a responder refuses it `request_malformed` under §3.3 step
+  4 of `spec/interop-profile-v3.md`. Go `evidencerequest.ParseRequest` accepted it as a request with
+  no profile and now refuses it with the detail of any unsupported identifier; `ParseProfileRequest`
+  already refused it, and its detail no longer says the request names no profile. The vector
+  `request-empty-profile-refused` in `vectors/interop-profile-v3/` covers it (#694).
 
 - **Breaking.** The Standard History card code is removed: the Go package `go/standardhistory`, the Python module `agent_action_capsule.standard_history` and the TypeScript exports of `standard-history-reader` (among them `checkStandardHistoryCard` and `isStandardHistoryCard`). The company that owns the specification keeps its own copy. ([#866](https://github.com/action-state-group/agent-action-capsule/issues/866))
   - The last versions that carry it, which stay installable: Go `go/v0.36.0`, PyPI `agent-action-capsule` 0.26.0 and npm `@action-state-group/agent-action-capsule` 0.25.0.
@@ -24,9 +40,31 @@ Tag `python/v0.27.0`. Every change to `python/` after `python/v0.26.0`, and the 
 
 - Spec: `evidence-interop/3` separates an unverified reply from a response received and failed (P-21). Only an envelope or refusal authenticated for the request can be received and failed; any other is noted by the requester and leaves the request pending, and a noted request whose window closes is recorded `reply_failed_verification`, never `recorded_absence` (§1, §6.4). No signing input, canonical byte rule, member name, status or §8 row of an existing message changes. ([capsule-evidence#1160](https://github.com/action-state-group/capsule-evidence/issues/1160))
 
-## ts 0.26.0 — 2026-12-25
+## ts 0.26.0 — 2026-12-26
 
 Tag `ts/v0.26.0`. Every change to `ts/` after `ts/v0.25.0`, and the specification and vector entries since then. The Rust crates keep their own changelogs.
+
+- **Breaking.** A reconcile claim whose asserted `sufficiency` is not the one its tallies give now
+  fails verification: `GAP` when `insufficient` is above 0, else `UNKNOWN` when `unresolved` is, else
+  `SATISFIED` (`spec/evidence-result-v0.md` section 4.1). Before, it was accepted as written. A
+  producer that derives the value from the tallies needs no change
+  ([#1098](https://github.com/action-state-group/agent-action-capsule/issues/1098)).
+  - Go: `evidenceresult.Check`, and every function that runs it, refuses the Result and names the claim.
+  - TypeScript: `buildResultRoot` marks the claim `failed` and counts it under `failed`, not under its
+    stated verdict. `ClaimFailure` has a new member, `"sufficiency"`, which an exhaustive `switch` over
+    it must handle. A `reconcile` or `close` claim whose body cannot be read, for example with a tally
+    missing, now fails too, and so does a claim of another known type that carries such a body. Before,
+    its stated verdict was counted.
+
+- **Breaking.** TypeScript `buildResultRoot` fails two more kinds of close claim, on `close_state`, that it counted under their
+  stated verdict before: a `CONTESTED` one stated `met`, and an `AGREED` or `CONTESTED` one without its `peer` or
+  `peer_close_ref`. A claim whose `type` the library does not know but which carries a `reconcile` or `close` body is
+  judged by that body; its row stays unrecognized. The Go, Rust and Python gates already refuse all three
+  ([#1181](https://github.com/action-state-group/agent-action-capsule/issues/1181)).
+  - A claim of an unknown type whose `reconcile` or `close` member has a shape this version cannot read now fails, so
+    this reader does not accept such a claim from a later schema that reuses those names with another shape.
+
+- The README examples run as written from the published packages, and CI runs them (#1031).
 
 - **Breaking.** The Standard History card code is removed: the Go package `go/standardhistory`, the Python module `agent_action_capsule.standard_history` and the TypeScript exports of `standard-history-reader` (among them `checkStandardHistoryCard` and `isStandardHistoryCard`). The company that owns the specification keeps its own copy. ([#866](https://github.com/action-state-group/agent-action-capsule/issues/866))
   - The last versions that carry it, which stay installable: Go `go/v0.36.0`, PyPI `agent-action-capsule` 0.26.0 and npm `@action-state-group/agent-action-capsule` 0.25.0.
@@ -38,9 +76,40 @@ Tag `ts/v0.26.0`. Every change to `ts/` after `ts/v0.25.0`, and the specificatio
 
 - Vectors: `vectors/bundle/record-keys/` gains `wrong-caller-key`: a caller's key that the signature's `kid` does not name selects nothing, and the signature verified under the carried key is reported with key source `bundle`.
 
-## go 0.37.0 — 2026-12-25
+## go 0.37.0 — 2026-12-26
 
 Tag `go/v0.37.0`. Every change to `go/` after `go/v0.36.0`, and the specification and vector entries since then. The Rust crates keep their own changelogs.
+
+- Go `evidenceresult.Error` has `Claims`, one entry for each of `Findings`: the index in the document of
+  the claim the finding is about, or -1 for a finding about no single claim. A caller can name the claim
+  at fault without showing text the document chose. `Error()` and `Findings` do not change (#1091).
+
+- Go `witness.VerifyCOSEReceipt` still refuses an ML-DSA receipt, and its error now names the function
+  that verifies one, `VerifyCOSEReceiptUnder` (#813).
+
+- **Breaking.** A reconcile claim whose asserted `sufficiency` is not the one its tallies give now
+  fails verification: `GAP` when `insufficient` is above 0, else `UNKNOWN` when `unresolved` is, else
+  `SATISFIED` (`spec/evidence-result-v0.md` section 4.1). Before, it was accepted as written. A
+  producer that derives the value from the tallies needs no change
+  ([#1098](https://github.com/action-state-group/agent-action-capsule/issues/1098)).
+  - Go: `evidenceresult.Check`, and every function that runs it, refuses the Result and names the claim.
+  - TypeScript: `buildResultRoot` marks the claim `failed` and counts it under `failed`, not under its
+    stated verdict. `ClaimFailure` has a new member, `"sufficiency"`, which an exhaustive `switch` over
+    it must handle. A `reconcile` or `close` claim whose body cannot be read, for example with a tally
+    missing, now fails too, and so does a claim of another known type that carries such a body. Before,
+    its stated verdict was counted.
+
+- Go `evidencerequest`: `Refusal.VerifyForAsked` and `CheckRefusalAsked` take the asked profile as a
+  `*string`, nil for a request that named none, so a caller can check the refusal of a request whose
+  `profile` is the empty string, an identifier no responder implements (`evidence-interop/3` §3.3
+  step 4 and §6.3). The functions that take a string still read `""` as no profile (#1175).
+
+- Interop profile and Go: a request whose `profile` is the empty string names an identifier no
+  responder implements, not no profile, so a responder refuses it `request_malformed` under §3.3 step
+  4 of `spec/interop-profile-v3.md`. Go `evidencerequest.ParseRequest` accepted it as a request with
+  no profile and now refuses it with the detail of any unsupported identifier; `ParseProfileRequest`
+  already refused it, and its detail no longer says the request names no profile. The vector
+  `request-empty-profile-refused` in `vectors/interop-profile-v3/` covers it (#694).
 
 - **Breaking.** The Standard History card code is removed: the Go package `go/standardhistory`, the Python module `agent_action_capsule.standard_history` and the TypeScript exports of `standard-history-reader` (among them `checkStandardHistoryCard` and `isStandardHistoryCard`). The company that owns the specification keeps its own copy. ([#866](https://github.com/action-state-group/agent-action-capsule/issues/866))
   - The last versions that carry it, which stay installable: Go `go/v0.36.0`, PyPI `agent-action-capsule` 0.26.0 and npm `@action-state-group/agent-action-capsule` 0.25.0.

@@ -1,2 +1,0 @@
-<!-- changelog: rust/evidence-result/CHANGELOG.md -->
-- **Breaking.** `validate` and `validate_records` refuse a Result with a reconcile claim whose asserted `sufficiency` is not the one its tallies give: `GAP` when `insufficient` is above 0, else `UNKNOWN` when `unresolved` is, else `SATISFIED` (`spec/evidence-result-v0.md` section 4.1). Before, it was accepted as written ([#1098](https://github.com/action-state-group/agent-action-capsule/issues/1098)).
