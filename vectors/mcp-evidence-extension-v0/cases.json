@@ -12,7 +12,7 @@
   "sources": [
     {
       "path": "vectors/interop-profile-v3/vectors.json",
-      "sha256": "2026bcace487ee011342f8db7fa8f01ff346f95206f96128402ccd368a171ae7"
+      "sha256": "6cc59ce972742ee687baaf7ee377f3d8b153411700fb658edce0bf8c3c4ab22c"
     },
     {
       "path": "vectors/interop/composition/mcp-example/tools-call-evidence-request.json",

@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"math/big"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -138,6 +139,35 @@ type Error struct {
 	// Schema is true when the schema refused the document.
 	Schema   bool
 	Findings []string
+	// Claims says which claim each finding is about: Claims[i] is the index
+	// in the document's claims of the claim Findings[i] is about, or -1 for
+	// a finding about no single claim, such as a count, a coverage_report
+	// row or a supplied record. Findings quote text the document chose; an
+	// index is safe to show without it.
+	Claims []int
+}
+
+// noClaim is the claim index of a finding about no single claim.
+const noClaim = -1
+
+// finding is one line of Error.Findings and its entry in Error.Claims.
+type finding struct {
+	claim int
+	text  string
+}
+
+// about is a finding about the claim at index claim, or noClaim.
+func about(claim int, format string, args ...interface{}) finding {
+	return finding{claim, fmt.Sprintf(format, args...)}
+}
+
+func refuse(schema bool, findings []finding) *Error {
+	e := &Error{Schema: schema}
+	for _, f := range findings {
+		e.Findings = append(e.Findings, f.text)
+		e.Claims = append(e.Claims, f.claim)
+	}
+	return e
 }
 
 func (e *Error) Error() string {
@@ -205,7 +235,8 @@ type Reconcile struct {
 // every in-force claim sits in the bucket of its verdict and a later one in
 // none; the claims of one requirement agree on out_of_scope_allowed and
 // applies_from; the coverage counts and not_yet_in_force recompute from the
-// claims; requirements_covered lists every claimed requirement and no more
+// claims; every reconcile claim's sufficiency is the one its tallies give;
+// requirements_covered lists every claimed requirement and no more
 // unclaimed ones than excluded_not_applicable; a coverage_report's rows and
 // summary recompute; every close claim's state is recomputed from the
 // inbound links of the records it cites; and every calibration claim cites
@@ -216,7 +247,7 @@ type Reconcile struct {
 // them is refused, never skipped. A Result whose claims cite records by
 // another digest, such as a Capsule ID, is checked with CheckRecords.
 func Check(doc map[string]interface{}, records []map[string]interface{}) ([]Claim, error) {
-	return check(doc, func() ([]Record, []string) { return directRecords(records) })
+	return check(doc, func() ([]Record, []finding) { return directRecords(records) })
 }
 
 // CheckRecords is Check over records keyed by the digest the Result cites
@@ -226,12 +257,12 @@ func Check(doc map[string]interface{}, records []map[string]interface{}) ([]Clai
 // carried Capsule's ID. Two entries for one digest that disagree are
 // refused.
 func CheckRecords(doc map[string]interface{}, records []Record) ([]Claim, error) {
-	return check(doc, func() ([]Record, []string) { return records, nil })
+	return check(doc, func() ([]Record, []finding) { return records, nil })
 }
 
 // check runs the gate; records is called only when a close or calibration
 // claim needs the cited records, so a Result without one never digests them.
-func check(doc map[string]interface{}, records func() ([]Record, []string)) ([]Claim, error) {
+func check(doc map[string]interface{}, records func() ([]Record, []finding)) ([]Claim, error) {
 	schema, err := compiledSchema()
 	if err != nil {
 		return nil, fmt.Errorf("compiling the %s schema: %w", Version, err)
@@ -241,11 +272,12 @@ func check(doc map[string]interface{}, records func() ([]Record, []string)) ([]C
 		if !errors.As(err, &invalid) {
 			return nil, err
 		}
-		return nil, &Error{Schema: true, Findings: schemaFindings(invalid)}
+		return nil, refuse(true, schemaFindings(invalid))
 	}
 	claims, findings := readClaims(doc)
 	findings = append(findings, revisionFindings(doc, claims)...)
 	findings = append(findings, coverageFindings(doc)...)
+	findings = append(findings, reconcileFindings(claims)...)
 	for _, claim := range claims {
 		if claim.Type == TypeClose || claim.Type == TypeCalibration {
 			supplied, recordFindings := records()
@@ -258,14 +290,14 @@ func check(doc map[string]interface{}, records func() ([]Record, []string)) ([]C
 		}
 	}
 	if len(findings) > 0 {
-		return nil, &Error{Findings: findings}
+		return nil, refuse(false, findings)
 	}
 	return claims, nil
 }
 
 // schemaFindings is one line per failing keyword, at its instance location.
-func schemaFindings(invalid *jsonschema.ValidationError) []string {
-	var out []string
+func schemaFindings(invalid *jsonschema.ValidationError) []finding {
+	var out []finding
 	seen := map[string]bool{}
 	for _, unit := range invalid.BasicOutput().Errors {
 		if unit.Error == nil {
@@ -274,13 +306,28 @@ func schemaFindings(invalid *jsonschema.ValidationError) []string {
 		line := "at " + unitLocation(unit.InstanceLocation) + ": " + unit.Error.String()
 		if !seen[line] {
 			seen[line] = true
-			out = append(out, line)
+			out = append(out, finding{claimAt(unit.InstanceLocation), line})
 		}
 	}
 	if len(out) == 0 {
-		out = append(out, invalid.Error())
+		out = append(out, finding{noClaim, invalid.Error()})
 	}
 	return out
+}
+
+// claimAt is the index of the claim a JSON Pointer points at or into, or
+// noClaim.
+func claimAt(location string) int {
+	rest, ok := strings.CutPrefix(location, "/claims/")
+	if !ok {
+		return noClaim
+	}
+	token, _, _ := strings.Cut(rest, "/")
+	index, err := strconv.Atoi(token)
+	if err != nil {
+		return noClaim
+	}
+	return index
 }
 
 func unitLocation(location string) string {
@@ -292,10 +339,10 @@ func unitLocation(location string) string {
 
 // readClaims reads a schema-valid document's claims and checks claim id
 // uniqueness (section 4: normative, not schema-enforced).
-func readClaims(doc map[string]interface{}) ([]Claim, []string) {
+func readClaims(doc map[string]interface{}) ([]Claim, []finding) {
 	raw, _ := doc["claims"].([]interface{})
 	claims := make([]Claim, 0, len(raw))
-	var findings []string
+	var findings []finding
 	first := map[string]int{}
 	for i, item := range raw {
 		object, _ := item.(map[string]interface{})
@@ -342,7 +389,7 @@ func readClaims(doc map[string]interface{}) ([]Claim, []string) {
 			claim.Reconcile = r
 		}
 		if at, dup := first[claim.ID]; dup {
-			findings = append(findings, fmt.Sprintf("claims[%d].id %q duplicates claims[%d]; claim ids are unique within a Result", i, claim.ID, at))
+			findings = append(findings, about(i, "claims[%d].id %q duplicates claims[%d]; claim ids are unique within a Result", i, claim.ID, at))
 		} else {
 			first[claim.ID] = i
 		}

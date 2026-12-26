@@ -139,7 +139,7 @@ together.
 | `vectors/settlement/` | `draft-mih-agent-settlement-records-01` | record, verify | 51 |
 | `vectors/checkpoint-consistency/` | checkpoint consistency (`verifyRetainedHead`, a head the reader kept) | verify | 39 |
 | `vectors/interop/` | composition and run-under suites | verify | 29 |
-| `vectors/interop-profile-v3/` | `spec/interop-profile-v3.md` (`evidence-interop/3`) | respond, verify | 85 |
+| `vectors/interop-profile-v3/` | `spec/interop-profile-v3.md` (`evidence-interop/3`) | respond, verify | 86 |
 | `vectors/interop-profile-v3-requirement-facts/` | `spec/interop-profile-v3.md` §8.3 | evaluate | 2 |
 | `vectors/evidence-contract-obligation/` | `spec/interop-profile-v3.md` §11.3.2 (one obligation shape) | evaluate | 3 |
 | `vectors/cll-material/` | `spec/interop-profile-v3.md` §6.2.1 | respond, verify | 184 |
@@ -152,9 +152,9 @@ together.
 
 | Set | Owning specification | Verbs | Cases |
 |---|---|---|---|
-| `vectors/evidence-result/` | `spec/evidence-result-v0.md` (including `plan_ref`, `dataset_ref`, `reason`, `subject_bundle` and `applicability_as_of`) | evaluate, report | 109 |
+| `vectors/evidence-result/` | `spec/evidence-result-v0.md` (including `plan_ref`, `dataset_ref`, `reason`, `subject_bundle` and `applicability_as_of`) | evaluate, report | 119 |
 | `vectors/profiles/` | host-principal and Evidence Contract profiles (illustrative) | record, evaluate | 10 |
-| `vectors/result-root/` | the Result-root gate for `spec/evidence-result-v0.md` roots, as `ts/docs/result-root.md` states it (two carriers, one headline document) | report | 34 |
+| `vectors/result-root/` | the Result-root gate for `spec/evidence-result-v0.md` roots, as `ts/docs/result-root.md` states it (two carriers, one headline document) | report | 39 |
 | `vectors/adapters/x402/` | `spec/adapters/x402-v0.md` | verify | 2 |
 | `vectors/adapters/ucp/` | `spec/adapters/ucp-v0.md` §3 | verify | 2 |
 | `vectors/ucp-extension/` | none: non-normative example (the UCP extension design note, `docs/interop/ucp-extension.md` §12, version 2026-12-16: UCP and ACP purchases, proof files, the merchant card, a 2026-12-06 deal) | record, verify | 10 |
@@ -186,6 +186,7 @@ lists it, and these rows are not checked by CI.
 | capsule-viewer (archived) `vectors/presentation-resolution/` `table.json` | capsule-viewer `spec/presentation-contract-v0.md` Appendix A.3 | report | `f6880200f8376306bb30514fe89ff75dab627967` | 3072 |
 | capsule-viewer (archived) `vectors/presentation-resolution/` `registration.json` | capsule-viewer `spec/presentation-contract-v0.md` §3.2, §4.3, §4.5 | report | `f6880200f8376306bb30514fe89ff75dab627967` | 63 |
 | capsule-viewer (archived) `vectors/presentation-resolution/` `descriptors.json` | capsule-viewer `spec/presentation-contract-v0.md` §4.2 | report | `f6880200f8376306bb30514fe89ff75dab627967` | 565 |
+| actionstate `report/viewer/vectors/contract-report-page/` | actionstate `report/viewer/spec/contract-report-module-v1.md` | report | `bb45a547d9703ae43ada514b4e4a3d76768bac20` | 3 |
 | actionstate (formerly evidencebook) `testdata/derivation/` | `spec/interop-profile-v0.md` (derivations) | respond | `f509823c7ed34e8dc52dc2dedee7fdae9ec06d74` | 12 |
 
 capsule-engine and capsule-viewer are archived; the capsule-engine and
@@ -193,6 +194,5 @@ capsule-viewer pins stay readable there. Their sets continue in
 [action-state-group/actionstate](https://github.com/action-state-group/actionstate),
 under `vectors/engine/guard/v0/` and `report/viewer/vectors/presentation-resolution/`;
 the rows keep the archived pins and counts until they are re-pinned there. The
-`contract-report/v1` page vectors of capsule-viewer are not yet merged and
-have no row. Downstream indexes, such as actionstate's `VECTORS.md`, point
-here instead of repeating this table.
+`contract-report/v1` page vectors of capsule-viewer continue there too, under
+`report/viewer/vectors/contract-report-page/`, and their row is pinned there.

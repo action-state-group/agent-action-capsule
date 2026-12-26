@@ -138,7 +138,7 @@
     "producer_record": "members claim, issued_at, producer, sig; sig is Ed25519 by producer over UTF-8 of JCS of the other members; the producer is its issuer (§11.2.3)",
     "record_digest": "SHA-256 over UTF-8 of JCS of the whole object, sig included"
   },
-  "count": 85,
+  "count": 86,
   "cases": [
     {
       "id": "valid-exchange",
@@ -4133,6 +4133,97 @@
                 {
                   "digest_alg": "SHA-256",
                   "digest": "4bc8c309d21e0a6741d2b850b9b2f5e55f6aa4dc53243a60e72852588ad988ff"
+                }
+              ],
+              "proofs": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "request-empty-profile-refused",
+      "description": "A request whose profile is the empty string. It names an identifier no responder implements, not no profile, so the responder refuses it with request_malformed (§3.3 step 4) and detail does not say that the request names no profile; a conforming refusal, UNKNOWN.",
+      "cites": [
+        "§3.3 step 4",
+        "§6.1 validation step 5",
+        "§8.1 request_malformed"
+      ],
+      "pins": {
+        "trust_policy": {
+          "responder_keys": [
+            "e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117"
+          ],
+          "log_keys": [
+            {
+              "iss": "https://producer.example",
+              "sub": "evidence-stream-1",
+              "kid": "c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af"
+            },
+            {
+              "iss": "https://producer.example",
+              "sub": "evidence-stream-2",
+              "kid": "c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af"
+            }
+          ],
+          "foreign_keys": [],
+          "parties": {},
+          "successions": [],
+          "require_action_time_from_other_party": false
+        },
+        "verification_policy": {
+          "online": false,
+          "profiles_implemented": [
+            "evidence-interop/3"
+          ],
+          "kinds_implemented": [
+            "cll-checkpoint",
+            "cll-inclusion-proof"
+          ]
+        },
+        "contract_ref": "C@1",
+        "contract_digest": "6f6605015976f77d230ba62870bd585cb547392add86bf2efb9d46f762ee9561",
+        "evaluation_time": "2026-10-12T01:00:00Z"
+      },
+      "inputs": {
+        "request": {
+          "media_type": "application/json",
+          "octets_text": "{\"coverage\":{\"expected_pin\":\"da7f35d32e7da4966bbad6f841134c153c38811d7da656a5374159a29c7cd8f7\"},\"nonce\":\"2026-10-12T00:00:44Z/empty\",\"profile\":\"\",\"subject\":{\"record\":\"2fbdb95bdeba62f949bcb6026061fcd66c021523a39e58fc2de1cd44ff631244\"}}"
+        },
+        "replies": [
+          {
+            "carriage": "http",
+            "media_type": "application/json",
+            "octets_text": "{\"detail\":\"the request names a profile this responder does not support; supported profiles: evidence-interop/3\",\"issued_at\":\"2026-10-12T00:00:45Z\",\"key_id\":\"e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117\",\"reason\":\"request_malformed\",\"request_digest\":\"4d294cd7ca5cb0c0c4a03898d3d727d5af1c1ffb779416f87e8dafb7c0f6bea9\",\"sig\":\"85ae46163f4b90f5771baaaa420ac899bcf50e9ed1600971ce11e71719e407104d6cbe55449f61e4285e4006df1cb8b60dbe1f5878fa6665b2006a7ccf897b05\"}"
+          }
+        ]
+      },
+      "expected": {
+        "request_digest": "4d294cd7ca5cb0c0c4a03898d3d727d5af1c1ffb779416f87e8dafb7c0f6bea9",
+        "replies": [
+          {
+            "message_type": "refusal",
+            "properties": {
+              "refusal_signature": "PASS",
+              "responder_trust": "PASS",
+              "responder_key_current": "NOT_CHECKED",
+              "request_binding": "PASS",
+              "reason_registered": "PASS",
+              "issued_at_form": "PASS"
+            },
+            "requirements": {
+              "r-record": {
+                "row": "refusal-deadline_or_malformed",
+                "status": "UNKNOWN",
+                "sufficiency": "UNKNOWN",
+                "verdict": "not_evaluable"
+              }
+            },
+            "claim": {
+              "evidence": [
+                {
+                  "digest_alg": "SHA-256",
+                  "digest": "555acb504554a58cf97ab2b23c1ce4b252d3ed200aaea9eb6288f60478baf58a"
                 }
               ],
               "proofs": []

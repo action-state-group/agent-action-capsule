@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from agent_action_capsule import cli
 from agent_action_capsule.cli import LEDGER_BOOKKEEPING_KINDS, main
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -306,3 +307,72 @@ def test_segment_missing_from_disk_cannot_run(tmp_path, capsys):
     (store / "segments" / "seg-000001.jsonl").unlink()
     assert main(["verify", "--store", str(store)]) == 2
     assert "missing" in capsys.readouterr().err
+
+
+LEDGER_TEXT = "not checked: any signature, or the ledger against its checkpoints\n"
+
+
+def _store_form(tmp_path: Path, form: str) -> Path:
+    one = _line(_capsule())
+    if form == "ledger store":
+        return _ledger_store(tmp_path / "store", [one])
+    if form == "directory":
+        (tmp_path / "capsules").mkdir()
+        (tmp_path / "capsules" / "a.json").write_bytes(one)
+        return tmp_path / "capsules"
+    name, data = {
+        "jsonl": ("l.jsonl", one + _line(STAMP)),
+        "jsonl, no suffix": ("ledger", one + _line(STAMP)),
+        "one-line jsonl": ("l.jsonl", one),
+        "wrapper": ("l.json", _line({"ledger": [_capsule()]})),
+        "array": ("a.json", _line([_capsule()])),
+        "array with a checkpoint": ("a.json", _line([_capsule(), STAMP])),
+        "one capsule": ("a.json", one),
+    }[form]
+    (tmp_path / name).write_bytes(data)
+    return tmp_path / name
+
+
+@pytest.mark.parametrize(
+    "form, ledger",
+    [("ledger store", True), ("jsonl", True), ("jsonl, no suffix", True), ("one-line jsonl", True), ("wrapper", True),
+     ("array with a checkpoint", True),
+     ("directory", False), ("array", False), ("one capsule", False)],
+)
+def test_states_what_was_not_checked_for_each_store_form(tmp_path, capsys, form, ledger):
+    store = str(_store_form(tmp_path, form))
+    focus = str(VEC / "pos-executed-confirmed" / "input.json")
+    text = LEDGER_TEXT if ledger else "not checked: any signature\n"
+    want = ["signatures", "ledger_checkpoints"] if ledger else ["signatures"]
+    for argv in (["--store", store], ["--store", store, focus]):
+        assert main(["verify", *argv]) == 0
+        assert "ok: True\n  " + text in capsys.readouterr().out
+        assert main(["verify", "--json", *argv]) == 0
+        doc = json.loads(capsys.readouterr().out)
+        assert (doc[0] if isinstance(doc, list) else doc)["not_checked"] == want
+
+
+@pytest.mark.parametrize("content", [b"", b" \n"])
+def test_one_capsule_against_an_empty_ledger_states_the_checkpoints(tmp_path, capsys, content):
+    (tmp_path / "ledger").write_bytes(content)
+    argv = ["--store", str(tmp_path / "ledger"), str(VEC / "pos-executed-confirmed" / "input.json")]
+    assert main(["verify", *argv]) == 0
+    assert "ok: True\n  " + LEDGER_TEXT in capsys.readouterr().out
+    assert main(["verify", "--json", *argv]) == 0
+    assert json.loads(capsys.readouterr().out)["not_checked"] == ["signatures", "ledger_checkpoints"]
+
+
+def test_a_ledger_db_directory_states_the_checkpoints(tmp_path, capsys, monkeypatch):
+    class Loader:
+        value = "loader"
+
+        @staticmethod
+        def load():
+            capsule = _capsule()
+            record = {"position": 1, "id": capsule["capsule_id"], "class": "capsule", "line": _line(capsule).rstrip()}
+            return lambda path: [record]
+
+    monkeypatch.setattr(cli, "_ledger_loaders", lambda: [Loader])
+    (tmp_path / "ledger.db").write_bytes(b"")
+    assert main(["verify", "--store", str(tmp_path)]) == 0
+    assert "ok: True\n  " + LEDGER_TEXT in capsys.readouterr().out

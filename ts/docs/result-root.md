@@ -292,10 +292,10 @@ over one standing `met` claim reads as `met: 1 count mismatch` with the
 stated two on the marker. A relabelled-AGREED close therefore never
 contributes to `met`; `test/result-root.test.ts` and
 `test/result-root-view.test.ts` pin the claim, its Close and the counts
-(capsule-viewer's tests pin the row, the drill-down and the headings). Only a state mismatch fails a claim: a `peer_close_ref`
-that is not the linking record is marked (`peerRefMismatch`), and a Close
-absent from the bundle is `producer-asserted` -- neither is a failure,
-since neither contradicts the state.
+(capsule-viewer's tests pin the row, the drill-down and the headings). A
+Close absent from the bundle is `producer-asserted`, which is not a failure,
+since it does not contradict the state. The other rules that fail a claim
+are listed in the next section.
 
 **On "not met: none".** A producer's empty `not_met` bucket over a
 `not_met` claim is refused by the partition gate before anything renders
@@ -311,9 +311,7 @@ grade-as-asserted (a claim's `grade` is still the producer's word;
 bundle); nested-field checks below the top level of a claim (the mirror is
 open-world there); drill-down beyond `acted_on` (a cited record's other
 citation purposes are not followed); `generated_at` as a date-time (checked
-as a string); the CONTESTED-is-never-met rule from #140's second pass (a
-recomputed CONTESTED with `verdict: met` is not itself a failure here yet);
-M3: engine adapter from judged claims (EM-side). The counterparty rule is
+as a string); M3: engine adapter from judged claims (EM-side). The counterparty rule is
 mirrored as of the third pass -- see the next section.
 
 ## The counterparty is the named peer's book under a different key (2026-09-29, third pass)
@@ -369,9 +367,26 @@ carry it):
 - **`close_state`** -- the asserted state differs from what the
   counterparty links read (as before; the failure text now names each
   ignored link and why).
+- **`sufficiency`** -- a `reconcile` claim's asserted sufficiency differs
+  from the one its tallies give: `GAP` when `insufficient` is above 0, else
+  `UNKNOWN` when `unresolved` is, else `SATISFIED` (spec section 4.1).
+- **A body that cannot be read** -- a `reconcile` claim with a missing or
+  malformed tally, or no body, fails on `sufficiency`; a `close` claim with
+  no readable `close_state` and `close_ref` fails on `close_state`. The row
+  stays unrecognized. A claim of another known type that carries one of these
+  bodies, for example with its `type` left out, fails the same way. A claim
+  of a type this module does not know is judged by the bodies it carries: it
+  fails when one of them cannot be read or contradicts the claim, and stands
+  otherwise. Its row stays unrecognized, as spec section 4.1 says.
 - **`peer_close_ref`** -- the state is AGREED or CONTESTED by the
   counterparty links, but `peer_close_ref` is not the record carrying that
   link. Previously a marker only; now a failure, as in #140's checker.
+- **AGREED or CONTESTED without its peer** -- `peer` is absent or empty, or
+  `peer_close_ref` has no digest of 64 hex characters (its `digest_alg` is
+  not checked here). This matters when the cited Close is not in the bundle,
+  so no link is read; it fails on `close_state`.
+- **CONTESTED and `met`** -- a contested Close is never met, whether the
+  state is recomputed or asserted; it fails on `close_state`.
 
 The honest close bundle (`test/testdata/result-root-close-bundle.json`)
 gives the airline's Close and the peer's Close distinct `key_id`s so that

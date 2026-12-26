@@ -24,36 +24,45 @@ const vectorsDir = "../../vectors/evidence-result"
 // rule its mutant switches off there. Every other negative is one of its
 // NEGATIVES, which the schema refuses.
 var crossElementNegatives = map[string]string{
-	"neg-close-agreed-relabelled-contested":   "asserted AGREED but the cited Close's counterparty links read CONTESTED",
-	"neg-close-agreed-self-acknowledged":      "asserted AGREED but the cited Close's counterparty links read UNILATERAL",
-	"neg-close-ref-not-in-evidence":           "close.close_ref (7b9e508ea9d1...) does not resolve inside the claim's evidence[]",
-	"neg-close-peer-ref-not-in-evidence":      "close.peer_close_ref (3ecbca8f4ab6...) does not resolve inside the claim's evidence[]",
-	"neg-close-agreed-third-book":             "asserted AGREED but the cited Close's counterparty links read UNILATERAL",
-	"neg-close-agreed-bookless-close":         "asserted AGREED but the cited Close's counterparty links read UNILATERAL",
-	"neg-coverage-correlated-counted-as-met":  "req-claim-1: independence.met is true but 1 producer(s) against 2 required",
-	"neg-coverage-summary-does-not-recompute": "does not recompute",
-	"neg-out-of-scope-listed-in-met":          "claim-2 (out_of_scope) is in buckets [met]",
-	"neg-later-claim-in-bucket":               "claim-2 is not yet in force but is in buckets [not_met]",
-	"neg-switch-disagrees-in-row":             "req-claim-1: its claims disagree on out_of_scope_allowed",
-	"neg-applies-from-disagrees-in-row":       "req-claim-1: its claims disagree on applies_from",
-	"neg-later-claim-in-population":           "evaluated_population 5, but 2 in-force claim(s)",
-	"neg-later-unknown-counted":               "unknown_count 1, but 0 in-force UNKNOWN claim(s)",
-	"neg-not-yet-in-force-absent":             "not_yet_in_force <nil>, but 3 later claim(s)",
-	"neg-not-yet-in-force-wrong":              "not_yet_in_force 2, but 3 later claim(s)",
-	"neg-generated-at-unparseable":            `generated_at "2026-09-22" is not an RFC 3339 date-time`,
-	"neg-applies-from-not-a-date":             `applies_from "2027-02-30" is not a calendar date`,
-	"neg-generated-at-impossible":             `generated_at "2026-02-30T00:00:00Z" is not an RFC 3339 date-time`,
-	"neg-generated-at-without-seconds":        `generated_at "2026-09-22T10:00+00:00" is not an RFC 3339 date-time`,
-	"neg-not-yet-in-force-without-later":      "not_yet_in_force is present, but no claim is later",
-	"neg-as-of-ignored":                       "claim-2 is not yet in force but is in buckets [not_met]",
-	"neg-as-of-after-generated-at":            "applicability_as_of 2026-09-23 is after the UTC date of generated_at 2026-09-22T00:00:00Z",
-	"neg-as-of-not-a-date":                    `applicability_as_of "2026-02-30" is not a calendar date`,
-	"neg-as-of-generated-at-unparseable":      `generated_at "2026-09-22" is not an RFC 3339 date-time`,
-	"neg-requirements-covered-omits-claimed":  "req-claim-2: a claim cites it, but requirements_covered does not list it",
-	"neg-requirements-covered-unaccounted":    "requirements_covered lists 1 requirement(s) no claim cites, but excluded_not_applicable is 0",
-	"neg-calibration-without-summary":         "claims[2] cites 0 calibration-summary/v1 record(s); a calibration claim cites exactly one",
-	"neg-calibration-two-summaries":           "claims[2] cites 2 calibration-summary/v1 record(s); a calibration claim cites exactly one",
-	"neg-calibration-cites-other-record":      "claims[2] cites 087f64cf513c..., a record of kind <nil>; a calibration claim cites only",
+	"neg-close-agreed-relabelled-contested":               "asserted AGREED but the cited Close's counterparty links read CONTESTED",
+	"neg-close-agreed-self-acknowledged":                  "asserted AGREED but the cited Close's counterparty links read UNILATERAL",
+	"neg-close-ref-not-in-evidence":                       "close.close_ref (7b9e508ea9d1...) does not resolve inside the claim's evidence[]",
+	"neg-close-peer-ref-not-in-evidence":                  "close.peer_close_ref (3ecbca8f4ab6...) does not resolve inside the claim's evidence[]",
+	"neg-close-agreed-third-book":                         "asserted AGREED but the cited Close's counterparty links read UNILATERAL",
+	"neg-close-agreed-bookless-close":                     "asserted AGREED but the cited Close's counterparty links read UNILATERAL",
+	"neg-coverage-correlated-counted-as-met":              "req-claim-1: independence.met is true but 1 producer(s) against 2 required",
+	"neg-coverage-summary-does-not-recompute":             "does not recompute",
+	"neg-out-of-scope-listed-in-met":                      "claim-2 (out_of_scope) is in buckets [met]",
+	"neg-later-claim-in-bucket":                           "claim-2 is not yet in force but is in buckets [not_met]",
+	"neg-switch-disagrees-in-row":                         "req-claim-1: its claims disagree on out_of_scope_allowed",
+	"neg-applies-from-disagrees-in-row":                   "req-claim-1: its claims disagree on applies_from",
+	"neg-later-claim-in-population":                       "evaluated_population 5, but 2 in-force claim(s)",
+	"neg-later-unknown-counted":                           "unknown_count 1, but 0 in-force UNKNOWN claim(s)",
+	"neg-not-yet-in-force-absent":                         "not_yet_in_force <nil>, but 3 later claim(s)",
+	"neg-not-yet-in-force-wrong":                          "not_yet_in_force 2, but 3 later claim(s)",
+	"neg-generated-at-unparseable":                        `generated_at "2026-09-22" is not an RFC 3339 date-time`,
+	"neg-applies-from-not-a-date":                         `applies_from "2027-02-30" is not a calendar date`,
+	"neg-generated-at-impossible":                         `generated_at "2026-02-30T00:00:00Z" is not an RFC 3339 date-time`,
+	"neg-generated-at-without-seconds":                    `generated_at "2026-09-22T10:00+00:00" is not an RFC 3339 date-time`,
+	"neg-not-yet-in-force-without-later":                  "not_yet_in_force is present, but no claim is later",
+	"neg-as-of-ignored":                                   "claim-2 is not yet in force but is in buckets [not_met]",
+	"neg-as-of-after-generated-at":                        "applicability_as_of 2026-09-23 is after the UTC date of generated_at 2026-09-22T00:00:00Z",
+	"neg-as-of-not-a-date":                                `applicability_as_of "2026-02-30" is not a calendar date`,
+	"neg-as-of-generated-at-unparseable":                  `generated_at "2026-09-22" is not an RFC 3339 date-time`,
+	"neg-requirements-covered-omits-claimed":              "req-claim-2: a claim cites it, but requirements_covered does not list it",
+	"neg-requirements-covered-unaccounted":                "requirements_covered lists 1 requirement(s) no claim cites, but excluded_not_applicable is 0",
+	"neg-calibration-without-summary":                     "claims[2] cites 0 calibration-summary/v1 record(s); a calibration claim cites exactly one",
+	"neg-calibration-two-summaries":                       "claims[2] cites 2 calibration-summary/v1 record(s); a calibration claim cites exactly one",
+	"neg-calibration-cites-other-record":                  "claims[2] cites 087f64cf513c..., a record of kind <nil>; a calibration claim cites only",
+	"neg-reconcile-sufficiency-gap-as-satisfied":          "claims[1].sufficiency is asserted SATISFIED but the claim's tallies give GAP",
+	"neg-reconcile-sufficiency-gap-as-unknown":            "claims[1].sufficiency is asserted UNKNOWN but the claim's tallies give GAP",
+	"neg-reconcile-sufficiency-gap-as-insufficient":       "claims[1].sufficiency is asserted INSUFFICIENT but the claim's tallies give GAP",
+	"neg-reconcile-sufficiency-unknown-as-satisfied":      "claims[1].sufficiency is asserted SATISFIED but the claim's tallies give UNKNOWN",
+	"neg-reconcile-sufficiency-unknown-as-gap":            "claims[1].sufficiency is asserted GAP but the claim's tallies give UNKNOWN",
+	"neg-reconcile-sufficiency-unknown-as-insufficient":   "claims[1].sufficiency is asserted INSUFFICIENT but the claim's tallies give UNKNOWN",
+	"neg-reconcile-sufficiency-satisfied-as-gap":          "claims[1].sufficiency is asserted GAP but the claim's tallies give SATISFIED",
+	"neg-reconcile-sufficiency-satisfied-as-unknown":      "claims[1].sufficiency is asserted UNKNOWN but the claim's tallies give SATISFIED",
+	"neg-reconcile-sufficiency-satisfied-as-insufficient": "claims[1].sufficiency is asserted INSUFFICIENT but the claim's tallies give SATISFIED",
 }
 
 // vectorCases lists the cases of vectors/evidence-result: every .json file
@@ -119,8 +128,8 @@ func TestVectorsParity(t *testing.T) {
 			t.Errorf("%s is neither pos- nor neg-", name)
 		}
 	}
-	assert.Equal(t, 28, positives)
-	assert.Equal(t, 81, negatives)
+	assert.Equal(t, 29, positives)
+	assert.Equal(t, 90, negatives)
 	assert.Equal(t, 19, sidecars)
 	for name := range crossElementNegatives {
 		_, err := os.Stat(filepath.Join(vectorsDir, name+".json"))

@@ -122,17 +122,25 @@ func (r Refusal) Verify() error {
 // profile (profile §6.3). Under ProfileID the signature covers PolicyDigest
 // when present, and a PolicyDigest that is not a digest fails it: the signed
 // member is malformed. For an identifier this package does not implement,
-// the signature verifies when it does over either signing input.
+// the signature verifies when it does over either signing input. "" is a
+// request that names no profile; for one whose profile member is the empty
+// string use VerifyForAsked.
 func (r Refusal) VerifyUnder(profile string) error {
+	return r.verifyAsked(askedProfile(profile))
+}
+
+// verifyAsked is VerifyUnder for the asked profile as a wire value, nil for
+// a request that names none.
+func (r Refusal) verifyAsked(asked any) error {
 	sig, err := hex.DecodeString(r.Sig)
 	if err != nil || len(sig) != ed25519.SignatureSize || hex.EncodeToString(sig) != r.Sig {
 		return fmt.Errorf("%w: refusal signature is not 128 lowercase hex characters", ErrInvalid)
 	}
 	value := r.Value()
-	if refusalPolicyDigestMalformed(value, profile, Profiles) {
+	if refusalPolicyDigestMalformed(value, asked, Profiles) {
 		return fmt.Errorf("%w: policy_digest is signed under %s and is not a digest", ErrInvalid, ProfileID)
 	}
-	verified, wellFormed := refusalSignatureHolds(value, askedProfile(profile), Profiles, func(body []byte) bool {
+	verified, wellFormed := refusalSignatureHolds(value, asked, Profiles, func(body []byte) bool {
 		return VerifySignature(r.KeyID, body, sig) == nil
 	})
 	switch {
@@ -156,16 +164,35 @@ func (r Refusal) VerifyFor(responderKey, requestDigest string) error {
 // VerifyForProfile is VerifyFor for a refusal answering a request that asks
 // for profile: its signature is checked under that identifier (VerifyUnder),
 // so a ProfileID request's refusal signs its policy_digest, and it must
-// conform under it (ConformingUnder).
+// conform under it (ConformingUnder). "" is a request that names no profile;
+// for one whose profile member is the empty string use VerifyForAsked.
 func (r Refusal) VerifyForProfile(profile, responderKey, requestDigest string) error {
+	return r.verifyForAsked(askedProfile(profile), responderKey, requestDigest)
+}
+
+// VerifyForAsked is VerifyForProfile for a caller that tells a request that
+// names no profile, asked nil, from one whose profile is the empty string,
+// which is an identifier no responder implements (profile §3.3 step 4, §6.3).
+//
+// For nil and for an identifier this package does not implement, a nil error
+// does not show that a PolicyDigest the refusal carries was signed, so it is
+// not to be reported as the responder's statement.
+func (r Refusal) VerifyForAsked(asked *string, responderKey, requestDigest string) error {
+	return r.verifyForAsked(askedValue(asked), responderKey, requestDigest)
+}
+
+func (r Refusal) verifyForAsked(asked any, responderKey, requestDigest string) error {
 	if r.KeyID != responderKey || r.RequestDigest != requestDigest {
 		return fmt.Errorf("%w: refusal is not for this request under the pinned responder key", ErrInvalid)
 	}
-	if err := r.VerifyUnder(profile); err != nil {
+	if err := r.verifyAsked(asked); err != nil {
 		return err
 	}
-	if !r.ConformingUnder(profile) {
-		return fmt.Errorf("%w: refusal does not conform under %q", ErrInvalid, profile)
+	if !r.conformingAsked(asked) {
+		if asked == nil {
+			asked = ""
+		}
+		return fmt.Errorf("%w: refusal does not conform under %q", ErrInvalid, asked)
 	}
 	return nil
 }
@@ -184,9 +211,13 @@ func (r Refusal) Conforming() bool {
 // for profile. Under ProfileID a PolicyDigest, being signed, must also be a
 // digest (profile §6.3).
 func (r Refusal) ConformingUnder(profile string) bool {
+	return r.conformingAsked(askedProfile(profile))
+}
+
+func (r Refusal) conformingAsked(asked any) bool {
 	_, timeOK := ParseProfileTime(r.IssuedAt)
 	return slices.Contains(RefusalReasons, r.Reason) && timeOK && IsDigest(r.RequestDigest) &&
-		!refusalPolicyDigestMalformed(r.Value(), profile, Profiles)
+		!refusalPolicyDigestMalformed(r.Value(), asked, Profiles)
 }
 
 // Value is the refusal's wire value.
@@ -573,8 +604,22 @@ func CheckRefusal(m Message) RefusalCheck {
 // carries is signed, and one that is not a digest makes it not Conformant;
 // under any other identifier it is outside the signature. For an identifier
 // this package does not implement, SignatureValid holds when the signature
-// verifies over either signing input.
+// verifies over either signing input. "" is a request that names no profile;
+// for one whose profile member is the empty string use CheckRefusalAsked.
 func CheckRefusalUnder(m Message, profile string) RefusalCheck {
+	return checkRefusal(m, askedProfile(profile))
+}
+
+// CheckRefusalAsked is CheckRefusalUnder for a caller that tells a request
+// that names no profile, asked nil, from one whose profile is the empty
+// string, which is an identifier no responder implements (profile §3.3 step 4,
+// §6.3). For either, a valid signature does not show that a policy_digest
+// the refusal carries was signed.
+func CheckRefusalAsked(m Message, asked *string) RefusalCheck {
+	return checkRefusal(m, askedValue(asked))
+}
+
+func checkRefusal(m Message, asked any) RefusalCheck {
 	root, err := Decode(m)
 	fields, ok := root.(map[string]any)
 	if err != nil || !ok {
@@ -590,7 +635,7 @@ func CheckRefusalUnder(m Message, profile string) RefusalCheck {
 	sig, sigErr := hex.DecodeString(sigText)
 	wellFormed := false
 	if keyOK && sigOK && sigErr == nil && len(sig) == ed25519.SignatureSize && hex.EncodeToString(sig) == sigText {
-		check.SignatureValid, wellFormed = refusalSignatureHolds(fields, askedProfile(profile), Profiles, func(body []byte) bool {
+		check.SignatureValid, wellFormed = refusalSignatureHolds(fields, asked, Profiles, func(body []byte) bool {
 			return VerifySignature(keyID, body, sig) == nil
 		})
 	}

@@ -36,6 +36,91 @@ const PLAIN: Obj = { task: "an ordinary input" };
 const INLINE: Obj = { record_type: "published_capsule", book_id: "book-a" };
 const ABSENT_ID = "f".repeat(64);
 
+/**
+ * A Result of two claims, both stated met: a requirement claim that stands,
+ * and a reconcile claim edited so that it cannot stand.
+ */
+function withFailing(edit: (claim: Obj) => void): Obj {
+  const claim = (id: string, digest: string): Obj => {
+    const evidence = [{ digest_alg: "SHA-256", digest }];
+    return {
+      id,
+      contract_ref: "contract-1@1",
+      requirement_ref: `req-${id}`,
+      tier: "recomputed",
+      grade: "self-attested",
+      sufficiency: "SATISFIED",
+      verdict: "met",
+      evidence,
+      proofs: [],
+      presentation: { kind: "disclosure", status: "SATISFIED", evidence },
+    };
+  };
+  const reconcile: Obj = {
+    ...claim("claim-2", "other-2"),
+    type: "reconcile",
+    reconcile: {
+      join_key: "order_id",
+      peer: "book-b",
+      period: { start: "2026-09-01T00:00:00Z", end: "2026-10-01T00:00:00Z" },
+      tallies: {
+        matched: 5,
+        a_only: 0,
+        b_only: 0,
+        conflicting: 0,
+        insufficient: 0,
+        unresolved: 2,
+      },
+      state_of_record: "none",
+    },
+  };
+  edit(reconcile);
+  return {
+    result_version: "evidence-result-v0",
+    generated_at: "2026-10-01T00:00:00Z",
+    claims: [claim("claim-1", "other-1"), reconcile],
+    aggregate: {
+      coverage: {
+        evaluated_population: 2,
+        excluded_not_applicable: 0,
+        unknown_count: 0,
+      },
+      buckets: {
+        met: ["claim-1", "claim-2"],
+        not_met: [],
+        not_evaluable: [],
+      },
+    },
+  };
+}
+/** What a verifier that keeps the page makes of such a Result. */
+const oneFailed = (failed_on: string) => ({
+  failed_claims: [{ id: "claim-2", failed_on }],
+  bucket_counts: { met: 1, not_met: 0, not_evaluable: 0, failed: 1 },
+});
+type Verified = ReturnType<typeof oneFailed>;
+
+/** Make the second claim a close claim over a Close the bundle does not hold. */
+function asClose(claim: Obj, close: Obj): void {
+  const refs = ["a", "b"].map((c) => ({
+    digest_alg: "SHA-256",
+    digest: c.repeat(64),
+  }));
+  delete claim.reconcile;
+  Object.assign(claim, {
+    type: "close",
+    evidence: refs,
+    presentation: { kind: "disclosure", status: "SATISFIED", evidence: refs },
+    close: {
+      period: { start: "2026-09-01T00:00:00Z", end: "2026-10-01T00:00:00Z" },
+      close_ref: refs[0],
+      peer: "book-b",
+      peer_close_ref: refs[1],
+      ...close,
+    },
+  });
+}
+
 interface Source {
   /** Per alias: the record's extra members and its disclosed members. */
   readonly records?: Record<string, Obj>;
@@ -61,6 +146,12 @@ interface Case {
       carriers?: { capsule_id: string; member: string; form: string }[];
     };
   };
+  /**
+   * For a case whose root carries a Result with a claim that fails: the
+   * claims that fail and the recomputed counts. A verifier that decides on
+   * the whole document (Go, Rust) refuses it.
+   */
+  readonly verified?: Verified;
 }
 
 const ALIASES = ["result", "other-1", "other-2"] as const;
@@ -583,6 +674,56 @@ const CASES: readonly Case[] = [
       },
     },
   },
+  ...(
+    [
+      [
+        "reconcile-tally-missing",
+        "a reconcile claim without its unresolved tally, stated SATISFIED and met: its sufficiency cannot be recomputed, so the claim fails",
+        (claim: Obj) =>
+          delete ((claim.reconcile as Obj).tallies as Obj).unresolved,
+        "sufficiency",
+      ],
+      [
+        "reconcile-type-removed",
+        "a reconcile body on a claim without its type, stated SATISFIED and met over tallies that give UNKNOWN: the claim fails",
+        (claim: Obj) => delete claim.type,
+        "sufficiency",
+      ],
+      [
+        "reconcile-type-unknown",
+        "a reconcile body on a claim of a misspelt type, stated SATISFIED and met over tallies that give UNKNOWN: the claim is judged by its body and fails",
+        (claim: Obj) => (claim.type = "reconcilation"),
+        "sufficiency",
+      ],
+      [
+        "close-contested-met",
+        "a CONTESTED close claim stated met, over a Close the bundle does not hold: a contested Close is never met, so the claim fails",
+        (claim: Obj) => asClose(claim, { close_state: "CONTESTED" }),
+        "close_state",
+      ],
+      [
+        "close-agreed-no-peer",
+        "an AGREED close claim that names no peer, over a Close the bundle does not hold: the claim fails",
+        (claim: Obj) => {
+          asClose(claim, { close_state: "AGREED" });
+          delete (claim.close as Obj).peer;
+        },
+        "close_state",
+      ],
+    ] as const
+  ).map(([name, description, edit, on]): Case => {
+    const document = withFailing(edit);
+    return {
+      name,
+      description,
+      source: { disclosures: { result: { agent_input: document } } },
+      expect: {
+        carries: true,
+        root: { member: "agent_input", form: "payload", document },
+      },
+      verified: oneFailed(on),
+    };
+  }),
 ];
 
 /** Add a copy of record `id` claiming an inline header (so it fails verification). */
@@ -624,6 +765,7 @@ async function generate(): Promise<string> {
       description: entry.description,
       bundle,
       expect: expected,
+      ...(entry.verified === undefined ? {} : { verified: entry.verified }),
     });
   }
   return `${JSON.stringify({ gate: "Result-root gate (go/evidenceresult RootOf, CarriesResult; ts/src/result-root-gate.ts)", cases }, null, 2)}\n`;
@@ -710,7 +852,12 @@ if (process.env.AAC_WRITE_VECTORS === "1") {
 }
 const corpus = (
   JSON.parse(GENERATED) as {
-    cases: { name: string; bundle: Obj; expect: Obj }[];
+    cases: {
+      name: string;
+      bundle: Obj;
+      expect: Obj;
+      verified?: Verified;
+    }[];
   }
 ).cases;
 
@@ -746,6 +893,24 @@ describe("vectors/result-root", () => {
       expect(await decide(c.bundle)).toEqual(c.expect);
     },
   );
+
+  it.each(
+    corpus.filter((c) => c.verified !== undefined).map((c) => [c.name, c]),
+  )("%s: the claim fails and is counted under failed", async (_name, c) => {
+    const { bundle, verified } = c as (typeof corpus)[number];
+    const result = await buildResultRoot(bundle);
+    expect({
+      failed_claims: result.claims
+        .filter((claim) => claim.failed)
+        .map((claim) => ({ id: claim.id, failed_on: claim.failedOn })),
+      bucket_counts: {
+        met: result.bucketCounts.met,
+        not_met: result.bucketCounts.notMet,
+        not_evaluable: result.bucketCounts.notEvaluable,
+        failed: result.bucketCounts.failed,
+      },
+    }).toEqual(verified);
+  });
 
   it("the mutated cases reach the verifier branch they name", async () => {
     const byName = new Map(corpus.map((c) => [c.name, c]));

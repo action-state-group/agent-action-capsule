@@ -32,7 +32,9 @@
 //! profile, so which members its signature covers is decided by the
 //! identifier its request asked for: [`sign_with_profile`],
 //! [`check_for_profile`] and [`verify_for_profile`] take it, the empty string
-//! being a request that named none. [`sign`], [`check`] and [`verify_for`]
+//! being a request that named none. [`check_for_asked`] and
+//! [`verify_for_asked`] take an `Option` instead, for a request whose
+//! `profile` is itself the empty string (§3.3 step 4). [`sign`], [`check`] and [`verify_for`]
 //! keep the A7 signing input, which is that of the request protocol alone: a
 //! `policy_digest` beside it binds nothing.
 
@@ -66,16 +68,22 @@ pub fn signed_members(profile: &str) -> &'static [&'static str] {
     }
 }
 
-/// The signed-member sets a refusal answering a request for `profile` is
-/// checked under: that identifier's, or, for one this crate does not
-/// implement, either, any of which may verify (profile §6.3).
-fn signing_rules(profile: &str) -> &'static [&'static [&'static str]] {
+/// The profile a string argument names: `None` for [`NO_PROFILE`].
+fn asked(profile: &str) -> Option<&str> {
+    (profile != NO_PROFILE).then_some(profile)
+}
+
+/// The signed-member sets a refusal answering a request for `asked` is
+/// checked under: the A7 members when it named no profile, that identifier's,
+/// or, for one this crate does not implement, the empty string included,
+/// either, any of which may verify (profile §6.3).
+fn signing_rules(asked: Option<&str>) -> &'static [&'static [&'static str]] {
     const A7: &[&str] = &SIGNED_MEMBERS;
     const FOUR: &[&str] = &PROFILE_SIGNED_MEMBERS;
-    match profile {
-        NO_PROFILE => &[A7],
-        PROFILE => &[FOUR],
-        _ => &[A7, FOUR],
+    match asked {
+        None => &[A7],
+        Some(PROFILE) => &[FOUR],
+        Some(_) => &[A7, FOUR],
     }
 }
 
@@ -294,7 +302,19 @@ pub fn check(object: &Value) -> RefusalCheck {
 /// identifier this crate does not implement, the signature is checked over
 /// either signing input, and passes when one verifies. Shape and
 /// self-consistency only; NOT authentication (see [`verify_for_profile`]).
+///
+/// The empty string is a request that named no profile. For one whose
+/// `profile` member is the empty string, use [`check_for_asked`].
 pub fn check_for_profile(object: &Value, profile: &str) -> RefusalCheck {
+    check_for_asked(object, asked(profile))
+}
+
+/// [`check_for_profile`] for a caller that tells a request that named no
+/// profile (`None`) from one whose `profile` is the empty string (`Some("")`),
+/// which is an identifier no responder implements (profile §3.3 step 4, §6.3).
+/// For either, a valid signature does not show that a `policy_digest` the
+/// refusal carries was signed.
+pub fn check_for_asked(object: &Value, asked: Option<&str>) -> RefusalCheck {
     let Some(map) = object.as_object() else {
         return RefusalCheck {
             signature_valid: false,
@@ -304,7 +324,7 @@ pub fn check_for_profile(object: &Value, profile: &str) -> RefusalCheck {
     };
     let text = |k: &str| map.get(k).and_then(Value::as_str);
     let key = own_key(map);
-    let verifying: Vec<&[&str]> = signing_rules(profile)
+    let verifying: Vec<&[&str]> = signing_rules(asked)
         .iter()
         .copied()
         .filter(|members| {
@@ -336,8 +356,13 @@ pub fn check_cbor(frame: &[u8]) -> RefusalCheck {
 
 /// [`check_for_profile`] for the CBOR binding.
 pub fn check_cbor_for_profile(frame: &[u8], profile: &str) -> RefusalCheck {
+    check_cbor_for_asked(frame, asked(profile))
+}
+
+/// [`check_for_asked`] for the CBOR binding.
+pub fn check_cbor_for_asked(frame: &[u8], asked: Option<&str>) -> RefusalCheck {
     match decode_cbor_object(frame) {
-        Some(object) => check_for_profile(&object, profile),
+        Some(object) => check_for_asked(&object, asked),
         None => RefusalCheck {
             signature_valid: false,
             reason_registered: false,
@@ -403,21 +428,38 @@ pub fn verify_for(
 /// responder's signed statement once this returns `Ok`; under any other
 /// identifier it binds nothing, and must not be reported as the
 /// responder's (P-69).
+///
+/// The empty string is a request that named no profile. For one whose
+/// `profile` member is the empty string, use [`verify_for_asked`].
 pub fn verify_for_profile(
     object: &Value,
     profile: &str,
     responder_key: &VerifyingKey,
     request_digest: &str,
 ) -> Result<Reason, VerifyError> {
+    verify_for_asked(object, asked(profile), responder_key, request_digest)
+}
+
+/// [`verify_for_profile`] for a caller that tells a request that named no
+/// profile (`None`) from one whose `profile` is the empty string (`Some("")`),
+/// which is an identifier no responder implements (profile §3.3 step 4, §6.3).
+/// For either, `Ok` does not show that a `policy_digest` the refusal carries
+/// was signed, so it must not be reported as the responder's (P-69).
+pub fn verify_for_asked(
+    object: &Value,
+    asked: Option<&str>,
+    responder_key: &VerifyingKey,
+    request_digest: &str,
+) -> Result<Reason, VerifyError> {
     let map = object.as_object().ok_or(VerifyError::NotConformant)?;
-    if !check_for_profile(object, profile).conformant {
+    if !check_for_asked(object, asked).conformant {
         return Err(VerifyError::NotConformant);
     }
     let text = |k: &str| map.get(k).and_then(Value::as_str);
     if text("key_id") != Some(hex::encode(responder_key.to_bytes()).as_str()) {
         return Err(VerifyError::WrongKey);
     }
-    if !signing_rules(profile).iter().any(|members| {
+    if !signing_rules(asked).iter().any(|members| {
         signature_verifies_under(map, responder_key, members)
             && signed_policy_digest_well_formed(map, members)
     }) {
@@ -447,8 +489,18 @@ pub fn verify_for_profile_cbor(
     responder_key: &VerifyingKey,
     request_digest: &str,
 ) -> Result<Reason, VerifyError> {
+    verify_for_asked_cbor(frame, asked(profile), responder_key, request_digest)
+}
+
+/// [`verify_for_asked`] for the CBOR binding.
+pub fn verify_for_asked_cbor(
+    frame: &[u8],
+    asked: Option<&str>,
+    responder_key: &VerifyingKey,
+    request_digest: &str,
+) -> Result<Reason, VerifyError> {
     let object = decode_cbor_object(frame).ok_or(VerifyError::NotConformant)?;
-    verify_for_profile(&object, profile, responder_key, request_digest)
+    verify_for_asked(&object, asked, responder_key, request_digest)
 }
 
 fn cbor_to_json(value: &ciborium::Value) -> Option<Value> {

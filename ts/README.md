@@ -14,8 +14,26 @@ CLL or presentation modules. Its `browser` condition excludes Node signing/key
 creation while retaining WebCrypto envelope verification.
 
 ```ts
-import { verifyClass1 } from "@action-state-group/agent-action-capsule/core";
-const result = await verifyClass1(capsule);
+import {
+  decodeCapsuleJson,
+  sealCapsule,
+  verifyClass1,
+} from "@action-state-group/agent-action-capsule/core";
+
+const capsule = await sealCapsule({
+  spec_version: "draft-mih-scitt-agent-action-capsule-05",
+  format_version: "4",
+  canonicalization_id: "jcs",
+  action_id: "example-1",
+  action_type: "fyi",
+  operator: "operator",
+  developer: "developer",
+  timestamp: "2026-10-05T00:00:00Z",
+  references: [],
+});
+const text = JSON.stringify(capsule); // what is stored or sent
+const result = await verifyClass1(decodeCapsuleJson(text));
+console.log(result.ok); // true
 ```
 
 CLL is an optional peer, so a clean production installation does not install

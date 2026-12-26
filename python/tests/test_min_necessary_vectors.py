@@ -327,11 +327,11 @@ def test_log_proofs_and_checkpoint_verify_with_the_log_reference():
         p = member["inclusion_proof"]
         proof = checkpoint.InclusionProof(p["v"], p["kind"], p["size"], p["leaf_index"], tuple(p["witness"]),
                                           tuple(p["peaks_left"]), tuple(p["peaks_right"]))
-        assert checkpoint.verify_inclusion(root, p["size"], p["leaf_index"], bytes.fromhex(capsule_id), proof)
+        assert checkpoint.verify_inclusion(root, p["size"], p["leaf_index"], bytes.fromhex(capsule_id), proof, leaf_format="cll-02")
     rp = exp["range_proof"]
     assert verify_range(root, 1, 2, [bytes.fromhex(e["capsule_id"]) for e in exp["entries"]],
                         RangeProof(rp["from_seq"], rp["to_seq"], rp["size"], rp["from_index"], rp["to_index"],
-                                   tuple(rp["witness"])))
+                                   tuple(rp["witness"])), leaf_format="cll-02")
     result = checkpoint.verify_checkpoint_cose_offline(_b64u_decode(exp["checkpoint_cose"]))
     assert result.ok, result.errors
     assert result.decoded.log_id == exp["log_id"] and result.decoded.mmr_size == 3

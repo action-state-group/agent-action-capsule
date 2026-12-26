@@ -210,6 +210,8 @@ requires a new profile identifier, except before the profile is first published 
    [ER §3]. `profile` is a field this profile defines, not ER, so this is the profile's reading.
    ER allows human-readable detail beside the token [ER §4.2]. The responder SHOULD use it to list
    its supported identifiers [P-3]. ER registers no more specific token for this case (§9.1).
+   A `profile` present with the empty string is a requested identifier that no responder implements,
+   not an absent `profile`, so this step applies to it and step 2 does not.
 5. A verifier that receives an envelope whose `profile` is not the identifier the requester sent
    MUST report `profile_version` as `FAIL` [P-4], whether or not it implements the identifier the
    envelope names [P-56]. One that receives an envelope naming the identifier sent, when it does not
@@ -3176,6 +3178,7 @@ the one obligation shape against the pinned schema: a native obligation requirem
 | `capacity-exceeded`, `request-unauthenticated` | the two -02 reasons, each `UNKNOWN` | §6.3, §8.1, §9.1 |
 | `unsupported-version-*` | `profile_version` `FAIL`, `NOT_PRESENT` and `NOT_CHECKED`; a `request_malformed` refusal | §3.3, §8.1 |
 | `request-without-profile-refused` | a request that names no profile and its `request_malformed` refusal, whose `detail` says why and lists the supported identifiers | §3.3, §6.3, P-74 |
+| `request-empty-profile-refused` | a request whose `profile` is the empty string, refused `request_malformed` as an identifier the responder does not implement | §3.3 step 4, §8.1 |
 | `foreign-native-check-*` | a carried object failing its native check: row 5 for the requirement that is the check, row 6 for one it supports, row 2 when the envelope fails | §5.1, §8.1 |
 | `acceptance-*` | no acceptance; §11.1.9 variants A to G | §11.1 |
 | `lifecycle-*` | §11.2.7 variants A to I, and D in the other order of receipt | §11.2 |

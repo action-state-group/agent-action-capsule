@@ -20,6 +20,8 @@ type rootCase struct {
 	Name   string          `json:"name"`
 	Bundle json.RawMessage `json:"bundle"`
 	Expect json.RawMessage `json:"expect"`
+	// Verified is set when a claim of the carried Result fails.
+	Verified json.RawMessage `json:"verified"`
 }
 
 func rootCases(t *testing.T) []rootCase {
@@ -32,6 +34,30 @@ func rootCases(t *testing.T) []rootCase {
 	require.NoError(t, json.Unmarshal(raw, &file))
 	require.NotEmpty(t, file.Cases)
 	return file.Cases
+}
+
+// A case with `verified` carries a Result with one claim that fails: a verifier
+// that keeps the page fails the claim, and this gate refuses the document for
+// that claim alone.
+func TestRootVectorsFailingClaims(t *testing.T) {
+	seen := 0
+	for _, tc := range rootCases(t) {
+		if tc.Verified == nil {
+			continue
+		}
+		seen++
+		value, err := bundle.Decode(tc.Bundle)
+		require.NoError(t, err, tc.Name)
+		root, err := RootOf(value, bundle.VerifyBundleForPage(value))
+		require.NoError(t, err, tc.Name)
+		_, err = Check(root.Document, nil)
+		refused := refusal(t, err)
+		assert.True(t, refused.Schema, tc.Name)
+		for _, claim := range refused.Claims {
+			assert.Equal(t, 1, claim, "%s: %v", tc.Name, refused.Findings)
+		}
+	}
+	assert.Equal(t, 5, seen)
 }
 
 // decide is the Go gate's answer for one bundle in the vectors' wire shape

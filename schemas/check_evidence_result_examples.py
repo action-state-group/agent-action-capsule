@@ -636,6 +636,7 @@ POSITIVES = [
     "pos-example-org-applicability-as-of-boundary-result",
     "pos-example-org-applicability-as-of-undated-result",
     "pos-example-org-reconcile-later-result",
+    "pos-example-org-reconcile-unresolved-result",
     "pos-example-org-requirements-covered-result",
     "pos-example-org-dataset-result",
     "pos-example-org-calibration-result",
@@ -810,6 +811,15 @@ REVISION_NEGATIVES = [
     ("neg-as-of-generated-at-unparseable", "skip_date_parse", "the date parse"),
     ("neg-requirements-covered-omits-claimed", "skip_covered", "the requirements_covered rules"),
     ("neg-requirements-covered-unaccounted", "skip_covered", "the requirements_covered rules"),
+    ("neg-reconcile-sufficiency-gap-as-satisfied", "trust_sufficiency", "the sufficiency recompute"),
+    ("neg-reconcile-sufficiency-gap-as-unknown", "trust_sufficiency", "the sufficiency recompute"),
+    ("neg-reconcile-sufficiency-gap-as-insufficient", "trust_sufficiency", "the sufficiency recompute"),
+    ("neg-reconcile-sufficiency-unknown-as-satisfied", "trust_sufficiency", "the sufficiency recompute"),
+    ("neg-reconcile-sufficiency-unknown-as-gap", "trust_sufficiency", "the sufficiency recompute"),
+    ("neg-reconcile-sufficiency-unknown-as-insufficient", "trust_sufficiency", "the sufficiency recompute"),
+    ("neg-reconcile-sufficiency-satisfied-as-gap", "trust_sufficiency", "the sufficiency recompute"),
+    ("neg-reconcile-sufficiency-satisfied-as-unknown", "trust_sufficiency", "the sufficiency recompute"),
+    ("neg-reconcile-sufficiency-satisfied-as-insufficient", "trust_sufficiency", "the sufficiency recompute"),
 ]
 
 # Section 8a: the two levels that carry the x- slot, as $defs names.
@@ -932,8 +942,8 @@ def _utc_date(generated_at: str) -> date | None:
 
 
 def revision_findings(doc: EvidenceResultDoc, *, mutant: str | None = None) -> list[str]:
-    """Spec sections 3, 4.2 and 4.3's cross-element rules, which JSON Schema
-    cannot express: every in-force claim is in exactly the bucket of its
+    """Spec sections 3, 4.2 and 4.3's cross-element rules, and section 4.1's
+    reconcile sufficiency, which the schema does not check: every in-force claim is in exactly the bucket of its
     verdict and a later claim in none; every claim of one requirement carries
     the same copied facts; coverage counts in-force claims, and
     not_yet_in_force the later ones; dates parse. ``mutant`` switches off one
@@ -941,8 +951,9 @@ def revision_findings(doc: EvidenceResultDoc, *, mutant: str | None = None) -> l
     ``skip_rows``, ``population_all_claims`` and ``unknown_all_claims`` (count
     every claim, as before section 4.3), ``skip_later_count``,
     ``skip_date_parse``, ``as_of_generated_at`` (ignore applicability_as_of),
-    ``skip_as_of_bound`` (let it follow generated_at's date) and
-    ``skip_covered`` (section 3's requirements_covered rules)."""
+    ``skip_as_of_bound`` (let it follow generated_at's date),
+    ``skip_covered`` (section 3's requirements_covered rules) and
+    ``trust_sufficiency`` (section 4.1's reconcile sufficiency)."""
     out: list[str] = []
     claims = doc["claims"]
     aggregate = doc["aggregate"]
@@ -1027,6 +1038,16 @@ def revision_findings(doc: EvidenceResultDoc, *, mutant: str | None = None) -> l
                 f"requirements_covered lists {len(unclaimed)} requirement(s) no claim cites, but "
                 f"excluded_not_applicable is {coverage['excluded_not_applicable']}"
             )
+    if mutant != "trust_sufficiency":
+        for index, claim in enumerate(claims):
+            if "reconcile" not in claim:
+                continue
+            tallies = claim["reconcile"]["tallies"]
+            derived = "GAP" if tallies["insufficient"] > 0 else "UNKNOWN" if tallies["unresolved"] > 0 else "SATISFIED"
+            if claim["sufficiency"] != derived:
+                out.append(
+                    f"claims[{index}].sufficiency is asserted {claim['sufficiency']} but the claim's tallies give {derived}"
+                )
     return out
 
 
@@ -1844,6 +1865,11 @@ def main() -> int:
         print(f"OK  COUNTS        every positive counts evaluations and passes the bucket, row and "
               f"applicability rules; the repeated-requirement positive has "
               f"{len(repeated['claims'])} evaluations of {len(rows)} requirements")
+    # A later claim is held to its tallies too (section 4.1).
+    later_claim = _load("pos-example-org-reconcile-later-result")
+    later_claim["claims"][1]["reconcile"]["tallies"]["insufficient"] = 1
+    if revision_findings(later_claim) != ["claims[1].sufficiency is asserted SATISFIED but the claim's tallies give GAP"]:
+        findings.append("LATER-RECONCILE-NOT-RECOMPUTED: a later claim's sufficiency was not held to its tallies")
     for name, rule_mutant, mutation_label in REVISION_NEGATIVES:
         instance = _load(name)
         schema_errors = list(validator.iter_errors(instance))

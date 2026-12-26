@@ -97,10 +97,11 @@ type ContinuityClaim struct {
 // The alg fixes the key type: ES256 verifies only under an ECDSA P-256 key
 // and EdDSA only under an Ed25519 key.
 // Protected-header claims are reported only after the signature verified.
+// For an ML-DSA receipt use VerifyCOSEReceiptUnder.
 func VerifyCOSEReceipt(receipt, leaf []byte, key crypto.PublicKey) (COSEReceipt, error) {
 	return verifyCOSEReceipt(receipt, leaf, receiptSigner{
 		admits:  func(alg int64) bool { return isEdDSA(alg) || alg == algES256 },
-		algRule: "receipt alg is not EdDSA (-8), Ed25519 (-19) or ES256 (-7)",
+		algRule: "receipt alg is not EdDSA (-8), Ed25519 (-19) or ES256 (-7); VerifyCOSEReceiptUnder takes ML-DSA",
 		check:   func(alg int64) error { return checkKeyType(alg, key) },
 		verify:  func(alg int64, message, signature []byte) bool { return verifySignature(alg, key, message, signature) },
 	})

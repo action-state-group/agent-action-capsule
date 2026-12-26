@@ -87,6 +87,25 @@ try {
     "Packed core, settlement and witness: Node/browser imports, async verification and installation without CLL/storage PASS",
   );
 
+  // The README's example, as written: it type-checks and it runs.
+  const example = readFileSync(join(root, "README.md"), "utf8").match(
+    /^```ts\n([\s\S]*?)^```$/m,
+  );
+  assert(example, "ts/README.md has no ts example");
+  writeFileSync(join(temporary, "readme.mts"), example[1]);
+  run(process.execPath, [
+    join(root, "node_modules/typescript/bin/tsc"),
+    ...["--noEmit", "--strict", "--target", "es2022", "--module", "nodenext"],
+    ...["--types", "node", "--typeRoots", join(root, "node_modules/@types")],
+    "readme.mts",
+  ]);
+  writeFileSync(join(temporary, "readme.mjs"), example[1]);
+  assert.equal(
+    run(process.execPath, [join(temporary, "readme.mjs")]),
+    "true\n",
+  );
+  console.log("README example against the packed package PASS");
+
   // The optional peer is absent: the root (Node and browser conditions) and
   // /bundle load, a Bundle with no checkpoint verifies, and a certificate that
   // needs the MMR proofs fails closed naming no accusation against the producer.

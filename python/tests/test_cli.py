@@ -48,6 +48,37 @@ def test_store_concurrent_supersedes(capsys):
     assert "concurrent_supersedes" in capsys.readouterr().out
 
 
+def _with_signature(tmp_path):
+    """A valid Capsule file with a signature that verifies under no key."""
+    capsule = json.loads((VEC / "pos-executed-confirmed" / "input.json").read_text())
+    path = tmp_path / "signed.json"
+    path.write_text(json.dumps(capsule | {"signature": "00" * 64, "key_id": "11" * 32}))
+    return str(path)
+
+
+def test_states_that_no_signature_was_checked(capsys, tmp_path):
+    signed = _with_signature(tmp_path)
+    for argv in (["verify", signed], ["verify", "--store", signed], ["verify", "--store", signed, signed]):
+        assert main(argv) == 0
+        assert "ok: True\n  not checked: any signature\n" in capsys.readouterr().out
+    assert main(["verify", str(VEC / "neg-confirmed-without-response" / "input.json")]) == 1
+    assert "ok: False\n  not checked: any signature\n" in capsys.readouterr().out
+
+
+def test_json_states_what_was_not_checked_beside_the_other_members(capsys, tmp_path):
+    signed = _with_signature(tmp_path)
+    members = {"ok", "derived", "capsule_id_recomputed", "findings", "not_checked"}
+    for argv, listed in (
+        (["verify", "--json", signed], False),
+        (["verify", "--json", "--store", signed, signed], False),
+        (["verify", "--json", "--store", signed], True),
+    ):
+        assert main(argv) == 0
+        doc = json.loads(capsys.readouterr().out)
+        result = doc[0] if listed else doc
+        assert set(result) == members and result["ok"] is True and result["not_checked"] == ["signatures"]
+
+
 def test_malformed_input_is_exit_2_not_traceback(capsys, tmp_path):
     bad = tmp_path / "bad.json"
     bad.write_text("{ not json")
@@ -113,6 +144,9 @@ def test_transparent_two_layers_self_attested_then_anchored(capsys, tmp_path):
     out = capsys.readouterr().out
     assert rc == 0 and "self_attested" in out and "ok: True" in out
     assert "anchored" not in out  # no receipt -> never anchored
+    assert "not checked" not in out  # the issuer's signature was checked
+    assert main(["verify", "--json", "--transparent", str(sf), "--issuer-key", str(pk)]) == 0
+    assert "not_checked" not in capsys.readouterr().out
 
     # with a verified receipt -> anchored
     leaf = hashlib.sha256(stmt).hexdigest()

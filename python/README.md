@@ -17,13 +17,15 @@ Install the payload-only core (stdlib only — **zero required dependencies**):
 pip install agent-action-capsule        # from a checkout: cd python && pip install .
 ```
 
-**Verify a conformant capsule** — point at a shipped positive vector:
+**Verify a conformant capsule** — fetch a positive vector and point at it:
 
 ```bash
-$ agent-action-capsule verify ../vectors/capsule/pos-executed-confirmed/input.json
-Agent Action Capsule — Class-1 payload verification: ../vectors/capsule/pos-executed-confirmed/input.json
+$ curl -fsSL -o confirmed.json https://raw.githubusercontent.com/action-state-group/agent-action-capsule/6f59fce003bd1756a6540c142e17c791f89cf0ab/vectors/capsule/pos-executed-confirmed/input.json
+$ agent-action-capsule verify confirmed.json
+Agent Action Capsule — Class-1 payload verification: confirmed.json
   ok: True
-  capsule_id (recomputed): 5b7c4ff1bcf4364e0dd8c8b65eddddbb1d6102f27bed3ad1a3595cba51d3502a
+  not checked: any signature
+  capsule_id (recomputed): c1dec035b2f9b4b668d71bfb9f15720f73c60dff28a5b5cd49fd3255b3b84020
   derived: effect_mode=confirmed attestation_mode=self_attested ledger_mode=standalone
   findings: none
 # exit code 0
@@ -32,13 +34,22 @@ Agent Action Capsule — Class-1 payload verification: ../vectors/capsule/pos-ex
 **Verify a failing capsule** — the finding is self-explaining, with its §6 check number:
 
 ```bash
-$ agent-action-capsule verify ../vectors/capsule/neg-confirmed-without-response/input.json
+$ curl -fsSL -o no-response.json https://raw.githubusercontent.com/action-state-group/agent-action-capsule/6f59fce003bd1756a6540c142e17c791f89cf0ab/vectors/capsule/neg-confirmed-without-response/input.json
+$ agent-action-capsule verify no-response.json
+  ...
   ok: False
+  not checked: any signature
   ...
   findings:
     - [error] (check 3) confirmed_without_response: effect.status 'confirmed' requires a 64-hex response_digest (§5.2)
 # exit code 1  (0 = ok, 1 = not ok, 2 = could not run / malformed input)
 ```
+
+`ok: True` means the Capsule's contents match its `capsule_id` and pass the Class 1
+checks. It does not mean a signature was checked. Without `--transparent`, `verify`
+checks no signature, and `--store` does not compare a ledger with its checkpoints.
+Each `--json` result says the same in `not_checked`: `signatures`, and for a ledger
+`ledger_checkpoints`.
 
 Add `--json` for the raw `VerificationResult`, or `--store <dir-or-ledger-file>`
 for store-level chain checks (supersedes / concurrent-supersedes / open-items).
@@ -344,7 +355,7 @@ capsule = Capsule(
         ),
         ReferenceEntry(
             type="foreign-artifact", digest_alg="future-hash", digest="opaque-digest",
-            log_coordinates=LogCoordinates(log_id="example-log", leaf_index=3, inclusion_proof={...}),
+            log_coordinates=LogCoordinates(log_id="example-log", leaf_index=3, inclusion_proof={}),
         ),
     ),
 ).seal()
@@ -381,7 +392,7 @@ store of Capsules).
 
 ```bash
 cd python
-pip install -e ".[dev]"
+pip install -e ".[dev,bundle]"
 python -m pytest -q        # positive + negative (MUST-reject) suite
 python -m ruff check .
 ```

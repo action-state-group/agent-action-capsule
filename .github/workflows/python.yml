@@ -67,6 +67,14 @@ jobs:
         working-directory: python
         run: python -m pytest -q -rs
 
+      # What a PyPI user sees: the wheel, installed outside the checkout.
+      - name: README examples
+        if: matrix.python-version == '3.12'
+        run: |
+          pip install build
+          python -m build --wheel --outdir "$RUNNER_TEMP/dist" python
+          python python/scripts/check_readme_examples.py "$RUNNER_TEMP"/dist/*.whl
+
       # The leak-lint tests live next to the lint in .github/, outside the test paths. They use
       # synthetic terms only, so this pull_request job needs no secret.
       - name: leak-lint tests

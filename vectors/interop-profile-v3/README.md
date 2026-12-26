@@ -95,6 +95,8 @@ Readings that the profile leaves open are fixed here. The first four are open po
   superseded `evidence-interop/2` as the other identifier. `request-without-profile-refused` is a
   request that names no profile and its `request_malformed` refusal, signed over the ER members only,
   whose `detail` says why and lists the supported profiles (§3.3 step 2, P-74).
+  `request-empty-profile-refused` is a request whose `profile` is the empty string, which is an
+  identifier no responder implements and not an absent `profile` (§3.3 step 4).
 - **Refusal reasons.** `capacity-exceeded` and `request-unauthenticated` are conforming refusals (§9.1).
 - **`policy_digest`** (§6.3, P-69). The policy digests are
   `SHA-256("evidence-interop/3 vectors: responder policy file")` and

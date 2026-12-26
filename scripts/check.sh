@@ -364,6 +364,8 @@ unchanged vectors/adapters/nostr-mailbox
 
 # publish-python.yml build. Last: it writes python/build and the egg-info.
 (cd python && rm -rf "$tmp/dist" && "$tmp/build/bin/python" -m build --outdir "$tmp/dist" && "$tmp/build/bin/python" -m twine check "$tmp/dist"/*)
+# python.yml's README examples step.
+"$tmp/build/bin/python" python/scripts/check_readme_examples.py "$tmp"/dist/*.whl
 for terms in NEUTRALITY_TERMS LEAK_LINT_TERMS; do
   [ -n "${!terms:-}" ] || echo "check.sh: $terms unset, so its scan was not run here; CI runs it"
 done

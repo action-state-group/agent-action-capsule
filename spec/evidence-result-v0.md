@@ -456,7 +456,9 @@ sibling values; `neg-close-ref-not-in-evidence`, `neg-close-peer-ref-not-in-evid
 **Sufficiency on a reconcile claim is derived from the two non-finding counts only** (documented,
 not schema-enforced in v0): `INSUFFICIENT > 0` ⇒ `GAP`; else `UNRESOLVED > 0` ⇒ `UNKNOWN`; else
 `SATISFIED`. `MATCHED / A_ONLY / B_ONLY / CONFLICTING` never move sufficiency; they are what the
-contract clause's verdict is judged over, and that verdict is never a ratio of them.
+contract clause's verdict is judged over, and that verdict is never a ratio of them. A conforming
+verifier MUST recompute a reconcile claim's sufficiency from its tallies and MUST fail the claim when
+the asserted value differs.
 
 **A calibration claim (normative).** A claim of `type: calibration` reports one judge's calibration
 as one `calibration-summary/v1` record states it (§4.6), with the `human-rating/v1` records
@@ -1251,6 +1253,11 @@ cites and its one exclusion accounts for. It adds one schema negative,
 `neg-requirements-covered-omits-claimed` (a claimed requirement left out) and
 `neg-requirements-covered-unaccounted` (`excluded_not_applicable` 0, so nothing accounts for
 `req-claim-4`). Each has its own mutant proof.
+
+§4.1's reconcile sufficiency adds one positive, `pos-example-org-reconcile-unresolved-result.json`
+(`unresolved` 1, so `UNKNOWN`), and nine checker negatives,
+`neg-reconcile-sufficiency-<derived>-as-<asserted>`: each value the tallies can give, asserted as
+each of the other three `sufficiency` values. Each has its own mutant proof.
 
 §7.3's `plan_ref` and `dataset_ref` add one positive, `pos-example-org-dataset-result.json`: the
 claims positive naming the plan and dataset of the company-held `evidence-dataset` case `pos-window-and-exclusion`.
