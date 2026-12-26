@@ -7,15 +7,16 @@ Thin wrapper over the library: argument parsing -> ``verify`` / ``verify_store``
     agent-action-capsule verify <capsule.json>
         Class-1 payload verification (spec §6). Prints ok, each finding with its
         §6 check number / severity / detail, the derived modes, and the
-        recomputed capsule_id. ``--json`` for the raw VerificationResult.
+        recomputed capsule_id, and states what was not checked: any signature.
+        ``--json`` for the raw VerificationResult.
 
     agent-action-capsule verify --store <dir-or-file> [<capsule.json>]
         Store-level chain checks (supersedes / concurrent-supersedes /
         open-items) over a set of capsules: a directory of ``*.json`` files, a
         ledger store directory, a ``ledger.db`` directory (through an installed
         ledger loader), a JSONL ledger, or one JSON document. A
-        ledger's bookkeeping lines are counted, not verified; see
-        ``_load_store``.
+        ledger's bookkeeping lines are counted, not verified, and it is not
+        compared with its checkpoints; see ``_load_store``.
 
     agent-action-capsule verify --transparent <signed-statement> --issuer-key <pem> \\
             [--log-key <pem> --leaf-entry-hex <hex>]
@@ -108,6 +109,9 @@ class _Store:
     #: Every position a loader gave as other than ``capsule``, by class,
     #: whether its line was a Capsule, bookkeeping, padding or unreadable.
     classes: Counter = dataclasses.field(default_factory=Counter)
+    #: Whether this is a ledger, whose checkpoints are not compared with it,
+    #: and not a set of capsule files or one JSON document of capsules.
+    ledger: bool = False
 
 
 class _StoreUnreadable(ValueError):
@@ -160,6 +164,7 @@ def _add(store: _Store, item: Any, where: str) -> None:
             store.problems.append(f"{where}: {problem}")
         else:
             store.bookkeeping[item["kind"]] += 1
+            store.ledger = True  # only a ledger holds these, whatever its form
         return
     if isinstance(item, dict) and item.get("record_type") == "padding":
         problem = _padding_problem(item)
@@ -237,7 +242,7 @@ def _load_ledger_store(root: Path) -> _Store:
         raise _StoreUnreadable(f"{manifest_path} is not a ledger store manifest: {exc}") from exc
     if not names or len(set(names)) != len(names) or active != names[-1] or not segments[-1].get("mounted", True):
         raise _StoreUnreadable(f"{manifest_path}: segments must be unique, ending with the mounted active segment")
-    store = _Store()
+    store = _Store(ledger=True)
     seen: dict = {}
     for entry in segments:
         name = entry["name"]
@@ -346,7 +351,7 @@ def _load_through_loader(root: Path) -> _Store:
             f"{root} holds a ledger.db, which needs exactly one installed ledger loader "
             f"(entry point group {LEDGER_LOADER_GROUP}); installed: {names}"
         )
-    store = _Store()
+    store = _Store(ledger=True)
     try:
         for number, record in enumerate(loaders[0].load()(str(root)), start=1):
             _add_position(store, record, number)
@@ -372,12 +377,15 @@ def _load_store(path: str) -> _Store:
             _add(store, _load_json(str(f)), f.name)
         return store
     data = p.read_bytes()
-    store = _Store()
+    # A one-line ledger also parses as one JSON document, so its name decides.
+    store = _Store(ledger=p.suffix == ".jsonl")
     if not data.strip():
+        store.ledger = True
         return store
     try:
         doc = loads_bounded(data)
     except ValueError:
+        store.ledger = True
         _add_lines(store, data, p.name)
         if not (store.capsules or store.bookkeeping or store.padding or store.problems):
             raise _StoreUnreadable(f"{path}: no JSON document and no JSONL line parses") from None
@@ -385,6 +393,7 @@ def _load_store(path: str) -> _Store:
     if isinstance(doc, dict) and "ledger" in doc:
         if not isinstance(doc["ledger"], list):
             raise _StoreUnreadable(f"{path}: \"ledger\" is not a list")
+        store.ledger = True
         items = doc["ledger"]
     elif isinstance(doc, list):
         items = doc
@@ -414,18 +423,35 @@ def _store_summary(store: _Store) -> list[str]:
 
 
 # ----------------------------------------------------------------- formatting
-def _result_to_dict(res) -> dict:
-    return {
+#: What ``verify`` does not check without ``--transparent``: the ``not_checked``
+#: member of a JSON result, and the words of the text one.
+_NOT_CHECKED = ("signatures",)
+_NOT_CHECKED_LEDGER = ("signatures", "ledger_checkpoints")
+_NOT_CHECKED_TEXT = {
+    _NOT_CHECKED: "any signature",
+    _NOT_CHECKED_LEDGER: "any signature, or the ledger against its checkpoints",
+}
+
+
+def _result_to_dict(res, not_checked: tuple[str, ...] = ()) -> dict:
+    out = {
         "ok": res.ok,
         "derived": res.assurance,
         "capsule_id_recomputed": res.capsule_id,
         "findings": [dataclasses.asdict(f) for f in res.findings],
     }
+    if not_checked:
+        out["not_checked"] = list(not_checked)
+    return out
 
 
-def _print_result(res, *, label: str | None = None, key: str = "ok") -> None:
+def _print_result(
+    res, *, label: str | None = None, key: str = "ok", not_checked: tuple[str, ...] = ()
+) -> None:
     head = f"  [{label}] " if label else "  "
     print(f"{head}{key}: {res.ok}")
+    if not_checked:
+        print(f"  not checked: {_NOT_CHECKED_TEXT[not_checked]}")
     if res.capsule_id:
         print(f"  capsule_id (recomputed): {res.capsule_id}")
     d = res.assurance or {}
@@ -453,10 +479,10 @@ def _cmd_payload(args) -> int:
         return EXIT_CANNOT_RUN
     res = verify(capsule)  # never raises
     if args.as_json:
-        print(json.dumps(_result_to_dict(res), indent=2, default=str))
+        print(json.dumps(_result_to_dict(res, _NOT_CHECKED), indent=2, default=str))
     else:
         print(f"Agent Action Capsule — Class-1 payload verification: {args.capsule}")
-        _print_result(res)
+        _print_result(res, not_checked=_NOT_CHECKED)
     return EXIT_OK if res.ok else EXIT_NOT_OK
 
 
@@ -498,10 +524,10 @@ def _not_evidence(loaded: _Store, capsule: Any, res: Any, record_class: str | No
     return mark or {"not_verified_evidence": f"duplicate of an {parent}"}
 
 
-def _marked_dict(res: Any, mark: dict) -> dict:
+def _marked_dict(res: Any, mark: dict, not_checked: tuple[str, ...]) -> dict:
     """The JSON result. A marked one reports ``checks_ok`` in place of ``ok``,
     so counting ``ok`` results never counts it."""
-    out = _result_to_dict(res)
+    out = _result_to_dict(res, not_checked)
     if mark:
         out["checks_ok"] = out.pop("ok")
         out.update(mark)
@@ -515,6 +541,7 @@ def _cmd_store(args) -> int:
         print(f"error: cannot read store {args.store!r}: {exc}", file=sys.stderr)
         return EXIT_CANNOT_RUN
     store = loaded.capsules
+    not_checked = _NOT_CHECKED_LEDGER if loaded.ledger else _NOT_CHECKED
     # The summary goes to stderr under --json, so stdout stays the result document.
     summary_out = sys.stderr if args.as_json else sys.stdout
 
@@ -528,12 +555,12 @@ def _cmd_store(args) -> int:
         res = verify(capsule, store=store)
         mark = _not_evidence(loaded, capsule, res, _held_apart(loaded, capsule))
         if args.as_json:
-            print(json.dumps(_marked_dict(res, mark), indent=2, default=str))
+            print(json.dumps(_marked_dict(res, mark, not_checked), indent=2, default=str))
         else:
             print(f"Class-1 verification of {args.capsule} against store {args.store}:")
             if mark:
                 print(f"  not verified evidence: {mark['not_verified_evidence']}")
-            _print_result(res, key="checks_ok" if mark else "ok")
+            _print_result(res, key="checks_ok" if mark else "ok", not_checked=not_checked)
         for line in _store_summary(loaded):
             print(line, file=summary_out)
         return EXIT_OK if res.ok and not loaded.problems else EXIT_NOT_OK
@@ -542,12 +569,12 @@ def _cmd_store(args) -> int:
     results = verify_store(store)
     marks = [_not_evidence(loaded, c, r, loaded.apart.get(i)) for i, (c, r) in enumerate(zip(store, results))]
     if args.as_json:
-        print(json.dumps([_marked_dict(r, m) for r, m in zip(results, marks)], indent=2, default=str))
+        print(json.dumps([_marked_dict(r, m, not_checked) for r, m in zip(results, marks)], indent=2, default=str))
     else:
         print(f"Store-level verification of {marks.count({})} capsule(s) in {args.store}:")
         for i, (r, m) in enumerate(zip(results, marks)):
             apart = f", {m['not_verified_evidence']}, not verified evidence" if m else ""
-            _print_result(r, label=f"{i}{apart}", key="checks_ok" if m else "ok")
+            _print_result(r, label=f"{i}{apart}", key="checks_ok" if m else "ok", not_checked=not_checked)
     for line in _store_summary(loaded):
         print(line, file=summary_out)
     return EXIT_OK if all(r.ok for r in results) and not loaded.problems else EXIT_NOT_OK

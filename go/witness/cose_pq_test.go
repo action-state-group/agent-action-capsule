@@ -3,6 +3,7 @@
 package witness
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -62,6 +63,11 @@ func TestVerifyCOSEReceiptUnderHoldsAlgToKey(t *testing.T) {
 	_, err = VerifyCOSEReceiptUnder(receipt, leaf[:], ed)
 	assert.ErrorContains(t, err, "does not fit")
 
+	tampered := bytes.Clone(receipt)
+	tampered[len(tampered)-1] ^= 1 // the signature is the last item
+	_, err = VerifyCOSEReceiptUnder(tampered, leaf[:], ml65)
+	assert.ErrorContains(t, err, "signature")
+
 	original, err := hex.DecodeString(positive.CapsuleReceipt)
 	require.NoError(t, err)
 	capsuleID, err := hex.DecodeString(positive.Expected.Hops[1].Digest)
@@ -71,7 +77,8 @@ func TestVerifyCOSEReceiptUnderHoldsAlgToKey(t *testing.T) {
 	_, err = VerifyCOSEReceiptUnder(original, capsuleID, ml65)
 	assert.ErrorContains(t, err, "does not fit")
 
-	// The anchor-witness entry point still refuses an ML-DSA receipt.
+	// The anchor-witness entry point still refuses an ML-DSA receipt, and says
+	// which function takes one.
 	_, err = VerifyCOSEReceipt(receipt, leaf[:], nil)
-	assert.ErrorContains(t, err, "is not EdDSA (-8), Ed25519 (-19) or ES256 (-7)")
+	assert.ErrorContains(t, err, "is not EdDSA (-8), Ed25519 (-19) or ES256 (-7); VerifyCOSEReceiptUnder takes ML-DSA")
 }

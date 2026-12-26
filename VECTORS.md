@@ -186,6 +186,7 @@ lists it, and these rows are not checked by CI.
 | capsule-viewer (archived) `vectors/presentation-resolution/` `table.json` | capsule-viewer `spec/presentation-contract-v0.md` Appendix A.3 | report | `f6880200f8376306bb30514fe89ff75dab627967` | 3072 |
 | capsule-viewer (archived) `vectors/presentation-resolution/` `registration.json` | capsule-viewer `spec/presentation-contract-v0.md` §3.2, §4.3, §4.5 | report | `f6880200f8376306bb30514fe89ff75dab627967` | 63 |
 | capsule-viewer (archived) `vectors/presentation-resolution/` `descriptors.json` | capsule-viewer `spec/presentation-contract-v0.md` §4.2 | report | `f6880200f8376306bb30514fe89ff75dab627967` | 565 |
+| actionstate `report/viewer/vectors/contract-report-page/` | actionstate `report/viewer/spec/contract-report-module-v1.md` | report | `bb45a547d9703ae43ada514b4e4a3d76768bac20` | 3 |
 | actionstate (formerly evidencebook) `testdata/derivation/` | `spec/interop-profile-v0.md` (derivations) | respond | `f509823c7ed34e8dc52dc2dedee7fdae9ec06d74` | 12 |
 
 capsule-engine and capsule-viewer are archived; the capsule-engine and
@@ -193,6 +194,5 @@ capsule-viewer pins stay readable there. Their sets continue in
 [action-state-group/actionstate](https://github.com/action-state-group/actionstate),
 under `vectors/engine/guard/v0/` and `report/viewer/vectors/presentation-resolution/`;
 the rows keep the archived pins and counts until they are re-pinned there. The
-`contract-report/v1` page vectors of capsule-viewer are not yet merged and
-have no row. Downstream indexes, such as actionstate's `VECTORS.md`, point
-here instead of repeating this table.
+`contract-report/v1` page vectors of capsule-viewer continue there too, under
+`report/viewer/vectors/contract-report-page/`, and their row is pinned there.

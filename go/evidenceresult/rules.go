@@ -15,8 +15,8 @@ import (
 // revisionFindings is the Python reference's revision_findings: sections 3,
 // 4.2 and 4.3's rules over buckets, rows, counts and dates. It sets each
 // claim's InForce.
-func revisionFindings(doc map[string]interface{}, claims []Claim) []string {
-	var out []string
+func revisionFindings(doc map[string]interface{}, claims []Claim) []finding {
+	var out []finding
 	aggregate, _ := doc["aggregate"].(map[string]interface{})
 	coverage, _ := aggregate["coverage"].(map[string]interface{})
 
@@ -30,17 +30,17 @@ func revisionFindings(doc map[string]interface{}, claims []Claim) []string {
 		generatedAt, _ := doc["generated_at"].(string)
 		asOf, ok := utcDate(generatedAt)
 		if !ok {
-			return []string{fmt.Sprintf("generated_at %q is not an RFC 3339 date-time with an offset", generatedAt)}
+			return []finding{about(noClaim, "generated_at %q is not an RFC 3339 date-time with an offset", generatedAt)}
 		}
 		// The as-of date (section 4.3): applicability_as_of when present, no
 		// later than the UTC date of generated_at.
 		if hasAsOf {
 			date, ok := calendarDate(statedAsOf)
 			if !ok {
-				return []string{fmt.Sprintf("applicability_as_of %q is not a calendar date", statedAsOf)}
+				return []finding{about(noClaim, "applicability_as_of %q is not a calendar date", statedAsOf)}
 			}
 			if date > asOf {
-				out = append(out, fmt.Sprintf("applicability_as_of %s is after the UTC date of generated_at %s", statedAsOf, generatedAt))
+				out = append(out, about(noClaim, "applicability_as_of %s is after the UTC date of generated_at %s", statedAsOf, generatedAt))
 			}
 			asOf = date
 		}
@@ -51,7 +51,7 @@ func revisionFindings(doc map[string]interface{}, claims []Claim) []string {
 			applies, ok := calendarDate(claims[i].AppliesFrom)
 			switch {
 			case !ok:
-				out = append(out, fmt.Sprintf("%s: applies_from %q is not a calendar date", claims[i].ID, claims[i].AppliesFrom))
+				out = append(out, about(i, "%s: applies_from %q is not a calendar date", claims[i].ID, claims[i].AppliesFrom))
 			case applies > asOf:
 				later[claims[i].ID] = true
 			}
@@ -78,14 +78,14 @@ func revisionFindings(doc map[string]interface{}, claims []Claim) []string {
 		switch {
 		case later[claim.ID]:
 			if ok {
-				out = append(out, fmt.Sprintf("%s is not yet in force but is in buckets %v", claim.ID, where))
+				out = append(out, about(claim.Index, "%s is not yet in force but is in buckets %v", claim.ID, where))
 			}
 		case len(where) != 1 || where[0] != claim.Verdict:
-			out = append(out, fmt.Sprintf("%s (%s) is in buckets %v", claim.ID, claim.Verdict, where))
+			out = append(out, about(claim.Index, "%s (%s) is in buckets %v", claim.ID, claim.Verdict, where))
 		}
 	}
 	for _, id := range sortedKeys(placed) {
-		out = append(out, fmt.Sprintf("buckets name %q, which has no claim", id))
+		out = append(out, about(noClaim, "buckets name %q, which has no claim", id))
 	}
 
 	// One value per requirement: its claims copy the same switch and date.
@@ -105,7 +105,7 @@ func revisionFindings(doc map[string]interface{}, claims []Claim) []string {
 			for _, claim := range members[1:] {
 				if member == "out_of_scope_allowed" && claim.OutOfScopeAllowed != members[0].OutOfScopeAllowed ||
 					member == "applies_from" && claim.AppliesFrom != members[0].AppliesFrom {
-					out = append(out, fmt.Sprintf("%s %s: its claims disagree on %s", key.contract, key.requirement, member))
+					out = append(out, about(noClaim, "%s %s: its claims disagree on %s", key.contract, key.requirement, member))
 					break
 				}
 			}
@@ -122,17 +122,17 @@ func revisionFindings(doc map[string]interface{}, claims []Claim) []string {
 		}
 	}
 	if !equalsInt(coverage["evaluated_population"], inForce) {
-		out = append(out, fmt.Sprintf("evaluated_population %v, but %d in-force claim(s)", coverage["evaluated_population"], inForce))
+		out = append(out, about(noClaim, "evaluated_population %v, but %d in-force claim(s)", coverage["evaluated_population"], inForce))
 	}
 	if !equalsInt(coverage["unknown_count"], unknown) {
-		out = append(out, fmt.Sprintf("unknown_count %v, but %d in-force UNKNOWN claim(s)", coverage["unknown_count"], unknown))
+		out = append(out, about(noClaim, "unknown_count %v, but %d in-force UNKNOWN claim(s)", coverage["unknown_count"], unknown))
 	}
 	stated, present := coverage["not_yet_in_force"]
 	if len(later) > 0 && !equalsInt(stated, len(later)) {
-		out = append(out, fmt.Sprintf("not_yet_in_force %v, but %d later claim(s)", stated, len(later)))
+		out = append(out, about(noClaim, "not_yet_in_force %v, but %d later claim(s)", stated, len(later)))
 	}
 	if len(later) == 0 && present {
-		out = append(out, "not_yet_in_force is present, but no claim is later")
+		out = append(out, about(noClaim, "not_yet_in_force is present, but no claim is later"))
 	}
 
 	// Section 3's requirements_covered: every claimed requirement listed,
@@ -152,7 +152,9 @@ func revisionFindings(doc map[string]interface{}, claims []Claim) []string {
 			}
 		}
 		sort.Strings(missing)
-		out = append(out, missing...)
+		for _, text := range missing {
+			out = append(out, finding{noClaim, text})
+		}
 		unclaimed := 0
 		for key := range listed {
 			if _, cited := rows[key]; !cited {
@@ -160,7 +162,7 @@ func revisionFindings(doc map[string]interface{}, claims []Claim) []string {
 			}
 		}
 		if excluded, ok := number(coverage["excluded_not_applicable"]); !ok || big.NewRat(int64(unclaimed), 1).Cmp(excluded) > 0 {
-			out = append(out, fmt.Sprintf("requirements_covered lists %d requirement(s) no claim cites, but excluded_not_applicable is %v", unclaimed, coverage["excluded_not_applicable"]))
+			out = append(out, about(noClaim, "requirements_covered lists %d requirement(s) no claim cites, but excluded_not_applicable is %v", unclaimed, coverage["excluded_not_applicable"]))
 		}
 	}
 	return out
@@ -168,12 +170,12 @@ func revisionFindings(doc map[string]interface{}, claims []Claim) []string {
 
 // coverageFindings is the Python reference's coverage_findings: section
 // 7.1's rules over a coverage_report, which the schema cannot express.
-func coverageFindings(doc map[string]interface{}) []string {
+func coverageFindings(doc map[string]interface{}) []finding {
 	report, ok := doc["coverage_report"].(map[string]interface{})
 	if !ok {
 		return nil
 	}
-	var out []string
+	var out []finding
 	claims := map[string]map[string]interface{}{}
 	rawClaims, _ := doc["claims"].([]interface{})
 	for _, item := range rawClaims {
@@ -192,9 +194,9 @@ func coverageFindings(doc map[string]interface{}) []string {
 			claim, known := claims[name]
 			switch {
 			case !known:
-				out = append(out, fmt.Sprintf("%s: claim_ids names %q, which has no claim", ref, name))
+				out = append(out, about(noClaim, "%s: claim_ids names %q, which has no claim", ref, name))
 			case claim["requirement_ref"] != ref || claim["contract_ref"] != report["contract_ref"]:
-				out = append(out, fmt.Sprintf("%s: claim %q is for another requirement or contract", ref, name))
+				out = append(out, about(noClaim, "%s: claim %q is for another requirement or contract", ref, name))
 			}
 		}
 		distinct := map[string]bool{}
@@ -203,10 +205,10 @@ func coverageFindings(doc map[string]interface{}) []string {
 			src, _ := item.(map[string]interface{})
 			evidence, _ := src["evidence"].([]interface{})
 			if !sumEquals(src["record_count"], src["contemporaneous_count"], src["backfilled_count"]) {
-				out = append(out, fmt.Sprintf("%s/%v: contemporaneous + backfilled != record_count", ref, src["source"]))
+				out = append(out, about(noClaim, "%s/%v: contemporaneous + backfilled != record_count", ref, src["source"]))
 			}
 			if !equalsInt(src["record_count"], len(evidence)) {
-				out = append(out, fmt.Sprintf("%s/%v: evidence digests != record_count", ref, src["source"]))
+				out = append(out, about(noClaim, "%s/%v: evidence digests != record_count", ref, src["source"]))
 			}
 			for _, d := range evidence {
 				distinct[digestOf(d)] = true
@@ -223,13 +225,13 @@ func coverageFindings(doc map[string]interface{}) []string {
 			}
 		}
 		if counted.Cmp(big.NewRat(int64(len(distinct)), 1)) != 0 {
-			out = append(out, fmt.Sprintf("%s: independent_producers + correlated_records + unattributed_records != %d distinct records", ref, len(distinct)))
+			out = append(out, about(noClaim, "%s: independent_producers + correlated_records + unattributed_records != %d distinct records", ref, len(distinct)))
 		}
 		if (ind["producer_basis"] == "none") != equalsInt(ind["independent_producers"], 0) {
-			out = append(out, fmt.Sprintf("%s: producer_basis %v disagrees with independent_producers", ref, ind["producer_basis"]))
+			out = append(out, about(noClaim, "%s: producer_basis %v disagrees with independent_producers", ref, ind["producer_basis"]))
 		}
 		if met, _ := ind["met"].(bool); met != reached {
-			out = append(out, fmt.Sprintf("%s: independence.met is %t but %v producer(s) against %v required -- records from one producer correlate, they do not corroborate",
+			out = append(out, about(noClaim, "%s: independence.met is %t but %v producer(s) against %v required -- records from one producer correlate, they do not corroborate",
 				ref, met, ind["independent_producers"], ind["required_producers"]))
 		}
 		if row["status"] == "SATISFIED" {
@@ -259,7 +261,7 @@ func coverageFindings(doc map[string]interface{}) []string {
 		recomputes = recomputes && equalsInt(summary[key], want)
 	}
 	if !recomputes {
-		out = append(out, fmt.Sprintf("summary %v does not recompute; expected %v", report["summary"], expected))
+		out = append(out, about(noClaim, "summary %v does not recompute; expected %v", report["summary"], expected))
 	}
 	return out
 }
@@ -310,13 +312,13 @@ type recordIndex struct {
 // directRecords keys each record the bundle carries directly by its JSON
 // digest (section 4.1, the reference checkers' input); a record that cannot
 // be digested is a finding, reported once.
-func directRecords(records []map[string]interface{}) ([]Record, []string) {
+func directRecords(records []map[string]interface{}) ([]Record, []finding) {
 	out := make([]Record, 0, len(records))
-	var findings []string
+	var findings []finding
 	for i, record := range records {
 		digest, err := canonical.JSONDigest(record)
 		if err != nil {
-			findings = append(findings, fmt.Sprintf("records[%d] cannot be digested: %v", i, err))
+			findings = append(findings, about(noClaim, "records[%d] cannot be digested: %v", i, err))
 			continue
 		}
 		out = append(out, Record{Digest: digest, Payload: record})
@@ -329,13 +331,13 @@ func directRecords(records []map[string]interface{}) ([]Record, []string) {
 // disagree (two different payloads, or one withheld and one disclosed) are
 // a finding, never resolved by order, since keeping either could drop a
 // disclosed rebuttal or summary.
-func indexRecords(records []Record) (recordIndex, []string) {
+func indexRecords(records []Record) (recordIndex, []finding) {
 	index := recordIndex{byDigest: map[string]Record{}}
-	var out []string
+	var out []finding
 	first := map[string]int{}
 	for i, record := range records {
 		if record.Withheld && record.Payload != nil {
-			out = append(out, fmt.Sprintf("records[%d] (%s...) is marked withheld but carries a payload", i, prefix(record.Digest)))
+			out = append(out, about(noClaim, "records[%d] (%s...) is marked withheld but carries a payload", i, prefix(record.Digest)))
 			continue
 		}
 		seen, ok := index.byDigest[record.Digest]
@@ -346,7 +348,7 @@ func indexRecords(records []Record) (recordIndex, []string) {
 			continue
 		}
 		if seen.Withheld != record.Withheld || !jsonEqual(seen.Payload, record.Payload) {
-			out = append(out, fmt.Sprintf("records[%d] and records[%d] are both cited as %s... but disagree on its payload", first[record.Digest], i, prefix(record.Digest)))
+			out = append(out, about(noClaim, "records[%d] and records[%d] are both cited as %s... but disagree on its payload", first[record.Digest], i, prefix(record.Digest)))
 		}
 	}
 	return index, out
@@ -368,8 +370,8 @@ const counterpartyField = "book_id"
 // `acknowledges` link AGREED, else UNILATERAL. A link counts only from a
 // record whose book_id is present, differs from the Close's, and equals the
 // claim's named peer; a Close with no book_id accepts no linker.
-func closeFindings(doc map[string]interface{}, claims []Claim, records recordIndex) []string {
-	var out []string
+func closeFindings(doc map[string]interface{}, claims []Claim, records recordIndex) []finding {
+	var out []finding
 	byDigest, order := records.byDigest, records.order
 	for _, claim := range claims {
 		if claim.Type != TypeClose {
@@ -386,16 +388,16 @@ func closeFindings(doc map[string]interface{}, claims []Claim, records recordInd
 		}
 		for _, ref := range []struct{ field, digest string }{{"close_ref", c.Ref}, {"peer_close_ref", c.PeerRef}} {
 			if ref.digest != "" && !inEvidence[ref.digest] {
-				out = append(out, fmt.Sprintf("claims[%d].close.%s (%s...) does not resolve inside the claim's evidence[]", claim.Index, ref.field, prefix(ref.digest)))
+				out = append(out, about(claim.Index, "claims[%d].close.%s (%s...) does not resolve inside the claim's evidence[]", claim.Index, ref.field, prefix(ref.digest)))
 			}
 		}
 		cited, ok := byDigest[c.Ref]
 		if !ok {
-			out = append(out, fmt.Sprintf("claims[%d].close.close_ref names no record among the records supplied; its state cannot be recomputed", claim.Index))
+			out = append(out, about(claim.Index, "claims[%d].close.close_ref names no record among the records supplied; its state cannot be recomputed", claim.Index))
 			continue
 		}
 		if cited.Withheld {
-			out = append(out, fmt.Sprintf("claims[%d].close.close_ref names a record whose payload is withheld; its state cannot be recomputed", claim.Index))
+			out = append(out, about(claim.Index, "claims[%d].close.close_ref names a record whose payload is withheld; its state cannot be recomputed", claim.Index))
 			continue
 		}
 
@@ -429,11 +431,11 @@ func closeFindings(doc map[string]interface{}, claims []Claim, records recordInd
 			}
 		}
 		if derived != c.State {
-			out = append(out, fmt.Sprintf("claims[%d].close.close_state is asserted %s but the cited Close's counterparty links read %s", claim.Index, c.State, derived))
+			out = append(out, about(claim.Index, "claims[%d].close.close_state is asserted %s but the cited Close's counterparty links read %s", claim.Index, c.State, derived))
 			continue
 		}
 		if derived == "CONTESTED" && claim.Verdict == "met" {
-			out = append(out, fmt.Sprintf("claims[%d] is CONTESTED by the cited Close's inbound links but carries verdict `met` -- a contested Close never counts as met", claim.Index))
+			out = append(out, about(claim.Index, "claims[%d] is CONTESTED by the cited Close's inbound links but carries verdict `met` -- a contested Close never counts as met", claim.Index))
 		}
 		if derived == "AGREED" || derived == "CONTESTED" {
 			wanted := linkAcknowledges
@@ -441,7 +443,7 @@ func closeFindings(doc map[string]interface{}, claims []Claim, records recordInd
 				wanted = linkRebuts
 			}
 			if !linking[c.PeerRef][wanted] {
-				out = append(out, fmt.Sprintf("claims[%d].close.peer_close_ref is not the digest of a counterparty record carrying the `%s` link that makes this Close %s", claim.Index, wanted, derived))
+				out = append(out, about(claim.Index, "claims[%d].close.peer_close_ref is not the digest of a counterparty record carrying the `%s` link that makes this Close %s", claim.Index, wanted, derived))
 			}
 		}
 	}
@@ -460,8 +462,8 @@ const (
 // record_version. A digest cited twice is one citation. Each record is read
 // by what it discloses (section 4.1); a withheld one is checked only for its
 // presence.
-func calibrationFindings(claims []Claim, records recordIndex) []string {
-	var out []string
+func calibrationFindings(claims []Claim, records recordIndex) []finding {
+	var out []finding
 	for _, claim := range claims {
 		if claim.Type != TypeCalibration {
 			continue
@@ -475,7 +477,7 @@ func calibrationFindings(claims []Claim, records recordIndex) []string {
 			seen[digest] = true
 			record, ok := records.byDigest[digest]
 			if !ok {
-				out = append(out, fmt.Sprintf("claims[%d] cites %s..., which names no record among the records supplied; its kind cannot be read", claim.Index, prefix(digest)))
+				out = append(out, about(claim.Index, "claims[%d] cites %s..., which names no record among the records supplied; its kind cannot be read", claim.Index, prefix(digest)))
 				continue
 			}
 			if record.Withheld {
@@ -486,11 +488,11 @@ func calibrationFindings(claims []Claim, records recordIndex) []string {
 				summaries++
 			case humanRating:
 			default:
-				out = append(out, fmt.Sprintf("claims[%d] cites %s..., a record of kind %v; a calibration claim cites only %s and %s records", claim.Index, prefix(digest), kind, calibrationSummary, humanRating))
+				out = append(out, about(claim.Index, "claims[%d] cites %s..., a record of kind %v; a calibration claim cites only %s and %s records", claim.Index, prefix(digest), kind, calibrationSummary, humanRating))
 			}
 		}
 		if summaries != 1 {
-			out = append(out, fmt.Sprintf("claims[%d] cites %d %s record(s); a calibration claim cites exactly one", claim.Index, summaries, calibrationSummary))
+			out = append(out, about(claim.Index, "claims[%d] cites %d %s record(s); a calibration claim cites exactly one", claim.Index, summaries, calibrationSummary))
 		}
 	}
 	return out
