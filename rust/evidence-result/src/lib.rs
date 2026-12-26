@@ -247,7 +247,8 @@ impl Record {
 /// in-force claim sits in the bucket of its verdict and a later one in none;
 /// the claims of one requirement agree on `out_of_scope_allowed` and
 /// `applies_from`; the coverage counts and `not_yet_in_force` recompute from
-/// the claims; `requirements_covered` lists every claimed requirement and no
+/// the claims; every reconcile claim's sufficiency is the one its tallies
+/// give; `requirements_covered` lists every claimed requirement and no
 /// more unclaimed ones than `excluded_not_applicable`; a `coverage_report`'s
 /// rows and summary recompute; every close claim's state is recomputed from
 /// the inbound links of the records it cites; and every calibration claim
@@ -288,6 +289,7 @@ fn check(
     let (mut claims, mut findings) = rules::read_claims(doc);
     findings.extend(rules::revision_findings(doc, &mut claims));
     findings.extend(rules::coverage_findings(doc));
+    findings.extend(rules::reconcile_findings(&claims));
     if claims
         .iter()
         .any(|c| c.claim_type == TYPE_CLOSE || c.claim_type == TYPE_CALIBRATION)

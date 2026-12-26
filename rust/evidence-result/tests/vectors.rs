@@ -47,6 +47,15 @@ const CROSS_ELEMENT_NEGATIVES: &[(&str, &str)] = &[
     ("neg-calibration-without-summary", "claims[2] cites 0 calibration-summary/v1 record(s); a calibration claim cites exactly one"),
     ("neg-calibration-two-summaries", "claims[2] cites 2 calibration-summary/v1 record(s); a calibration claim cites exactly one"),
     ("neg-calibration-cites-other-record", "claims[2] cites 087f64cf513c..., a record of kind <nil>; a calibration claim cites only"),
+    ("neg-reconcile-sufficiency-gap-as-satisfied", "claims[1].sufficiency is asserted SATISFIED but the claim's tallies give GAP"),
+    ("neg-reconcile-sufficiency-gap-as-unknown", "claims[1].sufficiency is asserted UNKNOWN but the claim's tallies give GAP"),
+    ("neg-reconcile-sufficiency-gap-as-insufficient", "claims[1].sufficiency is asserted INSUFFICIENT but the claim's tallies give GAP"),
+    ("neg-reconcile-sufficiency-unknown-as-satisfied", "claims[1].sufficiency is asserted SATISFIED but the claim's tallies give UNKNOWN"),
+    ("neg-reconcile-sufficiency-unknown-as-gap", "claims[1].sufficiency is asserted GAP but the claim's tallies give UNKNOWN"),
+    ("neg-reconcile-sufficiency-unknown-as-insufficient", "claims[1].sufficiency is asserted INSUFFICIENT but the claim's tallies give UNKNOWN"),
+    ("neg-reconcile-sufficiency-satisfied-as-gap", "claims[1].sufficiency is asserted GAP but the claim's tallies give SATISFIED"),
+    ("neg-reconcile-sufficiency-satisfied-as-unknown", "claims[1].sufficiency is asserted UNKNOWN but the claim's tallies give SATISFIED"),
+    ("neg-reconcile-sufficiency-satisfied-as-insufficient", "claims[1].sufficiency is asserted INSUFFICIENT but the claim's tallies give SATISFIED"),
 ];
 
 /// Every `.json` case but the `.records.json` sidecars.
@@ -94,7 +103,7 @@ fn vectors_parity() {
             }
         }
     }
-    assert_eq!((positives, negatives, sidecars), (28, 81, 19));
+    assert_eq!((positives, negatives, sidecars), (29, 90, 19));
     for (name, _) in CROSS_ELEMENT_NEGATIVES {
         assert!(vectors().join(format!("{name}.json")).exists(), "{name}");
     }
@@ -439,4 +448,63 @@ fn applicability_as_of_decides_later() {
         .remove("applicability_as_of");
     let got = findings(validate(&doc, &records)).join("; ");
     assert!(got.contains("claim-2 (not_met) is in buckets []"), "{got}");
+}
+
+/// The sufficiency rule alone refuses each of its vectors.
+#[test]
+fn reconcile_sufficiency_vectors() {
+    let mut seen = 0;
+    for (name, finding) in CROSS_ELEMENT_NEGATIVES {
+        if !name.starts_with("neg-reconcile-sufficiency-") {
+            continue;
+        }
+        seen += 1;
+        let (doc, records) = load(name);
+        assert_eq!(findings(validate(&doc, &records)), [*finding], "{name}");
+    }
+    assert_eq!(seen, 9);
+}
+
+/// The sufficiency rule reads a tally exactly, whatever integer form the
+/// schema admits, and holds a later claim to its tallies (section 4.1).
+#[test]
+fn reconcile_sufficiency_follows_the_tallies() {
+    for (name, tally, value, derived) in [
+        (
+            "pos-example-org-reconcile-result",
+            "insufficient",
+            "1e100",
+            Some("GAP"),
+        ),
+        (
+            "pos-example-org-reconcile-result",
+            "unresolved",
+            "7.0",
+            Some("UNKNOWN"),
+        ),
+        (
+            "pos-example-org-reconcile-result",
+            "unresolved",
+            "0.0",
+            None,
+        ),
+        (
+            "pos-example-org-reconcile-later-result",
+            "insufficient",
+            "1",
+            Some("GAP"),
+        ),
+    ] {
+        let (mut doc, records) = load(name);
+        doc["claims"][1]["reconcile"]["tallies"][tally] = serde_json::from_str(value).unwrap();
+        let checked = validate(&doc, &records);
+        match derived {
+            None => assert!(checked.is_ok(), "{name} {tally} {value}"),
+            Some(derived) => assert_eq!(
+                findings(checked),
+                [format!("claims[1].sufficiency is asserted SATISFIED but the claim's tallies give {derived}")],
+                "{name} {tally} {value}"
+            ),
+        }
+    }
 }

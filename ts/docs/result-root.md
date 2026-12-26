@@ -369,6 +369,9 @@ carry it):
 - **`close_state`** -- the asserted state differs from what the
   counterparty links read (as before; the failure text now names each
   ignored link and why).
+- **`sufficiency`** -- a `reconcile` claim's asserted sufficiency differs
+  from the one its tallies give: `GAP` when `insufficient` is above 0, else
+  `UNKNOWN` when `unresolved` is, else `SATISFIED` (spec section 4.1).
 - **`peer_close_ref`** -- the state is AGREED or CONTESTED by the
   counterparty links, but `peer_close_ref` is not the record carrying that
   link. Previously a marker only; now a failure, as in #140's checker.

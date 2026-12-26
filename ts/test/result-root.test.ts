@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { bundleDigest, verifyBundle } from "../src/bundle.js";
@@ -328,6 +328,108 @@ describe("buildResultRoot", () => {
       recognized: false,
     });
     expect(result.claims[1]!.reconcile).toBeUndefined();
+  });
+
+  describe("a reconcile claim's sufficiency is the one its tallies give (spec section 4.1)", () => {
+    const DIR = new URL("../../vectors/evidence-result/", import.meta.url);
+    const load = (name: string) =>
+      JSON.parse(readFileSync(new URL(`${name}.json`, DIR), "utf8")) as Obj;
+    /** The bundle fixture with the vector's reconcile-1 as its third claim. */
+    async function withReconcile(vector: Obj, later = false) {
+      const source = fixture("result-root-bundle.json");
+      const document = resultOf(source);
+      const { type, sufficiency, verdict, reconcile } = (
+        vector.claims as Obj[]
+      )[1]!;
+      Object.assign((document.claims as Obj[])[2]!, {
+        type,
+        sufficiency,
+        verdict,
+        reconcile,
+        ...(later ? { applies_from: "9999-01-01" } : {}),
+      });
+      const aggregate = document.aggregate as Obj;
+      const claims = document.claims as Obj[];
+      const standing = later ? claims.slice(0, 2) : claims;
+      aggregate.buckets = Object.fromEntries(
+        ["met", "not_met", "not_evaluable"].map((bucket) => [
+          bucket,
+          standing.filter((c) => c.verdict === bucket).map((c) => c.id),
+        ]),
+      );
+      Object.assign(aggregate.coverage as Obj, {
+        evaluated_population: standing.length,
+        unknown_count: standing.filter((c) => c.sufficiency === "UNKNOWN")
+          .length,
+        ...(later ? { not_yet_in_force: 1 } : {}),
+      });
+      return buildResultRoot((await sealEvidenceBundle(source)).bundle);
+    }
+
+    const negatives = readdirSync(DIR)
+      .filter((name) => name.startsWith("neg-reconcile-sufficiency-"))
+      .map((name) => name.slice(0, -".json".length));
+
+    it("has a vector for each wrong pairing", () => {
+      expect(negatives).toHaveLength(9);
+    });
+
+    it.each(negatives)("%s fails the claim", async (name) => {
+      const [derived, asserted] = name
+        .slice("neg-reconcile-sufficiency-".length)
+        .toUpperCase()
+        .split("-AS-");
+      const result = await withReconcile(load(name));
+      expect(result.claims[2]).toMatchObject({
+        recognized: true,
+        failed: true,
+        failedOn: "sufficiency",
+        failure: `sufficiency mismatch: asserted ${asserted}, the claim's tallies give ${derived}`,
+      });
+      expect(result.bucketCounts.failed).toBe(1);
+      expect(result.coverage.evaluatedPopulation).toBe(3);
+      // the producer's bucket still lists it, so its count no longer matches
+      expect(result.countMismatches.map((m) => m.field)).toContain(
+        asserted === "SATISFIED" ? "buckets.not_met" : "buckets.not_evaluable",
+      );
+      // a failed claim's stated UNKNOWN is not counted as an unknown
+      const unknown = result.countMismatches.filter(
+        (m) => m.field === "unknown_count",
+      );
+      expect(unknown).toEqual(
+        asserted === "UNKNOWN"
+          ? [{ field: "unknown_count", stated: 1, recomputed: 0 }]
+          : [],
+      );
+    });
+
+    it.each([
+      "pos-example-org-reconcile-result",
+      "pos-example-org-reconcile-unresolved-result",
+    ])("%s stands", async (name) => {
+      const result = await withReconcile(load(name));
+      expect(result.claims[2]).toMatchObject({
+        recognized: true,
+        failed: false,
+      });
+      expect(result.countMismatches).toEqual([]);
+    });
+
+    it("a later claim is held to its tallies, and stays out of the population and verdict counts", async () => {
+      const result = await withReconcile(
+        load("neg-reconcile-sufficiency-gap-as-satisfied"),
+        true,
+      );
+      expect(result.claims[2]).toMatchObject({
+        later: true,
+        failed: true,
+        failedOn: "sufficiency",
+      });
+      expect(result.bucketCounts.failed).toBe(1);
+      expect(result.coverage.evaluatedPopulation).toBe(2);
+      expect(result.coverage.notYetInForce).toBe(1);
+      expect(result.countMismatches).toEqual([]);
+    });
   });
 
   it("recognizes a calibration claim, which carries no body (spec section 4.1)", async () => {

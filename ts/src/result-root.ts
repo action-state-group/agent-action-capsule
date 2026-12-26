@@ -205,8 +205,8 @@ export const CLOSE_CLAIM = "close";
  * The claim type whose `reconcile` body this module reads
  * (spec/evidence-result-v0.md section 4.1, normative): the six-state tally
  * of one join between this book and one peer over one period. The tallies
- * are carried as written; this module does not recompute sufficiency from
- * them.
+ * are carried as written, and a claim whose stated sufficiency is not the
+ * one they give is failed (see `reconcileSufficiency`).
  */
 export const RECONCILE_CLAIM = "reconcile";
 /**
@@ -336,7 +336,6 @@ export interface ResultClose {
   readonly ignored: readonly IgnoredCloseLink[];
 }
 
-/** Which rule failed a claim, for the row's `data-failed` attribute. */
 export interface ResultReconcile {
   readonly joinKey: string;
   readonly peer: string;
@@ -345,7 +344,9 @@ export interface ResultReconcile {
   readonly stateOfRecord: StateOfRecord;
 }
 
+/** Which rule failed a claim, for the row's `data-failed` attribute. */
 export type ClaimFailure =
+  | "sufficiency"
   | "close_state"
   | "evidence"
   | "peer_close_ref"
@@ -484,11 +485,14 @@ export interface ResultClaim {
   readonly reconcile?: ResultReconcile;
   /**
    * The claim FAILED verification (maintainer's second and third passes,
-   * 2026-09-28 / 2026-09-29): its close state, recomputed from this
-   * bundle's counterparty links, is not the state the Result asserts; or
-   * `close_ref` / `peer_close_ref` is not among the claim's `evidence[]`
-   * digests; or `peer_close_ref` is not the counterparty record carrying
-   * the link that makes the recomputed state. A failed claim's
+   * 2026-09-28 / 2026-09-29). A close claim fails when its close state,
+   * recomputed from this bundle's counterparty links, is not the state the
+   * Result asserts; or `close_ref` / `peer_close_ref` is not among the
+   * claim's `evidence[]` digests; or `peer_close_ref` is not the
+   * counterparty record carrying the link that makes the recomputed state.
+   * A reconcile claim fails when its sufficiency is not the one its tallies
+   * give, and a calibration claim when its cited records are not those its
+   * type allows (`failedOn` names the rule). A failed claim's
    * `sufficiency` and `verdict` are the producer's words and are never
    * drawn as the claim's; it is counted under `bucketCounts.failed`, never
    * under its stated verdict.
@@ -1188,8 +1192,8 @@ const countOf = (value: unknown): number =>
  * backs it, by construction). Pure, so a disagreement the partition gate
  * makes unreachable through `buildResultRoot` is still provable here.
  *
- * `failed` names the claims that failed verification (a close-state
- * mismatch; `ResultClaim.failed`). They stay in `evaluated_population` --
+ * `failed` names the claims that failed verification
+ * (`ResultClaim.failed`). They stay in `evaluated_population` --
  * the producer did evaluate them -- but contribute to no verdict count and
  * to no `unknown_count`: their sufficiency and verdict are withheld, and
  * they are counted under `bucketCounts.failed` instead. A producer's
@@ -1303,6 +1307,17 @@ function reconcileBody(raw: ObjectValue): ResultReconcile | undefined {
     ) as Record<ReconcileTallyKey, number>,
     stateOfRecord: state_of_record,
   };
+}
+
+/**
+ * The sufficiency a reconcile claim's tallies give (spec section 4.1):
+ * INSUFFICIENT > 0 is GAP, else UNRESOLVED > 0 is UNKNOWN, else SATISFIED.
+ */
+function reconcileSufficiency(
+  tallies: Readonly<Record<ReconcileTallyKey, number>>,
+): Sufficiency {
+  if (tallies.insufficient > 0) return "GAP";
+  return tallies.unresolved > 0 ? "UNKNOWN" : "SATISFIED";
 }
 
 /** A `close` body this module can read: a state in the vocabulary and a Close cited by digest. */
@@ -2050,6 +2065,13 @@ export async function buildResultRoot(input: unknown): Promise<ResultRoot> {
     if (type === CALIBRATION_CLAIM) {
       failure = calibrationFailure(evidence, cited);
       if (failure !== undefined) failedOn = "calibration";
+    }
+    if (reconcile !== undefined) {
+      const derived = reconcileSufficiency(reconcile.tallies);
+      if (raw.sufficiency !== derived) {
+        failedOn = "sufficiency";
+        failure = `sufficiency mismatch: asserted ${String(raw.sufficiency)}, the claim's tallies give ${derived}`;
+      }
     }
     if (close !== undefined) {
       const inEvidence = new Set(evidence.map((ref) => ref.digest));

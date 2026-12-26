@@ -64,17 +64,24 @@ means `requirement`, so every fixture above validates byte-unchanged) and a type
 (`reconcile` / `close`) bound to it. Base fields (`sufficiency`, `verdict`, `tier`, `grade`,
 coverage) keep their section 1–3 semantics on every type. Every positive keeps the untouched
 `claim-1` beside its typed claims, so the pre-existing shape is proven to coexist with each type in
-one `claims[]` array: the four close positives pair `claim-1` with one typed claim; the reconcile
-positive carries two (`reconcile-1` SATISFIED, `reconcile-2` GAP), because the sufficiency
-derivation needs both branches on one document:
+one `claims[]` array: the four close positives pair `claim-1` with one typed claim; the two reconcile
+positives carry two each (`reconcile-1` SATISFIED in one and UNKNOWN in the other, `reconcile-2`
+GAP), which together cover the three values the sufficiency derivation gives:
 
 | File | Typed claim | What it pins |
 |---|---|---|
-| `pos-example-org-reconcile-result.json` | `reconcile-1` (`refund-lands`): all six tallies populated (`matched 408 · a_only 2 · b_only 1 · conflicting 1 · insufficient 0 · unresolved 0`), `SATISFIED` / `not_met`; `reconcile-2` (`change-lands`): `insufficient 3` → `GAP` / `not_evaluable`, `analysis` carrier | the six-state tallies as counts, keyed as `schemas/judge/close-v1.json`'s `ReconcileTallies` keys them; the sufficiency-derivation rule (insufficient > 0 ⇒ GAP; else unresolved > 0 ⇒ UNKNOWN; else SATISFIED — documented in the schema, not enforced); `state_of_record: B` |
+| `pos-example-org-reconcile-result.json` | `reconcile-1` (`refund-lands`): all six tallies populated (`matched 408 · a_only 2 · b_only 1 · conflicting 1 · insufficient 0 · unresolved 0`), `SATISFIED` / `not_met`; `reconcile-2` (`change-lands`): `insufficient 3` → `GAP` / `not_evaluable`, `analysis` carrier | the six-state tallies as counts, keyed as `schemas/judge/close-v1.json`'s `ReconcileTallies` keys them; the sufficiency-derivation rule (insufficient > 0 ⇒ GAP; else unresolved > 0 ⇒ UNKNOWN; else SATISFIED — documented in the schema, checked by every gate); `state_of_record: B` |
 | `pos-example-org-close-agreed-result.json` | `close-1` `AGREED`, `close_ref` = digest of EXAMPLE-ORG's own Close, `peer: example-org-sor`, `peer_close_ref` = digest of the peer's acknowledging Close | AGREED carries the peer and its acknowledging record by digest; the state is recomputed from that record's `acknowledges` link |
 | `pos-example-org-close-unilateral-result.json` | `close-1` `UNILATERAL`, no `peer`, no `peer_close_ref` | UNILATERAL with nothing said about a counterparty — nothing on the row can read as agreement or dispute |
 | `pos-example-org-close-unilateral-named-peer-result.json` | `close-1` `UNILATERAL`, `peer: example-org-sor`, no `peer_close_ref` | UNILATERAL may name the peer it was closed against (`peer` / `peer_close_ref` are OPTIONAL on UNILATERAL, as `close-v1.json`'s unconditional `peer_close` has them; the Evidence Layer defines UNILATERAL only as "no corresponding `acknowledges` link exists yet"). Naming the peer is not agreeing with it: the row still carries no agreed affordance — `capsule-viewer`'s rule, pinned there |
 | `pos-example-org-close-contested-result.json` | `close-1` `CONTESTED`, `peer: example-org-sor`, `peer_close_ref` = digest of the peer's rebutting record; **`verdict: not_met`** (sufficiency `SATISFIED`), bucketed under `not_met` | CONTESTED (a `rebuts` link at the Close — the Evidence Layer's third Close state) carries the peer and its rebutting record by digest; it is its own state, never the agreed mark, never UNILATERAL's wording — and **never counts as met** (2026-09-28): while the rebuttal stands the clause is `not_met`. `close_state` on every close fixture is the state *read* from the Close's inbound links at build time, not asserted by the Close |
+| `pos-example-org-reconcile-unresolved-result.json` | `reconcile-1` with `unresolved 1` → `UNKNOWN` / `not_evaluable`, `unknown_count` 1 | the derivation's middle branch |
+
+Nine checker negatives, `neg-reconcile-sufficiency-<derived>-as-<asserted>.json`, hold every claim to
+that derivation: `reconcile-1`'s tallies give one of `GAP`, `UNKNOWN` and `SATISFIED`, and the claim
+asserts one of the other three `sufficiency` values, with its verdict, bucket and `unknown_count`
+made to match what it asserts. The `gap` ones have `unresolved` above 0 too, so `insufficient` must be
+read first. Mutant `trust_sufficiency` skips the recompute and accepts each.
 
 Negatives, each one field away from its positive, each with a mutant/load-bearing check:
 

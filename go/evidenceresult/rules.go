@@ -354,6 +354,34 @@ func indexRecords(records []Record) (recordIndex, []finding) {
 	return index, out
 }
 
+// reconcileFindings recomputes every reconcile claim's sufficiency from its
+// tallies (section 4.1): INSUFFICIENT > 0 gives GAP, else UNRESOLVED > 0
+// gives UNKNOWN, else SATISFIED. The tallies are the claim's own, so a later
+// claim (section 4.3) is held to them too.
+func reconcileFindings(claims []Claim) []finding {
+	var out []finding
+	for _, claim := range claims {
+		if claim.Reconcile == nil {
+			continue
+		}
+		positive := func(state string) bool {
+			n := claim.Reconcile.Tallies[state]
+			return n != nil && n.Sign() > 0
+		}
+		derived := "SATISFIED"
+		switch {
+		case positive("insufficient"):
+			derived = "GAP"
+		case positive("unresolved"):
+			derived = "UNKNOWN"
+		}
+		if claim.Sufficiency != derived {
+			out = append(out, about(claim.Index, "claims[%d].sufficiency is asserted %s but the claim's tallies give %s", claim.Index, claim.Sufficiency, derived))
+		}
+	}
+	return out
+}
+
 // The link types that make a Close's state (section 4.1).
 const (
 	linkAcknowledges = "acknowledges"

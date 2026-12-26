@@ -1221,6 +1221,40 @@ pos_example_org_applicability_in_force_result["claims"][0]["applies_from"] = "20
 # a year below 100 is a year like any other, never read as 19xx
 pos_example_org_applicability_in_force_result["claims"][1]["applies_from"] = "0099-01-01"
 
+
+
+def _reconcile_1_as(insufficient: int, unresolved: int, asserted: str) -> EvidenceResultDoc:
+    """The reconcile positive with reconcile-1's two non-finding tallies set
+    and `asserted` as its sufficiency; its verdict, presentation, bucket and
+    unknown_count follow `asserted`, so only section 4.1's derivation can
+    refuse the document."""
+    doc = _mutated(pos_example_org_reconcile_result)
+    claim = doc["claims"][1]
+    claim["reconcile"]["tallies"].update({"insufficient": insufficient, "unresolved": unresolved})
+    if asserted != "SATISFIED":
+        claim["sufficiency"] = asserted
+        claim["verdict"] = "not_evaluable"
+        claim["presentation"] = {
+            "kind": "analysis",
+            "status": "UNKNOWN" if asserted == "UNKNOWN" else "INSUFFICIENT",
+            "summary": "EXAMPLE-ORG reconcile refund-lands could not be evaluated for every row of the period.",
+        }
+        doc["aggregate"]["buckets"].update({"not_met": [], "not_evaluable": ["reconcile-1", "reconcile-2"]})
+        doc["aggregate"]["coverage"]["unknown_count"] = 1 if asserted == "UNKNOWN" else 0
+    return doc
+
+
+pos_example_org_reconcile_unresolved_result = _reconcile_1_as(0, 1, "UNKNOWN")
+
+# section 4.1's derivation: each value the tallies can give, asserted as each
+# of the other three. INSUFFICIENT comes first, so the gap ones have both.
+RECONCILE_SUFFICIENCY_NEGATIVES: dict[str, EvidenceResultDoc] = {
+    f"neg-reconcile-sufficiency-{derived.lower()}-as-{asserted.lower()}": _reconcile_1_as(*tallies, asserted)
+    for derived, tallies in {"GAP": (3, 2), "UNKNOWN": (0, 1), "SATISFIED": (0, 0)}.items()
+    for asserted in ("SATISFIED", "GAP", "UNKNOWN", "INSUFFICIENT")
+    if asserted != derived
+}
+
 # a requirement claim and a reconcile claim of one row, both later
 pos_example_org_reconcile_later_result = _mutated(pos_example_org_reconcile_result)
 _claims = pos_example_org_reconcile_later_result["claims"]
@@ -1801,6 +1835,9 @@ def main() -> int:
     write("neg-calibration-cites-other-record", neg_calibration_cites_other_record)
     write("neg-calibration-with-close-body", neg_calibration_with_close_body)
     write("neg-out-of-scope-on-calibration-claim", neg_out_of_scope_on_calibration_claim)
+    write("pos-example-org-reconcile-unresolved-result", pos_example_org_reconcile_unresolved_result)
+    for name, doc in RECONCILE_SUFFICIENCY_NEGATIVES.items():
+        write(name, doc)
     for name, doc in REASON_FIXTURES.items():
         write(name, doc)
     for name, doc in SUBJECT_BUNDLE_FIXTURES.items():

@@ -493,6 +493,37 @@ const LINK_REBUTS: &str = "rebuts";
 /// counterparty rule keys on it.
 const COUNTERPARTY_FIELD: &str = "book_id";
 
+/// Section 4.1: every reconcile claim's sufficiency is the one its tallies
+/// give: INSUFFICIENT > 0 is GAP, else UNRESOLVED > 0 is UNKNOWN, else
+/// SATISFIED. A later claim (section 4.3) is held to its tallies too.
+pub(crate) fn reconcile_findings(claims: &[CheckedClaim]) -> Vec<String> {
+    let mut out = Vec::new();
+    for claim in claims {
+        let Some(body) = &claim.reconcile else {
+            continue;
+        };
+        let positive = |state: &str| {
+            body.tallies
+                .get(state)
+                .is_some_and(|n| *n > BigUint::default())
+        };
+        let derived = if positive("insufficient") {
+            "GAP"
+        } else if positive("unresolved") {
+            "UNKNOWN"
+        } else {
+            "SATISFIED"
+        };
+        if claim.sufficiency != derived {
+            out.push(format!(
+                "claims[{}].sufficiency is asserted {} but the claim's tallies give {derived}",
+                claim.index, claim.sufficiency
+            ));
+        }
+    }
+    out
+}
+
 /// Every close claim's state recomputed from the inbound links at the Close
 /// it cites. Any counterparty `rebuts` link reads CONTESTED, else any
 /// counterparty `acknowledges` link AGREED, else UNILATERAL. A link counts

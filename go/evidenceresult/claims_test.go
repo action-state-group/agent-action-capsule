@@ -3,9 +3,11 @@
 package evidenceresult
 
 import (
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -122,5 +124,49 @@ func TestClaimAt(t *testing.T) {
 		"": noClaim, "/claims": noClaim, "/claims/": noClaim, "/claims/x": noClaim, "/aggregate/claims/1": noClaim,
 	} {
 		assert.Equal(t, want, claimAt(location), location)
+	}
+}
+
+// The sufficiency rule alone refuses each of its vectors, and names the claim.
+func TestReconcileSufficiencyVectors(t *testing.T) {
+	seen := 0
+	for _, name := range vectorCases(t) {
+		if !strings.HasPrefix(name, "neg-reconcile-sufficiency-") {
+			continue
+		}
+		seen++
+		doc, records := load(t, name)
+		_, err := Check(doc, records)
+		refused := refusal(t, err)
+		assert.Equal(t, []string{crossElementNegatives[name]}, refused.Findings, name)
+		assert.Equal(t, []int{1}, refused.Claims, name)
+	}
+	assert.Equal(t, 9, seen)
+}
+
+// The sufficiency rule reads a tally exactly, whatever integer form the
+// schema admits, and holds a later claim to its tallies (section 4.1).
+func TestReconcileSufficiency(t *testing.T) {
+	for _, tc := range []struct {
+		name, tally, value, derived string
+	}{
+		{"pos-example-org-reconcile-result", "insufficient", "1e100", "GAP"},
+		{"pos-example-org-reconcile-result", "unresolved", "7.0", "UNKNOWN"},
+		{"pos-example-org-reconcile-result", "unresolved", "0.0", ""},
+		{"pos-example-org-reconcile-later-result", "insufficient", "1", "GAP"},
+	} {
+		t.Run(tc.name+" "+tc.tally+" "+tc.value, func(t *testing.T) {
+			doc, records := load(t, tc.name)
+			claim := doc["claims"].([]interface{})[1].(map[string]interface{})
+			claim["reconcile"].(map[string]interface{})["tallies"].(map[string]interface{})[tc.tally] = json.Number(tc.value)
+			_, err := Check(doc, records)
+			if tc.derived == "" {
+				require.NoError(t, err)
+				return
+			}
+			refused := refusal(t, err)
+			assert.Equal(t, []string{"claims[1].sufficiency is asserted SATISFIED but the claim's tallies give " + tc.derived}, refused.Findings)
+			assert.Equal(t, []int{1}, refused.Claims)
+		})
 	}
 }
