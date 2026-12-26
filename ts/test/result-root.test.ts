@@ -37,7 +37,7 @@ import {
   reportSealedDay,
   reportState,
 } from "../src/outcome-report.js";
-import { jsonDigest, sha256Hex } from "../src/json.js";
+import { JcsFloatError, jsonDigest, sha256Hex } from "../src/json.js";
 import { computeCapsuleId } from "../src/verify.js";
 import { sealEvidenceBundle, TEST_KEYS } from "./helpers/sealed-bundle.js";
 
@@ -265,6 +265,7 @@ describe("buildResultRoot", () => {
     expect(result.claims[1]).toMatchObject({
       type: "7",
       recognized: false,
+      failed: false,
       verdict: "not_met",
     });
     expect(result.claims[2]).toMatchObject({
@@ -276,7 +277,7 @@ describe("buildResultRoot", () => {
     });
   });
 
-  it("reads a reconcile claim's body and recognizes it; a malformed body stays unrecognized", async () => {
+  it("reads a reconcile claim's body and recognizes it; a malformed body stays unrecognized and fails", async () => {
     // reconcile-2's body from the reconcile positive vector: insufficient 3, so GAP
     const vector = JSON.parse(
       readFileSync(
@@ -322,10 +323,11 @@ describe("buildResultRoot", () => {
         stateOfRecord: "B",
       },
     });
-    // a tally missing: the row is kept, unrecognized, with no body
+    // a tally missing: the row is kept, unrecognized, with no body, and fails
     expect(result.claims[1]).toMatchObject({
       type: "reconcile",
       recognized: false,
+      failed: true,
     });
     expect(result.claims[1]!.reconcile).toBeUndefined();
   });
@@ -334,6 +336,7 @@ describe("buildResultRoot", () => {
     const DIR = new URL("../../vectors/evidence-result/", import.meta.url);
     const load = (name: string) =>
       JSON.parse(readFileSync(new URL(`${name}.json`, DIR), "utf8")) as Obj;
+    const talliesOf = (claim: Obj) => (claim.reconcile as Obj).tallies as Obj;
     /** The bundle fixture with the vector's reconcile-1 as its third claim. */
     async function withReconcile(vector: Obj, later = false) {
       const source = fixture("result-root-bundle.json");
@@ -342,10 +345,10 @@ describe("buildResultRoot", () => {
         vector.claims as Obj[]
       )[1]!;
       Object.assign((document.claims as Obj[])[2]!, {
-        type,
+        ...(type === undefined ? {} : { type }),
         sufficiency,
         verdict,
-        reconcile,
+        ...(reconcile === undefined ? {} : { reconcile }),
         ...(later ? { applies_from: "9999-01-01" } : {}),
       });
       const aggregate = document.aggregate as Obj;
@@ -413,6 +416,89 @@ describe("buildResultRoot", () => {
         failed: false,
       });
       expect(result.countMismatches).toEqual([]);
+    });
+
+    it.each<[string, (claim: Obj) => void]>([
+      ["a missing tally", (c) => delete talliesOf(c).unresolved],
+      ["a string tally", (c) => (talliesOf(c).insufficient = "0")],
+      ["a negative tally", (c) => (talliesOf(c).insufficient = -1)],
+      ["no tallies", (c) => delete (c.reconcile as Obj).tallies],
+      ["no body", (c) => delete c.reconcile],
+    ])("%s fails the claim: it cannot be checked", async (_, edit) => {
+      const vector = load("neg-reconcile-sufficiency-gap-as-satisfied");
+      const claim = (vector.claims as Obj[])[1]!;
+      claim.verdict = "met";
+      edit(claim);
+      const result = await withReconcile(vector);
+      expect(result.claims[2]).toMatchObject({
+        type: "reconcile",
+        recognized: false,
+        failed: true,
+        failedOn: "sufficiency",
+        failure:
+          "tallies cannot be read: the claim's reconcile body is absent or malformed",
+      });
+      expect(result.claims[2]!.reconcile).toBeUndefined();
+      expect(result.bucketCounts).toMatchObject({ met: 1, failed: 1 });
+      expect(result.countMismatches).toContainEqual({
+        field: "buckets.met",
+        stated: 2,
+        recomputed: 1,
+      });
+    });
+
+    it("a fractional tally cannot be sealed: no canonical form holds one", async () => {
+      const vector = load("pos-example-org-reconcile-result");
+      talliesOf((vector.claims as Obj[])[1]!).unresolved = 0.5;
+      await expect(withReconcile(vector)).rejects.toThrow(JcsFloatError);
+    });
+
+    it.each(["requirement", undefined])(
+      "a reconcile body on a claim of type %s fails it, consistent or not",
+      async (type) => {
+        const vector = load("neg-reconcile-sufficiency-gap-as-satisfied");
+        const claim = (vector.claims as Obj[])[1]!;
+        claim.verdict = "met";
+        if (type === undefined) delete claim.type;
+        else claim.type = type;
+        const result = await withReconcile(vector);
+        expect(result.claims[2]).toMatchObject({
+          failed: true,
+          failedOn: "sufficiency",
+          failure: `a ${type ?? "requirement"} claim carries a reconcile body, which only a reconcile claim has`,
+        });
+        expect(result.bucketCounts).toMatchObject({ met: 1, failed: 1 });
+      },
+    );
+
+    it("reports the first rule that fails the claim", async () => {
+      // a calibration claim that cites no summary, carrying both other bodies
+      const vector = load("neg-reconcile-sufficiency-gap-as-satisfied");
+      const source = fixture("result-root-bundle.json");
+      const claim = (resultOf(source).claims as Obj[])[2]!;
+      Object.assign(claim, {
+        type: "calibration",
+        reconcile: (vector.claims as Obj[])[1]!.reconcile,
+        close: {},
+      });
+      const failedOn = async () =>
+        (await buildResultRoot((await sealEvidenceBundle(source)).bundle))
+          .claims[2]!.failedOn;
+      expect(await failedOn()).toBe("calibration");
+      claim.type = "requirement";
+      expect(await failedOn()).toBe("sufficiency");
+      delete claim.reconcile;
+      expect(await failedOn()).toBe("close_state");
+    });
+
+    it("a reconcile body on a claim of an unknown type is left to a later schema", async () => {
+      const vector = load("neg-reconcile-sufficiency-gap-as-satisfied");
+      (vector.claims as Obj[])[1]!.type = "adjudication";
+      expect((await withReconcile(vector)).claims[2]).toMatchObject({
+        type: "adjudication",
+        recognized: false,
+        failed: false,
+      });
     });
 
     it("a later claim is held to its tallies, and stays out of the population and verdict counts", async () => {
@@ -1580,15 +1666,45 @@ describe("headline values are recomputed, never taken on the producer's word", (
       });
     });
 
-    it("a close claim with a body this module cannot read stays an unrecognized row, never a state", async () => {
+    it("a close body on a claim without the close type fails it", async () => {
       const source = fixture("result-root-close-bundle.json");
-      closeClaim(source).close_state = "SETTLED";
-      const claim = (
-        await buildResultRoot((await sealEvidenceBundle(source)).bundle)
-      ).claims[1]!;
-      expect(claim).toMatchObject({ type: "close", recognized: false });
-      expect(claim.close).toBeUndefined();
+      delete (resultOf(source).claims as Obj[])[1]!.type;
+      const result = await buildResultRoot(
+        (await sealEvidenceBundle(source)).bundle,
+      );
+      expect(result.claims[1]).toMatchObject({
+        type: "requirement",
+        failed: true,
+        failedOn: "close_state",
+      });
+      expect(result.bucketCounts).toMatchObject({ met: 1, failed: 1 });
     });
+
+    it.each<[string, (source: Obj) => void]>([
+      ["an unknown state", (s) => (closeClaim(s).close_state = "SETTLED")],
+      ["no close_ref", (s) => delete closeClaim(s).close_ref],
+      ["no body", (s) => delete (resultOf(s).claims as Obj[])[1]!.close],
+    ])(
+      "a close claim with %s stays an unrecognized row, never a state, and fails",
+      async (_, edit) => {
+        const source = fixture("result-root-close-bundle.json");
+        edit(source);
+        const result = await buildResultRoot(
+          (await sealEvidenceBundle(source)).bundle,
+        );
+        const claim = result.claims[1]!;
+        expect(claim).toMatchObject({
+          type: "close",
+          recognized: false,
+          failed: true,
+          failedOn: "close_state",
+          failure:
+            "close_state cannot be read: the claim's close body is absent or malformed",
+        });
+        expect(claim.close).toBeUndefined();
+        expect(result.bucketCounts).toMatchObject({ met: 1, failed: 1 });
+      },
+    );
   });
 });
 

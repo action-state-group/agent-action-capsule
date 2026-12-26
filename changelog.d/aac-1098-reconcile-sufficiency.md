@@ -6,4 +6,6 @@
   - Go: `evidenceresult.Check`, and every function that runs it, refuses the Result and names the claim.
   - TypeScript: `buildResultRoot` marks the claim `failed` and counts it under `failed`, not under its
     stated verdict. `ClaimFailure` has a new member, `"sufficiency"`, which an exhaustive `switch` over
-    it must handle.
+    it must handle. A `reconcile` or `close` claim whose body cannot be read, for example with a tally
+    missing, now fails too, and so does a claim of another known type that carries such a body. Before,
+    its stated verdict was counted.

@@ -154,7 +154,7 @@ together.
 |---|---|---|---|
 | `vectors/evidence-result/` | `spec/evidence-result-v0.md` (including `plan_ref`, `dataset_ref`, `reason`, `subject_bundle` and `applicability_as_of`) | evaluate, report | 119 |
 | `vectors/profiles/` | host-principal and Evidence Contract profiles (illustrative) | record, evaluate | 10 |
-| `vectors/result-root/` | the Result-root gate for `spec/evidence-result-v0.md` roots, as `ts/docs/result-root.md` states it (two carriers, one headline document) | report | 34 |
+| `vectors/result-root/` | the Result-root gate for `spec/evidence-result-v0.md` roots, as `ts/docs/result-root.md` states it (two carriers, one headline document) | report | 36 |
 | `vectors/adapters/x402/` | `spec/adapters/x402-v0.md` | verify | 2 |
 | `vectors/adapters/ucp/` | `spec/adapters/ucp-v0.md` §3 | verify | 2 |
 | `vectors/ucp-extension/` | none: non-normative example (the UCP extension design note, `docs/interop/ucp-extension.md` §12, version 2026-12-16: UCP and ACP purchases, proof files, the merchant card, a 2026-12-06 deal) | record, verify | 10 |

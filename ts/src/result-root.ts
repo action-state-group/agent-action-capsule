@@ -218,6 +218,13 @@ export const RECONCILE_CLAIM = "reconcile";
  * `calibrationFailure`).
  */
 export const CALIBRATION_CLAIM = "calibration";
+/** The claim types of this schema revision; any other renders as unrecognized. */
+const KNOWN_CLAIM_TYPES: ReadonlySet<string> = new Set([
+  REQUIREMENT_CLAIM,
+  RECONCILE_CLAIM,
+  CLOSE_CLAIM,
+  CALIBRATION_CLAIM,
+]);
 /** The six tally keys, keyed as schemas/judge/close-v1.json keys them. */
 export const RECONCILE_TALLY_KEYS = Object.freeze([
   "matched",
@@ -435,8 +442,9 @@ export interface ResultClaim {
   readonly id: string;
   /**
    * The claim `type` as written, or `requirement` when absent. `recognized`
-   * is false for any other value: the row is still built, with its axes, and
-   * the view labels it `unrecognized`.
+   * is false for any other value, and for a `close` or `reconcile` claim
+   * whose body this module cannot read (which is also `failed`): the row is
+   * still built, with its axes, and the view labels it `unrecognized`.
    */
   readonly type: string;
   readonly recognized: boolean;
@@ -491,8 +499,10 @@ export interface ResultClaim {
    * claim's `evidence[]` digests; or `peer_close_ref` is not the
    * counterparty record carrying the link that makes the recomputed state.
    * A reconcile claim fails when its sufficiency is not the one its tallies
-   * give, and a calibration claim when its cited records are not those its
-   * type allows (`failedOn` names the rule). A failed claim's
+   * give. A close or reconcile claim whose body cannot be read fails too, as
+   * does a claim that carries the body of another type. A calibration claim
+   * fails when its cited records are not those its type allows (`failedOn`
+   * names the rule). A failed claim's
    * `sufficiency` and `verdict` are the producer's words and are never
    * drawn as the claim's; it is counted under `bucketCounts.failed`, never
    * under its stated verdict.
@@ -1812,7 +1822,8 @@ function calibrationFailure(
  * `validateEvidenceResult` -- in book form the findings are rooted at
  * `agent_input.statement`, so the error names the statement. Never throws
  * for a claim it does not understand: an unknown claim `type` is carried as
- * `recognized: false`, and a claim whose evidence is not in the bundle is
+ * `recognized: false`, a `close` or `reconcile` claim whose body cannot be
+ * read is carried as `recognized: false` and `failed`, and a claim whose evidence is not in the bundle is
  * carried as `unsupported`.
  */
 export async function buildResultRoot(
@@ -2060,17 +2071,51 @@ export async function buildResultRoot(input: unknown): Promise<ResultRoot> {
     //                   state, so an asserted AGREED over it fails here).
     //   peer_close_ref: the record it names is not the counterparty
     //                   record carrying the link that makes the state.
-    let failedOn: ClaimFailure | undefined;
-    let failure: string | undefined;
+    // The first rule that fails the claim is the one it reports.
+    const failures: { on: ClaimFailure; why: string }[] = [];
+    const fail = (on: ClaimFailure, why: string) => failures.push({ on, why });
     if (type === CALIBRATION_CLAIM) {
-      failure = calibrationFailure(evidence, cited);
-      if (failure !== undefined) failedOn = "calibration";
+      const why = calibrationFailure(evidence, cited);
+      if (why !== undefined) fail("calibration", why);
+    }
+    // A body on a claim whose type has no such body (the schema's type to
+    // body binding): dropping the `type` must not avoid the body's check.
+    // A type this module does not know is left to a later schema.
+    if (KNOWN_CLAIM_TYPES.has(type)) {
+      if (type !== RECONCILE_CLAIM && Object.hasOwn(raw, "reconcile")) {
+        fail(
+          "sufficiency",
+          `a ${type} claim carries a reconcile body, which only a reconcile claim has`,
+        );
+      }
+      if (type !== CLOSE_CLAIM && Object.hasOwn(raw, "close")) {
+        fail(
+          "close_state",
+          `a ${type} claim carries a close body, which only a close claim has`,
+        );
+      }
+    }
+    // A body this module cannot read cannot be checked, so the claim fails:
+    // leaving out one tally must not avoid the check on the tallies.
+    if (type === RECONCILE_CLAIM && reconcile === undefined) {
+      fail(
+        "sufficiency",
+        "tallies cannot be read: the claim's reconcile body is absent or malformed",
+      );
+    }
+    if (type === CLOSE_CLAIM && body === undefined) {
+      fail(
+        "close_state",
+        "close_state cannot be read: the claim's close body is absent or malformed",
+      );
     }
     if (reconcile !== undefined) {
       const derived = reconcileSufficiency(reconcile.tallies);
       if (raw.sufficiency !== derived) {
-        failedOn = "sufficiency";
-        failure = `sufficiency mismatch: asserted ${String(raw.sufficiency)}, the claim's tallies give ${derived}`;
+        fail(
+          "sufficiency",
+          `sufficiency mismatch: asserted ${String(raw.sufficiency)}, the claim's tallies give ${derived}`,
+        );
       }
     }
     if (close !== undefined) {
@@ -2082,25 +2127,32 @@ export async function buildResultRoot(input: unknown): Promise<ResultRoot> {
         ] as const
       ).filter(([, digest]) => digest !== undefined && !inEvidence.has(digest));
       if (outside.length > 0) {
-        failedOn = "evidence";
-        failure = outside
-          .map(
-            ([field, digest]) =>
-              `${field} ${digest} is not among the claim's evidence[] digests`,
-          )
-          .join("; ");
+        fail(
+          "evidence",
+          outside
+            .map(
+              ([field, digest]) =>
+                `${field} ${digest} is not among the claim's evidence[] digests`,
+            )
+            .join("; "),
+        );
       } else if (close.stateMismatch) {
-        failedOn = "close_state";
         const why =
           close.ignored.length === 0
             ? ""
             : ` (ignored ${close.ignored.map((link) => `${link.type} from ${link.recordId}: ${link.reason}`).join("; ")})`;
-        failure = `close_state mismatch: asserted ${close.asserted}, the cited Close's links read ${close.state}${why}`;
+        fail(
+          "close_state",
+          `close_state mismatch: asserted ${close.asserted}, the cited Close's links read ${close.state}${why}`,
+        );
       } else if (close.peerRefMismatch) {
-        failedOn = "peer_close_ref";
-        failure = `peer_close_ref ${close.peerCloseRef ?? "(absent)"} is not the counterparty record carrying the ${close.state === "AGREED" ? "acknowledges" : "rebuts"} link that makes this Close ${close.state}`;
+        fail(
+          "peer_close_ref",
+          `peer_close_ref ${close.peerCloseRef ?? "(absent)"} is not the counterparty record carrying the ${close.state === "AGREED" ? "acknowledges" : "rebuts"} link that makes this Close ${close.state}`,
+        );
       }
     }
+    const failed = failures[0];
     claims.push({
       id: raw.id as string,
       type,
@@ -2161,9 +2213,10 @@ export async function buildResultRoot(input: unknown): Promise<ResultRoot> {
       },
       ...(close === undefined ? {} : { close }),
       ...(reconcile === undefined ? {} : { reconcile }),
-      failed: failure !== undefined,
-      ...(failure === undefined ? {} : { failure }),
-      ...(failedOn === undefined ? {} : { failedOn }),
+      failed: failed !== undefined,
+      ...(failed === undefined
+        ? {}
+        : { failure: failed.why, failedOn: failed.on }),
     });
   }
 

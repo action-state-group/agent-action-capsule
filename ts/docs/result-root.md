@@ -292,10 +292,10 @@ over one standing `met` claim reads as `met: 1 count mismatch` with the
 stated two on the marker. A relabelled-AGREED close therefore never
 contributes to `met`; `test/result-root.test.ts` and
 `test/result-root-view.test.ts` pin the claim, its Close and the counts
-(capsule-viewer's tests pin the row, the drill-down and the headings). Only a state mismatch fails a claim: a `peer_close_ref`
-that is not the linking record is marked (`peerRefMismatch`), and a Close
-absent from the bundle is `producer-asserted` -- neither is a failure,
-since neither contradicts the state.
+(capsule-viewer's tests pin the row, the drill-down and the headings). A
+Close absent from the bundle is `producer-asserted`, which is not a failure,
+since it does not contradict the state. The other rules that fail a claim
+are listed in the next section.
 
 **On "not met: none".** A producer's empty `not_met` bucket over a
 `not_met` claim is refused by the partition gate before anything renders
@@ -372,6 +372,12 @@ carry it):
 - **`sufficiency`** -- a `reconcile` claim's asserted sufficiency differs
   from the one its tallies give: `GAP` when `insufficient` is above 0, else
   `UNKNOWN` when `unresolved` is, else `SATISFIED` (spec section 4.1).
+- **A body that cannot be read** -- a `reconcile` claim with a missing or
+  malformed tally, or no body, fails on `sufficiency`; a `close` claim with
+  no readable `close_state` and `close_ref` fails on `close_state`. The row
+  stays unrecognized. A claim of another known type that carries one of these
+  bodies, for example with its `type` left out, fails the same way. A claim
+  of a type this module does not know does not fail for it.
 - **`peer_close_ref`** -- the state is AGREED or CONTESTED by the
   counterparty links, but `peer_close_ref` is not the record carrying that
   link. Previously a marker only; now a failure, as in #140's checker.
