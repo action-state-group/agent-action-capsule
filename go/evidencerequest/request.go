@@ -190,9 +190,10 @@ type Request struct {
 	Nonce      string
 	Route      string
 	// Profile is the profile identifier the request names. A requester
-	// following the profile sets it to ProfileID. "" is a request under ER
-	// alone, which a responder of the profile refuses (§3.3 step 2,
-	// ParseProfileRequest).
+	// following the profile sets it to ProfileID. "" is a request with no
+	// profile member, under ER alone, which a responder of the profile refuses
+	// (§3.3 step 2, ParseProfileRequest). A member present as the empty string
+	// is not that: ParseRequest refuses it (§3.3 step 4).
 	Profile string
 }
 
@@ -383,8 +384,9 @@ func ParseRequest(m Message) RequestCheck {
 		out.Why = "coverage carries other than exactly one of expected_pin or min_freshness"
 		return out
 	}
-	// Step 5: a profile this responder does not implement (§3.3 step 4).
-	if out.Request.Profile != "" && !slices.Contains(supportedProfiles, out.Request.Profile) {
+	// Step 5: a profile this responder does not implement (§3.3 step 4). One
+	// present as "" is such an identifier, not an absent member.
+	if _, named := fields["profile"]; named && !slices.Contains(supportedProfiles, out.Request.Profile) {
 		return RequestCheck{Reason: ReasonRequestMalformed, Why: "profile is not supported", Detail: "profiles supported: " + strings.Join(supportedProfiles, ", ")}
 	}
 	return out
