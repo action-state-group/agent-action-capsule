@@ -184,24 +184,43 @@ type oracleRequest struct {
 }
 
 type walkNodeResult struct {
-	Label string      `json:"label"`
-	Res   canonResult `json:"res"`
+	Label string      `json:"label,omitempty"`
+	Res   canonResult `json:"res,omitempty"`
+	Done  bool        `json:"done,omitempty"`
+	Err   string      `json:"err,omitempty"`
 }
 
 type oracleResponse struct {
-	Err   string           `json:"err,omitempty"`
-	Res   canonResult      `json:"res,omitempty"`
-	Nodes []walkNodeResult `json:"nodes,omitempty"`
-	Names []string         `json:"names,omitempty"`
+	Err   string      `json:"err,omitempty"`
+	Res   canonResult `json:"res,omitempty"`
+	Names []string    `json:"names,omitempty"`
+}
+
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 type oracleClient struct {
-	mu      sync.Mutex
-	cmd     *exec.Cmd
-	stdin   io.WriteCloser
-	w       *bufio.Writer
-	scanner *bufio.Scanner
-	stderr  bytes.Buffer
+	mu     sync.Mutex
+	cmd    *exec.Cmd
+	stdin  io.WriteCloser
+	stdout io.ReadCloser
+	w      *bufio.Writer
+	dec    *json.Decoder
+	stderr lockedBuffer
 }
 
 func startOracleClient(tb testing.TB) *oracleClient {
@@ -222,9 +241,9 @@ func startOracleClient(tb testing.TB) *oracleClient {
 		tb.Fatal(err)
 	}
 	c.stdin = stdin
+	c.stdout = stdout
 	c.w = bufio.NewWriterSize(stdin, 64*1024)
-	c.scanner = bufio.NewScanner(stdout)
-	c.scanner.Buffer(make([]byte, 0, 1024*1024), 64*1024*1024)
+	c.dec = json.NewDecoder(bufio.NewReaderSize(stdout, 64*1024))
 	return c
 }
 
@@ -239,16 +258,18 @@ func (c *oracleClient) close() {
 		_ = c.stdin.Close()
 		c.stdin = nil
 	}
+	if c.stdout != nil {
+		_ = c.stdout.Close()
+		c.stdout = nil
+	}
 	if c.cmd != nil {
 		_ = c.cmd.Wait()
 		c.cmd = nil
 	}
 }
 
-func (c *oracleClient) call(tb testing.TB, req oracleRequest) oracleResponse {
+func (c *oracleClient) sendRequestLocked(tb testing.TB, req oracleRequest) {
 	tb.Helper()
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	b, err := json.Marshal(req)
 	if err != nil {
 		tb.Fatal(err)
@@ -262,17 +283,54 @@ func (c *oracleClient) call(tb testing.TB, req oracleRequest) oracleResponse {
 	if err := c.w.Flush(); err != nil {
 		tb.Fatalf("oracle flush: %v (stderr: %s)", err, c.stderr.String())
 	}
-	if !c.scanner.Scan() {
-		tb.Fatalf("oracle EOF: scanErr=%v stderr=%s", c.scanner.Err(), c.stderr.String())
-	}
+}
+
+func (c *oracleClient) call(tb testing.TB, req oracleRequest) oracleResponse {
+	tb.Helper()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.sendRequestLocked(tb, req)
 	var resp oracleResponse
-	if err := json.Unmarshal(c.scanner.Bytes(), &resp); err != nil {
-		tb.Fatalf("oracle decode response: %v (line=%q)", err, string(c.scanner.Bytes()))
+	if err := c.dec.Decode(&resp); err != nil {
+		tb.Fatalf("oracle decode response: %v (stderr: %s)", err, c.stderr.String())
 	}
 	if resp.Err != "" {
 		tb.Fatalf("oracle error for %+v: %s", req, resp.Err)
 	}
 	return resp
+}
+
+func (c *oracleClient) compareFileWalk(tb testing.TB, path, rel string, root interface{}) int {
+	tb.Helper()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.sendRequestLocked(tb, oracleRequest{Mode: "file_walk", Path: path})
+	nodes := 0
+	walkSubNodes(root, rel, func(label string, node interface{}) {
+		var want walkNodeResult
+		if err := c.dec.Decode(&want); err != nil {
+			tb.Fatalf("%s: oracle stream decode at node %d (%s): %v (stderr: %s)", rel, nodes, label, err, c.stderr.String())
+		}
+		if want.Err != "" {
+			tb.Fatalf("%s: oracle error: %s", rel, want.Err)
+		}
+		if want.Done {
+			tb.Fatalf("%s: oracle ended early at node %d (%s)", rel, nodes, label)
+		}
+		assertCanonResultEqual(tb, label, want.Res, evalCurrent(node))
+		nodes++
+	})
+	var tail walkNodeResult
+	if err := c.dec.Decode(&tail); err != nil {
+		tb.Fatalf("%s: oracle stream sentinel decode after %d nodes: %v (stderr: %s)", rel, nodes, err, c.stderr.String())
+	}
+	if tail.Err != "" {
+		tb.Fatalf("%s: oracle error: %s", rel, tail.Err)
+	}
+	if !tail.Done {
+		tb.Fatalf("%s: oracle emitted extra node %q after local walk finished at %d nodes", rel, tail.Label, nodes)
+	}
+	return nodes
 }
 
 func classifyErr(err error) errInfo {
@@ -372,12 +430,9 @@ func decodeSingleJSON(data []byte) (interface{}, error) {
 }
 
 func walkSubNodes(root interface{}, rootLabel string, fn func(label string, v interface{})) {
-	var walk func(cur interface{}, label string, depth int)
-	walk = func(cur interface{}, label string, depth int) {
+	var walk func(cur interface{}, label string)
+	walk = func(cur interface{}, label string) {
 		fn(label, cur)
-		if depth >= 6 {
-			return
-		}
 		switch x := cur.(type) {
 		case map[string]interface{}:
 			ks := make([]string, 0, len(x))
@@ -386,18 +441,15 @@ func walkSubNodes(root interface{}, rootLabel string, fn func(label string, v in
 			}
 			slices.SortFunc(ks, cmp.Compare)
 			for _, k := range ks {
-				walk(x[k], label+"."+k, depth+1)
+				walk(x[k], label+"."+k)
 			}
 		case []interface{}:
 			for i, elem := range x {
-				if i >= 8 {
-					break
-				}
-				walk(elem, fmt.Sprintf("%s[%d]", label, i), depth+1)
+				walk(elem, fmt.Sprintf("%s[%d]", label, i))
 			}
 		}
 	}
-	walk(root, rootLabel, 0)
+	walk(root, rootLabel)
 }
 
 func classifySkippedNonJSON(rel string) (string, bool) {
@@ -573,6 +625,16 @@ func TestDifferentialAgainstReleasedModule(t *testing.T) {
 					return walkErr
 				}
 				if d.IsDir() {
+					if d.Name() == "__pycache__" {
+						rel, err := filepath.Rel(repoRoot, path)
+						if err != nil {
+							return err
+						}
+						rel = filepath.ToSlash(rel)
+						skipped = append(skipped, skippedFile{path: rel + "/", reason: "python bytecode cache"})
+						skippedByReason["python bytecode cache"]++
+						return fs.SkipDir
+					}
 					return nil
 				}
 				rel, err := filepath.Rel(repoRoot, path)
@@ -600,24 +662,11 @@ func TestDifferentialAgainstReleasedModule(t *testing.T) {
 					return fmt.Errorf("failed to decode JSON vector %s: %w", rel, err)
 				}
 
-				wantResp := oracle.call(t, oracleRequest{Mode: "file_walk", Path: path})
-				var gotNodes []walkNodeResult
-				walkSubNodes(v, rel, func(label string, node interface{}) {
-					gotNodes = append(gotNodes, walkNodeResult{
-						Label: label,
-						Res:   evalCurrent(node),
-					})
-				})
-				if len(gotNodes) != len(wantResp.Nodes) {
-					return fmt.Errorf("%s: node count mismatch: got %d, released %s returned %d", rel, len(gotNodes), releasedModuleVer, len(wantResp.Nodes))
-				}
-				for i := range gotNodes {
-					assertCanonResultEqual(t, gotNodes[i].Label, wantResp.Nodes[i].Res, gotNodes[i].Res)
-				}
+				fileNodes := oracle.compareFileWalk(t, path, rel, v)
 
 				compared++
 				totalCompared++
-				totalNodes += len(gotNodes)
+				totalNodes += fileNodes
 				return nil
 			})
 			if err != nil {
@@ -1122,15 +1171,16 @@ type request struct {
 }
 
 type walkNodeResult struct {
-	Label string      ` + "`json:\"label\"`" + `
-	Res   canonResult ` + "`json:\"res\"`" + `
+	Label string      ` + "`json:\"label,omitempty\"`" + `
+	Res   canonResult ` + "`json:\"res,omitempty\"`" + `
+	Done  bool        ` + "`json:\"done,omitempty\"`" + `
+	Err   string      ` + "`json:\"err,omitempty\"`" + `
 }
 
 type response struct {
-	Err   string           ` + "`json:\"err,omitempty\"`" + `
-	Res   canonResult      ` + "`json:\"res,omitempty\"`" + `
-	Nodes []walkNodeResult ` + "`json:\"nodes,omitempty\"`" + `
-	Names []string         ` + "`json:\"names,omitempty\"`" + `
+	Err   string      ` + "`json:\"err,omitempty\"`" + `
+	Res   canonResult ` + "`json:\"res,omitempty\"`" + `
+	Names []string    ` + "`json:\"names,omitempty\"`" + `
 }
 
 func classifyErr(err error) errInfo {
@@ -1407,15 +1457,20 @@ func main() {
 	scanner.Buffer(make([]byte, 0, 1024*1024), 64*1024*1024)
 	w := bufio.NewWriterSize(os.Stdout, 64*1024)
 
-	writeResp := func(resp response) {
-		b, err := json.Marshal(resp)
+	writeObj := func(v any, flush bool) {
+		b, err := json.Marshal(v)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "marshal response: %v\n", err)
 			os.Exit(1)
 		}
 		_, _ = w.Write(b)
 		_ = w.WriteByte('\n')
-		_ = w.Flush()
+		if flush {
+			_ = w.Flush()
+		}
+	}
+	writeResp := func(resp response) {
+		writeObj(resp, true)
 	}
 
 	for scanner.Scan() {
@@ -1462,28 +1517,24 @@ func main() {
 		case "file_walk":
 			data, err := os.ReadFile(req.Path)
 			if err != nil {
-				writeResp(response{Err: err.Error()})
+				writeObj(walkNodeResult{Err: err.Error()}, true)
 				continue
 			}
 			dec := json.NewDecoder(bytes.NewReader(data))
 			dec.UseNumber()
 			var v interface{}
 			if err := dec.Decode(&v); err != nil {
-				writeResp(response{Err: err.Error()})
+				writeObj(walkNodeResult{Err: err.Error()}, true)
 				continue
 			}
 			var extra interface{}
 			if err := dec.Decode(&extra); err != io.EOF {
-				writeResp(response{Err: fmt.Sprintf("trailing token: %v", err)})
+				writeObj(walkNodeResult{Err: fmt.Sprintf("trailing token: %v", err)}, true)
 				continue
 			}
-			var nodes []walkNodeResult
-			var walk func(cur interface{}, label string, depth int)
-			walk = func(cur interface{}, label string, depth int) {
-				nodes = append(nodes, walkNodeResult{Label: label, Res: evalReleased(cur)})
-				if depth >= 6 {
-					return
-				}
+			var walk func(cur interface{}, label string)
+			walk = func(cur interface{}, label string) {
+				writeObj(walkNodeResult{Label: label, Res: evalReleased(cur)}, false)
 				switch x := cur.(type) {
 				case map[string]interface{}:
 					ks := make([]string, 0, len(x))
@@ -1492,19 +1543,16 @@ func main() {
 					}
 					slices.SortFunc(ks, cmp.Compare)
 					for _, k := range ks {
-						walk(x[k], label+"."+k, depth+1)
+						walk(x[k], label+"."+k)
 					}
 				case []interface{}:
 					for i, elem := range x {
-						if i >= 8 {
-							break
-						}
-						walk(elem, fmt.Sprintf("%s[%d]", label, i), depth+1)
+						walk(elem, fmt.Sprintf("%s[%d]", label, i))
 					}
 				}
 			}
-			walk(v, req.Path, 0)
-			writeResp(response{Nodes: nodes})
+			walk(v, req.Path)
+			writeObj(walkNodeResult{Done: true}, true)
 		default:
 			writeResp(response{Err: "unknown mode: " + req.Mode})
 		}
