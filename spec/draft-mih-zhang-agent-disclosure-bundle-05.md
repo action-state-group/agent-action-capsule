@@ -392,6 +392,11 @@ A verifier that reads a checkpoint in an earlier claims form, that of revision
 label interval coverage and per-record membership `checkpoint_earlier_form`,
 and MUST NOT report them as independently verified. The label stands by itself
 and is not a kind of `checkpoint_unverified`: the signature was verified.
+The same label goes on every other result that rests on such a checkpoint and
+has not failed: the checkpoint result itself, witness receipts that pass, and a
+parent-log witness result when the Bundle's checkpoint, the `earlier`
+checkpoint or the parent log's checkpoint is in that form. A claim that had no
+record to run on (`no_records`) is not labelled.
 
 For the third claim, every supplied record MUST either carry a membership entry
 within the declared interval or be explicitly listed in `completeness.missing`.
@@ -1400,7 +1405,9 @@ result on the member:
    claims form ({{completeness}}) whose signature verifies is reported
    `earlier-form`: it does not fail the check, and it MUST NOT be reported as
    verified. The member keeps its join view, and a verifier MUST label every
-   join derived from that member `checkpoint_earlier_form`. A reader of a
+   join derived from that member `checkpoint_earlier_form`, as it MUST every
+   derived join that takes a member's key from a checkpoint in that form
+   (`log_checkpoint`). A reader of a
    verification report that meets an anchor checkpoint state it does not know
    MUST treat that checkpoint as unverified, never as verified.
 

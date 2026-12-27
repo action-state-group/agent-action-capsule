@@ -464,7 +464,12 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    signature verifies MUST label interval coverage and per-record
    membership checkpoint_earlier_form, and MUST NOT report them as
    independently verified.  The label stands by itself and is not a kind
-   of checkpoint_unverified: the signature was verified.
+   of checkpoint_unverified: the signature was verified.  The same label
+   goes on every other result that rests on such a checkpoint and has
+   not failed: the checkpoint result itself, witness receipts that pass,
+   and a parent-log witness result when the Bundle's checkpoint, the
+   earlier checkpoint or the parent log's checkpoint is in that form.  A
+   claim that had no record to run on (no_records) is not labelled.
 
    For the third claim, every supplied record MUST either carry a
    membership entry within the declared interval or be explicitly listed
@@ -493,11 +498,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    *  *producer-selected*: a producer-selected certificate
       (Section 6.2).
 
-   This document defines no other value.  A verifier that meets a
-   selection value it does not implement, including a value that is not
-   a string (null among them), MUST report interval coverage and per-
-   record membership as not established (finding
-   certificate_mode_unsupported).  It MUST NOT report either claim as
 
 
 
@@ -506,6 +506,11 @@ Mih & Zhang               Expires 24 June 2027                  [Page 9]
 Internet-Draft             AAC Evidence Bundle             December 2026
 
 
+   This document defines no other value.  A verifier that meets a
+   selection value it does not implement, including a value that is not
+   a string (null among them), MUST report interval coverage and per-
+   record membership as not established (finding
+   certificate_mode_unsupported).  It MUST NOT report either claim as
    failed because of the mode, MUST NOT read the certificate under
    another mode, and MUST NOT report the Bundle as invalid on that
    ground.  Graph closure, disclosures, extensions and countersignatures
@@ -549,11 +554,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
    A verifier that implements this mode:
 
-   *  reports interval coverage as not established (finding
-      selection_not_checkable): there is no interval;
-
-
-
 
 
 
@@ -561,6 +561,9 @@ Mih & Zhang               Expires 24 June 2027                 [Page 10]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
+
+   *  reports interval coverage as not established (finding
+      selection_not_checkable): there is no interval;
 
    *  verifies per-record membership record by record. range_root MUST
       equal the checkpoint's root, and the certificate's log_id the
@@ -605,9 +608,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
                     "epistemic_type": "producer_claim",
                     "store_nonce": "<64 hex>" } }
    ]
-
-
-
 
 
 
@@ -1854,10 +1854,11 @@ Internet-Draft             AAC Evidence Bundle             December 2026
        (Section 6) whose signature verifies is reported earlier-form: it
        does not fail the check, and it MUST NOT be reported as verified.
        The member keeps its join view, and a verifier MUST label every
-       join derived from that member checkpoint_earlier_form.  A reader
-       of a verification report that meets an anchor checkpoint state it
-       does not know MUST treat that checkpoint as unverified, never as
-       verified.
+       join derived from that member checkpoint_earlier_form, as it MUST
+       every derived join that takes a member's key from a checkpoint in
+       that form (log_checkpoint).  A reader of a verification report
+       that meets an anchor checkpoint state it does not know MUST treat
+       that checkpoint as unverified, never as verified.
 
    A failed check 1 to 5 is a failed check of the member.  It is not a
    fourth outcome, and a verifier MUST NOT present the History as
@@ -1897,7 +1898,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
       -  a listed member carries a body;
 
-      -  a carried body does not reproduce its digest;
 
 
 
@@ -1905,6 +1905,8 @@ Mih & Zhang               Expires 24 June 2027                 [Page 34]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
+
+      -  a carried body does not reproduce its digest;
 
       -  missing names an undeclared member.
 
@@ -1941,8 +1943,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    [RFC3339] date-time in UTC with a "Z" suffix and seconds precision.
    A root record's timestamp, against which a binding is checked, can
    also carry fractional seconds.  Times compare as instants.
-
-
 
 
 

@@ -325,7 +325,12 @@ certificate and checkpoint values before removing the qualifier.</t>
 -01 of <xref target="I-D.mih-scitt-checkpointed-local-log"/>, whose signature verifies MUST
 label interval coverage and per-record membership <tt>checkpoint_earlier_form</tt>,
 and MUST NOT report them as independently verified. The label stands by itself
-and is not a kind of <tt>checkpoint_unverified</tt>: the signature was verified.</t>
+and is not a kind of <tt>checkpoint_unverified</tt>: the signature was verified.
+The same label goes on every other result that rests on such a checkpoint and
+has not failed: the checkpoint result itself, witness receipts that pass, and a
+parent-log witness result when the Bundle's checkpoint, the <tt>earlier</tt>
+checkpoint or the parent log's checkpoint is in that form. A claim that had no
+record to run on (<tt>no_records</tt>) is not labelled.</t>
       <t>For the third claim, every supplied record MUST either carry a membership entry
 within the declared interval or be explicitly listed in <tt>completeness.missing</tt>.
 A membership entry or record whose <tt>seq</tt> is outside the interval MUST be
@@ -1482,7 +1487,9 @@ statement of when its History is as of. An anchor checkpoint in an earlier
 claims form (<xref target="completeness"/>) whose signature verifies is reported
 <tt>earlier-form</tt>: it does not fail the check, and it MUST NOT be reported as
 verified. The member keeps its join view, and a verifier MUST label every
-join derived from that member <tt>checkpoint_earlier_form</tt>. A reader of a
+join derived from that member <tt>checkpoint_earlier_form</tt>, as it MUST every
+derived join that takes a member's key from a checkpoint in that form
+(<tt>log_checkpoint</tt>). A reader of a
 verification report that meets an anchor checkpoint state it does not know
 MUST treat that checkpoint as unverified, never as verified.</t>
             </li>
@@ -3169,7 +3176,7 @@ disclosure of JSON Web Token (JWT) claims.</t>
         </reference>
       </references>
     </references>
-    <?line 2553?>
+    <?line 2560?>
 
 <section numbered="false" anchor="change-log">
       <name>Change Log</name>
