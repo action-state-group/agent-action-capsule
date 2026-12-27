@@ -122,24 +122,46 @@ def _tagged(tag: str, msg: bytes) -> bytes:
     return hashlib.sha256(t + t + msg).digest()
 
 
-def _add(a: Any, b: Any) -> Any:
-    if a is None or b is None:
-        return a or b
-    if a[0] == b[0] and a[1] != b[1]:
+def _jacobian_add(a: tuple[int, int, int], b: tuple[int, int, int]) -> tuple[int, int, int]:
+    """The sum of any two points, each (X, Y, Z) for the affine (X/Z^2, Y/Z^3), Z = 0 the point at
+    infinity."""
+    (x1, y1, z1), (x2, y2, z2) = a, b
+    if z1 == 0 or z2 == 0:
+        return b if z1 == 0 else a
+    u1, u2 = x1 * z2 * z2 % _P, x2 * z1 * z1 % _P
+    s1, s2 = y1 * z2 * z2 * z2 % _P, y2 * z1 * z1 * z1 % _P
+    if u1 == u2 and s1 != s2:
+        return 1, 1, 0
+    if u1 == u2:  # the tangent: slope 3x^2 / 2y
+        num, den, z3 = 3 * x1 * x1 % _P, 2 * y1 % _P, 2 * y1 * z1 % _P
+        u1 = u2 = x1
+        s1 = y1
+    else:
+        num, den = (s2 - s1) % _P, (u2 - u1) % _P
+        z3 = z1 * z2 * den % _P
+    x3 = (num * num - (u1 + u2) * den * den) % _P
+    return x3, (num * (u1 * den * den - x3) - s1 * den * den * den) % _P, z3
+
+
+def _affine(p: tuple[int, int, int]) -> Any:
+    if p[2] == 0:
         return None
-    lam = (3 * a[0] * a[0] * pow(2 * a[1], _P - 2, _P) if a == b
-           else (b[1] - a[1]) * pow(b[0] - a[0], _P - 2, _P)) % _P
-    x = (lam * lam - a[0] - b[0]) % _P
-    return x, (lam * (a[0] - x) - a[1]) % _P
+    inverse = pow(p[2], _P - 2, _P)
+    return p[0] * inverse * inverse % _P, p[1] * inverse * inverse * inverse % _P
+
+
+def _add(a: Any, b: Any) -> Any:
+    infinity = (1, 1, 0)
+    return _affine(_jacobian_add((*a, 1) if a else infinity, (*b, 1) if b else infinity))
 
 
 def _mul(pt: Any, n: int) -> Any:
-    r = None
+    r, p = (1, 1, 0), (*pt, 1)
     for i in range(256):
         if (n >> i) & 1:
-            r = _add(r, pt)
-        pt = _add(pt, pt)
-    return r
+            r = _jacobian_add(r, p)
+        p = _jacobian_add(p, p)
+    return _affine(r)
 
 
 def bip340_ok(key: bytes, msg: bytes, sig: bytes) -> bool:

@@ -43,17 +43,29 @@ sys.stdout.write("\n")
     fi
 }
 verify_python() { "$python_bin" "$repo/python/scripts/cross_language.py" verify; }
-seal_go() { (cd "$repo/go" && GOWORK=off go run ./cmd/cross_language seal); }
-verify_go() { (cd "$repo/go" && GOWORK=off go run ./cmd/cross_language verify); }
+# The Go and Rust programs are built once here; each step below runs them.
+(cd "$repo/go" && GOWORK=off go build -o "$work/cross-language-go" ./cmd/cross_language)
+rust_program=$(cargo build --quiet --locked --manifest-path "$repo/rust/Cargo.toml" --features agent-action-capsule/strict \
+  --example cross_language --message-format json-render-diagnostics | "$python_bin" -c '
+import json
+import sys
+
+built = [m["executable"] for m in map(json.loads, sys.stdin)
+         if m["reason"] == "compiler-artifact" and m["target"]["name"] == "cross_language" and m["executable"]]
+(path,) = built
+print(path)
+')
+seal_go() { "$work/cross-language-go" seal; }
+verify_go() { "$work/cross-language-go" verify; }
 seal_ts() { node "$repo/ts/dist/cross-language.js" seal; }
 verify_ts() { node "$repo/ts/dist/cross-language.js" verify; }
-rust_example() { cargo run --quiet --locked --manifest-path "$repo/rust/Cargo.toml" --features agent-action-capsule/strict --example cross_language -- "$@"; }
+rust_example() { "$rust_program" "$@"; }
 seal_rust() { rust_example seal; }
 verify_rust() { rust_example verify; }
 produce_bundle_python() { "$python_bin" "$repo/python/scripts/cross_language.py" bundle-produce "$1"; }
 verify_bundle_python() { "$python_bin" "$repo/python/scripts/cross_language.py" bundle-verify; }
-produce_bundle_go() { (cd "$repo/go" && GOWORK=off go run ./cmd/cross_language bundle-produce "$1"); }
-verify_bundle_go() { (cd "$repo/go" && GOWORK=off go run ./cmd/cross_language bundle-verify); }
+produce_bundle_go() { "$work/cross-language-go" bundle-produce "$1"; }
+verify_bundle_go() { "$work/cross-language-go" bundle-verify; }
 produce_bundle_ts() { node "$repo/ts/dist/cross-language.js" bundle-produce "$1"; }
 verify_bundle_ts() { node "$repo/ts/dist/cross-language.js" bundle-verify; }
 produce_bundle_rust() { rust_example bundle-produce "$1"; }
@@ -192,8 +204,9 @@ if not verify_disclosure_envelope(json.load(sys.stdin)).ok:
     raise SystemExit(1)
 '
 }
-build_disclosure_go() { (cd "$repo/go" && GOWORK=off go run "$work/disclosure-go.go" build); }
-verify_disclosure_go() { (cd "$repo/go" && GOWORK=off go run "$work/disclosure-go.go" verify); }
+(cd "$repo/go" && GOWORK=off go build -o "$work/disclosure-go" "$work/disclosure-go.go")
+build_disclosure_go() { "$work/disclosure-go" build; }
+verify_disclosure_go() { "$work/disclosure-go" verify; }
 build_disclosure_ts() { node "$work/disclosure-ts.mjs" "$repo/ts/dist/index.js" build; }
 verify_disclosure_ts() { node "$work/disclosure-ts.mjs" "$repo/ts/dist/index.js" verify; }
 
@@ -307,7 +320,7 @@ json.dump({k: case[k] for k in ("container", "controller_bindings", "binding_rev
 ' "$1" "$2"
 }
 composed_python() { "$python_bin" "$repo/python/scripts/cross_language.py" composed-verify; }
-composed_go() { (cd "$repo/go" && GOWORK=off go run ./cmd/cross_language composed-verify); }
+composed_go() { "$work/cross-language-go" composed-verify; }
 composed_ts() { node "$repo/ts/dist/cross-language.js" composed-verify; }
 composed_rust() { rust_example composed-verify; }
 composed_mismatches=()

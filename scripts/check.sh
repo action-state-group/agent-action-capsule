@@ -141,7 +141,33 @@ python3 scripts/cll_source.py ts-install "$CLL_PACKAGE"
 # Every go command from here builds against the snapshot.
 GOFLAGS="$(python3 scripts/cll_source.py go "$cll" "$tmp/cll-go")"
 export GOFLAGS
-python3 scripts/cll_source.py rust-on "$cll"
+# Cargo knows a path dependency by its path and file times, so a snapshot in a
+# new folder would rebuild it and all that uses it. A copy keeps its place from
+# run to run, one folder per commit and month. Another run may be building from
+# it, so it is put there whole and never replaced, and it goes at 40 days, when
+# no run has picked it for more than a week.
+rust_snapshots="${XDG_CACHE_HOME:-$HOME/.cache}/aac-check/cll"
+cll_sha="$(git -C "$cll" rev-parse HEAD)"
+rust_cll="$rust_snapshots/$(date -u +%Y-%m)-$cll_sha"
+mkdir -p "$rust_snapshots"
+find "$rust_snapshots" -mindepth 1 -maxdepth 1 -mtime +40 -exec rm -rf {} +
+if [ ! -e "$rust_cll" ]; then
+  partial="$(mktemp -d "$rust_snapshots/.partial.XXXXXX")"
+  git clone -q "$cll" "$partial/cll"
+  # A rename fails when another run has put its copy there first; use that one.
+  python3 -c 'import os, sys; os.rename(*sys.argv[1:])' "$partial/cll" "$rust_cll" 2>/dev/null || [ -d "$rust_cll" ]
+  rm -rf "$partial"
+fi
+same_snapshot() { # same_snapshot <dir>: it holds that commit's files and nothing else
+  local head status
+  head="$(git -C "$1" rev-parse HEAD)" && [ "$head" = "$cll_sha" ] &&
+    status="$(git -C "$1" status --porcelain --ignored --untracked-files=all)" && [ -z "$status" ]
+}
+if ! same_snapshot "$rust_cll"; then
+  echo "check.sh: $rust_cll is not checkpointed-local-log $cll_sha; building from a fresh copy. Delete that folder." >&2
+  rust_cll="$cll"
+fi
+python3 scripts/cll_source.py rust-on "$rust_cll"
 rust_patched=1
 
 # python.yml, on Python 3.9 and 3.12.
@@ -324,10 +350,11 @@ lane_misc() {
 lanes py39 py312 bundle go rust ts legacy spec misc
 
 # The interlocks need the Go, TypeScript and Rust builds above. They run
-# python3 from PATH.
-PATH="$tmp/bundle/bin:$PATH" scripts/cross-language-interlock.sh
-PATH="$tmp/bundle/bin:$PATH" scripts/evidence-request-interlock.sh
-PATH="$tmp/bundle/bin:$PATH" AAC_INTERLOCK_INJECT_CANONICALIZATION_DIVERGENCE=1 scripts/cross-language-interlock.sh
+# python3 from PATH, and each writes only its own temporary folder.
+lane_interlock() { PATH="$tmp/bundle/bin:$PATH" scripts/cross-language-interlock.sh; }
+lane_request_interlock() { PATH="$tmp/bundle/bin:$PATH" scripts/evidence-request-interlock.sh; }
+lane_divergence() { PATH="$tmp/bundle/bin:$PATH" AAC_INTERLOCK_INJECT_CANONICALIZATION_DIVERGENCE=1 scripts/cross-language-interlock.sh; }
+lanes interlock request_interlock divergence
 
 # conformance.yml rust-conformance's packaging, as a release builds: the
 # committed lock file and the released checkpointed-local-log.

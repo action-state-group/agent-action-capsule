@@ -152,7 +152,9 @@ class _InProcessTS:
         self._server.allow_reuse_address = True
         port = self._server.server_address[1]
         self.url: str = f"http://127.0.0.1:{port}"
-        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+        self._thread = threading.Thread(
+            target=self._server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True  # how soon stop() returns
+        )
 
     def start(self) -> _InProcessTS:
         self._thread.start()
