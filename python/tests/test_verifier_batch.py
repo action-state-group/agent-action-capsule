@@ -11,8 +11,10 @@ from pathlib import Path
 
 import pytest
 
+from agent_action_capsule import carried_signatures
 from agent_action_capsule.bundle import verify_bundle
 from agent_action_capsule.canonical import compute_capsule_id
+from agent_action_capsule.composed import ComposedOptions
 from agent_action_capsule.verify import verify, verify_store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -246,3 +248,41 @@ def test_an_unsigned_selection_with_a_broken_proof_is_invalid():
     assert result.per_record_membership.status == "fail"
     assert f"membership_proof_invalid:{cid}" in result.per_record_membership.findings
     assert result.verdict == "INVALID"
+
+
+# ---- A checkpoint in the draft -01 form (issue 1198) ------------------------
+
+EARLIER = SHARED["earlier_form_checkpoint"]
+
+
+def _claim(claim):
+    return {"status": claim.status, "findings": list(claim.findings)}
+
+
+def _named_read():
+    checkpoint = pytest.importorskip("cll.checkpoint")
+    if not hasattr(checkpoint, "verify_earlier_form_checkpoint_cose"):
+        pytest.skip("this checkpointed-local-log reads the draft -01 form as current")
+
+
+@pytest.mark.parametrize("case", EARLIER["range"], ids=_by_id)
+def test_a_draft_01_checkpoint_still_passes_and_is_labelled(case):
+    _named_read()
+    plain = verify_bundle(case["bundle"])
+    strict = verify_bundle(case["bundle"], strict=True)
+    assert _claim(plain.interval_coverage) == case["expect"]["interval_coverage"]
+    assert _claim(plain.per_record_membership) == case["expect"]["per_record_membership"]
+    assert _claim(strict.checkpoint) == case["expect"]["strict_checkpoint"]
+    assert strict.verdict != "INVALID"
+
+
+@pytest.mark.parametrize("case", EARLIER["history"], ids=_by_id)
+def test_a_draft_01_history_anchor_keeps_the_join_view_and_is_labelled(case):
+    _named_read()
+    result = verify_bundle(case["bundle"], composed_options=ComposedOptions(
+        refusal_signature=carried_signatures.verify_carried_refusal,
+        response_signature=carried_signatures.verify_carried_response))
+    composed = next(e for e in result.extensions if e.kind == "composed/v1").composed
+    assert composed.status == case["expect"]["status"], composed.findings
+    assert [m.history.anchor_checkpoint for m in composed.members if m.history] == case["expect"]["anchor_checkpoint"]
+    assert [[j.result, j.findings] for j in composed.joins] == case["expect"]["joins"]

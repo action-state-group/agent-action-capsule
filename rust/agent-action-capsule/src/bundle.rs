@@ -634,9 +634,47 @@ pub(crate) fn verify_checkpoint(
     cose: &[u8],
     trusted: TrustedKeys,
 ) -> cll::checkpoint::CoseCheckpointVerification {
-    match trusted {
+    let result = match trusted {
         None => cll::checkpoint::verify_checkpoint_cose_offline(cose),
         Some(keys) => cll::checkpoint::verify_checkpoint_cose_with_keys(cose, keys),
+    };
+    // A statement in the draft -01 form is read by CLL's named read, so what
+    // rests on it keeps its result; the claims carry checkpoint_earlier_form.
+    if !result.ok && is_earlier_form(cose, trusted) {
+        return cll::checkpoint::verify_earlier_form_checkpoint_cose(
+            cose,
+            trusted,
+            cll::checkpoint::SignatureProfile::Default,
+        );
+    }
+    result
+}
+
+/// The finding a claim resting on a draft -01 checkpoint carries.
+pub(crate) const EARLIER_FORM_FINDING: &str = "checkpoint_earlier_form";
+
+/// Whether `cose` checks out in the draft -01 form.
+pub(crate) fn is_earlier_form(cose: &[u8], trusted: TrustedKeys) -> bool {
+    cll::checkpoint::checkpoint_outcome(cose, trusted)
+        == cll::checkpoint::CheckpointOutcome::EarlierForm
+}
+
+/// Whether a stated checkpoint object's `cose` is in the draft -01 form.
+pub(crate) fn stated_earlier_form(stated: Option<&Value>, trusted: TrustedKeys) -> bool {
+    stated
+        .and_then(|s| s.get("cose"))
+        .and_then(Value::as_str)
+        .filter(|encoded| is_b64url(encoded))
+        .and_then(|encoded| B64.decode(encoded).ok())
+        .is_some_and(|cose| is_earlier_form(&cose, trusted))
+}
+
+/// Labels a claim resting on a draft -01 checkpoint. Its status is unchanged:
+/// the signature was verified. A failed claim claims nothing and is left as it
+/// is.
+pub(crate) fn label_earlier_form(claim: &mut ClaimResult) {
+    if claim.status != "fail" && !claim.findings.iter().any(|f| f == EARLIER_FORM_FINDING) {
+        claim.findings.push(EARLIER_FORM_FINDING.to_string());
     }
 }
 
@@ -1655,38 +1693,44 @@ fn verify_bundle_inner(
     let bundle_digest_value = bundle_digest(value).ok();
     let (record_map, record_findings) = records(bundle.get("records"), &mut capsule_results);
     let mut history = None;
-    let (graph_closure, interval_coverage, per_record_membership) = if is_empty_history(bundle) {
-        let graph_closure = empty_history_form(bundle);
-        let no_records = ClaimResult {
-            status: "withheld".to_string(),
-            findings: vec!["no_records".to_string()],
-        };
-        if graph_closure.status == "pass" {
-            let empty = Map::new();
-            let object = |name: &str| {
-                bundle
-                    .get(name)
-                    .and_then(Value::as_object)
-                    .unwrap_or(&empty)
+    let (graph_closure, mut interval_coverage, mut per_record_membership) =
+        if is_empty_history(bundle) {
+            let graph_closure = empty_history_form(bundle);
+            let no_records = ClaimResult {
+                status: "withheld".to_string(),
+                findings: vec!["no_records".to_string()],
             };
-            let (claim, signed) = signed_checkpoint(
-                object("checkpoint"),
-                object("completeness_certificate"),
-                trusted,
-            );
-            history = Some(HistoryResult {
-                state: "none".to_string(),
-                since: signed
-                    .filter(|_| claim.status == "pass")
-                    .map(|(decoded, _)| decoded.timestamp),
-            });
-        }
-        (graph_closure, no_records.clone(), no_records)
-    } else {
-        let graph_closure = graph(bundle, &record_map, &record_findings);
-        let (interval_coverage, per_record_membership) = completeness(bundle, &record_map, trusted);
-        (graph_closure, interval_coverage, per_record_membership)
-    };
+            if graph_closure.status == "pass" {
+                let empty = Map::new();
+                let object = |name: &str| {
+                    bundle
+                        .get(name)
+                        .and_then(Value::as_object)
+                        .unwrap_or(&empty)
+                };
+                let (claim, signed) = signed_checkpoint(
+                    object("checkpoint"),
+                    object("completeness_certificate"),
+                    trusted,
+                );
+                history = Some(HistoryResult {
+                    state: "none".to_string(),
+                    since: signed
+                        .filter(|_| claim.status == "pass")
+                        .map(|(decoded, _)| decoded.timestamp),
+                });
+            }
+            (graph_closure, no_records.clone(), no_records)
+        } else {
+            let graph_closure = graph(bundle, &record_map, &record_findings);
+            let (interval_coverage, per_record_membership) =
+                completeness(bundle, &record_map, trusted);
+            (graph_closure, interval_coverage, per_record_membership)
+        };
+    if stated_earlier_form(bundle.get("checkpoint"), trusted) {
+        label_earlier_form(&mut interval_coverage);
+        label_earlier_form(&mut per_record_membership);
+    }
     let empty_overlay = Value::Object(Map::new());
     let disclosures_result = match bundle.get("disclosures") {
         Some(v) => disclosures(Some(v), &record_map),

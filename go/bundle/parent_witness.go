@@ -75,7 +75,7 @@ func signedCheckpointOf(stated interface{}, trusted []checkpoint.TrustedSigner) 
 	if err != nil {
 		return none, nil, checkpoint.OutcomeMalformed
 	}
-	signed, err := witness.ParseSignedCheckpointWithKeys(cose, trusted)
+	signed, err := parseCheckpoint(cose, trusted)
 	if err != nil {
 		outcome := checkpoint.StatementOutcome(cose, trusted)
 		if errors.Is(err, witness.ErrCheckpointUnprotectedHeader) {

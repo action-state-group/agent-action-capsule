@@ -37,10 +37,7 @@ REPOSITORY = "https://github.com/action-state-group/checkpointed-local-log.git"
 # "main", except while this repository needs one commit: one that is only on a
 # checkpointed-local-log branch, or the last one its Cargo.toml requirements
 # accept.
-# Now: its main before checkpointed-local-log#459, which no longer verifies the
-# draft -01 checkpoints vectors here still carry.
-# Lifting it: https://github.com/action-state-group/agent-action-capsule/issues/1198
-DEFAULT_REF = "0ce5a320efef1882250b39aed44ac28226c11d05"
+DEFAULT_REF = "main"
 GO_MODULE = "github.com/action-state-group/checkpointed-local-log/go"
 CRATE = "checkpointed-local-log"
 CARGO_CONFIG = ROOT / ".cargo" / "config.toml"

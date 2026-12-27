@@ -10,6 +10,8 @@ import {
 import {
   decodeCose,
   loadCheckpointMetadata,
+  EARLIER_FORM_FINDING,
+  isEarlierForm,
   requireCheckpointKeySupport,
   signedCheckpointFields,
   snapshotCheckpointKeys,
@@ -166,7 +168,12 @@ export interface HistoryMemberResult {
   readonly requestDigest: "matches" | "mismatch";
   readonly artifactAnchor: "matches" | "mismatch";
   /** `unverified`: no CLL checkpoint verifier is available. */
-  readonly anchorCheckpoint: "verified" | "mismatch" | "invalid" | "unverified";
+  readonly anchorCheckpoint:
+    | "verified"
+    | "mismatch"
+    | "invalid"
+    | "unverified"
+    | typeof HISTORY_EARLIER_FORM;
   readonly key?: string;
   readonly time?: string;
 }
@@ -200,6 +207,13 @@ export interface JoinDifference {
   readonly values: readonly JoinValue[];
 }
 
+/**
+ * An anchor checkpoint whose signature verifies in the draft -01 claims form:
+ * it keeps the join view, never reads as verified, and every join derived from
+ * the member carries `checkpoint_earlier_form`.
+ */
+export const HISTORY_EARLIER_FORM = "earlier-form";
+
 export interface ComposedJoinResult {
   readonly members: readonly [string, string];
   readonly basis: string;
@@ -216,6 +230,11 @@ export interface ComposedJoinResult {
     readonly source: KeySource;
   }[];
   readonly historyTimes?: HistoryTimes;
+  /**
+   * `checkpoint_earlier_form` when a member the join is derived from rests on a
+   * checkpoint in the draft -01 form.
+   */
+  readonly findings?: readonly string[];
 }
 
 export type RedundancyReason =
@@ -1598,7 +1617,7 @@ function artifactAnchor(artifact: Uint8Array): unknown {
  */
 async function checkpointTime(cose: Uint8Array): Promise<{
   timestamp?: string;
-  state: "verified" | "invalid" | "unverified";
+  state: "verified" | "invalid" | "unverified" | typeof HISTORY_EARLIER_FORM;
 }> {
   const verify = await loadCheckpointMetadata();
   if (verify === undefined) return { state: "unverified" };
@@ -1618,10 +1637,20 @@ async function checkpointTime(cose: Uint8Array): Promise<{
   )
     return { state: "invalid" };
   const stated = (await signedCheckpointFields(cose, verify))?.timestamp;
-  return isString(stated) && parseRecordTime(stated) !== undefined
-    ? { timestamp: stated, state: "verified" }
-    : { state: "invalid" };
+  if (!isString(stated) || parseRecordTime(stated) === undefined)
+    return { state: "invalid" };
+  return {
+    timestamp: stated,
+    state: (await isEarlierForm(cose)) ? HISTORY_EARLIER_FORM : "verified",
+  };
 }
+
+/** Whether a member's History anchor or its Bundle is in the draft -01 form. */
+const restsOnEarlierForm = (m: ComposedMemberResult): boolean =>
+  m.history !== undefined
+    ? m.history.anchorCheckpoint === HISTORY_EARLIER_FORM
+    : m.bundle?.perRecordMembership.findings.includes(EARLIER_FORM_FINDING) ===
+      true;
 
 /**
  * Check a carried History member (-03 "History Members", checks 1 to 5). The
@@ -1869,6 +1898,10 @@ export async function verifyComposed(
       ...(keys === undefined ? {} : { keys }),
       ...(sources === undefined ? {} : { keySources: sources }),
       ...(times === undefined ? {} : { historyTimes: times }),
+      ...(derived !== undefined &&
+      members.some((m) => j.members.includes(m.id) && restsOnEarlierForm(m))
+        ? { findings: [EARLIER_FORM_FINDING] }
+        : {}),
     });
     const pair = `${j.members[0]},${j.members[1]}`;
     if (result === "join_state_mismatch")

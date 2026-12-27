@@ -283,6 +283,13 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 		result.PerRecordMembership = unanchored(result.PerRecordMembership)
 	}
 
+	ownEarlierForm := statedEarlierForm(bundle["checkpoint"], opts.Options.CheckpointKeys)
+	if ownEarlierForm {
+		labelEarlierForm(&checkpointClaim)
+		labelEarlierForm(&result.IntervalCoverage)
+		labelEarlierForm(&result.PerRecordMembership)
+	}
+
 	result.Claims = []NamedClaim{
 		{"records", records},
 		{"signatures", signatures},
@@ -320,6 +327,7 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 	if extensionValues, isObject := bundle["extensions"].(map[string]interface{}); isObject {
 		if block, present := extensionValues[ParentLogWitnessKind]; present {
 			parentWitness := VerifyParentLogWitnessWithKeys(block, anchor, cose, directory, opts.Options.CheckpointKeys)
+			labelParentWitness(&parentWitness, ownEarlierForm, block, opts.Options.CheckpointKeys)
 			result.ParentWitness = &parentWitness
 			result.Extensions = slices.Clone(result.Extensions)
 			for i := range result.Extensions {
@@ -460,7 +468,7 @@ func VerifyCheckpointWithKeys(bundle map[string]interface{}, trusted []checkpoin
 	if err != nil {
 		return ClaimResult{Status: "fail", Findings: []string{"checkpoint_signature_malformed"}}, nil, nil
 	}
-	signed, err := witness.ParseSignedCheckpointWithKeys(cose, trusted)
+	signed, err := parseCheckpoint(cose, trusted)
 	if err != nil {
 		// Asked only after a refusal, so signed fields never come from
 		// anything but the parse above.

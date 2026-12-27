@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -153,6 +154,9 @@ type ComposedJoinResult struct {
 	// KeySources is set on every controller_binding and same_key join: where
 	// each member's key came from (bundle -03, Member keys).
 	KeySources []KeySource
+	// Findings is checkpoint_earlier_form when a member the join is derived
+	// from rests on a checkpoint in the draft -01 form.
+	Findings []string
 }
 
 // CorroborationResult reports, per join, what a derived agreement is worth.
@@ -300,6 +304,11 @@ func VerifyComposed(raw interface{}, opts Options) ComposedResult {
 		joinResult := deriveJoin(j, byID, missing, opts, views)
 		joinResult.HistoryTimes = historyTimes(j, byID, views)
 		joinResult.KeySources = keySources(j, byID, views, opts)
+		if joinResult.Derived != "" && slices.ContainsFunc(result.Members, func(m ComposedMemberResult) bool {
+			return slices.Contains(j.members[:], m.ID) && restsOnEarlierForm(m)
+		}) {
+			joinResult.Findings = []string{findingEarlierForm}
+		}
 		result.Joins = append(result.Joins, joinResult)
 		pair := j.members[0] + "," + j.members[1]
 		switch joinResult.Result {
@@ -435,6 +444,15 @@ func rootRecord(m composedMember) map[string]interface{} {
 		}
 	}
 	return nil
+}
+
+// restsOnEarlierForm reports whether a member's History anchor or its Bundle's
+// checkpoint is in the draft -01 form.
+func restsOnEarlierForm(m ComposedMemberResult) bool {
+	if m.History != nil {
+		return m.History.AnchorCheckpoint == HistoryEarlierForm
+	}
+	return m.Bundle != nil && slices.Contains(m.Bundle.PerRecordMembership.Findings, findingEarlierForm)
 }
 
 func deriveJoin(j composedJoin, byID map[string]composedMember, missing map[string]bool, opts Options, views map[string]historyView) ComposedJoinResult {

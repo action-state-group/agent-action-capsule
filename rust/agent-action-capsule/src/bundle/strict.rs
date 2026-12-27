@@ -389,7 +389,8 @@ fn verify_strict_inner(
         .get("completeness_certificate")
         .and_then(Value::as_object)
         .unwrap_or(&empty);
-    let (checkpoint, signed) = strict_checkpoint(stated, certificate, trusted);
+    let (mut checkpoint, signed) = strict_checkpoint(stated, certificate, trusted);
+    let own_earlier_form = super::stated_earlier_form(bundle.get("checkpoint"), trusted);
 
     let mut interval = base.interval_coverage.clone();
     let mut membership = base.per_record_membership.clone();
@@ -420,6 +421,12 @@ fn verify_strict_inner(
     if !no_history && signed.is_none() {
         interval = unanchored(interval);
         membership = unanchored(membership);
+    }
+
+    if own_earlier_form {
+        super::label_earlier_form(&mut checkpoint);
+        super::label_earlier_form(&mut interval);
+        super::label_earlier_form(&mut membership);
     }
 
     let mut claims = vec![
@@ -467,12 +474,24 @@ fn verify_strict_inner(
         .and_then(Value::as_object)
         .and_then(|e| e.get(PARENT_LOG_WITNESS_KIND))
         .map(|block| {
-            let result = super::parent_witness::verify_inner(
+            let mut result = super::parent_witness::verify_inner(
                 block,
                 signed.as_ref().map(|(s, cose)| (s, cose.as_slice())),
                 options.witness_directory,
                 trusted,
             );
+            // Labelled when this Bundle's checkpoint, the parent log's or the
+            // earlier one is in the draft -01 form.
+            let stated = |part: Option<&Value>| {
+                super::stated_earlier_form(part.and_then(|p| p.get("checkpoint")), trusted)
+            };
+            if result.status != "fail"
+                && (own_earlier_form || stated(Some(block)) || stated(block.get("earlier")))
+            {
+                result
+                    .findings
+                    .push(super::EARLIER_FORM_FINDING.to_string());
+            }
             for extension in &mut base.extensions {
                 if extension.kind == PARENT_LOG_WITNESS_KIND {
                     extension.status.clone_from(&result.status);

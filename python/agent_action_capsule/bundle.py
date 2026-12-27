@@ -524,7 +524,33 @@ def _verify_bundle(
     result.history = history
     if strict:
         _apply_strict(result, bundle, require_signature, witness_directory, candidate_keys, checkpoint_keys)
+    _label_earlier_form(result, bundle, checkpoint_keys)
     return result
+
+
+def _label_earlier_form(
+    result: BundleVerificationResult, bundle: Mapping[str, Any], checkpoint_keys: Sequence[Any] | None
+) -> None:
+    """``checkpoint_earlier_form`` on the claims that rest on a draft -01
+    checkpoint: the checkpoint, interval coverage and per-record membership,
+    and the parent log witness when it or the Bundle's checkpoint is one. A
+    failed claim claims nothing and is left as it is."""
+    from .parent_witness import PARENT_LOG_WITNESS_KIND
+
+    own = _is_earlier_form(bundle.get("checkpoint"), checkpoint_keys)
+    if own:
+        for name in ("checkpoint", "interval_coverage", "per_record_membership"):
+            claim = getattr(result, name)
+            if claim is not None and claim.status != "fail":
+                setattr(result, name, _marked_earlier_form(claim))
+    witness = result.parent_witness
+    if witness is None or witness.status == "fail":
+        return
+    block = bundle["extensions"][PARENT_LOG_WITNESS_KIND]
+    block = block if isinstance(block, Mapping) else {}
+    if own or any(_is_earlier_form(part.get("checkpoint"), checkpoint_keys)
+                  for part in (block, block.get("earlier")) if isinstance(part, Mapping)):
+        result.parent_witness = replace(witness, findings=(*witness.findings, _EARLIER_FORM_FINDING))
 
 
 def _apply_strict(
@@ -676,12 +702,40 @@ def _same_json(a: Any, b: Any) -> bool:
 def _verify_checkpoint_cose(cose: bytes, checkpoint_keys: Sequence[Any] | None) -> Any:
     """CLL's offline checkpoint verification. Without ``checkpoint_keys`` the
     argument is not passed at all: Ed25519 under the statement's own ``kid``,
-    which every supported CLL release reads."""
-    from cll.checkpoint import verify_checkpoint_cose_offline
+    which every supported CLL release reads.
 
-    if checkpoint_keys is None:
-        return verify_checkpoint_cose_offline(cose)
-    return verify_checkpoint_cose_offline(cose, trusted_keys=checkpoint_keys)
+    A statement in the draft -01 claims form is read by CLL's named read, so
+    what rests on it keeps its result; :func:`_is_earlier_form` says which it
+    was, and the claims carry ``checkpoint_earlier_form``. A CLL release
+    without the named read verifies that form itself and names nothing."""
+    import cll.checkpoint as cll_checkpoint
+
+    keys = {} if checkpoint_keys is None else {"trusted_keys": checkpoint_keys}
+    result = cll_checkpoint.verify_checkpoint_cose_offline(cose, **keys)
+    named = getattr(cll_checkpoint, "verify_earlier_form_checkpoint_cose", None)
+    if result.ok or named is None or _refusal(cose, checkpoint_keys) != _EARLIER_FORM:
+        return result
+    return named(cose, **keys)
+
+
+def _is_earlier_form(checkpoint: Any, checkpoint_keys: Sequence[Any] | None) -> bool:
+    """Whether a stated ``checkpoint`` object's ``cose`` checks out in the draft
+    -01 form: CLL's outcome ``earlier-form``."""
+    encoded = checkpoint.get("cose") if isinstance(checkpoint, Mapping) else None
+    if not isinstance(encoded, str) or not _B64URL.fullmatch(encoded):
+        return False
+    try:
+        return _refusal(_b64url_decode(encoded), checkpoint_keys) == _EARLIER_FORM
+    except (ImportError, ValueError, TypeError, binascii.Error):
+        return False
+
+
+def _marked_earlier_form(claim: ClaimResult) -> ClaimResult:
+    """``claim`` with the label a claim resting on a draft -01 checkpoint
+    carries. Its status is unchanged: the signature was verified."""
+    if _EARLIER_FORM_FINDING in claim.findings:
+        return claim
+    return ClaimResult(claim.status, (*claim.findings, _EARLIER_FORM_FINDING))
 
 
 def _checkpoint_keys(checkpoint_keys: Sequence[Any] | None) -> tuple[Any, ...] | None:
@@ -701,10 +755,16 @@ def _checkpoint_keys(checkpoint_keys: Sequence[Any] | None) -> tuple[Any, ...] |
     return tuple(checkpoint_keys)
 
 
+# CLL's outcome for a checkpoint that checks out but is in the draft -01 form,
+# and the finding this verifier labels such a checkpoint's claims with.
+_EARLIER_FORM = "earlier-form"
+_EARLIER_FORM_FINDING = "checkpoint_earlier_form"
+
+
 def _refusal(cose: bytes, checkpoint_keys: Sequence[Any] | None) -> str | None:
     """Why CLL's verifier did not accept a statement, asked only after it did
     not: CLL's ``checkpoint_outcome`` (``no-covering-key``,
-    ``signature-invalid``, ``malformed``, ``claims-not-deterministic``, or
+    ``signature-invalid``, ``malformed``, ``claims-not-deterministic``, ``earlier-form``, or
     ``verified`` where its verifiers differ), ``unavailable`` when a covering key exists and this runtime
     cannot verify its algorithm, or ``None`` when the installed CLL cannot
     say."""

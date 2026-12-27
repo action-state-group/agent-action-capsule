@@ -40,6 +40,9 @@ import {
   integer,
   leafFormatOf,
   loadCheckpointMetadata,
+  EARLIER_FORM_FINDING,
+  isEarlierForm,
+  labelledEarlierForm,
   object,
   parseProof,
   peerCall,
@@ -529,17 +532,19 @@ async function verifyPlainAndStrict(
         `Bundle nests more than ${MAX_NESTING_DEPTH} levels`,
       );
     const plain = await verifyPlain(bundle, options, computations);
-    return options.strict === true
-      ? {
-          plain,
-          strict: await strict(
+    const strictResult =
+      options.strict === true
+        ? await strict(
             plain,
             object(bundle) ? bundle : undefined,
             options,
             computations,
-          ),
-        }
-      : { plain };
+          )
+        : undefined;
+    return await computations.attempt(
+      () => labelEarlierForm(bundle, options, plain, strictResult),
+      strictResult === undefined ? { plain } : { plain, strict: strictResult },
+    );
   } catch (error) {
     // A Bundle nested too deeply, or beyond what this implementation can
     // read (a stack overflow), is a RangeError. It is refused, never raised:
@@ -567,6 +572,73 @@ async function verifyPlainAndStrict(
         }
       : { plain };
   }
+}
+/**
+ * `checkpoint_earlier_form` on the claims that rest on a draft -01 checkpoint:
+ * the checkpoint, interval coverage and per-record membership, and the parent
+ * log witness when it or the Bundle's checkpoint is one.
+ */
+async function labelEarlierForm(
+  bundle: unknown,
+  options: VerifyBundleOptions,
+  plain: BundleVerificationResult,
+  strictResult: StrictBundleVerificationResult | undefined,
+): Promise<{
+  plain: BundleVerificationResult;
+  strict?: StrictBundleVerificationResult;
+}> {
+  const stated = async (checkpoint: unknown): Promise<boolean> =>
+    object(checkpoint) &&
+    (await isEarlierForm(decodeCose(checkpoint.cose), options.checkpointKeys));
+  const own = object(bundle) && (await stated(bundle.checkpoint));
+  const labelled = <T extends BundleVerificationResult>(result: T): T =>
+    own
+      ? {
+          ...result,
+          intervalCoverage: labelledEarlierForm(result.intervalCoverage),
+          perRecordMembership: labelledEarlierForm(result.perRecordMembership),
+        }
+      : result;
+  if (strictResult === undefined) return { plain: labelled(plain) };
+  let parentWitness = strictResult.strict.parentWitness;
+  if (parentWitness !== null && parentWitness.status !== "fail") {
+    const extensions = object(bundle) ? bundle.extensions : undefined;
+    const block = object(extensions)
+      ? extensions[PARENT_LOG_WITNESS_KIND]
+      : undefined;
+    const earlier = object(block) ? block.earlier : undefined;
+    if (
+      own ||
+      (object(block) && (await stated(block.checkpoint))) ||
+      (object(earlier) && (await stated(earlier.checkpoint)))
+    )
+      parentWitness = {
+        ...parentWitness,
+        findings: [...parentWitness.findings, EARLIER_FORM_FINDING],
+      };
+  }
+  const result = labelled(strictResult);
+  return {
+    plain: labelled(plain),
+    strict: {
+      ...result,
+      strict: {
+        ...result.strict,
+        parentWitness,
+        claims: own
+          ? result.strict.claims.map((claim) =>
+              [
+                "checkpoint",
+                "interval_coverage",
+                "per_record_membership",
+              ].includes(claim.name)
+                ? labelledEarlierForm(claim)
+                : claim,
+            )
+          : result.strict.claims,
+      },
+    },
+  };
 }
 /** The result for input that is not a readable Bundle. */
 function malformedBundle(): BundleVerificationResult {
