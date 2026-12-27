@@ -58,6 +58,7 @@ func TestEarlierFormCheckpointCases(t *testing.T) {
 			case "empty":
 				strict := VerifyStrict(c.Bundle, StrictOptions{})
 				assert.Equal(t, want("strict_checkpoint"), named(t, strict, "checkpoint"))
+				assert.True(t, Drawable(VerifyBundle(c.Bundle)))
 			case "parent":
 				strict := VerifyStrict(c.Bundle, StrictOptions{})
 				assert.Equal(t, want("strict_checkpoint"), named(t, strict, "checkpoint"))

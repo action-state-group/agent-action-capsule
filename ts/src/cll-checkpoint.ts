@@ -125,6 +125,7 @@ export function labelledEarlierForm<
   T extends { readonly status: string; readonly findings: readonly string[] },
 >(claim: T): T {
   return claim.status === "fail" ||
+    claim.findings.join() === "no_records" ||
     claim.findings.includes(EARLIER_FORM_FINDING)
     ? claim
     : { ...claim, findings: [...claim.findings, EARLIER_FORM_FINDING] };

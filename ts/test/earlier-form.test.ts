@@ -4,7 +4,10 @@ import {
   verifyBundle,
   type VerifyBundleOptions,
 } from "../src/bundle.js";
-import { verificationBanner } from "../src/verification-page.js";
+import {
+  bundleDrawable,
+  verificationBanner,
+} from "../src/verification-page.js";
 import { batchCases, type Obj } from "./helpers/verifier-batch.js";
 
 // The shared cases for a checkpoint in the draft -01 claims form: it still
@@ -81,6 +84,10 @@ describe.skipIf(!namedRead)("a checkpoint in the draft -01 form", () => {
       [],
     );
     expect(banner.checkpoint).toBe("earlier-form");
+    expect(banner.detail).toContain("earlier form of draft -01");
+    expect(
+      bundleDrawable((await buildVerifiedBundleContext(c.bundle)).verification),
+    ).toBe(true);
   });
 
   it.each(of("parent"))("$id labels the witness alone", async (c) => {

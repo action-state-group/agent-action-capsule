@@ -88,7 +88,8 @@ func statedEarlierForm(stated interface{}, trusted []checkpoint.TrustedSigner) b
 // checkpoint. Its status is unchanged: the signature was verified. A failed
 // claim claims nothing and is left as it is.
 func labelEarlierForm(claim *ClaimResult) {
-	if claim.Status != "fail" && !slices.Contains(claim.Findings, findingEarlierForm) {
+	if claim.Status != "fail" && !slices.Equal(claim.Findings, []string{"no_records"}) &&
+		!slices.Contains(claim.Findings, findingEarlierForm) {
 		claim.Findings = append(slices.Clone(claim.Findings), findingEarlierForm)
 	}
 }

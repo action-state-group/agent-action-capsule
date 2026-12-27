@@ -909,7 +909,7 @@ function bannerWords(
       sentences.push(
         carried.length > 0
           ? `This page cannot check signatures, so ${carried.join(" and ")} could not be checked.`
-          : checkpoint === "verified"
+          : checkpoint === "verified" || checkpoint === "earlier-form"
             ? "No record is signed."
             : "Neither the checkpoint nor any record is signed.",
       );
@@ -922,6 +922,14 @@ function bannerWords(
     if (verdict === "incomplete") {
       if (pending) sentences.push(notYet);
       const notChecked = strict.claims
+        // The draft -01 label is not something left unchecked: its own
+        // sentence says it.
+        .map((entry) => ({
+          ...entry,
+          findings: entry.findings.filter(
+            (f) => f !== "checkpoint_earlier_form",
+          ),
+        }))
         .filter((entry) => entry.status !== "pass" || entry.findings.length > 0)
         // Named by the sentence above.
         .filter((entry) => !(pending && entry.status === "fail"))
@@ -1160,7 +1168,7 @@ function noHistoryBanner(
   standing: WitnessStanding,
 ): VerificationBanner {
   const since = verification.history?.since ?? null;
-  const detail =
+  const dated =
     since !== null
       ? [
           `No history as of ${since}, the time its signed checkpoint states.`,
@@ -1171,6 +1179,9 @@ function noHistoryBanner(
       : checkpoint === "absent"
         ? "This Bundle carries no signed checkpoint, so no date is given."
         : "This page could not check its checkpoint signature, so no date is given.";
+  // A date from a checkpoint in the draft -01 form is shown with its sentence.
+  const detail =
+    checkpoint === "earlier-form" ? `${dated} ${EARLIER_FORM_SENTENCE}` : dated;
   return {
     state: "incomplete",
     line: VERIFICATION_BANNER_LINES.noHistory,

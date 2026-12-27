@@ -539,7 +539,7 @@ def _label_earlier_form(
     for name in ("checkpoint", "interval_coverage", "per_record_membership", "witnesses"):
         claim = getattr(result, name, None)
         # Witness receipts rest on the checkpoint only when some verified.
-        if claim is not None and claim.status != "fail" and (name != "witnesses" or claim.status == "pass"):
+        if claim is not None and claim.status != "fail" and claim.findings != ("no_records",) and (name != "witnesses" or claim.status == "pass"):
             setattr(result, name, _marked_earlier_form(claim))
 
 

@@ -673,7 +673,10 @@ pub(crate) fn stated_earlier_form(stated: Option<&Value>, trusted: TrustedKeys) 
 /// the signature was verified. A failed claim claims nothing and is left as it
 /// is.
 pub(crate) fn label_earlier_form(claim: &mut ClaimResult) {
-    if claim.status != "fail" && !claim.findings.iter().any(|f| f == EARLIER_FORM_FINDING) {
+    if claim.status != "fail"
+        && claim.findings != ["no_records"]
+        && !claim.findings.iter().any(|f| f == EARLIER_FORM_FINDING)
+    {
         claim.findings.push(EARLIER_FORM_FINDING.to_string());
     }
 }
