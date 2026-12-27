@@ -326,11 +326,12 @@ certificate and checkpoint values before removing the qualifier.</t>
 label interval coverage and per-record membership <tt>checkpoint_earlier_form</tt>,
 and MUST NOT report them as independently verified. The label stands by itself
 and is not a kind of <tt>checkpoint_unverified</tt>: the signature was verified.
-The same label goes on every other result that rests on such a checkpoint and
-has not failed: the checkpoint result itself, witness receipts that pass, and a
-parent-log witness result when the Bundle's checkpoint, the <tt>earlier</tt>
-checkpoint or the parent log's checkpoint is in that form. A claim that had no
-record to run on (<tt>no_records</tt>) is not labelled.</t>
+The same label goes on every other result that rests on such a checkpoint:
+the checkpoint result itself, witness receipts that pass, and a parent-log
+witness result when the Bundle's checkpoint, the <tt>earlier</tt> checkpoint or the
+parent log's checkpoint is in that form. No result that failed, and no claim
+that had no record to run on (<tt>no_records</tt>), is labelled, including the two
+claims named above.</t>
       <t>For the third claim, every supplied record MUST either carry a membership entry
 within the declared interval or be explicitly listed in <tt>completeness.missing</tt>.
 A membership entry or record whose <tt>seq</tt> is outside the interval MUST be
@@ -3176,7 +3177,7 @@ disclosure of JSON Web Token (JWT) claims.</t>
         </reference>
       </references>
     </references>
-    <?line 2560?>
+    <?line 2561?>
 
 <section numbered="false" anchor="change-log">
       <name>Change Log</name>

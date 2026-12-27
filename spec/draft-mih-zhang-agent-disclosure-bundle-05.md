@@ -392,11 +392,12 @@ A verifier that reads a checkpoint in an earlier claims form, that of revision
 label interval coverage and per-record membership `checkpoint_earlier_form`,
 and MUST NOT report them as independently verified. The label stands by itself
 and is not a kind of `checkpoint_unverified`: the signature was verified.
-The same label goes on every other result that rests on such a checkpoint and
-has not failed: the checkpoint result itself, witness receipts that pass, and a
-parent-log witness result when the Bundle's checkpoint, the `earlier`
-checkpoint or the parent log's checkpoint is in that form. A claim that had no
-record to run on (`no_records`) is not labelled.
+The same label goes on every other result that rests on such a checkpoint:
+the checkpoint result itself, witness receipts that pass, and a parent-log
+witness result when the Bundle's checkpoint, the `earlier` checkpoint or the
+parent log's checkpoint is in that form. No result that failed, and no claim
+that had no record to run on (`no_records`), is labelled, including the two
+claims named above.
 
 For the third claim, every supplied record MUST either carry a membership entry
 within the declared interval or be explicitly listed in `completeness.missing`.
