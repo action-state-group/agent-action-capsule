@@ -117,7 +117,7 @@ Evidence Request cases divide by role. A **requester** runs `carries`, `digest`,
 | `vectors/bundle/parent-log-witness/` | 38 | -03 | `extension_status`; the `parent_witness_*` codes -04 names |
 | `vectors/bundle/fragment/` | 7 | Fragment Codec | token and payload, both ways (packer and reader) |
 | `vectors/bundle/strict/` | 178 | -01, plus verifier extensions | the three claims; see below |
-| `vectors/bundle/verifier-batch/` | 30 | not stated by the set | the three claims; see below |
+| `vectors/bundle/verifier-batch/` | 32 | not stated by the set | the three claims; see below |
 
 "The three claims" are graph closure, interval coverage and per-record
 membership. The draft has a verifier report them separately and never merge
