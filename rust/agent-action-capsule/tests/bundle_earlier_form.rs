@@ -2,7 +2,7 @@
 //! The shared cases (`vectors/bundle/verifier-batch/vectors.json`) for a
 //! checkpoint in the draft -01 claims form: it still passes, and what rests on
 //! it is labelled.
-#![cfg(feature = "bundle")]
+#![cfg(feature = "strict")]
 
 use agent_action_capsule::bundle::{
     verify_bundle, verify_bundle_strict, verify_bundle_with_options, BundleOptions, ClaimResult,
