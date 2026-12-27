@@ -531,26 +531,16 @@ def _verify_bundle(
 def _label_earlier_form(
     result: BundleVerificationResult, bundle: Mapping[str, Any], checkpoint_keys: Sequence[Any] | None
 ) -> None:
-    """``checkpoint_earlier_form`` on the claims that rest on a draft -01
-    checkpoint: the checkpoint, interval coverage and per-record membership,
-    and the parent log witness when it or the Bundle's checkpoint is one. A
-    failed claim claims nothing and is left as it is."""
-    from .parent_witness import PARENT_LOG_WITNESS_KIND
-
-    own = _is_earlier_form(bundle.get("checkpoint"), checkpoint_keys)
-    if own:
-        for name in ("checkpoint", "interval_coverage", "per_record_membership"):
-            claim = getattr(result, name)
-            if claim is not None and claim.status != "fail":
-                setattr(result, name, _marked_earlier_form(claim))
-    witness = result.parent_witness
-    if witness is None or witness.status == "fail":
+    """``checkpoint_earlier_form`` on the claims that rest on the Bundle's
+    checkpoint when it is in the draft -01 form. A failed claim claims nothing
+    and is left as it is."""
+    if not _is_earlier_form(bundle.get("checkpoint"), checkpoint_keys):
         return
-    block = bundle["extensions"][PARENT_LOG_WITNESS_KIND]
-    block = block if isinstance(block, Mapping) else {}
-    if own or any(_is_earlier_form(part.get("checkpoint"), checkpoint_keys)
-                  for part in (block, block.get("earlier")) if isinstance(part, Mapping)):
-        result.parent_witness = replace(witness, findings=(*witness.findings, _EARLIER_FORM_FINDING))
+    for name in ("checkpoint", "interval_coverage", "per_record_membership", "witnesses"):
+        claim = getattr(result, name, None)
+        # Witness receipts rest on the checkpoint only when some verified.
+        if claim is not None and claim.status != "fail" and (name != "witnesses" or claim.status == "pass"):
+            setattr(result, name, _marked_earlier_form(claim))
 
 
 def _apply_strict(
@@ -873,7 +863,10 @@ def _strict_checkpoint(
     mismatched = _checkpoint_copy_findings(stated, certificate, verified.decoded)
     if mismatched or missing:
         return ClaimResult("fail", mismatched + missing), {}, None
-    return ClaimResult("pass"), signed, cose
+    claim = ClaimResult("pass")
+    if _refusal(cose, checkpoint_keys) == _EARLIER_FORM:
+        claim = _marked_earlier_form(claim)
+    return claim, signed, cose
 
 
 def _unanchored(claim: ClaimResult) -> ClaimResult:

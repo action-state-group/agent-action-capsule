@@ -915,10 +915,13 @@ pub(super) fn verify_composed_inner(
         join_result.history_times = history_times(j, &by_id, &views);
         join_result.key_sources = key_sources(j, &by_id, &views, keys, trusted);
         if join_result.derived.is_some()
-            && result
-                .members
-                .iter()
-                .any(|m| j.members.contains(&m.id) && rests_on_earlier_form(m))
+            && rests_on_earlier_form(
+                &j.members,
+                &join_result.key_sources,
+                &by_id,
+                &result.members,
+                trusted,
+            )
         {
             join_result
                 .findings
@@ -1246,17 +1249,30 @@ fn root_record(m: &Member) -> Option<&Map<String, Value>> {
         .find(|r| r.get("capsule_id").and_then(Value::as_str) == Some(root))
 }
 
-/// Whether a member's History anchor or its Bundle is in the draft -01 form.
-fn rests_on_earlier_form(member: &ComposedMemberResult) -> bool {
-    match (&member.history, &member.bundle) {
-        (Some(history), _) => history.anchor_checkpoint == HISTORY_EARLIER_FORM,
-        (None, Some(bundle)) => bundle
-            .per_record_membership
-            .findings
-            .iter()
-            .any(|f| f == super::EARLIER_FORM_FINDING),
-        (None, None) => false,
-    }
+/// Whether a join rests on a checkpoint in the draft -01 form: a History
+/// member's anchor, or the checkpoint a member's key was read from.
+fn rests_on_earlier_form(
+    members: &[String; 2],
+    sources: &[KeySource],
+    by_id: &HashMap<&str, &Member>,
+    results: &[ComposedMemberResult],
+    trusted: super::TrustedKeys,
+) -> bool {
+    results.iter().any(|m| {
+        members.contains(&m.id)
+            && m.history
+                .as_ref()
+                .is_some_and(|h| h.anchor_checkpoint == HISTORY_EARLIER_FORM)
+    }) || sources.iter().any(|source| {
+        source.source == KEY_SOURCE_LOG_CHECKPOINT
+            && super::stated_earlier_form(
+                by_id
+                    .get(source.member.as_str())
+                    .and_then(|m| m.body.as_ref())
+                    .and_then(|body| body.get("checkpoint")),
+                trusted,
+            )
+    })
 }
 
 fn derive_join(

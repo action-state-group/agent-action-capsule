@@ -21,7 +21,7 @@ import binascii
 import hashlib
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from .canonical import jcs
@@ -152,6 +152,31 @@ def _consistency_proof(raw: Any) -> Any:
 
 
 def verify_parent_log_witness(
+    block: Any,
+    signed: Mapping[str, Any] | None,
+    checkpoint_cose: bytes | None,
+    directory: Any = None,
+    *,
+    checkpoint_keys: Any = None,
+) -> ParentWitnessResult:
+    """Check a parent-log-witness/v1 block (:func:`_verify_parent_log_witness`),
+    labelled ``checkpoint_earlier_form`` when the Bundle's checkpoint, the
+    parent log's or the earlier one is in the draft -01 form. A failed result
+    is left as it is."""
+    from .bundle import _EARLIER_FORM, _EARLIER_FORM_FINDING, _is_earlier_form, _refusal
+
+    result = _verify_parent_log_witness(block, signed, checkpoint_cose, directory, checkpoint_keys=checkpoint_keys)
+    if result.status == "fail":
+        return result
+    parts = [block.get("parent"), block.get("earlier")] if isinstance(block, Mapping) else []
+    if (checkpoint_cose and _refusal(checkpoint_cose, checkpoint_keys) == _EARLIER_FORM) or any(
+        _is_earlier_form(part.get("checkpoint"), checkpoint_keys) for part in parts if isinstance(part, Mapping)
+    ):
+        return replace(result, findings=(*result.findings, _EARLIER_FORM_FINDING))
+    return result
+
+
+def _verify_parent_log_witness(
     block: Any,
     signed: Mapping[str, Any] | None,
     checkpoint_cose: bytes | None,

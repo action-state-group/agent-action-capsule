@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"slices"
 	"testing"
 
+	"github.com/fxamacker/cbor/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,71 +22,129 @@ type earlierFormClaim struct {
 // The shared cases for a checkpoint in the draft -01 claims form: it still
 // passes, and what rests on it is labelled.
 func TestEarlierFormCheckpointCases(t *testing.T) {
-	data, err := os.ReadFile("../../vectors/bundle/verifier-batch/vectors.json")
-	require.NoError(t, err)
-	var file struct {
-		Cases struct {
-			Range []struct {
-				ID     string                      `json:"id"`
-				Bundle map[string]interface{}      `json:"bundle"`
-				Expect map[string]earlierFormClaim `json:"expect"`
-			} `json:"range"`
-			History []struct {
-				ID     string                 `json:"id"`
-				Bundle map[string]interface{} `json:"bundle"`
-				Expect struct {
+	cases := earlierFormCases(t)
+	claim := func(c ClaimResult) earlierFormClaim {
+		return earlierFormClaim{c.Status, append([]string{}, c.Findings...)}
+	}
+	named := func(t *testing.T, strict StrictResult, name string) earlierFormClaim {
+		t.Helper()
+		for _, c := range strict.Claims {
+			if c.Name == name {
+				return claim(c.ClaimResult)
+			}
+		}
+		t.Fatalf("no %s claim", name)
+		return earlierFormClaim{}
+	}
+	for _, c := range cases {
+		t.Run(c.ID, func(t *testing.T) {
+			var expect map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal(c.Expect, &expect))
+			want := func(name string) (out earlierFormClaim) {
+				require.NoError(t, json.Unmarshal(expect[name], &out))
+				return out
+			}
+			switch c.Kind {
+			case "range":
+				plain := VerifyBundle(c.Bundle)
+				assert.Equal(t, want("interval_coverage"), claim(plain.IntervalCoverage))
+				assert.Equal(t, want("per_record_membership"), claim(plain.PerRecordMembership))
+				strict := VerifyStrict(c.Bundle, StrictOptions{})
+				assert.NotEqual(t, VerdictInvalid, strict.Verdict)
+				assert.Equal(t, want("strict_checkpoint"), named(t, strict, "checkpoint"))
+				assert.Equal(t, want("strict_witnesses"), claim(*strict.Witnesses))
+				standalone, _, _ := VerifyCheckpoint(c.Bundle)
+				assert.Equal(t, want("strict_checkpoint"), claim(standalone))
+			case "empty":
+				strict := VerifyStrict(c.Bundle, StrictOptions{})
+				assert.Equal(t, want("strict_checkpoint"), named(t, strict, "checkpoint"))
+			case "parent":
+				strict := VerifyStrict(c.Bundle, StrictOptions{})
+				assert.Equal(t, want("strict_checkpoint"), named(t, strict, "checkpoint"))
+				require.NotNil(t, strict.ParentWitness)
+				assert.Equal(t, want("parent_witness"),
+					earlierFormClaim{strict.ParentWitness.Status, strict.ParentWitness.Findings})
+			case "composed":
+				result := VerifyBundleWithOptions(c.Bundle, Options{
+					ControllerBindings: c.ControllerBindings, BindingRevocations: c.BindingRevocations,
+				})
+				var composed *ComposedResult
+				for _, extension := range result.Extensions {
+					if extension.Kind == ComposedKind {
+						composed = extension.Composed
+					}
+				}
+				require.NotNil(t, composed)
+				var want struct {
 					Status string          `json:"status"`
 					Anchor []string        `json:"anchor_checkpoint"`
 					Joins  [][]interface{} `json:"joins"`
-				} `json:"expect"`
-			} `json:"history"`
-		} `json:"earlier_form_checkpoint"`
+				}
+				require.NoError(t, json.Unmarshal(c.Expect, &want))
+				assert.Equal(t, want.Status, composed.Status, composed.Findings)
+				anchors := []string{}
+				for _, member := range composed.Members {
+					if member.History != nil {
+						anchors = append(anchors, member.History.AnchorCheckpoint)
+					}
+				}
+				assert.Equal(t, want.Anchor, anchors)
+				require.Len(t, composed.Joins, len(want.Joins))
+				for i, join := range composed.Joins {
+					findings := []interface{}{}
+					for _, f := range join.Findings {
+						findings = append(findings, f)
+					}
+					assert.Equal(t, want.Joins[i], []interface{}{join.Result, findings})
+				}
+			default:
+				t.Fatalf("unknown kind %q", c.Kind)
+			}
+		})
+	}
+}
+
+// Plain verification accepts content in the unprotected header, which the
+// signature does not cover, so it labels that statement too; the strict
+// reading refuses it.
+func TestEarlierFormWithAnUnprotectedHeaderIsStillLabelled(t *testing.T) {
+	cases := earlierFormCases(t)
+	i := slices.IndexFunc(cases, func(c earlierFormCase) bool { return c.Kind == "range" })
+	require.GreaterOrEqual(t, i, 0)
+	bundle := cases[i].Bundle
+	stated := bundle["checkpoint"].(map[string]interface{})
+	raw, err := strictB64URL.DecodeString(stated["cose"].(string))
+	require.NoError(t, err)
+	var tagged cbor.Tag
+	require.NoError(t, cbor.Unmarshal(raw, &tagged))
+	parts := tagged.Content.([]interface{})
+	parts[1] = map[interface{}]interface{}{uint64(99): "x"}
+	edited, err := cbor.Marshal(tagged)
+	require.NoError(t, err)
+	stated["cose"] = strictB64URL.EncodeToString(edited)
+	assert.Contains(t, VerifyBundle(bundle).PerRecordMembership.Findings, findingEarlierForm)
+	assert.Equal(t, VerdictInvalid, VerifyStrict(bundle, StrictOptions{}).Verdict)
+}
+
+type earlierFormCase struct {
+	ID                 string                   `json:"id"`
+	Kind               string                   `json:"kind"`
+	Bundle             map[string]interface{}   `json:"bundle"`
+	ControllerBindings []map[string]interface{} `json:"controller_bindings"`
+	BindingRevocations []map[string]interface{} `json:"binding_revocations"`
+	Expect             json.RawMessage          `json:"expect"`
+}
+
+func earlierFormCases(t *testing.T) []earlierFormCase {
+	t.Helper()
+	data, err := os.ReadFile("../../vectors/bundle/verifier-batch/vectors.json")
+	require.NoError(t, err)
+	var file struct {
+		Cases []earlierFormCase `json:"earlier_form_checkpoint"`
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
 	require.NoError(t, decoder.Decode(&file))
-	require.NotEmpty(t, file.Cases.Range)
-	require.NotEmpty(t, file.Cases.History)
-	claim := func(c ClaimResult) earlierFormClaim { return earlierFormClaim{c.Status, c.Findings} }
-	for _, c := range file.Cases.Range {
-		t.Run(c.ID, func(t *testing.T) {
-			plain := VerifyBundle(c.Bundle)
-			assert.Equal(t, c.Expect["interval_coverage"], claim(plain.IntervalCoverage))
-			assert.Equal(t, c.Expect["per_record_membership"], claim(plain.PerRecordMembership))
-			strict := VerifyStrict(c.Bundle, StrictOptions{})
-			assert.NotEqual(t, VerdictInvalid, strict.Verdict)
-			for _, named := range strict.Claims {
-				if named.Name == "checkpoint" {
-					assert.Equal(t, c.Expect["strict_checkpoint"], claim(named.ClaimResult))
-				}
-			}
-		})
-	}
-	for _, c := range file.Cases.History {
-		t.Run(c.ID, func(t *testing.T) {
-			var composed *ComposedResult
-			for _, extension := range VerifyBundle(c.Bundle).Extensions {
-				if extension.Kind == ComposedKind {
-					composed = extension.Composed
-				}
-			}
-			require.NotNil(t, composed)
-			assert.Equal(t, c.Expect.Status, composed.Status, composed.Findings)
-			var anchors []string
-			for _, member := range composed.Members {
-				if member.History != nil {
-					anchors = append(anchors, member.History.AnchorCheckpoint)
-				}
-			}
-			assert.Equal(t, c.Expect.Anchor, anchors)
-			require.Len(t, composed.Joins, len(c.Expect.Joins))
-			for i, join := range composed.Joins {
-				findings := []interface{}{}
-				for _, f := range join.Findings {
-					findings = append(findings, f)
-				}
-				assert.Equal(t, c.Expect.Joins[i], []interface{}{join.Result, findings})
-			}
-		})
-	}
+	require.NotEmpty(t, file.Cases)
+	return file.Cases
 }

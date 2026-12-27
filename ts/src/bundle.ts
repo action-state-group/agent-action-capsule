@@ -574,9 +574,8 @@ async function verifyPlainAndStrict(
   }
 }
 /**
- * `checkpoint_earlier_form` on the claims that rest on a draft -01 checkpoint:
- * the checkpoint, interval coverage and per-record membership, and the parent
- * log witness when it or the Bundle's checkpoint is one.
+ * `checkpoint_earlier_form` on the claims that rest on the Bundle's checkpoint
+ * when it is in the draft -01 form. A failed claim is left as it is.
  */
 async function labelEarlierForm(
   bundle: unknown,
@@ -587,55 +586,45 @@ async function labelEarlierForm(
   plain: BundleVerificationResult;
   strict?: StrictBundleVerificationResult;
 }> {
-  const stated = async (checkpoint: unknown): Promise<boolean> =>
-    object(checkpoint) &&
-    (await isEarlierForm(decodeCose(checkpoint.cose), options.checkpointKeys));
-  const own = object(bundle) && (await stated(bundle.checkpoint));
-  const labelled = <T extends BundleVerificationResult>(result: T): T =>
-    own
-      ? {
-          ...result,
-          intervalCoverage: labelledEarlierForm(result.intervalCoverage),
-          perRecordMembership: labelledEarlierForm(result.perRecordMembership),
-        }
-      : result;
-  if (strictResult === undefined) return { plain: labelled(plain) };
-  let parentWitness = strictResult.strict.parentWitness;
-  if (parentWitness !== null && parentWitness.status !== "fail") {
-    const extensions = object(bundle) ? bundle.extensions : undefined;
-    const block = object(extensions)
-      ? extensions[PARENT_LOG_WITNESS_KIND]
+  const stated =
+    object(bundle) && object(bundle.checkpoint)
+      ? bundle.checkpoint.cose
       : undefined;
-    const earlier = object(block) ? block.earlier : undefined;
-    if (
-      own ||
-      (object(block) && (await stated(block.checkpoint))) ||
-      (object(earlier) && (await stated(earlier.checkpoint)))
-    )
-      parentWitness = {
-        ...parentWitness,
-        findings: [...parentWitness.findings, EARLIER_FORM_FINDING],
-      };
-  }
+  const unlabelled =
+    strictResult === undefined ? { plain } : { plain, strict: strictResult };
+  if (!(await isEarlierForm(decodeCose(stated), options.checkpointKeys)))
+    return unlabelled;
+  const labelled = <T extends BundleVerificationResult>(result: T): T => ({
+    ...result,
+    intervalCoverage: labelledEarlierForm(result.intervalCoverage),
+    perRecordMembership: labelledEarlierForm(result.perRecordMembership),
+    ...(result.historyCheckpoint === undefined
+      ? {}
+      : {
+          historyCheckpoint: labelledEarlierForm(result.historyCheckpoint),
+        }),
+  });
+  if (strictResult === undefined) return { plain: labelled(plain) };
   const result = labelled(strictResult);
+  const { witnesses } = result.strict;
   return {
     plain: labelled(plain),
     strict: {
       ...result,
       strict: {
         ...result.strict,
-        parentWitness,
-        claims: own
-          ? result.strict.claims.map((claim) =>
-              [
-                "checkpoint",
-                "interval_coverage",
-                "per_record_membership",
-              ].includes(claim.name)
-                ? labelledEarlierForm(claim)
-                : claim,
-            )
-          : result.strict.claims,
+        // Witness receipts rest on the checkpoint only when some verified.
+        witnesses:
+          witnesses?.status === "pass"
+            ? labelledEarlierForm(witnesses)
+            : witnesses,
+        claims: result.strict.claims.map((claim) =>
+          ["checkpoint", "interval_coverage", "per_record_membership"].includes(
+            claim.name,
+          )
+            ? labelledEarlierForm(claim)
+            : claim,
+        ),
       },
     },
   };

@@ -323,11 +323,14 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 	}
 	status, findings, receipts := witness.VerifyReceipts(stated["witnesses"], anchor, cose, directory)
 	result.Witnesses = &ClaimResult{Status: status, Findings: findings}
+	// Witness receipts rest on the checkpoint only when some verified.
+	if ownEarlierForm && status == witness.StatusPass {
+		labelEarlierForm(result.Witnesses)
+	}
 	result.WitnessReceipts = receipts
 	if extensionValues, isObject := bundle["extensions"].(map[string]interface{}); isObject {
 		if block, present := extensionValues[ParentLogWitnessKind]; present {
 			parentWitness := VerifyParentLogWitnessWithKeys(block, anchor, cose, directory, opts.Options.CheckpointKeys)
-			labelParentWitness(&parentWitness, ownEarlierForm, block, opts.Options.CheckpointKeys)
 			result.ParentWitness = &parentWitness
 			result.Extensions = slices.Clone(result.Extensions)
 			for i := range result.Extensions {
@@ -450,6 +453,16 @@ func VerifyCheckpoint(bundle map[string]interface{}) (ClaimResult, *witness.Sign
 // VerifyCheckpointWithKeys is VerifyCheckpoint under the signers the caller
 // trusts (see Options.CheckpointKeys).
 func VerifyCheckpointWithKeys(bundle map[string]interface{}, trusted []checkpoint.TrustedSigner) (ClaimResult, *witness.SignedCheckpoint, []byte) {
+	claim, signed, cose := verifyCheckpointWithKeys(bundle, trusted)
+	if len(cose) != 0 && isEarlierForm(cose, trusted) {
+		labelEarlierForm(&claim)
+	}
+	return claim, signed, cose
+}
+
+// verifyCheckpointWithKeys is VerifyCheckpointWithKeys before the draft -01
+// label.
+func verifyCheckpointWithKeys(bundle map[string]interface{}, trusted []checkpoint.TrustedSigner) (ClaimResult, *witness.SignedCheckpoint, []byte) {
 	stated, _ := bundle["checkpoint"].(map[string]interface{})
 	encodedValue, present := stated["cose"]
 	if !present {

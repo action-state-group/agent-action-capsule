@@ -20,6 +20,8 @@ import { requireCll } from "./cll.js";
 import {
   consistencyProof,
   decodeCose,
+  EARLIER_FORM_FINDING,
+  isEarlierForm,
   hex,
   leafFormatOf,
   object,
@@ -167,6 +169,41 @@ const unverified = (): ParentWitnessResult => ({
  * browser build of a cll without `checkpointOutcome`), it throws.
  */
 export async function verifyParentLogWitness(
+  block: unknown,
+  signed: SignedCheckpointFields | undefined,
+  cose: Uint8Array | undefined,
+  directory?: unknown,
+  checkpointKeys?: readonly TrustedKey[],
+): Promise<ParentWitnessResult> {
+  const keys = snapshotCheckpointKeys(checkpointKeys);
+  const result = await unlabelledParentLogWitness(
+    block,
+    signed,
+    cose,
+    directory,
+    keys,
+  );
+  if (result.status === "fail") return result;
+  // Labelled when the Bundle's checkpoint, the parent log's or the earlier one
+  // is in the draft -01 form.
+  const stated = (part: unknown): Uint8Array | undefined =>
+    object(part) && object(part.checkpoint)
+      ? decodeCose(part.checkpoint.cose)
+      : undefined;
+  const parts = object(block)
+    ? [cose, stated(block.parent), stated(block.earlier)]
+    : [cose];
+  for (const part of parts)
+    if (await isEarlierForm(part, keys))
+      return {
+        ...result,
+        findings: [...result.findings, EARLIER_FORM_FINDING],
+      };
+  return result;
+}
+
+/** `verifyParentLogWitness` before the draft -01 label. */
+async function unlabelledParentLogWitness(
   block: unknown,
   signed: SignedCheckpointFields | undefined,
   cose: Uint8Array | undefined,

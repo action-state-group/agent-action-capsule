@@ -223,6 +223,33 @@ pub(super) fn verify_inner(
     directory: Option<&Value>,
     trusted: super::TrustedKeys,
 ) -> ParentWitnessResult {
+    let mut result = unlabelled(block, signed, directory, trusted);
+    // Labelled when the Bundle's checkpoint, the parent log's or the earlier
+    // one is in the draft -01 form.
+    let stated = |name: &str| {
+        super::stated_earlier_form(
+            block.get(name).and_then(|part| part.get("checkpoint")),
+            trusted,
+        )
+    };
+    if result.status != "fail"
+        && (signed.is_some_and(|(_, cose)| super::is_earlier_form(cose, trusted))
+            || stated("parent")
+            || stated("earlier"))
+    {
+        result
+            .findings
+            .push(super::EARLIER_FORM_FINDING.to_string());
+    }
+    result
+}
+
+fn unlabelled(
+    block: &Value,
+    signed: Option<(&SignedCheckpoint, &[u8])>,
+    directory: Option<&Value>,
+    trusted: super::TrustedKeys,
+) -> ParentWitnessResult {
     let (signed, checkpoint_cose) = match signed {
         Some(s) => s,
         None => return ParentWitnessResult::unverified(),

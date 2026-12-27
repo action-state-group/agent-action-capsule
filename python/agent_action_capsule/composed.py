@@ -369,7 +369,7 @@ def verify_composed(raw: Any, opts: ComposedOptions | None = None, coverage_inpu
         result.corroboration.append(_corroboration(j, join_result.derived, by_id, observers, opts.candidate_keys))
         join_result.history_times = _history_times(j, by_id, views)
         join_result.key_sources = _key_sources(j, by_id, views, opts)
-        if join_result.derived and any(_rests_on_earlier_form(r) for r in result.members if r.id in j.members):
+        if join_result.derived and _rests_on_earlier_form(j.members, join_result.key_sources, by_id, result.members, opts):
             join_result.findings.append(_EARLIER_FORM_FINDING)
 
     if failed:
@@ -779,14 +779,21 @@ def _member_key(m: _Member, views: dict, opts: ComposedOptions) -> tuple | None:
     return _Side(signed["key_id"], True, at or (0, 0), at is not None), KEY_SOURCE_LOG_CHECKPOINT
 
 
-def _rests_on_earlier_form(member: ComposedMemberResult) -> bool:
-    """Whether a member's History anchor or its Bundle's checkpoint is in the
-    draft -01 form."""
-    if member.history is not None:
-        return member.history.anchor_checkpoint == HISTORY_EARLIER_FORM
-    return member.bundle is not None and any(
-        claim is not None and _EARLIER_FORM_FINDING in claim.findings
-        for claim in (getattr(member.bundle, "checkpoint", None), member.bundle.per_record_membership)
+def _rests_on_earlier_form(
+    members: tuple, sources: list, by_id: dict, results: list, opts: ComposedOptions
+) -> bool:
+    """Whether a join rests on a checkpoint in the draft -01 form: a History
+    member's anchor, or the checkpoint a member's key was read from."""
+    from .bundle import _is_earlier_form
+
+    if any(r.history is not None and r.history.anchor_checkpoint == HISTORY_EARLIER_FORM
+           for r in results if r.id in members):
+        return True
+    return any(
+        source.source == KEY_SOURCE_LOG_CHECKPOINT
+        and isinstance(by_id[source.member].body, Mapping)
+        and _is_earlier_form(by_id[source.member].body.get("checkpoint"), opts.checkpoint_keys)
+        for source in sources
     )
 
 

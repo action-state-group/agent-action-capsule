@@ -304,9 +304,7 @@ func VerifyComposed(raw interface{}, opts Options) ComposedResult {
 		joinResult := deriveJoin(j, byID, missing, opts, views)
 		joinResult.HistoryTimes = historyTimes(j, byID, views)
 		joinResult.KeySources = keySources(j, byID, views, opts)
-		if joinResult.Derived != "" && slices.ContainsFunc(result.Members, func(m ComposedMemberResult) bool {
-			return slices.Contains(j.members[:], m.ID) && restsOnEarlierForm(m)
-		}) {
+		if joinResult.Derived != "" && restsOnEarlierForm(j.members[:], joinResult.KeySources, byID, result.Members, opts) {
 			joinResult.Findings = []string{findingEarlierForm}
 		}
 		result.Joins = append(result.Joins, joinResult)
@@ -446,13 +444,19 @@ func rootRecord(m composedMember) map[string]interface{} {
 	return nil
 }
 
-// restsOnEarlierForm reports whether a member's History anchor or its Bundle's
-// checkpoint is in the draft -01 form.
-func restsOnEarlierForm(m ComposedMemberResult) bool {
-	if m.History != nil {
-		return m.History.AnchorCheckpoint == HistoryEarlierForm
+// restsOnEarlierForm reports whether a join rests on a checkpoint in the
+// draft -01 form: a History member's anchor, or the checkpoint a member's key
+// was read from.
+func restsOnEarlierForm(members []string, sources []KeySource, byID map[string]composedMember, results []ComposedMemberResult, opts Options) bool {
+	if slices.ContainsFunc(results, func(m ComposedMemberResult) bool {
+		return slices.Contains(members, m.ID) && m.History != nil && m.History.AnchorCheckpoint == HistoryEarlierForm
+	}) {
+		return true
 	}
-	return m.Bundle != nil && slices.Contains(m.Bundle.PerRecordMembership.Findings, findingEarlierForm)
+	return slices.ContainsFunc(sources, func(source KeySource) bool {
+		return source.Source == KeySourceLogCheckpoint &&
+			statedEarlierForm(byID[source.Member].body["checkpoint"], opts.CheckpointKeys)
+	})
 }
 
 func deriveJoin(j composedJoin, byID map[string]composedMember, missing map[string]bool, opts Options, views map[string]historyView) ComposedJoinResult {

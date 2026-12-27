@@ -460,6 +460,14 @@ fn verify_strict_inner(
         signed.as_ref().map(|(_, cose)| cose.as_slice()),
         options.witness_directory,
     );
+    let mut witnesses = ClaimResult {
+        status: report.status,
+        findings: report.findings,
+    };
+    // Witness receipts rest on the checkpoint only when some verified.
+    if own_earlier_form && witnesses.status == "pass" {
+        super::label_earlier_form(&mut witnesses);
+    }
     let mut base = base;
     // This reading applies a well-formed record-keys/v1 block.
     if record_keys.as_ref().is_some_and(|r| !r.malformed_block) {
@@ -474,24 +482,12 @@ fn verify_strict_inner(
         .and_then(Value::as_object)
         .and_then(|e| e.get(PARENT_LOG_WITNESS_KIND))
         .map(|block| {
-            let mut result = super::parent_witness::verify_inner(
+            let result = super::parent_witness::verify_inner(
                 block,
                 signed.as_ref().map(|(s, cose)| (s, cose.as_slice())),
                 options.witness_directory,
                 trusted,
             );
-            // Labelled when this Bundle's checkpoint, the parent log's or the
-            // earlier one is in the draft -01 form.
-            let stated = |part: Option<&Value>| {
-                super::stated_earlier_form(part.and_then(|p| p.get("checkpoint")), trusted)
-            };
-            if result.status != "fail"
-                && (own_earlier_form || stated(Some(block)) || stated(block.get("earlier")))
-            {
-                result
-                    .findings
-                    .push(super::EARLIER_FORM_FINDING.to_string());
-            }
             for extension in &mut base.extensions {
                 if extension.kind == PARENT_LOG_WITNESS_KIND {
                     extension.status.clone_from(&result.status);
@@ -513,10 +509,7 @@ fn verify_strict_inner(
         record_keys,
         kind_ok: true,
         claims,
-        witnesses: Some(ClaimResult {
-            status: report.status,
-            findings: report.findings,
-        }),
+        witnesses: Some(witnesses),
         witness_receipts: report.receipts,
         records,
         signed_checkpoint: signed.map(|(s, _)| s),

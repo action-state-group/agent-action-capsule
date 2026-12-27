@@ -11,7 +11,6 @@ from pathlib import Path
 
 import pytest
 
-from agent_action_capsule import carried_signatures
 from agent_action_capsule.bundle import verify_bundle
 from agent_action_capsule.canonical import compute_capsule_id
 from agent_action_capsule.composed import ComposedOptions
@@ -265,7 +264,11 @@ def _named_read():
         pytest.skip("this checkpointed-local-log reads the draft -01 form as current")
 
 
-@pytest.mark.parametrize("case", EARLIER["range"], ids=_by_id)
+def _of(kind):
+    return [c for c in EARLIER if c["kind"] == kind]
+
+
+@pytest.mark.parametrize("case", _of("range"), ids=_by_id)
 def test_a_draft_01_checkpoint_still_passes_and_is_labelled(case):
     _named_read()
     plain = verify_bundle(case["bundle"])
@@ -273,15 +276,32 @@ def test_a_draft_01_checkpoint_still_passes_and_is_labelled(case):
     assert _claim(plain.interval_coverage) == case["expect"]["interval_coverage"]
     assert _claim(plain.per_record_membership) == case["expect"]["per_record_membership"]
     assert _claim(strict.checkpoint) == case["expect"]["strict_checkpoint"]
+    assert _claim(strict.witnesses) == case["expect"]["strict_witnesses"]
     assert strict.verdict != "INVALID"
 
 
-@pytest.mark.parametrize("case", EARLIER["history"], ids=_by_id)
-def test_a_draft_01_history_anchor_keeps_the_join_view_and_is_labelled(case):
+@pytest.mark.parametrize("case", _of("empty"), ids=_by_id)
+def test_a_draft_01_checkpoint_of_an_empty_history_is_labelled(case):
+    _named_read()
+    strict = verify_bundle(case["bundle"], strict=True)
+    assert strict.verdict == case["expect"]["verdict"]
+    assert _claim(strict.checkpoint) == case["expect"]["strict_checkpoint"]
+
+
+@pytest.mark.parametrize("case", _of("parent"), ids=_by_id)
+def test_a_draft_01_parent_log_checkpoint_is_labelled_on_the_witness_alone(case):
+    _named_read()
+    strict = verify_bundle(case["bundle"], strict=True)
+    assert strict.verdict == case["expect"]["verdict"]
+    assert _claim(strict.checkpoint) == case["expect"]["strict_checkpoint"]
+    assert _claim(strict.parent_witness) == case["expect"]["parent_witness"]
+
+
+@pytest.mark.parametrize("case", _of("composed"), ids=_by_id)
+def test_joins_resting_on_a_draft_01_checkpoint_are_labelled(case):
     _named_read()
     result = verify_bundle(case["bundle"], composed_options=ComposedOptions(
-        refusal_signature=carried_signatures.verify_carried_refusal,
-        response_signature=carried_signatures.verify_carried_response))
+        controller_bindings=case["controller_bindings"], binding_revocations=case["binding_revocations"]))
     composed = next(e for e in result.extensions if e.kind == "composed/v1").composed
     assert composed.status == case["expect"]["status"], composed.findings
     assert [m.history.anchor_checkpoint for m in composed.members if m.history] == case["expect"]["anchor_checkpoint"]

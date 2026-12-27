@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { verifyBundle } from "../src/bundle.js";
+import {
+  buildVerifiedBundleContext,
+  verifyBundle,
+  type VerifyBundleOptions,
+} from "../src/bundle.js";
+import { verificationBanner } from "../src/verification-page.js";
 import { batchCases, type Obj } from "./helpers/verifier-batch.js";
 
 // The shared cases for a checkpoint in the draft -01 claims form: it still
@@ -10,48 +15,87 @@ interface Claim {
   findings: readonly string[];
 }
 
-const cases = (
-  batchCases() as unknown as {
-    earlier_form_checkpoint: {
-      range: { id: string; bundle: Obj; expect: Record<string, Claim> }[];
-      history: {
-        id: string;
-        bundle: Obj;
-        expect: {
-          status: string;
-          anchor_checkpoint: string[];
-          joins: [string, string[]][];
-        };
-      }[];
-    };
-  }
-).earlier_form_checkpoint;
+interface Case {
+  id: string;
+  kind: "range" | "empty" | "parent" | "composed";
+  bundle: Obj;
+  controller_bindings?: Obj[];
+  binding_revocations?: Obj[];
+  expect: Record<string, unknown>;
+}
+
+const cases = (batchCases() as unknown as { earlier_form_checkpoint: Case[] })
+  .earlier_form_checkpoint;
+
+const of = (kind: Case["kind"]): Case[] => cases.filter((c) => c.kind === kind);
 
 const claim = ({ status, findings }: Claim): Claim => ({
   status,
   findings: [...findings],
 });
 
-describe("a checkpoint in the draft -01 form", () => {
-  it.each(cases.range)("$id still passes and is labelled", async (c) => {
+async function strictOf(bundle: Obj) {
+  return (await verifyBundle(bundle, { strict: true })).strict;
+}
+
+const named = (
+  strict: Awaited<ReturnType<typeof strictOf>>,
+  name: string,
+): Claim => claim(strict.claims.find((n) => n.name === name)!);
+
+// A released cll has no named read of that form: it reads it as current, so
+// nothing is labelled.
+const namedRead =
+  "earlierFormCheckpointMetadata" in (await import("@action-state-group/cll"));
+
+describe.skipIf(!namedRead)("a checkpoint in the draft -01 form", () => {
+  it.each(of("range"))("$id still passes and is labelled", async (c) => {
     const plain = await verifyBundle(c.bundle);
-    const { strict, ...strictResult } = await verifyBundle(c.bundle, {
-      strict: true,
-    });
+    const strict = await strictOf(c.bundle);
     expect(claim(plain.intervalCoverage)).toEqual(c.expect.interval_coverage);
     expect(claim(plain.perRecordMembership)).toEqual(
       c.expect.per_record_membership,
     );
-    expect(claim(strictResult.perRecordMembership)).toEqual(
-      c.expect.per_record_membership,
-    );
-    const checkpoint = strict.claims.find((n) => n.name === "checkpoint")!;
-    expect(claim(checkpoint)).toEqual(c.expect.strict_checkpoint);
+    expect(named(strict, "checkpoint")).toEqual(c.expect.strict_checkpoint);
+    expect(claim(strict.witnesses!)).toEqual(c.expect.strict_witnesses);
     expect(strict.verdict).not.toBe("INVALID");
   });
 
-  it.each(cases.history)("$id keeps the join view", async (c) => {
-    const result = await verifyBundle(c.bundle);
+  it.each(of("range"))("$id is never shown as verified", async (c) => {
+    const context = await buildVerifiedBundleContext(c.bundle);
+    const banner = verificationBanner(context, []);
+    expect(banner.checkpoint).toBe("earlier-form");
+    expect(banner.detail).toContain("earlier form of draft -01");
+  });
+
+  it.each(of("empty"))("$id labels the empty history", async (c) => {
+    const plain = await verifyBundle(c.bundle);
+    expect(plain.historyCheckpoint?.findings).toContain(
+      "checkpoint_earlier_form",
+    );
+    expect(named(await strictOf(c.bundle), "checkpoint")).toEqual(
+      c.expect.strict_checkpoint,
+    );
+    const banner = verificationBanner(
+      await buildVerifiedBundleContext(c.bundle),
+      [],
+    );
+    expect(banner.checkpoint).toBe("earlier-form");
+  });
+
+  it.each(of("parent"))("$id labels the witness alone", async (c) => {
+    const strict = await strictOf(c.bundle);
+    expect(strict.verdict).toBe(c.expect.verdict);
+    expect(named(strict, "checkpoint")).toEqual(c.expect.strict_checkpoint);
+    expect(claim(strict.parentWitness!)).toEqual(c.expect.parent_witness);
+  });
+
+  it.each(of("composed"))("$id labels the joins", async (c) => {
+    const options = {
+      controllerBindings: c.controller_bindings,
+      bindingRevocations: c.binding_revocations,
+    } as VerifyBundleOptions;
+    const result = await verifyBundle(c.bundle, options);
     const composed = result.extensions.find(
       (e) => e.kind === "composed/v1",
     )!.composed!;

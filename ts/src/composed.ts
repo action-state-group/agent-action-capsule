@@ -1645,12 +1645,36 @@ async function checkpointTime(cose: Uint8Array): Promise<{
   };
 }
 
-/** Whether a member's History anchor or its Bundle is in the draft -01 form. */
-const restsOnEarlierForm = (m: ComposedMemberResult): boolean =>
-  m.history !== undefined
-    ? m.history.anchorCheckpoint === HISTORY_EARLIER_FORM
-    : m.bundle?.perRecordMembership.findings.includes(EARLIER_FORM_FINDING) ===
-      true;
+/**
+ * Whether a join rests on a checkpoint in the draft -01 form: a History
+ * member's anchor, or the checkpoint a member's key was read from.
+ */
+async function restsOnEarlierForm(
+  joined: readonly string[],
+  sources: ComposedJoinResult["keySources"],
+  byId: ReadonlyMap<string, Member>,
+  results: readonly ComposedMemberResult[],
+  options: ComposedOptions,
+): Promise<boolean> {
+  if (
+    results.some(
+      (m) =>
+        joined.includes(m.id) &&
+        m.history?.anchorCheckpoint === HISTORY_EARLIER_FORM,
+    )
+  )
+    return true;
+  for (const { member, source } of sources ?? []) {
+    if (source !== "log_checkpoint") continue;
+    const stated = byId.get(member)?.body?.checkpoint;
+    if (
+      object(stated) &&
+      (await isEarlierForm(decodeCose(stated.cose), options.checkpointKeys))
+    )
+      return true;
+  }
+  return false;
+}
 
 /**
  * Check a carried History member (-03 "History Members", checks 1 to 5). The
@@ -1899,7 +1923,7 @@ export async function verifyComposed(
       ...(sources === undefined ? {} : { keySources: sources }),
       ...(times === undefined ? {} : { historyTimes: times }),
       ...(derived !== undefined &&
-      members.some((m) => j.members.includes(m.id) && restsOnEarlierForm(m))
+      (await restsOnEarlierForm(j.members, sources, byId, members, options))
         ? { findings: [EARLIER_FORM_FINDING] }
         : {}),
     });

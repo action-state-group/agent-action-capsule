@@ -2,6 +2,7 @@
 package bundle
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 
@@ -20,8 +21,7 @@ const findingEarlierForm = "checkpoint_earlier_form"
 // isEarlierForm reports CLL's outcome earlier-form: the statement checks out
 // but is in the draft -01 form.
 func isEarlierForm(statement []byte, trusted []checkpoint.TrustedSigner) bool {
-	return !witness.HasUnprotectedHeader(statement) &&
-		checkpoint.StatementOutcome(statement, trusted) == checkpoint.OutcomeEarlierForm
+	return checkpoint.StatementOutcome(statement, trusted) == checkpoint.OutcomeEarlierForm
 }
 
 // verifyRecord is witness.VerifyCheckpointRecord, and for a record in the
@@ -46,7 +46,7 @@ func verifyRecord(record checkpoint.Record, trusted []checkpoint.TrustedSigner) 
 // -01 form by the named read too.
 func parseCheckpoint(statement []byte, trusted []checkpoint.TrustedSigner) (witness.SignedCheckpoint, error) {
 	signed, err := witness.ParseSignedCheckpointWithKeys(statement, trusted)
-	if err == nil || !isEarlierForm(statement, trusted) {
+	if err == nil || errors.Is(err, witness.ErrCheckpointUnprotectedHeader) || !isEarlierForm(statement, trusted) {
 		return signed, err
 	}
 	record, err := checkpoint.ParseRecord(statement)
@@ -95,13 +95,15 @@ func labelEarlierForm(claim *ClaimResult) {
 
 // labelParentWitness labels the parent log witness when the Bundle's
 // checkpoint, the parent log's or the earlier one is in the draft -01 form.
-func labelParentWitness(result *ParentWitnessResult, own bool, block interface{}, trusted []checkpoint.TrustedSigner) {
+func labelParentWitness(result *ParentWitnessResult, checkpointCOSE []byte, block interface{}, trusted []checkpoint.TrustedSigner) {
 	if result.Status == witness.StatusFail {
 		return
 	}
 	object, _ := block.(map[string]interface{})
+	parent, _ := object["parent"].(map[string]interface{})
 	earlier, _ := object["earlier"].(map[string]interface{})
-	if own || statedEarlierForm(object["checkpoint"], trusted) || statedEarlierForm(earlier["checkpoint"], trusted) {
+	if (len(checkpointCOSE) != 0 && isEarlierForm(checkpointCOSE, trusted)) ||
+		statedEarlierForm(parent["checkpoint"], trusted) || statedEarlierForm(earlier["checkpoint"], trusted) {
 		result.Findings = append(slices.Clone(result.Findings), findingEarlierForm)
 	}
 }
