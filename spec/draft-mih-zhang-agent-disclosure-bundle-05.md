@@ -1402,7 +1402,11 @@ result on the member:
    verifier that cannot verify a CLL COSE checkpoint reports the checkpoint
    unverified: neither failed nor verified. The responder signed
    `anchor.digest`, so the checkpoint's `timestamp` is the responder's
-   statement of when its History is as of. An anchor checkpoint in an earlier
+   statement of when its History is as of. That one form is the statement's
+   envelope, not its claims form. This check reads only the anchor checkpoint:
+   the checkpoints inside a History artifact are read by its derivation's own
+   check, and under `evidence-interop/3` the `history_card/2` checkpoint check
+   rejects one in the -01 claims form (`checkpoint_invalid`). An anchor checkpoint in an earlier
    claims form ({{completeness}}) whose signature verifies is reported
    `earlier-form`: it does not fail the check, and it MUST NOT be reported as
    verified. The member keeps its join view, and a verifier MUST label every
@@ -1417,7 +1421,8 @@ outcome, and a verifier MUST NOT present the History as checked. A verifier
 does not recompute or check the History's counts; that is the History
 derivation's own check, and nothing in this document reads them.
 
-**Join view.** A carried History member that passes checks 1 to 5 has a
+**Join view.** A carried History member that passes checks 1 to 5, one whose
+anchor checkpoint is `earlier-form` included, has a
 *key*, its envelope's `responder`, and a *time*, its anchor checkpoint's
 `timestamp`. A History member that is declared missing, is
 signature-unverified, or fails any of checks 1 to 5 has no join view, and

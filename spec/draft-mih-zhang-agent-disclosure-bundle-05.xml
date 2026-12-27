@@ -1484,7 +1484,11 @@ an Ed25519 checkpoint names its key, so one signed with ML-DSA, which
 verifier that cannot verify a CLL COSE checkpoint reports the checkpoint
 unverified: neither failed nor verified. The responder signed
 <tt>anchor.digest</tt>, so the checkpoint's <tt>timestamp</tt> is the responder's
-statement of when its History is as of. An anchor checkpoint in an earlier
+statement of when its History is as of. That one form is the statement's
+envelope, not its claims form. This check reads only the anchor checkpoint:
+the checkpoints inside a History artifact are read by its derivation's own
+check, and under <tt>evidence-interop/3</tt> the <tt>history_card/2</tt> checkpoint check
+rejects one in the -01 claims form (<tt>checkpoint_invalid</tt>). An anchor checkpoint in an earlier
 claims form (<xref target="completeness"/>) whose signature verifies is reported
 <tt>earlier-form</tt>: it does not fail the check, and it MUST NOT be reported as
 verified. The member keeps its join view, and a verifier MUST label every
@@ -1499,7 +1503,8 @@ MUST treat that checkpoint as unverified, never as verified.</t>
 outcome, and a verifier MUST NOT present the History as checked. A verifier
 does not recompute or check the History's counts; that is the History
 derivation's own check, and nothing in this document reads them.</t>
-          <t><strong>Join view.</strong> A carried History member that passes checks 1 to 5 has a
+          <t><strong>Join view.</strong> A carried History member that passes checks 1 to 5, one whose
+anchor checkpoint is <tt>earlier-form</tt> included, has a
 <em>key</em>, its envelope's <tt>responder</tt>, and a <em>time</em>, its anchor checkpoint's
 <tt>timestamp</tt>. A History member that is declared missing, is
 signature-unverified, or fails any of checks 1 to 5 has no join view, and
@@ -3177,7 +3182,7 @@ disclosure of JSON Web Token (JWT) claims.</t>
         </reference>
       </references>
     </references>
-    <?line 2561?>
+    <?line 2566?>
 
 <section numbered="false" anchor="change-log">
       <name>Change Log</name>

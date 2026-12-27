@@ -1850,15 +1850,21 @@ Mih & Zhang               Expires 24 June 2027                 [Page 33]
 Internet-Draft             AAC Evidence Bundle             December 2026
 
 
-       History is as of.  An anchor checkpoint in an earlier claims form
-       (Section 6) whose signature verifies is reported earlier-form: it
-       does not fail the check, and it MUST NOT be reported as verified.
-       The member keeps its join view, and a verifier MUST label every
-       join derived from that member checkpoint_earlier_form, as it MUST
-       every derived join that takes a member's key from a checkpoint in
-       that form (log_checkpoint).  A reader of a verification report
-       that meets an anchor checkpoint state it does not know MUST treat
-       that checkpoint as unverified, never as verified.
+       History is as of.  That one form is the statement's envelope, not
+       its claims form.  This check reads only the anchor checkpoint:
+       the checkpoints inside a History artifact are read by its
+       derivation's own check, and under evidence-interop/3 the
+       history_card/2 checkpoint check rejects one in the -01 claims
+       form (checkpoint_invalid).  An anchor checkpoint in an earlier
+       claims form (Section 6) whose signature verifies is reported
+       earlier-form: it does not fail the check, and it MUST NOT be
+       reported as verified.  The member keeps its join view, and a
+       verifier MUST label every join derived from that member
+       checkpoint_earlier_form, as it MUST every derived join that takes
+       a member's key from a checkpoint in that form (log_checkpoint).
+       A reader of a verification report that meets an anchor checkpoint
+       state it does not know MUST treat that checkpoint as unverified,
+       never as verified.
 
    A failed check 1 to 5 is a failed check of the member.  It is not a
    fourth outcome, and a verifier MUST NOT present the History as
@@ -1866,14 +1872,15 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    counts; that is the History derivation's own check, and nothing in
    this document reads them.
 
-   *Join view.* A carried History member that passes checks 1 to 5 has a
-   _key_, its envelope's responder, and a _time_, its anchor
-   checkpoint's timestamp.  A History member that is declared missing,
-   is signature-unverified, or fails any of checks 1 to 5 has no join
-   view, and every join naming it is not_derivable (Section 8.3.7).  So
-   does a History member whose anchor checkpoint is unverified, or whose
-   envelope does not reproduce the member's digest: it is not the
-   History the composed digest names.
+   *Join view.* A carried History member that passes checks 1 to 5, one
+   whose anchor checkpoint is earlier-form included, has a _key_, its
+   envelope's responder, and a _time_, its anchor checkpoint's
+   timestamp.  A History member that is declared missing, is signature-
+   unverified, or fails any of checks 1 to 5 has no join view, and every
+   join naming it is not_derivable (Section 8.3.7).  So does a History
+   member whose anchor checkpoint is unverified, or whose envelope does
+   not reproduce the member's digest: it is not the History the composed
+   digest names.
 
 8.3.5.  Composition Closure
 
@@ -1892,19 +1899,18 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    *  *withheld* (finding declared_incomplete): every member is present
       or declared missing, and at least one is declared missing.
 
-   *  *fail*: in any of these cases:
-
-      -  a member neither carries a body nor is listed in missing;
-
-      -  a listed member carries a body;
-
-
 
 
 Mih & Zhang               Expires 24 June 2027                 [Page 34]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
+
+   *  *fail*: in any of these cases:
+
+      -  a member neither carries a body nor is listed in missing;
+
+      -  a listed member carries a body;
 
       -  a carried body does not reproduce its digest;
 
@@ -1943,12 +1949,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    [RFC3339] date-time in UTC with a "Z" suffix and seconds precision.
    A root record's timestamp, against which a binding is checked, can
    also carry fractional seconds.  Times compare as instants.
-
-
-
-
-
-
 
 
 
