@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.25.0 — 2026-12-27
+
+- Evidence Bundles whose checkpoint is in the draft -01 claims form still pass: the signature is checked
+  by `checkpointed-local-log`'s named read, and the checkpoint claim, interval coverage, per-record
+  membership and a parent log witness that rests on it carry `checkpoint_earlier_form`. A composed History
+  member whose anchor checkpoint is in that form reads `earlier-form` (never `verified`), keeps its join
+  view, and every join derived from it carries the finding. A join whose key was read from such a
+  checkpoint carries it too (#1198).
+- Requires `checkpointed-local-log` `>=0.18.0, <0.19` with the `bundle` feature, which has the named read.
+  The crate re-exports its types, so a program must use one version of it with them.
+
 ## 0.24.0 — 2026-12-26
 
 - **Breaking.** `agent-action-capsule` and `evidence-request` require `checkpointed-local-log` `>=0.15.0, <0.17` (was 0.14). Both re-export its `TrustedKey`, and `agent-action-capsule` takes its backend traits, so a program must use one version of it with them. Neither crate creates a log, so what they write does not change; a log an application creates with 0.15 or later in the memory, JSONL or SQLite store gets the `mmr-profile-01` leaf unless it names `cll-02`, and a Bundle built from it names that leaf.

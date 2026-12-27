@@ -37,6 +37,10 @@ pub const SIGNATURE_UNVERIFIED: &str = "signature_unverified";
 
 /// A History member check's states (-03 "History Members").
 pub const HISTORY_MATCHES: &str = "matches";
+/// An anchor checkpoint whose signature verifies in the draft -01 claims
+/// form: it keeps the join view, never reads as verified, and every join
+/// derived from the member carries `checkpoint_earlier_form`.
+pub const HISTORY_EARLIER_FORM: &str = "earlier-form";
 pub const HISTORY_MISMATCH: &str = "mismatch";
 
 /// The bases that derive with a History member (-03 "Joins"); any other is
@@ -201,6 +205,9 @@ pub struct ComposedJoinResult {
     /// source, in the join's member order.
     pub key_sources: Vec<KeySource>,
     pub history_times: Option<HistoryTimes>,
+    /// `checkpoint_earlier_form` when a member the join is derived from rests
+    /// on a checkpoint in the draft -01 form.
+    pub findings: Vec<String>,
 }
 
 /// Per join, what a derived agreement is worth. Results are never combined
@@ -907,6 +914,19 @@ pub(super) fn verify_composed_inner(
         ));
         join_result.history_times = history_times(j, &by_id, &views);
         join_result.key_sources = key_sources(j, &by_id, &views, keys, trusted);
+        if join_result.derived.is_some()
+            && rests_on_earlier_form(
+                &j.members,
+                &join_result.key_sources,
+                &by_id,
+                &result.members,
+                trusted,
+            )
+        {
+            join_result
+                .findings
+                .push(super::EARLIER_FORM_FINDING.to_string());
+        }
         result.joins.push(join_result);
     }
 
@@ -1101,7 +1121,9 @@ fn verify_history(
         HISTORY_MISMATCH
     } else {
         timestamp = checkpoint_time(&checkpoint);
-        if timestamp.is_some() {
+        if timestamp.is_some() && super::is_earlier_form(&checkpoint, None) {
+            HISTORY_EARLIER_FORM
+        } else if timestamp.is_some() {
             SIGNATURE_VERIFIED
         } else {
             SIGNATURE_INVALID
@@ -1207,7 +1229,7 @@ fn checkpoint_time(cose: &[u8]) -> Option<String> {
     if !envelope::is_tagged_sign1_with_empty_unprotected(cose) {
         return None;
     }
-    let verified = cll::checkpoint::verify_checkpoint_cose_offline(cose);
+    let verified = super::verify_checkpoint(cose, None);
     let decoded = verified.decoded.filter(|_| verified.ok)?;
     record_time(&Value::String(decoded.timestamp.clone()))?;
     Some(decoded.timestamp)
@@ -1225,6 +1247,32 @@ fn root_record(m: &Member) -> Option<&Map<String, Value>> {
         .iter()
         .filter_map(Value::as_object)
         .find(|r| r.get("capsule_id").and_then(Value::as_str) == Some(root))
+}
+
+/// Whether a join rests on a checkpoint in the draft -01 form: a History
+/// member's anchor, or the checkpoint a member's key was read from.
+fn rests_on_earlier_form(
+    members: &[String; 2],
+    sources: &[KeySource],
+    by_id: &HashMap<&str, &Member>,
+    results: &[ComposedMemberResult],
+    trusted: super::TrustedKeys,
+) -> bool {
+    results.iter().any(|m| {
+        members.contains(&m.id)
+            && m.history
+                .as_ref()
+                .is_some_and(|h| h.anchor_checkpoint == HISTORY_EARLIER_FORM)
+    }) || sources.iter().any(|source| {
+        source.source == KEY_SOURCE_LOG_CHECKPOINT
+            && super::stated_earlier_form(
+                by_id
+                    .get(source.member.as_str())
+                    .and_then(|m| m.body.as_ref())
+                    .and_then(|body| body.get("checkpoint")),
+                trusted,
+            )
+    })
 }
 
 fn derive_join(
@@ -1251,6 +1299,7 @@ fn derive_join(
         differences,
         keys,
         key_sources: Vec::new(),
+        findings: Vec::new(),
         history_times: None,
     }
 }

@@ -15,7 +15,6 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
-	"github.com/action-state-group/agent-action-capsule/go/witness"
 )
 
 // History members and the same_key join basis
@@ -29,8 +28,13 @@ import (
 const (
 	HistoryVerified = "verified"
 	HistoryInvalid  = "invalid"
-	HistoryMatches  = "matches"
-	HistoryMismatch = "mismatch"
+	// HistoryEarlierForm is an anchor checkpoint whose signature verifies in
+	// the draft -01 claims form: it keeps the join view, never reads as
+	// verified, and every join derived from the member carries
+	// checkpoint_earlier_form.
+	HistoryEarlierForm = "earlier-form"
+	HistoryMatches     = "matches"
+	HistoryMismatch    = "mismatch"
 )
 
 // historyProfiles are the envelope profiles whose member names and signature
@@ -154,6 +158,9 @@ func verifyHistory(m composedMember, out *ComposedMemberResult) (string, []strin
 		h.AnchorCheckpoint = HistoryMismatch
 	} else if timestamp, timestampOK = checkpointTime(checkpoint); timestampOK {
 		h.AnchorCheckpoint = HistoryVerified
+		if isEarlierForm(checkpoint, nil) {
+			h.AnchorCheckpoint = HistoryEarlierForm
+		}
 	} else {
 		h.AnchorCheckpoint = HistoryInvalid
 	}
@@ -253,7 +260,7 @@ func duplicateMembers(data []byte) bool {
 // checkpointTime returns the timestamp of a CLL COSE checkpoint that verifies
 // under its own key.
 func checkpointTime(cose []byte) (string, bool) {
-	signed, err := witness.ParseSignedCheckpoint(cose)
+	signed, err := parseCheckpoint(cose, nil)
 	if err != nil {
 		return "", false
 	}

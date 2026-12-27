@@ -314,7 +314,7 @@ def test_log_mmr_recomputes_from_the_cll_hash_rules():
     assert exp["mmr_nodes"] == [leaves[0].hex(), leaves[1].hex(), parent.hex()]
     assert exp["root"] == parent.hex() and exp["mmr_size"] == 3
     assert [(e["seq"], e["leaf_index"], e["capsule_id"]) for e in exp["entries"]] == [(1, 0, ids[0]), (2, 1, ids[1])]
-    assert exp["commitment_hex"] == "815820" + parent.hex()
+    assert exp["commitment_hex"] == parent.hex()  # the peaks, concatenated
 
 
 def test_log_proofs_and_checkpoint_verify_with_the_log_reference():

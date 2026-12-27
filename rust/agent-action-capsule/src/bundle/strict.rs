@@ -389,7 +389,8 @@ fn verify_strict_inner(
         .get("completeness_certificate")
         .and_then(Value::as_object)
         .unwrap_or(&empty);
-    let (checkpoint, signed) = strict_checkpoint(stated, certificate, trusted);
+    let (mut checkpoint, signed) = strict_checkpoint(stated, certificate, trusted);
+    let own_earlier_form = super::stated_earlier_form(bundle.get("checkpoint"), trusted);
 
     let mut interval = base.interval_coverage.clone();
     let mut membership = base.per_record_membership.clone();
@@ -420,6 +421,12 @@ fn verify_strict_inner(
     if !no_history && signed.is_none() {
         interval = unanchored(interval);
         membership = unanchored(membership);
+    }
+
+    if own_earlier_form {
+        super::label_earlier_form(&mut checkpoint);
+        super::label_earlier_form(&mut interval);
+        super::label_earlier_form(&mut membership);
     }
 
     let mut claims = vec![
@@ -453,6 +460,14 @@ fn verify_strict_inner(
         signed.as_ref().map(|(_, cose)| cose.as_slice()),
         options.witness_directory,
     );
+    let mut witnesses = ClaimResult {
+        status: report.status,
+        findings: report.findings,
+    };
+    // Witness receipts rest on the checkpoint only when some verified.
+    if own_earlier_form && witnesses.status == "pass" {
+        super::label_earlier_form(&mut witnesses);
+    }
     let mut base = base;
     // This reading applies a well-formed record-keys/v1 block.
     if record_keys.as_ref().is_some_and(|r| !r.malformed_block) {
@@ -494,10 +509,7 @@ fn verify_strict_inner(
         record_keys,
         kind_ok: true,
         claims,
-        witnesses: Some(ClaimResult {
-            status: report.status,
-            findings: report.findings,
-        }),
+        witnesses: Some(witnesses),
         witness_receipts: report.receipts,
         records,
         signed_checkpoint: signed.map(|(s, _)| s),

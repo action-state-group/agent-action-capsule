@@ -56,6 +56,11 @@ HISTORY_MISMATCH = "mismatch"
 #: An anchor checkpoint this verifier cannot check (no CLL verifier
 #: installed): neither failed nor verified, and no join view.
 HISTORY_UNVERIFIED = "unverified"
+#: An anchor checkpoint whose signature verifies in the draft -01 claims form:
+#: it keeps the join view, never reads as verified, and every join derived from
+#: the member carries ``checkpoint_earlier_form``.
+HISTORY_EARLIER_FORM = "earlier-form"
+_EARLIER_FORM_FINDING = "checkpoint_earlier_form"
 _JOIN_STATES = frozenset({"agree", "mismatch", "unjoined", "one_sided"})
 
 _DIGEST_ERRORS = (FloatInDigestError, UnsafeIntegerError, TypeError, ValueError)
@@ -204,6 +209,9 @@ class ComposedJoinResult:
     #: Every controller_binding and same_key join: each side's key source.
     key_sources: list = field(default_factory=list)
     history_times: HistoryTimes | None = None
+    #: ``checkpoint_earlier_form`` when a member the join is derived from rests
+    #: on a checkpoint in the draft -01 form.
+    findings: list = field(default_factory=list)
 
 
 @dataclass
@@ -361,6 +369,8 @@ def verify_composed(raw: Any, opts: ComposedOptions | None = None, coverage_inpu
         result.corroboration.append(_corroboration(j, join_result.derived, by_id, observers, opts.candidate_keys))
         join_result.history_times = _history_times(j, by_id, views)
         join_result.key_sources = _key_sources(j, by_id, views, opts)
+        if join_result.derived and _rests_on_earlier_form(j.members, join_result.key_sources, by_id, result.members, opts):
+            join_result.findings.append(_EARLIER_FORM_FINDING)
 
     if failed:
         result.status, result.findings = "fail", failed + withheld
@@ -562,7 +572,9 @@ def _checkpoint_time(cose: bytes) -> tuple[str | None, str]:
     CLL verifier is installed."""
     try:
         import cbor2
-        from cll.checkpoint import verify_checkpoint_cose_offline
+        from cll.checkpoint import verify_checkpoint_cose_offline  # noqa: F401
+
+        from .bundle import _verify_checkpoint_cose
     except ImportError:
         return None, HISTORY_UNVERIFIED
     try:
@@ -571,7 +583,7 @@ def _checkpoint_time(cose: bytes) -> tuple[str | None, str]:
         if not (isinstance(value, (list, tuple)) and len(value) == 4 and isinstance(value[1], Mapping)
                 and len(value[1]) == 0):
             return None, HISTORY_INVALID
-        verified = verify_checkpoint_cose_offline(cose)
+        verified = _verify_checkpoint_cose(cose, None)
     except ImportError:
         return None, HISTORY_UNVERIFIED
     except (ValueError, TypeError, cbor2.CBORDecodeError):
@@ -581,7 +593,9 @@ def _checkpoint_time(cose: bytes) -> tuple[str | None, str]:
     timestamp = verified.decoded.timestamp
     if not isinstance(timestamp, str) or _record_time(timestamp) is None:
         return None, HISTORY_INVALID
-    return timestamp, HISTORY_VERIFIED
+    from .bundle import _EARLIER_FORM, _refusal
+
+    return timestamp, HISTORY_EARLIER_FORM if _refusal(cose, None) == _EARLIER_FORM else HISTORY_VERIFIED
 
 
 def _root_record(m: _Member) -> dict | None:
@@ -763,6 +777,24 @@ def _member_key(m: _Member, views: dict, opts: ComposedOptions) -> tuple | None:
         return None
     at = _record_time(signed.get("timestamp"))
     return _Side(signed["key_id"], True, at or (0, 0), at is not None), KEY_SOURCE_LOG_CHECKPOINT
+
+
+def _rests_on_earlier_form(
+    members: tuple, sources: list, by_id: dict, results: list, opts: ComposedOptions
+) -> bool:
+    """Whether a join rests on a checkpoint in the draft -01 form: a History
+    member's anchor, or the checkpoint a member's key was read from."""
+    from .bundle import _is_earlier_form
+
+    if any(r.history is not None and r.history.anchor_checkpoint == HISTORY_EARLIER_FORM
+           for r in results if r.id in members):
+        return True
+    return any(
+        source.source == KEY_SOURCE_LOG_CHECKPOINT
+        and isinstance(by_id[source.member].body, Mapping)
+        and _is_earlier_form(by_id[source.member].body.get("checkpoint"), opts.checkpoint_keys)
+        for source in sources
+    )
 
 
 def _key_sources(j: _Join, by_id: dict, views: dict, opts: ComposedOptions) -> list:

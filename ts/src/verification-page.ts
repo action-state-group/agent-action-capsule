@@ -657,10 +657,20 @@ const recordsWord = (count: number): string =>
 // A JSON object's members, or none.
 const fields = (value: unknown): Record<string, unknown> => object(value) ?? {};
 
+// checkpointed-local-log's `EARLIER_FORM_SENTENCE`, spelled out because a
+// release without that form does not export it.
+const EARLIER_FORM_SENTENCE =
+  "This checkpoint is in the earlier form of draft -01. Its signature, its claims and any consistency proof it carries are valid, but it is not verified under the current checkpoint format.";
+
 /** The page's verdict: the strict verifier's, in lower case. */
 export type BannerVerdict = "valid" | "incomplete" | "invalid";
 /** What became of the checkpoint signature on this page. */
-export type BannerCheckpoint = "verified" | "unverified" | "invalid" | "absent";
+export type BannerCheckpoint =
+  | "verified"
+  | "earlier-form"
+  | "unverified"
+  | "invalid"
+  | "absent";
 
 interface BannerWords {
   readonly verdict: BannerVerdict;
@@ -831,7 +841,7 @@ function bannerWords(
   // An empty history has no proof claim to read the checkpoint from: the
   // plain result keeps the checkpoint claim itself.
   const stated = checkpointClaim ?? verification.historyCheckpoint;
-  const checkpoint: BannerCheckpoint = rejected
+  const read: BannerCheckpoint = rejected
     ? "invalid"
     : stated === undefined
       ? cose === undefined || cose === null
@@ -846,6 +856,16 @@ function bannerWords(
           : stated.findings.includes("checkpoint_signature_absent")
             ? "absent"
             : "unverified";
+  // A checkpoint in the draft -01 form is never shown as "verified": it is
+  // named, with cll's sentence for it.
+  const earlierForm =
+    read === "verified" &&
+    [
+      stated,
+      verification.intervalCoverage,
+      verification.perRecordMembership,
+    ].some((entry) => entry?.findings.includes("checkpoint_earlier_form"));
+  const checkpoint: BannerCheckpoint = earlierForm ? "earlier-form" : read;
   const failedCoverage = Object.entries(verification.categoryCoverage ?? {})
     .filter(([, status]) => status === "FAIL")
     .map(([name]) => name);
@@ -876,7 +896,9 @@ function bannerWords(
       if (pending) sentences.push(notYet);
       const records = fields(bundle).records;
       const carried = [
-        ...(checkpoint === "absent" || checkpoint === "verified"
+        ...(checkpoint === "absent" ||
+        checkpoint === "verified" ||
+        checkpoint === "earlier-form"
           ? []
           : ["the checkpoint signature"]),
         ...(Array.isArray(records) &&
@@ -887,7 +909,7 @@ function bannerWords(
       sentences.push(
         carried.length > 0
           ? `This page cannot check signatures, so ${carried.join(" and ")} could not be checked.`
-          : checkpoint === "verified"
+          : checkpoint === "verified" || checkpoint === "earlier-form"
             ? "No record is signed."
             : "Neither the checkpoint nor any record is signed.",
       );
@@ -900,6 +922,14 @@ function bannerWords(
     if (verdict === "incomplete") {
       if (pending) sentences.push(notYet);
       const notChecked = strict.claims
+        // The draft -01 label is not something left unchecked: its own
+        // sentence says it.
+        .map((entry) => ({
+          ...entry,
+          findings: entry.findings.filter(
+            (f) => f !== "checkpoint_earlier_form",
+          ),
+        }))
         .filter((entry) => entry.status !== "pass" || entry.findings.length > 0)
         // Named by the sentence above.
         .filter((entry) => !(pending && entry.status === "fail"))
@@ -1035,6 +1065,7 @@ function bannerWords(
       `${names[0]!.toUpperCase()}${names.slice(1)} ${unanchored.length === 1 ? "is" : "are"} checkpoint_unverified: relative to a producer-asserted checkpoint ${checkpoint === "absent" ? "that is not signed" : "this page could not authenticate"}.`,
     );
   }
+  if (earlierForm) sentences.push(EARLIER_FORM_SENTENCE);
   return { verdict, checkpoint, detail: sentences.join(" ") };
 }
 
@@ -1137,7 +1168,7 @@ function noHistoryBanner(
   standing: WitnessStanding,
 ): VerificationBanner {
   const since = verification.history?.since ?? null;
-  const detail =
+  const dated =
     since !== null
       ? [
           `No history as of ${since}, the time its signed checkpoint states.`,
@@ -1148,6 +1179,9 @@ function noHistoryBanner(
       : checkpoint === "absent"
         ? "This Bundle carries no signed checkpoint, so no date is given."
         : "This page could not check its checkpoint signature, so no date is given.";
+  // A date from a checkpoint in the draft -01 form is shown with its sentence.
+  const detail =
+    checkpoint === "earlier-form" ? `${dated} ${EARLIER_FORM_SENTENCE}` : dated;
   return {
     state: "incomplete",
     line: VERIFICATION_BANNER_LINES.noHistory,

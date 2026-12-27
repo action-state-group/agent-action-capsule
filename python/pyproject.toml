@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-action-capsule"
-version = "0.27.1"
+version = "0.28.0"
 description = "Reference verifier for the Agent Action Capsule SCITT profile (draft-mih-scitt-agent-action-capsule), with the typed Capsule carriers and their sealing boundary Capsule.seal(), and the anchor client."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -56,9 +56,9 @@ anchor = ["scitt-cose>=0.6.0"]
 # (never pass, and never reported as an invalid certificate). 0.19.1 is the first published release that computes the
 # `mmr-profile-01` leaf a Bundle may name (scripts/check_released_cll.py tests the floor); 0.16.0 was the first release that returns the claims of a checkpoint refused only for claims out of key order. Not a core
 # dependency: checkpointed-local-log itself depends on this package.
-# <0.23: 0.23.0 reports a saved draft -01 checkpoint as "earlier-form", which
-# this release reads as a failed checkpoint signature.
-bundle = ["checkpointed-local-log>=0.19.1,<0.23"]
+# >=0.23.0: the named read of a draft -01 checkpoint, without which this package cannot label one.
+# <0.24: a later minor may change what a verifier reports.
+bundle = ["checkpointed-local-log>=0.23.0,<0.24"]
 
 [project.scripts]
 agent-action-capsule = "agent_action_capsule.cli:main"

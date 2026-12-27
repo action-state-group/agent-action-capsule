@@ -522,13 +522,12 @@ def build_log() -> dict[str, Any]:
     n2 = interior_hash(l0, l1, 2)  # MMR positions 0, 1 (leaves), 2 (their parent)
     size = 3
     root = n2  # one peak: the bagged root of a single peak is the peak
-    commitment = cbor([n2])
+    commitment = n2  # the peaks concatenated; one peak here
     claims = {"kind": "cll-checkpoint", "log_size": size, "commitment": commitment, "prev_size": 0,
               "prev_commitment": b"", "issued_at": CHECKPOINT_ISSUED_AT}
     payload = cbor(claims)
-    # Hand-built checkpoint in the CLL -01 `<log_id>#<size>` subject form; CLL 0.9 readers accept it.
     protected = cbor({1: -8, 3: CLL_CHECKPOINT_CONTENT_TYPE, 4: LOG_KEY.public,
-                      15: {1: LOG_ID, 2: f"{LOG_ID}#{size}"}})
+                      15: {1: LOG_ID, 2: LOG_ID}})
     signature = LOG_KEY.private.sign(cbor(["Signature1", protected, b"", payload]))
     cose = b"\xd2" + cbor([protected, {}, payload, signature])
     memberships = {}

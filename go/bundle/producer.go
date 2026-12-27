@@ -26,7 +26,6 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/agent-action-capsule/go/registries"
-	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 )
@@ -397,7 +396,7 @@ func BuildEvidenceBundle(ctx context.Context, source ProofSource, opts BuildOpti
 	if err != nil {
 		return nil, err
 	}
-	signed, err := witness.ParseSignedCheckpointWithKeys(cose, opts.CheckpointKeys)
+	signed, err := parseCheckpoint(cose, opts.CheckpointKeys)
 	if err != nil {
 		return nil, refuse("the checkpoint does not verify: %v", err)
 	}

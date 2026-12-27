@@ -19,7 +19,6 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
 	"github.com/action-state-group/agent-action-capsule/go/registries"
 	"github.com/action-state-group/agent-action-capsule/go/verify"
-	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 )
@@ -255,6 +254,10 @@ func VerifyBundleWithOptions(value interface{}, opts Options) VerificationResult
 	}
 	if report, ok := bundle["verification"]; ok {
 		result.Verification = &ProducerSelfReport{Value: report, Status: "producer_self_report"}
+	}
+	if statedEarlierForm(bundle["checkpoint"], opts.CheckpointKeys) {
+		labelEarlierForm(&result.IntervalCoverage)
+		labelEarlierForm(&result.PerRecordMembership)
 	}
 	return result
 }
@@ -561,7 +564,7 @@ func authenticateCheckpoint(checkpointValue map[string]interface{}, logID string
 		return "invalid"
 	}
 	record, err := checkpoint.ParseRecord(cose)
-	if err != nil || witness.VerifyCheckpointRecord(record, trusted) != nil {
+	if err != nil || verifyRecord(record, trusted) != nil {
 		// A checkpoint no key covers was not checked.
 		if checkpoint.StatementOutcome(cose, trusted) == checkpoint.OutcomeNoCoveringKey {
 			return "unchecked"

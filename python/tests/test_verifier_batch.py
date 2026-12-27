@@ -13,6 +13,7 @@ import pytest
 
 from agent_action_capsule.bundle import verify_bundle
 from agent_action_capsule.canonical import compute_capsule_id
+from agent_action_capsule.composed import ComposedOptions
 from agent_action_capsule.verify import verify, verify_store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -246,3 +247,81 @@ def test_an_unsigned_selection_with_a_broken_proof_is_invalid():
     assert result.per_record_membership.status == "fail"
     assert f"membership_proof_invalid:{cid}" in result.per_record_membership.findings
     assert result.verdict == "INVALID"
+
+
+# ---- A checkpoint in the draft -01 form (issue 1198) ------------------------
+
+EARLIER = SHARED["earlier_form_checkpoint"]
+
+
+def _claim(claim):
+    return {"status": claim.status, "findings": list(claim.findings)}
+
+
+def _named_read():
+    checkpoint = pytest.importorskip("cll.checkpoint")
+    if not hasattr(checkpoint, "verify_earlier_form_checkpoint_cose"):
+        pytest.skip("this checkpointed-local-log reads the draft -01 form as current")
+
+
+def _of(kind):
+    return [c for c in EARLIER if c["kind"] == kind]
+
+
+@pytest.mark.parametrize("case", _of("range"), ids=_by_id)
+def test_a_draft_01_checkpoint_still_passes_and_is_labelled(case):
+    _named_read()
+    plain = verify_bundle(case["bundle"])
+    strict = verify_bundle(case["bundle"], strict=True)
+    assert _claim(plain.interval_coverage) == case["expect"]["interval_coverage"]
+    assert _claim(plain.per_record_membership) == case["expect"]["per_record_membership"]
+    assert _claim(strict.checkpoint) == case["expect"]["strict_checkpoint"]
+    assert _claim(strict.witnesses) == case["expect"]["strict_witnesses"]
+    assert strict.verdict != "INVALID"
+
+
+@pytest.mark.parametrize("case", _of("empty"), ids=_by_id)
+def test_a_draft_01_checkpoint_of_an_empty_history_is_labelled(case):
+    _named_read()
+    strict = verify_bundle(case["bundle"], strict=True)
+    assert strict.verdict == case["expect"]["verdict"]
+    assert _claim(strict.checkpoint) == case["expect"]["strict_checkpoint"]
+
+
+@pytest.mark.parametrize("case", _of("parent"), ids=_by_id)
+def test_a_draft_01_parent_log_checkpoint_is_labelled_on_the_witness_alone(case):
+    _named_read()
+    strict = verify_bundle(case["bundle"], strict=True)
+    assert strict.verdict == case["expect"]["verdict"]
+    assert _claim(strict.checkpoint) == case["expect"]["strict_checkpoint"]
+    assert _claim(strict.parent_witness) == case["expect"]["parent_witness"]
+
+
+@pytest.mark.parametrize("case", _of("composed"), ids=_by_id)
+def test_joins_resting_on_a_draft_01_checkpoint_are_labelled(case):
+    _named_read()
+    result = verify_bundle(case["bundle"], composed_options=ComposedOptions(
+        controller_bindings=case["controller_bindings"], binding_revocations=case["binding_revocations"]))
+    composed = next(e for e in result.extensions if e.kind == "composed/v1").composed
+    assert composed.status == case["expect"]["status"], composed.findings
+    assert [m.history.anchor_checkpoint for m in composed.members if m.history] == case["expect"]["anchor_checkpoint"]
+    assert [[j.result, j.findings] for j in composed.joins] == case["expect"]["joins"]
+
+
+# The verdict of each case is exactly that of its twin, the same file with the
+# checkpoint in the current form.
+@pytest.mark.parametrize("case", EARLIER, ids=_by_id)
+def test_a_draft_01_checkpoint_gives_the_verdict_of_its_current_form_twin(case):
+    _named_read()
+    ref = case["current_twin"]
+    twin = json.loads((Path(__file__).parents[2] / "vectors" / ref["file"]).read_text(encoding="utf-8"))
+    if "case" in ref:
+        found = next(c for c in twin["cases"] if c["id"] == ref["case"])
+        twin = found.get("bundle") or found["container"]
+    else:
+        twin = twin["bundle"]
+    if ref.get("checkpoint_only"):
+        twin = {**case["bundle"], "checkpoint": twin["checkpoint"]}
+    expected = case["expect"]["verdict"]
+    assert verify_bundle(case["bundle"], strict=True).verdict == expected
+    assert verify_bundle(twin, strict=True).verdict == expected

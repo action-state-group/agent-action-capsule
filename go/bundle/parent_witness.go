@@ -75,7 +75,7 @@ func signedCheckpointOf(stated interface{}, trusted []checkpoint.TrustedSigner) 
 	if err != nil {
 		return none, nil, checkpoint.OutcomeMalformed
 	}
-	signed, err := witness.ParseSignedCheckpointWithKeys(cose, trusted)
+	signed, err := parseCheckpoint(cose, trusted)
 	if err != nil {
 		outcome := checkpoint.StatementOutcome(cose, trusted)
 		if errors.Is(err, witness.ErrCheckpointUnprotectedHeader) {
@@ -178,6 +178,14 @@ func VerifyParentLogWitness(block interface{}, signed *witness.SignedCheckpoint,
 // block's earlier and parent checkpoints under the signers the caller trusts
 // (see Options.CheckpointKeys).
 func VerifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedCheckpoint, checkpointCOSE []byte, directory witness.Directory, trusted []checkpoint.TrustedSigner) ParentWitnessResult {
+	result := verifyParentLogWitnessWithKeys(block, signed, checkpointCOSE, directory, trusted)
+	labelParentWitness(&result, checkpointCOSE, block, trusted)
+	return result
+}
+
+// verifyParentLogWitnessWithKeys is VerifyParentLogWitnessWithKeys before the
+// draft -01 label.
+func verifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedCheckpoint, checkpointCOSE []byte, directory witness.Directory, trusted []checkpoint.TrustedSigner) ParentWitnessResult {
 	if signed == nil || checkpointCOSE == nil {
 		return ParentWitnessResult{Status: witness.StatusWithheld, Findings: []string{"checkpoint_unverified"}}
 	}

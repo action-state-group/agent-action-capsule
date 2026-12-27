@@ -12,6 +12,46 @@ each says which tags it matches.
 
 ## Unreleased
 
+## python 0.28.0 — 2026-12-27
+
+Tag `python/v0.28.0`. Every change to `python/` since the release before it.
+
+- Evidence Bundles whose checkpoint is in the draft -01 claims form still pass: the signature is checked
+  by `checkpointed-local-log`'s named read, and the checkpoint claim, interval coverage, per-record
+  membership and a parent log witness that rests on it carry `checkpoint_earlier_form`. A composed History
+  member whose anchor checkpoint is in that form reads `earlier-form` (never `verified`), keeps its join
+  view, and every join derived from it carries the finding. A join whose key was read from such a
+  checkpoint carries it too (#1198).
+- The `bundle` extra requires `checkpointed-local-log` `>=0.23.0,<0.24` (was `>=0.19.1,<0.23`): without
+  the named read nothing is labelled.
+
+## ts 0.27.0 — 2026-12-27
+
+Tag `ts/v0.27.0`. Every change to `ts/` since the release before it.
+
+- Evidence Bundles whose checkpoint is in the draft -01 claims form still pass: the signature is checked
+  by `checkpointed-local-log`'s named read, and the checkpoint claim, interval coverage, per-record
+  membership and a parent log witness that rests on it carry `checkpoint_earlier_form`. A composed History
+  member whose anchor checkpoint is in that form reads `earlier-form` (never `verified`), keeps its join
+  view, and every join derived from it carries the finding. A join whose key was read from such a
+  checkpoint carries it too (#1198).
+- The optional peer dependency `@action-state-group/cll` moves to
+  `0.17.0` (was `0.12.0`), which has the named read.
+- The verification page shows such a checkpoint as `earlier-form` with the library's sentence, never as
+  verified.
+
+## go 0.38.0 — 2026-12-27
+
+Tag `go/v0.38.0`. Every change to `go/` since the release before it.
+
+- Evidence Bundles whose checkpoint is in the draft -01 claims form still pass: the signature is checked
+  by `checkpointed-local-log`'s named read, and the checkpoint claim, interval coverage, per-record
+  membership and a parent log witness that rests on it carry `checkpoint_earlier_form`. A composed History
+  member whose anchor checkpoint is in that form reads `earlier-form` (never `verified`), keeps its join
+  view, and every join derived from it carries the finding. A join whose key was read from such a
+  checkpoint carries it too (#1198).
+- Requires `checkpointed-local-log/go` `v0.17.0` (was `v0.12.0`), which has the named read.
+
 ## python 0.27.1 — 2026-12-27
 
 Tag `python/v0.27.1`. Only the dependency bound changes.

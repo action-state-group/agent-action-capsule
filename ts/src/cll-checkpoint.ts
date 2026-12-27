@@ -79,14 +79,56 @@ export async function loadCheckpointMetadata(): Promise<
 > {
   try {
     const module = (await loadCll()) as
-      | { checkpointMetadata?: CheckpointMetadata }
+      | {
+          checkpointMetadata?: CheckpointMetadata;
+          earlierFormCheckpointMetadata?: CheckpointMetadata;
+        }
       | undefined;
-    return typeof module?.checkpointMetadata === "function"
-      ? module.checkpointMetadata
-      : undefined;
+    const current = module?.checkpointMetadata;
+    if (typeof current !== "function") return undefined;
+    const named = module?.earlierFormCheckpointMetadata;
+    if (typeof named !== "function") return current;
+    // A statement in the draft -01 form is read by cll's named read, so what
+    // rests on it keeps its result; the claims carry checkpoint_earlier_form.
+    return async (cose, trustedKeys) =>
+      (await current(cose, trustedKeys)) ??
+      ((await isEarlierForm(cose, trustedKeys))
+        ? named(cose, trustedKeys)
+        : undefined);
   } catch {
     return undefined;
   }
+}
+
+/** The finding a claim resting on a draft -01 checkpoint carries. */
+export const EARLIER_FORM_FINDING = "checkpoint_earlier_form";
+
+/**
+ * Whether `cose` checks out in the draft -01 form: cll's outcome
+ * `earlier-form`, which a cll release without it never gives.
+ */
+export async function isEarlierForm(
+  cose: Uint8Array | undefined,
+  trustedKeys?: readonly TrustedKey[],
+): Promise<boolean> {
+  return (
+    cose !== undefined &&
+    (await checkpointRefusal(cose, trustedKeys)) === "earlier-form"
+  );
+}
+
+/**
+ * `claim` with the draft -01 label. Its status is unchanged: the signature was
+ * verified. A failed claim claims nothing and is left as it is.
+ */
+export function labelledEarlierForm<
+  T extends { readonly status: string; readonly findings: readonly string[] },
+>(claim: T): T {
+  return claim.status === "fail" ||
+    claim.findings.join() === "no_records" ||
+    claim.findings.includes(EARLIER_FORM_FINDING)
+    ? claim
+    : { ...claim, findings: [...claim.findings, EARLIER_FORM_FINDING] };
 }
 type CheckpointOutcome = (
   cose: Uint8Array,
@@ -97,6 +139,7 @@ type CheckpointOutcome = (
   | "signature-invalid"
   | "malformed"
   | "claims-not-deterministic"
+  | "earlier-form"
 >;
 async function loadCheckpointOutcome(): Promise<CheckpointOutcome | undefined> {
   const module = (await loadCll()) as

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -153,6 +154,9 @@ type ComposedJoinResult struct {
 	// KeySources is set on every controller_binding and same_key join: where
 	// each member's key came from (bundle -03, Member keys).
 	KeySources []KeySource
+	// Findings is checkpoint_earlier_form when a member the join is derived
+	// from rests on a checkpoint in the draft -01 form.
+	Findings []string
 }
 
 // CorroborationResult reports, per join, what a derived agreement is worth.
@@ -300,6 +304,9 @@ func VerifyComposed(raw interface{}, opts Options) ComposedResult {
 		joinResult := deriveJoin(j, byID, missing, opts, views)
 		joinResult.HistoryTimes = historyTimes(j, byID, views)
 		joinResult.KeySources = keySources(j, byID, views, opts)
+		if joinResult.Derived != "" && restsOnEarlierForm(j.members[:], joinResult.KeySources, byID, result.Members, opts) {
+			joinResult.Findings = []string{findingEarlierForm}
+		}
 		result.Joins = append(result.Joins, joinResult)
 		pair := j.members[0] + "," + j.members[1]
 		switch joinResult.Result {
@@ -435,6 +442,21 @@ func rootRecord(m composedMember) map[string]interface{} {
 		}
 	}
 	return nil
+}
+
+// restsOnEarlierForm reports whether a join rests on a checkpoint in the
+// draft -01 form: a History member's anchor, or the checkpoint a member's key
+// was read from.
+func restsOnEarlierForm(members []string, sources []KeySource, byID map[string]composedMember, results []ComposedMemberResult, opts Options) bool {
+	if slices.ContainsFunc(results, func(m ComposedMemberResult) bool {
+		return slices.Contains(members, m.ID) && m.History != nil && m.History.AnchorCheckpoint == HistoryEarlierForm
+	}) {
+		return true
+	}
+	return slices.ContainsFunc(sources, func(source KeySource) bool {
+		return source.Source == KeySourceLogCheckpoint &&
+			statedEarlierForm(byID[source.Member].body["checkpoint"], opts.CheckpointKeys)
+	})
 }
 
 func deriveJoin(j composedJoin, byID map[string]composedMember, missing map[string]bool, opts Options, views map[string]historyView) ComposedJoinResult {
