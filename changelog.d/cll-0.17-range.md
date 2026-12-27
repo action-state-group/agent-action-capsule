@@ -1,0 +1,1 @@
+- The Rust crates `agent-action-capsule` and `evidence-request` accept `checkpointed-local-log` `>=0.15.0, <0.18` (was `<0.17`), so they build with 0.17. Both re-export its types, so a program must use one version of it with them.
