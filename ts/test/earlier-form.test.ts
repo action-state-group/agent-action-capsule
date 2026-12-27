@@ -7,6 +7,7 @@ import {
 import {
   bundleDrawable,
   verificationBanner,
+  verificationCheckLists,
 } from "../src/verification-page.js";
 import { batchCases, type Obj } from "./helpers/verifier-batch.js";
 
@@ -69,6 +70,26 @@ describe.skipIf(!namedRead)("a checkpoint in the draft -01 form", () => {
     const banner = verificationBanner(context, []);
     expect(banner.checkpoint).toBe("earlier-form");
     expect(banner.detail).toContain("earlier form of draft -01");
+  });
+
+  // The page rulings on #1198: the banner as a whole does not turn to failed,
+  // and "earlier-form" never takes the look of a failed check.
+  it.each(of("range"))("$id does not turn the banner to failed", async (c) => {
+    const banner = verificationBanner(
+      await buildVerifiedBundleContext(c.bundle),
+      [],
+    );
+    expect(banner.state).toBe("incomplete");
+    expect(banner.verdict).not.toBe("invalid");
+    expect(banner.refusal).toBeUndefined();
+  });
+
+  it.each(of("range"))("$id is not drawn as a failed check", async (c) => {
+    const context = await buildVerifiedBundleContext(c.bundle);
+    expect(verificationBanner(context, []).checkpoint).not.toBe("invalid");
+    const lists = verificationCheckLists(c.bundle, context.verification);
+    expect(lists.failed).toEqual([]);
+    expect(lists.page).toContain("checkpoint-signature");
   });
 
   it.each(of("empty"))("$id labels the empty history", async (c) => {
