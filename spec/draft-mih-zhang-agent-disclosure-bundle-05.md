@@ -275,7 +275,10 @@ Bundle:
   absent;
 - `checkpoint`, with `checkpoint.cose`, SHOULD be present when the stream has
   a checkpoint: its first checkpoint, or its latest one while it still holds
-  no record. A stream that was never started has none.
+  no record. A stream that was never started has none. A `checkpoint` that is
+  present but is not an object, or whose `cose` is `null`, makes the Bundle
+  malformed (finding `checkpoint_authentication_invalid`); it is not read as
+  an absent one.
 
 A Bundle with no `root` that is not a well-formed empty-history Bundle is
 malformed.
@@ -286,8 +289,12 @@ as an absence ({{composed-members}}). Of its claims ({{completeness}}), graph
 closure passes, since there is nothing to close, and interval coverage and
 per-record membership are not established, with the finding `no_records`.
 When `checkpoint.cose` verifies, the verifier reports the checkpoint's signed
-`timestamp` with the result, as no history since that time. Otherwise it
-reports no history without a date.
+`timestamp` with the result, as no history as of that time. The verifier MUST
+NOT say that nothing happened after that time; a checkpoint cannot show it.
+Otherwise it reports no history without a date. A verifier that also gives one
+overall result, which this document does not define, gives such a Bundle
+neither its passing nor its failing result, unless another check fails. It
+tells the reader that there is no history, not that evidence is missing.
 
 # Citation Closure {#closure}
 
@@ -386,6 +393,15 @@ The portable checkpoint signature member is `checkpoint.cose`, an unpadded
 base64url CLL COSE checkpoint. A verifier that implements this member MUST
 verify it and require its log identifier, MMR size, and root to equal the
 certificate and checkpoint values before removing the qualifier.
+
+A `checkpoint.cose` whose signature verifies but whose claims are not in
+deterministic CBOR order fails. A verifier MUST NOT report it as an invalid
+signature. It still compares the signed claims with the members of the
+`checkpoint` object that repeat them and with the certificate's `log_id`. When
+the `checkpoint` object lacks `log_id`, `mmr_size` or `root`, or when any value
+so compared differs, the findings name those members. Otherwise the finding is
+`checkpoint_claims_not_deterministic`, and the verifier tells the reader that
+the encoding is at fault, not that the content was changed.
 
 A verifier that reads a checkpoint in an earlier claims form, that of revision
 -01 of {{I-D.mih-scitt-checkpointed-local-log}}, whose signature verifies MUST
@@ -2578,6 +2594,15 @@ Since -04:
   Without it the leaf is that of earlier revisions, so existing Bundles verify
   unchanged.
 - Cites the Checkpointed Local Log -04, in place of -02.
+- Empty-history Bundles ({{empty-history}}): the checkpoint's signed time is
+  read as no history as of that time, no longer since it. Stated what one
+  overall result says of such a Bundle, and that a `checkpoint` that is not an
+  object, or whose `cose` is `null`, is malformed.
+- A checkpoint whose signature verifies but whose claims are not in
+  deterministic CBOR order fails, but not as an invalid signature. The finding
+  is `checkpoint_claims_not_deterministic` unless the `checkpoint` object lacks
+  a required member or a value repeated from the signed claims differs
+  ({{completeness}}).
 - Countersignature states ({{countersign-verify}}): `unresolved signer` and
   `resolved` describe an entry signed by a key that matches none of the
   producer's keys, so not tied to any record key in this Bundle, no longer an

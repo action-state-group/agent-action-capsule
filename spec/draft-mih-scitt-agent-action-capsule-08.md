@@ -1657,7 +1657,16 @@ its result is not `ok`.
 5. Effect-attestation matrix: `effect_attestation` missing where the
    matrix REQUIRES it, or present where it MUST be absent — including
    the planned carve — is a failure ({{effect}}).
-6. Chain semantics (store-level): a missing chain parent is a failure;
+6. Chain semantics (store-level): a chain parent that the store does not
+   name is a failure, and so is one that the store holds in no other form
+   than a Capsule whose recomputed `capsule_id` is not the one named. When
+   the store also holds that parent as a Capsule that recomputes to the
+   named identifier, or as an identifier alone, the verifier reads that
+   entry and the altered copy does not make the parent a failure. To
+   validate a parent here means only that its content recomputes to the
+   named identifier; its other checks belong to its own result. A parent
+   that the store names only as an identifier is accepted as asserted by
+   the caller, not validated;
    a `supersedes` Capsule whose parent is in the store and that violates
    the deferral binding rule of {{hitl}} is a failure, and one whose
    parent cannot be resolved to a Capsule is reported as informational;
@@ -2531,6 +2540,11 @@ before publication.
   byte order mark, or encoded as UTF-16 or UTF-32, that a verifier read
   under -07 is now malformed; a Capsule whose JSON text is valid UTF-8 with
   no byte order mark keeps its Capsule ID.
+* Chain parent (check 6, {{verification}}): stated what a store must hold for
+  a parent to pass. A parent held only as a Capsule that does not recompute
+  to the named identifier is a failure; one the store also names by a bare
+  identifier is accepted as asserted by the caller. In -07, check 6 said
+  only that a missing parent is a failure.
 
 # Changes from draft-mih-scitt-agent-action-capsule-06 {#changes-from-06}
 

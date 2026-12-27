@@ -211,7 +211,10 @@ absent;</t>
           <li>
             <t><tt>checkpoint</tt>, with <tt>checkpoint.cose</tt>, SHOULD be present when the stream has
 a checkpoint: its first checkpoint, or its latest one while it still holds
-no record. A stream that was never started has none.</t>
+no record. A stream that was never started has none. A <tt>checkpoint</tt> that is
+present but is not an object, or whose <tt>cose</tt> is <tt>null</tt>, makes the Bundle
+malformed (finding <tt>checkpoint_authentication_invalid</tt>); it is not read as
+an absent one.</t>
           </li>
         </ul>
         <t>A Bundle with no <tt>root</tt> that is not a well-formed empty-history Bundle is
@@ -222,8 +225,12 @@ as an absence (<xref target="composed-members"/>). Of its claims (<xref target="
 closure passes, since there is nothing to close, and interval coverage and
 per-record membership are not established, with the finding <tt>no_records</tt>.
 When <tt>checkpoint.cose</tt> verifies, the verifier reports the checkpoint's signed
-<tt>timestamp</tt> with the result, as no history since that time. Otherwise it
-reports no history without a date.</t>
+<tt>timestamp</tt> with the result, as no history as of that time. The verifier MUST
+NOT say that nothing happened after that time; a checkpoint cannot show it.
+Otherwise it reports no history without a date. A verifier that also gives one
+overall result, which this document does not define, gives such a Bundle
+neither its passing nor its failing result, unless another check fails. It
+tells the reader that there is no history, not that evidence is missing.</t>
       </section>
     </section>
     <section anchor="closure">
@@ -321,6 +328,14 @@ The portable checkpoint signature member is <tt>checkpoint.cose</tt>, an unpadde
 base64url CLL COSE checkpoint. A verifier that implements this member MUST
 verify it and require its log identifier, MMR size, and root to equal the
 certificate and checkpoint values before removing the qualifier.</t>
+      <t>A <tt>checkpoint.cose</tt> whose signature verifies but whose claims are not in
+deterministic CBOR order fails. A verifier MUST NOT report it as an invalid
+signature. It still compares the signed claims with the members of the
+<tt>checkpoint</tt> object that repeat them and with the certificate's <tt>log_id</tt>. When
+the <tt>checkpoint</tt> object lacks <tt>log_id</tt>, <tt>mmr_size</tt> or <tt>root</tt>, or when any value
+so compared differs, the findings name those members. Otherwise the finding is
+<tt>checkpoint_claims_not_deterministic</tt>, and the verifier tells the reader that
+the encoding is at fault, not that the content was changed.</t>
       <t>A verifier that reads a checkpoint in an earlier claims form, that of revision
 -01 of <xref target="I-D.mih-scitt-checkpointed-local-log"/>, whose signature verifies MUST
 label interval coverage and per-record membership <tt>checkpoint_earlier_form</tt>,
@@ -3182,7 +3197,7 @@ disclosure of JSON Web Token (JWT) claims.</t>
         </reference>
       </references>
     </references>
-    <?line 2566?>
+    <?line 2582?>
 
 <section numbered="false" anchor="change-log">
       <name>Change Log</name>
@@ -3201,6 +3216,19 @@ unchanged.</t>
         </li>
         <li>
           <t>Cites the Checkpointed Local Log -04, in place of -02.</t>
+        </li>
+        <li>
+          <t>Empty-history Bundles (<xref target="empty-history"/>): the checkpoint's signed time is
+read as no history as of that time, no longer since it. Stated what one
+overall result says of such a Bundle, and that a <tt>checkpoint</tt> that is not an
+object, or whose <tt>cose</tt> is <tt>null</tt>, is malformed.</t>
+        </li>
+        <li>
+          <t>A checkpoint whose signature verifies but whose claims are not in
+deterministic CBOR order fails, but not as an invalid signature. The finding
+is <tt>checkpoint_claims_not_deterministic</tt> unless the <tt>checkpoint</tt> object lacks
+a required member or a value repeated from the signed claims differs
+(<xref target="completeness"/>).</t>
         </li>
         <li>
           <t>Countersignature states (<xref target="countersign-verify"/>): <tt>unresolved signer</tt> and

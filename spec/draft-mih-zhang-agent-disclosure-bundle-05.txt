@@ -76,9 +76,9 @@ Table of Contents
    4.  Citation Closure  . . . . . . . . . . . . . . . . . . . . . .   7
    5.  Bundle-Level Disclosures  . . . . . . . . . . . . . . . . . .   7
    6.  Completeness Claims and Log Membership  . . . . . . . . . . .   8
-     6.1.  Certificate Modes . . . . . . . . . . . . . . . . . . . .   9
+     6.1.  Certificate Modes . . . . . . . . . . . . . . . . . . . .  10
      6.2.  Producer-Selected Certificates  . . . . . . . . . . . . .  10
-     6.3.  Non-Record Leaves . . . . . . . . . . . . . . . . . . . .  11
+     6.3.  Non-Record Leaves . . . . . . . . . . . . . . . . . . . .  12
      6.4.  Wire Forms  . . . . . . . . . . . . . . . . . . . . . . .  14
    7.  Category Coverage . . . . . . . . . . . . . . . . . . . . . .  18
      7.1.  Statuses  . . . . . . . . . . . . . . . . . . . . . . . .  18
@@ -313,7 +313,10 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    *  checkpoint, with checkpoint.cose, SHOULD be present when the
       stream has a checkpoint: its first checkpoint, or its latest one
       while it still holds no record.  A stream that was never started
-      has none.
+      has none.  A checkpoint that is present but is not an object, or
+      whose cose is null, makes the Bundle malformed (finding
+      checkpoint_authentication_invalid); it is not read as an absent
+      one.
 
    A Bundle with no root that is not a well-formed empty-history Bundle
    is malformed.
@@ -325,11 +328,8 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    and interval coverage and per-record membership are not established,
    with the finding no_records.  When checkpoint.cose verifies, the
    verifier reports the checkpoint's signed timestamp with the result,
-   as no history since that time.  Otherwise it reports no history
-   without a date.
-
-
-
+   as no history as of that time.  The verifier MUST NOT say that
+   nothing happened after that time; a checkpoint cannot show it.
 
 
 
@@ -337,6 +337,12 @@ Mih & Zhang               Expires 24 June 2027                  [Page 6]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
+
+   Otherwise it reports no history without a date.  A verifier that also
+   gives one overall result, which this document does not define, gives
+   such a Bundle neither its passing nor its failing result, unless
+   another check fails.  It tells the reader that there is no history,
+   not that evidence is missing.
 
 4.  Citation Closure
 
@@ -380,12 +386,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
      }
    }
 
-   It has the same eligibility and DE-3 digest rule as the per-Capsule
-   Disclosure Envelope in [I-D.mih-agent-disclosure-envelope].  The
-   member name selects that draft's registered committed-digest path in
-   the specified Capsule.  For every disclosed member, a verifier MUST
-   compute JSON-DIGEST(revealed preimage) and compare it to the
-   committed digest at that registered path in that records element.  A
 
 
 
@@ -394,6 +394,12 @@ Mih & Zhang               Expires 24 June 2027                  [Page 7]
 Internet-Draft             AAC Evidence Bundle             December 2026
 
 
+   It has the same eligibility and DE-3 digest rule as the per-Capsule
+   Disclosure Envelope in [I-D.mih-agent-disclosure-envelope].  The
+   member name selects that draft's registered committed-digest path in
+   the specified Capsule.  For every disclosed member, a verifier MUST
+   compute JSON-DIGEST(revealed preimage) and compare it to the
+   committed digest at that registered path in that records element.  A
    match is REVEALED; a mismatch is a failed verification of that
    disclosed content.  A member absent from this overlay is WITHHELD,
    never blank and never failed.
@@ -435,13 +441,7 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    ignore members of completeness_certificate that this document does
    not define; they MUST NOT change any result it reports.
 
-   The certificate MUST state its log_id, range root, first and last
-   seq, and the proof material that binds that range root to checkpoint.
-   A signed range proof that binds only the first and last record proves
-   endpoint inclusion only: an interior record can be deleted or
-   replaced while such a proof still passes.  A verifier MUST NOT report
-   whole-range completeness from endpoint inclusion alone.  A verifier
-   MUST verify an included Receipt [RFC9942] over the checkpoint, or the
+
 
 
 
@@ -450,6 +450,13 @@ Mih & Zhang               Expires 24 June 2027                  [Page 8]
 Internet-Draft             AAC Evidence Bundle             December 2026
 
 
+   The certificate MUST state its log_id, range root, first and last
+   seq, and the proof material that binds that range root to checkpoint.
+   A signed range proof that binds only the first and last record proves
+   endpoint inclusion only: an interior record can be deleted or
+   replaced while such a proof still passes.  A verifier MUST NOT report
+   whole-range completeness from endpoint inclusion alone.  A verifier
+   MUST verify an included Receipt [RFC9942] over the checkpoint, or the
    checkpoint signature, before reporting interval coverage or per-
    record membership as independently verified.  Otherwise it MUST
    explicitly label those claims checkpoint_unverified and describe them
@@ -458,6 +465,17 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    CLL COSE checkpoint.  A verifier that implements this member MUST
    verify it and require its log identifier, MMR size, and root to equal
    the certificate and checkpoint values before removing the qualifier.
+
+   A checkpoint.cose whose signature verifies but whose claims are not
+   in deterministic CBOR order fails.  A verifier MUST NOT report it as
+   an invalid signature.  It still compares the signed claims with the
+   members of the checkpoint object that repeat them and with the
+   certificate's log_id.  When the checkpoint object lacks log_id,
+   mmr_size or root, or when any value so compared differs, the findings
+   name those members.  Otherwise the finding is
+   checkpoint_claims_not_deterministic, and the verifier tells the
+   reader that the encoding is at fault, not that the content was
+   changed.
 
    A verifier that reads a checkpoint in an earlier claims form, that of
    revision -01 of [I-D.mih-scitt-checkpointed-local-log], whose
@@ -480,6 +498,14 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    proof to the certificate's range root.  The base profile's terms
    apply exactly: seq is the 1-based log position and leaf_index = seq -
    1 is the zero-based MMR index. log_coordinates states which index is
+
+
+
+Mih & Zhang               Expires 24 June 2027                  [Page 9]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
    used.  The verifier MUST verify every inclusion proof at its stated
    leaf_index, require the proof's leaf_index to equal that coordinate
    and its size to equal checkpoint.mmr_size, and bind the record to the
@@ -498,13 +524,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
    *  *producer-selected*: a producer-selected certificate
       (Section 6.2).
-
-
-
-Mih & Zhang               Expires 24 June 2027                  [Page 9]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
 
    This document defines no other value.  A verifier that meets a
    selection value it does not implement, including a value that is not
@@ -535,6 +554,14 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    selected.  Its certificate carries log_id, range_root and
    memberships.  It carries no range: first_seq, last_seq, body_digests
    and range_proof are not part of it, and a verifier does not read
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 10]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
    them.  It MUST NOT carry non_record_leaves (Section 6.3).
 
    "completeness": {
@@ -553,14 +580,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    }
 
    A verifier that implements this mode:
-
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 10]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
 
    *  reports interval coverage as not established (finding
       selection_not_checkable): there is no interval;
@@ -591,6 +610,14 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    Bundle.  Graph closure, which is about citations, not log positions,
    is unaffected by the mode.
 
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 11]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
 6.3.  Non-Record Leaves
 
    A log can hold leaves that are not records.  The Evidence Layer
@@ -608,15 +635,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
                     "epistemic_type": "producer_claim",
                     "store_nonce": "<64 hex>" } }
    ]
-
-
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 11]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
 
    non_record_leaves is an array.  Each element is an object with seq,
    the leaf's 1-based log position within [first_seq, last_seq], and
@@ -648,6 +666,14 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    2.  A seq that is not an integer within [first_seq, last_seq], that
        any membership entry states in its log_coordinates (whether or
        not that entry is otherwise valid), or that is the seq of an
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 12]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
        earlier element, is invalid (finding
        non_record_leaf_seq_invalid); the element accounts for no
        position.
@@ -662,17 +688,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
           document does not define (finding
           non_record_leaf_type_unsupported), and the verifier checks
           nothing further about it;
-
-
-
-
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 12]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
 
        *  when the padding content does not have exactly the four
           members above, each in the form above, with epistemic_type
@@ -707,21 +722,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    report it as established, and MUST NOT report it as failed.
    Otherwise the rules of Section 6 apply.  A verifier that implements
    this member therefore no longer rejects a range because it contains
-   padding records, as [I-D.mih-agent-evidence-layer] Section 13.1
-   requires.  A verifier that does not implement the member ignores it,
-   as it ignores any member it does not know, and then reports every
-   padding position as missing, which fails per-record membership.  A
-   producer therefore SHOULD NOT emit non_record_leaves to readers that
-   do not implement this revision; until it can, a producer-selected
-   certificate states what it can prove without it.
-
-
-
-
-
-
-
-
 
 
 
@@ -729,6 +729,14 @@ Mih & Zhang               Expires 24 June 2027                 [Page 13]
 
 Internet-Draft             AAC Evidence Bundle             December 2026
 
+
+   padding records, as [I-D.mih-agent-evidence-layer] Section 13.1
+   requires.  A verifier that does not implement the member ignores it,
+   as it ignores any member it does not know, and then reports every
+   padding position as missing, which fails per-record membership.  A
+   producer therefore SHOULD NOT emit non_record_leaves to readers that
+   do not implement this revision; until it can, a producer-selected
+   certificate states what it can prove without it.
 
    A non-record leaf is not a record.  It never appears in records,
    never counts as a record for graph closure, disclosures or any count
@@ -770,14 +778,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    nodes have indexes too.  For the zero-based leaf_index n, the node
    index is 2n minus the number of 1 bits in n, so entries 1 to 4 have
    pos 1, 2, 4 and 5.  SHA-256("") is the hash of zero octets.  The
-   first is the leaf of [I-D.mih-scitt-checkpointed-local-log].  The
-   second is the leaf of logs written under that document's revision -02
-   or earlier, and the only one earlier revisions of this document
-   defined, so their Bundles verify unchanged.
-
-   A producer MUST carry leaf with the value "mmr-profile-01" when the
-   log has that leaf.  A verifier MUST compute every leaf of the
-   certificate's log in the one format leaf names.  It MUST NOT try the
 
 
 
@@ -786,6 +786,14 @@ Mih & Zhang               Expires 24 June 2027                 [Page 14]
 Internet-Draft             AAC Evidence Bundle             December 2026
 
 
+   first is the leaf of [I-D.mih-scitt-checkpointed-local-log].  The
+   second is the leaf of logs written under that document's revision -02
+   or earlier, and the only one earlier revisions of this document
+   defined, so their Bundles verify unchanged.
+
+   A producer MUST carry leaf with the value "mmr-profile-01" when the
+   log has that leaf.  A verifier MUST compute every leaf of the
+   certificate's log in the one format leaf names.  It MUST NOT try the
    other format when a proof fails.  When leaf is present with any other
    value, null among them, the verifier MUST report interval coverage
    and per-record membership as failed (finding leaf_format_invalid),
@@ -815,14 +823,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
    *checkpoint.* Its members are JSON copies of what the signed
    checkpoint in checkpoint.cose states:
-
-
-
-
-
-
-
-
 
 
 
@@ -3617,6 +3617,31 @@ Change Log
 
    *  Cites the Checkpointed Local Log -04, in place of -02.
 
+   *  Empty-history Bundles (Section 3.1): the checkpoint's signed time
+      is read as no history as of that time, no longer since it.  Stated
+      what one overall result says of such a Bundle, and that a
+      checkpoint that is not an object, or whose cose is null, is
+      malformed.
+
+   *  A checkpoint whose signature verifies but whose claims are not in
+      deterministic CBOR order fails, but not as an invalid signature.
+      The finding is checkpoint_claims_not_deterministic unless the
+      checkpoint object lacks a required member or a value repeated from
+      the signed claims differs (Section 6).
+
+
+
+
+
+
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 65]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
    *  Countersignature states (Section 9.2): unresolved signer and
       resolved describe an entry signed by a key that matches none of
       the producer's keys, so not tied to any record key in this Bundle,
@@ -3631,16 +3656,6 @@ Change Log
    *  record-keys/v1 (Section 8.2): a Bundle may carry the ML-DSA public
       keys its record signatures name.  A verifier that does not
       implement the kind reports those signatures as before.
-
-
-
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 65]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
 
    *  [EVIDENCE-INTEROP] is the profile's v3, evidence-interop/3, which
       supersedes evidence-interop/0 to evidence-interop/2.  A History
@@ -3676,6 +3691,13 @@ Internet-Draft             AAC Evidence Bundle             December 2026
 
    Since -02:
 
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 66]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
    *  composed/v1 carried signature profiles (Section 8.3.3): three-
       member-refusal/v1, whole-refusal/v1 and digest-bound-artifact-
       response/v1, the opt-in profiles in which a verifier checks a
@@ -3689,14 +3711,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       required it for the carried signature profiles and for a
       countersign/v1 signature (Section 9.2), whose verification rule
       was previously unstated.
-
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 66]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
 
    *  Implementation Status: added (Section 12), following RFC 7942.
 
@@ -3732,6 +3746,14 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       with the envelope's digest as the member digest and a join view
       (its responder key and anchor time) (Section 8.3.4).  Added the
       join basis same_key, which reads a member Bundle's key from its
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 67]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
       root record's verified producer signature; controller_binding also
       derives with a History member.  A verifier reports a History's
       time against a root record's as facts, with no join state, and
@@ -3746,13 +3768,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       signature and key_id members of an enclosed record, and that a
       supplied record outside the closure neither passes nor fails graph
       closure.
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 67]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
 
    Since -01:
 
@@ -3788,6 +3803,13 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       prove.  Created the "Evidence Bundle category set" registry, with
       no initial values.  The Abstract mentions the declaration.
 
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 68]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
    *  composed/v1: defined the controller binding record
       (Section 8.3.6): its members and claim types, its signing input
       and binding digest, the methods dual_signature/0 and
@@ -3801,14 +3823,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       bindings.  A binding record MAY carry key_types; this document
       defines the ed25519 key type, and a record under any other is
       treated as under a method a verifier does not implement.
-
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 68]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
 
    *  Empty-history Bundles (Section 3.1): a Bundle with no records and
       no root shows that a stream has no history to disclose, whether it
@@ -3843,6 +3857,15 @@ Internet-Draft             AAC Evidence Bundle             December 2026
       declares the producer's key and can only cause a countersignature
       to be reported as not independent.
 
+
+
+
+
+Mih & Zhang               Expires 24 June 2027                 [Page 69]
+
+Internet-Draft             AAC Evidence Bundle             December 2026
+
+
    *  Defined and registered the composed/v1 extension kind: one member
       per responder carrying its Evidence Request outcome (artifact,
       refusal or absence); observers with a role and a custody domain;
@@ -3856,15 +3879,6 @@ Internet-Draft             AAC Evidence Bundle             December 2026
    *  Noted two provisional extension kinds, sd-jwt-issuers/v1 and
       disclosure-policy-decisions/v1, held for ratification in the
       interim registry and not defined by this document.
-
-
-
-
-
-Mih & Zhang               Expires 24 June 2027                 [Page 69]
-
-Internet-Draft             AAC Evidence Bundle             December 2026
-
 
 Acknowledgments
 
@@ -3881,20 +3895,6 @@ Authors' Addresses
    Yiqun Zhang
    Action State Group, Inc.
    Email: zhangyiqun9164@gmail.com
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
