@@ -39,11 +39,20 @@ fi
 export PYTHONPATH="$repo/python${PYTHONPATH:+:$PYTHONPATH}"
 
 er_python() { "$python_bin" "$repo/python/scripts/evidence_request_interlock.py" "$1"; }
-er_go() { (cd "$repo/go" && GOWORK=off go run ./cmd/evidencerequest_interlock "$1"); }
-er_rust() {
-  cargo run --quiet --locked --manifest-path "$repo/rust/Cargo.toml" \
-    -p evidence-request --no-default-features --features cll --example interlock -- "$1"
-}
+# The Go and Rust programs are built once here; each step below runs them.
+(cd "$repo/go" && GOWORK=off go build -o "$work/interlock-go" ./cmd/evidencerequest_interlock)
+rust_program=$(cargo build --quiet --locked --manifest-path "$repo/rust/Cargo.toml" \
+  -p evidence-request --no-default-features --features cll --example interlock --message-format json-render-diagnostics | "$python_bin" -c '
+import json
+import sys
+
+built = [m["executable"] for m in map(json.loads, sys.stdin)
+         if m["reason"] == "compiler-artifact" and m["target"]["name"] == "interlock" and m["executable"]]
+(path,) = built
+print(path)
+')
+er_go() { "$work/interlock-go" "$1"; }
+er_rust() { "$rust_program" "$1"; }
 
 languages=(python go rust)
 

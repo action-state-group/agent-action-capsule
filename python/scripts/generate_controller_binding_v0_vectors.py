@@ -96,25 +96,33 @@ def _tagged(tag: str, msg: bytes) -> bytes:
     return hashlib.sha256(t + t + msg).digest()
 
 
-def _add(a: tuple[int, int] | None, b: tuple[int, int] | None) -> tuple[int, int] | None:
-    if a is None or b is None:
-        return a or b
-    if a[0] == b[0] and a[1] != b[1]:
-        return None
-    lam = (3 * a[0] * a[0] * pow(2 * a[1], _P - 2, _P) if a == b
-           else (b[1] - a[1]) * pow(b[0] - a[0], _P - 2, _P)) % _P
-    x = (lam * lam - a[0] - b[0]) % _P
-    return x, (lam * (a[0] - x) - a[1]) % _P
+def _double(p: tuple[int, int, int]) -> tuple[int, int, int]:
+    x, y, z = p
+    s = 4 * x * y * y % _P
+    m = 3 * x * x % _P
+    nx = (m * m - 2 * s) % _P
+    return nx, (m * (s - nx) - 8 * pow(y, 4, _P)) % _P, 2 * y * z % _P
 
 
-def _mul(pt: tuple[int, int] | None, n: int) -> tuple[int, int]:
-    r = None
-    for i in range(256):
-        if (n >> i) & 1:
-            r = _add(r, pt)
-        pt = _add(pt, pt)
-    assert r is not None
-    return r
+def _mul(pt: tuple[int, int], n: int) -> tuple[int, int]:
+    """``n * pt`` for 0 < n < _N, in Jacobian coordinates (x/z^2, y/z^3), so that only the
+    result needs a modular inversion."""
+    assert 0 < n < _N
+    px, py = pt
+    x, y, z = px, py, 1
+    for bit in bin(n)[3:]:
+        x, y, z = _double((x, y, z))
+        if bit == "1":
+            # Add the affine (px, py). The sum so far is k * pt with 1 < k < _N - 1, so it is
+            # neither pt nor its negative, and h is not 0.
+            h = (px * z * z - x) % _P
+            r = (py * z * z * z - y) % _P
+            hh, hhh = h * h % _P, h * h * h % _P
+            v = x * hh % _P
+            nx = (r * r - hhh - 2 * v) % _P
+            x, y, z = nx, (r * (v - nx) - y * hhh) % _P, z * h % _P
+    zi = pow(z, -1, _P)
+    return x * zi * zi % _P, y * zi * zi * zi % _P
 
 
 def bip340_public(secret: bytes) -> str:

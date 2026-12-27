@@ -7,17 +7,20 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const repo = resolve(import.meta.dirname, "..");
 const ts = join(repo, "ts");
 const work = mkdtempSync(join(tmpdir(), "aac-browser-conformance-"));
+// npm keeps its downloads in its own cache. The browser stays in a folder of
+// this script's, apart from other projects' Playwright browsers; Playwright
+// locks it, so runs may overlap. Delete the folder at any time.
+const cache = process.env.XDG_CACHE_HOME || join(homedir(), ".cache");
 const environment = {
+  PLAYWRIGHT_BROWSERS_PATH: join(cache, "aac-browser-conformance"),
   ...process.env,
-  npm_config_cache: join(work, "npm-cache"),
-  PLAYWRIGHT_BROWSERS_PATH: join(work, "browsers"),
 };
 const run = (command, args, options = {}) =>
   execFileSync(command, args, { stdio: "inherit", env: environment, ...options });
