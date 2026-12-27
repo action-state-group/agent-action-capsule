@@ -12,6 +12,12 @@ each says which tags it matches.
 
 ## Unreleased
 
+## python 0.27.1 — 2026-12-27
+
+Tag `python/v0.27.1`. Only the dependency bound changes.
+
+- The `bundle` extra requires `checkpointed-local-log>=0.19.1,<0.23`. `checkpointed-local-log` 0.23.0 no longer reports a checkpoint in the draft -01 claims form as verified, and 0.27.0, which has no upper bound, would report a saved Evidence Bundle that holds one as INVALID (`checkpoint_signature_invalid`). With the bound, such a file verifies as before. ([#1198](https://github.com/action-state-group/agent-action-capsule/issues/1198))
+
 ## python 0.27.0 — 2026-12-26
 
 Tag `python/v0.27.0`. Every change to `python/` after `python/v0.26.0`, and the specification entry since then. The Rust crates keep their own changelogs.
