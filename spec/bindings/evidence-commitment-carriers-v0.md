@@ -96,6 +96,11 @@ names which checkpoint is carried, not its octets. A verifier of this document c
 `checkpoint.bytes` is not empty and that `checkpoint.sha256` is its digest (V3), and compares it
 with no card; V6 hands the cards to the admission pack, which judges them by its own terms (§7).
 
+**Relative addresses.** A commitment profile may name a file beside the commitment by a relative
+address, for example `lcap.policy_uri` for the responder's disclosure policy. A reader resolves it
+against the address the commitment file was fetched from (RFC 3986 §5), not against the root of
+that site. A reader that holds only the file, without that address, cannot resolve it.
+
 **Signing.** The signed octets are the commitment without `sig`, in JCS (RFC 8785). The signature
 is Ed25519 (RFC 8032) over them, verified under the key in `spki` with strict Ed25519 as the
 capsule draft's Conventions section defines it (`spec/draft-mih-scitt-agent-action-capsule-06.md`,
