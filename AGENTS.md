@@ -39,7 +39,9 @@ to be every commit since the merge base with `origin/main`: the DCO, changelog
 fragment and dependency allowlist checks always; Go tests, also under `-race`,
 for the touched packages; the Python suite when library code changes, else the
 touched test files; the related TypeScript tests; the touched Rust crates; and
-the tests that read a changed vector set, schema or document. `--list` prints
+the tests that read a changed vector set, schema or document. With
+`ASG_CHECK_BASE` set to a commit your branch descends from, only the files
+changed since that commit choose the tests. `--list` prints
 the commands without running them. `.asg-local-check` names this command.
 
 The full suite runs on the pull request's CI, whose workflows run on every pull

@@ -6,6 +6,10 @@
 
 The change is every file that differs between `base` and HEAD; `base` defaults
 to the merge base of origin/main and HEAD, so every commit of the branch counts.
+Without `base`, tests are chosen from the files that differ from ASG_CHECK_BASE
+when it is set: the branch's last commit that passed (asg-local-check sets it),
+which HEAD must descend from. The DCO, changelog fragment and dependency
+allowlist checks still judge the whole branch.
 `--list` prints the commands and runs none of them.
 
 The full suite runs on the pull request's CI; scripts/check.sh runs all of it
@@ -263,6 +267,20 @@ def changed_files(root, base):
     return [os.fsdecode(name) for name in out.split(b"\0") if name]
 
 
+def tests_base(root, base):
+    """Where the changes that choose the tests start: ASG_CHECK_BASE's commit
+    when it is set, else `base`. None when HEAD does not descend from it."""
+    passed = os.environ.get("ASG_CHECK_BASE")
+    if not passed:
+        return base
+    try:
+        commit = git(root, "rev-parse", "--verify", "-q", passed + "^{commit}").decode().strip()
+        git(root, "merge-base", "--is-ancestor", commit, "HEAD")
+    except subprocess.CalledProcessError:
+        return None
+    return commit
+
+
 def main(argv):
     listing = "--list" in argv
     args = [a for a in argv if a != "--list"]
@@ -272,7 +290,11 @@ def main(argv):
     base = args[0] if args else git(ROOT, "merge-base", "origin/main", "HEAD").decode().strip()
     # The dependency allowlist is compared with the base branch's copy, as CI does.
     allowlist = git(ROOT, "show", (args[0] if args else "origin/main") + ":.github/neutrality-dependencies.json")
-    files = changed_files(ROOT, base)
+    since = base if args else tests_base(ROOT, base)
+    if since is None:
+        print("check_touched: ASG_CHECK_BASE=%s is not a commit HEAD descends from" % os.environ["ASG_CHECK_BASE"], file=sys.stderr)
+        return 1
+    files = changed_files(ROOT, since)
     env = dict(os.environ, GOWORK="off")
     env.pop("AAC_WRITE_VECTORS", None)  # set, tests rewrite committed vectors
     with tempfile.TemporaryDirectory() as tmp:
@@ -280,7 +302,7 @@ def main(argv):
         Path(allowlist_path).write_bytes(allowlist)
         cll = os.path.realpath(os.path.join(tmp, "cll"))
         steps = plan(ROOT, files, base, allowlist_path, cll)
-        print("check_touched: %d changed files since %s" % (len(files), base), flush=True)
+        print("check_touched: %d changed files since %s" % (len(files), since), flush=True)
         patched = False
         try:
             for command, cwd in steps:

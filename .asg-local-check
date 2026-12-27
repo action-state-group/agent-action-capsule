@@ -1,1 +1,4 @@
+# The tests of what changed since ASG_CHECK_BASE (asg-local-check sets it to the
+# branch's last pass), or since the merge base with origin/main without one. The
+# pull request's CI runs the full suite whatever files it changes.
 python3 scripts/check_touched.py
