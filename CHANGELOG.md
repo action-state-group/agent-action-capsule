@@ -35,7 +35,7 @@ Tag `ts/v0.27.0`. Every change to `ts/` since the release before it.
   member whose anchor checkpoint is in that form reads `earlier-form` (never `verified`), keeps its join
   view, and every join derived from it carries the finding. A join whose key was read from such a
   checkpoint carries it too (#1198).
-- The optional peer dependency `@action-state-group/cll`, needed only to verify checkpoints, moves to
+- The optional peer dependency `@action-state-group/cll` moves to
   `0.17.0` (was `0.12.0`), which has the named read.
 - The verification page shows such a checkpoint as `earlier-form` with the library's sentence, never as
   verified.
