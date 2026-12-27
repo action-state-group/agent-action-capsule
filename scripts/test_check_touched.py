@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Selection rules of check_touched.py, against this repository's tree."""
+import subprocess
+
 import check_touched as ct
+import pytest
 
 ROOT = ct.ROOT
 
@@ -136,3 +139,63 @@ def test_documentation_runs_neither_the_index_check_nor_the_script_tests():
     run = [c for c, _ in commands(["README.md"])]
     assert "python3 scripts/check_vector_index.py" not in run
     assert not any("scripts/test_" in c for c in run)
+
+
+@pytest.fixture
+def branch(tmp_path, monkeypatch):
+    """main() pointed at a repository whose branch changes a Go file, then a
+    Rust one. Returns run(base, *args), git and the two commits."""
+    for name in subprocess.run(["git", "rev-parse", "--local-env-vars"], check=True, capture_output=True, text=True).stdout.split():
+        monkeypatch.delenv(name, raising=False)  # a git hook's GIT_DIR names the real repository
+
+    def git(*args):
+        identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+        return subprocess.run(["git", *identity, *args], cwd=tmp_path, check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(path, text="x"):
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(text)
+        git("add", ".")
+        git("commit", "-qm", path)
+        return git("rev-parse", "HEAD")
+
+    git("init", "-q")
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/vector_sets.json").write_bytes((ROOT / "scripts/vector_sets.json").read_bytes())
+    main = commit(".github/neutrality-dependencies.json", "{}")
+    git("update-ref", "refs/remotes/origin/main", main)
+    first, second = commit("go/verify/a.go"), commit("rust/evidence-request/src/a.rs")
+    monkeypatch.setattr(ct, "ROOT", tmp_path)
+
+    def run(base, *args):
+        if base is None:
+            monkeypatch.delenv("ASG_CHECK_BASE", raising=False)
+        else:
+            monkeypatch.setenv("ASG_CHECK_BASE", base)
+        return ct.main(["--list", *args])
+
+    return run, git, commit, main, first, second
+
+
+def test_asg_check_base_chooses_the_tests_and_no_gate(branch, capsys):
+    run, _, _, main, first, _ = branch
+    for base, args, go in ((None, (), True), ("", (), True), (first, (), False), (first, (main,), True)):
+        assert run(base, *args) == 0
+        out = capsys.readouterr().out
+        assert (") go test " in out, ") cargo test " in out) == (go, True), (base, args)
+        # The sign-off check covers the whole branch every time.
+        assert "check_dco.sh %s HEAD" % main in out
+        assert "changelog_fragments.py check" in out and "--base-allowlist" in out
+
+
+def test_an_asg_check_base_head_does_not_descend_from_is_refused(branch, capsys):
+    run, git, commit, main, first, _ = branch
+    git("checkout", "-q", "-b", "side", first)
+    side = commit("side.txt")
+    git("checkout", "-q", "-")
+    for base in (side, "0" * 40, "no-such-ref"):
+        assert run(base) == 1
+        out, err = capsys.readouterr()
+        assert out == "" and "is not a commit HEAD descends from" in err
+    # A base given by hand wins, so the variable is not read.
+    assert run("no-such-ref", main) == 0
