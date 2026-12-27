@@ -11,39 +11,31 @@ const MaxNestingDepth = 128
 
 // TooDeep reports whether value nests objects or arrays more than
 // MaxNestingDepth levels deep; a value that contains itself is infinitely
-// deep. It walks iteratively, so it cannot itself exhaust the stack, and
-// steps through an array in place, so a wide array costs no extra memory.
+// deep. Recursion stops at MaxNestingDepth + 1 frames, so a cycle or deeply
+// nested input cannot exhaust the stack and checks allocate no heap memory.
 func TooDeep(value interface{}) bool {
-	// Each frame holds the members of one open container still to visit.
-	type frame struct {
-		members []interface{}
-		next    int
-	}
-	stack := []frame{{members: []interface{}{value}}}
-	for len(stack) != 0 {
-		top := &stack[len(stack)-1]
-		if top.next == len(top.members) {
-			stack = stack[:len(stack)-1]
-			continue
+	return tooDeep(value, 0)
+}
+
+func tooDeep(value interface{}, depth int) bool {
+	switch node := value.(type) {
+	case map[string]interface{}:
+		if depth >= MaxNestingDepth {
+			return true
 		}
-		member := top.members[top.next]
-		top.next++
-		// The member's own depth is len(stack) - 1.
-		switch node := member.(type) {
-		case map[string]interface{}:
-			if len(stack) > MaxNestingDepth {
+		for _, m := range node {
+			if tooDeep(m, depth+1) {
 				return true
 			}
-			members := make([]interface{}, 0, len(node))
-			for _, m := range node {
-				members = append(members, m)
-			}
-			stack = append(stack, frame{members: members})
-		case []interface{}:
-			if len(stack) > MaxNestingDepth {
+		}
+	case []interface{}:
+		if depth >= MaxNestingDepth {
+			return true
+		}
+		for _, m := range node {
+			if tooDeep(m, depth+1) {
 				return true
 			}
-			stack = append(stack, frame{members: node})
 		}
 	}
 	return false
