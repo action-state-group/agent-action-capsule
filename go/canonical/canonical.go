@@ -22,10 +22,12 @@ import (
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -124,9 +126,8 @@ func (e *UnsafeIntError) Error() string {
 
 // IsFloat returns true if the json.Number represents a floating-point value.
 func IsFloat(n json.Number) bool {
-	s := n.String()
-	for _, c := range s {
-		if c == '.' || c == 'e' || c == 'E' {
+	for i := 0; i < len(n); i++ {
+		if n[i] == '.' || n[i] == 'e' || n[i] == 'E' {
 			return true
 		}
 	}
@@ -231,87 +232,166 @@ func sortedKeys(m map[string]interface{}) []string {
 	return keys
 }
 
-// jcsString produces the RFC 8785 §3.2.2.2 string encoding.
-func jcsString(s string) string {
-	var b strings.Builder
-	b.WriteByte('"')
-	for _, ch := range s {
-		switch ch {
-		case '"':
-			b.WriteString(`\"`)
-		case '\\':
-			b.WriteString(`\\`)
-		case '\b':
-			b.WriteString(`\b`)
-		case '\t':
-			b.WriteString(`\t`)
-		case '\n':
-			b.WriteString(`\n`)
-		case '\f':
-			b.WriteString(`\f`)
-		case '\r':
-			b.WriteString(`\r`)
-		default:
-			if ch < 0x20 {
-				fmt.Fprintf(&b, `\u%04x`, ch)
-			} else {
-				b.WriteRune(ch)
-			}
-		}
+const (
+	hexLower          = "0123456789abcdef"
+	jcsPoolMaxBufCap  = 64 << 10
+	jcsPoolMaxKeysCap = 256
+)
+
+var (
+	jcsPool = sync.Pool{
+		New: func() any {
+			return &jcsScratch{buf: make([]byte, 0, 512), keys: make([]string, 0, 32)}
+		},
 	}
-	b.WriteByte('"')
-	return b.String()
+)
+
+func newTooDeepError() error {
+	return errors.New("value is nested too deeply or contains itself")
 }
 
-func jcsValue(v interface{}) (string, error) {
+type jcsScratch struct {
+	buf  []byte
+	keys []string
+}
+
+func putJCSScratch(st *jcsScratch) {
+	clear(st.keys)
+	if cap(st.buf) <= jcsPoolMaxBufCap && cap(st.keys) <= jcsPoolMaxKeysCap {
+		st.buf = st.buf[:0]
+		st.keys = st.keys[:0]
+		jcsPool.Put(st)
+	}
+}
+
+// appendJCSString appends the RFC 8785 §3.2.2.2 string encoding of s to dst.
+// Valid UTF-8 sequences above U+007F pass through unchanged; invalid UTF-8
+// bytes are emitted as U+FFFD, matching rune-range iteration.
+func appendJCSString(dst []byte, s string) []byte {
+	dst = append(dst, '"')
+	start := 0
+	for i := 0; i < len(s); {
+		c := s[i]
+		if c >= 0x20 && c < utf8.RuneSelf && c != '"' && c != '\\' {
+			i++
+			continue
+		}
+		if c >= utf8.RuneSelf {
+			r, size := utf8.DecodeRuneInString(s[i:])
+			if r == utf8.RuneError && size == 1 {
+				dst = append(dst, s[start:i]...)
+				dst = append(dst, '\xef', '\xbf', '\xbd')
+				i++
+				start = i
+				continue
+			}
+			i += size
+			continue
+		}
+		dst = append(dst, s[start:i]...)
+		switch c {
+		case '"':
+			dst = append(dst, '\\', '"')
+		case '\\':
+			dst = append(dst, '\\', '\\')
+		case '\b':
+			dst = append(dst, '\\', 'b')
+		case '\t':
+			dst = append(dst, '\\', 't')
+		case '\n':
+			dst = append(dst, '\\', 'n')
+		case '\f':
+			dst = append(dst, '\\', 'f')
+		case '\r':
+			dst = append(dst, '\\', 'r')
+		default:
+			dst = append(dst, '\\', 'u', '0', '0', hexLower[c>>4], hexLower[c&0x0f])
+		}
+		i++
+		start = i
+	}
+	dst = append(dst, s[start:]...)
+	return append(dst, '"')
+}
+
+func writeJCSObject(st *jcsScratch, tv map[string]interface{}, skipCapsuleLocal bool) error {
+	if len(tv) == 0 {
+		st.buf = append(st.buf, '{', '}')
+		return nil
+	}
+	base := len(st.keys)
+	for k := range tv {
+		if skipCapsuleLocal && (k == "capsule_id" || LocalOnlyFields[k]) {
+			continue
+		}
+		st.keys = append(st.keys, k)
+	}
+	end := len(st.keys)
+	if end-base > 1 {
+		slices.SortFunc(st.keys[base:end], compareUTF16Cmp)
+	}
+	st.buf = append(st.buf, '{')
+	for i := base; i < end; i++ {
+		if i > base {
+			st.buf = append(st.buf, ',')
+		}
+		k := st.keys[i]
+		st.buf = appendJCSString(st.buf, k)
+		st.buf = append(st.buf, ':')
+		if err := writeJCSValue(st, tv[k]); err != nil {
+			return under(err, keyStep(k))
+		}
+	}
+	clear(st.keys[base:end])
+	st.keys = st.keys[:base]
+	st.buf = append(st.buf, '}')
+	return nil
+}
+
+func writeJCSValue(st *jcsScratch, v interface{}) error {
 	if v == nil {
-		return "null", nil
+		st.buf = append(st.buf, "null"...)
+		return nil
 	}
 	switch tv := v.(type) {
 	case bool:
-		if tv {
-			return "true", nil
-		}
-		return "false", nil
+		st.buf = strconv.AppendBool(st.buf, tv)
+		return nil
 	case string:
-		return jcsString(tv), nil
+		st.buf = appendJCSString(st.buf, tv)
+		return nil
 	case json.Number:
 		if IsFloat(tv) {
-			return "", &FloatError{Path: ""}
+			return &FloatError{Path: ""}
 		}
 		if IsUnsafeInt(tv) {
-			return "", &UnsafeIntError{Path: ""}
+			return &UnsafeIntError{Path: ""}
 		}
-		if tv.String() == "-0" {
+		if tv == "-0" {
 			// RFC 8785 serializes negative zero as "0" (ECMAScript
 			// Number::toString); emitting "-0" would give a different digest
 			// from every other conforming serializer.
-			return "0", nil
+			st.buf = append(st.buf, '0')
+			return nil
 		}
-		return tv.String(), nil
+		st.buf = append(st.buf, tv...)
+		return nil
 	case []interface{}:
-		parts := make([]string, len(tv))
+		st.buf = append(st.buf, '[')
 		for i, x := range tv {
-			s, err := jcsValue(x)
-			if err != nil {
-				return "", under(err, "["+strconv.Itoa(i)+"]")
+			if i > 0 {
+				st.buf = append(st.buf, ',')
 			}
-			parts[i] = s
+			if err := writeJCSValue(st, x); err != nil {
+				return under(err, "["+strconv.Itoa(i)+"]")
+			}
 		}
-		return "[" + strings.Join(parts, ",") + "]", nil
+		st.buf = append(st.buf, ']')
+		return nil
 	case map[string]interface{}:
-		keys := sortedKeys(tv)
-		parts := make([]string, len(keys))
-		for i, k := range keys {
-			vs, err := jcsValue(tv[k])
-			if err != nil {
-				return "", under(err, keyStep(k))
-			}
-			parts[i] = jcsString(k) + ":" + vs
-		}
-		return "{" + strings.Join(parts, ",") + "}", nil
+		return writeJCSObject(st, tv, false)
 	default:
-		return "", fmt.Errorf("unsupported type %T in JCS serialization", v)
+		return fmt.Errorf("unsupported type %T in JCS serialization", v)
 	}
 }
 
@@ -326,8 +406,8 @@ func keyStep(key string) string {
 		return "." + key
 	}
 	var quoted strings.Builder
-	for _, r := range jcsString(key) {
-		// jcsString escapes below U+0020 only.
+	for _, r := range string(appendJCSString(nil, key)) {
+		// appendJCSString escapes below U+0020 only.
 		if breaksLine(r) {
 			fmt.Fprintf(&quoted, `\u%04x`, r)
 		} else {
@@ -352,19 +432,38 @@ func under(err error, step string) error {
 	return err
 }
 
+func digestBytes(b []byte, alg string) (string, error) {
+	switch alg {
+	case DigestAlgSHA256:
+		h := sha256.Sum256(b)
+		var out [2 * sha256.Size]byte
+		hex.Encode(out[:], h[:])
+		return string(out[:]), nil
+	case DigestAlgSHA384:
+		h := sha512.Sum384(b)
+		var out [2 * sha512.Size384]byte
+		hex.Encode(out[:], h[:])
+		return string(out[:]), nil
+	}
+	return "", &DigestAlgError{Value: alg}
+}
+
 // JCS returns the RFC 8785 JCS serialization of v as UTF-8 bytes (no normalization).
 // A value nested more than MaxNestingDepth levels deep, or one that contains
 // itself (only a value built in Go can), is an error rather than a stack
 // overflow.
 func JCS(v interface{}) ([]byte, error) {
 	if TooDeep(v) {
-		return nil, fmt.Errorf("value is nested too deeply or contains itself")
+		return nil, newTooDeepError()
 	}
-	s, err := jcsValue(v)
-	if err != nil {
+	st := jcsPool.Get().(*jcsScratch)
+	defer putJCSScratch(st)
+	if err := writeJCSValue(st, v); err != nil {
 		return nil, under(err, "$")
 	}
-	return []byte(s), nil
+	out := make([]byte, len(st.buf))
+	copy(out, st.buf)
+	return out, nil
 }
 
 // JSONDigest computes JSON-DIGEST (§2): lowercase-hex SHA-256 of plain RFC 8785 JCS.
@@ -374,19 +473,15 @@ func JSONDigest(v interface{}) (string, error) {
 
 // JSONDigestUnder computes JSON-DIGEST under alg, SHA-256 or SHA-384.
 func JSONDigestUnder(v interface{}, alg string) (string, error) {
-	b, err := JCS(v)
-	if err != nil {
-		return "", err
+	if TooDeep(v) {
+		return "", newTooDeepError()
 	}
-	switch alg {
-	case DigestAlgSHA256:
-		h := sha256.Sum256(b)
-		return hex.EncodeToString(h[:]), nil
-	case DigestAlgSHA384:
-		h := sha512.Sum384(b)
-		return hex.EncodeToString(h[:]), nil
+	st := jcsPool.Get().(*jcsScratch)
+	defer putJCSScratch(st)
+	if err := writeJCSValue(st, v); err != nil {
+		return "", under(err, "$")
 	}
-	return "", &DigestAlgError{Value: alg}
+	return digestBytes(st.buf, alg)
 }
 
 // ComputeCapsuleID recomputes a format-4 Capsule ID with plain RFC 8785 JCS,
@@ -413,14 +508,17 @@ func ComputeCapsuleID(capsule map[string]interface{}) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	canonical := make(map[string]interface{})
-	for k, v := range capsule {
-		if k == "capsule_id" || LocalOnlyFields[k] {
-			continue
+	for k, val := range capsule {
+		if k != "capsule_id" && !LocalOnlyFields[k] && tooDeep(val, 1) {
+			return "", newTooDeepError()
 		}
-		canonical[k] = v
 	}
-	return JSONDigestUnder(canonical, digestAlg)
+	st := jcsPool.Get().(*jcsScratch)
+	defer putJCSScratch(st)
+	if err := writeJCSObject(st, capsule, true); err != nil {
+		return "", under(err, "$")
+	}
+	return digestBytes(st.buf, digestAlg)
 }
 
 // CheckJSONText rejects JSON text whose strings encoding/json would silently
