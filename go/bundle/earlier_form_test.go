@@ -44,13 +44,16 @@ func TestEarlierFormCheckpointCases(t *testing.T) {
 				require.NoError(t, json.Unmarshal(expect[name], &out))
 				return out
 			}
+			// Exactly the verdict of the current-form twin, which the shared case pins.
+			var verdict string
+			require.NoError(t, json.Unmarshal(expect["verdict"], &verdict))
+			assert.Equal(t, verdict, string(VerifyStrict(c.Bundle, StrictOptions{}).Verdict))
 			switch c.Kind {
 			case "range":
 				plain := VerifyBundle(c.Bundle)
 				assert.Equal(t, want("interval_coverage"), claim(plain.IntervalCoverage))
 				assert.Equal(t, want("per_record_membership"), claim(plain.PerRecordMembership))
 				strict := VerifyStrict(c.Bundle, StrictOptions{})
-				assert.NotEqual(t, VerdictInvalid, strict.Verdict)
 				assert.Equal(t, want("strict_checkpoint"), named(t, strict, "checkpoint"))
 				assert.Equal(t, want("strict_witnesses"), claim(*strict.Witnesses))
 				standalone, _, _ := VerifyCheckpoint(c.Bundle)

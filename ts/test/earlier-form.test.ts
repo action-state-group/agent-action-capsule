@@ -53,6 +53,11 @@ const namedRead =
   "earlierFormCheckpointMetadata" in (await import("@action-state-group/cll"));
 
 describe.skipIf(!namedRead)("a checkpoint in the draft -01 form", () => {
+  // Exactly the verdict of the current-form twin, which the shared case pins.
+  it.each(cases)("$id gives its current-form verdict", async (c) => {
+    expect((await strictOf(c.bundle)).verdict).toBe(c.expect.verdict);
+  });
+
   it.each(of("range"))("$id still passes and is labelled", async (c) => {
     const plain = await verifyBundle(c.bundle);
     const strict = await strictOf(c.bundle);
@@ -62,7 +67,6 @@ describe.skipIf(!namedRead)("a checkpoint in the draft -01 form", () => {
     );
     expect(named(strict, "checkpoint")).toEqual(c.expect.strict_checkpoint);
     expect(claim(strict.witnesses!)).toEqual(c.expect.strict_witnesses);
-    expect(strict.verdict).not.toBe("INVALID");
   });
 
   it.each(of("range"))("$id is never shown as verified", async (c) => {
@@ -113,7 +117,6 @@ describe.skipIf(!namedRead)("a checkpoint in the draft -01 form", () => {
 
   it.each(of("parent"))("$id labels the witness alone", async (c) => {
     const strict = await strictOf(c.bundle);
-    expect(strict.verdict).toBe(c.expect.verdict);
     expect(named(strict, "checkpoint")).toEqual(c.expect.strict_checkpoint);
     expect(claim(strict.parentWitness!)).toEqual(c.expect.parent_witness);
   });

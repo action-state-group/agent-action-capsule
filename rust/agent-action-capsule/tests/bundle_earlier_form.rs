@@ -55,7 +55,6 @@ fn a_draft_01_checkpoint_still_passes_and_is_labelled() {
             of(strict.witnesses.as_ref().expect("witnesses")),
             expect["strict_witnesses"]
         );
-        assert_ne!(strict.verdict(), "INVALID");
     }
 }
 
@@ -64,7 +63,6 @@ fn a_draft_01_checkpoint_is_labelled_on_an_empty_history_and_a_parent_log() {
     for case in cases("empty").into_iter().chain(cases("parent")) {
         let expect = &case["expect"];
         let strict = verify_bundle_strict(&case["bundle"], &StrictOptions::default());
-        assert_eq!(strict.verdict(), expect["verdict"].as_str().unwrap());
         assert_eq!(
             of(strict.claim("checkpoint").expect("checkpoint")),
             expect["strict_checkpoint"]
@@ -118,5 +116,21 @@ fn joins_resting_on_a_draft_01_checkpoint_are_labelled() {
             .map(|j| json!([j.result, j.findings]))
             .collect();
         assert_eq!(json!(joins), expect["joins"], "{}", case["id"]);
+    }
+}
+
+// Exactly the verdict of the current-form twin, which the shared case pins.
+#[test]
+fn a_draft_01_checkpoint_gives_its_current_form_verdict() {
+    for kind in ["range", "empty", "parent", "composed"] {
+        for case in cases(kind) {
+            let strict = verify_bundle_strict(&case["bundle"], &StrictOptions::default());
+            assert_eq!(
+                strict.verdict(),
+                case["expect"]["verdict"].as_str().expect("verdict"),
+                "{}",
+                case["id"]
+            );
+        }
     }
 }

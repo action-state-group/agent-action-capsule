@@ -306,3 +306,22 @@ def test_joins_resting_on_a_draft_01_checkpoint_are_labelled(case):
     assert composed.status == case["expect"]["status"], composed.findings
     assert [m.history.anchor_checkpoint for m in composed.members if m.history] == case["expect"]["anchor_checkpoint"]
     assert [[j.result, j.findings] for j in composed.joins] == case["expect"]["joins"]
+
+
+# The verdict of each case is exactly that of its twin, the same file with the
+# checkpoint in the current form.
+@pytest.mark.parametrize("case", EARLIER, ids=_by_id)
+def test_a_draft_01_checkpoint_gives_the_verdict_of_its_current_form_twin(case):
+    _named_read()
+    ref = case["current_twin"]
+    twin = json.loads((Path(__file__).parents[2] / "vectors" / ref["file"]).read_text(encoding="utf-8"))
+    if "case" in ref:
+        found = next(c for c in twin["cases"] if c["id"] == ref["case"])
+        twin = found.get("bundle") or found["container"]
+    else:
+        twin = twin["bundle"]
+    if ref.get("checkpoint_only"):
+        twin = {**case["bundle"], "checkpoint": twin["checkpoint"]}
+    expected = case["expect"]["verdict"]
+    assert verify_bundle(case["bundle"], strict=True).verdict == expected
+    assert verify_bundle(twin, strict=True).verdict == expected

@@ -1780,7 +1780,11 @@
       "findings": [
        "witness_receipt_absent"
       ]
-     }
+     },
+     "verdict": "INCOMPLETE"
+    },
+    "current_twin": {
+     "file": "minimum-necessary/bundle-internal-audit/input.json"
     }
    },
    {
@@ -1815,6 +1819,10 @@
        "checkpoint_earlier_form"
       ]
      }
+    },
+    "current_twin": {
+     "file": "minimum-necessary/bundle-internal-audit/input.json",
+     "checkpoint_only": true
     }
    },
    {
@@ -2081,7 +2089,12 @@
         "checkpoint_earlier_form"
        ]
       ]
-     ]
+     ],
+     "verdict": "INCOMPLETE"
+    },
+    "current_twin": {
+     "file": "bundle/composed-history/vectors.json",
+     "case": "history-two-parties"
     }
    },
    {
@@ -2418,7 +2431,12 @@
         "checkpoint_earlier_form"
        ]
       ]
-     ]
+     ],
+     "verdict": "INCOMPLETE"
+    },
+    "current_twin": {
+     "file": "bundle/composed-key-source/vectors.json",
+     "case": "key-source-unrelated-membership-fails"
     }
    },
    {
@@ -2613,7 +2631,12 @@
         "checkpoint_earlier_form"
        ]
       ]
-     ]
+     ],
+     "verdict": "INCOMPLETE"
+    },
+    "current_twin": {
+     "file": "bundle/composed-key-source/vectors.json",
+     "case": "key-source-same-key-unsigned-logged"
     }
    },
    {
@@ -2848,6 +2871,10 @@
        "checkpoint_earlier_form"
       ]
      }
+    },
+    "current_twin": {
+     "file": "bundle/parent-log-witness/vectors.json",
+     "case": "pos-witnessed-whole"
     }
    }
   ]
