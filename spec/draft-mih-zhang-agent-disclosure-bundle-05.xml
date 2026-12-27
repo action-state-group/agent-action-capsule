@@ -321,6 +321,11 @@ The portable checkpoint signature member is <tt>checkpoint.cose</tt>, an unpadde
 base64url CLL COSE checkpoint. A verifier that implements this member MUST
 verify it and require its log identifier, MMR size, and root to equal the
 certificate and checkpoint values before removing the qualifier.</t>
+      <t>A verifier that reads a checkpoint in an earlier claims form, that of revision
+-01 of <xref target="I-D.mih-scitt-checkpointed-local-log"/>, whose signature verifies MUST
+label interval coverage and per-record membership <tt>checkpoint_earlier_form</tt>,
+and MUST NOT report them as independently verified. The label stands by itself
+and is not a kind of <tt>checkpoint_unverified</tt>: the signature was verified.</t>
       <t>For the third claim, every supplied record MUST either carry a membership entry
 within the declared interval or be explicitly listed in <tt>completeness.missing</tt>.
 A membership entry or record whose <tt>seq</tt> is outside the interval MUST be
@@ -1473,7 +1478,13 @@ an Ed25519 checkpoint names its key, so one signed with ML-DSA, which
 verifier that cannot verify a CLL COSE checkpoint reports the checkpoint
 unverified: neither failed nor verified. The responder signed
 <tt>anchor.digest</tt>, so the checkpoint's <tt>timestamp</tt> is the responder's
-statement of when its History is as of.</t>
+statement of when its History is as of. An anchor checkpoint in an earlier
+claims form (<xref target="completeness"/>) whose signature verifies is reported
+<tt>earlier-form</tt>: it does not fail the check, and it MUST NOT be reported as
+verified. The member keeps its join view, and a verifier MUST label every
+join derived from that member <tt>checkpoint_earlier_form</tt>. A reader of a
+verification report that meets an anchor checkpoint state it does not know
+MUST treat that checkpoint as unverified, never as verified.</t>
             </li>
           </ol>
           <t>A failed check 1 to 5 is a failed check of the member. It is not a fourth
@@ -3158,12 +3169,17 @@ disclosure of JSON Web Token (JWT) claims.</t>
         </reference>
       </references>
     </references>
-    <?line 2541?>
+    <?line 2553?>
 
 <section numbered="false" anchor="change-log">
       <name>Change Log</name>
       <t>Since -04:</t>
       <ul spacing="normal">
+        <li>
+          <t>A checkpoint in an earlier claims form whose signature verifies is labelled
+<tt>checkpoint_earlier_form</tt>, not verified and not unverified; a History anchor
+checkpoint in that form is <tt>earlier-form</tt> and keeps its join view.</t>
+        </li>
         <li>
           <t>Leaf formats: <tt>completeness_certificate</tt> and the <tt>parent</tt> block of
 <tt>parent-log-witness/v1</tt> each name the MMR leaf of their log in <tt>leaf</tt>.

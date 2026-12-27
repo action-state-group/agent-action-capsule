@@ -387,6 +387,12 @@ base64url CLL COSE checkpoint. A verifier that implements this member MUST
 verify it and require its log identifier, MMR size, and root to equal the
 certificate and checkpoint values before removing the qualifier.
 
+A verifier that reads a checkpoint in an earlier claims form, that of revision
+-01 of {{I-D.mih-scitt-checkpointed-local-log}}, whose signature verifies MUST
+label interval coverage and per-record membership `checkpoint_earlier_form`,
+and MUST NOT report them as independently verified. The label stands by itself
+and is not a kind of `checkpoint_unverified`: the signature was verified.
+
 For the third claim, every supplied record MUST either carry a membership entry
 within the declared interval or be explicitly listed in `completeness.missing`.
 A membership entry or record whose `seq` is outside the interval MUST be
@@ -1390,7 +1396,13 @@ result on the member:
    verifier that cannot verify a CLL COSE checkpoint reports the checkpoint
    unverified: neither failed nor verified. The responder signed
    `anchor.digest`, so the checkpoint's `timestamp` is the responder's
-   statement of when its History is as of.
+   statement of when its History is as of. An anchor checkpoint in an earlier
+   claims form ({{completeness}}) whose signature verifies is reported
+   `earlier-form`: it does not fail the check, and it MUST NOT be reported as
+   verified. The member keeps its join view, and a verifier MUST label every
+   join derived from that member `checkpoint_earlier_form`. A reader of a
+   verification report that meets an anchor checkpoint state it does not know
+   MUST treat that checkpoint as unverified, never as verified.
 
 A failed check 1 to 5 is a failed check of the member. It is not a fourth
 outcome, and a verifier MUST NOT present the History as checked. A verifier
@@ -2545,6 +2557,9 @@ the same values and policy.
 
 Since -04:
 
+- A checkpoint in an earlier claims form whose signature verifies is labelled
+  `checkpoint_earlier_form`, not verified and not unverified; a History anchor
+  checkpoint in that form is `earlier-form` and keeps its join view.
 - Leaf formats: `completeness_certificate` and the `parent` block of
   `parent-log-witness/v1` each name the MMR leaf of their log in `leaf`.
   Without it the leaf is that of earlier revisions, so existing Bundles verify
