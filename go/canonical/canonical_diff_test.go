@@ -5,334 +5,421 @@ import (
 	"bufio"
 	"bytes"
 	"cmp"
-	"crypto/sha256"
-	"crypto/sha512"
-	"encoding/hex"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
-	"unicode"
 	"unicode/utf16"
-	"unicode/utf8"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 )
 
-// Reference implementation frozen from agent-action-capsule main (8309b817),
-// used as the differential oracle for go/canonical optimizations.
+const (
+	releasedModulePath = "github.com/action-state-group/agent-action-capsule/go"
+	releasedModuleVer  = "v0.38.0"
+	releasedGoMod      = "module released_canonical_oracle\n\ngo 1.27.0\n\nrequire " + releasedModulePath + " " + releasedModuleVer + "\n"
+	releasedGoSum      = "" +
+		"github.com/action-state-group/agent-action-capsule/go v0.38.0 h1:FfxavLaYtphxfUeezMrxvQcgXqKdZ0aRgHyQ2yKoAl8=\n" +
+		"github.com/action-state-group/agent-action-capsule/go v0.38.0/go.mod h1:58bLC1vwRTxsRWaRe2S7aBF4q3YEaTlvKiVR/Ybv0uE=\n"
 
-func refIsFloat(n json.Number) bool {
-	s := n.String()
-	for _, c := range s {
-		if c == '.' || c == 'e' || c == 'E' {
-			return true
+	// Minimum JSON vector counts across vectors/ (898) and provenance-mode-vectors/ (55).
+	// The test fails if the compared count is zero or drops below these floors.
+	minVectorsJSONFiles        = 898
+	minProvenanceModeJSONFiles = 55
+	minTotalVectorJSONFiles    = minVectorsJSONFiles + minProvenanceModeJSONFiles
+	minLedgerJSONLLines        = 1
+)
+
+var (
+	oracleBuildOnce sync.Once
+	oracleBinPath   string
+	oracleBuildErr  error
+	oracleOffline   bool
+	oracleDirOwned  string
+)
+
+func TestMain(m *testing.M) {
+	// Share one temporary directory across fuzz coordinator and child workers
+	// so the released v0.38.0 oracle binary is compiled at most once.
+	if os.Getenv("AAC_CANONICAL_ORACLE_DIR") == "" {
+		if dir, err := os.MkdirTemp("", "aac-canonical-oracle-*"); err == nil {
+			oracleDirOwned = dir
+			_ = os.Setenv("AAC_CANONICAL_ORACLE_DIR", dir)
 		}
 	}
-	return false
+	code := m.Run()
+	if oracleDirOwned != "" {
+		_ = os.RemoveAll(oracleDirOwned)
+	}
+	os.Exit(code)
 }
 
-func refIsUnsafeInt(n json.Number) bool {
-	s := n.String()
-	if len(s) > 0 && s[0] == '-' {
-		s = s[1:]
-	}
-	if len(s) > 16 {
-		return true
-	}
-	if len(s) < 16 {
-		return false
-	}
-	return s > "9007199254740991"
-}
-
-func refCompareUTF16Cmp(a, b string) int {
-	return slices.Compare(utf16.Encode([]rune(a)), utf16.Encode([]rune(b)))
-}
-
-func refJCSString(s string) string {
-	var b strings.Builder
-	b.WriteByte('"')
-	for _, ch := range s {
-		switch ch {
-		case '"':
-			b.WriteString(`\"`)
-		case '\\':
-			b.WriteString(`\\`)
-		case '\b':
-			b.WriteString(`\b`)
-		case '\t':
-			b.WriteString(`\t`)
-		case '\n':
-			b.WriteString(`\n`)
-		case '\f':
-			b.WriteString(`\f`)
-		case '\r':
-			b.WriteString(`\r`)
-		default:
-			if ch < 0x20 {
-				fmt.Fprintf(&b, `\u%04x`, ch)
-			} else {
-				b.WriteRune(ch)
-			}
-		}
-	}
-	b.WriteByte('"')
-	return b.String()
-}
-
-func refBreaksLine(r rune) bool { return unicode.IsControl(r) || r == 0x2028 || r == 0x2029 }
-
-func refKeyStep(key string) string {
-	if key != "" && !strings.ContainsFunc(key, func(r rune) bool {
-		return refBreaksLine(r) || strings.ContainsRune(`.[]"\`, r)
-	}) {
-		return "." + key
-	}
-	var quoted strings.Builder
-	for _, r := range refJCSString(key) {
-		if refBreaksLine(r) {
-			fmt.Fprintf(&quoted, `\u%04x`, r)
-		} else {
-			quoted.WriteRune(r)
-		}
-	}
-	return "[" + quoted.String() + "]"
-}
-
-func refUnder(err error, step string) error {
-	switch e := err.(type) {
-	case *canonical.FloatError:
-		e.Path = step + e.Path
-	case *canonical.UnsafeIntError:
-		e.Path = step + e.Path
-	}
-	return err
-}
-
-func refTooDeep(value interface{}) bool {
-	type frame struct {
-		members []interface{}
-		next    int
-	}
-	stack := []frame{{members: []interface{}{value}}}
-	for len(stack) != 0 {
-		top := &stack[len(stack)-1]
-		if top.next == len(top.members) {
-			stack = stack[:len(stack)-1]
-			continue
-		}
-		member := top.members[top.next]
-		top.next++
-		switch node := member.(type) {
-		case map[string]interface{}:
-			if len(stack) > canonical.MaxNestingDepth {
-				return true
-			}
-			members := make([]interface{}, 0, len(node))
-			for _, m := range node {
-				members = append(members, m)
-			}
-			stack = append(stack, frame{members: members})
-		case []interface{}:
-			if len(stack) > canonical.MaxNestingDepth {
-				return true
-			}
-			stack = append(stack, frame{members: node})
-		}
-	}
-	return false
-}
-
-func refJCSValue(v interface{}) (string, error) {
-	if v == nil {
-		return "null", nil
-	}
-	switch tv := v.(type) {
-	case bool:
-		if tv {
-			return "true", nil
-		}
-		return "false", nil
-	case string:
-		return refJCSString(tv), nil
-	case json.Number:
-		if refIsFloat(tv) {
-			return "", &canonical.FloatError{Path: ""}
-		}
-		if refIsUnsafeInt(tv) {
-			return "", &canonical.UnsafeIntError{Path: ""}
-		}
-		if tv.String() == "-0" {
-			return "0", nil
-		}
-		return tv.String(), nil
-	case []interface{}:
-		parts := make([]string, len(tv))
-		for i, x := range tv {
-			s, err := refJCSValue(x)
+func buildReleasedOracle(tb testing.TB) string {
+	tb.Helper()
+	oracleBuildOnce.Do(func() {
+		dir := os.Getenv("AAC_CANONICAL_ORACLE_DIR")
+		if dir == "" {
+			var err error
+			dir, err = os.MkdirTemp("", "aac-canonical-oracle-worker-*")
 			if err != nil {
-				return "", refUnder(err, "["+strconv.Itoa(i)+"]")
+				oracleBuildErr = err
+				return
 			}
-			parts[i] = s
 		}
-		return "[" + strings.Join(parts, ",") + "]", nil
-	case map[string]interface{}:
-		keys := make([]string, 0, len(tv))
-		for k := range tv {
-			keys = append(keys, k)
+		binName := "oracle"
+		if runtime.GOOS == "windows" {
+			binName += ".exe"
 		}
-		slices.SortFunc(keys, refCompareUTF16Cmp)
-		parts := make([]string, len(keys))
-		for i, k := range keys {
-			vs, err := refJCSValue(tv[k])
-			if err != nil {
-				return "", refUnder(err, refKeyStep(k))
+		binPath := filepath.Join(dir, binName)
+		if info, err := os.Stat(binPath); err == nil && !info.IsDir() {
+			oracleBinPath = binPath
+			return
+		}
+
+		srcDir := filepath.Join(dir, fmt.Sprintf("src-%d", os.Getpid()))
+		if err := os.MkdirAll(srcDir, 0o700); err != nil {
+			oracleBuildErr = err
+			return
+		}
+		defer os.RemoveAll(srcDir)
+
+		if err := os.WriteFile(filepath.Join(srcDir, "go.mod"), []byte(releasedGoMod), 0o600); err != nil {
+			oracleBuildErr = err
+			return
+		}
+		if err := os.WriteFile(filepath.Join(srcDir, "go.sum"), []byte(releasedGoSum), 0o600); err != nil {
+			oracleBuildErr = err
+			return
+		}
+		if err := os.WriteFile(filepath.Join(srcDir, "main.go"), []byte(releasedOracleMainSrc), 0o600); err != nil {
+			oracleBuildErr = err
+			return
+		}
+
+		tmpBin := filepath.Join(dir, fmt.Sprintf("oracle-%d.tmp", os.Getpid()))
+		cmd := exec.Command("go", "build", "-mod=readonly", "-o", tmpBin, ".")
+		cmd.Dir = srcDir
+		var env []string
+		for _, kv := range os.Environ() {
+			if strings.HasPrefix(kv, "GOFLAGS=") || strings.HasPrefix(kv, "GOWORK=") || strings.HasPrefix(kv, "GO111MODULE=") {
+				continue
 			}
-			parts[i] = refJCSString(k) + ":" + vs
+			env = append(env, kv)
 		}
-		return "{" + strings.Join(parts, ",") + "}", nil
-	default:
-		return "", fmt.Errorf("unsupported type %T in JCS serialization", v)
-	}
-}
-
-func refJCS(v interface{}) ([]byte, error) {
-	if refTooDeep(v) {
-		return nil, fmt.Errorf("value is nested too deeply or contains itself")
-	}
-	s, err := refJCSValue(v)
-	if err != nil {
-		return nil, refUnder(err, "$")
-	}
-	return []byte(s), nil
-}
-
-func refJSONDigestUnder(v interface{}, alg string) (string, error) {
-	b, err := refJCS(v)
-	if err != nil {
-		return "", err
-	}
-	switch alg {
-	case canonical.DigestAlgSHA256:
-		h := sha256.Sum256(b)
-		return hex.EncodeToString(h[:]), nil
-	case canonical.DigestAlgSHA384:
-		h := sha512.Sum384(b)
-		return hex.EncodeToString(h[:]), nil
-	}
-	return "", &canonical.DigestAlgError{Value: alg}
-}
-
-func refComputeCapsuleID(capsule map[string]interface{}) (string, error) {
-	if capsule["format_version"] != "4" {
-		return "", fmt.Errorf("format_version must be \"4\"")
-	}
-	declared, present := capsule["canonicalization_id"]
-	if !present {
-		return "", fmt.Errorf("canonicalization_id is required")
-	}
-	algorithm, ok := declared.(string)
-	if !ok {
-		return "", fmt.Errorf("canonicalization_id must be a string")
-	}
-	if algorithm != canonical.CanonicalizationJCS {
-		return "", fmt.Errorf("unsupported canonicalization_id %q", algorithm)
-	}
-	digestAlg, err := canonical.DigestAlg(capsule)
-	if err != nil {
-		return "", err
-	}
-	clean := make(map[string]interface{})
-	for k, v := range capsule {
-		if k == "capsule_id" || canonical.LocalOnlyFields[k] {
-			continue
+		env = append(env, "GOFLAGS=", "GOWORK=off", "GO111MODULE=on")
+		cmd.Env = env
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			if strings.EqualFold(os.Getenv("GOPROXY"), "off") && strings.Contains(string(out), "module lookup disabled by GOPROXY=off") {
+				oracleOffline = true
+				oracleBuildErr = fmt.Errorf("GOPROXY=off and released %s@%s is not in GOMODCACHE", releasedModulePath, releasedModuleVer)
+				return
+			}
+			oracleBuildErr = fmt.Errorf("build released oracle %s@%s: %v\n%s", releasedModulePath, releasedModuleVer, err, string(out))
+			return
 		}
-		clean[k] = v
+		if err := os.Rename(tmpBin, binPath); err != nil {
+			if _, statErr := os.Stat(binPath); statErr == nil {
+				_ = os.Remove(tmpBin)
+				oracleBinPath = binPath
+				return
+			}
+			_ = os.Remove(tmpBin)
+			oracleBuildErr = err
+			return
+		}
+		oracleBinPath = binPath
+	})
+
+	if oracleOffline {
+		tb.Skip(oracleBuildErr.Error())
 	}
-	return refJSONDigestUnder(clean, digestAlg)
+	if oracleBuildErr != nil {
+		tb.Fatal(oracleBuildErr)
+	}
+	return oracleBinPath
 }
 
-func assertSameError(t *testing.T, label string, want, got error) {
-	t.Helper()
-	if want == nil && got == nil {
+type errInfo struct {
+	Text []byte `json:"text,omitempty"`
+	Kind string `json:"kind,omitempty"`
+	Path []byte `json:"path,omitempty"`
+}
+
+func errInfoEqual(a, b errInfo) bool {
+	return a.Kind == b.Kind && bytes.Equal(a.Text, b.Text) && bytes.Equal(a.Path, b.Path)
+}
+
+type canonResult struct {
+	TooDeep  bool    `json:"too_deep"`
+	JCS      []byte  `json:"jcs,omitempty"`
+	JCSErr   errInfo `json:"jcs_err,omitempty"`
+	D256     string  `json:"d256,omitempty"`
+	D256Err  errInfo `json:"d256_err,omitempty"`
+	D384     string  `json:"d384,omitempty"`
+	D384Err  errInfo `json:"d384_err,omitempty"`
+	BadAlg   string  `json:"bad_alg,omitempty"`
+	BadErr   errInfo `json:"bad_err,omitempty"`
+	IsObject bool    `json:"is_obj,omitempty"`
+	CapID    string  `json:"cap_id,omitempty"`
+	CapErr   errInfo `json:"cap_err,omitempty"`
+}
+
+type oracleRequest struct {
+	Mode string `json:"mode"`
+	Raw  string `json:"raw,omitempty"`
+	Path string `json:"path,omitempty"`
+	Name string `json:"name,omitempty"`
+}
+
+type walkNodeResult struct {
+	Label string      `json:"label"`
+	Res   canonResult `json:"res"`
+}
+
+type oracleResponse struct {
+	Err   string           `json:"err,omitempty"`
+	Res   canonResult      `json:"res,omitempty"`
+	Nodes []walkNodeResult `json:"nodes,omitempty"`
+	Names []string         `json:"names,omitempty"`
+}
+
+type oracleClient struct {
+	mu      sync.Mutex
+	cmd     *exec.Cmd
+	stdin   io.WriteCloser
+	w       *bufio.Writer
+	scanner *bufio.Scanner
+	stderr  bytes.Buffer
+}
+
+func startOracleClient(tb testing.TB) *oracleClient {
+	tb.Helper()
+	bin := buildReleasedOracle(tb)
+	cmd := exec.Command(bin)
+	c := &oracleClient{cmd: cmd}
+	cmd.Stderr = &c.stderr
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		tb.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		tb.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		tb.Fatal(err)
+	}
+	c.stdin = stdin
+	c.w = bufio.NewWriterSize(stdin, 64*1024)
+	c.scanner = bufio.NewScanner(stdout)
+	c.scanner.Buffer(make([]byte, 0, 1024*1024), 64*1024*1024)
+	return c
+}
+
+func (c *oracleClient) close() {
+	if c == nil {
 		return
 	}
-	if (want == nil) != (got == nil) {
-		t.Fatalf("%s error presence mismatch: got %v, want %v", label, got, want)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.stdin != nil {
+		_ = c.w.Flush()
+		_ = c.stdin.Close()
+		c.stdin = nil
 	}
-	if want.Error() != got.Error() {
-		t.Fatalf("%s error text mismatch:\ngot:  %q\nwant: %q", label, got.Error(), want.Error())
-	}
-	var wf, gf *canonical.FloatError
-	if errors.As(want, &wf) != errors.As(got, &gf) {
-		t.Fatalf("%s FloatError type mismatch: got %T, want %T", label, got, want)
-	}
-	if wf != nil && wf.Path != gf.Path {
-		t.Fatalf("%s FloatError.Path mismatch: got %q, want %q", label, gf.Path, wf.Path)
-	}
-	var wu, gu *canonical.UnsafeIntError
-	if errors.As(want, &wu) != errors.As(got, &gu) {
-		t.Fatalf("%s UnsafeIntError type mismatch: got %T, want %T", label, got, want)
-	}
-	if wu != nil && wu.Path != gu.Path {
-		t.Fatalf("%s UnsafeIntError.Path mismatch: got %q, want %q", label, gu.Path, wu.Path)
-	}
-	var wd, gd *canonical.DigestAlgError
-	if errors.As(want, &wd) != errors.As(got, &gd) {
-		t.Fatalf("%s DigestAlgError type mismatch: got %T, want %T", label, got, want)
+	if c.cmd != nil {
+		_ = c.cmd.Wait()
+		c.cmd = nil
 	}
 }
 
-func assertCanonEquivalent(t *testing.T, label string, v interface{}) {
-	t.Helper()
-
-	if got, want := canonical.TooDeep(v), refTooDeep(v); got != want {
-		t.Fatalf("%s: TooDeep mismatch: got %v, want %v", label, got, want)
+func (c *oracleClient) call(tb testing.TB, req oracleRequest) oracleResponse {
+	tb.Helper()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	b, err := json.Marshal(req)
+	if err != nil {
+		tb.Fatal(err)
 	}
-
-	wantJCS, wantErr := refJCS(v)
-	gotJCS, gotErr := canonical.JCS(v)
-	assertSameError(t, label+" JCS", wantErr, gotErr)
-	if wantErr == nil && !bytes.Equal(gotJCS, wantJCS) {
-		t.Fatalf("%s: JCS bytes mismatch:\ngot:  %q\nwant: %q", label, gotJCS, wantJCS)
+	if _, err := c.w.Write(b); err != nil {
+		tb.Fatalf("oracle write: %v (stderr: %s)", err, c.stderr.String())
 	}
-
-	wantD256, wantErr256 := refJSONDigestUnder(v, canonical.DigestAlgSHA256)
-	gotD256, gotErr256 := canonical.JSONDigest(v)
-	assertSameError(t, label+" JSONDigest", wantErr256, gotErr256)
-	if wantErr256 == nil && gotD256 != wantD256 {
-		t.Fatalf("%s: JSONDigest mismatch: got %s, want %s", label, gotD256, wantD256)
+	if err := c.w.WriteByte('\n'); err != nil {
+		tb.Fatalf("oracle write newline: %v", err)
 	}
-
-	wantD384, wantErr384 := refJSONDigestUnder(v, canonical.DigestAlgSHA384)
-	gotD384, gotErr384 := canonical.JSONDigestUnder(v, canonical.DigestAlgSHA384)
-	assertSameError(t, label+" JSONDigestUnder(SHA-384)", wantErr384, gotErr384)
-	if wantErr384 == nil && gotD384 != wantD384 {
-		t.Fatalf("%s: JSONDigestUnder(SHA-384) mismatch: got %s, want %s", label, gotD384, wantD384)
+	if err := c.w.Flush(); err != nil {
+		tb.Fatalf("oracle flush: %v (stderr: %s)", err, c.stderr.String())
 	}
-
-	wantBadAlg, wantErrBadAlg := refJSONDigestUnder(v, "SHA-512")
-	gotBadAlg, gotErrBadAlg := canonical.JSONDigestUnder(v, "SHA-512")
-	assertSameError(t, label+" JSONDigestUnder(SHA-512)", wantErrBadAlg, gotErrBadAlg)
-	if wantErrBadAlg == nil && gotBadAlg != wantBadAlg {
-		t.Fatalf("%s: JSONDigestUnder(SHA-512) mismatch: got %s, want %s", label, gotBadAlg, wantBadAlg)
+	if !c.scanner.Scan() {
+		tb.Fatalf("oracle EOF: scanErr=%v stderr=%s", c.scanner.Err(), c.stderr.String())
 	}
+	var resp oracleResponse
+	if err := json.Unmarshal(c.scanner.Bytes(), &resp); err != nil {
+		tb.Fatalf("oracle decode response: %v (line=%q)", err, string(c.scanner.Bytes()))
+	}
+	if resp.Err != "" {
+		tb.Fatalf("oracle error for %+v: %s", req, resp.Err)
+	}
+	return resp
+}
+
+func classifyErr(err error) errInfo {
+	if err == nil {
+		return errInfo{}
+	}
+	info := errInfo{Text: []byte(err.Error()), Kind: "other"}
+	var fe *canonical.FloatError
+	if errors.As(err, &fe) {
+		info.Kind = "float"
+		info.Path = []byte(fe.Path)
+		return info
+	}
+	var ue *canonical.UnsafeIntError
+	if errors.As(err, &ue) {
+		info.Kind = "unsafe_int"
+		info.Path = []byte(ue.Path)
+		return info
+	}
+	var de *canonical.DigestAlgError
+	if errors.As(err, &de) {
+		info.Kind = "digest_alg"
+		return info
+	}
+	return info
+}
+
+func evalCurrent(v interface{}) canonResult {
+	var res canonResult
+	res.TooDeep = canonical.TooDeep(v)
+	jcsBytes, err := canonical.JCS(v)
+	res.JCS = jcsBytes
+	res.JCSErr = classifyErr(err)
+
+	res.D256, err = canonical.JSONDigest(v)
+	res.D256Err = classifyErr(err)
+
+	res.D384, err = canonical.JSONDigestUnder(v, canonical.DigestAlgSHA384)
+	res.D384Err = classifyErr(err)
+
+	res.BadAlg, err = canonical.JSONDigestUnder(v, "SHA-512")
+	res.BadErr = classifyErr(err)
 
 	if m, ok := v.(map[string]interface{}); ok {
-		wantID, wantIDErr := refComputeCapsuleID(m)
-		gotID, gotIDErr := canonical.ComputeCapsuleID(m)
-		assertSameError(t, label+" ComputeCapsuleID", wantIDErr, gotIDErr)
-		if wantIDErr == nil && gotID != wantID {
-			t.Fatalf("%s: ComputeCapsuleID mismatch: got %s, want %s", label, gotID, wantID)
+		res.IsObject = true
+		res.CapID, err = canonical.ComputeCapsuleID(m)
+		res.CapErr = classifyErr(err)
+	}
+	return res
+}
+
+func assertCanonResultEqual(tb testing.TB, label string, want, got canonResult) {
+	tb.Helper()
+	if got.TooDeep != want.TooDeep {
+		tb.Fatalf("%s: TooDeep mismatch: got %v, want %v", label, got.TooDeep, want.TooDeep)
+	}
+	if !errInfoEqual(got.JCSErr, want.JCSErr) {
+		tb.Fatalf("%s: JCS err mismatch:\ngot:  kind=%q text=%q path=%q\nwant: kind=%q text=%q path=%q",
+			label, got.JCSErr.Kind, got.JCSErr.Text, got.JCSErr.Path, want.JCSErr.Kind, want.JCSErr.Text, want.JCSErr.Path)
+	}
+	if len(want.JCSErr.Text) == 0 && !bytes.Equal(got.JCS, want.JCS) {
+		tb.Fatalf("%s: JCS bytes mismatch:\ngot:  %q\nwant: %q", label, got.JCS, want.JCS)
+	}
+	if !errInfoEqual(got.D256Err, want.D256Err) || got.D256 != want.D256 {
+		tb.Fatalf("%s: JSONDigest mismatch: got (%q, kind=%q text=%q path=%q), want (%q, kind=%q text=%q path=%q)",
+			label, got.D256, got.D256Err.Kind, got.D256Err.Text, got.D256Err.Path, want.D256, want.D256Err.Kind, want.D256Err.Text, want.D256Err.Path)
+	}
+	if !errInfoEqual(got.D384Err, want.D384Err) || got.D384 != want.D384 {
+		tb.Fatalf("%s: JSONDigestUnder(SHA-384) mismatch: got (%q, kind=%q text=%q path=%q), want (%q, kind=%q text=%q path=%q)",
+			label, got.D384, got.D384Err.Kind, got.D384Err.Text, got.D384Err.Path, want.D384, want.D384Err.Kind, want.D384Err.Text, want.D384Err.Path)
+	}
+	if !errInfoEqual(got.BadErr, want.BadErr) || got.BadAlg != want.BadAlg {
+		tb.Fatalf("%s: JSONDigestUnder(SHA-512) mismatch: got (%q, kind=%q text=%q path=%q), want (%q, kind=%q text=%q path=%q)",
+			label, got.BadAlg, got.BadErr.Kind, got.BadErr.Text, got.BadErr.Path, want.BadAlg, want.BadErr.Kind, want.BadErr.Text, want.BadErr.Path)
+	}
+	if got.IsObject != want.IsObject {
+		tb.Fatalf("%s: IsObject mismatch: got %v, want %v", label, got.IsObject, want.IsObject)
+	}
+	if want.IsObject && (!errInfoEqual(got.CapErr, want.CapErr) || got.CapID != want.CapID) {
+		tb.Fatalf("%s: ComputeCapsuleID mismatch: got (%q, kind=%q text=%q path=%q), want (%q, kind=%q text=%q path=%q)",
+			label, got.CapID, got.CapErr.Kind, got.CapErr.Text, got.CapErr.Path, want.CapID, want.CapErr.Kind, want.CapErr.Text, want.CapErr.Path)
+	}
+}
+
+func decodeSingleJSON(data []byte) (interface{}, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var v interface{}
+	if err := dec.Decode(&v); err != nil {
+		return nil, err
+	}
+	var extra interface{}
+	if err := dec.Decode(&extra); err != io.EOF {
+		return nil, fmt.Errorf("unexpected trailing JSON token: %v", err)
+	}
+	return v, nil
+}
+
+func walkSubNodes(root interface{}, rootLabel string, fn func(label string, v interface{})) {
+	var walk func(cur interface{}, label string, depth int)
+	walk = func(cur interface{}, label string, depth int) {
+		fn(label, cur)
+		if depth >= 6 {
+			return
 		}
+		switch x := cur.(type) {
+		case map[string]interface{}:
+			ks := make([]string, 0, len(x))
+			for k := range x {
+				ks = append(ks, k)
+			}
+			slices.SortFunc(ks, cmp.Compare)
+			for _, k := range ks {
+				walk(x[k], label+"."+k, depth+1)
+			}
+		case []interface{}:
+			for i, elem := range x {
+				if i >= 8 {
+					break
+				}
+				walk(elem, fmt.Sprintf("%s[%d]", label, i), depth+1)
+			}
+		}
+	}
+	walk(root, rootLabel, 0)
+}
+
+func classifySkippedNonJSON(rel string) (string, bool) {
+	base := filepath.Base(rel)
+	if base == "SHA256SUMS" {
+		return "checksum manifest", true
+	}
+	switch filepath.Ext(rel) {
+	case ".md":
+		return "documentation", true
+	case ".cose":
+		return "binary COSE_Sign1 bytes", true
+	case ".header":
+		return "raw HTTP header bytes", true
+	case ".octets":
+		return "raw octet payload", true
+	case ".py":
+		return "vector generator script", true
+	case ".txt":
+		return "plain text digest fixture", true
+	default:
+		return "", false
 	}
 }
 
@@ -348,69 +435,216 @@ func buildNested(depth int, alternating bool, leaf interface{}) interface{} {
 	return v
 }
 
-// TestDifferentialAllVectors runs the reference and current implementations
-// over every JSON vector under vectors/ and the capsule-emit JSONL fixture,
-// plus hand-crafted boundary, unicode, error-precedence, and cycle inputs.
-func TestDifferentialAllVectors(t *testing.T) {
+func buildEdgeCases() map[string]interface{} {
+	var allCtrl strings.Builder
+	for r := rune(0); r < 0x20; r++ {
+		allCtrl.WriteRune(r)
+	}
+	allCtrl.WriteString(`"\</>&` + "\x7f\u0080\u009b\u2028\u2029\uD7FF\U00010000\U0001F600\U00010FFFF\uE000\uFFFD\uFFFF")
+
+	mapCycle := map[string]interface{}{}
+	mapCycle["self"] = mapCycle
+	sliceCycle := []interface{}{nil}
+	sliceCycle[0] = sliceCycle
+	deep128 := buildNested(canonical.MaxNestingDepth, true, json.Number("1"))
+	deep129 := buildNested(canonical.MaxNestingDepth+1, true, json.Number("1"))
+
+	return map[string]interface{}{
+		"nil":                     nil,
+		"bool-true":               true,
+		"bool-false":              false,
+		"empty-string":            "",
+		"all-ctrl-and-unicode":    allCtrl.String(),
+		"invalid-utf8":            "a\x80\xff\xc2\xe0\xa0\xf0\x90\x80\xed\xa0\x80\xed\xb0\x80b",
+		"num-zero":                json.Number("0"),
+		"num-neg-zero":            json.Number("-0"),
+		"num-max-safe":            json.Number("9007199254740991"),
+		"num-min-safe":            json.Number("-9007199254740991"),
+		"num-unsafe-pos":          json.Number("9007199254740992"),
+		"num-unsafe-neg":          json.Number("-9007199254740992"),
+		"num-huge":                json.Number("99999999999999999999"),
+		"num-float-dot":           json.Number("1.0"),
+		"num-float-exp":           json.Number("1e3"),
+		"num-float-neg-exp":       json.Number("-1E-2"),
+		"unsupported-int":         42,
+		"unsupported-float64":     1.5,
+		"empty-slice":             []interface{}{},
+		"nil-slice":               []interface{}(nil),
+		"empty-map":               map[string]interface{}{},
+		"nil-map":                 map[string]interface{}(nil),
+		"depth-128":               deep128,
+		"depth-129":               deep129,
+		"map-cycle":               mapCycle,
+		"slice-cycle":             sliceCycle,
+		"float-before-deep129":    map[string]interface{}{"a": json.Number("1.5"), "z": deep129},
+		"float-before-cycle":      map[string]interface{}{"a": json.Number("1.5"), "z": mapCycle},
+		"unsafe-before-deep129":   map[string]interface{}{"a": json.Number("9007199254740992"), "z": deep129},
+		"unsupp-before-deep129":   map[string]interface{}{"a": 42, "z": deep129},
+		"slice-float-before-deep": []interface{}{json.Number("1.5"), deep129},
+		"unsafe-before-float":     map[string]interface{}{"b": json.Number("1.5"), "a": json.Number("9007199254740992")},
+		"special-path-keys": map[string]interface{}{
+			"":               json.Number("1"),
+			"a.b":            json.Number("2"),
+			"a[0]":           json.Number("3"),
+			"a\nb\x1b\u009b": json.Number("1.5"),
+			"z\u2028\u2029":  json.Number("4"),
+		},
+		"utf16-order-and-invalid-utf8-keys": map[string]interface{}{
+			"\uFFFF":        "max",
+			"\uE000":        "pua",
+			"\U0001F600":    "emoji",
+			"\uD7FF":        "low",
+			"a\xff":         "bad1",
+			"a\xed\xa0\x80": "bad2",
+			"a":             "ascii",
+		},
+		"capsule-local-only-with-float-and-cycle": map[string]interface{}{
+			"format_version":      "4",
+			"canonicalization_id": "jcs",
+			"capsule_id":          json.Number("1.5"),
+			"signature":           mapCycle,
+			"key_id":              42,
+			"payload":             map[string]interface{}{"k": "v", "n": json.Number("-0")},
+		},
+		"capsule-sha384": map[string]interface{}{
+			"format_version":      "4",
+			"canonicalization_id": "jcs",
+			"digest_alg":          "SHA-384",
+			"signature":           "ignored",
+			"key_id":              "ignored",
+			"capsule_id":          "ignored",
+			"payload":             []interface{}{json.Number("1"), true, nil, "é"},
+		},
+		"capsule-explicit-sha256-refused": map[string]interface{}{
+			"format_version":      "4",
+			"canonicalization_id": "jcs",
+			"digest_alg":          "SHA-256",
+		},
+		"capsule-deep129-in-payload": map[string]interface{}{
+			"format_version":      "4",
+			"canonicalization_id": "jcs",
+			"payload":             deep129,
+		},
+		"capsule-float-before-deep129": map[string]interface{}{
+			"format_version":      "4",
+			"canonicalization_id": "jcs",
+			"a":                   json.Number("1.5"),
+			"z":                   deep129,
+		},
+		"oversized-70k-string": strings.Repeat("x", 70_000),
+	}
+}
+
+// TestDifferentialAgainstReleasedModule compares the current go/canonical
+// implementation against the compiled released Go module (v0.38.0) across every
+// vector under vectors/ and provenance-mode-vectors/, the capsule-emit JSONL
+// fixture, and hand-crafted edge/cycle/error-precedence inputs.
+func TestDifferentialAgainstReleasedModule(t *testing.T) {
+	oracle := startOracleClient(t)
+	defer oracle.close()
+
 	t.Run("all repository vectors", func(t *testing.T) {
-		root := filepath.Join("..", "..", "vectors")
-		fileCount := 0
-		nodeCount := 0
-		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if d.IsDir() || filepath.Ext(path) != ".json" {
-				return nil
-			}
-			data, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			dec := json.NewDecoder(bytes.NewReader(data))
-			dec.UseNumber()
-			var v interface{}
-			if err := dec.Decode(&v); err != nil {
-				return nil // intentional invalid-JSON negative vectors
-			}
-			fileCount++
-			rel, _ := filepath.Rel(root, path)
-			var walk func(cur interface{}, label string, depth int)
-			walk = func(cur interface{}, label string, depth int) {
-				nodeCount++
-				assertCanonEquivalent(t, label, cur)
-				if depth >= 6 {
-					return
-				}
-				switch x := cur.(type) {
-				case map[string]interface{}:
-					ks := make([]string, 0, len(x))
-					for k := range x {
-						ks = append(ks, k)
-					}
-					slices.SortFunc(ks, cmp.Compare)
-					for _, k := range ks {
-						walk(x[k], label+"."+k, depth+1)
-					}
-				case []interface{}:
-					for i, elem := range x {
-						if i >= 8 {
-							break
-						}
-						walk(elem, fmt.Sprintf("%s[%d]", label, i), depth+1)
-					}
-				}
-			}
-			walk(v, rel, 0)
-			return nil
-		})
+		type skippedFile struct {
+			path   string
+			reason string
+		}
+		repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if fileCount < 800 {
-			t.Fatalf("expected >= 800 vector JSON files, checked only %d", fileCount)
+		vectorRoots := []struct {
+			name     string
+			minFiles int
+		}{
+			{name: "vectors", minFiles: minVectorsJSONFiles},
+			{name: "provenance-mode-vectors", minFiles: minProvenanceModeJSONFiles},
 		}
-		t.Logf("verified %d vector JSON files (%d nodes)", fileCount, nodeCount)
+
+		totalCompared := 0
+		totalNodes := 0
+		var skipped []skippedFile
+		skippedByReason := map[string]int{}
+
+		for _, vr := range vectorRoots {
+			rootDir := filepath.Join(repoRoot, vr.name)
+			compared := 0
+			err := filepath.WalkDir(rootDir, func(path string, d fs.DirEntry, walkErr error) error {
+				if walkErr != nil {
+					return walkErr
+				}
+				if d.IsDir() {
+					return nil
+				}
+				rel, err := filepath.Rel(repoRoot, path)
+				if err != nil {
+					return err
+				}
+				rel = filepath.ToSlash(rel)
+
+				if filepath.Ext(path) != ".json" {
+					reason, ok := classifySkippedNonJSON(rel)
+					if !ok {
+						return fmt.Errorf("unexpected non-JSON file %s (not classified in skip allowlist)", rel)
+					}
+					skipped = append(skipped, skippedFile{path: rel, reason: reason})
+					skippedByReason[reason]++
+					return nil
+				}
+
+				data, err := os.ReadFile(path)
+				if err != nil {
+					return err
+				}
+				v, err := decodeSingleJSON(data)
+				if err != nil {
+					return fmt.Errorf("failed to decode JSON vector %s: %w", rel, err)
+				}
+
+				wantResp := oracle.call(t, oracleRequest{Mode: "file_walk", Path: path})
+				var gotNodes []walkNodeResult
+				walkSubNodes(v, rel, func(label string, node interface{}) {
+					gotNodes = append(gotNodes, walkNodeResult{
+						Label: label,
+						Res:   evalCurrent(node),
+					})
+				})
+				if len(gotNodes) != len(wantResp.Nodes) {
+					return fmt.Errorf("%s: node count mismatch: got %d, released %s returned %d", rel, len(gotNodes), releasedModuleVer, len(wantResp.Nodes))
+				}
+				for i := range gotNodes {
+					assertCanonResultEqual(t, gotNodes[i].Label, wantResp.Nodes[i].Res, gotNodes[i].Res)
+				}
+
+				compared++
+				totalCompared++
+				totalNodes += len(gotNodes)
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if compared == 0 || compared < vr.minFiles {
+				t.Fatalf("%s: compared %d JSON vector files, want at least %d", vr.name, compared, vr.minFiles)
+			}
+			t.Logf("%s: compared %d JSON vector files against released %s", vr.name, compared, releasedModuleVer)
+		}
+
+		if totalCompared == 0 || totalCompared < minTotalVectorJSONFiles {
+			t.Fatalf("compared %d total JSON vector files, want at least %d", totalCompared, minTotalVectorJSONFiles)
+		}
+
+		// List every skipped non-JSON file explicitly so nothing is silently omitted.
+		slices.SortFunc(skipped, func(a, b skippedFile) int { return cmp.Compare(a.path, b.path) })
+		var reasonSummary []string
+		for r, n := range skippedByReason {
+			reasonSummary = append(reasonSummary, fmt.Sprintf("%s=%d", r, n))
+		}
+		slices.Sort(reasonSummary)
+		t.Logf("compared %d JSON vector files (%d nodes) against %s@%s; skipped %d non-JSON files (%s)",
+			totalCompared, totalNodes, releasedModulePath, releasedModuleVer, len(skipped), strings.Join(reasonSummary, ", "))
+		for _, sf := range skipped {
+			t.Logf("  skipped [%s]: %s", sf.reason, sf.path)
+		}
 	})
 
 	t.Run("capsule-emit ledger jsonl", func(t *testing.T) {
@@ -422,147 +656,153 @@ func TestDifferentialAllVectors(t *testing.T) {
 		defer f.Close()
 		s := bufio.NewScanner(f)
 		s.Buffer(make([]byte, 0, 1024*1024), 1024*1024)
-		i := 0
+		compared := 0
 		for s.Scan() {
 			line := strings.TrimSpace(s.Text())
 			if line == "" {
 				continue
 			}
-			dec := json.NewDecoder(strings.NewReader(line))
-			dec.UseNumber()
-			var v interface{}
-			if err := dec.Decode(&v); err != nil {
+			v, err := decodeSingleJSON([]byte(line))
+			if err != nil {
 				t.Fatal(err)
 			}
-			assertCanonEquivalent(t, fmt.Sprintf("ledger[%d]", i), v)
-			i++
+			want := oracle.call(t, oracleRequest{
+				Mode: "json",
+				Raw:  base64.StdEncoding.EncodeToString([]byte(line)),
+			}).Res
+			assertCanonResultEqual(t, fmt.Sprintf("ledger[%d]", compared), want, evalCurrent(v))
+			compared++
 		}
 		if err := s.Err(); err != nil {
 			t.Fatal(err)
 		}
+		if compared < minLedgerJSONLLines {
+			t.Fatalf("compared %d JSONL ledger lines, want at least %d", compared, minLedgerJSONLLines)
+		}
+		t.Logf("compared %d JSONL lines from capsule_emit_ledger.jsonl against released %s", compared, releasedModuleVer)
 	})
 
 	t.Run("hand-crafted edge cases and error precedence", func(t *testing.T) {
-		var allCtrl strings.Builder
-		for r := rune(0); r < 0x20; r++ {
-			allCtrl.WriteRune(r)
+		cases := buildEdgeCases()
+		localNames := make([]string, 0, len(cases))
+		for name := range cases {
+			localNames = append(localNames, name)
 		}
-		allCtrl.WriteString(`"\</>&` + "\x7f\u0080\u009b\u2028\u2029\uD7FF\U00010000\U0001F600\U00010FFFF\uE000\uFFFD\uFFFF")
+		slices.Sort(localNames)
 
-		mapCycle := map[string]interface{}{}
-		mapCycle["self"] = mapCycle
-		sliceCycle := []interface{}{nil}
-		sliceCycle[0] = sliceCycle
-		deep128 := buildNested(canonical.MaxNestingDepth, true, json.Number("1"))
-		deep129 := buildNested(canonical.MaxNestingDepth+1, true, json.Number("1"))
-
-		cases := map[string]interface{}{
-			"nil":                     nil,
-			"bool-true":               true,
-			"bool-false":              false,
-			"empty-string":            "",
-			"all-ctrl-and-unicode":    allCtrl.String(),
-			"invalid-utf8":            "a\x80\xff\xc2\xe0\xa0\xf0\x90\x80\xed\xa0\x80\xed\xb0\x80b",
-			"num-zero":                json.Number("0"),
-			"num-neg-zero":            json.Number("-0"),
-			"num-max-safe":            json.Number("9007199254740991"),
-			"num-min-safe":            json.Number("-9007199254740991"),
-			"num-unsafe-pos":          json.Number("9007199254740992"),
-			"num-unsafe-neg":          json.Number("-9007199254740992"),
-			"num-huge":                json.Number("99999999999999999999"),
-			"num-float-dot":           json.Number("1.0"),
-			"num-float-exp":           json.Number("1e3"),
-			"num-float-neg-exp":       json.Number("-1E-2"),
-			"unsupported-int":         42,
-			"unsupported-float64":     1.5,
-			"empty-slice":             []interface{}{},
-			"nil-slice":               []interface{}(nil),
-			"empty-map":               map[string]interface{}{},
-			"nil-map":                 map[string]interface{}(nil),
-			"depth-128":               deep128,
-			"depth-129":               deep129,
-			"map-cycle":               mapCycle,
-			"slice-cycle":             sliceCycle,
-			"float-before-deep129":    map[string]interface{}{"a": json.Number("1.5"), "z": deep129},
-			"float-before-cycle":      map[string]interface{}{"a": json.Number("1.5"), "z": mapCycle},
-			"unsafe-before-deep129":   map[string]interface{}{"a": json.Number("9007199254740992"), "z": deep129},
-			"unsupp-before-deep129":   map[string]interface{}{"a": 42, "z": deep129},
-			"slice-float-before-deep": []interface{}{json.Number("1.5"), deep129},
-			"unsafe-before-float":     map[string]interface{}{"b": json.Number("1.5"), "a": json.Number("9007199254740992")},
-			"special-path-keys": map[string]interface{}{
-				"":               json.Number("1"),
-				"a.b":            json.Number("2"),
-				"a[0]":           json.Number("3"),
-				"a\nb\x1b\u009b": json.Number("1.5"),
-				"z\u2028\u2029":  json.Number("4"),
-			},
-			"utf16-order-and-invalid-utf8-keys": map[string]interface{}{
-				"\uFFFF":        "max",
-				"\uE000":        "pua",
-				"\U0001F600":    "emoji",
-				"\uD7FF":        "low",
-				"a\xff":         "bad1",
-				"a\xed\xa0\x80": "bad2",
-				"a":             "ascii",
-			},
-			"capsule-local-only-with-float-and-cycle": map[string]interface{}{
-				"format_version":      "4",
-				"canonicalization_id": "jcs",
-				"capsule_id":          json.Number("1.5"),
-				"signature":           mapCycle,
-				"key_id":              42,
-				"payload":             map[string]interface{}{"k": "v", "n": json.Number("-0")},
-			},
-			"capsule-sha384": map[string]interface{}{
-				"format_version":      "4",
-				"canonicalization_id": "jcs",
-				"digest_alg":          "SHA-384",
-				"signature":           "ignored",
-				"key_id":              "ignored",
-				"capsule_id":          "ignored",
-				"payload":             []interface{}{json.Number("1"), true, nil, "é"},
-			},
-			"capsule-explicit-sha256-refused": map[string]interface{}{
-				"format_version":      "4",
-				"canonicalization_id": "jcs",
-				"digest_alg":          "SHA-256",
-			},
-			"capsule-deep129-in-payload": map[string]interface{}{
-				"format_version":      "4",
-				"canonicalization_id": "jcs",
-				"payload":             deep129,
-			},
-			"capsule-float-before-deep129": map[string]interface{}{
-				"format_version":      "4",
-				"canonicalization_id": "jcs",
-				"a":                   json.Number("1.5"),
-				"z":                   deep129,
-			},
-			"oversized-70k-string": strings.Repeat("x", 70_000),
+		oracleNames := oracle.call(t, oracleRequest{Mode: "edge_names"}).Names
+		slices.Sort(oracleNames)
+		if !slices.Equal(localNames, oracleNames) {
+			t.Fatalf("edge case list diverged between test and oracle:\nlocal:  %v\noracle: %v", localNames, oracleNames)
 		}
-		for name, val := range cases {
+		if len(localNames) == 0 {
+			t.Fatal("edge case list is empty")
+		}
+
+		for _, name := range localNames {
+			name := name
 			t.Run(name, func(t *testing.T) {
-				assertCanonEquivalent(t, name, val)
+				want := oracle.call(t, oracleRequest{Mode: "edge", Name: name}).Res
+				assertCanonResultEqual(t, name, want, evalCurrent(cases[name]))
 			})
 		}
 	})
 }
 
+// TestCyclicLargeStringRefusedBeforeWriting checks that a self-referential Go
+// value carrying a large string sibling is refused before writing any output,
+// rather than copying the string up to MaxNestingDepth times (~2 GiB for 16 MiB).
+func TestCyclicLargeStringRefusedBeforeWriting(t *testing.T) {
+	big := strings.Repeat("x", 16<<20)
+
+	mapCycle := map[string]interface{}{"a": big}
+	mapCycle["b"] = mapCycle
+
+	sliceCycle := []interface{}{big, nil}
+	sliceCycle[1] = sliceCycle
+
+	capsuleCycle := map[string]interface{}{
+		"format_version":      "4",
+		"canonicalization_id": "jcs",
+		"a":                   big,
+	}
+	capsuleCycle["b"] = capsuleCycle
+
+	const maxAllowedAlloc = 64 << 10 // 64 KiB; writing the 16 MiB string once would exceed 16 MiB (~2 GiB for 128 levels)
+
+	check := func(name string, fn func() error) {
+		t.Helper()
+		// Warm once to verify exact error text, then measure allocation delta.
+		if err := fn(); err == nil || err.Error() != "value is nested too deeply or contains itself" {
+			t.Fatalf("%s: got err=%v, want depth error", name, err)
+		}
+		runtime.GC()
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		err := fn()
+		runtime.ReadMemStats(&after)
+		if err == nil || err.Error() != "value is nested too deeply or contains itself" {
+			t.Fatalf("%s: got err=%v, want depth error", name, err)
+		}
+		delta := after.TotalAlloc - before.TotalAlloc
+		if delta > maxAllowedAlloc {
+			t.Fatalf("%s: allocated %d bytes before refusing cyclic value (limit %d)", name, delta, maxAllowedAlloc)
+		}
+	}
+
+	check("JCS(mapCycle)", func() error { _, err := canonical.JCS(mapCycle); return err })
+	check("JSONDigest(mapCycle)", func() error { _, err := canonical.JSONDigest(mapCycle); return err })
+	check("JCS(sliceCycle)", func() error { _, err := canonical.JCS(sliceCycle); return err })
+	check("JSONDigest(sliceCycle)", func() error { _, err := canonical.JSONDigest(sliceCycle); return err })
+	check("ComputeCapsuleID(capsuleCycle)", func() error { _, err := canonical.ComputeCapsuleID(capsuleCycle); return err })
+}
+
+// TestDepthErrorDistinctValues checks that repeated depth errors return a new
+// error value each time, matching the released v0.38.0 implementation.
+func TestDepthErrorDistinctValues(t *testing.T) {
+	deep129 := buildNested(canonical.MaxNestingDepth+1, true, json.Number("1"))
+	capsuleDeep := map[string]interface{}{
+		"format_version":      "4",
+		"canonicalization_id": "jcs",
+		"payload":             deep129,
+	}
+
+	check := func(name string, fn func() error) {
+		t.Helper()
+		err1 := fn()
+		err2 := fn()
+		if err1 == nil || err2 == nil {
+			t.Fatalf("%s: expected non-nil errors, got (%v, %v)", name, err1, err2)
+		}
+		if err1.Error() != "value is nested too deeply or contains itself" || err2.Error() != err1.Error() {
+			t.Fatalf("%s: unexpected error texts: %q, %q", name, err1.Error(), err2.Error())
+		}
+		if err1 == err2 {
+			t.Fatalf("%s: two depth errors compared equal (%p == %p); want a new error value each time", name, err1, err2)
+		}
+	}
+
+	check("JCS", func() error { _, err := canonical.JCS(deep129); return err })
+	check("JSONDigest", func() error { _, err := canonical.JSONDigest(deep129); return err })
+	check("JSONDigestUnder(SHA-384)", func() error { _, err := canonical.JSONDigestUnder(deep129, canonical.DigestAlgSHA384); return err })
+	check("ComputeCapsuleID", func() error { _, err := canonical.ComputeCapsuleID(capsuleDeep); return err })
+}
+
 // TestConcurrentJCSAndDigest checks pool safety and zero slice aliasing under -race.
 func TestConcurrentJCSAndDigest(t *testing.T) {
-	dec := json.NewDecoder(strings.NewReader(smallNestedBenchJSON))
-	dec.UseNumber()
-	var base interface{}
-	if err := dec.Decode(&base); err != nil {
-		t.Fatal(err)
-	}
-	wantJCS, err := refJCS(base)
+	oracle := startOracleClient(t)
+	defer oracle.close()
+
+	base, err := decodeSingleJSON([]byte(smallNestedBenchJSON))
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantDig, err := refJSONDigestUnder(base, canonical.DigestAlgSHA256)
-	if err != nil {
-		t.Fatal(err)
+	want := oracle.call(t, oracleRequest{
+		Mode: "json",
+		Raw:  base64.StdEncoding.EncodeToString([]byte(smallNestedBenchJSON)),
+	}).Res
+	if len(want.JCSErr.Text) != 0 || len(want.D256Err.Text) != 0 {
+		t.Fatalf("unexpected oracle error: %+v", want)
 	}
 
 	var wg sync.WaitGroup
@@ -577,8 +817,8 @@ func TestConcurrentJCSAndDigest(t *testing.T) {
 					t.Errorf("JCS error: %v", err)
 					return
 				}
-				if !bytes.Equal(b, wantJCS) {
-					t.Errorf("JCS mismatch: %q vs %q", b, wantJCS)
+				if !bytes.Equal(b, want.JCS) {
+					t.Errorf("JCS mismatch: %q vs %q", b, want.JCS)
 					return
 				}
 				// Mutate returned slice to prove it is not aliased to a pooled buffer.
@@ -588,8 +828,8 @@ func TestConcurrentJCSAndDigest(t *testing.T) {
 				kept = append(kept, b)
 
 				d, err := canonical.JSONDigest(base)
-				if err != nil || d != wantDig {
-					t.Errorf("JSONDigest = (%q, %v), want %q", d, err, wantDig)
+				if err != nil || d != want.D256 {
+					t.Errorf("JSONDigest = (%q, %v), want %q", d, err, want.D256)
 					return
 				}
 			}
@@ -599,9 +839,15 @@ func TestConcurrentJCSAndDigest(t *testing.T) {
 	wg.Wait()
 }
 
+func sameUTF16(a, b string) bool {
+	return slices.Equal(utf16.Encode([]rune(a)), utf16.Encode([]rune(b)))
+}
+
 // buildFuzzTree deterministically constructs arbitrary Go value trees from
 // fuzz bytes, including invalid UTF-8 strings/keys, floats, unsafe ints, -0,
 // unsupported Go types, capsule-shaped maps, and deep nesting up to 132.
+// Kept identical in releasedOracleMainSrc so both implementations evaluate the
+// exact same Go tree.
 func buildFuzzTree(data []byte) interface{} {
 	pos := 0
 	next := func() byte {
@@ -619,9 +865,6 @@ func buildFuzzTree(data []byte) interface{} {
 		}
 		raw := data[pos : pos+n]
 		pos += n
-		if len(raw) > 0 && raw[0]&0x80 != 0 && !utf8.Valid(raw) {
-			return string(raw)
-		}
 		return string(raw)
 	}
 	var build func(depth int) interface{}
@@ -638,7 +881,6 @@ func buildFuzzTree(data []byte) interface{} {
 		case 2:
 			return nextStr()
 		case 3:
-			// Safe, unsafe, negative-zero, or float json.Number.
 			switch next() % 8 {
 			case 0:
 				return json.Number("-0")
@@ -671,13 +913,13 @@ func buildFuzzTree(data []byte) interface{} {
 				k := nextStr()
 				v := build(depth + 1)
 				// Skip distinct invalid-UTF-8 keys that collide after U+FFFD
-				// decoding: Go map iteration is randomized and both main and
-				// the optimized sort order by UTF-16 code units, so two
-				// distinct keys with equal UTF-16 sequences are nondeterministic
-				// even in refJCS on main.
+				// decoding: Go map iteration is randomized and both released
+				// and optimized code sort by UTF-16 code units, so two distinct
+				// keys with equal UTF-16 sequences are nondeterministic even in
+				// the released module.
 				collides := false
 				for existing := range m {
-					if existing != k && refCompareUTF16Cmp(k, existing) == 0 {
+					if existing != k && sameUTF16(k, existing) {
 						collides = true
 						break
 					}
@@ -688,11 +930,9 @@ func buildFuzzTree(data []byte) interface{} {
 			}
 			return m
 		case 7:
-			// Deeply nested chain around the 128 boundary.
 			d := 126 + int(next()%5) // 126..130
 			return buildNested(d, next()%2 == 0, build(depth+1))
 		case 8:
-			// Capsule-shaped map to exercise ComputeCapsuleID.
 			m := map[string]interface{}{
 				"format_version":      "4",
 				"canonicalization_id": "jcs",
@@ -706,7 +946,6 @@ func buildFuzzTree(data []byte) interface{} {
 			}
 			return m
 		case 9:
-			// Special UTF-16 & path-escaping keys.
 			keys := []string{"", "a.b", "a[0]", "a\nb\x1b", "a\u2028", "\uD7FF", "\U0001F600", "\uE000", "\uFFFF", "x\xffy"}
 			k := keys[int(next())%len(keys)]
 			return map[string]interface{}{k: build(depth + 1)}
@@ -719,7 +958,8 @@ func buildFuzzTree(data []byte) interface{} {
 
 // FuzzDifferentialJCSAndDigest fuzzes both JSON-decoded values and arbitrary
 // Go trees (including invalid UTF-8, deep nesting, floats, unsafe ints, and
-// capsule maps), failing on the first difference from the frozen reference.
+// capsule maps), failing on the first difference from the released v0.38.0
+// Go module.
 func FuzzDifferentialJCSAndDigest(f *testing.F) {
 	seeds := []string{
 		`{}`,
@@ -739,15 +979,24 @@ func FuzzDifferentialJCSAndDigest(f *testing.F) {
 	for _, s := range seeds {
 		f.Add([]byte(s))
 	}
+
+	oracle := startOracleClient(f)
+	f.Cleanup(oracle.close)
+
 	f.Fuzz(func(t *testing.T, raw []byte) {
+		rawB64 := base64.StdEncoding.EncodeToString(raw)
+
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.UseNumber()
 		var decoded interface{}
 		if err := dec.Decode(&decoded); err == nil {
-			assertCanonEquivalent(t, "json", decoded)
+			want := oracle.call(t, oracleRequest{Mode: "json", Raw: rawB64}).Res
+			assertCanonResultEqual(t, "json", want, evalCurrent(decoded))
 		}
+
 		tree := buildFuzzTree(raw)
-		assertCanonEquivalent(t, "tree", tree)
+		wantTree := oracle.call(t, oracleRequest{Mode: "tree", Raw: rawB64}).Res
+		assertCanonResultEqual(t, "tree", wantTree, evalCurrent(tree))
 	})
 }
 
@@ -819,3 +1068,450 @@ func BenchmarkComputeCapsuleID(b *testing.B) {
 		smallNestedDigestSink = id
 	}
 }
+
+// releasedOracleMainSrc is compiled into a standalone helper binary importing
+// the released github.com/action-state-group/agent-action-capsule/go v0.38.0
+// module so differential tests and fuzzing compare directly against the
+// released package rather than an in-file copy.
+const releasedOracleMainSrc = `package main
+
+import (
+	"bufio"
+	"bytes"
+	"cmp"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf16"
+
+	released "github.com/action-state-group/agent-action-capsule/go/canonical"
+)
+
+type errInfo struct {
+	Text []byte ` + "`json:\"text,omitempty\"`" + `
+	Kind string ` + "`json:\"kind,omitempty\"`" + `
+	Path []byte ` + "`json:\"path,omitempty\"`" + `
+}
+
+type canonResult struct {
+	TooDeep  bool    ` + "`json:\"too_deep\"`" + `
+	JCS      []byte  ` + "`json:\"jcs,omitempty\"`" + `
+	JCSErr   errInfo ` + "`json:\"jcs_err,omitempty\"`" + `
+	D256     string  ` + "`json:\"d256,omitempty\"`" + `
+	D256Err  errInfo ` + "`json:\"d256_err,omitempty\"`" + `
+	D384     string  ` + "`json:\"d384,omitempty\"`" + `
+	D384Err  errInfo ` + "`json:\"d384_err,omitempty\"`" + `
+	BadAlg   string  ` + "`json:\"bad_alg,omitempty\"`" + `
+	BadErr   errInfo ` + "`json:\"bad_err,omitempty\"`" + `
+	IsObject bool    ` + "`json:\"is_obj,omitempty\"`" + `
+	CapID    string  ` + "`json:\"cap_id,omitempty\"`" + `
+	CapErr   errInfo ` + "`json:\"cap_err,omitempty\"`" + `
+}
+
+type request struct {
+	Mode string ` + "`json:\"mode\"`" + `
+	Raw  string ` + "`json:\"raw,omitempty\"`" + `
+	Path string ` + "`json:\"path,omitempty\"`" + `
+	Name string ` + "`json:\"name,omitempty\"`" + `
+}
+
+type walkNodeResult struct {
+	Label string      ` + "`json:\"label\"`" + `
+	Res   canonResult ` + "`json:\"res\"`" + `
+}
+
+type response struct {
+	Err   string           ` + "`json:\"err,omitempty\"`" + `
+	Res   canonResult      ` + "`json:\"res,omitempty\"`" + `
+	Nodes []walkNodeResult ` + "`json:\"nodes,omitempty\"`" + `
+	Names []string         ` + "`json:\"names,omitempty\"`" + `
+}
+
+func classifyErr(err error) errInfo {
+	if err == nil {
+		return errInfo{}
+	}
+	info := errInfo{Text: []byte(err.Error()), Kind: "other"}
+	var fe *released.FloatError
+	if errors.As(err, &fe) {
+		info.Kind = "float"
+		info.Path = []byte(fe.Path)
+		return info
+	}
+	var ue *released.UnsafeIntError
+	if errors.As(err, &ue) {
+		info.Kind = "unsafe_int"
+		info.Path = []byte(ue.Path)
+		return info
+	}
+	var de *released.DigestAlgError
+	if errors.As(err, &de) {
+		info.Kind = "digest_alg"
+		return info
+	}
+	return info
+}
+
+func evalReleased(v interface{}) canonResult {
+	var res canonResult
+	res.TooDeep = released.TooDeep(v)
+	jcsBytes, err := released.JCS(v)
+	res.JCS = jcsBytes
+	res.JCSErr = classifyErr(err)
+
+	res.D256, err = released.JSONDigest(v)
+	res.D256Err = classifyErr(err)
+
+	res.D384, err = released.JSONDigestUnder(v, released.DigestAlgSHA384)
+	res.D384Err = classifyErr(err)
+
+	res.BadAlg, err = released.JSONDigestUnder(v, "SHA-512")
+	res.BadErr = classifyErr(err)
+
+	if m, ok := v.(map[string]interface{}); ok {
+		res.IsObject = true
+		res.CapID, err = released.ComputeCapsuleID(m)
+		res.CapErr = classifyErr(err)
+	}
+	return res
+}
+
+func buildNested(depth int, alternating bool, leaf interface{}) interface{} {
+	v := leaf
+	for i := 0; i < depth; i++ {
+		if alternating && i%2 == 1 {
+			v = map[string]interface{}{"k": v}
+		} else {
+			v = []interface{}{v}
+		}
+	}
+	return v
+}
+
+func buildEdgeCases() map[string]interface{} {
+	var allCtrl strings.Builder
+	for r := rune(0); r < 0x20; r++ {
+		allCtrl.WriteRune(r)
+	}
+	allCtrl.WriteString("\x22\\</>&" + "\x7f\u0080\u009b\u2028\u2029\uD7FF\U00010000\U0001F600\U00010FFFF\uE000\uFFFD\uFFFF")
+
+	mapCycle := map[string]interface{}{}
+	mapCycle["self"] = mapCycle
+	sliceCycle := []interface{}{nil}
+	sliceCycle[0] = sliceCycle
+	deep128 := buildNested(released.MaxNestingDepth, true, json.Number("1"))
+	deep129 := buildNested(released.MaxNestingDepth+1, true, json.Number("1"))
+
+	return map[string]interface{}{
+		"nil":                     nil,
+		"bool-true":               true,
+		"bool-false":              false,
+		"empty-string":            "",
+		"all-ctrl-and-unicode":    allCtrl.String(),
+		"invalid-utf8":            "a\x80\xff\xc2\xe0\xa0\xf0\x90\x80\xed\xa0\x80\xed\xb0\x80b",
+		"num-zero":                json.Number("0"),
+		"num-neg-zero":            json.Number("-0"),
+		"num-max-safe":            json.Number("9007199254740991"),
+		"num-min-safe":            json.Number("-9007199254740991"),
+		"num-unsafe-pos":          json.Number("9007199254740992"),
+		"num-unsafe-neg":          json.Number("-9007199254740992"),
+		"num-huge":                json.Number("99999999999999999999"),
+		"num-float-dot":           json.Number("1.0"),
+		"num-float-exp":           json.Number("1e3"),
+		"num-float-neg-exp":       json.Number("-1E-2"),
+		"unsupported-int":         42,
+		"unsupported-float64":     1.5,
+		"empty-slice":             []interface{}{},
+		"nil-slice":               []interface{}(nil),
+		"empty-map":               map[string]interface{}{},
+		"nil-map":                 map[string]interface{}(nil),
+		"depth-128":               deep128,
+		"depth-129":               deep129,
+		"map-cycle":               mapCycle,
+		"slice-cycle":             sliceCycle,
+		"float-before-deep129":    map[string]interface{}{"a": json.Number("1.5"), "z": deep129},
+		"float-before-cycle":      map[string]interface{}{"a": json.Number("1.5"), "z": mapCycle},
+		"unsafe-before-deep129":   map[string]interface{}{"a": json.Number("9007199254740992"), "z": deep129},
+		"unsupp-before-deep129":   map[string]interface{}{"a": 42, "z": deep129},
+		"slice-float-before-deep": []interface{}{json.Number("1.5"), deep129},
+		"unsafe-before-float":     map[string]interface{}{"b": json.Number("1.5"), "a": json.Number("9007199254740992")},
+		"special-path-keys": map[string]interface{}{
+			"":               json.Number("1"),
+			"a.b":            json.Number("2"),
+			"a[0]":           json.Number("3"),
+			"a\nb\x1b\u009b": json.Number("1.5"),
+			"z\u2028\u2029":  json.Number("4"),
+		},
+		"utf16-order-and-invalid-utf8-keys": map[string]interface{}{
+			"\uFFFF":        "max",
+			"\uE000":        "pua",
+			"\U0001F600":    "emoji",
+			"\uD7FF":        "low",
+			"a\xff":         "bad1",
+			"a\xed\xa0\x80": "bad2",
+			"a":             "ascii",
+		},
+		"capsule-local-only-with-float-and-cycle": map[string]interface{}{
+			"format_version":      "4",
+			"canonicalization_id": "jcs",
+			"capsule_id":          json.Number("1.5"),
+			"signature":           mapCycle,
+			"key_id":              42,
+			"payload":             map[string]interface{}{"k": "v", "n": json.Number("-0")},
+		},
+		"capsule-sha384": map[string]interface{}{
+			"format_version":      "4",
+			"canonicalization_id": "jcs",
+			"digest_alg":          "SHA-384",
+			"signature":           "ignored",
+			"key_id":              "ignored",
+			"capsule_id":          "ignored",
+			"payload":             []interface{}{json.Number("1"), true, nil, "é"},
+		},
+		"capsule-explicit-sha256-refused": map[string]interface{}{
+			"format_version":      "4",
+			"canonicalization_id": "jcs",
+			"digest_alg":          "SHA-256",
+		},
+		"capsule-deep129-in-payload": map[string]interface{}{
+			"format_version":      "4",
+			"canonicalization_id": "jcs",
+			"payload":             deep129,
+		},
+		"capsule-float-before-deep129": map[string]interface{}{
+			"format_version":      "4",
+			"canonicalization_id": "jcs",
+			"a":                   json.Number("1.5"),
+			"z":                   deep129,
+		},
+		"oversized-70k-string": strings.Repeat("x", 70_000),
+	}
+}
+
+func sameUTF16(a, b string) bool {
+	return slices.Equal(utf16.Encode([]rune(a)), utf16.Encode([]rune(b)))
+}
+
+func buildFuzzTree(data []byte) interface{} {
+	pos := 0
+	next := func() byte {
+		if pos >= len(data) {
+			return 0
+		}
+		b := data[pos]
+		pos++
+		return b
+	}
+	nextStr := func() string {
+		n := int(next() % 12)
+		if pos+n > len(data) {
+			n = len(data) - pos
+		}
+		raw := data[pos : pos+n]
+		pos += n
+		return string(raw)
+	}
+	var build func(depth int) interface{}
+	build = func(depth int) interface{} {
+		if depth >= 132 || pos >= len(data) {
+			return nil
+		}
+		tag := next() % 11
+		switch tag {
+		case 0:
+			return nil
+		case 1:
+			return next()%2 == 0
+		case 2:
+			return nextStr()
+		case 3:
+			switch next() % 8 {
+			case 0:
+				return json.Number("-0")
+			case 1:
+				return json.Number("0")
+			case 2:
+				return json.Number("9007199254740991")
+			case 3:
+				return json.Number("-9007199254740991")
+			case 4:
+				return json.Number("9007199254740992")
+			case 5:
+				return json.Number("-9007199254740992")
+			case 6:
+				return json.Number("1.5")
+			default:
+				return json.Number(strconv.FormatInt(int64(int8(next())), 10))
+			}
+		case 4:
+			n := int(next() % 5)
+			out := make([]interface{}, n)
+			for i := range n {
+				out[i] = build(depth + 1)
+			}
+			return out
+		case 5, 6:
+			n := int(next() % 6)
+			m := make(map[string]interface{}, n)
+			for range n {
+				k := nextStr()
+				v := build(depth + 1)
+				collides := false
+				for existing := range m {
+					if existing != k && sameUTF16(k, existing) {
+						collides = true
+						break
+					}
+				}
+				if !collides {
+					m[k] = v
+				}
+			}
+			return m
+		case 7:
+			d := 126 + int(next()%5)
+			return buildNested(d, next()%2 == 0, build(depth+1))
+		case 8:
+			m := map[string]interface{}{
+				"format_version":      "4",
+				"canonicalization_id": "jcs",
+				"capsule_id":          build(depth + 1),
+				"signature":           build(depth + 1),
+				"key_id":              build(depth + 1),
+				"payload":             build(depth + 1),
+			}
+			if next()%3 == 0 {
+				m["digest_alg"] = "SHA-384"
+			}
+			return m
+		case 9:
+			keys := []string{"", "a.b", "a[0]", "a\nb\x1b", "a\u2028", "\uD7FF", "\U0001F600", "\uE000", "\uFFFF", "x\xffy"}
+			k := keys[int(next())%len(keys)]
+			return map[string]interface{}{k: build(depth + 1)}
+		default:
+			return int(next())
+		}
+	}
+	return build(0)
+}
+
+func main() {
+	edges := buildEdgeCases()
+	scanner := bufio.NewScanner(os.Stdin)
+	scanner.Buffer(make([]byte, 0, 1024*1024), 64*1024*1024)
+	w := bufio.NewWriterSize(os.Stdout, 64*1024)
+
+	writeResp := func(resp response) {
+		b, err := json.Marshal(resp)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "marshal response: %v\n", err)
+			os.Exit(1)
+		}
+		_, _ = w.Write(b)
+		_ = w.WriteByte('\n')
+		_ = w.Flush()
+	}
+
+	for scanner.Scan() {
+		var req request
+		if err := json.Unmarshal(scanner.Bytes(), &req); err != nil {
+			writeResp(response{Err: err.Error()})
+			continue
+		}
+		switch req.Mode {
+		case "json":
+			raw, err := base64.StdEncoding.DecodeString(req.Raw)
+			if err != nil {
+				writeResp(response{Err: err.Error()})
+				continue
+			}
+			dec := json.NewDecoder(bytes.NewReader(raw))
+			dec.UseNumber()
+			var v interface{}
+			if err := dec.Decode(&v); err != nil {
+				writeResp(response{Err: err.Error()})
+				continue
+			}
+			writeResp(response{Res: evalReleased(v)})
+		case "tree":
+			raw, err := base64.StdEncoding.DecodeString(req.Raw)
+			if err != nil {
+				writeResp(response{Err: err.Error()})
+				continue
+			}
+			writeResp(response{Res: evalReleased(buildFuzzTree(raw))})
+		case "edge_names":
+			names := make([]string, 0, len(edges))
+			for k := range edges {
+				names = append(names, k)
+			}
+			writeResp(response{Names: names})
+		case "edge":
+			v, ok := edges[req.Name]
+			if !ok {
+				writeResp(response{Err: "unknown edge case: " + req.Name})
+				continue
+			}
+			writeResp(response{Res: evalReleased(v)})
+		case "file_walk":
+			data, err := os.ReadFile(req.Path)
+			if err != nil {
+				writeResp(response{Err: err.Error()})
+				continue
+			}
+			dec := json.NewDecoder(bytes.NewReader(data))
+			dec.UseNumber()
+			var v interface{}
+			if err := dec.Decode(&v); err != nil {
+				writeResp(response{Err: err.Error()})
+				continue
+			}
+			var extra interface{}
+			if err := dec.Decode(&extra); err != io.EOF {
+				writeResp(response{Err: fmt.Sprintf("trailing token: %v", err)})
+				continue
+			}
+			var nodes []walkNodeResult
+			var walk func(cur interface{}, label string, depth int)
+			walk = func(cur interface{}, label string, depth int) {
+				nodes = append(nodes, walkNodeResult{Label: label, Res: evalReleased(cur)})
+				if depth >= 6 {
+					return
+				}
+				switch x := cur.(type) {
+				case map[string]interface{}:
+					ks := make([]string, 0, len(x))
+					for k := range x {
+						ks = append(ks, k)
+					}
+					slices.SortFunc(ks, cmp.Compare)
+					for _, k := range ks {
+						walk(x[k], label+"."+k, depth+1)
+					}
+				case []interface{}:
+					for i, elem := range x {
+						if i >= 8 {
+							break
+						}
+						walk(elem, fmt.Sprintf("%s[%d]", label, i), depth+1)
+					}
+				}
+			}
+			walk(v, req.Path, 0)
+			writeResp(response{Nodes: nodes})
+		default:
+			writeResp(response{Err: "unknown mode: " + req.Mode})
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		fmt.Fprintf(os.Stderr, "scan: %v\n", err)
+		os.Exit(1)
+	}
+}
+`

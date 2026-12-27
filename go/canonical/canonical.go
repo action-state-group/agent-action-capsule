@@ -239,13 +239,16 @@ const (
 )
 
 var (
-	errTooDeep = errors.New("value is nested too deeply or contains itself")
-	jcsPool    = sync.Pool{
+	jcsPool = sync.Pool{
 		New: func() any {
 			return &jcsScratch{buf: make([]byte, 0, 512), keys: make([]string, 0, 32)}
 		},
 	}
 )
+
+func newTooDeepError() error {
+	return errors.New("value is nested too deeply or contains itself")
+}
 
 type jcsScratch struct {
 	buf  []byte
@@ -311,10 +314,7 @@ func appendJCSString(dst []byte, s string) []byte {
 	return append(dst, '"')
 }
 
-func writeJCSObject(st *jcsScratch, tv map[string]interface{}, depth int, skipCapsuleLocal bool) error {
-	if depth >= MaxNestingDepth {
-		return errTooDeep
-	}
+func writeJCSObject(st *jcsScratch, tv map[string]interface{}, skipCapsuleLocal bool) error {
 	if len(tv) == 0 {
 		st.buf = append(st.buf, '{', '}')
 		return nil
@@ -338,10 +338,7 @@ func writeJCSObject(st *jcsScratch, tv map[string]interface{}, depth int, skipCa
 		k := st.keys[i]
 		st.buf = appendJCSString(st.buf, k)
 		st.buf = append(st.buf, ':')
-		if err := writeJCSValue(st, tv[k], depth+1); err != nil {
-			if err == errTooDeep {
-				return err
-			}
+		if err := writeJCSValue(st, tv[k]); err != nil {
 			return under(err, keyStep(k))
 		}
 	}
@@ -351,7 +348,7 @@ func writeJCSObject(st *jcsScratch, tv map[string]interface{}, depth int, skipCa
 	return nil
 }
 
-func writeJCSValue(st *jcsScratch, v interface{}, depth int) error {
+func writeJCSValue(st *jcsScratch, v interface{}) error {
 	if v == nil {
 		st.buf = append(st.buf, "null"...)
 		return nil
@@ -380,25 +377,19 @@ func writeJCSValue(st *jcsScratch, v interface{}, depth int) error {
 		st.buf = append(st.buf, tv...)
 		return nil
 	case []interface{}:
-		if depth >= MaxNestingDepth {
-			return errTooDeep
-		}
 		st.buf = append(st.buf, '[')
 		for i, x := range tv {
 			if i > 0 {
 				st.buf = append(st.buf, ',')
 			}
-			if err := writeJCSValue(st, x, depth+1); err != nil {
-				if err == errTooDeep {
-					return err
-				}
+			if err := writeJCSValue(st, x); err != nil {
 				return under(err, "["+strconv.Itoa(i)+"]")
 			}
 		}
 		st.buf = append(st.buf, ']')
 		return nil
 	case map[string]interface{}:
-		return writeJCSObject(st, tv, depth, false)
+		return writeJCSObject(st, tv, false)
 	default:
 		return fmt.Errorf("unsupported type %T in JCS serialization", v)
 	}
@@ -441,16 +432,6 @@ func under(err error, step string) error {
 	return err
 }
 
-func encodeJCS(st *jcsScratch, v interface{}) error {
-	if err := writeJCSValue(st, v, 0); err != nil {
-		if err != errTooDeep && TooDeep(v) {
-			return errTooDeep
-		}
-		return under(err, "$")
-	}
-	return nil
-}
-
 func digestBytes(b []byte, alg string) (string, error) {
 	switch alg {
 	case DigestAlgSHA256:
@@ -472,10 +453,13 @@ func digestBytes(b []byte, alg string) (string, error) {
 // itself (only a value built in Go can), is an error rather than a stack
 // overflow.
 func JCS(v interface{}) ([]byte, error) {
+	if TooDeep(v) {
+		return nil, newTooDeepError()
+	}
 	st := jcsPool.Get().(*jcsScratch)
 	defer putJCSScratch(st)
-	if err := encodeJCS(st, v); err != nil {
-		return nil, err
+	if err := writeJCSValue(st, v); err != nil {
+		return nil, under(err, "$")
 	}
 	out := make([]byte, len(st.buf))
 	copy(out, st.buf)
@@ -489,10 +473,13 @@ func JSONDigest(v interface{}) (string, error) {
 
 // JSONDigestUnder computes JSON-DIGEST under alg, SHA-256 or SHA-384.
 func JSONDigestUnder(v interface{}, alg string) (string, error) {
+	if TooDeep(v) {
+		return "", newTooDeepError()
+	}
 	st := jcsPool.Get().(*jcsScratch)
 	defer putJCSScratch(st)
-	if err := encodeJCS(st, v); err != nil {
-		return "", err
+	if err := writeJCSValue(st, v); err != nil {
+		return "", under(err, "$")
 	}
 	return digestBytes(st.buf, alg)
 }
@@ -521,16 +508,14 @@ func ComputeCapsuleID(capsule map[string]interface{}) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	for k, val := range capsule {
+		if k != "capsule_id" && !LocalOnlyFields[k] && tooDeep(val, 1) {
+			return "", newTooDeepError()
+		}
+	}
 	st := jcsPool.Get().(*jcsScratch)
 	defer putJCSScratch(st)
-	if err := writeJCSObject(st, capsule, 0, true); err != nil {
-		if err != errTooDeep {
-			for k, val := range capsule {
-				if k != "capsule_id" && !LocalOnlyFields[k] && tooDeep(val, 1) {
-					return "", errTooDeep
-				}
-			}
-		}
+	if err := writeJCSObject(st, capsule, true); err != nil {
 		return "", under(err, "$")
 	}
 	return digestBytes(st.buf, digestAlg)
