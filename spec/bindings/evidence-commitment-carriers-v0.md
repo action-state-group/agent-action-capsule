@@ -103,7 +103,9 @@ that site. Octets taken from a Nostr event's `content`
 (§5.3) were not fetched from any address, so the address cannot be resolved from them; a reader that
 fetches the same octets from the event's `r` URI resolves against that URI. The `r` tag alone is not
 a base: whoever republishes the event chooses it. The same holds for any reader that has the octets
-and no address they were served at.
+and no address they were served at. A file read from a relative address counts only as far as the
+signed commitment commits to it, for example by a digest of the file's bytes (`lcap.policy_digest`
+beside `lcap.policy_uri`): an address alone shows nothing about what is served there.
 
 **Signing.** The signed octets are the commitment without `sig`, in JCS (RFC 8785). The signature
 is Ed25519 (RFC 8032) over them, verified under the key in `spki` with strict Ed25519 as the

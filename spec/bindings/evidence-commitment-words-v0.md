@@ -7,7 +7,7 @@ changes no format, and nothing here is part of the signed file. The carriers are
 Agent Evidence Request draft.
 
 The lines say "the responder", as the carriers text does. A page may put its own word for that party
-in its place (the ARD demo says "the seller").
+in its place (a shop page may say "the seller").
 
 | Item | What you can ask for | What it shows and does not show |
 |---|---|---|
