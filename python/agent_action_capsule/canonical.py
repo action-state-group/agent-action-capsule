@@ -5,7 +5,7 @@ JSON-DIGEST is ``HEX(SHA-256(JCS(v)))`` using plain RFC 8785 JCS.
 
 This module implements JCS for the value domain the profile permits: strings,
 booleans, null, integers, arrays, and objects. The profile forbids JSON
-floating-point numbers in any digest-bearing field (§5.1: "Monetary and quantity
+floating-point numbers in any digest-bearing field (§2: "Monetary and quantity
 values ... MUST be exact decimal strings, never JSON floating-point numbers"), so
 a float reaching the serializer is a producer error and is rejected here rather
 than serialized by a best-effort number algorithm.
@@ -55,12 +55,12 @@ LOCAL_ONLY_FIELDS = ("signature", "key_id")
 # different digests from the same bytes. §5.1 already mandates exact decimal
 # STRINGS for monetary/quantity values; this bound additionally catches ANY
 # other integer outside the safe range in a digest-bearing position; the -05
-# text states this bound alongside the float prohibition (§5.1).
+# text states this bound alongside the float prohibition (§2).
 MAX_SAFE_INTEGER = 2**53 - 1  # 9007199254740991
 
 
 class FloatInDigestError(ValueError):
-    """A JSON float reached a digest-bearing field. §5.1 forbids this."""
+    """A JSON float reached a digest-bearing field. §2 forbids this."""
 
 
 class UnsafeIntegerError(ValueError):
@@ -239,7 +239,7 @@ def _jcs_value(v: Any) -> str:
         return str(v)
     if isinstance(v, float):
         raise FloatInDigestError(
-            "JSON floating-point value in a digest-bearing field; §5.1 requires "
+            "JSON floating-point value in a digest-bearing field; §2 requires "
             "exact decimal strings for monetary/quantity values"
         )
     if isinstance(v, list):

@@ -104,20 +104,20 @@ func TestJCSNegativeZeroIsZero(t *testing.T) {
 // A refused number is named by its path from the serialized value.
 func TestARefusedNumberNamesItsPath(t *testing.T) {
 	for want, value := range map[string]any{
-		"float at $.a.b[1]: §5.1 forbids floating-point values in digest-bearing fields": map[string]any{
+		"float at $.a.b[1]: §2 forbids floating-point values in digest-bearing fields": map[string]any{
 			"a": map[string]any{"b": []any{json.Number("1"), json.Number("2.5")}},
 		},
 		// A name that would read as another path, or break the line, is quoted.
-		`float at $["a.b"]: §5.1 forbids floating-point values in digest-bearing fields`:  map[string]any{"a.b": json.Number("1.5")},
-		`float at $["a[0]"]: §5.1 forbids floating-point values in digest-bearing fields`: map[string]any{"a[0]": json.Number("1.5")},
-		`float at $[""]: §5.1 forbids floating-point values in digest-bearing fields`:     map[string]any{"": json.Number("1.5")},
-		`float at $["a\nb\u001b\u009b"]: §5.1 forbids floating-point values in digest-bearing fields`: map[string]any{
+		`float at $["a.b"]: §2 forbids floating-point values in digest-bearing fields`:  map[string]any{"a.b": json.Number("1.5")},
+		`float at $["a[0]"]: §2 forbids floating-point values in digest-bearing fields`: map[string]any{"a[0]": json.Number("1.5")},
+		`float at $[""]: §2 forbids floating-point values in digest-bearing fields`:     map[string]any{"": json.Number("1.5")},
+		`float at $["a\nb\u001b\u009b"]: §2 forbids floating-point values in digest-bearing fields`: map[string]any{
 			"a\nb\x1b\u009b": json.Number("1.5"),
 		},
-		`float at $["a\u2028b\u2029"]: §5.1 forbids floating-point values in digest-bearing fields`: map[string]any{
+		`float at $["a\u2028b\u2029"]: §2 forbids floating-point values in digest-bearing fields`: map[string]any{
 			"a\u2028b\u2029": json.Number("1.5"),
 		},
-		"float at $: §5.1 forbids floating-point values in digest-bearing fields": json.Number("1.5"),
+		"float at $: §2 forbids floating-point values in digest-bearing fields": json.Number("1.5"),
 		"unsafe integer at $[0].n: outside ±9007199254740991 (§5.1)": []any{
 			map[string]any{"n": json.Number("9007199254740993")},
 		},

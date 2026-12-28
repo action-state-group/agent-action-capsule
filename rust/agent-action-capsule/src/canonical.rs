@@ -61,7 +61,7 @@ impl fmt::Display for CanonicalError {
         match self {
             CanonicalError::Float(path) => write!(
                 f,
-                "float at {path}: §5.1 forbids floating-point values in digest-bearing fields"
+                "float at {path}: §2 forbids floating-point values in digest-bearing fields"
             ),
             CanonicalError::UnsafeInt(path) => write!(
                 f,

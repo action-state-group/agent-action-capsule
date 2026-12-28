@@ -661,7 +661,7 @@ def _verify(capsule, findings, index, registries) -> VerificationResult:
     if "constraints" in capsule and not isinstance(capsule["constraints"], list):
         findings.append(Finding("constraints_not_array", "constraints MUST be an array when present (§8.1)", check=1))
     for p in _number_paths(capsule, _is_float, _MAX_PATH_FINDINGS, _MAX_PATH_CHARS):
-        findings.append(Finding("float_in_digest_field", f"floating-point value at {p}; §5.1 forbids it", check=1))
+        findings.append(Finding("float_in_digest_field", f"floating-point value at {p}; §2 forbids it", check=1))
     for p in _number_paths(capsule, _is_unsafe_int, _MAX_PATH_FINDINGS, _MAX_PATH_CHARS):
         findings.append(Finding(
             "unsafe_integer_in_digest_field",

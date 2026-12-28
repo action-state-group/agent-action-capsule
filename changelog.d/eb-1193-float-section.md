@@ -1,0 +1,1 @@
+- The floating-point refusal cites §2 of the draft, not §5.1, in Go, Python, TypeScript and Rust (#1193).

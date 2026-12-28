@@ -119,6 +119,6 @@ def test_a_shared_subvalue_is_walked_each_time():
     shared = [0.5]
     found = number_findings(verify({"a": shared, "b": {"c": shared}}))
     assert [f.detail for f in found] == [
-        "floating-point value at a[0]; §5.1 forbids it",
-        "floating-point value at b.c[0]; §5.1 forbids it",
+        "floating-point value at a[0]; §2 forbids it",
+        "floating-point value at b.c[0]; §2 forbids it",
     ]

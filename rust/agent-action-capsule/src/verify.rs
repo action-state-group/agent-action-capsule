@@ -676,7 +676,7 @@ fn verify_indexed(
     for p in float_paths_limited(capsule, MAX_PATH_FINDINGS, MAX_PATH_CHARS) {
         findings.push(mkf(
             "float_in_digest_field",
-            &format!("floating-point value at {p}; §5.1 forbids it"),
+            &format!("floating-point value at {p}; §2 forbids it"),
             Some(1),
             "error",
         ));

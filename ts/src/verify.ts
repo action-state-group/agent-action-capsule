@@ -615,7 +615,7 @@ async function class1(
   ))
     add(
       "float_in_digest_field",
-      `floating-point value at ${path}; §5.1 forbids it`,
+      `floating-point value at ${path}; §2 forbids it`,
       1,
     );
   for (const path of pathFind(

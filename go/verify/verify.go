@@ -672,7 +672,7 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 	for _, p := range numberPaths(capsule, canonical.IsFloat, maxPathFindings, maxPathChars) {
 		findings = append(findings, Finding{
 			Code:     "float_in_digest_field",
-			Detail:   fmt.Sprintf("floating-point value at %s; §5.1 forbids it", p),
+			Detail:   fmt.Sprintf("floating-point value at %s; §2 forbids it", p),
 			Severity: "error", Check: mkCheck(1),
 		})
 	}

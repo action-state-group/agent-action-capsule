@@ -157,8 +157,12 @@ type errInfo struct {
 	Path []byte `json:"path,omitempty"`
 }
 
-func errInfoEqual(a, b errInfo) bool {
-	return a.Kind == b.Kind && bytes.Equal(a.Text, b.Text) && bytes.Equal(a.Path, b.Path)
+// errInfoEqual compares this package's error with the released module's. The
+// one difference allowed: the released float refusal cites §5.1, where the rule
+// is in §2 of the draft (#1193).
+func errInfoEqual(got, released errInfo) bool {
+	text := bytes.Replace(released.Text, []byte("§5.1 forbids floating-point"), []byte("§2 forbids floating-point"), 1)
+	return got.Kind == released.Kind && bytes.Equal(got.Text, text) && bytes.Equal(got.Path, released.Path)
 }
 
 type canonResult struct {

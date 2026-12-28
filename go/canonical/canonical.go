@@ -10,7 +10,7 @@
 // instead. Every value it does accept is serialized exactly as RFC 8785
 // specifies (negative zero included, written "0").
 //
-// The profile forbids JSON floating-point numbers in any digest-bearing field (§5.1);
+// The profile forbids JSON floating-point numbers in any digest-bearing field (§2);
 // a float reaching the serializer is a producer error and is rejected.
 // Integers outside the ±(2^53−1) JS-safe range are also rejected (digest-reproducibility
 // hazard across ECMAScript-Number-based readers).
@@ -114,7 +114,7 @@ var LocalOnlyFields = map[string]bool{
 type FloatError struct{ Path string }
 
 func (e *FloatError) Error() string {
-	return fmt.Sprintf("float at %s: §5.1 forbids floating-point values in digest-bearing fields", e.Path)
+	return fmt.Sprintf("float at %s: §2 forbids floating-point values in digest-bearing fields", e.Path)
 }
 
 // UnsafeIntError is returned when an integer exceeds ±MaxSafeInteger.
