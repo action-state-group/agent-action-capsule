@@ -1,0 +1,1 @@
+- Go: `witness.ParseSignedCheckpointWithKeys`, and the bundle verifier's draft -01 read, take a checkpoint's time only from the claim named exactly `issued_at`. A further signed claim named `ISSUED_AT` was read as the time, which changed the checkpoint digest (#1232).

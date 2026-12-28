@@ -57,6 +57,10 @@ func HasUnprotectedHeader(statement []byte) bool {
 	return !bytes.Equal(parts[1], []byte{0xa0})
 }
 
+// exactNames decodes a claim into a field by its exact name only: the default
+// matches without regard to case, so a signed ISSUED_AT was read as issued_at.
+var exactNames, _ = cbor.DecOptions{FieldNameMatching: cbor.FieldNameMatchingCaseSensitive}.DecMode()
+
 // ParseSignedCheckpoint reads a CLL COSE checkpoint statement and verifies it
 // under its own key (the protected kid). It proves which key signed the
 // statement, not who holds that key.
@@ -88,7 +92,7 @@ func ParseSignedCheckpointWithKeys(statement []byte, trusted []checkpoint.Truste
 	var claims struct {
 		IssuedAt string `cbor:"issued_at"`
 	}
-	if err := cbor.Unmarshal(message.Payload, &claims); err != nil || claims.IssuedAt == "" {
+	if err := exactNames.Unmarshal(message.Payload, &claims); err != nil || claims.IssuedAt == "" {
 		return SignedCheckpoint{}, fmt.Errorf("checkpoint issued_at is unreadable")
 	}
 	return SignedCheckpoint{
