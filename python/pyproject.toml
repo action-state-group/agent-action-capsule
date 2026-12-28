@@ -57,8 +57,9 @@ anchor = ["scitt-cose>=0.6.0"]
 # `mmr-profile-01` leaf a Bundle may name (scripts/check_released_cll.py tests the floor); 0.16.0 was the first release that returns the claims of a checkpoint refused only for claims out of key order. Not a core
 # dependency: checkpointed-local-log itself depends on this package.
 # >=0.23.0: the named read of a draft -01 checkpoint, without which this package cannot label one.
+# >=0.24.0: below it one Bundle could get two verdicts by installed version.
 # <0.25: a later minor may change what a verifier reports.
-bundle = ["checkpointed-local-log>=0.23.0,<0.25"]
+bundle = ["checkpointed-local-log>=0.24.0,<0.25"]
 
 [project.scripts]
 agent-action-capsule = "agent_action_capsule.cli:main"

@@ -1,1 +1,1 @@
-- Go: requires `github.com/action-state-group/checkpointed-local-log/go` v0.18.0 (was v0.17.0), and with it `github.com/fxamacker/cbor/v2` v2.10.0. Its verifiers refuse more: claims out of order, an empty `iss` or `sub`, a checkpoint in another encoding and a claim name that is not text.
+- Go: requires `github.com/action-state-group/checkpointed-local-log/go` v0.18.0 (was v0.17.0), and with it `github.com/fxamacker/cbor/v2` v2.10.0. Below that floor one Bundle could get two verdicts by installed version.

@@ -47,8 +47,7 @@ membership is withheld as `membership_verifier_unavailable`, never a pass. Build
 (`buildEvidenceBundle`, which throws its usual `BundleBuildError`, and `proofSourceFromCll`),
 `verifyRetainedHead` and `verifyParentLogWitness` throw an error that names the peer; the
 last three throw `CllUnavailableError`. To check
-certificates and checkpoints, explicitly install a compatible CLL (0.17.0 or
-0.18.0; 0.18.0 refuses more checkpoints):
+certificates and checkpoints, explicitly install a compatible CLL (0.18.x):
 
 ```bash
 npm install @action-state-group/agent-action-capsule @action-state-group/cll@0.18.0

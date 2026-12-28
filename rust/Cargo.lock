@@ -183,9 +183,9 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "checkpointed-local-log"
-version = "0.18.0"
+version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "00c1e8ef966382c546f690539c3da8b45724a13763c87eb22cb5b2f3fc43bdcb"
+checksum = "807739451194e22f8a162f86bd922bec0a82bb723087bad340029855481c5f1d"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
