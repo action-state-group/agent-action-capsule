@@ -40,6 +40,7 @@ from .disclosure_envelope import (
     MATCH,
     MISMATCH,
     NO_COMMITTED_DIGEST,
+    _commitment_finding,
     _committed_digest,
 )
 from .registries import DISCLOSURE_ELIGIBLE_FIELDS
@@ -1669,6 +1670,10 @@ def _verify_disclosures(raw: Any, records: Mapping[str, Mapping[str, Any]]) -> l
             stored = _committed_digest(record, path)
             if not isinstance(stored, str) or not _HEX64.fullmatch(stored):
                 findings.append(DisclosureResult(capsule_id, member, NO_COMMITTED_DIGEST))
+                continue
+            refused = _commitment_finding(record, member, value)
+            if refused:
+                findings.append(DisclosureResult(capsule_id, member, refused))
                 continue
             try:
                 computed = hashlib.sha256(jcs(value)).hexdigest()

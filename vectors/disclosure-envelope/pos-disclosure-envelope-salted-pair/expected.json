@@ -1,0 +1,27 @@
+{
+  "description": "a marked field disclosed as its salted pair matches",
+  "kind": "positive",
+  "ok": true,
+  "capsule": {
+    "ok": true,
+    "derived": {
+      "effect_mode": "confirmed",
+      "attestation_mode": "self_attested",
+      "ledger_mode": "standalone"
+    },
+    "capsule_id_recomputed": "7d7544e9259b48bc186715cd39c130490d4cb573115611e1907d32bd7cfd0e94",
+    "findings": []
+  },
+  "disclosures_checked": 1,
+  "disclosures_matched": 1,
+  "disclosure_findings": [
+    {
+      "member": "agent_input",
+      "code": "disclosure_match"
+    }
+  ],
+  "provenance": "spec-derived",
+  "canonical_preimages": {
+    "capsule_id": "{\"action_id\":\"po-001\",\"action_type\":\"decide\",\"assurance\":{\"attestation_mode\":\"self_attested\",\"effect_mode\":\"confirmed\",\"ledger_mode\":\"standalone\"},\"canonicalization_id\":\"jcs\",\"developer\":\"agent@v1\",\"disposition\":{\"approver\":\"human\",\"decision\":\"accept\",\"human_disposed\":true},\"effect\":{\"effect_attestation\":\"gate_executed\",\"irreversibility_class\":\"two_way\",\"response_digest\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"status\":\"confirmed\",\"type\":\"write_order\"},\"format_version\":\"4\",\"model_attestation\":{\"compute_attestation\":{\"agent_input_commitment\":\"salted-pair/1\",\"agent_input_digest\":\"8f6401317ada78a60df3d5e3ca394937d88d572c8e8ab8dd92cdaefdcdfc6427\"}},\"operator\":\"ACME-CO\",\"spec_version\":\"draft-mih-scitt-agent-action-capsule-04\",\"timestamp\":\"2026-06-13T00:00:00Z\"}"
+  }
+}

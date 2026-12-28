@@ -8,6 +8,7 @@ import {
   setMember,
   type ParsedJson,
 } from "./json.js";
+import { commitmentMark, isSaltedPair } from "./disclosure-commitment.js";
 import { compareCodePoints, resolveDisclosurePath } from "./disclosure-path.js";
 import { disclosureEligibleFields } from "./registries.js";
 import { MAX_NESTING_DEPTH } from "./nesting.js";
@@ -15,6 +16,10 @@ import { verifyClass1Outcome, type VerificationResult } from "./verify.js";
 
 export const DISCLOSURE_MATCH = "disclosure_match";
 export const DISCLOSURE_MISMATCH = "disclosure_mismatch";
+/** A member under a commitment mark this reader does not know: not compared. */
+export const DISCLOSURE_UNCHECKED = "disclosure_unchecked";
+/** The mark of a digest taken over a `{salt, value}` pair (registry section 10). */
+export const COMMITMENT_SALTED_PAIR = "salted-pair/1";
 export const DISCLOSURE_INELIGIBLE_FIELD = "disclosure_ineligible_field";
 export const DISCLOSURE_NO_COMMITTED_DIGEST = "disclosure_no_committed_digest";
 
@@ -155,6 +160,13 @@ export async function buildDisclosureEnvelope(
       throw new Error(`${DISCLOSURE_NO_COMMITTED_DIGEST}: ${member}`);
     }
     const value = copies.get(member);
+    const mark = commitmentMark(sealed ?? capsule, member);
+    if (mark !== undefined && mark !== COMMITMENT_SALTED_PAIR) {
+      throw new Error(`${DISCLOSURE_UNCHECKED}: ${member}`);
+    }
+    if (mark !== undefined && !isSaltedPair(value)) {
+      throw new Error(`${DISCLOSURE_MISMATCH}: ${member}`);
+    }
     let computed: string | undefined;
     try {
       if (value !== undefined) computed = await jsonDigest(value);
@@ -220,6 +232,15 @@ export async function verifyDisclosureEnvelope(
           : resolveDisclosurePath(capsuleObject, path);
       if (typeof committed !== "string" || !/^[0-9a-f]{64}$/u.test(committed)) {
         findings.push({ member, code: DISCLOSURE_NO_COMMITTED_DIGEST });
+        continue;
+      }
+      const mark = commitmentMark(capsuleObject, member);
+      if (mark !== undefined && mark !== COMMITMENT_SALTED_PAIR) {
+        findings.push({ member, code: DISCLOSURE_UNCHECKED });
+        continue;
+      }
+      if (mark !== undefined && !isSaltedPair(value)) {
+        findings.push({ member, code: DISCLOSURE_MISMATCH });
         continue;
       }
       let matches: boolean | undefined = false;

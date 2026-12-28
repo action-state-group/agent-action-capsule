@@ -1,4 +1,5 @@
 import type { MmrRangeProof, MmrTree } from "@action-state-group/cll";
+import { commitmentMark, isSaltedPair } from "./disclosure-commitment.js";
 import {
   CllLeafFormatError,
   loadCll,
@@ -56,6 +57,8 @@ import {
   DISCLOSURE_INELIGIBLE_FIELD,
   DISCLOSURE_MATCH,
   DISCLOSURE_MISMATCH,
+  DISCLOSURE_UNCHECKED,
+  COMMITMENT_SALTED_PAIR,
   DISCLOSURE_NO_COMMITTED_DIGEST,
 } from "./disclosure-envelope.js";
 import { resolveDisclosurePath } from "./disclosure-path.js";
@@ -2269,6 +2272,21 @@ async function disclosures(
         });
         continue;
       }
+      const mark = commitmentMark(record, member);
+      if (
+        mark !== undefined &&
+        (mark !== COMMITMENT_SALTED_PAIR || !isSaltedPair(members[member]))
+      ) {
+        findings.push({
+          capsuleId: id,
+          member,
+          status:
+            mark === COMMITMENT_SALTED_PAIR
+              ? DISCLOSURE_MISMATCH
+              : DISCLOSURE_UNCHECKED,
+        });
+        continue;
+      }
       let status: string | undefined = DISCLOSURE_MISMATCH;
       try {
         status = await computations.attempt(async () =>
@@ -2932,7 +2950,15 @@ function resolveFromVerification(
       case DISCLOSURE_MATCH: {
         const entry = overlay[id];
         return object(entry) && Object.hasOwn(entry, field)
-          ? Object.freeze({ state: "disclosed", payload: entry[field] })
+          ? Object.freeze({
+              state: "disclosed",
+              // A marked member is disclosed as its pair; a reader reads the
+              // value inside, which the match has already checked.
+              payload:
+                commitmentMark(index.get(id), field) === undefined
+                  ? entry[field]
+                  : (entry[field] as Record<string, unknown>)["value"],
+            })
           : MISMATCHED;
       }
       case DISCLOSURE_MISMATCH:

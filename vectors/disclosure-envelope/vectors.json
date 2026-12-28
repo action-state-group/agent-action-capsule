@@ -1,7 +1,7 @@
 {
   "format_version": "1",
   "spec": "draft-mih-scitt-agent-action-capsule-disclosure-envelope-00",
-  "count": 9,
+  "count": 13,
   "cases": [
     {
       "name": "neg-disclosure-envelope-ineligible",
@@ -43,6 +43,30 @@
       "name": "pos-disclosure-envelope-nested-output",
       "kind": "positive",
       "description": "DE-3 matches a nested agent_output disclosure containing objects inside an array.",
+      "provenance": "spec-derived"
+    },
+    {
+      "name": "pos-disclosure-envelope-salted-pair",
+      "kind": "positive",
+      "description": "a marked field disclosed as its salted pair matches",
+      "provenance": "spec-derived"
+    },
+    {
+      "name": "neg-disclosure-envelope-marked-bare-value",
+      "kind": "negative",
+      "description": "a marked field disclosed as the bare value is a mismatch even when its digest equals",
+      "provenance": "spec-derived"
+    },
+    {
+      "name": "neg-disclosure-envelope-short-salt",
+      "kind": "negative",
+      "description": "a salt under 16 bytes is a mismatch even when the pair's digest equals",
+      "provenance": "spec-derived"
+    },
+    {
+      "name": "neg-disclosure-envelope-unknown-mark",
+      "kind": "negative",
+      "description": "a field under an unknown commitment mark is unchecked, not compared",
       "provenance": "spec-derived"
     },
     {

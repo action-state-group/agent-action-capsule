@@ -21,6 +21,9 @@ const (
 	Match = "disclosure_match"
 	// Mismatch: the digests differ, or the preimage cannot be digested.
 	Mismatch = "disclosure_mismatch"
+	// Unchecked is a member under a commitment mark this reader does not
+	// know: it was not compared.
+	Unchecked = "disclosure_unchecked"
 	// Ineligible: the member name is not in the disclosure-eligible registry (DE-1).
 	Ineligible = "disclosure_ineligible_field"
 	// NoCommittedDigest: the Capsule carries no 64-hex digest at the member's
@@ -100,6 +103,10 @@ func Verify(envelope interface{}, regs map[string]map[string]bool) Result {
 			result.DisclosureFindings = append(result.DisclosureFindings, Finding{member, NoCommittedDigest})
 			continue
 		}
+		if refused := CommitmentFinding(capsule, member, value); refused != "" {
+			result.DisclosureFindings = append(result.DisclosureFindings, Finding{member, refused})
+			continue
+		}
 		var computed string
 		var err error
 		computed, err = canonical.JSONDigest(value)
@@ -138,6 +145,9 @@ func Build(capsule map[string]interface{}, disclosures map[string]interface{}) (
 		stored, ok := committedDigest(capsule, path)
 		if !ok || !hex64.MatchString(stored) {
 			return nil, fmt.Errorf("%s: %s", NoCommittedDigest, member)
+		}
+		if refused := CommitmentFinding(capsule, member, value); refused != "" {
+			return nil, fmt.Errorf("%s: %s", refused, member)
 		}
 		computed, err := canonical.JSONDigest(value)
 		if err != nil || computed != stored {

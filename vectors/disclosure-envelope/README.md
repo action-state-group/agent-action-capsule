@@ -26,7 +26,9 @@ hashes carry their exact strings in `canonical_preimages`.
 The corpus covers matches for nested input and output values, objects inside
 arrays, a one-leaf nested mismatch, an ineligible member, a missing committed
 digest, both eligible fields with deterministic ordering, and an
-uncanonicalizable disclosure. A bad disclosure never changes the wrapped
+uncanonicalizable disclosure. Four cases cover the commitment marks of registry section 10:
+a marked field disclosed as its salted pair, a bare value and a short salt under
+the mark, and a mark the reader does not know. A bad disclosure never changes the wrapped
 Capsule's own Class-1 result or Capsule ID.
 
 ## Layout
