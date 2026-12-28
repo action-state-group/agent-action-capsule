@@ -298,6 +298,29 @@ governs selective disclosure of a sub-field. `capsule_id` is computed over
 `disclosures` member. See the companion draft for the full verifier checks
 (digest recomputation and comparison).
 
+### Commitment marks: a salted pair
+
+A field that may be withheld is committed in the record as `<field>_digest`:
+the `json_digest` of the object `{"salt", "value"}`, where the salt is at least
+16 random bytes in hex and new for each field of each record. The pair is kept
+outside the record. A reader who is given the pair checks it against the digest;
+without the pair the field reads as withheld. If the pair is lost, the value can
+no longer be shown.
+
+A mark in `capsule.model_attestation.compute_attestation` names that form, one
+per field. It is part of the Capsule, so `capsule_id` covers it.
+
+| Member | Value | Field it describes |
+|---|---|---|
+| `agent_input_commitment` | `"salted-pair/1"` | `agent_input_digest` |
+| `agent_output_commitment` | `"salted-pair/1"` | `agent_output_digest` |
+
+A reader follows the mark strictly. With the mark, the disclosed member is a
+`{"salt", "value"}` object and nothing else; without it, the disclosed member is
+the bare value. A withheld digest with no mark is a digest of the value itself:
+a short value can be guessed from it, and a reader that shows such a digest says
+so.
+
 ### Provisional: `agent_input` presentation types
 
 **Held for ratification; not yet registered.** The Disclosure Envelope draft
