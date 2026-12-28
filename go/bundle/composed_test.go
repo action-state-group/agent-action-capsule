@@ -265,9 +265,9 @@ func cloneCase(t *testing.T, c composedCase) (map[string]interface{}, map[string
 // test isolates the one check it targets.
 func reseal(t *testing.T, block map[string]interface{}) {
 	t.Helper()
-	// SAFETY: the committed composed block's members are an array of objects.
+	// SAFETY: members is an array of objects, as committed or as sameKeyContainer builds it.
 	for _, raw := range block["members"].([]interface{}) {
-		// SAFETY: the committed composed block's members are an array of objects.
+		// SAFETY: members is an array of objects, as committed or as sameKeyContainer builds it.
 		m := raw.(map[string]interface{})
 		if body, ok := m["bundle"]; ok {
 			digest, err := BundleDigest(body)
@@ -544,7 +544,7 @@ func TestComposedRefusalAndAbsenceMembers(t *testing.T) {
 
 func TestComposedRefusalRequestDigestMustMatch(t *testing.T) {
 	container, block := refusalAndAbsenceCase(t)
-	// SAFETY: the committed member carries refusal as set by refusalAndAbsenceCase, an object.
+	// SAFETY: refusalAndAbsenceCase sets this member's refusal to an object.
 	memberByID(block, "responder-b")["refusal"].(map[string]interface{})["request_digest"] = strings.Repeat("1", 64)
 	reseal(t, block)
 	result := verifyBlock(t, container, Options{})
@@ -631,7 +631,7 @@ func memberByIDResult(r *ComposedResult, id string) ComposedMemberResult {
 // preimage.
 func TestComposedDigestIgnoresCarriedJoinOrder(t *testing.T) {
 	_, block := cloneCase(t, composedCases(t)["join-order-pointer-absent-first"])
-	// SAFETY: the committed composed block's members are an array.
+	// SAFETY: the committed composed block's joins are an array.
 	joins := block["joins"].([]interface{})
 	// SAFETY: the committed join-order vector's second join is an object.
 	pair := joins[1].(map[string]interface{})["members"]

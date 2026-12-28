@@ -76,7 +76,7 @@ func withMembers(t *testing.T, profile string, members ...countMember) inference
 	object := func(data []byte) obj {
 		v, err := evidencerequest.DecodeJSON(data)
 		require.NoError(t, err)
-		// SAFETY: every document decoded here is a JSON object of the committed fixture.
+		// SAFETY: every document decoded here is a JSON object, from the committed fixture or encoded by the test.
 		return v.(obj)
 	}
 	encode := func(v any) []byte {

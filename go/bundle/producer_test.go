@@ -241,7 +241,7 @@ func TestBuildWholeLogRangeIsValid(t *testing.T) {
 	assert.NotContains(t, bundle["completeness"], "selection")
 	// SAFETY: the builder carries records as an array.
 	for _, record := range bundle["records"].([]interface{}) {
-		// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
+		// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey. The builder's records are objects.
 		assert.Equal(t, hex.EncodeToString(producerKey.Public().(ed25519.PublicKey)), record.(map[string]interface{})["key_id"])
 	}
 	assert.Equal(t, VerdictValid, strictVerdictOf(bundle))

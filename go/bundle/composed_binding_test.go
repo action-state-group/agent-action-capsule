@@ -354,7 +354,7 @@ func resignBinding(t *testing.T, c bindingCase, record map[string]interface{}, s
 	t.Helper()
 	input, ok := signingInput(record, "sigs")
 	require.True(t, ok)
-	// SAFETY: record is the committed binding, whose sigs is an array.
+	// SAFETY: record is the committed binding or a copy whose sigs the test rebuilt, an array either way.
 	sigs := record["sigs"].([]interface{})
 	for i, name := range signers {
 		// SAFETY: the committed binding's sigs entries are objects.
