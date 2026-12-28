@@ -1,0 +1,26 @@
+{
+  "capsule_id_recomputed": "80e51339f91bc551c650f3c3d60b906535d8d3b9cdc952d07d1f77d58a95a60b",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "dispatched_unconfirmed",
+    "ledger_mode": "standalone"
+  },
+  "description": "verdict_class errored with no effect member, claiming effect_mode confirmed: the derived mode is dispatched_unconfirmed, so the claim is an overclaim (check 7).",
+  "findings": [
+    {
+      "check": 4,
+      "code": "errored_effect_unknown",
+      "detail": "verdict_class 'errored' without an effect: whether the effect happened is not known, and it may have happened in part (\u00a75.4.2)",
+      "severity": "info"
+    },
+    {
+      "check": 7,
+      "code": "assurance_overclaim",
+      "detail": "claimed effect_mode 'confirmed' but verifier derived 'dispatched_unconfirmed' (\u00a75.3)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

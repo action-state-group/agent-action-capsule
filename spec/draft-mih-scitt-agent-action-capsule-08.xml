@@ -817,8 +817,10 @@ a failure, was not gate-confirmed; therefore <tt>effect_attestation</tt> is REQU
 underlying committed effect it reverses is correlated separately via
 the Effect Record's <tt>external_ref</tt> (<xref target="effect"/>) or the top-level
 <tt>decision_id</tt> (<xref target="identity"/>), not by a distinct <tt>effect_mode</tt>. So
-every <tt>effect.status</tt> other than <tt>planned</tt> (carved above) and the
-no-effect case (<tt>not_applicable</tt>) requires <tt>effect_attestation</tt>.</t>
+every <tt>effect.status</tt> other than <tt>planned</tt> (carved above) requires
+<tt>effect_attestation</tt>. A Capsule without an <tt>effect</tt> member has nothing to
+grade, and <tt>effect_attestation</tt> is not required of it, also when it is
+<tt>errored</tt> (<xref target="orthogonality"/>).</t>
         <t>Consumers MUST treat an unregistered or unrecognized <tt>effect_attestation</tt>
 value as no stronger than <tt>runtime_claimed</tt>; unknown values are
 informational, never a verification failure, and unknown never grades up.
@@ -1404,7 +1406,15 @@ One <tt>timeout</tt> value covers both.</t>
 effect was dispatched and may have left a partial side effect.
 <tt>not_applicable</tt> would falsely assert nothing happened, which is the
 inverse of attesting an execution that did not occur and equally
-non-conforming.</t>
+non-conforming. A producer MUST record an <tt>effect</tt> member with
+<tt>errored</tt>. For an <tt>errored</tt> Capsule that has no <tt>effect</tt> member, a
+verifier derives <tt>dispatched_unconfirmed</tt> and reports as informational
+that whether the effect happened is not known; this does not affect
+<tt>ok</tt>, and neither does an <tt>assurance.effect_mode</tt> of
+<tt>"not_applicable"</tt> that such a Capsule carries, which is no overclaim
+(check 7). A verifier MUST NOT present such a Capsule as showing that
+nothing happened. An <tt>errored</tt> Capsule with any other derived
+<tt>effect_mode</tt> is a failure.</t>
             </li>
             <li>
               <t>A class that by its kind never dispatches (<tt>blocked</tt>,
@@ -1931,12 +1941,15 @@ well-formed <tt>response_digest</tt> is a failure (<xref target="effect"/>).</t>
           <t>Verdict/effect orthogonality: a never-dispatching <tt>verdict_class</tt>
 with a derived <tt>effect_mode</tt> other than <tt>"not_applicable"</tt> is a
 failure (<xref target="orthogonality"/>); <tt>resolved</tt> is in the never-dispatch set
-per the pairing rule.</t>
+per the pairing rule. <tt>errored</tt> with a derived <tt>effect_mode</tt> other
+than <tt>"dispatched_unconfirmed"</tt> is a failure; <tt>errored</tt> without an
+<tt>effect</tt> member is an informational finding (<xref target="orthogonality"/>).</t>
         </li>
         <li>
           <t>Effect-attestation matrix: <tt>effect_attestation</tt> missing where the
 matrix REQUIRES it, or present where it MUST be absent — including
-the planned carve — is a failure (<xref target="effect"/>).</t>
+the planned carve — is a failure (<xref target="effect"/>). A Capsule without an
+<tt>effect</tt> member is not held to the matrix (<xref target="orthogonality"/>).</t>
         </li>
         <li>
           <t>Chain semantics (store-level): a chain parent that the store does not
@@ -2019,8 +2032,8 @@ carrying <tt>effect.status: "failed"</tt> derives <tt>effect_mode:
 "dispatched_unconfirmed"</tt> (<xref target="effect"/>); the matrix therefore REQUIRES
 <tt>effect_attestation</tt>. A conforming verifier MUST report a check-5 failure
 for such a Capsule when <tt>effect_attestation</tt> is absent, and MUST NOT treat
-the <tt>failed</tt> status as exempt (only <tt>planned</tt> is carved, and only
-<tt>not_applicable</tt> is the no-effect case). The same expectation holds for
+the <tt>failed</tt> status as exempt (only <tt>planned</tt> is carved, and only a
+Capsule without an <tt>effect</tt> member is the no-effect case). The same expectation holds for
 <tt>effect.status: "reverted"</tt>, which likewise derives
 <tt>dispatched_unconfirmed</tt>. This vector exists to demonstrate the matrix is
 total over <tt>effect.status</tt>: the runtime reporting a failure is still a
@@ -3851,7 +3864,7 @@ disclosure of JSON Web Token (JWT) claims.</t>
         </reference>
       </references>
     </references>
-    <?line 2525?>
+    <?line 2538?>
 
 <section anchor="changes-from-07">
       <name>Changes from draft-mih-scitt-agent-action-capsule-07</name>

@@ -3,8 +3,8 @@
 //! comparing what `go/verify`'s corpus tests compare: `ok`, the derived
 //! assurance, the recomputed `capsule_id`, and the ordered
 //! `(check, severity, code)` of every finding. Detail strings are not
-//! compared; Go and Python already word some of them differently. Like the
-//! other corpus tests, it also checks a case's literal
+//! compared, since Go and Python already word some of them differently, but an
+//! `effect_mode` overclaim must name the derived mode. Like the other corpus tests, it also checks a case's literal
 //! `canonical_preimages.capsule_id` and a `same_capsule_id_as` twin.
 
 use agent_action_capsule::canonical::{
@@ -71,6 +71,17 @@ fn compare(result: &VerificationResult, expected: &Value) -> Option<String> {
             )
         })
         .collect();
+    // An effect_mode overclaim names the mode the result carries.
+    for f in &result.findings {
+        if f.code == "assurance_overclaim" && f.detail.contains("effect_mode") {
+            let named = format!("derived {:?}", result.assurance["effect_mode"]);
+            assert!(
+                f.detail.contains(&named),
+                "{} does not say {named}",
+                f.detail
+            );
+        }
+    }
     let got = finding_keys(result);
     (result.ok != ok || result.assurance != derived || result.capsule_id != id || got != findings)
         .then(|| {

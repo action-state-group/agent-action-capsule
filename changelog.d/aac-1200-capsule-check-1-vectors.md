@@ -1,1 +1,0 @@
-- **`vectors/capsule/`: six negative cases for rules of check 1 that no other case in the set reaches**, by @actaseal (#1200): a missing REQUIRED member, an `action_type` outside the closed set, `constraints` that is not an array, and a `disposition` without `approver` or `decision` or with a non-boolean `human_disposed`. No verifier changes.

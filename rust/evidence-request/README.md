@@ -34,13 +34,13 @@ ECDSA P-256.
 For the protocol core:
 
 ```toml
-evidence-request = "0.14"
+evidence-request = "0.15"
 ```
 
 Or, with the CLL material checks:
 
 ```toml
-evidence-request = { version = "0.14", features = ["cll"] }
+evidence-request = { version = "0.15", features = ["cll"] }
 ```
 
 ```rust

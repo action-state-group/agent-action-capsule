@@ -12,6 +12,109 @@ each says which tags it matches.
 
 ## Unreleased
 
+## python 0.29.0 — 2026-12-28
+
+Tag `python/v0.29.0`. Every change to `python/` since the release before it.
+
+**What passed before and now fails.** A Capsule that one of these describes fails Class 1 from this release on, whenever it was sealed:
+
+- `verdict_class: "errored"` with a derived `effect_mode` other than `dispatched_unconfirmed` (`verdict_effect_conflict`, check 4): an errored Capsule whose effect is `planned` or `confirmed`, for example. One that carries no `effect` member still passes, see `errored_effect_unknown` below. For an action that ran and threw, a producer writes an `effect` with an `effect_attestation` and `status` `dispatched` when the final state is not known, or `failed` when the runtime reported the failure; for one that never dispatched, `engine_failure` and no effect, or a `planned` one; for one with a confirmed result, `executed`.
+- A `provenance_mode.source_asserted_at` or `imported_at` that is not an RFC 3339 date-time such as `2026-01-01T00:00:00Z` (new code `provenance_mode_time_malformed`, check 9). An offset and a fraction are allowed, and second 60 only at the end of a month in UTC. `source_asserted_at` may leave out the offset: a source that states no time zone is carried as given, none is assumed, and second 60 is then allowed at any minute. A date alone, or a space for the `T`, fails: a source that gives only a day cannot be imported as a `backfilled` record, since a producer does not make up the time.
+- A claimed `time_rung: "witnessed"` with no `corroborates_source_time` reference whose `digest_alg` is SHA-256 or SHA-384 and whose `digest` is lower-case hex of that algorithm's length (`provenance_time_rung_overclaim`, check 9). One such reference is enough. A Capsule that claims no rung still passes, but without such a reference its derived `provenance_time_rung` is now `self_attested`, not `witnessed`.
+- A `references` entry of type `agent-action-capsule` or `agent-action-capsule-reanchor` whose `digest` is not 64 lower-case hex digits for SHA-256 or 96 for SHA-384 (`reference_malformed`, check 1), and a `provenance_mode.source_ref` of these types likewise (`provenance_mode_source_ref_malformed`, check 9). The re-anchor type is no longer reported as unresolved.
+- A Capsule that declares a `digest_alg`, which this package does not implement, over a 64-hex SHA-256 ID (`digest_alg_unsupported`, check 1). No ID is computed for it, and `compute_capsule_id` and `parse_capsule` refuse it.
+- JSON text in which an object, at any depth, holds one member name twice: the `verify` command, the new `loads_capsule()` and the Evidence Bundle producer refuse it. In a store, such a line is a problem, not a skipped line. Bundle fragments, receipts and Evidence Results are read as before.
+- `verify --transparent` and `verify_transparent()` say `anchored` only when every registration check passed, as the Capsule draft requires (Registration and Receipts):
+  - the receipt proves this statement's own log entry, which is computed from the statement. `--log-key` alone is enough; `--leaf-entry-hex` is optional and must be that entry;
+  - the statement carries `iss` and `sub`;
+  - its payload is the raw Capsule ID of the Capsule given with the new `--capsule <file>` (`capsule_path`), which must pass Class 1 and recompute to it;
+  - the Producer Envelope that file carries (`signature` and `key_id`), if any, verifies. An ML-DSA one needs the producer's public COSE_Key: `--producer-key <file>` (`producer_keys`). An envelope can be taken out of the file without changing the Capsule ID, so `producer_signature: unclaimed` beside `anchored` means only that this file carried none.
+
+  **Exit code 0 does not mean `anchored`.** With `--log-key` and `--leaf-entry-hex`, a verified receipt used to give `anchored` and exit 0 together; without `--capsule` the exit code is still 0 and the tier is now `self_attested`. The same holds with `--capsule` when the statement lacks `iss` or `sub`, or when the Capsule carries an ML-DSA signature and no `--producer-key` was given. A script that needs a registration reads `attestation_tier` and requires `anchored`. `--log-key` alone now asks for the receipt check, so a statement whose receipt is missing or does not verify exits 1.
+
+  Without `--capsule`, or for a statement that carries the Capsule as JSON, a verified receipt now gives `self_attested` with a `[NOT ANCHORED]` line that says why (`tier_reasons`). For a statement over a Capsule ID, add `--capsule` to get `anchored`; for one that carries the Capsule, register its Capsule ID (`submit_anchor()` returns the statement and the keys to check it with). A receipt or a `--leaf-entry-hex` for another entry fails; a failed receipt beside one that verifies is a `receipt_findings` line that names it.
+
+**Records you checked with an older version.** Two kinds of signed record read as `authored` there and are `invalid` now. Check again what you accepted: verify it with this version.
+
+- A record that declares a `digest_alg` such as SHA-384 while its signature is over the SHA-256 ID. Accepted up to python 0.28.0, ts 0.27.0, go v0.38.0 and crate 0.25.0. Only the holder of the signing key can make one.
+- A record signed under an Ed25519 key of small order, for which anyone can make a signature. Accepted up to python 0.21.0 with `scitt-cose` before 0.7.0, up to ts 0.19.0, up to go v0.28.0 and up to crate 0.17.0. In TypeScript it depended on the Node.js version you had: treat such a record as accepted. Refused since python 0.22.0, ts 0.20.0, go v0.29.0 and crate 0.18.0, whatever the `scitt-cose` package or Node.js.
+
+A program that still uses an older version of this library accepts these records until it updates.
+
+**Other changes.**
+
+- The record signature check follows the record's `digest_alg` (#1221): `verify_record_signature` grades a signed record that declares one `invalid`, since this package does not implement SHA-384 Capsules and check 1 refuses the record. A record without `digest_alg` keeps its verdict.
+- An errored Capsule that carries no `effect` member passes, as before, with the new informational finding `errored_effect_unknown` (check 4): whether the effect happened is not known, and it may have happened in part. Its derived `effect_mode` is now `dispatched_unconfirmed`, not `not_applicable`, so nobody reads it as "nothing happened". `effect: null` fails.
+- Checks 1, 2 and 6 follow the Capsule draft where the four verifiers differed from it (#1214). `ok` does not change; which findings a refused Capsule gets does. A malformed `capsule_id` no longer stops the recomputation: the result carries the recomputed ID, and check 2 fails (`capsule_id_mismatch`) as well as check 1. A `chain` without `relation`, or with a malformed `parent_capsule_id`, fails check 1, not check 6. Without a store, check 6 now fails only for a `references` entry that repeats the chain parent.
+- The `bundle` extra takes `checkpointed-local-log` `>=0.23.0,<0.25` (was `>=0.23.0,<0.24`). Tested with the published 0.23.0 and with the source of 0.24.0, which refuses more: an empty issuer or subject, another encoding, claims out of order.
+- Spec, no change to what the implementations do: Bundle -05 says how an empty history is reported (no history as of the checkpoint's signed time, neither a pass nor a failure), that a `checkpoint` that is not an object, or whose `cose` is `null`, is malformed, and that checkpoint claims out of deterministic CBOR order fail as `checkpoint_claims_not_deterministic` unless the `checkpoint` object lacks a required member or a copied value differs; Capsule -08 check 6 says when a chain parent fails and when a bare identifier is accepted (#926).
+- Vectors: 31 new cases in `vectors/capsule/`, nine of them by @actaseal (#1200), 27 in `provenance-mode-vectors/`, 18 in the new `vectors/cnsa-sha384/record/`, and `vectors/cross-language/duplicate-member-names.json`. Two cases of `vectors/cnsa-sha384/capsule` now expect the recomputed ID, and that set cites draft -08.
+
+Pull requests: #1204, #1209, #1211, #1215, #1216, #1217, #1218, #1221.
+
+## ts 0.28.0 — 2026-12-28
+
+Tag `ts/v0.28.0`. Every change to `ts/` since the release before it.
+
+**What passed before and now fails.** A Capsule that one of these describes fails Class 1 from this release on, whenever it was sealed:
+
+- `verdict_class: "errored"` with a derived `effect_mode` other than `dispatched_unconfirmed` (`verdict_effect_conflict`, check 4): an errored Capsule whose effect is `planned` or `confirmed`, for example. One that carries no `effect` member still passes, see `errored_effect_unknown` below. For an action that ran and threw, a producer writes an `effect` with an `effect_attestation` and `status` `dispatched` when the final state is not known, or `failed` when the runtime reported the failure; for one that never dispatched, `engine_failure` and no effect, or a `planned` one; for one with a confirmed result, `executed`.
+- A `provenance_mode.source_asserted_at` or `imported_at` that is not an RFC 3339 date-time such as `2026-01-01T00:00:00Z` (new code `provenance_mode_time_malformed`, check 9). An offset and a fraction are allowed, and second 60 only at the end of a month in UTC. `source_asserted_at` may leave out the offset: a source that states no time zone is carried as given, none is assumed, and second 60 is then allowed at any minute. A date alone, or a space for the `T`, fails: a source that gives only a day cannot be imported as a `backfilled` record, since a producer does not make up the time.
+- A claimed `time_rung: "witnessed"` with no `corroborates_source_time` reference whose `digest_alg` is SHA-256 or SHA-384 and whose `digest` is lower-case hex of that algorithm's length (`provenance_time_rung_overclaim`, check 9). One such reference is enough. A Capsule that claims no rung still passes, but without such a reference its derived `provenance_time_rung` is now `self_attested`, not `witnessed`.
+- A `references` entry of type `agent-action-capsule` or `agent-action-capsule-reanchor` whose `digest` is not 64 lower-case hex digits for SHA-256 or 96 for SHA-384 (`reference_malformed`, check 1), and a `provenance_mode.source_ref` of these types likewise (`provenance_mode_source_ref_malformed`, check 9). The re-anchor type is no longer reported as unresolved.
+- A Capsule that declares a `digest_alg`, which this package does not implement, over a 64-hex SHA-256 ID (`digest_alg_unsupported`, check 1). No ID is computed for it, and `computeCapsuleId` and `sealCapsule` refuse it.
+
+**Records you checked with an older version.** Two kinds of signed record read as `authored` there and are `invalid` now. Check again what you accepted: verify it with this version.
+
+- A record that declares a `digest_alg` such as SHA-384 while its signature is over the SHA-256 ID. Accepted up to python 0.28.0, ts 0.27.0, go v0.38.0 and crate 0.25.0. Only the holder of the signing key can make one.
+- A record signed under an Ed25519 key of small order, for which anyone can make a signature. Accepted up to python 0.21.0 with `scitt-cose` before 0.7.0, up to ts 0.19.0, up to go v0.28.0 and up to crate 0.17.0. In TypeScript it depended on the Node.js version you had: treat such a record as accepted. Refused since python 0.22.0, ts 0.20.0, go v0.29.0 and crate 0.18.0, whatever the `scitt-cose` package or Node.js.
+
+A program that still uses an older version of this library accepts these records until it updates.
+
+**Other changes.**
+
+- The record signature check follows the record's `digest_alg` (#1221): `verifyRecordSignature` grades a signed record that declares one `invalid`, since this package does not implement SHA-384 Capsules and check 1 refuses the record. A record without `digest_alg` keeps its verdict.
+- An errored Capsule that carries no `effect` member passes, as before, with the new informational finding `errored_effect_unknown` (check 4): whether the effect happened is not known, and it may have happened in part. Its derived `effect_mode` is now `dispatched_unconfirmed`, not `not_applicable`, so nobody reads it as "nothing happened". `effect: null` fails.
+- Checks 1, 2 and 6 follow the Capsule draft where the four verifiers differed from it (#1214). `ok` does not change; which findings a refused Capsule gets does. A malformed `capsule_id` no longer stops the recomputation: the result carries the recomputed ID, and check 2 fails (`capsule_id_mismatch`) as well as check 1. A `chain` without `relation`, or with a malformed `parent_capsule_id`, fails check 1, not check 6. Without a store, check 6 now fails only for a `references` entry that repeats the chain parent.
+- An unregistered `domain` or `provenance` value gives the informational finding Python gives (`domain_unknown_value`, `provenance_unknown_value`; none for a value that starts with `x-`). Reported by @actaseal (#1201).
+- Spec, no change to what the implementations do: Bundle -05 says how an empty history is reported (no history as of the checkpoint's signed time, neither a pass nor a failure), that a `checkpoint` that is not an object, or whose `cose` is `null`, is malformed, and that checkpoint claims out of deterministic CBOR order fail as `checkpoint_claims_not_deterministic` unless the `checkpoint` object lacks a required member or a copied value differs; Capsule -08 check 6 says when a chain parent fails and when a bare identifier is accepted (#926).
+- Vectors: 31 new cases in `vectors/capsule/`, nine of them by @actaseal (#1200), 27 in `provenance-mode-vectors/`, 18 in the new `vectors/cnsa-sha384/record/`, and `vectors/cross-language/duplicate-member-names.json`. Two cases of `vectors/cnsa-sha384/capsule` now expect the recomputed ID, and that set cites draft -08.
+
+Pull requests: #1204, #1209, #1211, #1215, #1216, #1218, #1221.
+
+## go 0.39.0 — 2026-12-28
+
+Tag `go/v0.39.0`. Every change to `go/` since the release before it.
+
+**With `capsule-evidence/go`, raise both together.** This module requires `checkpointed-local-log/go` v0.17.0 or newer, as v0.38.0 did. With it, `capsule-evidence/go` v0.13.1, v0.14.0, v0.15.0 and v0.16.0 build and then refuse intact older books as corrupt ([capsule-evidence#1431](https://github.com/action-state-group/capsule-evidence/issues/1431)). Use `capsule-evidence/go` v0.17.0 or newer.
+
+**What passed before and now fails.** A Capsule that one of these describes fails Class 1 from this release on, whenever it was sealed:
+
+- `verdict_class: "errored"` with a derived `effect_mode` other than `dispatched_unconfirmed` (`verdict_effect_conflict`, check 4): an errored Capsule whose effect is `planned` or `confirmed`, for example. One that carries no `effect` member still passes, see `errored_effect_unknown` below. For an action that ran and threw, a producer writes an `effect` with an `effect_attestation` and `status` `dispatched` when the final state is not known, or `failed` when the runtime reported the failure; for one that never dispatched, `engine_failure` and no effect, or a `planned` one; for one with a confirmed result, `executed`.
+- A `provenance_mode.source_asserted_at` or `imported_at` that is not an RFC 3339 date-time such as `2026-01-01T00:00:00Z` (new code `provenance_mode_time_malformed`, check 9). An offset and a fraction are allowed, and second 60 only at the end of a month in UTC. `source_asserted_at` may leave out the offset: a source that states no time zone is carried as given, none is assumed, and second 60 is then allowed at any minute. A date alone, or a space for the `T`, fails: a source that gives only a day cannot be imported as a `backfilled` record, since a producer does not make up the time.
+- A claimed `time_rung: "witnessed"` with no `corroborates_source_time` reference whose `digest_alg` is SHA-256 or SHA-384 and whose `digest` is lower-case hex of that algorithm's length (`provenance_time_rung_overclaim`, check 9). One such reference is enough. A Capsule that claims no rung still passes, but without such a reference its derived `provenance_time_rung` is now `self_attested`, not `witnessed`.
+- A `provenance_mode.source_ref` of type `agent-action-capsule` or `agent-action-capsule-reanchor` whose `digest` is not 64 lower-case hex digits for SHA-256 or 96 for SHA-384 (`provenance_mode_source_ref_malformed`, check 9). `references` entries of these types already were held to this form.
+- JSON text in which an object, at any depth, holds one member name twice: `verify.DecodeCapsuleJSON` and the Evidence Bundle producer refuse it. Bundle fragments, receipts and Evidence Results are read as before.
+
+**Records you checked with an older version.** Two kinds of signed record read as `authored` there and are `invalid` now. Check again what you accepted: verify it with this version.
+
+- A record that declares a `digest_alg` such as SHA-384 while its signature is over the SHA-256 ID. Accepted up to python 0.28.0, ts 0.27.0, go v0.38.0 and crate 0.25.0. Only the holder of the signing key can make one.
+- A record signed under an Ed25519 key of small order, for which anyone can make a signature. Accepted up to python 0.21.0 with `scitt-cose` before 0.7.0, up to ts 0.19.0, up to go v0.28.0 and up to crate 0.17.0. In TypeScript it depended on the Node.js version you had: treat such a record as accepted. Refused since python 0.22.0, ts 0.20.0, go v0.29.0 and crate 0.18.0, whatever the `scitt-cose` package or Node.js.
+
+A program that still uses an older version of this library accepts these records until it updates.
+
+**Other changes.**
+
+- The record signature check follows the record's `digest_alg` (#1221): `envelope.VerifyRecordSignature`, `VerifyRecordSignatureWithKeys` and `RecordSigner` recompute the Capsule ID under the algorithm the record declares. A record that declares SHA-384 is `authored` only under the CNSA 2.0 profile's envelope: ML-DSA-87 with a 48-byte `kid`, over the SHA-384 Capsule ID. Any other declared value is `invalid`. A record without `digest_alg` keeps its verdict.
+- An errored Capsule that carries no `effect` member passes, as before, with the new informational finding `errored_effect_unknown` (check 4): whether the effect happened is not known, and it may have happened in part. Its derived `effect_mode` is now `dispatched_unconfirmed`, not `not_applicable`, so nobody reads it as "nothing happened". `effect: null` fails.
+- Checks 1, 2 and 6 follow the Capsule draft where the four verifiers differed from it (#1214). `ok` does not change; which findings a refused Capsule gets does. A malformed `capsule_id` no longer stops the recomputation: the result carries the recomputed ID, and check 2 fails (`capsule_id_mismatch`) as well as check 1. A `chain` without `relation`, or with a malformed `parent_capsule_id` or one of the other digest algorithm, fails check 1, not check 6. Without a store, check 6 now fails only for a `references` entry that repeats the chain parent.
+- An unregistered `domain` or `provenance` value gives the informational finding Python gives (`domain_unknown_value`, `provenance_unknown_value`; none for a value that starts with `x-`). Reported by @actaseal (#1201).
+- `canonical`: JCS text is written into a pooled buffer, and the depth is checked while writing. The output is the same (#1208).
+- Spec, no change to what the implementations do: Bundle -05 says how an empty history is reported (no history as of the checkpoint's signed time, neither a pass nor a failure), that a `checkpoint` that is not an object, or whose `cose` is `null`, is malformed, and that checkpoint claims out of deterministic CBOR order fail as `checkpoint_claims_not_deterministic` unless the `checkpoint` object lacks a required member or a copied value differs; Capsule -08 check 6 says when a chain parent fails and when a bare identifier is accepted (#926).
+- Vectors: 31 new cases in `vectors/capsule/`, nine of them by @actaseal (#1200), 27 in `provenance-mode-vectors/`, 18 in the new `vectors/cnsa-sha384/record/`, and `vectors/cross-language/duplicate-member-names.json`. Two cases of `vectors/cnsa-sha384/capsule` now expect the recomputed ID, and that set cites draft -08.
+
+Pull requests: #1204, #1208, #1209, #1211, #1215, #1216, #1218, #1221.
+
 ## python 0.28.0 — 2026-12-27
 
 Tag `python/v0.28.0`. Every change to `python/` since the release before it.

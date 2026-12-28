@@ -746,7 +746,17 @@ def _verify(capsule, findings, index, registries) -> VerificationResult:
             check=4,
         ))
 
-    if verdict_class == "errored" and effect_mode != "dispatched_unconfirmed":
+    # An errored Capsule that carries no `effect` member at all does not say what
+    # happened. That is reported, not refused, and never read as "nothing
+    # happened": the derived effect_mode is not "not_applicable".
+    errored_without_effect = verdict_class == "errored" and "effect" not in capsule
+    if errored_without_effect:
+        findings.append(Finding(
+            "errored_effect_unknown",
+            "verdict_class 'errored' without an effect: whether the effect happened is not known, and it may have happened in part (§5.4.2)",
+            severity="info", check=4,
+        ))
+    elif verdict_class == "errored" and effect_mode != "dispatched_unconfirmed":
         findings.append(Finding(
             "verdict_effect_conflict",
             f"verdict_class 'errored' requires effect_mode 'dispatched_unconfirmed', but derived effect_mode is {effect_mode!r} (§5.4.2)",
@@ -793,7 +803,7 @@ def _verify(capsule, findings, index, registries) -> VerificationResult:
 
     # ---- Check 7: Assurance reconciliation ----------------------------------
     derived = {
-        "effect_mode": effect_mode,
+        "effect_mode": "dispatched_unconfirmed" if errored_without_effect else effect_mode,
         "attestation_mode": "self_attested",  # no receipt verified at this layer
         "ledger_mode": "chained" if chain is not None else "standalone",
     }
@@ -803,8 +813,8 @@ def _verify(capsule, findings, index, registries) -> VerificationResult:
     stated = capsule.get("assurance")
     if isinstance(stated, Mapping):
         sm = _text(stated.get("effect_mode"))
-        if sm in _EFFECT_MODE_RANK and _EFFECT_MODE_RANK[sm] > _EFFECT_MODE_RANK.get(effect_mode, 0):
-            findings.append(Finding("assurance_overclaim", f"claimed effect_mode {sm!r} but verifier derived {effect_mode!r} (§5.3)", check=7))
+        if sm in _EFFECT_MODE_RANK and _EFFECT_MODE_RANK[sm] > _EFFECT_MODE_RANK.get(derived["effect_mode"], 0):
+            findings.append(Finding("assurance_overclaim", f"claimed effect_mode {sm!r} but verifier derived {derived['effect_mode']!r} (§5.3)", check=7))
         sa = _text(stated.get("attestation_mode"))
         if sa in _ATTESTATION_RANK and _ATTESTATION_RANK[sa] > _ATTESTATION_RANK[derived["attestation_mode"]]:
             findings.append(Finding("assurance_overclaim", f"claimed attestation_mode {sa!r} but no Receipt verified at this layer (§5.3)", severity="info", check=7))

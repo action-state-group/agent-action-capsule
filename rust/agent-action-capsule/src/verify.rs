@@ -872,7 +872,18 @@ fn verify_indexed(
         ));
     }
 
-    if verdict_class == "errored" && effect_mode != "dispatched_unconfirmed" {
+    // An errored Capsule that carries no `effect` member at all does not say what
+    // happened. That is reported, not refused, and never read as "nothing
+    // happened": the derived effect_mode is not "not_applicable".
+    let errored_without_effect = verdict_class == "errored" && !capsule_map.contains_key("effect");
+    if errored_without_effect {
+        findings.push(mkf(
+            "errored_effect_unknown",
+            "verdict_class 'errored' without an effect: whether the effect happened is not known, and it may have happened in part (§5.4.2)",
+            Some(4),
+            "info",
+        ));
+    } else if verdict_class == "errored" && effect_mode != "dispatched_unconfirmed" {
         findings.push(mkf(
             "verdict_effect_conflict",
             &format!(
@@ -977,7 +988,12 @@ fn verify_indexed(
         "standalone"
     };
     let mut derived: BTreeMap<String, String> = BTreeMap::new();
-    derived.insert("effect_mode".to_string(), effect_mode.clone());
+    let derived_mode = if errored_without_effect {
+        "dispatched_unconfirmed".to_string()
+    } else {
+        effect_mode.clone()
+    };
+    derived.insert("effect_mode".to_string(), derived_mode.clone());
     derived.insert("attestation_mode".to_string(), "self_attested".to_string());
     derived.insert("ledger_mode".to_string(), ledger_mode.to_string());
     let derived_cross_party_rung = derive_cross_party_rung(cross_party);
@@ -990,12 +1006,12 @@ fn verify_indexed(
     if let Some(stated) = as_map(capsule_map.get("assurance")) {
         if let Some(sm) = stated.get("effect_mode").and_then(Value::as_str) {
             if let Some(r) = effect_mode_rank(sm) {
-                if let Some(dr) = effect_mode_rank(&effect_mode) {
+                if let Some(dr) = effect_mode_rank(&derived_mode) {
                     if r > dr {
                         findings.push(mkf(
                             "assurance_overclaim",
                             &format!(
-                                "claimed effect_mode {sm:?} but verifier derived {effect_mode:?} (§5.3)"
+                                "claimed effect_mode {sm:?} but verifier derived {derived_mode:?} (§5.3)"
                             ),
                             Some(7),
                             "error",

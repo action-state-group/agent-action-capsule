@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.15.0 — 2026-12-28
+
+- **Breaking.** With the `cll` feature it requires `checkpointed-local-log` `>=0.18.0, <0.20` (0.14.0 took `>=0.15.0, <0.17`). Tested with the published 0.18.0 and with the source of 0.19.0, which refuses more: an empty issuer or subject, another encoding, claims out of order. The crate re-exports its `TrustedKey`, so a program must use one version of it with both.
+
 ## 0.14.0 — 2026-12-26
 
 - **Breaking.** `agent-action-capsule` and `evidence-request` require `checkpointed-local-log` `>=0.15.0, <0.17` (was 0.14). Both re-export its `TrustedKey`, and `agent-action-capsule` takes its backend traits, so a program must use one version of it with them. Neither crate creates a log, so what they write does not change; a log an application creates with 0.15 or later in the memory, JSONL or SQLite store gets the `mmr-profile-01` leaf unless it names `cll-02`, and a Bundle built from it names that leaf.

@@ -27,6 +27,10 @@ def _assert_single(res, exp):
     assert res.assurance == exp["derived"]
     assert res.capsule_id == exp["capsule_id_recomputed"]
     assert _findings(res) == _expected_findings(exp)
+    # An effect_mode overclaim names the mode the result carries, not another one.
+    for f in res.findings:
+        if f.code == "assurance_overclaim" and "effect_mode" in f.detail:
+            assert f"derived {exp['derived']['effect_mode']!r}" in f.detail
 
 
 def _assert_canonical(inp, exp):

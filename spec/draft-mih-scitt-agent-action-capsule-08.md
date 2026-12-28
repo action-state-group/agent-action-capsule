@@ -729,8 +729,10 @@ a failure, was not gate-confirmed; therefore `effect_attestation` is REQUIRED.
 underlying committed effect it reverses is correlated separately via
 the Effect Record's `external_ref` ({{effect}}) or the top-level
 `decision_id` ({{identity}}), not by a distinct `effect_mode`. So
-every `effect.status` other than `planned` (carved above) and the
-no-effect case (`not_applicable`) requires `effect_attestation`.
+every `effect.status` other than `planned` (carved above) requires
+`effect_attestation`. A Capsule without an `effect` member has nothing to
+grade, and `effect_attestation` is not required of it, also when it is
+`errored` ({{orthogonality}}).
 
 Consumers MUST treat an unregistered or unrecognized `effect_attestation`
 value as no stronger than `runtime_claimed`; unknown values are
@@ -1196,7 +1198,15 @@ one another:
   effect was dispatched and may have left a partial side effect.
   `not_applicable` would falsely assert nothing happened, which is the
   inverse of attesting an execution that did not occur and equally
-  non-conforming.
+  non-conforming. A producer MUST record an `effect` member with
+  `errored`. For an `errored` Capsule that has no `effect` member, a
+  verifier derives `dispatched_unconfirmed` and reports as informational
+  that whether the effect happened is not known; this does not affect
+  `ok`, and neither does an `assurance.effect_mode` of
+  `"not_applicable"` that such a Capsule carries, which is no overclaim
+  (check 7). A verifier MUST NOT present such a Capsule as showing that
+  nothing happened. An `errored` Capsule with any other derived
+  `effect_mode` is a failure.
 - A class that by its kind never dispatches (`blocked`,
   `hitl_dispatched`, `denied`, `engine_failure`, `deferred`,
   `needs_decision`, `expired`, `escalated`, `resolved`) REQUIRES the
@@ -1653,10 +1663,13 @@ its result is not `ok`.
 4. Verdict/effect orthogonality: a never-dispatching `verdict_class`
    with a derived `effect_mode` other than `"not_applicable"` is a
    failure ({{orthogonality}}); `resolved` is in the never-dispatch set
-   per the pairing rule.
+   per the pairing rule. `errored` with a derived `effect_mode` other
+   than `"dispatched_unconfirmed"` is a failure; `errored` without an
+   `effect` member is an informational finding ({{orthogonality}}).
 5. Effect-attestation matrix: `effect_attestation` missing where the
    matrix REQUIRES it, or present where it MUST be absent — including
-   the planned carve — is a failure ({{effect}}).
+   the planned carve — is a failure ({{effect}}). A Capsule without an
+   `effect` member is not held to the matrix ({{orthogonality}}).
 6. Chain semantics (store-level): a chain parent that the store does not
    name is a failure, and so is one that the store holds in no other form
    than a Capsule whose recomputed `capsule_id` is not the one named. When
@@ -1731,8 +1744,8 @@ carrying `effect.status: "failed"` derives `effect_mode:
 "dispatched_unconfirmed"` ({{effect}}); the matrix therefore REQUIRES
 `effect_attestation`. A conforming verifier MUST report a check-5 failure
 for such a Capsule when `effect_attestation` is absent, and MUST NOT treat
-the `failed` status as exempt (only `planned` is carved, and only
-`not_applicable` is the no-effect case). The same expectation holds for
+the `failed` status as exempt (only `planned` is carved, and only a
+Capsule without an `effect` member is the no-effect case). The same expectation holds for
 `effect.status: "reverted"`, which likewise derives
 `dispatched_unconfirmed`. This vector exists to demonstrate the matrix is
 total over `effect.status`: the runtime reporting a failure is still a
