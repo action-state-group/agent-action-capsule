@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -135,6 +136,7 @@ def test_cli_exit_codes(capsys):
     assert main([]) == 2
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows allows no control character in a file name")
 def test_a_file_name_stays_on_its_line(tmp_path, capsys):
     path = tmp_path / "a\n\x1b[32m.json"
     path.write_text("[1]")

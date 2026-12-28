@@ -49,7 +49,7 @@ from collections import Counter
 from collections.abc import Mapping
 from importlib.metadata import distributions
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any, NoReturn, TextIO
 
 from . import verify, verify_store
 from .canonical import DuplicateNameError, json_digest, loads_bounded, loads_capsule
@@ -756,8 +756,16 @@ def _cmd_anchor_submit(args) -> int:
 
 
 # ---------------------------------------------------------------------- parser
+class _Parser(argparse.ArgumentParser):
+    """Its error message repeats arguments, so it is escaped like the report.
+    Subcommands use this class too."""
+
+    def error(self, message: str) -> NoReturn:
+        super().error(printable(message))
+
+
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog="agent-action-capsule",
         description="Reference verifier for the Agent Action Capsule SCITT profile.",
     )

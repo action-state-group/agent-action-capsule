@@ -212,8 +212,19 @@ def test_json_output_keeps_a_records_text(capsys, tmp_path):
     assert any(d.endswith("!= carried 00" + _CONTROLS) for d in details)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows allows no control character in a file name")
 def test_a_file_name_stays_on_its_line(capsys, tmp_path):
     path = tmp_path / "a\n  ok: True\x1b[32m.json"
     path.write_text((VEC / "pos-executed-confirmed" / "input.json").read_text())
     assert main(["verify", str(path)]) == 0
     assert capsys.readouterr().out.splitlines()[0].endswith(r"a\n  ok: True\x1b[32m.json")
+
+
+@pytest.mark.parametrize("before", [["verify"], ["anchor", "submit"]])
+def test_a_refused_argument_stays_on_its_line(capsys, before):
+    with pytest.raises(SystemExit) as stopped:
+        main([*before, "-a\nok: True\x1b[32m.json"])
+    assert stopped.value.code == 2
+    err = capsys.readouterr().err
+    assert "ok: True" not in err.splitlines() and "\x1b" not in err
+    assert r"\x1b[32m.json" in err
