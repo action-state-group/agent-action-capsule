@@ -1,0 +1,20 @@
+{
+  "capsule_id_recomputed": "47154f9c0e0d14fd2e3b01239df4b0c0394a47f8b99ed112e7acab280bd51c29",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "a disposition without its REQUIRED approver (check 1).",
+  "findings": [
+    {
+      "check": 1,
+      "code": "missing_required_field",
+      "detail": "disposition.approver is REQUIRED (\u00a75.4)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

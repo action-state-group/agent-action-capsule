@@ -2,8 +2,8 @@
   "format_versions": [
     "4"
   ],
-  "spec": "draft-mih-scitt-agent-action-capsule-07",
-  "count": 156,
+  "spec": "draft-mih-scitt-agent-action-capsule-08",
+  "count": 162,
   "cases": [
     {
       "name": "pos-v4-jcs-chain-committed",
@@ -747,6 +747,42 @@
       "name": "neg-capsule-id-not-string",
       "kind": "negative",
       "description": "capsule_id is a number: check 1 fails, and the recomputed capsule_id is not equal to it (check 2).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-required-field-missing",
+      "kind": "negative",
+      "description": "a Capsule without operator, a REQUIRED member (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-action-type-invalid",
+      "kind": "negative",
+      "description": "action_type outside the closed {fyi, decide} set (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-constraints-not-array",
+      "kind": "negative",
+      "description": "constraints is an object, not an array (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-disposition-approver-missing",
+      "kind": "negative",
+      "description": "a disposition without its REQUIRED approver (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-disposition-decision-missing",
+      "kind": "negative",
+      "description": "a disposition without its REQUIRED decision (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-disposition-human-disposed-not-bool",
+      "kind": "negative",
+      "description": "human_disposed is the string 'false', not a boolean (check 1).",
       "provenance": "reference-derived"
     },
     {

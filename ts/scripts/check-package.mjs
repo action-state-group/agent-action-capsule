@@ -40,16 +40,15 @@ try {
     "--no-fund",
     join(temporary, packed.filename),
   ]);
-  for (const name of [
-    "@action-state-group/cll",
-    "better-sqlite3",
-    "fs-ext",
-    "mysql2",
-  ])
-    assert(
-      !existsSync(join(temporary, "node_modules", name)),
-      `${name} was installed by the core package`,
-    );
+  const drivers = ["better-sqlite3", "fs-ext", "mysql2", "pg"];
+  const notInstalled = (names, by) => {
+    for (const name of names)
+      assert(
+        !existsSync(join(temporary, "node_modules", name)),
+        `${name} was installed by ${by}`,
+      );
+  };
+  notInstalled(["@action-state-group/cll", ...drivers], "the core package");
 
   writeFileSync(
     join(temporary, "core.mjs"),
@@ -161,6 +160,22 @@ try {
       ? ["--legacy-peer-deps", snapshot]
       : [`@action-state-group/cll@${peer}`]),
   ]);
+  // CLL's storage drivers are optional peers: a reader installs none. A
+  // snapshot is installed with --legacy-peer-deps, which installs no peer at
+  // all, so what CLL declares is read too.
+  notInstalled(drivers, "@action-state-group/cll");
+  const cll = JSON.parse(
+    readFileSync(
+      join(temporary, "node_modules/@action-state-group/cll/package.json"),
+      "utf8",
+    ),
+  );
+  for (const name of drivers)
+    assert(
+      cll.peerDependenciesMeta?.[name]?.optional === true &&
+        cll.dependencies?.[name] === undefined,
+      `@action-state-group/cll does not declare ${name} an optional peer`,
+    );
   if (snapshot)
     assert.equal(
       readFileSync(

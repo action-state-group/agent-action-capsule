@@ -1,0 +1,20 @@
+{
+  "capsule_id_recomputed": "ed75e9dc29e1f3e4764a1f8de161af6863d175eabf4f534d864ae42591473a85",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "action_type outside the closed {fyi, decide} set (check 1).",
+  "findings": [
+    {
+      "check": 1,
+      "code": "action_type_invalid",
+      "detail": "action_type MUST be 'fyi' or 'decide' (\u00a75.1)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

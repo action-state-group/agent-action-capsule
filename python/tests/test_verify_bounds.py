@@ -46,9 +46,9 @@ def _peak_during(fn):
         tracemalloc.stop()
 
 
-def _wide_record(value):
+def _wide_record(value, key="k" * 500_000):
     """A well-formed record with 250,000 copies of ``value`` in one array under
-    a 500 KB key: a little over 1 MB of JSON. The same shape as Rust's
+    ``key``, 500 KB by default: a little over 1 MB of JSON. The same shape as Rust's
     ``tests/verify_bounds.rs``."""
     record = {
         "spec_version": "draft-mih-scitt-agent-action-capsule-05",
@@ -59,7 +59,7 @@ def _wide_record(value):
         "operator": "op",
         "developer": "dev@v1",
         "timestamp": "2026-09-29T00:00:00Z",
-        "model_attestation": {"k" * 500_000: [value] * 250_000},
+        "model_attestation": {key: [value] * 250_000},
     }
     try:
         record["capsule_id"] = compute_capsule_id(record)
@@ -77,9 +77,7 @@ def test_wide_array_under_a_long_key_is_bounded(value):
         nonlocal res
         res = verify(record)
 
-    start = time.monotonic()
     peak = _peak_during(run)
-    assert time.monotonic() - start < 30
     # The identity check re-canonicalizes the record (a few MB); the walk adds
     # one entry per level of nesting. Before #383 the floats shape needed
     # about 125 GB.
@@ -93,6 +91,20 @@ def test_wide_array_under_a_long_key_is_bounded(value):
     assert len(found) == 64
     assert f" at model_attestation.{'k' * (256 - len('model_attestation.'))}..." in found[0].detail
     assert all(len(f.detail) < 600 for f in found)
+
+
+def _cpu_seconds(record):
+    start = time.process_time()
+    verify(record)
+    return time.process_time() - start
+
+
+def test_the_walk_does_not_copy_a_long_key_for_every_member():
+    """The work, not the clock: the same record under a one-character key is the
+    measure, so a loaded machine slows both. The two take the same CPU time;
+    writing a path for each member made the long key take 16 times as long."""
+    short, long = _wide_record(0, "k"), _wide_record(0)
+    assert min(_cpu_seconds(long) for _ in range(3)) < 5 * min(_cpu_seconds(short) for _ in range(3))
 
 
 def test_a_value_that_contains_itself_is_refused_not_walked_forever():
