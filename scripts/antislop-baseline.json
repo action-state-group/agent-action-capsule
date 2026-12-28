@@ -3,7 +3,7 @@
   "noadhoctypeswitch": 4,
   "noanyreturn": 16,
   "nountypedmap": 270,
-  "safetyassert": 343
+  "safetyassert": 345
  },
  "go/canonical": {
   "noadhoctypeswitch": 6,
