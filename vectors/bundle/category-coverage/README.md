@@ -136,6 +136,8 @@ The other properties never change it.
 | `neg-consistency-withheld-with-record` | a record in a `WITHHELD` category | INVALID |
 | `consistency-deleted-with-record` | a record in a `DELETED` category | VALID |
 | `consistency-undisclosed-with-record` | a record in an `UNDISCLOSED` category | VALID |
+| `checkpoint-claim-issued-at-case-current` | the checkpoint also signs a claim `ISSUED_AT`: the time is that of the claim named exactly `issued_at` (no member) | VALID |
+| `checkpoint-claim-issued-at-case-earlier` | the same, the checkpoint in the draft -01 form | VALID |
 
 The set `example-set` exists only in these vectors. No category set is
 registered yet.
