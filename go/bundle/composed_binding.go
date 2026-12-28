@@ -39,7 +39,7 @@ func recordTime(value interface{}) (time.Time, bool) {
 }
 
 // keyTypesWellFormed reports whether key_types, when present, is two strings.
-func keyTypesWellFormed(record map[string]interface{}) bool {
+func keyTypesWellFormed(record map[string]interface{}) bool { //nolint:antislop // a delivered binding record: its digest and signatures cover every member, unknown ones included
 	raw, typed := record["key_types"]
 	if !typed {
 		return true
@@ -51,7 +51,7 @@ func keyTypesWellFormed(record map[string]interface{}) bool {
 // ed25519Keys reports whether both bound keys are Ed25519 keys: key_types
 // is absent, or names ed25519 twice. -02 defines no other key type, so a
 // record under one is skipped like a record under an unimplemented method.
-func ed25519Keys(record map[string]interface{}) bool {
+func ed25519Keys(record map[string]interface{}) bool { //nolint:antislop // a delivered binding record: its digest and signatures cover every member, unknown ones included
 	raw, typed := record["key_types"]
 	if !typed {
 		return true
@@ -68,7 +68,7 @@ func ed25519Keys(record map[string]interface{}) bool {
 // and nowhere else: an empty nonce is malformed, and a key type other than
 // ed25519 is well formed without CB v0's rule for it (the 32-character
 // bip340 nonce), because -02 does not define that type.
-func bindingReport(record map[string]interface{}, times []time.Time, statements [][]byte) (report controllerbinding.Report, wellFormed bool) {
+func bindingReport(record map[string]interface{}, times []time.Time, statements [][]byte) (report controllerbinding.Report, wellFormed bool) { //nolint:antislop // a delivered binding record: its digest and signatures cover every member, unknown ones included
 	subject := record
 	if !ed25519Keys(record) {
 		subject = make(map[string]interface{}, len(record))
@@ -146,7 +146,7 @@ func bindingReport(record map[string]interface{}, times []time.Time, statements 
 // bindingDigest is -02's binding digest: the SHA-256 of the JCS of the record
 // without sigs. A join names its record by it, so a record with another
 // digest is skipped before any signature is checked.
-func bindingDigest(record map[string]interface{}) (string, bool) {
+func bindingDigest(record map[string]interface{}) (string, bool) { //nolint:antislop // a delivered binding record: its digest and signatures cover every member, unknown ones included
 	rest := make(map[string]interface{}, len(record))
 	for k, v := range record {
 		if k != "sigs" {
@@ -209,7 +209,7 @@ func controllerBindingLink(j composedJoin, a, b bindingSide, opts Options) (link
 // implemented reports whether this verifier implements the record's method
 // and key types: a method -02 defines for the record's claim, and ed25519
 // keys.
-func implemented(record map[string]interface{}) bool {
+func implemented(record map[string]interface{}) bool { //nolint:antislop // a delivered binding record: its digest and signatures cover every member, unknown ones included
 	method, _ := record["method"].(string)
 	claim, _ := record["claim"].(string)
 	want := "dual_signature/0"
@@ -235,7 +235,7 @@ type bindingSide struct {
 // checkpoint: the key that signed checkpoint.cose and its timestamp. A
 // member without a checkpoint that verifies has no key, so the join is not
 // derivable.
-func checkpointSide(body map[string]interface{}, trusted []checkpoint.TrustedSigner) (bindingSide, bool) {
+func checkpointSide(body map[string]interface{}, trusted []checkpoint.TrustedSigner) (bindingSide, bool) { //nolint:antislop // a member Bundle, handed whole to the exported checkpoint verifier
 	claim, signed, _ := VerifyCheckpointWithKeys(body, trusted)
 	if claim.Status != "pass" || signed == nil {
 		return bindingSide{}, false

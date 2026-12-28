@@ -50,7 +50,7 @@ var (
 // it also carries policy_digest (an evidence-interop/3 refusal may sign it),
 // in which case it is in none of these profiles (""); every other refusal is
 // in WholeRefusalProfile. Presence decides; a null member is present.
-func CarriedRefusalProfile(refusal map[string]interface{}) string {
+func CarriedRefusalProfile(refusal map[string]interface{}) string { //nolint:antislop // exported signature; a carried refusal as decoded, whose other members are signed or unknown
 	_, hasSig := refusal["sig"]
 	_, hasSignature := refusal["signature"]
 	if hasSig && !hasSignature {
@@ -65,7 +65,7 @@ func CarriedRefusalProfile(refusal map[string]interface{}) string {
 // CarriedResponseProfile is DigestBoundArtifactResponseProfile for a
 // carried response that does not carry responder, and "" for one that
 // does, which is in none of these profiles.
-func CarriedResponseProfile(response map[string]interface{}) string {
+func CarriedResponseProfile(response map[string]interface{}) string { //nolint:antislop // exported signature; a carried response as decoded, whose other members are signed or unknown
 	if _, ok := response["responder"]; ok {
 		return ""
 	}
@@ -74,7 +74,7 @@ func CarriedResponseProfile(response map[string]interface{}) string {
 
 // VerifyCarriedRefusal checks a carried refusal's signature in the profile
 // CarriedRefusalProfile reads it in. It is a RefusalSignatureVerifier.
-func VerifyCarriedRefusal(refusal map[string]interface{}) string {
+func VerifyCarriedRefusal(refusal map[string]interface{}) string { //nolint:antislop // exported signature; a carried refusal as decoded, whose other members are signed or unknown
 	if CarriedRefusalProfile(refusal) == ThreeMemberRefusalProfile {
 		return VerifyThreeMemberRefusal(refusal)
 	}
@@ -84,19 +84,19 @@ func VerifyCarriedRefusal(refusal map[string]interface{}) string {
 // VerifyCarriedResponse checks a carried response's signature. It is a
 // ResponseSignatureVerifier: every response this file can check is in
 // DigestBoundArtifactResponseProfile.
-func VerifyCarriedResponse(response map[string]interface{}) string {
+func VerifyCarriedResponse(response map[string]interface{}) string { //nolint:antislop // exported signature; a carried response as decoded, whose other members are signed or unknown
 	return VerifyDigestBoundArtifactResponse(response)
 }
 
 // ThreeMemberRefusalSigningInput is the UTF-8 JCS of the refusal's
 // issued_at, reason and request_digest; ok is false when one is absent or
 // not a string.
-func ThreeMemberRefusalSigningInput(refusal map[string]interface{}) (input []byte, ok bool) {
+func ThreeMemberRefusalSigningInput(refusal map[string]interface{}) (input []byte, ok bool) { //nolint:antislop // exported signature; a carried refusal as decoded, whose other members are signed or unknown
 	signed, ok := carriedStrings(refusal, "issued_at", "reason", "request_digest")
 	if !ok {
 		return nil, false
 	}
-	input, err := canonical.JCS(signed)
+	input, err := canonical.JCS(map[string]interface{}{"issued_at": signed[0], "reason": signed[1], "request_digest": signed[2]})
 	return input, err == nil
 }
 
@@ -104,7 +104,7 @@ func ThreeMemberRefusalSigningInput(refusal map[string]interface{}) (input []byt
 // ThreeMemberRefusalProfile. A refusal in this profile carries sig, so it is
 // never signature-unverified; one CarriedRefusalProfile reads in another
 // profile, or in none, is not checked here and is signature-unverified.
-func VerifyThreeMemberRefusal(refusal map[string]interface{}) string {
+func VerifyThreeMemberRefusal(refusal map[string]interface{}) string { //nolint:antislop // exported signature; a carried refusal as decoded, whose other members are signed or unknown
 	if CarriedRefusalProfile(refusal) != ThreeMemberRefusalProfile {
 		return RefusalSignatureUnverified
 	}
@@ -119,7 +119,7 @@ func VerifyThreeMemberRefusal(refusal map[string]interface{}) string {
 // the JCS of the refusal without signature, in WholeRefusalProfile. A
 // refusal CarriedRefusalProfile reads in another profile, or in none, is not
 // checked here and is signature-unverified.
-func VerifyWholeRefusal(refusal map[string]interface{}) string {
+func VerifyWholeRefusal(refusal map[string]interface{}) string { //nolint:antislop // exported signature; a carried refusal as decoded, whose other members are signed or unknown
 	if CarriedRefusalProfile(refusal) != WholeRefusalProfile {
 		return RefusalSignatureUnverified
 	}
@@ -155,7 +155,7 @@ func ArtifactResponseSigningInput(requestDigest, anchor, artifactKind, artifactD
 // its key_id in DigestBoundArtifactResponseProfile. A response that carries
 // responder is in none of these profiles and is signature-unverified, as is
 // one that carries neither key_id nor sig.
-func VerifyDigestBoundArtifactResponse(response map[string]interface{}) string {
+func VerifyDigestBoundArtifactResponse(response map[string]interface{}) string { //nolint:antislop // exported signature; a carried response as decoded, whose other members are signed or unknown
 	if CarriedResponseProfile(response) == "" {
 		return RefusalSignatureUnverified
 	}
@@ -168,23 +168,23 @@ func VerifyDigestBoundArtifactResponse(response map[string]interface{}) string {
 	if !ok {
 		return RefusalSignatureInvalid
 	}
-	input, err := ArtifactResponseSigningInput(signed["request_digest"].(string), signed["anchor"].(string),
-		signed["artifact_kind"].(string), signed["artifact_digest"].(string), signed["issued_at"].(string))
+	input, err := ArtifactResponseSigningInput(signed[0], signed[1], signed[2], signed[3], signed[4])
 	if err != nil {
 		return RefusalSignatureInvalid
 	}
 	return carriedVerifies(response["key_id"], response["sig"], input)
 }
 
-// carriedStrings returns the named members, each present and a string.
-func carriedStrings(value map[string]interface{}, names ...string) (map[string]interface{}, bool) {
-	out := make(map[string]interface{}, len(names))
-	for _, name := range names {
-		member, ok := value[name].(string)
+// carriedStrings returns the named members in the order named, each present
+// and a string.
+func carriedStrings(value map[string]interface{}, names ...string) ([]string, bool) { //nolint:antislop // a carried refusal or response as decoded; this types the members a profile signs
+	out := make([]string, len(names))
+	for i, name := range names {
+		text, ok := value[name].(string)
 		if !ok {
 			return nil, false
 		}
-		out[name] = member
+		out[i] = text
 	}
 	return out, true
 }

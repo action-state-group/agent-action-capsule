@@ -122,7 +122,7 @@ var strictB64URL = base64.RawURLEncoding.Strict()
 
 // DecodeFragment decodes an unpadded Evidence Bundle URL fragment. It only
 // decodes transport; VerifyBundle applies the Bundle semantic checks.
-func DecodeFragment(fragment string) (interface{}, error) {
+func DecodeFragment(fragment string) (interface{}, error) { //nolint:antislop // exported signature; the fragment holds any JSON value, which VerifyBundle then checks
 	if !b64url.MatchString(fragment) {
 		return nil, fmt.Errorf("fragment must be unpadded base64url")
 	}
@@ -143,7 +143,7 @@ func DecodeFragment(fragment string) (interface{}, error) {
 // escapes and trailing data, as DecodeFragment does. It checks transport
 // only; VerifyBundle applies the Bundle checks. It does not bound input
 // size: callers reading untrusted input should limit it.
-func Decode(raw []byte) (map[string]interface{}, error) {
+func Decode(raw []byte) (map[string]interface{}, error) { //nolint:antislop // exported signature; the Bundle as decoded, unknown members included
 	value, err := decodeJSONText(raw)
 	if err != nil {
 		return nil, fmt.Errorf("bundle is not one JSON text: %w", err)
@@ -158,7 +158,7 @@ func Decode(raw []byte) (map[string]interface{}, error) {
 // decodeJSONText decodes one JSON text with integers kept as json.Number,
 // refusing invalid UTF-8, unpaired surrogate escapes, trailing data and
 // nesting deeper than canonical.MaxNestingDepth.
-func decodeJSONText(raw []byte) (interface{}, error) {
+func decodeJSONText(raw []byte) (interface{}, error) { //nolint:antislop // any JSON value, as encoding/json decodes it
 	if err := canonical.CheckJSONText(raw); err != nil {
 		return nil, err
 	}
@@ -223,7 +223,7 @@ func VerifyBundleWithOptions(value interface{}, opts Options) VerificationResult
 	}
 	records, order, recordFindings := records(bundle["records"], result.CapsuleResults)
 	if EmptyHistory(bundle) {
-		result.GraphClosure = emptyHistoryForm(bundle)
+		result.GraphClosure = emptyHistoryForm(bundleObject{bundle})
 		noRecords := ClaimResult{Status: "withheld", Findings: []string{"no_records"}}
 		result.IntervalCoverage, result.PerRecordMembership = noRecords, noRecords
 		if result.GraphClosure.Status == "pass" {
@@ -236,8 +236,8 @@ func VerifyBundleWithOptions(value interface{}, opts Options) VerificationResult
 			result.historyCheckpointFails = claim.Status == "fail"
 		}
 	} else {
-		result.GraphClosure = graph(bundle, records, recordFindings)
-		result.IntervalCoverage, result.PerRecordMembership = completeness(bundle, records, order, opts.CheckpointKeys)
+		result.GraphClosure = graph(bundleObject{bundle}, records, recordFindings)
+		result.IntervalCoverage, result.PerRecordMembership = completeness(bundleObject{bundle}, records, order, opts.CheckpointKeys)
 	}
 	if raw, present := bundle["disclosures"]; present {
 		result.Disclosures = disclosures(raw, records)
@@ -265,7 +265,7 @@ func VerifyBundleWithOptions(value interface{}, opts Options) VerificationResult
 // EmptyHistory reports whether bundle has the shape of an empty-history
 // Bundle: an empty records array and no root member. Whether it is well
 // formed is emptyHistoryForm's question.
-func EmptyHistory(bundle map[string]interface{}) bool {
+func EmptyHistory(bundle map[string]interface{}) bool { //nolint:antislop // exported signature; callers pass the Bundle as decoded
 	list, ok := bundle["records"].([]interface{})
 	_, rooted := bundle["root"]
 	return ok && len(list) == 0 && !rooted
@@ -276,20 +276,19 @@ func EmptyHistory(bundle map[string]interface{}) bool {
 // complete, payloads_mode none, no certificate, disclosures or disclosure
 // record is carried, and a checkpoint, when present, is an object that does
 // not state its cose as null.
-func emptyHistoryForm(bundle map[string]interface{}) ClaimResult {
+func emptyHistoryForm(b bundleObject) ClaimResult {
 	var findings []string
-	if bundle["bundle_version"] != "2" || bundle["bundle_kind"] != "evidence-bundle/v2" {
+	if !b.isV2() {
 		findings = append(findings, "bundle_version_or_kind_invalid")
 	}
-	complete, ok := bundle["completeness"].(map[string]interface{})
-	missing, listed := complete["missing"].([]interface{})
-	_, missingPresent := complete["missing"]
-	if !ok || complete["records_mode"] != "complete" || complete["payloads_mode"] != "none" ||
-		(missingPresent && (!listed || len(missing) != 0)) {
+	complete := b.completeness()
+	missing, listed := complete.missing.value.([]interface{})
+	if !complete.object || complete.recordsMode != "complete" || complete.payloadsMode != "none" ||
+		(complete.missing.present && (!listed || len(missing) != 0)) {
 		findings = append(findings, "empty_history_completeness_invalid")
 	}
 	for _, name := range []string{"completeness_certificate", "disclosures", "disclosure_record"} {
-		if _, present := bundle[name]; present {
+		if _, present := b.raw[name]; present {
 			findings = append(findings, "empty_history_carries:"+name)
 		}
 	}
@@ -297,8 +296,8 @@ func emptyHistoryForm(bundle map[string]interface{}) ClaimResult {
 	// certificate, nothing else would read the checkpoint as wrong.
 	// A present checkpoint that is not an object (draft-mih-zhang-agent-
 	// disclosure-bundle-03 s3.1, s6.4) is malformed, not an absent one.
-	stated, isObject := bundle["checkpoint"].(map[string]interface{})
-	_, checkpointPresent := bundle["checkpoint"]
+	stated, isObject := b.raw["checkpoint"].(map[string]interface{})
+	_, checkpointPresent := b.raw["checkpoint"]
 	if cose, present := stated["cose"]; (checkpointPresent && !isObject) || (present && cose == nil) {
 		findings = append(findings, "checkpoint_authentication_invalid")
 	}
@@ -345,29 +344,29 @@ func records(raw interface{}, results map[string]verify.VerificationResult) (map
 	return records, order, findings
 }
 
-func graph(bundle map[string]interface{}, records map[string]map[string]interface{}, recordFindings []string) ClaimResult {
+func graph(b bundleObject, records map[string]map[string]interface{}, recordFindings []string) ClaimResult {
 	findings := append([]string(nil), recordFindings...)
-	if bundle["bundle_version"] != "2" || bundle["bundle_kind"] != "evidence-bundle/v2" {
+	if !b.isV2() {
 		findings = append(findings, "bundle_version_or_kind_invalid")
 	}
-	root, ok := bundle["root"].(string)
+	root, ok := b.raw["root"].(string)
 	if !ok || records[root] == nil {
 		return ClaimResult{Status: "fail", Findings: append(findings, "root_not_supplied_with_matching_identity")}
 	}
-	complete, ok := bundle["completeness"].(map[string]interface{})
-	if !ok {
+	complete := b.completeness()
+	if !complete.object {
 		return ClaimResult{Status: "fail", Findings: append(findings, "completeness_malformed")}
 	}
-	depthValue, present := complete["closure_depth"]
-	if !present {
+	depthValue := complete.closureDepth.value
+	if !complete.closureDepth.present {
 		depthValue = 2
 	}
 	depth, ok := integer(depthValue)
 	if !ok || depth < 0 {
 		return ClaimResult{Status: "fail", Findings: append(findings, "closure_depth_invalid")}
 	}
-	missingValue, present := complete["missing"]
-	if !present {
+	missingValue := complete.missing.value
+	if !complete.missing.present {
 		missingValue = []interface{}{}
 	}
 	missingList, ok := missingValue.([]interface{})
@@ -389,7 +388,7 @@ func graph(bundle map[string]interface{}, records map[string]map[string]interfac
 	if len(missing) != 0 {
 		expectedMode = "declared_incomplete"
 	}
-	if complete["records_mode"] != expectedMode {
+	if complete.recordsMode != expectedMode {
 		findings = append(findings, "records_mode_mismatch")
 	}
 	// Breadth-first, each target once: a record first reached at its shortest
@@ -426,7 +425,7 @@ func graph(bundle map[string]interface{}, records map[string]map[string]interfac
 	return ClaimResult{Status: "pass"}
 }
 
-func citationTargets(record map[string]interface{}) []string {
+func citationTargets(record map[string]interface{}) []string { //nolint:antislop // a Capsule as decoded, whose members vary by record type; only its two citation members are read
 	var targets []string
 	if chain, ok := record["chain"].(map[string]interface{}); ok {
 		if parent, ok := chain["parent_capsule_id"].(string); ok {
@@ -445,42 +444,41 @@ func citationTargets(record map[string]interface{}) []string {
 	return targets
 }
 
-func completeness(bundle map[string]interface{}, records map[string]map[string]interface{}, order []string, trusted []checkpoint.TrustedSigner) (ClaimResult, ClaimResult) {
-	certificate, certificateOK := bundle["completeness_certificate"].(map[string]interface{})
-	checkpoint, checkpointOK := bundle["checkpoint"].(map[string]interface{})
-	if !certificateOK || !checkpointOK {
+func completeness(b bundleObject, records map[string]map[string]interface{}, order []string, trusted []checkpoint.TrustedSigner) (ClaimResult, ClaimResult) {
+	certificate, stated := b.certificate(), b.checkpoint()
+	if !certificate.object || !stated.object {
 		absent := ClaimResult{Status: "withheld", Findings: []string{"completeness_evidence_absent"}}
 		return absent, absent
 	}
-	if selection, stated := selectionOf(bundle); stated {
-		if selection == SelectionProducerSelected {
-			return plainSelected(bundle, checkpoint, trusted)
+	if selection := b.completeness().selection; selection.present {
+		if selection.value == SelectionProducerSelected {
+			return plainSelected(b, stated, trusted)
 		}
 		// A certificate mode this verifier does not implement: not shown, and
 		// never a failure (Bundle -02).
 		unsupported := ClaimResult{Status: "withheld", Findings: []string{CertificateModeUnsupported}}
 		return unsupported, unsupported
 	}
-	root, logID, first, last, rangeProof, ok := certificateData(certificate, checkpoint)
+	root, logID, first, last, rangeProof, ok := certificateData(certificate, stated)
 	if !ok {
 		failure := ClaimResult{Status: "fail", Findings: []string{"completeness_certificate_invalid"}}
 		return failure, failure
 	}
-	format, known := leafFormatOf(certificate)
+	format, known := leafFormatOf(certificate.leaf)
 	if !known {
 		failure := ClaimResult{Status: "fail", Findings: []string{leafFormatInvalid}}
 		return failure, failure
 	}
-	if !verifyRange(format, root, first, last, certificate, rangeProof) {
+	if !verifyRange(format, root, first, last, certificate.bodyDigests, rangeProof) {
 		failure := ClaimResult{Status: "fail", Findings: []string{"range_proof_invalid"}}
 		return failure, failure
 	}
-	authentication := authenticateCheckpoint(checkpoint, logID, root, rangeProof.Size, trusted)
+	authentication := authenticateCheckpoint(stated.cose, logID, root, rangeProof.Size, trusted)
 	if authentication == "invalid" {
 		failure := ClaimResult{Status: "fail", Findings: []string{"checkpoint_authentication_invalid"}}
 		return failure, failure
 	}
-	findings, failed := verifyMemberships(format, root, logID, first, last, certificate, order, records, bundle["completeness"])
+	findings, failed := verifyMemberships(format, root, logID, first, last, b.certificate(), order, records, b.completeness())
 	interval := checkpointClaim(authentication)
 	switch {
 	case failed:
@@ -501,25 +499,14 @@ func checkpointClaim(authentication string) ClaimResult {
 	return ClaimResult{Status: "withheld", Findings: []string{"checkpoint_unverified"}}
 }
 
-// selectionOf returns completeness.selection and whether it is stated; an
-// absent member is a range certificate, while a present null is a value.
-func selectionOf(bundle map[string]interface{}) (interface{}, bool) {
-	complete, ok := bundle["completeness"].(map[string]interface{})
-	if !ok {
-		return nil, false
-	}
-	selection, stated := complete["selection"]
-	return selection, stated
-}
-
 // plainSelected reads a producer-selected Bundle without strict mode: no
 // interval to check; each record's own proof against the stated checkpoint,
 // reported as a range Bundle's is when the checkpoint is unchecked. Interval
 // coverage also carries checkpoint_unverified unless the checkpoint was
 // authenticated, whatever the proofs give, as in strict mode.
-func plainSelected(bundle, stated map[string]interface{}, trusted []checkpoint.TrustedSigner) (ClaimResult, ClaimResult) {
+func plainSelected(b bundleObject, stated statedCheckpoint, trusted []checkpoint.TrustedSigner) (ClaimResult, ClaimResult) {
 	interval := ClaimResult{Status: "withheld", Findings: []string{"selection_not_checkable"}}
-	membership := selectedMembership(bundle, stated["root"], stated["mmr_size"], stated["log_id"])
+	membership := selectedMembership(b, stated.root.value, stated.mmrSize.value, stated.logID.value)
 	authentication := selectedAuthentication(stated, trusted)
 	if authentication != "verified" {
 		interval.Findings = append(interval.Findings, "checkpoint_unverified")
@@ -536,26 +523,25 @@ func plainSelected(bundle, stated map[string]interface{}, trusted []checkpoint.T
 // selectedAuthentication authenticates the stated checkpoint of a
 // producer-selected Bundle; one stating no usable root, log_id or mmr_size
 // cannot be what its signature covers.
-func selectedAuthentication(stated map[string]interface{}, trusted []checkpoint.TrustedSigner) string {
-	if _, present := stated["cose"]; !present {
+func selectedAuthentication(stated statedCheckpoint, trusted []checkpoint.TrustedSigner) string {
+	if !stated.cose.present {
 		return "unchecked"
 	}
-	encoded, _ := stated["root"].(string)
+	encoded, _ := stated.root.value.(string)
 	root, err := hex.DecodeString(encoded)
-	logID, isString := stated["log_id"].(string)
-	size, isInteger := integer(stated["mmr_size"])
+	logID, isString := stated.logID.value.(string)
+	size, isInteger := integer(stated.mmrSize.value)
 	if err != nil || len(root) != 32 || !isString || !isInteger || size < 0 {
 		return "invalid"
 	}
-	return authenticateCheckpoint(stated, logID, root, uint64(size), trusted)
+	return authenticateCheckpoint(stated.cose, logID, root, uint64(size), trusted)
 }
 
-func authenticateCheckpoint(checkpointValue map[string]interface{}, logID string, root []byte, size uint64, trusted []checkpoint.TrustedSigner) string {
-	raw, present := checkpointValue["cose"]
-	if !present {
+func authenticateCheckpoint(signature member, logID string, root []byte, size uint64, trusted []checkpoint.TrustedSigner) string {
+	if !signature.present {
 		return "unchecked"
 	}
-	encoded, ok := raw.(string)
+	encoded, ok := signature.value.(string)
 	if !ok || !b64url.MatchString(encoded) {
 		return "invalid"
 	}
@@ -578,17 +564,17 @@ func authenticateCheckpoint(checkpointValue map[string]interface{}, logID string
 	return "verified"
 }
 
-func certificateData(certificate, checkpoint map[string]interface{}) ([]byte, string, int64, int64, rangeProof, bool) {
-	logID, logOK := certificate["log_id"].(string)
-	rootHex, rootOK := certificate["range_root"].(string)
-	first, firstOK := integer(certificate["first_seq"])
-	last, lastOK := integer(certificate["last_seq"])
-	if !logOK || !rootOK || !firstOK || !lastOK || first < 1 || last < first || !hex64RE.MatchString(rootHex) || checkpoint["root"] != rootHex {
+func certificateData(certificate certificateMembers, stated statedCheckpoint) ([]byte, string, int64, int64, rangeProof, bool) {
+	logID, logOK := certificate.logID.value.(string)
+	rootHex, rootOK := certificate.rangeRoot.(string)
+	first, firstOK := integer(certificate.firstSeq)
+	last, lastOK := integer(certificate.lastSeq)
+	if !logOK || !rootOK || !firstOK || !lastOK || first < 1 || last < first || !hex64RE.MatchString(rootHex) || stated.root.value != rootHex {
 		return nil, "", 0, 0, rangeProof{}, false
 	}
 	root, err := hex.DecodeString(rootHex)
-	proof, errProof := parseRangeProof(certificate["range_proof"])
-	checkpointSize, checkpointSizeOK := integer(checkpoint["mmr_size"])
+	proof, errProof := parseRangeProof(certificate.rangeProof)
+	checkpointSize, checkpointSizeOK := integer(stated.mmrSize.value)
 	if err != nil || errProof != nil || len(root) != sha256.Size || !checkpointSizeOK || checkpointSize < 0 || uint64(checkpointSize) != proof.Size {
 		return nil, "", 0, 0, rangeProof{}, false
 	}
@@ -605,7 +591,7 @@ type rangeProof struct {
 // [first, last] participates (via the ordered body_digests plus the flat
 // witness), so an altered/deleted/replaced interior leaf is caught here, not
 // only at the two endpoints.
-func verifyRange(format mmr.LeafFormat, root []byte, first, last int64, certificate map[string]interface{}, proof rangeProof) bool {
+func verifyRange(format mmr.LeafFormat, root []byte, first, last int64, bodyDigests interface{}, proof rangeProof) bool {
 	if proof.FromSeq != first || proof.ToSeq != last ||
 		proof.Proof.FromIndex != uint64(first-1) || proof.Proof.ToIndex != uint64(last-1) {
 		return false
@@ -617,15 +603,15 @@ func verifyRange(format mmr.LeafFormat, root []byte, first, last int64, certific
 	if leaves, okLeaves := mmr.LeafCount(proof.Size); !okLeaves || leaves != uint64(last) {
 		return false
 	}
-	raw, ok := certificate["body_digests"].([]interface{})
+	raw, ok := bodyDigests.([]interface{})
 	if !ok || int64(len(raw)) != last-first+1 {
 		return false
 	}
-	bodyDigests, err := hashes(certificate["body_digests"])
+	digests, err := hashes(bodyDigests)
 	if err != nil {
 		return false
 	}
-	return mmr.VerifyRangeWithLeafFormat(format, root, proof.Size, proof.Proof.FromIndex, proof.Proof.ToIndex, bodyDigests, proof.Proof)
+	return mmr.VerifyRangeWithLeafFormat(format, root, proof.Size, proof.Proof.FromIndex, proof.Proof.ToIndex, digests, proof.Proof)
 }
 
 // verifyMemberships checks per-record membership over [first, last]. It
@@ -638,8 +624,8 @@ func verifyRange(format mmr.LeafFormat, root []byte, first, last int64, certific
 // that state one seq the later record's is the duplicate; entries naming no
 // supplied record follow, sorted by id. Unbound records are listed in records
 // array order too.
-func verifyMemberships(format mmr.LeafFormat, root []byte, logID string, first, last int64, certificate map[string]interface{}, order []string, records map[string]map[string]interface{}, completeness interface{}) ([]string, bool) {
-	members, ok := certificate["memberships"].(map[string]interface{})
+func verifyMemberships(format mmr.LeafFormat, root []byte, logID string, first, last int64, certificate certificateMembers, order []string, records map[string]map[string]interface{}, complete completenessMembers) ([]string, bool) {
+	members, ok := certificate.memberships.(map[string]interface{})
 	if !ok {
 		return []string{"memberships_absent"}, true
 	}
@@ -660,19 +646,18 @@ func verifyMemberships(format mmr.LeafFormat, root []byte, logID string, first, 
 	}
 	sort.Strings(unknown)
 	for _, id := range append(ids, unknown...) {
-		member, memberOK := members[id].(map[string]interface{})
-		if records[id] == nil || !memberOK {
+		entry := membershipOf(members[id])
+		if records[id] == nil || !entry.object {
 			findings = append(findings, "membership_record_unknown:"+id)
 			continue
 		}
-		coordinates, coordinatesOK := member["log_coordinates"].(map[string]interface{})
-		if !coordinatesOK {
+		if !entry.located {
 			findings = append(findings, "membership_coordinates_missing:"+id)
 			continue
 		}
-		seq, seqOK := integer(coordinates["seq"])
-		leaf, leafOK := integer(coordinates["leaf_index"])
-		if coordinates["log_id"] != logID || !seqOK || !leafOK || seq < first || seq > last || leaf != seq-1 {
+		seq, seqOK := integer(entry.seq)
+		leaf, leafOK := integer(entry.leafIndex)
+		if entry.logID != logID || !seqOK || !leafOK || seq < first || seq > last || leaf != seq-1 {
 			findings = append(findings, "membership_coordinates_invalid:"+id)
 			continue
 		}
@@ -682,16 +667,22 @@ func verifyMemberships(format mmr.LeafFormat, root []byte, logID string, first, 
 		}
 		bySeq[seq] = id
 		boundRecords[id] = true
-		proof, err := parseInclusionProof(member["inclusion_proof"])
+		proof, err := parseInclusionProof(entry.inclusionProof)
 		if err != nil || !mmr.VerifyHexInclusionWithLeafFormat(format, root, proof.Size, uint64(leaf), id, proof) {
 			findings = append(findings, "membership_proof_invalid:"+id)
 		}
 	}
 	leafSeqs := map[int64]bool{}
 	unsupported := 0
-	if rawLeaves, present := certificate["non_record_leaves"]; present {
+	if certificate.nonRecordLeaves.present {
+		// Every seq a memberships entry states, whatever else is wrong with the
+		// entry: a non-record leaf may not claim one.
+		stated := map[int64]bool{}
+		for _, seq := range membershipSeqs(certificate.memberships) {
+			stated[seq] = true
+		}
 		var leafFindings []string
-		leafFindings, leafSeqs = nonRecordLeaves(rawLeaves, first, last, certificate["body_digests"], statedSeqs(members))
+		leafFindings, leafSeqs = nonRecordLeaves(certificate.nonRecordLeaves.value, first, last, certificate.bodyDigests, stated)
 		findings = append(findings, leafFindings...)
 		for _, finding := range leafFindings {
 			if strings.HasPrefix(finding, unsupportedLeaf) {
@@ -705,12 +696,10 @@ func verifyMemberships(format mmr.LeafFormat, root []byte, logID string, first, 
 		}
 	}
 	declaredMissing := make(map[string]bool)
-	if complete, ok := completeness.(map[string]interface{}); ok {
-		if missing, ok := complete["missing"].([]interface{}); ok {
-			for _, value := range missing {
-				if id, ok := value.(string); ok {
-					declaredMissing[id] = true
-				}
+	if missing, ok := complete.missing.value.([]interface{}); ok {
+		for _, value := range missing {
+			if id, ok := value.(string); ok {
+				declaredMissing[id] = true
 			}
 		}
 	}
@@ -723,20 +712,6 @@ func verifyMemberships(format mmr.LeafFormat, root []byte, logID string, first, 
 }
 
 const unsupportedLeaf = "non_record_leaf_type_unsupported:"
-
-// statedSeqs is every seq a memberships entry states in log_coordinates,
-// whatever else is wrong with the entry: a non-record leaf may not claim one.
-func statedSeqs(members map[string]interface{}) map[int64]bool {
-	out := map[int64]bool{}
-	for _, raw := range members {
-		member, _ := raw.(map[string]interface{})
-		coordinates, _ := member["log_coordinates"].(map[string]interface{})
-		if seq, ok := integer(coordinates["seq"]); ok {
-			out[seq] = true
-		}
-	}
-	return out
-}
 
 // nonRecordLeaves checks completeness_certificate.non_record_leaves (Bundle
 // -02). It returns the findings in element order and the seqs the member
@@ -789,7 +764,7 @@ const paddingType = "padding"
 
 // paddingShaped reports whether content has exactly the four padding
 // members, in their closed shape.
-func paddingShaped(content map[string]interface{}) bool {
+func paddingShaped(content map[string]interface{}) bool { //nolint:antislop // the closed-shape check counts every member the content carries
 	if len(content) != 4 {
 		return false
 	}
@@ -805,7 +780,7 @@ func paddingShaped(content map[string]interface{}) bool {
 
 // paddingLeaf recomputes a padding record's leaf: JSON-DIGEST of its content
 // without capsule_id.
-func paddingLeaf(content map[string]interface{}) (string, error) {
+func paddingLeaf(content map[string]interface{}) (string, error) { //nolint:antislop // the leaf preimage: every member of the content as carried is hashed
 	preimage := make(map[string]interface{}, len(content))
 	for name, value := range content {
 		if name != "capsule_id" {
@@ -958,7 +933,7 @@ func disclosures(raw interface{}, records map[string]map[string]interface{}) []D
 	return result
 }
 
-func committedDigest(value map[string]interface{}, path string) (string, bool) {
+func committedDigest(value map[string]interface{}, path string) (string, bool) { //nolint:antislop // walks a registry-named path through a record, whose shape the path decides
 	current := value
 	parts := strings.Split(path, ".")
 	for _, part := range parts[:len(parts)-1] {
@@ -1011,7 +986,7 @@ func integer(value interface{}) (int64, bool) {
 		}
 		return v, true
 	}
-	switch value := value.(type) {
+	switch value := value.(type) { //nolint:antislop // accepts every number kind a decoded or natively built Bundle holds
 	case json.Number:
 		if canonical.IsFloat(value) || canonical.IsUnsafeInt(value) {
 			return 0, false

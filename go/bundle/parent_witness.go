@@ -271,7 +271,7 @@ func verifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedChe
 	}
 	entryIndex, entryOK := uintValue(parent["entry_index"])
 	inclusion, inclusionErr := parseInclusionProof(parent["inclusion_proof"])
-	format, known := leafFormatOf(parent)
+	format, known := leafFormatOf(memberOf(parent, "leaf"))
 	if !known || !entryOK || inclusionErr != nil || inclusion.LeafIndex != entryIndex {
 		return parentWitnessFail("parent_witness_entry_not_included")
 	}

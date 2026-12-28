@@ -51,8 +51,8 @@ type RecordKeys struct {
 // recordKeys reads bundle's record-keys/v1 block: the keys a record's
 // signature selects, and what was ignored. The report is nil when the Bundle
 // carries no such block.
-func recordKeys(bundle map[string]interface{}) ([]cosekey.Key, *RecordKeys) {
-	blocks, _ := bundle["extensions"].(map[string]interface{})
+func recordKeys(b bundleObject) ([]cosekey.Key, *RecordKeys) {
+	blocks, _ := b.raw["extensions"].(map[string]interface{})
 	raw, present := blocks[RecordKeysKind]
 	if !present {
 		return nil, nil
@@ -65,7 +65,7 @@ func recordKeys(bundle map[string]interface{}) ([]cosekey.Key, *RecordKeys) {
 	report := &RecordKeys{}
 	seen := map[string]bool{}
 	var keys []cosekey.Key
-	records, _ := bundle["records"].([]interface{})
+	records, _ := b.raw["records"].([]interface{})
 	for i, entry := range entries {
 		key, data, ok := carriedKey(entry)
 		switch {
@@ -148,7 +148,7 @@ func named(key cosekey.Key, records []interface{}) bool {
 // gradeWithRecordKeys grades record under the caller's keys, adding a carried
 // key only when the caller has none for the envelope's kid. source says where
 // the ML-DSA key of an authored record came from, and is empty otherwise.
-func gradeWithRecordKeys(record map[string]interface{}, caller, carried []cosekey.Key) (verdict string, messages []string, source string) {
+func gradeWithRecordKeys(record map[string]interface{}, caller, carried []cosekey.Key) (verdict string, messages []string, source string) { //nolint:antislop // a record as decoded: its envelope is checked against the whole record
 	candidates, from := caller, KeyFromCaller
 	kid, alg, ok := recordKID(record)
 	// Only an ML-DSA kid is a thumbprint a key has to be matched to.
@@ -175,7 +175,7 @@ func gradeWithRecordKeys(record map[string]interface{}, caller, carried []coseke
 // first name them. No block when none is named. Past maxRecordKeys the rest
 // are left out and their kids returned: a reader treats their records as it
 // does with no block.
-func addRecordKeys(bundle map[string]interface{}, candidates []cosekey.Key) (leftOut []string) {
+func addRecordKeys(bundle map[string]interface{}, candidates []cosekey.Key) (leftOut []string) { //nolint:antislop // the Bundle being built, to which this adds an extension block
 	records, _ := bundle["records"].([]interface{})
 	var entries []interface{}
 	seen := map[string]bool{}

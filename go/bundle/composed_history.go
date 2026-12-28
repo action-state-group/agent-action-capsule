@@ -88,7 +88,7 @@ type historyView struct {
 
 // historyShape is the history body's form; a body outside it makes the block
 // malformed.
-func historyShape(body map[string]interface{}) bool {
+func historyShape(body map[string]interface{}) bool { //nolint:antislop // a History body as decoded; this is the check of its shape
 	env, ok := body["envelope"].(map[string]interface{})
 	if !ok {
 		return false
@@ -123,6 +123,8 @@ func decodeUnpaddedB64URL(value interface{}) ([]byte, bool) {
 // out.History. It returns the recomputed member digest (the envelope's) and
 // the failed and withheld findings.
 func verifyHistory(m composedMember, out *ComposedMemberResult) (string, []string, []string) {
+	// parseMember keeps a History body only when historyShape holds, so envelope
+	// is an object with an object anchor.
 	env := m.body["envelope"].(map[string]interface{})
 	h := &HistoryMemberResult{Derivation: env["derivation"]}
 	out.History = h
@@ -146,6 +148,7 @@ func verifyHistory(m composedMember, out *ComposedMemberResult) (string, []strin
 		}
 		return HistoryMismatch
 	}
+	// historyShape holds: anchor is an object and anchor.digest a 64-hex string.
 	anchorDigest := env["anchor"].(map[string]interface{})["digest"].(string)
 	h.ArtifactDigest = matches(sha256Hex(artifact) == env["artifact_digest"])
 	h.RequestDigest = matches(env["request_digest"] == m.requestDigest)
@@ -181,6 +184,7 @@ func verifyHistory(m composedMember, out *ComposedMemberResult) (string, []strin
 		withheld = append(withheld, "history_signature_unverified:"+m.id)
 	}
 	if len(failed) == 0 && len(withheld) == 0 && timestampOK {
+		// historyShape holds: responder is a 64-hex string.
 		h.Key, h.Time = env["responder"].(string), timestamp
 	}
 	return computed, failed, withheld
@@ -405,7 +409,7 @@ func keyedLink(j composedJoin, a, b bindingSide, opts Options) (linked, derivabl
 // names it (bundle -04, composed/v1 Joins, same_key), so such a side
 // compares as the SHA-256 thumbprint;
 // the key it reports stays the record's key_id.
-func signerSide(record map[string]interface{}, keys []cosekey.Key) (bindingSide, bool) {
+func signerSide(record map[string]interface{}, keys []cosekey.Key) (bindingSide, bool) { //nolint:antislop // a root record as decoded: its producer signature is checked against the whole record
 	signer, authored := envelope.RecordSigner(record, keys)
 	key, ok := record["key_id"].(string)
 	if !authored || !ok {
