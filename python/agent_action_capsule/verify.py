@@ -594,8 +594,7 @@ def _verify(capsule, findings, index, registries) -> VerificationResult:
         elif not isinstance(capsule[fld], str):
             findings.append(Finding("field_not_string", f"{fld} MUST be a string (§5.1)", check=1))
     cid = capsule.get("capsule_id")
-    carried_id = cid if is_hex64(cid) else None
-    if isinstance(cid, str) and carried_id is None:
+    if isinstance(cid, str) and "digest_alg" not in capsule and not is_hex64(cid):
         findings.append(Finding("capsule_id_malformed", "capsule_id MUST be 64 lowercase hex (§5.1)", check=1))
     at = capsule.get("action_type")
     if at is not None and at not in ("fyi", "decide"):
@@ -624,6 +623,12 @@ def _verify(capsule, findings, index, registries) -> VerificationResult:
             findings.append(Finding(
                 "canonicalization_profile_mismatch",
                 "format_version '4' REQUIRES canonicalization_id='jcs' (§5.1)",
+                check=1,
+            ))
+        elif "digest_alg" in capsule:
+            findings.append(Finding(
+                "digest_alg_unsupported",
+                "digest_alg is not implemented by this verifier (§5.1, CNSA 2.0 profile)",
                 check=1,
             ))
     for fld in ("effect", "assurance", "disposition", "chain", "cross_party", "self_reported_reasoning", "provenance_mode"):
@@ -681,26 +686,32 @@ def _verify(capsule, findings, index, registries) -> VerificationResult:
         blk = _obj(capsule, block)
         if blk is not None and member in blk and not isinstance(blk[member], str):
             findings.append(Finding("field_not_string", f"{block}.{member} MUST be a string when present (§6 check 1)", check=1))
+    if chain is not None:
+        if not is_hex64(chain.get("parent_capsule_id")):
+            findings.append(Finding("chain_parent_malformed", "chain.parent_capsule_id MUST be a 64-hex capsule_id (§5.4.4)", check=1))
+        if "relation" not in chain:
+            findings.append(Finding("missing_required_field", "chain.relation is REQUIRED when a chain block is present (§5.4.4)", check=1))
 
     findings.extend(reference_checks.get(1, []))
 
     # ---- Check 2: Identity --------------------------------------------------
     recomputed = None
     identity_profile_valid = (
-        fv == "4" and capsule.get("canonicalization_id") == CANONICALIZATION_JCS
+        fv == "4" and capsule.get("canonicalization_id") == CANONICALIZATION_JCS and "digest_alg" not in capsule
     )
-    # Profile validation precedes digest computation. A missing recomputed ID
-    # already records that no computation was attempted, so do not add a
-    # derived capsule_id_uncomputable finding for the same primary cause.
-    if carried_id is not None and identity_profile_valid:
+    # Only a format, canonicalization or digest algorithm declaration stops the
+    # computation (§6 check 1); a malformed capsule_id does not. A missing
+    # recomputed ID already records that no computation was attempted, so do
+    # not add a derived capsule_id_uncomputable finding for the same cause.
+    if identity_profile_valid:
         try:
             recomputed = compute_capsule_id(dict(capsule))
         except (FloatInDigestError, UnsafeIntegerError):
             pass  # already reported structurally in check 1
         except Exception as exc:
             findings.append(Finding("capsule_id_uncomputable", repr(exc), check=2))
-        if recomputed is not None and recomputed != carried_id:
-            findings.append(Finding("capsule_id_mismatch", f"recomputed {recomputed} != carried {carried_id}", check=2))
+        if recomputed is not None and "capsule_id" in capsule and recomputed != cid:
+            findings.append(Finding("capsule_id_mismatch", f"recomputed {recomputed} != carried {cid}", check=2))
 
     # ---- Check 3: Confirmed-effect binding ----------------------------------
     if effect is not None and effect.get("status") == "confirmed" and not is_hex64(effect.get("response_digest")):
@@ -734,10 +745,6 @@ def _verify(capsule, findings, index, registries) -> VerificationResult:
     # caller.
     if chain is not None:
         parent = chain.get("parent_capsule_id")
-        if not is_hex64(parent):
-            findings.append(Finding("chain_parent_malformed", "chain.parent_capsule_id MUST be a 64-hex capsule_id (§5.4.4)", check=6))
-        if "relation" not in chain:
-            findings.append(Finding("missing_required_field", "chain.relation is REQUIRED when a chain block is present (§5.4.4)", check=6))
         error = index.parent_error(parent) if index is not None and isinstance(parent, str) else None
         if index is None:
             findings.append(Finding("chain_check_store_level", "chain parent-existence and concurrent-supersedes are store-level checks (§6); not run without a store", severity="info", check=6))

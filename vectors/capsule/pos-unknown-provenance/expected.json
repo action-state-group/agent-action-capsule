@@ -1,0 +1,20 @@
+{
+  "capsule_id_recomputed": "03522595444f85702296887197de7081dbd8075710e100f515099ff459211870",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "unregistered provenance value: informational finding, ok stays true.",
+  "findings": [
+    {
+      "check": null,
+      "code": "provenance_unknown_value",
+      "detail": "provenance='hardware_tee' is not a seeded value; informational, not rejected (\u00a7-02 REGISTRY \u00a79)",
+      "severity": "info"
+    }
+  ],
+  "kind": "positive",
+  "ok": true,
+  "provenance": "reference-derived"
+}

@@ -14,7 +14,7 @@ use crate::canonical::{
     compute_capsule_id, float_paths_limited, unsafe_int_paths_limited, CanonicalError,
 };
 use crate::references::reference_findings;
-use crate::registries::Registries;
+use crate::registries::{Registries, DOMAIN_VALUES, PROVENANCE_VALUES};
 use serde_json::{Map, Value};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -547,16 +547,15 @@ fn verify_indexed(
         }
     }
 
-    let mut cid_present = matches!(capsule_map.get("capsule_id"), Some(Value::String(_)));
+    let declares_digest_alg = capsule_map.contains_key("digest_alg");
     if let Some(Value::String(cid)) = capsule_map.get("capsule_id") {
-        if !is_hex64(cid) {
+        if !declares_digest_alg && !is_hex64(cid) {
             findings.push(mkf(
                 "capsule_id_malformed",
                 "capsule_id MUST be 64 lowercase hex (§5.1)",
                 Some(1),
                 "error",
             ));
-            cid_present = false; // treat as absent for recompute below
         }
     }
 
@@ -590,7 +589,16 @@ fn verify_indexed(
                     "error",
                 )),
                 Some(Value::String(algorithm)) if algorithm == "jcs" => {
-                    identity_profile_valid = true;
+                    if declares_digest_alg {
+                        findings.push(mkf(
+                            "digest_alg_unsupported",
+                            "digest_alg is not implemented by this verifier (§5.1, CNSA 2.0 profile)",
+                            Some(1),
+                            "error",
+                        ));
+                    } else {
+                        identity_profile_valid = true;
+                    }
                 }
                 Some(Value::String(_)) => findings.push(mkf(
                     "canonicalization_profile_mismatch",
@@ -764,20 +772,45 @@ fn verify_indexed(
         }
     }
 
+    if let Some(chain) = chain {
+        if !is_hex64_value(chain.get("parent_capsule_id")) {
+            findings.push(mkf(
+                "chain_parent_malformed",
+                "chain.parent_capsule_id MUST be a 64-hex capsule_id (§5.4.4)",
+                Some(1),
+                "error",
+            ));
+        }
+        if chain.get("relation").is_none() {
+            findings.push(mkf(
+                "missing_required_field",
+                "chain.relation is REQUIRED when a chain block is present (§5.4.4)",
+                Some(1),
+                "error",
+            ));
+        }
+    }
+
     if let Some(fs) = reference_checks.get(&1) {
         findings.extend(fs.clone());
     }
 
     // ---- Check 2: Identity --------------------------------------------------
     let mut recomputed_id: Option<String> = None;
-    if cid_present && identity_profile_valid {
+    // Only a format, canonicalization or digest algorithm declaration stops the
+    // computation (§6 check 1); a malformed capsule_id does not.
+    if identity_profile_valid {
         match compute_capsule_id(capsule_map) {
             Ok(computed) => {
-                let carried = capsule_map.get("capsule_id").and_then(Value::as_str);
-                if Some(computed.as_str()) != carried {
+                let carried = capsule_map.get("capsule_id");
+                if carried.is_some_and(|carried| carried.as_str() != Some(&computed)) {
+                    let carried = carried.map_or_else(String::new, |v| match v {
+                        Value::String(text) => text.clone(),
+                        other => other.to_string(),
+                    });
                     findings.push(mkf(
                         "capsule_id_mismatch",
-                        &format!("recomputed {computed} != carried {}", carried.unwrap_or("")),
+                        &format!("recomputed {computed} != carried {carried}"),
                         Some(2),
                         "error",
                     ));
@@ -857,22 +890,6 @@ fn verify_indexed(
     // ---- Check 6: Chain semantics -------------------------------------------
     if let Some(chain) = chain {
         let parent = chain.get("parent_capsule_id");
-        if !is_hex64_value(parent) {
-            findings.push(mkf(
-                "chain_parent_malformed",
-                "chain.parent_capsule_id MUST be a 64-hex capsule_id (§5.4.4)",
-                Some(6),
-                "error",
-            ));
-        }
-        if chain.get("relation").is_none() {
-            findings.push(mkf(
-                "missing_required_field",
-                "chain.relation is REQUIRED when a chain block is present (§5.4.4)",
-                Some(6),
-                "error",
-            ));
-        }
         match store {
             None => findings.push(mkf(
                 "chain_check_store_level",
@@ -1052,6 +1069,28 @@ fn verify_indexed(
     // ---- Check 9: Provenance mode -------------------------------------------
     if let Some(pm) = as_map(capsule_map.get("provenance_mode")) {
         provenance_mode_findings(capsule_map, pm, &mut findings, &mut derived);
+    }
+
+    // domain and provenance: a string outside the seeded registry is
+    // informational, never a rejection (REGISTRY §8, §9); any other type is
+    // reported above. No numbered check covers them.
+    for (field, seeded, section) in [
+        ("domain", DOMAIN_VALUES, 8),
+        ("provenance", PROVENANCE_VALUES, 9),
+    ] {
+        if let Some(Value::String(value)) = capsule_map.get(field) {
+            if !seeded.contains(&value.as_str()) && !value.starts_with("x-") {
+                findings.push(mkf(
+                    &format!("{field}_unknown_value"),
+                    &format!(
+                        "{field}={value:?} is not a seeded value; informational, not rejected \
+                         (§-02 REGISTRY §{section})"
+                    ),
+                    None,
+                    "info",
+                ));
+            }
+        }
     }
 
     let ok = !findings.iter().any(|f| f.severity == "error");

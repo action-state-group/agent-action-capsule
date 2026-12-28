@@ -1,0 +1,26 @@
+{
+  "capsule_id_recomputed": "290fffb2391e83ce58272ad59a18a889408c89766d11fb42445c5e3661fd8980",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "chained"
+  },
+  "description": "a chain block without its REQUIRED relation (check 1).",
+  "findings": [
+    {
+      "check": 1,
+      "code": "missing_required_field",
+      "detail": "chain.relation is REQUIRED when a chain block is present (\u00a75.4.4)",
+      "severity": "error"
+    },
+    {
+      "check": 6,
+      "code": "chain_check_store_level",
+      "detail": "chain parent-existence and concurrent-supersedes are store-level checks (\u00a76); not run without a store",
+      "severity": "info"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

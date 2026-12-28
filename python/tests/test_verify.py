@@ -342,7 +342,7 @@ def test_identity_profile_findings(executed, format_version, declaration, expect
 
 
 @pytest.mark.parametrize("capsule_id", ["not-hex", 7])
-def test_malformed_capsule_id_does_not_trigger_derived_identity_findings(executed, capsule_id):
+def test_malformed_capsule_id_is_still_recomputed(executed, capsule_id):
     capsule = dict(executed, capsule_id=capsule_id)
     result = verify(capsule)
     result_codes = codes(result)
@@ -350,9 +350,23 @@ def test_malformed_capsule_id_does_not_trigger_derived_identity_findings(execute
     # field_not_string, as Go, Rust and TypeScript report it (#1043).
     assert ("capsule_id_malformed" in result_codes) == isinstance(capsule_id, str)
     assert "field_not_string" in result_codes or isinstance(capsule_id, str)
-    assert "capsule_id_mismatch" not in result_codes
-    assert "capsule_id_uncomputable" not in result_codes
-    assert result.capsule_id is None
+    assert "capsule_id_mismatch" in result_codes
+    assert result.capsule_id == executed["capsule_id"]
+
+
+def test_missing_capsule_id_is_recomputed_with_nothing_to_compare(executed):
+    result = verify({k: v for k, v in executed.items() if k != "capsule_id"})
+    assert [(f.check, f.code) for f in result.errors] == [(1, "missing_required_field")]
+    assert result.capsule_id == executed["capsule_id"]
+
+
+def test_malformed_chain_fails_check_1_with_and_without_a_store(executed):
+    body = {k: v for k, v in executed.items() if k != "capsule_id"}
+    body["chain"] = {"parent_capsule_id": "abc"}
+    capsule = reseal(body)
+    structural = [(1, "chain_parent_malformed"), (1, "missing_required_field")]
+    assert [(f.check, f.code) for f in verify(capsule).errors] == structural
+    assert [(f.check, f.code) for f in verify(capsule, store=[]).errors] == [*structural, (6, "chain_parent_missing")]
 
 
 # --- spec_version (-05 "Identity and parties") ---

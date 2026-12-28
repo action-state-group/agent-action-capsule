@@ -38,6 +38,13 @@ var RegistryNames = []string{
 	"citation_purpose",
 }
 
+// DomainValues and ProvenanceValues are the seeded values of the top-level
+// domain and provenance members (REGISTRY §8, §9).
+var (
+	DomainValues     = []string{"action", "memory", "reasoning"}
+	ProvenanceValues = []string{"gate", "runtime", "collector"}
+)
+
 // DisclosureEligibleFields is the companion Disclosure Envelope registry
 // table. Values are dotted paths below the Capsule root.
 var DisclosureEligibleFields = map[string]string{

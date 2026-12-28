@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { registries } from "../src/index.js";
+import { domainValues, provenanceValues } from "../src/registries.js";
 
 const registryMd = readFileSync(
   join(
@@ -56,3 +57,8 @@ it.each(Object.keys(registries))(
     );
   },
 );
+
+it("the domain and provenance values mirror spec/REGISTRY.md", () => {
+  expect(domainValues).toEqual(seededValues("domain"));
+  expect(provenanceValues).toEqual(seededValues("provenance"));
+});

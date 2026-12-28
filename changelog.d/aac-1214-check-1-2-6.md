@@ -1,0 +1,5 @@
+- **Python, Go, TypeScript, Rust: checks 1, 2 and 6 follow the Capsule draft where the four verifiers differed from it (#1214).** `ok` is the same as before for every published vector; which findings a refused Capsule gets changes:
+  - A malformed `capsule_id` no longer stops the recomputation. The result carries the recomputed ID, and check 2 fails (`capsule_id_mismatch`) as well as check 1. With no `capsule_id` at all, the ID is reported and check 2 has nothing to compare.
+  - A `chain` without `relation`, or with a malformed `parent_capsule_id` (in Go also one of the other digest algorithm), fails check 1, not check 6. Without a store, check 6 now gives only its informational finding.
+  - Python, TypeScript and Rust fail check 1 with `digest_alg_unsupported` for a Capsule that declares a `digest_alg`, which they do not implement, and compute no ID for it. They refused a SHA-384 Capsule only for the length of its ID; one that declared an algorithm over a 64-hex SHA-256 ID passed.
+  - `vectors/capsule/` gains four negatives, three of them cases by @actaseal (#1200), and two cases of `vectors/cnsa-sha384/capsule` now expect the recomputed ID.

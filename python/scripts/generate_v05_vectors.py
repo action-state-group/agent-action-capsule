@@ -25,6 +25,12 @@ decision_id changed under the original capsule_id (check 2 fails), and a
 non-string decision_id (check 1, field_not_string). A case's "kind" names
 the result the reference verify() must give; it defaults to positive.
 
+Checks 1 and 2: a capsule_id in upper-case hex is malformed and is still
+recomputed, so both checks fail; a chain with a malformed parent_capsule_id or
+no relation fails check 1, with no store given; a digest_alg no verifier
+implements fails check 1 and stops the computation. An unregistered domain or
+provenance value is informational.
+
 The manifest (vectors.json; "spec" is the newest revision every case verifies
 under, "spec_versions" lists every spec_version the corpus carries) and the SHA256SUMS in vectors/capsule/ and vectors/ are
 updated in place; existing entries are kept.
@@ -85,6 +91,39 @@ def assurance(effect_mode: str, ledger_mode: str) -> dict:
 
 def reference(purpose: str, digest: str) -> dict:
     return {"type": "agent-action-capsule", "digest_alg": "SHA-256", "digest": digest, "citation_purpose": purpose}
+
+
+def structural_and_open_value_cases() -> list[dict]:
+    """Each negative breaks one rule and is sealed after the change, so the
+    capsule_id recomputes; neg-capsule-id-malformed carries the defect in the id."""
+    def base(action_id: str, **members) -> dict:
+        return {**ident(action_id), "assurance": assurance("not_applicable", "standalone"),
+                "disposition": policy_executed(), **members}
+
+    chained = {"assurance": assurance("not_applicable", "chained")}
+    upper = seal(base("v05-capsule-id-malformed"))
+    upper["capsule_id"] = upper["capsule_id"].upper()
+    cases = [
+        ("neg-capsule-id-malformed", "negative",
+         "capsule_id written in upper-case hex: it MUST be 64 lower-case hex digits (check 1), and the "
+         "recomputed capsule_id is not equal to it (check 2).", upper),
+        ("neg-chain-parent-malformed", "negative",
+         "chain.parent_capsule_id is not a 64-hex capsule_id (check 1).",
+         seal(base("v05-chain-parent-malformed", chain={"parent_capsule_id": "abc", "relation": "confirms"}, **chained))),
+        ("neg-chain-relation-missing", "negative", "a chain block without its REQUIRED relation (check 1).",
+         seal(base("v05-chain-relation-missing", chain={"parent_capsule_id": PARENT}, **chained))),
+        ("neg-digest-alg-unsupported", "negative",
+         "digest_alg names an algorithm the profile does not define: check 1 fails and no capsule_id is recomputed.",
+         {**seal(base("v05-digest-alg-unsupported")), "digest_alg": "SHA-512"}),
+        ("pos-unknown-domain", "positive",
+         "unregistered domain value: informational finding, ok stays true.",
+         seal(base("v05-unknown-domain", domain="workflow"))),
+        ("pos-unknown-provenance", "positive",
+         "unregistered provenance value: informational finding, ok stays true.",
+         seal(base("v05-unknown-provenance", provenance="hardware_tee"))),
+    ]
+    return [{"name": name, "kind": kind, "description": description, "input": capsule}
+            for name, kind, description, capsule in cases]
 
 
 def build_cases() -> list[dict]:
@@ -188,6 +227,7 @@ def build_cases() -> list[dict]:
                 "references": [reference("ran_under", HEX_5)],
             }),
         },
+        *structural_and_open_value_cases(),
     ]
 
 

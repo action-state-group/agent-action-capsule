@@ -1,0 +1,26 @@
+{
+  "capsule_id_recomputed": "904f6bb40d05d0c1f0eb6421155978f9155ae6ed55abbef8968ed452df7ffc1f",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "capsule_id written in upper-case hex: it MUST be 64 lower-case hex digits (check 1), and the recomputed capsule_id is not equal to it (check 2).",
+  "findings": [
+    {
+      "check": 1,
+      "code": "capsule_id_malformed",
+      "detail": "capsule_id MUST be 64 lowercase hex (\u00a75.1)",
+      "severity": "error"
+    },
+    {
+      "check": 2,
+      "code": "capsule_id_mismatch",
+      "detail": "recomputed 904f6bb40d05d0c1f0eb6421155978f9155ae6ed55abbef8968ed452df7ffc1f != carried 904F6BB40D05D0C1F0EB6421155978F9155AE6ED55ABBEF8968ED452DF7FFC1F",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

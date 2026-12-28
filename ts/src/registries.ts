@@ -59,6 +59,20 @@ export const registries = Object.freeze({
   ]),
 });
 
+/** The seeded values of the top-level `domain` member (REGISTRY §8). */
+export const domainValues: ReadonlySet<string> = new Set([
+  "action",
+  "memory",
+  "reasoning",
+]);
+
+/** The seeded values of the top-level `provenance` member (REGISTRY §9). */
+export const provenanceValues: ReadonlySet<string> = new Set([
+  "gate",
+  "runtime",
+  "collector",
+]);
+
 /** Disclosure Envelope member to committed Capsule field path. */
 export const disclosureEligibleFields = Object.freeze({
   agent_input: "model_attestation.compute_attestation.agent_input_digest",

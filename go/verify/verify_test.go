@@ -7,9 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/registries"
 	"github.com/action-state-group/agent-action-capsule/go/verify"
 	"github.com/stretchr/testify/require"
 )
@@ -167,5 +169,42 @@ func TestDecodeCapsuleJSONRejectsWhatEncodingJSONWouldRepair(t *testing.T) {
 	} {
 		_, err := verify.DecodeCapsuleJSON([]byte(text))
 		require.Error(t, err, text)
+	}
+}
+
+// The seeded domain and provenance values are the ones of REGISTRY §8 and §9,
+// and each of them, like a private one, gives no finding.
+func TestDomainAndProvenanceValuesMirrorTheRegistry(t *testing.T) {
+	registry, err := os.ReadFile(filepath.Join("..", "..", "spec", "REGISTRY.md"))
+	require.NoError(t, err)
+	for field, seeded := range map[string][]string{"domain": registries.DomainValues, "provenance": registries.ProvenanceValues} {
+		_, section, found := strings.Cut(string(registry), ". `"+field+"`\n")
+		require.True(t, found)
+		section, _, _ = strings.Cut(section, "\n## ")
+		var rows []string
+		for _, line := range strings.Split(section, "\n") {
+			if value, ok := strings.CutPrefix(line, "| `"); ok {
+				value, _, _ = strings.Cut(value, "`")
+				rows = append(rows, value)
+			}
+		}
+		require.Equal(t, rows, seeded)
+		for value, want := range map[string]int{seeded[0]: 0, "x-private": 0, "elsewhere": 1} {
+			capsule := loadCapsule(t, "pos-unknown-domain")
+			delete(capsule, "domain")
+			capsule[field] = value
+			id, err := canonical.ComputeCapsuleID(capsule)
+			require.NoError(t, err)
+			capsule["capsule_id"] = id
+			result := verify.Verify(capsule, nil, nil)
+			require.True(t, result.OK)
+			count := 0
+			for _, finding := range result.Findings {
+				if finding.Code == field+"_unknown_value" {
+					count++
+				}
+			}
+			require.Equal(t, want, count, "%s %s", field, value)
+		}
 	}
 }
