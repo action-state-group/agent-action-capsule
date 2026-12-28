@@ -154,6 +154,9 @@ var stringMembers = []struct{ block, member string }{
 // Finding is one structured verification finding.
 // Check is nil for findings not belonging to a numbered §6 check.
 // Severity "error" gates ok; "warning" and "info" are non-gating.
+//
+// Detail can repeat text from the record as it is, control characters
+// included: escape them before you print it.
 type Finding struct {
 	Code     string
 	Detail   string
