@@ -58,7 +58,7 @@ set's README.
 
 | Draft | Posted | Corpus targets | Roles | Vector sets (cases) |
 |---|---|---|---|---|
-| [`draft-mih-scitt-agent-action-capsule`](https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule/) | -07 | -04 to -07; the ML-DSA and CNSA 2.0 sets and three `decision_id` cases need -07 (below the table); -08, not yet posted, for `vectors/json-encoding/` | producer, verifier | `vectors/capsule/` (156), `provenance-mode-vectors/` (27), `vectors/producer-envelope/` (49), `vectors/json-nesting/` (9), `vectors/cross-language/` (73, shared inputs; the capsule draft cites its `cll-ed25519-vectors.json`); for -07 also `vectors/pq-mldsa/` (55, of which the 6 in `same-key/` belong to the Bundle draft) and `vectors/cnsa-sha384/` (31); for -08 also `vectors/json-encoding/` (15) |
+| [`draft-mih-scitt-agent-action-capsule`](https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule/) | -07 | -04 to -07; the ML-DSA and CNSA 2.0 sets and three `decision_id` cases need -07 (below the table); -08, not yet posted, for `vectors/json-encoding/` and one chain case (below the table) | producer, verifier | `vectors/capsule/` (162), `provenance-mode-vectors/` (27), `vectors/producer-envelope/` (49), `vectors/json-nesting/` (9), `vectors/cross-language/` (73, shared inputs; the capsule draft cites its `cll-ed25519-vectors.json`); for -07 also `vectors/pq-mldsa/` (55, of which the 6 in `same-key/` belong to the Bundle draft) and `vectors/cnsa-sha384/` (31); for -08 also `vectors/json-encoding/` (15) |
 | [`draft-mih-agent-evidence-request`](https://datatracker.ietf.org/doc/draft-mih-agent-evidence-request/) | -04 | -00 to -03 | requester, responder | `vectors/evidence-request/` (280, of which the 22 in `signature-algorithms.json` need -05, not yet posted) |
 | [`draft-mih-zhang-agent-disclosure-bundle`](https://datatracker.ietf.org/doc/draft-mih-zhang-agent-disclosure-bundle/) | -04 | -00 to -04, by set | packer, verifier | see [Bundle sets](#bundle-sets) |
 | [`draft-mih-agent-disclosure-envelope`](https://datatracker.ietf.org/doc/draft-mih-agent-disclosure-envelope/) | -00 | -00 | producer, verifier | `vectors/disclosure-envelope/` (9) |
@@ -73,6 +73,10 @@ check 1 comes from -07's rule that the field is a string. -06 does not define
 the field, and under its rule that every member except `capsule_id` goes into
 `capsule_id`, `pos-v05-decision-id-no-effect` verifies and
 `neg-decision-id-tampered` fails check 2 just as they do under -07.
+
+`neg-chain-parent-digest-alg-unsupported` needs -08. Its parent is in the store,
+but its content does not recompute to the identifier the child names, which
+-08's check 6 makes a failure. -07 names only a missing chain parent.
 
 What a case's expected result makes normative:
 

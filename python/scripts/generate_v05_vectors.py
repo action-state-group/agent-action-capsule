@@ -28,8 +28,11 @@ the result the reference verify() must give; it defaults to positive.
 Checks 1 and 2: a capsule_id in upper-case hex is malformed and is still
 recomputed, so both checks fail; a chain with a malformed parent_capsule_id or
 no relation fails check 1, with no store given; a digest_alg no verifier
-implements fails check 1 and stops the computation. An unregistered domain or
-provenance value is informational.
+implements fails check 1 and stops the computation. Six more reach rules of
+check 1 no other case does: a missing REQUIRED member, an action_type outside
+the closed set, constraints that is not an array, and a disposition without
+approver or decision or with a human_disposed that is not a boolean. An
+unregistered domain or provenance value is informational.
 
 The manifest (vectors.json; "spec" is the newest revision every case verifies
 under, "spec_versions" lists every spec_version the corpus carries) and the SHA256SUMS in vectors/capsule/ and vectors/ are
@@ -100,6 +103,9 @@ def structural_and_open_value_cases() -> list[dict]:
         return {**ident(action_id), "assurance": assurance("not_applicable", "standalone"),
                 "disposition": policy_executed(), **members}
 
+    def without(block: dict, member: str) -> dict:
+        return {k: v for k, v in block.items() if k != member}
+
     chained = {"assurance": assurance("not_applicable", "chained")}
     upper = seal(base("v05-capsule-id-malformed"))
     upper["capsule_id"] = upper["capsule_id"].upper()
@@ -123,6 +129,19 @@ def structural_and_open_value_cases() -> list[dict]:
         ("neg-capsule-id-not-string", "negative",
          "capsule_id is a number: check 1 fails, and the recomputed capsule_id is not equal to it (check 2).",
          {**without_id, "capsule_id": 7}),
+        ("neg-required-field-missing", "negative", "a Capsule without operator, a REQUIRED member (check 1).",
+         seal(without(base("v05-required-field-missing"), "operator"))),
+        ("neg-action-type-invalid", "negative", "action_type outside the closed {fyi, decide} set (check 1).",
+         seal(base("v05-action-type-invalid", action_type="execute"))),
+        ("neg-constraints-not-array", "negative", "constraints is an object, not an array (check 1).",
+         seal(base("v05-constraints-not-array", constraints={"max_amount": "100"}))),
+        ("neg-disposition-approver-missing", "negative", "a disposition without its REQUIRED approver (check 1).",
+         seal(base("v05-approver-missing", disposition=without(policy_executed(), "approver")))),
+        ("neg-disposition-decision-missing", "negative", "a disposition without its REQUIRED decision (check 1).",
+         seal(base("v05-decision-missing", disposition=without(policy_executed(), "decision")))),
+        ("neg-disposition-human-disposed-not-bool", "negative",
+         "human_disposed is the string 'false', not a boolean (check 1).",
+         seal(base("v05-human-disposed-not-bool", disposition={**policy_executed(), "human_disposed": "false"}))),
         ("pos-unknown-domain", "positive",
          "unregistered domain value: informational finding, ok stays true.",
          seal(base("v05-unknown-domain", domain="workflow"))),

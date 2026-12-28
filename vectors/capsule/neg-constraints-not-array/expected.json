@@ -1,0 +1,20 @@
+{
+  "capsule_id_recomputed": "7f40af3cb0ea3a08921365f5e53aee0f81c4ba1a5c10973356b6e41711b59ae7",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "constraints is an object, not an array (check 1).",
+  "findings": [
+    {
+      "check": 1,
+      "code": "constraints_not_array",
+      "detail": "constraints MUST be an array when present (\u00a78.1)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

@@ -1,0 +1,20 @@
+{
+  "capsule_id_recomputed": "376b29dd1b3c0f0f470f46fe10c4d79fa936245f7b0fc982c04ce635d4b31a23",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "a disposition without its REQUIRED decision (check 1).",
+  "findings": [
+    {
+      "check": 1,
+      "code": "missing_required_field",
+      "detail": "disposition.decision is REQUIRED (\u00a75.4)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}
