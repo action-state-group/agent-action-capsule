@@ -58,7 +58,7 @@ var signedMembers = map[ObjectKind][]string{
 
 // SigningInput is the UTF-8 of the JCS of the signed members of an object
 // of kind that are present in fields (ER -05 "Signing Input").
-func SigningInput(kind ObjectKind, fields map[string]any) ([]byte, error) { //nolint:antislop // exported signature; the signed object is open (a commitment signs every member) and unknown members pass through
+func SigningInput(kind ObjectKind, fields map[string]any) ([]byte, error) { //nolint:antislop // exported signature, shared by commitments, statements and replies
 	if _, known := keyMember[kind]; !known {
 		return nil, fmt.Errorf("%w: unknown object kind %q", ErrInvalid, kind)
 	}

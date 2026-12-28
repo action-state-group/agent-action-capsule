@@ -401,7 +401,7 @@ func (v *Verifier) envelopeProperties(env replyMembers, received receivedValue, 
 	case !received.wellFormed:
 		props["envelope_signature"] = report("envelope_signature", StatusFail, method, "not well-formed (§5.2): "+received.why)
 	default:
-		body := env.envelopeInput
+		body := env.envelopeInput()
 		props["envelope_signature"] = report("envelope_signature", passIf(body != nil && verifyHexSignature(responder, env.sig.value, body)), method, "")
 	}
 	method = "trust policy: responder keys, as of the envelope's issued_at"

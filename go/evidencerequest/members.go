@@ -27,8 +27,9 @@ type replyMembers struct {
 	profile, requestDigest, subject, derivation, anchor, artifactDigest, verification member
 	responder, issuedAt, sig, artifact, verificationContent                           member
 	reason, keyID, detail, policyDigest                                               member
-	// envelopeInput is the EnvelopeSigningInput of the object read.
-	envelopeInput []byte
+	// envelopeInput makes the EnvelopeSigningInput of the object read, only
+	// when a signature is checked.
+	envelopeInput func() []byte
 }
 
 // readReplyMembers reads v, or reports false when v is not a map.
@@ -47,7 +48,7 @@ func readReplyMembers(v any) (replyMembers, bool) {
 		verification: read("verification"), responder: read("responder"), issuedAt: read("issued_at"), sig: read("sig"),
 		artifact: read("artifact"), verificationContent: read("verification_content"), reason: read("reason"),
 		keyID: read("key_id"), detail: read("detail"), policyDigest: read("policy_digest"),
-		envelopeInput: EnvelopeSigningInput(object),
+		envelopeInput: func() []byte { return EnvelopeSigningInput(object) },
 	}, true
 }
 

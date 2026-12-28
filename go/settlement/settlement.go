@@ -982,6 +982,15 @@ func amountRuleHolds(paid, received, receiveFee amount) bool {
 	return scaled(paid, scale).Cmp(sum) == 0
 }
 
+// refOf is m's payment_ref, the zero one when it carries none (Members, which
+// a caller can change, may make it optional).
+func refOf(m member) paymentRef {
+	if m.paymentRef == nil {
+		return paymentRef{}
+	}
+	return *m.paymentRef
+}
+
 // samePaymentRef compares two payment_refs, an EVM x402 transaction hash
 // without regard to case, as it is case-insensitive.
 func samePaymentRef(a, b paymentRef) bool {
@@ -1155,8 +1164,12 @@ func pair(termsCID string, terms member, payer, payee []leg, report *Result, obj
 	state := func(value string) *string { return &value }
 	// Both are live observed legs, so each carries payment_ref, and the payer
 	// leg amount and the payee leg received.
-	refType, aType := b.s.paymentRef.kind, a.s.paymentRef.kind
-	received, receiveFee := *b.s.received, b.s.receiveFee
+	refType, aType := refOf(b.s).kind, refOf(a.s).kind
+	var received amount
+	if b.s.received != nil {
+		received = *b.s.received
+	}
+	receiveFee := b.s.receiveFee
 	if receiveFee == nil && receiveFeeNotApplicable(refType, terms, a.s, objects) {
 		receiveFee = &amount{value: "0", assetCode: received.assetCode, assetScale: received.assetScale}
 	}
@@ -1201,7 +1214,7 @@ func pair(termsCID string, terms member, payer, payee []leg, report *Result, obj
 	if a.s.status != b.s.status {
 		add("status")
 	}
-	if !samePaymentRef(*a.s.paymentRef, *b.s.paymentRef) {
+	if !samePaymentRef(refOf(a.s), refOf(b.s)) {
 		add("payment_ref")
 	}
 	// More than one head on a side (no supersedes chain between them): each
@@ -1220,7 +1233,7 @@ func pair(termsCID string, terms member, payer, payee []leg, report *Result, obj
 			if first.status != other.s.status {
 				add("status")
 			}
-			if !samePaymentRef(*other.s.paymentRef, *first.paymentRef) {
+			if !samePaymentRef(refOf(other.s), refOf(first)) {
 				add("payment_ref")
 			}
 		}

@@ -191,7 +191,9 @@ type Row struct {
 	// Name, Endpoint and Binding are the row's members when they are strings;
 	// Binding is cll when the member is absent.
 	Name, Endpoint, Binding string
-	members                 rowMembers
+	// members reads the row when asked, not when it is found, so a change to
+	// the directory's value is seen as before.
+	members func() rowMembers
 }
 
 // rowMembers are the members of a directory row its keys are read from.
@@ -241,7 +243,7 @@ func (d Directory) RowFor(tsURL string) (Row, bool) {
 		text, isString := rowEndpoint.(string)
 		if rowBinding == binding && isString && strings.TrimRight(text, "/") == endpoint {
 			name, _ := row["name"].(string)
-			return Row{Name: name, Endpoint: text, Binding: binding, members: rowMembersOf(row)}, true
+			return Row{Name: name, Endpoint: text, Binding: binding, members: func() rowMembers { return rowMembersOf(row) }}, true
 		}
 	}
 	return Row{}, false
@@ -270,7 +272,11 @@ func (r Row) Keys() ([]crypto.PublicKey, error) {
 
 // keysWithIDs is Keys with the key id each key was read from.
 func (r Row) keysWithIDs() ([]crypto.PublicKey, []string, error) {
-	entries, ids := r.members.publicKeys, r.members.keyIDs
+	var members rowMembers
+	if r.members != nil {
+		members = r.members()
+	}
+	entries, ids := members.publicKeys, members.keyIDs
 	if entries.notList || ids.notList {
 		return nil, nil, fmt.Errorf("row %q: key_ids and public_keys must be lists", r.Name)
 	}
@@ -306,7 +312,7 @@ func (r Row) keysWithIDs() ([]crypto.PublicKey, []string, error) {
 			keys = append(keys, key)
 			continue
 		}
-		if r.members.rekor {
+		if members.rekor {
 			return nil, nil, fmt.Errorf("rekor row %q: no public key for log ID %.16s...", r.Name, id)
 		}
 		raw, _ := hex.DecodeString(id)

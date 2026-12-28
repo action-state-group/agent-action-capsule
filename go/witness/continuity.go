@@ -34,8 +34,8 @@ const (
 	ContinuityChecked
 )
 
-func continuityClaim(protected map[interface{}]interface{}) *ContinuityClaim { //nolint:antislop // COSE header map, keyed by integer or text labels
-	value, isArray := protected[int64(labelContinuity)].([]interface{})
+func continuityClaim(header interface{}) *ContinuityClaim {
+	value, isArray := header.([]interface{})
 	if !isArray || len(value) != 2 {
 		return nil
 	}

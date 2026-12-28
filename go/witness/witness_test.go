@@ -79,7 +79,7 @@ func TestRowKeys(t *testing.T) {
 	require.NoError(t, err)
 	ecID := sha256.Sum256(ecDER)
 	rawID := hex.EncodeToString(edPublic)
-	row := func(fields map[string]interface{}) Row { return Row{members: rowMembersOf(fields)} }
+	row := func(fields map[string]interface{}) Row { return rowFrom(fields) }
 
 	keys, err := row(map[string]interface{}{
 		"key_ids":     []interface{}{rawID, hex.EncodeToString(ecID[:])},
@@ -201,12 +201,12 @@ func TestOnlyEd25519AndP256DirectoryKeysCount(t *testing.T) {
 		require.ErrorIs(t, err, errNotADirectoryKey, name)
 		// In a rekor row a log ID naming only that entry has no key.
 		id := sha256.Sum256(der)
-		_, err = Row{members: rowMembersOf(map[string]interface{}{"binding": "rekor", "key_ids": []interface{}{hex.EncodeToString(id[:])},
-			"public_keys": []interface{}{base64.StdEncoding.EncodeToString(der)}})}.Keys()
+		_, err = rowFrom(map[string]interface{}{"binding": "rekor", "key_ids": []interface{}{hex.EncodeToString(id[:])},
+			"public_keys": []interface{}{base64.StdEncoding.EncodeToString(der)}}).Keys()
 		require.Error(t, err, name)
 		// Elsewhere the key id is read as a raw Ed25519 key instead.
-		keys, err := Row{members: rowMembersOf(map[string]interface{}{"key_ids": []interface{}{hex.EncodeToString(id[:])},
-			"public_keys": []interface{}{base64.StdEncoding.EncodeToString(der)}})}.Keys()
+		keys, err := rowFrom(map[string]interface{}{"key_ids": []interface{}{hex.EncodeToString(id[:])},
+			"public_keys": []interface{}{base64.StdEncoding.EncodeToString(der)}}).Keys()
 		require.NoError(t, err, name)
 		require.Equal(t, []crypto.PublicKey{ed25519.PublicKey(id[:])}, keys, name)
 	}
@@ -225,17 +225,17 @@ func TestPublicKeysThatAreNotSubjectPublicKeyInfoAreSkipped(t *testing.T) {
 		id := sha256.Sum256(der)
 		entry := base64.StdEncoding.EncodeToString(der)
 		// In a rekor row the log ID then names no key: the row is unusable.
-		_, err := Row{members: rowMembersOf(map[string]interface{}{"binding": "rekor", "key_ids": []interface{}{hex.EncodeToString(id[:])}, "public_keys": []interface{}{entry}})}.Keys()
+		_, err := rowFrom(map[string]interface{}{"binding": "rekor", "key_ids": []interface{}{hex.EncodeToString(id[:])}, "public_keys": []interface{}{entry}}).Keys()
 		require.Error(t, err, name)
 		// Elsewhere the key id is read as a raw Ed25519 key, as with no entry.
-		keys, err := Row{members: rowMembersOf(map[string]interface{}{"key_ids": []interface{}{hex.EncodeToString(id[:])}, "public_keys": []interface{}{entry}})}.Keys()
+		keys, err := rowFrom(map[string]interface{}{"key_ids": []interface{}{hex.EncodeToString(id[:])}, "public_keys": []interface{}{entry}}).Keys()
 		require.NoError(t, err, name)
 		require.Equal(t, []crypto.PublicKey{ed25519.PublicKey(id[:])}, keys, name)
 	}
 	// The good key beside a skipped entry is still found.
 	id := sha256.Sum256(good)
-	keys, err := Row{members: rowMembersOf(map[string]interface{}{"binding": "rekor", "key_ids": []interface{}{hex.EncodeToString(id[:])},
-		"public_keys": []interface{}{base64.StdEncoding.EncodeToString([]byte("not a key")), base64.StdEncoding.EncodeToString(good)}})}.Keys()
+	keys, err := rowFrom(map[string]interface{}{"binding": "rekor", "key_ids": []interface{}{hex.EncodeToString(id[:])},
+		"public_keys": []interface{}{base64.StdEncoding.EncodeToString([]byte("not a key")), base64.StdEncoding.EncodeToString(good)}}).Keys()
 	require.NoError(t, err)
 	require.Len(t, keys, 1)
 }
@@ -269,7 +269,7 @@ func TestDeeplyNestedRekorJSONFailsCleanly(t *testing.T) {
 func TestKeyIDThatIsNotACurvePointVerifiesNothing(t *testing.T) {
 	// The all-0xff key is 32 bytes that are not an Ed25519 point.
 	raw := bytes.Repeat([]byte{0xff}, 32)
-	keys, err := Row{members: rowMembersOf(map[string]interface{}{"key_ids": []interface{}{hex.EncodeToString(raw)}})}.Keys()
+	keys, err := rowFrom(map[string]interface{}{"key_ids": []interface{}{hex.EncodeToString(raw)}}).Keys()
 	require.NoError(t, err)
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
@@ -707,7 +707,8 @@ func TestRegistrationTimeEdges(t *testing.T) {
 		"zero iat":      {claims(map[interface{}]interface{}{uint64(cwtIat): uint64(0)}), ptr(int64(0)), ""},
 		"claims a list": {claims([]interface{}{}), nil, ReasonIatInvalid},
 	} {
-		got, reason := registrationTime(test.protected)
+		cwtClaims, present := test.protected[uint64(labelCWTClaims)]
+		got, reason := registrationTime(cwtClaims, present)
 		require.Equal(t, test.want, got, name)
 		require.Equal(t, test.reason, reason, name)
 	}
@@ -786,4 +787,9 @@ func TestVerifyReceiptUncheckedRecordMembers(t *testing.T) {
 	refused(`{"entry_hash": "`+hex.EncodeToString(entryHash[:])+`", "receipt_b64": 1}`, "receipt_b64 is not a string")
 	refused(`{"ts_url": "rekor+https://r.example"}`, "unreadable receipt: receipt_b64 is not a string")
 	refused(`{"ts_url": "scrapi+https://s.example", "receipt_b64": null}`, "unreadable receipt: receipt_b64 is not a string")
+}
+
+// rowFrom is a directory row holding fields.
+func rowFrom(fields map[string]interface{}) Row { //nolint:antislop // a test builds one directory row as decoded
+	return Row{members: func() rowMembers { return rowMembersOf(fields) }}
 }
