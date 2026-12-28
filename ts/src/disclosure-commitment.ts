@@ -46,3 +46,26 @@ export function readDisclosed(
 export function unknownMark(mark: unknown): boolean {
   return mark !== undefined && mark !== "salted-pair/1";
 }
+
+const MARK_CHARACTERS = /[^a-z0-9._/-]/gu;
+const MARK_LENGTH = 64;
+
+/**
+ * A mark as a person may be shown it: a bounded string of the registry's
+ * characters. Nothing else is taken from the record's value.
+ */
+export function shownMark(mark: unknown): string {
+  return typeof mark === "string"
+    ? mark.slice(0, MARK_LENGTH).replace(MARK_CHARACTERS, "")
+    : "";
+}
+
+/** For a value that was given under a mark this reader does not know. */
+export function notCheckedText(mark: unknown): string {
+  return `Not checked. This record seals the field in a form this reader does not know (\`${shownMark(mark)}\`). The value that came with it was not compared with the record and is not shown.`;
+}
+
+/** For a field with such a mark and no value. */
+export function withheldUnknownText(mark: unknown): string {
+  return `Withheld. The field is sealed in a form this reader does not know (\`${shownMark(mark)}\`).`;
+}

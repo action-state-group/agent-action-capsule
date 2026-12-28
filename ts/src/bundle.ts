@@ -4,6 +4,8 @@ import {
   isSaltedPair,
   readDisclosed,
   unknownMark,
+  notCheckedText,
+  withheldUnknownText,
 } from "./disclosure-commitment.js";
 import {
   CllLeafFormatError,
@@ -661,7 +663,10 @@ function provenWrong(plain: BundleVerificationResult): boolean {
       plain.historyCheckpoint,
     ].some((claim) => claim?.status === "fail") ||
     plain.disclosures.some(
-      (d) => d.status !== DISCLOSURE_MATCH && d.status !== "withheld",
+      (d) =>
+        d.status !== DISCLOSURE_MATCH &&
+        d.status !== "withheld" &&
+        d.status !== DISCLOSURE_UNCHECKED,
     ) ||
     Object.values(plain.capsuleResults).some((result) =>
       result.findings.some((finding) => finding.severity === "error"),
@@ -2758,6 +2763,13 @@ export function isVerifiedBundleContext(
   return object(value) && contexts.has(value);
 }
 
+const unchecked = (mark: unknown): DisclosureResolution =>
+  Object.freeze({
+    state: "disclosure_unchecked",
+    note: notCheckedText(mark),
+  });
+const withheldUnknown = (mark: unknown): DisclosureResolution =>
+  Object.freeze({ state: "withheld", note: withheldUnknownText(mark) });
 const WITHHELD: DisclosureResolution = Object.freeze({ state: "withheld" });
 const MISMATCHED: DisclosureResolution = Object.freeze({
   state: "disclosure_mismatch",
@@ -2948,6 +2960,11 @@ function resolveFromVerification(
     Readonly<Record<DisclosureField, DisclosureResolution>>
   >();
   const one = (id: string, field: DisclosureField): DisclosureResolution => {
+    const mark = commitmentMark(index.get(id), field);
+    if (unknownMark(mark))
+      return status.get(`${id}\u0000${field}`) === DISCLOSURE_UNCHECKED
+        ? unchecked(mark)
+        : withheldUnknown(mark);
     // A record's entry that is not an object is reported for the record, with
     // no member: something was supplied and it is wrong, not withheld.
     if (status.get(`${id}\u0000`) === DISCLOSURE_MISMATCH) return MISMATCHED;
@@ -2969,8 +2986,6 @@ function resolveFromVerification(
       case DISCLOSURE_MISMATCH:
       case DISCLOSURE_NO_COMMITTED_DIGEST:
         return MISMATCHED;
-      // disclosure_unchecked lands here too: the value is not shown, and a
-      // mismatch would say that somebody changed something.
       default:
         return WITHHELD;
     }
@@ -3022,17 +3037,18 @@ export const resolveDisclosure = async (
   field: DisclosureField,
 ): Promise<DisclosureResolution> => {
   const entry = disclosures[record.capsule_id];
+  const mark = commitmentMark(record, field);
   if (!object(entry) || !Object.hasOwn(entry, field))
-    return { state: "withheld" };
+    return unknownMark(mark) ? withheldUnknown(mark) : { state: "withheld" };
   // Under a mark this reader does not know the value is not compared or shown.
-  if (unknownMark(commitmentMark(record, field))) return { state: "withheld" };
+  if (unknownMark(mark)) return unchecked(mark);
   const committed = resolveDisclosurePath(
     record as ParsedJson,
     disclosureEligibleFields[field],
   );
   if (isHex64(committed)) {
     try {
-      const read = readDisclosed(commitmentMark(record, field), entry[field]);
+      const read = readDisclosed(mark, entry[field]);
       if (read.ok && (await jsonDigest(entry[field])) === committed)
         return { state: "disclosed", payload: read.value };
     } catch (error) {

@@ -1520,11 +1520,18 @@ export function verificationCheckLists(
     outcome.set("checkpoint-signature", "notChecked");
 
   const disclosed = verified.disclosures.filter((d) => d.status !== "withheld");
-  if (disclosed.length > 0)
-    ran(
-      "disclosures",
-      disclosed.every((d) => d.status === "disclosure_match"),
+  if (disclosed.length > 0) {
+    // A value under an unknown mark was not checked: the line is never "all
+    // checked", and it is not a failure either.
+    const compared = disclosed.filter(
+      (d) => d.status !== "disclosure_unchecked",
     );
+    if (compared.some((d) => d.status !== "disclosure_match"))
+      ran("disclosures", false);
+    else if (compared.length < disclosed.length)
+      outcome.set("disclosures", "notChecked");
+    else ran("disclosures", true);
+  }
 
   const stamps = inputs.stamps ?? [];
   const signedStamps = stamps.filter(

@@ -3,6 +3,8 @@ import {
   commitmentMark,
   readDisclosed,
   unknownMark,
+  notCheckedText,
+  withheldUnknownText,
 } from "./disclosure-commitment.js";
 import {
   isHex64,
@@ -1685,6 +1687,18 @@ export async function carriedCapsuleCommitment(
     : undefined;
 }
 
+function attachedOrPayload(
+  originals: ObjectValue,
+  payloads: ObjectValue,
+  capsuleId: string,
+  commitments: readonly string[],
+): boolean {
+  return (
+    asString(originals[capsuleId]) !== undefined ||
+    commitments.slice(1).some((digest) => Object.hasOwn(payloads, digest))
+  );
+}
+
 export async function resolveCarriedInput(
   header: unknown,
   payloads: ObjectValue,
@@ -1717,7 +1731,19 @@ export async function resolveCarriedInput(
     rethrowComputationFailure(error);
     return { state: "disclosure_mismatch" };
   }
-  if (!isHex64(committed) || unknownMark(mark)) return { state: "withheld" };
+  if (!isHex64(committed)) return { state: "withheld" };
+  if (unknownMark(mark)) {
+    // Was a value supplied for it, as an original or a payload?
+    const supplied = attachedOrPayload(
+      originals,
+      payloads,
+      capsuleId,
+      commitments,
+    );
+    return supplied
+      ? { state: "disclosure_unchecked", note: notCheckedText(mark) }
+      : { state: "withheld", note: withheldUnknownText(mark) };
+  }
   // A supplied payload that fails is a broken link, whether or not another
   // payload discloses: absent payloads are withheld, failing ones are not.
   let disclosed: unknown;

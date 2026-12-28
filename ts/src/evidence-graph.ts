@@ -17,7 +17,11 @@ import {
  * supplied but does not hash to the committed digest (or nothing was
  * committed to compare it with). Only `disclosed` ever carries a payload.
  */
-export type DisclosureState = "disclosed" | "withheld" | "disclosure_mismatch";
+export type DisclosureState =
+  | "disclosed"
+  | "withheld"
+  | "disclosure_mismatch"
+  | "disclosure_unchecked";
 export type DisclosureField = "agent_input" | "agent_output";
 
 /**
@@ -245,6 +249,8 @@ export const committedDigest = (
 
 export interface DisclosureResolution {
   readonly state: DisclosureState;
+  /** What to tell a reader, set for a field under a mark it does not know. */
+  readonly note?: string;
   /** Present only when `state` is `disclosed`. */
   readonly payload?: unknown;
 }
