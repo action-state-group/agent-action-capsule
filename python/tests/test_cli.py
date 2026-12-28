@@ -182,3 +182,38 @@ def test_build_and_verify_example_runs():
     r = subprocess.run([sys.executable, str(EXAMPLE)], capture_output=True, text=True, env=env)
     assert r.returncode == 0, r.stderr
     assert "round trip ok" in r.stdout
+
+
+# ---------------------------------------------------- text taken from a record
+#: A line break, a colour sequence, a right-to-left override, a line separator.
+_CONTROLS = "\n  ok: True\x1b[32m\u202e\u2028"
+_ESCAPES = r"\n  ok: True\x1b[32m\u202e\u2028"
+
+
+def test_a_records_text_stays_on_its_line(capsys, tmp_path):
+    capsule = json.loads((VEC / "pos-executed-confirmed" / "input.json").read_text())
+    path = tmp_path / "记录.json"
+    path.write_text(json.dumps(capsule | {"capsule_id": "00" + _CONTROLS}))
+    for argv in (["verify", str(path)], ["verify", "--store", str(path)]):
+        assert main(argv) == 1
+        out = capsys.readouterr().out
+        assert "!= carried 00" + _ESCAPES in out
+        assert "\x1b" not in out and "\u202e" not in out and "\u2028" not in out
+        assert not any(line.startswith("  ok: True") for line in out.splitlines())
+        assert "记录.json" in out  # other text stays as it is
+
+
+def test_json_output_keeps_a_records_text(capsys, tmp_path):
+    capsule = json.loads((VEC / "pos-executed-confirmed" / "input.json").read_text())
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps(capsule | {"capsule_id": "00" + _CONTROLS}))
+    assert main(["verify", "--json", str(path)]) == 1
+    details = [f["detail"] for f in json.loads(capsys.readouterr().out)["findings"]]
+    assert any(d.endswith("!= carried 00" + _CONTROLS) for d in details)
+
+
+def test_a_file_name_stays_on_its_line(capsys, tmp_path):
+    path = tmp_path / "a\n  ok: True\x1b[32m.json"
+    path.write_text((VEC / "pos-executed-confirmed" / "input.json").read_text())
+    assert main(["verify", str(path)]) == 0
+    assert capsys.readouterr().out.splitlines()[0].endswith(r"a\n  ok: True\x1b[32m.json")

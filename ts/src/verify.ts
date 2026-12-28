@@ -36,6 +36,10 @@ export {
 } from "./json.js";
 export type { JsonValue, ParsedJson } from "./json.js";
 
+/**
+ * One structured verification finding. `detail` can repeat text from the
+ * record as it is, control characters included: escape them before you print it.
+ */
 export interface Finding {
   readonly code: string;
   readonly detail: string;

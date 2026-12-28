@@ -222,6 +222,8 @@ def main(argv: list[str] | None = None) -> int:
     """``python -m agent_action_capsule.registry_conformance FILE...``: check
     each Capsule (a JSON object, or a JSON array of them) and print every
     non-conformant value. Exit 1 if any, else 0."""
+    from .cli import printable
+
     args = sys.argv[1:] if argv is None else argv
     if not args:
         print("usage: python -m agent_action_capsule.registry_conformance FILE...", file=sys.stderr)
@@ -231,7 +233,7 @@ def main(argv: list[str] | None = None) -> int:
     for name in args:
         doc = json.loads(Path(name).read_text(encoding="utf-8"))
         for i, capsule in enumerate(doc if isinstance(doc, list) else [doc]):
-            label = f"{name}[{i}]" if isinstance(doc, list) else name
+            label = printable(f"{name}[{i}]" if isinstance(doc, list) else name)
             if not isinstance(capsule, Mapping):
                 print(f"{label}: not a JSON object")
                 failed = True
@@ -239,7 +241,7 @@ def main(argv: list[str] | None = None) -> int:
             for f in check_capsule(capsule, axes=axes, aliases=aliases):
                 if not f.conformant:
                     failed = True
-                    print(f"{label}: {f.status}: {f.detail}")
+                    print(f"{label}: {f.status}: {printable(f.detail)}")
     return 1 if failed else 0
 
 

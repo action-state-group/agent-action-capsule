@@ -133,7 +133,8 @@ const REGISTRY_FIELDS: [(&str, &str, &str); 6] = [
 
 /// One structured verification finding. `check` is `None` for a finding
 /// outside the numbered §6 checks. Severity `"error"` gates `ok`;
-/// `"warning"` and `"info"` do not.
+/// `"warning"` and `"info"` do not. `detail` can repeat text from the record as
+/// it is, control characters included: escape them before you print it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
     pub code: String,

@@ -44,11 +44,12 @@ import math
 import os
 import re
 import sys
+import unicodedata
 from collections import Counter
 from collections.abc import Mapping
 from importlib.metadata import distributions
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 from . import verify, verify_store
 from .canonical import DuplicateNameError, json_digest, loads_bounded, loads_capsule
@@ -439,6 +440,25 @@ def _store_summary(store: _Store) -> list[str]:
 
 
 # ----------------------------------------------------------------- formatting
+#: Controls, format characters such as the bidirectional ones, line and
+#: paragraph separators, and lone surrogates.
+_ESCAPED = frozenset({"Cc", "Cf", "Zl", "Zp", "Cs"})
+
+
+def printable(text: str) -> str:
+    """``text`` as one line that a terminal shows as it is: a control or format
+    character becomes its escape (``\\n``, ``\\x1b``, ``\\u202e``)."""
+    return "".join(
+        ch.encode("unicode_escape").decode("ascii") if unicodedata.category(ch) in _ESCAPED else ch for ch in text
+    )
+
+
+def _say(line: str, file: TextIO | None = None) -> None:
+    """Print one line of the text report. It can hold text from a record or a
+    file name, so every line but JSON goes through here."""
+    print(printable(line), file=file)
+
+
 #: What ``verify`` does not check without ``--transparent``: the ``not_checked``
 #: member of a JSON result, and the words of the text one.
 _NOT_CHECKED = ("signatures",)
@@ -465,25 +485,25 @@ def _print_result(
     res, *, label: str | None = None, key: str = "ok", not_checked: tuple[str, ...] = ()
 ) -> None:
     head = f"  [{label}] " if label else "  "
-    print(f"{head}{key}: {res.ok}")
+    _say(f"{head}{key}: {res.ok}")
     if not_checked:
-        print(f"  not checked: {_NOT_CHECKED_TEXT[not_checked]}")
+        _say(f"  not checked: {_NOT_CHECKED_TEXT[not_checked]}")
     if res.capsule_id:
-        print(f"  capsule_id (recomputed): {res.capsule_id}")
+        _say(f"  capsule_id (recomputed): {res.capsule_id}")
     d = res.assurance or {}
     if d:
-        print(
+        _say(
             f"  derived: effect_mode={d.get('effect_mode')} "
             f"attestation_mode={d.get('attestation_mode')} "
             f"ledger_mode={d.get('ledger_mode')}"
         )
     if not res.findings:
-        print("  findings: none")
+        _say("  findings: none")
     else:
-        print("  findings:")
+        _say("  findings:")
         for f in res.findings:
             chk = f"check {f.check}" if f.check is not None else "check -"
-            print(f"    - [{f.severity}] ({chk}) {f.code}: {f.detail}")
+            _say(f"    - [{f.severity}] ({chk}) {f.code}: {f.detail}")
 
 
 # ------------------------------------------------------------------- handlers
@@ -491,13 +511,13 @@ def _cmd_payload(args) -> int:
     try:
         capsule = _load_json(args.capsule)
     except (OSError, ValueError) as exc:
-        print(f"error: cannot read capsule {args.capsule!r}: {exc}", file=sys.stderr)
+        _say(f"error: cannot read capsule {args.capsule!r}: {exc}", file=sys.stderr)
         return EXIT_CANNOT_RUN
     res = verify(capsule)  # never raises
     if args.as_json:
         print(json.dumps(_result_to_dict(res, _NOT_CHECKED), indent=2, default=str))
     else:
-        print(f"Agent Action Capsule — Class-1 payload verification: {args.capsule}")
+        _say(f"Agent Action Capsule — Class-1 payload verification: {args.capsule}")
         _print_result(res, not_checked=_NOT_CHECKED)
     return EXIT_OK if res.ok else EXIT_NOT_OK
 
@@ -554,7 +574,7 @@ def _cmd_store(args) -> int:
     try:
         loaded = _load_store(args.store)
     except (OSError, ValueError) as exc:
-        print(f"error: cannot read store {args.store!r}: {exc}", file=sys.stderr)
+        _say(f"error: cannot read store {args.store!r}: {exc}", file=sys.stderr)
         return EXIT_CANNOT_RUN
     store = loaded.capsules
     not_checked = _NOT_CHECKED_LEDGER if loaded.ledger else _NOT_CHECKED
@@ -566,19 +586,19 @@ def _cmd_store(args) -> int:
         try:
             capsule = _load_json(args.capsule)
         except (OSError, ValueError) as exc:
-            print(f"error: cannot read capsule {args.capsule!r}: {exc}", file=sys.stderr)
+            _say(f"error: cannot read capsule {args.capsule!r}: {exc}", file=sys.stderr)
             return EXIT_CANNOT_RUN
         res = verify(capsule, store=store)
         mark = _not_evidence(loaded, capsule, res, _held_apart(loaded, capsule))
         if args.as_json:
             print(json.dumps(_marked_dict(res, mark, not_checked), indent=2, default=str))
         else:
-            print(f"Class-1 verification of {args.capsule} against store {args.store}:")
+            _say(f"Class-1 verification of {args.capsule} against store {args.store}:")
             if mark:
-                print(f"  not verified evidence: {mark['not_verified_evidence']}")
+                _say(f"  not verified evidence: {mark['not_verified_evidence']}")
             _print_result(res, key="checks_ok" if mark else "ok", not_checked=not_checked)
         for line in _store_summary(loaded):
-            print(line, file=summary_out)
+            _say(line, file=summary_out)
         return EXIT_OK if res.ok and not loaded.problems else EXIT_NOT_OK
 
     # No focus capsule: verify the whole store (supersedes / concurrent-supersedes).
@@ -587,12 +607,12 @@ def _cmd_store(args) -> int:
     if args.as_json:
         print(json.dumps([_marked_dict(r, m, not_checked) for r, m in zip(results, marks)], indent=2, default=str))
     else:
-        print(f"Store-level verification of {marks.count({})} capsule(s) in {args.store}:")
+        _say(f"Store-level verification of {marks.count({})} capsule(s) in {args.store}:")
         for i, (r, m) in enumerate(zip(results, marks)):
             apart = f", {m['not_verified_evidence']}, not verified evidence" if m else ""
             _print_result(r, label=f"{i}{apart}", key="checks_ok" if m else "ok", not_checked=not_checked)
     for line in _store_summary(loaded):
-        print(line, file=summary_out)
+        _say(line, file=summary_out)
     return EXIT_OK if all(r.ok for r in results) and not loaded.problems else EXIT_NOT_OK
 
 
@@ -615,13 +635,13 @@ def _cmd_transparent(args) -> int:
         print(
             "error: --transparent needs the optional substrate verifier.\n"
             "       install it with:  pip install 'agent-action-capsule[transparent]'\n"
-            f"       (import error: {exc})",
+            f"       (import error: {printable(str(exc))})",
             file=sys.stderr,
         )
         return EXIT_CANNOT_RUN
 
     if not args.issuer_key:
-        print(
+        _say(
             "error: --transparent requires --issuer-key <pem> to verify the "
             "COSE_Sign1 signature and obtain the authenticated payload.",
             file=sys.stderr,
@@ -638,7 +658,7 @@ def _cmd_transparent(args) -> int:
             producer_keys=[_producer_key(path) for path in args.producer_keys],
         )
     except (OSError, _t.SubstrateInputError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _say(f"error: {exc}", file=sys.stderr)
         return EXIT_CANNOT_RUN
 
     if args.as_json:
@@ -647,27 +667,27 @@ def _cmd_transparent(args) -> int:
             out["payload"] = _result_to_dict(report.payload)
         print(json.dumps(out, indent=2, default=str))
     else:
-        print(f"Two-layer verification of Signed Statement: {args.capsule}")
-        print("  substrate (SCITT/COSE, via scitt-cose):")
-        print(f"    signature_verified : {report.signature_verified}")
-        print(f"    receipt_verified   : {report.receipt_verified}")
-        print(f"    attestation_tier   : {report.attestation_tier}")
+        _say(f"Two-layer verification of Signed Statement: {args.capsule}")
+        _say("  substrate (SCITT/COSE, via scitt-cose):")
+        _say(f"    signature_verified : {report.signature_verified}")
+        _say(f"    receipt_verified   : {report.receipt_verified}")
+        _say(f"    attestation_tier   : {report.attestation_tier}")
         if report.authenticated_capsule_id is not None:
-            print(f"    capsule_id         : {report.authenticated_capsule_id}")
+            _say(f"    capsule_id         : {report.authenticated_capsule_id}")
         if report.producer_signature is not None:
-            print(f"    producer_signature : {report.producer_signature}")
+            _say(f"    producer_signature : {report.producer_signature}")
         for e in report.substrate_errors:
-            print(f"    [ERR] {e}")
+            _say(f"    [ERR] {e}")
         for r in report.tier_reasons:
-            print(f"    [NOT ANCHORED] {r}")
+            _say(f"    [NOT ANCHORED] {r}")
         for f in report.receipt_findings:
-            print(f"    [FINDING] {f}")
-        print("  payload (Agent Action Capsule, Class-1):")
+            _say(f"    [FINDING] {f}")
+        _say("  payload (Agent Action Capsule, Class-1):")
         if report.payload is None:
             if report.authenticated_capsule_id is not None:
-                print("    skipped — registration authenticates Capsule ID, not Capsule JSON")
+                _say("    skipped — registration authenticates Capsule ID, not Capsule JSON")
             else:
-                print("    skipped — substrate did not authenticate the payload")
+                _say("    skipped — substrate did not authenticate the payload")
         else:
             _print_result(report.payload)
     return EXIT_OK if report.ok else EXIT_NOT_OK
@@ -681,14 +701,14 @@ def _cmd_anchor_submit(args) -> int:
         print(
             "error: anchor submit needs the optional anchor client.\n"
             "       install it with:  pip install 'agent-action-capsule[anchor]'\n"
-            f"       (import error: {exc})",
+            f"       (import error: {printable(str(exc))})",
             file=sys.stderr,
         )
         return EXIT_CANNOT_RUN
 
     capsule_id: str = args.capsule_id.strip()
     if len(capsule_id) != 64 or not all(c in "0123456789abcdef" for c in capsule_id):
-        print(
+        _say(
             f"error: capsule_id must be a 64-character lowercase hex string, got {capsule_id!r}",
             file=sys.stderr,
         )
@@ -700,14 +720,14 @@ def _cmd_anchor_submit(args) -> int:
         if args.as_json:
             print(json.dumps({"ok": False, "error": str(exc)}, indent=2))
         else:
-            print(f"error: anchor submit failed: {exc}", file=sys.stderr)
+            _say(f"error: anchor submit failed: {exc}", file=sys.stderr)
         return EXIT_NOT_OK
 
     if isinstance(result, AnchorError):
         if args.as_json:
             print(json.dumps({"ok": False, "error": result.error, "ts_url": result.ts_url}, indent=2))
         else:
-            print(f"error: anchor submit failed: {result.error}", file=sys.stderr)
+            _say(f"error: anchor submit failed: {result.error}", file=sys.stderr)
         return EXIT_NOT_OK
 
     assert isinstance(result, AnchorResult)
@@ -726,12 +746,12 @@ def _cmd_anchor_submit(args) -> int:
             )
         )
     else:
-        print("Agent Action Capsule — anchor submit")
-        print(f"  capsule_id  : {result.capsule_id}")
-        print(f"  ts_url      : {result.ts_url}")
-        print(f"  entry_hash  : {result.entry_hash}")
-        print(f"  receipt     : {len(result.receipt)} bytes")
-        print(f"  transparent : {len(result.transparent_statement)} bytes")
+        _say("Agent Action Capsule — anchor submit")
+        _say(f"  capsule_id  : {result.capsule_id}")
+        _say(f"  ts_url      : {result.ts_url}")
+        _say(f"  entry_hash  : {result.entry_hash}")
+        _say(f"  receipt     : {len(result.receipt)} bytes")
+        _say(f"  transparent : {len(result.transparent_statement)} bytes")
     return EXIT_OK
 
 
