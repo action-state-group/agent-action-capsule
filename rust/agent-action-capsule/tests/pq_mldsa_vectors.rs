@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-//! Runs `vectors/pq-mldsa/envelope/` and `record/`, as
-//! `go/envelope/pq_vectors_test.go` does, and checks the record-level entry point under ML-DSA.
+//! Runs `vectors/pq-mldsa/envelope/` and `record/` and
+//! `vectors/cnsa-sha384/record/`, as `go/envelope/pq_vectors_test.go` does, and checks the record-level entry point under ML-DSA.
 
 use agent_action_capsule::cosekey::{self, Key, ThumbprintHash};
 use agent_action_capsule::envelope::{
@@ -97,6 +97,28 @@ fn pq_record_corpus() {
             assert!(messages[0]
                 .contains("producer envelope key not resolved (envelope_key_unresolved): "));
         }
+    }
+}
+
+/// `vectors/cnsa-sha384/record/`: this crate does not implement the CNSA 2.0
+/// profile, so a signed record that declares a `digest_alg` is invalid.
+#[test]
+fn cnsa_record_corpus() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../vectors/cnsa-sha384/record/vectors.json");
+    let corpus: Value = serde_json::from_slice(&std::fs::read(path).expect("read")).expect("json");
+    let cases = corpus["cases"].as_array().expect("cases");
+    assert_eq!(corpus["count"].as_u64(), Some(cases.len() as u64));
+    assert_eq!(cases.len(), 18);
+    for case in cases {
+        let (verdict, messages) =
+            verify_record_signature_with_keys(&case["record"], &keys_of(case));
+        assert_eq!(
+            Some(verdict),
+            case["expected"]["without_profile"].as_str(),
+            "{}: {messages:?}",
+            case["name"]
+        );
     }
 }
 

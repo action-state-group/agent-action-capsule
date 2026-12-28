@@ -110,7 +110,17 @@ func TestVerifyWithoutKeysLeavesMLDSAUnresolved(t *testing.T) {
 // vectors/pq-mldsa/record: the record-level verdict of every kid hash and
 // key_id hash, as the other implementations grade it.
 func TestPQRecordVectors(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "vectors", "pq-mldsa", "record", "vectors.json"))
+	testRecordVectors(t, "pq-mldsa", 23)
+}
+
+// vectors/cnsa-sha384/record: the envelope is checked over the Capsule ID
+// under the digest_alg the record declares, by the CNSA 2.0 profile's rules.
+func TestCNSARecordVectors(t *testing.T) {
+	testRecordVectors(t, "cnsa-sha384", 18)
+}
+
+func testRecordVectors(t *testing.T, set string, count int) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "vectors", set, "record", "vectors.json"))
 	require.NoError(t, err)
 	var corpus struct {
 		Count int `json:"count"`
@@ -124,7 +134,7 @@ func TestPQRecordVectors(t *testing.T) {
 		} `json:"cases"`
 	}
 	require.NoError(t, json.Unmarshal(data, &corpus))
-	require.Equal(t, 23, corpus.Count)
+	require.Equal(t, count, corpus.Count)
 	require.Len(t, corpus.Cases, corpus.Count)
 	for _, c := range corpus.Cases {
 		t.Run(c.Name, func(t *testing.T) {
@@ -138,6 +148,8 @@ func TestPQRecordVectors(t *testing.T) {
 			}
 			verdict, messages := VerifyRecordSignatureWithKeys(c.Record, keys)
 			assert.Equal(t, c.Expected.Verdict, verdict, messages)
+			_, authored := RecordSigner(c.Record, keys)
+			assert.Equal(t, c.Expected.Verdict == Authored, authored)
 		})
 	}
 }

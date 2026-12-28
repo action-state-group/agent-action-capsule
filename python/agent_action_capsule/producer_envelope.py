@@ -348,7 +348,9 @@ def _record_capsule_id(record: dict) -> str:
 
     ``jcs`` (format 4) commits every member but ``capsule_id`` and the
     local-only envelope fields. Any other value, including the withdrawn
-    ``jcs-n`` and an absent or ``null`` slot, raises ``ValueError``.
+    ``jcs-n`` and an absent or ``null`` slot, raises ``ValueError``. So does
+    any ``digest_alg``: a declared one is never SHA-256, and this package does
+    not implement the CNSA 2.0 profile, whose ID is a SHA-384 digest.
     """
     import hashlib
 
@@ -357,6 +359,8 @@ def _record_capsule_id(record: dict) -> str:
     algorithm = record.get("canonicalization_id")
     if algorithm != "jcs":
         raise ValueError(f"cannot compute capsule_id with canonicalization_id {algorithm!r}")
+    if "digest_alg" in record:
+        raise ValueError(f"digest_alg {record['digest_alg']!r} is not supported")
     canonical = {k: v for k, v in record.items() if k != "capsule_id" and k not in LOCAL_ONLY_FIELDS}
     return hashlib.sha256(jcs(canonical)).hexdigest()
 
@@ -414,7 +418,8 @@ def verify_record_signature(record: object, keys: Sequence[cosekey.Key] | None =
     ``unclaimed`` (an unsigned record, not a forgery); one without the other,
     or an envelope that does not verify over the Capsule ID recomputed from the
     record's own content (``jcs``) with ``key_id`` bound to its key, is
-    ``invalid``. A structurally valid envelope whose ML-DSA signature this
+    ``invalid``; so is a signed record that declares a ``digest_alg``, which
+    this package does not implement. A structurally valid envelope whose ML-DSA signature this
     runtime cannot check, and whose ``key_id`` matches, is ``unchecked``; so is
     one whose ``kid`` no candidate key matches (``envelope_key_unresolved``),
     when ``key_id`` could name that key: a check that could not run, never a

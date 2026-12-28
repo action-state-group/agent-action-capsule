@@ -522,6 +522,45 @@ describe("pq-mldsa record vectors", () => {
     });
 });
 
+// vectors/cnsa-sha384/record: this package does not implement the CNSA 2.0
+// profile, so a signed record that declares a digest_alg is invalid.
+describe("cnsa-sha384 record vectors", () => {
+  const records = JSON.parse(
+    readFileSync(
+      resolve(
+        import.meta.dirname,
+        "..",
+        "..",
+        "vectors",
+        "cnsa-sha384",
+        "record",
+        "vectors.json",
+      ),
+      "utf8",
+    ),
+  ) as {
+    count: number;
+    cases: {
+      name: string;
+      record: unknown;
+      keys: string[];
+      expected: { without_profile: string };
+    }[];
+  };
+  it("reads the whole corpus", () => {
+    expect(records.count).toBe(18);
+    expect(records.cases.length).toBe(18);
+  });
+  for (const item of records.cases)
+    it(item.name, async () => {
+      const { verdict } = await verifyRecordSignature(
+        item.record,
+        keysOf(item),
+      );
+      expect(verdict).toBe(item.expected.without_profile);
+    });
+});
+
 // ML-DSA records through the Bundle and composed/v1 verifiers, with
 // caller-supplied candidate keys (bundle -04; vectors/pq-mldsa/same-key).
 type Json = Record<string, any>;

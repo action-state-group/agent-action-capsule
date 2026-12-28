@@ -19,7 +19,9 @@ library and `crypto/mldsa`, importing no implementation from this repository:
     cd go && GOWORK=off go run ./cmd/pq_vectors
 
 The Go test `go/cmd/pq_vectors` fails if the committed files differ from a
-fresh run; `go/verify`, `go/envelope` and `go/reanchor` verify every case.
+fresh run; `go/verify`, `go/envelope` and `go/reanchor` verify every case, and
+the Python, TypeScript and Rust tests of `vectors/pq-mldsa/record` verify
+`record/vectors.json`.
 
 ## capsule/vectors.json
 
@@ -44,6 +46,14 @@ entry is the raw registered digest, 32 or 48 octets. The receipt tree is
 RFC9162_SHA256: the receipt's tree hash is the receipt profile's, which this
 document does not define.
 
+## record/vectors.json
+
+As `vectors/pq-mldsa/record`, for records that declare a `digest_alg`. A
+record's producer signature is checked over the Capsule ID under the declared
+algorithm; the carried `capsule_id` is not read. `expected.verdict` is that of a
+verifier with the profile, and `expected.without_profile` that of one without
+it, which grades every signed record that declares a `digest_alg` invalid.
+
 ## The SHA-256 corpus
 
 Every SHA-256 vector in this repository is unchanged by the profile and keeps
@@ -52,6 +62,10 @@ its result; `scripts/check.sh` runs them all.
 ## Not covered here
 
 Python, TypeScript and Rust do not yet implement the profile. They reject a
-SHA-384 Capsule at check 1 as `digest_alg_unsupported` and compute no Capsule
-ID for it. The Go bundle and settlement verifiers pass every envelope a
-SHA-256 Capsule ID.
+SHA-384 Capsule at check 1 as `digest_alg_unsupported`, compute no Capsule
+ID for it and grade a signed one invalid.
+
+The Go bundle and settlement verifiers read SHA-256 Capsule IDs only. A bundle
+that holds a SHA-384 record fails on that record's identity; strict mode still
+reports the record's own signature verdict. A settlement check refuses an
+envelope over a SHA-384 Capsule ID.

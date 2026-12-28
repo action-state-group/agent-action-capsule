@@ -11,6 +11,7 @@ package main
 // digest names each artifact under its own algorithm).
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
@@ -33,6 +34,7 @@ func GenerateCNSA() map[string][]byte {
 		"capsule/vectors.json":  cnsaCapsuleCorpus(),
 		"envelope/vectors.json": cnsaEnvelopeCorpus(),
 		"reanchor/vectors.json": cnsaReanchorCorpus(),
+		"record/vectors.json":   cnsaRecordCorpus(),
 	}
 	files["manifest.json"] = dumpJSON(map[string]interface{}{
 		"set":     "cnsa-sha384",
@@ -41,6 +43,7 @@ func GenerateCNSA() map[string][]byte {
 			"capsule":  "capsule/vectors.json",
 			"envelope": "envelope/vectors.json",
 			"reanchor": "reanchor/vectors.json",
+			"record":   "record/vectors.json",
 		},
 		"generator": "go/cmd/pq_vectors",
 	})
@@ -349,6 +352,127 @@ func cnsaEnvelopeCorpus() []byte {
 	})
 }
 
+// ---- Record-level verdicts ------------------------------------------------
+
+type cnsaRecordCase struct {
+	Name        string        `json:"name"`
+	Description string        `json:"description"`
+	Record      interface{}   `json:"record"`
+	Keys        []string      `json:"keys"`
+	Expected    cnsaRecordOut `json:"expected"`
+}
+
+type cnsaRecordOut struct {
+	Verdict string `json:"verdict"`
+	// WithoutProfile is the verdict of a verifier that does not implement the
+	// profile. It never reads a SHA-384 record as a SHA-256 one.
+	WithoutProfile string `json:"without_profile"`
+}
+
+// cnsaRecordCorpus is the record-level verdict of signed records that declare
+// a digest_alg: the envelope is checked over the Capsule ID under the declared
+// algorithm, whatever capsule_id the record carries.
+func cnsaRecordCorpus() []byte {
+	p87 := mldsaSigner(algMLDSA87, "record/mldsa87")
+	p65 := mldsaSigner(algMLDSA65, "record/mldsa65")
+	other := mldsaSigner(algMLDSA87, "record/mldsa87-other")
+	pEd := edSigner("record/ed25519")
+	keys := []string{hex.EncodeToString(other.key()), hex.EncodeToString(p65.key()), hex.EncodeToString(p87.key())}
+	kid384, kid256 := thumbprint(p87.key(), true), thumbprint(p87.key(), false)
+	kid65 := thumbprint(p65.key(), false)
+
+	// body is the signed content; a nil declared leaves digest_alg out.
+	body := func(declared interface{}) map[string]interface{} {
+		b := baseCapsule("cnsa-record", false)
+		if declared != nil {
+			b["digest_alg"] = declared
+		}
+		return b
+	}
+	rawID := func(alg string, b map[string]interface{}) []byte {
+		id, err := hex.DecodeString(hexDigest(alg, jcs(b)))
+		if err != nil {
+			panic(err)
+		}
+		return id
+	}
+	record := func(b map[string]interface{}, id, signature, keyID []byte) map[string]interface{} {
+		out := map[string]interface{}{"capsule_id": hex.EncodeToString(id)}
+		for name, member := range b {
+			out[name] = member
+		}
+		if signature != nil {
+			out["signature"] = hex.EncodeToString(signature)
+			out["key_id"] = hex.EncodeToString(keyID)
+		}
+		return out
+	}
+
+	sha384 := body(sha384Name)
+	id384, id256 := rawID(sha384Name, sha384), rawID(sha256Name, sha384)
+	right := typedEnvelope(algMLDSA87, contentTypeSHA384, kid384, id384, p87)
+	overSHA256 := typedEnvelope(algEdDSA, contentType, pEd.pub(), id256, pEd)
+	changed := body(sha384Name)
+	changed["operator"] = "ANOTHER-OPERATOR"
+	plain := body(nil)
+	plain384, plain256 := rawID(sha384Name, plain), rawID(sha256Name, plain)
+	edOver := func(b map[string]interface{}) map[string]interface{} {
+		id := rawID(sha256Name, b)
+		return record(b, id, typedEnvelope(algEdDSA, contentType, pEd.pub(), id, pEd), pEd.pub())
+	}
+	// jcs writes no null, so its place is held by a string.
+	nullText := bytes.Replace(jcs(body("null")), []byte(`"digest_alg":"null"`), []byte(`"digest_alg":null`), 1)
+	nullID, _ := hex.DecodeString(hexDigest(sha256Name, nullText))
+	withNull := body(nil)
+	withNull["digest_alg"] = nil
+
+	refused := cnsaRecordOut{"invalid", "invalid"}
+	cases := []cnsaRecordCase{
+		{"sha384-mldsa87", "a SHA-384 record signed as the profile says: -50, a 48-byte kid, the SHA-384 content type and Capsule ID",
+			record(sha384, id384, right, kid384), keys, cnsaRecordOut{"authored", "invalid"}},
+		{"sha384-mldsa87-keyid-sha256", "the same envelope; key_id is the SHA-256 thumbprint of the same key",
+			record(sha384, id384, right, kid256), keys, cnsaRecordOut{"authored", "invalid"}},
+		{"sha384-mldsa87-keyid-other", "the same envelope; key_id is another candidate's thumbprint",
+			record(sha384, id384, right, thumbprint(other.key(), true)), keys, refused},
+		{"sha384-mldsa87-key-unresolved", "the same record with no candidate key for its kid: a verifier with the profile could not check the signature",
+			record(sha384, id384, right, kid384), keys[:2], cnsaRecordOut{"unchecked", "invalid"}},
+		{"sha384-mldsa87-content-changed", "the same envelope and carried capsule_id on a record whose operator was changed: the ID is recomputed, never read",
+			record(changed, id384, right, kid384), keys, refused},
+		{"sha384-mldsa87-carried-id-wrong", "the rightly signed record carrying another capsule_id: the signature verdict does not read it, and the Class 1 check refuses the record",
+			record(sha384, rawID(sha384Name, changed), right, kid384), keys, cnsaRecordOut{"authored", "invalid"}},
+		{"sha384-mldsa87-kid-sha256", "a SHA-384 record signed with -50 under a 32-byte kid",
+			record(sha384, id384, typedEnvelope(algMLDSA87, contentTypeSHA384, kid256, id384, p87), kid256), keys, refused},
+		{"sha384-mldsa65", "a SHA-384 record signed with ML-DSA-65 (-49) over its SHA-384 Capsule ID",
+			record(sha384, id384, typedEnvelope(algMLDSA65, contentTypeSHA384, kid65, id384, p65), kid65), keys, refused},
+		{"sha384-ed25519", "a SHA-384 record signed with EdDSA (-8) over its SHA-384 Capsule ID",
+			record(sha384, id384, typedEnvelope(algEdDSA, contentTypeSHA384, pEd.pub(), id384, pEd), pEd.pub()), keys, refused},
+		{"sha384-ed25519-over-sha256", "a SHA-384 record whose EdDSA envelope is over the SHA-256 of its content",
+			record(sha384, id384, overSHA256, pEd.pub()), keys, refused},
+		{"sha384-ed25519-over-sha256-64-hex-id", "the same envelope, and capsule_id is that SHA-256: the declaration, not the ID's length, says which digest the record uses",
+			record(sha384, id256, overSHA256, pEd.pub()), keys, refused},
+		{"sha384-mldsa87-over-sha256", "a SHA-384 record whose -50 envelope, with a 48-byte kid, is over the SHA-256 of its content",
+			record(sha384, id384, typedEnvelope(algMLDSA87, contentType, kid384, id256, p87), kid384), keys, refused},
+		{"undeclared-sha384-id", "no digest_alg, and an envelope over the SHA-384 of the content: a record that declares nothing is a SHA-256 one",
+			record(plain, plain384, typedEnvelope(algMLDSA87, contentTypeSHA384, kid384, plain384, p87), kid384), keys, refused},
+		{"explicit-sha256", "digest_alg \"SHA-256\", which is never declared, with an EdDSA envelope over the SHA-256 Capsule ID",
+			edOver(body(sha256Name)), keys, refused},
+		{"unknown-sha512", "digest_alg \"SHA-512\" with an EdDSA envelope over the SHA-256 of the content",
+			edOver(body("SHA-512")), keys, refused},
+		{"null-digest-alg", "digest_alg null with an EdDSA envelope over the SHA-256 of the content: a null member is a declaration",
+			record(withNull, nullID, typedEnvelope(algEdDSA, contentType, pEd.pub(), nullID, pEd), pEd.pub()), keys, refused},
+		{"sha384-unsigned", "a SHA-384 record with neither signature nor key_id",
+			record(sha384, id384, nil, nil), keys, cnsaRecordOut{"unclaimed", "unclaimed"}},
+		{"sha256-ed25519", "control: the same content with no digest_alg, signed with EdDSA over its SHA-256 Capsule ID",
+			record(plain, plain256, typedEnvelope(algEdDSA, contentType, pEd.pub(), plain256, pEd), pEd.pub()), keys, cnsaRecordOut{"authored", "authored"}},
+	}
+	return dumpJSON(map[string]interface{}{
+		"format_version": "1",
+		"profile":        profile + "#envelope-algs",
+		"count":          len(cases),
+		"cases":          cases,
+	})
+}
+
 // ---- Re-anchor chains -----------------------------------------------------
 
 // reanchorStatement is a Re-anchor Statement over subject, declaring
@@ -497,7 +621,9 @@ library and ` + "`crypto/mldsa`" + `, importing no implementation from this repo
     cd go && GOWORK=off go run ./cmd/pq_vectors
 
 The Go test ` + "`go/cmd/pq_vectors`" + ` fails if the committed files differ from a
-fresh run; ` + "`go/verify`" + `, ` + "`go/envelope`" + ` and ` + "`go/reanchor`" + ` verify every case.
+fresh run; ` + "`go/verify`" + `, ` + "`go/envelope`" + ` and ` + "`go/reanchor`" + ` verify every case, and
+the Python, TypeScript and Rust tests of ` + "`vectors/pq-mldsa/record`" + ` verify
+` + "`record/vectors.json`" + `.
 
 ## capsule/vectors.json
 
@@ -522,6 +648,14 @@ entry is the raw registered digest, 32 or 48 octets. The receipt tree is
 RFC9162_SHA256: the receipt's tree hash is the receipt profile's, which this
 document does not define.
 
+## record/vectors.json
+
+As ` + "`vectors/pq-mldsa/record`" + `, for records that declare a ` + "`digest_alg`" + `. A
+record's producer signature is checked over the Capsule ID under the declared
+algorithm; the carried ` + "`capsule_id`" + ` is not read. ` + "`expected.verdict`" + ` is that of a
+verifier with the profile, and ` + "`expected.without_profile`" + ` that of one without
+it, which grades every signed record that declares a ` + "`digest_alg`" + ` invalid.
+
 ## The SHA-256 corpus
 
 Every SHA-256 vector in this repository is unchanged by the profile and keeps
@@ -530,7 +664,11 @@ its result; ` + "`scripts/check.sh`" + ` runs them all.
 ## Not covered here
 
 Python, TypeScript and Rust do not yet implement the profile. They reject a
-SHA-384 Capsule at check 1 as ` + "`digest_alg_unsupported`" + ` and compute no Capsule
-ID for it. The Go bundle and settlement verifiers pass every envelope a
-SHA-256 Capsule ID.
+SHA-384 Capsule at check 1 as ` + "`digest_alg_unsupported`" + `, compute no Capsule
+ID for it and grade a signed one invalid.
+
+The Go bundle and settlement verifiers read SHA-256 Capsule IDs only. A bundle
+that holds a SHA-384 record fails on that record's identity; strict mode still
+reports the record's own signature verdict. A settlement check refuses an
+envelope over a SHA-384 Capsule ID.
 `

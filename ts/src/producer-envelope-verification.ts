@@ -593,13 +593,17 @@ const plainObject = (value: unknown): value is Record<string, unknown> =>
  * The Capsule ID a record declares by its `canonicalization_id`: `jcs`
  * commits every member but `capsule_id` and the local-only `signature` and
  * `key_id`. Any other value, the withdrawn `jcs-n` and an absent or null
- * member included, throws.
+ * member included, throws. So does any `digest_alg`: a declared one is never
+ * SHA-256, and this package does not implement the CNSA 2.0 profile, whose ID
+ * is a SHA-384 digest.
  */
 async function recordCapsuleId(
   record: Record<string, unknown>,
 ): Promise<string> {
   if (record.canonicalization_id !== "jcs")
     throw new TypeError("cannot recompute this canonicalization_id");
+  if (Object.hasOwn(record, "digest_alg"))
+    throw new TypeError("digest_alg is not supported");
   const canonical: Record<string, unknown> = {};
   for (const [key, member] of Object.entries(record))
     if (key !== "capsule_id" && key !== "signature" && key !== "key_id")
@@ -656,7 +660,9 @@ async function namesKey(
  * under the hash `key_id`'s own length selects, whichever `kid` uses (SHA-384
  * for -50 only), whose key the caller supplies in `keys`. The
  * envelope must verify with `key_id` bound to its key, over the Capsule ID
- * recomputed from the record's own content (`jcs`). An ML-DSA envelope whose
+ * recomputed from the record's own content (`jcs`); a signed record that
+ * declares a `digest_alg`, which this package does not implement, is
+ * `invalid`. An ML-DSA envelope whose
  * `kid` no candidate matches (`envelope_key_unresolved`) is `unchecked` when
  * `key_id` could name that key: a check that could not run, never a pass. A
  * candidate of the wrong `kty` or `alg` (`envelope_key_mismatch`) is
