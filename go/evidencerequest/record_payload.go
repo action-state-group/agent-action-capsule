@@ -14,11 +14,12 @@ import (
 // Layer header itself (§6.2.3).
 const recordHeaderMember = "evidence_record_header"
 
-// recordHeader is a record's Evidence Layer header: its members, and its JCS
-// form.
+// recordHeader is a record's Evidence Layer header: the member read of it, and
+// its JCS form.
 type recordHeader struct {
-	members map[string]any
-	body    []byte
+	// payloadCommitments is the header's payload_commitments as carried.
+	payloadCommitments any
+	body               []byte
 }
 
 // readRecordHeader is v as a header, or false when it is no JSON object or
@@ -29,11 +30,11 @@ func readRecordHeader(v any) (recordHeader, bool) {
 		return recordHeader{}, false
 	}
 	body := jcsOrNil(v)
-	return recordHeader{members, body}, body != nil
+	return recordHeader{members["payload_commitments"], body}, body != nil
 }
 
 func unsignedNumbers(v any) bool {
-	switch x := v.(type) {
+	switch x := v.(type) { //nolint:antislop // walks an arbitrary decoded JSON value
 	case JSONNumber:
 		_, ok := UintValue(x)
 		return ok
@@ -92,7 +93,7 @@ func payloadFailure(preimage, carried []byte, artifactDigest any, held *recordHe
 			return "the record does not commit the carried record-header"
 		}
 	}
-	payloads, ok := header.members["payload_commitments"].([]any)
+	payloads, ok := header.payloadCommitments.([]any)
 	if !ok || len(payloads) != 1 {
 		return "the record's header does not name exactly one payload commitment"
 	}
@@ -178,7 +179,8 @@ func VerifyRecordPayloadReply(c RecordPayloadCheck, reply Message) (payload []by
 		return nil, nil, fmt.Errorf("%w: the envelope's anchor is not the checkpoint pinned", ErrInvalid)
 	}
 	bound := map[string]string{"envelope_signature": StatusPass, "artifact_digest": StatusPass, "verification_binding": StatusPass}
-	r := checkAnchorInclusion(e.signedValue(), e.VerificationContent, bound, c.Trust, MaterialKinds, held)
+	signed, _ := readReplyMembers(e.signedValue())
+	r := checkAnchorInclusion(signed, e.VerificationContent, bound, c.Trust, MaterialKinds, held)
 	if r.Status != StatusPass {
 		return nil, nil, fmt.Errorf("%w: anchor_inclusion is %s: %s", ErrInvalid, r.Status, r.Detail)
 	}

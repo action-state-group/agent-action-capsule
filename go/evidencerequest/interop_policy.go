@@ -41,7 +41,7 @@ type TrustPolicy struct {
 
 // TrustPolicyFromPin reads the trust_policy pin of the conformance vectors
 // (its exchange members; the acceptance and lifecycle members are not read).
-func TrustPolicyFromPin(pin map[string]any) (TrustPolicy, error) {
+func TrustPolicyFromPin(pin map[string]any) (TrustPolicy, error) { //nolint:antislop // exported signature; a decoded pin document
 	var t TrustPolicy
 	texts := func(name string) ([]string, error) {
 		raw, _ := pin[name].([]any)
@@ -183,7 +183,7 @@ type VerificationPolicy struct {
 
 // VerificationPolicyFromPin reads the verification_policy pin; absent lists
 // default to every profile identifier and material kind implemented.
-func VerificationPolicyFromPin(pin map[string]any) VerificationPolicy {
+func VerificationPolicyFromPin(pin map[string]any) VerificationPolicy { //nolint:antislop // exported signature; a decoded pin document
 	v := VerificationPolicy{ProfilesImplemented: slices.Clone(Profiles), KindsImplemented: slices.Clone(MaterialKinds)}
 	v.Online, _ = pin["online"].(bool)
 	for name, list := range map[string]*[]string{"profiles_implemented": &v.ProfilesImplemented, "kinds_implemented": &v.KindsImplemented} {

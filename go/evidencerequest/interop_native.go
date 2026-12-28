@@ -49,7 +49,7 @@ func CheckJWSEdDSA(object any, trust TrustPolicy, evaluationTime string) Propert
 	if h["alg"] != "EdDSA" {
 		return result(StatusFail, fmt.Sprintf("alg is %s, not EdDSA", pyRepr(h["alg"])))
 	}
-	if present(h, "crit") {
+	if _, crit := h["crit"]; crit {
 		return result(StatusFail, "crit is present and no extension is understood (RFC 7515 §4.1.11)")
 	}
 	kid, isString := h["kid"].(string)
@@ -72,7 +72,7 @@ func CheckJWSEdDSA(object any, trust TrustPolicy, evaluationTime string) Propert
 // decodeArtifactJSON reads a JSON Artifact the way the native check reads
 // it: its own format governs it, so a value outside §5.2 elsewhere in it
 // does not hide the foreign object. Nil when it is not JSON.
-func decodeArtifactJSON(artifact []byte) any {
+func decodeArtifactJSON(artifact []byte) any { //nolint:antislop // an Artifact is an arbitrary JSON value
 	parsed, ok, _ := decodeReceivedJSON(artifact)
 	if !ok {
 		return nil

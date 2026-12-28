@@ -37,7 +37,7 @@ type jsonParser struct {
 }
 
 // parseReceivedJSON reads exactly one JSON value.
-func parseReceivedJSON(data []byte) (value any, duplicates, badNumber bool, err error) {
+func parseReceivedJSON(data []byte) (value any, duplicates, badNumber bool, err error) { //nolint:antislop // an arbitrary JSON value
 	if !utf8.Valid(data) {
 		return nil, false, false, errJSON
 	}
@@ -75,7 +75,7 @@ func (p *jsonParser) literal(word string) bool {
 // value reads one value enclosed by depth objects and arrays. An object or
 // array that would nest more than canonical.MaxNestingDepth deep is not a
 // value (vectors/json-nesting/).
-func (p *jsonParser) value(depth int) (any, error) {
+func (p *jsonParser) value(depth int) (any, error) { //nolint:antislop // reads an arbitrary JSON value
 	if p.i >= len(p.data) {
 		return nil, errJSON
 	}
@@ -173,7 +173,7 @@ func (p *jsonParser) value(depth int) (any, error) {
 	return nil, errJSON
 }
 
-func (p *jsonParser) number() (any, error) {
+func (p *jsonParser) number() (uint64, error) {
 	start := p.i
 	if p.data[p.i] == '-' {
 		p.i++
@@ -188,14 +188,14 @@ func (p *jsonParser) number() (any, error) {
 	}
 	intStart := p.i
 	if n := digits(); n == 0 || (n > 1 && p.data[intStart] == '0') {
-		return nil, errJSON
+		return 0, errJSON
 	}
 	integer := true
 	if p.i < len(p.data) && p.data[p.i] == '.' {
 		p.i++
 		integer = false
 		if digits() == 0 {
-			return nil, errJSON
+			return 0, errJSON
 		}
 	}
 	if p.i < len(p.data) && (p.data[p.i] == 'e' || p.data[p.i] == 'E') {
@@ -205,14 +205,14 @@ func (p *jsonParser) number() (any, error) {
 			p.i++
 		}
 		if digits() == 0 {
-			return nil, errJSON
+			return 0, errJSON
 		}
 	}
-	if n, ok := UintValue(JSONNumber(p.data[start:p.i])); integer && ok {
-		return n, nil
+	if parsed, ok := UintValue(JSONNumber(p.data[start:p.i])); integer && ok {
+		return parsed, nil
 	}
 	p.badNumber = true
-	return uint64(0), nil
+	return 0, nil
 }
 
 func (p *jsonParser) str() (string, error) {
@@ -296,7 +296,7 @@ func appendWTF8(out []byte, r rune) []byte {
 // hasInvalidText reports a text string that is not UTF-8: a lone
 // surrogate kept by parseReceivedJSON. JCS has no form for it.
 func hasInvalidText(v any) bool {
-	switch x := v.(type) {
+	switch x := v.(type) { //nolint:antislop // walks an arbitrary decoded value
 	case string:
 		return !utf8.ValidString(x)
 	case []any:

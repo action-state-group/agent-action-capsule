@@ -81,7 +81,7 @@ var unsignedText = regexp.MustCompile(`^(0|[1-9][0-9]{0,15})$`)
 
 // UintValue reads a decoded value as an unsigned integer in [0, 2^53-1].
 func UintValue(v any) (uint64, bool) {
-	switch n := v.(type) {
+	switch n := v.(type) { //nolint:antislop // reads an integer from an arbitrary decoded value
 	case uint64:
 		return n, n <= MaxSafeInteger
 	case JSONNumber:
@@ -98,7 +98,7 @@ func UintValue(v any) (uint64, bool) {
 // Duplicate members, trailing bytes and invalid UTF-8 are errors. The result
 // is the profile's data model: map[string]any, []any, string, bool, nil,
 // uint64 (CBOR), JSONNumber (JSON), []byte (CBOR) and OutsideModel.
-func Decode(m Message) (any, error) {
+func Decode(m Message) (any, error) { //nolint:antislop // an arbitrary JSON or CBOR value
 	switch m.MediaType {
 	case MediaTypeJSON:
 		return DecodeJSON(m.Octets)
@@ -113,7 +113,7 @@ func Decode(m Message) (any, error) {
 // (which encoding/json would silently replace with U+FFFD, so a subject
 // would match one the requester never named), matches member names exactly
 // (no case folding), and keeps numbers as their token text (JSONNumber).
-func DecodeJSON(data []byte) (any, error) {
+func DecodeJSON(data []byte) (any, error) { //nolint:antislop // an arbitrary JSON value
 	if err := canonical.CheckJSONText(data); err != nil {
 		return nil, fmt.Errorf("%w: %v", errNotWellFormed, err)
 	}
@@ -130,7 +130,7 @@ func DecodeJSON(data []byte) (any, error) {
 }
 
 // readJSONValue reads one value enclosed by depth objects and arrays.
-func readJSONValue(decoder *json.Decoder, depth int) (any, error) {
+func readJSONValue(decoder *json.Decoder, depth int) (any, error) { //nolint:antislop // reads an arbitrary JSON value
 	token, err := decoder.Token()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", errNotWellFormed, err)
@@ -207,7 +207,7 @@ var strictCBOR = func() cbor.DecMode {
 // kept as OutsideModel. A CBOR request is read by ParseRequest instead, which
 // refuses both (decodeCBORRequest, profile §5.2); its digest is still over
 // the octets as received (ERV digest.json).
-func DecodeCBOR(data []byte) (any, error) {
+func DecodeCBOR(data []byte) (any, error) { //nolint:antislop // an arbitrary CBOR value
 	if cborNestsTooDeep(data) {
 		return nil, fmt.Errorf("%w: nested more than %d levels deep", errNotWellFormed, canonical.MaxNestingDepth)
 	}
@@ -218,8 +218,8 @@ func DecodeCBOR(data []byte) (any, error) {
 	return fromCBOR(raw), nil
 }
 
-func fromCBOR(v any) any {
-	switch x := v.(type) {
+func fromCBOR(v any) any { //nolint:antislop // converts an arbitrary CBOR value, keeping its shape
+	switch x := v.(type) { //nolint:antislop // walks an arbitrary CBOR value
 	case nil, bool, string, []byte:
 		return x
 	case uint64:
@@ -258,8 +258,8 @@ func EncodeJCS(v any) ([]byte, error) {
 	return canonical.JCS(converted)
 }
 
-func jsonModel(v any) (any, error) {
-	switch x := v.(type) {
+func jsonModel(v any) (any, error) { //nolint:antislop // converts an arbitrary profile value for go/canonical
+	switch x := v.(type) { //nolint:antislop // walks an arbitrary profile value
 	case nil, bool, string:
 		return x, nil
 	case uint64:
@@ -313,7 +313,7 @@ func EncodeCBOR(v any) ([]byte, error) {
 }
 
 func cborModel(v any) error {
-	switch x := v.(type) {
+	switch x := v.(type) { //nolint:antislop // walks an arbitrary profile value
 	case nil, bool, string, []byte:
 		return nil
 	case uint64:
@@ -354,7 +354,7 @@ func Encode(mediaType string, v any) ([]byte, error) {
 // OpaqueBytes reads an opaque byte value: a byte string in CBOR, base64url
 // without padding in JSON (§4).
 func OpaqueBytes(v any, mediaType string) ([]byte, bool) {
-	switch x := v.(type) {
+	switch x := v.(type) { //nolint:antislop // a byte string or its text form, from an arbitrary decoded value
 	case []byte:
 		return x, mediaType == MediaTypeCBOR
 	case string:

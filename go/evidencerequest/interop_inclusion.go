@@ -30,7 +30,7 @@ func (m malformed) Error() string { return string(m) }
 // deterministicItem decodes one CBOR data item and requires it to be well
 // formed and in deterministic encoding (RFC 8949 §4.2.1): re-encoding the
 // decoded item must give the same octets.
-func deterministicItem(octets []byte, label string) (any, error) {
+func deterministicItem(octets []byte, label string) (any, error) { //nolint:antislop // an arbitrary CBOR data item; the caller checks its shape
 	d, err := decodeCBORItem(octets)
 	if err != nil {
 		return nil, malformed(label + ": " + err.Error())
@@ -58,7 +58,7 @@ func peakList(raw any, size uint64, label string) ([][]byte, error) {
 	return slices.Collect(slices.Chunk(data, 32)), nil
 }
 
-func genericCBOR(octets []byte, label string) (any, error) {
+func genericCBOR(octets []byte, label string) (any, error) { //nolint:antislop // an arbitrary COSE data item; the caller checks its shape
 	d, err := decodeCBORGeneric(octets)
 	if err != nil {
 		return nil, malformed(label + ": " + err.Error())
@@ -83,20 +83,19 @@ type cllCheckpoint struct {
 	hasConsistency bool
 }
 
-func intKey(m map[any]any, k int64) (any, bool) {
-	for key, v := range m {
-		switch n := key.(type) {
-		case uint64:
-			if k >= 0 && n == uint64(k) {
-				return v, true
-			}
-		case int64:
-			if n == k {
-				return v, true
-			}
+// intKey is the member of m under the integer key k, absent when m is not a
+// CBOR map.
+func intKey(m any, k int64) member {
+	entries, _ := m.(map[any]any)
+	for key, v := range entries {
+		if n, ok := key.(uint64); ok && k >= 0 && n == uint64(k) {
+			return member{v, true}
+		}
+		if n, ok := key.(int64); ok && n == k {
+			return member{v, true}
 		}
 	}
-	return nil, false
+	return member{}
 }
 
 func asUint(v any) (uint64, bool) {
@@ -146,21 +145,19 @@ func decodeCLLCheckpoint(octets []byte) (*cllCheckpoint, error) {
 	if err != nil {
 		return nil, err
 	}
-	h, ok := hdr.(map[any]any)
-	alg, hasAlg := intKey(h, 1)
-	kid, hasKid := intKey(h, 4)
-	if !ok || !hasAlg || !hasKid {
+	_, ok = hdr.(map[any]any)
+	alg, kid := intKey(hdr, 1), intKey(hdr, 4)
+	if !ok || !alg.present || !kid.present {
 		return nil, malformed("protected header lacks alg or kid")
 	}
-	cwtRaw, _ := intKey(h, 15)
-	cwt, ok := cwtRaw.(map[any]any)
-	iss, hasIss := intKey(cwt, 1)
-	sub, hasSub := intKey(cwt, 2)
-	if !ok || !hasIss || !hasSub || !isText(iss) || !isText(sub) {
+	cwt := intKey(hdr, 15).value
+	_, ok = cwt.(map[any]any)
+	iss, sub := intKey(cwt, 1), intKey(cwt, 2)
+	if !ok || !iss.present || !sub.present || !isText(iss.value) || !isText(sub.value) {
 		return nil, malformed("protected header lacks CWT_Claims with text-string iss and sub")
 	}
-	_, cp.crit = intKey(h, 2)
-	cp.alg, cp.kid, cp.iss, cp.sub = alg, kid, iss, sub
+	cp.crit = intKey(hdr, 2).present
+	cp.alg, cp.kid, cp.iss, cp.sub = alg.value, kid.value, iss.value, sub.value
 	c, ok := claims.(map[any]any)
 	if !ok {
 		return nil, malformed("payload is not a claims map")
@@ -255,11 +252,11 @@ func (cp *cllCheckpoint) signatureStatus(alg int64, kid []byte, listed LogKey) (
 // checkAnchorInclusion runs §6.2.1 steps 1 to 14 for one envelope, with the
 // readings of §6.2.3 when its derivation is record_payload/1. heldHeader is
 // the record's header, when the requester holds it independently.
-func checkAnchorInclusion(env map[string]any, material [][]byte, prerequisites map[string]string, trust TrustPolicy, kindsImplemented []string, heldHeader *recordHeader) PropertyReport {
-	subject, isMap := env["subject"].(map[string]any)
+func checkAnchorInclusion(env replyMembers, material [][]byte, prerequisites map[string]string, trust TrustPolicy, kindsImplemented []string, heldHeader *recordHeader) PropertyReport {
+	subject, isMap := env.subject.value.(map[string]any)
 	_, hasRecord := subject["record"]
-	payload := env["derivation"] == DerivationRecordPayload
-	otherDerivation := present(env, "derivation") && !payload
+	payload := env.derivation.value == DerivationRecordPayload
+	otherDerivation := env.derivation.present && !payload
 	// Step 1. Only the record subject, with no derivation or under
 	// record_payload/1, has a method in this revision (P-13).
 	if !isMap || len(subject) != 1 || !hasRecord || otherDerivation {
@@ -270,7 +267,7 @@ func checkAnchorInclusion(env map[string]any, material [][]byte, prerequisites m
 		return inclusionReport(StatusNotChecked, "step 1: "+why+"; no kind in this revision defines one (P-13)")
 	}
 	// Step 2.
-	rawVerification, has := env["verification"]
+	rawVerification, has := env.verification.value, env.verification.present
 	verification, isList := rawVerification.([]any)
 	if !has || rawVerification == nil || (isList && len(verification) == 0) {
 		return inclusionReport(StatusNotPresent, "step 2: the envelope carries no verification material")
@@ -283,17 +280,20 @@ func checkAnchorInclusion(env map[string]any, material [][]byte, prerequisites m
 	if payload {
 		allowed, needed = MaterialKinds, []string{KindCLLCheckpoint, KindCLLInclusionProof, KindRecordPreimage}
 	}
-	kinds := make([]any, len(verification))
+	raw := make([]any, len(verification))
+	digests := make([]any, len(verification))
 	for i, e := range verification {
 		if m, ok := e.(map[string]any); ok {
-			kinds[i] = m["kind"]
+			raw[i], digests[i] = m["kind"], m["digest"]
 		}
 	}
-	for _, k := range kinds {
+	kinds := make([]string, len(raw))
+	for i, k := range raw {
 		s, ok := k.(string)
 		if !ok || !slices.Contains(allowed, s) || !slices.Contains(kindsImplemented, s) {
 			return inclusionReport(StatusNotChecked, fmt.Sprintf("step 3: kind %s is not implemented (§6.2)", pyRepr(k)))
 		}
+		kinds[i] = s
 	}
 	count := func(kind string) int {
 		n := 0
@@ -329,15 +329,15 @@ func checkAnchorInclusion(env map[string]any, material [][]byte, prerequisites m
 		return inclusionReport(StatusNotChecked, "step 4: "+named+" is not PASS")
 	}
 	items := map[string][]byte{}
-	var checkpointEntry map[string]any
+	var checkpointDigest any
 	for i, k := range kinds {
-		items[k.(string)] = material[i]
+		items[k] = material[i]
 		if k == KindCLLCheckpoint {
-			checkpointEntry = verification[i].(map[string]any)
+			checkpointDigest = digests[i]
 		}
 	}
 	// Step 5.
-	record, artifactDigest := subject["record"], env["artifact_digest"]
+	record, artifactDigest := subject["record"], env.artifactDigest.value
 	if payload {
 		if Digest(items[KindRecordPreimage]) != record {
 			return inclusionReport(StatusFail, "step 5: the record-preimage is not the subject record (§6.2.3)")
@@ -346,8 +346,8 @@ func checkAnchorInclusion(env map[string]any, material [][]byte, prerequisites m
 		return inclusionReport(StatusNotChecked, "step 5: subject.record is not the artifact digest; outside the scope of the cll-* kinds (P-31)")
 	}
 	// Step 6.
-	anchor, _ := env["anchor"].(map[string]any)
-	if !strictEqual(checkpointEntry["digest"], anchor["digest"]) {
+	anchor, _ := env.anchor.value.(map[string]any)
+	if !strictEqual(checkpointDigest, anchor["digest"]) {
 		return inclusionReport(StatusFail, "step 6: the cll-checkpoint entry's digest is not anchor.digest")
 	}
 	// Step 7.
@@ -398,7 +398,8 @@ func checkAnchorInclusion(env map[string]any, material [][]byte, prerequisites m
 	if !isDigestValue(record) {
 		return inclusionReport(StatusFail, "step 13: subject.record is not a digest")
 	}
-	entry, _ := hex.DecodeString(record.(string))
+	digest, _ := record.(string)
+	entry, _ := hex.DecodeString(digest)
 	if failure := inclusionFailure(cp.commitment, entry, items[KindCLLInclusionProof], cp.logSize); failure != "" {
 		return inclusionReport(StatusFail, "step 13: "+failure)
 	}
@@ -499,7 +500,7 @@ func consistencyFailure(oldPeaks, newPeaks [][]byte, octets []byte, oldSize, new
 
 // pyRepr writes a value as the reference verifier's details do.
 func pyRepr(v any) string {
-	switch x := v.(type) {
+	switch x := v.(type) { //nolint:antislop // prints an arbitrary received value as the reference does
 	case nil:
 		return "None"
 	case string:

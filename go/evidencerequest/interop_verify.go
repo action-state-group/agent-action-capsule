@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -42,67 +41,82 @@ var statusProjection = map[string]string{
 // refusalSigned are the members every refusal signature covers (ERV A7).
 var refusalSigned = []string{"issued_at", "reason", "request_digest"}
 
-// askedProfile is the profile a request asks for as a wire value: nil for "",
-// a request that names none.
-func askedProfile(profile string) any {
+// askedProfile is the profile a request asks for as a wire member: absent for
+// "", a request that names none.
+func askedProfile(profile string) member {
 	if profile == "" {
-		return nil
+		return member{}
 	}
-	return profile
+	return member{profile, true}
 }
 
-// askedValue is the profile a request asks for as a wire value: nil for a nil
-// pointer, a request that names none, and the text, "" included, otherwise.
-func askedValue(profile *string) any {
+// askedValue is the profile a request asks for as a wire member: absent for a
+// nil pointer, a request that names none, and the text, "" included, otherwise.
+func askedValue(profile *string) member {
 	if profile == nil {
-		return nil
+		return member{}
 	}
-	return *profile
+	return member{*profile, true}
+}
+
+// refusalBody is one object a refusal's signature may cover: issued_at, reason
+// and request_digest, each when carried, and policy_digest when it is read as
+// signed.
+type refusalBody struct {
+	issuedAt, reason, requestDigest, policyDigest member
+}
+
+// jcs is UTF-8 of JCS over the members present, or nil when JCS cannot
+// represent them.
+func (b refusalBody) jcs() []byte {
+	signed := map[string]any{}
+	for name, m := range map[string]member{"issued_at": b.issuedAt, "reason": b.reason,
+		"request_digest": b.requestDigest, "policy_digest": b.policyDigest} {
+		if m.present {
+			signed[name] = m.value
+		}
+	}
+	return jcsOrNil(signed)
 }
 
 // refusalSigningInputs is profile §6.3: the objects whose JCS a refusal's
-// signature may cover, by what its request asks for (nil: no profile). Under
-// ProfileID, when implemented holds it, policy_digest is signed when present;
-// a request asking for an identifier not implemented allows either reading.
-func refusalSigningInputs(ref map[string]any, asked any, implemented []string) []map[string]any {
-	three := map[string]any{}
-	for _, k := range refusalSigned {
-		if x, ok := ref[k]; ok {
-			three[k] = x
-		}
+// signature may cover, by what its request asks for (a nil value: no profile).
+// Under ProfileID, when implemented holds it, policy_digest is signed when
+// present; a request asking for an identifier not implemented allows either
+// reading.
+func refusalSigningInputs(ref replyMembers, asked member, implemented []string) []refusalBody {
+	three := refusalBody{issuedAt: ref.issuedAt, reason: ref.reason, requestDigest: ref.requestDigest}
+	if asked.value == nil || !ref.policyDigest.present || !slices.Contains(implemented, ProfileID) {
+		return []refusalBody{three}
 	}
-	x, carried := ref["policy_digest"]
-	if asked == nil || !carried || !slices.Contains(implemented, ProfileID) {
-		return []map[string]any{three}
+	four := three
+	four.policyDigest = ref.policyDigest
+	if asked.value == ProfileID {
+		return []refusalBody{four}
 	}
-	four := maps.Clone(three)
-	four["policy_digest"] = x
-	if asked == ProfileID {
-		return []map[string]any{four}
-	}
-	return []map[string]any{three, four}
+	return []refusalBody{three, four}
 }
 
 // refusalPolicyDigestMalformed is profile §6.3: under ProfileID, when
 // implemented holds it, a policy_digest the refusal carries is signed, and
 // one that is not a digest (§5.2) makes the signed member malformed.
-func refusalPolicyDigestMalformed(ref map[string]any, asked any, implemented []string) bool {
-	x, carried := ref["policy_digest"]
-	return asked == ProfileID && slices.Contains(implemented, ProfileID) && carried && !isDigestValue(x)
+func refusalPolicyDigestMalformed(ref replyMembers, asked member, implemented []string) bool {
+	x := ref.policyDigest
+	return asked.value == ProfileID && slices.Contains(implemented, ProfileID) && x.present && !isDigestValue(x.value)
 }
 
 // refusalSignatureHolds is profile §6.3 over the signing inputs of
 // refusalSigningInputs: verified when sig verifies over any of them, and
 // wellFormed when it verifies over one whose policy_digest, if signed, is a
 // digest. The second is what refusal_signature reports.
-func refusalSignatureHolds(ref map[string]any, asked any, implemented []string, verifies func(body []byte) bool) (verified, wellFormed bool) {
-	for _, members := range refusalSigningInputs(ref, asked, implemented) {
-		body := jcsOrNil(members)
+func refusalSignatureHolds(ref replyMembers, asked member, implemented []string, verifies func(body []byte) bool) (verified, wellFormed bool) {
+	for _, input := range refusalSigningInputs(ref, asked, implemented) {
+		body := input.jcs()
 		if body == nil || !verifies(body) {
 			continue
 		}
 		verified = true
-		if x, signed := members["policy_digest"]; !signed || isDigestValue(x) {
+		if !input.policyDigest.present || isDigestValue(input.policyDigest.value) {
 			wellFormed = true
 		}
 	}
@@ -154,7 +168,7 @@ type NativeChecker func(object any, trust TrustPolicy, evaluationTime string) Pr
 // and the native check (or nil), the requirement's status and verdict, or
 // ok false to leave it unevaluated. The status is an Evidence Contract
 // value.
-type ContentEvaluator func(requirement map[string]any, artifact []byte, native *PropertyReport) (status, verdict string, ok bool)
+type ContentEvaluator func(requirement map[string]any, artifact []byte, native *PropertyReport) (status, verdict string, ok bool) //nolint:antislop // exported type; the requirement is the contract document as carried, members unknown to this package included
 
 // Claim is one evidence or proof entry of a claim (§8.3).
 type Claim map[string]string
@@ -202,7 +216,7 @@ type ReplyResult struct {
 	Detail           string
 	// Envelope is the decoded envelope map (with its artifact decoded to
 	// bytes when it is opaque bytes), for an envelope; nil otherwise.
-	Envelope map[string]any
+	Envelope map[string]any //nolint:antislop // exported field other packages index; the envelope as received, unknown members included
 	// Artifact is the envelope's artifact octets as carried, decoded from
 	// their encoding; nil when absent or not opaque bytes.
 	Artifact []byte
@@ -304,7 +318,7 @@ type Verifier struct {
 // evaluated; the claims carry its contract_ref. A contract with two
 // requirements of one id, or a requirement whose clause.effective_from is
 // not a calendar date, is not evaluated (§11.3.7).
-func NewVerifier(trust TrustPolicy, policy VerificationPolicy, evaluationTime string, contract map[string]any) (*Verifier, error) {
+func NewVerifier(trust TrustPolicy, policy VerificationPolicy, evaluationTime string, contract map[string]any) (*Verifier, error) { //nolint:antislop // exported signature; a contract document, members unknown to this package included in its digest
 	if _, ok := parseInstant(evaluationTime); !ok {
 		return nil, fmt.Errorf("%w: evaluation time must be an RFC 3339 time; the verifier never reads the clock", ErrInvalid)
 	}
@@ -320,7 +334,7 @@ func NewVerifier(trust TrustPolicy, policy VerificationPolicy, evaluationTime st
 		if _, dup := v.requirements[id]; dup {
 			return nil, fmt.Errorf("%w: two requirements share one id; the contract version is not evaluated (§11.3.7)", ErrInvalid)
 		}
-		if _, dated := effectiveFrom(req); dated && !isCalendarDate(appliesFrom(req)) {
+		if facts := readRequirement(req); facts.effectiveFrom.present && !isCalendarDate(facts.appliesFrom()) {
 			return nil, fmt.Errorf("%w: %s: clause.effective_from is not a calendar date; the contract version is not evaluated (§11.3.7)", ErrInvalid, id)
 		}
 		v.requirements[id] = req
@@ -354,25 +368,20 @@ func (v *Verifier) responderKeyCurrent(key any) PropertyReport {
 	return report(name, status, m, "as of the evaluation time "+v.EvaluationTime)
 }
 
-func present(m map[string]any, key string) bool {
-	_, ok := m[key]
-	return ok
-}
-
-func (v *Verifier) envelopeProperties(env map[string]any, received receivedValue, mediaType string, requestOctets []byte, request map[string]any) (map[string]PropertyReport, [][]byte) {
+func (v *Verifier) envelopeProperties(env replyMembers, received receivedValue, mediaType string, requestOctets []byte, request requestMembers) (map[string]PropertyReport, [][]byte) {
 	props := map[string]PropertyReport{}
-	asked := request["profile"]
+	asked := request.profile.value
 	method := "§3.3 step 5: the envelope's profile against the identifier requested"
-	named, _ := env["profile"].(string)
+	named, _ := env.profile.text()
 	implemented := slices.Contains(v.Policy.ProfilesImplemented, named) && slices.Contains(Profiles, named)
 	var pv PropertyReport
 	switch {
-	case !present(env, "profile"):
+	case !env.profile.present:
 		pv = report("profile_version", StatusNotPresent, method, "no profile member: ER alone (§3.3)")
-	case !strictEqual(env["profile"], asked):
-		pv = report("profile_version", StatusFail, method, fmt.Sprintf("requested %v, got %v", asked, env["profile"]))
+	case !strictEqual(env.profile.value, asked):
+		pv = report("profile_version", StatusFail, method, fmt.Sprintf("requested %v, got %v", asked, env.profile.value))
 	case !implemented:
-		pv = report("profile_version", StatusNotChecked, method, fmt.Sprintf("%v is not implemented; not checked under any other version", env["profile"]))
+		pv = report("profile_version", StatusNotChecked, method, fmt.Sprintf("%v is not implemented; not checked under any other version", env.profile.value))
 	default:
 		pv = report("profile_version", StatusPass, method, "")
 	}
@@ -384,66 +393,68 @@ func (v *Verifier) envelopeProperties(env map[string]any, received receivedValue
 		return props, nil
 	}
 
-	responder, issuedAt := env["responder"], env["issued_at"]
+	responder, issuedAt := env.responder.value, env.issuedAt.value
 	method = "Ed25519 over the JCS signing input (§6.2)"
 	switch {
-	case !present(env, "sig") || !present(env, "responder"):
+	case !env.sig.present || !env.responder.present:
 		props["envelope_signature"] = report("envelope_signature", StatusNotPresent, method, "sig or responder is absent")
 	case !received.wellFormed:
 		props["envelope_signature"] = report("envelope_signature", StatusFail, method, "not well-formed (§5.2): "+received.why)
 	default:
-		body := EnvelopeSigningInput(env)
-		props["envelope_signature"] = report("envelope_signature", passIf(body != nil && verifyHexSignature(responder, env["sig"], body)), method, "")
+		body := env.envelopeInput
+		props["envelope_signature"] = report("envelope_signature", passIf(body != nil && verifyHexSignature(responder, env.sig.value, body)), method, "")
 	}
 	method = "trust policy: responder keys, as of the envelope's issued_at"
-	if !present(env, "responder") {
+	if !env.responder.present {
 		props["responder_trust"] = report("responder_trust", StatusNotPresent, method, "")
 	} else {
 		props["responder_trust"] = report("responder_trust", v.Trust.AcceptsResponder(responder, issuedAt), method, "")
 	}
 	props["responder_key_current"] = v.responderKeyCurrent(responder)
 	method = "§5.2 time form"
-	if !present(env, "issued_at") {
+	if !env.issuedAt.present {
 		props["issued_at_form"] = report("issued_at_form", StatusNotPresent, method, "")
 	} else {
 		props["issued_at_form"] = report("issued_at_form", passIf(isProfileTime(issuedAt)), method, "")
 	}
 	method = "SHA-256 over the retained request octets (§5.1)"
-	if !present(env, "request_digest") {
+	if !env.requestDigest.present {
 		props["request_binding"] = report("request_binding", StatusNotPresent, method, "")
 	} else {
-		props["request_binding"] = report("request_binding", passIf(env["request_digest"] == Digest(requestOctets)), method, "")
+		props["request_binding"] = report("request_binding", passIf(env.requestDigest.value == Digest(requestOctets)), method, "")
 	}
 	method = "subject and derivation equal the request's, by value (§7.2)"
-	if !present(env, "subject") {
+	if !env.subject.present {
 		props["subject_binding"] = report("subject_binding", StatusNotPresent, method, "")
 	} else {
-		ok := strictEqual(env["subject"], request["subject"]) && present(env, "derivation") == present(request, "derivation") &&
-			strictEqual(env["derivation"], request["derivation"])
+		ok := strictEqual(env.subject.value, request.subject.value) && env.derivation.present == request.derivation.present &&
+			strictEqual(env.derivation.value, request.derivation.value)
 		props["subject_binding"] = report("subject_binding", passIf(ok), method, "")
 	}
 	method = "SHA-256 over the artifact octets (§6.2)"
 	artifact, opaque := []byte(nil), false
-	if present(env, "artifact") {
-		artifact, opaque = opaqueReceived(env["artifact"], mediaType)
+	if env.artifact.present {
+		artifact, opaque = opaqueReceived(env.artifact.value, mediaType)
 	}
 	switch {
-	case !present(env, "artifact") || !present(env, "artifact_digest"):
+	case !env.artifact.present || !env.artifactDigest.present:
 		props["artifact_digest"] = report("artifact_digest", StatusNotPresent, method, "")
 	case !opaque:
 		props["artifact_digest"] = report("artifact_digest", StatusFail, method, "artifact is not opaque bytes in this encoding (§4)")
 	default:
-		props["artifact_digest"] = report("artifact_digest", passIf(env["artifact_digest"] == Digest(artifact)), method, "")
+		props["artifact_digest"] = report("artifact_digest", passIf(env.artifactDigest.value == Digest(artifact)), method, "")
 	}
 	method = "SHA-256 of each verification_content item against verification, in order (§6.2)"
 	var material [][]byte
-	ver, content := env["verification"], env["verification_content"]
+	ver, content := env.verification.value, env.verificationContent.value
 	if ver == nil && content == nil {
 		props["verification_binding"] = report("verification_binding", StatusNotPresent, method, "no verification material; not required")
 	} else {
 		entries, entriesOK := ver.([]any)
+		declared := make([]any, 0, len(entries))
 		for _, e := range entries {
 			m, ok := e.(map[string]any)
+			declared = append(declared, m["digest"])
 			entriesOK = entriesOK && ok && isText(m["kind"]) && isDigestValue(m["digest"])
 		}
 		rawItems, itemsOK := content.([]any)
@@ -455,7 +466,7 @@ func (v *Verifier) envelopeProperties(env map[string]any, received receivedValue
 		}
 		ok := entriesOK && itemsOK && len(items) == len(entries)
 		for i := 0; ok && i < len(items); i++ {
-			ok = Digest(items[i]) == entries[i].(map[string]any)["digest"]
+			ok = Digest(items[i]) == declared[i]
 		}
 		if ok {
 			material = items
@@ -484,7 +495,7 @@ func passIf(ok bool) string {
 // floats compare by value (floats numerically: NaN equals nothing); any
 // other value outside the model equals nothing.
 func strictEqual(a, b any) bool {
-	switch x := a.(type) {
+	switch x := a.(type) { //nolint:antislop // compares two arbitrary JSON or CBOR values by their decoded types
 	case nil:
 		return b == nil
 	case bool, string, uint64, cborNegative, cborBigUint, cborFloat:
@@ -522,19 +533,19 @@ func strictEqual(a, b any) bool {
 	return false
 }
 
-func anchorMatch(env, request map[string]any) PropertyReport {
+func anchorMatch(env replyMembers, request requestMembers) PropertyReport {
 	const name = "anchor_match"
-	coverage, okCoverage := request["coverage"].(map[string]any)
+	coverage, okCoverage := request.coverage.value.(map[string]any)
 	if !okCoverage || len(coverage) != 1 {
 		return report(name, StatusNotChecked, "§7.2 anchor_match", "the retained request carries no single coverage member")
 	}
-	anchor, okAnchor := env["anchor"].(map[string]any)
+	anchor, okAnchor := env.anchor.value.(map[string]any)
 	if !okAnchor {
 		return report(name, StatusNotPresent, "§7.2 anchor_match", "no anchor")
 	}
 	if pin, ok := coverage["expected_pin"]; ok {
 		method := "anchor.digest equals the expected_pin (ER §3.2)"
-		if !present(anchor, "digest") {
+		if _, ok := anchor["digest"]; !ok {
 			return report(name, StatusNotPresent, method, "")
 		}
 		return report(name, passIf(strictEqual(anchor["digest"], pin)), method, "")
@@ -566,23 +577,23 @@ func anchorMatch(env, request map[string]any) PropertyReport {
 // required is the required envelope properties (§7.2): all but
 // responder_key_current, and verification_binding only when verification
 // is present.
-func required(env map[string]any, props map[string]PropertyReport) map[string]string {
+func required(hasVerification bool, props map[string]PropertyReport) map[string]string {
 	out := map[string]string{}
 	for k, p := range props {
 		if k != "responder_key_current" {
 			out[k] = p.Status
 		}
 	}
-	if !present(env, "verification") {
+	if !hasVerification {
 		delete(out, "verification_binding")
 	}
 	return out
 }
 
-func (v *Verifier) refusalProperties(ref map[string]any, received receivedValue, requestOctets []byte, request map[string]any) map[string]PropertyReport {
+func (v *Verifier) refusalProperties(ref replyMembers, received receivedValue, requestOctets []byte, request requestMembers) map[string]PropertyReport {
 	props := map[string]PropertyReport{}
-	keyID, issuedAt := ref["key_id"], ref["issued_at"]
-	asked := request["profile"]
+	keyID, issuedAt := ref.keyID.value, ref.issuedAt.value
+	asked := request.profile.value
 	var implemented []string
 	for _, p := range v.Policy.ProfilesImplemented {
 		if slices.Contains(Profiles, p) {
@@ -596,17 +607,17 @@ func (v *Verifier) refusalProperties(ref map[string]any, received receivedValue,
 	method := "Ed25519 over JCS of {issued_at, reason, request_digest}, and policy_digest when present " +
 		"under evidence-interop/3 (§6.3, ERV A7, P-69)"
 	switch {
-	case !present(ref, "sig") || !present(ref, "key_id"):
+	case !ref.sig.present || !ref.keyID.present:
 		props["refusal_signature"] = report("refusal_signature", StatusNotPresent, method, "sig or key_id is absent")
 	case !received.wellFormed:
 		props["refusal_signature"] = report("refusal_signature", StatusFail, method, "not well-formed (§5.2): "+received.why)
-	case !present(ref, "issued_at") || !present(ref, "reason") || !present(ref, "request_digest"):
+	case !ref.issuedAt.present || !ref.reason.present || !ref.requestDigest.present:
 		props["refusal_signature"] = report("refusal_signature", StatusFail, method, "a signed member is absent")
-	case refusalPolicyDigestMalformed(ref, asked, implemented):
+	case refusalPolicyDigestMalformed(ref, request.profile, implemented):
 		props["refusal_signature"] = report("refusal_signature", StatusFail, method, "policy_digest is not a digest (§5.2)")
 	default:
-		_, signed := refusalSignatureHolds(ref, asked, implemented, func(body []byte) bool {
-			return verifyHexSignature(keyID, ref["sig"], body)
+		_, signed := refusalSignatureHolds(ref, request.profile, implemented, func(body []byte) bool {
+			return verifyHexSignature(keyID, ref.sig.value, body)
 		})
 		detail := ""
 		if asked != nil && !askedImplemented {
@@ -615,23 +626,23 @@ func (v *Verifier) refusalProperties(ref map[string]any, received receivedValue,
 		props["refusal_signature"] = report("refusal_signature", passIf(signed), method, detail)
 	}
 	method = "trust policy: responder keys, as of the refusal's issued_at"
-	if !present(ref, "key_id") {
+	if !ref.keyID.present {
 		props["responder_trust"] = report("responder_trust", StatusNotPresent, method, "")
 	} else {
 		props["responder_trust"] = report("responder_trust", v.Trust.AcceptsResponder(keyID, issuedAt), method, "")
 	}
 	props["responder_key_current"] = v.responderKeyCurrent(keyID)
 	method = "SHA-256 over the retained request octets (§5.1)"
-	if !present(ref, "request_digest") {
+	if !ref.requestDigest.present {
 		props["request_binding"] = report("request_binding", StatusNotPresent, method, "")
 	} else {
-		props["request_binding"] = report("request_binding", passIf(ref["request_digest"] == Digest(requestOctets)), method, "")
+		props["request_binding"] = report("request_binding", passIf(ref.requestDigest.value == Digest(requestOctets)), method, "")
 	}
-	reason, _ := ref["reason"].(string)
-	props["reason_registered"] = report("reason_registered", passIf(isText(ref["reason"]) && slices.Contains(RefusalReasons, reason)),
+	reason, _ := ref.reason.text()
+	props["reason_registered"] = report("reason_registered", passIf(isText(ref.reason.value) && slices.Contains(RefusalReasons, reason)),
 		"exactly one token of the ER §13 registry, exact case (§9.1, ERV A13)", "")
 	method = "§5.2 time form"
-	if !present(ref, "issued_at") {
+	if !ref.issuedAt.present {
 		props["issued_at_form"] = report("issued_at_form", StatusNotPresent, method, "")
 	} else {
 		props["issued_at_form"] = report("issued_at_form", passIf(isProfileTime(issuedAt)), method, "")
@@ -666,34 +677,37 @@ func digestClaim(digest string) []Claim {
 	return []Claim{{"digest_alg": "SHA-256", "digest": digest}}
 }
 
-func (v *Verifier) reply(m Message, requestOctets []byte, request map[string]any) *ReplyResult {
+func (v *Verifier) reply(m Message, requestOctets []byte, request requestMembers) *ReplyResult {
 	received, ok, why := decodeReceived(m)
 	obj, isMap := received.value.(map[string]any)
+	fields, _ := readReplyMembers(received.value)
 	if !ok || !isMap {
 		if why == "" {
 			why = "not a map"
 		}
 		return &ReplyResult{MessageType: "not_a_response", Detail: why + ": a transport condition (§9.2)"}
 	}
-	hasEnv, hasRef := present(obj, "artifact_digest"), present(obj, "reason")
+	hasEnv, hasRef := fields.artifactDigest.present, fields.reason.present
 	switch {
 	case hasEnv && hasRef:
 		return &ReplyResult{MessageType: "received_and_failed", Detail: "carries both artifact_digest and reason (§1, P-21)",
 			Evidence: digestClaim(Digest(m.Octets))}
 	case hasEnv:
-		props, _ := v.envelopeProperties(obj, received, m.MediaType, requestOctets, request)
-		named := isDigestValue(obj["artifact_digest"])
+		props, _ := v.envelopeProperties(fields, received, m.MediaType, requestOctets, request)
 		digest := Digest(m.Octets)
 		detail := "artifact_digest is not a digest; evidence[] cites the reply octets"
-		if named {
-			digest, detail = obj["artifact_digest"].(string), ""
+		if named, ok := fields.artifactDigest.text(); ok && IsDigest(named) {
+			digest, detail = named, ""
 		}
 		var proofs []Claim
 		if props["anchor_inclusion"].Status == StatusPass {
-			for _, e := range obj["verification"].([]any) {
-				entry := e.(map[string]any)
+			// PASS: verification is an array of entries with text digests.
+			entries, _ := fields.verification.value.([]any)
+			for _, e := range entries {
+				entry, _ := e.(map[string]any)
 				if entry["kind"] == KindCLLInclusionProof {
-					proofs = []Claim{{"kind": "inclusion_proof", "digest_alg": "SHA-256", "digest": entry["digest"].(string)}}
+					proof, _ := entry["digest"].(string)
+					proofs = []Claim{{"kind": "inclusion_proof", "digest_alg": "SHA-256", "digest": proof}}
 					break
 				}
 			}
@@ -702,7 +716,7 @@ func (v *Verifier) reply(m Message, requestOctets []byte, request map[string]any
 		for k, x := range obj {
 			env[k] = x
 		}
-		artifact, opaque := opaqueReceived(obj["artifact"], m.MediaType)
+		artifact, opaque := opaqueReceived(fields.artifact.value, m.MediaType)
 		if !opaque {
 			artifact = nil
 		}
@@ -710,9 +724,9 @@ func (v *Verifier) reply(m Message, requestOctets []byte, request map[string]any
 		return &ReplyResult{MessageType: "envelope", Properties: ordered(props, EnvelopeProperties), Evidence: digestClaim(digest),
 			Proofs: proofs, Detail: detail, Envelope: env, Artifact: artifact, props: props}
 	case hasRef:
-		props := v.refusalProperties(obj, received, requestOctets, request)
+		props := v.refusalProperties(fields, received, requestOctets, request)
 		return &ReplyResult{MessageType: "refusal", Properties: ordered(props, RefusalProperties), Evidence: digestClaim(Digest(m.Octets)),
-			Reason: obj["reason"], props: props, row: refusalRow(props, obj["reason"])}
+			Reason: fields.reason.value, props: props, row: refusalRow(props, fields.reason.value)}
 	}
 	return &ReplyResult{MessageType: "not_a_response", Detail: "neither artifact_digest nor reason: a transport condition (§1, §9.2)"}
 }
@@ -740,15 +754,20 @@ func (v *Verifier) absence(record Message, requestOctets []byte) *AbsenceResult 
 	}
 	window, _ := value["window"].(map[string]any)
 	opened, closed := window["opened"], window["closed"]
-	windowOK := window != nil && len(window) == 2 && present(window, "opened") && present(window, "closed") &&
-		isProfileTime(opened) && isProfileTime(closed) && opened.(string) <= closed.(string)
+	_, hasOpened := window["opened"]
+	_, hasClosed := window["closed"]
+	openedText, _ := opened.(string)
+	closedText, _ := closed.(string)
+	windowOK := window != nil && len(window) == 2 && hasOpened && hasClosed &&
+		isProfileTime(opened) && isProfileTime(closed) && openedText <= closedText
 	if !windowOK {
 		problems = append(problems, "window is not {opened, closed} in the §5.2 form")
 	}
 	recorded := value["recorded_at"]
+	recordedText, _ := recorded.(string)
 	if !isProfileTime(recorded) {
 		problems = append(problems, "recorded_at is not in the §5.2 form")
-	} else if windowOK && recorded.(string) < closed.(string) {
+	} else if windowOK && recordedText < closedText {
 		problems = append(problems, "recorded_at is earlier than window.closed (§6.4)")
 	}
 	var extra []string
@@ -761,15 +780,19 @@ func (v *Verifier) absence(record Message, requestOctets []byte) *AbsenceResult 
 		slices.Sort(extra)
 		problems = append(problems, fmt.Sprintf("members outside §6.4, which may read as the responder's act: %s", pyList(extra)))
 	}
-	if present(value, "route") && !isText(value["route"]) {
+	has := func(name string) bool {
+		_, ok := value[name]
+		return ok
+	}
+	if has("route") && !isText(value["route"]) {
 		problems = append(problems, "route is not a text string")
 	}
-	if present(value, "retention") && !isDigestValue(value["retention"]) {
+	if has("retention") && !isDigestValue(value["retention"]) {
 		problems = append(problems, "retention is not a digest")
 	}
-	if present(value, "key_id") != present(value, "sig") {
+	if has("key_id") != has("sig") {
 		problems = append(problems, "key_id and sig are not both present")
-	} else if present(value, "sig") {
+	} else if has("sig") {
 		unsigned := map[string]any{}
 		for k, x := range value {
 			if k != "sig" {
@@ -799,36 +822,12 @@ func pyList(items []string) string {
 	return "[" + strings.Join(quoted, ", ") + "]"
 }
 
-func requirementShape(req map[string]any) string {
-	profile, hasProfile := req["profile"]
-	if !hasProfile {
-		profile = "outcome"
-	}
-	if profile == "outcome" || profile == "obligation" {
-		native := present(req, "evidence_rule") || !hasProfile
-		kind := "abstract"
-		if native {
-			kind = "native"
-		}
-		return fmt.Sprintf("%s-%v", kind, profile)
-	}
-	s, _ := profile.(string)
-	return s
-}
-
-func applyUncertainty(req map[string]any, row, status string) string {
-	if req == nil {
-		return status
-	}
-	if shape := requirementShape(req); shape != "abstract-outcome" && shape != "quality" {
-		return status
-	}
-	u, ok := req["uncertainty"].(map[string]any)
-	if !ok {
+func applyUncertainty(req requirementFacts, row, status string) string {
+	if req.shape != "abstract-outcome" && req.shape != "quality" {
 		return status
 	}
 	if slices.Contains(missingRows, row) {
-		switch u["on_missing"] {
+		switch req.onMissing {
 		case "insufficient":
 			return "INSUFFICIENT"
 		case "unknown":
@@ -836,39 +835,10 @@ func applyUncertainty(req map[string]any, row, status string) string {
 		}
 		return status
 	}
-	if row == "envelope-1" && u["on_conflict"] == "contradicted" {
+	if row == "envelope-1" && req.onConflict == "contradicted" {
 		return "CONTRADICTED"
 	}
 	return status
-}
-
-// effectiveFrom is the requirement's clause.effective_from as carried, and
-// whether it is present. Any shape may carry it (§11.3.4).
-func effectiveFrom(req map[string]any) (any, bool) {
-	clause, _ := req["clause"].(map[string]any)
-	value, ok := clause["effective_from"]
-	return value, ok
-}
-
-// appliesFrom is the date §8.3 copies into the claim, or "" when the
-// requirement states none.
-func appliesFrom(req map[string]any) string {
-	value, _ := effectiveFrom(req)
-	s, _ := value.(string)
-	return s
-}
-
-// outOfScopeAllowed is the requirement's switch: only a native shape carries
-// it, so the same member on an open stub or an abstract shape grants nothing.
-func outOfScopeAllowed(req map[string]any) bool {
-	if req == nil {
-		return false
-	}
-	if shape := requirementShape(req); shape != "native-outcome" && shape != "native-obligation" {
-		return false
-	}
-	allowed, _ := req["out_of_scope_allowed"].(bool)
-	return allowed
 }
 
 // isCalendarDate reports whether s is YYYY-MM-DD naming a real date. The
@@ -900,7 +870,7 @@ var evidenceStatuses = []string{"SATISFIED", "NOT_FOUND", "NOT_COMMITTED", "WITH
 var errInvariant = errors.New("evidencerequest: §8 mapping")
 
 func (v *Verifier) requirement(id, row string, evidence, proofs []Claim, status, verdict, note string) (*RequirementResult, error) {
-	req := v.requirements[id]
+	req := readRequirement(v.requirements[id])
 	if row != "envelope-7" {
 		status = applyUncertainty(req, row, rowStatus[row])
 		verdict = "not_evaluable"
@@ -912,13 +882,13 @@ func (v *Verifier) requirement(id, row string, evidence, proofs []Claim, status,
 		return nil, nil
 	}
 	sufficiency := statusProjection[status]
-	allowed := outOfScopeAllowed(req)
+	allowed := req.outOfScopeAllowed()
 	if !pairs(sufficiency, verdict, allowed) {
 		return nil, fmt.Errorf("%w: %s: %q with sufficiency %s breaks §8.2 invariant 1", errInvariant, id, verdict, sufficiency)
 	}
 	return &RequirementResult{RequirementRef: id, ContractRef: v.contractRef, Row: row, Status: status, Sufficiency: sufficiency,
 		Verdict: verdict, Evidence: slices.Clone(evidence), Proofs: slices.Clone(proofs), Note: note,
-		AppliesFrom: appliesFrom(req), OutOfScopeAllowed: allowed}, nil
+		AppliesFrom: req.appliesFrom(), OutOfScopeAllowed: allowed}, nil
 }
 
 func envelopeRow(req map[string]string, contradicted bool, native, relation string) string {
@@ -969,7 +939,7 @@ func callerInvariance(results []*ReplyResult) (PropertyReport, map[*ReplyResult]
 			anchorDigest = jcsOrNil(a["digest"])
 		}
 		var derivation []byte
-		if present(env, "derivation") {
+		if _, ok := env["derivation"]; ok {
 			derivation = jcsOrNil(env["derivation"])
 		}
 		key := fmt.Sprintf("%q|%q|%q|%q", jcsOrNil(env["responder"]), jcsOrNil(env["subject"]), derivation, anchorDigest)
@@ -1055,7 +1025,7 @@ func (v *Verifier) Verify(exchanges []Exchange, opts VerifyOptions) (Verificatio
 	out := make([]ExchangeResult, 0, len(exchanges))
 	var all []*ReplyResult
 	for _, ex := range exchanges {
-		request, err := requestMap(ex.Request)
+		request, err := retainedRequest(ex.Request)
 		if err != nil {
 			return VerificationResult{}, err
 		}
@@ -1104,14 +1074,14 @@ func (v *Verifier) Verify(exchanges []Exchange, opts VerifyOptions) (Verificatio
 	return VerificationResult{Exchanges: out, CallerInvariance: invariance}, nil
 }
 
-// requestMap reads the retained request octets as a request map.
-func requestMap(request Message) (map[string]any, error) {
+// retainedRequest reads the retained request octets as a request map.
+func retainedRequest(request Message) (requestMembers, error) {
 	received, ok, _ := decodeReceived(request)
-	value, isMap := received.value.(map[string]any)
+	value, isMap := readRequestMembers(received.value)
 	// The requester's own octets: a duplicate member or an out-of-range
 	// number makes them no request map, as the reference reads them.
 	if !ok || !isMap || (request.MediaType == MediaTypeJSON && !received.wellFormed) {
-		return nil, fmt.Errorf("%w: the retained request octets are not a request map", ErrInvalid)
+		return requestMembers{}, fmt.Errorf("%w: the retained request octets are not a request map", ErrInvalid)
 	}
 	return value, nil
 }
@@ -1144,7 +1114,8 @@ func (v *Verifier) mapReply(r *ReplyResult, ids []string, opts VerifyOptions, co
 		}
 		return nil
 	}
-	req := required(r.Envelope, r.props)
+	_, hasVerification := r.Envelope["verification"]
+	req := required(hasVerification, r.props)
 	allPass := true
 	for _, s := range req {
 		allPass = allPass && s == StatusPass
@@ -1213,8 +1184,8 @@ func validStatus(s string) bool {
 // profileNumbers converts the numbers of a value decoded by encoding/json
 // (json.Number, or a float64 without UseNumber) to the profile's types, so
 // a contract read that way has a JCS form and a contract_digest.
-func profileNumbers(v any) any {
-	switch x := v.(type) {
+func profileNumbers(v any) any { //nolint:antislop // converts an arbitrary decoded JSON value, keeping its shape
+	switch x := v.(type) { //nolint:antislop // walks an arbitrary decoded JSON value
 	case json.Number:
 		return JSONNumber(x)
 	case float64:
