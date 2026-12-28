@@ -2,8 +2,7 @@
  "go/bundle": {
   "noadhoctypeswitch": 1,
   "noanyreturn": 10,
-  "nomonkeypatch": 2,
-  "nountypedmap": 186,
+  "nountypedmap": 184,
   "safetyassert": 330
  },
  "go/canonical": {

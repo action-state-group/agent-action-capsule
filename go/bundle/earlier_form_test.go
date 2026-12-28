@@ -167,19 +167,19 @@ func (s swapping) Is(error) bool { s.compared(); return false }
 func TestCheckpointObjectIsTheOneStatedBeforeTheParse(t *testing.T) {
 	stated := earlierFormCases(t)[0].Bundle
 	original := checkpoint.ErrEarlierForm
-	t.Cleanup(func() { checkpoint.ErrEarlierForm = original })
+	t.Cleanup(func() { checkpoint.ErrEarlierForm = original }) //nolint:antislop // the only code that runs during the parse is this error's Is
 	verify := func(during func(bundle, object map[string]interface{})) ClaimResult { //nolint:antislop // a test edits the decoded Bundle
 		bundle := cloneJSON(t, stated)
 		object, ok := bundle["checkpoint"].(map[string]interface{})
 		require.True(t, ok)
 		ran := false
-		checkpoint.ErrEarlierForm = swapping{func() { ran = true; during(bundle, object) }}
+		checkpoint.ErrEarlierForm = swapping{func() { ran = true; during(bundle, object) }} //nolint:antislop // the only code that runs during the parse is this error's Is
 		claim, _, _ := VerifyCheckpoint(bundle)
 		require.True(t, ran, "the parse compared nothing")
 		return claim
 	}
-	replaced := verify(func(bundle, _ map[string]interface{}) { bundle["checkpoint"] = map[string]interface{}{} })
+	replaced := verify(func(bundle, _ map[string]interface{}) { bundle["checkpoint"] = map[string]interface{}{} }) //nolint:antislop // a test edits the decoded Bundle
 	assert.Equal(t, "pass", replaced.Status, replaced.Findings)
-	changed := verify(func(_, object map[string]interface{}) { delete(object, "root") })
+	changed := verify(func(_, object map[string]interface{}) { delete(object, "root") }) //nolint:antislop // a test edits the decoded Bundle
 	assert.Equal(t, []string{"checkpoint_field_missing:root"}, changed.Findings)
 }
