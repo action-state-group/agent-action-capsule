@@ -1,4 +1,4 @@
-import { referenceFindings } from "./references.js";
+import { isReferenceDigest, referenceFindings } from "./references.js";
 import {
   domainValues,
   provenanceValues,
@@ -785,6 +785,12 @@ async function class1(
       `verdict_class ${JSON.stringify(verdict)} requires effect_mode "not_applicable" (§5.4.2)`,
       4,
     );
+  if (verdict === "errored" && effectMode !== "dispatched_unconfirmed")
+    add(
+      "verdict_effect_conflict",
+      `verdict_class "errored" requires effect_mode "dispatched_unconfirmed", but derived effect_mode is ${JSON.stringify(effectMode)} (§5.4.2)`,
+      4,
+    );
   if (
     effectMode === "not_applicable" &&
     effect?.effect_attestation !== undefined &&
@@ -1008,6 +1014,46 @@ const PROVENANCE_BACKFILLED_FIELDS = [
   "imported_at",
 ] as const;
 
+/**
+ * Whether `value` is an RFC 3339 date-time: a calendar date in years 0001 to
+ * 9999, any offset or fraction, second 60 allowed for a leap second.
+ */
+function isRfc3339(value: string): boolean {
+  const m =
+    /^(\d{4})-(\d\d)-(\d\d)[Tt](\d\d):(\d\d):(\d\d)(?:\.\d+)?(?:[Zz]|[+-](\d\d):(\d\d))$/u.exec(
+      value,
+    );
+  if (m === null) return false;
+  const [year, month, day, hour, minute, second, offsetHour, offsetMinute] = m
+    .slice(1)
+    .map((part) => Number(part ?? 0)) as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  // Day 0 of the next month is the last of this one; setUTCFullYear takes a
+  // year below 100 as written.
+  const last = new Date(0);
+  last.setUTCFullYear(year, month, 0);
+  return (
+    year >= 1 &&
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= last.getUTCDate() &&
+    hour <= 23 &&
+    minute <= 59 &&
+    second <= 60 &&
+    offsetHour <= 23 &&
+    offsetMinute <= 59
+  );
+}
+
 const nonEmptyString = (value: ParsedJson | undefined): boolean =>
   typeof value === "string" && value !== "";
 const shown = (value: ParsedJson | undefined): string =>
@@ -1017,7 +1063,8 @@ const shown = (value: ParsedJson | undefined): string =>
  * Check 9: provenance mode (§5.3(bis)), ported from the Go and Python
  * verifiers. A backfilled record's occurrence-time claim is capped at
  * self-attested unless a `references[]` entry cites
- * `corroborates_source_time`; a time-rung overclaim and the
+ * `corroborates_source_time` with a digest of the form its `digest_alg`, one
+ * the profile defines, gives it; a time-rung overclaim and the
  * `imported_at == source_asserted_at` laundering shape gate `ok`.
  */
 function provenanceModeFindings(
@@ -1063,6 +1110,15 @@ function provenanceModeFindings(
               9,
             );
     }
+    for (const field of ["source_asserted_at", "imported_at"]) {
+      const value = pm[field];
+      if (typeof value === "string" && value !== "" && !isRfc3339(value))
+        add(
+          "provenance_mode_time_malformed",
+          `provenance_mode.${field} MUST be an RFC 3339 date-time (§5.3(bis) Provenance mode)`,
+          9,
+        );
+    }
     if (
       typeof pm.imported_at === "string" &&
       typeof pm.source_asserted_at === "string" &&
@@ -1090,8 +1146,7 @@ function provenanceModeFindings(
         reference !== undefined &&
         reference.citation_purpose === "corroborates_source_time" &&
         nonEmptyString(reference.type) &&
-        nonEmptyString(reference.digest_alg) &&
-        nonEmptyString(reference.digest)
+        isReferenceDigest(reference.digest, reference.digest_alg)
       );
     });
     if (timeRung === "witnessed" && !corroborated)

@@ -50,11 +50,13 @@ backfilled records" and "Class 1 verification" (check 9):
   when a `provenance_mode` block is present, independent of what the
   producer claimed: `provenance_time_rung` is rederived from evidence (a
   well-formed `references[]` entry citing `citation_purpose:
-  "corroborates_source_time"`), never from the producer's own `time_rung`
+  "corroborates_source_time"`: its `digest_alg` is SHA-256 or SHA-384 and its
+  `digest` has that algorithm's lower-case hex length), never from the producer's own `time_rung`
   claim.
 - Findings under `check: 9` — `provenance_mode_invalid`,
   `provenance_mode_missing_required_field`,
-  `provenance_mode_source_ref_malformed`, `provenance_time_laundering_shape`,
+  `provenance_mode_source_ref_malformed`, `provenance_mode_time_malformed`,
+  `provenance_time_laundering_shape`,
   `provenance_time_rung_overclaim` (all gating — unlike the informational
   overclaim treatment check 7 gives `attestation_mode` / `ledger_mode` /
   `cross_party_rung`, this profile treats an unsupported `provenance_mode`
@@ -95,6 +97,18 @@ provenance-mode-vectors/
   chained to it via `chain.relation: "duplicates"`. Both capsules verify
   `ok`; the store-level pass reports `duplicate_collapsed` (info) on the
   backfilled member.
+
+- **`pos-provenance-time-*`, `neg-provenance-time-*`**: `source_asserted_at`
+  and `imported_at` are RFC 3339 date-times. An offset, a fraction, lower-case
+  `t` and `z` and a leap second pass; any other text is
+  `provenance_mode_time_malformed` (gating).
+- **`pos-provenance-rung-*`, `neg-provenance-rung-*`**: `time_rung:
+  "witnessed"` with a `corroborates_source_time` reference. A reference of any
+  `type` with a well-formed digest supports it; one whose digest does not have
+  the form of its `digest_alg`, or whose `digest_alg` the profile does not
+  define, gives `provenance_time_rung_overclaim`.
+- **`neg-field-not-string-provenance-*`**: a time or `import_batch` that is not
+  a string (check 1).
 
 ## Running
 

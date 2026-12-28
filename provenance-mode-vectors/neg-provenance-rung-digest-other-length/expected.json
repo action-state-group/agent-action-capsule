@@ -1,0 +1,28 @@
+{
+  "capsule_id_recomputed": "1d5e08d176adf52e38f4ad5e2b3ee690bcd5ea58422af593d1d75063ad9756da",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone",
+    "provenance_mode": "backfilled",
+    "provenance_time_rung": "self_attested"
+  },
+  "description": "time_rung 'witnessed' with a corroborates_source_time reference whose digest has the length of another algorithm's -> provenance_time_rung_overclaim (check 9); derived.provenance_time_rung is 'self_attested'.",
+  "findings": [
+    {
+      "check": 8,
+      "code": "reference_type_unresolved",
+      "detail": "references[0].type is not agent-action-capsule or agent-action-capsule-reanchor, the artifact types this verifier accepts; Unresolved (cause: context), informational, not rejected (\u00a75.5.5)",
+      "severity": "info"
+    },
+    {
+      "check": 9,
+      "code": "provenance_time_rung_overclaim",
+      "detail": "provenance_mode.time_rung='witnessed' claimed without a well-formed references[] entry citing citation_purpose='corroborates_source_time' (\u00a75.3(bis) Provenance mode)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

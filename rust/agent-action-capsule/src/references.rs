@@ -5,8 +5,33 @@
 //! authenticates their inclusion proofs.
 
 use crate::registries::Registries;
-use crate::verify::{is_hex64, mkf, Finding};
+use crate::verify::{mkf, Finding};
 use serde_json::{Map, Value};
+
+/// Artifact types this document declares (§5.5.5 Shape): a Capsule, named by
+/// its Capsule ID, and a Re-anchor Statement, named by its JCS digest.
+const CAPSULE_TYPE: &str = "agent-action-capsule";
+const REANCHOR_TYPE: &str = "agent-action-capsule-reanchor";
+
+/// The lower-case hex length of a digest under `digest_alg`, `None` for an
+/// algorithm the profile does not define. This crate computes SHA-256 only; a
+/// `references` entry may name either.
+fn digest_hex_length(digest_alg: &str) -> Option<usize> {
+    match digest_alg {
+        "SHA-256" => Some(64),
+        "SHA-384" => Some(96),
+        _ => None,
+    }
+}
+
+/// Whether `digest` has the form `digest_alg` gives it, false for an algorithm
+/// the profile does not define.
+pub(crate) fn is_reference_digest(digest: &str, digest_alg: &str) -> bool {
+    digest_hex_length(digest_alg) == Some(digest.len())
+        && digest
+            .bytes()
+            .all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
+}
 
 /// String-typed members of a `references[]` entry's `retention` object
 /// (§5.5.5), checked in this order within each entry.
@@ -110,21 +135,22 @@ pub(crate) fn reference_findings(capsule: &Map<String, Value>, regs: &Registries
         }
         // Compare only a known AAC identity context, never equal-looking digests
         // belonging to a different artifact type or hash algorithm (CPB §7).
-        let digest = reference
-            .get("digest")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        let is_aac_sha256 = matches!(reference.get("type"), Some(Value::String(t)) if t == "agent-action-capsule")
-            && matches!(reference.get("digest_alg"), Some(Value::String(a)) if a == "SHA-256");
-        if is_aac_sha256 {
-            if !digest.is_empty() && !is_hex64(digest) {
+        let text = |field: &str| reference.get(field).and_then(Value::as_str).unwrap_or("");
+        let (ref_type, digest_alg, digest) = (text("type"), text("digest_alg"), text("digest"));
+        let declared = ref_type == CAPSULE_TYPE || ref_type == REANCHOR_TYPE;
+        // A digest_alg this document does not define names a different target
+        // (Digest as identity), not a malformed entry.
+        if let Some(length) = digest_hex_length(digest_alg) {
+            if well_formed && declared && !is_reference_digest(digest, digest_alg) {
                 findings.push(mkf(
                     "reference_malformed",
-                    &format!("{path}.digest MUST be an AAC Capsule ID for agent-action-capsule/SHA-256 (§5.5.5)"),
+                    &format!("{path}.digest MUST be {length} lowercase hex for {ref_type}/{digest_alg} (§5.5.5)"),
                     Some(1),
                     "error",
                 ));
             }
+        }
+        if ref_type == CAPSULE_TYPE && digest_alg == "SHA-256" {
             if let Some(parent) = parent {
                 if !parent.is_empty() && digest == parent {
                     findings.push(mkf(
@@ -136,15 +162,13 @@ pub(crate) fn reference_findings(capsule: &Map<String, Value>, regs: &Registries
                 }
             }
         }
-        // This verifier accepts only AAC's own artifact type and never discovers
+        // This verifier accepts only AAC's own artifact types and never discovers
         // one from a registry snapshot (CPB Cross-Profile Comparability). Only a
         // well-formed reference is Unresolved; a malformed one is check 1's.
-        if well_formed
-            && !matches!(reference.get("type"), Some(Value::String(t)) if t == "agent-action-capsule")
-        {
+        if well_formed && !declared {
             findings.push(mkf(
                 "reference_type_unresolved",
-                &format!("{path}.type is not agent-action-capsule, the one artifact type this verifier accepts; Unresolved (cause: context), informational, not rejected (§5.5.5)"),
+                &format!("{path}.type is not agent-action-capsule or agent-action-capsule-reanchor, the artifact types this verifier accepts; Unresolved (cause: context), informational, not rejected (§5.5.5)"),
                 Some(8),
                 "info",
             ));

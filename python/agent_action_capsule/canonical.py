@@ -21,11 +21,13 @@ __all__ = [
     "FloatInDigestError",
     "UnsafeIntegerError",
     "NestingTooDeepError",
+    "DuplicateNameError",
     "MAX_SAFE_INTEGER",
     "MAX_NESTING_DEPTH",
     "too_deep",
     "json_text_too_deep",
     "loads_bounded",
+    "loads_capsule",
     "jcs",
     "normalize",
     "json_digest",
@@ -139,6 +141,27 @@ def json_text_too_deep(text: str) -> bool:
         elif char in "]}":
             depth -= 1
     return False
+
+
+class DuplicateNameError(ValueError):
+    """JSON text in which an object has two members with one name."""
+
+
+def _unique_names(pairs: list) -> dict:
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        seen: set = set()
+        name = next(k for k, _ in pairs if k in seen or seen.add(k))
+        raise DuplicateNameError(f"an object holds the member name {name!r} more than once")
+    return obj
+
+
+def loads_capsule(data: str | bytes | bytearray) -> Any:
+    """:func:`loads_bounded` for a Capsule's JSON text: an object, nested ones
+    included, that holds one member name twice raises DuplicateNameError, since
+    RFC 8785 defines no canonical form for it. Go, Rust and TypeScript refuse
+    the same text."""
+    return loads_bounded(data, object_pairs_hook=_unique_names)
 
 
 def loads_bounded(data: str | bytes | bytearray, **kwargs: Any) -> Any:

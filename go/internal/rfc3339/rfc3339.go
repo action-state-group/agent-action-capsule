@@ -2,7 +2,7 @@
 
 // Package rfc3339 reads the dates the Evidence Result and dataset gates
 // share: an RFC 3339 date-time with an offset, as a UTC calendar day, and a
-// YYYY-MM-DD calendar day.
+// YYYY-MM-DD calendar day. IsDateTime is the Class 1 verifier's form check.
 package rfc3339
 
 import (
@@ -51,27 +51,45 @@ func CalendarDate(value string) (Day, bool) {
 	return Day(n[0]*10000 + n[1]*100 + n[2]), true
 }
 
+// dateTime matches an RFC 3339 date-time and returns its numbers in order
+// (year, month, day, hour, minute, second) and its offset's hours and
+// minutes, with every range checked but the upper one of the second.
+func dateTime(value string) (n []int, sign string, offset [2]int, ok bool) {
+	match := rfc3339WithOffset.FindStringSubmatch(value)
+	if match == nil {
+		return nil, "", offset, false
+	}
+	n = atoi(match[1:7])
+	if n[3] > 23 || n[4] > 59 || !validDate(n[0], n[1], n[2]) {
+		return nil, "", offset, false
+	}
+	if sign = match[7]; sign != "" {
+		offset = [2]int(atoi(match[8:10]))
+		if offset[0] > 23 || offset[1] > 59 {
+			return nil, "", offset, false
+		}
+	}
+	return n, sign, offset, true
+}
+
+// IsDateTime reports whether value is an RFC 3339 date-time: a calendar date
+// in years 0001 to 9999, any offset or fraction, second 60 allowed for a leap
+// second.
+func IsDateTime(value string) bool {
+	n, _, _, ok := dateTime(value)
+	return ok && n[5] <= 60
+}
+
 // UTCDate is the UTC calendar date of an RFC 3339 date-time with an offset,
 // refused when the instant falls outside years 0001 to 9999 in UTC.
 func UTCDate(value string) (Day, bool) {
-	match := rfc3339WithOffset.FindStringSubmatch(value)
-	if match == nil {
+	n, sign, parts, ok := dateTime(value)
+	if !ok || n[5] > 59 {
 		return 0, false
 	}
-	n := atoi(match[1:7])
-	if n[3] > 23 || n[4] > 59 || n[5] > 59 || !validDate(n[0], n[1], n[2]) {
-		return 0, false
-	}
-	offset := 0
-	if sign := match[7]; sign != "" {
-		hours, minutes := atoi(match[8:9])[0], atoi(match[9:10])[0]
-		if hours > 23 || minutes > 59 {
-			return 0, false
-		}
-		offset = hours*60 + minutes
-		if sign == "-" {
-			offset = -offset
-		}
+	offset := parts[0]*60 + parts[1]
+	if sign == "-" {
+		offset = -offset
 	}
 	utc := time.Date(n[0], time.Month(n[1]), n[2], n[3], n[4]-offset, n[5], 0, time.UTC)
 	if utc.Year() < 1 || utc.Year() > 9999 {

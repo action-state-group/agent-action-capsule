@@ -1,0 +1,15 @@
+{
+  "capsule_id_recomputed": "949fdf19b8ded51270334cc5b82878d2952008f95942dd412b76c82a962f1053",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone",
+    "provenance_mode": "backfilled",
+    "provenance_time_rung": "self_attested"
+  },
+  "description": "a time in lower-case t and z, and a leap second -> verifies clean; derived.provenance_time_rung is 'self_attested'.",
+  "findings": [],
+  "kind": "positive",
+  "ok": true,
+  "provenance": "reference-derived"
+}

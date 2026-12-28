@@ -51,7 +51,7 @@ from pathlib import Path
 from typing import Any
 
 from . import verify, verify_store
-from .canonical import json_digest, loads_bounded
+from .canonical import DuplicateNameError, json_digest, loads_bounded, loads_capsule
 
 EXIT_OK = 0
 EXIT_NOT_OK = 1
@@ -61,7 +61,7 @@ EXIT_CANNOT_RUN = 2
 # --------------------------------------------------------------------------- IO
 def _load_json(path: str) -> Any:
     with open(path, encoding="utf-8") as fh:
-        return loads_bounded(fh.read())
+        return loads_capsule(fh.read())
 
 
 #: The lines a capsule ledger may hold that are not Capsules: the ledger's own
@@ -202,7 +202,10 @@ def _add_lines(store: _Store, data: bytes, name: str, *, segment: str | None = N
             store.notices.append(f"{where}: unterminated last line of the active segment, skipped")
             continue
         try:
-            item = loads_bounded(raw)
+            item = loads_capsule(raw)
+        except DuplicateNameError as exc:
+            store.problems.append(f"{where}: {exc}")
+            continue
         except ValueError:
             if segment is None:
                 store.notices.append(f"{where}: {'unterminated last line' if last else 'not JSON'}, skipped")
@@ -384,12 +387,13 @@ def _load_store(path: str) -> _Store:
         store.ledger = True
         return store
     try:
-        doc = loads_bounded(data)
-    except ValueError:
+        doc = loads_capsule(data)
+    except ValueError as exc:
         store.ledger = True
         _add_lines(store, data, p.name)
         if not (store.capsules or store.bookkeeping or store.padding or store.problems):
-            raise _StoreUnreadable(f"{path}: no JSON document and no JSONL line parses") from None
+            why = exc if isinstance(exc, DuplicateNameError) else "no JSON document and no JSONL line parses"
+            raise _StoreUnreadable(f"{path}: {why}") from None
         return store
     if isinstance(doc, dict) and "ledger" in doc:
         if not isinstance(doc["ledger"], list):

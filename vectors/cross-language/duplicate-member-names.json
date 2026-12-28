@@ -1,0 +1,119 @@
+{
+ "description": "JSON text a reader of Capsules accepts or refuses by whether an object holds one member name twice.",
+ "cases": [
+  {
+   "id": "distinct-names",
+   "accept": true,
+   "description": "no name repeats",
+   "json": "{\"operator\":\"A\",\"developer\":\"B\"}"
+  },
+  {
+   "id": "same-name-in-sibling-objects",
+   "accept": true,
+   "description": "a name may be used once in each of two objects",
+   "json": "{\"effect\":{\"type\":\"a\"},\"chain\":{\"type\":\"a\"}}"
+  },
+  {
+   "id": "same-name-in-nested-object",
+   "accept": true,
+   "description": "an object and the one it encloses are two objects",
+   "json": "{\"a\":{\"a\":{\"a\":1}}}"
+  },
+  {
+   "id": "same-name-in-array-items",
+   "accept": true,
+   "description": "each array item is its own object",
+   "json": "{\"references\":[{\"type\":\"a\"},{\"type\":\"a\"}]}"
+  },
+  {
+   "id": "names-differ-in-case",
+   "accept": true,
+   "description": "names compare code point by code point",
+   "json": "{\"Operator\":\"A\",\"operator\":\"A\"}"
+  },
+  {
+   "id": "names-differ-in-normal-form",
+   "accept": true,
+   "description": "no Unicode normalization is applied",
+   "json": "{\"\\u00e9\":1,\"e\\u0301\":2}"
+  },
+  {
+   "id": "name-equal-to-a-value",
+   "accept": true,
+   "description": "only member names are compared",
+   "json": "{\"a\":\"b\",\"b\":\"a\",\"c\":[\"a\",\"a\"]}"
+  },
+  {
+   "id": "empty-name-once",
+   "accept": true,
+   "description": "the empty string is a member name",
+   "json": "{\"\":1,\"a\":2}"
+  },
+  {
+   "id": "top-level",
+   "accept": false,
+   "description": "the top-level object repeats a name",
+   "json": "{\"operator\":\"A\",\"operator\":\"B\"}"
+  },
+  {
+   "id": "equal-values",
+   "accept": false,
+   "description": "the values do not matter",
+   "json": "{\"operator\":\"A\",\"operator\":\"A\"}"
+  },
+  {
+   "id": "apart",
+   "accept": false,
+   "description": "the two members need not be adjacent",
+   "json": "{\"operator\":\"A\",\"developer\":\"B\",\"operator\":\"A\"}"
+  },
+  {
+   "id": "nested-object",
+   "accept": false,
+   "description": "an enclosed object repeats a name",
+   "json": "{\"effect\":{\"status\":\"planned\",\"status\":\"confirmed\"}}"
+  },
+  {
+   "id": "object-in-array",
+   "accept": false,
+   "description": "an object in an array repeats a name",
+   "json": "{\"references\":[{\"type\":\"a\"},{\"type\":\"a\",\"type\":\"b\"}]}"
+  },
+  {
+   "id": "object-in-nested-array",
+   "accept": false,
+   "description": "an object in an array in an array repeats a name",
+   "json": "{\"a\":[[{\"b\":1,\"b\":1}]]}"
+  },
+  {
+   "id": "escaped-spelling",
+   "accept": false,
+   "description": "names are compared after escapes are read",
+   "json": "{\"operator\":\"A\",\"\\u006fperator\":\"B\"}"
+  },
+  {
+   "id": "escaped-pair-spelling",
+   "accept": false,
+   "description": "a surrogate pair escape spells the same name",
+   "json": "{\"\ud83d\ude00\":1,\"\\ud83d\\ude00\":2}"
+  },
+  {
+   "id": "empty-name-twice",
+   "accept": false,
+   "description": "the empty name repeats",
+   "json": "{\"\":1,\"\":2}"
+  },
+  {
+   "id": "after-nested-object",
+   "accept": false,
+   "description": "the enclosed objects are closed between the two members",
+   "json": "{\"a\":{\"b\":1},\"a\":{\"b\":1}}"
+  },
+  {
+   "id": "null-first",
+   "accept": false,
+   "description": "a null member counts",
+   "json": "{\"chain\":null,\"chain\":null}"
+  }
+ ]
+}

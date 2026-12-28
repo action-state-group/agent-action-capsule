@@ -1,0 +1,20 @@
+{
+  "capsule_id_recomputed": "a272099ed3d8cace3d6c08f78e368ae6659a3f49e34cc72b6302bcab2511094f",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "confirmed",
+    "ledger_mode": "standalone"
+  },
+  "description": "verdict_class errored with a confirmed effect: derived effect_mode is confirmed; check 4 fails (\u00a75.4.2).",
+  "findings": [
+    {
+      "check": 4,
+      "code": "verdict_effect_conflict",
+      "detail": "verdict_class 'errored' requires effect_mode 'dispatched_unconfirmed', but derived effect_mode is 'confirmed' (\u00a75.4.2)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

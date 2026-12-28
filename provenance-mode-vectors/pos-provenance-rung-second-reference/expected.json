@@ -1,0 +1,28 @@
+{
+  "capsule_id_recomputed": "8cb26e7ea28e6fc344af721d5e4ba9efdfcd8c5419c99b9feab6756c6f48ae96",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone",
+    "provenance_mode": "backfilled",
+    "provenance_time_rung": "witnessed"
+  },
+  "description": "time_rung 'witnessed' with a corroborates_source_time reference that is malformed and one that is not -> verifies clean; derived.provenance_time_rung is 'witnessed'.",
+  "findings": [
+    {
+      "check": 8,
+      "code": "reference_type_unresolved",
+      "detail": "references[0].type is not agent-action-capsule or agent-action-capsule-reanchor, the artifact types this verifier accepts; Unresolved (cause: context), informational, not rejected (\u00a75.5.5)",
+      "severity": "info"
+    },
+    {
+      "check": 8,
+      "code": "reference_type_unresolved",
+      "detail": "references[1].type is not agent-action-capsule or agent-action-capsule-reanchor, the artifact types this verifier accepts; Unresolved (cause: context), informational, not rejected (\u00a75.5.5)",
+      "severity": "info"
+    }
+  ],
+  "kind": "positive",
+  "ok": true,
+  "provenance": "reference-derived"
+}

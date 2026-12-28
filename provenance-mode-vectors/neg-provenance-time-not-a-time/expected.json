@@ -1,0 +1,28 @@
+{
+  "capsule_id_recomputed": "6c2b1f61645dfb58cd6c07a037ecaf094980cf82593567efa87aaf90aded6aa2",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone",
+    "provenance_mode": "backfilled",
+    "provenance_time_rung": "self_attested"
+  },
+  "description": "two texts that are not times -> provenance_mode_time_malformed, provenance_mode_time_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
+  "findings": [
+    {
+      "check": 9,
+      "code": "provenance_mode_time_malformed",
+      "detail": "provenance_mode.source_asserted_at MUST be an RFC 3339 date-time (\u00a75.3(bis) Provenance mode)",
+      "severity": "error"
+    },
+    {
+      "check": 9,
+      "code": "provenance_mode_time_malformed",
+      "detail": "provenance_mode.imported_at MUST be an RFC 3339 date-time (\u00a75.3(bis) Provenance mode)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

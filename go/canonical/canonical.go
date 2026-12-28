@@ -521,6 +521,46 @@ func ComputeCapsuleID(capsule map[string]interface{}) (string, error) {
 	return digestBytes(st.buf, digestAlg)
 }
 
+// CheckMemberNames refuses JSON text in which an object, at any depth, holds
+// one member name twice. RFC 8785 defines no canonical form for such text, and
+// encoding/json keeps the last member. value is what encoding/json decoded from
+// text into an interface{}, text holding that one value; the caller has checked
+// its depth (TooDeep). Text with a repeated name writes more members, so more
+// colons outside strings, than value holds.
+func CheckMemberNames(text []byte, value interface{}) error {
+	written, inString := 0, false
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; {
+		case c == '"':
+			inString = !inString
+		case inString && c == '\\':
+			i++
+		case !inString && c == ':':
+			written++
+		}
+	}
+	if written != countMembers(value) {
+		return fmt.Errorf("an object holds one member name more than once")
+	}
+	return nil
+}
+
+func countMembers(value interface{}) int {
+	count := 0
+	switch v := value.(type) {
+	case map[string]interface{}:
+		count = len(v)
+		for _, member := range v {
+			count += countMembers(member)
+		}
+	case []interface{}:
+		for _, item := range v {
+			count += countMembers(item)
+		}
+	}
+	return count
+}
+
 // CheckJSONText rejects JSON text whose strings encoding/json would silently
 // repair: invalid UTF-8 and unpaired UTF-16 surrogate escapes both decode to
 // U+FFFD there, so two different inputs could share one digest. The Rust and

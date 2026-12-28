@@ -1,0 +1,25 @@
+{
+  "description": "a 64-hex digest is not a SHA-384 digest",
+  "kind": "negative",
+  "ok": false,
+  "derived": {
+    "effect_mode": "not_applicable",
+    "attestation_mode": "self_attested",
+    "ledger_mode": "chained"
+  },
+  "capsule_id_recomputed": "7842c6b360565f6ae5f19651f188f0b9b4fc2e26393850486b5f3c191c87372c",
+  "findings": [
+    {
+      "check": 1,
+      "severity": "error",
+      "code": "reference_malformed",
+      "detail": "references[0].digest MUST be 96 lowercase hex for agent-action-capsule/SHA-384 (\u00a75.5.5)"
+    },
+    {
+      "check": 6,
+      "severity": "info",
+      "code": "chain_check_store_level",
+      "detail": "chain parent-existence and concurrent-supersedes are store-level checks (\u00a76); not run without a store"
+    }
+  ]
+}

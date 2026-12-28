@@ -13,11 +13,14 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 __all__ = [
     "HEX64",
     "is_hex64",
+    "is_reference_digest",
+    "is_rfc3339",
     "EFFECT_STATUSES",
     "NEVER_DISPATCH_VERDICT_CLASSES",
     "VALID_APPROVERS",
@@ -54,6 +57,46 @@ HEX64 = re.compile(r"\A[0-9a-f]{64}\Z")
 
 def is_hex64(v: Any) -> bool:
     return isinstance(v, str) and bool(HEX64.match(v))
+
+
+#: The digest algorithms the profile defines, with the length of a digest in
+#: lower-case hex. This package computes SHA-256 only; a ``references`` entry
+#: may name either.
+DIGEST_HEX_LENGTHS: dict[str, int] = {"SHA-256": 64, "SHA-384": 96}
+_LOWER_HEX = re.compile(r"[0-9a-f]+")
+
+
+def is_reference_digest(digest: Any, digest_alg: Any) -> bool:
+    """Whether ``digest`` has the form ``digest_alg`` gives it, False for an
+    algorithm the profile does not define."""
+    return (
+        isinstance(digest_alg, str)
+        and isinstance(digest, str)
+        and len(digest) == DIGEST_HEX_LENGTHS.get(digest_alg)
+        and _LOWER_HEX.fullmatch(digest) is not None
+    )
+
+
+_RFC3339 = re.compile(
+    r"([0-9]{4}-[0-9]{2}-[0-9]{2})[Tt]([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]+)?(?:[Zz]|[+-]([0-9]{2}):([0-9]{2}))"
+)
+
+
+def is_rfc3339(v: Any) -> bool:
+    """Whether ``v`` is an RFC 3339 date-time: a calendar date in years 0001 to
+    9999, any offset or fraction, second 60 allowed for a leap second."""
+    match = _RFC3339.fullmatch(v) if isinstance(v, str) else None
+    if match is None:
+        return False
+    day, hour, minute, second, offset_hour, offset_minute = match.groups()
+    try:
+        date.fromisoformat(day)
+    except ValueError:
+        return False
+    return (
+        int(hour) <= 23 and int(minute) <= 59 and int(second) <= 60
+        and int(offset_hour or 0) <= 23 and int(offset_minute or 0) <= 59
+    )
 
 
 # Effect Record reserved statuses (§5.2).

@@ -29,6 +29,7 @@ from .canonical import (
 )
 from .contracts import (
     CROSS_PARTY_RUNG_RANK,
+    DIGEST_HEX_LENGTHS,
     DOMAIN_VALUES,
     LEDGER_MODE_RANK,
     NEVER_DISPATCH_VERDICT_CLASSES,
@@ -39,15 +40,21 @@ from .contracts import (
     VALID_APPROVERS,
     derive_effect_mode,
     is_hex64,
+    is_reference_digest,
+    is_rfc3339,
 )
 from .registries import load_registries
 
 __all__ = ["Finding", "VerificationResult", "verify", "verify_store"]
 
 
-# The one artifact type this profile declares (§5.5.5). Every other ``type`` in a
-# ``references`` entry needs a declaration a deployment or citing profile names.
+# The artifact types this profile declares (§5.5.5): a Capsule, named by its
+# Capsule ID, and a Re-anchor Statement, named by its JCS digest. Every other
+# ``type`` in a ``references`` entry needs a declaration a deployment or citing
+# profile names.
 AAC_ARTIFACT_TYPE = "agent-action-capsule"
+REANCHOR_ARTIFACT_TYPE = "agent-action-capsule-reanchor"
+AAC_ARTIFACT_TYPES = (AAC_ARTIFACT_TYPE, REANCHOR_ARTIFACT_TYPE)
 
 REQUIRED_FIELDS = (
     "spec_version",
@@ -215,29 +222,33 @@ def _reference_findings(
                 ))
         # Compare only a known AAC identity context, never equal-looking digests
         # belonging to a different artifact type or hash algorithm (CPB §7).
-        digest = ref.get("digest")
-        if ref.get("type") == AAC_ARTIFACT_TYPE and ref.get("digest_alg") == "SHA-256":
-            if isinstance(digest, str) and digest != "" and not is_hex64(digest):
-                findings.append(Finding(
-                    "reference_malformed",
-                    f"{path}.digest MUST be an AAC Capsule ID for agent-action-capsule/SHA-256 (§5.5.5)",
-                    check=1,
-                ))
+        digest, digest_alg, ref_type = ref.get("digest"), ref.get("digest_alg"), ref.get("type")
+        well_formed = all(isinstance(v, str) and v for v in (ref_type, digest_alg, digest))
+        # A digest_alg this document does not define names a different target
+        # (Digest as identity), not a malformed entry.
+        if (
+            well_formed and ref_type in AAC_ARTIFACT_TYPES and digest_alg in DIGEST_HEX_LENGTHS
+            and not is_reference_digest(digest, digest_alg)
+        ):
+            findings.append(Finding(
+                "reference_malformed",
+                f"{path}.digest MUST be {DIGEST_HEX_LENGTHS[digest_alg]} lowercase hex for {ref_type}/{digest_alg} (§5.5.5)",
+                check=1,
+            ))
+        if ref_type == AAC_ARTIFACT_TYPE and digest_alg == "SHA-256":
             if isinstance(parent, str) and parent != "" and digest == parent:
                 findings.append(Finding(
                     "reference_duplicates_chain_parent",
                     f"{path} duplicates chain.parent_capsule_id (§5.5.5)",
                     check=6,
                 ))
-        # This verifier accepts only AAC's own artifact type and never discovers
+        # This verifier accepts only AAC's own artifact types and never discovers
         # one from a registry snapshot (CPB Cross-Profile Comparability). Only a
         # well-formed reference is Unresolved; a malformed one is check 1's.
-        ref_type = ref.get("type")
-        well_formed = all(isinstance(ref.get(f), str) and ref.get(f) for f in ("type", "digest_alg", "digest"))
-        if well_formed and ref_type != AAC_ARTIFACT_TYPE:
+        if well_formed and ref_type not in AAC_ARTIFACT_TYPES:
             findings.append(Finding(
                 "reference_type_unresolved",
-                f"{path}.type is not agent-action-capsule, the one artifact type this verifier accepts; Unresolved (cause: context), informational, not rejected (§5.5.5)",
+                f"{path}.type is not agent-action-capsule or agent-action-capsule-reanchor, the artifact types this verifier accepts; Unresolved (cause: context), informational, not rejected (§5.5.5)",
                 severity="info", check=8,
             ))
         if "citation_purpose" in ref:
@@ -728,6 +739,13 @@ def _verify(capsule, findings, index, registries) -> VerificationResult:
             check=4,
         ))
 
+    if verdict_class == "errored" and effect_mode != "dispatched_unconfirmed":
+        findings.append(Finding(
+            "verdict_effect_conflict",
+            f"verdict_class 'errored' requires effect_mode 'dispatched_unconfirmed', but derived effect_mode is {effect_mode!r} (§5.4.2)",
+            check=4,
+        ))
+
     # ---- Check 5: Effect-attestation matrix ---------------------------------
     ea = effect.get("effect_attestation") if effect else None
     if effect_mode in ("confirmed", "dispatched_unconfirmed"):
@@ -863,6 +881,15 @@ def _verify(capsule, findings, index, registries) -> VerificationResult:
                     check=9,
                 ))
 
+            for req in ("source_asserted_at", "imported_at"):
+                v = pm.get(req)
+                if isinstance(v, str) and v and not is_rfc3339(v):
+                    findings.append(Finding(
+                        "provenance_mode_time_malformed",
+                        f"provenance_mode.{req} MUST be an RFC 3339 date-time (§5.3(bis) Provenance mode)",
+                        check=9,
+                    ))
+
             # Laundering shape: an equal imported_at/source_asserted_at is exactly
             # the byte pattern that would make a backfilled import look
             # contemporaneous. Never treated as corroboration (§5.3(bis)).
@@ -892,8 +919,10 @@ def _verify(capsule, findings, index, registries) -> VerificationResult:
                 time_rung = None  # unrecognized; excluded from the derived cap below
 
             # time_rung="witnessed" REQUIRES a well-formed references[] entry
-            # citing corroborates_source_time (§5.3(bis), REGISTRY.md §11); the
-            # derived cap is rederived from that evidence, never from the claim.
+            # citing corroborates_source_time (§5.3(bis), REGISTRY.md §11): its
+            # digest_alg is one the profile defines and its digest has that
+            # algorithm's form. The derived cap is rederived from that evidence,
+            # never from the claim.
             has_corroboration = False
             raw_refs = capsule.get("references")
             if isinstance(raw_refs, list):
@@ -902,8 +931,7 @@ def _verify(capsule, findings, index, registries) -> VerificationResult:
                         isinstance(r, Mapping)
                         and r.get("citation_purpose") == "corroborates_source_time"
                         and isinstance(r.get("type"), str) and r.get("type")
-                        and isinstance(r.get("digest_alg"), str) and r.get("digest_alg")
-                        and isinstance(r.get("digest"), str) and r.get("digest")
+                        and is_reference_digest(r.get("digest"), r.get("digest_alg"))
                     ):
                         has_corroboration = True
                         break

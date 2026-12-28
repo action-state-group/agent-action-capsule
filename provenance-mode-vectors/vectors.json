@@ -1,6 +1,6 @@
 {
   "spec": "draft-mih-scitt-agent-action-capsule-05",
-  "count": 27,
+  "count": 44,
   "cases": [
     {
       "name": "pos-provenance-mode-backfilled",
@@ -138,6 +138,108 @@
       "name": "neg-field-not-string-provenance-imported-at-list",
       "kind": "negative",
       "description": "provenance_mode.imported_at is a JSON list, not a string, on an otherwise well-formed backfilled record -> field_not_string (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "pos-provenance-time-offset-and-fraction",
+      "kind": "positive",
+      "description": "times with an offset and with a fraction -> verifies clean; derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "pos-provenance-time-lower-case-and-leap-second",
+      "kind": "positive",
+      "description": "a time in lower-case t and z, and a leap second -> verifies clean; derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-provenance-time-not-a-time",
+      "kind": "negative",
+      "description": "two texts that are not times -> provenance_mode_time_malformed, provenance_mode_time_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-provenance-time-date-only",
+      "kind": "negative",
+      "description": "source_asserted_at is a date alone -> provenance_mode_time_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-provenance-time-without-offset",
+      "kind": "negative",
+      "description": "source_asserted_at has no offset -> provenance_mode_time_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-provenance-time-space-separator",
+      "kind": "negative",
+      "description": "source_asserted_at has a space for the T -> provenance_mode_time_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-provenance-time-no-such-day",
+      "kind": "negative",
+      "description": "imported_at names 29 February of a common year -> provenance_mode_time_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-provenance-time-hour-24",
+      "kind": "negative",
+      "description": "imported_at has hour 24 -> provenance_mode_time_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-provenance-time-offset-out-of-range",
+      "kind": "negative",
+      "description": "imported_at has an offset of 24 hours -> provenance_mode_time_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-provenance-time-trailing-text",
+      "kind": "negative",
+      "description": "imported_at ends in a line feed -> provenance_mode_time_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-provenance-time-other-digits",
+      "kind": "negative",
+      "description": "source_asserted_at is written in Arabic-Indic digits -> provenance_mode_time_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "pos-provenance-rung-sha384",
+      "kind": "positive",
+      "description": "time_rung 'witnessed' with a corroborates_source_time reference of a type this verifier does not know, by SHA-384 -> verifies clean; derived.provenance_time_rung is 'witnessed'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "pos-provenance-rung-second-reference",
+      "kind": "positive",
+      "description": "time_rung 'witnessed' with a corroborates_source_time reference that is malformed and one that is not -> verifies clean; derived.provenance_time_rung is 'witnessed'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-provenance-rung-digest-not-hex",
+      "kind": "negative",
+      "description": "time_rung 'witnessed' with a corroborates_source_time reference whose digest is not hex -> provenance_time_rung_overclaim (check 9); derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-provenance-rung-digest-upper-case",
+      "kind": "negative",
+      "description": "time_rung 'witnessed' with a corroborates_source_time reference whose digest is upper-case hex -> provenance_time_rung_overclaim (check 9); derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-provenance-rung-digest-other-length",
+      "kind": "negative",
+      "description": "time_rung 'witnessed' with a corroborates_source_time reference whose digest has the length of another algorithm's -> provenance_time_rung_overclaim (check 9); derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-provenance-rung-unknown-algorithm",
+      "kind": "negative",
+      "description": "time_rung 'witnessed' with a corroborates_source_time reference under an algorithm the profile does not define -> provenance_time_rung_overclaim (check 9); derived.provenance_time_rung is 'self_attested'.",
       "provenance": "reference-derived"
     }
   ]
