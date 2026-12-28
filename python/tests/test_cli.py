@@ -220,11 +220,11 @@ def test_a_file_name_stays_on_its_line(capsys, tmp_path):
     assert capsys.readouterr().out.splitlines()[0].endswith(r"a\n  ok: True\x1b[32m.json")
 
 
-@pytest.mark.parametrize("before", [["verify"], ["anchor", "submit"]])
+@pytest.mark.parametrize("before", [["verify"], ["anchor", "submit", "0" * 64]])
 def test_a_refused_argument_stays_on_its_line(capsys, before):
     with pytest.raises(SystemExit) as stopped:
-        main([*before, "-a\nok: True\x1b[32m.json"])
+        main([*before, "-a\nok:True\x1b[32m.json"])  # with a space, argparse takes it as a path
     assert stopped.value.code == 2
     err = capsys.readouterr().err
-    assert "ok: True" not in err.splitlines() and "\x1b" not in err
-    assert r"\x1b[32m.json" in err
+    assert "\x1b" not in err
+    assert r"-a\nok:True\x1b[32m.json" in err
