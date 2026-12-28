@@ -23,7 +23,7 @@ says except where the octets are. It verifies the commitment's own signature, it
 commitment's key, and hands the stapled history cards to the asker's admission pack, which judges
 them as it judges any history. Finding a commitment confers no trust.
 
-ER is `draft-mih-agent-evidence-request-03` (`spec/draft-mih-agent-evidence-request-03.md`), which adds `history_card/2` beside `history_card/1`.
+ER is `draft-mih-agent-evidence-request-05` (`spec/draft-mih-agent-evidence-request-05.md`), which defines `history_card/2` beside `history_card/1`.
 Section numbers are those of its rendered `.txt`.
 
 ## 1. What this is, and what it is not
@@ -105,7 +105,7 @@ that carrier. The same holds for any reader that has the octets and no address t
 
 **Signing.** The signed octets are the commitment without `sig`, in JCS (RFC 8785). The signature
 is Ed25519 (RFC 8032) over them, verified under the key in `spki` with strict Ed25519 as the
-capsule draft's Conventions section defines it (`spec/draft-mih-scitt-agent-action-capsule-06.md`,
+capsule draft's Conventions section defines it (`spec/draft-mih-scitt-agent-action-capsule-08.md`,
 the rule `spec/interop-profile-v3.md` §5.2 also names): the key and R canonical and not of small
 order, S below the group order, and the cofactorless equation. A signature that fails it is a failed
 signature, whatever trust a reader places in the key.
@@ -446,7 +446,7 @@ only hands the cards on, so it has no result of its own to test.
 
 ## References
 
-- ER: `draft-mih-agent-evidence-request-03`, `spec/draft-mih-agent-evidence-request-03.md`.
+- ER: `draft-mih-agent-evidence-request-05`, `spec/draft-mih-agent-evidence-request-05.md`.
 - IP: Minimum Evidence Interoperability Profile v3, `evidence-interop/3`, `spec/interop-profile-v3.md`.
 - NMB: Nostr Mailbox Carriage v0, `spec/bindings/nostr-mailbox-v0.md`.
 - ARD v0.91, NANDA Index v2, A2A v1.0.1, NIP-01, NIP-19, NIP-21, NIP-24, NIP-65, NIP-94, BIP-340,
