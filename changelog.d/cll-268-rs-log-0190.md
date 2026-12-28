@@ -1,2 +1,2 @@
 <!-- changelog: rust/agent-action-capsule/CHANGELOG.md -->
-- Requires `checkpointed-local-log` `>=0.19.0, <0.20` (was `>=0.18.0, <0.20`). 0.18 is no longer accepted: one Bundle could get two verdicts by installed version. `evidence-request` requires the same.
+- A Bundle checkpoint that encodes a small integer in the big-number form, in a claim the verifier does not read, is refused with checkpointed-local-log 0.24 (Python), 0.19 (Rust) and 0.18 (Go and TypeScript), and passes with 0.23, 0.18 and 0.17. The refusal is the correct result. This package now requires the newer versions in all four languages. Requires `checkpointed-local-log` `>=0.19.0, <0.20` (was `>=0.18.0, <0.20`); `evidence-request` requires the same.
