@@ -788,3 +788,14 @@ func TestVerifyReceiptUncheckedRecordMembers(t *testing.T) {
 	refused(`{"ts_url": "rekor+https://r.example"}`, "unreadable receipt: receipt_b64 is not a string")
 	refused(`{"ts_url": "scrapi+https://s.example", "receipt_b64": null}`, "unreadable receipt: receipt_b64 is not a string")
 }
+
+// A row reads the directory's value when its keys are asked for.
+func TestRowReadsKeysWhenAsked(t *testing.T) {
+	var fields map[string]interface{}
+	require.NoError(t, json.Unmarshal([]byte(`{"name": "w", "endpoint": "https://w.example", "key_ids": []}`), &fields))
+	row, found := DirectoryFromValue([]interface{}{fields}).RowFor("https://w.example")
+	require.True(t, found)
+	fields["key_ids"] = nil
+	_, err := row.Keys()
+	require.ErrorContains(t, err, "key_ids and public_keys must be lists")
+}

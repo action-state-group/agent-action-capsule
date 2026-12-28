@@ -382,3 +382,14 @@ func TestUnregisteredPaymentRefMembersAreCompared(t *testing.T) {
 	require.False(t, samePaymentRef(ref(nil), readMember(map[string]interface{}{
 		"payment_ref": map[string]interface{}{"type": "x-private", "value": "1"}}).paymentRef))
 }
+
+// Members is exported, so a caller can make a member optional: an absent
+// amount equals nothing, and an absent payment_ref only another absent one.
+func TestAbsentAmountAndPaymentRef(t *testing.T) {
+	one := readAmount(map[string]interface{}{"value": "1", "assetCode": "USD", "assetScale": json.Number("0")})
+	require.False(t, amountsEqual(nil, one))
+	require.False(t, amountsEqual(one, nil))
+	require.False(t, amountRuleHolds(nil, *one, *one))
+	require.True(t, samePaymentRef(nil, nil))
+	require.False(t, samePaymentRef(nil, &paymentRef{}))
+}
