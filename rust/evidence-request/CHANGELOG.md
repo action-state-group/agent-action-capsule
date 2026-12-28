@@ -4,7 +4,7 @@
 
 ## 0.15.0 — 2026-12-28
 
-- **Breaking.** With the `cll` feature it requires `checkpointed-local-log` `>=0.18.0, <0.20` (0.14.0 took `>=0.15.0, <0.17`). Tested with the published 0.18.0 and with the source of `checkpointed-local-log` after it; 0.19, when it is released, refuses more: an empty issuer or subject, another encoding, claims out of order. The crate re-exports its `TrustedKey`, so a program must use one version of it with both.
+- **Breaking.** With the `cll` feature it requires `checkpointed-local-log` `>=0.18.0, <0.20` (0.14.0 took `>=0.15.0, <0.17`). Tested with the published 0.18.0 and with the source of 0.19.0, which refuses more: an empty issuer or subject, another encoding, claims out of order. The crate re-exports its `TrustedKey`, so a program must use one version of it with both.
 
 ## 0.14.0 — 2026-12-26
 
