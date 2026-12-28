@@ -36,6 +36,21 @@ function browserPath(): string | undefined {
 }
 const executablePath = browserPath();
 
+/**
+ * Playwright's headless shell when it is installed: it opens a page in a tenth
+ * of the time the full browser takes on a loaded machine, where the full one
+ * ran into this file's limit (#971).
+ */
+async function launch(): Promise<Browser> {
+  if (!process.env.AAC_CHROMIUM_PATH)
+    try {
+      return await chromium.launch();
+    } catch {
+      // Not installed: the browser found above.
+    }
+  return chromium.launch({ executablePath: executablePath! });
+}
+
 type Obj = Record<string, unknown>;
 const json = (...path: string[]): Obj =>
   JSON.parse(readFileSync(resolve(process.cwd(), ...path), "utf8")) as Obj;
@@ -73,7 +88,7 @@ describe.skipIf(executablePath === undefined)(
         write: false,
       });
       runtime = result.outputFiles[0]!.text;
-      browser = await chromium.launch({ executablePath: executablePath! });
+      browser = await launch();
     }, 60_000);
 
     afterAll(async () => {

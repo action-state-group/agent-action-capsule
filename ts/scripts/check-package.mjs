@@ -40,16 +40,15 @@ try {
     "--no-fund",
     join(temporary, packed.filename),
   ]);
-  for (const name of [
-    "@action-state-group/cll",
-    "better-sqlite3",
-    "fs-ext",
-    "mysql2",
-  ])
-    assert(
-      !existsSync(join(temporary, "node_modules", name)),
-      `${name} was installed by the core package`,
-    );
+  const drivers = ["better-sqlite3", "fs-ext", "mysql2", "pg"];
+  const notInstalled = (names, by) => {
+    for (const name of names)
+      assert(
+        !existsSync(join(temporary, "node_modules", name)),
+        `${name} was installed by ${by}`,
+      );
+  };
+  notInstalled(["@action-state-group/cll", ...drivers], "the core package");
 
   writeFileSync(
     join(temporary, "core.mjs"),
@@ -161,6 +160,8 @@ try {
       ? ["--legacy-peer-deps", snapshot]
       : [`@action-state-group/cll@${peer}`]),
   ]);
+  // CLL's storage drivers are optional peers: a reader installs none.
+  notInstalled(drivers, "@action-state-group/cll");
   if (snapshot)
     assert.equal(
       readFileSync(
