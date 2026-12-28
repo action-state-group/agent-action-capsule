@@ -1,6 +1,6 @@
 {
   "spec": "draft-mih-scitt-agent-action-capsule-05",
-  "count": 44,
+  "count": 45,
   "cases": [
     {
       "name": "pos-provenance-mode-backfilled",
@@ -240,6 +240,12 @@
       "name": "neg-provenance-rung-unknown-algorithm",
       "kind": "negative",
       "description": "time_rung 'witnessed' with a corroborates_source_time reference under an algorithm the profile does not define -> provenance_time_rung_overclaim (check 9); derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "pos-provenance-time-year-0000",
+      "kind": "positive",
+      "description": "29 February of year 0000, a leap year, and the last day of year 9999 -> verifies clean; derived.provenance_time_rung is 'self_attested'.",
       "provenance": "reference-derived"
     }
   ]

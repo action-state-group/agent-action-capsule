@@ -1,0 +1,15 @@
+{
+  "capsule_id_recomputed": "98aa41768af9a1a2723cf3c1b0b71cc84ad760753049d40b4438aa763cf1e0a8",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone",
+    "provenance_mode": "backfilled",
+    "provenance_time_rung": "self_attested"
+  },
+  "description": "29 February of year 0000, a leap year, and the last day of year 9999 -> verifies clean; derived.provenance_time_rung is 'self_attested'.",
+  "findings": [],
+  "kind": "positive",
+  "ok": true,
+  "provenance": "reference-derived"
+}

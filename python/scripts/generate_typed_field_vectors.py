@@ -291,6 +291,8 @@ def build_provenance_form_cases() -> list[dict]:
               "2026-01-01T09:30:00+09:30", "2026-09-22T00:00:00.123456789Z", 0),
         times("pos-provenance-time-lower-case-and-leap-second", "a time in lower-case t and z, and a leap second",
               "2024-02-29t00:00:00z", "2016-12-31T23:59:60Z", 0),
+        times("pos-provenance-time-year-0000", "29 February of year 0000, a leap year, and the last day of year 9999",
+              "0000-02-29T00:00:00Z", "9999-12-31T23:59:59-23:59", 0),
         times("neg-provenance-time-not-a-time", "two texts that are not times", "yesterday", "today", 2),
         times("neg-provenance-time-date-only", "source_asserted_at is a date alone", "2026-01-01", good, 1),
         times("neg-provenance-time-without-offset", "source_asserted_at has no offset", "2026-01-01T00:00:00", good, 1),

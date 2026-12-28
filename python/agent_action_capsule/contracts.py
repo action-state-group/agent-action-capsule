@@ -83,14 +83,16 @@ _RFC3339 = re.compile(
 
 
 def is_rfc3339(v: Any) -> bool:
-    """Whether ``v`` is an RFC 3339 date-time: a calendar date in years 0001 to
-    9999, any offset or fraction, second 60 allowed for a leap second."""
+    """Whether ``v`` is an RFC 3339 date-time: a calendar date in years 0000 to
+    9999, any offset or fraction, second 60 allowed for a leap second at any
+    minute, as the interop profile's readers allow it."""
     match = _RFC3339.fullmatch(v) if isinstance(v, str) else None
     if match is None:
         return False
     day, hour, minute, second, offset_hour, offset_minute = match.groups()
     try:
-        date.fromisoformat(day)
+        # datetime starts at year 1; 0000 and 2000 are both leap years.
+        date.fromisoformat("2000" + day[4:] if day.startswith("0000") else day)
     except ValueError:
         return False
     return (

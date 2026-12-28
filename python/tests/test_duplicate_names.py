@@ -53,3 +53,10 @@ def test_a_store_that_holds_one_is_not_clean(tmp_path, capsys, name, lines):
     assert main(["verify", "--store", str(path)]) != 0
     out = capsys.readouterr()
     assert "more than once" in out.out + out.err
+
+
+def test_a_document_written_over_several_lines_is_not_read_line_by_line(tmp_path, capsys):
+    path = tmp_path / "store.json"
+    path.write_text('[\n{"operator":"A",\n"operator":"B"}\n,\n{"operator":"A"}\n]\n', encoding="utf-8")
+    assert main(["verify", "--store", str(path)]) == 2
+    assert "more than once" in capsys.readouterr().err

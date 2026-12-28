@@ -1015,8 +1015,9 @@ const PROVENANCE_BACKFILLED_FIELDS = [
 ] as const;
 
 /**
- * Whether `value` is an RFC 3339 date-time: a calendar date in years 0001 to
- * 9999, any offset or fraction, second 60 allowed for a leap second.
+ * Whether `value` is an RFC 3339 date-time: a calendar date in years 0000 to
+ * 9999, any offset or fraction, second 60 allowed for a leap second at any
+ * minute, as the interop profile's readers allow it.
  */
 function isRfc3339(value: string): boolean {
   const m =
@@ -1041,7 +1042,6 @@ function isRfc3339(value: string): boolean {
   const last = new Date(0);
   last.setUTCFullYear(year, month, 0);
   return (
-    year >= 1 &&
     month >= 1 &&
     month <= 12 &&
     day >= 1 &&

@@ -1115,8 +1115,9 @@ fn verify_indexed(
     }
 }
 
-/// Whether `value` is an RFC 3339 date-time: a calendar date in years 0001 to
-/// 9999, any offset or fraction, second 60 allowed for a leap second.
+/// Whether `value` is an RFC 3339 date-time: a calendar date in years 0000 to
+/// 9999, any offset or fraction, second 60 allowed for a leap second at any
+/// minute, as the interop profile's readers allow it.
 fn is_rfc3339(value: &str) -> bool {
     // The two-digit number at `at`, when both bytes are ASCII digits.
     fn two(b: &[u8], at: usize) -> Option<u32> {
@@ -1156,7 +1157,7 @@ fn is_rfc3339(value: &str) -> bool {
             2 => 28,
             _ => 31,
         };
-        let date = year >= 1 && (1..=12).contains(&month) && (1..=days).contains(&day);
+        let date = (1..=12).contains(&month) && (1..=days).contains(&day);
         Some(separators && offset && date && hour <= 23 && minute <= 59 && second <= 60)
     }
     parse(value.as_bytes()).unwrap_or(false)

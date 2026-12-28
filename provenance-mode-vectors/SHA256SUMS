@@ -86,3 +86,5 @@ f034e631733c95b4da1a3c156e8574a87ddab491a762d7b8b3836f7b173ebe90  pos-provenance
 b9fdbbfc6f43e51b4464c38a55698d04a92cd9e5dfd1f579269c0866ed2ada5e  pos-provenance-time-lower-case-and-leap-second/input.json
 8a9adf20073ad2059e044f587f54d84f3865ce9d04e748d127e50c47c339f4f6  pos-provenance-time-offset-and-fraction/expected.json
 d666ff090400e8b75ea0828994ed7268f588bcb2aef1cdaa4e64cc1ee45470f0  pos-provenance-time-offset-and-fraction/input.json
+09aea7ec109c1c84d0b5fa32a81e97242224e90da5d89b4f451e38ec00ee0c21  pos-provenance-time-year-0000/expected.json
+2f1595dddc9da1a199e8252715cd1f013d2eaec147f5cf5849b4c1454f9b53a2  pos-provenance-time-year-0000/input.json

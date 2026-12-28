@@ -364,6 +364,16 @@ def _load_through_loader(root: Path) -> _Store:
     return store
 
 
+def _is_one_document(data: bytes) -> bool:
+    """Whether ``data`` is one JSON document, repeated member names or not,
+    rather than one per line."""
+    try:
+        loads_bounded(data)
+    except ValueError:
+        return False
+    return True
+
+
 def _load_store(path: str) -> _Store:
     """A store is a directory of ``*.json`` capsules, a directory holding
     ``ledger.db`` (read by a ledger loader whatever else it holds), a ledger store directory
@@ -389,11 +399,12 @@ def _load_store(path: str) -> _Store:
     try:
         doc = loads_capsule(data)
     except ValueError as exc:
+        if isinstance(exc, DuplicateNameError) and _is_one_document(data):
+            raise _StoreUnreadable(f"{path}: {exc}") from None
         store.ledger = True
         _add_lines(store, data, p.name)
         if not (store.capsules or store.bookkeeping or store.padding or store.problems):
-            why = exc if isinstance(exc, DuplicateNameError) else "no JSON document and no JSONL line parses"
-            raise _StoreUnreadable(f"{path}: {why}") from None
+            raise _StoreUnreadable(f"{path}: no JSON document and no JSONL line parses") from None
         return store
     if isinstance(doc, dict) and "ledger" in doc:
         if not isinstance(doc["ledger"], list):

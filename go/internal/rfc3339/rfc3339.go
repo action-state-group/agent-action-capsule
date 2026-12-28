@@ -53,14 +53,19 @@ func CalendarDate(value string) (Day, bool) {
 
 // dateTime matches an RFC 3339 date-time and returns its numbers in order
 // (year, month, day, hour, minute, second) and its offset's hours and
-// minutes, with every range checked but the upper one of the second.
+// minutes, with every range checked but the upper one of the second; year 0000
+// is one of RFC 3339's years.
 func dateTime(value string) (n []int, sign string, offset [2]int, ok bool) {
 	match := rfc3339WithOffset.FindStringSubmatch(value)
 	if match == nil {
 		return nil, "", offset, false
 	}
 	n = atoi(match[1:7])
-	if n[3] > 23 || n[4] > 59 || !validDate(n[0], n[1], n[2]) {
+	year := n[0]
+	if year == 0 {
+		year = 2000 // both are leap years; validDate starts at year 1
+	}
+	if n[3] > 23 || n[4] > 59 || !validDate(year, n[1], n[2]) {
 		return nil, "", offset, false
 	}
 	if sign = match[7]; sign != "" {
@@ -73,8 +78,8 @@ func dateTime(value string) (n []int, sign string, offset [2]int, ok bool) {
 }
 
 // IsDateTime reports whether value is an RFC 3339 date-time: a calendar date
-// in years 0001 to 9999, any offset or fraction, second 60 allowed for a leap
-// second.
+// in years 0000 to 9999, any offset or fraction, second 60 allowed for a leap
+// second at any minute, as the interop profile's readers allow it.
 func IsDateTime(value string) bool {
 	n, _, _, ok := dateTime(value)
 	return ok && n[5] <= 60
@@ -84,7 +89,7 @@ func IsDateTime(value string) bool {
 // refused when the instant falls outside years 0001 to 9999 in UTC.
 func UTCDate(value string) (Day, bool) {
 	n, sign, parts, ok := dateTime(value)
-	if !ok || n[5] > 59 {
+	if !ok || n[0] == 0 || n[5] > 59 {
 		return 0, false
 	}
 	offset := parts[0]*60 + parts[1]
