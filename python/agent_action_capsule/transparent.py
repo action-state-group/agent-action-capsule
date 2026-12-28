@@ -11,14 +11,18 @@ RFC 9162 receipt / inclusion proof) is verified *by reference* to SCITT/COSE —
 we call ``scitt-cose`` and do NOT reimplement it (spec §3.2/§6). The **payload**
 (the Agent Action Capsule) is this profile's Class-1 verification.
 
-Attestation honesty (spec §3.2 MUST): ``anchored`` is reported ONLY when a
-receipt actually verified. A signature with no verified receipt is
-``self_attested``; an unverifiable signature is ``signature-invalid``.
+Attestation honesty (Registration and Receipts, MUST NOT): ``anchored`` is
+reported ONLY when a Receipt proves this statement's own log entry and the
+statement's payload is the raw Capsule ID of a Capsule that was given and
+verified. Anything less is ``self_attested``; an unverifiable signature is
+``signature-invalid``.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 # Hard dependency on the optional extra — import error propagates to the CLI.
 from scitt_cose import (  # type: ignore
@@ -59,6 +63,8 @@ LEGACY_RECEIPT_IAT_CUTOFF = 1795728621
 _HDR_KID = 4
 _HDR_X5CHAIN = 33
 _HDR_X5T = 34
+#: The unprotected header that holds attached Receipts (RFC 9942).
+_HDR_RECEIPTS = 394
 
 
 class SubstrateInputError(Exception):
@@ -75,6 +81,8 @@ class TransparentReport:
     authenticated_capsule_id: str | None = None
     substrate_errors: list[str] = field(default_factory=list)
     receipt_findings: list[str] = field(default_factory=list)
+    #: Why a statement whose receipt verified is not ``anchored``.
+    tier_reasons: list[str] = field(default_factory=list)
     payload: VerificationResult | None = None
     ok: bool = False
 
@@ -140,16 +148,98 @@ def _missing_receipt_headers(res) -> list[str]:
     return missing
 
 
+def _log_entries(msg: bytes) -> tuple[str, ...]:
+    """The entries a log can hold for the signed statement ``msg``, as the
+    service hashes them (:mod:`.anchor`): the SHA-256 of its Sig_structure, and
+    of its bytes without the receipts attached since. Empty when ``msg`` has no
+    embedded payload."""
+    import cbor2
+
+    from .anchor import ENTRY_HASH_SCHEME_LEGACY, ENTRY_HASH_SCHEME_SIG_STRUCTURE, _expected_entry_hash
+
+    outer = cbor2.loads(msg)  # its signature verified, so it is a COSE_Sign1
+    sign1 = outer.value if isinstance(outer, cbor2.CBORTag) else outer
+    protected, unprotected, payload, signature = sign1
+    if not isinstance(payload, bytes):
+        return ()
+    if isinstance(unprotected, Mapping) and _HDR_RECEIPTS in unprotected:
+        bare = [protected, {k: v for k, v in unprotected.items() if k != _HDR_RECEIPTS}, payload, signature]
+        msg = cbor2.dumps(cbor2.CBORTag(outer.tag, bare) if isinstance(outer, cbor2.CBORTag) else bare)
+    return tuple(
+        _expected_entry_hash(msg, scheme) for scheme in (ENTRY_HASH_SCHEME_SIG_STRUCTURE, ENTRY_HASH_SCHEME_LEGACY)
+    )
+
+
+def _receipt_verifies(receipt: bytes, entries: tuple[str, ...], log_key: bytes, report: TransparentReport) -> bool:
+    """Whether ``receipt`` proves one of this statement's ``entries`` under the
+    log key; ``report`` gets the reasons when it does not."""
+    results = [verify_receipt(receipt, leaf_entry_hex=e, log_public_key_pem=log_key) for e in entries]
+    res = next((r for r in results if r.ok), results[0] if results else None)
+    if res is None:
+        return False
+    if not res.ok:
+        report.substrate_errors.extend(res.errors)
+        return False
+    if _eddsa_not_strict(receipt, log_key):
+        report.substrate_errors.append("receipt EdDSA signature is not strict Ed25519")
+        return False
+    missing = _missing_receipt_headers(res)
+    if missing:
+        text = "receipt lacks " + ", ".join(missing) + " (RFC 9943 Section 6)"
+        iat = res.iat
+        if not (isinstance(iat, int) and not isinstance(iat, bool) and iat < LEGACY_RECEIPT_IAT_CUTOFF):
+            report.substrate_errors.append(text)
+            return False
+        report.receipt_findings.append(text + f"; accepted as issued before the cutoff (iat {iat})")
+    return True
+
+
+def _nonempty_text(value: object) -> bool:
+    return isinstance(value, str) and value != ""
+
+
+_UNREADABLE = object()
+
+
+def _load_capsule(data: bytes, what: str, report: TransparentReport) -> Any:
+    try:
+        return loads_bounded(data)
+    except ValueError as exc:  # JSONDecodeError, UnicodeDecodeError, NestingTooDeepError
+        report.substrate_errors.append(f"{what} is not valid JSON: {exc}")
+        return _UNREADABLE
+
+
+def _is_registered_capsule(path: str, report: TransparentReport) -> bool:
+    """Whether the Capsule at ``path`` passes Class 1 and recomputes to the
+    Capsule ID the statement registers."""
+    capsule = _load_capsule(_read(path), "--capsule", report)
+    if capsule is _UNREADABLE:
+        return False
+    report.payload = verify(capsule)  # never raises
+    if report.payload.capsule_id != report.authenticated_capsule_id:
+        report.substrate_errors.append("the Capsule does not recompute to the Capsule ID of this statement")
+        return False
+    return report.payload.ok
+
+
 def verify_transparent(
     *,
     statement_path: str,
     issuer_key_path: str,
     log_key_path: str | None = None,
     leaf_entry_hex: str | None = None,
+    capsule_path: str | None = None,
 ) -> TransparentReport:
     """Verify a SCITT Signed Statement: substrate layer (scitt-cose) then payload
-    layer (Class-1). Returns a structured report; raises only ``SubstrateInputError``
-    / ``OSError`` for unreadable inputs."""
+    layer (Class-1). With ``log_key_path`` an attached Receipt must prove this
+    statement's own log entry; ``leaf_entry_hex``, when given, must be that
+    entry. ``capsule_path`` is the Capsule a Capsule-ID statement registers.
+    ``attestation_tier`` is ``anchored`` only when the Receipt verified, the
+    statement carries ``iss`` and ``sub``, and that Capsule was given, passes
+    Class 1 and recomputes to the payload; ``tier_reasons`` says what was
+    missing when the Receipt verified and the rest did not. Returns a
+    structured report; raises only ``SubstrateInputError`` / ``OSError`` for
+    unreadable inputs."""
     report = TransparentReport()
 
     msg = _read(statement_path)
@@ -169,7 +259,17 @@ def verify_transparent(
         return report  # do not trust / verify an unauthenticated payload
 
     # ---- substrate STEP 1b: receipt / inclusion proof (optional) ------------
-    receipt_requested = bool(log_key_path and leaf_entry_hex)
+    # The entry a Receipt must prove is computed from this statement; a given
+    # --leaf-entry-hex can only name one of them, never another entry.
+    receipt_requested = bool(log_key_path)
+    entries = _log_entries(msg)
+    if leaf_entry_hex is not None and leaf_entry_hex.strip().lower() not in entries:
+        entries = ()
+        report.substrate_errors.append(
+            f"--leaf-entry-hex {leaf_entry_hex} is not the log entry of this statement"
+        )
+    elif leaf_entry_hex is not None:
+        entries = (leaf_entry_hex.strip().lower(),)
     try:
         receipts = extract_receipts(msg)
     except CoseError as exc:
@@ -179,82 +279,56 @@ def verify_transparent(
 
     if receipts and receipt_requested:
         log_key = _read(log_key_path)  # type: ignore[arg-type]
-        verified = False
-        for r in receipts:
-            res = verify_receipt(r, leaf_entry_hex=leaf_entry_hex, log_public_key_pem=log_key)
-            if res.ok and _eddsa_not_strict(r, log_key):
-                report.substrate_errors.append("receipt EdDSA signature is not strict Ed25519")
-                continue
-            if res.ok:
-                missing = _missing_receipt_headers(res)
-                if missing:
-                    text = "receipt lacks " + ", ".join(missing) + " (RFC 9943 Section 6)"
-                    iat = res.iat
-                    pre_fix = (
-                        isinstance(iat, int) and not isinstance(iat, bool)
-                        and iat < LEGACY_RECEIPT_IAT_CUTOFF
-                    )
-                    if not pre_fix:
-                        report.substrate_errors.append(text)
-                        continue
-                    report.receipt_findings.append(
-                        text + f"; accepted as issued before the cutoff (iat {iat})"
-                    )
-                verified = True
-                break
-            report.substrate_errors.extend(res.errors)
-        report.receipt_verified = verified
-    elif receipts and not receipt_requested:
+        report.receipt_verified = any(_receipt_verifies(r, entries, log_key, report) for r in receipts)
+    elif receipts:
         report.receipt_verified = None
-        report.substrate_errors.append(
-            "receipt present but not verified — pass --log-key and --leaf-entry-hex to upgrade to 'anchored'"
-        )
-    elif not receipts and receipt_requested:
-        # The caller asked to verify a receipt but the statement carries none —
+        report.substrate_errors.append("receipt present but not verified: pass --log-key to verify it")
+    elif receipt_requested:
+        # The caller asked to verify a receipt but the statement carries none:
         # explain why the combined verdict below will be ok=False (they expected
         # a Transparent Statement and got a bare Signed Statement).
         report.receipt_verified = False
         report.substrate_errors.append(
-            "receipt verification requested (--log-key/--leaf-entry-hex) but the "
-            "Signed Statement carries no receipt"
+            "receipt verification requested (--log-key) but the Signed Statement carries no receipt"
         )
 
-    # ---- attestation tier (spec §3.2): anchored ONLY with a verified receipt
-    if report.receipt_verified is True:
-        report.attestation_tier = "anchored"
-    else:
-        report.attestation_tier = "self_attested"
-
-    # ---- payload STEP 2: Class-1 over the AUTHENTICATED payload --------------
+    # ---- payload STEP 2: what the AUTHENTICATED payload is -------------------
+    report.attestation_tier = "self_attested"
     payload_bytes = parsed.get("payload")
     if not isinstance(payload_bytes, (bytes, bytearray)):
         report.substrate_errors.append("authenticated statement carried no payload")
-        report.ok = False
         return report
     if report.content_type == CAPSULE_ID_MEDIA_TYPE:
         if len(payload_bytes) != 32:
             report.substrate_errors.append("authenticated Capsule-ID payload is not 32 bytes")
-            report.ok = False
             return report
         report.authenticated_capsule_id = bytes(payload_bytes).hex()
-        report.ok = report.signature_verified is True and (
-            not receipt_requested or report.receipt_verified is True
-        )
-        return report
-    try:
-        capsule = loads_bounded(payload_bytes)
-    except ValueError as exc:  # JSONDecodeError, UnicodeDecodeError, NestingTooDeepError
-        report.substrate_errors.append(f"authenticated payload is not valid JSON: {exc}")
-        report.ok = False
-        return report
-
-    report.payload = verify(capsule)  # never raises
+        payload_ok = capsule_path is None or _is_registered_capsule(capsule_path, report)
+        if capsule_path is None:
+            report.tier_reasons.append("no Capsule was compared with this Capsule ID: pass --capsule")
+    else:
+        capsule = _load_capsule(bytes(payload_bytes), "authenticated payload", report)
+        if capsule is _UNREADABLE:
+            return report
+        report.payload = verify(capsule)  # never raises
+        payload_ok = report.payload.ok
+        report.tier_reasons.append("the statement carries a Capsule, not the raw Capsule ID a registration carries")
+        if capsule_path is not None:
+            payload_ok = False
+            report.substrate_errors.append("--capsule applies to a statement over a Capsule ID; this one carries a Capsule")
+    absent = [name for name, key in (("iss", "issuer"), ("sub", "subject")) if not _nonempty_text(parsed.get(key))]
+    if absent:
+        report.tier_reasons.append("the statement lacks " + " and ".join(absent) + " (RFC 9943)")
 
     # Combined verdict: substrate authenticated AND payload ok. If a receipt
     # check was explicitly requested, it must also have verified.
-    report.ok = (
-        report.signature_verified is True
-        and report.payload.ok
-        and (not receipt_requested or report.receipt_verified is True)
-    )
+    receipt_ok = not receipt_requested or report.receipt_verified is True
+    entry_ok = leaf_entry_hex is None or bool(entries)
+    report.ok = payload_ok and receipt_ok and entry_ok
+    # The tier (Registration and Receipts): anchored ONLY when the receipt and
+    # every check above passed. Without a verified receipt, that is the reason.
+    if report.receipt_verified is not True:
+        report.tier_reasons = []
+    elif report.ok and not report.tier_reasons:
+        report.attestation_tier = "anchored"
     return report

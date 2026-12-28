@@ -1,0 +1,6 @@
+- **Python, breaking: `verify --transparent` says `anchored` only when every registration check passed**, as the Capsule draft requires (Registration and Receipts). The command and `verify_transparent()` now check that:
+  - the receipt proves this statement's own log entry, which is computed from the statement. `--log-key` alone is enough; `--leaf-entry-hex` is optional and must be that entry;
+  - the statement carries `iss` and `sub`;
+  - its payload is the raw Capsule ID of the Capsule given with the new `--capsule <file>` (`capsule_path`), which must pass Class 1 and recompute to it.
+
+  Who sees a change: without `--capsule`, or for a statement that carries the Capsule as JSON, a verified receipt now gives `self_attested` with a `[NOT ANCHORED]` line that says why (`tier_reasons`). Add `--capsule` to get `anchored`. A receipt or a `--leaf-entry-hex` for another entry fails.

@@ -120,6 +120,13 @@ def _statement(sign, unprotected: dict | None = None) -> bytes:
     return cbor2.dumps(cbor2.CBORTag(18, [protected, unprotected or {}, payload, signature]))
 
 
+def _entry_of(statement: bytes) -> str:
+    """The log entry a service hashes for ``statement``."""
+    from agent_action_capsule.anchor import _expected_entry_hash
+
+    return _expected_entry_hash(statement, "sig_structure")
+
+
 def _transparent(tmp_path, statement: bytes, issuer_pem: bytes, log_pem: bytes | None = None, leaf: str | None = None):
     from agent_action_capsule.transparent import verify_transparent
 
@@ -190,7 +197,7 @@ def test_transparent_receipt_is_strict(tmp_path):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
     import generate_bundle_strict_vectors as g
 
-    leaf = "ab" * 32
+    leaf = _entry_of(_statement(KEY.sign))
     receipt = base64.b64decode(g.small_order_receipt(leaf, "https://small-order-witness.example")["receipt_b64"])
     log_pem = _ed25519_pem(IDENTITY)
     statement = _statement(KEY.sign, {394: [receipt]})
@@ -207,8 +214,7 @@ def test_transparent_receipt_is_strict(tmp_path):
 
 def test_transparent_receipt_alg_19_is_strict_too(tmp_path):
     """alg -19 (Ed25519, RFC 9864) is held to the same strict check as -8:
-    a genuine -19 receipt anchors the statement, a small-order forgery under
-    -19 does not (scitt-cose 0.6.0 alone accepted the forgery)."""
+    a genuine -19 receipt verifies, a small-order forgery under -19 does not (scitt-cose 0.6.0 alone accepted the forgery)."""
     pytest.importorskip("scitt_cose")
     pytest.importorskip("cll.checkpoint")
     import sys
@@ -216,7 +222,7 @@ def test_transparent_receipt_alg_19_is_strict_too(tmp_path):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
     import generate_bundle_strict_vectors as g
 
-    leaf = "ab" * 32
+    leaf = _entry_of(_statement(KEY.sign))
     forged = base64.b64decode(g.small_order_receipt(leaf, "https://small-order-witness.example", alg=-19)["receipt_b64"])
     log_pem = _ed25519_pem(IDENTITY)
     report = _transparent(tmp_path, _statement(KEY.sign, {394: [forged]}), _ed25519_pem(KEY_RAW), log_pem, leaf)
@@ -227,8 +233,8 @@ def test_transparent_receipt_alg_19_is_strict_too(tmp_path):
         "not strict Ed25519" in e or "receipt signature did not verify" in e for e in report.substrate_errors
     ), report.substrate_errors
 
-    # A complete -19 receipt (RFC 9943 headers) anchors the statement, and a
-    # -19 receipt with a flipped signature does not.
+    # A complete -19 receipt (RFC 9943 headers) verifies, and a -19 receipt
+    # with a flipped signature does not.
     from scitt_cose.receipt import build_receipt, verify_receipt
 
     from agent_action_capsule.transparent import LEGACY_RECEIPT_IAT_CUTOFF
@@ -243,7 +249,6 @@ def test_transparent_receipt_alg_19_is_strict_too(tmp_path):
     assert verify_receipt(genuine, leaf_entry_hex=leaf, log_public_key_pem=witness_pem).ok
     report = _transparent(tmp_path, _statement(KEY.sign, {394: [genuine]}), _ed25519_pem(KEY_RAW), witness_pem, leaf)
     assert report.receipt_verified is True
-    assert report.attestation_tier == "anchored"
     import cbor2
 
     parts = list(cbor2.loads(genuine).value)

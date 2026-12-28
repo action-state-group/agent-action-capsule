@@ -18,6 +18,7 @@ import importlib
 import json
 import socketserver
 import threading
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -39,6 +40,16 @@ def _entry_preimage(stmt_bytes: bytes, scheme: str | None) -> bytes:
     outer = cbor2.loads(stmt_bytes)
     protected_bstr, _unprotected, payload, _signature = outer.value
     return cbor2.dumps(["Signature1", protected_bstr, b"", payload])
+
+
+def _capsule(label: bytes) -> dict:
+    """A sealed Capsule, one per ``label``."""
+    from agent_action_capsule import compute_capsule_id
+
+    vector = Path(__file__).resolve().parents[2] / "vectors" / "capsule" / "pos-executed-confirmed" / "input.json"
+    capsule = {**json.loads(vector.read_text(encoding="utf-8")), "action_id": label.decode("ascii")}
+    del capsule["capsule_id"]
+    return {**capsule, "capsule_id": compute_capsule_id(capsule)}
 
 
 class _InProcessTS:
@@ -190,8 +201,9 @@ def test_anchor_verify_offline(ts_stub, tmp_path):
     from agent_action_capsule.anchor import AnchorResult, submit_anchor
     from agent_action_capsule.transparent import verify_transparent
 
-    # Use a stable test capsule_id (no Capsule needed — anchor is digest-only)
-    capsule_id = hashlib.sha256(b"aac-offline-anchor-test").hexdigest()
+    # Submission is digest-only; the Capsule itself is needed to verify.
+    capsule = _capsule(b"aac-offline-anchor-test")
+    capsule_id = capsule["capsule_id"]
 
     result = submit_anchor(capsule_id, ts_url=ts_stub.url)
     assert isinstance(result, AnchorResult)
@@ -229,22 +241,25 @@ def test_anchor_verify_offline(ts_stub, tmp_path):
     issuer_key_path.write_bytes(result.issuer_pubkey_pem)
     log_key_path = tmp_path / "log.pem"
     log_key_path.write_bytes(result.log_pubkey_pem)
+    capsule_path = tmp_path / "capsule.json"
+    capsule_path.write_text(json.dumps(capsule), encoding="utf-8")
 
     report = verify_transparent(
         statement_path=str(stmt_path),
         issuer_key_path=str(issuer_key_path),
         log_key_path=str(log_key_path),
         leaf_entry_hex=result.entry_hash,
+        capsule_path=str(capsule_path),
     )
 
     assert report.signature_verified is True, report.substrate_errors
     assert report.receipt_present is True
     assert report.receipt_verified is True, report.substrate_errors
-    # Registration authenticates the raw Capsule ID. Class-1 Capsule
-    # verification remains a separate operation over the Capsule JSON.
+    # Registration authenticates the raw Capsule ID; the given Capsule passes
+    # Class 1 and recomputes to it.
     assert report.ok
     assert report.receipt_findings == []
-    assert report.payload is None
+    assert report.payload is not None and report.payload.capsule_id == capsule_id
     assert report.authenticated_capsule_id == capsule_id
     assert report.attestation_tier == "anchored", (
         f"Expected 'anchored', got {report.attestation_tier!r}; "
@@ -340,7 +355,10 @@ def _anchor_and_verify(tmp_path, ts, label: bytes):
     from agent_action_capsule.anchor import submit_anchor
     from agent_action_capsule.transparent import verify_transparent
 
-    result = submit_anchor(hashlib.sha256(label).hexdigest(), ts_url=ts.url)
+    capsule = _capsule(label)
+    result = submit_anchor(capsule["capsule_id"], ts_url=ts.url)
+    capsule_path = tmp_path / "capsule.json"
+    capsule_path.write_text(json.dumps(capsule), encoding="utf-8")
     stmt_path = tmp_path / "statement.cose"
     stmt_path.write_bytes(result.transparent_statement)
     issuer_key_path = tmp_path / "issuer.pem"
@@ -352,6 +370,7 @@ def _anchor_and_verify(tmp_path, ts, label: bytes):
         issuer_key_path=str(issuer_key_path),
         log_key_path=str(log_key_path),
         leaf_entry_hex=result.entry_hash,
+        capsule_path=str(capsule_path),
     )
 
 
@@ -597,7 +616,8 @@ def test_second_receipt_complete_passes(tmp_path):
     key = Ed25519PrivateKey.generate()
     priv = key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption())
     pub = key.public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo)
-    capsule_id = hashlib.sha256(b"two-receipts").hexdigest()
+    capsule = _capsule(b"two-receipts")
+    capsule_id = capsule["capsule_id"]
     stmt = build_signed_statement(
         bytes.fromhex(capsule_id), alg="EdDSA", private_key_pem=priv, issuer="urn:example:issuer",
         subject=capsule_id, content_type="application/agent-action-capsule-id",
@@ -608,9 +628,10 @@ def test_second_receipt_complete_passes(tmp_path):
     full = build_receipt(**common, **_FULL, iat=_after_cutoff())
     (tmp_path / "s.cose").write_bytes(attach_receipts(stmt, [bare, full]))
     (tmp_path / "k.pem").write_bytes(pub)
+    (tmp_path / "c.json").write_text(json.dumps(capsule), encoding="utf-8")
     report = verify_transparent(
         statement_path=str(tmp_path / "s.cose"), issuer_key_path=str(tmp_path / "k.pem"),
-        log_key_path=str(tmp_path / "k.pem"), leaf_entry_hex=leaf,
+        log_key_path=str(tmp_path / "k.pem"), leaf_entry_hex=leaf, capsule_path=str(tmp_path / "c.json"),
     )
     assert report.ok and report.attestation_tier == "anchored"
     assert any("receipt lacks iss, sub, kid" in e for e in report.substrate_errors)
