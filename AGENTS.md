@@ -70,7 +70,11 @@ inputs to run them here; CI's `UCP_SCHEMA_REQUIRED=1` makes the extension
 checker fail instead of skip.
 Also not run: `conformance.yml`'s `typescript-mldsa` job (Node 24,
 `AAC_REQUIRE_MLDSA=1`); `scripts/check.sh` runs TypeScript on Node 22 only, and
-skips `spec.yml`'s non-blocking `idnits` step.
+skips `spec.yml`'s non-blocking `idnits` step. Nor `python.yml`'s
+`capsule-evidence` job, which runs capsule-evidence's Python tests on a pull
+request that changes `python/`. A change that breaks them on purpose needs a
+capsule-evidence branch that takes it, named in the pull request's description
+on a line of its own: `capsule-evidence: <branch>`.
 
 ## Build and test one tree
 
