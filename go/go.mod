@@ -6,9 +6,9 @@ toolchain go1.27.5
 
 require (
 	filippo.io/edwards25519 v1.2.0
-	github.com/action-state-group/checkpointed-local-log/go v0.17.0
+	github.com/action-state-group/checkpointed-local-log/go v0.18.0
 	github.com/btcsuite/btcd/btcec/v2 v2.5.1
-	github.com/fxamacker/cbor/v2 v2.9.0
+	github.com/fxamacker/cbor/v2 v2.10.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/stretchr/testify v1.12.1
 	github.com/veraison/go-cose v1.3.0
@@ -21,5 +21,5 @@ require (
 	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
-	golang.org/x/text v0.41.0 // indirect
+	golang.org/x/text v0.43.0 // indirect
 )

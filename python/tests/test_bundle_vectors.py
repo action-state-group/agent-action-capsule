@@ -315,3 +315,14 @@ def test_fragment_refuses_non_canonical_base64url():
     # "e31" carries the same two bytes with non-zero trailing bits.
     with pytest.raises(ValueError):
         decode_fragment("e31")
+
+
+@pytest.mark.parametrize(("name", "expected"), [("first", "pass"), ("second", "fail")])
+def test_the_checkpoint_verdict_the_log_floor_fixes(name: str, expected: str) -> None:
+    """The log floor is 0.24.0 because below it one Bundle could get two verdicts
+    by installed version."""
+    path = Path(__file__).resolve().parents[2] / "ts/test/fixtures-checkpoint-encoding.json"
+    fixture = json.loads(path.read_text())
+    bundle = dict(fixture["bundle"])
+    bundle["checkpoint"] = dict(bundle["checkpoint"], cose=fixture[name])
+    assert verify_bundle(bundle, strict=True).checkpoint.status == expected

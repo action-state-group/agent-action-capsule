@@ -1,0 +1,1 @@
+- TypeScript: the optional peer `@action-state-group/cll` is `>=0.18.0 <0.19.0` (was exactly 0.17.0). 0.17.0 is no longer accepted: one Bundle could get two verdicts by installed version.

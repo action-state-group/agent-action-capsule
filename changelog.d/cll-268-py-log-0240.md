@@ -1,0 +1,1 @@
+- Python: the `bundle` extra requires `checkpointed-local-log` `>=0.24.0,<0.25` (was `>=0.23.0,<0.25`). 0.23 is no longer accepted: one Bundle could get two verdicts by installed version.
