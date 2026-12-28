@@ -128,9 +128,15 @@ unclaimed or unchecked and the caller passed `require_signature`. It is
   `checkpoint_outcomes`).
 - When the bytes are not a CLL COSE checkpoint, the claim fails
   (`checkpoint_signature_malformed`).
-- When they are one and the signature does not verify under its key, the claim
-  fails (`checkpoint_signature_invalid`). Without an ML-DSA checkpoint's key the
-  signature is not checked: the claim is `withheld` (`checkpoint_unverified`).
+- When they are one and no key covers it, the signature is not checked. That is
+  any checkpoint under a key list that holds no key for it, an empty list
+  included, and an ML-DSA checkpoint with no list; an Ed25519 checkpoint with no
+  list is checked under the key it names. The claim fails when the copy lacks
+  `log_id`, `mmr_size` or `root` (`checkpoint_field_missing:<name>`) or its
+  `log_id` is not the certificate's (`checkpoint_field_mismatch:log_id`), and is
+  otherwise `withheld` (`checkpoint_unverified`), a damaged signature included.
+- When a key covers it and the signature does not verify, the claim fails
+  (`checkpoint_signature_invalid`).
 - Otherwise, the JSON copy is held to the signed statement. Each of `log_id`,
   `mmr_size`, `root`, `key_id`, `timestamp`, `prev_size` and `prev_root` that
   the copy carries must equal the signed value, with JSON types kept apart, or

@@ -34,22 +34,25 @@ function browserPath(): string | undefined {
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   ].find((c) => c !== undefined && c !== "" && existsSync(c));
 }
-const executablePath = browserPath();
 
 /**
  * Playwright's headless shell when it is installed: it opens a page in a tenth
  * of the time the full browser takes on a loaded machine, where the full one
- * ran into this file's limit (#971).
+ * ran into this file's limit (#971). Nothing when no browser is installed.
  */
-async function launch(): Promise<Browser> {
+async function launch(): Promise<Browser | undefined> {
   if (!process.env.AAC_CHROMIUM_PATH)
     try {
-      return await chromium.launch();
+      return await chromium.launch({ timeout: 60_000 });
     } catch {
-      // Not installed: the browser found above.
+      // Not installed: a full browser, if there is one.
     }
-  return chromium.launch({ executablePath: executablePath! });
+  const executablePath = browserPath();
+  return executablePath === undefined
+    ? undefined
+    : chromium.launch({ executablePath, timeout: 60_000 });
 }
+const browser = await launch();
 
 type Obj = Record<string, unknown>;
 const json = (...path: string[]): Obj =>
@@ -67,10 +70,9 @@ interface Lists {
   readonly banner: string;
 }
 
-describe.skipIf(executablePath === undefined)(
+describe.skipIf(browser === undefined)(
   "the verification page's check lists in a browser",
   () => {
-    let browser: Browser;
     let directory: string;
     let runtime: string;
     let count = 0;
@@ -88,7 +90,6 @@ describe.skipIf(executablePath === undefined)(
         write: false,
       });
       runtime = result.outputFiles[0]!.text;
-      browser = await launch();
     }, 60_000);
 
     afterAll(async () => {
@@ -110,7 +111,7 @@ describe.skipIf(executablePath === undefined)(
           `<script>window.__BUNDLE__ = ${embedded};</script>` +
           `<script>${runtime.replace(/<\/script/giu, "<\\/script")}</script>`,
       );
-      const context = await browser.newContext();
+      const context = await browser!.newContext();
       const page = await context.newPage();
       await page.goto(pathToFileURL(file).href);
       const shown = await page.evaluate(async (options) => {

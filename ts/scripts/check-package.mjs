@@ -160,8 +160,22 @@ try {
       ? ["--legacy-peer-deps", snapshot]
       : [`@action-state-group/cll@${peer}`]),
   ]);
-  // CLL's storage drivers are optional peers: a reader installs none.
+  // CLL's storage drivers are optional peers: a reader installs none. A
+  // snapshot is installed with --legacy-peer-deps, which installs no peer at
+  // all, so what CLL declares is read too.
   notInstalled(drivers, "@action-state-group/cll");
+  const cll = JSON.parse(
+    readFileSync(
+      join(temporary, "node_modules/@action-state-group/cll/package.json"),
+      "utf8",
+    ),
+  );
+  for (const name of drivers)
+    assert(
+      cll.peerDependenciesMeta?.[name]?.optional === true &&
+        cll.dependencies?.[name] === undefined,
+      `@action-state-group/cll does not declare ${name} an optional peer`,
+    );
   if (snapshot)
     assert.equal(
       readFileSync(
