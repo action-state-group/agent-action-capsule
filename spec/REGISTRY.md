@@ -300,12 +300,12 @@ governs selective disclosure of a sub-field. `capsule_id` is computed over
 
 ### Commitment marks: a salted pair
 
-A field that may be withheld is committed in the record as `<field>_digest`:
-the `json_digest` of the object `{"salt", "value"}`, where the salt is at least
-16 random bytes in hex and new for each field of each record. The pair is kept
-outside the record. A reader who is given the pair checks it against the digest;
-without the pair the field reads as withheld. If the pair is lost, the value can
-no longer be shown.
+Under the form `salted-pair/1`, a field that may be withheld is committed in the
+record as `<field>_digest`: the JSON-DIGEST of the object `{"salt", "value"}`,
+where the salt is at least 16 random bytes in lower-case hex and new for each
+field of each record. The pair is kept outside the record. A reader who is given
+the pair checks it against the digest; without the pair the field reads as
+withheld. If the pair is lost, the value can no longer be shown.
 
 A mark in `capsule.model_attestation.compute_attestation` names that form, one
 per field. It is part of the Capsule, so `capsule_id` covers it.
@@ -321,9 +321,11 @@ the bare value. A verifier checks the shape before it accepts a match: on a
 marked field, a disclosed member that is not an object of exactly `salt` and
 `value`, with `salt` as above, is a `disclosure_mismatch`, even when its digest
 equals the committed one. A presentation type named below applies to `value`
-inside the pair, after the pair has matched. A withheld digest with no mark is a digest of the value itself:
-a short value can be guessed from it, and a reader that shows such a digest says
-so.
+inside the pair, after the pair has matched. A reader that does not know the
+mark's value does not check the field against a disclosed member and says so; it
+does not read the field as a bare value. A withheld digest with no mark is read
+as a digest of the value itself: a short value can be guessed from it, and a
+reader that shows such a digest says so.
 
 ### Provisional: `agent_input` presentation types
 
