@@ -774,18 +774,14 @@ func TestVerifyReceiptUncheckedRecordMembers(t *testing.T) {
 	signed := SignedCheckpoint{}
 	digest := CheckpointDigest(signed)
 	entryHash := sha256.Sum256(digest[:])
-	for _, test := range []struct {
-		record map[string]interface{}
-		reason string
-	}{
-		{map[string]interface{}{"ts_url": 1, "entry_hash": 1}, "witness.entry_hash does not match this checkpoint's digest -- stamp is not bound to this checkpoint"},
-		{map[string]interface{}{"entry_hash": hex.EncodeToString(entryHash[:]), "receipt_b64": 1}, "receipt_b64 is not a string"},
-		{map[string]interface{}{"ts_url": "rekor+https://r.example"}, "unreadable receipt: receipt_b64 is not a string"},
-		{map[string]interface{}{"ts_url": "scrapi+https://s.example", "receipt_b64": nil}, "unreadable receipt: receipt_b64 is not a string"},
-	} {
-		ok, reason, grade := VerifyReceipt(signed, test.record, nil, nil)
+	refused := func(record map[string]interface{}, want string) {
+		ok, reason, grade := VerifyReceipt(signed, record, nil, nil)
 		require.False(t, ok)
 		require.Nil(t, grade)
-		require.Equal(t, test.reason, reason)
+		require.Equal(t, want, reason)
 	}
+	refused(map[string]interface{}{"ts_url": 1, "entry_hash": 1}, "witness.entry_hash does not match this checkpoint's digest -- stamp is not bound to this checkpoint")
+	refused(map[string]interface{}{"entry_hash": hex.EncodeToString(entryHash[:]), "receipt_b64": 1}, "receipt_b64 is not a string")
+	refused(map[string]interface{}{"ts_url": "rekor+https://r.example"}, "unreadable receipt: receipt_b64 is not a string")
+	refused(map[string]interface{}{"ts_url": "scrapi+https://s.example", "receipt_b64": nil}, "unreadable receipt: receipt_b64 is not a string")
 }
