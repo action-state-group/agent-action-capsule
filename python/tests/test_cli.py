@@ -117,7 +117,7 @@ def test_transparent_requires_issuer_key(capsys, tmp_path):
 
 
 @pytest.mark.skipif(not _SCITT, reason="needs the optional [transparent] extra")
-def test_transparent_two_layers_self_attested_then_anchored(capsys, tmp_path):
+def test_transparent_two_layers(capsys, tmp_path):
     import hashlib
 
     from cryptography.hazmat.primitives import serialization
@@ -148,7 +148,8 @@ def test_transparent_two_layers_self_attested_then_anchored(capsys, tmp_path):
     assert main(["verify", "--json", "--transparent", str(sf), "--issuer-key", str(pk)]) == 0
     assert "not_checked" not in capsys.readouterr().out
 
-    # with a verified receipt -> anchored
+    # A verified receipt over a statement that carries the Capsule itself: not a
+    # registration of its Capsule ID, so not anchored (test_transparent.py).
     leaf = hashlib.sha256(stmt).hexdigest()
     # RFC 9943 Section 6: a Receipt carries iss, sub and kid (and the
     # verifier requires them on a receipt issued from the cutoff on).
@@ -160,7 +161,8 @@ def test_transparent_two_layers_self_attested_then_anchored(capsys, tmp_path):
     tf.write_bytes(attach_receipts(stmt, [receipt]))
     rc = main(["verify", "--transparent", str(tf), "--issuer-key", str(pk), "--log-key", str(pk), "--leaf-entry-hex", leaf])
     out = capsys.readouterr().out
-    assert rc == 0 and "anchored" in out
+    assert rc == 0 and "receipt_verified   : True" in out
+    assert "attestation_tier   : self_attested" in out and "[NOT ANCHORED]" in out
 
     # receipt verification requested, but the bare statement carries none ->
     # ok=False WITH an explanation (not a silent failure).

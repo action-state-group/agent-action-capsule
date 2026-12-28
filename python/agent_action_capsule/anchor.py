@@ -9,7 +9,7 @@ non-blocking submission to a custom or in-house transparency log.
 Statement workflow: build a COSE_Sign1 statement over the capsule_id digest,
 submit it to a SCITT-compliant Transparency Service (TS), receive a COSE Receipt,
 and embed it into a Transparent Statement that ``transparent.py`` can verify as
-``attestation_tier='anchored'``. Requires ``pip install 'agent-action-capsule[anchor]'``.
+``attestation_tier='anchored'`` when it is given the Capsule. Requires ``pip install 'agent-action-capsule[anchor]'``.
 
 Both surfaces are digest-only — only the ``capsule_id`` hex string crosses the
 wire. No business content, no action payload, no personal data.

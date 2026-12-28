@@ -252,26 +252,39 @@ and pass `--transparent`:
 ```bash
 pip install 'agent-action-capsule[transparent]'     # adds the public scitt-cose verifier
 
-agent-action-capsule verify --transparent statement.cose --issuer-key issuer_pub.pem [--log-key log_pub.pem --leaf-entry-hex <hex>]
+agent-action-capsule verify --transparent statement.cose --issuer-key issuer_pub.pem [--log-key log_pub.pem] [--capsule capsule.json] [--producer-key producer.cosekey]
 ```
 
 For an RFC 9943 Capsule-ID registration statement, this command authenticates
-and prints the raw Capsule ID. Class-1 verification of the Capsule JSON is a
-separate operation. For a JSON-bearing Signed Statement, it also runs Class-1
-verification over the authenticated payload.
+and prints the raw Capsule ID. With `--log-key` it checks the attached receipt
+against this statement's own log entry, which it computes from the statement
+(`--leaf-entry-hex`, when given, must be that entry). With `--capsule` it runs
+Class-1 verification over that Capsule and requires it to recompute to the
+Capsule ID the statement registers. If that file carries a Producer Envelope
+(`signature` and `key_id`), it is verified too; an ML-DSA one needs the
+producer's public COSE_Key with `--producer-key`. For a JSON-bearing Signed Statement, it runs
+Class-1 verification over the authenticated payload.
 
 ```
   substrate (SCITT/COSE, via scitt-cose):
     signature_verified : True
     receipt_verified   : True
-    attestation_tier   : anchored        # 'anchored' ONLY when a receipt actually verified (§3.2)
+    attestation_tier   : anchored        # only when the receipt and --capsule both checked out
   payload (Agent Action Capsule, Class-1):
   ok: True
 ```
 
-Without a verified receipt the substrate tier is `self_attested`, never
-`anchored`. The optional extra is **public** (`scitt-cose`, deps `cbor2` +
-`cryptography`); the default install pulls nothing extra.
+The tier is `anchored` only when all of these hold: the receipt verifies, the
+statement carries `iss` and `sub`, its payload is a raw Capsule ID, and the
+Capsule given with `--capsule` passes, recomputes to that ID and carries no
+Producer Envelope that fails or could not be checked. Otherwise it is
+`self_attested`, and when the receipt did verify a `[NOT ANCHORED]` line says
+what was missing. `producer_signature` says `unclaimed` for a file without an
+envelope. A statement that carries the Capsule as JSON is never `anchored`: it
+does not register a Capsule ID.
+
+The optional extra is **public** (`scitt-cose`, deps `cbor2` + `cryptography`);
+the default install pulls nothing extra.
 
 ### Build → verify (producer side)
 
