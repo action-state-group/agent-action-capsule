@@ -167,7 +167,7 @@ func (s swapping) Is(error) bool { s.compared(); return false }
 func TestCheckpointObjectIsTheOneStatedBeforeTheParse(t *testing.T) {
 	stated := earlierFormCases(t)[0].Bundle
 	original := checkpoint.ErrEarlierForm
-	t.Cleanup(func() { checkpoint.ErrEarlierForm = original }) //nolint:antislop // the only code that runs during the parse is this error's Is
+	t.Cleanup(func() { checkpoint.ErrEarlierForm = original })                       //nolint:antislop // the only code that runs during the parse is this error's Is
 	verify := func(during func(bundle, object map[string]interface{})) ClaimResult { //nolint:antislop // a test edits the decoded Bundle
 		bundle := cloneJSON(t, stated)
 		object, ok := bundle["checkpoint"].(map[string]interface{})
