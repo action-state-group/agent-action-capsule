@@ -39,10 +39,10 @@ func VerifyRecordSignature(value interface{}) (string, []string) {
 // public key for -8, and for -49 and -50 the RFC 9679 COSE Key Thumbprint of
 // the verified AKP key, 32 bytes (SHA-256) or, for -50, 48 bytes (SHA-384,
 // the CNSA 2.0 profile). The caller supplies ML-DSA candidate keys out of
-// band. The envelope must verify over the
-// Capsule ID recomputed from the record's own content as its
-// canonicalization_id (jcs; the withdrawn jcs-n and an absent or null member
-// are invalid) and its digest_alg declare; the carried capsule_id is not read.
+// band. The envelope must verify over the Capsule ID recomputed from the
+// record's own content as its canonicalization_id (jcs; the withdrawn jcs-n
+// and an absent or null member are invalid) and its digest_alg declare; the
+// carried capsule_id is not read.
 // A record that declares digest_alg "SHA-384" (the CNSA 2.0 profile) is
 // checked as VerifyUnder checks its SHA-384 Capsule ID, so only -50 with a
 // 48-byte kid can author it; any other declared digest_alg is Invalid.

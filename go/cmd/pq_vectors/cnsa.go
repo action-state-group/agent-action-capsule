@@ -436,8 +436,10 @@ func cnsaRecordCorpus() []byte {
 			record(sha384, id384, right, thumbprint(other.key(), true)), keys, refused},
 		{"sha384-mldsa87-key-unresolved", "the same record with no candidate key for its kid: a verifier with the profile could not check the signature",
 			record(sha384, id384, right, kid384), keys[:2], cnsaRecordOut{"unchecked", "invalid"}},
-		{"sha384-mldsa87-content-changed", "the same envelope over a record whose operator was changed",
-			record(changed, rawID(sha384Name, changed), right, kid384), keys, refused},
+		{"sha384-mldsa87-content-changed", "the same envelope and carried capsule_id on a record whose operator was changed: the ID is recomputed, never read",
+			record(changed, id384, right, kid384), keys, refused},
+		{"sha384-mldsa87-carried-id-wrong", "the rightly signed record carrying another capsule_id: the signature verdict does not read it, and the Class 1 check refuses the record",
+			record(sha384, rawID(sha384Name, changed), right, kid384), keys, cnsaRecordOut{"authored", "invalid"}},
 		{"sha384-mldsa87-kid-sha256", "a SHA-384 record signed with -50 under a 32-byte kid",
 			record(sha384, id384, typedEnvelope(algMLDSA87, contentTypeSHA384, kid256, id384, p87), kid256), keys, refused},
 		{"sha384-mldsa65", "a SHA-384 record signed with ML-DSA-65 (-49) over its SHA-384 Capsule ID",
@@ -663,6 +665,10 @@ its result; ` + "`scripts/check.sh`" + ` runs them all.
 
 Python, TypeScript and Rust do not yet implement the profile. They reject a
 SHA-384 Capsule at check 1 as ` + "`digest_alg_unsupported`" + `, compute no Capsule
-ID for it and grade a signed one invalid. The Go bundle and settlement verifiers pass every envelope a
-SHA-256 Capsule ID.
+ID for it and grade a signed one invalid.
+
+The Go bundle and settlement verifiers read SHA-256 Capsule IDs only. A bundle
+that holds a SHA-384 record fails on that record's identity; strict mode still
+reports the record's own signature verdict. A settlement check refuses an
+envelope over a SHA-384 Capsule ID.
 `

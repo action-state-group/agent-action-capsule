@@ -109,7 +109,7 @@ fn cnsa_record_corpus() {
     let corpus: Value = serde_json::from_slice(&std::fs::read(path).expect("read")).expect("json");
     let cases = corpus["cases"].as_array().expect("cases");
     assert_eq!(corpus["count"].as_u64(), Some(cases.len() as u64));
-    assert_eq!(cases.len(), 17);
+    assert_eq!(cases.len(), 18);
     for case in cases {
         let (verdict, messages) =
             verify_record_signature_with_keys(&case["record"], &keys_of(case));

@@ -116,7 +116,7 @@ func TestPQRecordVectors(t *testing.T) {
 // vectors/cnsa-sha384/record: the envelope is checked over the Capsule ID
 // under the digest_alg the record declares, by the CNSA 2.0 profile's rules.
 func TestCNSARecordVectors(t *testing.T) {
-	testRecordVectors(t, "cnsa-sha384", 17)
+	testRecordVectors(t, "cnsa-sha384", 18)
 }
 
 func testRecordVectors(t *testing.T, set string, count int) {

@@ -87,7 +87,7 @@ def test_pq_record_vector(name: str) -> None:
 
 
 def test_cnsa_record_corpus_is_complete() -> None:
-    assert CNSA_RECORD_CORPUS["count"] == len(CNSA_RECORD_CORPUS["cases"]) == len(CNSA_RECORD_CASES) == 17
+    assert CNSA_RECORD_CORPUS["count"] == len(CNSA_RECORD_CORPUS["cases"]) == len(CNSA_RECORD_CASES) == 18
 
 
 @pytest.mark.parametrize("name", list(CNSA_RECORD_CASES))

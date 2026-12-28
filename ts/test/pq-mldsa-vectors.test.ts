@@ -548,8 +548,8 @@ describe("cnsa-sha384 record vectors", () => {
     }[];
   };
   it("reads the whole corpus", () => {
-    expect(records.count).toBe(17);
-    expect(records.cases.length).toBe(17);
+    expect(records.count).toBe(18);
+    expect(records.cases.length).toBe(18);
   });
   for (const item of records.cases)
     it(item.name, async () => {

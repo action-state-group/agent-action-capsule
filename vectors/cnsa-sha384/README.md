@@ -63,5 +63,9 @@ its result; `scripts/check.sh` runs them all.
 
 Python, TypeScript and Rust do not yet implement the profile. They reject a
 SHA-384 Capsule at check 1 as `digest_alg_unsupported`, compute no Capsule
-ID for it and grade a signed one invalid. The Go bundle and settlement verifiers pass every envelope a
-SHA-256 Capsule ID.
+ID for it and grade a signed one invalid.
+
+The Go bundle and settlement verifiers read SHA-256 Capsule IDs only. A bundle
+that holds a SHA-384 record fails on that record's identity; strict mode still
+reports the record's own signature verdict. A settlement check refuses an
+envelope over a SHA-384 Capsule ID.
