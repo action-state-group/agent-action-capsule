@@ -1,0 +1,1 @@
+- TypeScript: the optional peer `@action-state-group/cll` is `>=0.17.0 <0.19.0` (was exactly 0.17.0). 0.18.0 refuses more: claims out of order, an empty `iss` or `sub`, a checkpoint in another encoding and a claim name that is not text; a program that needs those refusals installs 0.18.0.
