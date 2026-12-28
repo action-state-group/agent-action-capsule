@@ -4,7 +4,6 @@ package envelope
 import (
 	"bytes"
 	"crypto"
-	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 
@@ -40,10 +39,13 @@ func VerifyRecordSignature(value interface{}) (string, []string) {
 // public key for -8, and for -49 and -50 the RFC 9679 COSE Key Thumbprint of
 // the verified AKP key, 32 bytes (SHA-256) or, for -50, 48 bytes (SHA-384,
 // the CNSA 2.0 profile). The caller supplies ML-DSA candidate keys out of
-// band. The envelope must verify
-// over the Capsule ID recomputed from the record's own content as its
-// canonicalization_id declares (jcs; the withdrawn jcs-n and an absent or
-// null member are invalid); the carried capsule_id is not read.
+// band. The envelope must verify over the
+// Capsule ID recomputed from the record's own content as its
+// canonicalization_id (jcs; the withdrawn jcs-n and an absent or null member
+// are invalid) and its digest_alg declare; the carried capsule_id is not read.
+// A record that declares digest_alg "SHA-384" (the CNSA 2.0 profile) is
+// checked as VerifyUnder checks its SHA-384 Capsule ID, so only -50 with a
+// 48-byte kid can author it; any other declared digest_alg is Invalid.
 // An ML-DSA envelope whose kid no candidate matches is Unchecked when key_id
 // could name that key; a candidate of the wrong kty or alg
 // (envelope_key_mismatch) is Invalid.
@@ -110,7 +112,7 @@ func gradeRecord(value interface{}, candidates []cosekey.Key) (string, []string,
 	malformed := func(err error) (string, []string, VerificationResult) {
 		return Invalid, []string{fmt.Sprintf("capsule_id=%s: producer envelope malformed: %v", carried, err)}, none
 	}
-	capsuleID, err := recordCapsuleID(record)
+	capsuleID, digestAlg, err := recordCapsuleID(record)
 	if err != nil {
 		return malformed(err)
 	}
@@ -130,7 +132,7 @@ func gradeRecord(value interface{}, candidates []cosekey.Key) (string, []string,
 	if err != nil {
 		return malformed(err)
 	}
-	result := VerifyWithKeys(capsuleID, data, candidates)
+	result := VerifyUnder(capsuleID, digestAlg, data, candidates)
 	if result.OK && keyIDBinds(key, result) {
 		return Authored, nil, result
 	}
@@ -211,11 +213,16 @@ func protectedAlg(data []byte) (int64, bool) {
 }
 
 // recordCapsuleID recomputes the Capsule ID a record declares by its
-// canonicalization_id. Only jcs is supported; it commits every member but
-// capsule_id and the local-only envelope fields.
-func recordCapsuleID(record map[string]interface{}) (string, error) {
+// canonicalization_id and digest_alg, and returns it with that digest
+// algorithm. Only jcs is supported; it commits every member but capsule_id and
+// the local-only envelope fields.
+func recordCapsuleID(record map[string]interface{}) (capsuleID, digestAlg string, err error) {
 	if algorithm := record["canonicalization_id"]; algorithm != canonical.CanonicalizationJCS {
-		return "", fmt.Errorf("cannot compute capsule_id with canonicalization_id %v", algorithm)
+		return "", "", fmt.Errorf("cannot compute capsule_id with canonicalization_id %v", algorithm)
+	}
+	digestAlg, err = canonical.DigestAlg(record)
+	if err != nil {
+		return "", "", err
 	}
 	preimage := make(map[string]interface{}, len(record))
 	for name, member := range record {
@@ -223,10 +230,6 @@ func recordCapsuleID(record map[string]interface{}) (string, error) {
 			preimage[name] = member
 		}
 	}
-	data, err := canonical.JCS(preimage)
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:]), nil
+	capsuleID, err = canonical.JSONDigestUnder(preimage, digestAlg)
+	return capsuleID, digestAlg, err
 }

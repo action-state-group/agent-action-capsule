@@ -575,6 +575,11 @@ fn record_capsule_id(record: &Map<String, Value>) -> Result<String, String> {
         }
         None => return Err("cannot compute capsule_id without a canonicalization_id".to_string()),
     }
+    // A declared digest_alg is never SHA-256, and this crate does not implement
+    // the CNSA 2.0 profile, whose Capsule ID is a SHA-384 digest.
+    if let Some(declared) = record.get("digest_alg") {
+        return Err(format!("digest_alg {declared} is not supported"));
+    }
     let mut canonical = Map::with_capacity(record.len());
     for (key, value) in record {
         if key == "capsule_id" || is_local_only_field(key) {

@@ -60,7 +60,7 @@ func mldsaKey(t *testing.T, alg int64, seed byte) (*mldsa.PrivateKey, cosekey.Ke
 func mldsaRecord(t *testing.T, private *mldsa.PrivateKey, alg int64, key cosekey.Key, kidHash, keyIDHash crypto.Hash) map[string]interface{} {
 	t.Helper()
 	record := map[string]interface{}{"canonicalization_id": "jcs", "action_type": "ml-dsa-test"}
-	capsuleID, err := recordCapsuleID(record)
+	capsuleID, _, err := recordCapsuleID(record)
 	require.NoError(t, err)
 	payload, err := hex.DecodeString(capsuleID)
 	require.NoError(t, err)
@@ -173,7 +173,7 @@ func TestVerifyRecordSignatureEdDSAMessage(t *testing.T) {
 	private := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
 	public := private.Public().(ed25519.PublicKey)
 	record := map[string]interface{}{"canonicalization_id": "jcs", "action_type": "ed25519-test"}
-	capsuleID, err := recordCapsuleID(record)
+	capsuleID, _, err := recordCapsuleID(record)
 	require.NoError(t, err)
 	payload, err := hex.DecodeString(capsuleID)
 	require.NoError(t, err)
