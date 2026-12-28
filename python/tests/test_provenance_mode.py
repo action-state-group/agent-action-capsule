@@ -25,10 +25,13 @@ Acceptance criteria:
   backfilled.
 - capsule_id commits provenance_mode (tamper = mismatch).
 """
+import dataclasses
+
 import pytest
 from _capsules import sealed
 
 from agent_action_capsule import Chain, verify, verify_store
+from agent_action_capsule.canonical import compute_capsule_id
 from agent_action_capsule.contracts import (
     PROVENANCE_MODES,
     TIME_RUNG_RANK,
@@ -219,9 +222,29 @@ def test_verify_contemporaneous_orphan_field_is_error():
 # ---------------------------------------------------------------------------
 
 
+def _overclaimed(finding, **fields):
+    """A Capsule that ``seal()`` refuses for ``finding``, assembled by hand as
+    another program might write it."""
+    with pytest.raises(InvariantError, match=finding):
+        sealed(**_BASE, **fields)
+    c = sealed(**_BASE)
+    for name, value in fields.items():
+        c[name] = _plain(value)
+    c["capsule_id"] = compute_capsule_id({k: v for k, v in c.items() if k != "capsule_id"})
+    return c
+
+
+def _plain(value):
+    if isinstance(value, tuple):
+        return [_plain(v) for v in value]
+    if dataclasses.is_dataclass(value):
+        return {f.name: _plain(v) for f in dataclasses.fields(value) if (v := getattr(value, f.name)) is not None}
+    return value
+
+
 def test_laundering_shape_is_gating_error():
     pm = _backfilled(source_asserted_at="2026-09-22T00:00:00Z", imported_at="2026-09-22T00:00:00Z")
-    c = sealed(**_BASE, provenance_mode=pm)
+    c = _overclaimed("provenance_time_laundering_shape", provenance_mode=pm)
     r = verify(c)
     assert not r.ok
     f = next(f for f in r.findings if f.code == "provenance_time_laundering_shape")
@@ -239,7 +262,7 @@ def test_close_but_unequal_timestamps_are_not_laundering():
 
 def test_time_rung_witnessed_without_reference_is_overclaim():
     pm = _backfilled(time_rung="witnessed")
-    c = sealed(**_BASE, provenance_mode=pm)
+    c = _overclaimed("provenance_time_rung_overclaim", provenance_mode=pm)
     r = verify(c)
     assert not r.ok
     f = next(f for f in r.findings if f.code == "provenance_time_rung_overclaim")
@@ -268,7 +291,7 @@ def test_time_rung_witnessed_with_wrong_purpose_reference_still_overclaims():
         type="x-witnessed-timestamp", digest_alg="SHA-256", digest="7" * 64,
         citation_purpose="acted_on",
     )
-    c = sealed(**_BASE, provenance_mode=pm, references=(wrong_purpose_ref,))
+    c = _overclaimed("provenance_time_rung_overclaim", provenance_mode=pm, references=(wrong_purpose_ref,))
     r = verify(c)
     assert not r.ok
     assert any(f.code == "provenance_time_rung_overclaim" for f in r.findings)

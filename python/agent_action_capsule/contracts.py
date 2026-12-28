@@ -57,6 +57,15 @@ __all__ = [
 HEX64 = re.compile(r"\A[0-9a-f]{64}\Z")
 
 
+# A Constraint Record name (§8.1): snake_case, or namespaced (§11.1) with a URI or a
+# reverse-DNS prefix. Only the dotted form is checked, not that the domain exists.
+_CONSTRAINT_NAME = re.compile(
+    r"[a-z][a-z0-9]*(_[a-z0-9]+)*"
+    r"|[A-Za-z][A-Za-z0-9+.-]*:\S+"
+    r"|[a-z][a-z0-9_-]*(\.[A-Za-z0-9_-]+)+([/:]\S+)?"
+)
+
+
 def is_hex64(v: Any) -> bool:
     return isinstance(v, str) and bool(HEX64.match(v))
 
@@ -245,6 +254,12 @@ class Disposition:
                 f"disposition.approver MUST be one of {sorted(VALID_APPROVERS)} "
                 f"(§5.4); got {self.approver!r}"
             )
+        if not isinstance(self.human_disposed, bool):
+            raise InvariantError("disposition.human_disposed MUST be a boolean (§5.4)")
+        if self.verdict_class == "failed":
+            raise InvariantError("'failed' is an effect.status, never a verdict_class (§5.4)")
+        if self.expiry_policy is not None and self.decision != "deferred":
+            raise InvariantError("disposition.expiry_policy is for a deferral only (§5.4)")
         # Honesty invariant (§5.4): human_disposed=true REQUIRES approver "human".
         if self.human_disposed and self.approver != "human":
             raise InvariantError(
@@ -271,10 +286,13 @@ class EffectRecord:
     def __post_init__(self) -> None:
         # status is REQUIRED (§5.2) — a non-empty string. Defense-in-depth so a
         # directly-constructed EffectRecord(status=None) fails with a structured
-        # InvariantError rather than a downstream error. (Reserved-but-extensible
-        # value; not enum-checked here — an unknown status is informational.)
+        # InvariantError rather than a downstream error.
         if not isinstance(self.status, str) or not self.status:
             raise InvariantError("effect.status is REQUIRED and a non-empty string (§5.2)")
+        if self.status not in EFFECT_STATUSES:
+            raise InvariantError(
+                f"effect.status MUST be one of {sorted(EFFECT_STATUSES)} (§5.2); got {self.status!r}"
+            )
         # The confirmed-effect invariant (§5.2): MUST NOT emit confirmed without a
         # well-formed response_digest over the observed response.
         if self.status == "confirmed" and not is_hex64(self.response_digest):
@@ -466,6 +484,9 @@ class ReferenceEntry:
     digest: str
     citation_purpose: str | None = None
     log_coordinates: LogCoordinates | None = None
+    # §5.5.5 retention declaration: {declarant, retained_until, not_retained_after}.
+    # Its form is Class 1's check, which Capsule.seal() runs.
+    retention: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
         for name in ("type", "digest_alg", "digest"):
@@ -497,6 +518,14 @@ class ConstraintRecord:
     evidence_digest: str | None = None
 
     def __post_init__(self) -> None:
+        # A bare name has the seeded names' form; a namespaced one has its own (§8.1).
+        for name in ("id", "check_type", "method"):
+            v = getattr(self, name)
+            if (name == "id" or v is not None) and (not isinstance(v, str) or not _CONSTRAINT_NAME.fullmatch(v)):
+                raise InvariantError(
+                    f"constraint.{name} MUST be lowercase snake_case, or namespaced with a URI "
+                    f"or a reverse-DNS prefix (§8.1); got {v!r}"
+                )
         if self.result not in ("pass", "fail", "n/a"):
             raise InvariantError("constraint.result MUST be 'pass', 'fail', or 'n/a' (§8.1)")
         if self.evidence_digest is not None and not is_hex64(self.evidence_digest):

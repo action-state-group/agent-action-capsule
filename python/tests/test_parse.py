@@ -13,10 +13,16 @@ three parse hardenings:
 The verifier (test_verify.py) reports these same conditions as findings over
 arbitrary bytes; here we assert the strict path refuses to build.
 """
+import dataclasses
+import json
+from pathlib import Path
+from types import MappingProxyType
+
 import pytest
 
-from agent_action_capsule import parse_capsule
-from agent_action_capsule.contracts import InvariantError
+from agent_action_capsule import AssuranceBlock, Capsule, Disposition, EffectRecord, parse_capsule, verify
+from agent_action_capsule.canonical import compute_capsule_id
+from agent_action_capsule.contracts import CrossParty, ExpiryPolicy, InvariantError, ReferenceEntry
 
 BASE = {
     "spec_version": "draft-mih-scitt-agent-action-capsule-04",
@@ -105,3 +111,190 @@ def test_valid_capsule_round_trips():
     )
     assert cap.disposition.decision == "accept"
     assert cap.effect.status == "confirmed"
+
+
+# ---- every given member is sealed as given (§3) ----------------------------
+
+CAPSULES = Path(__file__).resolve().parents[2] / "vectors" / "capsule"
+# Capsules a verifier accepts and a producer must not write.
+NOT_FOR_A_PRODUCER = {
+    "honesty-dishonest-human-disposed", "neg-cross-party-overclaim",
+    "pos-errored-without-effect", "neg-errored-without-effect-overclaim",
+}
+
+
+def _verifying_vectors():
+    out = []
+    for path in sorted(CAPSULES.glob("*/input.json")):
+        try:
+            capsule = json.loads(path.read_bytes())
+        except ValueError:
+            continue
+        if isinstance(capsule, dict) and "capsule_id" in capsule and verify(capsule).ok:
+            out.append(pytest.param(capsule, id=path.parent.name))
+    return out
+
+
+@pytest.mark.parametrize("capsule", _verifying_vectors())
+def test_a_verifying_vector_seals_to_its_own_id(capsule, request):
+    if request.node.callspec.id in NOT_FOR_A_PRODUCER:
+        with pytest.raises(InvariantError):
+            parse_capsule(capsule).seal()
+        return
+    sealed = parse_capsule(capsule).seal()
+    assert sealed["capsule_id"] == capsule["capsule_id"]
+    assert sealed == {k: v for k, v in capsule.items() if k not in ("signature", "key_id")}
+
+
+@pytest.mark.parametrize("extra", [
+    {"epoch_id": "e1", "decision_id": "d1"},
+    {"x-own": {"n": None, "list": [], "deep": [{"a": {}}]}, "x-null": None},
+    {"constraints": []},
+    {"references": [{"type": "receipt", "digest_alg": "SHA-256", "digest": "6" * 64, "x-own": None,
+                     "log_coordinates": {"log_id": "l", "leaf_index": 1, "inclusion_proof": [], "nz": 0},
+                     "retention": {"declarant": "o", "retained_until": "2027-01-01T00:00:00Z", "why": "law"}}]},
+    {"constraints": [{"id": "caps", "result": "pass"}, {"id": "dedupe", "result": "n/a", "x-own": [1]}]},
+])
+def test_given_members_are_kept(extra):
+    body = {**BASE, **extra}
+    sealed = parse_capsule(body).seal()
+    assert sealed["capsule_id"] == compute_capsule_id(body)
+    assert {k: v for k, v in sealed.items() if k != "capsule_id"} == body
+
+
+def test_a_value_that_would_change_is_refused():
+    with pytest.raises(InvariantError):
+        _parse(disposition={"decision": "accept", "approver": "policy", "human_disposed": 0})
+    with pytest.raises(InvariantError, match="cannot be sealed"):
+        _parse(model_attestation={"compute_attestation": {"seconds": 1.5}})
+    with pytest.raises(ValueError, match="floating-point"):
+        _parse(**{"x-own": 1.5}).seal()
+
+
+def test_extensions_do_not_replace_a_named_member():
+    fields = {**BASE, "extensions": {"operator": "someone else"}}
+    with pytest.raises(InvariantError, match="operator"):
+        Capsule(**fields)
+    assert Capsule(**{**BASE, "extensions": {"x-own": 1}}).seal()["x-own"] == 1
+
+
+OWN = {"id": "caps", "result": "pass", "x-own": "first"}
+OTHER = {"id": "dedupe", "result": "fail"}
+CITED = {"type": "receipt", "digest_alg": "SHA-256", "digest": "6" * 64, "x-own": "first"}
+
+
+@pytest.mark.parametrize("name,entries", [
+    ("constraints", [OWN, OTHER]),
+    ("references", [CITED, {**CITED, "digest": "7" * 64, "x-own": "second"}]),
+])
+def test_a_changed_block_does_not_get_members_given_for_another(name, entries):
+    capsule = _parse(**{name: entries})
+    with pytest.raises(InvariantError, match=name):
+        dataclasses.replace(capsule, **{name: getattr(capsule, name)[::-1]}).seal()
+    assert name not in dataclasses.replace(capsule, **{name: None}).seal()
+
+
+def test_what_the_typed_form_holds_in_full_can_be_changed():
+    capsule = _parse(constraints=[OTHER], effect={"status": "planned", "x-own": 1})
+    changed = dataclasses.replace(capsule, constraints=capsule.constraints * 2, effect=None).seal()
+    assert changed["constraints"] == [OTHER, OTHER] and "effect" not in changed
+    # An empty array holds nothing that a new value would lose.
+    added = dataclasses.replace(_parse(constraints=[]), constraints=capsule.constraints).seal()
+    assert added["constraints"] == [OTHER]
+
+
+def test_a_change_from_one_to_true_is_a_change():
+    capsule = _parse(model_attestation={"compute_attestation": {"runs": 1}, "x-own": 1})
+    changed = dataclasses.replace(capsule.model_attestation, compute_attestation={"runs": True})
+    with pytest.raises(InvariantError, match="model_attestation"):
+        dataclasses.replace(capsule, model_attestation=changed).seal()
+
+
+def test_a_copy_does_not_seal_what_was_changed_in_the_original():
+    retention = {"declarant": "o", "retained_until": "2027-01-01T00:00:00Z"}
+    capsule = _parse(references=[{**CITED, "retention": dict(retention)}])
+    copy = dataclasses.replace(capsule, references=(
+        dataclasses.replace(capsule.references[0], retention=dict(retention)),))
+    capsule.references[0].retention["declarant"] = "someone else"
+    assert copy.seal()["references"][0]["retention"] == retention
+    with pytest.raises(InvariantError, match="references"):
+        capsule.seal()
+
+
+def test_a_capsule_can_be_a_dictionary_key():
+    assert {Capsule(**BASE): 1}[_parse()] == 1
+
+
+def test_extensions_are_the_ones_the_capsule_was_built_with():
+    given = {"x-own": {"n": 1}}
+    capsule = Capsule(**{**BASE, "extensions": given})
+    given["operator"] = given["x-own"]["n"] = "someone else"
+    assert capsule.seal()["x-own"] == {"n": 1} and capsule.seal()["operator"] == BASE["operator"]
+    capsule.extensions["operator"] = "someone else"
+    with pytest.raises(InvariantError, match="operator"):
+        capsule.seal()
+
+
+@pytest.mark.parametrize("fields,said", [
+    ({"effect": {"status": "planned", "response_digest": None}}, "response_digest"),
+    ({"effect": {"status": "dispatched", "effect_attestation": "gate_executed", "response_digest": "a" * 64}},
+     "response_digest"),
+    ({"disposition": {"decision": "accept", "approver": "policy", "human_disposed": False, "expiry_policy": None}},
+     "expiry_policy"),
+    ({"disposition": {"decision": "deferred", "approver": "policy", "human_disposed": False, "expiry_policy": "bad"}},
+     "expiry_policy"),
+    ({"constraints": [{"id": "caps"}]}, "result"),
+    ({"constraints": [{"result": "pass"}]}, "id"),
+])
+def test_a_member_the_draft_rules_out_is_refused(fields, said):
+    with pytest.raises(InvariantError, match=said):
+        _parse(**fields)
+
+
+def test_nesting_beyond_the_readers_limit_is_refused():
+    def nested(levels):
+        value: object = 1
+        for _ in range(levels):
+            value = [value]
+        return value
+
+    # The Capsule itself is one level.
+    assert _parse(**{"x-own": nested(127)}).seal()["x-own"] == nested(127)
+    for levels in (128, 1100):
+        with pytest.raises(InvariantError, match="nested"):
+            _parse(**{"x-own": nested(levels)})
+    with pytest.raises(InvariantError, match="nested"):
+        _parse(model_attestation={"compute_attestation": {"x": nested(1100)}})
+
+
+def test_a_read_only_mapping_seals():
+    retention = MappingProxyType({"declarant": "o", "retained_until": "2027-01-01T00:00:00Z"})
+    cited = ReferenceEntry("receipt", "SHA-256", "6" * 64, retention=retention)
+    assert Capsule(**BASE, references=(cited,)).seal()["references"][0]["retention"] == dict(retention)
+
+
+# ---- seal() refuses what its own verifier refuses --------------------------
+
+DIGEST = "a" * 64
+
+
+@pytest.mark.parametrize("fields,finding", [
+    ({"action_type": "maybe"}, "action_type"),
+    ({"assurance": AssuranceBlock("anchored", "not_applicable", "standalone")}, "assurance_overclaim"),
+    ({"assurance": AssuranceBlock("self_attested", "confirmed", "standalone")}, "assurance_overclaim"),
+    ({"assurance": AssuranceBlock("self_attested", "not_applicable", "standalone", "full_bilateral"),
+      "cross_party": CrossParty(initiator_ref=DIGEST)}, "assurance_overclaim"),
+    ({"references": (ReferenceEntry("receipt", "SHA-256", DIGEST, retention={"declarant": "o"}),)}, "retention"),
+    ({"disposition": Disposition(decision="accept", approver="policy", human_disposed=False, verdict_class="errored")},
+     "errored_effect_unknown"),
+])
+def test_seal_refuses_what_does_not_verify(fields, finding):
+    with pytest.raises(InvariantError, match=finding):
+        Capsule(**{**BASE, **fields}).seal()
+
+
+def test_a_deferral_with_an_expiry_seals():
+    disposition = Disposition(decision="deferred", approver="human", human_disposed=True,
+                              expiry_policy=ExpiryPolicy(ttl_seconds=60, on_expiry="expired"))
+    effect = EffectRecord(status="planned", request_digest=DIGEST)
+    assert Capsule(**BASE, disposition=disposition, effect=effect).seal()["disposition"]["expiry_policy"]
