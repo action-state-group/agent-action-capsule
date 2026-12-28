@@ -42,6 +42,9 @@ func verifyRecord(record checkpoint.Record, trusted []checkpoint.TrustedSigner) 
 	return err
 }
 
+// exactNames reads a claim by its exact name only, as witness does.
+var exactNames, _ = cbor.DecOptions{FieldNameMatching: cbor.FieldNameMatchingCaseSensitive}.DecMode()
+
 // parseCheckpoint is witness.ParseSignedCheckpointWithKeys, reading the draft
 // -01 form by the named read too.
 func parseCheckpoint(statement []byte, trusted []checkpoint.TrustedSigner) (witness.SignedCheckpoint, error) {
@@ -63,7 +66,7 @@ func parseCheckpoint(statement []byte, trusted []checkpoint.TrustedSigner) (witn
 	var claims struct {
 		IssuedAt string `cbor:"issued_at"`
 	}
-	if err := cbor.Unmarshal(message.Payload, &claims); err != nil || claims.IssuedAt == "" {
+	if err := exactNames.Unmarshal(message.Payload, &claims); err != nil || claims.IssuedAt == "" {
 		return witness.SignedCheckpoint{}, fmt.Errorf("checkpoint issued_at is unreadable")
 	}
 	return witness.SignedCheckpoint{

@@ -524,6 +524,30 @@ def props(form="PASS", signature="PASS", set_registered="PASS", request="PASS", 
 MALFORMED = props("FAIL", "NOT_CHECKED", "NOT_CHECKED", "NOT_CHECKED", "NOT_CHECKED")
 
 
+# agent-action-capsule#1232: the checkpoint of "no-member" signed again with a further claim
+# ISSUED_AT: 2020-01-01T00:00:00Z. The signer is a test key, the Ed25519 seed SHA-256 of
+# "agent-action-capsule issue 1232: test key".
+ISSUED_AT_KEY_ID = "000bb8d5398848542bd2e01a1fd68bf0116cf82d51b2e9504ad89292dccbcb9e"
+ISSUED_AT_COSE = {
+    "current": (
+    "0oRYcqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCAAC7jVOYhIVCvS4Bof1ovwEWz4LVGy6VBK2JKS3MvL"
+    "ng-iAXJsb2c6c3RyaWN0LXZlY3RvcnMCcmxvZzpzdHJpY3QtdmVjdG9yc6BYxqdka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6"
+    "ZQRpSVNTVUVEX0FUdDIwMjAtMDEtMDFUMDA6MDA6MDBaaWlzc3VlZF9hdHQyMDI2LTEwLTE1VDAwOjAwOjAwWmlwcmV2X3NpemUA"
+    "amNvbW1pdG1lbnRYQC1LdEMl8GsBicMfcAYOAGmqCZgQuRfgyJKnTTrs3iMOZhYLIUnv4KbclJiUlbPox3isHQzPFw_JcxhkaXVe"
+    "zCRvcHJldl9jb21taXRtZW50QFhA-b-RkvarcjPAhskzFg0M9YlF6uVrjq_V57zI-PRYXl_OpUDTpgjll5_au0trHKh1oknvt9Yg"
+    "Y3Y-1mNhKVO9Bw"
+    ),
+    "earlier": (
+    "0oRYcqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCAAC7jVOYhIVCvS4Bof1ovwEWz4LVGy6VBK2JKS3MvL"
+    "ng-iAXJsb2c6c3RyaWN0LXZlY3RvcnMCcmxvZzpzdHJpY3QtdmVjdG9yc6BYy6dka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6"
+    "ZQRpSVNTVUVEX0FUdDIwMjAtMDEtMDFUMDA6MDA6MDBaaWlzc3VlZF9hdHQyMDI2LTEwLTE1VDAwOjAwOjAwWmlwcmV2X3NpemUA"
+    "amNvbW1pdG1lbnRYRYJYIC1LdEMl8GsBicMfcAYOAGmqCZgQuRfgyJKnTTrs3iMOWCBmFgshSe_gptyUmJSVs-jHeKwdDM8XD8lz"
+    "GGRpdV7MJG9wcmV2X2NvbW1pdG1lbnRAWEBG8Rv96qdaogF24Mh78l93OQ46anzk3ElLH6D7MjDBure_mhVpo6guJd84HJTrzB48"
+    "lDcNjo4lz7Nm_0x6cxgA"
+    ),
+}
+
+
 def coverage_cases() -> list[dict]:
     records = [strict.signed(strict.capsule(f"coverage-{i}")) for i in range(1, 4)]
     base = strict.bundle_over(records)
@@ -700,6 +724,12 @@ def coverage_cases() -> list[dict]:
         cases.append(coverage_case(case_id, f"A carried record is in a category declared {status}: not a "
                                    "contradiction.", with_member(signed_six), "VALID", props(),
                                    **{**full, "record_categories": {**assigned, ids[0]: category}}))
+    for form, cose in ISSUED_AT_COSE.items():
+        resigned = copy.deepcopy(base)
+        resigned["checkpoint"].update(key_id=ISSUED_AT_KEY_ID, cose=cose)
+        cases.append(coverage_case(
+            f"checkpoint-claim-issued-at-case-{form}", f"A {form}-form checkpoint that also signs a claim ISSUED_AT: "
+            "the time is that of the claim named exactly issued_at.", resigned, "VALID", None, **full))
     return cases
 
 
