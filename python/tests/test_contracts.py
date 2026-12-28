@@ -4,6 +4,7 @@ import pytest
 
 from agent_action_capsule import (
     AssuranceBlock,
+    ConstraintRecord,
     Disposition,
     EffectRecord,
     ExpiryPolicy,
@@ -94,3 +95,42 @@ def test_derive_effect_mode_confirmed_needs_response():
 
 def test_derive_effect_mode_no_effect():
     assert derive_effect_mode(None) == "not_applicable"
+
+
+# ---- values outside the draft's sets are refused at construction -----------
+
+def test_effect_status_is_one_of_the_five():
+    with pytest.raises(InvariantError, match="status MUST be one of"):
+        EffectRecord(status="bogus")
+
+
+def test_failed_is_not_a_verdict_class():
+    with pytest.raises(InvariantError, match="never a verdict_class"):
+        Disposition(decision="accept", approver="policy", verdict_class="failed")
+
+
+@pytest.mark.parametrize("value", ["true", 1, None])
+def test_human_disposed_is_a_boolean(value):
+    with pytest.raises(InvariantError, match="boolean"):
+        Disposition(decision="accept", approver="human", human_disposed=value)
+
+
+def test_expiry_policy_needs_a_deferral():
+    with pytest.raises(InvariantError, match="deferral"):
+        Disposition(decision="accept", approver="policy", expiry_policy=ExpiryPolicy(60, "expired"))
+
+
+@pytest.mark.parametrize("name", ["caps", "verify_before_dispatch", "com.example.margin_floor", "https://example.com/c/1",
+                                  "org.example/limits/1.0.0", "agent_action_capsule.verify", "urn:example:cap"])
+def test_constraint_names_accepted(name):
+    assert ConstraintRecord(id=name, result="pass", check_type=name, method=name).id == name
+
+
+@pytest.mark.parametrize("name", ["", "Caps", "two words", "trailing_", "a__b", "9lives", None, 3, "caps\n",
+                                  "bad/name", "/name", ".name", "com..name", "a.b c", "https:", "com.example."])
+def test_constraint_names_refused(name):
+    with pytest.raises(InvariantError, match="constraint.id"):
+        ConstraintRecord(id=name, result="pass")
+    if name is not None:
+        with pytest.raises(InvariantError, match="constraint.method"):
+            ConstraintRecord(id="caps", result="pass", method=name)

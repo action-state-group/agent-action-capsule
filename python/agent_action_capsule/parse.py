@@ -9,10 +9,16 @@ producer/round-trip path, as distinct from ``verify()`` which never raises.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields, replace
 from typing import Any
 
-from .canonical import CANONICALIZATION_JCS, compute_capsule_id
+from .canonical import (
+    CANONICALIZATION_JCS,
+    MAX_NESTING_DEPTH,
+    NestingTooDeepError,
+    compute_capsule_id,
+    jcs,
+)
 from .contracts import (
     AssuranceBlock,
     Chain,
@@ -32,6 +38,18 @@ from .contracts import (
 __all__ = ["Capsule", "parse_capsule"]
 
 
+def _plain(v: Any, depth: int = 0) -> Any:
+    """``v`` copied, with every mapping in it as a dict, the only JSON object
+    ``jcs`` takes."""
+    if isinstance(v, (Mapping, list)) and depth >= MAX_NESTING_DEPTH:
+        raise NestingTooDeepError(f"nested more than {MAX_NESTING_DEPTH} levels deep")
+    if isinstance(v, Mapping):
+        return {k: _plain(x, depth + 1) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_plain(x, depth + 1) for x in v]
+    return v
+
+
 def _block_to_dict(obj: Any) -> dict:
     """Dataclass -> dict, dropping members whose value is None."""
     out: dict[str, Any] = {}
@@ -41,8 +59,17 @@ def _block_to_dict(obj: Any) -> dict:
             continue
         if isinstance(v, (ExpiryPolicy, LogCoordinates, ReferenceEntry)):
             v = _block_to_dict(v)
-        out[f.name] = v
+        out[f.name] = _plain(v)
     return out
+
+
+def _holds(given: Any, typed: Any) -> bool:
+    """Whether ``given`` says all that ``typed`` says, and at most adds members."""
+    if isinstance(given, dict) and isinstance(typed, dict):
+        return all(k in given and _holds(given[k], v) for k, v in typed.items())
+    if isinstance(given, list) and isinstance(typed, list):
+        return len(given) == len(typed) and all(map(_holds, given, typed))
+    return jcs(given) == jcs(typed)
 
 
 @dataclass(frozen=True)
@@ -75,6 +102,16 @@ class Capsule:
     model_attestation: ModelAttestation | None = None
     self_reported_reasoning: SelfReportedReasoning | None = None
     canonicalization_id: str | None = None
+    epoch_id: str | None = None
+    decision_id: str | None = None
+    # Members this class does not name, such as a profile's own top-level ones.
+    # They are part of the committed bytes, so ``seal()`` writes them as given.
+    extensions: Mapping[str, Any] | None = None
+    # From parse_capsule: a named member that its typed form does not hold in full
+    # (an unknown name inside it, a null, an empty array), as name -> (the JCS bytes
+    # of that typed form, a copy of the member as given). Written as given for as long
+    # as the form has the same bytes.
+    _given: Mapping[str, tuple[bytes | None, Any]] = field(default_factory=dict, repr=False, hash=False)
 
     def __post_init__(self) -> None:
         from .contracts import NEVER_DISPATCH_VERDICT_CLASSES
@@ -87,6 +124,10 @@ class Capsule:
             raise InvariantError(
                 "format_version '4' REQUIRES canonicalization_id='jcs' (§5.1)"
             )
+
+        if self.extensions is not None:
+            object.__setattr__(self, "extensions", _plain(self.extensions))
+        self._check_extensions()
 
         if self.disposition is not None and self.effect is not None:
             vc = self.disposition.verdict_class
@@ -116,6 +157,11 @@ class Capsule:
                         "never redundantly in references"
                     )
 
+    def _check_extensions(self) -> None:
+        named = sorted(set(self.extensions or ()) & _NAMED_MEMBERS)
+        if named:
+            raise InvariantError(f"extensions MUST NOT hold a member this class names: {named}")
+
     def to_dict(self) -> dict:
         """The envelope as a JSON object (without capsule_id)."""
         out: dict[str, Any] = {
@@ -129,6 +175,10 @@ class Capsule:
         }
         if self.canonicalization_id is not None:
             out["canonicalization_id"] = self.canonicalization_id
+        if self.epoch_id is not None:
+            out["epoch_id"] = self.epoch_id
+        if self.decision_id is not None:
+            out["decision_id"] = self.decision_id
         if self.domain is not None:
             out["domain"] = self.domain
         if self.provenance is not None:
@@ -153,11 +203,27 @@ class Capsule:
             out["chain"] = _block_to_dict(self.chain)
         if self.cross_party is not None:
             out["cross_party"] = _block_to_dict(self.cross_party)
+        for name, (typed, given) in self._given.items():
+            now = jcs(out[name]) if name in out else None
+            if now == typed:
+                out[name] = _plain(given)
+            elif now is not None and typed is not None:
+                raise InvariantError(
+                    f"{name} was changed, and as parsed it holds members that its typed form does not; "
+                    "build the Capsule from a dict that has the change"
+                )
+        self._check_extensions()
+        out.update(_plain(self.extensions or {}))
         return out
 
     def seal(self) -> dict:
         """Return the full Capsule dict with ``capsule_id`` computed over the
-        canonical capsule form (§5.1)."""
+        canonical capsule form (§5.1). Raises InvariantError when the Capsule
+        would fail Class 1 verification, claims an assurance mode its own
+        bytes do not support (§5.3), or is ``errored`` without an ``effect``,
+        which a verifier reports and a producer MUST NOT write (§5.4.2)."""
+        from .verify import verify
+
         body = self.to_dict()
         cid = compute_capsule_id(body)
         # capsule_id is excluded from its own digest; place it on the sealed dict.
@@ -165,7 +231,15 @@ class Capsule:
         for k, v in body.items():
             if k not in sealed:
                 sealed[k] = v
+        for finding in verify(sealed).findings:
+            if finding.severity == "error" or finding.code in ("assurance_overclaim", "errored_effect_unknown"):
+                raise InvariantError(f"{finding.code}: {finding.detail}")
         return sealed
+
+
+_NAMED_MEMBERS = frozenset(f.name for f in fields(Capsule) if f.name != "_given") | {
+    "capsule_id", "signature", "key_id", "digest_alg",
+}
 
 
 def _block(d: Mapping[str, Any], key: str) -> Mapping[str, Any] | None:
@@ -188,9 +262,17 @@ def _block(d: Mapping[str, Any], key: str) -> Mapping[str, Any] | None:
 
 def parse_capsule(d: Mapping[str, Any]) -> Capsule:
     """Strictly build typed carriers from a Capsule dict. Raises InvariantError on
-    a non-conforming Capsule (the producer/round-trip path)."""
+    a non-conforming Capsule (the producer/round-trip path).
+
+    Every member is kept, so ``seal()`` gives the same capsule_id. Unknown
+    top-level members are in ``Capsule.extensions``. A block that holds more than
+    its typed form is kept as given, and can be removed but not changed."""
     if not isinstance(d, Mapping):
         raise InvariantError("Capsule must be a JSON object")
+    try:
+        d = _plain(d)
+    except NestingTooDeepError as exc:
+        raise InvariantError(f"the Capsule is {exc}") from exc
     for fld in ("spec_version", "format_version", "action_id", "action_type", "operator", "developer", "timestamp"):
         if not isinstance(d.get(fld), str):
             raise InvariantError(f"{fld} is REQUIRED and MUST be a string (§5.1)")
@@ -206,6 +288,8 @@ def parse_capsule(d: Mapping[str, Any]) -> Capsule:
         # Without this guard, EffectRecord(**...) below raises a bare TypeError
         # (missing positional 'status') instead of a structured InvariantError.
         raise InvariantError("effect.status is REQUIRED when an effect is present (§5.2)")
+    if eff and eff["status"] in ("planned", "dispatched") and "response_digest" in eff:
+        raise InvariantError(f"effect.response_digest MUST be absent when status is {eff['status']!r} (§5.2)")
     effect = EffectRecord(**{k: eff.get(k) for k in (
         "status", "type", "request_digest", "response_digest", "external_ref",
         "irreversibility_class", "effect_attestation") if k in eff}) if eff else None
@@ -224,12 +308,16 @@ def parse_capsule(d: Mapping[str, Any]) -> Capsule:
         for req in ("decision", "human_disposed"):
             if req not in dis:
                 raise InvariantError(f"disposition.{req} is REQUIRED (§5.4)")
-        ep = dis.get("expiry_policy")
-        expiry = ExpiryPolicy(ttl_seconds=ep.get("ttl_seconds"), on_expiry=ep.get("on_expiry")) if isinstance(ep, Mapping) else None
+        expiry = None
+        if "expiry_policy" in dis:
+            ep = dis["expiry_policy"]
+            if not isinstance(ep, dict) or dis["decision"] != "deferred":
+                raise InvariantError("disposition.expiry_policy MUST be an object, on a deferral only (§5.4)")
+            expiry = ExpiryPolicy(ttl_seconds=ep.get("ttl_seconds"), on_expiry=ep.get("on_expiry"))
         disposition = Disposition(
             decision=dis.get("decision"),
             approver=dis.get("approver"),
-            human_disposed=bool(dis.get("human_disposed", False)),
+            human_disposed=dis["human_disposed"],
             authority=dis.get("authority"),
             verdict_class=dis.get("verdict_class"),
             reason_digest=dis.get("reason_digest"),
@@ -288,6 +376,9 @@ def parse_capsule(d: Mapping[str, Any]) -> Capsule:
         for c in cons:
             if not isinstance(c, Mapping):
                 raise InvariantError("each constraint MUST be a JSON object (§8.1)")
+            for req in ("id", "result"):
+                if req not in c:
+                    raise InvariantError(f"constraints[].{req} is REQUIRED (§8.1)")
         constraints = tuple(
             ConstraintRecord(**{k: c.get(k) for k in (
                 "id", "result", "severity", "blocking", "check_type", "method", "evidence_digest") if k in c})
@@ -325,6 +416,7 @@ def parse_capsule(d: Mapping[str, Any]) -> Capsule:
                 digest_alg=r.get("digest_alg"),
                 digest=r.get("digest"),
                 citation_purpose=r.get("citation_purpose"),
+                retention=r.get("retention"),
                 log_coordinates=log_coordinates,
             ))
         references = tuple(entries)
@@ -359,7 +451,11 @@ def parse_capsule(d: Mapping[str, Any]) -> Capsule:
     if provenance is not None and not isinstance(provenance, str):
         raise InvariantError("provenance MUST be a string when present (§-02)")
 
-    return Capsule(
+    for fld in ("epoch_id", "decision_id"):
+        if fld in d and not isinstance(d[fld], str):
+            raise InvariantError(f"{fld} MUST be a string when present (§5.1)")
+
+    capsule = Capsule(
         spec_version=d["spec_version"], format_version=d["format_version"],
         action_id=d["action_id"], action_type=d["action_type"], operator=d["operator"],
         developer=d["developer"], timestamp=d["timestamp"],
@@ -369,4 +465,20 @@ def parse_capsule(d: Mapping[str, Any]) -> Capsule:
         cross_party=cross_party, constraints=constraints, references=references,
         model_attestation=model_attestation,
         self_reported_reasoning=self_reported_reasoning,
+        epoch_id=d.get("epoch_id"), decision_id=d.get("decision_id"),
     )
+    named = capsule.to_dict()
+    kept = {}
+    for name in _NAMED_MEMBERS & d.keys() - {"capsule_id", "signature", "key_id"}:
+        try:
+            if name in named and not _holds(d[name], named[name]):
+                raise InvariantError(f"{name} would be sealed with another value than the one given (§3)")
+            typed = jcs(named[name]) if name in named else None
+            if typed != jcs(d[name]):
+                kept[name] = (typed, _plain(d[name]))
+        except (TypeError, ValueError) as exc:
+            if isinstance(exc, InvariantError):
+                raise
+            raise InvariantError(f"{name} cannot be sealed: {exc}") from exc
+    extensions = {k: v for k, v in d.items() if k not in _NAMED_MEMBERS}
+    return replace(capsule, extensions=extensions or None, _given=kept)
