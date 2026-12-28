@@ -1123,14 +1123,14 @@ fn verify_indexed(
 }
 
 /// Whether `value` is an RFC 3339 date-time: a calendar date in years 0000 to
-/// 9999, any offset or fraction, second 60 allowed for a leap second at any
-/// minute, as the interop profile's readers allow it.
+/// 9999, any offset or fraction, second 60 only where a leap second can be: the
+/// last minute of a month in UTC (RFC 3339 section 5.7).
 fn is_rfc3339(value: &str) -> bool {
     // The two-digit number at `at`, when both bytes are ASCII digits.
-    fn two(b: &[u8], at: usize) -> Option<u32> {
+    fn two(b: &[u8], at: usize) -> Option<i32> {
         match b.get(at..at + 2)? {
             [a @ b'0'..=b'9', b @ b'0'..=b'9'] => {
-                Some(u32::from(a - b'0') * 10 + u32::from(b - b'0'))
+                Some(i32::from(a - b'0') * 10 + i32::from(b - b'0'))
             }
             _ => None,
         }
@@ -1153,9 +1153,15 @@ fn is_rfc3339(value: &str) -> bool {
             zone = &fraction[digits..];
         }
         let offset = match zone {
-            b"Z" | b"z" => true,
-            [b'+' | b'-', _, _, b':', _, _] => two(zone, 1)? <= 23 && two(zone, 4)? <= 59,
-            _ => false,
+            b"Z" | b"z" => 0,
+            [sign @ (b'+' | b'-'), _, _, b':', _, _] => {
+                let (hours, minutes) = (two(zone, 1)?, two(zone, 4)?);
+                if hours > 23 || minutes > 59 {
+                    return None;
+                }
+                (hours * 60 + minutes) * if *sign == b'-' { -1 } else { 1 }
+            }
+            _ => return None,
         };
         let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
         let days = match month {
@@ -1165,7 +1171,14 @@ fn is_rfc3339(value: &str) -> bool {
             _ => 31,
         };
         let date = (1..=12).contains(&month) && (1..=days).contains(&day);
-        Some(separators && offset && date && hour <= 23 && minute <= 59 && second <= 60)
+        let second_exists = second < 60
+            || second == 60
+                && match hour * 60 + minute - offset {
+                    1439 => day == days,
+                    -1 => day == 1, // 23:59 UTC on the day before
+                    _ => false,
+                };
+        Some(separators && date && hour <= 23 && minute <= 59 && second_exists)
     }
     parse(value.as_bytes()).unwrap_or(false)
 }

@@ -1020,12 +1020,12 @@ const PROVENANCE_BACKFILLED_FIELDS = [
 
 /**
  * Whether `value` is an RFC 3339 date-time: a calendar date in years 0000 to
- * 9999, any offset or fraction, second 60 allowed for a leap second at any
- * minute, as the interop profile's readers allow it.
+ * 9999, any offset or fraction, second 60 only where a leap second can be: the
+ * last minute of a month in UTC (RFC 3339 section 5.7).
  */
 function isRfc3339(value: string): boolean {
   const m =
-    /^(\d{4})-(\d\d)-(\d\d)[Tt](\d\d):(\d\d):(\d\d)(?:\.\d+)?(?:[Zz]|[+-](\d\d):(\d\d))$/u.exec(
+    /^(\d{4})-(\d\d)-(\d\d)[Tt](\d\d):(\d\d):(\d\d)(?:\.\d+)?(?:[Zz]|([+-]\d\d):(\d\d))$/u.exec(
       value,
     );
   if (m === null) return false;
@@ -1045,16 +1045,27 @@ function isRfc3339(value: string): boolean {
   // year below 100 as written.
   const last = new Date(0);
   last.setUTCFullYear(year, month, 0);
+  const lastDay = last.getUTCDate();
+  if (
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > lastDay ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 60 ||
+    Math.abs(offsetHour) > 23 ||
+    offsetMinute > 59
+  )
+    return false;
+  if (second < 60) return true;
+  const offset = 60 * Math.abs(offsetHour) + offsetMinute;
+  const utcMinute =
+    60 * hour + minute + (m[7]?.startsWith("-") ? offset : -offset);
   return (
-    month >= 1 &&
-    month <= 12 &&
-    day >= 1 &&
-    day <= last.getUTCDate() &&
-    hour <= 23 &&
-    minute <= 59 &&
-    second <= 60 &&
-    offsetHour <= 23 &&
-    offsetMinute <= 59
+    (utcMinute === 1439 && day === lastDay) ||
+    // 23:59 UTC on the day before.
+    (utcMinute === -1 && day === 1)
   );
 }
 

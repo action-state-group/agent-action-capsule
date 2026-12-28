@@ -1,6 +1,6 @@
 {
   "spec": "draft-mih-scitt-agent-action-capsule-05",
-  "count": 49,
+  "count": 51,
   "cases": [
     {
       "name": "pos-provenance-mode-backfilled",
@@ -153,6 +153,24 @@
       "provenance": "reference-derived"
     },
     {
+      "name": "pos-provenance-time-year-0000",
+      "kind": "positive",
+      "description": "29 February of year 0000, a leap year, and the last day of year 9999 -> verifies clean; derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "pos-provenance-time-leap-second-with-offset",
+      "kind": "positive",
+      "description": "a leap second written with an offset, east and west of UTC -> verifies clean; derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-provenance-time-second-60-at-another-minute",
+      "kind": "negative",
+      "description": "second 60 at a minute that ends no month in UTC -> provenance_mode_time_malformed, provenance_mode_time_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
       "name": "neg-provenance-time-not-a-time",
       "kind": "negative",
       "description": "two texts that are not times -> provenance_mode_time_malformed, provenance_mode_time_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
@@ -207,6 +225,30 @@
       "provenance": "reference-derived"
     },
     {
+      "name": "pos-provenance-source-ref-capsule-sha384",
+      "kind": "positive",
+      "description": "a source_ref to a Capsule by SHA-384 -> verifies clean; derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "pos-provenance-source-ref-foreign-digest",
+      "kind": "positive",
+      "description": "a source_ref of a foreign type, whose digest form that type owns -> verifies clean; derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-provenance-source-ref-capsule-digest",
+      "kind": "negative",
+      "description": "a source_ref to a Capsule whose digest has another algorithm's length -> provenance_mode_source_ref_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-provenance-source-ref-reanchor-digest",
+      "kind": "negative",
+      "description": "a source_ref to a Re-anchor Statement whose digest is upper-case hex -> provenance_mode_source_ref_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
+      "provenance": "reference-derived"
+    },
+    {
       "name": "pos-provenance-rung-sha384",
       "kind": "positive",
       "description": "time_rung 'witnessed' with a corroborates_source_time reference of a type this verifier does not know, by SHA-384 -> verifies clean; derived.provenance_time_rung is 'witnessed'.",
@@ -240,36 +282,6 @@
       "name": "neg-provenance-rung-unknown-algorithm",
       "kind": "negative",
       "description": "time_rung 'witnessed' with a corroborates_source_time reference under an algorithm the profile does not define -> provenance_time_rung_overclaim (check 9); derived.provenance_time_rung is 'self_attested'.",
-      "provenance": "reference-derived"
-    },
-    {
-      "name": "pos-provenance-time-year-0000",
-      "kind": "positive",
-      "description": "29 February of year 0000, a leap year, and the last day of year 9999 -> verifies clean; derived.provenance_time_rung is 'self_attested'.",
-      "provenance": "reference-derived"
-    },
-    {
-      "name": "pos-provenance-source-ref-capsule-sha384",
-      "kind": "positive",
-      "description": "a source_ref to a Capsule by SHA-384 -> verifies clean; derived.provenance_time_rung is 'self_attested'.",
-      "provenance": "reference-derived"
-    },
-    {
-      "name": "pos-provenance-source-ref-foreign-digest",
-      "kind": "positive",
-      "description": "a source_ref of a foreign type, whose digest form that type owns -> verifies clean; derived.provenance_time_rung is 'self_attested'.",
-      "provenance": "reference-derived"
-    },
-    {
-      "name": "neg-provenance-source-ref-capsule-digest",
-      "kind": "negative",
-      "description": "a source_ref to a Capsule whose digest has another algorithm's length -> provenance_mode_source_ref_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
-      "provenance": "reference-derived"
-    },
-    {
-      "name": "neg-provenance-source-ref-reanchor-digest",
-      "kind": "negative",
-      "description": "a source_ref to a Re-anchor Statement whose digest is upper-case hex -> provenance_mode_source_ref_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
       "provenance": "reference-derived"
     }
   ]

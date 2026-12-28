@@ -78,11 +78,25 @@ func dateTime(value string) (n []int, sign string, offset [2]int, ok bool) {
 }
 
 // IsDateTime reports whether value is an RFC 3339 date-time: a calendar date
-// in years 0000 to 9999, any offset or fraction, second 60 allowed for a leap
-// second at any minute, as the interop profile's readers allow it.
+// in years 0000 to 9999, any offset or fraction, second 60 only where a leap
+// second can be: the last minute of a month in UTC (RFC 3339 section 5.7).
 func IsDateTime(value string) bool {
-	n, _, _, ok := dateTime(value)
-	return ok && n[5] <= 60
+	n, sign, parts, ok := dateTime(value)
+	if !ok || n[5] < 60 {
+		return ok
+	}
+	offset := parts[0]*60 + parts[1]
+	if sign == "-" {
+		offset = -offset
+	}
+	lastDay := time.Date(n[0], time.Month(n[1])+1, 0, 0, 0, 0, 0, time.UTC).Day()
+	switch n[3]*60 + n[4] - offset {
+	case 1439:
+		return n[5] == 60 && n[2] == lastDay
+	case -1: // 23:59 UTC on the day before
+		return n[5] == 60 && n[2] == 1
+	}
+	return false
 }
 
 // UTCDate is the UTC calendar date of an RFC 3339 date-time with an offset,

@@ -60,6 +60,8 @@ c2be8704c5d254376debf18b2ca1d5897db14f1441cf6a090ecd57e370d17096  neg-provenance
 492342834f3aac18de9dcc91e6492d1329a1a6dcffcc7d1a48274462953d457b  neg-provenance-time-offset-out-of-range/input.json
 b4aa995346f00869d4d402314dcdf3947df06f4029acd0c33294bb373ad49fcf  neg-provenance-time-other-digits/expected.json
 ff8a0ada8f7dca96f647bfebe16fc289243edb233f607f3059a64b5e4dbff548  neg-provenance-time-other-digits/input.json
+4b7a5fc3f5ac868c299838c12f51c21451e36bdd0ab36e6ff1898cee8be4fcb3  neg-provenance-time-second-60-at-another-minute/expected.json
+d20ee5b9913472664a617533b020ef367eed7f789be2197c33a53baa00c37828  neg-provenance-time-second-60-at-another-minute/input.json
 476e152d6b690e400c325cd6b821561926411edd5303afb97ceed9a2588c0f19  neg-provenance-time-space-separator/expected.json
 1c0db35954cc75b8485c262b90b9d1eb8d143ebb72c31b4e6a041847aa3fb086  neg-provenance-time-space-separator/input.json
 fe4484a6cbabb002b9bdee4c0c773dda55db8541fbf507232776ac6b1e45cad0  neg-provenance-time-trailing-text/expected.json
@@ -90,6 +92,8 @@ d28563fe0c17869acfda89f8c1ceb976b408f0ccca5e28b34b906453512fcda5  pos-provenance
 76e61ba3806f5a3454a69a27e8db15d8caf4366917fba2788850638bf4cd4055  pos-provenance-source-ref-capsule-sha384/input.json
 a007496af1316caf9637ac21a37453429b83c6fa0d03939e77ba63997ba2d071  pos-provenance-source-ref-foreign-digest/expected.json
 49c5bfffa1679b9cd26c211d2ed8a65fed61a73302606fc33fed5add67a5d2c6  pos-provenance-source-ref-foreign-digest/input.json
+5996e1c2a5df9c3e9f9e75943e844a65ac907e6d8f1f40634fcbdcbaaa34162e  pos-provenance-time-leap-second-with-offset/expected.json
+398f0256dde0c371302266d061b3368bf16a68f874174d8b90f6a50ce69756e8  pos-provenance-time-leap-second-with-offset/input.json
 1f9d85c3177b599382570839fdd7daab375923a1cbbce1df1229bf7a79b67ae1  pos-provenance-time-lower-case-and-leap-second/expected.json
 b9fdbbfc6f43e51b4464c38a55698d04a92cd9e5dfd1f579269c0866ed2ada5e  pos-provenance-time-lower-case-and-leap-second/input.json
 8a9adf20073ad2059e044f587f54d84f3865ce9d04e748d127e50c47c339f4f6  pos-provenance-time-offset-and-fraction/expected.json

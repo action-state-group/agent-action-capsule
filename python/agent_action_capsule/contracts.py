@@ -11,6 +11,7 @@ reports findings over arbitrary bytes.
 from __future__ import annotations
 
 import re
+from calendar import monthrange
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
@@ -78,27 +79,34 @@ def is_reference_digest(digest: Any, digest_alg: Any) -> bool:
 
 
 _RFC3339 = re.compile(
-    r"([0-9]{4}-[0-9]{2}-[0-9]{2})[Tt]([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]+)?(?:[Zz]|[+-]([0-9]{2}):([0-9]{2}))"
+    r"([0-9]{4}-[0-9]{2}-[0-9]{2})[Tt]([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]+)?(?:[Zz]|([+-])([0-9]{2}):([0-9]{2}))"
 )
 
 
 def is_rfc3339(v: Any) -> bool:
     """Whether ``v`` is an RFC 3339 date-time: a calendar date in years 0000 to
-    9999, any offset or fraction, second 60 allowed for a leap second at any
-    minute, as the interop profile's readers allow it."""
+    9999, any offset or fraction, second 60 only where a leap second can be: the
+    last minute of a month in UTC (RFC 3339 section 5.7)."""
     match = _RFC3339.fullmatch(v) if isinstance(v, str) else None
     if match is None:
         return False
-    day, hour, minute, second, offset_hour, offset_minute = match.groups()
+    day = match.group(1)
+    hour, minute, second = (int(match.group(n)) for n in (2, 3, 4))
+    offset_hour, offset_minute = (int(match.group(n) or 0) for n in (6, 7))
     try:
         # datetime starts at year 1; 0000 and 2000 are both leap years.
-        date.fromisoformat("2000" + day[4:] if day.startswith("0000") else day)
+        local = date.fromisoformat("2000" + day[4:] if day.startswith("0000") else day)
     except ValueError:
         return False
-    return (
-        int(hour) <= 23 and int(minute) <= 59 and int(second) <= 60
-        and int(offset_hour or 0) <= 23 and int(offset_minute or 0) <= 59
-    )
+    if hour > 23 or minute > 59 or second > 60 or offset_hour > 23 or offset_minute > 59:
+        return False
+    if second < 60:
+        return True
+    offset = offset_hour * 60 + offset_minute
+    utc_minute = hour * 60 + minute + (offset if match.group(5) == "-" else -offset)
+    last_day = monthrange(local.year, local.month)[1]
+    # 23:59 UTC on the local day, or on the day before it.
+    return (utc_minute, local.day) in ((1439, last_day), (-1, 1))
 
 
 # Effect Record reserved statuses (§5.2).

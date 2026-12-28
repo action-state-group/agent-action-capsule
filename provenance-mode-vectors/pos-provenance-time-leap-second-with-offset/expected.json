@@ -1,0 +1,15 @@
+{
+  "capsule_id_recomputed": "d2cc37b8940d16afb0ec4f19b7e5406a70f1cfb04d7c7f22f354b7306c29eb21",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone",
+    "provenance_mode": "backfilled",
+    "provenance_time_rung": "self_attested"
+  },
+  "description": "a leap second written with an offset, east and west of UTC -> verifies clean; derived.provenance_time_rung is 'self_attested'.",
+  "findings": [],
+  "kind": "positive",
+  "ok": true,
+  "provenance": "reference-derived"
+}
