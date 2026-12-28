@@ -1,7 +1,7 @@
 # CNSA 2.0 SHA-384 digest vectors
 
 These vectors exercise the CNSA 2.0 profile of
-draft-mih-scitt-agent-action-capsule-07 ("Signature algorithms"): a Capsule
+draft-mih-scitt-agent-action-capsule-08 ("Signature algorithms"): a Capsule
 that declares `digest_alg: "SHA-384"` has a 96-hex SHA-384 Capsule ID and
 SHA-384 JSON digests; its Producer Envelopes are ML-DSA-87 (-50) with a
 48-byte SHA-384 thumbprint `kid` over the 48-byte ID under the media type

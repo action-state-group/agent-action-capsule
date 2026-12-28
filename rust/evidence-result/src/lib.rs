@@ -14,7 +14,7 @@
 //! Bundle is rooted on.
 //!
 //! Decode with [`decode`], not `serde_json`'s own decoder: see
-//! [`agent_action_capsule::verify::decode_capsule_json`].
+//! [`agent_action_capsule::verify::decode_json`].
 
 mod dates;
 pub mod document;
@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::sync::OnceLock;
 
-use agent_action_capsule::verify::decode_capsule_json;
+use agent_action_capsule::verify::decode_json;
 use serde_json::{Map, Value};
 
 pub use num_bigint::BigUint;
@@ -95,8 +95,8 @@ impl std::error::Error for DecodeError {}
 /// keeping their source text, refusing invalid UTF-8, unpaired surrogate
 /// escapes, trailing data and nesting deeper than 128.
 pub fn decode(raw: &[u8]) -> Result<Value, DecodeError> {
-    let value = decode_capsule_json(raw)
-        .map_err(|e| DecodeError(format!("result is not one JSON text: {e}")))?;
+    let value =
+        decode_json(raw).map_err(|e| DecodeError(format!("result is not one JSON text: {e}")))?;
     if !value.is_object() {
         return Err(DecodeError("result must be a JSON object".into()));
     }
@@ -107,8 +107,8 @@ pub fn decode(raw: &[u8]) -> Result<Value, DecodeError> {
 /// `.records.json` sidecar of `vectors/evidence-result/`, or the records a
 /// bundle carries): one JSON array of objects, decoded as [`decode`] does.
 pub fn decode_records(raw: &[u8]) -> Result<Vec<Value>, DecodeError> {
-    let value = decode_capsule_json(raw)
-        .map_err(|e| DecodeError(format!("records are not one JSON text: {e}")))?;
+    let value =
+        decode_json(raw).map_err(|e| DecodeError(format!("records are not one JSON text: {e}")))?;
     let Value::Array(records) = value else {
         return Err(DecodeError("records must be a JSON array".into()));
     };

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## evidence-result 0.3.0 — 2026-12-28
+
+- **Breaking.** Builds with `agent-action-capsule` 0.26 (0.2.0 used 0.24). `carries_result` and `root_of` take that crate's `VerificationResult`, so a caller of them moves its own `agent-action-capsule` dependency to 0.26. A Capsule in the Bundle that 0.26 fails is failed here too.
+- `decode` and `decode_records` read as before: the last of two members with one name is kept.
+
 ## evidence-result 0.2.0 — 2026-12-26
 
 - **Breaking.** The `root` feature builds with `agent-action-capsule` 0.24 (0.1.0 used 0.22). `carries_result` and `root_of` take that crate's `VerificationResult`, so a caller of them moves its own `agent-action-capsule` dependency to 0.24.

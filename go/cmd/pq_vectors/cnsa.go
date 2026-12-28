@@ -4,7 +4,7 @@ package main
 
 // This file writes vectors/cnsa-sha384/: Capsules, Producer Envelopes and
 // re-anchor chains under the CNSA 2.0 profile's SHA-384 digests
-// (draft-mih-scitt-agent-action-capsule-07, Signature algorithms: a Capsule
+// (draft-mih-scitt-agent-action-capsule-08, Signature algorithms: a Capsule
 // declaring digest_alg "SHA-384" has a 96-hex Capsule ID and SHA-384 JSON
 // digests, its envelopes are ML-DSA-87 with a 48-byte kid over a 48-byte
 // payload under application/agent-action-capsule-id-sha384, and a typed
@@ -20,6 +20,7 @@ import (
 )
 
 const (
+	cnsaProfile       = "draft-mih-scitt-agent-action-capsule-08"
 	contentTypeSHA384 = "application/agent-action-capsule-id-sha384"
 	sha256Name        = "SHA-256"
 	sha384Name        = "SHA-384"
@@ -38,7 +39,7 @@ func GenerateCNSA() map[string][]byte {
 	}
 	files["manifest.json"] = dumpJSON(map[string]interface{}{
 		"set":     "cnsa-sha384",
-		"profile": profile,
+		"profile": cnsaProfile,
 		"corpora": map[string]string{
 			"capsule":  "capsule/vectors.json",
 			"envelope": "envelope/vectors.json",
@@ -289,7 +290,7 @@ func cnsaCapsuleCorpus() []byte {
 
 	return dumpJSON(map[string]interface{}{
 		"format_version": "1",
-		"profile":        profile + "#envelope-algs",
+		"profile":        cnsaProfile + "#envelope-algs",
 		"count":          len(cases),
 		"cases":          cases,
 	})
@@ -346,7 +347,7 @@ func cnsaEnvelopeCorpus() []byte {
 	}
 	return dumpJSON(map[string]interface{}{
 		"format_version": "1",
-		"profile":        profile + "#envelope-algs",
+		"profile":        cnsaProfile + "#envelope-algs",
 		"count":          len(cases),
 		"cases":          cases,
 	})
@@ -467,7 +468,7 @@ func cnsaRecordCorpus() []byte {
 	}
 	return dumpJSON(map[string]interface{}{
 		"format_version": "1",
-		"profile":        profile + "#envelope-algs",
+		"profile":        cnsaProfile + "#envelope-algs",
 		"count":          len(cases),
 		"cases":          cases,
 	})
@@ -593,7 +594,7 @@ func cnsaReanchorCorpus() []byte {
 	}
 	return dumpJSON(map[string]interface{}{
 		"format_version": "1",
-		"profile":        profile + "#reanchoring",
+		"profile":        cnsaProfile + "#reanchoring",
 		"trusted_keys":   trusted,
 		"count":          len(cases),
 		"cases":          cases,
@@ -603,7 +604,7 @@ func cnsaReanchorCorpus() []byte {
 const cnsaReadme = `# CNSA 2.0 SHA-384 digest vectors
 
 These vectors exercise the CNSA 2.0 profile of
-draft-mih-scitt-agent-action-capsule-07 ("Signature algorithms"): a Capsule
+draft-mih-scitt-agent-action-capsule-08 ("Signature algorithms"): a Capsule
 that declares ` + "`digest_alg: \"SHA-384\"`" + ` has a 96-hex SHA-384 Capsule ID and
 SHA-384 JSON digests; its Producer Envelopes are ML-DSA-87 (-50) with a
 48-byte SHA-384 thumbprint ` + "`kid`" + ` over the 48-byte ID under the media type
