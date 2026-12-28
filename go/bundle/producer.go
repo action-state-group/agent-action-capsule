@@ -880,6 +880,9 @@ func completenessBlock(records []map[string]interface{}, checked checkedOptions,
 // capsule_id preimage).
 func decodeRecord(capsuleID string, stored StoredRecord, keys []cosekey.Key) (map[string]interface{}, error) {
 	value, err := decodeJSONText(stored.Capsule)
+	if err == nil {
+		err = canonical.CheckMemberNames(stored.Capsule, value)
+	}
 	if err != nil {
 		return nil, refuse("record %s: the stored capsule is not a JSON object (%v)", capsuleID, err)
 	}

@@ -13,7 +13,7 @@
 use crate::canonical::{
     compute_capsule_id, float_paths_limited, unsafe_int_paths_limited, CanonicalError,
 };
-use crate::references::{is_reference_digest, reference_findings};
+use crate::references::{digest_form_error, is_reference_digest, reference_findings};
 use crate::registries::{Registries, DOMAIN_VALUES, PROVENANCE_VALUES};
 use serde_json::{Map, Value};
 use std::cell::RefCell;
@@ -464,6 +464,13 @@ pub use crate::json::DecodeError;
 /// the last of two members with one name: that is an error here, at any depth.
 pub fn decode_capsule_json(data: &[u8]) -> Result<Value, DecodeError> {
     crate::json::decode_no_duplicates(data)
+}
+
+/// Decodes JSON text that is not a Capsule, such as an Evidence Result, as
+/// [`decode_capsule_json`] does, but keeps the last of two members with one
+/// name.
+pub fn decode_json(data: &[u8]) -> Result<Value, DecodeError> {
+    crate::json::decode(data)
 }
 
 /// Runs Class 1 verification (§6) over one Capsule against the authoritative
@@ -1228,6 +1235,16 @@ fn provenance_mode_findings(
                                 "error",
                             ));
                         }
+                    }
+                    if let Some(error) = digest_form_error(source_ref) {
+                        findings.push(mkf(
+                            "provenance_mode_source_ref_malformed",
+                            &format!(
+                                "provenance_mode.source_ref.{error} (§5.3(bis) Provenance mode)"
+                            ),
+                            Some(9),
+                            "error",
+                        ));
                     }
                 }
                 Some(_) => findings.push(mkf(

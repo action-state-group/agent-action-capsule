@@ -10,7 +10,7 @@
 //!
 //! [`decode_no_duplicates`], which reads Capsules and the policy file, refuses
 //! an object that holds one member name twice; [`decode`], which reads Bundle
-//! fragments and receipts, keeps the last value, as Go and Python do there.
+//! fragments, receipts and Evidence Results, keeps the last value, as Go and Python do there.
 //! Input that is not UTF-8, unpaired surrogate escapes, and nesting deeper than 128
 //! are rejected.
 
@@ -63,7 +63,6 @@ impl fmt::Display for DecodeError {
 impl std::error::Error for DecodeError {}
 
 /// Decodes one JSON value; only whitespace may follow it.
-#[allow(dead_code)] // read with the bundle, witness and settlement features
 pub(crate) fn decode(data: &[u8]) -> Result<Value, DecodeError> {
     decode_with(data, false)
 }

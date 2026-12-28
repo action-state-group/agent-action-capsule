@@ -35,6 +35,27 @@ export function isReferenceDigest(
   );
 }
 
+/**
+ * What a typed digest of an artifact type this document declares lacks: the
+ * length its `digest_alg` fixes, in lower-case hex. Undefined for a foreign
+ * type, and for a `digest_alg` this document does not define, which names a
+ * different target (Digest as identity), not a malformed entry.
+ */
+export function digestFormError(
+  ref: Readonly<Record<string, ParsedJson>>,
+): string | undefined {
+  const length = DIGEST_HEX_LENGTHS.get(ref.digest_alg);
+  if (
+    (ref.type !== CAPSULE_TYPE && ref.type !== REANCHOR_TYPE) ||
+    length === undefined ||
+    typeof ref.digest !== "string" ||
+    ref.digest === "" ||
+    isReferenceDigest(ref.digest, ref.digest_alg)
+  )
+    return undefined;
+  return `digest MUST be ${length} lowercase hex for ${ref.type}/${String(ref.digest_alg)}`;
+}
+
 /** Draft-04 §5.5.5 structural checks. No target or inclusion proof is resolved. */
 /** String-typed members of a references[] entry's retention object (§5.5.5). */
 const RETENTION_STRING_MEMBERS = [
@@ -129,21 +150,10 @@ export function referenceFindings(
     // CPB digest contexts include artifact type and algorithm. Hex equality
     // alone does not identify the same target across different contexts.
 
-    // A digest_alg this document does not define names a different target
-    // (Digest as identity), not a malformed entry.
     const declared = ref.type === CAPSULE_TYPE || ref.type === REANCHOR_TYPE;
-    const hexLength = DIGEST_HEX_LENGTHS.get(ref.digest_alg);
-    if (
-      wellFormed &&
-      declared &&
-      hexLength !== undefined &&
-      !isReferenceDigest(ref.digest, ref.digest_alg)
-    )
-      add(
-        "reference_malformed",
-        `${path}.digest MUST be ${hexLength} lowercase hex for ${String(ref.type)}/${String(ref.digest_alg)} (§5.5.5)`,
-        1,
-      );
+    const formError = digestFormError(ref);
+    if (formError !== undefined)
+      add("reference_malformed", `${path}.${formError} (§5.5.5)`, 1);
     if (ref.type === CAPSULE_TYPE && ref.digest_alg === "SHA-256") {
       if (
         typeof parent === "string" &&

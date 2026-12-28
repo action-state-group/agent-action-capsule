@@ -1114,6 +1114,13 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 						})
 					}
 				}
+				if formError := digestFormError(sourceRef); formError != "" {
+					findings = append(findings, Finding{
+						Code:     "provenance_mode_source_ref_malformed",
+						Detail:   fmt.Sprintf("provenance_mode.source_ref.%s (§5.3(bis) Provenance mode)", formError),
+						Severity: "error", Check: mkCheck(9),
+					})
+				}
 			} else if sourceRefPresent {
 				findings = append(findings, Finding{
 					Code:     "provenance_mode_source_ref_malformed",

@@ -1,0 +1,15 @@
+{
+  "capsule_id_recomputed": "eb46d751f4a0773a63ac0a2b9e99ecc53dd007378379cd212a918bf9e3f86ffa",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone",
+    "provenance_mode": "backfilled",
+    "provenance_time_rung": "self_attested"
+  },
+  "description": "a source_ref of a foreign type, whose digest form that type owns -> verifies clean; derived.provenance_time_rung is 'self_attested'.",
+  "findings": [],
+  "kind": "positive",
+  "ok": true,
+  "provenance": "reference-derived"
+}

@@ -285,6 +285,11 @@ def build_provenance_form_cases() -> list[dict]:
                         for t, a, d in entries],
         )
 
+    def source(name: str, what: str, *typed_digest: str, bad: bool) -> dict:
+        ref = dict(zip(("type", "digest_alg", "digest"), typed_digest))
+        return case(name, "a source_ref " + what, ["provenance_mode_source_ref_malformed"] * bad,
+                    rung="self_attested", source_ref=ref)
+
     good, stamp = "2026-09-22T00:00:00Z", "x-witnessed-timestamp"
     return [
         times("pos-provenance-time-offset-and-fraction", "times with an offset and with a fraction",
@@ -306,6 +311,14 @@ def build_provenance_form_cases() -> list[dict]:
         times("neg-provenance-time-trailing-text", "imported_at ends in a line feed", "2026-01-01T00:00:00Z", good + "\n", 1),
         times("neg-provenance-time-other-digits", "source_asserted_at is written in Arabic-Indic digits",
               "2026-01-01T00:00:00Z".translate({ord(str(n)): 0x660 + n for n in range(10)}), good, 1),
+        source("pos-provenance-source-ref-capsule-sha384", "to a Capsule by SHA-384",
+               "agent-action-capsule", "SHA-384", "3" * 96, bad=False),
+        source("pos-provenance-source-ref-foreign-digest", "of a foreign type, whose digest form that type owns",
+               "x-external-ledger-entry", "SHA-256", "entry-7", bad=False),
+        source("neg-provenance-source-ref-capsule-digest", "to a Capsule whose digest has another algorithm's length",
+               "agent-action-capsule", "SHA-384", "3" * 64, bad=True),
+        source("neg-provenance-source-ref-reanchor-digest", "to a Re-anchor Statement whose digest is upper-case hex",
+               "agent-action-capsule-reanchor", "SHA-256", "A" * 64, bad=True),
         witnessed("pos-provenance-rung-sha384", "of a type this verifier does not know, by SHA-384", True,
                   ("example-timestamp", "SHA-384", "7" * 96)),
         witnessed("pos-provenance-rung-second-reference", "that is malformed and one that is not", True,

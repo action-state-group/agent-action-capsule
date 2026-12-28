@@ -33,6 +33,19 @@ pub(crate) fn is_reference_digest(digest: &str, digest_alg: &str) -> bool {
             .all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// What a typed digest of an artifact type this document declares lacks: the
+/// length its `digest_alg` fixes, in lower-case hex. `None` for a foreign type,
+/// and for a `digest_alg` this document does not define, which names a
+/// different target (Digest as identity), not a malformed entry.
+pub(crate) fn digest_form_error(reference: &Map<String, Value>) -> Option<String> {
+    let text = |field: &str| reference.get(field).and_then(Value::as_str).unwrap_or("");
+    let (ref_type, digest_alg, digest) = (text("type"), text("digest_alg"), text("digest"));
+    let length = digest_hex_length(digest_alg)?;
+    let declared = ref_type == CAPSULE_TYPE || ref_type == REANCHOR_TYPE;
+    (declared && !digest.is_empty() && !is_reference_digest(digest, digest_alg))
+        .then(|| format!("digest MUST be {length} lowercase hex for {ref_type}/{digest_alg}"))
+}
+
 /// String-typed members of a `references[]` entry's `retention` object
 /// (§5.5.5), checked in this order within each entry.
 const RETENTION_STRING_MEMBERS: [&str; 3] = ["declarant", "retained_until", "not_retained_after"];
@@ -138,17 +151,13 @@ pub(crate) fn reference_findings(capsule: &Map<String, Value>, regs: &Registries
         let text = |field: &str| reference.get(field).and_then(Value::as_str).unwrap_or("");
         let (ref_type, digest_alg, digest) = (text("type"), text("digest_alg"), text("digest"));
         let declared = ref_type == CAPSULE_TYPE || ref_type == REANCHOR_TYPE;
-        // A digest_alg this document does not define names a different target
-        // (Digest as identity), not a malformed entry.
-        if let Some(length) = digest_hex_length(digest_alg) {
-            if well_formed && declared && !is_reference_digest(digest, digest_alg) {
-                findings.push(mkf(
-                    "reference_malformed",
-                    &format!("{path}.digest MUST be {length} lowercase hex for {ref_type}/{digest_alg} (§5.5.5)"),
-                    Some(1),
-                    "error",
-                ));
-            }
+        if let Some(error) = digest_form_error(reference) {
+            findings.push(mkf(
+                "reference_malformed",
+                &format!("{path}.{error} (§5.5.5)"),
+                Some(1),
+                "error",
+            ));
         }
         if ref_type == CAPSULE_TYPE && digest_alg == "SHA-256" {
             if let Some(parent) = parent {

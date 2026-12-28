@@ -107,6 +107,10 @@ provenance-mode-vectors/
   `type` with a well-formed digest supports it; one whose digest does not have
   the form of its `digest_alg`, or whose `digest_alg` the profile does not
   define, gives `provenance_time_rung_overclaim`.
+- **`pos-provenance-source-ref-*`, `neg-provenance-source-ref-*`**: a
+  `source_ref` to a Capsule or a Re-anchor Statement has a digest of its
+  algorithm's lower-case hex length; the form of a foreign type's digest is not
+  checked.
 - **`neg-field-not-string-provenance-*`**: a time or `import_batch` that is not
   a string (check 1).
 

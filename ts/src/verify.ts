@@ -1,4 +1,8 @@
-import { isReferenceDigest, referenceFindings } from "./references.js";
+import {
+  digestFormError,
+  isReferenceDigest,
+  referenceFindings,
+} from "./references.js";
 import {
   domainValues,
   provenanceValues,
@@ -1101,7 +1105,7 @@ function provenanceModeFindings(
           "provenance_mode.source_ref MUST be a JSON object when present (§5.3(bis) Provenance mode)",
           9,
         );
-      else
+      else {
         for (const field of ["type", "digest_alg", "digest"])
           if (!nonEmptyString(sourceRef[field]))
             add(
@@ -1109,6 +1113,14 @@ function provenanceModeFindings(
               `provenance_mode.source_ref.${field} MUST be a non-empty string (§5.3(bis) Provenance mode)`,
               9,
             );
+        const formError = digestFormError(sourceRef);
+        if (formError !== undefined)
+          add(
+            "provenance_mode_source_ref_malformed",
+            `provenance_mode.source_ref.${formError} (§5.3(bis) Provenance mode)`,
+            9,
+          );
+      }
     }
     for (const field of ["source_asserted_at", "imported_at"]) {
       const value = pm[field];

@@ -641,6 +641,9 @@ func TestBuildASourceThatLiesIsRefused(t *testing.T) {
 		{"not JSON", lying{record: func(context.Context, string) (StoredRecord, bool, error) {
 			return StoredRecord{Capsule: []byte("not json")}, true, nil
 		}}, 0, "not a JSON object"},
+		{"a repeated member name", lying{record: func(_ context.Context, id string) (StoredRecord, bool, error) {
+			return StoredRecord{Capsule: append([]byte(`{"operator":"x",`), records.held[id].Capsule[1:]...)}, true, nil
+		}}, 0, "more than once"},
 		{"a wrong inclusion proof", lying{inclusion: func(ctx context.Context, seq uint64) (InclusionProof, error) {
 			proof, err := source.InclusionProof(ctx, seq)
 			require.NoError(t, err)

@@ -1,0 +1,22 @@
+{
+  "capsule_id_recomputed": "19bb14fa8404f71ee47ea5c439fddb81973eeb4795ccd01ecdeb30785c6d8f66",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone",
+    "provenance_mode": "backfilled",
+    "provenance_time_rung": "self_attested"
+  },
+  "description": "a source_ref to a Capsule whose digest has another algorithm's length -> provenance_mode_source_ref_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
+  "findings": [
+    {
+      "check": 9,
+      "code": "provenance_mode_source_ref_malformed",
+      "detail": "provenance_mode.source_ref.digest MUST be 96 lowercase hex for agent-action-capsule/SHA-384 (\u00a75.3(bis) Provenance mode)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

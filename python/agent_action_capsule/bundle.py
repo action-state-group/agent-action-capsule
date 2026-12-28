@@ -28,6 +28,7 @@ from .canonical import (
     MAX_SAFE_INTEGER,
     FloatInDigestError,
     UnsafeIntegerError,
+    _unique_names,
     jcs,
     json_digest,
     json_text_too_deep,
@@ -327,6 +328,12 @@ def _checked_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         key.encode("utf-8")
         _require_scalar_strings(member)
     return dict(pairs)
+
+
+def _checked_record_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    # A stored Capsule, unlike a fragment, is refused for a repeated name.
+    _checked_object(pairs)
+    return _unique_names(pairs)
 
 
 def _require_scalar_strings(value: Any) -> None:
@@ -1975,7 +1982,7 @@ def _decode_record(capsule_id: str, stored: Any, candidate_keys: Sequence[Any]) 
     from .producer_envelope import COSE_ALGORITHM_EDDSA, verify_producer_envelope
 
     try:
-        capsule = loads_bounded(bytes(stored.capsule), object_pairs_hook=_checked_object)
+        capsule = loads_bounded(bytes(stored.capsule), object_pairs_hook=_checked_record_object)
     except (AttributeError, TypeError, ValueError) as exc:
         raise BundleBuildError(f"record {capsule_id}: the stored capsule is not a JSON object ({exc})") from exc
     if not isinstance(capsule, dict) or capsule.get("capsule_id") != capsule_id:

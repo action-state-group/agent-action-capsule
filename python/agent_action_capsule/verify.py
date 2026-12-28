@@ -187,6 +187,20 @@ def _obj(capsule: Mapping[str, Any], key: str) -> Mapping[str, Any] | None:
     return v if isinstance(v, Mapping) else None
 
 
+def _digest_form_error(ref: Mapping[str, Any]) -> str | None:
+    """What a typed digest of an artifact type this profile declares lacks:
+    the length its ``digest_alg`` fixes, in lower-case hex. None for a foreign
+    type, and for a digest_alg this document does not define, which names a
+    different target (Digest as identity), not a malformed entry."""
+    ref_type, digest_alg, digest = ref.get("type"), ref.get("digest_alg"), ref.get("digest")
+    if (
+        ref_type not in AAC_ARTIFACT_TYPES or not isinstance(digest_alg, str) or digest_alg not in DIGEST_HEX_LENGTHS
+        or not isinstance(digest, str) or not digest or is_reference_digest(digest, digest_alg)
+    ):
+        return None
+    return f"digest MUST be {DIGEST_HEX_LENGTHS[digest_alg]} lowercase hex for {ref_type}/{digest_alg}"
+
+
 def _reference_findings(
     capsule: Mapping[str, Any], registries: Mapping[str, frozenset]
 ) -> list[Finding]:
@@ -224,17 +238,9 @@ def _reference_findings(
         # belonging to a different artifact type or hash algorithm (CPB §7).
         digest, digest_alg, ref_type = ref.get("digest"), ref.get("digest_alg"), ref.get("type")
         well_formed = all(isinstance(v, str) and v for v in (ref_type, digest_alg, digest))
-        # A digest_alg this document does not define names a different target
-        # (Digest as identity), not a malformed entry.
-        if (
-            well_formed and ref_type in AAC_ARTIFACT_TYPES and digest_alg in DIGEST_HEX_LENGTHS
-            and not is_reference_digest(digest, digest_alg)
-        ):
-            findings.append(Finding(
-                "reference_malformed",
-                f"{path}.digest MUST be {DIGEST_HEX_LENGTHS[digest_alg]} lowercase hex for {ref_type}/{digest_alg} (§5.5.5)",
-                check=1,
-            ))
+        form_error = _digest_form_error(ref)
+        if form_error is not None:
+            findings.append(Finding("reference_malformed", f"{path}.{form_error} (§5.5.5)", check=1))
         if ref_type == AAC_ARTIFACT_TYPE and digest_alg == "SHA-256":
             if isinstance(parent, str) and parent != "" and digest == parent:
                 findings.append(Finding(
@@ -873,6 +879,13 @@ def _verify(capsule, findings, index, registries) -> VerificationResult:
                             "string (§5.3(bis) Provenance mode)",
                             check=9,
                         ))
+                form_error = _digest_form_error(source_ref)
+                if form_error is not None:
+                    findings.append(Finding(
+                        "provenance_mode_source_ref_malformed",
+                        f"provenance_mode.source_ref.{form_error} (§5.3(bis) Provenance mode)",
+                        check=9,
+                    ))
             elif "source_ref" in pm:
                 findings.append(Finding(
                     "provenance_mode_source_ref_malformed",

@@ -1,0 +1,15 @@
+{
+  "capsule_id_recomputed": "ca98003bc246288199ccdee7196f28250aeda98419d711e309b433a1f5260e58",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone",
+    "provenance_mode": "backfilled",
+    "provenance_time_rung": "self_attested"
+  },
+  "description": "a source_ref to a Capsule by SHA-384 -> verifies clean; derived.provenance_time_rung is 'self_attested'.",
+  "findings": [],
+  "kind": "positive",
+  "ok": true,
+  "provenance": "reference-derived"
+}
