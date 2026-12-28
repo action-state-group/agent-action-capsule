@@ -211,6 +211,17 @@ def _receipt_verifies(receipt: bytes, entries: tuple[str, ...], log_key: bytes, 
     return True
 
 
+def _not_anchored(report: TransparentReport, reason: str) -> TransparentReport:
+    """``report`` with ``tier_reasons`` as it is returned: ``reason`` when
+    nothing else says why, and none at all without a verified receipt, which is
+    then the reason itself."""
+    if report.receipt_verified is not True:
+        report.tier_reasons = []
+    elif not report.tier_reasons:
+        report.tier_reasons = [reason]
+    return report
+
+
 def _nonempty_text(value: object) -> bool:
     return isinstance(value, str) and value != ""
 
@@ -322,7 +333,7 @@ def verify_transparent(
     if report.content_type == CAPSULE_ID_MEDIA_TYPE:
         if len(payload_bytes) != 32:
             report.substrate_errors.append("authenticated Capsule-ID payload is not 32 bytes")
-            return report
+            return _not_anchored(report, "the payload is not a raw Capsule ID")
         report.authenticated_capsule_id = bytes(payload_bytes).hex()
         payload_ok = capsule_path is None or _is_registered_capsule(capsule_path, report)
         if capsule_path is None:
@@ -330,7 +341,7 @@ def verify_transparent(
     else:
         capsule = _load_capsule(bytes(payload_bytes), "authenticated payload", report)
         if capsule is _UNREADABLE:
-            return report
+            return _not_anchored(report, "the payload is not a raw Capsule ID")
         report.payload = verify(capsule)  # never raises
         payload_ok = report.payload.ok
         report.tier_reasons.append("the statement carries a Capsule, not the raw Capsule ID a registration carries")
@@ -347,10 +358,7 @@ def verify_transparent(
     report.ok = payload_ok and receipt_ok and entry_ok
     # The tier (Registration and Receipts): anchored ONLY when the receipt and
     # every check above passed. Without a verified receipt, that is the reason.
-    if report.receipt_verified is not True:
-        report.tier_reasons = []
-    elif report.ok and not report.tier_reasons:
+    if report.receipt_verified is True and report.ok and not report.tier_reasons:
         report.attestation_tier = "anchored"
-    elif not report.tier_reasons:
-        report.tier_reasons.append("the Capsule given with --capsule did not check out against this Capsule ID")
-    return report
+        return report
+    return _not_anchored(report, "the Capsule given with --capsule did not check out against this Capsule ID")

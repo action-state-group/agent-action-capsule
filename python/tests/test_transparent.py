@@ -159,6 +159,13 @@ def test_a_statement_without_iss_and_sub_is_not_anchored(check):
     assert any("iss" in r and "sub" in r for r in report.tier_reasons)
 
 
+@pytest.mark.parametrize("payload,content_type", [(bytes(31), CAPSULE_ID_MEDIA_TYPE), (b"{", JSON_TYPE)])
+def test_a_payload_that_cannot_be_read_says_why(check, payload, content_type):
+    report = check(_registered(_statement(payload, content_type)))
+    assert report.receipt_verified is True and not report.ok
+    assert report.attestation_tier == "self_attested" and len(report.tier_reasons) == 1
+
+
 def _changed(**members) -> dict:
     return {**copy.deepcopy(CAPSULE), **members}
 
