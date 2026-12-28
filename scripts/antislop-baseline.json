@@ -103,7 +103,7 @@
  },
  "go/witness": {
   "noanyreturn": 1,
-  "nountypedmap": 17,
+  "nountypedmap": 16,
   "safetyassert": 4
  }
 }
