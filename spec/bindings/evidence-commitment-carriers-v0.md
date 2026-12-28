@@ -99,9 +99,11 @@ with no card; V6 hands the cards to the admission pack, which judges them by its
 **Relative addresses.** A commitment profile may name a file beside the commitment by a relative
 address, for example `lcap.policy_uri` for the responder's disclosure policy. A reader resolves it
 against the address the commitment file was fetched from (RFC 3986 §5), not against the root of
-that site. A file read from a Nostr event (§5.3) has no fetch address of its own: the base is then
-the event's `r` URI, where the event has one, and without one the address cannot be resolved from
-that carrier. The same holds for any reader that has the octets and no address they were served at.
+that site. Octets taken from a Nostr event's `content`
+(§5.3) were not fetched from any address, so the address cannot be resolved from them; a reader that
+fetches the same octets from the event's `r` URI resolves against that URI. The `r` tag alone is not
+a base: whoever republishes the event chooses it. The same holds for any reader that has the octets
+and no address they were served at.
 
 **Signing.** The signed octets are the commitment without `sig`, in JCS (RFC 8785). The signature
 is Ed25519 (RFC 8032) over them, verified under the key in `spki` with strict Ed25519 as the
