@@ -3,4 +3,4 @@
   - the statement carries `iss` and `sub`;
   - its payload is the raw Capsule ID of the Capsule given with the new `--capsule <file>` (`capsule_path`), which must pass Class 1 and recompute to it.
 
-  Who sees a change: without `--capsule`, or for a statement that carries the Capsule as JSON, a verified receipt now gives `self_attested` with a `[NOT ANCHORED]` line that says why (`tier_reasons`). Add `--capsule` to get `anchored`. A receipt or a `--leaf-entry-hex` for another entry fails.
+  Who sees a change: without `--capsule`, or for a statement that carries the Capsule as JSON, a verified receipt now gives `self_attested` with a `[NOT ANCHORED]` line that says why (`tier_reasons`). For a statement over a Capsule ID, add `--capsule` to get `anchored`; for one that carries the Capsule, register its Capsule ID (`anchor submit`). A receipt or a `--leaf-entry-hex` for another entry fails.

@@ -148,11 +148,13 @@ def _missing_receipt_headers(res) -> list[str]:
     return missing
 
 
-def _log_entries(msg: bytes) -> tuple[str, ...]:
-    """The entries a log can hold for the signed statement ``msg``, as the
-    service hashes them (:mod:`.anchor`): the SHA-256 of its Sig_structure, and
-    of its bytes without the receipts attached since. Empty when ``msg`` has no
-    embedded payload."""
+def _log_entries(msg: bytes) -> list[tuple[str, ...]]:
+    """For each Receipt attached to ``msg``, the entries the log can hold for
+    the signed statement, as the service hashes them (:mod:`.anchor`): the
+    SHA-256 of its Sig_structure, of its bytes with no Receipt, and of its
+    bytes with the Receipts attached before this one, when it was registered
+    again. One element when no Receipt is attached; empty tuples when ``msg``
+    has no embedded payload."""
     import cbor2
 
     from .anchor import ENTRY_HASH_SCHEME_LEGACY, ENTRY_HASH_SCHEME_SIG_STRUCTURE, _expected_entry_hash
@@ -160,14 +162,29 @@ def _log_entries(msg: bytes) -> tuple[str, ...]:
     outer = cbor2.loads(msg)  # its signature verified, so it is a COSE_Sign1
     sign1 = outer.value if isinstance(outer, cbor2.CBORTag) else outer
     protected, unprotected, payload, signature = sign1
+    receipts = unprotected.get(_HDR_RECEIPTS) if isinstance(unprotected, Mapping) else None
+    receipts = list(receipts) if isinstance(receipts, (list, tuple)) else []
     if not isinstance(payload, bytes):
-        return ()
-    if isinstance(unprotected, Mapping) and _HDR_RECEIPTS in unprotected:
-        bare = [protected, {k: v for k, v in unprotected.items() if k != _HDR_RECEIPTS}, payload, signature]
-        msg = cbor2.dumps(cbor2.CBORTag(outer.tag, bare) if isinstance(outer, cbor2.CBORTag) else bare)
-    return tuple(
-        _expected_entry_hash(msg, scheme) for scheme in (ENTRY_HASH_SCHEME_SIG_STRUCTURE, ENTRY_HASH_SCHEME_LEGACY)
+        return [()] * max(1, len(receipts))
+
+    def with_receipts(count: int) -> bytes:
+        header = {
+            k: receipts[:count] if k == _HDR_RECEIPTS else v
+            for k, v in unprotected.items()
+            if k != _HDR_RECEIPTS or count
+        } if isinstance(unprotected, Mapping) else unprotected
+        parts = [protected, header, payload, signature]
+        return cbor2.dumps(cbor2.CBORTag(outer.tag, parts) if isinstance(outer, cbor2.CBORTag) else parts)
+
+    bare = with_receipts(0)
+    fixed = (
+        _expected_entry_hash(bare, ENTRY_HASH_SCHEME_SIG_STRUCTURE),
+        _expected_entry_hash(bare, ENTRY_HASH_SCHEME_LEGACY),
     )
+    return [
+        fixed if n == 0 else (*fixed, _expected_entry_hash(with_receipts(n), ENTRY_HASH_SCHEME_LEGACY))
+        for n in range(max(1, len(receipts)))
+    ]
 
 
 def _receipt_verifies(receipt: bytes, entries: tuple[str, ...], log_key: bytes, report: TransparentReport) -> bool:
@@ -263,13 +280,15 @@ def verify_transparent(
     # --leaf-entry-hex can only name one of them, never another entry.
     receipt_requested = bool(log_key_path)
     entries = _log_entries(msg)
-    if leaf_entry_hex is not None and leaf_entry_hex.strip().lower() not in entries:
-        entries = ()
-        report.substrate_errors.append(
-            f"--leaf-entry-hex {leaf_entry_hex} is not the log entry of this statement"
-        )
-    elif leaf_entry_hex is not None:
-        entries = (leaf_entry_hex.strip().lower(),)
+    entry_ok = True
+    if leaf_entry_hex is not None:
+        leaf = leaf_entry_hex.strip().lower()
+        entries = [tuple(e for e in own if e == leaf) for own in entries]
+        entry_ok = any(entries)
+        if not entry_ok:
+            report.substrate_errors.append(
+                f"--leaf-entry-hex {leaf_entry_hex} is not the log entry of this statement"
+            )
     try:
         receipts = extract_receipts(msg)
     except CoseError as exc:
@@ -279,7 +298,9 @@ def verify_transparent(
 
     if receipts and receipt_requested:
         log_key = _read(log_key_path)  # type: ignore[arg-type]
-        report.receipt_verified = any(_receipt_verifies(r, entries, log_key, report) for r in receipts)
+        report.receipt_verified = any(
+            _receipt_verifies(r, own, log_key, report) for r, own in zip(receipts, entries)
+        )
     elif receipts:
         report.receipt_verified = None
         report.substrate_errors.append("receipt present but not verified: pass --log-key to verify it")
@@ -323,7 +344,6 @@ def verify_transparent(
     # Combined verdict: substrate authenticated AND payload ok. If a receipt
     # check was explicitly requested, it must also have verified.
     receipt_ok = not receipt_requested or report.receipt_verified is True
-    entry_ok = leaf_entry_hex is None or bool(entries)
     report.ok = payload_ok and receipt_ok and entry_ok
     # The tier (Registration and Receipts): anchored ONLY when the receipt and
     # every check above passed. Without a verified receipt, that is the reason.
@@ -331,4 +351,6 @@ def verify_transparent(
         report.tier_reasons = []
     elif report.ok and not report.tier_reasons:
         report.attestation_tier = "anchored"
+    elif not report.tier_reasons:
+        report.tier_reasons.append("the Capsule given with --capsule did not check out against this Capsule ID")
     return report

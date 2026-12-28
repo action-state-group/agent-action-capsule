@@ -123,6 +123,18 @@ def test_one_receipt_of_this_entry_among_others_verifies(check):
     assert report.ok and report.attestation_tier == "anchored", report.substrate_errors
 
 
+def test_a_statement_registered_again_with_its_first_receipt_verifies(check):
+    """A service that hashes the statement bytes hashes the first Receipt too."""
+    once = _registered(_statement(bytes.fromhex(CAPSULE_ID)), "legacy")
+    second = _receipt(_expected_entry_hash(once, "legacy"))
+    message = attach_receipts(once, [second])
+    leaf = _expected_entry_hash(once, "legacy")
+    report = check(message, leaf=leaf, capsule=CAPSULE)
+    assert report.ok and report.attestation_tier == "anchored", report.substrate_errors
+    # The second Receipt alone proves no entry of the bare statement.
+    assert check(attach_receipts(_statement(bytes.fromhex(CAPSULE_ID)), [second]), capsule=CAPSULE).receipt_verified is False
+
+
 def test_without_the_capsule_the_receipt_verifies_and_the_tier_stays(check):
     report = check(_registered(_statement(bytes.fromhex(CAPSULE_ID))))
     assert report.ok and report.receipt_verified is True
@@ -167,6 +179,7 @@ def test_a_capsule_that_is_not_the_registered_one_fails(check, capsule, log_key)
     report = check(_registered(_statement(bytes.fromhex(CAPSULE_ID))), capsule=capsule, log_key=log_key)
     assert not report.ok
     assert report.attestation_tier == "self_attested"
+    assert bool(report.tier_reasons) is log_key
 
 
 def test_a_capsule_that_fails_class_1_is_not_anchored(check):
