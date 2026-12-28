@@ -160,6 +160,9 @@ class Finding:
     at construction and is NOT a live gating check); 'info' is advisory.
     ``check``: the §6 Class-1 check number (1..8) the finding belongs to, or None
     for the defensive/structural-pre-checks that are not in the §6 enumeration.
+
+    ``detail`` can repeat text from the record as it is, control characters
+    included: escape them before you print it.
     """
 
     code: str

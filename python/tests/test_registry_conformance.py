@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -133,3 +134,11 @@ def test_cli_exit_codes(capsys):
     assert main([str(VECTORS / "neg-disposition-decision-cross-axis-verdict-class" / "input.json")]) == 1
     assert "cross_axis" in capsys.readouterr().out
     assert main([]) == 2
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows allows no control character in a file name")
+def test_a_file_name_stays_on_its_line(tmp_path, capsys):
+    path = tmp_path / "a\n\x1b[32m.json"
+    path.write_text("[1]")
+    assert main([str(path)]) == 1
+    assert capsys.readouterr().out.endswith(r"a\n\x1b[32m.json[0]: not a JSON object" + "\n")
