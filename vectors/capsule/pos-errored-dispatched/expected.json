@@ -1,0 +1,13 @@
+{
+  "capsule_id_recomputed": "ee8a1ebbb3054acb64663e958dad5db4db6252d808bdda151d1c1d8f20bf671a",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "dispatched_unconfirmed",
+    "ledger_mode": "standalone"
+  },
+  "description": "verdict_class errored with a dispatched effect, result unknown: derived effect_mode is dispatched_unconfirmed; verifies (\u00a75.4.2).",
+  "findings": [],
+  "kind": "positive",
+  "ok": true,
+  "provenance": "reference-derived"
+}

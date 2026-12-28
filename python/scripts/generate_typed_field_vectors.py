@@ -17,11 +17,11 @@ Two corpora:
   each member of a references[] entry's retention object; and the §5.5.5
   retention rules: no bound (retention_empty), not an object
   (field_not_object), declarant absent or null (missing_required_field).
-- provenance-mode-vectors/ (Python and Go, the verifiers that implement
-  check 9): one shape in each of provenance_mode.source_asserted_at,
-  import_batch and imported_at on an otherwise well-formed backfilled record.
-  TypeScript and Rust do not derive provenance_mode, so these cases cannot
-  join the four-way corpus; their check-1 finding is unit-tested there.
+- provenance-mode-vectors/ (all four): one shape in each of
+  provenance_mode.source_asserted_at, import_batch and imported_at on an
+  otherwise well-formed backfilled record; and check 9 on strings, namely the
+  RFC 3339 form of the two times and the digest form of the reference that
+  supports time_rung "witnessed".
 
 Each corpus's manifest (vectors.json) and SHA256SUMS (and vectors/SHA256SUMS
 for vectors/capsule/) are updated in place; existing entries are kept.
@@ -245,6 +245,105 @@ def build_provenance_cases() -> list[dict]:
     return cases
 
 
+def build_provenance_form_cases() -> list[dict]:
+    """Check 9 on the form of a backfilled record's times and of the
+    reference that supports time_rung "witnessed"."""
+    def case(name: str, what: str, codes: list[str], *, rung: str, references: list | None = None, **members) -> dict:
+        result = f"-> {', '.join(codes)} (check 9)" if codes else "-> verifies clean"
+        return {
+            "name": name,
+            "check": 9,
+            "expect": codes,
+            "rung": rung,
+            "description": f"{what} {result}; derived.provenance_time_rung is '{rung}'.",
+            "input": seal({
+                **ident(f"form-{name[4:]}"),
+                "assurance": assurance("not_applicable", "standalone"),
+                "disposition": policy_executed(),
+                "provenance_mode": {
+                    "mode": "backfilled",
+                    "source_ref": {"type": "x-external-ledger-entry", "digest_alg": "SHA-256", "digest": "3" * 64},
+                    "source_asserted_at": "2026-01-01T00:00:00Z",
+                    "import_batch": "import-2026-09",
+                    "imported_at": "2026-09-22T00:00:00Z",
+                    **members,
+                },
+                **({"references": references} if references is not None else {}),
+            }),
+        }
+
+    def times(name: str, what: str, asserted: str, imported: str, bad: int) -> dict:
+        return case(name, what, ["provenance_mode_time_malformed"] * bad, rung="self_attested",
+                    source_asserted_at=asserted, imported_at=imported)
+
+    def witnessed(name: str, what: str, supported: bool, *entries: tuple[str, str, str]) -> dict:
+        return case(
+            name, "time_rung 'witnessed' with a corroborates_source_time reference " + what,
+            [] if supported else ["provenance_time_rung_overclaim"],
+            rung="witnessed" if supported else "self_attested", time_rung="witnessed",
+            references=[{"type": t, "digest_alg": a, "digest": d, "citation_purpose": "corroborates_source_time"}
+                        for t, a, d in entries],
+        )
+
+    def source(name: str, what: str, *typed_digest: str, bad: bool) -> dict:
+        ref = dict(zip(("type", "digest_alg", "digest"), typed_digest))
+        return case(name, "a source_ref " + what, ["provenance_mode_source_ref_malformed"] * bad,
+                    rung="self_attested", source_ref=ref)
+
+    good, stamp = "2026-09-22T00:00:00Z", "x-witnessed-timestamp"
+    return [
+        times("pos-provenance-time-offset-and-fraction", "times with an offset and with a fraction",
+              "2026-01-01T09:30:00+09:30", "2026-09-22T00:00:00.123456789Z", 0),
+        times("pos-provenance-time-lower-case-and-leap-second", "a time in lower-case t and z, and a leap second",
+              "2024-02-29t00:00:00z", "2016-12-31T23:59:60Z", 0),
+        times("pos-provenance-time-year-0000", "29 February of year 0000, a leap year, and the last day of year 9999",
+              "0000-02-29T00:00:00Z", "9999-12-31T23:59:59-23:59", 0),
+        times("pos-provenance-time-leap-second-with-offset", "a leap second written with an offset, east and west of UTC",
+              "2017-01-01T00:59:60+01:00", "2016-12-31T15:59:60-08:00", 0),
+        times("neg-provenance-time-second-60-at-another-minute", "second 60 at a minute that ends no month in UTC",
+              "2017-01-01T00:58:60+01:00", "2026-06-29T23:59:60Z", 2),
+        times("neg-provenance-time-not-a-time", "two texts that are not times", "yesterday", "today", 2),
+        times("neg-provenance-time-date-only", "source_asserted_at is a date alone", "2026-01-01", good, 1),
+        times("pos-provenance-time-source-without-offset", "source_asserted_at has no offset, as its source gave it",
+              "2025-06-05T16:06:37.787845", good, 0),
+        times("pos-provenance-time-source-leap-second-without-offset", "source_asserted_at has second 60 and no offset",
+              "2017-01-01T00:59:60", good, 0),
+        times("neg-provenance-time-import-without-offset", "imported_at has no offset",
+              "2026-01-01T00:00:00Z", "2026-09-22T00:00:00", 1),
+        times("neg-provenance-time-source-no-such-day", "source_asserted_at has no offset and names 30 February",
+              "2026-02-30T00:00:00", good, 1),
+        times("neg-provenance-time-space-separator", "source_asserted_at has a space for the T",
+              "2026-01-01 00:00:00Z", good, 1),
+        times("neg-provenance-time-no-such-day", "imported_at names 29 February of a common year",
+              "2026-01-01T00:00:00Z", "2026-02-29T00:00:00Z", 1),
+        times("neg-provenance-time-hour-24", "imported_at has hour 24", "2026-01-01T00:00:00Z", "2026-09-22T24:00:00Z", 1),
+        times("neg-provenance-time-offset-out-of-range", "imported_at has an offset of 24 hours",
+              "2026-01-01T00:00:00Z", "2026-09-22T00:00:00+24:00", 1),
+        times("neg-provenance-time-trailing-text", "imported_at ends in a line feed", "2026-01-01T00:00:00Z", good + "\n", 1),
+        times("neg-provenance-time-other-digits", "source_asserted_at is written in Arabic-Indic digits",
+              "2026-01-01T00:00:00Z".translate({ord(str(n)): 0x660 + n for n in range(10)}), good, 1),
+        source("pos-provenance-source-ref-capsule-sha384", "to a Capsule by SHA-384",
+               "agent-action-capsule", "SHA-384", "3" * 96, bad=False),
+        source("pos-provenance-source-ref-foreign-digest", "of a foreign type, whose digest form that type owns",
+               "x-external-ledger-entry", "SHA-256", "entry-7", bad=False),
+        source("neg-provenance-source-ref-capsule-digest", "to a Capsule whose digest has another algorithm's length",
+               "agent-action-capsule", "SHA-384", "3" * 64, bad=True),
+        source("neg-provenance-source-ref-reanchor-digest", "to a Re-anchor Statement whose digest is upper-case hex",
+               "agent-action-capsule-reanchor", "SHA-256", "A" * 64, bad=True),
+        witnessed("pos-provenance-rung-sha384", "of a type this verifier does not know, by SHA-384", True,
+                  ("example-timestamp", "SHA-384", "7" * 96)),
+        witnessed("pos-provenance-rung-second-reference", "that is malformed and one that is not", True,
+                  (stamp, "SHA-256", "zz"), (stamp, "SHA-256", "7" * 64)),
+        witnessed("neg-provenance-rung-digest-not-hex", "whose digest is not hex", False, (stamp, "SHA-256", "zz")),
+        witnessed("neg-provenance-rung-digest-upper-case", "whose digest is upper-case hex", False,
+                  (stamp, "SHA-256", "A" * 64)),
+        witnessed("neg-provenance-rung-digest-other-length", "whose digest has the length of another algorithm's", False,
+                  (stamp, "SHA-384", "7" * 64)),
+        witnessed("neg-provenance-rung-unknown-algorithm", "under an algorithm the profile does not define", False,
+                  (stamp, "future-hash", "7" * 64)),
+    ]
+
+
 def update_listed_case_sums(sums: Path, root: Path, paths: list[Path]) -> None:
     """provenance-mode-vectors/SHA256SUMS style: case files only (no manifest),
     ordered by path component, so every existing line keeps its place."""
@@ -271,9 +370,11 @@ def write_corpus(out: Path, cases: list[dict], sums: list[tuple], ensure_ascii: 
     for case in cases:
         expected = expected_for(case["description"], case["input"])
         codes = [(f["check"], f["severity"], f["code"]) for f in expected["findings"] if f["severity"] == "error"]
-        want = case.get("expect", ["field_not_string"])
-        if expected["ok"] or codes != [(1, "error", code) for code in want]:
-            raise SystemExit(f"{case['name']}: expected check-1 {want}, got {expected['findings']}")
+        want, check = case.get("expect", ["field_not_string"]), case.get("check", 1)
+        if expected["ok"] is bool(want) or codes != [(check, "error", code) for code in want]:
+            raise SystemExit(f"{case['name']}: expected check-{check} {want}, got {expected['findings']}")
+        if "rung" in case and expected["derived"].get("provenance_time_rung") != case["rung"]:
+            raise SystemExit(f"{case['name']}: derived {expected['derived']}, not {case['rung']}")
         case_dir = out / case["name"]
         case_dir.mkdir(exist_ok=True)
         write_json(case_dir / "input.json", case["input"])
@@ -296,7 +397,7 @@ def write_corpus(out: Path, cases: list[dict], sums: list[tuple], ensure_ascii: 
 def main() -> None:
     write_corpus(OUT, build_cases(), [(update_sums, OUT / "SHA256SUMS", OUT),
                                       (update_sums, VECTORS / "SHA256SUMS", VECTORS)], ensure_ascii=False)
-    write_corpus(PM_OUT, build_provenance_cases(), [(update_listed_case_sums, PM_OUT / "SHA256SUMS", PM_OUT)],
+    write_corpus(PM_OUT, [*build_provenance_cases(), *build_provenance_form_cases()], [(update_listed_case_sums, PM_OUT / "SHA256SUMS", PM_OUT)],
                  ensure_ascii=True)
 
 

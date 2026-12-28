@@ -1,5 +1,60 @@
-import { asJsonObject as object, isHex64, type ParsedJson } from "./json.js";
+import { asJsonObject as object, type ParsedJson } from "./json.js";
 import type { Finding } from "./verify.js";
+
+/**
+ * Artifact types this document declares (§5.5.5 Shape): a Capsule, named by its
+ * Capsule ID, and a Re-anchor Statement, named by its JCS digest.
+ */
+const CAPSULE_TYPE = "agent-action-capsule";
+const REANCHOR_TYPE = "agent-action-capsule-reanchor";
+
+/**
+ * The digest algorithms the profile defines, with the length of a digest in
+ * lower-case hex. This package computes SHA-256 only; a `references` entry may
+ * name either.
+ */
+const DIGEST_HEX_LENGTHS: ReadonlyMap<ParsedJson | undefined, number> = new Map(
+  [
+    ["SHA-256", 64],
+    ["SHA-384", 96],
+  ],
+);
+
+/**
+ * Whether `digest` has the form `digestAlg` gives it, false for an algorithm
+ * the profile does not define.
+ */
+export function isReferenceDigest(
+  digest: ParsedJson | undefined,
+  digestAlg: ParsedJson | undefined,
+): boolean {
+  return (
+    typeof digest === "string" &&
+    digest.length === DIGEST_HEX_LENGTHS.get(digestAlg) &&
+    /^[0-9a-f]+$/u.test(digest)
+  );
+}
+
+/**
+ * What a typed digest of an artifact type this document declares lacks: the
+ * length its `digest_alg` fixes, in lower-case hex. Undefined for a foreign
+ * type, and for a `digest_alg` this document does not define, which names a
+ * different target (Digest as identity), not a malformed entry.
+ */
+export function digestFormError(
+  ref: Readonly<Record<string, ParsedJson>>,
+): string | undefined {
+  const length = DIGEST_HEX_LENGTHS.get(ref.digest_alg);
+  if (
+    (ref.type !== CAPSULE_TYPE && ref.type !== REANCHOR_TYPE) ||
+    length === undefined ||
+    typeof ref.digest !== "string" ||
+    ref.digest === "" ||
+    isReferenceDigest(ref.digest, ref.digest_alg)
+  )
+    return undefined;
+  return `digest MUST be ${length} lowercase hex for ${ref.type}/${String(ref.digest_alg)}`;
+}
 
 /** Draft-04 §5.5.5 structural checks. No target or inclusion proof is resolved. */
 /** String-typed members of a references[] entry's retention object (§5.5.5). */
@@ -95,18 +150,11 @@ export function referenceFindings(
     // CPB digest contexts include artifact type and algorithm. Hex equality
     // alone does not identify the same target across different contexts.
 
-    if (ref.type === "agent-action-capsule" && ref.digest_alg === "SHA-256") {
-      if (
-        typeof ref.digest === "string" &&
-        ref.digest !== "" &&
-        !isHex64(ref.digest)
-      ) {
-        add(
-          "reference_malformed",
-          `${path}.digest MUST be an AAC Capsule ID for agent-action-capsule/SHA-256 (§5.5.5)`,
-          1,
-        );
-      }
+    const declared = ref.type === CAPSULE_TYPE || ref.type === REANCHOR_TYPE;
+    const formError = digestFormError(ref);
+    if (formError !== undefined)
+      add("reference_malformed", `${path}.${formError} (§5.5.5)`, 1);
+    if (ref.type === CAPSULE_TYPE && ref.digest_alg === "SHA-256") {
       if (
         typeof parent === "string" &&
         parent !== "" &&
@@ -119,13 +167,13 @@ export function referenceFindings(
         );
       }
     }
-    // This verifier accepts only AAC's own artifact type and never discovers
+    // This verifier accepts only AAC's own artifact types and never discovers
     // one from a registry snapshot (CPB Cross-Profile Comparability). Only a
     // well-formed reference is Unresolved; a malformed one is check 1's.
-    if (wellFormed && ref.type !== "agent-action-capsule") {
+    if (wellFormed && !declared) {
       add(
         "reference_type_unresolved",
-        `${path}.type is not agent-action-capsule, the one artifact type this verifier accepts; Unresolved (cause: context), informational, not rejected (§5.5.5)`,
+        `${path}.type is not agent-action-capsule or agent-action-capsule-reanchor, the artifact types this verifier accepts; Unresolved (cause: context), informational, not rejected (§5.5.5)`,
         8,
         "info",
       );

@@ -34,6 +34,10 @@ the closed set, constraints that is not an array, and a disposition without
 approver or decision or with a human_disposed that is not a boolean. An
 unregistered domain or provenance value is informational.
 
+Check 4: verdict_class errored goes with the derived effect_mode
+dispatched_unconfirmed only, so one case passes and three (no effect, a planned
+effect, a confirmed one) fail.
+
 The manifest (vectors.json; "spec" is the newest revision every case verifies
 under, "spec_versions" lists every spec_version the corpus carries) and the SHA256SUMS in vectors/capsule/ and vectors/ are
 updated in place; existing entries are kept.
@@ -150,6 +154,22 @@ def structural_and_open_value_cases() -> list[dict]:
          "unregistered provenance value: informational finding, ok stays true.",
          seal(base("v05-unknown-provenance", provenance="hardware_tee"))),
     ]
+    errored = {**policy_executed(), "verdict_class": "errored"}
+    effect = {"type": "write_order", "irreversibility_class": "two_way", "request_digest": HEX_1}
+    for name, kind, mode, record, what in (
+        ("pos-errored-dispatched", "positive", "dispatched_unconfirmed",
+         {**effect, "status": "dispatched", "effect_attestation": "runtime_claimed"}, "a dispatched effect, result unknown"),
+        ("pos-errored-failed-effect", "positive", "dispatched_unconfirmed",
+         {**effect, "status": "failed", "effect_attestation": "runtime_claimed"}, "a failed effect"),
+        ("neg-errored-without-effect", "negative", "not_applicable", None, "no effect"),
+        ("neg-errored-planned-effect", "negative", "not_applicable", {**effect, "status": "planned"}, "an effect only planned"),
+        ("neg-errored-confirmed-effect", "negative", "confirmed",
+         {**effect, "status": "confirmed", "response_digest": HEX_2, "effect_attestation": "gate_executed"}, "a confirmed effect"),
+    ):
+        result = "verifies" if kind == "positive" else "check 4 fails"
+        cases.append((name, kind, f"verdict_class errored with {what}: derived effect_mode is {mode}; {result} (§5.4.2).",
+                      seal(base(f"v05-{name[4:]}", disposition=errored, assurance=assurance(mode, "standalone"),
+                                **({"effect": record} if record else {})))))
     return [{"name": name, "kind": kind, "description": description, "input": capsule}
             for name, kind, description, capsule in cases]
 

@@ -42,7 +42,7 @@ for directory in sorted(_VECTORS_DIR.glob("reference-*")):
             "codes": [finding["code"] for finding in expected["findings"]],
         }
     )
-assert len(CASES) == 28, f"expected the 28 shared reference vectors, found {len(CASES)}"
+assert len(CASES) == 37, f"expected the 37 shared reference vectors, found {len(CASES)}"
 
 
 def _codes(res):

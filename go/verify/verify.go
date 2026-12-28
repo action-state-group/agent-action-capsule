@@ -24,6 +24,7 @@ import (
 	"sync"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/internal/rfc3339"
 	"github.com/action-state-group/agent-action-capsule/go/registries"
 )
 
@@ -889,6 +890,14 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 		})
 	}
 
+	if verdictClass == "errored" && effectMode != "dispatched_unconfirmed" {
+		findings = append(findings, Finding{
+			Code:     "verdict_effect_conflict",
+			Detail:   fmt.Sprintf("verdict_class \"errored\" requires effect_mode \"dispatched_unconfirmed\", but derived effect_mode is %q (§5.4.2)", effectMode),
+			Severity: "error", Check: mkCheck(4),
+		})
+	}
+
 	// ---- Check 5: Effect-attestation matrix ---------------------------------
 	var ea interface{}
 	if effect != nil {
@@ -1105,12 +1114,33 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 						})
 					}
 				}
+				if formError := digestFormError(sourceRef); formError != "" {
+					findings = append(findings, Finding{
+						Code:     "provenance_mode_source_ref_malformed",
+						Detail:   fmt.Sprintf("provenance_mode.source_ref.%s (§5.3(bis) Provenance mode)", formError),
+						Severity: "error", Check: mkCheck(9),
+					})
+				}
 			} else if sourceRefPresent {
 				findings = append(findings, Finding{
 					Code:     "provenance_mode_source_ref_malformed",
 					Detail:   "provenance_mode.source_ref MUST be a JSON object when present (§5.3(bis) Provenance mode)",
 					Severity: "error", Check: mkCheck(9),
 				})
+			}
+
+			for _, field := range []string{"source_asserted_at", "imported_at"} {
+				valid := rfc3339.IsDateTime
+				if field == "source_asserted_at" {
+					valid = rfc3339.IsSourceTime
+				}
+				if v, _ := pm[field].(string); v != "" && !valid(v) {
+					findings = append(findings, Finding{
+						Code:     "provenance_mode_time_malformed",
+						Detail:   fmt.Sprintf("provenance_mode.%s MUST be an RFC 3339 date-time (§5.3(bis) Provenance mode)", field),
+						Severity: "error", Check: mkCheck(9),
+					})
+				}
 			}
 
 			// Laundering shape: an equal imported_at/source_asserted_at is exactly
@@ -1143,8 +1173,10 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 			}
 
 			// time_rung="witnessed" REQUIRES a well-formed references[] entry
-			// citing corroborates_source_time (§5.3(bis), REGISTRY.md §11); the
-			// derived cap is rederived from that evidence, never from the claim.
+			// citing corroborates_source_time (§5.3(bis), REGISTRY.md §11): its
+			// digest_alg is one the profile defines and its digest has that
+			// algorithm's form. The derived cap is rederived from that evidence,
+			// never from the claim.
 			hasCorroboration := false
 			if rawRefs, ok := capsuleMap["references"].([]interface{}); ok {
 				for _, r := range rawRefs {
@@ -1155,8 +1187,7 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 					purpose, _ := ref["citation_purpose"].(string)
 					refType, _ := ref["type"].(string)
 					digestAlg, _ := ref["digest_alg"].(string)
-					digest, _ := ref["digest"].(string)
-					if purpose == "corroborates_source_time" && refType != "" && digestAlg != "" && digest != "" {
+					if purpose == "corroborates_source_time" && refType != "" && canonical.IsHexDigest(ref["digest"], digestAlg) {
 						hasCorroboration = true
 						break
 					}
@@ -1423,8 +1454,9 @@ func FindingKey(f Finding) string {
 
 // DecodeCapsuleJSON decodes one JSON value into an interface{} with json.Number
 // for numbers (preserving integer/float distinction). It rejects trailing data
-// after the value, invalid UTF-8 and unpaired surrogate escapes, which
-// encoding/json would otherwise ignore or replace with U+FFFD.
+// after the value, invalid UTF-8, unpaired surrogate escapes and an object, at
+// any depth, that holds one member name twice, which encoding/json would
+// otherwise ignore, replace with U+FFFD or resolve to the last member.
 func DecodeCapsuleJSON(data []byte) (interface{}, error) {
 	if err := canonical.CheckJSONText(data); err != nil {
 		return nil, err
@@ -1440,6 +1472,9 @@ func DecodeCapsuleJSON(data []byte) (interface{}, error) {
 	}
 	if canonical.TooDeep(v) {
 		return nil, fmt.Errorf("JSON nested more than %d levels deep", canonical.MaxNestingDepth)
+	}
+	if err := canonical.CheckMemberNames(data, v); err != nil {
+		return nil, err
 	}
 	return v, nil
 }

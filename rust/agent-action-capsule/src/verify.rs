@@ -13,7 +13,7 @@
 use crate::canonical::{
     compute_capsule_id, float_paths_limited, unsafe_int_paths_limited, CanonicalError,
 };
-use crate::references::reference_findings;
+use crate::references::{digest_form_error, is_reference_digest, reference_findings};
 use crate::registries::{Registries, DOMAIN_VALUES, PROVENANCE_VALUES};
 use serde_json::{Map, Value};
 use std::cell::RefCell;
@@ -460,8 +460,16 @@ pub use crate::json::DecodeError;
 /// Decodes capsule JSON strictly (RFC 8259). Numbers keep their source text,
 /// so a float or an unsafe integer is reported by check 1 rather than lost in
 /// conversion. Use this rather than `serde_json::from_slice`, which turns an
-/// object holding `serde_json`'s private number token into a number.
+/// object holding `serde_json`'s private number token into a number, and keeps
+/// the last of two members with one name: that is an error here, at any depth.
 pub fn decode_capsule_json(data: &[u8]) -> Result<Value, DecodeError> {
+    crate::json::decode_no_duplicates(data)
+}
+
+/// Decodes JSON text that is not a Capsule, such as an Evidence Result, as
+/// [`decode_capsule_json`] does, but keeps the last of two members with one
+/// name.
+pub fn decode_json(data: &[u8]) -> Result<Value, DecodeError> {
     crate::json::decode(data)
 }
 
@@ -864,6 +872,18 @@ fn verify_indexed(
         ));
     }
 
+    if verdict_class == "errored" && effect_mode != "dispatched_unconfirmed" {
+        findings.push(mkf(
+            "verdict_effect_conflict",
+            &format!(
+                "verdict_class \"errored\" requires effect_mode \"dispatched_unconfirmed\", but \
+                 derived effect_mode is {effect_mode:?} (§5.4.2)"
+            ),
+            Some(4),
+            "error",
+        ));
+    }
+
     // ---- Check 5: Effect-attestation matrix ---------------------------------
     // JSON null counts as absent, as a nil map value does in Go.
     let ea = effect
@@ -1102,6 +1122,78 @@ fn verify_indexed(
     }
 }
 
+/// Whether `value` is an RFC 3339 date-time: a calendar date in years 0000 to
+/// 9999, any offset or fraction, second 60 only where a leap second can be: the
+/// last minute of a month in UTC (RFC 3339 section 5.7).
+fn is_rfc3339(value: &str) -> bool {
+    // The two-digit number at `at`, when both bytes are ASCII digits.
+    fn two(b: &[u8], at: usize) -> Option<i32> {
+        match b.get(at..at + 2)? {
+            [a @ b'0'..=b'9', b @ b'0'..=b'9'] => {
+                Some(i32::from(a - b'0') * 10 + i32::from(b - b'0'))
+            }
+            _ => None,
+        }
+    }
+    fn parse(b: &[u8]) -> Option<bool> {
+        let year = two(b, 0)? * 100 + two(b, 2)?;
+        let (month, day) = (two(b, 5)?, two(b, 8)?);
+        let (hour, minute, second) = (two(b, 11)?, two(b, 14)?, two(b, 17)?);
+        let separators = b[4] == b'-'
+            && b[7] == b'-'
+            && matches!(b[10], b'T' | b't')
+            && b[13] == b':'
+            && b[16] == b':';
+        let mut zone = &b[19..];
+        if let Some(fraction) = zone.strip_prefix(b".") {
+            let digits = fraction.iter().take_while(|c| c.is_ascii_digit()).count();
+            if digits == 0 {
+                return None;
+            }
+            zone = &fraction[digits..];
+        }
+        let offset = match zone {
+            b"Z" | b"z" => 0,
+            [sign @ (b'+' | b'-'), _, _, b':', _, _] => {
+                let (hours, minutes) = (two(zone, 1)?, two(zone, 4)?);
+                if hours > 23 || minutes > 59 {
+                    return None;
+                }
+                (hours * 60 + minutes) * if *sign == b'-' { -1 } else { 1 }
+            }
+            _ => return None,
+        };
+        let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+        let days = match month {
+            4 | 6 | 9 | 11 => 30,
+            2 if leap => 29,
+            2 => 28,
+            _ => 31,
+        };
+        let date = (1..=12).contains(&month) && (1..=days).contains(&day);
+        let second_exists = second < 60
+            || second == 60
+                && match hour * 60 + minute - offset {
+                    1439 => day == days,
+                    -1 => day == 1, // 23:59 UTC on the day before
+                    _ => false,
+                };
+        Some(separators && date && hour <= 23 && minute <= 59 && second_exists)
+    }
+    parse(value.as_bytes()).unwrap_or(false)
+}
+
+/// Whether `value` is an RFC 3339 date-time whose offset may be absent: a source
+/// that states no time zone is carried as given, and none is assumed. Second 60
+/// is then allowed at any minute, as its UTC minute is not known.
+fn is_source_time(value: &str) -> bool {
+    let mut utc = format!("{value}Z");
+    if utc.get(17..19) == Some("60") {
+        utc.replace_range(17..19, "59");
+    }
+    is_rfc3339(value) || is_rfc3339(&utc)
+}
+
 /// Check 9 (§5.3(bis) Provenance mode). A backfilled record's occurrence-time
 /// claim is capped at self-attested unless a witnessed reference is cited.
 /// Unlike check 7's informational overclaims, a time-rung overclaim and the
@@ -1168,6 +1260,16 @@ fn provenance_mode_findings(
                             ));
                         }
                     }
+                    if let Some(error) = digest_form_error(source_ref) {
+                        findings.push(mkf(
+                            "provenance_mode_source_ref_malformed",
+                            &format!(
+                                "provenance_mode.source_ref.{error} (§5.3(bis) Provenance mode)"
+                            ),
+                            Some(9),
+                            "error",
+                        ));
+                    }
                 }
                 Some(_) => findings.push(mkf(
                     "provenance_mode_source_ref_malformed",
@@ -1177,6 +1279,26 @@ fn provenance_mode_findings(
                     "error",
                 )),
                 None => {}
+            }
+
+            for field in ["source_asserted_at", "imported_at"] {
+                let value = pm.get(field).and_then(Value::as_str).unwrap_or("");
+                let valid = if field == "source_asserted_at" {
+                    is_source_time(value)
+                } else {
+                    is_rfc3339(value)
+                };
+                if !value.is_empty() && !valid {
+                    findings.push(mkf(
+                        "provenance_mode_time_malformed",
+                        &format!(
+                            "provenance_mode.{field} MUST be an RFC 3339 date-time (§5.3(bis) \
+                             Provenance mode)"
+                        ),
+                        Some(9),
+                        "error",
+                    ));
+                }
             }
 
             // An equal imported_at/source_asserted_at is exactly the shape that
@@ -1212,8 +1334,9 @@ fn provenance_mode_findings(
             }
 
             // time_rung="witnessed" REQUIRES a well-formed references[] entry
-            // citing corroborates_source_time; the derived rung comes from that
-            // evidence, never from the claim.
+            // citing corroborates_source_time: its digest_alg is one the profile
+            // defines and its digest has that algorithm's form. The derived rung
+            // comes from that evidence, never from the claim.
             let corroborated = capsule
                 .get("references")
                 .and_then(Value::as_array)
@@ -1224,8 +1347,7 @@ fn provenance_mode_findings(
                     let text = |k: &str| reference.get(k).and_then(Value::as_str).unwrap_or("");
                     text("citation_purpose") == "corroborates_source_time"
                         && !text("type").is_empty()
-                        && !text("digest_alg").is_empty()
-                        && !text("digest").is_empty()
+                        && is_reference_digest(text("digest"), text("digest_alg"))
                 });
             if time_rung == Some("witnessed") && !corroborated {
                 findings.push(mkf(

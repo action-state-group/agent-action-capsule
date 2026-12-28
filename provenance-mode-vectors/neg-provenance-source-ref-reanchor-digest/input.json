@@ -1,0 +1,33 @@
+{
+  "action_id": "form-provenance-source-ref-reanchor-digest",
+  "action_type": "decide",
+  "assurance": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "canonicalization_id": "jcs",
+  "capsule_id": "4888ab4e69b5355bf2173e43276bd96d0ec975f883476e129877fb2f6a77fee7",
+  "developer": "agent@v1",
+  "disposition": {
+    "approver": "policy",
+    "decision": "accept",
+    "human_disposed": false,
+    "verdict_class": "executed"
+  },
+  "format_version": "4",
+  "operator": "ACME-CO",
+  "provenance_mode": {
+    "import_batch": "import-2026-09",
+    "imported_at": "2026-09-22T00:00:00Z",
+    "mode": "backfilled",
+    "source_asserted_at": "2026-01-01T00:00:00Z",
+    "source_ref": {
+      "digest": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "digest_alg": "SHA-256",
+      "type": "agent-action-capsule-reanchor"
+    }
+  },
+  "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+  "timestamp": "2026-09-26T00:00:00Z"
+}

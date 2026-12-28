@@ -1,0 +1,22 @@
+{
+  "capsule_id_recomputed": "530ce7f03fbdc7c53944b7ffbd0b526981336b9ae137b93f79356e7ff11a3bfc",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone",
+    "provenance_mode": "backfilled",
+    "provenance_time_rung": "self_attested"
+  },
+  "description": "source_asserted_at is written in Arabic-Indic digits -> provenance_mode_time_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
+  "findings": [
+    {
+      "check": 9,
+      "code": "provenance_mode_time_malformed",
+      "detail": "provenance_mode.source_asserted_at MUST be an RFC 3339 date-time (\u00a75.3(bis) Provenance mode)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

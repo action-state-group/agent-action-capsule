@@ -26,6 +26,9 @@ same-commit files in CI.
   `verify-number-findings.json` pins the number findings every verifier
   reports for one record (at most 64 per code, paths cut to 256 characters);
   `python/scripts/generate_verify_number_findings_fixture.py` regenerates it.
+  `duplicate-member-names.json` lists JSON texts a reader of Capsules accepts
+  or refuses by whether an object holds one member name twice;
+  `python/scripts/generate_duplicate_name_fixture.py` regenerates it.
   `cll-ed25519-vectors.json` is a verbatim copy of checkpointed-local-log's
   `checkpoint-conformance-vectors/ed25519-vectors.json`, the strict Ed25519
   cases the witness receipt tests of every

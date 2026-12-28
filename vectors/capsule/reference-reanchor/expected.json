@@ -1,0 +1,19 @@
+{
+  "description": "a Re-anchor Statement is a declared artifact type",
+  "kind": "positive",
+  "ok": true,
+  "derived": {
+    "effect_mode": "not_applicable",
+    "attestation_mode": "self_attested",
+    "ledger_mode": "chained"
+  },
+  "capsule_id_recomputed": "8fff0669599d25ba592cc00c5dd7fb0141b45a21ddba7f657611d5c6fb7a72d7",
+  "findings": [
+    {
+      "check": 6,
+      "severity": "info",
+      "code": "chain_check_store_level",
+      "detail": "chain parent-existence and concurrent-supersedes are store-level checks (\u00a76); not run without a store"
+    }
+  ]
+}

@@ -3,7 +3,7 @@
     "4"
   ],
   "spec": "draft-mih-scitt-agent-action-capsule-08",
-  "count": 162,
+  "count": 176,
   "cases": [
     {
       "name": "pos-v4-jcs-chain-committed",
@@ -589,6 +589,31 @@
       "description": "log coordinates requires all three members"
     },
     {
+      "name": "reference-reanchor",
+      "kind": "positive",
+      "description": "a Re-anchor Statement is a declared artifact type"
+    },
+    {
+      "name": "reference-reanchor-bad-digest",
+      "kind": "negative",
+      "description": "a Re-anchor Statement is named by a digest of its algorithm's length"
+    },
+    {
+      "name": "reference-reanchor-other-algorithm",
+      "kind": "positive",
+      "description": "an algorithm the profile does not define names another target"
+    },
+    {
+      "name": "reference-reanchor-same-hex-as-parent",
+      "kind": "positive",
+      "description": "a Re-anchor Statement is not the chain parent"
+    },
+    {
+      "name": "reference-reanchor-sha384",
+      "kind": "positive",
+      "description": "a Re-anchor Statement may be named under SHA-384"
+    },
+    {
       "name": "reference-same-hex-other-algorithm",
       "kind": "positive",
       "description": "same digest under another algorithm is not the chain parent"
@@ -597,6 +622,26 @@
       "name": "reference-same-hex-other-type",
       "kind": "positive",
       "description": "same digest under another artifact type is not the chain parent"
+    },
+    {
+      "name": "reference-sha256-capsule-sha384-length",
+      "kind": "negative",
+      "description": "a 96-hex digest is not a SHA-256 digest"
+    },
+    {
+      "name": "reference-sha384-capsule",
+      "kind": "positive",
+      "description": "a Capsule named under SHA-384 has a 96-hex digest"
+    },
+    {
+      "name": "reference-sha384-capsule-sha256-length",
+      "kind": "negative",
+      "description": "a 64-hex digest is not a SHA-384 digest"
+    },
+    {
+      "name": "reference-sha384-capsule-upper-case",
+      "kind": "negative",
+      "description": "a digest is lower-case hex"
     },
     {
       "name": "reference-tampered-after-seal",
@@ -795,6 +840,36 @@
       "name": "pos-unknown-provenance",
       "kind": "positive",
       "description": "unregistered provenance value: informational finding, ok stays true.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "pos-errored-dispatched",
+      "kind": "positive",
+      "description": "verdict_class errored with a dispatched effect, result unknown: derived effect_mode is dispatched_unconfirmed; verifies (§5.4.2).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "pos-errored-failed-effect",
+      "kind": "positive",
+      "description": "verdict_class errored with a failed effect: derived effect_mode is dispatched_unconfirmed; verifies (§5.4.2).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-errored-without-effect",
+      "kind": "negative",
+      "description": "verdict_class errored with no effect: derived effect_mode is not_applicable; check 4 fails (§5.4.2).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-errored-planned-effect",
+      "kind": "negative",
+      "description": "verdict_class errored with an effect only planned: derived effect_mode is not_applicable; check 4 fails (§5.4.2).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-errored-confirmed-effect",
+      "kind": "negative",
+      "description": "verdict_class errored with a confirmed effect: derived effect_mode is confirmed; check 4 fails (§5.4.2).",
       "provenance": "reference-derived"
     },
     {

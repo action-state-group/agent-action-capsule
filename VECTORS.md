@@ -85,8 +85,8 @@ of any positive vector's `input.json`, run the language's command, then
 
 | Set | Owning specification | Verbs | Cases |
 |---|---|---|---|
-| `vectors/capsule/` | `draft-mih-scitt-agent-action-capsule-08` (format 4, Class-1) | record, verify | 162 |
-| `provenance-mode-vectors/` | `draft-mih-scitt-agent-action-capsule-05` (provenance mode) | record, verify | 27 |
+| `vectors/capsule/` | `draft-mih-scitt-agent-action-capsule-08` (format 4, Class-1) | record, verify | 176 |
+| `provenance-mode-vectors/` | `draft-mih-scitt-agent-action-capsule-05` (provenance mode); -08 check 9 for the forms of its times and digests | record, verify | 54 |
 | `vectors/producer-envelope/` | `draft-mih-scitt-agent-action-capsule-04#producer-envelope` | record, verify | 50 |
 | `vectors/pq-mldsa/` | `draft-mih-scitt-agent-action-capsule-07` (Signature algorithms; Cross-algorithm re-anchoring); `draft-mih-zhang-agent-disclosure-bundle-04` (`composed/v1` `same_key` over ML-DSA keys) | verify | 55 |
 | `vectors/pq-mldsa/envelope/` | `draft-mih-scitt-agent-action-capsule-07` (Signature algorithms; the envelope subset of the set above, run by the implementations that verify Producer Envelopes) | verify | 11 |
@@ -95,7 +95,7 @@ of any positive vector's `input.json`, run the language's command, then
 | `vectors/cnsa-sha384/` | `draft-mih-scitt-agent-action-capsule-07` (Signature algorithms, CNSA 2.0 profile; Cross-algorithm re-anchoring) | verify | 31 |
 | `vectors/disclosure-envelope/` | `draft-mih-agent-disclosure-envelope-00` | record, verify | 9 |
 | `vectors/disclosure-policy/` | none: non-normative tooling (the plain disclosure policy file, `docs/disclosure-policy.md`) | record | 28 |
-| `vectors/cross-language/` | Class-1 and Evidence Bundle inputs shared by every implementation | record, pack, verify | 73 |
+| `vectors/cross-language/` | Class-1 and Evidence Bundle inputs shared by every implementation | record, pack, verify | 74 |
 | `vectors/bundle/vectors.json` | `draft-mih-zhang-agent-disclosure-bundle-00` | pack, verify | 14 |
 | `vectors/bundle/composed/` | `draft-mih-zhang-agent-disclosure-bundle-01` (`composed/v1`); -02 for the join order | pack, verify | 9 |
 | `vectors/bundle/composed-controller-binding/` | `draft-mih-zhang-agent-disclosure-bundle-02` (`composed/v1` `controller_binding`, empty-history members) | verify | 15 |
@@ -123,7 +123,7 @@ of any positive vector's `input.json`, run the language's command, then
 
 Counts that are not a set's own case list: `vectors/cross-language/` is the 54
 Ed25519 and 14 COSE cases of `cll-ed25519-vectors.json` plus one case for each
-of its five other input files; `vectors/bundle/strict/` is its 105 `cases` plus
+of its six other input files; `vectors/bundle/strict/` is its 105 `cases` plus
 its 12 `record_signatures` and its 57 `checkpoint_outcomes` cases;
 `vectors/settlement/` is the 33 cases of `cases.json` plus the 18 of
 `mldsa-cases.json`; `vectors/bundle/verifier-batch/` is its four case lists

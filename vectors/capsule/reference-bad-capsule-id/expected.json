@@ -13,7 +13,7 @@
       "check": 1,
       "severity": "error",
       "code": "reference_malformed",
-      "detail": "references[0].digest MUST be an AAC Capsule ID for agent-action-capsule/SHA-256 (\u00a75.5.5)"
+      "detail": "references[0].digest MUST be 64 lowercase hex for agent-action-capsule/SHA-256 (\u00a75.5.5)"
     },
     {
       "check": 6,

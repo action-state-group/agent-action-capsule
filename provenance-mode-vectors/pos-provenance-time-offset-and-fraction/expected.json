@@ -1,0 +1,15 @@
+{
+  "capsule_id_recomputed": "d2d09f5802ebc88024df0ef6a80c2f9e7e75809fa895485fd7c7d2ad6051a1cb",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone",
+    "provenance_mode": "backfilled",
+    "provenance_time_rung": "self_attested"
+  },
+  "description": "times with an offset and with a fraction -> verifies clean; derived.provenance_time_rung is 'self_attested'.",
+  "findings": [],
+  "kind": "positive",
+  "ok": true,
+  "provenance": "reference-derived"
+}

@@ -1,0 +1,19 @@
+{
+  "description": "a Re-anchor Statement is not the chain parent",
+  "kind": "positive",
+  "ok": true,
+  "derived": {
+    "effect_mode": "not_applicable",
+    "attestation_mode": "self_attested",
+    "ledger_mode": "chained"
+  },
+  "capsule_id_recomputed": "4beb91d62ae09f9e970b7a702ddb957b47a718055fcf71a5ba7897e3d0303a8c",
+  "findings": [
+    {
+      "check": 6,
+      "severity": "info",
+      "code": "chain_check_store_level",
+      "detail": "chain parent-existence and concurrent-supersedes are store-level checks (\u00a76); not run without a store"
+    }
+  ]
+}

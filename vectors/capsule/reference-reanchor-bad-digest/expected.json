@@ -1,0 +1,25 @@
+{
+  "description": "a Re-anchor Statement is named by a digest of its algorithm's length",
+  "kind": "negative",
+  "ok": false,
+  "derived": {
+    "effect_mode": "not_applicable",
+    "attestation_mode": "self_attested",
+    "ledger_mode": "chained"
+  },
+  "capsule_id_recomputed": "b8ec3874a750c1189ea89fe95e9c6356b95f08c7ef49e77fea1db70948ff7ce8",
+  "findings": [
+    {
+      "check": 1,
+      "severity": "error",
+      "code": "reference_malformed",
+      "detail": "references[0].digest MUST be 64 lowercase hex for agent-action-capsule-reanchor/SHA-256 (\u00a75.5.5)"
+    },
+    {
+      "check": 6,
+      "severity": "info",
+      "code": "chain_check_store_level",
+      "detail": "chain parent-existence and concurrent-supersedes are store-level checks (\u00a76); not run without a store"
+    }
+  ]
+}

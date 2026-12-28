@@ -49,6 +49,22 @@ func retentionFindings(raw interface{}, path string, add func(code, detail strin
 	}
 }
 
+// digestFormError says what a typed digest of an artifact type this document
+// declares lacks: the length its digest_alg fixes, in lower-case hex. It is
+// empty for a foreign type, and for a digest_alg this document does not
+// define, which names a different target (Digest as identity), not a malformed
+// entry.
+func digestFormError(ref map[string]interface{}) string {
+	refType, _ := ref["type"].(string)
+	refAlg, _ := ref["digest_alg"].(string)
+	digest, _ := ref["digest"].(string)
+	length := canonical.HexLength(refAlg)
+	if refType != capsuleType && refType != reanchorType || length == 0 || digest == "" || canonical.IsHexDigest(digest, refAlg) {
+		return ""
+	}
+	return fmt.Sprintf("digest MUST be %d lowercase hex for %s/%s", length, refType, refAlg)
+}
+
 func referenceFindings(capsule map[string]interface{}, known map[string]map[string]bool, digestAlg string) []Finding {
 	if capsule["format_version"] != "4" {
 		return nil
@@ -87,12 +103,8 @@ func referenceFindings(capsule map[string]interface{}, known map[string]map[stri
 		digest, _ := ref["digest"].(string)
 		refType, _ := ref["type"].(string)
 		refAlg, _ := ref["digest_alg"].(string)
-		// A digest_alg this document does not define names a different target
-		// (Digest as identity), not a malformed entry.
-		if wellFormed && (refType == capsuleType || refType == reanchorType) && canonical.HexLength(refAlg) != 0 {
-			if !canonical.IsHexDigest(digest, refAlg) {
-				add("reference_malformed", fmt.Sprintf("%s.digest MUST be %d lowercase hex for %s/%s (§5.5.5)", path, canonical.HexLength(refAlg), refType, refAlg), 1, "error")
-			}
+		if formError := digestFormError(ref); formError != "" {
+			add("reference_malformed", path+"."+formError+" (§5.5.5)", 1, "error")
 		}
 		if refType == capsuleType && refAlg == digestAlg && parent != "" && digest == parent {
 			add("reference_duplicates_chain_parent", path+" duplicates chain.parent_capsule_id (§5.5.5)", 6, "error")

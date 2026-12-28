@@ -51,7 +51,7 @@ from pathlib import Path
 from typing import Any
 
 from . import verify, verify_store
-from .canonical import json_digest, loads_bounded
+from .canonical import DuplicateNameError, json_digest, loads_bounded, loads_capsule
 
 EXIT_OK = 0
 EXIT_NOT_OK = 1
@@ -61,7 +61,7 @@ EXIT_CANNOT_RUN = 2
 # --------------------------------------------------------------------------- IO
 def _load_json(path: str) -> Any:
     with open(path, encoding="utf-8") as fh:
-        return loads_bounded(fh.read())
+        return loads_capsule(fh.read())
 
 
 #: The lines a capsule ledger may hold that are not Capsules: the ledger's own
@@ -202,7 +202,10 @@ def _add_lines(store: _Store, data: bytes, name: str, *, segment: str | None = N
             store.notices.append(f"{where}: unterminated last line of the active segment, skipped")
             continue
         try:
-            item = loads_bounded(raw)
+            item = loads_capsule(raw)
+        except DuplicateNameError as exc:
+            store.problems.append(f"{where}: {exc}")
+            continue
         except ValueError:
             if segment is None:
                 store.notices.append(f"{where}: {'unterminated last line' if last else 'not JSON'}, skipped")
@@ -361,6 +364,16 @@ def _load_through_loader(root: Path) -> _Store:
     return store
 
 
+def _is_one_document(data: bytes) -> bool:
+    """Whether ``data`` is one JSON document, repeated member names or not,
+    rather than one per line."""
+    try:
+        loads_bounded(data)
+    except ValueError:
+        return False
+    return True
+
+
 def _load_store(path: str) -> _Store:
     """A store is a directory of ``*.json`` capsules, a directory holding
     ``ledger.db`` (read by a ledger loader whatever else it holds), a ledger store directory
@@ -384,8 +397,10 @@ def _load_store(path: str) -> _Store:
         store.ledger = True
         return store
     try:
-        doc = loads_bounded(data)
-    except ValueError:
+        doc = loads_capsule(data)
+    except ValueError as exc:
+        if isinstance(exc, DuplicateNameError) and _is_one_document(data):
+            raise _StoreUnreadable(f"{path}: {exc}") from None
         store.ledger = True
         _add_lines(store, data, p.name)
         if not (store.capsules or store.bookkeeping or store.padding or store.problems):

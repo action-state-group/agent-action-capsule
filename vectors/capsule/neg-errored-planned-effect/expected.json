@@ -1,0 +1,20 @@
+{
+  "capsule_id_recomputed": "e0c65aac39b8137146bc21980a99ce87d0631f73913f3b4cccd6ca4560e28593",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "verdict_class errored with an effect only planned: derived effect_mode is not_applicable; check 4 fails (\u00a75.4.2).",
+  "findings": [
+    {
+      "check": 4,
+      "code": "verdict_effect_conflict",
+      "detail": "verdict_class 'errored' requires effect_mode 'dispatched_unconfirmed', but derived effect_mode is 'not_applicable' (\u00a75.4.2)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

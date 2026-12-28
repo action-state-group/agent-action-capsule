@@ -443,6 +443,10 @@ def test_a_source_that_lies_is_refused(chain):
         ({"record": lambda cid: StoredRecord(jcs(other), b"")}, "different capsule"),
         ({"record": lambda cid: StoredRecord(records.held[cid].capsule, envelope(ABSENT))}, "envelope does not verify"),
         ({"record": lambda cid: StoredRecord(b"not json", b"")}, "not a JSON object"),
+        (
+            {"record": lambda cid: StoredRecord(b'{"operator":"x",' + records.held[cid].capsule[1:], b"")},
+            "more than once",
+        ),
         ({"inclusion_proof": wrong_inclusion}, "does not verify"),
     ]
     for override, message in cases:

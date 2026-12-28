@@ -34,7 +34,7 @@ from scitt_cose import (  # type: ignore
 
 from . import VerificationResult, cosekey, verify
 from ._ed25519_strict import strict_encoding
-from .canonical import loads_bounded
+from .canonical import loads_capsule
 from .media_types import CAPSULE_ID_MEDIA_TYPE
 from .producer_envelope import AUTHORED, UNCHECKED, UNCLAIMED, verify_record_signature
 
@@ -259,7 +259,7 @@ _UNREADABLE = object()
 
 def _load_capsule(data: bytes, what: str, report: TransparentReport) -> Any:
     try:
-        return loads_bounded(data)
+        return loads_capsule(data)
     except ValueError as exc:  # JSONDecodeError, UnicodeDecodeError, NestingTooDeepError
         report.substrate_errors.append(f"{what} is not valid JSON: {exc}")
         return _UNREADABLE

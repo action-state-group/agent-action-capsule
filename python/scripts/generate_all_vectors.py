@@ -90,6 +90,7 @@ GENERATORS = (
     "generate_checkpoint_consistency_vectors.py",
     "generate_bundle_producer_fixture.py",
     "generate_verify_number_findings_fixture.py",
+    "generate_duplicate_name_fixture.py",
     "generate_profile_vectors.py",
     "generate_interop_profile_vectors.py",
     ("generate_interop_profile_vectors.py", "--set", "requirement-facts"),

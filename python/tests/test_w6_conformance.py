@@ -42,11 +42,14 @@ def test_round_trip_sealed_verifies(action_type, verdict_class, approver, human_
         human_disposed=human_disposed,
         verdict_class=verdict_class,
     )
+    # An action that ran and threw records the effect it dispatched.
+    threw = EffectRecord(status="dispatched", effect_attestation="runtime_claimed")
     capsule = sealed(
         action_id=f"test/{verdict_class}",
         action_type=action_type,
         operator="test-op",
         developer="test-dev@v1",
+        effect=threw if verdict_class == "errored" else None,
         disposition=disp,
     )
     res = verify(capsule)

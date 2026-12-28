@@ -19,7 +19,7 @@
       "check": 8,
       "severity": "info",
       "code": "reference_type_unresolved",
-      "detail": "references[0].type is not agent-action-capsule, the one artifact type this verifier accepts; Unresolved (cause: context), informational, not rejected (\u00a75.5.5)"
+      "detail": "references[0].type is not agent-action-capsule or agent-action-capsule-reanchor, the artifact types this verifier accepts; Unresolved (cause: context), informational, not rejected (\u00a75.5.5)"
     }
   ]
 }

@@ -8,9 +8,10 @@
 //! `serde_json` only the text of each number. With `arbitrary_precision`
 //! an integer keeps its exact digits and a float stays a float.
 //!
-//! Duplicate member names keep the last value, as Go and Python do (the
-//! policy file's decode entry refuses them instead). Input
-//! that is not UTF-8, unpaired surrogate escapes, and nesting deeper than 128
+//! [`decode_no_duplicates`], which reads Capsules and the policy file, refuses
+//! an object that holds one member name twice; [`decode`], which reads Bundle
+//! fragments, receipts and Evidence Results, keeps the last value, as Go and Python do there.
+//! Input that is not UTF-8, unpaired surrogate escapes, and nesting deeper than 128
 //! are rejected.
 
 use serde_json::{Map, Number, Value};
@@ -67,8 +68,10 @@ pub(crate) fn decode(data: &[u8]) -> Result<Value, DecodeError> {
 }
 
 /// Like [`decode`], but a repeated object member name is an error instead of
-/// keeping the last value. The disclosure policy file reads this way: a
-/// recipient named twice is ambiguous (`disclosure::parse_policy`).
+/// keeping the last value. A Capsule reads this way, since RFC 8785 defines no
+/// canonical form for the repeated name (`verify::decode_capsule_json`), and so
+/// does the disclosure policy file: a recipient named twice is ambiguous
+/// (`disclosure::parse_policy`).
 pub(crate) fn decode_no_duplicates(data: &[u8]) -> Result<Value, DecodeError> {
     decode_with(data, true)
 }

@@ -11,13 +11,18 @@ reports findings over arbitrary bytes.
 from __future__ import annotations
 
 import re
+from calendar import monthrange
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 __all__ = [
     "HEX64",
     "is_hex64",
+    "is_reference_digest",
+    "is_rfc3339",
+    "is_source_time",
     "EFFECT_STATUSES",
     "NEVER_DISPATCH_VERDICT_CLASSES",
     "VALID_APPROVERS",
@@ -54,6 +59,64 @@ HEX64 = re.compile(r"\A[0-9a-f]{64}\Z")
 
 def is_hex64(v: Any) -> bool:
     return isinstance(v, str) and bool(HEX64.match(v))
+
+
+#: The digest algorithms the profile defines, with the length of a digest in
+#: lower-case hex. This package computes SHA-256 only; a ``references`` entry
+#: may name either.
+DIGEST_HEX_LENGTHS: dict[str, int] = {"SHA-256": 64, "SHA-384": 96}
+_LOWER_HEX = re.compile(r"[0-9a-f]+")
+
+
+def is_reference_digest(digest: Any, digest_alg: Any) -> bool:
+    """Whether ``digest`` has the form ``digest_alg`` gives it, False for an
+    algorithm the profile does not define."""
+    return (
+        isinstance(digest_alg, str)
+        and isinstance(digest, str)
+        and len(digest) == DIGEST_HEX_LENGTHS.get(digest_alg)
+        and _LOWER_HEX.fullmatch(digest) is not None
+    )
+
+
+_RFC3339 = re.compile(
+    r"([0-9]{4}-[0-9]{2}-[0-9]{2})[Tt]([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]+)?(?:[Zz]|([+-])([0-9]{2}):([0-9]{2}))"
+)
+
+
+def is_rfc3339(v: Any) -> bool:
+    """Whether ``v`` is an RFC 3339 date-time: a calendar date in years 0000 to
+    9999, any offset or fraction, second 60 only where a leap second can be: the
+    last minute of a month in UTC (RFC 3339 section 5.7)."""
+    match = _RFC3339.fullmatch(v) if isinstance(v, str) else None
+    if match is None:
+        return False
+    day = match.group(1)
+    hour, minute, second = (int(match.group(n)) for n in (2, 3, 4))
+    offset_hour, offset_minute = (int(match.group(n) or 0) for n in (6, 7))
+    try:
+        # datetime starts at year 1; 0000 and 2000 are both leap years.
+        local = date.fromisoformat("2000" + day[4:] if day.startswith("0000") else day)
+    except ValueError:
+        return False
+    if hour > 23 or minute > 59 or second > 60 or offset_hour > 23 or offset_minute > 59:
+        return False
+    if second < 60:
+        return True
+    offset = offset_hour * 60 + offset_minute
+    utc_minute = hour * 60 + minute + (offset if match.group(5) == "-" else -offset)
+    last_day = monthrange(local.year, local.month)[1]
+    # 23:59 UTC on the local day, or on the day before it.
+    return (utc_minute, local.day) in ((1439, last_day), (-1, 1))
+
+
+def is_source_time(v: Any) -> bool:
+    """Whether ``v`` is an RFC 3339 date-time whose offset may be absent: a
+    source that states no time zone is carried as given, and none is assumed.
+    Second 60 is then allowed at any minute, as its UTC minute is not known."""
+    if is_rfc3339(v):
+        return True
+    return isinstance(v, str) and is_rfc3339(v[:17] + v[17:19].replace("60", "59") + v[19:] + "Z")
 
 
 # Effect Record reserved statuses (§5.2).
