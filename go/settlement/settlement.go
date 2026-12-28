@@ -963,44 +963,48 @@ func scaled(a amount, scale int64) *big.Int {
 	return value.Mul(value, factor)
 }
 
-func amountsEqual(a, b amount) bool {
-	if a.assetCode != b.assetCode {
+func amountsEqual(a, b *amount) bool {
+	// An amount is nil only when Members, which a caller can change, makes it optional.
+	if a == nil || b == nil || a.assetCode != b.assetCode {
 		return false
 	}
 	scale := max(a.assetScale, b.assetScale)
-	return scaled(a, scale).Cmp(scaled(b, scale)) == 0
+	return scaled(*a, scale).Cmp(scaled(*b, scale)) == 0
 }
 
 // amountRuleHolds is payer.amount == payee.received + receive_fee, exactly,
 // in one asset. Never direct equality.
-func amountRuleHolds(paid, received, receiveFee amount) bool {
-	if paid.assetCode != received.assetCode || received.assetCode != receiveFee.assetCode {
+func amountRuleHolds(paid *amount, received, receiveFee amount) bool {
+	if paid == nil || paid.assetCode != received.assetCode || received.assetCode != receiveFee.assetCode {
 		return false
 	}
 	scale := max(paid.assetScale, received.assetScale, receiveFee.assetScale)
 	sum := new(big.Int).Add(scaled(received, scale), scaled(receiveFee, scale))
-	return scaled(paid, scale).Cmp(sum) == 0
+	return scaled(*paid, scale).Cmp(sum) == 0
 }
 
-// refOf is m's payment_ref, the zero one when it carries none (Members, which
-// a caller can change, may make it optional).
-func refOf(m member) paymentRef {
-	if m.paymentRef == nil {
-		return paymentRef{}
+// kindOrNone is the type, empty when the leg carries no payment_ref.
+func (r *paymentRef) kindOrNone() string {
+	if r == nil {
+		return ""
 	}
-	return *m.paymentRef
+	return r.kind
 }
 
 // samePaymentRef compares two payment_refs, an EVM x402 transaction hash
 // without regard to case, as it is case-insensitive.
-func samePaymentRef(a, b paymentRef) bool {
+func samePaymentRef(a, b *paymentRef) bool {
+	// Nil only when Members makes payment_ref optional: absent equals only absent.
+	if a == nil || b == nil {
+		return a == b
+	}
 	normal := func(ref paymentRef) string {
 		if network, _ := ref.rest["network"].(string); ref.kind == "x402.transaction" && strings.HasPrefix(network, "eip155:") {
 			return strings.ToLower(ref.value)
 		}
 		return ref.value
 	}
-	return a.kind == b.kind && normal(a) == normal(b) && jsonEqual(a.rest, b.rest)
+	return a.kind == b.kind && normal(*a) == normal(*b) && jsonEqual(a.rest, b.rest)
 }
 
 // heads drops observed legs that a later leg of the same side supersedes. A
@@ -1164,7 +1168,7 @@ func pair(termsCID string, terms member, payer, payee []leg, report *Result, obj
 	state := func(value string) *string { return &value }
 	// Both are live observed legs, so each carries payment_ref, and the payer
 	// leg amount and the payee leg received.
-	refType, aType := refOf(b.s).kind, refOf(a.s).kind
+	refType, aType := b.s.paymentRef.kindOrNone(), a.s.paymentRef.kindOrNone()
 	var received amount
 	if b.s.received != nil {
 		received = *b.s.received
@@ -1188,7 +1192,7 @@ func pair(termsCID string, terms member, payer, payee []leg, report *Result, obj
 	// fee_asset_differs names the leg or legs whose fee is in another asset:
 	// the payer leg for routing_fee, the payee leg for receive_fee, payer first.
 	var differ []*string
-	if routingFee != nil && routingFee.assetCode != a.s.amount.assetCode {
+	if routingFee != nil && (a.s.amount == nil || routingFee.assetCode != a.s.amount.assetCode) {
 		differ = append(differ, a.cid)
 	}
 	if receiveFee.assetCode != received.assetCode {
@@ -1208,13 +1212,13 @@ func pair(termsCID string, terms member, payer, payee []leg, report *Result, obj
 		}
 		differs = append(differs, name)
 	}
-	if !amountRuleHolds(*a.s.amount, received, *receiveFee) {
+	if !amountRuleHolds(a.s.amount, received, *receiveFee) {
 		add("amount")
 	}
 	if a.s.status != b.s.status {
 		add("status")
 	}
-	if !samePaymentRef(refOf(a.s), refOf(b.s)) {
+	if !samePaymentRef(a.s.paymentRef, b.s.paymentRef) {
 		add("payment_ref")
 	}
 	// More than one head on a side (no supersedes chain between them): each
@@ -1226,14 +1230,14 @@ func pair(termsCID string, terms member, payer, payee []leg, report *Result, obj
 			for i, x := range first.amounts() {
 				// The same amount at another scale is the same amount (section 6).
 				y := others[i]
-				if (x == nil) != (y == nil) || (x != nil && !amountsEqual(*x, *y)) {
+				if (x == nil) != (y == nil) || (x != nil && !amountsEqual(x, y)) {
 					add("amount")
 				}
 			}
 			if first.status != other.s.status {
 				add("status")
 			}
-			if !samePaymentRef(refOf(other.s), refOf(first)) {
+			if !samePaymentRef(other.s.paymentRef, first.paymentRef) {
 				add("payment_ref")
 			}
 		}
@@ -1253,7 +1257,7 @@ func pair(termsCID string, terms member, payer, payee []leg, report *Result, obj
 		out.PaymentState = state("agreed")
 		out.AgreedStatus = a.s.status
 		out.TermsAmount = "differs"
-		if amountsEqual(*a.s.amount, *terms.amount) {
+		if amountsEqual(a.s.amount, terms.amount) {
 			out.TermsAmount = "equal"
 		}
 	}

@@ -174,9 +174,9 @@ func TestX402Scheme(t *testing.T) {
 func TestAmountsCompareByValueAcrossScales(t *testing.T) {
 	a := map[string]interface{}{"value": "15", "assetCode": "USD", "assetScale": json.Number("1")}
 	b := map[string]interface{}{"value": "150", "assetCode": "USD", "assetScale": json.Number("2")}
-	require.True(t, amountsEqual(*readAmount(a), *readAmount(b)))
+	require.True(t, amountsEqual(readAmount(a), readAmount(b)))
 	b["assetCode"] = "EUR"
-	require.False(t, amountsEqual(*readAmount(a), *readAmount(b)))
+	require.False(t, amountsEqual(readAmount(a), readAmount(b)))
 	require.True(t, jsonEqual(json.Number("1"), json.Number("1.0")))
 	require.False(t, jsonEqual(json.Number("1"), "1"))
 }
@@ -224,9 +224,9 @@ func TestAmountsOfAnyLengthCompareExactly(t *testing.T) {
 		return map[string]interface{}{"value": value, "assetCode": "X", "assetScale": json.Number(scale)}
 	}
 	require.True(t, AmountOK(amount(long, "0")))
-	require.True(t, amountsEqual(*readAmount(amount(long, "0")), *readAmount(amount(long+"00", "2"))))
-	require.False(t, amountsEqual(*readAmount(amount(long, "0")), *readAmount(amount(long+"01", "2"))))
-	paid := *readAmount(amount(long, "0"))
+	require.True(t, amountsEqual(readAmount(amount(long, "0")), readAmount(amount(long+"00", "2"))))
+	require.False(t, amountsEqual(readAmount(amount(long, "0")), readAmount(amount(long+"01", "2"))))
+	paid := readAmount(amount(long, "0"))
 	nines := ""
 	for range 5001 {
 		nines += "9"
@@ -374,11 +374,11 @@ func TestEnvelopeSignatureIsHexPairs(t *testing.T) {
 // An unregistered type's own members are part of the reference compared between
 // a side's heads; no vector carries one.
 func TestUnregisteredPaymentRefMembersAreCompared(t *testing.T) {
-	ref := func(extra interface{}) paymentRef {
-		return *readMember(map[string]interface{}{"payment_ref": map[string]interface{}{"type": "x-private", "value": "1", "extra": extra}}).paymentRef
+	ref := func(extra interface{}) *paymentRef {
+		return readMember(map[string]interface{}{"payment_ref": map[string]interface{}{"type": "x-private", "value": "1", "extra": extra}}).paymentRef
 	}
 	require.True(t, samePaymentRef(ref(json.Number("1")), ref(json.Number("1.0"))))
 	require.False(t, samePaymentRef(ref("a"), ref("b")))
-	require.False(t, samePaymentRef(ref(nil), *readMember(map[string]interface{}{
+	require.False(t, samePaymentRef(ref(nil), readMember(map[string]interface{}{
 		"payment_ref": map[string]interface{}{"type": "x-private", "value": "1"}}).paymentRef))
 }
