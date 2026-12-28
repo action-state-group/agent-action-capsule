@@ -15,8 +15,10 @@ package verify
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -175,16 +177,16 @@ type VerificationResult struct {
 }
 
 // deriveEffectMode derives assurance.effect_mode from the Effect Record (§5.2).
-func deriveEffectMode(effect map[string]interface{}, digestAlg string) string {
-	if effect == nil {
+func deriveEffectMode(effect effectRecord, digestAlg string) string {
+	if !effect.object {
 		return "not_applicable"
 	}
-	status, _ := effect["status"].(string)
+	status := effect.status.value
 	if status == "planned" {
 		return "not_applicable"
 	}
 	if status == "confirmed" {
-		if canonical.IsHexDigest(effect["response_digest"], digestAlg) {
+		if canonical.IsHexDigest(effect.responseDigest.value, digestAlg) {
 			return "confirmed"
 		}
 		return "dispatched_unconfirmed"
@@ -195,27 +197,20 @@ func deriveEffectMode(effect map[string]interface{}, digestAlg string) string {
 // deriveCrossPartyRung derives assurance.cross_party_rung (§5.3 Cross-party
 // assurance) from the top-level cross_party evidence block alone — a
 // structural check over the block's own bytes, never a dereference of the
-// digests it cites. Returns "" (with ok=false) when crossParty is nil, i.e.
-// the capsule carries no cross-party evidence block at all.
-func deriveCrossPartyRung(crossParty map[string]interface{}, digestAlg string) (string, bool) {
-	if crossParty == nil {
+// digests it cites. Returns "" (with ok=false) when the capsule carries no
+// cross-party evidence block at all.
+func deriveCrossPartyRung(crossParty crossPartyEvidence, digestAlg string) (string, bool) {
+	if !crossParty.object {
 		return "", false
 	}
-	counterpartyRef := crossParty["counterparty_ref"]
-	correlator, hasCorrelator := crossParty["correlator"].(string)
-	if !canonical.IsHexDigest(counterpartyRef, digestAlg) || !hasCorrelator || correlator == "" {
+	correlator := crossParty.correlator
+	if !canonical.IsHexDigest(crossParty.counterpartyRef.value, digestAlg) || !correlator.ok || correlator.value == "" {
 		return "unilateral_fallback", true
 	}
-	if substantive, ok := crossParty["substantive"].(bool); ok && substantive {
+	if crossParty.substantive {
 		return "full_bilateral", true
 	}
 	return "acknowledged_receipt", true
-}
-
-// asMap returns v as a map if it is one, else nil.
-func asMap(v interface{}) map[string]interface{} {
-	m, _ := v.(map[string]interface{})
-	return m
 }
 
 // At most maxPathFindings float_in_digest_field (and, separately,
@@ -240,16 +235,17 @@ type pathStep struct {
 
 // pathFrame is one open array or object of the walk and its next child.
 type pathFrame struct {
-	obj  map[string]interface{}
+	obj  map[string]interface{} //nolint:antislop // the walk visits an arbitrary JSON object
 	keys []string
 	arr  []interface{}
 	next int
 }
 
 func newPathFrame(v interface{}) (pathFrame, bool) {
-	switch tv := v.(type) {
+	switch tv := v.(type) { //nolint:antislop // the walk visits an arbitrary JSON value
 	case map[string]interface{}:
-		return pathFrame{obj: tv, keys: sortedKeysOf(tv)}, true
+		// Byte order of the keys, so the paths come out the same every time.
+		return pathFrame{obj: tv, keys: slices.Sorted(maps.Keys(tv))}, true
 	case []interface{}:
 		return pathFrame{arr: tv}, true
 	}
@@ -345,16 +341,6 @@ func joinPath(steps []pathStep, maxChars int) string {
 	return b.String()
 }
 
-// sortedKeysOf returns map keys in lexicographic order (deterministic walk for paths).
-func sortedKeysOf(m map[string]interface{}) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
-}
-
 // deferralBindingParentClasses are the parent verdict classes whose supersedes
 // child is bound to the parent's action (§5.4.4 deferral binding rule): the
 // open-item classes plus expired.
@@ -371,24 +357,10 @@ var deferralBindingCodes = map[string]bool{
 	"supersedes_request_digest_mismatch": true,
 }
 
-// stringMember returns m[key] when it is a string.
-func stringMember(m map[string]interface{}, key string) (string, bool) {
-	if m == nil {
-		return "", false
-	}
-	v, ok := m[key].(string)
-	return v, ok
-}
-
-func verdictClass(m map[string]interface{}) string {
-	vc, _ := stringMember(asMap(m["disposition"]), "verdict_class")
-	return vc
-}
-
 // storeCapsule returns the first Capsule in store that recomputes to id under
 // check 2's profile and digest. A carried capsule_id alone never selects a
 // Capsule, so a forged copy cannot stand in for the real one (§5.4.4).
-func storeCapsule(store []interface{}, id string) map[string]interface{} {
+func storeCapsule(store []interface{}, id string) *boundRecord {
 	for _, item := range store {
 		m, ok := item.(map[string]interface{})
 		if !ok {
@@ -408,7 +380,8 @@ func storeCapsule(store []interface{}, id string) map[string]interface{} {
 			continue
 		}
 		if computed, err := canonical.ComputeCapsuleID(m); err == nil && computed == id {
-			return m
+			record := boundRecordOf(m)
+			return &record
 		}
 	}
 	return nil
@@ -418,28 +391,27 @@ func storeCapsule(store []interface{}, id string) map[string]interface{} {
 // (§5.4.4), and whether the walk reached the end of that path. The walk is
 // incomplete when an earlier Capsule is known only by an identifier or does not
 // recompute.
-func effectAnchor(parent map[string]interface{}, parents *parentIndex) (map[string]interface{}, bool) {
+func effectAnchor(parent boundRecord, parents *parentIndex) (effectRecord, bool) {
 	seen := make(map[string]bool)
-	var anchor map[string]interface{}
+	var anchor effectRecord
 	node := parent
-	for deferralBindingParentClasses[verdictClass(node)] {
-		if effect := asMap(node["effect"]); effect != nil {
-			anchor = effect
+	for deferralBindingParentClasses[node.verdictClass] {
+		if node.effect.object {
+			anchor = node.effect
 		}
-		chain := asMap(node["chain"])
-		if rel, _ := stringMember(chain, "relation"); rel != "supersedes" {
+		if node.relation != "supersedes" {
 			break
 		}
-		up, ok := stringMember(chain, "parent_capsule_id")
-		if !ok || seen[up] {
+		up := node.parentID
+		if !up.ok || seen[up.value] {
 			break
 		}
-		seen[up] = true
-		upper := parents.valid(up)
+		seen[up.value] = true
+		upper := parents.valid(up.value)
 		if upper == nil {
 			return anchor, false
 		}
-		node = upper
+		node = *upper
 	}
 	return anchor, true
 }
@@ -448,15 +420,15 @@ func effectAnchor(parent map[string]interface{}, parents *parentIndex) (map[stri
 // supersedes child over parent. It runs only when the parent's verdict_class is
 // an open-item class or expired, and compares only string values; a mistyped
 // field is already a check-1 failure on the Capsule that carries it.
-func deferralBindingFindings(capsule, parent map[string]interface{}, parents *parentIndex) []Finding {
-	parentClass := verdictClass(parent)
+func deferralBindingFindings(capsule, parent boundRecord, parents *parentIndex) []Finding {
+	parentClass := parent.verdictClass
 	if !deferralBindingParentClasses[parentClass] {
 		return nil
 	}
 	var findings []Finding
-	if parentAction, ok := parent["action_id"].(string); ok {
-		childAction, childOK := capsule["action_id"].(string)
-		if !childOK || childAction != parentAction {
+	if parent.actionID.ok {
+		parentAction := parent.actionID.value
+		if !capsule.actionID.ok || capsule.actionID.value != parentAction {
 			findings = append(findings, Finding{
 				Code: "supersedes_action_mismatch",
 				Detail: fmt.Sprintf(
@@ -467,8 +439,8 @@ func deferralBindingFindings(capsule, parent map[string]interface{}, parents *pa
 			})
 		}
 	}
-	childEffect := asMap(capsule["effect"])
-	if verdictClass(capsule) != "executed" && childEffect == nil {
+	childEffect := capsule.effect
+	if capsule.verdictClass != "executed" && !childEffect.object {
 		return findings
 	}
 	anchor, complete := effectAnchor(parent, parents)
@@ -479,12 +451,12 @@ func deferralBindingFindings(capsule, parent map[string]interface{}, parents *pa
 			Severity: "info", Check: mkCheck(6),
 		})
 	}
-	if anchor == nil {
+	if !anchor.object {
 		return findings
 	}
-	if anchorType, ok := anchor["type"].(string); ok {
-		childType, childOK := stringMember(childEffect, "type")
-		if !childOK || childType != anchorType {
+	if anchor.effectType.ok {
+		anchorType := anchor.effectType.value
+		if !childEffect.effectType.ok || childEffect.effectType.value != anchorType {
 			findings = append(findings, Finding{
 				Code: "supersedes_effect_type_mismatch",
 				Detail: fmt.Sprintf(
@@ -495,9 +467,9 @@ func deferralBindingFindings(capsule, parent map[string]interface{}, parents *pa
 			})
 		}
 	}
-	if anchorRequest, ok := anchor["request_digest"].(string); ok {
-		childRequest, childOK := stringMember(childEffect, "request_digest")
-		if !childOK || childRequest != anchorRequest {
+	if anchor.requestDigest.ok {
+		anchorRequest := anchor.requestDigest.value
+		if !childEffect.requestDigest.ok || childEffect.requestDigest.value != anchorRequest {
 			findings = append(findings, Finding{
 				Code: "supersedes_request_digest_mismatch",
 				Detail: fmt.Sprintf(
@@ -513,9 +485,9 @@ func deferralBindingFindings(capsule, parent map[string]interface{}, parents *pa
 
 // parentIndex is a store read by capsule_id for check 6, built once per call.
 type parentIndex struct {
-	objects  map[string][]interface{}          // by carried capsule_id, in store order
-	asserted map[string]bool                   // bare id strings
-	checked  map[string]map[string]interface{} // valid's answers
+	objects  map[string][]interface{} // by carried capsule_id, in store order
+	asserted map[string]bool          // bare id strings
+	checked  map[string]*boundRecord  // valid's answers
 }
 
 // newParentIndex indexes store; a nil store has no index.
@@ -526,16 +498,15 @@ func newParentIndex(store []interface{}) *parentIndex {
 	index := &parentIndex{
 		objects:  map[string][]interface{}{},
 		asserted: map[string]bool{},
-		checked:  map[string]map[string]interface{}{},
+		checked:  map[string]*boundRecord{},
 	}
 	for _, item := range store {
-		switch tv := item.(type) {
-		case map[string]interface{}:
-			if cid, ok := tv["capsule_id"].(string); ok {
-				index.objects[cid] = append(index.objects[cid], tv)
+		if id, isID := item.(string); isID {
+			index.asserted[id] = true
+		} else if capsule, isObject := item.(map[string]interface{}); isObject {
+			if cid, ok := capsule["capsule_id"].(string); ok {
+				index.objects[cid] = append(index.objects[cid], capsule)
 			}
-		case string:
-			index.asserted[tv] = true
 		}
 	}
 	return index
@@ -548,7 +519,7 @@ func (x *parentIndex) located(id string) bool {
 
 // valid returns the first object in the store carrying id that recomputes to
 // it (storeCapsule), or nil. Each id is checked once.
-func (x *parentIndex) valid(id string) map[string]interface{} {
+func (x *parentIndex) valid(id string) *boundRecord {
 	found, done := x.checked[id]
 	if !done {
 		found = storeCapsule(x.objects[id], id)
@@ -583,14 +554,14 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 	if digestAlgErr != nil {
 		digestAlg = canonical.DigestAlgSHA256
 	}
-	effect := asMap(capsuleMap["effect"])
-	disposition := asMap(capsuleMap["disposition"])
-	chain := asMap(capsuleMap["chain"])
-	crossParty := asMap(capsuleMap["cross_party"])
+	effect := effectRecordOf(capsuleMap["effect"])
+	disposition, _ := capsuleMap["disposition"].(map[string]interface{})
+	chain, _ := capsuleMap["chain"].(map[string]interface{})
+	crossParty := crossPartyEvidenceOf(capsuleMap["cross_party"])
 	// References contribute to checks 1, 6 and 8; keep their findings in
 	// the same check order as the rest of the verifier.
 	referenceChecks := make(map[int][]Finding)
-	for _, finding := range referenceFindings(capsuleMap, regs, digestAlg) {
+	for _, finding := range referenceFindings(capsule, regs, digestAlg) {
 		if finding.Check != nil {
 			referenceChecks[*finding.Check] = append(referenceChecks[*finding.Check], finding)
 		}
@@ -788,7 +759,7 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 		}
 	}
 	for _, sm := range stringMembers {
-		blk := asMap(capsuleMap[sm.block])
+		blk, _ := capsuleMap[sm.block].(map[string]interface{})
 		if blk == nil {
 			continue
 		}
@@ -840,11 +811,10 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 	if identityProfileValid {
 		computed, err := canonical.ComputeCapsuleID(capsuleMap)
 		if err != nil {
-			// Float/unsafe-int errors are already reported structurally (check 1).
-			switch err.(type) {
-			case *canonical.FloatError, *canonical.UnsafeIntError:
-				// already reported; recomputedID stays nil
-			default:
+			var floatErr *canonical.FloatError
+			var unsafeErr *canonical.UnsafeIntError
+			// A float or unsafe integer is already reported structurally (check 1).
+			if !errors.As(err, &floatErr) && !errors.As(err, &unsafeErr) {
 				findings = append(findings, Finding{
 					Code:     "capsule_id_uncomputable",
 					Detail:   err.Error(),
@@ -864,9 +834,8 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 	}
 
 	// ---- Check 3: Confirmed-effect binding ----------------------------------
-	if effect != nil {
-		status, _ := effect["status"].(string)
-		if status == "confirmed" && !canonical.IsHexDigest(effect["response_digest"], digestAlg) {
+	if effect.object {
+		if effect.status.value == "confirmed" && !canonical.IsHexDigest(effect.responseDigest.value, digestAlg) {
 			findings = append(findings, Finding{
 				Code:     "confirmed_without_response",
 				Detail:   fmt.Sprintf("effect.status 'confirmed' requires a %d-hex %s response_digest (§5.2)", canonical.HexLength(digestAlg), digestAlg),
@@ -913,10 +882,7 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 	}
 
 	// ---- Check 5: Effect-attestation matrix ---------------------------------
-	var ea interface{}
-	if effect != nil {
-		ea = effect["effect_attestation"]
-	}
+	ea := effect.attestation
 	if effectMode == "confirmed" || effectMode == "dispatched_unconfirmed" {
 		if ea == nil {
 			findings = append(findings, Finding{
@@ -967,7 +933,7 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 				})
 			case parentIsString && relation == "supersedes":
 				if parentCapsule := parents.valid(parentStr); parentCapsule != nil {
-					findings = append(findings, deferralBindingFindings(capsuleMap, parentCapsule, parents)...)
+					findings = append(findings, deferralBindingFindings(boundRecordOf(capsuleMap), *parentCapsule, parents)...)
 				} else {
 					findings = append(findings, Finding{
 						Code: "deferral_binding_not_evaluated",
@@ -998,11 +964,11 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 		derived["effect_mode"] = "dispatched_unconfirmed"
 	}
 	derivedCrossPartyRung, hasCrossPartyRung := deriveCrossPartyRung(crossParty, digestAlg)
-	if crossParty != nil {
+	if crossParty.object {
 		derived["cross_party_rung"] = derivedCrossPartyRung
 	}
 
-	stated := asMap(capsuleMap["assurance"])
+	stated, _ := capsuleMap["assurance"].(map[string]interface{})
 	if stated != nil {
 		if sm, ok := stated["effect_mode"].(string); ok {
 			if r, known := effectModeRank[sm]; known {
@@ -1056,7 +1022,7 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 
 	// ---- Check 8: Unknown registry values -----------------------------------
 	for _, rf := range registryFields {
-		blk := asMap(capsuleMap[rf.block])
+		blk, _ := capsuleMap[rf.block].(map[string]interface{})
 		if blk == nil {
 			continue
 		}
@@ -1096,7 +1062,7 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 	// and the imported_at==source_asserted_at laundering shape both gate ok —
 	// this profile treats them as falsifiable dishonesty claims, not merely
 	// unverifiable ones.
-	if pm := asMap(capsuleMap["provenance_mode"]); pm != nil {
+	if pm, _ := capsuleMap["provenance_mode"].(map[string]interface{}); pm != nil {
 		mode, modeIsStr := pm["mode"].(string)
 		if !modeIsStr || !provenanceModes[mode] {
 			findings = append(findings, Finding{
@@ -1121,7 +1087,7 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 			}
 
 			sourceRefRaw, sourceRefPresent := pm["source_ref"]
-			if sourceRef := asMap(sourceRefRaw); sourceRef != nil {
+			if sourceRef, _ := sourceRefRaw.(map[string]interface{}); sourceRef != nil {
 				for _, req := range []string{"type", "digest_alg", "digest"} {
 					if v, ok := sourceRef[req].(string); !ok || v == "" {
 						findings = append(findings, Finding{
@@ -1131,7 +1097,7 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 						})
 					}
 				}
-				if formError := digestFormError(sourceRef); formError != "" {
+				if formError := digestFormError(digestRefOf(sourceRefRaw)); formError != "" {
 					findings = append(findings, Finding{
 						Code:     "provenance_mode_source_ref_malformed",
 						Detail:   fmt.Sprintf("provenance_mode.source_ref.%s (§5.3(bis) Provenance mode)", formError),
@@ -1197,7 +1163,7 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 			hasCorroboration := false
 			if rawRefs, ok := capsuleMap["references"].([]interface{}); ok {
 				for _, r := range rawRefs {
-					ref := asMap(r)
+					ref, _ := r.(map[string]interface{})
 					if ref == nil {
 						continue
 					}
@@ -1365,21 +1331,14 @@ func VerifyStore(capsules []interface{}, regs map[string]map[string]bool) []Veri
 	// earliest authoritative one.
 	seenParent := make(map[string]bool)
 	for i, c := range capsules {
-		cm, ok := c.(map[string]interface{})
-		if !ok {
-			continue
-		}
-		ch := asMap(cm["chain"])
-		if ch == nil {
-			continue
-		}
-		if rel, _ := ch["relation"].(string); rel != "supersedes" {
+		record := boundRecordOf(c)
+		if record.relation != "supersedes" {
 			continue
 		}
 		if hasUnclosingFinding(results[i].Findings) {
 			continue
 		}
-		parent, _ := ch["parent_capsule_id"].(string)
+		parent := record.parentID.value
 		if parent == "" {
 			continue
 		}
@@ -1405,19 +1364,12 @@ func VerifyStore(capsules []interface{}, regs map[string]map[string]bool) []Veri
 	// since "duplicates" is defined to cite the contemporaneous record. A
 	// parent that is chain_parent_invalid collapses nothing.
 	for i, c := range capsules {
-		cm, ok := c.(map[string]interface{})
-		if !ok {
+		record := boundRecordOf(c)
+		if record.relation != "duplicates" {
 			continue
 		}
-		ch := asMap(cm["chain"])
-		if ch == nil {
-			continue
-		}
-		if rel, _ := ch["relation"].(string); rel != "duplicates" {
-			continue
-		}
-		parentID, ok := ch["parent_capsule_id"].(string)
-		if !ok || parents.invalid(parentID) {
+		parentID := record.parentID.value
+		if !record.parentID.ok || parents.invalid(parentID) {
 			continue
 		}
 		results[i].Findings = append(results[i].Findings, Finding{
@@ -1431,19 +1383,17 @@ func VerifyStore(capsules []interface{}, regs map[string]map[string]bool) []Veri
 			Severity: "info", Check: mkCheck(9),
 		})
 		if parent := parents.valid(parentID); parent != nil {
-			if parentPM := asMap(parent["provenance_mode"]); parentPM != nil {
-				if mode, _ := parentPM["mode"].(string); mode == "backfilled" {
-					results[i].Findings = append(results[i].Findings, Finding{
-						Code: "duplicate_parent_not_contemporaneous",
-						Detail: fmt.Sprintf(
-							"chain.relation='duplicates' parent %s is itself "+
-								"provenance_mode.mode='backfilled'; 'duplicates' is defined to "+
-								"cite the contemporaneous record (§5.3(bis) Provenance mode)",
-							parentID,
-						),
-						Severity: "info", Check: mkCheck(9),
-					})
-				}
+			if parent.provenanceMode == "backfilled" {
+				results[i].Findings = append(results[i].Findings, Finding{
+					Code: "duplicate_parent_not_contemporaneous",
+					Detail: fmt.Sprintf(
+						"chain.relation='duplicates' parent %s is itself "+
+							"provenance_mode.mode='backfilled'; 'duplicates' is defined to "+
+							"cite the contemporaneous record (§5.3(bis) Provenance mode)",
+						parentID,
+					),
+					Severity: "info", Check: mkCheck(9),
+				})
 			}
 		}
 	}
@@ -1474,7 +1424,7 @@ func FindingKey(f Finding) string {
 // after the value, invalid UTF-8, unpaired surrogate escapes and an object, at
 // any depth, that holds one member name twice, which encoding/json would
 // otherwise ignore, replace with U+FFFD or resolve to the last member.
-func DecodeCapsuleJSON(data []byte) (interface{}, error) {
+func DecodeCapsuleJSON(data []byte) (interface{}, error) { //nolint:antislop // exported decoder of one arbitrary JSON value
 	if err := canonical.CheckJSONText(data); err != nil {
 		return nil, err
 	}

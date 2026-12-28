@@ -29,7 +29,7 @@ var retentionStringMembers = []string{"declarant", "retained_until", "not_retain
 // (absent or null is missing, as for disposition.approver), the type of each
 // member, and at least one bound.
 func retentionFindings(raw interface{}, path string, add func(code, detail string, check int, severity string)) {
-	retention := asMap(raw)
+	retention, _ := raw.(map[string]interface{})
 	if retention == nil {
 		add("field_not_object", path+" MUST be a JSON object when present (§5.5.5)", 1, "error")
 		return
@@ -54,10 +54,8 @@ func retentionFindings(raw interface{}, path string, add func(code, detail strin
 // empty for a foreign type, and for a digest_alg this document does not
 // define, which names a different target (Digest as identity), not a malformed
 // entry.
-func digestFormError(ref map[string]interface{}) string {
-	refType, _ := ref["type"].(string)
-	refAlg, _ := ref["digest_alg"].(string)
-	digest, _ := ref["digest"].(string)
+func digestFormError(ref digestRef) string {
+	refType, refAlg, digest := ref.refType, ref.digestAlg, ref.digest
 	length := canonical.HexLength(refAlg)
 	if refType != capsuleType && refType != reanchorType || length == 0 || digest == "" || canonical.IsHexDigest(digest, refAlg) {
 		return ""
@@ -65,7 +63,8 @@ func digestFormError(ref map[string]interface{}) string {
 	return fmt.Sprintf("digest MUST be %d lowercase hex for %s/%s", length, refType, refAlg)
 }
 
-func referenceFindings(capsule map[string]interface{}, known map[string]map[string]bool, digestAlg string) []Finding {
+func referenceFindings(decoded interface{}, known map[string]map[string]bool, digestAlg string) []Finding {
+	capsule, _ := decoded.(map[string]interface{})
 	if capsule["format_version"] != "4" {
 		return nil
 	}
@@ -82,11 +81,11 @@ func referenceFindings(capsule map[string]interface{}, known map[string]map[stri
 		add("references_malformed", "references MUST be an array (§5.5.5)", 1, "error")
 		return findings
 	}
-	chain := asMap(capsule["chain"])
+	chain, _ := capsule["chain"].(map[string]interface{})
 	parent, _ := chain["parent_capsule_id"].(string)
 	for i, rawRef := range refs {
 		path := fmt.Sprintf("references[%d]", i)
-		ref := asMap(rawRef)
+		ref, _ := rawRef.(map[string]interface{})
 		if ref == nil {
 			add("reference_malformed", path+" MUST be an object (§5.5.5)", 1, "error")
 			continue
@@ -100,10 +99,9 @@ func referenceFindings(capsule map[string]interface{}, known map[string]map[stri
 		}
 		// Compare only a known AAC identity context, never equal-looking digests
 		// belonging to a different artifact type or hash algorithm (CPB §7).
-		digest, _ := ref["digest"].(string)
-		refType, _ := ref["type"].(string)
-		refAlg, _ := ref["digest_alg"].(string)
-		if formError := digestFormError(ref); formError != "" {
+		typed := digestRefOf(rawRef)
+		digest, refType, refAlg := typed.digest, typed.refType, typed.digestAlg
+		if formError := digestFormError(typed); formError != "" {
 			add("reference_malformed", path+"."+formError+" (§5.5.5)", 1, "error")
 		}
 		if refType == capsuleType && refAlg == digestAlg && parent != "" && digest == parent {
@@ -128,7 +126,7 @@ func referenceFindings(capsule map[string]interface{}, known map[string]map[stri
 			retentionFindings(rawRetention, path+".retention", add)
 		}
 		if rawCoordinates, present := ref["log_coordinates"]; present {
-			coordinates := asMap(rawCoordinates)
+			coordinates, _ := rawCoordinates.(map[string]interface{})
 			if coordinates == nil {
 				add("reference_log_coordinates_malformed", path+".log_coordinates MUST be an object (§5.5.5)", 1, "error")
 				continue
