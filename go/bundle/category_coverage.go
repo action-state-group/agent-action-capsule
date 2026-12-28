@@ -70,7 +70,7 @@ const privateSet = "x-"
 
 // CategoryCoverageSigningInput is
 // UTF8(JCS({"category_coverage": <member without signature>, "root": root})).
-func CategoryCoverageSigningInput(member map[string]interface{}, root interface{}) ([]byte, error) {
+func CategoryCoverageSigningInput(member map[string]interface{}, root interface{}) ([]byte, error) { //nolint:antislop // exported signature; the signature covers every member as carried, and root is any JSON value
 	unsigned := make(map[string]interface{}, len(member))
 	for name, value := range member {
 		if name != "signature" {
@@ -91,13 +91,13 @@ func CategoryCoverageSigningInput(member map[string]interface{}, root interface{
 // record in no category); with a nil map, or when a carried record is not in
 // it, consistency is NOT_CHECKED. When the member is malformed, every other
 // property is NOT_CHECKED.
-func CheckCategoryCoverage(bundle map[string]interface{}, categorySets map[string][]string, request []byte, recordCategories map[string]*string) []CategoryProperty {
+func CheckCategoryCoverage(bundle map[string]interface{}, categorySets map[string][]string, request []byte, recordCategories map[string]*string) []CategoryProperty { //nolint:antislop // exported signature; callers pass the Bundle as decoded
 	raw, present := bundle["category_coverage"]
 	if !present {
 		return nil
 	}
 	values := make([]string, len(CategoryCoverageProperties))
-	member, ok := wellFormedCoverage(raw)
+	coverage, ok := wellFormedCoverage(raw)
 	if !ok {
 		values[0] = CoverageFail
 		for i := 1; i < len(values); i++ {
@@ -113,10 +113,10 @@ func CheckCategoryCoverage(bundle map[string]interface{}, categorySets map[strin
 			}
 		}
 		values[0] = CoveragePass
-		values[1] = coverageSignature(member, bundle["root"])
-		values[2] = coverageSetRegistered(member, categorySets)
-		values[3] = coverageRequest(member, request)
-		values[4] = coverageConsistency(member, recordIDs, recordCategories)
+		values[1] = coverageSignature(coverage, bundle["root"])
+		values[2] = coverageSetRegistered(coverage, categorySets)
+		values[3] = coverageRequest(coverage, request)
+		values[4] = coverageConsistency(coverage, recordIDs, recordCategories)
 	}
 	out := make([]CategoryProperty, len(values))
 	for i, value := range values {
@@ -135,58 +135,80 @@ func coverageFails(properties []CategoryProperty) bool {
 	return false
 }
 
-func wellFormedCoverage(raw interface{}) (map[string]interface{}, bool) {
-	member, ok := raw.(map[string]interface{})
+// coverageMember is a well-formed category_coverage member.
+type coverageMember struct {
+	raw map[string]interface{} //nolint:antislop // the member as carried: its signature covers every member but signature
+	set string
+	// statuses is each declared category's status.
+	statuses map[string]string
+	// requestDigest is empty when the member states none.
+	requestDigest string
+	// signed is set with signer.key_id and signature, 64 and 128 lowercase hex.
+	signed           bool
+	keyID, signature string
+}
+
+func wellFormedCoverage(raw interface{}) (coverageMember, bool) {
+	var out, malformed coverageMember
+	object, ok := raw.(map[string]interface{})
 	if !ok {
-		return nil, false
+		return malformed, false
 	}
-	if set, ok := member["set"].(string); !ok || set == "" {
-		return nil, false
+	out.raw = object
+	if out.set, ok = object["set"].(string); !ok || out.set == "" {
+		return malformed, false
 	}
-	categories, ok := member["categories"].(map[string]interface{})
+	categories, ok := object["categories"].(map[string]interface{})
 	if !ok || len(categories) == 0 {
-		return nil, false
+		return malformed, false
 	}
+	out.statuses = make(map[string]string, len(categories))
 	for name, rawEntry := range categories {
 		entry, ok := rawEntry.(map[string]interface{})
 		if name == "" || !ok {
-			return nil, false
+			return malformed, false
 		}
 		status, _ := entry["status"].(string)
 		if !knownStatus(status) {
-			return nil, false
+			return malformed, false
 		}
 		uri, hasURI := entry["policy_uri"]
 		if text, isString := uri.(string); hasURI && (!isString || !absoluteURIRE.MatchString(text)) {
-			return nil, false
+			return malformed, false
 		}
 		if status == "UNDISCLOSED" && !hasURI {
-			return nil, false
+			return malformed, false
 		}
+		out.statuses[name] = status
 	}
-	if digest, present := member["request_digest"]; present {
-		if text, isString := digest.(string); !isString || !hex64RE.MatchString(text) {
-			return nil, false
+	if digest, present := object["request_digest"]; present {
+		text, isString := digest.(string)
+		if !isString || !hex64RE.MatchString(text) {
+			return malformed, false
 		}
+		out.requestDigest = text
 	}
-	rawSigner, hasSigner := member["signer"]
-	rawSignature, hasSignature := member["signature"]
+	rawSigner, hasSigner := object["signer"]
+	rawSignature, hasSignature := object["signature"]
 	if hasSigner != hasSignature {
-		return nil, false
+		return malformed, false
 	}
 	if hasSigner {
 		signer, ok := rawSigner.(map[string]interface{})
 		if !ok {
-			return nil, false
+			return malformed, false
 		}
-		if keyID, isString := signer["key_id"].(string); !isString || !hex64RE.MatchString(keyID) {
-			return nil, false
+		keyID, isString := signer["key_id"].(string)
+		if !isString || !hex64RE.MatchString(keyID) {
+			return malformed, false
 		}
-		if signature, isString := rawSignature.(string); !isString || !hex128RE.MatchString(signature) {
-			return nil, false
+		signature, isString := rawSignature.(string)
+		if !isString || !hex128RE.MatchString(signature) {
+			return malformed, false
 		}
+		out.signed, out.keyID, out.signature = true, keyID, signature
 	}
-	return member, true
+	return out, true
 }
 
 func knownStatus(status string) bool {
@@ -198,17 +220,17 @@ func knownStatus(status string) bool {
 	return false
 }
 
-func coverageSignature(member map[string]interface{}, root interface{}) string {
-	if _, present := member["signature"]; !present {
+func coverageSignature(coverage coverageMember, root interface{}) string {
+	if !coverage.signed {
 		return CoverageNotPresent
 	}
-	signingInput, err := CategoryCoverageSigningInput(member, root)
+	signingInput, err := CategoryCoverageSigningInput(coverage.raw, root)
 	if err != nil {
 		return CoverageFail // no canonical signing input, so nothing the signature can cover
 	}
 	// The form check has made both 64 and 128 lowercase hex digits.
-	key, _ := hex.DecodeString(member["signer"].(map[string]interface{})["key_id"].(string))
-	signature, _ := hex.DecodeString(member["signature"].(string))
+	key, _ := hex.DecodeString(coverage.keyID)
+	signature, _ := hex.DecodeString(coverage.signature)
 	// Strict Ed25519, as the Python reference reads it: a small-order or
 	// non-canonical key or R, or S >= L, never verifies.
 	if !ed25519strict.Verify(ed25519.PublicKey(key), signingInput, signature) {
@@ -217,12 +239,11 @@ func coverageSignature(member map[string]interface{}, root interface{}) string {
 	return CoveragePass
 }
 
-func coverageSetRegistered(member map[string]interface{}, categorySets map[string][]string) string {
-	set := member["set"].(string)
-	if strings.HasPrefix(set, privateSet) {
+func coverageSetRegistered(coverage coverageMember, categorySets map[string][]string) string {
+	if strings.HasPrefix(coverage.set, privateSet) {
 		return CoverageNotPresent
 	}
-	known, found := categorySets[set]
+	known, found := categorySets[coverage.set]
 	if !found || known == nil {
 		return CoverageInconclusive
 	}
@@ -230,7 +251,7 @@ func coverageSetRegistered(member map[string]interface{}, categorySets map[strin
 	for _, name := range known {
 		names[name] = true
 	}
-	for name := range member["categories"].(map[string]interface{}) {
+	for name := range coverage.statuses {
 		if !names[name] {
 			return CoverageFail
 		}
@@ -238,15 +259,15 @@ func coverageSetRegistered(member map[string]interface{}, categorySets map[strin
 	return CoveragePass
 }
 
-func coverageRequest(member map[string]interface{}, request []byte) string {
+func coverageRequest(coverage coverageMember, request []byte) string {
 	if request == nil {
 		return CoverageNotChecked
 	}
 	// The digest is over the octets as received, so it is checked before (and
 	// whether or not) they parse.
-	if digest, present := member["request_digest"]; present {
+	if coverage.requestDigest != "" {
 		sum := sha256.Sum256(request)
-		if digest != hex.EncodeToString(sum[:]) {
+		if coverage.requestDigest != hex.EncodeToString(sum[:]) {
 			return CoverageFail
 		}
 	}
@@ -277,12 +298,11 @@ func coverageRequest(member map[string]interface{}, request []byte) string {
 		}
 		names[i], distinct[name] = name, true
 	}
-	if set != member["set"] {
+	if set != coverage.set {
 		return CoverageFail
 	}
-	categories := member["categories"].(map[string]interface{})
 	for _, name := range names {
-		if _, declared := categories[name]; !declared {
+		if _, declared := coverage.statuses[name]; !declared {
 			return CoverageFail
 		}
 	}
@@ -295,7 +315,7 @@ var errRequestJSON = errors.New("not a strict JSON text")
 // value, no repeated member name in any object and no unpaired surrogate
 // escape (I-JSON, RFC 7493 Section 2.1). encoding/json already refuses NaN
 // and Infinity.
-func decodeRequest(data []byte) (interface{}, error) {
+func decodeRequest(data []byte) (interface{}, error) { //nolint:antislop // any JSON value; coverageRequest checks its shape
 	if !utf8.Valid(data) {
 		return nil, errRequestJSON
 	}
@@ -401,7 +421,7 @@ func unpairedSurrogate(data []byte) bool {
 	return false
 }
 
-func coverageConsistency(member map[string]interface{}, recordIDs []string, recordCategories map[string]*string) string {
+func coverageConsistency(coverage coverageMember, recordIDs []string, recordCategories map[string]*string) string {
 	if recordCategories == nil {
 		return CoverageNotChecked
 	}
@@ -415,8 +435,7 @@ func coverageConsistency(member map[string]interface{}, recordIDs []string, reco
 			carried[*category] = true
 		}
 	}
-	for name, rawEntry := range member["categories"].(map[string]interface{}) {
-		status := rawEntry.(map[string]interface{})["status"]
+	for name, status := range coverage.statuses {
 		if (status == "ABSENT" || status == "WITHHELD") && carried[name] {
 			return CoverageFail
 		}

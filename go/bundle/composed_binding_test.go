@@ -288,9 +288,9 @@ func TestControllerBindingForm(t *testing.T) {
 	typed["key_types"] = []interface{}{"ed25519", "x-example-type"}
 	typed["sigs"].([]interface{})[1].(map[string]interface{})["sig"] = map[string]interface{}{"x": "y"}
 	require.True(t, bindingForm(typed))
-	require.False(t, ed25519Keys(typed))
+	require.False(t, ed25519Keys(memberOf(typed, "key_types")))
 	typed["key_types"] = []interface{}{"ed25519", "ed25519"}
-	require.True(t, ed25519Keys(typed))
+	require.True(t, ed25519Keys(memberOf(typed, "key_types")))
 	for name, mutate := range cases {
 		record := cloneJSON(t, base)
 		mutate(record)
@@ -398,7 +398,7 @@ func TestControllerBindingUnserializableSig(t *testing.T) {
 	require.False(t, bindingForm(record))
 	record["key_types"] = []interface{}{"ed25519", "x-example-type"}
 	require.True(t, bindingForm(record))
-	require.False(t, implemented(record))
+	require.False(t, implemented(record["method"], record["claim"], memberOf(record, "key_types")))
 	// Still held to -02's form: an empty nonce is malformed whatever the key types.
 	record["nonce"] = ""
 	require.False(t, bindingForm(record))

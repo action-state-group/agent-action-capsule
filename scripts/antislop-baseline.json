@@ -1,9 +1,9 @@
 {
  "go/bundle": {
-  "noadhoctypeswitch": 4,
-  "noanyreturn": 16,
-  "nountypedmap": 270,
-  "safetyassert": 345
+  "noadhoctypeswitch": 1,
+  "noanyreturn": 10,
+  "nountypedmap": 184,
+  "safetyassert": 330
  },
  "go/canonical": {
   "noadhoctypeswitch": 6,

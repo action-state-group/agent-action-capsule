@@ -19,17 +19,16 @@ type LeafFormatSource interface {
 	LeafFormat(ctx context.Context) (mmr.LeafFormat, error)
 }
 
-// leafFormatOf is the MMR leaf format owner (a certificate, or the parent
-// block of parent-log-witness/v1) names in leaf: the older leaf when the
+// leafFormatOf is the MMR leaf format a leaf member (of a certificate, or of
+// the parent block of parent-log-witness/v1) names: the older leaf when the
 // member is absent, and false for any other value, null included (Bundle -05
 // "The leaf of an entry"). A verifier computes this one format and never tries
 // the other.
-func leafFormatOf(owner map[string]interface{}) (mmr.LeafFormat, bool) {
-	raw, stated := owner["leaf"]
-	if !stated {
+func leafFormatOf(leaf member) (mmr.LeafFormat, bool) {
+	if !leaf.present {
 		return mmr.LeafFormatCLL02, true
 	}
-	text, _ := raw.(string)
+	text, _ := leaf.value.(string)
 	format := mmr.LeafFormat(text)
 	return format, format == mmr.LeafFormatMMR01 || format == mmr.LeafFormatCLL02
 }

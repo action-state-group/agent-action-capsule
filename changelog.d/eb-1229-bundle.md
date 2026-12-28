@@ -1,0 +1,1 @@
+Go: the bundle package reads the completeness, certificate, checkpoint, membership and category_coverage members its format fixes through typed values, and each type assertion states what it relies on. No verdict, finding or digest changes.

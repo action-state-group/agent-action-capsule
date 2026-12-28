@@ -105,7 +105,7 @@ type ProofSource interface {
 // BuildOptions.CarryNonRecordLeaves; a source without it builds exactly as
 // before.
 type LeafContentSource interface {
-	LeafContent(ctx context.Context, seq uint64) (map[string]interface{}, error)
+	LeafContent(ctx context.Context, seq uint64) (map[string]interface{}, error) //nolint:antislop // exported interface; a leaf's content is stored JSON, every member of which is hashed
 }
 
 // RecordSource looks records up by Capsule ID: the Capsule's JSON bytes and
@@ -312,9 +312,9 @@ type BuildOptions struct {
 	// Extensions adds extension blocks of any kind except producer-key/v1
 	// (set through ProducerKey), composed/v1 and record-keys/v1 (built from
 	// CandidateKeys).
-	Extensions map[string]interface{}
+	Extensions map[string]interface{} //nolint:antislop // exported field; each extension kind defines its own block, carried as given
 	// Verification is the producer's self-report, carried as given.
-	Verification map[string]interface{}
+	Verification map[string]interface{} //nolint:antislop // exported field; the producer's self-report, carried as given
 	// CarryNonRecordLeaves lets a range cover a padding leaf: the source's
 	// LeafContent is carried in completeness_certificate.non_record_leaves
 	// (Bundle -02). It is off by default because a verifier that predates -02
@@ -369,7 +369,7 @@ var ownedExtensions = []string{"producer-key/v1", ComposedKind, RecordKeysKind}
 // calls INVALID. A
 // missing citation or an unsigned record is stated, not refused, and reads
 // INCOMPLETE. An error from source is returned unchanged.
-func BuildEvidenceBundle(ctx context.Context, source ProofSource, opts BuildOptions) (map[string]interface{}, error) {
+func BuildEvidenceBundle(ctx context.Context, source ProofSource, opts BuildOptions) (map[string]interface{}, error) { //nolint:antislop // exported signature; the Bundle as the wire JSON value it encodes to
 	checked, err := checkOptions(opts.ClosureDepth, opts.Disclosures, opts.SuppressedFields, opts.PayloadsMode, opts.Extensions)
 	if err != nil {
 		return nil, err
@@ -422,7 +422,7 @@ func BuildEvidenceBundle(ctx context.Context, source ProofSource, opts BuildOpti
 		}
 	}
 
-	lookup := func(capsuleID string) (map[string]interface{}, error) {
+	lookup := func(capsuleID string) (map[string]interface{}, error) { //nolint:antislop // a record as stored, carried with every member it has
 		stored, found, err := source.Record(ctx, capsuleID)
 		if err != nil || !found {
 			return nil, err
@@ -590,7 +590,7 @@ func BuildEvidenceBundle(ctx context.Context, source ProofSource, opts BuildOpti
 // it is a padding record whose recomputed capsule_id is that leaf; nil when the
 // source has no LeafContent or holds nothing for seq. Any other content is
 // refused by name: the producer carries padding only.
-func paddingContent(ctx context.Context, source ProofSource, seq uint64, leafHex string) (map[string]interface{}, error) {
+func paddingContent(ctx context.Context, source ProofSource, seq uint64, leafHex string) (map[string]interface{}, error) { //nolint:antislop // a leaf's content as stored: every member of it is hashed and carried
 	reader, ok := source.(LeafContentSource)
 	if !ok {
 		return nil, nil
@@ -627,7 +627,7 @@ func paddingContent(ctx context.Context, source ProofSource, seq uint64, leafHex
 // checkpoint and no certificate, for Capsules that belong to no log. Every
 // given record is carried, in order; the closure from root decides missing.
 // VerifyStrict reads it as INCOMPLETE. Refusals are *BuildError.
-func BuildUnprovenBundle(records []map[string]interface{}, root string, opts UnprovenOptions) (map[string]interface{}, error) {
+func BuildUnprovenBundle(records []map[string]interface{}, root string, opts UnprovenOptions) (map[string]interface{}, error) { //nolint:antislop // exported signature; records and Bundle as the wire JSON values they are
 	checked, err := checkOptions(opts.ClosureDepth, opts.Disclosures, opts.SuppressedFields, "", nil)
 	if err != nil {
 		return nil, err
@@ -659,7 +659,7 @@ func BuildUnprovenBundle(records []map[string]interface{}, root string, opts Unp
 	if err := checkOverlayTargets(checked.disclosures, held); err != nil {
 		return nil, err
 	}
-	_, missing, err := closure(root, checked.depth, func(id string) (map[string]interface{}, error) { return byID[id], nil })
+	_, missing, err := closure(root, checked.depth, func(id string) (map[string]interface{}, error) { return byID[id], nil }) //nolint:antislop // a record as given, carried with every member it has
 	if err != nil {
 		return nil, err
 	}
@@ -684,11 +684,11 @@ func BuildUnprovenBundle(records []map[string]interface{}, root string, opts Unp
 // form.
 type checkedOptions struct {
 	depth       int
-	disclosures map[string]interface{}
+	disclosures map[string]interface{} //nolint:antislop // the overlay in wire form: each revealed member is any JSON value
 	suppressed  []string
 }
 
-func checkOptions(depth *int, disclosures map[string]map[string]interface{}, suppressed []string, payloadsMode string, extensions map[string]interface{}) (checkedOptions, error) {
+func checkOptions(depth *int, disclosures map[string]map[string]interface{}, suppressed []string, payloadsMode string, extensions map[string]interface{}) (checkedOptions, error) { //nolint:antislop // the caller's extension blocks, each in the form its own kind defines
 	out := checkedOptions{depth: 2}
 	if depth != nil {
 		if *depth < 0 || int64(*depth) > canonical.MaxSafeInteger {
@@ -769,7 +769,7 @@ func checkOptions(depth *int, disclosures map[string]map[string]interface{}, sup
 
 // checkOverlayTargets refuses an overlay entry for a record the Bundle does
 // not carry.
-func checkOverlayTargets(disclosures map[string]interface{}, carried map[string]map[string]interface{}) error {
+func checkOverlayTargets(disclosures map[string]interface{}, carried map[string]map[string]interface{}) error { //nolint:antislop // the overlay in wire form: each revealed member is any JSON value
 	var unknown []string
 	for id := range disclosures {
 		if carried[id] == nil {
@@ -786,7 +786,7 @@ func checkOverlayTargets(disclosures map[string]interface{}, carried map[string]
 // closure returns the records reached from root within depth citation edges
 // (root included) and, in first-seen order, the targets lookup does not hold:
 // the traversal the verifier checks graph closure with (citationTargets).
-func closure(root string, depth int, lookup func(string) (map[string]interface{}, error)) (map[string]map[string]interface{}, []string, error) {
+func closure(root string, depth int, lookup func(string) (map[string]interface{}, error)) (map[string]map[string]interface{}, []string, error) { //nolint:antislop // the lookup returns records as stored, carried with every member they have
 	rootRecord, err := lookup(root)
 	if err != nil {
 		return nil, nil, err
@@ -827,7 +827,7 @@ func closure(root string, depth int, lookup func(string) (map[string]interface{}
 // suppressed_fields and payloads_mode: as declared, else all when no
 // committed, eligible, unsuppressed member of any carried record is left
 // unrevealed (vacuously so when there is none), else selected.
-func completenessBlock(records []map[string]interface{}, checked checkedOptions, missing []string, payloadsMode string) (map[string]interface{}, error) {
+func completenessBlock(records []map[string]interface{}, checked checkedOptions, missing []string, payloadsMode string) (map[string]interface{}, error) { //nolint:antislop // the wire completeness block the Bundle carries
 	suppressed := map[string]bool{}
 	for _, member := range checked.suppressed {
 		suppressed[member] = true
@@ -878,7 +878,7 @@ func completenessBlock(records []map[string]interface{}, checked checkedOptions,
 // without any signature or key_id of its own, and with a claimed Producer
 // Envelope re-inlined as those local-only fields (both outside the
 // capsule_id preimage).
-func decodeRecord(capsuleID string, stored StoredRecord, keys []cosekey.Key) (map[string]interface{}, error) {
+func decodeRecord(capsuleID string, stored StoredRecord, keys []cosekey.Key) (map[string]interface{}, error) { //nolint:antislop // a record as stored, carried with every member it has
 	value, err := decodeJSONText(stored.Capsule)
 	if err == nil {
 		err = canonical.CheckMemberNames(stored.Capsule, value)
@@ -911,7 +911,7 @@ func decodeRecord(capsuleID string, stored StoredRecord, keys []cosekey.Key) (ma
 // checkedWithRecordKeys adds record-keys/v1, self-checks, and only then tells
 // the caller which keys were left out: nothing the caller does in report can
 // change what was checked.
-func checkedWithRecordKeys(bundle map[string]interface{}, opts Options, report func([]string)) (map[string]interface{}, error) {
+func checkedWithRecordKeys(bundle map[string]interface{}, opts Options, report func([]string)) (map[string]interface{}, error) { //nolint:antislop // the wire Bundle being built, verified and returned
 	leftOut := addRecordKeys(bundle, opts.CandidateKeys)
 	checked, err := selfChecked(bundle, opts)
 	if err == nil && len(leftOut) != 0 {
@@ -927,7 +927,7 @@ func checkedWithRecordKeys(bundle map[string]interface{}, opts Options, report f
 
 // selfChecked returns bundle unless its digest cannot be computed (a number
 // JCS refuses) or VerifyStrict calls it INVALID.
-func selfChecked(bundle map[string]interface{}, opts Options) (map[string]interface{}, error) {
+func selfChecked(bundle map[string]interface{}, opts Options) (map[string]interface{}, error) { //nolint:antislop // the wire Bundle being built, verified and returned
 	if _, err := BundleDigest(bundle); err != nil {
 		return nil, refuse("the bundle has no canonical digest: %v", err)
 	}
@@ -957,7 +957,7 @@ func selfChecked(bundle map[string]interface{}, opts Options) (map[string]interf
 // jsonObject returns value as the JSON object it encodes, integers as
 // json.Number, so a caller's Go values (int, float64, structs) are carried as
 // JCS and the verifiers read them. nil stays nil.
-func jsonObject(value map[string]interface{}, name string) (map[string]interface{}, error) {
+func jsonObject(value map[string]interface{}, name string) (map[string]interface{}, error) { //nolint:antislop // round-trips the caller's arbitrary Go values into the JSON object they encode
 	if value == nil {
 		return nil, nil
 	}
@@ -998,7 +998,7 @@ func stringList(values []string) []interface{} {
 // inclusionProofWire reads a source's inclusion proof with the verifier's own
 // parser and returns only its wire fields, so a proof the verifier cannot
 // read is refused here rather than carried.
-func inclusionProofWire(proof InclusionProof) (map[string]interface{}, error) {
+func inclusionProofWire(proof InclusionProof) (map[string]interface{}, error) { //nolint:antislop // the wire inclusion_proof object the Bundle carries
 	parsed, err := parseInclusionProof(map[string]interface{}{
 		"v": jsonInteger(proof.V), "kind": proof.Kind, "size": jsonInteger(proof.Size), "leaf_index": jsonInteger(proof.LeafIndex),
 		"witness": stringList(proof.Witness), "peaks_left": stringList(proof.PeaksLeft), "peaks_right": stringList(proof.PeaksRight),
@@ -1013,7 +1013,7 @@ func inclusionProofWire(proof InclusionProof) (map[string]interface{}, error) {
 }
 
 // rangeProofWire is inclusionProofWire for a range proof.
-func rangeProofWire(proof RangeProof) (map[string]interface{}, error) {
+func rangeProofWire(proof RangeProof) (map[string]interface{}, error) { //nolint:antislop // the wire range_proof object the Bundle carries
 	parsed, err := parseRangeProof(map[string]interface{}{
 		"from_seq": jsonInteger(proof.FromSeq), "to_seq": jsonInteger(proof.ToSeq), "size": jsonInteger(proof.Size),
 		"from_index": jsonInteger(proof.FromIndex), "to_index": jsonInteger(proof.ToIndex), "witness": stringList(proof.Witness),

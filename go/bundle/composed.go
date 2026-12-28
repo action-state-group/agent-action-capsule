@@ -37,14 +37,14 @@ const (
 // by default: without a verifier every refusal is signature-unverified, which
 // is neither failed nor absent. VerifyCarriedRefusal checks the profiles of
 // bundle -03, "Carried Signature Profiles" (carried_signatures.go).
-type RefusalSignatureVerifier func(refusal map[string]interface{}) string
+type RefusalSignatureVerifier func(refusal map[string]interface{}) string //nolint:antislop // exported type; the refusal as carried, whose members the deployment's profile defines
 
 // ResponseSignatureVerifier checks the signed response envelope an artifact
 // member carries (the envelope without its artifact bytes) under the
 // deployment's signature profile, and returns one of the refusal signature
 // states, read the same way: without a verifier every carried response is
 // signature-unverified.
-type ResponseSignatureVerifier func(response map[string]interface{}) string
+type ResponseSignatureVerifier func(response map[string]interface{}) string //nolint:antislop // exported type; the response as carried, whose members the deployment's profile defines
 
 // Options configures VerifyBundleWithOptions.
 type Options struct {
@@ -207,10 +207,10 @@ var (
 
 type composedMember struct {
 	id, observer, requestDigest, outcome, digest string
-	body                                         map[string]interface{}
+	body                                         map[string]interface{} //nolint:antislop // a Bundle, History, refusal or absence by outcome: digested and verified as carried
 	// response is an artifact member's signed response envelope without its
 	// artifact bytes, when carried: what binds the artifact to its request.
-	response map[string]interface{}
+	response map[string]interface{} //nolint:antislop // handed whole to the deployment's response verifier, unknown members included
 	// history is true when the carried body is a History, not a Bundle.
 	history bool
 }
@@ -427,7 +427,7 @@ func verifyMember(m composedMember, declaredMissing bool, opts Options) (Compose
 }
 
 // rootRecord returns the carried member bundle's root record, or nil.
-func rootRecord(m composedMember) map[string]interface{} {
+func rootRecord(m composedMember) map[string]interface{} { //nolint:antislop // the root record as carried: compare pointers and signature checks read any member of it
 	if m.body == nil || m.history {
 		return nil
 	}
@@ -592,7 +592,7 @@ func derivedState(j composedJoin, byID map[string]composedMember, missing map[st
 
 // resolveInRoot resolves pointer in a member's root record; it never resolves
 // in a History member.
-func resolveInRoot(m composedMember, pointer string) (interface{}, bool) {
+func resolveInRoot(m composedMember, pointer string) (interface{}, bool) { //nolint:antislop // the value a JSON Pointer selects in a record is any JSON value
 	record := rootRecord(m)
 	if record == nil {
 		return nil, false
@@ -600,7 +600,7 @@ func resolveInRoot(m composedMember, pointer string) (interface{}, bool) {
 	return resolvePointer(record, pointer)
 }
 
-func identifierMatches(record map[string]interface{}, pointer, digest string) bool {
+func identifierMatches(record map[string]interface{}, pointer, digest string) bool { //nolint:antislop // a JSON Pointer the block supplies is resolved in the whole record
 	value, ok := resolvePointer(record, pointer)
 	identifier, isString := value.(string)
 	if !ok || !isString {
@@ -800,7 +800,7 @@ func parseComposed(raw interface{}) (composedBlock, string) {
 		block.members = append(block.members, m)
 	}
 
-	joinList, ok := optionalArray(value, "joins")
+	joinList, ok := optionalArray(memberOf(value, "joins"))
 	if !ok {
 		return block, "joins"
 	}
@@ -819,7 +819,7 @@ func parseComposed(raw interface{}) (composedBlock, string) {
 	}
 
 	var reason string
-	if block.notRequested, reason = labelArray(value, "not_requested"); reason != "" {
+	if block.notRequested, reason = labelArray(memberOf(value, "not_requested"), "not_requested"); reason != "" {
 		return block, reason
 	}
 	for _, id := range block.notRequested {
@@ -827,7 +827,7 @@ func parseComposed(raw interface{}) (composedBlock, string) {
 			return block, "not_requested_is_member:" + id
 		}
 	}
-	if block.missing, reason = labelArray(value, "missing"); reason != "" {
+	if block.missing, reason = labelArray(memberOf(value, "missing"), "missing"); reason != "" {
 		return block, reason
 	}
 	return block, ""
@@ -986,17 +986,16 @@ func parseJoin(raw interface{}, members map[string]bool) (composedJoin, string) 
 
 // optionalArray returns an optional array member; ok is false when the member
 // is present but not an array.
-func optionalArray(value map[string]interface{}, key string) ([]interface{}, bool) {
-	raw, present := value[key]
-	if !present {
+func optionalArray(array member) ([]interface{}, bool) {
+	if !array.present {
 		return nil, true
 	}
-	list, ok := raw.([]interface{})
+	list, ok := array.value.([]interface{})
 	return list, ok
 }
 
-func labelArray(value map[string]interface{}, key string) ([]string, string) {
-	list, ok := optionalArray(value, key)
+func labelArray(array member, key string) ([]string, string) {
+	list, ok := optionalArray(array)
 	if !ok {
 		return nil, key
 	}
@@ -1053,7 +1052,7 @@ func validPointer(pointer string) bool {
 
 // resolvePointer evaluates an RFC 6901 JSON Pointer against a decoded JSON
 // value. It reports false when any reference token does not resolve.
-func resolvePointer(document interface{}, pointer string) (interface{}, bool) {
+func resolvePointer(document interface{}, pointer string) (interface{}, bool) { //nolint:antislop // an RFC 6901 pointer resolves in any JSON value
 	if !validPointer(pointer) {
 		return nil, false
 	}
@@ -1063,7 +1062,7 @@ func resolvePointer(document interface{}, pointer string) (interface{}, bool) {
 	current := document
 	for _, token := range strings.Split(pointer[1:], "/") {
 		token = strings.ReplaceAll(strings.ReplaceAll(token, "~1", "/"), "~0", "~")
-		switch node := current.(type) {
+		switch node := current.(type) { //nolint:antislop // walks an arbitrary decoded JSON value
 		case map[string]interface{}:
 			next, ok := node[token]
 			if !ok {
