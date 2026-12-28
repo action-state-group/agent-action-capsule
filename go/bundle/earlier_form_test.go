@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/fxamacker/cbor/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -151,4 +152,34 @@ func earlierFormCases(t *testing.T) []earlierFormCase {
 	require.NoError(t, decoder.Decode(&file))
 	require.NotEmpty(t, file.Cases)
 	return file.Cases
+}
+
+// swapping is an ErrEarlierForm that runs code when it is compared, which
+// happens while the checkpoint statement is parsed.
+type swapping struct{ compared func() }
+
+func (s swapping) Error() string { return "earlier form" }
+
+func (s swapping) Is(error) bool { s.compared(); return false }
+
+// The checkpoint object stated when the parse began is the one compared after
+// it: another put in its place is not read, and a change to it is.
+func TestCheckpointObjectIsTheOneStatedBeforeTheParse(t *testing.T) {
+	stated := earlierFormCases(t)[0].Bundle
+	original := checkpoint.ErrEarlierForm
+	t.Cleanup(func() { checkpoint.ErrEarlierForm = original })
+	verify := func(during func(bundle, object map[string]interface{})) ClaimResult { //nolint:antislop // a test edits the decoded Bundle
+		bundle := cloneJSON(t, stated)
+		object, ok := bundle["checkpoint"].(map[string]interface{})
+		require.True(t, ok)
+		ran := false
+		checkpoint.ErrEarlierForm = swapping{func() { ran = true; during(bundle, object) }}
+		claim, _, _ := VerifyCheckpoint(bundle)
+		require.True(t, ran, "the parse compared nothing")
+		return claim
+	}
+	replaced := verify(func(bundle, _ map[string]interface{}) { bundle["checkpoint"] = map[string]interface{}{} })
+	assert.Equal(t, "pass", replaced.Status, replaced.Findings)
+	changed := verify(func(_, object map[string]interface{}) { delete(object, "root") })
+	assert.Equal(t, []string{"checkpoint_field_missing:root"}, changed.Findings)
 }
