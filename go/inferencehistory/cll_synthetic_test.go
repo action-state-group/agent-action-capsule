@@ -97,12 +97,16 @@ func TestCLLCardOrderAndEqualSize(t *testing.T) {
 // cardContentEntries runs cardContent's per-entry checks over a card whose
 // anchor is its last statement.
 func cardContentEntries(pins Pins, a map[string]any) bool {
+	// SAFETY: every caller builds a with card, whose history is an array.
 	h := get(a["history_card"], "history").([]any)
+	// SAFETY: card's history holds entry maps, each with a string checkpoint.
 	octets, _ := hex.DecodeString(h[len(h)-1].(map[string]any)["checkpoint"].(string))
 	sum := sha256.Sum256(octets)
 	a["anchor"] = hex.EncodeToString(sum[:])
 
+	// SAFETY: card builds history_card as a map.
 	a["history_card"].(map[string]any)["anchor"] = a["anchor"]
+	// SAFETY: card builds history_card as a map.
 	a["history_card"].(map[string]any)["derivation"] = "history_card/1"
 	a["history_card_digest"] = dig(a["history_card"])
 	return cardContent(pins, envOf(a))

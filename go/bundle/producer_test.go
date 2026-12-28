@@ -90,6 +90,7 @@ func signedEnvelope(t *testing.T, capsuleID string) []byte {
 	require.NoError(t, err)
 	mode, err := cbor.CanonicalEncOptions().EncMode()
 	require.NoError(t, err)
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	protected, err := mode.Marshal(map[int64]interface{}{1: int64(-8), 3: envelope.ContentType, 4: []byte(producerKey.Public().(ed25519.PublicKey))})
 	require.NoError(t, err)
 	toBeSigned, err := mode.Marshal([]interface{}{"Signature1", protected, []byte{}, payload})
@@ -108,6 +109,7 @@ func (r *testRecords) put(t *testing.T, record map[string]interface{}, signed bo
 	t.Helper()
 	data, err := canonical.JCS(record)
 	require.NoError(t, err)
+	// SAFETY: producerCapsule and the other callers set capsule_id to a string.
 	id := record["capsule_id"].(string)
 	stored := StoredRecord{Capsule: data}
 	if signed {
@@ -158,6 +160,7 @@ func makeLog(t *testing.T, leaves []string, records RecordSource, covered int) P
 func ids(records ...map[string]interface{}) []string {
 	out := make([]string, len(records))
 	for i, record := range records {
+		// SAFETY: the records passed here carry capsule_id as a string.
 		out[i] = record["capsule_id"].(string)
 	}
 	return out
@@ -165,7 +168,9 @@ func ids(records ...map[string]interface{}) []string {
 
 func carriedIDs(bundle map[string]interface{}) []string {
 	var out []string
+	// SAFETY: the builder carries records as an array.
 	for _, record := range bundle["records"].([]interface{}) {
+		// SAFETY: the builder's records are objects with a string capsule_id.
 		out = append(out, record.(map[string]interface{})["capsule_id"].(string))
 	}
 	return out
@@ -197,7 +202,9 @@ func testChain(t *testing.T) (ProofSource, []map[string]interface{}, *testRecord
 	t.Helper()
 	records := newRecords()
 	a := producerCapsule(t, "a", capsuleOptions{agentInput: map[string]interface{}{"step": 0}})
+	// SAFETY: producerCapsule sets capsule_id to a string.
 	b := producerCapsule(t, "b", capsuleOptions{parent: a["capsule_id"].(string)})
+	// SAFETY: producerCapsule sets capsule_id to a string.
 	c := producerCapsule(t, "c", capsuleOptions{parent: b["capsule_id"].(string)})
 	for _, record := range []map[string]interface{}{a, b, c} {
 		records.put(t, record, true)
@@ -205,6 +212,7 @@ func testChain(t *testing.T) (ProofSource, []map[string]interface{}, *testRecord
 	return makeLog(t, ids(a, b, c), records, -1), []map[string]interface{}{a, b, c}, records
 }
 
+// SAFETY: the records passed here carry capsule_id as a string.
 func cid(record map[string]interface{}) string { return record["capsule_id"].(string) }
 
 // roundTrip is bundle as it reads back from its JSON text.
@@ -214,6 +222,7 @@ func roundTrip(t *testing.T, bundle map[string]interface{}) map[string]interface
 	require.NoError(t, err)
 	value, err := decodeJSONText(data)
 	require.NoError(t, err)
+	// SAFETY: an object marshalled and decoded again is an object.
 	return value.(map[string]interface{})
 }
 
@@ -224,12 +233,15 @@ func TestBuildWholeLogRangeIsValid(t *testing.T) {
 	bundle, err := BuildEvidenceBundle(t.Context(), source, BuildOptions{Root: cid(caps[2]), IntervalFrom: 1})
 	require.NoError(t, err)
 	assert.Equal(t, ids(caps...), carriedIDs(bundle))
+	// SAFETY: BuildEvidenceBundle states completeness_certificate as an object.
 	certificate := bundle["completeness_certificate"].(map[string]interface{})
 	assert.Equal(t, json.Number("1"), certificate["first_seq"])
 	assert.Equal(t, json.Number("3"), certificate["last_seq"])
 	assert.Equal(t, stringList(ids(caps...)), certificate["body_digests"])
 	assert.NotContains(t, bundle["completeness"], "selection")
+	// SAFETY: the builder carries records as an array.
 	for _, record := range bundle["records"].([]interface{}) {
+		// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey. The builder's records are objects.
 		assert.Equal(t, hex.EncodeToString(producerKey.Public().(ed25519.PublicKey)), record.(map[string]interface{})["key_id"])
 	}
 	assert.Equal(t, VerdictValid, strictVerdictOf(bundle))
@@ -253,6 +265,7 @@ func TestBuildNoRangeIsProducerSelectedAndIncomplete(t *testing.T) {
 	bundle, err := BuildEvidenceBundle(t.Context(), source, BuildOptions{Root: cid(caps[1]), NoRange: true, ClosureDepth: depth(0)})
 	require.NoError(t, err)
 	assert.Equal(t, ids(caps[1]), carriedIDs(bundle))
+	// SAFETY: the builder states completeness as an object.
 	assert.Equal(t, SelectionProducerSelected, bundle["completeness"].(map[string]interface{})["selection"])
 	assert.NotContains(t, bundle["completeness_certificate"], "range_proof")
 	assert.Equal(t, "pass", claimStatus(t, bundle, "per_record_membership"))
@@ -263,7 +276,9 @@ func TestBuildCheckpointFieldsComeFromTheSignedStatement(t *testing.T) {
 	source, caps, _ := testChain(t)
 	bundle, err := BuildEvidenceBundle(t.Context(), source, BuildOptions{Root: cid(caps[0]), IntervalFrom: 1})
 	require.NoError(t, err)
+	// SAFETY: BuildEvidenceBundle states checkpoint as an object.
 	stated := bundle["checkpoint"].(map[string]interface{})
+	// SAFETY: BuildEvidenceBundle states cose as a string.
 	cose, err := strictB64URL.DecodeString(stated["cose"].(string))
 	require.NoError(t, err)
 	signed, err := witness.ParseSignedCheckpoint(cose)
@@ -289,6 +304,7 @@ func TestBuildUnsignedRecordIsCarriedUnsignedAndIncomplete(t *testing.T) {
 	records.put(t, a, false)
 	bundle, err := BuildEvidenceBundle(t.Context(), makeLog(t, ids(a), records, -1), BuildOptions{Root: cid(a), IntervalFrom: 1})
 	require.NoError(t, err)
+	// SAFETY: the builder carries records as an array of objects.
 	record := bundle["records"].([]interface{})[0].(map[string]interface{})
 	assert.NotContains(t, record, "signature")
 	assert.NotContains(t, record, "key_id")
@@ -302,6 +318,7 @@ func TestBuildMissingCitationIsDeclaredAndIncomplete(t *testing.T) {
 	records.put(t, a, true)
 	bundle, err := BuildEvidenceBundle(t.Context(), makeLog(t, ids(a), records, -1), BuildOptions{Root: cid(a), IntervalFrom: 1})
 	require.NoError(t, err)
+	// SAFETY: the builder states completeness as an object.
 	complete := bundle["completeness"].(map[string]interface{})
 	assert.Equal(t, []interface{}{absent}, complete["missing"])
 	assert.Equal(t, "declared_incomplete", complete["records_mode"])
@@ -313,6 +330,7 @@ func TestBuildDisclosuresAndPayloadsMode(t *testing.T) {
 	ctx := t.Context()
 	root := cid(caps[0])
 	payloadsMode := func(bundle map[string]interface{}) interface{} {
+		// SAFETY: the builder states completeness as an object.
 		return bundle["completeness"].(map[string]interface{})["payloads_mode"]
 	}
 
@@ -378,6 +396,7 @@ func flip(text string) string {
 // (agent-action-capsule#1062): the builder writes it unchanged next to the
 // records' ML-DSA thumbprints, and the Bundle verifies under the ML-DSA keys.
 func TestBuildMLDSAProducerDeclaresItsEd25519CountersigningKey(t *testing.T) {
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	node := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{0x5A}, ed25519.SeedSize)).Public().(ed25519.PublicKey)
 	for name, tc := range map[string]struct {
 		alg  int64
@@ -402,6 +421,7 @@ func TestBuildMLDSAProducerDeclaresItsEd25519CountersigningKey(t *testing.T) {
 				"producer-key/v1": map[string]interface{}{"public_key": hex.EncodeToString(node)},
 				"record-keys/v1":  map[string]interface{}{"cose_keys": []interface{}{hex.EncodeToString(akpKey(signer.key))}},
 			}, built["extensions"])
+			// SAFETY: the builder carries records as an array of objects.
 			carried := built["records"].([]interface{})[0].(map[string]interface{})
 			assert.Equal(t, hex.EncodeToString(cosekey.Thumbprint(signer.key, tc.hash)), carried["key_id"])
 			verified := VerifyStrict(built, StrictOptions{Options: Options{CandidateKeys: keys}})
@@ -418,18 +438,26 @@ func TestBuildOneByteChangeIsInvalid(t *testing.T) {
 	require.NoError(t, err)
 	tampers := map[string]func(bundle, certificate map[string]interface{}){
 		"record": func(bundle, _ map[string]interface{}) {
+			// SAFETY: the builder carries records as an array of objects.
 			record := bundle["records"].([]interface{})[0].(map[string]interface{})
+			// SAFETY: producerCapsule sets action_id to a string.
 			record["action_id"] = flip(record["action_id"].(string))
 		},
 		"body_digest": func(_, certificate map[string]interface{}) {
+			// SAFETY: BuildEvidenceBundle states body_digests as an array.
 			digests := certificate["body_digests"].([]interface{})
+			// SAFETY: the builder's body_digests are strings.
 			digests[0] = flip(digests[0].(string))
 		},
 		"inclusion_proof": func(_, certificate map[string]interface{}) {
+			// SAFETY: the builder states memberships as an object holding an object per record.
 			member := certificate["memberships"].(map[string]interface{})[cid(caps[1])].(map[string]interface{})
+			// SAFETY: each membership holds an inclusion_proof object.
 			proof := member["inclusion_proof"].(map[string]interface{})
 			for _, key := range []string{"witness", "peaks_left", "peaks_right"} {
+				// SAFETY: an inclusion_proof holds witness, peaks_left and peaks_right arrays.
 				if hashes := proof[key].([]interface{}); len(hashes) != 0 {
+					// SAFETY: the proof's hashes are strings.
 					hashes[0] = flip(hashes[0].(string))
 					return
 				}
@@ -437,24 +465,31 @@ func TestBuildOneByteChangeIsInvalid(t *testing.T) {
 			t.Fatal("the inclusion proof has no hash to change")
 		},
 		"range_witness": func(_, certificate map[string]interface{}) {
+			// SAFETY: BuildEvidenceBundle states a range_proof object with a witness array.
 			witness := certificate["range_proof"].(map[string]interface{})["witness"].([]interface{})
+			// SAFETY: the range witness holds strings.
 			witness[0] = flip(witness[0].(string))
 		},
 		"cose": func(bundle, _ map[string]interface{}) {
+			// SAFETY: BuildEvidenceBundle states checkpoint as an object.
 			stated := bundle["checkpoint"].(map[string]interface{})
+			// SAFETY: BuildEvidenceBundle states cose as a string.
 			raw, err := strictB64URL.DecodeString(stated["cose"].(string))
 			require.NoError(t, err)
 			raw[len(raw)-1] ^= 1
 			stated["cose"] = strictB64URL.EncodeToString(raw)
 		},
 		"checkpoint_root": func(bundle, _ map[string]interface{}) {
+			// SAFETY: BuildEvidenceBundle states checkpoint as an object.
 			stated := bundle["checkpoint"].(map[string]interface{})
+			// SAFETY: BuildEvidenceBundle states the checkpoint root as a string.
 			stated["root"] = flip(stated["root"].(string))
 		},
 	}
 	for name, tamper := range tampers {
 		t.Run(name, func(t *testing.T) {
 			bad := roundTrip(t, built)
+			// SAFETY: roundTrip keeps completeness_certificate an object.
 			tamper(bad, bad["completeness_certificate"].(map[string]interface{}))
 			assert.Equal(t, VerdictInvalid, strictVerdictOf(bad))
 		})
@@ -677,6 +712,7 @@ func TestBuildASourceThatLiesIsRefused(t *testing.T) {
 		{"an edited record that keeps its capsule_id", lying{record: func(_ context.Context, id string) (StoredRecord, bool, error) {
 			value, err := decodeJSONText(records.held[id].Capsule)
 			require.NoError(t, err)
+			// SAFETY: the stored Capsule is a JSON object.
 			edited := value.(map[string]interface{})
 			edited["operator"] = "SOMEONE-ELSE"
 			data, err := canonical.JCS(edited)
@@ -744,11 +780,13 @@ func TestUnprovenBundleCarriesNoLogProof(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, bundle, "checkpoint")
 	assert.NotContains(t, bundle, "completeness_certificate")
+	// SAFETY: the builder states completeness as an object.
 	assert.Equal(t, "complete", bundle["completeness"].(map[string]interface{})["records_mode"])
 	assert.Equal(t, VerdictIncomplete, strictVerdictOf(bundle))
 
 	partial, err := BuildUnprovenBundle(caps[1:], cid(caps[2]), UnprovenOptions{})
 	require.NoError(t, err)
+	// SAFETY: the builder states completeness as an object.
 	assert.Equal(t, []interface{}{cid(caps[0])}, partial["completeness"].(map[string]interface{})["missing"])
 }
 
@@ -778,6 +816,7 @@ func TestBuildRefusesABundleWithNoCanonicalDigest(t *testing.T) {
 func TestBuildDropsInlineSignatureFieldsOfAnUnsignedRecord(t *testing.T) {
 	signer := producerCapsule(t, "signed-inline", capsuleOptions{})
 	validSignature := hex.EncodeToString(signedEnvelope(t, cid(signer)))
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	validKey := hex.EncodeToString(producerKey.Public().(ed25519.PublicKey))
 	cases := map[string]map[string]interface{}{
 		"a valid inline signature":     {"signature": validSignature, "key_id": validKey},
@@ -797,6 +836,7 @@ func TestBuildDropsInlineSignatureFieldsOfAnUnsignedRecord(t *testing.T) {
 			records.held[cid(record)] = StoredRecord{Capsule: data}
 			bundle, err := BuildEvidenceBundle(t.Context(), makeLog(t, ids(record), records, -1), BuildOptions{Root: cid(record), IntervalFrom: 1})
 			require.NoError(t, err)
+			// SAFETY: the builder carries records as an array of objects.
 			carried := bundle["records"].([]interface{})[0].(map[string]interface{})
 			assert.NotContains(t, carried, "signature")
 			assert.NotContains(t, carried, "key_id")
@@ -825,6 +865,7 @@ func TestBuildClosureDepthIsASafeIntegerAndTheWalkStopsEarly(t *testing.T) {
 	}
 	unproven, err := BuildUnprovenBundle([]map[string]interface{}{a}, cid(a), UnprovenOptions{ClosureDepth: &huge})
 	require.NoError(t, err)
+	// SAFETY: the builder states completeness as an object.
 	assert.Equal(t, json.Number(fmt.Sprint(huge)), unproven["completeness"].(map[string]interface{})["closure_depth"])
 
 	tooBig := huge + 1
@@ -834,6 +875,7 @@ func TestBuildClosureDepthIsASafeIntegerAndTheWalkStopsEarly(t *testing.T) {
 
 func TestBuildDerivesPayloadsModeWithoutAnOverlay(t *testing.T) {
 	payloadsMode := func(bundle map[string]interface{}) interface{} {
+		// SAFETY: the builder states completeness as an object.
 		return bundle["completeness"].(map[string]interface{})["payloads_mode"]
 	}
 	// No committed member anywhere: vacuously all.

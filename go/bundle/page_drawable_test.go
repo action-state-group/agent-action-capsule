@@ -25,6 +25,7 @@ func TestDrawableShowsAnUncheckedCheckpoint(t *testing.T) {
 	}
 	unsigned := func(id string) map[string]interface{} {
 		value := roundTrip(t, byID[id].Bundle)
+		// SAFETY: each committed outcome case states checkpoint as an object.
 		delete(value["checkpoint"].(map[string]interface{}), "cose")
 		return value
 	}
@@ -52,7 +53,9 @@ func TestDrawableShowsAnUncheckedCheckpoint(t *testing.T) {
 
 	// Something else failing shows nothing.
 	forged := roundTrip(t, byID["ml-dsa-no-key-list"].Bundle)
+	// SAFETY: the committed ml-dsa-no-key-list Bundle's records are objects.
 	record := forged["records"].([]interface{})[0].(map[string]interface{})
+	// SAFETY: the committed record carries signature as a string.
 	signature := record["signature"].(string)
 	record["signature"] = signature[:len(signature)-8] + strings.Repeat("0", 8)
 	assert.Equal(t, VerdictInvalid, VerifyStrict(forged, StrictOptions{}).Verdict)
@@ -74,6 +77,7 @@ func TestDrawableShowsAnUncheckedCheckpoint(t *testing.T) {
 	require.NoError(t, json.Unmarshal(data, &strictVectors))
 	for _, v := range strictVectors.Cases {
 		if v.ID == "pos-signed-whole-log" {
+			// SAFETY: both committed Bundles carry records as an array.
 			unbound["records"] = append(unbound["records"].([]interface{}), v.Bundle["records"].([]interface{})[0])
 		}
 	}

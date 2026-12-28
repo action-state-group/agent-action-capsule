@@ -88,7 +88,9 @@ func TestRowKeys(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, keys, 2)
 	require.Equal(t, ed25519.PublicKey(edPublic), keys[0])
-	require.True(t, keys[1].(*ecdsa.PublicKey).Equal(&ecKey.PublicKey))
+	ecParsed, ok := keys[1].(*ecdsa.PublicKey)
+	require.True(t, ok)
+	require.True(t, ecParsed.Equal(&ecKey.PublicKey))
 
 	// An Ed25519 public_keys entry is named by its raw key too.
 	keys, err = row(map[string]interface{}{
@@ -257,6 +259,7 @@ func TestDeeplyNestedRekorJSONFailsCleanly(t *testing.T) {
 	sum := sha256.Sum256([]byte("cose"))
 	entry := rekorEntry(t, rekorKey, checkpointKey, map[string]interface{}{"algorithm": "sha256", "value": hex.EncodeToString(sum[:])})
 	body := base64.StdEncoding.EncodeToString(deep)
+	// SAFETY: rekorEntry sets logID to a string.
 	logID := entry["logID"].(string)
 	digest := sha256.Sum256([]byte(`{"body":"` + body + `","integratedTime":1700000000,"logID":"` + logID + `","logIndex":7}`))
 	set, err := ecdsa.SignASN1(rand.Reader, rekorKey, digest[:])

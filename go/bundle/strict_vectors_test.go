@@ -204,6 +204,7 @@ func checkpointClaimWith(t *testing.T, prevSize string, useNumber bool) *bundle.
 		decoder.UseNumber()
 	}
 	require.NoError(t, decoder.Decode(&replacement))
+	// SAFETY: the first committed strict case's Bundle states checkpoint as an object.
 	value["checkpoint"].(map[string]interface{})["prev_size"] = replacement
 	return bundle.VerifyStrict(value, bundle.StrictOptions{}).Claim("checkpoint")
 }
@@ -250,6 +251,7 @@ func TestStrictRefusesValuesNestedTooDeeply(t *testing.T) {
 	require.Equal(t, []bundle.NamedClaim{{Name: "records", ClaimResult: malformed}}, result.Claims)
 	require.Equal(t, malformed, result.GraphClosure)
 
+	// SAFETY: the committed record_signatures record is an object.
 	record := vectors.RecordSignatures[0].Record.(map[string]interface{})
 	deep := map[string]interface{}{}
 	for name, member := range record {
@@ -306,7 +308,9 @@ func TestVerifyCheckpointIsTheStrictCheckpointClaim(t *testing.T) {
 			require.Nil(t, cose, c.ID)
 			continue
 		}
+		// SAFETY: a case whose checkpoint claim passes states checkpoint as an object.
 		stated := value["checkpoint"].(map[string]interface{})
+		// SAFETY: a passing checkpoint states cose as a string.
 		encoded, err := base64.RawURLEncoding.DecodeString(stated["cose"].(string))
 		require.NoError(t, err, c.ID)
 		require.Equal(t, encoded, cose, c.ID)

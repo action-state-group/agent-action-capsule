@@ -76,6 +76,7 @@ func withMembers(t *testing.T, profile string, members ...countMember) inference
 	object := func(data []byte) obj {
 		v, err := evidencerequest.DecodeJSON(data)
 		require.NoError(t, err)
+		// SAFETY: every document decoded here is a JSON object, from the committed fixture or encoded by the test.
 		return v.(obj)
 	}
 	encode := func(v any) []byte {
@@ -88,26 +89,33 @@ func withMembers(t *testing.T, profile string, members ...countMember) inference
 	declared := []string{"history_card", "period_counts"}
 	for _, m := range members {
 		reads := "record held by this node: " + m.check
+		// SAFETY: the committed definition has a members array.
 		definition["members"] = append(definition["members"].([]any), obj{"name": m.name, "required": true,
 			"reads": []any{reads}, "units": []any{obj{"where": "periods[].cells[]", "unit": m.unit}}})
+		// SAFETY: the committed definition has a reads array.
 		definition["reads"] = append(definition["reads"].([]any), reads)
 		declared = append(declared, m.name)
 	}
 	sort.Strings(declared)
 	witnessed := profile == inferencehistory.Profile3 || profile == inferencehistory.Profile4
 	if witnessed {
+		// SAFETY: the committed definition has a reads array.
 		definition["reads"] = append(definition["reads"].([]any), inferencehistory.WitnessRead)
 	}
 	digest := evidencerequest.Digest(encode(definition))
 
 	reply := object([]byte(c.Reply))
+	// SAFETY: the committed reply carries its artifact as a string.
 	octets, err := base64.RawURLEncoding.DecodeString(reply["artifact"].(string))
 	require.NoError(t, err)
 	artifact := object(octets)
+	// SAFETY: the committed artifact has a period_counts object.
 	counts := artifact["period_counts"].(obj)
 	for _, m := range members {
 		var periods []any
+		// SAFETY: the committed period_counts has a periods array.
 		for _, p := range counts["periods"].([]any) {
+			// SAFETY: the committed periods are objects.
 			periods = append(periods, obj{"from": p.(obj)["from"], "to": p.(obj)["to"], "cells": m.cells})
 		}
 		require.NotEmpty(t, periods)
@@ -155,6 +163,7 @@ func failedProperties(r inferencehistory.Result) []string {
 }
 
 func firstCell(member obj) obj {
+	// SAFETY: withMembers builds member.periods from objects, each with the test's array of object cells.
 	return member["periods"].([]any)[0].(obj)["cells"].([]any)[0].(obj)
 }
 
@@ -176,14 +185,19 @@ func TestVerdictCountsFailEachCheck(t *testing.T) {
 		{"another check", "artifact_form", func(m obj) { m["check"] = "self_check" }},
 		{"another member", "artifact_form", func(m obj) { m["total"] = uint64(1) }},
 		{"a result's table dropped", "artifact_form", func(m obj) {
+			// SAFETY: withMembers builds member.periods from objects, each with the test's array of object cells.
 			p := m["periods"].([]any)[0].(obj)
+			// SAFETY: withMembers builds each period with the test's cells array.
 			p["cells"] = p["cells"].([]any)[:len(p["cells"].([]any))-1]
 		}},
 		{"a cell of no result", "artifact_form", func(m obj) {
+			// SAFETY: withMembers builds member.periods from objects, each with the test's array of object cells.
 			p := m["periods"].([]any)[0].(obj)
+			// SAFETY: withMembers builds each period with the test's cells array.
 			p["cells"] = append(p["cells"].([]any), obj{"dimension": obj{"result": "other"}})
 		}},
 		{"models out of order", "artifact_form", func(m obj) {
+			// SAFETY: withMembers builds member.periods from objects, each with the test's array of object cells.
 			cells := m["periods"].([]any)[0].(obj)["cells"].([]any)
 			cells[0], cells[1] = cells[1], cells[0]
 		}},
@@ -191,6 +205,7 @@ func TestVerdictCountsFailEachCheck(t *testing.T) {
 		{"a stronger label", "labels", func(m obj) { firstCell(m)["label"] = "peer_confirmed" }},
 		{"another policy", "period_alignment", func(m obj) { m["policy"] = strings.Repeat("0", 64) }},
 		{"a period left out", "period_alignment", func(m obj) { m["periods"] = []any{} }},
+		// SAFETY: withMembers builds member.periods from objects, each with the test's array of object cells.
 		{"a period moved", "period_alignment", func(m obj) { m["periods"].([]any)[0].(obj)["from"] = "2026-01-05T00:00:00Z" }},
 		{"a value under the floor", "period_floor", func(m obj) { firstCell(m)["value"] = uint64(4) }},
 		{"a withheld cell with a value", "period_floor", func(m obj) { firstCell(m)["suppressed"] = "below_floor" }},
@@ -311,6 +326,7 @@ func TestReceiptAuditCountsBeforeRevision4AreTheHostsOwn(t *testing.T) {
 		m := auditMember(change)
 		m.unit = "records"
 		for _, c := range m.cells {
+			// SAFETY: the test builds every cell with verdictCell or auditCell, each an obj.
 			c.(obj)["unit"] = "records"
 		}
 		return m
@@ -332,6 +348,7 @@ func TestReceiptAuditCountsBeforeRevision4AreTheHostsOwn(t *testing.T) {
 // floor rules: a kind is never read in another's slot, and the checks that
 // read the referee member read the audit member the same way.
 func TestReceiptAuditCountsFailEachCheck(t *testing.T) {
+	// SAFETY: withMembers builds member.periods from objects, each with the test's array of object cells.
 	cellOf := func(m obj, i int) obj { return m["periods"].([]any)[0].(obj)["cells"].([]any)[i].(obj) }
 	for _, c := range []struct {
 		name, property string
@@ -357,20 +374,25 @@ func TestReceiptAuditCountsFailEachCheck(t *testing.T) {
 			return []countMember{auditMember(func(m obj) { m["check"] = "referee_verdict" })}
 		}},
 		{"a referee result", "artifact_form", func() []countMember {
+			// SAFETY: auditCell builds dimension as an obj.
 			return []countMember{auditMember(func(m obj) { cellOf(m, 0)["dimension"].(obj)["result"] = "corroborated" })}
 		}},
 		{"a model dimension", "artifact_form", func() []countMember {
+			// SAFETY: auditCell builds dimension as an obj.
 			return []countMember{auditMember(func(m obj) { cellOf(m, 0)["dimension"].(obj)["model_hash"] = hashA })}
 		}},
 		{"results out of order", "artifact_form", func() []countMember {
 			return []countMember{auditMember(func(m obj) {
+				// SAFETY: withMembers builds member.periods from objects, each with the test's array of object cells.
 				cells := m["periods"].([]any)[0].(obj)["cells"].([]any)
 				cells[0], cells[1] = cells[1], cells[0]
 			})}
 		}},
 		{"a total across results", "artifact_form", func() []countMember {
 			return []countMember{auditMember(func(m obj) {
+				// SAFETY: withMembers builds member.periods from objects, each with the test's array of object cells.
 				p := m["periods"].([]any)[0].(obj)
+				// SAFETY: withMembers builds each period with the test's cells array.
 				p["cells"] = append(p["cells"].([]any), auditCell("passed", uint64(9), ""))
 			})}
 		}},

@@ -189,7 +189,9 @@ func TestReasonIsDisplayOnly(t *testing.T) {
 	}, reasons)
 
 	bare, _ := load(t, "pos-example-org-reason-result")
+	// SAFETY: the reason vector has a claims array.
 	for _, item := range bare["claims"].([]interface{}) {
+		// SAFETY: each claim of the reason vector is an object.
 		delete(item.(map[string]interface{}), "reason")
 	}
 	plain, _ := load(t, "pos-example-org-claims-result")
@@ -240,7 +242,9 @@ func TestCalibrationClaimNeedsItsRecords(t *testing.T) {
 // a summary cited twice is still exactly one summary.
 func TestCalibrationSummaryCitedTwiceIsOne(t *testing.T) {
 	doc, records := load(t, "pos-example-org-calibration-result")
+	// SAFETY: the calibration vector's third claim is an object.
 	claim := doc["claims"].([]interface{})[2].(map[string]interface{})
+	// SAFETY: the calibration claim cites an evidence array.
 	evidence := claim["evidence"].([]interface{})
 	claim["evidence"] = append(evidence, evidence[0])
 	_, err := Check(doc, records)
@@ -250,7 +254,9 @@ func TestCalibrationSummaryCitedTwiceIsOne(t *testing.T) {
 // Section 4: claim ids are unique within a Result. The schema cannot say so.
 func TestDuplicateClaimID(t *testing.T) {
 	doc, _ := load(t, "pos-example-org-claims-result")
+	// SAFETY: the claims vector has a claims array.
 	claims := doc["claims"].([]interface{})
+	// SAFETY: the vector's first two claims are objects.
 	claims[1].(map[string]interface{})["id"] = claims[0].(map[string]interface{})["id"]
 	_, err := Check(doc, nil)
 	var refused *Error
@@ -274,6 +280,7 @@ func TestCountsCompareByValue(t *testing.T) {
 func TestDecode(t *testing.T) {
 	doc, err := Decode([]byte(`{"claims":[{"n":8}]}`))
 	require.NoError(t, err)
+	// SAFETY: the literal decoded above has a claims array holding one object.
 	assert.Equal(t, json.Number("8"), doc["claims"].([]interface{})[0].(map[string]interface{})["n"])
 	for name, raw := range map[string]string{
 		"not JSON":       `{"claims":`,
@@ -336,6 +343,7 @@ func TestDateGrammar(t *testing.T) {
 // A tally is read exactly, whatever its size or spelling.
 func TestTalliesAreExact(t *testing.T) {
 	doc, _ := load(t, "pos-example-org-reconcile-result")
+	// SAFETY: the reconcile vector's second claim has a reconcile.tallies object.
 	tallies := doc["claims"].([]interface{})[1].(map[string]interface{})["reconcile"].(map[string]interface{})["tallies"].(map[string]interface{})
 	tallies["matched"] = json.Number("9223372036854775808")
 	tallies["a_only"] = json.Number("2.0")
@@ -352,11 +360,14 @@ func TestPatternsReadAsECMA262(t *testing.T) {
 		"no-break space in contract_ref": func(claim map[string]interface{}) { claim["contract_ref"] = "ec:\u00a0example@1" },
 		"line separator in contract_ref": func(claim map[string]interface{}) { claim["contract_ref"] = "ec:\u2028example@1" },
 		"newline after a digest": func(claim map[string]interface{}) {
+			// SAFETY: each claim passed in is the claims vector's first, which has an evidence array of objects.
 			ref := claim["evidence"].([]interface{})[0].(map[string]interface{})
+			// SAFETY: the claims vector's evidence reference has a string digest.
 			ref["digest"] = ref["digest"].(string) + "\n"
 		},
 	} {
 		doc, _ := load(t, "pos-example-org-claims-result")
+		// SAFETY: the claims vector's claims are an array of objects.
 		mutate(doc["claims"].([]interface{})[0].(map[string]interface{}))
 		_, err := Check(doc, nil)
 		var refused *Error
@@ -392,7 +403,9 @@ func TestSubjectBundleIsDisplayOnly(t *testing.T) {
 	}, named)
 
 	bare, _ := load(t, "pos-example-org-subject-bundle-result")
+	// SAFETY: the subject-bundle vector has a claims array.
 	for _, item := range bare["claims"].([]interface{}) {
+		// SAFETY: each claim of the subject-bundle vector is an object.
 		delete(item.(map[string]interface{}), "subject_bundle")
 	}
 	plain, _ := load(t, "pos-example-org-claims-result")

@@ -27,6 +27,7 @@ func realDefinition(t *testing.T) map[string]any {
 	require.NoError(t, json.Unmarshal(data, &fx))
 	v, err := evidencerequest.DecodeJSON(fx.Definition)
 	require.NoError(t, err)
+	// SAFETY: the committed fixture's definition is a JSON object.
 	return v.(map[string]any)
 }
 
@@ -35,6 +36,7 @@ func TestRevision3DefinitionForm(t *testing.T) {
 	assert.True(t, definitionForm(d), "/0")
 
 	with := func(profile string, mutate func(m map[string]any)) map[string]any {
+		// SAFETY: jsonModel keeps a map a map.
 		c := jsonModel(realDefinition(t)).(map[string]any)
 		c["profile"] = profile
 		if mutate != nil {
@@ -42,11 +44,14 @@ func TestRevision3DefinitionForm(t *testing.T) {
 		}
 		return c
 	}
+	// SAFETY: the committed definition has a reads array.
 	addRead := func(m map[string]any) { m["reads"] = append(m["reads"].([]any), WitnessRead) }
 	member := func(name string) func(m map[string]any) {
 		return func(m map[string]any) {
+			// SAFETY: the committed definition has a members array.
 			m["members"] = append(m["members"].([]any), map[string]any{"name": name, "required": false,
 				"reads": []any{"node: host flag"}, "units": []any{map[string]any{"where": name, "unit": "records"}}})
+			// SAFETY: the committed definition has a reads array.
 			m["reads"] = append(m["reads"].([]any), "node: host flag")
 		}
 	}
@@ -76,6 +81,7 @@ func TestRevision3DefinitionForm(t *testing.T) {
 func artifactEnv(t *testing.T, d map[string]any, mutate func(a map[string]any)) map[string]any {
 	t.Helper()
 	_, env := realEnv(t)
+	// SAFETY: the artifact of the committed real history card decodes to an object.
 	a := env["artifact"].(map[string]any)
 	a["witness_named"] = true
 	if mutate != nil {
@@ -86,8 +92,10 @@ func artifactEnv(t *testing.T, d map[string]any, mutate func(a map[string]any)) 
 }
 
 func TestRevision3ArtifactForm(t *testing.T) {
+	// SAFETY: jsonModel keeps a map a map.
 	d3 := jsonModel(realDefinition(t)).(map[string]any)
 	d3["profile"] = Profile3
+	// SAFETY: jsonModel keeps a map a map.
 	d2 := jsonModel(realDefinition(t)).(map[string]any)
 	d2["profile"] = Profile2
 	none := func(map[string]any) {}
@@ -98,6 +106,7 @@ func TestRevision3ArtifactForm(t *testing.T) {
 	assert.False(t, artifactForm(d3, artifactEnv(t, d3, func(a map[string]any) { a["witness_named"] = "yes" })), "not a boolean")
 	assert.False(t, artifactForm(d3, artifactEnv(t, d3, func(a map[string]any) { a["witness_named"] = nil })), "null")
 	assert.False(t, artifactForm(d3, artifactEnv(t, d3, func(a map[string]any) {
+		// SAFETY: the committed artifact lists declared as an array.
 		a["declared"] = append(a["declared"].([]any), "witness_named")
 	})), "declared")
 	assert.False(t, artifactForm(d2, artifactEnv(t, d2, none)), "a /2 artifact may not carry witness_named")
@@ -108,6 +117,7 @@ func TestRevision3ArtifactForm(t *testing.T) {
 // the key.
 func signedReceipt(t *testing.T, key ed25519.PrivateKey, checkpoint any) map[string]any {
 	t.Helper()
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	r := map[string]any{"checkpoint": checkpoint, "witness": hex.EncodeToString(key.Public().(ed25519.PublicKey))}
 	r["sig"] = hex.EncodeToString(ed25519.Sign(key, jcs(r)))
 	return r
@@ -120,6 +130,7 @@ func TestRevision3WitnessShown(t *testing.T) {
 	require.NoError(t, err)
 	_, other, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	pins := Pins{WitnessKeys: []string{hex.EncodeToString(key.Public().(ed25519.PublicKey))}}
 
 	// A card of two JSON checkpoints (the vectors' form); witnessShown reads the
@@ -212,10 +223,13 @@ func TestRevision3BesideReceiptsOverACLLCard(t *testing.T) {
 	_, env := realEnv(t)
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	pins := Pins{WitnessKeys: []string{hex.EncodeToString(key.Public().(ed25519.PublicKey))}}
+	// SAFETY: the committed card's first entry is an object with a string checkpoint.
 	statement := entries(env)[0].(map[string]any)["checkpoint"].(string)
 	octets, err := hex.DecodeString(statement)
 	require.NoError(t, err)
+	// SAFETY: the artifact of the committed real history card decodes to an object.
 	env["artifact"].(map[string]any)["witness_named"] = true
 	d3 := map[string]any{"profile": Profile3}
 
@@ -246,16 +260,20 @@ func TestRevision3BesideReceiptsManyAreCheap(t *testing.T) {
 // would read its cells.
 func TestRevision4ReceiptAuditCountsAreStandardOnly(t *testing.T) {
 	detailed := func(audit bool) map[string]any {
+		// SAFETY: jsonModel keeps a map a map.
 		c := jsonModel(realDefinition(t)).(map[string]any)
 		c["profile"] = Profile4
 		c["level"] = Detailed
 		c["recipient"] = "recipient-1"
 		c["coverage_declaration"] = map[string]any{"kind": "holder_selected"}
 		delete(c, "period_policy")
+		// SAFETY: the committed definition has a reads array.
 		c["reads"] = append(c["reads"].([]any), WitnessRead)
 		if audit {
+			// SAFETY: the committed definition has a members array.
 			c["members"] = append(c["members"].([]any), map[string]any{"name": "receipt_audit_counts", "required": false,
 				"reads": []any{"node: audits"}, "units": []any{map[string]any{"where": "periods[].cells[]", "unit": "receipt_audits"}}})
+			// SAFETY: the committed definition has a reads array.
 			reads := c["reads"].([]any)
 			c["reads"] = append(reads[:len(reads)-1], "node: audits", WitnessRead)
 		}

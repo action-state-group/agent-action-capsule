@@ -44,6 +44,7 @@ func bundle02Bundle(t *testing.T, directory, id string) map[string]interface{} {
 	t.Helper()
 	for _, c := range loadBundle02(t, directory) {
 		if c.ID == id {
+			// SAFETY: each committed case's Bundle is an object.
 			return c.Bundle.(map[string]interface{})
 		}
 	}
@@ -74,7 +75,9 @@ func coverageOptions(t *testing.T, options map[string]interface{}) bundle.Option
 		opts.CategorySets = map[string][]string{}
 		for set, names := range sets {
 			opts.CategorySets[set] = []string{}
+			// SAFETY: the committed category_sets values are arrays.
 			for _, name := range names.([]interface{}) {
+				// SAFETY: the committed category names are strings.
 				opts.CategorySets[set] = append(opts.CategorySets[set], name.(string))
 			}
 		}
@@ -155,35 +158,47 @@ func TestPlainProducerSelected(t *testing.T) {
 	require.Equal(t, [2]bundle.ClaimResult{notCheckable, claim("pass")}, plainClaims(selected()))
 
 	unsigned := selected()
+	// SAFETY: the committed certificate-mode and padded-log Bundles state checkpoint as an object.
 	delete(unsigned["checkpoint"].(map[string]interface{}), "cose")
 	require.Equal(t, claim("withheld", "checkpoint_unverified"), plainClaims(unsigned)[1])
 
 	badCose := selected()
+	// SAFETY: the committed checkpoint states cose as a string.
 	cose := badCose["checkpoint"].(map[string]interface{})["cose"].(string)
+	// SAFETY: the committed certificate-mode and padded-log Bundles state checkpoint as an object.
 	badCose["checkpoint"].(map[string]interface{})["cose"] = cose[:len(cose)-4] + "AAAA"
 	require.Equal(t, claim("fail", "checkpoint_authentication_invalid"), plainClaims(badCose)[1])
 
 	tampered := bundle02Bundle(t, "certificate-mode", "neg-producer-selected-padded-log-tampered")
+	// SAFETY: the committed Bundle states root as a string.
 	require.Equal(t, claim("fail", "membership_proof_invalid:"+tampered["root"].(string)), plainClaims(tampered)[1])
 
 	otherRoot := selected()
+	// SAFETY: the committed certificate-mode and padded-log Bundles state checkpoint as an object.
 	delete(otherRoot["checkpoint"].(map[string]interface{}), "cose")
+	// SAFETY: the committed certificate-mode and padded-log Bundles state checkpoint as an object.
 	otherRoot["checkpoint"].(map[string]interface{})["root"] = "0000000000000000000000000000000000000000000000000000000000000000"
 	require.Equal(t, claim("fail", "completeness_certificate_invalid"), plainClaims(otherRoot)[1])
 
 	noLogID := selected()
+	// SAFETY: the committed certificate-mode and padded-log Bundles state checkpoint as an object.
 	delete(noLogID["checkpoint"].(map[string]interface{}), "cose")
+	// SAFETY: the committed Bundle states completeness_certificate as an object.
 	delete(noLogID["completeness_certificate"].(map[string]interface{}), "log_id")
 	require.Equal(t, claim("fail", "completeness_certificate_invalid"), plainClaims(noLogID)[1])
 
 	// A checkpoint root of another JSON type is refused, never a panic.
 	objectRoot := selected()
+	// SAFETY: the committed certificate-mode and padded-log Bundles state checkpoint as an object.
 	objectRoot["checkpoint"].(map[string]interface{})["root"] = map[string]interface{}{}
+	// SAFETY: the committed Bundle states completeness_certificate as an object.
 	objectRoot["completeness_certificate"].(map[string]interface{})["range_root"] = map[string]interface{}{}
 	require.Equal(t, claim("fail", "completeness_certificate_invalid"), plainClaims(objectRoot)[1])
 
 	negativeSize := selected()
+	// SAFETY: the committed certificate-mode and padded-log Bundles state checkpoint as an object.
 	delete(negativeSize["checkpoint"].(map[string]interface{}), "cose")
+	// SAFETY: the committed certificate-mode and padded-log Bundles state checkpoint as an object.
 	negativeSize["checkpoint"].(map[string]interface{})["mmr_size"] = json.Number("-1")
 	require.Equal(t, "fail", plainClaims(negativeSize)[1].Status)
 }
@@ -192,11 +207,13 @@ func TestPlainUnknownModeIsWithheld(t *testing.T) {
 	unsupported := claim("withheld", bundle.CertificateModeUnsupported)
 	for _, value := range []interface{}{"x-sampled", json.Number("7"), "", map[string]interface{}{"mode": "producer-selected"}, nil} {
 		b := bundle02Bundle(t, "certificate-mode", "incomplete-producer-selected-padded-log")
+		// SAFETY: the committed Bundle states completeness as an object.
 		b["completeness"].(map[string]interface{})["selection"] = value
 		require.Equal(t, [2]bundle.ClaimResult{unsupported, unsupported}, plainClaims(b), "%v", value)
 	}
 	null := bundle02Bundle(t, "certificate-mode", "incomplete-certificate-mode-null")
 	require.Equal(t, [2]bundle.ClaimResult{unsupported, unsupported}, plainClaims(null))
+	// SAFETY: the committed Bundle states completeness as an object.
 	delete(null["completeness"].(map[string]interface{}), "selection")
 	require.Equal(t, [2]bundle.ClaimResult{claim("pass"), claim("pass")}, plainClaims(null))
 }
@@ -205,11 +222,13 @@ func TestPlainPaddedRange(t *testing.T) {
 	require.Equal(t, [2]bundle.ClaimResult{claim("pass"), claim("pass")}, plainClaims(bundle02Bundle(t, "non-record-leaves", "pos-padded-whole-log")))
 	unknown := bundle02Bundle(t, "non-record-leaves", "incomplete-unknown-leaf-type")
 	require.Equal(t, claim("withheld", "non_record_leaf_type_unsupported:20"), plainClaims(unknown)[1])
+	// SAFETY: the committed non-record-leaves Bundle states checkpoint as an object.
 	delete(unknown["checkpoint"].(map[string]interface{}), "cose")
 	require.Equal(t, claim("withheld", "non_record_leaf_type_unsupported:20", "checkpoint_unverified"), plainClaims(unknown)[1])
 
 	member := bundle02Bundle(t, "non-record-leaves", "neg-non-record-leaves-on-producer-selected")
 	require.Equal(t, claim("fail", "completeness_certificate_invalid"), plainClaims(member)[1])
+	// SAFETY: the committed non-record-leaves Bundle states checkpoint as an object.
 	delete(member["checkpoint"].(map[string]interface{}), "cose")
 	strict := bundle.VerifyStrict(member, bundle.StrictOptions{})
 	require.Equal(t, claim("fail", "completeness_certificate_invalid"), *strict.Claim("per_record_membership"))
@@ -218,8 +237,10 @@ func TestPlainPaddedRange(t *testing.T) {
 
 func TestUnknownCertificateMembersAreIgnored(t *testing.T) {
 	b := bundle02Bundle(t, "non-record-leaves", "pos-padded-whole-log")
+	// SAFETY: the committed Bundle states completeness_certificate as an object.
 	certificate := b["completeness_certificate"].(map[string]interface{})
 	certificate["x-note"] = map[string]interface{}{"anything": []interface{}{json.Number("1"), json.Number("2")}}
+	// SAFETY: the committed certificate's non_record_leaves are objects.
 	certificate["non_record_leaves"].([]interface{})[0].(map[string]interface{})["x-note"] = "ignored"
 	require.Equal(t, bundle.VerdictValid, bundle.VerifyStrict(b, bundle.StrictOptions{}).Verdict)
 }
@@ -247,6 +268,7 @@ func TestCategoryCoverageNonCanonicalRootFailsTheSignature(t *testing.T) {
 
 func TestCategoryCoverageIgnoredMemberDoesNotFailTheForm(t *testing.T) {
 	b := bundle02Bundle(t, "category-coverage", "unsigned-member")
+	// SAFETY: the committed Bundle states category_coverage as an object.
 	b["category_coverage"].(map[string]interface{})["x-note"] = map[string]interface{}{"weight": json.Number("0.5")}
 	require.Equal(t, bundle.CoveragePass, coverageProperty(bundle.VerifyBundle(b).CategoryCoverage, "category_coverage_form"))
 }
@@ -293,6 +315,7 @@ func TestCategoryCoverageRefusesASmallOrderKey(t *testing.T) {
 	signature := "0100000000000000000000000000000000000000000000000000000000000000" +
 		"0000000000000000000000000000000000000000000000000000000000000000"
 	b := bundle02Bundle(t, "category-coverage", "pos-no-inputs")
+	// SAFETY: the committed Bundle states category_coverage as an object.
 	member := b["category_coverage"].(map[string]interface{})
 	member["signer"] = map[string]interface{}{"key_id": identity}
 	member["signature"] = signature
@@ -304,8 +327,11 @@ func TestCategoryCoverageRefusesASmallOrderKey(t *testing.T) {
 
 func TestNonRecordLeafBelowTheInterval(t *testing.T) {
 	b := bundle02Bundle(t, "non-record-leaves", "pos-padded-suffix")
+	// SAFETY: the committed Bundle states completeness_certificate as an object.
 	certificate := b["completeness_certificate"].(map[string]interface{})
+	// SAFETY: the committed certificate lists non_record_leaves as an array.
 	leaves := certificate["non_record_leaves"].([]interface{})
+	// SAFETY: the committed leaf is an object.
 	certificate["non_record_leaves"] = append(leaves, map[string]interface{}{"seq": json.Number("5"), "content": leaves[0].(map[string]interface{})["content"]})
 	strict := bundle.VerifyStrict(b, bundle.StrictOptions{})
 	require.Equal(t, claim("fail", "non_record_leaf_seq_invalid:56"), *strict.Claim("per_record_membership"))
@@ -313,7 +339,9 @@ func TestNonRecordLeafBelowTheInterval(t *testing.T) {
 
 func TestNonRecordLeafCapsuleIDInUppercase(t *testing.T) {
 	b := bundle02Bundle(t, "non-record-leaves", "pos-padded-whole-log")
+	// SAFETY: the committed leaf is an object with a content object.
 	content := b["completeness_certificate"].(map[string]interface{})["non_record_leaves"].([]interface{})[0].(map[string]interface{})["content"].(map[string]interface{})
+	// SAFETY: the committed leaf content states capsule_id as a string.
 	content["capsule_id"] = stdstrings.ToUpper(content["capsule_id"].(string))
 	strict := bundle.VerifyStrict(b, bundle.StrictOptions{})
 	require.Equal(t, claim("fail", "non_record_leaf_malformed:6"), *strict.Claim("per_record_membership"))
@@ -323,19 +351,25 @@ func TestCategoryCoverageFormEdges(t *testing.T) {
 	for name, edit := range map[string]func(member map[string]interface{}){
 		"empty set": func(m map[string]interface{}) { m["set"] = "" },
 		"empty name": func(m map[string]interface{}) {
+			// SAFETY: each member passed here is the committed one, whose categories is an object.
 			m["categories"].(map[string]interface{})[""] = map[string]interface{}{"status": "AVAILABLE"}
 		},
 		"policy_uri not a string": func(m map[string]interface{}) {
+			// SAFETY: the committed categories.messages entry is an object.
 			m["categories"].(map[string]interface{})["messages"].(map[string]interface{})["policy_uri"] = []interface{}{"https://example.com/policy"}
 		},
 		"key_id in uppercase": func(m map[string]interface{}) {
+			// SAFETY: the committed member states signer as an object.
 			signer := m["signer"].(map[string]interface{})
+			// SAFETY: the committed signer states key_id as a string.
 			signer["key_id"] = stdstrings.ToUpper(signer["key_id"].(string))
 		},
+		// SAFETY: the committed member states signature as a string.
 		"signature one digit short": func(m map[string]interface{}) { m["signature"] = m["signature"].(string)[1:] },
 		"signature without signer":  func(m map[string]interface{}) { delete(m, "signer") },
 	} {
 		b := bundle02Bundle(t, "category-coverage", "pos-no-inputs")
+		// SAFETY: the committed Bundle states category_coverage as an object.
 		edit(b["category_coverage"].(map[string]interface{}))
 		require.Equal(t, bundle.CoverageFail, coverageProperty(bundle.VerifyBundle(b).CategoryCoverage, "category_coverage_form"), name)
 	}
@@ -352,6 +386,7 @@ func TestCategoryCoverageRequestNameNotUTF8(t *testing.T) {
 
 func TestNonRecordLeafWithAFifthMember(t *testing.T) {
 	b := bundle02Bundle(t, "non-record-leaves", "pos-padded-whole-log")
+	// SAFETY: the committed leaf is an object with a content object.
 	content := b["completeness_certificate"].(map[string]interface{})["non_record_leaves"].([]interface{})[0].(map[string]interface{})["content"].(map[string]interface{})
 	content["zz"] = json.Number("1") // sorts after every padding member
 	strict := bundle.VerifyStrict(b, bundle.StrictOptions{})
@@ -360,6 +395,7 @@ func TestNonRecordLeafWithAFifthMember(t *testing.T) {
 
 func TestNonRecordLeafRecordTypeNotAString(t *testing.T) {
 	b := bundle02Bundle(t, "non-record-leaves", "pos-padded-whole-log")
+	// SAFETY: the committed leaf is an object with a content object.
 	content := b["completeness_certificate"].(map[string]interface{})["non_record_leaves"].([]interface{})[0].(map[string]interface{})["content"].(map[string]interface{})
 	content["record_type"] = json.Number("7")
 	strict := bundle.VerifyStrict(b, bundle.StrictOptions{})

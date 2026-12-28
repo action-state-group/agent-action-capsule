@@ -14,6 +14,7 @@ import (
 
 func TestVerifyProducerEnvelope(t *testing.T) {
 	privateKey := ed25519.NewKeyFromSeed(sequence(0, ed25519.SeedSize))
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	publicKey := privateKey.Public().(ed25519.PublicKey)
 	payload := sequence(32, 32)
 	capsuleID := hex.EncodeToString(payload)
@@ -36,6 +37,7 @@ func TestVerifyProducerEnvelope(t *testing.T) {
 
 func TestVerifyProducerEnvelopeRejectsWrongProfile(t *testing.T) {
 	privateKey := ed25519.NewKeyFromSeed(sequence(0, ed25519.SeedSize))
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	publicKey := privateKey.Public().(ed25519.PublicKey)
 	payload := sequence(32, 32)
 	capsuleID := hex.EncodeToString(payload)

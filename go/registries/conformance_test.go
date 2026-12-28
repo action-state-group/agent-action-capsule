@@ -59,11 +59,13 @@ func TestConformanceVectors(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifest := readConformanceJSON(t, "vectors.json")
+	// SAFETY: the committed conformance manifest lists cases as an array.
 	cases := manifest["cases"].([]any)
 	if len(cases) == 0 {
 		t.Fatal("no cases")
 	}
 	for _, c := range cases {
+		// SAFETY: each committed case is an object with a string name.
 		name := c.(map[string]any)["name"].(string)
 		t.Run(name, func(t *testing.T) {
 			input := readConformanceJSON(t, name, "input.json")
@@ -80,9 +82,11 @@ func TestConformanceVectors(t *testing.T) {
 			if !reflect.DeepEqual(got, expected["findings"]) {
 				t.Fatalf("findings\n got %v\nwant %v", got, expected["findings"])
 			}
+			// SAFETY: each committed case input states conformant as a boolean.
 			if Conformant(findings) != expected["conformant"].(bool) {
 				t.Fatalf("conformant = %v, want %v", Conformant(findings), expected["conformant"])
 			}
+			// SAFETY: each committed case input states conformant as a boolean.
 			if expected["conformant"].(bool) != strings.HasPrefix(name, "pos-") {
 				t.Fatal("a pos- case must conform and a neg- case must not")
 			}

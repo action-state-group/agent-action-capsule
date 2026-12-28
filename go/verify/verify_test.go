@@ -40,6 +40,7 @@ func TestCurrentSpecVersionIs05(t *testing.T) {
 func TestSpecVersionSelectsNoAlgorithm(t *testing.T) {
 	v04 := loadCapsule(t, "pos-v4-jcs-chain-committed")
 	v05 := loadCapsule(t, "pos-v05-spec-version-chain-committed")
+	// SAFETY: both committed vectors state spec_version as a string.
 	require.Equal(t, verify.AcceptedSpecVersions, []string{v04["spec_version"].(string), v05["spec_version"].(string)})
 	for _, capsule := range []map[string]interface{}{v04, v05} {
 		result := verify.Verify(capsule, nil, nil)

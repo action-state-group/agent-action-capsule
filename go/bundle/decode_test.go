@@ -12,6 +12,7 @@ import (
 func TestDecodeKeepsNumbersAndRefusesWhatIsNotOneObject(t *testing.T) {
 	value, err := Decode([]byte(`{"root":"a","checkpoint":{"mmr_size":8}}`))
 	require.NoError(t, err)
+	// SAFETY: the literal decoded above holds checkpoint as an object.
 	require.Equal(t, json.Number("8"), value["checkpoint"].(map[string]interface{})["mmr_size"])
 	for name, raw := range map[string]string{
 		"not JSON":       `{"root":`,

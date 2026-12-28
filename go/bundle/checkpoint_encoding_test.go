@@ -19,6 +19,7 @@ func TestTheCheckpointVerdictTheLogFloorFixes(t *testing.T) {
 	bundle := roundTrip(t, built)
 	stated, ok := bundle["checkpoint"].(map[string]interface{})
 	require.True(t, ok)
+	// SAFETY: BuildEvidenceBundle states cose as a string, and roundTrip keeps it one.
 	genuine, err := strictB64URL.DecodeString(stated["cose"].(string))
 	require.NoError(t, err)
 
@@ -45,6 +46,7 @@ func resignedWithClaim(t *testing.T, genuine, value []byte) []byte {
 	require.Len(t, parts, 4)
 
 	var claims map[string]interface{}
+	// SAFETY: a COSE_Sign1's third element, the payload, is a byte string.
 	require.NoError(t, cbor.Unmarshal(parts[2].([]byte), &claims))
 	claims["x"] = 0
 	mode, err := cbor.CoreDetEncOptions().EncMode()

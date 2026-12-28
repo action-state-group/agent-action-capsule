@@ -244,6 +244,7 @@ func runExchangeVectors(t *testing.T, set string, want int) {
 				out["artifact_digest"] = er.Digest(first)
 			}
 			for _, r := range replies {
+				// SAFETY: replies holds only the maps renderReply returned above.
 				if r.(map[string]any)["message_type"] == "envelope" {
 					out["set_properties"] = map[string]any{"caller_invariance": result.CallerInvariance.Status}
 					break
@@ -297,13 +298,17 @@ func TestCheckpointUnprotectedHeaderIsReadAsSent(t *testing.T) {
 		v := newVerifier(t, c.Pins, corpus.Contract.Document)
 		var env map[string]any
 		require.NoError(t, json.Unmarshal([]byte(c.Inputs.Replies[0].OctetsText), &env))
+		// SAFETY: the committed valid-exchange reply carries verification as an array.
 		ver := env["verification"].([]any)
+		// SAFETY: the committed valid-exchange reply carries verification_content as an array.
 		content := env["verification_content"].([]any)
 		for i, e := range ver {
+			// SAFETY: each committed verification entry is an object.
 			entry := e.(map[string]any)
 			if entry["kind"] != er.KindCLLCheckpoint {
 				continue
 			}
+			// SAFETY: the committed verification_content entries are strings.
 			cp, err := base64.RawURLEncoding.DecodeString(content[i].(string))
 			require.NoError(t, err)
 			require.Equal(t, []byte{0xd2, 0x84}, cp[:2])
@@ -318,6 +323,7 @@ func TestCheckpointUnprotectedHeaderIsReadAsSent(t *testing.T) {
 			changed := append(append(append([]byte{}, cp[:unprotected]...), 0xd9, 0xd9, 0xf7), cp[unprotected:]...)
 			content[i] = base64.RawURLEncoding.EncodeToString(changed)
 			entry["digest"] = er.Digest(changed)
+			// SAFETY: the committed valid-exchange reply has an anchor object.
 			env["anchor"].(map[string]any)["digest"] = er.Digest(changed)
 		}
 		delete(env, "sig")

@@ -88,6 +88,7 @@ func TestChainParentCases(t *testing.T) {
 func resealed(t *testing.T, capsule interface{}, change func(map[string]interface{})) map[string]interface{} {
 	t.Helper()
 	out := map[string]interface{}{}
+	// SAFETY: every caller passes a committed vector capsule or an earlier resealed one, each an object.
 	for name, value := range capsule.(map[string]interface{}) {
 		out[name] = value
 	}
@@ -115,6 +116,7 @@ func TestChainParentIsJudgedByIdentity(t *testing.T) {
 // A store object that contains itself is not a parent, and does not hang.
 func TestChainParentThatContainsItselfIsInvalid(t *testing.T) {
 	c := chainParentCases(t)["parent-valid"]
+	// SAFETY: the committed parent-valid store holds objects.
 	id := c.Store[0].(map[string]interface{})["capsule_id"]
 	cycle := map[string]interface{}{"capsule_id": id, "format_version": "4", "canonicalization_id": "jcs"}
 	cycle["self"] = cycle

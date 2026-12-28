@@ -8,6 +8,7 @@ import (
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func dig(v any) string { return evidencerequest.Digest(jcs(v)) }
@@ -31,7 +32,9 @@ func period(from, to string, cells ...any) any {
 
 func counts(t *testing.T, pc any) map[string]any {
 	t.Helper()
-	return pc.(map[string]any)
+	m, ok := pc.(map[string]any)
+	require.True(t, ok)
+	return m
 }
 
 // ISH §5.3 makes verdict counts period counts, so period_fixed holds for the
@@ -46,6 +49,7 @@ func TestPeriodFixedCoversVerdictCounts(t *testing.T) {
 	build := func(verdicts any, anchor any) map[string]any {
 		env := envWith(pc, anchor)
 		if verdicts != nil {
+			// SAFETY: envWith builds artifact as a map.
 			env["artifact"].(map[string]any)["verdict_counts"] = verdicts
 		}
 		return env
@@ -255,6 +259,7 @@ func TestPeriodFixedCoversReceiptAuditCounts(t *testing.T) {
 	build := func(audits any, anchor any) map[string]any {
 		env := envWith(pc, anchor)
 		if audits != nil {
+			// SAFETY: envWith builds artifact as a map.
 			env["artifact"].(map[string]any)["receipt_audit_counts"] = audits
 		}
 		return env

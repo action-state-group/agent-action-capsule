@@ -16,6 +16,7 @@ import (
 
 var uwKey = ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, ed25519.SeedSize))
 
+// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 func uwResponder() string { return hex.EncodeToString(uwKey.Public().(ed25519.PublicKey)) }
 
 // uwStatement signs a statement with members, over those of the signed
@@ -101,6 +102,7 @@ func TestUnavailableWindowUnderASmallOrderKeyIsNotTheResponders(t *testing.T) {
 	assert.Equal(t, er.StatementNotSignedByResponder, er.RecognizeUnavailableWindow(st, accepted("2026-10-29T10:06:00Z"), identity).Why)
 	// Upper-case hex is not the key's spelling.
 	st = uwStatement(t, nil)
+	// SAFETY: uwStatement sets sig to a hex string.
 	st["sig"] = strings.ToUpper(st["sig"].(string))
 	assert.Equal(t, er.StatementNotSignedByResponder, er.RecognizeUnavailableWindow(st, accepted("2026-10-29T10:06:00Z"), uwResponder()).Why)
 }

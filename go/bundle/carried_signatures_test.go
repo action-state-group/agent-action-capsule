@@ -90,6 +90,7 @@ func TestCarriedSignatureProfileVectors(t *testing.T) {
 				if profile == WholeRefusalProfile {
 					sigName = "signature"
 				}
+				// SAFETY: each committed object with a lenient result carries its signature as a string.
 				sig, _ := hex.DecodeString(c.Object[sigName].(string))
 				require.Equal(t, *c.Lenient, ed25519.Verify(key, signingInputOf(t, profile, c.Object), sig))
 			}
@@ -135,6 +136,7 @@ func signingInputOf(t *testing.T, profile string, object map[string]interface{})
 		require.NoError(t, err)
 		return input
 	default:
+		// SAFETY: each committed artifact-response object carries these members as strings.
 		input, err := ArtifactResponseSigningInput(object["request_digest"].(string), object["anchor"].(string),
 			object["artifact_kind"].(string), object["artifact_digest"].(string), object["issued_at"].(string))
 		require.NoError(t, err)
@@ -150,6 +152,7 @@ func TestCarriedSignatureComposedVectors(t *testing.T) {
 	opts := Options{RefusalSignature: VerifyCarriedRefusal, ResponseSignature: VerifyCarriedResponse}
 	for _, c := range composed {
 		t.Run(c.ID, func(t *testing.T) {
+			// SAFETY: each committed composed container has an extensions object.
 			block := c.Container["extensions"].(map[string]interface{})[ComposedKind]
 			result := VerifyComposed(block, opts)
 			require.Equal(t, c.Expected.Status, result.Status)
@@ -227,12 +230,15 @@ func TestCarriedSignatureInteropV3Forgeries(t *testing.T) {
 			continue
 		}
 		rehomed := map[string]interface{}{
+			// SAFETY: the committed envelope's anchor is an object.
 			"request_digest": envelope["request_digest"], "anchor": envelope["anchor"].(map[string]interface{})["digest"],
 			"artifact_kind": "evidence-bundle/v2", "artifact_digest": envelope["artifact_digest"],
 			"issued_at": envelope["issued_at"], "key_id": envelope["responder"], "sig": envelope["sig"],
 		}
 		require.Equal(t, RefusalSignatureInvalid, VerifyCarriedResponse(rehomed), id)
+		// SAFETY: rehomed copies the committed envelope's responder and sig, both strings.
 		key, _ := hex.DecodeString(rehomed["key_id"].(string))
+		// SAFETY: rehomed copies the committed envelope's responder and sig, both strings.
 		sig, _ := hex.DecodeString(rehomed["sig"].(string))
 		input := signingInputOf(t, DigestBoundArtifactResponseProfile, rehomed)
 		require.True(t, ed25519.Verify(key, input, sig), "lenient Ed25519 accepts the forgery")

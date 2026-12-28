@@ -62,6 +62,7 @@ func run(t *testing.T, c vectorCase, mutate func([]interface{}) []interface{}) m
 				input.KeyPolicy[role] = []string{keys}
 			case []interface{}:
 				for _, key := range keys {
+					// SAFETY: the committed vectors' key_policy arrays hold strings.
 					input.KeyPolicy[role] = append(input.KeyPolicy[role], key.(string))
 				}
 			}

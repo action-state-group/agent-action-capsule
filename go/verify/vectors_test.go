@@ -145,14 +145,12 @@ func assertCanonicalCapsuleVector(t *testing.T, input interface{}, expected caps
 	}
 
 	require.Error(t, err)
-	var actualException string
-	switch err.(type) {
-	case *canonical.FloatError:
+	actualException := fmt.Sprintf("%T", err)
+	switch actualException {
+	case "*canonical.FloatError":
 		actualException = "FloatInDigestError"
-	case *canonical.UnsafeIntError:
+	case "*canonical.UnsafeIntError":
 		actualException = "UnsafeIntegerError"
-	default:
-		actualException = fmt.Sprintf("%T", err)
 	}
 	require.Equal(t, *expected.Exception, actualException)
 }

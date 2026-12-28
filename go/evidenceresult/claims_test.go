@@ -40,6 +40,7 @@ func TestErrorClaimsOfTheVectors(t *testing.T) {
 					require.NoError(t, err)
 					assert.Equal(t, want, refused.Claims[i], text)
 				} else {
+					// SAFETY: the loaded vector Result has a claims array.
 					assert.Less(t, refused.Claims[i], len(doc["claims"].([]interface{})), text)
 				}
 			}
@@ -101,12 +102,16 @@ func TestErrorClaimsElsewhere(t *testing.T) {
 	const name = "pos-example-org-calibration-result"
 
 	doc, _ := load(t, name)
+	// SAFETY: the loaded vector Result has a claims array.
 	claims := doc["claims"].([]interface{})
+	// SAFETY: the vector's first two claims are objects.
 	claims[1].(map[string]interface{})["id"] = claims[0].(map[string]interface{})["id"]
 	assert.Equal(t, 1, only(doc, nil, "duplicates claims"))
 
 	doc, _ = load(t, name)
+	// SAFETY: the calibration vector has an aggregate object with a buckets object.
 	buckets := doc["aggregate"].(map[string]interface{})["buckets"].(map[string]interface{})
+	// SAFETY: the calibration vector's met bucket is an array.
 	buckets["met"] = append(buckets["met"].([]interface{}), "claim-99")
 	assert.Equal(t, noClaim, only(doc, nil, "which has no claim"))
 
@@ -157,7 +162,9 @@ func TestReconcileSufficiency(t *testing.T) {
 	} {
 		t.Run(tc.name+" "+tc.tally+" "+tc.value, func(t *testing.T) {
 			doc, records := load(t, tc.name)
+			// SAFETY: each reconcile vector listed above has an object as its second claim.
 			claim := doc["claims"].([]interface{})[1].(map[string]interface{})
+			// SAFETY: each reconcile vector listed above has a reconcile.tallies object in that claim.
 			claim["reconcile"].(map[string]interface{})["tallies"].(map[string]interface{})[tc.tally] = json.Number(tc.value)
 			_, err := Check(doc, records)
 			if tc.derived == "" {
