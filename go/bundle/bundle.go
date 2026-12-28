@@ -780,7 +780,7 @@ func paddingShaped(content map[string]interface{}) bool { //nolint:antislop // t
 
 // paddingLeaf recomputes a padding record's leaf: JSON-DIGEST of its content
 // without capsule_id.
-func paddingLeaf(content map[string]interface{}) (string, error) { //nolint:antislop // the leaf preimage: every member of the content as carried is hashed
+func paddingLeaf(content map[string]interface{}) (string, error) { //nolint:antislop // the leaf preimage: every member of the content but capsule_id is hashed as carried
 	preimage := make(map[string]interface{}, len(content))
 	for name, value := range content {
 		if name != "capsule_id" {

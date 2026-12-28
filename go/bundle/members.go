@@ -21,7 +21,7 @@ func memberOf(object map[string]interface{}, name string) member { //nolint:anti
 // bundleObject is a Bundle as decoded. Each method reads its member when asked,
 // so what a caller's key or signature callback changes is read as changed.
 type bundleObject struct {
-	raw map[string]interface{} //nolint:antislop // the Bundle as decoded: its digest covers every member, unknown ones included
+	raw map[string]interface{} //nolint:antislop // the Bundle as decoded: its digest covers every member but countersignatures, unknown ones included
 }
 
 // isV2 reports whether the Bundle states bundle_version "2" and the v2 kind.

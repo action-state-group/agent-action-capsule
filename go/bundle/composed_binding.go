@@ -39,24 +39,22 @@ func recordTime(value interface{}) (time.Time, bool) {
 }
 
 // keyTypesWellFormed reports whether key_types, when present, is two strings.
-func keyTypesWellFormed(record map[string]interface{}) bool { //nolint:antislop // a delivered binding record: its digest and signatures cover every member, unknown ones included
-	raw, typed := record["key_types"]
-	if !typed {
+func keyTypesWellFormed(keyTypes member) bool {
+	if !keyTypes.present {
 		return true
 	}
-	list, ok := raw.([]interface{})
+	list, ok := keyTypes.value.([]interface{})
 	return ok && len(list) == 2 && isString(list[0]) && isString(list[1])
 }
 
 // ed25519Keys reports whether both bound keys are Ed25519 keys: key_types
 // is absent, or names ed25519 twice. -02 defines no other key type, so a
 // record under one is skipped like a record under an unimplemented method.
-func ed25519Keys(record map[string]interface{}) bool { //nolint:antislop // a delivered binding record: its digest and signatures cover every member, unknown ones included
-	raw, typed := record["key_types"]
-	if !typed {
+func ed25519Keys(keyTypes member) bool {
+	if !keyTypes.present {
 		return true
 	}
-	types, ok := raw.([]interface{})
+	types, ok := keyTypes.value.([]interface{})
 	return ok && len(types) == 2 && types[0] == "ed25519" && types[1] == "ed25519"
 }
 
@@ -70,7 +68,7 @@ func ed25519Keys(record map[string]interface{}) bool { //nolint:antislop // a de
 // bip340 nonce), because -02 does not define that type.
 func bindingReport(record map[string]interface{}, times []time.Time, statements [][]byte) (report controllerbinding.Report, wellFormed bool) { //nolint:antislop // a delivered binding record: its digest and signatures cover every member, unknown ones included
 	subject := record
-	if !ed25519Keys(record) {
+	if !ed25519Keys(memberOf(record, "key_types")) {
 		subject = make(map[string]interface{}, len(record))
 		for k, v := range record {
 			if k != "key_types" {
@@ -83,7 +81,7 @@ func bindingReport(record map[string]interface{}, times []time.Time, statements 
 		// The digest above matched, so only sigs can be unserializable (a float or an
 		// integer beyond 2^53 where a sig-hex belongs): malformed under ed25519 keys,
 		// which -02 holds to sig-hex, and merely not implemented under any other.
-		if !keyTypesWellFormed(record) || ed25519Keys(record) {
+		if !keyTypesWellFormed(memberOf(record, "key_types")) || ed25519Keys(memberOf(record, "key_types")) {
 			return controllerbinding.Report{}, false
 		}
 		// Not implemented, but still held to -02's form: read it with each sig
@@ -126,7 +124,7 @@ func bindingReport(record map[string]interface{}, times []time.Time, statements 
 	}
 	// Under ed25519 keys a sig is a sig-hex; -02 makes a record that fails
 	// this malformed, where CB v0 reads it as a signature that does not verify.
-	if sigs, ok := record["sigs"].([]interface{}); ok && ed25519Keys(record) {
+	if sigs, ok := record["sigs"].([]interface{}); ok && ed25519Keys(memberOf(record, "key_types")) {
 		for _, raw := range sigs {
 			entry, _ := raw.(map[string]interface{})
 			if sig, ok := entry["sig"].(string); !ok || !signatureHexRE.MatchString(sig) {
@@ -195,7 +193,7 @@ func controllerBindingLink(j composedJoin, a, b bindingSide, opts Options) (link
 			derivable = true
 			continue
 		}
-		if !implemented(record) {
+		if !implemented(record["method"], record["claim"], memberOf(record, "key_types")) {
 			continue
 		}
 		derivable = true
@@ -209,14 +207,12 @@ func controllerBindingLink(j composedJoin, a, b bindingSide, opts Options) (link
 // implemented reports whether this verifier implements the record's method
 // and key types: a method -02 defines for the record's claim, and ed25519
 // keys.
-func implemented(record map[string]interface{}) bool { //nolint:antislop // a delivered binding record: its digest and signatures cover every member, unknown ones included
-	method, _ := record["method"].(string)
-	claim, _ := record["claim"].(string)
+func implemented(method, claim interface{}, keyTypes member) bool {
 	want := "dual_signature/0"
 	if claim == "same_organization_credentialed" {
 		want = "dual_signature_credential/0"
 	}
-	return method == want && ed25519Keys(record)
+	return method == want && ed25519Keys(keyTypes)
 }
 
 // bindingSide is one member's side of a controller_binding join: the key

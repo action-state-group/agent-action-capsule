@@ -462,7 +462,10 @@ func VerifyCheckpointWithKeys(bundle map[string]interface{}, trusted []checkpoin
 // verifyCheckpointWithKeys is VerifyCheckpointWithKeys before the draft -01
 // label.
 func verifyCheckpointWithKeys(b bundleObject, trusted []checkpoint.TrustedSigner) (ClaimResult, *witness.SignedCheckpoint, []byte) {
-	signature := b.checkpoint().cose
+	// The object stated now is the one compared after the parse, even if a
+	// trusted signer's code puts another in its place.
+	object := b.raw["checkpoint"]
+	signature := statedCheckpointOf(object).cose
 	if !signature.present {
 		return ClaimResult{Status: "withheld", Findings: []string{"checkpoint_signature_absent"}}, nil, nil
 	}
@@ -481,7 +484,7 @@ func verifyCheckpointWithKeys(b bundleObject, trusted []checkpoint.TrustedSigner
 	}
 	signed, err := parseCheckpoint(cose, trusted)
 	// Read after the parse, which runs the trusted signers' code.
-	stated := b.checkpoint()
+	stated := statedCheckpointOf(object)
 	if err != nil {
 		// Asked only after a refusal, so signed fields never come from
 		// anything but the parse above.
