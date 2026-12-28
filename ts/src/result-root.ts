@@ -1,4 +1,5 @@
 import { bundleDigest } from "./bundle.js";
+import { commitmentMark, readDisclosed } from "./disclosure-commitment.js";
 import {
   isHex64,
   jsonDigest,
@@ -1696,12 +1697,14 @@ export async function resolveCarriedInput(
   if (capsuleBytes === undefined) return { state: "withheld" };
   let committed: string | undefined;
   let capsuleId: string;
+  let mark: unknown;
   try {
     const capsule = decodeCapsuleJson(capsuleBytes);
     const id = await computeCapsuleId(capsule);
     if (id !== capsule.capsule_id || id !== header.subject_ref)
       return { state: "disclosure_mismatch" };
     capsuleId = id;
+    mark = commitmentMark(capsule, "agent_input");
     committed = committedDigest(
       capsule as unknown as RecordWithId,
       "agent_input",
@@ -1736,8 +1739,9 @@ export async function resolveCarriedInput(
       rethrowComputationFailure(error);
       digestOfValue = undefined; /* JCS cannot render it */
     }
-    if (digestOfValue === committed) {
-      if (!found) disclosed = value;
+    const read = readDisclosed(mark, value);
+    if (digestOfValue === committed && read.ok) {
+      if (!found) disclosed = read.value;
       found = true;
     } else {
       failed = true; /* a JSON original that is not the committed preimage */
@@ -1754,8 +1758,9 @@ export async function resolveCarriedInput(
     if (bytes === undefined) return { state: "disclosure_mismatch" };
     try {
       const value: unknown = JSON.parse(utf8JsonText(bytes));
-      if ((await jsonDigest(value)) === committed)
-        return { state: "disclosed", payload: value };
+      const read = readDisclosed(mark, value);
+      if (read.ok && (await jsonDigest(value)) === committed)
+        return { state: "disclosed", payload: read.value };
     } catch (error) {
       rethrowComputationFailure(error);
       /* not JSON, or JCS cannot render it */

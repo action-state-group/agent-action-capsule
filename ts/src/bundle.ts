@@ -1,5 +1,9 @@
 import type { MmrRangeProof, MmrTree } from "@action-state-group/cll";
-import { commitmentMark, isSaltedPair } from "./disclosure-commitment.js";
+import {
+  commitmentMark,
+  isSaltedPair,
+  readDisclosed,
+} from "./disclosure-commitment.js";
 import {
   CllLeafFormatError,
   loadCll,
@@ -2963,6 +2967,8 @@ function resolveFromVerification(
       }
       case DISCLOSURE_MISMATCH:
       case DISCLOSURE_NO_COMMITTED_DIGEST:
+      // Supplied, and nothing here can confirm it: not the same as withheld.
+      case DISCLOSURE_UNCHECKED:
         return MISMATCHED;
       default:
         return WITHHELD;
@@ -3023,8 +3029,9 @@ export const resolveDisclosure = async (
   );
   if (isHex64(committed)) {
     try {
-      if ((await jsonDigest(entry[field])) === committed)
-        return { state: "disclosed", payload: entry[field] };
+      const read = readDisclosed(commitmentMark(record, field), entry[field]);
+      if (read.ok && (await jsonDigest(entry[field])) === committed)
+        return { state: "disclosed", payload: read.value };
     } catch (error) {
       rethrowComputationFailure(error);
       /* a value JCS cannot render cannot be the committed preimage */

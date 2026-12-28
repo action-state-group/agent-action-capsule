@@ -27,3 +27,17 @@ export function isSaltedPair(value: unknown): boolean {
     Object.hasOwn(value as object, "value")
   );
 }
+
+/**
+ * What a reader reads from a value whose digest has matched: the value inside
+ * the pair on a marked member. `ok` is false under an unknown mark, and for a
+ * marked member supplied as anything but a pair.
+ */
+export function readDisclosed(
+  mark: unknown,
+  supplied: unknown,
+): { ok: true; value: unknown } | { ok: false } {
+  if (mark === undefined) return { ok: true, value: supplied };
+  if (mark !== "salted-pair/1" || !isSaltedPair(supplied)) return { ok: false };
+  return { ok: true, value: (supplied as Record<string, unknown>)["value"] };
+}
