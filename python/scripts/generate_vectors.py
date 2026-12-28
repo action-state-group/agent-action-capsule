@@ -416,6 +416,17 @@ def build_cases() -> list[dict]:
                    "assurance": assurance("confirmed", ledger_mode="chained"),
                    "disposition": {"decision": "accept", "approver": "human", "human_disposed": True, "verdict_class": "executed"},
                    "chain": {"parent_capsule_id": MISSING_PARENT, "relation": "supersedes"}})
+    undeclared = {**ident("po-parent-digest-alg"), "assurance": assurance("not_applicable"), "disposition": {
+        "decision": "accept", "approver": "policy", "human_disposed": False, "verdict_class": "executed"},
+        "digest_alg": "SHA-512"}
+    undeclared["capsule_id"] = json_digest(undeclared)
+    add("neg-chain-parent-digest-alg-unsupported", "store",
+        "the chain parent declares a digest_alg the profile does not define and carries the SHA-256 of its bytes: no "
+        "capsule_id is computed for it, so it is not the parent its child names (check 6), and it fails check 1 itself.",
+        {"ledger": [undeclared, seal({
+            **ident("po-child-digest-alg"), "assurance": assurance("not_applicable", ledger_mode="chained"),
+            "disposition": {"decision": "accept", "approver": "policy", "human_disposed": False, "verdict_class": "executed"},
+            "chain": {"parent_capsule_id": undeclared["capsule_id"], "relation": "follows"}})]})
     add("neg-chain-missing-parent", "store",
         "a chain referencing a parent_capsule_id not present in the store -> chain failure (check 6).",
         {"ledger": [orphan]})

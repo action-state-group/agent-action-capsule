@@ -1,0 +1,26 @@
+{
+  "capsule_id_recomputed": "2d6bc18d7aaf0b6d808795adc27f6bbcd805f074fa6e5d196abc5a2c269e65f9",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "capsule_id is a number: check 1 fails, and the recomputed capsule_id is not equal to it (check 2).",
+  "findings": [
+    {
+      "check": 1,
+      "code": "field_not_string",
+      "detail": "capsule_id MUST be a string (\u00a75.1)",
+      "severity": "error"
+    },
+    {
+      "check": 2,
+      "code": "capsule_id_mismatch",
+      "detail": "recomputed 2d6bc18d7aaf0b6d808795adc27f6bbcd805f074fa6e5d196abc5a2c269e65f9 != carried 7",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

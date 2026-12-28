@@ -3,7 +3,7 @@
     "4"
   ],
   "spec": "draft-mih-scitt-agent-action-capsule-07",
-  "count": 153,
+  "count": 156,
   "cases": [
     {
       "name": "pos-v4-jcs-chain-committed",
@@ -235,6 +235,12 @@
       "name": "neg-capsule-id-mismatch",
       "kind": "negative",
       "description": "a field mutated after sealing: capsule_id no longer recomputes over the canonical form (check 2).",
+      "provenance": "spec-derived"
+    },
+    {
+      "name": "neg-chain-parent-digest-alg-unsupported",
+      "kind": "store",
+      "description": "the chain parent declares a digest_alg the profile does not define and carries the SHA-256 of its bytes: no capsule_id is computed for it, so it is not the parent its child names (check 6), and it fails check 1 itself.",
       "provenance": "spec-derived"
     },
     {
@@ -708,6 +714,54 @@
       "provenance": "reference-derived"
     },
     {
+      "name": "neg-capsule-id-malformed",
+      "kind": "negative",
+      "description": "capsule_id written in upper-case hex: it MUST be 64 lower-case hex digits (check 1), and the recomputed capsule_id is not equal to it (check 2).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-chain-parent-malformed",
+      "kind": "negative",
+      "description": "chain.parent_capsule_id is not a 64-hex capsule_id (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-chain-relation-missing",
+      "kind": "negative",
+      "description": "a chain block without its REQUIRED relation (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-digest-alg-unsupported",
+      "kind": "negative",
+      "description": "digest_alg names an algorithm the profile does not define: check 1 fails and no capsule_id is recomputed.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-capsule-id-missing",
+      "kind": "negative",
+      "description": "no capsule_id: check 1 fails; the capsule_id is recomputed and there is none to compare it with.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-capsule-id-not-string",
+      "kind": "negative",
+      "description": "capsule_id is a number: check 1 fails, and the recomputed capsule_id is not equal to it (check 2).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "pos-unknown-domain",
+      "kind": "positive",
+      "description": "unregistered domain value: informational finding, ok stays true.",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "pos-unknown-provenance",
+      "kind": "positive",
+      "description": "unregistered provenance value: informational finding, ok stays true.",
+      "provenance": "reference-derived"
+    },
+    {
       "name": "neg-field-not-string-decision-list",
       "kind": "negative",
       "description": "disposition.decision is a JSON list, not a string: a type error, not an unregistered value -> field_not_string (check 1).",
@@ -856,42 +910,6 @@
       "kind": "positive",
       "description": "Twin of canonical-integer-negative-zero with every -0 token written 0 (action_id kept identical so the preimages match): the JCS bytes and capsule_id MUST equal that case's, so -0 and 0 give the same JSON-DIGEST.",
       "provenance": "spec-derived"
-    },
-    {
-      "name": "neg-capsule-id-malformed",
-      "kind": "negative",
-      "description": "capsule_id written in upper-case hex: it MUST be 64 lower-case hex digits (check 1), and the recomputed capsule_id is not equal to it (check 2).",
-      "provenance": "reference-derived"
-    },
-    {
-      "name": "neg-chain-parent-malformed",
-      "kind": "negative",
-      "description": "chain.parent_capsule_id is not a 64-hex capsule_id (check 1).",
-      "provenance": "reference-derived"
-    },
-    {
-      "name": "neg-chain-relation-missing",
-      "kind": "negative",
-      "description": "a chain block without its REQUIRED relation (check 1).",
-      "provenance": "reference-derived"
-    },
-    {
-      "name": "neg-digest-alg-unsupported",
-      "kind": "negative",
-      "description": "digest_alg names an algorithm the profile does not define: check 1 fails and no capsule_id is recomputed.",
-      "provenance": "reference-derived"
-    },
-    {
-      "name": "pos-unknown-domain",
-      "kind": "positive",
-      "description": "unregistered domain value: informational finding, ok stays true.",
-      "provenance": "reference-derived"
-    },
-    {
-      "name": "pos-unknown-provenance",
-      "kind": "positive",
-      "description": "unregistered provenance value: informational finding, ok stays true.",
-      "provenance": "reference-derived"
     }
   ],
   "spec_versions": [

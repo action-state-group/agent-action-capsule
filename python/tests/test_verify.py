@@ -10,6 +10,7 @@ from agent_action_capsule import (
     ACCEPTED_SPEC_VERSIONS,
     DEFAULT_SPEC_VERSION,
     InvariantError,
+    compute_capsule_id,
     parse_capsule,
     verify,
     verify_store,
@@ -358,6 +359,14 @@ def test_missing_capsule_id_is_recomputed_with_nothing_to_compare(executed):
     result = verify({k: v for k, v in executed.items() if k != "capsule_id"})
     assert [(f.check, f.code) for f in result.errors] == [(1, "missing_required_field")]
     assert result.capsule_id == executed["capsule_id"]
+
+
+def test_a_declared_digest_alg_is_neither_computed_nor_parsed(executed):
+    declared = dict(executed, digest_alg="SHA-384")
+    with pytest.raises(ValueError, match="unsupported digest_alg 'SHA-384'"):
+        compute_capsule_id(declared)
+    with pytest.raises(InvariantError, match="digest_alg"):
+        parse_capsule(declared)
 
 
 def test_malformed_chain_fails_check_1_with_and_without_a_store(executed):

@@ -43,7 +43,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from agent_action_capsule import DEFAULT_SPEC_VERSION, compute_capsule_id, verify
+from agent_action_capsule import DEFAULT_SPEC_VERSION, compute_capsule_id, json_digest, verify
 
 VECTORS = Path(__file__).resolve().parents[2] / "vectors"
 OUT = VECTORS / "capsule"
@@ -103,6 +103,8 @@ def structural_and_open_value_cases() -> list[dict]:
     chained = {"assurance": assurance("not_applicable", "chained")}
     upper = seal(base("v05-capsule-id-malformed"))
     upper["capsule_id"] = upper["capsule_id"].upper()
+    unsupported = base("v05-digest-alg-unsupported", digest_alg="SHA-512")
+    without_id = base("v05-capsule-id-missing")
     cases = [
         ("neg-capsule-id-malformed", "negative",
          "capsule_id written in upper-case hex: it MUST be 64 lower-case hex digits (check 1), and the "
@@ -114,7 +116,13 @@ def structural_and_open_value_cases() -> list[dict]:
          seal(base("v05-chain-relation-missing", chain={"parent_capsule_id": PARENT}, **chained))),
         ("neg-digest-alg-unsupported", "negative",
          "digest_alg names an algorithm the profile does not define: check 1 fails and no capsule_id is recomputed.",
-         {**seal(base("v05-digest-alg-unsupported")), "digest_alg": "SHA-512"}),
+         {**unsupported, "capsule_id": json_digest(unsupported)}),
+        ("neg-capsule-id-missing", "negative",
+         "no capsule_id: check 1 fails; the capsule_id is recomputed and there is none to compare it with.",
+         without_id),
+        ("neg-capsule-id-not-string", "negative",
+         "capsule_id is a number: check 1 fails, and the recomputed capsule_id is not equal to it (check 2).",
+         {**without_id, "capsule_id": 7}),
         ("pos-unknown-domain", "positive",
          "unregistered domain value: informational finding, ok stays true.",
          seal(base("v05-unknown-domain", domain="workflow"))),

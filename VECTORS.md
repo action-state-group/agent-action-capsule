@@ -85,7 +85,7 @@ of any positive vector's `input.json`, run the language's command, then
 
 | Set | Owning specification | Verbs | Cases |
 |---|---|---|---|
-| `vectors/capsule/` | `draft-mih-scitt-agent-action-capsule-07` (format 4, Class-1) | record, verify | 153 |
+| `vectors/capsule/` | `draft-mih-scitt-agent-action-capsule-07` (format 4, Class-1) | record, verify | 156 |
 | `provenance-mode-vectors/` | `draft-mih-scitt-agent-action-capsule-05` (provenance mode) | record, verify | 27 |
 | `vectors/producer-envelope/` | `draft-mih-scitt-agent-action-capsule-04#producer-envelope` | record, verify | 50 |
 | `vectors/pq-mldsa/` | `draft-mih-scitt-agent-action-capsule-07` (Signature algorithms; Cross-algorithm re-anchoring); `draft-mih-zhang-agent-disclosure-bundle-04` (`composed/v1` `same_key` over ML-DSA keys) | verify | 55 |

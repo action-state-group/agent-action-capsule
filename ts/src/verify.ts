@@ -57,7 +57,10 @@ export function decodeCapsuleJson(data: Uint8Array | string): RecordValue {
   return result;
 }
 
-/** Recompute a format-4 signer-independent Capsule ID. */
+/**
+ * Recompute a format-4 signer-independent Capsule ID. A Capsule that declares a
+ * `digest_alg` is refused: this package implements none (§5.1).
+ */
 export async function computeCapsuleId(capsule: RecordValue): Promise<string> {
   if (capsule.format_version !== "4")
     throw new TypeError('format_version must be "4"');
@@ -70,6 +73,10 @@ export async function computeCapsuleId(capsule: RecordValue): Promise<string> {
   if (declared !== undefined && declared !== "jcs")
     throw new TypeError(
       `unsupported canonicalization_id ${JSON.stringify(declared)}`,
+    );
+  if (Object.hasOwn(capsule, "digest_alg"))
+    throw new TypeError(
+      `unsupported digest_alg ${JSON.stringify(capsule.digest_alg)}`,
     );
   for (const [key, value] of Object.entries(capsule)) {
     if (key === "capsule_id" || key === "signature" || key === "key_id")

@@ -1,0 +1,45 @@
+{
+  "description": "the chain parent declares a digest_alg the profile does not define and carries the SHA-256 of its bytes: no capsule_id is computed for it, so it is not the parent its child names (check 6), and it fails check 1 itself.",
+  "kind": "store",
+  "results": [
+    {
+      "capsule_id_recomputed": null,
+      "derived": {
+        "attestation_mode": "self_attested",
+        "effect_mode": "not_applicable",
+        "ledger_mode": "standalone"
+      },
+      "findings": [
+        {
+          "check": 1,
+          "code": "digest_alg_unsupported",
+          "detail": "digest_alg is not implemented by this verifier (§5.1, CNSA 2.0 profile)",
+          "severity": "error"
+        }
+      ],
+      "ok": false
+    },
+    {
+      "capsule_id_recomputed": "0b9296c70774ce5d00dbdd333fd8ea27d48e26ccd8ae85d747e21ce9df5497e1",
+      "derived": {
+        "attestation_mode": "self_attested",
+        "effect_mode": "not_applicable",
+        "ledger_mode": "chained"
+      },
+      "findings": [
+        {
+          "check": 6,
+          "code": "chain_parent_invalid",
+          "detail": "chain parent 8c3fc4c85b6a9758310690cdfe01189698fe598a40c4fc5be0075600a81513c4 is in the store but its content does not match that capsule_id (§6)",
+          "severity": "error"
+        }
+      ],
+      "ok": false
+    }
+  ],
+  "provenance": "spec-derived",
+  "canonical_preimages": {
+    "ledger[0].capsule_id": "{\"action_id\":\"po-parent-digest-alg\",\"action_type\":\"decide\",\"assurance\":{\"attestation_mode\":\"self_attested\",\"effect_mode\":\"not_applicable\",\"ledger_mode\":\"standalone\"},\"canonicalization_id\":\"jcs\",\"developer\":\"agent@v1\",\"digest_alg\":\"SHA-512\",\"disposition\":{\"approver\":\"policy\",\"decision\":\"accept\",\"human_disposed\":false,\"verdict_class\":\"executed\"},\"format_version\":\"4\",\"operator\":\"ACME-CO\",\"spec_version\":\"draft-mih-scitt-agent-action-capsule-04\",\"timestamp\":\"2026-06-13T00:00:00Z\"}",
+    "ledger[1].capsule_id": "{\"action_id\":\"po-child-digest-alg\",\"action_type\":\"decide\",\"assurance\":{\"attestation_mode\":\"self_attested\",\"effect_mode\":\"not_applicable\",\"ledger_mode\":\"chained\"},\"canonicalization_id\":\"jcs\",\"chain\":{\"parent_capsule_id\":\"8c3fc4c85b6a9758310690cdfe01189698fe598a40c4fc5be0075600a81513c4\",\"relation\":\"follows\"},\"developer\":\"agent@v1\",\"disposition\":{\"approver\":\"policy\",\"decision\":\"accept\",\"human_disposed\":false,\"verdict_class\":\"executed\"},\"format_version\":\"4\",\"operator\":\"ACME-CO\",\"spec_version\":\"draft-mih-scitt-agent-action-capsule-04\",\"timestamp\":\"2026-06-13T00:00:00Z\"}"
+  }
+}
