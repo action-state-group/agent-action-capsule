@@ -1,0 +1,1 @@
+- Evidence commitment: the carriers text says a relative address is read from the commitment file's own address, and a new table gives two plain lines per item name (actionstate#3630).

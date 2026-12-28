@@ -23,7 +23,7 @@ says except where the octets are. It verifies the commitment's own signature, it
 commitment's key, and hands the stapled history cards to the asker's admission pack, which judges
 them as it judges any history. Finding a commitment confers no trust.
 
-ER is `draft-mih-agent-evidence-request-03` (`spec/draft-mih-agent-evidence-request-03.md`), which adds `history_card/2` beside `history_card/1`.
+ER is `draft-mih-agent-evidence-request-05` (`spec/draft-mih-agent-evidence-request-05.md`), which defines `history_card/2` beside `history_card/1`.
 Section numbers are those of its rendered `.txt`.
 
 ## 1. What this is, and what it is not
@@ -96,9 +96,20 @@ names which checkpoint is carried, not its octets. A verifier of this document c
 `checkpoint.bytes` is not empty and that `checkpoint.sha256` is its digest (V3), and compares it
 with no card; V6 hands the cards to the admission pack, which judges them by its own terms (§7).
 
+**Relative addresses.** A commitment profile may name a file beside the commitment by a relative
+address, for example `lcap.policy_uri` for the responder's disclosure policy. A reader resolves it
+against the address the commitment file was fetched from (RFC 3986 §5), not against the root of
+that site. Octets taken from a Nostr event's `content`
+(§5.3) were not fetched from any address, so the address cannot be resolved from them; a reader that
+fetches the same octets from the event's `r` URI resolves against that URI. The `r` tag alone is not
+a base: whoever republishes the event chooses it. The same holds for any reader that has the octets
+and no address they were served at. A file read from a relative address counts only as far as the
+signed commitment commits to it, for example by a digest of the file's bytes (`lcap.policy_digest`
+beside `lcap.policy_uri`): an address alone shows nothing about what is served there.
+
 **Signing.** The signed octets are the commitment without `sig`, in JCS (RFC 8785). The signature
 is Ed25519 (RFC 8032) over them, verified under the key in `spki` with strict Ed25519 as the
-capsule draft's Conventions section defines it (`spec/draft-mih-scitt-agent-action-capsule-06.md`,
+capsule draft's Conventions section defines it (`spec/draft-mih-scitt-agent-action-capsule-08.md`,
 the rule `spec/interop-profile-v3.md` §5.2 also names): the key and R canonical and not of small
 order, S below the group order, and the cofactorless equation. A signature that fails it is a failed
 signature, whatever trust a reader places in the key.
@@ -439,7 +450,7 @@ only hands the cards on, so it has no result of its own to test.
 
 ## References
 
-- ER: `draft-mih-agent-evidence-request-03`, `spec/draft-mih-agent-evidence-request-03.md`.
+- ER: `draft-mih-agent-evidence-request-05`, `spec/draft-mih-agent-evidence-request-05.md`.
 - IP: Minimum Evidence Interoperability Profile v3, `evidence-interop/3`, `spec/interop-profile-v3.md`.
 - NMB: Nostr Mailbox Carriage v0, `spec/bindings/nostr-mailbox-v0.md`.
 - ARD v0.91, NANDA Index v2, A2A v1.0.1, NIP-01, NIP-19, NIP-21, NIP-24, NIP-65, NIP-94, BIP-340,
