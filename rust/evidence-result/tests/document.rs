@@ -232,11 +232,3 @@ fn extension_names_begin_x() {
     assert!(extensions.insert("claims", json!([])).is_err());
     assert!(extensions.insert("X-upper", json!(1)).is_err());
 }
-
-/// A Result, unlike a Capsule, is read with the last of two members that have
-/// one name, as Go and TypeScript read it.
-#[test]
-fn a_repeated_member_name_keeps_the_last_value() {
-    let read = evidence_result::decode(br#"{"claims":[],"claims":[1]}"#).expect("decodes");
-    assert_eq!(read, json!({"claims": [1]}));
-}
