@@ -3,6 +3,7 @@ import {
   commitmentMark,
   isSaltedPair,
   readDisclosed,
+  unknownMark,
 } from "./disclosure-commitment.js";
 import {
   CllLeafFormatError,
@@ -2967,9 +2968,9 @@ function resolveFromVerification(
       }
       case DISCLOSURE_MISMATCH:
       case DISCLOSURE_NO_COMMITTED_DIGEST:
-      // Supplied, and nothing here can confirm it: not the same as withheld.
-      case DISCLOSURE_UNCHECKED:
         return MISMATCHED;
+      // disclosure_unchecked lands here too: the value is not shown, and a
+      // mismatch would say that somebody changed something.
       default:
         return WITHHELD;
     }
@@ -3023,6 +3024,8 @@ export const resolveDisclosure = async (
   const entry = disclosures[record.capsule_id];
   if (!object(entry) || !Object.hasOwn(entry, field))
     return { state: "withheld" };
+  // Under a mark this reader does not know the value is not compared or shown.
+  if (unknownMark(commitmentMark(record, field))) return { state: "withheld" };
   const committed = resolveDisclosurePath(
     record as ParsedJson,
     disclosureEligibleFields[field],

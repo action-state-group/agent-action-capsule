@@ -1,5 +1,9 @@
 import { bundleDigest } from "./bundle.js";
-import { commitmentMark, readDisclosed } from "./disclosure-commitment.js";
+import {
+  commitmentMark,
+  readDisclosed,
+  unknownMark,
+} from "./disclosure-commitment.js";
 import {
   isHex64,
   jsonDigest,
@@ -1713,7 +1717,7 @@ export async function resolveCarriedInput(
     rethrowComputationFailure(error);
     return { state: "disclosure_mismatch" };
   }
-  if (!isHex64(committed)) return { state: "withheld" };
+  if (!isHex64(committed) || unknownMark(mark)) return { state: "withheld" };
   // A supplied payload that fails is a broken link, whether or not another
   // payload discloses: absent payloads are withheld, failing ones are not.
   let disclosed: unknown;

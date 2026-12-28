@@ -41,3 +41,8 @@ export function readDisclosed(
   if (mark !== "salted-pair/1" || !isSaltedPair(supplied)) return { ok: false };
   return { ok: true, value: (supplied as Record<string, unknown>)["value"] };
 }
+
+/** True for a mark this reader does not know. */
+export function unknownMark(mark: unknown): boolean {
+  return mark !== undefined && mark !== "salted-pair/1";
+}

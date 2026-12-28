@@ -21,7 +21,7 @@ describe("standalone disclosure resolution follows the commitment mark", () => {
   it.each([
     ["salted-pair/1", pair, "disclosed"],
     ["salted-pair/1", "yes", "disclosure_mismatch"],
-    ["salted-pair/2", pair, "disclosure_mismatch"],
+    ["salted-pair/2", pair, "withheld"],
   ])("mark %s, supplied %j", async (mark, supplied, state) => {
     const stored = await record(supplied, mark);
     const overlay = { [stored.capsule_id]: { agent_input: supplied } };
