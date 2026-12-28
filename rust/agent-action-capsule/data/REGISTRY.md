@@ -317,7 +317,11 @@ per field. It is part of the Capsule, so `capsule_id` covers it.
 
 A reader follows the mark strictly. With the mark, the disclosed member is a
 `{"salt", "value"}` object and nothing else; without it, the disclosed member is
-the bare value. A withheld digest with no mark is a digest of the value itself:
+the bare value. A verifier checks the shape before it accepts a match: on a
+marked field, a disclosed member that is not an object of exactly `salt` and
+`value`, with `salt` as above, is a `disclosure_mismatch`, even when its digest
+equals the committed one. A presentation type named below applies to `value`
+inside the pair, after the pair has matched. A withheld digest with no mark is a digest of the value itself:
 a short value can be guessed from it, and a reader that shows such a digest says
 so.
 
