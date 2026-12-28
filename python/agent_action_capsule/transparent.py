@@ -19,7 +19,7 @@ verified. Anything less is ``self_attested``; an unverifiable signature is
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -32,10 +32,11 @@ from scitt_cose import (  # type: ignore
     verify_receipt,
 )
 
-from . import VerificationResult, verify
+from . import VerificationResult, cosekey, verify
 from ._ed25519_strict import strict_encoding
 from .canonical import loads_bounded
 from .media_types import CAPSULE_ID_MEDIA_TYPE
+from .producer_envelope import AUTHORED, UNCHECKED, UNCLAIMED, verify_record_signature
 
 #: RFC 9943 Section 6 makes the CWT ``iss`` and ``sub`` claims MUST on a
 #: Receipt, and the ``kid`` header MUST when neither ``x5t`` nor ``x5chain`` is
@@ -81,6 +82,10 @@ class TransparentReport:
     authenticated_capsule_id: str | None = None
     substrate_errors: list[str] = field(default_factory=list)
     receipt_findings: list[str] = field(default_factory=list)
+    #: :func:`verify_record_signature`'s verdict on the Producer Envelope the
+    #: given Capsule carries (``signature`` and ``key_id``), ``unclaimed`` when
+    #: it carries none; None when no Capsule was compared.
+    producer_signature: str | None = None
     #: Why a statement whose receipt verified is not ``anchored``.
     tier_reasons: list[str] = field(default_factory=list)
     payload: VerificationResult | None = None
@@ -187,25 +192,48 @@ def _log_entries(msg: bytes) -> list[tuple[str, ...]]:
     ]
 
 
-def _receipt_verifies(receipt: bytes, entries: tuple[str, ...], log_key: bytes, report: TransparentReport) -> bool:
+def _any_receipt_verifies(
+    receipts: list[bytes], entries: list[tuple[str, ...]], log_key: bytes, report: TransparentReport
+) -> bool:
+    """Whether a Receipt proves this statement. When one does, each that does
+    not becomes one line of ``receipt_findings``; when none does, their reasons
+    are errors."""
+    failed: dict[int, list[str]] = {}
+    for number, (receipt, own) in enumerate(zip(receipts, entries), start=1):
+        errors: list[str] = []
+        if not _receipt_verifies(receipt, own, log_key, report, errors):
+            failed[number] = errors
+    if len(failed) == len(receipts):
+        for errors in failed.values():
+            report.substrate_errors.extend(errors)
+        return False
+    for number, errors in failed.items():
+        why = "; ".join(errors) or "it proves another log entry"
+        report.receipt_findings.append(f"receipt {number} of {len(receipts)} does not verify: {why}")
+    return True
+
+
+def _receipt_verifies(
+    receipt: bytes, entries: tuple[str, ...], log_key: bytes, report: TransparentReport, errors: list[str]
+) -> bool:
     """Whether ``receipt`` proves one of this statement's ``entries`` under the
-    log key; ``report`` gets the reasons when it does not."""
+    log key; ``errors`` gets the reasons when it does not."""
     results = [verify_receipt(receipt, leaf_entry_hex=e, log_public_key_pem=log_key) for e in entries]
     res = next((r for r in results if r.ok), results[0] if results else None)
     if res is None:
         return False
     if not res.ok:
-        report.substrate_errors.extend(res.errors)
+        errors.extend(res.errors)
         return False
     if _eddsa_not_strict(receipt, log_key):
-        report.substrate_errors.append("receipt EdDSA signature is not strict Ed25519")
+        errors.append("receipt EdDSA signature is not strict Ed25519")
         return False
     missing = _missing_receipt_headers(res)
     if missing:
         text = "receipt lacks " + ", ".join(missing) + " (RFC 9943 Section 6)"
         iat = res.iat
         if not (isinstance(iat, int) and not isinstance(iat, bool) and iat < LEGACY_RECEIPT_IAT_CUTOFF):
-            report.substrate_errors.append(text)
+            errors.append(text)
             return False
         report.receipt_findings.append(text + f"; accepted as issued before the cutoff (iat {iat})")
     return True
@@ -237,9 +265,12 @@ def _load_capsule(data: bytes, what: str, report: TransparentReport) -> Any:
         return _UNREADABLE
 
 
-def _is_registered_capsule(path: str, report: TransparentReport) -> bool:
+def _is_registered_capsule(
+    path: str, producer_keys: Sequence[cosekey.Key], report: TransparentReport
+) -> bool:
     """Whether the Capsule at ``path`` passes Class 1 and recomputes to the
-    Capsule ID the statement registers."""
+    Capsule ID the statement registers, and its Producer Envelope, when it
+    carries one, is not invalid."""
     capsule = _load_capsule(_read(path), "--capsule", report)
     if capsule is _UNREADABLE:
         return False
@@ -247,7 +278,18 @@ def _is_registered_capsule(path: str, report: TransparentReport) -> bool:
     if report.payload.capsule_id != report.authenticated_capsule_id:
         report.substrate_errors.append("the Capsule does not recompute to the Capsule ID of this statement")
         return False
-    return report.payload.ok
+    report.producer_signature, messages = verify_record_signature(capsule, producer_keys)
+    if report.producer_signature in (AUTHORED, UNCLAIMED):
+        return report.payload.ok
+    if report.producer_signature == UNCHECKED:
+        report.tier_reasons.append(
+            "the Capsule's Producer Envelope could not be checked (an ML-DSA one needs --producer-key): "
+            + "; ".join(messages)
+        )
+        return report.payload.ok
+    report.substrate_errors.extend(messages)
+    report.tier_reasons.append("the Capsule's Producer Envelope does not verify")
+    return False
 
 
 def verify_transparent(
@@ -257,6 +299,7 @@ def verify_transparent(
     log_key_path: str | None = None,
     leaf_entry_hex: str | None = None,
     capsule_path: str | None = None,
+    producer_keys: Sequence[cosekey.Key] = (),
 ) -> TransparentReport:
     """Verify a SCITT Signed Statement: substrate layer (scitt-cose) then payload
     layer (Class-1). With ``log_key_path`` an attached Receipt must prove this
@@ -264,7 +307,8 @@ def verify_transparent(
     entry. ``capsule_path`` is the Capsule a Capsule-ID statement registers.
     ``attestation_tier`` is ``anchored`` only when the Receipt verified, the
     statement carries ``iss`` and ``sub``, and that Capsule was given, passes
-    Class 1 and recomputes to the payload; ``tier_reasons`` says what was
+    Class 1, recomputes to the payload and, when it carries a Producer Envelope,
+    that verifies (an ML-DSA one under one of ``producer_keys``); ``tier_reasons`` says what was
     missing when the Receipt verified and the rest did not. Returns a
     structured report; raises only ``SubstrateInputError`` / ``OSError`` for
     unreadable inputs."""
@@ -309,9 +353,7 @@ def verify_transparent(
 
     if receipts and receipt_requested:
         log_key = _read(log_key_path)  # type: ignore[arg-type]
-        report.receipt_verified = any(
-            _receipt_verifies(r, own, log_key, report) for r, own in zip(receipts, entries)
-        )
+        report.receipt_verified = _any_receipt_verifies(receipts, entries, log_key, report)
     elif receipts:
         report.receipt_verified = None
         report.substrate_errors.append("receipt present but not verified: pass --log-key to verify it")
@@ -335,7 +377,7 @@ def verify_transparent(
             report.substrate_errors.append("authenticated Capsule-ID payload is not 32 bytes")
             return _not_anchored(report, "the payload is not a raw Capsule ID")
         report.authenticated_capsule_id = bytes(payload_bytes).hex()
-        payload_ok = capsule_path is None or _is_registered_capsule(capsule_path, report)
+        payload_ok = capsule_path is None or _is_registered_capsule(capsule_path, producer_keys, report)
         if capsule_path is None:
             report.tier_reasons.append("no Capsule was compared with this Capsule ID: pass --capsule")
     else:

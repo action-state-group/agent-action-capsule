@@ -634,7 +634,11 @@ def test_second_receipt_complete_passes(tmp_path):
         log_key_path=str(tmp_path / "k.pem"), leaf_entry_hex=leaf, capsule_path=str(tmp_path / "c.json"),
     )
     assert report.ok and report.attestation_tier == "anchored"
-    assert any("receipt lacks iss, sub, kid" in e for e in report.substrate_errors)
+    assert report.substrate_errors == []
+    assert any(
+        f.startswith("receipt 1 of 2 does not verify") and "receipt lacks iss, sub, kid" in f
+        for f in report.receipt_findings
+    )
 
 
 @pytest.mark.parametrize(

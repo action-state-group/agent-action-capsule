@@ -581,6 +581,16 @@ def _cmd_store(args) -> int:
     return EXIT_OK if all(r.ok for r in results) and not loaded.problems else EXIT_NOT_OK
 
 
+def _producer_key(path: str):  # noqa: ANN202 - a cosekey.Key, imported with the optional extra
+    from . import cosekey
+    from .transparent import SubstrateInputError
+
+    try:
+        return cosekey.parse(Path(path).read_bytes())
+    except ValueError as exc:
+        raise SubstrateInputError(f"{path} is not a public COSE_Key: {exc}") from exc
+
+
 def _cmd_transparent(args) -> int:
     # Optional extra: the SCITT/COSE substrate verifier. Never a traceback when
     # absent — a clear, actionable message instead.
@@ -610,6 +620,7 @@ def _cmd_transparent(args) -> int:
             log_key_path=args.log_key,
             leaf_entry_hex=args.leaf_entry_hex,
             capsule_path=args.registered_capsule,
+            producer_keys=[_producer_key(path) for path in args.producer_keys],
         )
     except (OSError, _t.SubstrateInputError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -628,6 +639,8 @@ def _cmd_transparent(args) -> int:
         print(f"    attestation_tier   : {report.attestation_tier}")
         if report.authenticated_capsule_id is not None:
             print(f"    capsule_id         : {report.authenticated_capsule_id}")
+        if report.producer_signature is not None:
+            print(f"    producer_signature : {report.producer_signature}")
         for e in report.substrate_errors:
             print(f"    [ERR] {e}")
         for r in report.tier_reasons:
@@ -723,6 +736,7 @@ def _build_parser() -> argparse.ArgumentParser:
     v.add_argument("--log-key", dest="log_key", help="PEM public key of the transparency log (to verify a receipt)")
     v.add_argument("--leaf-entry-hex", dest="leaf_entry_hex", help="hex log entry expected for this statement (computed from it when absent)")
     v.add_argument("--capsule", dest="registered_capsule", metavar="FILE", help="with --transparent: the Capsule JSON whose Capsule ID the statement registers (needed for 'anchored')")
+    v.add_argument("--producer-key", dest="producer_keys", metavar="FILE", action="append", default=[], help="with --capsule: a producer's public COSE_Key (CBOR), needed when the Capsule carries an ML-DSA signature; repeatable")
     v.add_argument("--json", dest="as_json", action="store_true", help="machine-readable JSON output")
 
     a = sub.add_parser("anchor", help="submit a capsule_id digest to a SCITT Transparency Service")

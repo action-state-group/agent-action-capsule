@@ -19,7 +19,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat, PublicFormat
 from scitt_cose import attach_receipts, build_receipt, build_signed_statement
 
-from agent_action_capsule import compute_capsule_id
+from agent_action_capsule import compute_capsule_id, cosekey
 from agent_action_capsule.anchor import _expected_entry_hash
 from agent_action_capsule.cli import main
 from agent_action_capsule.media_types import CAPSULE_ID_MEDIA_TYPE
@@ -67,13 +67,26 @@ def _receipt(entry: str) -> bytes:
     )
 
 
+def _signed(capsule: dict) -> dict:
+    """``capsule`` with a Producer Envelope over its Capsule ID, as a ledger holds it."""
+    import cbor2
+
+    key = Ed25519PrivateKey.generate()
+    public = key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    protected = cbor2.dumps({1: -8, 3: CAPSULE_ID_MEDIA_TYPE, 4: public}, canonical=True)
+    payload = bytes.fromhex(capsule["capsule_id"])
+    signature = key.sign(cbor2.dumps(["Signature1", protected, b"", payload]))
+    envelope = cbor2.dumps(cbor2.CBORTag(18, [protected, {}, payload, signature]))
+    return {**capsule, "signature": envelope.hex(), "key_id": public.hex()}
+
+
 def _registered(statement: bytes, scheme: str = "sig_structure") -> bytes:
     return attach_receipts(statement, [_receipt(_expected_entry_hash(statement, scheme))])
 
 
 @pytest.fixture
 def check(tmp_path):
-    def run(message: bytes, *, log_key: bool = True, leaf: str | None = None, capsule: object = None):
+    def run(message: bytes, *, log_key: bool = True, leaf: str | None = None, capsule: object = None, keys=()):
         paths = {"statement": message, "issuer": ISSUER_PUB, "log": LOG_PUB}
         for name, data in paths.items():
             (tmp_path / name).write_bytes(data)
@@ -85,6 +98,7 @@ def check(tmp_path):
         return verify_transparent(
             statement_path=str(tmp_path / "statement"), issuer_key_path=str(tmp_path / "issuer"),
             log_key_path=str(tmp_path / "log") if log_key else None, leaf_entry_hex=leaf, capsule_path=capsule_path,
+            producer_keys=keys,
         )
 
     return run
@@ -195,6 +209,66 @@ def test_a_capsule_that_fails_class_1_is_not_anchored(check):
     report = check(_registered(_statement(bytes.fromhex(capsule["capsule_id"]))), capsule=capsule)
     assert report.payload.capsule_id == report.authenticated_capsule_id
     assert not report.ok and report.attestation_tier == "self_attested"
+
+
+def test_the_capsules_producer_envelope_is_checked_too(check):
+    message = _registered(_statement(bytes.fromhex(CAPSULE_ID)))
+    signed = _signed(CAPSULE)
+    report = check(message, capsule=signed)
+    assert (report.ok, report.attestation_tier, report.producer_signature) == (True, "anchored", "authored")
+    assert check(message, capsule=CAPSULE).producer_signature == "unclaimed"
+    broken = signed["signature"][:-2] + ("00" if signed["signature"][-2:] != "00" else "01")
+    for bad in (
+        {**signed, "signature": broken},
+        {**signed, "key_id": _signed(CAPSULE)["key_id"]},
+        {k: v for k, v in signed.items() if k != "key_id"},
+    ):
+        report = check(message, capsule=bad)
+        assert (report.ok, report.attestation_tier, report.producer_signature) == (False, "self_attested", "invalid")
+        assert report.payload.ok and len(report.tier_reasons) == 1 and "Producer Envelope" in report.tier_reasons[0]
+
+
+def test_an_ml_dsa_envelope_needs_the_producers_key(check):
+    cases = json.loads((VECTORS.parent / "pq-mldsa/record/vectors.json").read_text(encoding="utf-8"))["cases"]
+    case = next(c for c in cases if c["name"] == "mldsa65-kid-sha256-keyid-sha256-signer")
+    message = _registered(_statement(bytes.fromhex(case["record"]["capsule_id"])))
+    report = check(message, capsule=case["record"])
+    assert (report.ok, report.attestation_tier, report.producer_signature) == (True, "self_attested", "unchecked")
+    assert "--producer-key" in report.tier_reasons[0]
+    if not cosekey.mldsa_available():
+        pytest.skip("no ML-DSA backend")
+    keys = [cosekey.parse(bytes.fromhex(k)) for k in case["keys"]]
+    assert check(message, capsule=case["record"], keys=keys).attestation_tier == "anchored"
+
+
+def test_a_failed_receipt_beside_one_that_verifies_is_named_in_one_line(check):
+    statement = _statement(bytes.fromhex(CAPSULE_ID))
+    good, other = _receipt(_expected_entry_hash(statement, "sig_structure")), _receipt("ab" * 32)
+    for receipts, number in (([other, good], 1), ([good, other], 2)):
+        report = check(attach_receipts(statement, receipts), capsule=CAPSULE)
+        assert report.ok and report.attestation_tier == "anchored"
+        assert report.substrate_errors == []
+        assert len(report.receipt_findings) == 1
+        assert report.receipt_findings[0].startswith(f"receipt {number} of 2 does not verify")
+    report = check(attach_receipts(statement, [other]), capsule=CAPSULE)
+    assert report.substrate_errors and report.receipt_findings == []
+
+
+def test_the_command_takes_the_producers_key(tmp_path, capsys):
+    statement = _statement(bytes.fromhex(CAPSULE_ID))
+    for name, data in {
+        "s": _registered(statement), "i": ISSUER_PUB, "l": LOG_PUB, "c": json.dumps(_signed(CAPSULE)).encode(),
+        "k": bytes.fromhex(json.loads(
+            (VECTORS.parent / "pq-mldsa/record/vectors.json").read_text(encoding="utf-8")
+        )["cases"][0]["keys"][0]),
+    }.items():
+        (tmp_path / name).write_bytes(data)
+    base = ["verify", "--transparent", str(tmp_path / "s"), "--issuer-key", str(tmp_path / "i"),
+            "--log-key", str(tmp_path / "l"), "--capsule", str(tmp_path / "c"), "--producer-key"]
+    assert main([*base, str(tmp_path / "k")]) == 0
+    assert "producer_signature : authored" in capsys.readouterr().out
+    assert main([*base, str(tmp_path / "c")]) == 2
+    assert "COSE_Key" in capsys.readouterr().err
 
 
 def test_the_command_says_why_a_statement_is_not_anchored(tmp_path, capsys):
