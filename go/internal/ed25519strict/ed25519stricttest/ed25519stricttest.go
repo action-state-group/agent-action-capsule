@@ -46,6 +46,7 @@ func IdentityR(key ed25519.PrivateKey, message []byte) []byte {
 	r := append([]byte{1}, make([]byte, 31)...)
 	digest := sha512.New()
 	digest.Write(r)
+	// An ed25519.PrivateKey's Public is always an ed25519.PublicKey.
 	digest.Write(key.Public().(ed25519.PublicKey))
 	digest.Write(message)
 	k := littleEndian(digest.Sum(nil))

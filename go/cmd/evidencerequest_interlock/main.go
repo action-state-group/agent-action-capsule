@@ -223,6 +223,7 @@ func refuse(seedHex, issuedAt string, cases []struct {
 	}
 	key := ed25519.NewKeyFromSeed(seed)
 	signer := seedSigner{key}
+	// An ed25519.PrivateKey's Public is always an ed25519.PublicKey.
 	keyID := hex.EncodeToString(key.Public().(ed25519.PublicKey))
 	out := make([]map[string]any, 0, len(cases))
 	for _, c := range cases {
@@ -321,9 +322,10 @@ func envelopes(doc envelopeDoc) ([]map[string]any, error) {
 			Derivation:     c.Derivation,
 			Anchor:         anchor,
 			ArtifactDigest: evidencerequest.Digest(artifact),
-			Responder:      hex.EncodeToString(key.Public().(ed25519.PublicKey)),
-			IssuedAt:       doc.IssuedAt,
-			Artifact:       artifact,
+			// An ed25519.PrivateKey's Public is always an ed25519.PublicKey.
+			Responder: hex.EncodeToString(key.Public().(ed25519.PublicKey)),
+			IssuedAt:  doc.IssuedAt,
+			Artifact:  artifact,
 		}
 		for _, v := range c.Verification {
 			octets, err := hex.DecodeString(v.Hex)

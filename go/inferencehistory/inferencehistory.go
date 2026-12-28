@@ -304,6 +304,7 @@ func Evaluate(v *evidencerequest.Verifier, pins Pins, definition any, x Exchange
 	d := jsonModel(definition)
 	out.Properties = historyProperties(pins, d, ex.env)
 	out.Coverage = coverageReport(d, ex.env)
+	// jsonModel keeps a []any a []any, a nil one included.
 	out.Witness = witnessShown(pins, d, ex.env, jsonModel(x.WitnessReceipts).([]any))
 	if str(get(d, "level")) == Detailed {
 		out.Exchanges = exchangesShown(pins, ex.env)
@@ -754,6 +755,7 @@ func witnessShown(pins Pins, d any, env map[string]any, beside []any) WitnessSho
 			continue
 		}
 		carried = true
+		// signedOKAny above holds only for an object.
 		key := string(jcs([]any{r.(map[string]any)["checkpoint"], r.(map[string]any)["witness"]}))
 		if seen[key] {
 			continue

@@ -173,13 +173,19 @@ func datasetNodes(plan interface{}) ([]node, error) {
 	if _, err := digest(plan, PlanInvalid, "the plan"); err != nil {
 		return nil, err
 	}
+	// The plan schema passed above: an object with a header object and a nodes
+	// array of objects, each with a string id and operator.
 	doc := plan.(map[string]interface{})
+	// Held by the plan schema, as above.
 	header := doc["header"].(map[string]interface{})
+	// Held by the plan schema, as above.
 	raw := doc["nodes"].([]interface{})
 	nodes := make([]node, len(raw))
 	seen := map[string]bool{}
 	for i, item := range raw {
+		// Held by the plan schema, as above.
 		object := item.(map[string]interface{})
+		// Held by the plan schema, as above.
 		n := node{id: object["id"].(string), operator: object["operator"].(string)}
 		n.params, _ = object["params"].(map[string]interface{})
 		where := fmt.Sprintf("nodes[%d] (%s)", i, n.id)
@@ -199,13 +205,16 @@ func datasetNodes(plan interface{}) ([]node, error) {
 			return nil, refuse(PlanShape, "%s: a dataset plan has one population node, first", where)
 		}
 		if i > 0 {
+			// The plan schema requires a non-empty inputs array of objects after the first node.
 			reads := object["inputs"].([]interface{})[0].(map[string]interface{})["node_id"]
 			if reads != nodes[i-1].id {
 				return nil, refuse(PlanShape, "%s: reads %q, not the node before it", where, reads)
 			}
 		}
 		if n.operator == OperatorWindow {
+			// The plan schema requires from and to strings on a window node.
 			from, okFrom := rfc3339.CalendarDate(n.params["from"].(string))
+			// The plan schema requires from and to strings on a window node.
 			to, okTo := rfc3339.CalendarDate(n.params["to"].(string))
 			if !okFrom || !okTo {
 				return nil, refuse(PlanInvalid, "%s: a window day does not exist", where)
@@ -244,10 +253,18 @@ func population(records interface{}, params map[string]interface{}) ([]record, e
 	if !ok {
 		return nil, refuse(RecordsInvalid, "records are not a JSON array of objects")
 	}
+	// The plan schema requires a string book_id.
 	book := params["book_id"].(string)
-	through, _ := new(big.Rat).SetString(params["through_seq"].(json.Number).String())
+	// The schema accepts any Go number; only a decoded plan carries json.Number.
+	bound, ok := params["through_seq"].(json.Number)
+	if !ok {
+		return nil, refuse(PlanInvalid, "through_seq is not a number as Decode returns it")
+	}
+	through, _ := new(big.Rat).SetString(bound.String())
 	types := map[string]bool{}
+	// The plan schema requires record_types to be an array of strings.
 	for _, t := range params["record_types"].([]interface{}) {
+		// The plan schema requires record_types to be an array of strings.
 		types[t.(string)] = true
 	}
 	bySeq := map[uint64]record{}
@@ -317,6 +334,7 @@ func read(r record, path, where string) (interface{}, error) {
 }
 
 func inWindow(r record, params map[string]interface{}, where string) (bool, error) {
+	// The plan schema requires a string field on a window node.
 	path := params["field"].(string)
 	value, err := read(r, path, where)
 	if err != nil {
@@ -327,12 +345,15 @@ func inWindow(r record, params map[string]interface{}, where string) (bool, erro
 	if !ok {
 		return false, refuse(FieldType, "%s: record seq %d %s is not an RFC 3339 date-time with an offset", where, r.seq, path)
 	}
+	// The plan schema requires from and to strings on a window node.
 	from, _ := rfc3339.CalendarDate(params["from"].(string))
+	// The plan schema requires from and to strings on a window node.
 	to, _ := rfc3339.CalendarDate(params["to"].(string))
 	return from <= at && at <= to, nil
 }
 
 func anySame(value interface{}, scalars interface{}) bool {
+	// scalars is a predicate's one_of or not_one_of, an array by the plan schema.
 	for _, s := range scalars.([]interface{}) {
 		if value == s {
 			return true
@@ -348,6 +369,7 @@ func passes(r record, params map[string]interface{}, where string) (bool, error)
 	predicates := params["where"].([]interface{})
 	values := make([]interface{}, len(predicates))
 	for i, item := range predicates {
+		// The plan schema makes each predicate an object with a string field.
 		path := item.(map[string]interface{})["field"].(string)
 		value, err := read(r, path, where)
 		if err != nil {
@@ -361,6 +383,7 @@ func passes(r record, params map[string]interface{}, where string) (bool, error)
 		values[i] = value
 	}
 	for i, item := range predicates {
+		// An object by the plan schema, as above.
 		predicate := item.(map[string]interface{})
 		// Strings and booleans compare with their type, as == on
 		// interface values does.
@@ -457,11 +480,13 @@ func CheckDataset(plan, dataset, records interface{}) error {
 	if _, err := digest(dataset, DatasetInvalid, "the dataset"); err != nil {
 		return err
 	}
+	// The dataset schema passed above: an object with a plan_ref object and a rows array.
 	doc := dataset.(map[string]interface{})
 	planDigest, err := canonical.JSONDigest(plan)
 	if err != nil {
 		return err
 	}
+	// Held by the dataset schema, as above.
 	if doc["plan_ref"].(map[string]interface{})["digest"] != planDigest {
 		return refuse(PlanRefMismatch, "dataset.plan_ref is not the digest of the plan")
 	}
@@ -469,6 +494,7 @@ func CheckDataset(plan, dataset, records interface{}) error {
 	if err != nil {
 		return err
 	}
+	// Held by the dataset schema, as above.
 	got := doc["rows"].([]interface{})
 	same := len(got) == len(want)
 	for i := 0; same && i < len(got); i++ {
