@@ -51,10 +51,11 @@ from agent_action_capsule import DEFAULT_SPEC_VERSION, compute_capsule_id, json_
 VECTORS = Path(__file__).resolve().parents[2] / "vectors"
 OUT = VECTORS / "capsule"
 SPEC_V05 = "draft-mih-scitt-agent-action-capsule-05"
-# The decision_id cases hold only under -07, which defines the field, so -07 is
-# the newest revision every case verifies under. Their spec_version is still -05:
-# -07 keeps the value a producer emits.
-SPEC_DOC = "draft-mih-scitt-agent-action-capsule-07"
+# The decision_id cases need -07, which defines the field, and
+# neg-chain-parent-digest-alg-unsupported needs -08 (check 6), so -08 is the
+# revision every case holds under. Their spec_version is still -05: both keep
+# the value a producer emits.
+SPEC_DOC = "draft-mih-scitt-agent-action-capsule-08"
 PROVENANCE = "reference-derived"
 HEX_1 = "1" * 64
 HEX_2 = "2" * 64
