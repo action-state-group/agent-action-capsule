@@ -322,8 +322,9 @@ marked field, a disclosed member that is not an object of exactly `salt` and
 `value`, with `salt` as above, is a `disclosure_mismatch`, even when its digest
 equals the committed one. A presentation type named below applies to `value`
 inside the pair, after the pair has matched. A reader that does not know the
-mark's value does not check the field against a disclosed member and says so; it
-does not read the field as a bare value. A withheld digest with no mark is read
+mark's value does not check the field against a disclosed member and reports
+`disclosure_unchecked`, which is not a pass; it does not read the field as a bare
+value. A withheld digest with no mark is read
 as a digest of the value itself: a short value can be guessed from it, and a
 reader that shows such a digest says so.
 
