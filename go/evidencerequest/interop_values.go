@@ -102,7 +102,7 @@ func decodeReceivedCBOR(data []byte) (receivedValue, bool, string) {
 }
 
 func numbersInDomain(v any) bool {
-	switch x := v.(type) {
+	switch x := v.(type) { //nolint:antislop // walks an arbitrary decoded value
 	case OutsideModel, cborNegative, cborBigUint, cborFloat:
 		return false
 	case cborTag:
@@ -137,7 +137,7 @@ func jcsOrNil(v any) []byte {
 }
 
 func hasBytes(v any) bool {
-	switch x := v.(type) {
+	switch x := v.(type) { //nolint:antislop // walks an arbitrary decoded value
 	case []byte:
 		return true
 	case []any:
@@ -251,7 +251,7 @@ var hex128 = regexp.MustCompile(`^[0-9a-f]{128}$`)
 // (interop profile §6.2): UTF-8 of JCS of the signed members that are
 // present. It is nil when JCS
 // cannot represent them.
-func EnvelopeSigningInput(env map[string]any) []byte {
+func EnvelopeSigningInput(env map[string]any) []byte { //nolint:antislop // exported signature; callers pass the envelope as received
 	signed := map[string]any{}
 	for _, k := range envelopeSigned {
 		if v, ok := env[k]; ok {
@@ -263,7 +263,7 @@ func EnvelopeSigningInput(env map[string]any) []byte {
 
 // EnvelopeSignatureHolds reports whether env's sig is responder's Ed25519
 // signature over EnvelopeSigningInput(env).
-func EnvelopeSignatureHolds(env map[string]any) bool {
+func EnvelopeSignatureHolds(env map[string]any) bool { //nolint:antislop // exported signature; callers pass the envelope as received
 	body := EnvelopeSigningInput(env)
 	return body != nil && verifyHexSignature(env["responder"], env["sig"], body)
 }

@@ -8,9 +8,7 @@
  "go/canonical": {
   "noadhoctypeswitch": 6,
   "noanyreturn": 8,
-  "noerrorassert": 1,
-  "nountypedmap": 10,
-  "safetyassert": 3
+  "nountypedmap": 10
  },
  "go/cmd/cross_language": {
   "noadhoctypeswitch": 1,
@@ -23,12 +21,10 @@
  },
  "go/cmd/evidencerequest_interlock": {
   "noanyreturn": 1,
-  "nountypedmap": 2,
-  "safetyassert": 2
+  "nountypedmap": 2
  },
  "go/cmd/vector_runner": {
-  "noanyreturn": 1,
-  "noerrorassert": 1
+  "noanyreturn": 1
  },
  "go/controllerbinding": {
   "nountypedmap": 40,
@@ -55,31 +51,26 @@
  "go/evidenceplan": {
   "noadhoctypeswitch": 1,
   "noanyreturn": 3,
-  "nountypedmap": 8,
-  "safetyassert": 24
+  "nountypedmap": 8
  },
  "go/evidencerequest": {
-  "noadhoctypeswitch": 17,
-  "noanyreturn": 21,
-  "nountypedmap": 75,
-  "safetyassert": 36
+  "noanyreturn": 2,
+  "nountypedmap": 30,
+  "safetyassert": 21
  },
  "go/evidenceresult": {
   "noadhoctypeswitch": 2,
   "noanyreturn": 4,
   "nountypedmap": 23,
-  "safetyassert": 38
+  "safetyassert": 37
  },
  "go/inferencehistory": {
   "noadhoctypeswitch": 2,
   "noanyreturn": 20,
   "nountypedmap": 126,
-  "safetyassert": 85
+  "safetyassert": 82
  },
  "go/internal/ed25519strict": {
-  "safetyassert": 1
- },
- "go/internal/ed25519strict/ed25519stricttest": {
   "safetyassert": 1
  },
  "go/personalhistory": {
@@ -100,23 +91,19 @@
   "safetyassert": 5
  },
  "go/settlement": {
-  "noadhoctypeswitch": 3,
-  "noanyreturn": 2,
-  "noreflect": 1,
-  "nountypedmap": 28,
-  "safetyassert": 16
+  "noadhoctypeswitch": 1,
+  "nountypedmap": 14,
+  "safetyassert": 7
  },
  "go/verify": {
-  "noadhoctypeswitch": 2,
-  "noanyreturn": 3,
-  "noerrorassert": 2,
-  "nountypedmap": 36,
+  "noanyreturn": 2,
+  "noerrorassert": 1,
+  "nountypedmap": 22,
   "safetyassert": 9
  },
  "go/witness": {
-  "noadhoctypeswitch": 7,
-  "noanyreturn": 3,
-  "nountypedmap": 27,
-  "safetyassert": 6
+  "noanyreturn": 1,
+  "nountypedmap": 16,
+  "safetyassert": 4
  }
 }

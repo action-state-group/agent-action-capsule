@@ -165,7 +165,7 @@ func ParseDirectory(data []byte) (Directory, error) {
 	if canonical.TooDeep(value) {
 		return Directory{}, fmt.Errorf("witness directory is nested more than %d levels deep", canonical.MaxNestingDepth)
 	}
-	switch value.(type) {
+	switch value.(type) { //nolint:antislop // arbitrary JSON decoder output; only its top-level kind is checked here
 	case map[string]interface{}, []interface{}:
 		return DirectoryFromValue(value), nil
 	}
@@ -176,7 +176,7 @@ func ParseDirectory(data []byte) (Directory, error) {
 // witnesses member is the row list, or the row list itself. Anything else is
 // an empty directory, which trusts no witness.
 func DirectoryFromValue(value interface{}) Directory {
-	switch value := value.(type) {
+	switch value := value.(type) { //nolint:antislop // exported API over an arbitrary decoded JSON value
 	case map[string]interface{}:
 		rows, _ := value["witnesses"].([]interface{})
 		return Directory{rows: rows}
@@ -191,7 +191,33 @@ type Row struct {
 	// Name, Endpoint and Binding are the row's members when they are strings;
 	// Binding is cll when the member is absent.
 	Name, Endpoint, Binding string
-	raw                     map[string]interface{}
+	raw                     map[string]interface{} //nolint:antislop // the directory row as read: it keeps unknown members, and Keys reads it when asked
+}
+
+// rowMembers are the members of a directory row its keys are read from.
+type rowMembers struct {
+	publicKeys, keyIDs rowList
+	// rekor is true when the row's own binding member is rekor.
+	rekor bool
+}
+
+// rowList is a row's list member: absent is no entries, a list is its
+// entries, and anything else (null included) is not a list.
+type rowList struct {
+	entries []interface{}
+	notList bool
+}
+
+func rowMembersOf(row map[string]interface{}) rowMembers { //nolint:antislop // one directory row as decoded, read member by member; this is where it becomes typed
+	list := func(name string) rowList {
+		value, present := row[name]
+		if !present {
+			return rowList{}
+		}
+		entries, isList := value.([]interface{})
+		return rowList{entries: entries, notList: !isList}
+	}
+	return rowMembers{publicKeys: list("public_keys"), keyIDs: list("key_ids"), rekor: row["binding"] == BindingRekor}
 }
 
 // RowFor returns the directory row a receipt's witness URL belongs to: the
@@ -244,13 +270,13 @@ func (r Row) Keys() ([]crypto.PublicKey, error) {
 
 // keysWithIDs is Keys with the key id each key was read from.
 func (r Row) keysWithIDs() ([]crypto.PublicKey, []string, error) {
-	entries, entriesOK := listMember(r.raw, "public_keys")
-	ids, idsOK := listMember(r.raw, "key_ids")
-	if !entriesOK || !idsOK {
+	members := rowMembersOf(r.raw)
+	entries, ids := members.publicKeys, members.keyIDs
+	if entries.notList || ids.notList {
 		return nil, nil, fmt.Errorf("row %q: key_ids and public_keys must be lists", r.Name)
 	}
 	byID := map[string]crypto.PublicKey{}
-	for _, entry := range entries {
+	for _, entry := range entries.entries {
 		text, isString := entry.(string)
 		if !isString {
 			continue
@@ -269,9 +295,9 @@ func (r Row) keysWithIDs() ([]crypto.PublicKey, []string, error) {
 			byID[hex.EncodeToString(raw)] = key
 		}
 	}
-	keys := make([]crypto.PublicKey, 0, len(ids))
-	keyIDs := make([]string, 0, len(ids))
-	for _, rawID := range ids {
+	keys := make([]crypto.PublicKey, 0, len(ids.entries))
+	keyIDs := make([]string, 0, len(ids.entries))
+	for _, rawID := range ids.entries {
 		id, isString := rawID.(string)
 		if !isString || !hex64.MatchString(id) {
 			return nil, nil, fmt.Errorf("row %q: a key id is not 64 lowercase hex characters", r.Name)
@@ -281,7 +307,7 @@ func (r Row) keysWithIDs() ([]crypto.PublicKey, []string, error) {
 			keys = append(keys, key)
 			continue
 		}
-		if r.raw["binding"] == BindingRekor {
+		if members.rekor {
 			return nil, nil, fmt.Errorf("rekor row %q: no public key for log ID %.16s...", r.Name, id)
 		}
 		raw, _ := hex.DecodeString(id)
@@ -305,7 +331,7 @@ func parsePublicKey(der []byte) (crypto.PublicKey, error) {
 	if err != nil {
 		return nil, errNotADirectoryKey
 	}
-	switch key := key.(type) {
+	switch key := key.(type) { //nolint:antislop // x509.ParsePKIXPublicKey returns any key type
 	case ed25519.PublicKey:
 		return key, nil
 	case *ecdsa.PublicKey:
@@ -314,17 +340,6 @@ func parsePublicKey(der []byte) (crypto.PublicKey, error) {
 		}
 	}
 	return nil, errNotADirectoryKey
-}
-
-// listMember reads a row's list member: absent is no entries, a list is its
-// entries, and anything else (null included) is not a list.
-func listMember(row map[string]interface{}, name string) ([]interface{}, bool) {
-	value, present := row[name]
-	if !present {
-		return nil, true
-	}
-	list, isList := value.([]interface{})
-	return list, isList
 }
 
 // strictStdBase64 is standard base64 with padding and nothing else; the
@@ -348,14 +363,34 @@ func decodeStdBase64(text string) ([]byte, error) {
 	return raw, nil
 }
 
-func isRecord(entry interface{}) (map[string]interface{}, bool) {
+// witnessRecord holds the WitnessRecord members the checks read.
+type witnessRecord struct {
+	// tsURL and entryHash are empty when the member is not a string.
+	tsURL, entryHash string
+	// receiptB64 is nil when the member is not a string.
+	receiptB64 *string
+	isStub     bool
+}
+
+func witnessRecordOf(record map[string]interface{}) witnessRecord { //nolint:antislop // one WitnessRecord as decoded, read member by member; this is where it becomes typed
+	out := witnessRecord{}
+	out.tsURL, _ = record["ts_url"].(string)
+	out.entryHash, _ = record["entry_hash"].(string)
+	if text, isString := record["receipt_b64"].(string); isString {
+		out.receiptB64 = &text
+	}
+	out.isStub, _ = record["is_stub"].(bool)
+	return out
+}
+
+func isRecord(entry interface{}) (witnessRecord, bool) {
 	record, isObject := entry.(map[string]interface{})
 	if !isObject {
-		return nil, false
+		return witnessRecord{}, false
 	}
 	for _, name := range recordFields {
 		if _, present := record[name]; !present {
-			return nil, false
+			return witnessRecord{}, false
 		}
 	}
 	// ts_url, entry_hash and receipt_b64 are non-empty strings, and
@@ -363,13 +398,14 @@ func isRecord(entry interface{}) (map[string]interface{}, bool) {
 	// is malformed, never merely not checked.
 	for _, name := range textFields {
 		if text, isString := record[name].(string); !isString || text == "" {
-			return nil, false
+			return witnessRecord{}, false
 		}
 	}
-	if _, err := decodeStdBase64(record["receipt_b64"].(string)); err != nil {
-		return nil, false
+	typed := witnessRecordOf(record)
+	if _, err := decodeStdBase64(*typed.receiptB64); err != nil {
+		return witnessRecord{}, false
 	}
-	return record, true
+	return typed, true
 }
 
 // VerifyReceipts checks every receipt in receipts (a Bundle's
@@ -426,11 +462,11 @@ func VerifyReceipts(receipts interface{}, signed *SignedCheckpoint, checkpointCO
 // checkRecord is one well-formed WitnessRecord: withheld when it is a stub,
 // has no directory row, or its row has no usable key; pass under the first
 // key it verifies under; fail otherwise.
-func checkRecord(signed SignedCheckpoint, record map[string]interface{}, checkpointCOSE []byte, directory Directory) ReceiptResult {
-	tsURL := record["ts_url"].(string)
+func checkRecord(signed SignedCheckpoint, record witnessRecord, checkpointCOSE []byte, directory Directory) ReceiptResult {
+	tsURL := record.tsURL
 	notPassed := ReasonReceiptNotPassed
 	result := ReceiptResult{TSURL: tsURL, Binding: BindingOf(tsURL), Status: StatusWithheld, RegistrationTimeReason: &notPassed}
-	if stub, _ := record["is_stub"].(bool); stub {
+	if record.isStub {
 		result.Reason = "stub receipt (never reached a witness)"
 		return result
 	}
@@ -471,8 +507,8 @@ func checkRecord(signed SignedCheckpoint, record map[string]interface{}, checkpo
 // is checkpointCOSE. The binding comes from record's ts_url. It returns
 // whether it verified, a reason, and the receipt grade when it verified.
 // It never panics on a malformed receipt.
-func VerifyReceipt(signed SignedCheckpoint, record map[string]interface{}, key crypto.PublicKey, checkpointCOSE []byte) (bool, string, *string) {
-	check := verifyReceipt(signed, record, key, checkpointCOSE)
+func VerifyReceipt(signed SignedCheckpoint, record map[string]interface{}, key crypto.PublicKey, checkpointCOSE []byte) (bool, string, *string) { //nolint:antislop // exported signature takes the decoded WitnessRecord
+	check := verifyReceipt(signed, witnessRecordOf(record), key, checkpointCOSE)
 	return check.ok, check.reason, check.grade
 }
 
@@ -491,17 +527,15 @@ func failed(reason string) receiptCheck {
 	return receiptCheck{reason: reason}
 }
 
-func verifyReceipt(signed SignedCheckpoint, record map[string]interface{}, key crypto.PublicKey, checkpointCOSE []byte) receiptCheck {
-	tsURL, _ := record["ts_url"].(string)
-	switch BindingOf(tsURL) {
+func verifyReceipt(signed SignedCheckpoint, record witnessRecord, key crypto.PublicKey, checkpointCOSE []byte) receiptCheck {
+	switch BindingOf(record.tsURL) {
 	case BindingCLL:
 		return verifyCLL(signed, record, key)
 	case BindingRekor:
-		encoded, isString := record["receipt_b64"].(string)
-		if !isString {
+		if record.receiptB64 == nil {
 			return failed("unreadable receipt: receipt_b64 is not a string")
 		}
-		raw, err := decodeStdBase64(encoded)
+		raw, err := decodeStdBase64(*record.receiptB64)
 		if err != nil {
 			return failed("unreadable receipt: " + err.Error())
 		}
@@ -515,11 +549,10 @@ func verifyReceipt(signed SignedCheckpoint, record map[string]interface{}, key c
 		grade := GradeObservedOnly
 		return receiptCheck{ok: true, reason: "ok", grade: &grade, registrationTimeReason: ReasonBindingWithoutIat}
 	}
-	encoded, isString := record["receipt_b64"].(string)
-	if !isString {
+	if record.receiptB64 == nil {
 		return failed("unreadable receipt: receipt_b64 is not a string")
 	}
-	raw, err := decodeStdBase64(encoded)
+	raw, err := decodeStdBase64(*record.receiptB64)
 	if err != nil {
 		return failed("unreadable receipt: " + err.Error())
 	}
@@ -538,18 +571,16 @@ func verifyReceipt(signed SignedCheckpoint, record map[string]interface{}, key c
 
 // verifyCLL is a CLL witness stamp under one key: bound to this checkpoint
 // (entry_hash), then the COSE Receipt verifies over that leaf.
-func verifyCLL(signed SignedCheckpoint, record map[string]interface{}, key crypto.PublicKey) receiptCheck {
+func verifyCLL(signed SignedCheckpoint, record witnessRecord, key crypto.PublicKey) receiptCheck {
 	digest := CheckpointDigest(signed)
 	expected := sha256.Sum256(digest[:])
-	entryHash, _ := record["entry_hash"].(string)
-	if entryHash != hex.EncodeToString(expected[:]) {
+	if record.entryHash != hex.EncodeToString(expected[:]) {
 		return failed("witness.entry_hash does not match this checkpoint's digest -- stamp is not bound to this checkpoint")
 	}
-	encoded, isString := record["receipt_b64"].(string)
-	if !isString {
+	if record.receiptB64 == nil {
 		return failed("receipt_b64 is not a string")
 	}
-	raw, err := decodeStdBase64(encoded)
+	raw, err := decodeStdBase64(*record.receiptB64)
 	if err != nil {
 		return failed("receipt_b64 is not valid base64: " + err.Error())
 	}
@@ -567,7 +598,7 @@ func verifyCLL(signed SignedCheckpoint, record map[string]interface{}, key crypt
 // decodeJSON reads one JSON value with json.Number numbers and no trailing
 // data, nested at most canonical.MaxNestingDepth levels deep, the limit
 // every implementation shares (vectors/json-nesting/).
-func decodeJSON(data []byte) (interface{}, error) {
+func decodeJSON(data []byte) (interface{}, error) { //nolint:antislop // arbitrary JSON decoder output; callers check the shape they need
 	if err := canonical.CheckJSONText(data); err != nil {
 		return nil, err
 	}

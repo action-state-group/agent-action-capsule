@@ -74,6 +74,8 @@ def lint(root: pathlib.Path, tool: str) -> list[dict]:
                     config.unlink()
             for issue in json.loads(out.read_text()).get("Issues") or []:
                 path = os.path.relpath(os.path.realpath(issue["Pos"]["Filename"]), os.path.realpath(root))
+                if issue["FromLinter"] != "antislop":  # code that does not compile: its counts would be nonsense
+                    raise SystemExit(f"antislop: {path}:{issue['Pos']['Line']}: {issue['Text']}")
                 rule, _, message = issue["Text"].partition(": ")
                 line, column = issue["Pos"]["Line"], issue["Pos"]["Column"]
                 found[path, line, column, rule] = {

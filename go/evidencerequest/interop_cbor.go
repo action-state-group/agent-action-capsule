@@ -104,7 +104,7 @@ func decodeCBOR(data []byte, generic bool) (cborDecoded, error) {
 	return cborDecoded{value: value, duplicateKeys: st.dup, deterministic: st.deterministic, irregular: st.odd, nonTextKeys: st.nonText}, nil
 }
 
-func (st *cborState) item(i, depth int) (any, int, error) {
+func (st *cborState) item(i, depth int) (any, int, error) { //nolint:antislop // decodes an arbitrary CBOR data item
 	if i >= len(st.data) {
 		return nil, 0, errCBOR
 	}
@@ -275,7 +275,7 @@ func (st *cborState) item(i, depth int) (any, int, error) {
 // cborKeyID identifies a map key for duplicate detection as the reference
 // does: a key by its type and value, so two encodings of one key collide.
 func cborKeyID(key any, encoded []byte) string {
-	switch k := key.(type) {
+	switch k := key.(type) { //nolint:antislop // a CBOR map key of any scalar type
 	case string:
 		return "t" + k
 	case []byte:
@@ -303,7 +303,7 @@ func receivedKey(key any, encoded []byte) string {
 // or a byte string. Any other key is dropped and flagged before any
 // duplicate check.
 func scalarKey(key any) bool {
-	switch key.(type) {
+	switch key.(type) { //nolint:antislop // a CBOR map key of any type
 	case string, uint64, int64, []byte, cborBigUint, cborNegative:
 		return true
 	}

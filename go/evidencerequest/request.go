@@ -97,7 +97,7 @@ type Subject struct {
 }
 
 // Value is the subject's wire value (profile §5.2).
-func (s Subject) Value() map[string]any {
+func (s Subject) Value() map[string]any { //nolint:antislop // exported signature; the one-member wire map that is encoded
 	switch s.Kind {
 	case SubjectCheckpoints, SubjectFullHistory:
 		return map[string]any{string(s.Kind): nil}
@@ -200,7 +200,7 @@ type Request struct {
 // Value is the request's wire value. Optional members are omitted when
 // empty. It refuses a request that does not conform, so a requester never
 // sends one a conforming responder would refuse request_malformed.
-func (r Request) Value() (map[string]any, error) {
+func (r Request) Value() (map[string]any, error) { //nolint:antislop // exported signature; the wire map that is encoded
 	if !r.Subject.Valid() {
 		return nil, fmt.Errorf("%w: subject is not one of the defined forms with conforming content", ErrInvalid)
 	}
@@ -332,14 +332,13 @@ func ParseRequest(m Message) RequestCheck {
 			members++
 		}
 		if floor, present := coverage["min_freshness"]; present {
-			switch value := floor.(type) {
-			case string:
+			if value, ok := floor.(string); ok {
 				if _, ok := ParseRequestTime(value); !ok {
 					return malformed("min_freshness is not an RFC 3339 UTC time")
 				}
 				out.Request.Coverage.MinFreshness = &Freshness{Time: value}
-			default:
-				size, ok := UintValue(value)
+			} else {
+				size, ok := UintValue(floor)
 				if !ok {
 					return malformed("min_freshness is neither an unsigned size nor a time")
 				}
@@ -421,7 +420,7 @@ func (r Request) floorTime() (time.Time, bool) {
 // members a responder ignores, null, a boolean, a text string, an unsigned
 // integer up to 2^53-1, an array or a map with text keys
 // (vectors/cbor-request-model/, #529). Python and Rust read it the same way.
-func decodeCBORRequest(data []byte) (any, string) {
+func decodeCBORRequest(data []byte) (any, string) { //nolint:antislop // an arbitrary CBOR value; ParseRequest checks that it is a map
 	decoded, err := decodeCBORItem(data)
 	switch {
 	case err != nil:
@@ -440,7 +439,7 @@ func decodeCBORRequest(data []byte) (any, string) {
 // only the request data model: no byte string, tag, negative integer or
 // integer above 2^53-1 (floats and non-text keys are flagged by the decoder).
 func cborInRequestModel(v any) bool {
-	switch x := v.(type) {
+	switch x := v.(type) { //nolint:antislop // walks an arbitrary decoded value
 	case nil, bool, string, uint64:
 		return true
 	case []any:

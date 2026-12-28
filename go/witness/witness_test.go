@@ -707,7 +707,8 @@ func TestRegistrationTimeEdges(t *testing.T) {
 		"zero iat":      {claims(map[interface{}]interface{}{uint64(cwtIat): uint64(0)}), ptr(int64(0)), ""},
 		"claims a list": {claims([]interface{}{}), nil, ReasonIatInvalid},
 	} {
-		got, reason := registrationTime(test.protected)
+		cwtClaims, present := test.protected[uint64(labelCWTClaims)]
+		got, reason := registrationTime(cwtClaims, present)
 		require.Equal(t, test.want, got, name)
 		require.Equal(t, test.reason, reason, name)
 	}
@@ -766,4 +767,35 @@ func TestReceiptLengthLimits(t *testing.T) {
 	require.Len(t, oversize, maxReceiptBytes+1)
 	_, err = VerifyCOSEReceipt(oversize, leaf, public)
 	require.ErrorContains(t, err, "receipt size is invalid")
+}
+
+// VerifyReceipt takes a record no one has checked: a member of the wrong type
+// reads as absent.
+func TestVerifyReceiptUncheckedRecordMembers(t *testing.T) {
+	signed := SignedCheckpoint{}
+	digest := CheckpointDigest(signed)
+	entryHash := sha256.Sum256(digest[:])
+	refused := func(document, want string) {
+		var record map[string]interface{}
+		require.NoError(t, json.Unmarshal([]byte(document), &record))
+		ok, reason, grade := VerifyReceipt(signed, record, nil, nil)
+		require.False(t, ok)
+		require.Nil(t, grade)
+		require.Equal(t, want, reason)
+	}
+	refused(`{"ts_url": 1, "entry_hash": 1}`, "witness.entry_hash does not match this checkpoint's digest -- stamp is not bound to this checkpoint")
+	refused(`{"entry_hash": "`+hex.EncodeToString(entryHash[:])+`", "receipt_b64": 1}`, "receipt_b64 is not a string")
+	refused(`{"ts_url": "rekor+https://r.example"}`, "unreadable receipt: receipt_b64 is not a string")
+	refused(`{"ts_url": "scrapi+https://s.example", "receipt_b64": null}`, "unreadable receipt: receipt_b64 is not a string")
+}
+
+// A row reads the directory's value when its keys are asked for.
+func TestRowReadsKeysWhenAsked(t *testing.T) {
+	var fields map[string]interface{}
+	require.NoError(t, json.Unmarshal([]byte(`{"name": "w", "endpoint": "https://w.example", "key_ids": []}`), &fields))
+	row, found := DirectoryFromValue([]interface{}{fields}).RowFor("https://w.example")
+	require.True(t, found)
+	fields["key_ids"] = nil
+	_, err := row.Keys()
+	require.ErrorContains(t, err, "key_ids and public_keys must be lists")
 }

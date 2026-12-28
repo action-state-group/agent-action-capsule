@@ -24,26 +24,33 @@ func TestTheTenReasonsAreRegisteredUnderEveryRequest(t *testing.T) {
 // either one is allowed when it asks for an identifier not implemented.
 func TestRefusalSigningInputs(t *testing.T) {
 	ref := map[string]any{"issued_at": "t", "reason": "r", "request_digest": "d", "policy_digest": "p", "detail": "x", "key_id": "k", "sig": "s"}
-	three := map[string]any{"issued_at": "t", "reason": "r", "request_digest": "d"}
-	four := map[string]any{"issued_at": "t", "reason": "r", "request_digest": "d", "policy_digest": "p"}
+	three := refusalBody{issuedAt: member{"t", true}, reason: member{"r", true}, requestDigest: member{"d", true}}
+	four := three
+	four.policyDigest = member{"p", true}
+	read := func() replyMembers {
+		m, ok := readReplyMembers(ref)
+		assert.True(t, ok)
+		return m
+	}
+	of := func(value any) member { return member{value, value != nil} }
 	for _, c := range []struct {
 		asked       any
 		implemented []string
-		want        []map[string]any
+		want        []refusalBody
 	}{
-		{ProfileID, Profiles, []map[string]any{four}},
-		{nil, Profiles, []map[string]any{three}},
-		{ProfileID, nil, []map[string]any{three}},
-		{"evidence-interop/2", Profiles, []map[string]any{three, four}},
-		{uint64(7), Profiles, []map[string]any{three, four}},
+		{ProfileID, Profiles, []refusalBody{four}},
+		{nil, Profiles, []refusalBody{three}},
+		{ProfileID, nil, []refusalBody{three}},
+		{"evidence-interop/2", Profiles, []refusalBody{three, four}},
+		{uint64(7), Profiles, []refusalBody{three, four}},
 	} {
-		assert.Equal(t, c.want, refusalSigningInputs(ref, c.asked, c.implemented), "%v under %v", c.asked, c.implemented)
+		assert.Equal(t, c.want, refusalSigningInputs(read(), of(c.asked), c.implemented), "%v under %v", c.asked, c.implemented)
 	}
-	assert.True(t, refusalPolicyDigestMalformed(ref, ProfileID, Profiles))
-	assert.False(t, refusalPolicyDigestMalformed(ref, nil, Profiles), "outside the signature under ER alone")
-	assert.False(t, refusalPolicyDigestMalformed(ref, ProfileID, nil), "a verifier without the profile does not read it as signed")
+	assert.True(t, refusalPolicyDigestMalformed(read(), of(ProfileID), Profiles))
+	assert.False(t, refusalPolicyDigestMalformed(read(), of(nil), Profiles), "outside the signature under ER alone")
+	assert.False(t, refusalPolicyDigestMalformed(read(), of(ProfileID), nil), "a verifier without the profile does not read it as signed")
 	ref["policy_digest"] = strings.Repeat("a", 64)
-	assert.False(t, refusalPolicyDigestMalformed(ref, ProfileID, Profiles))
+	assert.False(t, refusalPolicyDigestMalformed(read(), of(ProfileID), Profiles))
 	delete(ref, "policy_digest")
-	assert.Equal(t, []map[string]any{three}, refusalSigningInputs(ref, ProfileID, Profiles))
+	assert.Equal(t, []refusalBody{three}, refusalSigningInputs(read(), of(ProfileID), Profiles))
 }

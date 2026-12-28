@@ -58,7 +58,7 @@ var signedMembers = map[ObjectKind][]string{
 
 // SigningInput is the UTF-8 of the JCS of the signed members of an object
 // of kind that are present in fields (ER -05 "Signing Input").
-func SigningInput(kind ObjectKind, fields map[string]any) ([]byte, error) {
+func SigningInput(kind ObjectKind, fields map[string]any) ([]byte, error) { //nolint:antislop // exported signature, shared by commitments, statements and replies
 	if _, known := keyMember[kind]; !known {
 		return nil, fmt.Errorf("%w: unknown object kind %q", ErrInvalid, kind)
 	}
@@ -83,7 +83,7 @@ func SigningInput(kind ObjectKind, fields map[string]any) ([]byte, error) {
 // absent, else alg, which must be text and one of the three values. Any
 // other alg is ErrInvalid: a reply that failed verification, or a
 // malformed commitment or statement.
-func ObjectAlg(fields map[string]any) (string, error) {
+func ObjectAlg(fields map[string]any) (string, error) { //nolint:antislop // exported signature; the signed object is open (a commitment signs every member) and unknown members pass through
 	raw, present := fields["alg"]
 	if !present {
 		return AlgEd25519, nil
@@ -132,7 +132,7 @@ func KeyIdentifier(key cosekey.Key) string {
 // signature is not of its form, the matching key's type or algorithm is not
 // the object's alg, or the signature does not verify. It checks the
 // signature only, not the other members' forms.
-func VerifyObject(kind ObjectKind, fields map[string]any, accepted []cosekey.Key) (string, error) {
+func VerifyObject(kind ObjectKind, fields map[string]any, accepted []cosekey.Key) (string, error) { //nolint:antislop // exported signature; the signed object is open (a commitment signs every member) and unknown members pass through
 	member, known := keyMember[kind]
 	if !known {
 		return "", fmt.Errorf("%w: unknown object kind %q", ErrInvalid, kind)
@@ -187,7 +187,7 @@ func VerifyObject(kind ObjectKind, fields map[string]any, accepted []cosekey.Key
 // the key identifier form; the signature must have the length alg gives, or
 // SignObject returns ErrInvalid. For ML-DSA, signer signs the signing input
 // with the pure form and the empty context. fields is not modified.
-func SignObject(ctx context.Context, kind ObjectKind, fields map[string]any, signer Signer) (map[string]any, error) {
+func SignObject(ctx context.Context, kind ObjectKind, fields map[string]any, signer Signer) (map[string]any, error) { //nolint:antislop // exported signature; the signed object is open (a commitment signs every member) and unknown members pass through
 	alg, err := ObjectAlg(fields)
 	if err != nil {
 		return nil, err

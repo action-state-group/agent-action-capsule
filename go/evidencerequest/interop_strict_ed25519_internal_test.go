@@ -113,7 +113,9 @@ func TestCheckpointSignatureIsStrict(t *testing.T) {
 	run := func(kid []byte, sign func([]byte) []byte) PropertyReport {
 		env, material := inclusionCase(t, kid, sign)
 		trust := TrustPolicy{LogKeys: []LogKey{{Iss: "iss", Sub: "sub", Kid: hex.EncodeToString(kid)}}}
-		return checkAnchorInclusion(env, material, passed, trust, CLLKinds, nil)
+		members, ok := readReplyMembers(env)
+		require.True(t, ok)
+		return checkAnchorInclusion(members, material, passed, trust, CLLKinds, nil)
 	}
 	forged := run(identityKey, func(m []byte) []byte { return identityForgery(m, t) })
 	assert.Equal(t, StatusFail, forged.Status)

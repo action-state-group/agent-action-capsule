@@ -12,6 +12,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -169,10 +170,12 @@ func runCanonicalCase(inputData, expectedData []byte) error {
 	var gotExc *string
 	if cerr != nil {
 		var excName string
-		switch cerr.(type) {
-		case *canonical.FloatError:
+		var float *canonical.FloatError
+		var unsafeInt *canonical.UnsafeIntError
+		switch {
+		case errors.As(cerr, &float):
 			excName = "FloatInDigestError"
-		case *canonical.UnsafeIntError:
+		case errors.As(cerr, &unsafeInt):
 			excName = "UnsafeIntegerError"
 		default:
 			excName = fmt.Sprintf("%T", cerr)

@@ -329,6 +329,7 @@ func RootOf(value interface{}, result bundle.VerificationResult) (Root, error) {
 	id, rooted := top["root"].(string)
 	v := newView(top, result)
 	if v.records[id] == nil {
+		// Checked above: a bundle without a records array is refused.
 		for _, raw := range top["records"].([]interface{}) {
 			if record, ok := raw.(map[string]interface{}); ok && rooted && record["capsule_id"] == id {
 				return Root{}, &RootError{Kind: RootFailedVerification, CapsuleID: id}

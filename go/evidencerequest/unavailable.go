@@ -76,11 +76,8 @@ type StatementReading struct {
 // UnavailableSignedMembers. It is registered when at least one accepted
 // receipt attests a time. Other members are ignored and are never the
 // reason.
-func RecognizeUnavailableWindow(statement map[string]any, receipts []RegistrationReceipt, responderKey string) StatementReading {
-	reasonClass, _ := statement["reason_class"].(string)
-	start, startOK := statementTime(statement, "start")
-	end, endOK := statementTime(statement, "end")
-	if !slices.Contains(UnavailableReasonClasses, reasonClass) || !startOK || !endOK || end.Before(start) {
+func RecognizeUnavailableWindow(statement map[string]any, receipts []RegistrationReceipt, responderKey string) StatementReading { //nolint:antislop // exported signature; a statement is a decoded object whose other members are ignored
+	if _, ok := readStatedWindow(statement); !ok {
 		return StatementReading{Why: StatementMalformed}
 	}
 	if !signedByResponder(statement, responderKey) {
@@ -100,15 +97,29 @@ func RecognizeUnavailableWindow(statement map[string]any, receipts []Registratio
 	return StatementReading{Recognized: true, RegistrationTime: registration}
 }
 
-func statementTime(statement map[string]any, member string) (time.Time, bool) {
-	text, ok := statement[member].(string)
-	if !ok {
-		return time.Time{}, false
-	}
-	return ParseRequestTime(text)
+// statedWindow is what a well-formed statement states: its reason class and
+// its period, as spelled and as instants.
+type statedWindow struct {
+	reasonClass, startText, endText string
+	start, end                      time.Time
 }
 
-func signedByResponder(statement map[string]any, responderKey string) bool {
+// readStatedWindow reads v, a statement, or reports false when it is
+// malformed.
+func readStatedWindow(v any) (statedWindow, bool) {
+	statement, _ := v.(map[string]any)
+	var w statedWindow
+	w.reasonClass, _ = statement["reason_class"].(string)
+	var startOK, endOK bool
+	w.startText, _ = statement["start"].(string)
+	w.endText, _ = statement["end"].(string)
+	w.start, startOK = ParseRequestTime(w.startText)
+	w.end, endOK = ParseRequestTime(w.endText)
+	return w, slices.Contains(UnavailableReasonClasses, w.reasonClass) && startOK && endOK && !w.end.Before(w.start)
+}
+
+func signedByResponder(v any, responderKey string) bool {
+	statement, _ := v.(map[string]any)
 	keyID, _ := statement["key_id"].(string)
 	sigHex, _ := statement["sig"].(string)
 	if keyID != responderKey {
@@ -136,7 +147,7 @@ func signedByResponder(statement map[string]any, responderKey string) bool {
 // reader's choosing, with the receipts it holds for it.
 type WindowStatement struct {
 	ID        string
-	Statement map[string]any
+	Statement map[string]any //nolint:antislop // exported field; a decoded statement whose other members are ignored
 	Receipts  []RegistrationReceipt
 }
 
@@ -192,18 +203,17 @@ func DisplayAbsence(state, sentAt, closedAt string, statements []WindowStatement
 			continue
 		}
 		// Recognized, so these are well formed.
-		start, _ := statementTime(s.Statement, "start")
-		end, _ := statementTime(s.Statement, "end")
-		if start.After(closed) || end.Before(opened) {
+		stated, _ := readStatedWindow(s.Statement)
+		if stated.start.After(closed) || stated.end.Before(opened) {
 			continue
 		}
 		registered, _ := ParseRequestTime(reading.RegistrationTime)
 		display.CoveredBy = append(display.CoveredBy, s.ID)
 		display.Labels[s.ID] = StatementLabel{
-			ReasonClass:      s.Statement["reason_class"].(string),
+			ReasonClass:      stated.reasonClass,
 			RegistrationTime: reading.RegistrationTime,
 			StatedAfterwards: registered.After(closed),
-			StatedPeriod:     [2]string{s.Statement["start"].(string), s.Statement["end"].(string)},
+			StatedPeriod:     [2]string{stated.startText, stated.endText},
 		}
 	}
 	if len(display.CoveredBy) > 0 {

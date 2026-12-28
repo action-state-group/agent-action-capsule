@@ -423,11 +423,13 @@ func breaksLine(r rune) bool { return unicode.IsControl(r) || r == 0x2028 || r =
 // under puts one step of the way to the refused number in front of the path a
 // number error carries, as the error returns up through the value.
 func under(err error, step string) error {
-	switch e := err.(type) {
-	case *FloatError:
-		e.Path = step + e.Path
-	case *UnsafeIntError:
-		e.Path = step + e.Path
+	var float *FloatError
+	var unsafeInt *UnsafeIntError
+	switch {
+	case errors.As(err, &float):
+		float.Path = step + float.Path
+	case errors.As(err, &unsafeInt):
+		unsafeInt.Path = step + unsafeInt.Path
 	}
 	return err
 }
@@ -456,6 +458,7 @@ func JCS(v interface{}) ([]byte, error) {
 	if TooDeep(v) {
 		return nil, newTooDeepError()
 	}
+	// jcsPool holds only *jcsScratch: New makes one and only putJCSScratch returns one.
 	st := jcsPool.Get().(*jcsScratch)
 	defer putJCSScratch(st)
 	if err := writeJCSValue(st, v); err != nil {
@@ -476,6 +479,7 @@ func JSONDigestUnder(v interface{}, alg string) (string, error) {
 	if TooDeep(v) {
 		return "", newTooDeepError()
 	}
+	// jcsPool holds only *jcsScratch: New makes one and only putJCSScratch returns one.
 	st := jcsPool.Get().(*jcsScratch)
 	defer putJCSScratch(st)
 	if err := writeJCSValue(st, v); err != nil {
@@ -513,6 +517,7 @@ func ComputeCapsuleID(capsule map[string]interface{}) (string, error) {
 			return "", newTooDeepError()
 		}
 	}
+	// jcsPool holds only *jcsScratch: New makes one and only putJCSScratch returns one.
 	st := jcsPool.Get().(*jcsScratch)
 	defer putJCSScratch(st)
 	if err := writeJCSObject(st, capsule, true); err != nil {

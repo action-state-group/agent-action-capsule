@@ -155,7 +155,7 @@ type anchorReceipt struct {
 // integer or text keys, no float, no simple value but false, true and null,
 // no tag but an outer 18 when topTag, and at most maxReceiptDepth levels.
 // Map order is not checked.
-func strictReceiptItem(data []byte, topTag bool) (interface{}, bool) {
+func strictReceiptItem(data []byte, topTag bool) (interface{}, bool) { //nolint:antislop // arbitrary CBOR decoder output; callers check the shape they need
 	var value interface{}
 	if err := receiptDecoding.Unmarshal(data, &value); err != nil {
 		return nil, false
@@ -170,7 +170,7 @@ func strictReceiptItem(data []byte, topTag bool) (interface{}, bool) {
 		if depth > maxReceiptDepth {
 			return false
 		}
-		switch v := v.(type) {
+		switch v := v.(type) { //nolint:antislop // walks every type the CBOR decoder can return
 		case nil, bool, uint64, int64, []byte, string:
 			return true
 		case cbor.Tag:
@@ -184,7 +184,7 @@ func strictReceiptItem(data []byte, topTag bool) (interface{}, bool) {
 			return true
 		case map[interface{}]interface{}:
 			for key, item := range v {
-				switch key.(type) {
+				switch key.(type) { //nolint:antislop // a decoded CBOR map key may be of any type
 				case uint64, int64, string:
 				default:
 					return false

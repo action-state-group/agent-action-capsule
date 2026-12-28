@@ -129,14 +129,14 @@ func (r Refusal) VerifyUnder(profile string) error {
 	return r.verifyAsked(askedProfile(profile))
 }
 
-// verifyAsked is VerifyUnder for the asked profile as a wire value, nil for
+// verifyAsked is VerifyUnder for the asked profile as a wire member, absent for
 // a request that names none.
-func (r Refusal) verifyAsked(asked any) error {
+func (r Refusal) verifyAsked(asked member) error {
 	sig, err := hex.DecodeString(r.Sig)
 	if err != nil || len(sig) != ed25519.SignatureSize || hex.EncodeToString(sig) != r.Sig {
 		return fmt.Errorf("%w: refusal signature is not 128 lowercase hex characters", ErrInvalid)
 	}
-	value := r.Value()
+	value, _ := readReplyMembers(r.Value())
 	if refusalPolicyDigestMalformed(value, asked, Profiles) {
 		return fmt.Errorf("%w: policy_digest is signed under %s and is not a digest", ErrInvalid, ProfileID)
 	}
@@ -181,7 +181,7 @@ func (r Refusal) VerifyForAsked(asked *string, responderKey, requestDigest strin
 	return r.verifyForAsked(askedValue(asked), responderKey, requestDigest)
 }
 
-func (r Refusal) verifyForAsked(asked any, responderKey, requestDigest string) error {
+func (r Refusal) verifyForAsked(asked member, responderKey, requestDigest string) error {
 	if r.KeyID != responderKey || r.RequestDigest != requestDigest {
 		return fmt.Errorf("%w: refusal is not for this request under the pinned responder key", ErrInvalid)
 	}
@@ -189,10 +189,11 @@ func (r Refusal) verifyForAsked(asked any, responderKey, requestDigest string) e
 		return err
 	}
 	if !r.conformingAsked(asked) {
-		if asked == nil {
-			asked = ""
+		profile := asked.value
+		if profile == nil {
+			profile = ""
 		}
-		return fmt.Errorf("%w: refusal does not conform under %q", ErrInvalid, asked)
+		return fmt.Errorf("%w: refusal does not conform under %q", ErrInvalid, profile)
 	}
 	return nil
 }
@@ -214,14 +215,15 @@ func (r Refusal) ConformingUnder(profile string) bool {
 	return r.conformingAsked(askedProfile(profile))
 }
 
-func (r Refusal) conformingAsked(asked any) bool {
+func (r Refusal) conformingAsked(asked member) bool {
 	_, timeOK := ParseProfileTime(r.IssuedAt)
+	value, _ := readReplyMembers(r.Value())
 	return slices.Contains(RefusalReasons, r.Reason) && timeOK && IsDigest(r.RequestDigest) &&
-		!refusalPolicyDigestMalformed(r.Value(), asked, Profiles)
+		!refusalPolicyDigestMalformed(value, asked, Profiles)
 }
 
 // Value is the refusal's wire value.
-func (r Refusal) Value() map[string]any {
+func (r Refusal) Value() map[string]any { //nolint:antislop // exported signature; the wire map that is encoded
 	out := map[string]any{"request_digest": r.RequestDigest, "reason": r.Reason, "issued_at": r.IssuedAt, "key_id": r.KeyID, "sig": r.Sig}
 	if r.Detail != "" {
 		out["detail"] = r.Detail
@@ -242,7 +244,7 @@ type Anchor struct {
 }
 
 // Value is the anchor's wire value.
-func (a Anchor) Value() map[string]any {
+func (a Anchor) Value() map[string]any { //nolint:antislop // exported signature; the wire map that is encoded
 	out := map[string]any{"digest": a.Digest}
 	switch {
 	case a.FreshnessSize != nil:
@@ -280,7 +282,7 @@ type Envelope struct {
 }
 
 // signedValue is the object of the signed members that are present.
-func (e Envelope) signedValue() map[string]any {
+func (e Envelope) signedValue() map[string]any { //nolint:antislop // the wire map of the signed members, which Value extends and JCS encodes
 	out := map[string]any{
 		"profile": e.Profile, "request_digest": e.RequestDigest, "subject": e.Subject.Value(),
 		"anchor": e.Anchor.Value(), "artifact_digest": e.ArtifactDigest, "responder": e.Responder, "issued_at": e.IssuedAt,
@@ -339,7 +341,7 @@ func signEd25519Form(ctx context.Context, signer Signer, member, key string, bod
 
 // Value is the envelope's wire value: the signed members, the signature,
 // and the artifact and verification items beside them.
-func (e Envelope) Value() map[string]any {
+func (e Envelope) Value() map[string]any { //nolint:antislop // exported signature; the wire map that is encoded
 	out := e.signedValue()
 	out["sig"] = e.Sig
 	out["artifact"] = e.Artifact
@@ -440,12 +442,11 @@ func ParseReply(m Message) (Reply, error) {
 	if err != nil {
 		return Reply{}, fmt.Errorf("%w: reply: %v", ErrInvalid, err)
 	}
-	fields, ok := root.(map[string]any)
+	fields, ok := readReplyMembers(root)
 	if !ok {
 		return Reply{}, fmt.Errorf("%w: reply is not a map", ErrInvalid)
 	}
-	_, isEnvelope := fields["artifact_digest"]
-	_, isRefusal := fields["reason"]
+	isEnvelope, isRefusal := fields.artifactDigest.present, fields.reason.present
 	switch {
 	case isEnvelope && isRefusal:
 		return Reply{}, fmt.Errorf("%w: reply carries both artifact_digest and reason", ErrInvalid)
@@ -465,58 +466,81 @@ func ParseReply(m Message) (Reply, error) {
 	return Reply{}, fmt.Errorf("%w: reply is neither an envelope nor a refusal; a transport condition", ErrInvalid)
 }
 
-func textMembers(fields map[string]any, required []string, optional []string) (map[string]string, error) {
-	out := map[string]string{}
-	for _, name := range append(slices.Clone(required), optional...) {
-		raw, present := fields[name]
-		if !present {
-			if slices.Contains(required, name) {
-				return nil, fmt.Errorf("%w: %s is missing", ErrInvalid, name)
+// textField is a member read as a text string into a field.
+type textField struct {
+	name     string
+	from     member
+	to       *string
+	required bool
+}
+
+// readTexts reads the fields in order, leaving an absent optional one "".
+func readTexts(fields ...textField) error {
+	for _, f := range fields {
+		if !f.from.present {
+			if f.required {
+				return fmt.Errorf("%w: %s is missing", ErrInvalid, f.name)
 			}
 			continue
 		}
-		text, ok := raw.(string)
+		text, ok := f.from.text()
 		if !ok {
-			return nil, fmt.Errorf("%w: %s is not a text string", ErrInvalid, name)
+			return fmt.Errorf("%w: %s is not a text string", ErrInvalid, f.name)
 		}
-		out[name] = text
+		*f.to = text
 	}
-	return out, nil
+	return nil
 }
 
-func readRefusal(fields map[string]any) (Refusal, error) {
+func readRefusal(fields replyMembers) (Refusal, error) {
 	// policy_digest is read as carried: whether it is signed, and so must be
 	// a digest, depends on the request (profile §6.3), so VerifyUnder and
 	// ConformingUnder judge it. One that is not text has no Refusal form;
 	// CheckRefusalUnder reads such an object.
-	text, err := textMembers(fields, []string{"request_digest", "reason", "issued_at", "key_id", "sig"}, []string{"detail", "policy_digest"})
+	var r Refusal
+	err := readTexts(
+		textField{"request_digest", fields.requestDigest, &r.RequestDigest, true},
+		textField{"reason", fields.reason, &r.Reason, true},
+		textField{"issued_at", fields.issuedAt, &r.IssuedAt, true},
+		textField{"key_id", fields.keyID, &r.KeyID, true},
+		textField{"sig", fields.sig, &r.Sig, true},
+		textField{"detail", fields.detail, &r.Detail, false},
+		textField{"policy_digest", fields.policyDigest, &r.PolicyDigest, false},
+	)
 	if err != nil {
 		return Refusal{}, err
 	}
 	// "" is the field's absent value, so an empty policy_digest would vanish
 	// from Value and a member added after signing would verify.
-	if p, present := fields["policy_digest"]; present && p == "" {
+	if p := fields.policyDigest; p.present && p.value == "" {
 		return Refusal{}, fmt.Errorf("%w: policy_digest is empty", ErrInvalid)
 	}
-	return Refusal{RequestDigest: text["request_digest"], Reason: text["reason"], IssuedAt: text["issued_at"], KeyID: text["key_id"], Sig: text["sig"],
-		Detail: text["detail"], PolicyDigest: text["policy_digest"]}, nil
+	return r, nil
 }
 
-func readEnvelope(fields map[string]any, mediaType string) (Envelope, error) {
-	text, err := textMembers(fields, []string{"profile", "request_digest", "artifact_digest", "responder", "issued_at", "sig"}, []string{"derivation"})
+func readEnvelope(fields replyMembers, mediaType string) (Envelope, error) {
+	var e Envelope
+	err := readTexts(
+		textField{"profile", fields.profile, &e.Profile, true},
+		textField{"request_digest", fields.requestDigest, &e.RequestDigest, true},
+		textField{"artifact_digest", fields.artifactDigest, &e.ArtifactDigest, true},
+		textField{"responder", fields.responder, &e.Responder, true},
+		textField{"issued_at", fields.issuedAt, &e.IssuedAt, true},
+		textField{"sig", fields.sig, &e.Sig, true},
+		textField{"derivation", fields.derivation, &e.Derivation, false},
+	)
 	if err != nil {
 		return Envelope{}, err
 	}
-	e := Envelope{Profile: text["profile"], RequestDigest: text["request_digest"], ArtifactDigest: text["artifact_digest"], Responder: text["responder"], IssuedAt: text["issued_at"], Sig: text["sig"], Derivation: text["derivation"]}
-	if _, present := fields["derivation"]; present && e.Derivation == "" {
+	if fields.derivation.present && e.Derivation == "" {
 		return Envelope{}, fmt.Errorf("%w: derivation is present and empty", ErrInvalid)
 	}
-	subject, ok := ParseSubject(fields["subject"])
+	subject, ok := ParseSubject(fields.subject.value)
 	if !ok {
 		return Envelope{}, fmt.Errorf("%w: envelope subject is not one form with conforming content", ErrInvalid)
 	}
 	e.Subject = subject
-	anchor, ok := fields["anchor"].(map[string]any)
+	anchor, ok := fields.anchor.value.(map[string]any)
 	if !ok {
 		return Envelope{}, fmt.Errorf("%w: anchor is not a map", ErrInvalid)
 	}
@@ -537,8 +561,8 @@ func readEnvelope(fields map[string]any, mediaType string) (Envelope, error) {
 			return Envelope{}, fmt.Errorf("%w: anchor member %q is not digest or freshness", ErrInvalid, name)
 		}
 	}
-	if raw, present := fields["verification"]; present {
-		entries, ok := raw.([]any)
+	if fields.verification.present {
+		entries, ok := fields.verification.value.([]any)
 		if !ok {
 			return Envelope{}, fmt.Errorf("%w: verification is not an array", ErrInvalid)
 		}
@@ -557,11 +581,11 @@ func readEnvelope(fields map[string]any, mediaType string) (Envelope, error) {
 			e.Verification = append(e.Verification, VerificationEntry{Kind: kind, Digest: digest})
 		}
 	}
-	if e.Artifact, ok = OpaqueBytes(fields["artifact"], mediaType); !ok {
+	if e.Artifact, ok = OpaqueBytes(fields.artifact.value, mediaType); !ok {
 		return Envelope{}, fmt.Errorf("%w: artifact is not opaque bytes in this encoding", ErrInvalid)
 	}
-	if raw, present := fields["verification_content"]; present {
-		items, ok := raw.([]any)
+	if fields.verificationContent.present {
+		items, ok := fields.verificationContent.value.([]any)
 		if !ok {
 			return Envelope{}, fmt.Errorf("%w: verification_content is not an array", ErrInvalid)
 		}
@@ -619,19 +643,15 @@ func CheckRefusalAsked(m Message, asked *string) RefusalCheck {
 	return checkRefusal(m, askedValue(asked))
 }
 
-func checkRefusal(m Message, asked any) RefusalCheck {
+func checkRefusal(m Message, asked member) RefusalCheck {
 	root, err := Decode(m)
-	fields, ok := root.(map[string]any)
+	fields, ok := readReplyMembers(root)
 	if err != nil || !ok {
 		return RefusalCheck{}
 	}
-	text := func(name string) (string, bool) {
-		s, ok := fields[name].(string)
-		return s, ok
-	}
 	var check RefusalCheck
-	keyID, keyOK := text("key_id")
-	sigText, sigOK := text("sig")
+	keyID, keyOK := fields.keyID.text()
+	sigText, sigOK := fields.sig.text()
 	sig, sigErr := hex.DecodeString(sigText)
 	wellFormed := false
 	if keyOK && sigOK && sigErr == nil && len(sig) == ed25519.SignatureSize && hex.EncodeToString(sig) == sigText {
@@ -639,10 +659,10 @@ func checkRefusal(m Message, asked any) RefusalCheck {
 			return VerifySignature(keyID, body, sig) == nil
 		})
 	}
-	reason, _ := text("reason")
+	reason, _ := fields.reason.text()
 	check.ReasonRegistered = slices.Contains(RefusalReasons, reason)
-	digest, _ := text("request_digest")
-	issuedAt, _ := text("issued_at")
+	digest, _ := fields.requestDigest.text()
+	issuedAt, _ := fields.issuedAt.text()
 	_, timeOK := ParseRequestTime(issuedAt)
 	check.Conformant = wellFormed && check.ReasonRegistered && IsDigest(digest) && timeOK
 	return check
