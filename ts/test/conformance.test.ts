@@ -103,6 +103,15 @@ describe("complete upstream AAC corpus", () => {
       );
       expect(actual.assurance).toEqual(expected.derived);
       expect(pinned(actual.findings)).toEqual(pinned(expected.findings ?? []));
+      // An effect_mode overclaim names the mode the result carries.
+      for (const finding of actual.findings)
+        if (
+          finding.code === "assurance_overclaim" &&
+          finding.detail.includes("effect_mode")
+        )
+          expect(finding.detail).toContain(
+            `derived ${JSON.stringify(actual.assurance?.effect_mode)}`,
+          );
     });
 });
 

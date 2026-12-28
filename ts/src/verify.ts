@@ -789,7 +789,19 @@ async function class1(
       `verdict_class ${JSON.stringify(verdict)} requires effect_mode "not_applicable" (§5.4.2)`,
       4,
     );
-  if (verdict === "errored" && effectMode !== "dispatched_unconfirmed")
+  // An errored Capsule that carries no `effect` member at all does not say what
+  // happened. That is reported, not refused, and never read as "nothing
+  // happened": the derived effect_mode is not "not_applicable".
+  const erroredWithoutEffect =
+    verdict === "errored" && !Object.hasOwn(top, "effect");
+  if (erroredWithoutEffect)
+    add(
+      "errored_effect_unknown",
+      "verdict_class 'errored' without an effect: whether the effect happened is not known, and it may have happened in part (§5.4.2)",
+      4,
+      "info",
+    );
+  else if (verdict === "errored" && effectMode !== "dispatched_unconfirmed")
     add(
       "verdict_effect_conflict",
       `verdict_class "errored" requires effect_mode "dispatched_unconfirmed", but derived effect_mode is ${JSON.stringify(effectMode)} (§5.4.2)`,
@@ -873,8 +885,11 @@ async function class1(
           ? "full_bilateral"
           : "acknowledged_receipt"
         : "unilateral_fallback";
+  const derivedEffectMode = erroredWithoutEffect
+    ? "dispatched_unconfirmed"
+    : effectMode;
   const assurance: Record<string, string> = {
-    effect_mode: effectMode,
+    effect_mode: derivedEffectMode,
     attestation_mode: "self_attested",
     ledger_mode: chain === undefined ? "standalone" : "chained",
     ...(crossPartyRung === undefined
@@ -889,11 +904,11 @@ async function class1(
   } as Record<string, number>;
   if (
     typeof stated?.effect_mode === "string" &&
-    (rank[stated.effect_mode] ?? -1) > rank[effectMode]!
+    (rank[stated.effect_mode] ?? -1) > rank[derivedEffectMode]!
   )
     add(
       "assurance_overclaim",
-      `claimed effect_mode ${JSON.stringify(stated.effect_mode)} but verifier derived ${JSON.stringify(effectMode)} (§5.3)`,
+      `claimed effect_mode ${JSON.stringify(stated.effect_mode)} but verifier derived ${JSON.stringify(derivedEffectMode)} (§5.3)`,
       7,
     );
   const attestationRank: Record<string, number> = {

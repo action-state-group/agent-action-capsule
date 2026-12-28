@@ -183,7 +183,9 @@ def derive_effect_mode(effect: Mapping[str, Any] | None) -> str:
     """Derive ``assurance.effect_mode`` from the Effect Record (§5.2).
 
     - no Effect Record / status "planned" -> "not_applicable"
-      (planned asserts no execution; the planned carve);
+      (planned asserts no execution; the planned carve). It sees no
+      verdict: for an errored Capsule without an ``effect`` member the
+      verifier derives "dispatched_unconfirmed" itself (§5.4.2);
     - status "confirmed" with a well-formed response_digest -> "confirmed";
       "confirmed" WITHOUT one demotes to "dispatched_unconfirmed" (the
       confirmed-effect binding failed — check 3 reports it as an error);

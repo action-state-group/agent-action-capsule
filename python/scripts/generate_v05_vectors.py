@@ -35,8 +35,10 @@ approver or decision or with a human_disposed that is not a boolean. An
 unregistered domain or provenance value is informational.
 
 Check 4: verdict_class errored goes with the derived effect_mode
-dispatched_unconfirmed only, so one case passes and three (no effect, a planned
-effect, a confirmed one) fail.
+dispatched_unconfirmed only, so a dispatched and a failed effect pass and a
+planned, a confirmed and a null one fail. With no effect member at all the
+Capsule passes with an informational finding; a claimed "confirmed" in it is
+still an overclaim (check 7).
 
 The manifest (vectors.json; "spec" is the newest revision every case verifies
 under, "spec_versions" lists every spec_version the corpus carries) and the SHA256SUMS in vectors/capsule/ and vectors/ are
@@ -161,7 +163,6 @@ def structural_and_open_value_cases() -> list[dict]:
          {**effect, "status": "dispatched", "effect_attestation": "runtime_claimed"}, "a dispatched effect, result unknown"),
         ("pos-errored-failed-effect", "positive", "dispatched_unconfirmed",
          {**effect, "status": "failed", "effect_attestation": "runtime_claimed"}, "a failed effect"),
-        ("neg-errored-without-effect", "negative", "not_applicable", None, "no effect"),
         ("neg-errored-planned-effect", "negative", "not_applicable", {**effect, "status": "planned"}, "an effect only planned"),
         ("neg-errored-confirmed-effect", "negative", "confirmed",
          {**effect, "status": "confirmed", "response_digest": HEX_2, "effect_attestation": "gate_executed"}, "a confirmed effect"),
@@ -170,6 +171,22 @@ def structural_and_open_value_cases() -> list[dict]:
         cases.append((name, kind, f"verdict_class errored with {what}: derived effect_mode is {mode}; {result} (§5.4.2).",
                       seal(base(f"v05-{name[4:]}", disposition=errored, assurance=assurance(mode, "standalone"),
                                 **({"effect": record} if record else {})))))
+    # An errored Capsule without an `effect` member is reported, not refused; a null one is refused.
+    cases.append(("pos-errored-without-effect", "positive",
+                  "verdict_class errored with no effect member, carrying effect_mode not_applicable: an informational finding "
+                  "says whether the effect happened is not known, the derived effect_mode is dispatched_unconfirmed, and "
+                  "the carried one is no overclaim (§5.4.2, check 7).",
+                  seal(base("v05-errored-without-effect", disposition=errored,
+                            assurance=assurance("not_applicable", "standalone")))))
+    cases.append(("neg-errored-without-effect-overclaim", "negative",
+                  "verdict_class errored with no effect member, claiming effect_mode confirmed: the derived mode is "
+                  "dispatched_unconfirmed, so the claim is an overclaim (check 7).",
+                  seal(base("v05-errored-without-effect-overclaim", disposition=errored,
+                            assurance=assurance("confirmed", "standalone")))))
+    cases.append(("neg-errored-null-effect", "negative",
+                  "verdict_class errored with effect null: only an absent effect member is reported; check 4 fails (§5.4.2).",
+                  seal(base("v05-errored-null-effect", disposition=errored,
+                            assurance=assurance("not_applicable", "standalone"), effect=None))))
     return [{"name": name, "kind": kind, "description": description, "input": capsule}
             for name, kind, description, capsule in cases]
 

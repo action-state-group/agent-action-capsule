@@ -890,7 +890,18 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 		})
 	}
 
-	if verdictClass == "errored" && effectMode != "dispatched_unconfirmed" {
+	// An errored Capsule that carries no "effect" member at all does not say what
+	// happened. That is reported, not refused, and never read as "nothing
+	// happened": the derived effect_mode is not "not_applicable".
+	_, hasEffectMember := capsuleMap["effect"]
+	erroredWithoutEffect := verdictClass == "errored" && !hasEffectMember
+	if erroredWithoutEffect {
+		findings = append(findings, Finding{
+			Code:     "errored_effect_unknown",
+			Detail:   "verdict_class 'errored' without an effect: whether the effect happened is not known, and it may have happened in part (§5.4.2)",
+			Severity: "info", Check: mkCheck(4),
+		})
+	} else if verdictClass == "errored" && effectMode != "dispatched_unconfirmed" {
 		findings = append(findings, Finding{
 			Code:     "verdict_effect_conflict",
 			Detail:   fmt.Sprintf("verdict_class \"errored\" requires effect_mode \"dispatched_unconfirmed\", but derived effect_mode is %q (§5.4.2)", effectMode),
@@ -979,6 +990,9 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 		"effect_mode":      effectMode,
 		"attestation_mode": "self_attested",
 		"ledger_mode":      ledgerMode,
+	}
+	if erroredWithoutEffect {
+		derived["effect_mode"] = "dispatched_unconfirmed"
 	}
 	derivedCrossPartyRung, hasCrossPartyRung := deriveCrossPartyRung(crossParty, digestAlg)
 	if crossParty != nil {

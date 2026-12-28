@@ -97,7 +97,7 @@ Table of Contents
      5.5.  Disposition and the verdict reason-class  . . . . . . . .  33
        5.5.1.  The verdict_class vocabulary  . . . . . . . . . . . .  34
        5.5.2.  Orthogonality with effect_mode  . . . . . . . . . . .  36
-       5.5.3.  A Capsule on every verdict  . . . . . . . . . . . . .  36
+       5.5.3.  A Capsule on every verdict  . . . . . . . . . . . . .  37
        5.5.4.  Chained Capsules and human-in-the-loop resolution . .  37
        5.5.5.  Cross-record references . . . . . . . . . . . . . . .  40
        5.5.6.  Retention declarations  . . . . . . . . . . . . . . .  42
@@ -1207,8 +1207,10 @@ Internet-Draft            Agent Action Capsules            December 2026
    underlying committed effect it reverses is correlated separately via
    the Effect Record's external_ref (Section 5.3) or the top-level
    decision_id (Section 5.1), not by a distinct effect_mode.  So every
-   effect.status other than planned (carved above) and the no-effect
-   case (not_applicable) requires effect_attestation.
+   effect.status other than planned (carved above) requires
+   effect_attestation.  A Capsule without an effect member has nothing
+   to grade, and effect_attestation is not required of it, also when it
+   is errored (Section 5.5.2).
 
    Consumers MUST treat an unregistered or unrecognized
    effect_attestation value as no stronger than runtime_claimed; unknown
@@ -1218,14 +1220,12 @@ Internet-Draft            Agent Action Capsules            December 2026
    distinguishing gate-observed execution from runtime-claimed
    execution.  It is not copied into a Producer Envelope header.
 
-
-
-
-
-
-
-
-
+   References to external authorization records carried in the Effect
+   Record (for example, permit receipts per
+   [I-D.munoz-scitt-permit-profile], or machine mandates) are typed
+   digest references per [I-D.mih-sokolov-scitt-payload-binding]'s Typed
+   Digest References section.  CPB defines no artifact-type registry;
+   the artifact types such a reference may name are accepted as
 
 
 
@@ -1234,12 +1234,6 @@ Mih                       Expires 22 June 2027                 [Page 22]
 Internet-Draft            Agent Action Capsules            December 2026
 
 
-   References to external authorization records carried in the Effect
-   Record (for example, permit receipts per
-   [I-D.munoz-scitt-permit-profile], or machine mandates) are typed
-   digest references per [I-D.mih-sokolov-scitt-payload-binding]'s Typed
-   Digest References section.  CPB defines no artifact-type registry;
-   the artifact types such a reference may name are accepted as
    Section 5.5.5 states.  Cross-profile comparability of digest values
    (comparable only under compatible declared digest contexts; otherwise
    indeterminate/deny, never equal-looking-hex) follows that document's
@@ -1281,7 +1275,13 @@ Internet-Draft            Agent Action Capsules            December 2026
    verifier rederives each mode from the evidence present and reports
    any overclaim.
 
-
+   chained is derived solely from the presence and integrity of the
+   Capsule's own chain-linkage block (Section 5.5.4) — the fields
+   committed under chain at seal time.  Parent _resolution_ is a
+   separate, store-level question (check 6, Section 6): whether a store
+   can locate and validate the chain parent a Capsule names.  A missing
+   or unresolvable parent is reported there, but it never downgrades
+   ledger_mode — a Capsule handed over standalone, without the store
 
 
 
@@ -1290,13 +1290,6 @@ Mih                       Expires 22 June 2027                 [Page 23]
 Internet-Draft            Agent Action Capsules            December 2026
 
 
-   chained is derived solely from the presence and integrity of the
-   Capsule's own chain-linkage block (Section 5.5.4) — the fields
-   committed under chain at seal time.  Parent _resolution_ is a
-   separate, store-level question (check 6, Section 6): whether a store
-   can locate and validate the chain parent a Capsule names.  A missing
-   or unresolvable parent is reported there, but it never downgrades
-   ledger_mode — a Capsule handed over standalone, without the store
    that holds its parent, still derives chained from its own linkage
    block.  If parent existence instead fed ledger_mode, the same Capsule
    would derive chained inside a full ledger and standalone handed over
@@ -1329,6 +1322,13 @@ Internet-Draft            Agent Action Capsules            December 2026
    unilateral_fallback < acknowledged_receipt < full_bilateral for
    overclaim detection — the same never-grades-up discipline Section 5.4
    already applies to attestation_mode, effect_mode, and ledger_mode:
+
+
+
+
+
+
+
 
 
 
@@ -1978,7 +1978,15 @@ Internet-Draft            Agent Action Capsules            December 2026
       effect was dispatched and may have left a partial side effect.
       not_applicable would falsely assert nothing happened, which is the
       inverse of attesting an execution that did not occur and equally
-      non-conforming.
+      non-conforming.  A producer MUST record an effect member with
+      errored.  For an errored Capsule that has no effect member, a
+      verifier derives dispatched_unconfirmed and reports as
+      informational that whether the effect happened is not known; this
+      does not affect ok, and neither does an assurance.effect_mode of
+      "not_applicable" that such a Capsule carries, which is no
+      overclaim (check 7).  A verifier MUST NOT present such a Capsule
+      as showing that nothing happened.  An errored Capsule with any
+      other derived effect_mode is a failure.
 
    *  A class that by its kind never dispatches (blocked,
       hitl_dispatched, denied, engine_failure, deferred, needs_decision,
@@ -1999,6 +2007,17 @@ Internet-Draft            Agent Action Capsules            December 2026
       threw, state unknown). "failed" is an effect status, never a
       reason-class.
 
+
+
+
+
+
+
+Mih                       Expires 22 June 2027                 [Page 36]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
 5.5.3.  A Capsule on every verdict
 
    A conforming producer MUST record a Capsule for every verdict,
@@ -2010,14 +2029,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    value.  A refusal or block with no Capsule is invisible to an
    auditor; a blocked or denied Capsule is auditor-grade evidence that
    the gate worked: the affirmative, digest-committed record that the
-
-
-
-Mih                       Expires 22 June 2027                 [Page 36]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
    constraint or policy fired and the action did not proceed.  Recording
    only successes makes the evidence trail survivorship-biased and the
    refusal path unverifiable.
@@ -2044,17 +2055,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    is registry-governed (Section 12; Specification Required), seeded
    with the values below; the additional duplicates relation is defined
    in Section 5.4.3:
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -2732,11 +2732,11 @@ Internet-Draft            Agent Action Capsules            December 2026
    4.  Verdict/effect orthogonality: a never-dispatching verdict_class
        with a derived effect_mode other than "not_applicable" is a
        failure (Section 5.5.2); resolved is in the never-dispatch set
-       per the pairing rule.
+       per the pairing rule. errored with a derived effect_mode other
+       than "dispatched_unconfirmed" is a failure; errored without an
+       effect member is an informational finding (Section 5.5.2).
 
-   5.  Effect-attestation matrix: effect_attestation missing where the
-       matrix REQUIRES it, or present where it MUST be absent —
-       including the planned carve — is a failure (Section 5.3).
+
 
 
 
@@ -2745,6 +2745,12 @@ Mih                       Expires 22 June 2027                 [Page 49]
 
 Internet-Draft            Agent Action Capsules            December 2026
 
+
+   5.  Effect-attestation matrix: effect_attestation missing where the
+       matrix REQUIRES it, or present where it MUST be absent —
+       including the planned carve — is a failure (Section 5.3).  A
+       Capsule without an effect member is not held to the matrix
+       (Section 5.5.2).
 
    6.  Chain semantics (store-level): a chain parent that the store does
        not name is a failure, and so is one that the store holds in no
@@ -2787,13 +2793,7 @@ Internet-Draft            Agent Action Capsules            December 2026
        reported as an informational finding (Unresolved, cause context);
        MUST NOT reject.
 
-   9.  Provenance mode: provenance_mode.mode: "backfilled" without a
-       well-formed provenance_mode block (source_ref,
-       source_asserted_at, import_batch, and imported_at all present and
-       well-formed) is a failure (Section 5.4.3).  A claimed time_rung:
-       "witnessed" not supported by a well-formed references[] entry
-       citing citation_purpose: "corroborates_source_time" is a failure
-       — unlike the informational overclaim treatment of
+
 
 
 
@@ -2802,6 +2802,13 @@ Mih                       Expires 22 June 2027                 [Page 50]
 Internet-Draft            Agent Action Capsules            December 2026
 
 
+   9.  Provenance mode: provenance_mode.mode: "backfilled" without a
+       well-formed provenance_mode block (source_ref,
+       source_asserted_at, import_batch, and imported_at all present and
+       well-formed) is a failure (Section 5.4.3).  A claimed time_rung:
+       "witnessed" not supported by a well-formed references[] entry
+       citing citation_purpose: "corroborates_source_time" is a failure
+       — unlike the informational overclaim treatment of
        attestation_mode, ledger_mode, and cross_party_rung in check 7, a
        provenance_mode time-assurance overclaim gates ok, because it is
        falsifiable from the record's own bytes and this profile treats
@@ -2835,19 +2842,12 @@ Internet-Draft            Agent Action Capsules            December 2026
    effect_attestation.  A conforming verifier MUST report a check-5
    failure for such a Capsule when effect_attestation is absent, and
    MUST NOT treat the failed status as exempt (only planned is carved,
-   and only not_applicable is the no-effect case).  The same expectation
-   holds for effect.status: "reverted", which likewise derives
-   dispatched_unconfirmed.  This vector exists to demonstrate the matrix
-   is total over effect.status: the runtime reporting a failure is still
-   a dispatch, and a dispatch that escapes attestation is the precise
-   condition check 5 exists to catch.
-
-   A verifier MUST NOT consult a model, a clock-dependent heuristic, or
-   network state to decide ok for the checks above.  Manifest-dependent
-   verification is Class 2 (Section 8.2).
-
-
-
+   and only a Capsule without an effect member is the no-effect case).
+   The same expectation holds for effect.status: "reverted", which
+   likewise derives dispatched_unconfirmed.  This vector exists to
+   demonstrate the matrix is total over effect.status: the runtime
+   reporting a failure is still a dispatch, and a dispatch that escapes
+   attestation is the precise condition check 5 exists to catch.
 
 
 
@@ -2857,6 +2857,10 @@ Mih                       Expires 22 June 2027                 [Page 51]
 
 Internet-Draft            Agent Action Capsules            December 2026
 
+
+   A verifier MUST NOT consult a model, a clock-dependent heuristic, or
+   network state to decide ok for the checks above.  Manifest-dependent
+   verification is Class 2 (Section 8.2).
 
 7.  Conformance: two verifier classes
 
@@ -2902,10 +2906,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    check evaluated.  The content a check evaluated MUST NOT appear in
    the public record; it is bound by digest only.  The check's
    predicate, evidence schema, and thresholds live in the producer's
-   manifest.
-
-
-
 
 
 
@@ -2913,6 +2913,8 @@ Mih                       Expires 22 June 2027                 [Page 52]
 
 Internet-Draft            Agent Action Capsules            December 2026
 
+
+   manifest.
 
    Every recorded result MUST be the output of a deterministic predicate
    over disclosed or digest-committed evidence.  The live decision path
@@ -2960,8 +2962,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    example, com.example.margin_floor).  A bare, unseeded name is non-
    conforming for a producer; a verifier still treats it as
    informational.
-
-
 
 
 

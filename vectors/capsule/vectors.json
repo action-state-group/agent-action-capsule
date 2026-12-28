@@ -3,7 +3,7 @@
     "4"
   ],
   "spec": "draft-mih-scitt-agent-action-capsule-08",
-  "count": 176,
+  "count": 178,
   "cases": [
     {
       "name": "pos-v4-jcs-chain-committed",
@@ -855,12 +855,6 @@
       "provenance": "reference-derived"
     },
     {
-      "name": "neg-errored-without-effect",
-      "kind": "negative",
-      "description": "verdict_class errored with no effect: derived effect_mode is not_applicable; check 4 fails (§5.4.2).",
-      "provenance": "reference-derived"
-    },
-    {
       "name": "neg-errored-planned-effect",
       "kind": "negative",
       "description": "verdict_class errored with an effect only planned: derived effect_mode is not_applicable; check 4 fails (§5.4.2).",
@@ -870,6 +864,24 @@
       "name": "neg-errored-confirmed-effect",
       "kind": "negative",
       "description": "verdict_class errored with a confirmed effect: derived effect_mode is confirmed; check 4 fails (§5.4.2).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "pos-errored-without-effect",
+      "kind": "positive",
+      "description": "verdict_class errored with no effect member, carrying effect_mode not_applicable: an informational finding says whether the effect happened is not known, the derived effect_mode is dispatched_unconfirmed, and the carried one is no overclaim (§5.4.2, check 7).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-errored-without-effect-overclaim",
+      "kind": "negative",
+      "description": "verdict_class errored with no effect member, claiming effect_mode confirmed: the derived mode is dispatched_unconfirmed, so the claim is an overclaim (check 7).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-errored-null-effect",
+      "kind": "negative",
+      "description": "verdict_class errored with effect null: only an absent effect member is reported; check 4 fails (§5.4.2).",
       "provenance": "reference-derived"
     },
     {
