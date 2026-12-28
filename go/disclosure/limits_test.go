@@ -17,6 +17,7 @@ const limitsPolicy = `{"format_version":"1","recipients":{"a":{"disclose":["agen
 func limitsCapsule(t *testing.T, digests map[string]interface{}) map[string]interface{} {
 	t.Helper()
 	capsule := readPolicyCase(t, "pos-two-recipients-auditor").Capsule
+	// SAFETY: the committed policy case's Capsule has model_attestation.compute_attestation objects.
 	compute := capsule["model_attestation"].(map[string]interface{})["compute_attestation"].(map[string]interface{})
 	delete(compute, "agent_input_digest")
 	delete(compute, "agent_output_digest")

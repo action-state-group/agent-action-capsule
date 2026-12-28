@@ -84,13 +84,17 @@ func TestPageRefusesEveryStrictFailure(t *testing.T) {
 func withoutMembership(t *testing.T, entry func(map[string]interface{}) interface{}) map[string]interface{} {
 	t.Helper()
 	value := vectorBundle(t, "strict", "incomplete-producer-selected")
+	// SAFETY: the committed producer selection states completeness_certificate as an object.
 	certificate := value["completeness_certificate"].(map[string]interface{})
+	// SAFETY: the committed certificate states memberships as an object.
 	members := certificate["memberships"].(map[string]interface{})
+	// SAFETY: the committed Bundle's records are objects with a string capsule_id.
 	id := value["records"].([]interface{})[0].(map[string]interface{})["capsule_id"].(string)
 	require.Contains(t, members, id)
 	if entry == nil {
 		delete(members, id)
 	} else {
+		// SAFETY: each committed membership entry is an object.
 		members[id] = entry(members[id].(map[string]interface{}))
 	}
 	return value
@@ -155,6 +159,7 @@ func TestPageGateAgreesWithTheStrictVerdict(t *testing.T) {
 // membership as failed; the refusal alone keeps both gates closed (#917).
 func TestRefusedSelectionKeepsAMembershipThatHolds(t *testing.T) {
 	unsigned := vectorBundle(t, "strict", "incomplete-producer-selected")
+	// SAFETY: the committed Bundle's records are objects.
 	delete(unsigned["records"].([]interface{})[0].(map[string]interface{}), "signature")
 	assertRefused(t, unsigned, "signatures")
 	page := VerifyBundleForPage(unsigned)
@@ -164,6 +169,7 @@ func TestRefusedSelectionKeepsAMembershipThatHolds(t *testing.T) {
 
 	// A proof that does not hold still reads failed.
 	broken := vectorBundle(t, "strict", "incomplete-producer-selected")
+	// SAFETY: the committed Bundle's records are objects.
 	delete(broken["records"].([]interface{})[0].(map[string]interface{}), "signature")
 	breakFirstProof(t, broken)
 	assertRefused(t, broken, "per_record_membership")
@@ -173,9 +179,13 @@ func TestRefusedSelectionKeepsAMembershipThatHolds(t *testing.T) {
 // breakFirstProof replaces one hash of the first record's inclusion proof.
 func breakFirstProof(t *testing.T, value map[string]interface{}) {
 	t.Helper()
+	// SAFETY: the committed Bundle's records are objects with a string capsule_id.
 	id := value["records"].([]interface{})[0].(map[string]interface{})["capsule_id"].(string)
+	// SAFETY: the committed producer selection states completeness_certificate as an object.
 	certificate := value["completeness_certificate"].(map[string]interface{})
+	// SAFETY: the committed certificate holds an object per record under memberships.
 	member := certificate["memberships"].(map[string]interface{})[id].(map[string]interface{})
+	// SAFETY: the committed membership entry has an inclusion_proof object.
 	proof := member["inclusion_proof"].(map[string]interface{})
 	for _, name := range []string{"witness", "peaks_left", "peaks_right"} {
 		if hashes, _ := proof[name].([]interface{}); len(hashes) != 0 {
@@ -192,6 +202,7 @@ func breakFirstProof(t *testing.T, value map[string]interface{}) {
 func TestUnsignedSelectionProofsAreCheckedAgainstTheStatedCheckpoint(t *testing.T) {
 	unsigned := func() map[string]interface{} {
 		value := vectorBundle(t, "strict", "incomplete-producer-selected")
+		// SAFETY: the committed producer selection states checkpoint as an object.
 		stated := value["checkpoint"].(map[string]interface{})
 		require.Contains(t, stated, "cose")
 		delete(stated, "cose")

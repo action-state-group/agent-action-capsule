@@ -24,6 +24,7 @@ func TestVerifyRefusesAnIdentityR(t *testing.T) {
 	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
 	message := []byte("any message")
 	signature := ed25519stricttest.IdentityR(key, message)
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	public := key.Public().(ed25519.PublicKey)
 	require.True(t, ed25519.Verify(public, message, signature))
 	require.False(t, Verify(public, message, signature))

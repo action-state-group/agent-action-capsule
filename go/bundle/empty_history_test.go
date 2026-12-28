@@ -20,6 +20,7 @@ func emptyCase(t *testing.T, id string) (map[string]interface{}, map[string]inte
 func emptyMemberBundle(t *testing.T, id string) map[string]interface{} {
 	t.Helper()
 	_, block, _ := emptyCase(t, id)
+	// SAFETY: the committed empty-history member carries its bundle as an object.
 	return memberByID(block, "responder-b")["bundle"].(map[string]interface{})
 }
 
@@ -35,6 +36,7 @@ func TestEmptyHistoryBundleShowsNoHistory(t *testing.T) {
 	require.Equal(t, []string{"no_records"}, result.PerRecordMembership.Findings)
 	require.NotNil(t, result.History)
 	require.Equal(t, "none", result.History.State)
+	// SAFETY: the committed checkpointed member states checkpoint as an object.
 	require.Equal(t, checkpointed["checkpoint"].(map[string]interface{})["timestamp"], *result.History.Since)
 
 	// A stream never started has no checkpoint: no history, with no date.
@@ -45,7 +47,9 @@ func TestEmptyHistoryBundleShowsNoHistory(t *testing.T) {
 
 	// A checkpoint that does not verify gives no date.
 	broken := emptyMemberBundle(t, "controller-binding-empty-member-linked")
+	// SAFETY: the committed checkpointed member states checkpoint as an object.
 	cp := broken["checkpoint"].(map[string]interface{})
+	// SAFETY: the committed checkpoint states cose as a string.
 	cp["cose"] = cp["cose"].(string)[:len(cp["cose"].(string))-4] + "AAAA"
 	require.Nil(t, VerifyBundle(broken).History.Since)
 }
@@ -53,15 +57,19 @@ func TestEmptyHistoryBundleShowsNoHistory(t *testing.T) {
 func TestEmptyHistoryBundleMalformed(t *testing.T) {
 	changes := map[string]func(b map[string]interface{}){
 		"empty_history_completeness_invalid/payloads_mode": func(b map[string]interface{}) {
+			// SAFETY: the committed empty-history Bundle states completeness as an object.
 			b["completeness"].(map[string]interface{})["payloads_mode"] = "all"
 		},
 		"empty_history_completeness_invalid/records_mode": func(b map[string]interface{}) {
+			// SAFETY: the committed empty-history Bundle states completeness as an object.
 			b["completeness"].(map[string]interface{})["records_mode"] = "declared_incomplete"
 		},
 		"empty_history_completeness_invalid/missing": func(b map[string]interface{}) {
+			// SAFETY: the committed empty-history Bundle states completeness as an object.
 			b["completeness"].(map[string]interface{})["missing"] = []interface{}{"00"}
 		},
 		"empty_history_completeness_invalid/missing not a list": func(b map[string]interface{}) {
+			// SAFETY: the committed empty-history Bundle states completeness as an object.
 			b["completeness"].(map[string]interface{})["missing"] = "none"
 		},
 		"empty_history_completeness_invalid/completeness": func(b map[string]interface{}) { b["completeness"] = "complete" },
@@ -81,6 +89,7 @@ func TestEmptyHistoryBundleMalformed(t *testing.T) {
 
 	// An empty missing list is allowed.
 	bundle := emptyMemberBundle(t, "controller-binding-empty-member-no-checkpoint")
+	// SAFETY: the committed empty-history Bundle states completeness as an object.
 	bundle["completeness"].(map[string]interface{})["missing"] = []interface{}{}
 	require.NotNil(t, VerifyBundle(bundle).History)
 
@@ -108,6 +117,7 @@ func after(name string) string {
 func TestEmptyMemberOtherBasisIsOneSided(t *testing.T) {
 	for _, basis := range []string{"pre_agreed_identifier", "shared_artifact_digest"} {
 		container, block, _ := emptyCase(t, "controller-binding-empty-member-linked")
+		// SAFETY: the committed composed block's joins are objects.
 		join := block["joins"].([]interface{})[0].(map[string]interface{})
 		join["basis"] = basis
 		result := verifyBlock(t, container, Options{})
@@ -118,6 +128,7 @@ func TestEmptyMemberOtherBasisIsOneSided(t *testing.T) {
 // Two members without records are unjoined, whatever binds their keys.
 func TestEmptyMembersOnBothSidesAreUnjoined(t *testing.T) {
 	container, block, c := emptyCase(t, "controller-binding-empty-member-linked")
+	// SAFETY: the committed member carries its bundle as an object.
 	memberByID(block, "responder-a")["bundle"] = cloneJSON(t, memberByID(block, "responder-b")["bundle"].(map[string]interface{}))
 	result := verifyBlock(t, container, bindingOptions(c))
 	require.Equal(t, "unjoined", result.Joins[0].Derived)
@@ -128,7 +139,9 @@ func TestEmptyMembersOnBothSidesAreUnjoined(t *testing.T) {
 func TestEmptyMemberCheckpointKeyMustBeBound(t *testing.T) {
 	container, block, _ := emptyCase(t, "controller-binding-empty-member-linked")
 	other := bindingCases(t)["controller-binding-other-keys"]
+	// SAFETY: the committed composed block's joins are objects.
 	otherJoin := composedBlockOf(other.Container)["joins"].([]interface{})[0].(map[string]interface{})
+	// SAFETY: the committed composed block's joins are objects.
 	block["joins"].([]interface{})[0].(map[string]interface{})["identifier_digest"] = otherJoin["identifier_digest"]
 	result := verifyBlock(t, container, bindingOptions(other))
 	require.Equal(t, "unjoined", result.Joins[0].Derived)
@@ -157,6 +170,7 @@ func TestEmptyMemberJoinNeedsTheOtherRootRecord(t *testing.T) {
 	require.Equal(t, "one_sided", result.Joins[0].Derived)
 
 	container, block, c = emptyCase(t, "controller-binding-empty-member-linked")
+	// SAFETY: the committed empty-history member carries its bundle as an object.
 	bundle := memberByID(block, "responder-a")["bundle"].(map[string]interface{})
 	bundle["root"] = "00"
 	require.Equal(t, "not_derivable", verifyBlock(t, container, bindingOptions(c)).Joins[0].Result)

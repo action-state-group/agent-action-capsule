@@ -117,6 +117,7 @@ func TestCheckpointOutcomeCases(t *testing.T) {
 			// A page accepts only a checkpoint it checked. One it could not
 			// check is still shown, unless something else failed.
 			page := VerifyBundleForPageWithOptions(c.Bundle, opts)
+			// SAFETY: the committed case states its checkpoint claim as an object.
 			checkpointClaim := c.Expect["checkpoint"].(map[string]interface{})
 			switch {
 			case checkpointClaim["status"] == "pass" && strict.Verdict != VerdictInvalid:

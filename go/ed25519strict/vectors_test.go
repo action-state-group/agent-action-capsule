@@ -43,14 +43,18 @@ func TestVerifyCountersignVectors(t *testing.T) {
 	readVectors(t, &file, "vectors", "bundle", "producer-key", "vectors.json")
 	strictCases := 0
 	for _, c := range file.Cases {
+		// SAFETY: each case of the committed producer-key vectors has a countersignature object.
 		entry := c.Bundle["countersignatures"].([]interface{})[0].(map[string]interface{})
+		// SAFETY: the committed countersignature entry has a signer object.
 		signer := entry["signer"].(map[string]interface{})
 		input, err := canonical.JCS(map[string]interface{}{
 			"over": entry["over"], "signer": signer, "statement": entry["statement"], "type": "countersign/v1",
 		})
 		require.NoError(t, err, c.ID)
+		// SAFETY: the committed signer names its key_id as a string.
 		key, err := hex.DecodeString(signer["key_id"].(string))
 		require.NoError(t, err, c.ID)
+		// SAFETY: the committed countersignature signature is a string.
 		sig, err := hex.DecodeString(entry["signature"].(string))
 		require.NoError(t, err, c.ID)
 		strict := strings.HasPrefix(c.ID, "strict-")
@@ -90,9 +94,11 @@ func TestVerifyCommitmentVectors(t *testing.T) {
 				if decoder.Decode(&commitment) != nil || commitment["profile"] == nil {
 					continue
 				}
+				// SAFETY: a committed commitment with a profile carries spki as a string.
 				spki, err := base64.StdEncoding.DecodeString(commitment["spki"].(string))
 				require.NoError(t, err, id)
 				key := ed25519.PublicKey(spki[len(spki)-ed25519.PublicKeySize:])
+				// SAFETY: a committed commitment with a profile carries a sig object with a string value.
 				value := commitment["sig"].(map[string]interface{})["value"].(string)
 				sig, err := base64.RawURLEncoding.DecodeString(value)
 				require.NoError(t, err, id)

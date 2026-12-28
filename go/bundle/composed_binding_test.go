@@ -90,14 +90,19 @@ func TestComposedControllerBindingFailuresNeverCorroborate(t *testing.T) {
 	c := bindingCases(t)["controller-binding-linked"]
 	mutations := map[string]func(record map[string]interface{}){
 		"second signature from the first key": func(r map[string]interface{}) {
+			// SAFETY: each record mutated here is the committed binding, whose sigs is an array.
 			sigs := r["sigs"].([]interface{})
+			// SAFETY: the committed binding's sigs entries are objects.
 			sigs[1].(map[string]interface{})["sig"] = sigs[0].(map[string]interface{})["sig"]
 		},
+		// SAFETY: each record mutated here is the committed binding, whose sigs is an array.
 		"one signature": func(r map[string]interface{}) { r["sigs"] = r["sigs"].([]interface{})[:1] },
 		"third signature": func(r map[string]interface{}) {
+			// SAFETY: each record mutated here is the committed binding, whose sigs is an array.
 			r["sigs"] = append(r["sigs"].([]interface{}), r["sigs"].([]interface{})[0])
 		},
 		"sigs out of key order": func(r map[string]interface{}) {
+			// SAFETY: each record mutated here is the committed binding, whose sigs is an array.
 			sigs := r["sigs"].([]interface{})
 			r["sigs"] = []interface{}{sigs[1], sigs[0]}
 		},
@@ -117,6 +122,7 @@ func TestComposedControllerBindingFailuresNeverCorroborate(t *testing.T) {
 // Each is signed, so only the condition it names stops it.
 func TestComposedControllerBindingRevocationMustApply(t *testing.T) {
 	linked := bindingCases(t)["controller-binding-linked"]
+	// SAFETY: the committed linked case's join is an object with a string identifier_digest.
 	digest := composedBlockOf(linked.Container)["joins"].([]interface{})[0].(map[string]interface{})["identifier_digest"].(string)
 	badSignature := signRevocation(t, "responder-b", digest, "2026-10-02T00:00:00Z")
 	badSignature["sig"] = strings.Repeat("0", 128)
@@ -145,6 +151,7 @@ func TestComposedControllerBindingJoinWithoutDigest(t *testing.T) {
 	for member, want := range map[string]string{"identifier_digest": "not_derivable", "pointer": "derived_matches"} {
 		container := cloneJSON(t, c.Container)
 		block := composedBlockOf(container)
+		// SAFETY: the committed composed block's joins are objects.
 		join := block["joins"].([]interface{})[0].(map[string]interface{})
 		delete(join, member)
 		join["state"] = "unjoined"
@@ -178,7 +185,9 @@ func TestComposedControllerBindingEditedRecordTime(t *testing.T) {
 	c := bindingCases(t)["controller-binding-linked"]
 	for _, stamp := range []string{"2026-10-02T12:10:00.5Z", "2027-10-01T00:00:00.0Z", "2026-10-02T12:10:00+00:00"} {
 		container := cloneJSON(t, c.Container)
+		// SAFETY: the committed composed block's members are objects.
 		member := composedBlockOf(container)["members"].([]interface{})[0].(map[string]interface{})
+		// SAFETY: the committed member's bundle holds record objects.
 		member["bundle"].(map[string]interface{})["records"].([]interface{})[0].(map[string]interface{})["timestamp"] = stamp
 		composed := verifyBlock(t, container, bindingOptions(c))
 		require.Equal(t, "not_derivable", composed.Joins[0].Result, stamp)
@@ -190,8 +199,11 @@ func TestComposedControllerBindingEditedRecordTime(t *testing.T) {
 func TestComposedControllerBindingNeedsBothKeys(t *testing.T) {
 	c := bindingCases(t)["controller-binding-linked"]
 	container := cloneJSON(t, c.Container)
+	// SAFETY: the committed composed block's members are an array.
 	members := composedBlockOf(container)["members"].([]interface{})
+	// SAFETY: each committed member is an object whose bundle holds record objects.
 	first := members[0].(map[string]interface{})["bundle"].(map[string]interface{})["records"].([]interface{})[0].(map[string]interface{})
+	// SAFETY: each committed member is an object whose bundle holds record objects.
 	second := members[1].(map[string]interface{})["bundle"].(map[string]interface{})["records"].([]interface{})[0].(map[string]interface{})
 	second["key_id"] = first["key_id"]
 	// Bundle -03: a record that names another key was not signed by it, so it
@@ -207,6 +219,7 @@ func signRevocation(t *testing.T, name, binding, revokedAt string) map[string]in
 	private := seedKey(t, name)
 	statement := map[string]interface{}{
 		"revocation_version": "controller-binding-revocation/0", "binding": binding,
+		// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 		"key_id": hex.EncodeToString(private.Public().(ed25519.PublicKey)), "revoked_at": revokedAt,
 	}
 	input, err := canonical.JCS(statement)
@@ -220,6 +233,7 @@ func signRevocation(t *testing.T, name, binding, revokedAt string) map[string]in
 // not bind does not apply.
 func TestComposedControllerBindingRevocationTimeAndSigner(t *testing.T) {
 	c := bindingCases(t)["controller-binding-linked"]
+	// SAFETY: the committed linked case's join is an object with a string identifier_digest.
 	digest := composedBlockOf(c.Container)["joins"].([]interface{})[0].(map[string]interface{})["identifier_digest"].(string)
 	for _, tc := range []struct {
 		signer, at, derived string
@@ -241,11 +255,13 @@ func TestComposedControllerBindingRevocationTimeAndSigner(t *testing.T) {
 func TestControllerBindingForm(t *testing.T) {
 	base := bindingCases(t)["controller-binding-linked"].ControllerBindings[0]
 	require.True(t, bindingForm(cloneJSON(t, base)))
+	// SAFETY: the committed binding lists keys as an array.
 	keys := base["keys"].([]interface{})
 	cases := map[string]func(r map[string]interface{}){
-		"keys descending":          func(r map[string]interface{}) { r["keys"] = []interface{}{keys[1], keys[0]} },
-		"keys equal":               func(r map[string]interface{}) { r["keys"] = []interface{}{keys[0], keys[0]} },
-		"one key":                  func(r map[string]interface{}) { r["keys"] = []interface{}{keys[0]} },
+		"keys descending": func(r map[string]interface{}) { r["keys"] = []interface{}{keys[1], keys[0]} },
+		"keys equal":      func(r map[string]interface{}) { r["keys"] = []interface{}{keys[0], keys[0]} },
+		"one key":         func(r map[string]interface{}) { r["keys"] = []interface{}{keys[0]} },
+		// SAFETY: the committed binding's keys are strings.
 		"key not hex":              func(r map[string]interface{}) { r["keys"] = []interface{}{keys[0], strings.ToUpper(keys[1].(string))} },
 		"not_before after issued":  func(r map[string]interface{}) { r["not_before"] = "2026-10-01T00:00:01Z" },
 		"not_after at issued":      func(r map[string]interface{}) { r["not_after"] = r["issued_at"] },
@@ -262,10 +278,12 @@ func TestControllerBindingForm(t *testing.T) {
 		"method of another claim":  func(r map[string]interface{}) { r["method"] = "dual_signature_credential/0" },
 		"method not a string":      func(r map[string]interface{}) { r["method"] = 1 },
 		"sig not hex": func(r map[string]interface{}) {
+			// SAFETY: the committed binding's sigs entries are objects.
 			r["sigs"].([]interface{})[0].(map[string]interface{})["sig"] = "zz"
 		},
 		"sigs not an array": func(r map[string]interface{}) { r["sigs"] = "x" },
 		"sig entry extra member": func(r map[string]interface{}) {
+			// SAFETY: the committed binding's sigs entries are objects.
 			r["sigs"].([]interface{})[0].(map[string]interface{})["x"] = "y"
 		},
 		"delegator not bound": func(r map[string]interface{}) {
@@ -280,12 +298,14 @@ func TestControllerBindingForm(t *testing.T) {
 		"key_types not an array": func(r map[string]interface{}) { r["key_types"] = "ed25519" },
 		"key_types ed25519 sig": func(r map[string]interface{}) {
 			r["key_types"] = []interface{}{"ed25519", "ed25519"}
+			// SAFETY: the committed binding's sigs entries are objects.
 			r["sigs"].([]interface{})[0].(map[string]interface{})["sig"] = "zz"
 		},
 	}
 	// key_types is optional; a type -02 does not define frees sig from its hex form.
 	typed := cloneJSON(t, base)
 	typed["key_types"] = []interface{}{"ed25519", "x-example-type"}
+	// SAFETY: the committed binding's sigs entries are objects.
 	typed["sigs"].([]interface{})[1].(map[string]interface{})["sig"] = map[string]interface{}{"x": "y"}
 	require.True(t, bindingForm(typed))
 	require.False(t, ed25519Keys(memberOf(typed, "key_types")))
@@ -334,13 +354,16 @@ func resignBinding(t *testing.T, c bindingCase, record map[string]interface{}, s
 	t.Helper()
 	input, ok := signingInput(record, "sigs")
 	require.True(t, ok)
+	// SAFETY: record is the committed binding, whose sigs is an array.
 	sigs := record["sigs"].([]interface{})
 	for i, name := range signers {
+		// SAFETY: the committed binding's sigs entries are objects.
 		sigs[i].(map[string]interface{})["sig"] = hex.EncodeToString(ed25519.Sign(seedKey(t, name), input))
 	}
 	container := cloneJSON(t, c.Container)
 	block := composedBlockOf(container)
 	sum := sha256.Sum256(input)
+	// SAFETY: the committed composed block's joins are objects.
 	block["joins"].([]interface{})[0].(map[string]interface{})["identifier_digest"] = hex.EncodeToString(sum[:])
 	reseal(t, block)
 	return container
@@ -351,8 +374,11 @@ func resignBinding(t *testing.T, c bindingCase, record map[string]interface{}, s
 // derivable and unjoined, never linked.
 func TestComposedControllerBindingSignedButMalformed(t *testing.T) {
 	c := bindingCases(t)["controller-binding-linked"]
+	// SAFETY: the committed binding lists keys as an array.
 	keys := c.ControllerBindings[0]["keys"].([]interface{})
+	// SAFETY: the committed binding lists sigs as an array.
 	sigs := c.ControllerBindings[0]["sigs"].([]interface{})
+	// SAFETY: the committed binding's sigs entries are objects.
 	first, second := sigs[0].(map[string]interface{}), sigs[1].(map[string]interface{})
 
 	descending := cloneJSON(t, c.ControllerBindings[0])
@@ -364,7 +390,9 @@ func TestComposedControllerBindingSignedButMalformed(t *testing.T) {
 
 	// Each sig made by the right key, under the other key's key_id.
 	swapped := cloneJSON(t, c.ControllerBindings[0])
+	// SAFETY: the committed binding's sigs entries are objects.
 	swapped["sigs"].([]interface{})[0].(map[string]interface{})["key_id"] = keys[1]
+	// SAFETY: the committed binding's sigs entries are objects.
 	swapped["sigs"].([]interface{})[1].(map[string]interface{})["key_id"] = keys[0]
 	composed = verifyBlock(t, c.Container, Options{ControllerBindings: []map[string]interface{}{swapped}})
 	require.Equal(t, "unjoined", composed.Joins[0].Derived)
@@ -394,6 +422,7 @@ func bindingForm(record map[string]interface{}) bool {
 // matches its join.
 func TestControllerBindingUnserializableSig(t *testing.T) {
 	record := cloneJSON(t, bindingCases(t)["controller-binding-linked"].ControllerBindings[0])
+	// SAFETY: the committed binding's sigs entries are objects.
 	record["sigs"].([]interface{})[0].(map[string]interface{})["sig"] = 1.5
 	require.False(t, bindingForm(record))
 	record["key_types"] = []interface{}{"ed25519", "x-example-type"}
@@ -430,6 +459,7 @@ func resealWithVectorKey(t *testing.T, record map[string]interface{}, name strin
 	require.NoError(t, err)
 	mode, err := cbor.CanonicalEncOptions().EncMode()
 	require.NoError(t, err)
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	public := []byte(key.Public().(ed25519.PublicKey))
 	protected, err := mode.Marshal(map[int64]interface{}{1: int64(-8), 3: envelope.ContentType, 4: public})
 	require.NoError(t, err)
@@ -453,8 +483,11 @@ func TestComposedControllerBindingFractionalRecordTime(t *testing.T) {
 		"2026-10-02T12:10:00+00:00": "unjoined",
 	} {
 		container := cloneJSON(t, c.Container)
+		// SAFETY: the committed composed block's members are objects.
 		member := composedBlockOf(container)["members"].([]interface{})[0].(map[string]interface{})
+		// SAFETY: the committed member carries its bundle as an object.
 		bundle := member["bundle"].(map[string]interface{})
+		// SAFETY: the committed member's bundle holds record objects.
 		record := bundle["records"].([]interface{})[0].(map[string]interface{})
 		record["timestamp"] = stamp
 		resealWithVectorKey(t, record, "responder-a")

@@ -108,6 +108,7 @@ func TestFragmentCodecAndDigest(t *testing.T) {
 
 func TestNativeFloatBundleMatchesDecodedNumbers(t *testing.T) {
 	native := testCase(t, "pos-valid-bundle")
+	// SAFETY: floatNumbers returns a map for a map.
 	floatBundle := floatNumbers(native).(map[string]interface{})
 	encoded, err := json.Marshal(native)
 	require.NoError(t, err)
@@ -146,17 +147,22 @@ func testCase(t *testing.T, name string) map[string]interface{} {
 	first := testCapsule(t, 1, output, nil, nil)
 	middle := testCapsule(t, 2, nil, input, nil)
 	root := testCapsule(t, 3, nil, nil, nil)
+	// SAFETY: testCapsule sets capsule_id to a string.
 	bundle := testBundle(t, []map[string]interface{}{first, middle, root}, root, map[string]interface{}{first["capsule_id"].(string): map[string]interface{}{"agent_output": output}}, nil)
 
 	switch name {
 	case "neg-deleted-interior-record":
 		bundle["records"] = []interface{}{first, root}
+		// SAFETY: testCapsule sets capsule_id to a string.
 		delete(memberships(bundle), middle["capsule_id"].(string))
 	case "neg-replaced-interior-record":
 		replacement := testCapsule(t, 9, nil, input, nil)
+		// SAFETY: testCapsule sets capsule_id to a string.
 		proof := memberships(bundle)[middle["capsule_id"].(string)]
+		// SAFETY: testCapsule sets capsule_id to a string.
 		delete(memberships(bundle), middle["capsule_id"].(string))
 		bundle["records"] = []interface{}{first, replacement, root}
+		// SAFETY: testCapsule sets capsule_id to a string.
 		memberships(bundle)[replacement["capsule_id"].(string)] = proof
 	case "neg-dangling-citation", "pos-declared-missing-citation":
 		absent := strings.Repeat("f", 64)
@@ -168,26 +174,34 @@ func testCase(t *testing.T, name string) map[string]interface{} {
 		bundle = testBundle(t, []map[string]interface{}{first, middle, citedRoot}, citedRoot, nil, missing)
 	case "pos-valid-bundle", "neg-disclosure-mismatch-nested-match":
 		if name == "neg-disclosure-mismatch-nested-match" {
+			// SAFETY: testCapsule's capsule_id is a string; testBundle builds disclosures as a map.
 			bundle["disclosures"].(map[string]interface{})[middle["capsule_id"].(string)] = map[string]interface{}{"agent_input": map[string]interface{}{"request": map[string]interface{}{"account": "A-17", "amount": "99.00"}}}
 		}
 	case "neg-supplied-record-unbound":
+		// SAFETY: testBundle builds records as an array.
 		bundle["records"] = append(bundle["records"].([]interface{}), testCapsule(t, 9, nil, nil, nil))
 	case "neg-membership-proof-coordinate-mismatch":
+		// SAFETY: testCapsule's capsule_id is a string; testBundle's membership holds an inclusion_proof map.
 		memberships(bundle)[middle["capsule_id"].(string)].(map[string]interface{})["inclusion_proof"].(map[string]interface{})["leaf_index"] = 0
 	case "neg-producer-asserted-checkpoint":
 		// The default fixture deliberately has no independently verifiable checkpoint receipt.
 	case "pos-default-completeness-values":
 		delete(bundle["completeness"].(map[string]interface{}), "closure_depth")
+		// SAFETY: testBundle builds completeness as a map.
 		delete(bundle["completeness"].(map[string]interface{}), "missing")
 	case "pos-closure-depth-max-safe":
+		// SAFETY: testBundle builds completeness as a map.
 		bundle["completeness"].(map[string]interface{})["closure_depth"] = int64(canonical.MaxSafeInteger)
 	case "neg-closure-depth-unsafe":
+		// SAFETY: testBundle builds completeness as a map.
 		bundle["completeness"].(map[string]interface{})["closure_depth"] = int64(canonical.MaxSafeInteger + 1)
 	case "neg-portable-proof-version-kind":
+		// SAFETY: testCapsule's capsule_id is a string; testBundle's membership holds an inclusion_proof map.
 		proof := memberships(bundle)[middle["capsule_id"].(string)].(map[string]interface{})["inclusion_proof"].(map[string]interface{})
 		proof["v"] = 2
 		proof["kind"] = "not-inclusion"
 	case "neg-boolean-proof-integer":
+		// SAFETY: testCapsule's capsule_id is a string; testBundle's membership holds an inclusion_proof map.
 		memberships(bundle)[middle["capsule_id"].(string)].(map[string]interface{})["inclusion_proof"].(map[string]interface{})["v"] = true
 	default:
 		t.Fatalf("unknown vector %q", name)
@@ -236,6 +250,7 @@ func testBundle(t *testing.T, records []map[string]interface{}, root map[string]
 	tree, err := mmr.New(nil)
 	require.NoError(t, err)
 	for _, record := range records {
+		// SAFETY: testCapsule sets capsule_id to a string.
 		appendBundleLeaf(t, tree, record["capsule_id"].(string))
 	}
 	size := tree.Size()
@@ -248,6 +263,7 @@ func testBundle(t *testing.T, records []map[string]interface{}, root map[string]
 	}
 	members := make(map[string]interface{}, len(records))
 	for index, record := range records {
+		// SAFETY: testCapsule sets capsule_id to a string.
 		members[record["capsule_id"].(string)] = map[string]interface{}{"log_coordinates": map[string]interface{}{"log_id": "bundle-log", "seq": index + 1, "leaf_index": index}, "inclusion_proof": proofObject(proofs[index])}
 	}
 	// CLL #13 range proof over the whole interval + the ordered body digests.
@@ -287,6 +303,7 @@ func recordsAsValues(records []map[string]interface{}) []interface{} {
 	return values
 }
 func memberships(bundle map[string]interface{}) map[string]interface{} {
+	// SAFETY: testBundle builds completeness_certificate and its memberships as maps.
 	return bundle["completeness_certificate"].(map[string]interface{})["memberships"].(map[string]interface{})
 }
 func number(value int) json.Number { return json.Number(strconv.Itoa(value)) }
@@ -307,7 +324,9 @@ func hashesObject(values [][]byte) []interface{} {
 // fail interval coverage (a two-endpoint check would miss it).
 func TestRangeRejectsAlteredInteriorBodyDigest(t *testing.T) {
 	bundle := testCase(t, "pos-valid-bundle")
+	// SAFETY: testBundle builds completeness_certificate as a map.
 	cert := bundle["completeness_certificate"].(map[string]interface{})
+	// SAFETY: testBundle builds body_digests as an array.
 	body := cert["body_digests"].([]interface{})
 	body[1] = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	result := VerifyBundle(bundle)
@@ -326,6 +345,7 @@ func TestIntervalRejectsSubTipRange(t *testing.T) {
 	tree, err := mmr.New(nil)
 	require.NoError(t, err)
 	for _, c := range caps {
+		// SAFETY: testCapsule sets capsule_id to a string.
 		appendBundleLeaf(t, tree, c["capsule_id"].(string))
 	}
 	size := tree.Size()
@@ -338,6 +358,7 @@ func TestIntervalRejectsSubTipRange(t *testing.T) {
 	for i, c := range records {
 		proof, e := tree.InclusionProof(uint64(i), size)
 		require.NoError(t, e)
+		// SAFETY: testCapsule sets capsule_id to a string.
 		members[c["capsule_id"].(string)] = map[string]interface{}{
 			"log_coordinates": map[string]interface{}{"log_id": "bundle-log", "seq": i + 1, "leaf_index": i},
 			"inclusion_proof": proofObject(proof),

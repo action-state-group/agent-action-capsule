@@ -93,6 +93,7 @@ func TestNonObjectInputsAreReportedNotPanics(t *testing.T) {
 	require.NoError(t, err)
 	var decoded map[string]interface{}
 	require.NoError(t, json.Unmarshal(data, &decoded))
+	// SAFETY: report.Failures, asserted above, marshals to an array of objects.
 	require.Equal(t, []interface{}{nil}, decoded["failures"].([]interface{})[0].(map[string]interface{})["records"])
 	require.Equal(t, false, decoded["key_policy_applied"])
 	require.Equal(t, []interface{}{}, decoded["settlements"])
@@ -119,6 +120,7 @@ func TestUndecodableContentMatchesNotEvenTheEmptyDigest(t *testing.T) {
 		map[string]interface{}{"type": "x402.offer", "digest_alg": "SHA-256", "digest": hex.EncodeToString(empty[:]), "content": "a="},
 	}}
 	require.Equal(t, []string{"wrapped_digest_mismatch"}, wrappedFailures(readMember(s), signer{}, nil))
+	// SAFETY: s is the literal above: wrapped is an array holding one map.
 	s["wrapped"].([]interface{})[0].(map[string]interface{})["content"] = ""
 	require.Empty(t, wrappedFailures(readMember(s), signer{}, nil), "empty content is the empty bytes")
 }
@@ -296,6 +298,7 @@ func TestJWSVerifiesReadsReSigning(t *testing.T) {
 
 	_, private, err := ed25519.GenerateKey(nil)
 	require.NoError(t, err)
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	public := private.Public().(ed25519.PublicKey)
 	publicHex := hex.EncodeToString(public)
 	require.True(t, jwsVerifies(compact(ed25519.Sign(private, signingInput)), publicHex))
@@ -355,6 +358,7 @@ func mixedOrderR(t *testing.T, key ed25519.PrivateKey, message []byte) []byte {
 	R := new(edwards25519.Point).Add(new(edwards25519.Point).ScalarBaseMult(r), torsion).Bytes()
 	digest := sha512.New()
 	digest.Write(R)
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	digest.Write(key.Public().(ed25519.PublicKey))
 	digest.Write(message)
 	k, err := edwards25519.NewScalar().SetUniformBytes(digest.Sum(nil))

@@ -53,6 +53,7 @@ func leafBundle(t *testing.T, format mmr.LeafFormat, from uint64) map[string]int
 }
 
 func leafCertificate(bundle map[string]interface{}) map[string]interface{} {
+	// SAFETY: the Bundles passed here come from BuildEvidenceBundle, whose completeness_certificate is an object.
 	return bundle["completeness_certificate"].(map[string]interface{})
 }
 

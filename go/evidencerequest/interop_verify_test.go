@@ -279,6 +279,7 @@ func rowSeven(t *testing.T) (vectorPins, map[string]any, []er.Exchange) {
 // withRecord is the corpus contract with r-record replaced by req, keeping
 // its id.
 func withRecord(contract map[string]any, req map[string]any) map[string]any {
+	// SAFETY: the committed corpus contract lists requirements as an array.
 	reqs := slices.Clone(contract["requirements"].([]any))
 	req["id"] = "r-record"
 	reqs[0] = req
@@ -399,6 +400,7 @@ func TestVerifierCopiesTheRequirementsFacts(t *testing.T) {
 // beside it. A pairing failure fails the whole run, so this takes two runs.
 func TestVerifierOutOfScopeFollowsEachRequirementsSwitch(t *testing.T) {
 	pins, contract, ex := rowSeven(t)
+	// SAFETY: the committed corpus contract lists requirements as an array.
 	reqs := slices.Clone(contract["requirements"].([]any))
 	reqs[0] = map[string]any{"id": "r-record", "statement": "s", "evidence_rule": "e",
 		"forward_verdict": "DETERMINISTIC", "backward_verdict": "DETERMINISTIC", "out_of_scope_allowed": true}
@@ -635,6 +637,7 @@ func TestVerifierKeepsAnIntegerKeyInACBORRequest(t *testing.T) {
 	a := answer(t, 1, er.MediaTypeCBOR)
 	var request map[any]any
 	require.NoError(t, cbor.Unmarshal(a.request.Octets, &request))
+	// SAFETY: answer encodes a request whose subject is a CBOR map.
 	request["subject"].(map[any]any)[uint64(1)] = "y"
 	octets, err := cbor.Marshal(request)
 	require.NoError(t, err)

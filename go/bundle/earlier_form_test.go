@@ -117,11 +117,14 @@ func TestEarlierFormWithAnUnprotectedHeaderIsStillLabelled(t *testing.T) {
 	i := slices.IndexFunc(cases, func(c earlierFormCase) bool { return c.Kind == "range" })
 	require.GreaterOrEqual(t, i, 0)
 	bundle := cases[i].Bundle
+	// SAFETY: the committed range case states checkpoint as an object.
 	stated := bundle["checkpoint"].(map[string]interface{})
+	// SAFETY: the committed checkpoint states cose as a string.
 	raw, err := strictB64URL.DecodeString(stated["cose"].(string))
 	require.NoError(t, err)
 	var tagged cbor.Tag
 	require.NoError(t, cbor.Unmarshal(raw, &tagged))
+	// SAFETY: a COSE_Sign1 tag's content is an array.
 	parts := tagged.Content.([]interface{})
 	parts[1] = map[interface{}]interface{}{uint64(99): "x"}
 	edited, err := cbor.Marshal(tagged)

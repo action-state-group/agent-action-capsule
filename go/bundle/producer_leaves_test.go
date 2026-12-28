@@ -62,6 +62,7 @@ func paddedLog(t *testing.T) (ProofSource, [2]map[string]interface{}, map[uint64
 
 func nonRecordLeavesOf(t *testing.T, bundle map[string]interface{}) interface{} {
 	t.Helper()
+	// SAFETY: the producer states completeness_certificate as an object.
 	data, err := json.Marshal(bundle["completeness_certificate"].(map[string]interface{})["non_record_leaves"])
 	require.NoError(t, err)
 	var out interface{}

@@ -106,6 +106,7 @@ func TestStrictEmptyHistoryWithACheckpoint(t *testing.T) {
 	assert.Empty(t, result.StrictFailures)
 	require.NotNil(t, result.History)
 	require.NotNil(t, result.History.Since)
+	// SAFETY: the committed empty-history member states checkpoint as an object.
 	assert.Equal(t, signed["checkpoint"].(map[string]interface{})["timestamp"], *result.History.Since)
 	assert.Equal(t, "pass", result.Claim("checkpoint").Status)
 	for _, name := range []string{"records", "signatures", "interval_coverage", "per_record_membership"} {
@@ -114,11 +115,14 @@ func TestStrictEmptyHistoryWithACheckpoint(t *testing.T) {
 
 	// A selection member changes nothing: there is no record to select.
 	selected := emptyMemberBundle(t, "controller-binding-empty-member-linked")
+	// SAFETY: the committed empty-history member states completeness as an object.
 	selected["completeness"].(map[string]interface{})["selection"] = SelectionProducerSelected
 	assert.Equal(t, []string{"no_records"}, VerifyStrict(selected, StrictOptions{}).PerRecordMembership.Findings)
 
 	broken := emptyMemberBundle(t, "controller-binding-empty-member-linked")
+	// SAFETY: the committed empty-history member states checkpoint as an object.
 	stated := broken["checkpoint"].(map[string]interface{})
+	// SAFETY: the committed checkpoint states cose as a string.
 	cose := stated["cose"].(string)
 	stated["cose"] = cose[:len(cose)-4] + "AAAA"
 	refused := VerifyStrict(broken, StrictOptions{})
@@ -150,10 +154,14 @@ func TestRepeatedSeqIsAssignedInRecordsOrder(t *testing.T) {
 // records are listed in records array order (#399).
 func TestMembershipFindingOrder(t *testing.T) {
 	c := loadVerifierBatchCases(t).RepeatedSeq[0]
+	// SAFETY: the committed repeated_seq Bundle states completeness_certificate as an object.
 	certificate := c.Bundle["completeness_certificate"].(map[string]interface{})
+	// SAFETY: the committed certificate states memberships as an object.
 	members := certificate["memberships"].(map[string]interface{})
 	var ids []string
+	// SAFETY: the committed repeated_seq Bundle carries records as an array.
 	for _, raw := range c.Bundle["records"].([]interface{}) {
+		// SAFETY: the committed records are objects with a string capsule_id.
 		ids = append(ids, raw.(map[string]interface{})["capsule_id"].(string))
 		delete(members, ids[len(ids)-1])
 	}
@@ -181,12 +189,16 @@ func TestDrawableShowsNoHistory(t *testing.T) {
 		return emptyMemberBundle(t, "controller-binding-empty-member-linked")
 	}
 	unsigned := signed()
+	// SAFETY: the committed empty-history member states checkpoint as an object.
 	delete(unsigned["checkpoint"].(map[string]interface{}), "cose")
 	broken := signed()
+	// SAFETY: the committed empty-history member states checkpoint as an object.
 	stated := broken["checkpoint"].(map[string]interface{})
+	// SAFETY: the committed checkpoint states cose as a string.
 	cose := stated["cose"].(string)
 	stated["cose"] = cose[:len(cose)-4] + "AAAA"
 	null := signed()
+	// SAFETY: the committed empty-history member states checkpoint as an object.
 	null["checkpoint"].(map[string]interface{})["cose"] = nil
 	composed := signed()
 	composed["extensions"] = map[string]interface{}{ComposedKind: map[string]interface{}{}}
@@ -224,6 +236,7 @@ func TestDrawableShowsNoHistory(t *testing.T) {
 // reading it as the checkpoint claim does.
 func TestNullCheckpointCoseFailsTheEmptyHistoryForm(t *testing.T) {
 	value := emptyMemberBundle(t, "controller-binding-empty-member-linked")
+	// SAFETY: the committed empty-history member states checkpoint as an object.
 	value["checkpoint"].(map[string]interface{})["cose"] = nil
 	result := VerifyStrict(value, StrictOptions{})
 	assert.Equal(t, VerdictInvalid, result.Verdict)
@@ -236,7 +249,9 @@ func TestNullCheckpointCoseFailsTheEmptyHistoryForm(t *testing.T) {
 // record's (#399).
 func TestRepeatedSeqGoesToTheFirstAcceptedRecord(t *testing.T) {
 	c := loadVerifierBatchCases(t).RepeatedSeq[0]
+	// SAFETY: the committed repeated_seq Bundle carries records as an array.
 	listed := c.Bundle["records"].([]interface{})
+	// SAFETY: the committed records are objects.
 	first, second := listed[0].(map[string]interface{}), listed[1].(map[string]interface{})
 	rejected := map[string]interface{}{}
 	for name, value := range first {
@@ -244,6 +259,7 @@ func TestRepeatedSeqGoesToTheFirstAcceptedRecord(t *testing.T) {
 	}
 	rejected["operator"] = "OTHER-CO"
 	c.Bundle["records"] = []interface{}{rejected, second, first, listed[2]}
+	// SAFETY: the committed records are objects with a string capsule_id.
 	id := func(record map[string]interface{}) string { return record["capsule_id"].(string) }
 	assert.Equal(t, []string{
 		"membership_proof_invalid:" + id(second),

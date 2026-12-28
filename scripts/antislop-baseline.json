@@ -2,8 +2,7 @@
  "go/bundle": {
   "noadhoctypeswitch": 1,
   "noanyreturn": 10,
-  "nountypedmap": 184,
-  "safetyassert": 330
+  "nountypedmap": 184
  },
  "go/canonical": {
   "noadhoctypeswitch": 6,
@@ -31,22 +30,18 @@
   "safetyassert": 32
  },
  "go/cosekey": {
-  "noadhoctypeswitch": 1,
-  "safetyassert": 2
+  "noadhoctypeswitch": 1
  },
  "go/disclosure": {
   "noadhoctypeswitch": 1,
   "noanyreturn": 4,
-  "nountypedmap": 12,
-  "safetyassert": 5
+  "nountypedmap": 12
  },
  "go/ed25519strict": {
-  "nountypedmap": 1,
-  "safetyassert": 9
+  "nountypedmap": 1
  },
  "go/envelope": {
-  "nountypedmap": 11,
-  "safetyassert": 4
+  "nountypedmap": 11
  },
  "go/evidenceplan": {
   "noadhoctypeswitch": 1,
@@ -55,23 +50,17 @@
  },
  "go/evidencerequest": {
   "noanyreturn": 2,
-  "nountypedmap": 30,
-  "safetyassert": 21
+  "nountypedmap": 30
  },
  "go/evidenceresult": {
   "noadhoctypeswitch": 2,
   "noanyreturn": 4,
-  "nountypedmap": 23,
-  "safetyassert": 37
+  "nountypedmap": 23
  },
  "go/inferencehistory": {
   "noadhoctypeswitch": 2,
   "noanyreturn": 20,
-  "nountypedmap": 126,
-  "safetyassert": 82
- },
- "go/internal/ed25519strict": {
-  "safetyassert": 1
+  "nountypedmap": 126
  },
  "go/personalhistory": {
   "noadhoctypeswitch": 1,
@@ -87,23 +76,18 @@
   "noanyreturn": 1
  },
  "go/registries": {
-  "nountypedmap": 3,
-  "safetyassert": 5
+  "nountypedmap": 3
  },
  "go/settlement": {
   "noadhoctypeswitch": 1,
-  "nountypedmap": 14,
-  "safetyassert": 7
+  "nountypedmap": 14
  },
  "go/verify": {
   "noanyreturn": 2,
-  "noerrorassert": 1,
-  "nountypedmap": 22,
-  "safetyassert": 9
+  "nountypedmap": 22
  },
  "go/witness": {
   "noanyreturn": 1,
-  "nountypedmap": 16,
-  "safetyassert": 4
+  "nountypedmap": 16
  }
 }

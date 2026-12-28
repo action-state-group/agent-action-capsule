@@ -21,7 +21,9 @@ func bindingCodes(result verify.VerificationResult) []string {
 }
 
 func TestDeferralBindingIDOnlyStoreIsNotEvaluated(t *testing.T) {
+	// SAFETY: the committed neg-supersedes-action-mismatch vector has a ledger array.
 	ledger := loadCapsule(t, "neg-supersedes-action-mismatch")["ledger"].([]interface{})
+	// SAFETY: that ledger's entries are objects.
 	parent := ledger[0].(map[string]interface{})
 	child := ledger[1]
 	result := verify.Verify(child, []interface{}{parent["capsule_id"]}, nil)
@@ -31,8 +33,11 @@ func TestDeferralBindingIDOnlyStoreIsNotEvaluated(t *testing.T) {
 }
 
 func TestDeferralBindingForgedParentCopyDoesNotCapture(t *testing.T) {
+	// SAFETY: the committed neg-supersedes-action-mismatch vector has a ledger array.
 	ledger := loadCapsule(t, "neg-supersedes-action-mismatch")["ledger"].([]interface{})
+	// SAFETY: that ledger's entries are objects.
 	parent := ledger[0].(map[string]interface{})
+	// SAFETY: that ledger's entries are objects.
 	child := ledger[1].(map[string]interface{})
 	forged := make(map[string]interface{}, len(parent))
 	for k, v := range parent {

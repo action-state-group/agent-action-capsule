@@ -14,6 +14,7 @@ import (
 // ed25519.Verify alone accepts, do not; wrong lengths never verify.
 func TestVerifyIsStrict(t *testing.T) {
 	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	public := key.Public().(ed25519.PublicKey)
 	message := []byte("any message")
 	require.True(t, Verify(public, message, ed25519.Sign(key, message)))

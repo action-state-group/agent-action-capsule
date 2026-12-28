@@ -58,6 +58,7 @@ func TestVerifyReceiptsReportsContinuity(t *testing.T) {
 	leaf := []byte("leaf")
 	var tag cbor.Tag
 	require.NoError(t, cbor.Unmarshal(buildReceipt(t, leaf, receiptSpec{alg: algEdDSA, vds: 1, key: private}), &tag))
+	// SAFETY: buildReceipt builds a COSE_Sign1 array whose second element, the unprotected header, is a map.
 	tag.Content.([]interface{})[1].(map[interface{}]interface{})[int64(labelContinuity)] = claim(1)
 	unsigned, err := deterministicEncoding.Marshal(tag)
 	require.NoError(t, err)

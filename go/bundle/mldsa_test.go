@@ -174,6 +174,7 @@ func TestBuildAndStrictVerifyMLDSA(t *testing.T) {
 			opts := BuildOptions{Root: cid(record), IntervalFrom: 1, CandidateKeys: keys}
 			built, err := BuildEvidenceBundle(t.Context(), source, opts)
 			require.NoError(t, err)
+			// SAFETY: BuildEvidenceBundle carries records as an array of objects.
 			carried := built["records"].([]interface{})[0].(map[string]interface{})
 			assert.Equal(t, keyID, carried["key_id"])
 			for _, refused := range [][]cosekey.Key{nil, {wrong.key}} {
@@ -222,6 +223,7 @@ func TestComposedOneSignerIsRedundant(t *testing.T) {
 	ed25519Record := func(actionID string, upper bool) map[string]interface{} {
 		record := producerCapsule(t, actionID, capsuleOptions{})
 		record["signature"] = hex.EncodeToString(signedEnvelope(t, cid(record)))
+		// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 		keyID := hex.EncodeToString(producerKey.Public().(ed25519.PublicKey))
 		if upper {
 			keyID = strings.ToUpper(keyID)
@@ -297,6 +299,7 @@ func TestVerifyBundleForPageWithCandidateKeys(t *testing.T) {
 			built, err := BuildEvidenceBundle(t.Context(), makeLog(t, ids(record), records, -1),
 				BuildOptions{Root: cid(record), NoRange: true, CandidateKeys: keyed.CandidateKeys})
 			require.NoError(t, err)
+			// SAFETY: BuildEvidenceBundle carries records as an array of objects.
 			carried := built["records"].([]interface{})[0].(map[string]interface{})
 			// Only the caller's keys are under test here.
 			dropRecordKeys(built)
@@ -320,6 +323,7 @@ func TestVerifyBundleForPageWithCandidateKeys(t *testing.T) {
 			check(envelope.Authored, keyed, VerdictIncomplete, true)
 			check(envelope.Unchecked, Options{}, VerdictIncomplete, true)
 
+			// SAFETY: the producer carried the record's envelope as a hex string in signature.
 			altered := []byte(carried["signature"].(string))
 			if altered[len(altered)-1] == '0' {
 				altered[len(altered)-1] = '1'

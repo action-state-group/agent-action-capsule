@@ -46,6 +46,7 @@ func composedCases(t *testing.T) map[string]composedCase {
 }
 
 func composedBlockOf(container map[string]interface{}) map[string]interface{} {
+	// SAFETY: each committed container passed here has the composed block under extensions.
 	return container["extensions"].(map[string]interface{})[ComposedKind].(map[string]interface{})
 }
 
@@ -238,7 +239,9 @@ func TestComposedVectors(t *testing.T) {
 }
 
 func memberByID(block map[string]interface{}, id string) map[string]interface{} {
+	// SAFETY: the committed composed block's members are an array of objects.
 	for _, raw := range block["members"].([]interface{}) {
+		// SAFETY: the committed composed block's members are an array of objects.
 		if m := raw.(map[string]interface{}); m["id"] == id {
 			return m
 		}
@@ -262,7 +265,9 @@ func cloneCase(t *testing.T, c composedCase) (map[string]interface{}, map[string
 // test isolates the one check it targets.
 func reseal(t *testing.T, block map[string]interface{}) {
 	t.Helper()
+	// SAFETY: the committed composed block's members are an array of objects.
 	for _, raw := range block["members"].([]interface{}) {
+		// SAFETY: the committed composed block's members are an array of objects.
 		m := raw.(map[string]interface{})
 		if body, ok := m["bundle"]; ok {
 			digest, err := BundleDigest(body)
@@ -289,6 +294,7 @@ func verifyBlock(t *testing.T, container map[string]interface{}, opts Options) *
 
 func TestComposedTamperedMemberDigestFails(t *testing.T) {
 	container, block := cloneCase(t, composedCases(t)["agree"])
+	// SAFETY: the committed member carries its bundle as an object.
 	bundle := memberByID(block, "responder-a")["bundle"].(map[string]interface{})
 	bundle["verification"] = map[string]interface{}{"note": "added after sealing"}
 
@@ -305,7 +311,9 @@ func TestComposedTamperedMemberDigestFails(t *testing.T) {
 // strict verdict is not VALID, so the full verdict cannot be VALID.
 func TestComposedTamperedMemberCheckpointIsNotValid(t *testing.T) {
 	container, block := cloneCase(t, composedCases(t)["agree-with-checkpoints"])
+	// SAFETY: the committed member carries its bundle as an object.
 	bundle := memberByID(block, "responder-a")["bundle"].(map[string]interface{})
+	// SAFETY: the committed checkpointed member states checkpoint as an object.
 	checkpoint := bundle["checkpoint"].(map[string]interface{})
 	checkpoint["root"] = strings.Repeat("00", 32)
 	reseal(t, block)
@@ -316,6 +324,7 @@ func TestComposedTamperedMemberCheckpointIsNotValid(t *testing.T) {
 
 func TestComposedDeclaredJoinStateWrongFails(t *testing.T) {
 	container, block := cloneCase(t, composedCases(t)["agree"])
+	// SAFETY: the committed composed block's joins are objects.
 	block["joins"].([]interface{})[0].(map[string]interface{})["state"] = "mismatch"
 	reseal(t, block)
 
@@ -358,6 +367,7 @@ func TestComposedClosureFailures(t *testing.T) {
 
 func TestComposedDigestMismatchFails(t *testing.T) {
 	container, block := cloneCase(t, composedCases(t)["agree"])
+	// SAFETY: the committed composed block's observers are objects.
 	block["observers"].([]interface{})[1].(map[string]interface{})["custody_domain"] = "custody-a.example"
 
 	result := verifyBlock(t, container, Options{})
@@ -373,19 +383,24 @@ func TestComposedMalformedBlockReportsNoComposition(t *testing.T) {
 	cases := composedCases(t)
 	for name, mutate := range map[string]func(map[string]interface{}){
 		"join members not ascending": func(b map[string]interface{}) {
+			// SAFETY: the committed composed block's joins are objects.
 			b["joins"].([]interface{})[0].(map[string]interface{})["members"] = []interface{}{"responder-b", "responder-a"}
 		},
 		"undeclared observer": func(b map[string]interface{}) {
+			// SAFETY: the committed composed block's members are objects.
 			b["members"].([]interface{})[0].(map[string]interface{})["observer"] = "obs-z"
 		},
 		"not_requested names a member": func(b map[string]interface{}) { b["not_requested"] = []interface{}{"responder-a"} },
 		"unknown outcome": func(b map[string]interface{}) {
+			// SAFETY: the committed composed block's members are objects.
 			b["members"].([]interface{})[0].(map[string]interface{})["outcome"] = "timeout"
 		},
 		"duplicate member id": func(b map[string]interface{}) {
+			// SAFETY: the committed composed block's members are objects.
 			b["members"].([]interface{})[1].(map[string]interface{})["id"] = "responder-a"
 		},
 		"refusal body on an artifact": func(b map[string]interface{}) {
+			// SAFETY: the committed composed block's members are objects.
 			b["members"].([]interface{})[0].(map[string]interface{})["refusal"] = map[string]interface{}{}
 		},
 	} {
@@ -405,6 +420,7 @@ func TestComposedMalformedBlockReportsNoComposition(t *testing.T) {
 
 func TestComposedDerivedMismatchNamesNoWinner(t *testing.T) {
 	container, block := cloneCase(t, composedCases(t)["agree"])
+	// SAFETY: the committed composed block's joins are objects.
 	join := block["joins"].([]interface{})[0].(map[string]interface{})
 	join["compare"] = []interface{}{"/model_attestation/compute_attestation/x-example-exchange-v1/transcript_digest", "/action_id"}
 	join["state"] = "mismatch"
@@ -424,6 +440,7 @@ func TestComposedDerivedMismatchNamesNoWinner(t *testing.T) {
 func TestComposedUnlinkedAndReservedBases(t *testing.T) {
 	cases := composedCases(t)
 	container, block := cloneCase(t, cases["agree"])
+	// SAFETY: the committed composed block's joins are objects.
 	join := block["joins"].([]interface{})[0].(map[string]interface{})
 	join["identifier_digest"] = strings.Repeat("0", 64)
 	join["state"] = "unjoined"
@@ -433,6 +450,7 @@ func TestComposedUnlinkedAndReservedBases(t *testing.T) {
 	require.Equal(t, "pass", result.Status, result.Findings)
 
 	container, block = cloneCase(t, cases["agree"])
+	// SAFETY: the committed composed block's joins are objects.
 	join = block["joins"].([]interface{})[0].(map[string]interface{})
 	join["basis"] = "shared_artifact_digest"
 	join["pointer"] = "/model_attestation/compute_attestation/x-example-exchange-v1/transcript_digest"
@@ -445,6 +463,7 @@ func TestComposedUnlinkedAndReservedBases(t *testing.T) {
 
 	for _, basis := range []string{"issued_receipt", "same_interval"} {
 		container, block = cloneCase(t, cases["agree"])
+		// SAFETY: the committed composed block's joins are objects.
 		block["joins"].([]interface{})[0].(map[string]interface{})["basis"] = basis
 		reseal(t, block)
 		result = verifyBlock(t, container, Options{})
@@ -459,6 +478,7 @@ func TestComposedUnlinkedAndReservedBases(t *testing.T) {
 func TestComposedRedundancyReasons(t *testing.T) {
 	cases := composedCases(t)
 	container, block := cloneCase(t, cases["agree"])
+	// SAFETY: the committed composed block's members are objects.
 	block["members"].([]interface{})[1].(map[string]interface{})["observer"] = "obs-a"
 	reseal(t, block)
 	result := verifyBlock(t, container, Options{})
@@ -469,7 +489,9 @@ func TestComposedRedundancyReasons(t *testing.T) {
 	// Same key on both root records, distinct custody labels: still redundant.
 	container, block = cloneCase(t, cases["agree"])
 	root := func(id string) map[string]interface{} {
+		// SAFETY: the committed member carries its bundle as an object.
 		bundle := memberByID(block, id)["bundle"].(map[string]interface{})
+		// SAFETY: the committed member's bundle holds record objects.
 		return bundle["records"].([]interface{})[0].(map[string]interface{})
 	}
 	root("responder-b")["key_id"] = root("responder-a")["key_id"]
@@ -487,11 +509,13 @@ func refusalAndAbsenceCase(t *testing.T) (map[string]interface{}, map[string]int
 	delete(b, "bundle")
 	b["outcome"] = "refusal"
 	b["refusal"] = map[string]interface{}{"request_digest": b["request_digest"], "reason": "policy_declined", "issued_at": "2026-10-02T12:00:00Z"}
+	// SAFETY: the committed composed block's members are an array.
 	members := block["members"].([]interface{})
 	block["members"] = append(members, map[string]interface{}{
 		"id": "responder-c", "observer": "obs-b", "request_digest": a["request_digest"], "outcome": "absence", "digest": strings.Repeat("0", 64),
 		"absence": map[string]interface{}{"request_digest": a["request_digest"], "window": map[string]interface{}{"from": "2026-10-02T12:00:00Z", "to": "2026-10-02T13:00:00Z"}},
 	})
+	// SAFETY: the committed composed block's joins are objects.
 	block["joins"].([]interface{})[0].(map[string]interface{})["state"] = "one_sided"
 	reseal(t, block)
 	return container, block
@@ -520,6 +544,7 @@ func TestComposedRefusalAndAbsenceMembers(t *testing.T) {
 
 func TestComposedRefusalRequestDigestMustMatch(t *testing.T) {
 	container, block := refusalAndAbsenceCase(t)
+	// SAFETY: the committed member carries refusal as set by refusalAndAbsenceCase, an object.
 	memberByID(block, "responder-b")["refusal"].(map[string]interface{})["request_digest"] = strings.Repeat("1", 64)
 	reseal(t, block)
 	result := verifyBlock(t, container, Options{})
@@ -606,7 +631,9 @@ func memberByIDResult(r *ComposedResult, id string) ComposedMemberResult {
 // preimage.
 func TestComposedDigestIgnoresCarriedJoinOrder(t *testing.T) {
 	_, block := cloneCase(t, composedCases(t)["join-order-pointer-absent-first"])
+	// SAFETY: the committed composed block's members are an array.
 	joins := block["joins"].([]interface{})
+	// SAFETY: the committed join-order vector's second join is an object.
 	pair := joins[1].(map[string]interface{})["members"]
 	for i := 0; i < 14; i++ {
 		joins = append(joins, map[string]interface{}{

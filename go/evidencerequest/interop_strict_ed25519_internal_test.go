@@ -38,6 +38,7 @@ func identityForgery(message []byte, t *testing.T) []byte {
 func identityR(key ed25519.PrivateKey, message []byte, t *testing.T) []byte {
 	t.Helper()
 	signature := ed25519stricttest.IdentityR(key, message)
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	require.True(t, ed25519.Verify(key.Public().(ed25519.PublicKey), message, signature))
 	return signature
 }
@@ -49,6 +50,7 @@ func TestVerifyHexSignatureIsStrict(t *testing.T) {
 	assert.False(t, verifyHexSignature(hex.EncodeToString(identityKey), hex.EncodeToString(identityForgery(message, t)), message))
 
 	key := testKey(8)
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	keyHex := hex.EncodeToString(key.Public().(ed25519.PublicKey))
 	assert.True(t, verifyHexSignature(keyHex, hex.EncodeToString(ed25519.Sign(key, message)), message))
 	assert.False(t, verifyHexSignature(keyHex, hex.EncodeToString(identityR(key, message, t)), message))
@@ -69,6 +71,7 @@ func TestCheckJWSEdDSAIsStrict(t *testing.T) {
 	assert.Equal(t, StatusFail, report.Status)
 
 	key := testKey(7)
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	keyHex := hex.EncodeToString(key.Public().(ed25519.PublicKey))
 	trust := TrustPolicy{ForeignKeys: []string{keyHex}}
 	honest := jws(keyHex, func(m []byte) []byte { return ed25519.Sign(key, m) })
@@ -122,6 +125,7 @@ func TestCheckpointSignatureIsStrict(t *testing.T) {
 	assert.True(t, strings.HasPrefix(forged.Detail, "step 10:"), forged.Detail)
 
 	key := testKey(9)
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	public := key.Public().(ed25519.PublicKey)
 	honest := run(public, func(m []byte) []byte { return ed25519.Sign(key, m) })
 	assert.False(t, strings.HasPrefix(honest.Detail, "step 10:"), honest.Detail)

@@ -129,6 +129,7 @@ func citedByCapsuleID(t *testing.T, name string) (map[string]interface{}, []Reco
 		}
 		require.True(t, progressed, "%s: the records link to each other in a cycle", name)
 	}
+	// SAFETY: recite returns a map for a map, and doc is one.
 	return recite(t, doc, ids).(map[string]interface{}), resolved, digests
 }
 
@@ -173,6 +174,7 @@ func TestCheckRecordsCalibrationCitedByCapsuleID(t *testing.T) {
 	// #742 reported, kept for a caller that passes the wrong keys.
 	judgeRecords := make([]map[string]interface{}, len(records))
 	for i, record := range records {
+		// SAFETY: citedByCapsuleID sets each Payload to recite of a record map, which is a map.
 		judgeRecords[i] = record.Payload.(map[string]interface{})
 	}
 	_, err = Check(doc, judgeRecords)
@@ -211,6 +213,7 @@ func TestCheckRecordsEvidenceBookCarriedCapsule(t *testing.T) {
 
 func TestCheckRecordsCalibrationWithheld(t *testing.T) {
 	doc, records, _ := citedByCapsuleID(t, "pos-example-org-calibration-result")
+	// SAFETY: citedByCapsuleID sets each Payload to recite of a record map, which is a map.
 	require.Equal(t, calibrationSummary, records[0].Payload.(map[string]interface{})["record_version"])
 
 	t.Run("a withheld rating leaves the claim valid", func(t *testing.T) {
@@ -285,6 +288,7 @@ func TestCheckRecordsCloseWithheld(t *testing.T) {
 	doc, records, digests := citedByCapsuleID(t, "pos-example-org-close-agreed-result")
 	closeAt, linkerAt := -1, -1
 	for i, record := range records {
+		// SAFETY: citedByCapsuleID sets each Payload to recite of a record map, which is a map.
 		header := record.Payload.(map[string]interface{})
 		if header["book_id"] == "example-org" {
 			closeAt = i
@@ -313,6 +317,7 @@ func TestCheckRecordsCloseWithheld(t *testing.T) {
 func TestCheckRecordsDuplicateDigests(t *testing.T) {
 	doc, records, _ := citedByCapsuleID(t, "pos-example-org-close-contested-result")
 	rebutter := records[1]
+	// SAFETY: citedByCapsuleID sets each Payload to recite of a record map, which is a map.
 	require.Equal(t, "example-org-sor", rebutter.Payload.(map[string]interface{})["book_id"])
 	withheld := Record{Digest: rebutter.Digest, Withheld: true}
 

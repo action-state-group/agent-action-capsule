@@ -79,6 +79,7 @@ func TestThumbprintHashFollowsKidLength(t *testing.T) {
 func encodeKey(entries ...interface{}) []byte {
 	out := appendHead(nil, 0xa0, uint64(len(entries)/2))
 	for i := 0; i < len(entries); i += 2 {
+		// SAFETY: every caller passes an untyped integer constant, an int, as each label.
 		out = appendInt(out, int64(entries[i].(int)))
 		switch v := entries[i+1].(type) {
 		case int:
@@ -170,6 +171,7 @@ func TestVerifyRefusesSmallOrderEd25519Key(t *testing.T) {
 	}
 	seed := bytes.Repeat([]byte{7}, ed25519.SeedSize)
 	private := ed25519.NewKeyFromSeed(seed)
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	key := Key{Kty: KtyOKP, Crv: CrvEd25519, Alg: AlgEdDSA, Pub: private.Public().(ed25519.PublicKey)}
 	assert.True(t, Verify(key, AlgEdDSA, []byte("m"), ed25519.Sign(private, []byte("m"))))
 }

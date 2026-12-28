@@ -256,6 +256,7 @@ func TestTimes(t *testing.T) {
 func signer(t *testing.T, seed byte) (seededSigner, string) {
 	t.Helper()
 	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, ed25519.SeedSize))
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	return seededSigner{key}, hex.EncodeToString(key.Public().(ed25519.PublicKey))
 }
 

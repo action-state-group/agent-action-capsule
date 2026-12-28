@@ -91,6 +91,7 @@ func TestDisclosurePolicyVectors(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
+			// SAFETY: BuildFromPolicy returns disclosures as a map.
 			disclosures := envelope["disclosures"].(map[string]interface{})
 			members := make([]string, 0, len(disclosures))
 			for member, value := range disclosures {
@@ -110,6 +111,7 @@ func TestBuildFromPolicyHoldsBackUnlistedMembers(t *testing.T) {
 	input := readPolicyCase(t, "pos-two-recipients-customer")
 	envelope, err := disclosure.BuildFromPolicy(input.Capsule, input.Record, input.Policy, "customer")
 	require.NoError(t, err)
+	// SAFETY: BuildFromPolicy returns disclosures as a map.
 	disclosures := envelope["disclosures"].(map[string]interface{})
 	assert.Contains(t, disclosures, "agent_output")
 	assert.NotContains(t, disclosures, "agent_input")

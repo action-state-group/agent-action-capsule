@@ -125,8 +125,9 @@ func TestVerifyRecordSignatureWithKeysMLDSA(t *testing.T) {
 		"raw public key as key_id":  {changed(record, "key_id", hex.EncodeToString(key65.Pub)), keys, "ML-DSA signature"},
 		"another key's thumbprint": {changed(record, "key_id", hex.EncodeToString(cosekey.Thumbprint(other, crypto.SHA256))),
 			append([]cosekey.Key{other}, keys...), "ML-DSA signature"},
-		"key_id not hex":     {changed(record, "key_id", "zz"), keys, "malformed"},
-		"tampered content":   {changed(record, "action_type", "other"), keys, "ML-DSA signature"},
+		"key_id not hex":   {changed(record, "key_id", "zz"), keys, "malformed"},
+		"tampered content": {changed(record, "action_type", "other"), keys, "ML-DSA signature"},
+		// SAFETY: mldsaRecord sets signature to a hex string.
 		"tampered signature": {changed(record, "signature", flipLast(t, record["signature"].(string))), keys, "ML-DSA signature"},
 		// No candidate matches kid, but key_id is known not to name it.
 		"unresolved, another key_id of kid's hash": {changed(record, "key_id", hex.EncodeToString(cosekey.Thumbprint(other, crypto.SHA256))),
@@ -171,6 +172,7 @@ func TestVerifyRecordSignatureWithKeysMLDSA(t *testing.T) {
 // The failure wording for an EdDSA record is the one it had before ML-DSA.
 func TestVerifyRecordSignatureEdDSAMessage(t *testing.T) {
 	private := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	public := private.Public().(ed25519.PublicKey)
 	record := map[string]interface{}{"canonicalization_id": "jcs", "action_type": "ed25519-test"}
 	capsuleID, _, err := recordCapsuleID(record)

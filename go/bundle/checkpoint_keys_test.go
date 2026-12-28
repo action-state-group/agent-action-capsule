@@ -50,6 +50,7 @@ func TestMLDSACheckpointNeedsItsTrustedKey(t *testing.T) {
 			_, caps, records := testChain(t)
 			leaves := make([]string, len(caps))
 			for i, capsule := range caps {
+				// SAFETY: testChain's capsules carry capsule_id as a string.
 				leaves[i] = capsule["capsule_id"].(string)
 			}
 			source, trusted := mldsaLog(t, params, 1, producerLogID, leaves, records)
@@ -102,6 +103,7 @@ func TestEmptyCheckpointKeysTrustNothing(t *testing.T) {
 
 func TestCheckpointKeysReachParentWitnessCheckpoints(t *testing.T) {
 	_, caps, records := testChain(t)
+	// SAFETY: testChain's capsules carry capsule_id as a string.
 	leaves := []string{caps[0]["capsule_id"].(string)}
 	source, trusted := mldsaLog(t, mldsa.MLDSA65(), 1, producerLogID, leaves, records)
 	cose, err := source.Checkpoint(t.Context())
@@ -239,6 +241,7 @@ func composedFixture(t *testing.T, params mldsa.Parameters) map[string]interface
 		Root: leaves[2], IntervalFrom: 1, CheckpointKeys: []checkpoint.TrustedSigner{trusted},
 	})
 	require.NoError(t, err)
+	// SAFETY: BuildEvidenceBundle states checkpoint as an object.
 	stated := built["checkpoint"].(map[string]interface{})
 	empty := map[string]interface{}{
 		"bundle_kind": built["bundle_kind"], "bundle_version": "2", "records": []interface{}{},
@@ -279,6 +282,7 @@ func TestCheckpointKeysFixture(t *testing.T) {
 			_, caps, records := testChain(t)
 			leaves := make([]string, len(caps))
 			for i, capsule := range caps {
+				// SAFETY: testChain's capsules carry capsule_id as a string.
 				leaves[i] = capsule["capsule_id"].(string)
 			}
 			source, trusted := mldsaLog(t, c.params, 1, producerLogID, leaves, records)
@@ -342,6 +346,7 @@ func TestCheckpointKeysFixture(t *testing.T) {
 func withParentWitness(t *testing.T, f keyFixture) map[string]interface{} {
 	t.Helper()
 	bundle := roundTrip(t, f.Bundle)
+	// SAFETY: the fixture Bundle is built by BuildEvidenceBundle, whose checkpoint is an object.
 	stated := bundle["checkpoint"].(map[string]interface{})
 	cose, err := strictB64URL.DecodeString(f.ParentCOSE)
 	require.NoError(t, err)

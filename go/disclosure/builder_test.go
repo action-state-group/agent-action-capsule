@@ -56,6 +56,7 @@ func TestBuildDisclosureEnvelopeNestedRoundTripAndTampering(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, disclosure.Verify(envelope, regs).OK())
 
+	// SAFETY: disclosure.Build returns disclosures as a map.
 	envelope["disclosures"].(map[string]interface{})["agent_input"] = map[string]interface{}{
 		"outer": map[string]interface{}{"items": []interface{}{map[string]interface{}{"nested": map[string]interface{}{"value": "tampered"}}}},
 	}

@@ -263,6 +263,7 @@ func TestRefusalVectors(t *testing.T) {
 		seed, err := hex.DecodeString(k.Seed)
 		require.NoError(t, err)
 		private := ed25519.NewKeyFromSeed(seed)
+		// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 		require.Equal(t, k.Public, hex.EncodeToString(private.Public().(ed25519.PublicKey)), "key %s", name)
 		keys[k.Public] = private
 	}
@@ -503,6 +504,7 @@ func TestRetentionVectors(t *testing.T) {
 				assert.Equal(t, *c.Expect.WellFormed, err == nil, "%v", err)
 				return
 			}
+			// SAFETY: a committed refusal case with facts names its commitment as a string.
 			commitment, ok := commitments[c.Facts["commitment"].(string)]
 			require.True(t, ok)
 			if reason, isRefusal := c.Facts["refusal_reason"].(string); isRefusal {
@@ -574,6 +576,7 @@ func TestRefusal02Vectors(t *testing.T) {
 			if state, ok := c.Facts["commitment"].(string); ok {
 				commitment, known := commitments[state]
 				require.True(t, known)
+				// SAFETY: a committed case with a commitment fact states its refusal_reason as a string.
 				assert.Equal(t, c.Expect.Classification, er.ClassifyRefusal(commitment, c.Facts["refusal_reason"].(string)))
 				read++
 			}

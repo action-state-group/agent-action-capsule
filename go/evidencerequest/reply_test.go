@@ -19,6 +19,7 @@ import (
 // A7 members (§6.3).
 func TestRefusalEmptyProfileIsNotNoProfile(t *testing.T) {
 	key := ed25519.NewKeyFromSeed([]byte(strings.Repeat("e", ed25519.SeedSize)))
+	// SAFETY: ed25519.PrivateKey.Public returns an ed25519.PublicKey.
 	keyID := hex.EncodeToString(key.Public().(ed25519.PublicKey))
 	policy, req := digestOf("policy"), digestOf("req")
 	base := er.Refusal{RequestDigest: req, Reason: er.ReasonRequestMalformed, IssuedAt: "2026-10-12T00:00:45Z", KeyID: keyID}
