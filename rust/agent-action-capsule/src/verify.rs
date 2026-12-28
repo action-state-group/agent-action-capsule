@@ -1183,6 +1183,17 @@ fn is_rfc3339(value: &str) -> bool {
     parse(value.as_bytes()).unwrap_or(false)
 }
 
+/// Whether `value` is an RFC 3339 date-time whose offset may be absent: a source
+/// that states no time zone is carried as given, and none is assumed. Second 60
+/// is then allowed at any minute, as its UTC minute is not known.
+fn is_source_time(value: &str) -> bool {
+    let mut utc = format!("{value}Z");
+    if utc.get(17..19) == Some("60") {
+        utc.replace_range(17..19, "59");
+    }
+    is_rfc3339(value) || is_rfc3339(&utc)
+}
+
 /// Check 9 (§5.3(bis) Provenance mode). A backfilled record's occurrence-time
 /// claim is capped at self-attested unless a witnessed reference is cited.
 /// Unlike check 7's informational overclaims, a time-rung overclaim and the
@@ -1272,7 +1283,12 @@ fn provenance_mode_findings(
 
             for field in ["source_asserted_at", "imported_at"] {
                 let value = pm.get(field).and_then(Value::as_str).unwrap_or("");
-                if !value.is_empty() && !is_rfc3339(value) {
+                let valid = if field == "source_asserted_at" {
+                    is_source_time(value)
+                } else {
+                    is_rfc3339(value)
+                };
+                if !value.is_empty() && !valid {
                     findings.push(mkf(
                         "provenance_mode_time_malformed",
                         &format!(

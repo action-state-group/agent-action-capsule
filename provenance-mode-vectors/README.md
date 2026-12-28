@@ -100,8 +100,9 @@ provenance-mode-vectors/
 
 - **`pos-provenance-time-*`, `neg-provenance-time-*`**: `source_asserted_at`
   and `imported_at` are RFC 3339 date-times. An offset, a fraction, lower-case
-  `t` and `z` and a leap second pass; any other text is
-  `provenance_mode_time_malformed` (gating).
+  `t` and `z` and a leap second pass. `source_asserted_at` may also leave out
+  the offset: a source that states no time zone is carried as given, and none
+  is assumed. Any other text is `provenance_mode_time_malformed` (gating).
 - **`pos-provenance-rung-*`, `neg-provenance-rung-*`**: `time_rung:
   "witnessed"` with a `corroborates_source_time` reference. A reference of any
   `type` with a well-formed digest supports it; one whose digest does not have

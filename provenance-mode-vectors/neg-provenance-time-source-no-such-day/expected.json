@@ -1,5 +1,5 @@
 {
-  "capsule_id_recomputed": "db36d93e4f6aa1a3def3613ed8a33708c5636226d1434e0b47690dff8a9d723b",
+  "capsule_id_recomputed": "d045e2632662a30c26e0242e20e42d073d00a7860b81b2eb1a4c1f81580fcbc8",
   "derived": {
     "attestation_mode": "self_attested",
     "effect_mode": "not_applicable",
@@ -7,7 +7,7 @@
     "provenance_mode": "backfilled",
     "provenance_time_rung": "self_attested"
   },
-  "description": "source_asserted_at has no offset -> provenance_mode_time_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
+  "description": "source_asserted_at has no offset and names 30 February -> provenance_mode_time_malformed (check 9); derived.provenance_time_rung is 'self_attested'.",
   "findings": [
     {
       "check": 9,

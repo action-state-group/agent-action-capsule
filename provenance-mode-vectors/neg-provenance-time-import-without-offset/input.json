@@ -1,5 +1,5 @@
 {
-  "action_id": "form-provenance-time-without-offset",
+  "action_id": "form-provenance-time-import-without-offset",
   "action_type": "decide",
   "assurance": {
     "attestation_mode": "self_attested",
@@ -7,7 +7,7 @@
     "ledger_mode": "standalone"
   },
   "canonicalization_id": "jcs",
-  "capsule_id": "db36d93e4f6aa1a3def3613ed8a33708c5636226d1434e0b47690dff8a9d723b",
+  "capsule_id": "0e7822b79657c490cdf0fbf87a848ef673700993a72b3203218c5d1e9dd92ea4",
   "developer": "agent@v1",
   "disposition": {
     "approver": "policy",
@@ -19,9 +19,9 @@
   "operator": "ACME-CO",
   "provenance_mode": {
     "import_batch": "import-2026-09",
-    "imported_at": "2026-09-22T00:00:00Z",
+    "imported_at": "2026-09-22T00:00:00",
     "mode": "backfilled",
-    "source_asserted_at": "2026-01-01T00:00:00",
+    "source_asserted_at": "2026-01-01T00:00:00Z",
     "source_ref": {
       "digest": "3333333333333333333333333333333333333333333333333333333333333333",
       "digest_alg": "SHA-256",

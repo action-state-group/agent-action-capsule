@@ -42,6 +42,7 @@ from .contracts import (
     is_hex64,
     is_reference_digest,
     is_rfc3339,
+    is_source_time,
 )
 from .registries import load_registries
 
@@ -896,7 +897,8 @@ def _verify(capsule, findings, index, registries) -> VerificationResult:
 
             for req in ("source_asserted_at", "imported_at"):
                 v = pm.get(req)
-                if isinstance(v, str) and v and not is_rfc3339(v):
+                valid = is_source_time if req == "source_asserted_at" else is_rfc3339
+                if isinstance(v, str) and v and not valid(v):
                     findings.append(Finding(
                         "provenance_mode_time_malformed",
                         f"provenance_mode.{req} MUST be an RFC 3339 date-time (§5.3(bis) Provenance mode)",

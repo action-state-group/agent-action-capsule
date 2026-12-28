@@ -1,0 +1,15 @@
+{
+  "capsule_id_recomputed": "a306f0381521d09ab5d3c0cc96425f39489f3c1dced7db46df713b63db849e42",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone",
+    "provenance_mode": "backfilled",
+    "provenance_time_rung": "self_attested"
+  },
+  "description": "source_asserted_at has second 60 and no offset -> verifies clean; derived.provenance_time_rung is 'self_attested'.",
+  "findings": [],
+  "kind": "positive",
+  "ok": true,
+  "provenance": "reference-derived"
+}

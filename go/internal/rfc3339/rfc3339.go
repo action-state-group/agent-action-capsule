@@ -99,6 +99,20 @@ func IsDateTime(value string) bool {
 	return false
 }
 
+// IsSourceTime reports whether value is an RFC 3339 date-time whose offset may
+// be absent: a source that states no time zone is carried as given, and none is
+// assumed. Second 60 is then allowed at any minute, as its UTC minute is not
+// known.
+func IsSourceTime(value string) bool {
+	if IsDateTime(value) {
+		return true
+	}
+	if len(value) >= 19 && value[17:19] == "60" {
+		value = value[:17] + "59" + value[19:]
+	}
+	return IsDateTime(value + "Z")
+}
+
 // UTCDate is the UTC calendar date of an RFC 3339 date-time with an offset,
 // refused when the instant falls outside years 0001 to 9999 in UTC.
 func UTCDate(value string) (Day, bool) {

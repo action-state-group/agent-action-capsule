@@ -1069,6 +1069,19 @@ function isRfc3339(value: string): boolean {
   );
 }
 
+/**
+ * Whether `value` is an RFC 3339 date-time whose offset may be absent: a source
+ * that states no time zone is carried as given, and none is assumed. Second 60
+ * is then allowed at any minute, as its UTC minute is not known.
+ */
+function isSourceTime(value: string): boolean {
+  const second = value.slice(17, 19).replace("60", "59");
+  return (
+    isRfc3339(value) ||
+    isRfc3339(`${value.slice(0, 17)}${second}${value.slice(19)}Z`)
+  );
+}
+
 const nonEmptyString = (value: ParsedJson | undefined): boolean =>
   typeof value === "string" && value !== "";
 const shown = (value: ParsedJson | undefined): string =>
@@ -1135,7 +1148,8 @@ function provenanceModeFindings(
     }
     for (const field of ["source_asserted_at", "imported_at"]) {
       const value = pm[field];
-      if (typeof value === "string" && value !== "" && !isRfc3339(value))
+      const valid = field === "source_asserted_at" ? isSourceTime : isRfc3339;
+      if (typeof value === "string" && value !== "" && !valid(value))
         add(
           "provenance_mode_time_malformed",
           `provenance_mode.${field} MUST be an RFC 3339 date-time (§5.3(bis) Provenance mode)`,

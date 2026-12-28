@@ -1130,7 +1130,11 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 			}
 
 			for _, field := range []string{"source_asserted_at", "imported_at"} {
-				if v, _ := pm[field].(string); v != "" && !rfc3339.IsDateTime(v) {
+				valid := rfc3339.IsDateTime
+				if field == "source_asserted_at" {
+					valid = rfc3339.IsSourceTime
+				}
+				if v, _ := pm[field].(string); v != "" && !valid(v) {
 					findings = append(findings, Finding{
 						Code:     "provenance_mode_time_malformed",
 						Detail:   fmt.Sprintf("provenance_mode.%s MUST be an RFC 3339 date-time (§5.3(bis) Provenance mode)", field),

@@ -22,6 +22,7 @@ __all__ = [
     "is_hex64",
     "is_reference_digest",
     "is_rfc3339",
+    "is_source_time",
     "EFFECT_STATUSES",
     "NEVER_DISPATCH_VERDICT_CLASSES",
     "VALID_APPROVERS",
@@ -107,6 +108,15 @@ def is_rfc3339(v: Any) -> bool:
     last_day = monthrange(local.year, local.month)[1]
     # 23:59 UTC on the local day, or on the day before it.
     return (utc_minute, local.day) in ((1439, last_day), (-1, 1))
+
+
+def is_source_time(v: Any) -> bool:
+    """Whether ``v`` is an RFC 3339 date-time whose offset may be absent: a
+    source that states no time zone is carried as given, and none is assumed.
+    Second 60 is then allowed at any minute, as its UTC minute is not known."""
+    if is_rfc3339(v):
+        return True
+    return isinstance(v, str) and is_rfc3339(v[:17] + v[17:19].replace("60", "59") + v[19:] + "Z")
 
 
 # Effect Record reserved statuses (§5.2).
