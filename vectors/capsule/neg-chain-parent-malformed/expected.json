@@ -1,0 +1,26 @@
+{
+  "capsule_id_recomputed": "43552d297e3fee107d164172b1a98f2597c1ba8de7537b0bfa6244387be2dd96",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "chained"
+  },
+  "description": "chain.parent_capsule_id is not a 64-hex capsule_id (check 1).",
+  "findings": [
+    {
+      "check": 1,
+      "code": "chain_parent_malformed",
+      "detail": "chain.parent_capsule_id MUST be a 64-hex capsule_id (\u00a75.4.4)",
+      "severity": "error"
+    },
+    {
+      "check": 6,
+      "code": "chain_check_store_level",
+      "detail": "chain parent-existence and concurrent-supersedes are store-level checks (\u00a76); not run without a store",
+      "severity": "info"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

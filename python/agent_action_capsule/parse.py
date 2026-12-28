@@ -197,6 +197,9 @@ def parse_capsule(d: Mapping[str, Any]) -> Capsule:
     canonicalization_id = d.get("canonicalization_id")
     if "canonicalization_id" in d and not isinstance(canonicalization_id, str):
         raise InvariantError("canonicalization_id MUST be a string when present (§5.1)")
+    if "digest_alg" in d:
+        # Dropping it would name the bytes under another digest algorithm.
+        raise InvariantError("digest_alg is not implemented by this package (§5.1, CNSA 2.0 profile)")
 
     eff = _block(d, "effect")
     if eff is not None and "status" not in eff:

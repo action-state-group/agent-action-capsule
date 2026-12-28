@@ -37,6 +37,8 @@ pub enum CanonicalError {
     CanonicalizationIdMissing,
     CanonicalizationIdNotString,
     UnsupportedCanonicalizationId(String),
+    /// The Capsule declares a `digest_alg`; this crate implements none.
+    UnsupportedDigestAlg(String),
     /// The value nests arrays and objects more than 128 levels deep, the
     /// limit every implementation shares (`vectors/json-nesting/`).
     TooDeep,
@@ -75,6 +77,9 @@ impl fmt::Display for CanonicalError {
             }
             CanonicalError::UnsupportedCanonicalizationId(id) => {
                 write!(f, "unsupported canonicalization_id {id:?}")
+            }
+            CanonicalError::UnsupportedDigestAlg(alg) => {
+                write!(f, "unsupported digest_alg {alg}")
             }
             CanonicalError::TooDeep => write!(
                 f,
@@ -274,7 +279,8 @@ pub fn normalize(v: &Value) -> Value {
 
 /// Recomputes a format-4 Capsule ID with plain RFC 8785 JCS. Excludes
 /// `capsule_id` and the local-only producer-envelope fields; `chain`,
-/// `references`, and `canonicalization_id` all participate in the preimage.
+/// `references`, and `canonicalization_id` all participate in the preimage. A
+/// Capsule that declares a `digest_alg` is refused: this crate implements none.
 pub fn compute_capsule_id(capsule: &Map<String, Value>) -> Result<String, CanonicalError> {
     match capsule.get("format_version") {
         Some(Value::String(v)) if v == "4" => {}
@@ -289,6 +295,9 @@ pub fn compute_capsule_id(capsule: &Map<String, Value>) -> Result<String, Canoni
         return Err(CanonicalError::UnsupportedCanonicalizationId(
             algorithm.clone(),
         ));
+    }
+    if let Some(declared) = capsule.get("digest_alg") {
+        return Err(CanonicalError::UnsupportedDigestAlg(declared.to_string()));
     }
     let mut canonical = Map::with_capacity(capsule.len());
     for (k, v) in capsule {

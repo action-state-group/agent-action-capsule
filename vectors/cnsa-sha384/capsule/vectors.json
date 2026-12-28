@@ -128,9 +128,10 @@
       "expected": {
         "ok": false,
         "error_codes": [
-          "capsule_id_malformed"
+          "capsule_id_malformed",
+          "capsule_id_mismatch"
         ],
-        "capsule_id_recomputed": null,
+        "capsule_id_recomputed": "364d441dde8cadc44d6310bd28c71fb45f0a89770e10a4123911ce66b81db4d9bbcb7d87f4def0dc3901b2966720b778",
         "derived": {
           "attestation_mode": "self_attested",
           "effect_mode": "not_applicable",
@@ -146,9 +147,10 @@
       "expected": {
         "ok": false,
         "error_codes": [
-          "capsule_id_malformed"
+          "capsule_id_malformed",
+          "capsule_id_mismatch"
         ],
-        "capsule_id_recomputed": null,
+        "capsule_id_recomputed": "95ccddfbcc61eb3bc6908d82817cb20c415cb806641e3a5b73e89b159e3b4a8c",
         "derived": {
           "attestation_mode": "self_attested",
           "effect_mode": "not_applicable",

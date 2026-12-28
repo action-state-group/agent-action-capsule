@@ -287,7 +287,8 @@ def compute_capsule_id(capsule: dict) -> str:
 
     ``capsule_id`` and the local-only producer-envelope fields are removed. All
     other members, including ``chain``, ``references``, and
-    ``canonicalization_id``, participate in the preimage.
+    ``canonicalization_id``, participate in the preimage. A Capsule that
+    declares a ``digest_alg`` is refused: this package implements none (§5.1).
     """
     if not isinstance(capsule, dict):
         raise TypeError("capsule must be a JSON object")
@@ -300,6 +301,8 @@ def compute_capsule_id(capsule: dict) -> str:
         raise TypeError("canonicalization_id must be a string")
     if algorithm != CANONICALIZATION_JCS:
         raise ValueError(f"unsupported canonicalization_id {algorithm!r}")
+    if "digest_alg" in capsule:
+        raise ValueError(f"unsupported digest_alg {capsule['digest_alg']!r}")
     excluded = {"capsule_id", *LOCAL_ONLY_FIELDS}
     canonical = {k: val for k, val in capsule.items() if k not in excluded}
     return json_digest(canonical)

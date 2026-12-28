@@ -1,0 +1,20 @@
+{
+  "capsule_id_recomputed": null,
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "digest_alg names an algorithm the profile does not define: check 1 fails and no capsule_id is recomputed.",
+  "findings": [
+    {
+      "check": 1,
+      "code": "digest_alg_unsupported",
+      "detail": "digest_alg is not implemented by this verifier (\u00a75.1, CNSA 2.0 profile)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

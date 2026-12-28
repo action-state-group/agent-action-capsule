@@ -1,5 +1,9 @@
 import { referenceFindings } from "./references.js";
-import { registries as known } from "./registries.js";
+import {
+  domainValues,
+  provenanceValues,
+  registries as known,
+} from "./registries.js";
 import {
   asJsonObject,
   ComputationFailedError,
@@ -53,7 +57,10 @@ export function decodeCapsuleJson(data: Uint8Array | string): RecordValue {
   return result;
 }
 
-/** Recompute a format-4 signer-independent Capsule ID. */
+/**
+ * Recompute a format-4 signer-independent Capsule ID. A Capsule that declares a
+ * `digest_alg` is refused: this package implements none (§5.1).
+ */
 export async function computeCapsuleId(capsule: RecordValue): Promise<string> {
   if (capsule.format_version !== "4")
     throw new TypeError('format_version must be "4"');
@@ -66,6 +73,10 @@ export async function computeCapsuleId(capsule: RecordValue): Promise<string> {
   if (declared !== undefined && declared !== "jcs")
     throw new TypeError(
       `unsupported canonicalization_id ${JSON.stringify(declared)}`,
+    );
+  if (Object.hasOwn(capsule, "digest_alg"))
+    throw new TypeError(
+      `unsupported digest_alg ${JSON.stringify(capsule.digest_alg)}`,
     );
   for (const [key, value] of Object.entries(capsule)) {
     if (key === "capsule_id" || key === "signature" || key === "key_id")
@@ -519,11 +530,12 @@ async function class1(
     else if (typeof top[field] !== "string")
       add("field_not_string", `${field} MUST be a string (§5.1)`, 1);
   }
-  const carriedId =
-    typeof top.capsule_id === "string" && isHex64(top.capsule_id)
-      ? top.capsule_id
-      : undefined;
-  if (typeof top.capsule_id === "string" && carriedId === undefined)
+  const declaresDigestAlg = Object.hasOwn(top, "digest_alg");
+  if (
+    typeof top.capsule_id === "string" &&
+    !declaresDigestAlg &&
+    !isHex64(top.capsule_id)
+  )
     add(
       "capsule_id_malformed",
       "capsule_id MUST be 64 lowercase hex (§5.1)",
@@ -548,6 +560,12 @@ async function class1(
             ? "canonicalization_profile_mismatch"
             : "canonicalization_id_not_string",
         'format_version "4" REQUIRES canonicalization_id="jcs" (§5.1)',
+        1,
+      );
+    else if (top.format_version === "4" && declaresDigestAlg)
+      add(
+        "digest_alg_unsupported",
+        "digest_alg is not implemented by this verifier (§5.1, CNSA 2.0 profile)",
         1,
       );
     else if (top.format_version !== "4")
@@ -673,21 +691,44 @@ async function class1(
         1,
       );
   }
+  const chain = object(top.chain);
+  if (chain !== undefined) {
+    if (
+      !(
+        typeof chain.parent_capsule_id === "string" &&
+        isHex64(chain.parent_capsule_id)
+      )
+    )
+      add(
+        "chain_parent_malformed",
+        "chain.parent_capsule_id MUST be 64-hex capsule_id (§5.4.4)",
+        1,
+      );
+    if (!("relation" in chain))
+      add(
+        "missing_required_field",
+        "chain.relation is REQUIRED when chain block is present (§5.4.4)",
+        1,
+      );
+  }
   findings.push(...references.filter((finding) => finding.check === 1));
 
   let recomputed: string | undefined;
   const identityProfileValid =
-    top.format_version === "4" && top.canonicalization_id === "jcs";
-  // Profile validation precedes digest computation. An absent capsuleId in the
-  // result already records that no computation was attempted, so do not add a
-  // derived capsule_id_uncomputable finding for the same primary cause.
-  if (carriedId !== undefined && identityProfileValid) {
+    top.format_version === "4" &&
+    top.canonicalization_id === "jcs" &&
+    !declaresDigestAlg;
+  // Only a format, canonicalization or digest algorithm declaration stops the
+  // computation (§6 check 1); a malformed capsule_id does not. An absent
+  // capsuleId in the result already records that no computation was attempted,
+  // so do not add a derived capsule_id_uncomputable finding for the same cause.
+  if (identityProfileValid) {
     try {
       recomputed = await computeCapsuleId(top);
-      if (recomputed !== carriedId)
+      if (Object.hasOwn(top, "capsule_id") && recomputed !== top.capsule_id)
         add(
           "capsule_id_mismatch",
-          `recomputed ${recomputed} != carried ${carriedId}`,
+          `recomputed ${recomputed} != carried ${typeof top.capsule_id === "string" ? top.capsule_id : JSON.stringify(top.capsule_id)}`,
           2,
         );
     } catch (error) {
@@ -765,25 +806,7 @@ async function class1(
       "dispatched effect requires effect_attestation (§5.2)",
       5,
     );
-  const chain = object(top.chain);
   if (chain !== undefined) {
-    if (
-      !(
-        typeof chain.parent_capsule_id === "string" &&
-        isHex64(chain.parent_capsule_id)
-      )
-    )
-      add(
-        "chain_parent_malformed",
-        "chain.parent_capsule_id MUST be 64-hex capsule_id (§5.4.4)",
-        6,
-      );
-    if (!("relation" in chain))
-      add(
-        "missing_required_field",
-        "chain.relation is REQUIRED when chain block is present (§5.4.4)",
-        6,
-      );
     // Check 6: the parent must be located in the store and, when the store
     // holds it as an object, validate: its capsule_id recomputes from its
     // content (§5.4.4), else chain_parent_invalid. The parent's other findings
@@ -942,6 +965,26 @@ async function class1(
   }
   findings.push(...references.filter((finding) => finding.check === 8));
   provenanceModeFindings(top, add, assurance);
+  // domain and provenance: a string outside the seeded registry is
+  // informational, never a rejection (REGISTRY §8, §9); any other type is
+  // reported above. No numbered check covers them.
+  for (const [field, seeded, section] of [
+    ["domain", domainValues, 8],
+    ["provenance", provenanceValues, 9],
+  ] as const) {
+    const value = top[field];
+    if (
+      typeof value === "string" &&
+      !seeded.has(value) &&
+      !value.startsWith("x-")
+    )
+      add(
+        `${field}_unknown_value`,
+        `${field}=${JSON.stringify(value)} is not a seeded value; informational, not rejected (§-02 REGISTRY §${section})`,
+        undefined,
+        "info",
+      );
+  }
 
   const failure = computations.failure;
   return {

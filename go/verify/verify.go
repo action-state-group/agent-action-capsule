@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -611,14 +612,14 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 	}
 
 	// capsule_id format.
-	cid, cidPresent := capsuleMap["capsule_id"].(string)
-	if cidPresent && digestAlgErr == nil && !canonical.IsHexDigest(cid, digestAlg) {
+	carriedID, carriesID := capsuleMap["capsule_id"]
+	cid, cidIsString := carriedID.(string)
+	if cidIsString && digestAlgErr == nil && !canonical.IsHexDigest(cid, digestAlg) {
 		findings = append(findings, Finding{
 			Code:     "capsule_id_malformed",
 			Detail:   fmt.Sprintf("capsule_id MUST be %d lowercase hex for digest_alg %s (§5.1)", canonical.HexLength(digestAlg), digestAlg),
 			Severity: "error", Check: mkCheck(1),
 		})
-		cidPresent = false // treat as absent for recompute below
 	}
 
 	// action_type enum.
@@ -798,14 +799,41 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 		}
 	}
 
+	if chain != nil {
+		parent := chain["parent_capsule_id"]
+		if !canonical.IsHexDigest(parent, digestAlg) {
+			if canonical.IsHexDigest(parent, otherDigestAlg(digestAlg)) {
+				findings = append(findings, Finding{
+					Code:     "chain_digest_alg_mixed",
+					Detail:   fmt.Sprintf("chain.parent_capsule_id is a %s Capsule ID under a %s Capsule; a chain never mixes digest algorithms (§5.4.4)", otherDigestAlg(digestAlg), digestAlg),
+					Severity: "error", Check: mkCheck(1),
+				})
+			} else {
+				findings = append(findings, Finding{
+					Code:     "chain_parent_malformed",
+					Detail:   fmt.Sprintf("chain.parent_capsule_id MUST be a %d-hex capsule_id (§5.4.4)", canonical.HexLength(digestAlg)),
+					Severity: "error", Check: mkCheck(1),
+				})
+			}
+		}
+		if _, ok := chain["relation"]; !ok {
+			findings = append(findings, Finding{
+				Code:     "missing_required_field",
+				Detail:   "chain.relation is REQUIRED when a chain block is present (§5.4.4)",
+				Severity: "error", Check: mkCheck(1),
+			})
+		}
+	}
+
 	findings = append(findings, referenceChecks[1]...)
 
 	// ---- Check 2: Identity --------------------------------------------------
 	var recomputedID *string
-	// Profile validation precedes digest computation. A nil recomputed ID
-	// already records that no computation was attempted, so do not add a
-	// derived capsule_id_uncomputable finding for the same primary cause.
-	if cidPresent && identityProfileValid {
+	// Only a format, canonicalization or digest algorithm declaration stops the
+	// computation (§6 check 1); a malformed capsule_id does not. A nil
+	// recomputed ID already records that no computation was attempted, so do not
+	// add a derived capsule_id_uncomputable finding for the same cause.
+	if identityProfileValid {
 		computed, err := canonical.ComputeCapsuleID(capsuleMap)
 		if err != nil {
 			// Float/unsafe-int errors are already reported structurally (check 1).
@@ -821,10 +849,10 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 			}
 		} else {
 			recomputedID = &computed
-			if computed != cid {
+			if carriesID && (!cidIsString || computed != cid) {
 				findings = append(findings, Finding{
 					Code:     "capsule_id_mismatch",
-					Detail:   fmt.Sprintf("recomputed %s != carried %s", computed, cid),
+					Detail:   fmt.Sprintf("recomputed %s != carried %v", computed, carriedID),
 					Severity: "error", Check: mkCheck(2),
 				})
 			}
@@ -892,28 +920,6 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 	// the caller.
 	if chain != nil {
 		parent := chain["parent_capsule_id"]
-		if !canonical.IsHexDigest(parent, digestAlg) {
-			if canonical.IsHexDigest(parent, otherDigestAlg(digestAlg)) {
-				findings = append(findings, Finding{
-					Code:     "chain_digest_alg_mixed",
-					Detail:   fmt.Sprintf("chain.parent_capsule_id is a %s Capsule ID under a %s Capsule; a chain never mixes digest algorithms (§5.4.4)", otherDigestAlg(digestAlg), digestAlg),
-					Severity: "error", Check: mkCheck(6),
-				})
-			} else {
-				findings = append(findings, Finding{
-					Code:     "chain_parent_malformed",
-					Detail:   fmt.Sprintf("chain.parent_capsule_id MUST be a %d-hex capsule_id (§5.4.4)", canonical.HexLength(digestAlg)),
-					Severity: "error", Check: mkCheck(6),
-				})
-			}
-		}
-		if _, ok := chain["relation"]; !ok {
-			findings = append(findings, Finding{
-				Code:     "missing_required_field",
-				Detail:   "chain.relation is REQUIRED when a chain block is present (§5.4.4)",
-				Severity: "error", Check: mkCheck(6),
-			})
-		}
 		if store == nil {
 			findings = append(findings, Finding{
 				Code:     "chain_check_store_level",
@@ -1186,6 +1192,24 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 					Severity: "error", Check: mkCheck(9),
 				})
 			}
+		}
+	}
+
+	// domain and provenance: a string outside the seeded registry is
+	// informational, never a rejection (REGISTRY §8, §9); any other type is
+	// reported above. No numbered check covers them.
+	for _, open := range []struct {
+		field   string
+		seeded  []string
+		section int
+	}{{"domain", registries.DomainValues, 8}, {"provenance", registries.ProvenanceValues, 9}} {
+		value, isString := capsuleMap[open.field].(string)
+		if isString && !slices.Contains(open.seeded, value) && !strings.HasPrefix(value, "x-") {
+			findings = append(findings, Finding{
+				Code:     open.field + "_unknown_value",
+				Detail:   fmt.Sprintf("%s=%q is not a seeded value; informational, not rejected (§-02 REGISTRY §%d)", open.field, value, open.section),
+				Severity: "info",
+			})
 		}
 	}
 

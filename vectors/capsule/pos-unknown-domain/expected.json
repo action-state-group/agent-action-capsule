@@ -1,0 +1,20 @@
+{
+  "capsule_id_recomputed": "8251bb9bb4906a4e3e7c6f4a4dc2f39b3e0cb86000e0225e7097a04a16f5efb8",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "unregistered domain value: informational finding, ok stays true.",
+  "findings": [
+    {
+      "check": null,
+      "code": "domain_unknown_value",
+      "detail": "domain='workflow' is not a seeded value; informational, not rejected (\u00a7-02 REGISTRY \u00a78)",
+      "severity": "info"
+    }
+  ],
+  "kind": "positive",
+  "ok": true,
+  "provenance": "reference-derived"
+}

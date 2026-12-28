@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-import { registries } from "../src/index.js";
+import { registries, sealCapsule, type CapsuleBody } from "../src/index.js";
+import { domainValues, provenanceValues } from "../src/registries.js";
 
 const registryMd = readFileSync(
   join(
@@ -56,3 +57,25 @@ it.each(Object.keys(registries))(
     );
   },
 );
+
+it("the domain and provenance values mirror spec/REGISTRY.md", () => {
+  expect(domainValues).toEqual(seededValues("domain"));
+  expect(provenanceValues).toEqual(seededValues("provenance"));
+});
+
+it("a Capsule that declares a digest_alg is not sealed", async () => {
+  const body = {
+    spec_version: "draft-mih-scitt-agent-action-capsule-05",
+    format_version: "4",
+    canonicalization_id: "jcs",
+    action_id: "a",
+    action_type: "fyi",
+    operator: "o",
+    developer: "d",
+    timestamp: "2026-01-01T00:00:00Z",
+    digest_alg: "SHA-384",
+  };
+  await expect(sealCapsule(body as unknown as CapsuleBody)).rejects.toThrow(
+    'unsupported digest_alg "SHA-384"',
+  );
+});

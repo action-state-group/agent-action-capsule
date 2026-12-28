@@ -1,0 +1,1 @@
+- **Go, TypeScript, Rust: an unregistered `domain` or `provenance` value gives the informational finding Python gives** (`domain_unknown_value`, `provenance_unknown_value`; none for a value that starts with `x-`). `ok` does not change. Reported by @actaseal; two vectors in `vectors/capsule/` cover it (#1201).

@@ -1,0 +1,53 @@
+{
+  "ledger": [
+    {
+      "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+      "format_version": "4",
+      "canonicalization_id": "jcs",
+      "action_id": "po-parent-digest-alg",
+      "action_type": "decide",
+      "operator": "ACME-CO",
+      "developer": "agent@v1",
+      "timestamp": "2026-06-13T00:00:00Z",
+      "assurance": {
+        "attestation_mode": "self_attested",
+        "effect_mode": "not_applicable",
+        "ledger_mode": "standalone"
+      },
+      "disposition": {
+        "decision": "accept",
+        "approver": "policy",
+        "human_disposed": false,
+        "verdict_class": "executed"
+      },
+      "digest_alg": "SHA-512",
+      "capsule_id": "8c3fc4c85b6a9758310690cdfe01189698fe598a40c4fc5be0075600a81513c4"
+    },
+    {
+      "action_id": "po-child-digest-alg",
+      "action_type": "decide",
+      "assurance": {
+        "attestation_mode": "self_attested",
+        "effect_mode": "not_applicable",
+        "ledger_mode": "chained"
+      },
+      "capsule_id": "0b9296c70774ce5d00dbdd333fd8ea27d48e26ccd8ae85d747e21ce9df5497e1",
+      "chain": {
+        "parent_capsule_id": "8c3fc4c85b6a9758310690cdfe01189698fe598a40c4fc5be0075600a81513c4",
+        "relation": "follows"
+      },
+      "developer": "agent@v1",
+      "disposition": {
+        "approver": "policy",
+        "decision": "accept",
+        "human_disposed": false,
+        "verdict_class": "executed"
+      },
+      "format_version": "4",
+      "operator": "ACME-CO",
+      "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+      "timestamp": "2026-06-13T00:00:00Z",
+      "canonicalization_id": "jcs"
+    }
+  ]
+}

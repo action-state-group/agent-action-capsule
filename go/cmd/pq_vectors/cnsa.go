@@ -238,13 +238,19 @@ func cnsaCapsuleCorpus() []byte {
 	add("neg-mixed-chain-sha256-over-sha384", "a SHA-256 Capsule whose chain parent is a SHA-384 Capsule ID",
 		reverseText, nil, invalid(&reverseID, "chain_digest_alg_mixed"))
 
-	shortText, _ := seal(baseCapsule("cnsa-wrong-length", true), sha256Name)
+	// A malformed ID does not stop the computation (check 1): the ID recomputed
+	// under the declared algorithm differs from the carried one (check 2).
+	shortBody := baseCapsule("cnsa-wrong-length", true)
+	shortID := hexDigest(sha384Name, jcs(shortBody))
+	shortText, _ := seal(shortBody, sha256Name)
 	add("neg-sha384-declared-64-hex-id", "digest_alg SHA-384 with a 64-hex capsule_id (the SHA-256 of the same bytes): the wrong length for the declared algorithm",
-		shortText, nil, invalid(nil, "capsule_id_malformed"))
+		shortText, nil, invalid(&shortID, "capsule_id_malformed", "capsule_id_mismatch"))
 
-	untypedText, _ := seal(baseCapsule("untyped-sha384", false), sha384Name)
+	untypedBody := baseCapsule("untyped-sha384", false)
+	untypedID := hexDigest(sha256Name, jcs(untypedBody))
+	untypedText, _ := seal(untypedBody, sha384Name)
 	add("neg-untyped-sha384-id", "no digest_alg and a 96-hex capsule_id that is the SHA-384 of the bytes: an undeclared SHA-384 Capsule ID is not read by its length",
-		untypedText, nil, invalid(nil, "capsule_id_malformed"))
+		untypedText, nil, invalid(&untypedID, "capsule_id_malformed", "capsule_id_mismatch"))
 
 	wrongBody := baseCapsule("cnsa-mismatch", true)
 	wrongBody["capsule_id"] = labelDigest(sha384Name, "not-this-capsule")
@@ -524,7 +530,7 @@ its result; ` + "`scripts/check.sh`" + ` runs them all.
 ## Not covered here
 
 Python, TypeScript and Rust do not yet implement the profile. They reject a
-SHA-384 Capsule at check 1 as ` + "`capsule_id_malformed`" + `, since its ID is not
-64 hex, rather than as ` + "`digest_alg_unsupported`" + `. The Go bundle and
-settlement verifiers pass every envelope a SHA-256 Capsule ID.
+SHA-384 Capsule at check 1 as ` + "`digest_alg_unsupported`" + ` and compute no Capsule
+ID for it. The Go bundle and settlement verifiers pass every envelope a
+SHA-256 Capsule ID.
 `

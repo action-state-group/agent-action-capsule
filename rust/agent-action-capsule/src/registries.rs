@@ -24,6 +24,12 @@ pub const REGISTRY_NAMES: [&str; 7] = [
     "citation_purpose",
 ];
 
+/// The seeded values of the top-level `domain` member (§8 of the registry).
+pub const DOMAIN_VALUES: [&str; 3] = ["action", "memory", "reasoning"];
+
+/// The seeded values of the top-level `provenance` member (§9 of the registry).
+pub const PROVENANCE_VALUES: [&str; 3] = ["gate", "runtime", "collector"];
+
 /// Why a REGISTRY.md snapshot could not be used.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RegistryError(String);
@@ -226,6 +232,21 @@ fn seeded_values(lines: &[&str]) -> BTreeSet<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn domain_and_provenance_values_mirror_the_registry() {
+        for (field, seeded) in [("domain", DOMAIN_VALUES), ("provenance", PROVENANCE_VALUES)] {
+            let (_, section) = AUTHORITATIVE_REGISTRY
+                .split_once(&format!(". `{field}`\n"))
+                .expect("the section exists");
+            let section = section.split("\n## ").next().unwrap_or_default();
+            let rows: Vec<&str> = section
+                .lines()
+                .filter_map(|line| line.strip_prefix("| `")?.split('`').next())
+                .collect();
+            assert_eq!(rows, seeded);
+        }
+    }
 
     #[test]
     fn authoritative_table_has_every_registry() {
