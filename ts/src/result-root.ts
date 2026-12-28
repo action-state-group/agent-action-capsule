@@ -1732,6 +1732,11 @@ export async function resolveCarriedInput(
     } catch {
       continue; /* not JSON: the producer envelope */
     }
+    const read = readDisclosed(mark, value);
+    if (!read.ok) {
+      failed = true; // refused by the mark: not compared
+      continue;
+    }
     let digestOfValue: string | undefined;
     try {
       digestOfValue = await jsonDigest(value);
@@ -1739,8 +1744,7 @@ export async function resolveCarriedInput(
       rethrowComputationFailure(error);
       digestOfValue = undefined; /* JCS cannot render it */
     }
-    const read = readDisclosed(mark, value);
-    if (digestOfValue === committed && read.ok) {
+    if (digestOfValue === committed) {
       if (!found) disclosed = read.value;
       found = true;
     } else {
@@ -1759,6 +1763,7 @@ export async function resolveCarriedInput(
     try {
       const value: unknown = JSON.parse(utf8JsonText(bytes));
       const read = readDisclosed(mark, value);
+      // The mark is read first: what it refuses is not compared.
       if (read.ok && (await jsonDigest(value)) === committed)
         return { state: "disclosed", payload: read.value };
     } catch (error) {
