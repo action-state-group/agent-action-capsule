@@ -25,7 +25,7 @@ import (
 	"errors"
 	"io"
 	"math/big"
-	"reflect"
+	"reflect" //nolint:antislop // jsonEqual keeps DeepEqual for values a Go caller puts in Capsules, which need not be JSON types
 	"regexp"
 	"sort"
 	"strconv"
@@ -201,18 +201,125 @@ type Result struct {
 	Diagnostics      []Diagnostic      `json:"diagnostics"`
 }
 
-// leg is one accepted record: its record id, Capsule, capsule_id (nil when
-// not a string), authenticated key's name ("" when none) and settlement
-// member.
+// leg is one accepted record: its record id, capsule_id (nil when not a
+// string), authenticated key's name ("" when none) and what the states read.
 type leg struct {
-	rid     string
-	capsule map[string]interface{}
-	cid     *string
-	kid     string
-	s       map[string]interface{}
+	rid string
+	cid *string
+	kid string
+	// name and termsRef are read from any record, one with structural failures
+	// included, for the sealer_conflation check. termsRef is any JSON value, nil
+	// when absent.
+	name     string
+	termsRef interface{}
+	// supersedes says the Capsule's chain relation is supersedes; parent is its
+	// parent_capsule_id, any JSON value.
+	supersedes bool
+	parent     interface{}
+	// s is the settlement member, the zero value unless it passed the
+	// structure checks.
+	s member
 }
 
-func (l leg) name() string { text, _ := l.s["leg"].(string); return text }
+// member is what the states read of a structurally valid settlement member.
+// A member the leg does not carry is nil or empty.
+type member struct {
+	role, status                             string
+	amount, routingFee, received, receiveFee *amount
+	paymentRef                               *paymentRef
+	// pinned is deliverable.content_digest.
+	pinned   *string
+	wrapped  []wrappedEntry
+	delivery delivery
+}
+
+// amounts are the member's amounts, one place for each of amountMembers.
+func (m member) amounts() [4]*amount {
+	return [4]*amount{m.amount, m.routingFee, m.received, m.receiveFee}
+}
+
+// amount is an exact amount: value is decimal digits.
+type amount struct {
+	value, assetCode string
+	assetScale       int64
+}
+
+// paymentRef is a payment_ref: rest holds its members other than type and
+// value, which for an unregistered type are arbitrary JSON and are compared.
+type paymentRef struct {
+	kind, value string
+	rest        map[string]interface{} //nolint:antislop // an unregistered type's members are arbitrary JSON
+}
+
+type wrappedEntry struct {
+	kind, digest string
+	content      *string
+}
+
+// delivery is a delivered leg's direction and content_digest.
+type delivery struct {
+	direction     string
+	contentDigest *string
+}
+
+// readMember types a settlement member that has passed StructureFailures.
+func readMember(raw interface{}) member {
+	s, _ := raw.(map[string]interface{})
+	var m member
+	m.role, _ = s["sealer_role"].(string)
+	m.status, _ = s["status"].(string)
+	m.amount = readAmount(s["amount"])
+	m.routingFee = readAmount(s["routing_fee"])
+	m.received = readAmount(s["received"])
+	m.receiveFee = readAmount(s["receive_fee"])
+	if ref, isObject := s["payment_ref"].(map[string]interface{}); isObject {
+		m.paymentRef = &paymentRef{rest: map[string]interface{}{}}
+		m.paymentRef.kind, _ = ref["type"].(string)
+		m.paymentRef.value, _ = ref["value"].(string)
+		for key, value := range ref {
+			if key != "type" && key != "value" {
+				m.paymentRef.rest[key] = value
+			}
+		}
+	}
+	deliverable, _ := s["deliverable"].(map[string]interface{})
+	m.pinned = readString(deliverable["content_digest"])
+	entries, _ := s["wrapped"].([]interface{})
+	for _, entry := range entries {
+		if w, isObject := entry.(map[string]interface{}); isObject {
+			e := wrappedEntry{content: readString(w["content"])}
+			e.kind, _ = w["type"].(string)
+			e.digest, _ = w["digest"].(string)
+			m.wrapped = append(m.wrapped, e)
+		}
+	}
+	d, _ := s["delivery"].(map[string]interface{})
+	m.delivery.direction, _ = d["direction"].(string)
+	m.delivery.contentDigest = readString(d["content_digest"])
+	return m
+}
+
+func readString(value interface{}) *string {
+	if text, isString := value.(string); isString {
+		return &text
+	}
+	return nil
+}
+
+// readAmount is an exact amount (see AmountOK), or nil for anything else.
+func readAmount(raw interface{}) *amount {
+	a, isObject := raw.(map[string]interface{})
+	if !isObject || len(a) != 3 {
+		return nil
+	}
+	value, valueOK := a["value"].(string)
+	code, codeOK := a["assetCode"].(string)
+	scale, scaleOK := integer(a["assetScale"])
+	if !valueOK || !valuePattern.MatchString(value) || !codeOK || code == "" || !scaleOK || scale < 0 || scale > 255 {
+		return nil
+	}
+	return &amount{value: value, assetCode: code, assetScale: scale}
+}
 
 // Verify derives settlement states from both parties' leg records, offline.
 // A record that fails a check is reported and takes no part in any state.
@@ -274,7 +381,7 @@ func VerifyWithKeys(in Input, candidates []cosekey.Key) Result {
 			own = append(own, "capsule_invalid")
 		} else {
 			var failure string
-			if key, failure = envelopeSigner(capsule, *cid, candidates); failure != "" {
+			if key, failure = envelopeSigner(capsule["signature"], *cid, candidates); failure != "" {
 				own = append(own, failure)
 			}
 		}
@@ -286,16 +393,17 @@ func VerifyWithKeys(in Input, candidates []cosekey.Key) Result {
 				continue // the same capsule under the same key, passed again
 			}
 		}
-		s, sIsObject := capsule[Member].(map[string]interface{})
 		structural := StructureFailures(capsule[Member])
 		own = append(own, structural...)
+		var s member
 		if len(structural) == 0 {
+			s = readMember(capsule[Member])
 			own = append(own, wrappedFailures(s, key, objects)...)
-			if policy != nil && kid != "" && !key.acceptedBy(policy[s["sealer_role"].(string)]) {
+			if policy != nil && kid != "" && !key.acceptedBy(policy[s.role]) {
 				own = append(own, "sealer_not_authorized_for_role")
 			}
-			if ref, isRef := s["payment_ref"].(map[string]interface{}); isRef {
-				if _, known := PaymentRefTypes[ref["type"].(string)]; !known {
+			if s.paymentRef != nil {
+				if _, known := PaymentRefTypes[s.paymentRef.kind]; !known {
 					report.Findings = append(report.Findings, Entry{Records: []*string{cid}, Code: "payment_ref_type_unknown"})
 				}
 			}
@@ -309,11 +417,12 @@ func VerifyWithKeys(in Input, candidates []cosekey.Key) Result {
 		if len(own) != 0 {
 			excluded[rid] = true
 		}
-		if !sIsObject {
-			s = map[string]interface{}{}
-		}
 		seen[rid] = true
-		legs = append(legs, leg{rid: rid, capsule: capsule, cid: cid, kid: kid, s: s})
+		settlementMember, _ := capsule[Member].(map[string]interface{})
+		chain, _ := capsule["chain"].(map[string]interface{})
+		name, _ := settlementMember["leg"].(string)
+		legs = append(legs, leg{rid: rid, cid: cid, kid: kid, name: name, termsRef: settlementMember["terms_ref"],
+			supersedes: chain["relation"] == "supersedes", parent: chain["parent_capsule_id"], s: s})
 		if kid != "" {
 			report.Keys[rid] = kid
 		}
@@ -323,13 +432,13 @@ func VerifyWithKeys(in Input, candidates []cosekey.Key) Result {
 	// leg under the same key are not two sides. Needs no key policy.
 	var observed []leg
 	for _, l := range legs {
-		if l.kid != "" && strings.HasSuffix(l.name(), "_observed") {
+		if l.kid != "" && strings.HasSuffix(l.name, "_observed") {
 			observed = append(observed, l)
 		}
 	}
 	for _, p := range observed {
 		for _, q := range observed {
-			if p.name() == "payer_observed" && q.name() == "payee_observed" && p.kid == q.kid && jsonEqual(p.s["terms_ref"], q.s["terms_ref"]) {
+			if p.name == "payer_observed" && q.name == "payee_observed" && p.kid == q.kid && jsonEqual(p.termsRef, q.termsRef) {
 				report.Failures = append(report.Failures, Entry{Records: []*string{p.cid, q.cid}, Code: "sealer_conflation"})
 			}
 		}
@@ -344,7 +453,7 @@ func VerifyWithKeys(in Input, candidates []cosekey.Key) Result {
 	termsByCID := map[string]leg{}
 	var termsOrder []string
 	for _, l := range live {
-		if l.name() == "terms" {
+		if l.name == "terms" {
 			if _, found := termsByCID[*l.cid]; !found {
 				// A re-signed copy of a terms leg is the same terms.
 				termsByCID[*l.cid] = l
@@ -353,8 +462,9 @@ func VerifyWithKeys(in Input, candidates []cosekey.Key) Result {
 		}
 	}
 	for _, l := range live {
-		if l.name() != "terms" {
-			if _, found := termsByCID[l.s["terms_ref"].(string)]; !found {
+		if l.name != "terms" {
+			ref, _ := l.termsRef.(string) // a string: the structure checks passed
+			if _, found := termsByCID[ref]; !found {
 				report.Failures = append(report.Failures, Entry{Records: []*string{l.cid}, Code: "terms_ref_unresolved"})
 			}
 		}
@@ -362,7 +472,7 @@ func VerifyWithKeys(in Input, candidates []cosekey.Key) Result {
 	for _, termsCID := range termsOrder {
 		var answering []leg
 		for _, l := range live {
-			if l.s["terms_ref"] == termsCID {
+			if l.termsRef == termsCID {
 				answering = append(answering, l)
 			}
 		}
@@ -432,11 +542,11 @@ func (k signer) resigned(octets []byte) bool {
 
 // envelopeSigner is the key the capsule's Producer Envelope authenticates, or
 // the failure code that says why there is none.
-func envelopeSigner(capsule map[string]interface{}, cid string, candidates []cosekey.Key) (signer, string) {
+func envelopeSigner(envelopeHex interface{}, cid string, candidates []cosekey.Key) (signer, string) {
 	const invalid = "envelope_invalid"
 	// Hex digit pairs only: hex.DecodeString takes no whitespace, and the
 	// empty string is no envelope.
-	signature, isString := capsule["signature"].(string)
+	signature, isString := envelopeHex.(string)
 	if !isString || signature == "" {
 		return signer{}, invalid
 	}
@@ -465,14 +575,7 @@ func envelopeSigner(capsule map[string]interface{}, cid string, candidates []cos
 // ASCII digits without leading zeros), a non-empty assetCode, and an integer
 // assetScale from 0 to 255.
 func AmountOK(a interface{}) bool {
-	amount, isObject := a.(map[string]interface{})
-	if !isObject || len(amount) != 3 {
-		return false
-	}
-	value, valueOK := amount["value"].(string)
-	code, codeOK := amount["assetCode"].(string)
-	scale, scaleOK := integer(amount["assetScale"])
-	return valueOK && valuePattern.MatchString(value) && codeOK && code != "" && scaleOK && scale >= 0 && scale <= 255
+	return readAmount(a) != nil
 }
 
 // StructureFailures returns the draft's structural failure codes for one
@@ -491,7 +594,8 @@ func StructureFailures(member interface{}) []string {
 		}
 		out = append(out, code)
 	}
-	name, role := s["leg"].(string), s["sealer_role"].(string)
+	name, _ := s["leg"].(string) // both strings: checked above
+	role, _ := s["sealer_role"].(string)
 	allowed := Members[name]
 	for _, required := range allowed.Required {
 		if _, present := s[required]; !present {
@@ -533,7 +637,7 @@ func StructureFailures(member interface{}) []string {
 	if value, present := s["payment_ref"]; present && !paymentRefOK(value) {
 		add("settlement_malformed")
 	}
-	if !wrappedOK(s) {
+	if raw, present := s["wrapped"]; present && !wrappedOK(raw) {
 		add("settlement_malformed")
 	}
 	return out
@@ -619,11 +723,7 @@ func paymentRefOK(raw interface{}) bool {
 	return true
 }
 
-func wrappedOK(s map[string]interface{}) bool {
-	raw, present := s["wrapped"]
-	if !present {
-		return true
-	}
+func wrappedOK(raw interface{}) bool {
 	entries, isList := raw.([]interface{})
 	if !isList {
 		return false
@@ -651,39 +751,25 @@ func wrappedOK(s map[string]interface{}) bool {
 	return true
 }
 
-// wrappedEntries is a structurally valid leg's wrapped list.
-func wrappedEntries(s map[string]interface{}) []map[string]interface{} {
-	raw, _ := s["wrapped"].([]interface{})
-	out := make([]map[string]interface{}, 0, len(raw))
-	for _, entry := range raw {
-		if w, isObject := entry.(map[string]interface{}); isObject {
-			out = append(out, w)
-		}
-	}
-	return out
-}
-
-func wrappedFailures(s map[string]interface{}, key signer, objects map[string][]byte) []string {
+func wrappedFailures(s member, key signer, objects map[string][]byte) []string {
 	var out []string
-	role, _ := s["sealer_role"].(string)
-	for _, w := range wrappedEntries(s) {
-		digest, _ := w["digest"].(string)
-		octets, held := objects[digest]
-		if content, present := w["content"]; present {
-			decoded, err := b64urlDecode(content)
+	for _, w := range s.wrapped {
+		octets, held := objects[w.digest]
+		if w.content != nil {
+			decoded, err := b64urlDecode(*w.content)
 			if err != nil {
 				// Content that does not decode matches no digest, the empty one included.
 				out = append(out, "wrapped_digest_mismatch")
 				continue
 			}
 			sum := sha256.Sum256(decoded)
-			if hex.EncodeToString(sum[:]) != digest {
+			if hex.EncodeToString(sum[:]) != w.digest {
 				out = append(out, "wrapped_digest_mismatch")
 				continue
 			}
 			octets, held = decoded, true
 		}
-		if held && key.id != "" && WrappedTypes[w["type"].(string)] != role && key.resigned(octets) {
+		if held && key.id != "" && WrappedTypes[w.kind] != s.role && key.resigned(octets) {
 			out = append(out, "wrapped_resigned")
 		}
 	}
@@ -775,24 +861,24 @@ func canonicalPoint(encoded []byte) (*edwards25519.Point, bool) {
 }
 
 // x402Scheme is the x402 scheme, from the first wrapped offer or payment
-// payload whose octets are held and readable.
-func x402Scheme(legs []map[string]interface{}, objects map[string][]byte) interface{} {
+// payload whose octets are held and readable; "" when there is none or it is
+// not a string.
+func x402Scheme(legs []member, objects map[string][]byte) string {
 	for _, s := range legs {
-		for _, w := range wrappedEntries(s) {
-			digest, _ := w["digest"].(string)
-			octets, held := objects[digest]
-			if content, present := w["content"]; present {
-				decoded, err := b64urlDecode(content)
+		for _, w := range s.wrapped {
+			octets, held := objects[w.digest]
+			if w.content != nil {
+				decoded, err := b64urlDecode(*w.content)
 				if err != nil {
 					continue
 				}
 				octets, held = decoded, true
 			}
 			sum := sha256.Sum256(octets)
-			if !held || hex.EncodeToString(sum[:]) != digest {
+			if !held || hex.EncodeToString(sum[:]) != w.digest {
 				continue
 			}
-			switch w["type"] {
+			switch w.kind {
 			case "x402.offer":
 				if bytes.Count(octets, []byte(".")) == 2 && !bytes.HasPrefix(bytes.TrimLeft(octets, " \t\n\r\x0b\x0c"), []byte("{")) {
 					payload, err := b64urlDecode(string(bytes.Split(octets, []byte("."))[1]))
@@ -803,7 +889,8 @@ func x402Scheme(legs []map[string]interface{}, objects map[string][]byte) interf
 					if !isObject {
 						continue
 					}
-					return header["scheme"]
+					scheme, _ := header["scheme"].(string)
+					return scheme
 				}
 				offer, isObject := decodeJSON(octets).(map[string]interface{})
 				if !isObject {
@@ -814,9 +901,10 @@ func x402Scheme(legs []map[string]interface{}, objects map[string][]byte) interf
 					payload = map[string]interface{}{}
 				}
 				if payload, isObject := payload.(map[string]interface{}); isObject {
-					return payload["scheme"]
+					scheme, _ := payload["scheme"].(string)
+					return scheme
 				}
-				return nil
+				return ""
 			case "x402.payment-payload":
 				document, isObject := decodeJSON(octets).(map[string]interface{})
 				if !isObject {
@@ -827,19 +915,20 @@ func x402Scheme(legs []map[string]interface{}, objects map[string][]byte) interf
 					accepted = map[string]interface{}{}
 				}
 				if accepted, isObject := accepted.(map[string]interface{}); isObject {
-					return accepted["scheme"]
+					scheme, _ := accepted["scheme"].(string)
+					return scheme
 				}
-				return nil
+				return ""
 			}
 		}
 	}
-	return nil
+	return ""
 }
 
 // decodeJSON reads one JSON value, or returns nil when it is not JSON or
 // nests more than canonical.MaxNestingDepth levels deep (as Rust and Python
 // read it; vectors/json-nesting/).
-func decodeJSON(data []byte) interface{} {
+func decodeJSON(data []byte) interface{} { //nolint:antislop // any JSON value: the caller checks the shape it needs
 	if canonical.CheckJSONText(data) != nil {
 		return nil
 	}
@@ -858,66 +947,51 @@ func decodeJSON(data []byte) interface{} {
 	return value
 }
 
-func receiveFeeNotApplicable(refType string, terms, payer map[string]interface{}, objects map[string][]byte) bool {
+func receiveFeeNotApplicable(refType string, terms, payer member, objects map[string][]byte) bool {
 	if PaymentRefTypes[refType].ReceiveFee != "not_applicable" {
 		return false
 	}
-	return refType != "x402.transaction" || x402Scheme([]map[string]interface{}{terms, payer}, objects) == "exact"
+	return refType != "x402.transaction" || x402Scheme([]member{terms, payer}, objects) == "exact"
 }
 
 // scaled is an exact amount's value at a larger scale.
 // big.Int has no size limit, so an amount of any length is compared exactly;
-// AmountOK has already required value to be decimal digits.
-func scaled(a map[string]interface{}, scale int64) *big.Int {
-	value, _ := new(big.Int).SetString(a["value"].(string), 10)
-	own, _ := integer(a["assetScale"])
-	factor := new(big.Int).Exp(big.NewInt(10), big.NewInt(scale-own), nil)
+// readAmount has already required value to be decimal digits.
+func scaled(a amount, scale int64) *big.Int {
+	value, _ := new(big.Int).SetString(a.value, 10)
+	factor := new(big.Int).Exp(big.NewInt(10), big.NewInt(scale-a.assetScale), nil)
 	return value.Mul(value, factor)
 }
 
-func scaleOf(a map[string]interface{}) int64 {
-	scale, _ := integer(a["assetScale"])
-	return scale
-}
-
-func amountsEqual(a, b map[string]interface{}) bool {
-	if a["assetCode"] != b["assetCode"] {
+func amountsEqual(a, b amount) bool {
+	if a.assetCode != b.assetCode {
 		return false
 	}
-	scale := max(scaleOf(a), scaleOf(b))
+	scale := max(a.assetScale, b.assetScale)
 	return scaled(a, scale).Cmp(scaled(b, scale)) == 0
 }
 
 // amountRuleHolds is payer.amount == payee.received + receive_fee, exactly,
 // in one asset. Never direct equality.
-func amountRuleHolds(payer, payee, receiveFee map[string]interface{}) bool {
-	amount, received := object(payer["amount"]), object(payee["received"])
-	if amount["assetCode"] != received["assetCode"] || received["assetCode"] != receiveFee["assetCode"] {
+func amountRuleHolds(paid, received, receiveFee amount) bool {
+	if paid.assetCode != received.assetCode || received.assetCode != receiveFee.assetCode {
 		return false
 	}
-	scale := max(scaleOf(amount), scaleOf(received), scaleOf(receiveFee))
+	scale := max(paid.assetScale, received.assetScale, receiveFee.assetScale)
 	sum := new(big.Int).Add(scaled(received, scale), scaled(receiveFee, scale))
-	return scaled(amount, scale).Cmp(sum) == 0
+	return scaled(paid, scale).Cmp(sum) == 0
 }
 
-func object(value interface{}) map[string]interface{} {
-	out, _ := value.(map[string]interface{})
-	return out
-}
-
-// normalPaymentRef lowercases an EVM x402 transaction hash, which is
-// case-insensitive.
-func normalPaymentRef(raw interface{}) map[string]interface{} {
-	ref := object(raw)
-	out := make(map[string]interface{}, len(ref))
-	for key, value := range ref {
-		out[key] = value
+// samePaymentRef compares two payment_refs, an EVM x402 transaction hash
+// without regard to case, as it is case-insensitive.
+func samePaymentRef(a, b paymentRef) bool {
+	normal := func(ref paymentRef) string {
+		if network, _ := ref.rest["network"].(string); ref.kind == "x402.transaction" && strings.HasPrefix(network, "eip155:") {
+			return strings.ToLower(ref.value)
+		}
+		return ref.value
 	}
-	if network, _ := ref["network"].(string); ref["type"] == "x402.transaction" && strings.HasPrefix(network, "eip155:") {
-		value, _ := ref["value"].(string)
-		out["value"] = strings.ToLower(value)
-	}
-	return out
+	return a.kind == b.kind && normal(a) == normal(b) && jsonEqual(a.rest, b.rest)
 }
 
 // heads drops observed legs that a later leg of the same side supersedes. A
@@ -926,14 +1000,12 @@ func normalPaymentRef(raw interface{}) map[string]interface{} {
 func heads(side []leg, report *Result, termsCID string) []leg {
 	superseded := map[string]bool{}
 	for _, l := range side {
-		chain := object(l.capsule["chain"])
-		if chain["relation"] != "supersedes" {
+		if !l.supersedes {
 			continue
 		}
-		parent := chain["parent_capsule_id"]
 		var targets, own int
 		for _, t := range side {
-			if t.rid != l.rid && t.cid != nil && jsonEqual(*t.cid, parent) {
+			if t.rid != l.rid && t.cid != nil && jsonEqual(*t.cid, l.parent) {
 				targets++
 				if t.kid == l.kid {
 					own++
@@ -943,7 +1015,7 @@ func heads(side []leg, report *Result, termsCID string) []leg {
 		}
 		if targets != 0 && own == 0 {
 			report.Diagnostics = append(report.Diagnostics, Diagnostic{"terms": termsCID, "code": "supersedes_ignored",
-				"record": l.capsule["capsule_id"], "key": l.kid, "parent": parent})
+				"record": *l.cid, "key": l.kid, "parent": l.parent}) // a live leg has a capsule_id
 		}
 	}
 	out := make([]leg, 0, len(side))
@@ -958,7 +1030,7 @@ func heads(side []leg, report *Result, termsCID string) []leg {
 func settle(termsCID string, terms leg, answering []leg, report *Result, withPolicy bool, objects map[string][]byte) Settlement {
 	var payerSide, payeeSide []leg
 	for _, l := range answering {
-		switch l.name() {
+		switch l.name {
 		case "payer_observed":
 			payerSide = append(payerSide, l)
 		case "payee_observed":
@@ -998,8 +1070,7 @@ func settle(termsCID string, terms leg, answering []leg, report *Result, withPol
 	}{{"payer_observed", payer}, {"payee_observed", payee}} {
 		statuses := map[string]bool{}
 		for _, l := range side.legs {
-			status, _ := l.s["status"].(string)
-			statuses[status] = true
+			statuses[l.s.status] = true
 		}
 		if len(statuses) == 1 {
 			if result.ISO20022 == nil {
@@ -1011,26 +1082,24 @@ func settle(termsCID string, terms leg, answering []leg, report *Result, withPol
 		}
 	}
 
-	pinned, hasPin := object(terms.s["deliverable"])["content_digest"]
+	pinned := terms.s.pinned
 	var delivered []leg
 	for _, l := range answering {
-		if l.name() == "delivered" {
+		if l.name == "delivered" {
 			delivered = append(delivered, l)
 		}
 	}
-	values, directions := map[interface{}]bool{}, map[string]bool{}
+	values, directions := map[string]bool{}, map[string]bool{}
 	for _, l := range delivered {
-		d := object(l.s["delivery"])
-		if digest, present := d["content_digest"]; present {
-			text, _ := digest.(string)
-			values[text] = true
-			directions[d["direction"].(string)] = true
+		if d := l.s.delivery; d.contentDigest != nil {
+			values[*d.contentDigest] = true
+			directions[d.direction] = true
 		}
 	}
 	mismatch := len(values) > 1
-	if hasPin && pinned != nil {
+	if pinned != nil {
 		for value := range values {
-			if value != pinned {
+			if value != *pinned {
 				mismatch = true
 			}
 		}
@@ -1044,7 +1113,7 @@ func settle(termsCID string, terms leg, answering []leg, report *Result, withPol
 		result.DeliveryState = "matched"
 		sent, received := map[string]bool{}, map[string]bool{}
 		for _, l := range delivered {
-			switch object(l.s["delivery"])["direction"] {
+			switch l.s.delivery.direction {
 			case "sent":
 				sent[l.kid] = true
 			case "received":
@@ -1071,7 +1140,7 @@ func settle(termsCID string, terms leg, answering []leg, report *Result, withPol
 	return result
 }
 
-func pair(termsCID string, terms map[string]interface{}, payer, payee []leg, report *Result, objects map[string][]byte, out *Settlement) {
+func pair(termsCID string, terms member, payer, payee []leg, report *Result, objects map[string][]byte, out *Settlement) {
 	// The pair the state is derived from: one payer head and one payee head
 	// under distinct keys. If every combination shares a key, it is conflated.
 	a, b := payer[0], payee[0]
@@ -1084,14 +1153,12 @@ func pair(termsCID string, terms map[string]interface{}, payer, payee []leg, rep
 		}
 	}
 	state := func(value string) *string { return &value }
-	ref := object(b.s["payment_ref"])
-	refType, _ := ref["type"].(string)
-	aType, _ := object(a.s["payment_ref"])["type"].(string)
-	receiveFee, hasFee := b.s["receive_fee"].(map[string]interface{})
-	received := object(b.s["received"])
-	if !hasFee && receiveFeeNotApplicable(refType, terms, a.s, objects) {
-		receiveFee = map[string]interface{}{"value": "0", "assetCode": received["assetCode"], "assetScale": received["assetScale"]}
-		hasFee = true
+	// Both are live observed legs, so each carries payment_ref, and the payer
+	// leg amount and the payee leg received.
+	refType, aType := b.s.paymentRef.kind, a.s.paymentRef.kind
+	received, receiveFee := *b.s.received, b.s.receiveFee
+	if receiveFee == nil && receiveFeeNotApplicable(refType, terms, a.s, objects) {
+		receiveFee = &amount{value: "0", assetCode: received.assetCode, assetScale: received.assetScale}
 	}
 	_, aKnown := PaymentRefTypes[aType]
 	_, bKnown := PaymentRefTypes[refType]
@@ -1099,19 +1166,19 @@ func pair(termsCID string, terms map[string]interface{}, payer, payee []leg, rep
 		out.PaymentState = state("unjoined")
 		return
 	}
-	if !hasFee {
+	if receiveFee == nil {
 		report.Findings = append(report.Findings, Entry{Records: []*string{b.cid}, Code: "fee_unstated"})
 		out.PaymentState = state("unjoined")
 		return
 	}
-	routingFee, hasRouting := a.s["routing_fee"].(map[string]interface{})
+	routingFee := a.s.routingFee
 	// fee_asset_differs names the leg or legs whose fee is in another asset:
 	// the payer leg for routing_fee, the payee leg for receive_fee, payer first.
 	var differ []*string
-	if hasRouting && routingFee["assetCode"] != object(a.s["amount"])["assetCode"] {
+	if routingFee != nil && routingFee.assetCode != a.s.amount.assetCode {
 		differ = append(differ, a.cid)
 	}
-	if receiveFee["assetCode"] != received["assetCode"] {
+	if receiveFee.assetCode != received.assetCode {
 		differ = append(differ, b.cid)
 	}
 	if len(differ) > 0 {
@@ -1128,13 +1195,13 @@ func pair(termsCID string, terms map[string]interface{}, payer, payee []leg, rep
 		}
 		differs = append(differs, name)
 	}
-	if !amountRuleHolds(a.s, b.s, receiveFee) {
+	if !amountRuleHolds(*a.s.amount, received, *receiveFee) {
 		add("amount")
 	}
-	if a.s["status"] != b.s["status"] {
+	if a.s.status != b.s.status {
 		add("status")
 	}
-	if !jsonEqual(normalPaymentRef(a.s["payment_ref"]), normalPaymentRef(b.s["payment_ref"])) {
+	if !samePaymentRef(*a.s.paymentRef, *b.s.paymentRef) {
 		add("payment_ref")
 	}
 	// More than one head on a side (no supersedes chain between them): each
@@ -1142,18 +1209,18 @@ func pair(termsCID string, terms map[string]interface{}, payer, payee []leg, rep
 	for _, side := range [][]leg{payer, payee} {
 		first := side[0].s
 		for _, other := range side[1:] {
-			for _, name := range amountMembers {
+			others := other.s.amounts()
+			for i, x := range first.amounts() {
 				// The same amount at another scale is the same amount (section 6).
-				x, xPresent := first[name].(map[string]interface{})
-				y, yPresent := other.s[name].(map[string]interface{})
-				if xPresent != yPresent || (xPresent && !amountsEqual(x, y)) {
+				y := others[i]
+				if (x == nil) != (y == nil) || (x != nil && !amountsEqual(*x, *y)) {
 					add("amount")
 				}
 			}
-			if first["status"] != other.s["status"] {
+			if first.status != other.s.status {
 				add("status")
 			}
-			if !jsonEqual(normalPaymentRef(other.s["payment_ref"]), normalPaymentRef(first["payment_ref"])) {
+			if !samePaymentRef(*other.s.paymentRef, *first.paymentRef) {
 				add("payment_ref")
 			}
 		}
@@ -1171,9 +1238,9 @@ func pair(termsCID string, terms map[string]interface{}, payer, payee []leg, rep
 			"note": "agreed withheld; no state of the draft applies"})
 	default:
 		out.PaymentState = state("agreed")
-		out.AgreedStatus, _ = a.s["status"].(string)
+		out.AgreedStatus = a.s.status
 		out.TermsAmount = "differs"
-		if amountsEqual(object(a.s["amount"]), object(terms["amount"])) {
+		if amountsEqual(*a.s.amount, *terms.amount) {
 			out.TermsAmount = "equal"
 		}
 	}
@@ -1212,10 +1279,10 @@ func matches(pattern *regexp.Regexp, value interface{}) bool {
 // (proleptic Gregorian leap years), hour 0-23, minute 0-59 and second 0-59
 // (no leap second).
 func utcTimeOK(value interface{}) bool {
-	if !matches(rfc3339Pattern, value) {
+	text, isString := value.(string)
+	if !isString || !rfc3339Pattern.MatchString(text) {
 		return false
 	}
-	text := value.(string)
 	field := func(from, to int) int {
 		n, _ := strconv.Atoi(text[from:to])
 		return n
@@ -1232,7 +1299,7 @@ func utcTimeOK(value interface{}) bool {
 // integer reads a JSON integer (json.Number without a fraction or exponent,
 // or a native Go integer).
 func integer(value interface{}) (int64, bool) {
-	switch value := value.(type) {
+	switch value := value.(type) { //nolint:antislop // any JSON value, or a Go integer from a caller
 	case json.Number:
 		if strings.ContainsAny(value.String(), ".eE") {
 			return 0, false
@@ -1258,7 +1325,7 @@ func jsonEqual(a, b interface{}) bool {
 		r, rok := new(big.Rat).SetString(right.String())
 		return lok && rok && l.Cmp(r) == 0
 	}
-	switch left := a.(type) {
+	switch left := a.(type) { //nolint:antislop // equality of arbitrary JSON values
 	case map[string]interface{}:
 		right, isObject := b.(map[string]interface{})
 		if !isObject || len(left) != len(right) {

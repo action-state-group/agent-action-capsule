@@ -283,7 +283,7 @@ func verifyCOSEReceipt(receipt, leaf []byte, signer receiptSigner) (COSEReceipt,
 // registrationTime reads the iat claim of a protected header's CWT claims:
 // absent when there is no claims map or no iat in it, invalid when the
 // claims are not a map or iat is not an integer from 0 to 2^53 - 1.
-func registrationTime(protected map[interface{}]interface{}) (*int64, string) {
+func registrationTime(protected map[interface{}]interface{}) (*int64, string) { //nolint:antislop // COSE header map, keyed by integer or text labels
 	raw, present := protected[uint64(labelCWTClaims)]
 	if !present {
 		return nil, ReasonIatAbsent
@@ -334,7 +334,7 @@ func checkKeyType(alg int64, key crypto.PublicKey) error {
 
 // checkCritical enforces RFC 9052 section 3.1: a crit list must be a
 // non-empty array of labels that are present and understood.
-func checkCritical(protected map[interface{}]interface{}) error {
+func checkCritical(protected map[interface{}]interface{}) error { //nolint:antislop // COSE header map, keyed by integer or text labels
 	raw, present := protected[uint64(labelCrit)]
 	if !present {
 		return nil
@@ -344,7 +344,7 @@ func checkCritical(protected map[interface{}]interface{}) error {
 		return errors.New("crit (label 2) must be a non-empty array")
 	}
 	for _, label := range labels {
-		switch label.(type) {
+		switch label.(type) { //nolint:antislop // a COSE label is an integer or text of any decoded type
 		case uint64, int64, string:
 		default:
 			return errors.New("crit lists a label that is not an integer or text")

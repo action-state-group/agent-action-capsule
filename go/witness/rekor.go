@@ -100,16 +100,16 @@ func VerifyRekorEntry(entry interface{}, checkpointCOSE []byte, checkpointKeyID 
 	if logged["kind"] != "dsse" {
 		return fmt.Errorf("entry kind %v, expected 'dsse'", logged["kind"])
 	}
-	spec, err := objectOrEmpty(logged["spec"])
+	spec, err := dsseSpecOf(logged["spec"])
 	if err != nil {
 		return err
 	}
-	payloadHash, err := objectOrEmpty(spec["payloadHash"])
+	hash, err := payloadHashOf(spec.payloadHash)
 	if err != nil {
 		return err
 	}
 	coseSum := sha256.Sum256(checkpointCOSE)
-	if payloadHash["algorithm"] != "sha256" || payloadHash["value"] != hex.EncodeToString(coseSum[:]) {
+	if hash.algorithm != "sha256" || hash.value != hex.EncodeToString(coseSum[:]) {
 		return errors.New("entry payloadHash is not this checkpoint's bytes")
 	}
 	expected, err := ed25519PEM(checkpointKeyID)
@@ -117,7 +117,7 @@ func VerifyRekorEntry(entry interface{}, checkpointCOSE []byte, checkpointKeyID 
 		return fmt.Errorf("unreadable checkpoint key: %w", err)
 	}
 	var signatures []interface{}
-	if value := spec["signatures"]; truthy(value) {
+	if value := spec.signatures; truthy(value) {
 		if signatures, isObject = value.([]interface{}); !isObject {
 			return errors.New("unreadable receipt: signatures is not a list")
 		}
@@ -152,7 +152,7 @@ func VerifyRekorEntry(entry interface{}, checkpointCOSE []byte, checkpointKeyID 
 
 // truthy is Python truthiness for a decoded JSON value.
 func truthy(value interface{}) bool {
-	switch value := value.(type) {
+	switch value := value.(type) { //nolint:antislop // Python truthiness over any decoded JSON value
 	case nil:
 		return false
 	case bool:
@@ -170,18 +170,33 @@ func truthy(value interface{}) bool {
 	return true
 }
 
-// objectOrEmpty reads Python's `value or {}` followed by a .get: a falsy
+// dsseSpec holds the members of a dsse entry's spec that are checked, each
+// still as decoded: its check decides what it may be.
+type dsseSpec struct{ payloadHash, signatures interface{} }
+
+// payloadHash holds the members of spec.payloadHash, as decoded.
+type payloadHash struct{ algorithm, value interface{} }
+
+// dsseSpecOf reads spec as Python's `value or {}` followed by a .get: a falsy
 // value is the empty object, and any other non-object is unreadable.
-func objectOrEmpty(value interface{}) (map[string]interface{}, error) {
-	if !truthy(value) {
-		return map[string]interface{}{}, nil
-	}
+func dsseSpecOf(value interface{}) (dsseSpec, error) {
 	object, isObject := value.(map[string]interface{})
-	if !isObject {
-		return nil, errors.New("unreadable receipt: expected a JSON object")
+	if !isObject && truthy(value) {
+		return dsseSpec{}, errNotAnObject
 	}
-	return object, nil
+	return dsseSpec{payloadHash: object["payloadHash"], signatures: object["signatures"]}, nil
 }
+
+// payloadHashOf reads spec.payloadHash the way dsseSpecOf reads spec.
+func payloadHashOf(value interface{}) (payloadHash, error) {
+	object, isObject := value.(map[string]interface{})
+	if !isObject && truthy(value) {
+		return payloadHash{}, errNotAnObject
+	}
+	return payloadHash{algorithm: object["algorithm"], value: object["value"]}, nil
+}
+
+var errNotAnObject = errors.New("unreadable receipt: expected a JSON object")
 
 // jsonInteger reads a JSON integer (not a float, string or boolean) exactly.
 func jsonInteger(value interface{}) (*big.Int, bool) {

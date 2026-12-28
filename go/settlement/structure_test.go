@@ -107,9 +107,9 @@ func TestWrappedContentIsCanonicalBase64URL(t *testing.T) {
 			map[string]interface{}{"type": "x402.offer", "digest_alg": "SHA-256", "digest": digest, "content": content},
 		}}
 	}
-	require.Empty(t, wrappedFailures(leg(base64.RawURLEncoding.EncodeToString(octets)), signer{}, nil))
+	require.Empty(t, wrappedFailures(readMember(leg(base64.RawURLEncoding.EncodeToString(octets))), signer{}, nil))
 	for _, bad := range []string{"aGk=", "aGl", "aG k"} {
-		require.Equal(t, []string{"wrapped_digest_mismatch"}, wrappedFailures(leg(bad), signer{}, nil), bad)
+		require.Equal(t, []string{"wrapped_digest_mismatch"}, wrappedFailures(readMember(leg(bad)), signer{}, nil), bad)
 	}
 }
 
@@ -118,9 +118,9 @@ func TestUndecodableContentMatchesNotEvenTheEmptyDigest(t *testing.T) {
 	s := map[string]interface{}{"sealer_role": "payer", "wrapped": []interface{}{
 		map[string]interface{}{"type": "x402.offer", "digest_alg": "SHA-256", "digest": hex.EncodeToString(empty[:]), "content": "a="},
 	}}
-	require.Equal(t, []string{"wrapped_digest_mismatch"}, wrappedFailures(s, signer{}, nil))
+	require.Equal(t, []string{"wrapped_digest_mismatch"}, wrappedFailures(readMember(s), signer{}, nil))
 	s["wrapped"].([]interface{})[0].(map[string]interface{})["content"] = ""
-	require.Empty(t, wrappedFailures(s, signer{}, nil), "empty content is the empty bytes")
+	require.Empty(t, wrappedFailures(readMember(s), signer{}, nil), "empty content is the empty bytes")
 }
 
 func TestRegisteredQualifiersAreStrings(t *testing.T) {
@@ -146,8 +146,8 @@ func TestWrappedResigned(t *testing.T) {
 		map[string]interface{}{"type": "x402.offer", "digest_alg": "SHA-256", "digest": digest},
 	}}
 	objects := map[string][]byte{digest: jws}
-	require.Equal(t, []string{"wrapped_resigned"}, wrappedFailures(s, signer{id: hex.EncodeToString(public)}, objects))
-	require.Empty(t, wrappedFailures(s, signer{id: hex64("a")}, objects), "another key")
+	require.Equal(t, []string{"wrapped_resigned"}, wrappedFailures(readMember(s), signer{id: hex.EncodeToString(public)}, objects))
+	require.Empty(t, wrappedFailures(readMember(s), signer{id: hex64("a")}, objects), "another key")
 	// An SD-JWT with a disclosure: only the issuer JWS before the first ~ is signed.
 	withDisclosure := append(append([]byte(nil), jws...), "WyJzYWx0IiwiYSIsMV0~"...)
 	withSum := sha256.Sum256(withDisclosure)
@@ -155,9 +155,9 @@ func TestWrappedResigned(t *testing.T) {
 	withS := map[string]interface{}{"sealer_role": "payer", "wrapped": []interface{}{
 		map[string]interface{}{"type": "x402.offer", "digest_alg": "SHA-256", "digest": withDigest},
 	}}
-	require.Equal(t, []string{"wrapped_resigned"}, wrappedFailures(withS, signer{id: hex.EncodeToString(public)}, map[string][]byte{withDigest: withDisclosure}))
-	require.Equal(t, "exact", x402Scheme([]map[string]interface{}{s}, objects), "a JWS offer's payload")
-	require.Nil(t, x402Scheme([]map[string]interface{}{s}, map[string][]byte{digest: jws[:len(jws)-1]}), "octets of another digest")
+	require.Equal(t, []string{"wrapped_resigned"}, wrappedFailures(readMember(withS), signer{id: hex.EncodeToString(public)}, map[string][]byte{withDigest: withDisclosure}))
+	require.Equal(t, "exact", x402Scheme([]member{readMember(s)}, objects), "a JWS offer's payload")
+	require.Empty(t, x402Scheme([]member{readMember(s)}, map[string][]byte{digest: jws[:len(jws)-1]}), "octets of another digest")
 }
 
 func TestX402Scheme(t *testing.T) {
@@ -167,16 +167,16 @@ func TestX402Scheme(t *testing.T) {
 	s := map[string]interface{}{"wrapped": []interface{}{
 		map[string]interface{}{"type": "x402.offer", "digest_alg": "SHA-256", "digest": digest},
 	}}
-	require.Equal(t, "exact", x402Scheme([]map[string]interface{}{s}, map[string][]byte{digest: offer}))
-	require.Nil(t, x402Scheme([]map[string]interface{}{s}, nil), "octets not held")
+	require.Equal(t, "exact", x402Scheme([]member{readMember(s)}, map[string][]byte{digest: offer}))
+	require.Empty(t, x402Scheme([]member{readMember(s)}, nil), "octets not held")
 }
 
 func TestAmountsCompareByValueAcrossScales(t *testing.T) {
 	a := map[string]interface{}{"value": "15", "assetCode": "USD", "assetScale": json.Number("1")}
 	b := map[string]interface{}{"value": "150", "assetCode": "USD", "assetScale": json.Number("2")}
-	require.True(t, amountsEqual(a, b))
+	require.True(t, amountsEqual(*readAmount(a), *readAmount(b)))
 	b["assetCode"] = "EUR"
-	require.False(t, amountsEqual(a, b))
+	require.False(t, amountsEqual(*readAmount(a), *readAmount(b)))
 	require.True(t, jsonEqual(json.Number("1"), json.Number("1.0")))
 	require.False(t, jsonEqual(json.Number("1"), "1"))
 }
@@ -224,16 +224,16 @@ func TestAmountsOfAnyLengthCompareExactly(t *testing.T) {
 		return map[string]interface{}{"value": value, "assetCode": "X", "assetScale": json.Number(scale)}
 	}
 	require.True(t, AmountOK(amount(long, "0")))
-	require.True(t, amountsEqual(amount(long, "0"), amount(long+"00", "2")))
-	require.False(t, amountsEqual(amount(long, "0"), amount(long+"01", "2")))
-	payer := map[string]interface{}{"amount": amount(long, "0")}
+	require.True(t, amountsEqual(*readAmount(amount(long, "0")), *readAmount(amount(long+"00", "2"))))
+	require.False(t, amountsEqual(*readAmount(amount(long, "0")), *readAmount(amount(long+"01", "2"))))
+	paid := *readAmount(amount(long, "0"))
 	nines := ""
 	for range 5001 {
 		nines += "9"
 	}
-	payee := map[string]interface{}{"received": amount(nines, "1")}
-	require.True(t, amountRuleHolds(payer, payee, amount("1", "1")), "10^5000 = (10^5000 - 0.1) + 0.1")
-	require.False(t, amountRuleHolds(payer, payee, amount("2", "1")))
+	received := *readAmount(amount(nines, "1"))
+	require.True(t, amountRuleHolds(paid, received, *readAmount(amount("1", "1"))), "10^5000 = (10^5000 - 0.1) + 0.1")
+	require.False(t, amountRuleHolds(paid, received, *readAmount(amount("2", "1"))))
 }
 
 func TestDeeplyNestedX402ObjectsFailCleanly(t *testing.T) {
@@ -246,7 +246,7 @@ func TestDeeplyNestedX402ObjectsFailCleanly(t *testing.T) {
 			s := map[string]interface{}{"wrapped": []interface{}{
 				map[string]interface{}{"type": kind, "digest_alg": "SHA-256", "digest": digest},
 			}}
-			require.Nil(t, x402Scheme([]map[string]interface{}{s}, map[string][]byte{digest: octets}), name+" "+kind)
+			require.Empty(t, x402Scheme([]member{readMember(s)}, map[string][]byte{digest: octets}), name+" "+kind)
 		}
 	}
 }
@@ -365,8 +365,20 @@ func mixedOrderR(t *testing.T, key ed25519.PrivateKey, message []byte) []byte {
 
 func TestEnvelopeSignatureIsHexPairs(t *testing.T) {
 	for _, bad := range []interface{}{"", " d2", "d2 84", "d", "zz", json.Number("1"), nil} {
-		key, failure := envelopeSigner(map[string]interface{}{"signature": bad}, hex64("0"), nil)
+		key, failure := envelopeSigner(bad, hex64("0"), nil)
 		require.Empty(t, key.id, bad)
 		require.Equal(t, "envelope_invalid", failure, bad)
 	}
+}
+
+// An unregistered type's own members are part of the reference compared between
+// a side's heads; no vector carries one.
+func TestUnregisteredPaymentRefMembersAreCompared(t *testing.T) {
+	ref := func(extra interface{}) paymentRef {
+		return *readMember(map[string]interface{}{"payment_ref": map[string]interface{}{"type": "x-private", "value": "1", "extra": extra}}).paymentRef
+	}
+	require.True(t, samePaymentRef(ref(json.Number("1")), ref(json.Number("1.0"))))
+	require.False(t, samePaymentRef(ref("a"), ref("b")))
+	require.False(t, samePaymentRef(ref(nil), *readMember(map[string]interface{}{
+		"payment_ref": map[string]interface{}{"type": "x-private", "value": "1"}}).paymentRef))
 }
