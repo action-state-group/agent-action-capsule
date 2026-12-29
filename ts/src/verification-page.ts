@@ -739,26 +739,21 @@ const findingNames = (findings: readonly string[]): string[] => [
 // verifier's finding so a reader can match it to a full verifier's report.
 // A proof claim whose only finding is `checkpoint_unverified` is left to the
 // checkpoint sentence.
-// Names each field whose value was not compared, and the finding.
-function uncheckedWords(findings: readonly string[]): string {
-  const named = findings.slice(0, 3).map((finding) => {
-    const [, id = "", member = ""] = finding.split(":");
-    return `the disclosed ${member} of record ${id.slice(0, 12)}…`;
-  });
-  if (findings.length > named.length)
-    named.push(`${findings.length - named.length} more`);
-  return `${named.join(", ")} (disclosure_unchecked)`;
-}
-
+// Names each field whose value was not compared, why, and the finding.
 function notComparedSentence(
   disclosures: BundleVerificationResult["disclosures"],
 ): string {
-  const found = disclosures
-    .filter((d) => d.status === "disclosure_unchecked")
-    .map((d) => `${d.status}:${d.capsuleId}:${d.member}`);
-  return found.length === 0
-    ? ""
-    : `This page did not check ${uncheckedWords(found)}.`;
+  const found = disclosures.filter((d) => d.status === "disclosure_unchecked");
+  if (found.length === 0) return "";
+  const named = found
+    .slice(0, 3)
+    .map(
+      (d) =>
+        `the disclosed ${d.member} of record ${d.capsuleId.slice(0, 12)}…, which the record seals in a form this reader does not know (\`${d.mark ?? ""}\`)`,
+    );
+  if (found.length > named.length)
+    named.push(`${found.length - named.length} more`);
+  return `This page did not check ${named.join("; ")} (disclosure_unchecked).`;
 }
 
 function notShownWords(
