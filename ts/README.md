@@ -50,7 +50,7 @@ last three throw `CllUnavailableError`. To check
 certificates and checkpoints, explicitly install a compatible CLL (0.18.x):
 
 ```bash
-npm install @action-state-group/agent-action-capsule @action-state-group/cll@0.18.0
+npm install @action-state-group/agent-action-capsule @action-state-group/cll@0.18
 ```
 
 `verifyBundle(bundle, { strict: true })` adds the strict checks of

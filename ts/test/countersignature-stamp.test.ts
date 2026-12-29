@@ -43,13 +43,13 @@ const countersigners = JSON.parse(
   testdata("countersigners.json").toString("utf8"),
 ) as Array<{ name: string; key_ids: string[] }>;
 
-// capsule-anchor's shared countersign/v1 golden vector, vendored byte for
-// byte from capsule-anchor main 4c4365f
-// (packages/tests/countersign/vectors/countersign-v1.json). The digest is
-// pinned so a local edit, or a drift from the anchor's copy, fails here.
+// The shared countersign/v1 golden vector, vendored byte for byte from
+// actionstate main (python/countersign/tests/vectors/countersign-v1.json,
+// last changed in 2f57e28f; it moved there from capsule-anchor). The digest is
+// pinned so a local edit, or a drift from that copy, fails here.
 const ANCHOR_VECTOR = "countersign-v1-anchor-golden.json";
 const ANCHOR_VECTOR_SHA256 =
-  "d057691c3e20f92b815dc47780493f83b594424d8cfb9db13f3782049b3155fb";
+  "8d4ccf3850325267c07bae3f82882185694a719ca822093ac129da11cccc0ca2";
 const anchor = fixture(ANCHOR_VECTOR) as unknown as {
   bundle: Record<string, unknown>;
   bundle_digest: string;
