@@ -231,7 +231,7 @@ def build_cases() -> list[dict]:
                 {**retention_ref, "digest": "5" * 64,
                  "retention": {"declarant": "did:example:archive", "not_retained_after": "2030-01-01T00:00:00Z"}},
                 {**retention_ref, "digest": "6" * 64,
-                 "retention": {"declarant": "", "retained_until": "2027-01-01T00:00:00Z",
+                 "retention": {"declarant": "https://archive.example", "retained_until": "2027-01-01T00:00:00Z",
                                "not_retained_after": "2030-01-01T00:00:00Z", "x_note": "ours"}},
             ],
         }),

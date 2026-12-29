@@ -176,9 +176,9 @@ type VerificationResult struct {
 	CapsuleID *string           // recomputed capsule_id, nil if not computable
 	// DeclaredRetention is what the record says a named party undertakes about
 	// how long a cited item is kept, as carried (§5.5.5). The verifier checked
-	// its form only, never that the promise is or will be kept. One per
-	// references entry with a well-formed retention object; a malformed one is
-	// in Findings instead.
+	// only that each value is a string, never that the promise is or will be
+	// kept. One per references entry with a well-formed retention object; a
+	// malformed one is in Findings instead.
 	DeclaredRetention []DeclaredRetention
 }
 

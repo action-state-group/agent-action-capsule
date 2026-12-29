@@ -1,5 +1,5 @@
 {
-  "capsule_id_recomputed": "281a0dec5a0fe3ed10738e37c1621d0609b132674ff5e029f16f7cb3563a3cef",
+  "capsule_id_recomputed": "cb1c76fd1266753812bb5a37884fe4140bbe7dd2717a10a280bf5403acc8c76c",
   "declared_retention": [
     {
       "declarant": "ACME-CO",
@@ -12,7 +12,7 @@
       "reference": 2
     },
     {
-      "declarant": "",
+      "declarant": "https://archive.example",
       "not_retained_after": "2030-01-01T00:00:00Z",
       "reference": 3,
       "retained_until": "2027-01-01T00:00:00Z"

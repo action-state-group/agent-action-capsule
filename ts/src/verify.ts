@@ -54,11 +54,11 @@ export interface VerificationResult {
   readonly capsuleId?: string;
   /**
    * What the record says a named party undertakes about how long a cited item
-   * is kept, as carried (§5.5.5). The verifier checked its form only, never
-   * that the promise is or will be kept. One per `references` entry with a
-   * well-formed `retention` object; a malformed one is in `findings`
-   * instead. Left out when there is none, where the other libraries give an
-   * empty list.
+   * is kept, as carried (§5.5.5). The verifier checked only that each value is
+   * a string, never that the promise is or will be kept. One per `references`
+   * entry with a well-formed `retention` object; a malformed one is in
+   * `findings` instead. Left out when there is none, where the other libraries
+   * give an empty list.
    */
   readonly declaredRetention?: readonly DeclaredRetention[];
 }

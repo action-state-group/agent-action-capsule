@@ -193,13 +193,13 @@ class VerificationResult:
     assurance: dict[str, Any] = field(default_factory=dict)
     capsule_id: str | None = None
     # What the record says a named party undertakes about how long a cited item
-    # is kept, as carried (§5.5.5). The verifier checked its form only, never
-    # that the promise is or will be kept. One entry per references[] entry with
-    # a well-formed retention object: its position as "reference", and the
-    # declarant, retained_until and not_retained_after it has. A malformed one is
-    # in findings instead, and a member the draft does not name is left out. The
-    # strings are the record's own, control characters included: escape them
-    # before you print them.
+    # is kept, as carried (§5.5.5). The verifier checked only that each value
+    # is a string, never that the promise is or will be kept. One entry per
+    # references[] entry with a well-formed retention object: its position as
+    # "reference", and the declarant, retained_until and not_retained_after it
+    # has. A malformed one is in findings instead, and a member the draft does
+    # not name is left out. The strings are the record's own, control
+    # characters included: escape them before you print them.
     declared_retention: list[dict[str, Any]] = field(default_factory=list)
 
     @property
