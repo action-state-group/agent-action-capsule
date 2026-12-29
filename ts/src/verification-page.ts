@@ -756,7 +756,8 @@ function notShownWords(
 ): string {
   const records = strictRecords.length;
   const names = findingNames(claim.findings);
-  if (claim.name === "disclosures") return uncheckedWords(claim.findings);
+  // Named by its own sentence, whatever the verdict.
+  if (claim.name === "disclosures") return "";
   if (claim.name === "checkpoint")
     return names.includes("checkpoint_signature_absent")
       ? "the checkpoint signature, because the checkpoint is not signed (checkpoint_signature_absent)"
@@ -1011,7 +1012,10 @@ function bannerWords(
             ];
             if (words.length > 0) return words.join("; ");
           }
-          return `${CLAIM_WORDS[entry.name]} (${findingNames(entry.findings).join(", ")})`;
+          const findings = entry.findings.filter(
+            (f) => !f.startsWith("disclosure_unchecked:"),
+          );
+          return `${CLAIM_WORDS[entry.name]} (${findingNames(findings).join(", ")})`;
         });
       // Only the receipts that failed, counted; one not checked is not a
       // failure.
@@ -1056,11 +1060,11 @@ function bannerWords(
         sentences.push(`What failed: ${named.join("; ")}.`);
     }
   }
-  // With no strict verdict no claim names an unchecked value: say it here.
+  // Beside any verdict, name each value that was not compared.
   const notCompared = verification.disclosures.filter(
     (d) => d.status === "disclosure_unchecked",
   );
-  if (strict === undefined && notCompared.length > 0)
+  if (notCompared.length > 0)
     sentences.push(
       `This page did not check ${uncheckedWords(notCompared.map((d) => `${d.status}:${d.capsuleId}:${d.member}`))}.`,
     );

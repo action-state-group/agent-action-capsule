@@ -66,10 +66,9 @@ describe("the page's disclosures line", () => {
     expect(verified.strict.verdict).toBe(verdict);
     expect(bundleVerified(verified)).toBe(false);
     expect(bundleDrawable(verified)).toBe(drawn);
-    if (!drawn) return;
     const context = await buildVerifiedBundleContext(bundle);
     const banner = verificationBanner(context, []);
-    expect(banner.state).not.toBe("failed");
+    expect(banner.state === "failed").toBe(!drawn);
     const text = JSON.stringify(banner);
     expect(text).toContain("the disclosed agent_input of record ");
     expect(text).toContain("(disclosure_unchecked)");
