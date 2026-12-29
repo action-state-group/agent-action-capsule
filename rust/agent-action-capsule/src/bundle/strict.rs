@@ -448,6 +448,14 @@ fn verify_strict_inner(
             "disclosures",
             if failed.is_empty() {
                 ClaimResult::pass()
+            } else if base.disclosures.iter().all(|d| {
+                d.status == disclosure::MATCH
+                    || d.status == "withheld"
+                    || d.status == disclosure::UNCHECKED
+            }) {
+                // Under a commitment mark this reader does not know the value
+                // was not compared: something not shown, not a failure.
+                ClaimResult::withheld(failed)
             } else {
                 ClaimResult::fail(failed)
             },

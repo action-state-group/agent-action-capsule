@@ -16,6 +16,8 @@ func Marked(capsule interface{}, member string) bool {
 	return marked
 }
 
+// The mark is the member as encoding/json.Unmarshal left it: any JSON value,
+// so a mark that is not a string still counts as present and unknown.
 func commitmentMark(capsule interface{}, member string) (interface{}, bool) {
 	current, _ := capsule.(map[string]interface{})
 	attestation, _ := current["model_attestation"].(map[string]interface{})

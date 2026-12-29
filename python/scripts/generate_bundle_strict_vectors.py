@@ -976,6 +976,35 @@ def build_cases() -> list[dict]:
          "checkpoint_authenticated": True, "signer_matches_checkpoint": False},
     ))
 
+    marked_records = [dict(r) for r in base_records]
+    marked_records[2] = signed(capsule("strict-3", model_attestation={"compute_attestation": {
+        "agent_input_digest": digest, "agent_input_commitment": "salted-pair/2", "agent_output_digest": digest}}))
+    marked = bundle_over(marked_records)
+    marked_id = marked_records[2]["capsule_id"]
+    marked["disclosures"] = {marked_id: {"agent_input": payload}}
+    cases.append(case(
+        "neg-disclosure-unchecked",
+        "A disclosed member under a commitment mark this reader does not know: not compared, so not VALID, and "
+        "nothing failed.",
+        marked,
+        {"verdict": "INCOMPLETE", "claims": claims(
+            disclosures=claim("withheld", f"disclosure_unchecked:{marked_id}:agent_input")),
+         "witnesses": ABSENT, "records": records_expect(marked),
+         "checkpoint_authenticated": True, "signer_matches_checkpoint": False},
+    ))
+    mixed = copy.deepcopy(marked)
+    mixed["disclosures"][marked_id]["agent_output"] = {"question": "edited"}
+    cases.append(case(
+        "neg-disclosure-unchecked-with-mismatch",
+        "The same unchecked member beside a member that does not match: the failed check decides.",
+        mixed,
+        {"verdict": "INVALID", "claims": claims(
+            disclosures=claim("fail", f"disclosure_unchecked:{marked_id}:agent_input",
+                              f"disclosure_mismatch:{marked_id}:agent_output")),
+         "witnesses": ABSENT, "records": records_expect(mixed),
+         "checkpoint_authenticated": True, "signer_matches_checkpoint": False},
+    ))
+
     duplicate = copy.deepcopy(base)
     duplicate["records"].append(copy.deepcopy(base["records"][2]))
     dup_records = records_expect(duplicate)

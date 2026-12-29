@@ -40,6 +40,7 @@ from .disclosure_envelope import (
     MATCH,
     MISMATCH,
     NO_COMMITTED_DIGEST,
+    UNCHECKED as DISCLOSURE_UNCHECKED,
     _commitment_finding,
     _committed_digest,
 )
@@ -658,7 +659,13 @@ def _apply_strict(
             for d in result.disclosures
             if d.status not in (MATCH, "withheld")
         )
-        result.disclosure_claim = ClaimResult("fail" if failed else "pass", failed)
+        # A value under a commitment mark this reader does not know was not
+        # compared: something not shown, unless something also failed.
+        status = "pass"
+        if failed:
+            only_unchecked = all(d.status in (MATCH, "withheld", DISCLOSURE_UNCHECKED) for d in result.disclosures)
+            status = "withheld" if only_unchecked else "fail"
+        result.disclosure_claim = ClaimResult(status, failed)
 
     status, findings, receipts = verify_witness_receipts(
         stated.get("witnesses"), signed if authenticated else None, cose if authenticated else None, directory

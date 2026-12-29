@@ -1,7 +1,14 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { verifyBundle } from "../src/bundle.js";
-import { buildVerificationPageModel } from "../src/verification-page.js";
+import { buildVerifiedBundleContext, verifyBundle } from "../src/bundle.js";
+import {
+  buildVerificationPageModel,
+  bundleDrawable,
+  bundleVerified,
+  verificationBanner,
+} from "../src/verification-page.js";
 import { sealEvidenceBundle } from "./helpers/sealed-bundle.js";
 
 const pair = { salt: "000102030405060708090a0b0c0d0e0f", value: "yes" };
@@ -42,6 +49,30 @@ describe("the page's disclosures line", () => {
     expect(model.checkLists.notChecked).toContain("disclosures");
     expect(model.checkLists.failed).not.toContain("disclosures");
     expect(lists).toContain("disclosures");
+  });
+
+  it.each([
+    ["neg-disclosure-unchecked", "INCOMPLETE", true],
+    ["neg-disclosure-unchecked-with-mismatch", "INVALID", false],
+  ])("strict %s is %s, drawn %s, never a pass", async (id, verdict, drawn) => {
+    const { cases } = JSON.parse(
+      readFileSync(
+        resolve(__dirname, "../../vectors/bundle/strict/vectors.json"),
+        "utf8",
+      ),
+    ) as { cases: { id: string; bundle: unknown }[] };
+    const bundle = cases.find((c) => c.id === id)!.bundle;
+    const verified = await verifyBundle(bundle, { strict: true });
+    expect(verified.strict.verdict).toBe(verdict);
+    expect(bundleVerified(verified)).toBe(false);
+    expect(bundleDrawable(verified)).toBe(drawn);
+    if (!drawn) return;
+    const context = await buildVerifiedBundleContext(bundle);
+    const banner = verificationBanner(context, []);
+    expect(banner.state).not.toBe("failed");
+    const text = JSON.stringify(banner);
+    expect(text).toContain("the disclosed agent_input of record ");
+    expect(text).toContain("(disclosure_unchecked)");
   });
 
   it("is checked under the mark this reader knows", async () => {

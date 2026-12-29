@@ -336,7 +336,14 @@ export function bundleVerified(result: BundleVerificationResult): boolean {
  * {@link bundleVerified} or the strict verdict. It is Go's `bundle.Drawable`.
  */
 export function bundleDrawable(result: BundleVerificationResult): boolean {
-  return bundleVerified(overStatedCheckpoint(result)) || showsNoHistory(result);
+  // An unchecked value is never returned; the records are still shown.
+  const shown = {
+    ...result,
+    disclosures: result.disclosures.filter(
+      (disclosure) => disclosure.status !== "disclosure_unchecked",
+    ),
+  };
+  return bundleVerified(overStatedCheckpoint(shown)) || showsNoHistory(shown);
 }
 
 /**
@@ -732,12 +739,24 @@ const findingNames = (findings: readonly string[]): string[] => [
 // verifier's finding so a reader can match it to a full verifier's report.
 // A proof claim whose only finding is `checkpoint_unverified` is left to the
 // checkpoint sentence.
+// Names each field whose value was not compared, and the finding.
+function uncheckedWords(findings: readonly string[]): string {
+  const named = findings.slice(0, 3).map((finding) => {
+    const [, id = "", member = ""] = finding.split(":");
+    return `the disclosed ${member} of record ${id.slice(0, 12)}…`;
+  });
+  if (findings.length > named.length)
+    named.push(`${findings.length - named.length} more`);
+  return `${named.join(", ")} (disclosure_unchecked)`;
+}
+
 function notShownWords(
   claim: StrictClaim,
   strictRecords: readonly StrictRecordResult[],
 ): string {
   const records = strictRecords.length;
   const names = findingNames(claim.findings);
+  if (claim.name === "disclosures") return uncheckedWords(claim.findings);
   if (claim.name === "checkpoint")
     return names.includes("checkpoint_signature_absent")
       ? "the checkpoint signature, because the checkpoint is not signed (checkpoint_signature_absent)"
@@ -1037,6 +1056,14 @@ function bannerWords(
         sentences.push(`What failed: ${named.join("; ")}.`);
     }
   }
+  // With no strict verdict no claim names an unchecked value: say it here.
+  const notCompared = verification.disclosures.filter(
+    (d) => d.status === "disclosure_unchecked",
+  );
+  if (strict === undefined && notCompared.length > 0)
+    sentences.push(
+      `This page did not check ${uncheckedWords(notCompared.map((d) => `${d.status}:${d.capsuleId}:${d.member}`))}.`,
+    );
   // The proof claims as this page read them: the strict ones, or the plain
   // ones where no strict verdict was reached.
   const proofs: readonly (readonly [

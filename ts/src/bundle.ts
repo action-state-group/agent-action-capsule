@@ -420,6 +420,10 @@ export class Ed25519UnavailableError extends Error {
 }
 type Bundle = Record<string, unknown>;
 const pass = (): ClaimResult => ({ status: "pass", findings: [] });
+const withheld = (...findings: string[]): ClaimResult => ({
+  status: "withheld",
+  findings,
+});
 const fail = (...findings: string[]): ClaimResult => ({
   status: "fail",
   findings,
@@ -1008,9 +1012,21 @@ async function strict(
     const failed = plain.disclosures
       .filter((d) => d.status !== DISCLOSURE_MATCH && d.status !== "withheld")
       .map((d) => `${d.status}:${d.capsuleId}:${d.member}`);
+    // A value under a commitment mark this reader does not know was not
+    // compared: something not shown, unless something also failed.
+    const onlyUnchecked = plain.disclosures.every(
+      (d) =>
+        d.status === DISCLOSURE_MATCH ||
+        d.status === "withheld" ||
+        d.status === DISCLOSURE_UNCHECKED,
+    );
     claims.push({
       name: "disclosures",
-      ...(failed.length ? fail(...failed) : pass()),
+      ...(failed.length === 0
+        ? pass()
+        : onlyUnchecked
+          ? withheld(...failed)
+          : fail(...failed)),
     });
   }
 

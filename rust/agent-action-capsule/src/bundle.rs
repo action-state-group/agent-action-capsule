@@ -113,6 +113,12 @@ impl ClaimResult {
             findings: Vec::new(),
         }
     }
+    pub(crate) fn withheld(findings: Vec<String>) -> Self {
+        ClaimResult {
+            status: "withheld".to_string(),
+            findings,
+        }
+    }
     fn fail(findings: Vec<String>) -> Self {
         ClaimResult {
             status: "fail".to_string(),

@@ -187,8 +187,9 @@ verifier's claims, with two changes:
 
 **`disclosures`.** When the Bundle carries `disclosures`, the claim lists
 `<status>:<capsule_id>:<member>` for each disclosure result whose status is
-neither `disclosure_match` nor `withheld`, in the plain verifier's order. Any
-such finding fails the claim; otherwise it passes.
+neither `disclosure_match` nor `withheld`, in the plain verifier's order. It
+passes with no finding; it is `withheld` when every finding is
+`disclosure_unchecked`; any other finding fails it.
 
 **`signer_matches_checkpoint`.** When the checkpoint is authenticated and
 there is a record, this states whether every record's `key_id` is the signed
@@ -440,6 +441,8 @@ checkpoint is signed by another, the log key.
 | `neg-checkpoint-prev-root-null` | the JSON copy says `prev_root: null` for a first checkpoint | INVALID |
 | `pos-disclosure-matches` | a disclosed member that matches its committed digest | VALID |
 | `neg-disclosure-mismatch` | a disclosed member that does not | INVALID |
+| `neg-disclosure-unchecked` | a disclosed member under an unknown commitment mark | INCOMPLETE |
+| `neg-disclosure-unchecked-with-mismatch` | the same beside a mismatched member | INVALID |
 | `neg-not-an-evidence-bundle-v2` | `bundle_kind` is `evidence-bundle/v1` | INVALID |
 | `pos-witness-cll` | a `cll` receipt under the directory's key, grade `mmr-verified` | VALID, witnesses pass |
 | `pos-witness-cll-no-directory` | the same with no directory | VALID, witnesses withheld |
