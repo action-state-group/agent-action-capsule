@@ -8,6 +8,11 @@
 # release made with GITHUB_TOKEN would not trigger the publisher's `release`
 # event, so the dispatch is what starts it; the publisher's own guard and
 # environment tag rule still decide whether anything uploads.
+#
+# The crates depend on each other (evidence-request, then agent-action-capsule,
+# then evidence-result), and a publish dry run fails while the crate it needs is
+# not on crates.io. So crates are started in that order, each after those
+# already started answer on crates.io (#1247).
 # See RELEASING.md.
 name: Release · Tag
 
@@ -43,6 +48,13 @@ jobs:
           if [ ! -s "$RUNNER_TEMP/released.txt" ]; then
             echo "No package version changed."; exit 0
           fi
+          # Everything else first, then the crates in dependency order.
+          awk '{ r = 0 }
+               $1 == "crates/evidence-request" { r = 1 }
+               $1 == "crates/agent-action-capsule" { r = 2 }
+               $1 == "crates/evidence-result" { r = 3 }
+               { print r, $0 }' "$RUNNER_TEMP/released.txt" | sort -s -n -k1,1 | cut -d' ' -f2- > "$RUNNER_TEMP/ordered.txt"
+          started=""  # the crate dispatched last, as <name>/<version>
           while read -r package version tag workflow; do
             python .github/release.py check "$package" "$tag" --commit "$GITHUB_SHA"
             if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
@@ -58,7 +70,20 @@ jobs:
               gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" "${prerelease[@]}" \
                 --notes "$package $version. See CHANGELOG.md."
             fi
+            if [[ "$package" == crates/* && -n "$started" ]]; then
+              # Up to 30 minutes. Past that the dispatch goes ahead: its dry run
+              # says what is missing and can be run again.
+              found=""
+              for _ in $(seq 60); do
+                if curl -sfo /dev/null -A "release workflow of $GITHUB_REPOSITORY" "https://crates.io/api/v1/crates/$started"; then
+                  found=yes; break
+                fi
+                sleep 30
+              done
+              [ -n "$found" ] || echo "::warning::$started is not on crates.io yet; dispatching $tag anyway"
+            fi
             # The full ref, so a branch named like the tag cannot take the run.
             gh workflow run "$workflow" --ref "refs/tags/$tag"
             echo "Tagged $tag and dispatched $workflow." >> "$GITHUB_STEP_SUMMARY"
-          done < "$RUNNER_TEMP/released.txt"
+            if [[ "$package" == crates/* ]]; then started="${package#crates/}/$version"; fi
+          done < "$RUNNER_TEMP/ordered.txt"
