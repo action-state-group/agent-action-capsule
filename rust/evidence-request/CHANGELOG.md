@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-## evidence-request 0.15.1 — 2026-12-28
+## evidence-request 0.16.0 — 2026-12-28
 
-- With the `cll` feature, requires `checkpointed-local-log` `>=0.19.0, <0.20` (was `>=0.18.0, <0.20`), as `agent-action-capsule` 0.27.0 does: one checkpoint could get two verdicts by installed version. A caller that passes this crate a `TrustedKey` of `checkpointed-local-log` 0.18 moves to 0.19 with it.
+- **Breaking.** With the `cll` feature it requires `checkpointed-local-log` `>=0.19.0, <0.20` (was `>=0.18.0, <0.20`), as `agent-action-capsule` 0.27.0 does: one checkpoint could get two verdicts by installed version. The crate re-exports its `TrustedKey`, so a caller that passes this crate a `TrustedKey` of `checkpointed-local-log` 0.18 moves to 0.19 with it.
 
 ## 0.15.0 — 2026-12-28
 
