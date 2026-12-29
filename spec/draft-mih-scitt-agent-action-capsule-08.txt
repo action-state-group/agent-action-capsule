@@ -117,8 +117,8 @@ Internet-Draft            Agent Action Capsules            December 2026
    9.  Extensibility . . . . . . . . . . . . . . . . . . . . . . . .  53
      9.1.  Namespacing convention  . . . . . . . . . . . . . . . . .  53
      9.2.  Selective Disclosure  . . . . . . . . . . . . . . . . . .  54
-   10. Related Work  . . . . . . . . . . . . . . . . . . . . . . . .  54
-   11. Future Work . . . . . . . . . . . . . . . . . . . . . . . . .  56
+   10. Related Work  . . . . . . . . . . . . . . . . . . . . . . . .  55
+   11. Future Work . . . . . . . . . . . . . . . . . . . . . . . . .  57
    12. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  57
      12.1.  New registries . . . . . . . . . . . . . . . . . . . . .  57
      12.2.  No new registry  . . . . . . . . . . . . . . . . . . . .  60
@@ -127,7 +127,7 @@ Internet-Draft            Agent Action Capsules            December 2026
      13.1.  Agent Action Capsule reference implementations . . . . .  64
      13.2.  scitt-cose . . . . . . . . . . . . . . . . . . . . . . .  65
      13.3.  capsule-anchor . . . . . . . . . . . . . . . . . . . . .  65
-     13.4.  checkpointed-local-log . . . . . . . . . . . . . . . . .  65
+     13.4.  checkpointed-local-log . . . . . . . . . . . . . . . . .  66
      13.5.  cose-deterministic-encodings . . . . . . . . . . . . . .  66
    14. Security Considerations . . . . . . . . . . . . . . . . . . .  67
    15. Privacy Considerations  . . . . . . . . . . . . . . . . . . .  69
@@ -141,11 +141,11 @@ Internet-Draft            Agent Action Capsules            December 2026
    Appendix B.  Changes from
            draft-mih-scitt-agent-action-capsule-06 . . . . . . . . .  76
    Appendix C.  Changes from
-           draft-mih-scitt-agent-action-capsule-05 . . . . . . . . .  78
+           draft-mih-scitt-agent-action-capsule-05 . . . . . . . . .  77
    Appendix D.  Changes from
            draft-mih-scitt-agent-action-capsule-04 . . . . . . . . .  79
-   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  81
-   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  81
+   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  80
+   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  80
 
 1.  Introduction
 
@@ -2923,8 +2923,7 @@ Internet-Draft            Agent Action Capsules            December 2026
    deterministic check is not verification.
 
    Constraint id, check_type, and method values are lowercase snake_case
-   categories.  New values follow the namespacing convention of
-   Section 9.1.
+   categories that the producer names (Section 9.1).
 
 8.2.  Class 2 verification
 
@@ -2954,14 +2953,15 @@ Internet-Draft            Agent Action Capsules            December 2026
 9.1.  Namespacing convention
 
    Three vocabularies are deliberately not registry-governed —
-   constraint id/check_type, compliance.framework_tags, and
+   constraint id, check_type, and method; compliance.framework_tags; and
    assurance.sources[].kind — because their value space is producer-
-   local by nature.  Bare names (no namespace separator) are reserved
-   for the values seeded in this document; any party introducing a new
-   value MUST namespace it with a URI or reverse-DNS prefix (for
-   example, com.example.margin_floor).  A bare, unseeded name is non-
-   conforming for a producer; a verifier still treats it as
-   informational.
+   local by nature.
+
+
+
+
+
+
 
 
 
@@ -2969,6 +2969,19 @@ Mih                       Expires 22 June 2027                 [Page 53]
 
 Internet-Draft            Agent Action Capsules            December 2026
 
+
+   Constraint id, check_type, and method values are the producer's own:
+   this document seeds and reserves none, and a producer MAY use a bare
+   name (no namespace separator).  Equal names in two producers'
+   Capsules do not show that they mean the same check.  A producer that
+   wants a name of its own can prefix it with a URI or reverse-DNS name
+   (for example, com.example.margin_floor).
+
+   For compliance.framework_tags and assurance.sources[].kind, bare
+   names are reserved for the values seeded in this document; any party
+   introducing a new value MUST namespace it with a URI or reverse-DNS
+   prefix.  A bare, unseeded name is non-conforming for a producer; a
+   verifier still treats it as informational.
 
 9.2.  Selective Disclosure
 
@@ -3006,6 +3019,13 @@ Internet-Draft            Agent Action Capsules            December 2026
    conformance claim or verification behavior is defined for it in this
    document.
 
+
+
+Mih                       Expires 22 June 2027                 [Page 54]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
 10.  Related Work
 
    Several active individual drafts address adjacent evidence problems
@@ -3018,14 +3038,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    framework that authorizes agent capability invocations before
    dispatch through signed policy envelopes and per-hop attestations;
    like Permits it governs whether an action may proceed (may),
-
-
-
-Mih                       Expires 22 June 2027                 [Page 54]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
    complementary to this profile's record of what occurred (did).
    [I-D.emirdag-scitt-ai-agent-execution] defines
    AgentInteractionRecords signed by an agent operator and registered
@@ -3062,6 +3074,14 @@ Internet-Draft            Agent Action Capsules            December 2026
    each party holds proof of the other's commitment — over a SCITT-
    neutral anchor, with an explicit disposition vocabulary (executed,
    blocked, denied, timeout, errored, deferred, expired, escalated) that
+
+
+
+Mih                       Expires 22 June 2027                 [Page 55]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
    distinguishes outcome categories rather than receiver attestation
    alone.  The companion Internet-Draft
    [I-D.mih-agent-bilateral-attestation] profiles the two-party
@@ -3074,14 +3094,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    [ERC8004] defines on-chain identity, reputation, and validation
    registries for AI agents on a public blockchain.  This profile
    differs in that payload content is content-private — only digests and
-
-
-
-Mih                       Expires 22 June 2027                 [Page 55]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
    timestamps are anchored, never payloads or PII — and the transparency
    log is off-chain-anchorable to any conforming SCITT service,
    separating conduct evidence from the on-chain content-public
@@ -3119,6 +3131,13 @@ Internet-Draft            Agent Action Capsules            December 2026
    contemporaneity and completeness for every record in the log,
    whatever its type.  This profile does not require it.
 
+
+
+Mih                       Expires 22 June 2027                 [Page 56]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
 11.  Future Work
 
    The companion Internet-Draft [I-D.mih-agent-bilateral-attestation]
@@ -3130,14 +3149,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    SCITT Transparency Service, so a third party trusting neither
    signatory can verify the record end-to-end.  Statement-type and
    verdict-class values reserved in this document for that extension are
-
-
-
-Mih                       Expires 22 June 2027                 [Page 56]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
    governed by the registries in Section 12.
 
    The companion Internet-Draft
@@ -3175,6 +3186,14 @@ Internet-Draft            Agent Action Capsules            December 2026
    implementer can read.  Accordingly, for each registry the designated
    expert approves a registration when (1) the citing specification
    defines the value's semantics precisely enough that two independent
+
+
+
+Mih                       Expires 22 June 2027                 [Page 57]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
    implementations would apply it identically — for verdict_class,
    including its dispatch consequence and its effect_mode pairing under
    Section 5.5.2; (2) the value's meaning is not already expressible by
@@ -3185,14 +3204,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    unregistered values as informational and MUST NOT reject a Capsule
    for carrying one.  Registration governs shared meaning, never
    acceptance.
-
-
-
-
-Mih                       Expires 22 June 2027                 [Page 57]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
 
    Initial contents are the seeded values of this document, verbatim:
 
@@ -3231,6 +3242,14 @@ Internet-Draft            Agent Action Capsules            December 2026
        serving host's runtime reported the completion through its
        lifecycle channel, and the producer observed that report, not the
        effect boundary.  The registry definition carries the grade-floor
+
+
+
+Mih                       Expires 22 June 2027                 [Page 58]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
        invariant of Section 5.3 — an unregistered or unrecognized value
        is graded no stronger than runtime_claimed; unknown never grades
        up — and the planned carve of Section 5.3: with effect.status:
@@ -3240,15 +3259,6 @@ Internet-Draft            Agent Action Capsules            December 2026
        example, independent sensor confirmation of a claimed effect, or
        hardware- or TEE-anchored execution; a registration states where
        its grade sits relative to the seeded values.
-
-
-
-
-
-Mih                       Expires 22 June 2027                 [Page 58]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
 
    6.  "chain.relation" registry (Section 5.5.4): follows, confirms,
        supersedes, epoch_opens, duplicates.  Designated-expert guidance:
@@ -3288,6 +3298,14 @@ Internet-Draft            Agent Action Capsules            December 2026
        independently witnessed timestamp supporting a provenance_mode
        block's source_asserted_at claim (Section 5.4.3), and is the only
        citation this profile permits to raise provenance_mode.time_rung
+
+
+
+Mih                       Expires 22 June 2027                 [Page 59]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
        from self_attested to witnessed. counterparty_half cites the
        counterparty's already-sealed half of a two-party exchange,
        received and held by the citing node (Section 5.5.5); it is a
@@ -3298,14 +3316,6 @@ Internet-Draft            Agent Action Capsules            December 2026
        foreign half is carried solely by the references entry.
        counterparty_inclusion cites, by digest, a counterparty's
        inclusion proof and covering checkpoint (and the checkpoint's
-
-
-
-Mih                       Expires 22 June 2027                 [Page 59]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
        receipt when witnessed) for a half the citing node already holds,
        stored as held artifacts; the citing Capsule chains to its own
        head via follows and never mutates the earlier counterparty_half
@@ -3326,9 +3336,9 @@ Internet-Draft            Agent Action Capsules            December 2026
       algorithm registry; algorithm identifiers are those of the
       existing IANA "COSE Algorithms" registry ([RFC9053]).
 
-   *  Constraint id/check_type, compliance.framework_tags, and
-      assurance.sources[].kind: no registry; governed by the namespacing
-      convention of Section 9.1.
+   *  Constraint id, check_type, and method, compliance.framework_tags,
+      and assurance.sources[].kind: no registry; governed by the
+      namespacing convention of Section 9.1.
 
    *  Producer Envelopes use only existing COSE header labels alg,
       content type, and kid.  This document requests no new COSE header
@@ -3345,6 +3355,13 @@ Internet-Draft            Agent Action Capsules            December 2026
    one, because a COSE text content type is a bare type/subtype
    (Section 3.1 of [RFC9052]).
 
+
+
+Mih                       Expires 22 June 2027                 [Page 60]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
    Agent Action Capsule media type:
 
    *  Type name: application
@@ -3354,13 +3371,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    *  Required parameters: N/A
 
    *  Optional parameters: N/A
-
-
-
-Mih                       Expires 22 June 2027                 [Page 60]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
 
    *  Encoding considerations: binary; the representation is JSON
       ([RFC8259]) as defined in this document.
@@ -3401,6 +3411,13 @@ Internet-Draft            Agent Action Capsules            December 2026
 
    *  Type name: application
 
+
+
+Mih                       Expires 22 June 2027                 [Page 61]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
    *  Subtype name: agent-action-capsule-id
 
    *  Required parameters: N/A
@@ -3410,13 +3427,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    *  Encoding considerations: binary; exactly 32 octets containing the
       raw SHA-256 Capsule ID represented in Capsule JSON as 64 lowercase
       hexadecimal characters.
-
-
-
-Mih                       Expires 22 June 2027                 [Page 61]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
 
    *  Security considerations: see Section 14 of this document.
 
@@ -3456,6 +3466,14 @@ Internet-Draft            Agent Action Capsules            December 2026
 
    *  Required parameters: N/A
 
+
+
+
+Mih                       Expires 22 June 2027                 [Page 62]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
    *  Optional parameters: N/A
 
    *  Encoding considerations: binary; exactly 48 octets containing the
@@ -3466,13 +3484,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    *  Security considerations: see Section 14 of this document.
 
    *  Interoperability considerations: see this document.
-
-
-
-Mih                       Expires 22 June 2027                 [Page 62]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
 
    *  Published specification: this document (and its successors).
 
@@ -3511,6 +3522,14 @@ Internet-Draft            Agent Action Capsules            December 2026
    Internet-Draft, and is based on a proposal described in [RFC7942].
    The description of implementations in this section is intended to
    assist the IETF in its decision processes in progressing drafts to
+
+
+
+Mih                       Expires 22 June 2027                 [Page 63]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
    RFCs.  Please note that the listing of any individual implementation
    here does not imply endorsement by the IETF.  Furthermore, no effort
    has been spent to verify the information presented here that was
@@ -3522,14 +3541,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    According to [RFC7942], "this will allow reviewers and working groups
    to assign due consideration to documents that have the benefit of
    running code, which may serve as evidence of valuable experimentation
-
-
-
-Mih                       Expires 22 June 2027                 [Page 63]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
    and feedback that have made the implemented protocols more mature.
    It is up to the individual working groups to use this information as
    they see fit".
@@ -3567,6 +3578,14 @@ Internet-Draft            Agent Action Capsules            December 2026
    Contact:  https://github.com/action-state-group/agent-action-capsule/
       issues
 
+
+
+
+Mih                       Expires 22 June 2027                 [Page 64]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
    Conformance vectors:  Capsules (https://github.com/action-state-
       group/agent-action-capsule/tree/main/vectors/capsule), provenance
       mode (https://github.com/action-state-group/agent-action-
@@ -3577,14 +3596,6 @@ Internet-Draft            Agent Action Capsules            December 2026
       capsule/tree/main/vectors/json-nesting) and cross-language checks
       (https://github.com/action-state-group/agent-action-
       capsule/tree/main/vectors/cross-language).
-
-
-
-
-Mih                       Expires 22 June 2027                 [Page 64]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
 
 13.2.  scitt-cose
 
@@ -3623,6 +3634,14 @@ Internet-Draft            Agent Action Capsules            December 2026
    Level of maturity:  Pre-1.0 releases; the public instance is operated
       by the organization above.
 
+
+
+
+Mih                       Expires 22 June 2027                 [Page 65]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
    Coverage:  Registration of a Capsule ID (Section 3).
 
    Licensing:  Apache-2.0.
@@ -3634,14 +3653,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    Organization:  Action State Group, Inc.
 
    Implementation:  https://github.com/action-state-group/checkpointed-
-
-
-
-Mih                       Expires 22 June 2027                 [Page 65]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
       local-log, implementations of
       [I-D.mih-scitt-checkpointed-local-log] in Python (release 0.9.0),
       Go (release 0.4.0), TypeScript (release 0.4.0) and Rust (release
@@ -3680,6 +3691,13 @@ Internet-Draft            Agent Action Capsules            December 2026
 
    Coverage:  That draft's deterministic-encodings header parameter.
 
+
+
+Mih                       Expires 22 June 2027                 [Page 66]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
    Licensing:  BSD-3-Clause for the code; the draft text is under BCP
       78.
 
@@ -3688,15 +3706,6 @@ Internet-Draft            Agent Action Capsules            December 2026
 
    Test vectors:  https://github.com/action-state-group/cose-
       deterministic-encodings/blob/main/vectors/vectors.json
-
-
-
-
-
-Mih                       Expires 22 June 2027                 [Page 66]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
 
 14.  Security Considerations
 
@@ -3729,15 +3738,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    receipts.  A verifier reports the tier it actually verified and never
    upgrades a claim it could not check.
 
-   The honest human-in-the-loop flag (Section 5.5) is itself security-
-   relevant: it prevents a policy auto-approval from being presented as
-   human oversight.  The invariant — human_disposed: true requires
-   approver: "human" — is structurally guaranteed: a conforming producer
-   cannot construct a Capsule that violates it, so the combination
-   simply does not arise in well-formed records, and the claim is
-   falsifiable from the record alone.  A verifier consuming non-
-   constructor-produced bytes SHOULD assert the invariant defensively
-   against hand-crafted input (Section 6).
 
 
 
@@ -3753,6 +3753,16 @@ Mih                       Expires 22 June 2027                 [Page 67]
 
 Internet-Draft            Agent Action Capsules            December 2026
 
+
+   The honest human-in-the-loop flag (Section 5.5) is itself security-
+   relevant: it prevents a policy auto-approval from being presented as
+   human oversight.  The invariant — human_disposed: true requires
+   approver: "human" — is structurally guaranteed: a conforming producer
+   cannot construct a Capsule that violates it, so the combination
+   simply does not arise in well-formed records, and the claim is
+   falsifiable from the record alone.  A verifier consuming non-
+   constructor-produced bytes SHOULD assert the invariant defensively
+   against hand-crafted input (Section 6).
 
    The low-entropy digest leakage risk — that a digest over a small
    enumeration, short identifier, or bounded value space is recoverable
@@ -3778,13 +3788,12 @@ Internet-Draft            Agent Action Capsules            December 2026
    by digest in the Capsule payload, preserving the verifier's
    disinterest — the verifier checks the binding without trusting the
    producer's claim about upstream systems it cannot observe.  This
-   profile partially addresses the grounding dimension via the
-   value_grounded constraint (Section 8.1), which checks that a quoted
-   value matches its cited source, and via model_attestation
-   (Section 5.1), which constrains the emitter identity.  The remaining
-   input-integrity surface is out of scope for this profile and is
-   addressed by composing a dedicated input-integrity mechanism
-   upstream.
+   profile partially addresses the grounding dimension where a producer
+   records a constraint (Section 8.1) that checks that a quoted value
+   matches its cited source, and via model_attestation (Section 5.1),
+   which constrains the emitter identity.  The remaining input-integrity
+   surface is out of scope for this profile and is addressed by
+   composing a dedicated input-integrity mechanism upstream.
 
    Capsule identity is stable across signing-key rotation.  The operator
    and developer fields in the Capsule payload (Section 5.1) are plain
@@ -3793,15 +3802,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    does not change the Capsule ID.  A verifier accumulating long-horizon
    history SHOULD correlate Capsules by payload operator and, when
    present, epoch_id (Section 5.2), then apply its own authorization
-   policy to each authenticated envelope key.  A producer SHOULD treat a
-   key rotation that coincides with a configuration change as an epoch
-   boundary (Section 5.2.2).  See also Section 15 of this document for
-   the data-admission tiers that govern which runtime context fields MAY
-   enter a Capsule, including the consequence of the low-entropy digest
-   caveat above for end-user identity fields.
-
-
-
 
 
 
@@ -3809,6 +3809,13 @@ Mih                       Expires 22 June 2027                 [Page 68]
 
 Internet-Draft            Agent Action Capsules            December 2026
 
+
+   policy to each authenticated envelope key.  A producer SHOULD treat a
+   key rotation that coincides with a configuration change as an epoch
+   boundary (Section 5.2.2).  See also Section 15 of this document for
+   the data-admission tiers that govern which runtime context fields MAY
+   enter a Capsule, including the consequence of the low-entropy digest
+   caveat above for end-user identity fields.
 
    Signer authorization is caller-policy territory, not Capsule or
    envelope cryptography.  The raw public key in an Ed25519 kid, and the
@@ -3847,17 +3854,10 @@ Internet-Draft            Agent Action Capsules            December 2026
        model (Section 9.2): the Capsule carries only a digest; content
        is held under deployment controls and disclosed selectively.
 
-
-
-
-
-
-
-
-
-
-
-
+   3.  *Never-enters* — end-user identity (session identifiers, user
+       identifiers, account handles) and secrets/credentials (tokens,
+       keys) MUST NOT enter a Capsule, in clear or as a digest.
+       Critical: hashing is not anonymization for low-entropy
 
 
 
@@ -3866,10 +3866,6 @@ Mih                       Expires 22 June 2027                 [Page 69]
 Internet-Draft            Agent Action Capsules            December 2026
 
 
-   3.  *Never-enters* — end-user identity (session identifiers, user
-       identifiers, account handles) and secrets/credentials (tokens,
-       keys) MUST NOT enter a Capsule, in clear or as a digest.
-       Critical: hashing is not anonymization for low-entropy
        identifiers.  Session and user identifiers and similar low-
        entropy values are recoverable by dictionary attack against their
        digest (see also Section 14).  Therefore a digest of such an
@@ -3912,6 +3908,10 @@ Internet-Draft            Agent Action Capsules            December 2026
               DOI 10.17487/RFC2119, March 1997,
               <https://www.rfc-editor.org/rfc/rfc2119>.
 
+   [RFC3339]  Klyne, G. and C. Newman, "Date and Time on the Internet:
+              Timestamps", RFC 3339, DOI 10.17487/RFC3339, July 2002,
+              <https://www.rfc-editor.org/rfc/rfc3339>.
+
 
 
 
@@ -3921,10 +3921,6 @@ Mih                       Expires 22 June 2027                 [Page 70]
 
 Internet-Draft            Agent Action Capsules            December 2026
 
-
-   [RFC3339]  Klyne, G. and C. Newman, "Date and Time on the Internet:
-              Timestamps", RFC 3339, DOI 10.17487/RFC3339, July 2002,
-              <https://www.rfc-editor.org/rfc/rfc3339>.
 
    [RFC6838]  Freed, N., Klensin, J., and T. Hansen, "Media Type
               Specifications and Registration Procedures", BCP 13,
@@ -3969,7 +3965,11 @@ Internet-Draft            Agent Action Capsules            December 2026
               DOI 10.17487/RFC9679, December 2024,
               <https://www.rfc-editor.org/rfc/rfc9679>.
 
-
+   [RFC9943]  Birkholz, H., Delignat-Lavaud, A., Fournet, C., Deshpande,
+              Y., and S. Lasker, "An Architecture for Trustworthy and
+              Transparent Digital Supply Chains", RFC 9943,
+              DOI 10.17487/RFC9943, June 2026,
+              <https://www.rfc-editor.org/rfc/rfc9943>.
 
 
 
@@ -3977,12 +3977,6 @@ Mih                       Expires 22 June 2027                 [Page 71]
 
 Internet-Draft            Agent Action Capsules            December 2026
 
-
-   [RFC9943]  Birkholz, H., Delignat-Lavaud, A., Fournet, C., Deshpande,
-              Y., and S. Lasker, "An Architecture for Trustworthy and
-              Transparent Digital Supply Chains", RFC 9943,
-              DOI 10.17487/RFC9943, June 2026,
-              <https://www.rfc-editor.org/rfc/rfc9943>.
 
    [RFC9964]  Prorock, M. and O. Steele, "ML-DSA for JSON Object Signing
               and Encryption (JOSE) and CBOR Object Signing and
@@ -4021,19 +4015,6 @@ Internet-Draft            Agent Action Capsules            December 2026
               <https://datatracker.ietf.org/doc/html/draft-ietf-scitt-
               receipts-ccf-profile-08>.
 
-
-
-
-
-
-
-
-
-Mih                       Expires 22 June 2027                 [Page 72]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
    [I-D.ietf-scitt-scrapi]
               Birkholz, H., Geater, J., and A. Delignat-Lavaud, "Supply
               Chain Integrity, Transparency, and Trust (SCITT) Reference
@@ -4045,6 +4026,14 @@ Internet-Draft            Agent Action Capsules            December 2026
    [I-D.ietf-spice-sd-cwt]
               Prorock, M., Steele, O., Birkholz, H., and R. Mahy,
               "Selective Disclosure CBOR Web Tokens (SD-CWT)", Work in
+
+
+
+Mih                       Expires 22 June 2027                 [Page 72]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
               Progress, Internet-Draft, draft-ietf-spice-sd-cwt-09, 30
               October 2026, <https://datatracker.ietf.org/doc/html/
               draft-ietf-spice-sd-cwt-09>.
@@ -4082,14 +4071,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    [I-D.mih-agent-bilateral-attestation]
               Mih, S., "Bilateral Attestation of Cross-Organization
               Agent Actions", Work in Progress, Internet-Draft, draft-
-
-
-
-Mih                       Expires 22 June 2027                 [Page 73]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
               mih-agent-bilateral-attestation-03, 28 October 2026,
               <https://datatracker.ietf.org/doc/html/draft-mih-agent-
               bilateral-attestation-03>.
@@ -4101,6 +4082,13 @@ Internet-Draft            Agent Action Capsules            December 2026
               accountability-composition-02, 2 November 2026,
               <https://datatracker.ietf.org/doc/html/draft-mih-sato-
               agent-accountability-composition-02>.
+
+
+
+Mih                       Expires 22 June 2027                 [Page 73]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
 
    [I-D.mih-scitt-agent-action-capsule-sel-disc]
               Mih, S., "Selective Disclosure Profile for Agent Action
@@ -4138,6 +4126,18 @@ Internet-Draft            Agent Action Capsules            December 2026
               <https://datatracker.ietf.org/doc/html/draft-noa-scitt-ai-
               agent-receipt-01>.
 
+   [I-D.rampalli-scitt-capsule-provenance-binding]
+              Rampalli, K., "SCITT Capsule Provenance Binding", Work in
+              Progress, Internet-Draft, draft-rampalli-scitt-capsule-
+              provenance-binding, n.d.,
+              <https://datatracker.ietf.org/doc/html/draft-rampalli-
+              scitt-capsule-provenance-binding>.
+
+
+
+
+
+
 
 
 
@@ -4145,13 +4145,6 @@ Mih                       Expires 22 June 2027                 [Page 74]
 
 Internet-Draft            Agent Action Capsules            December 2026
 
-
-   [I-D.rampalli-scitt-capsule-provenance-binding]
-              Rampalli, K., "SCITT Capsule Provenance Binding", Work in
-              Progress, Internet-Draft, draft-rampalli-scitt-capsule-
-              provenance-binding, n.d.,
-              <https://datatracker.ietf.org/doc/html/draft-rampalli-
-              scitt-capsule-provenance-binding>.
 
    [I-D.sato-soos-gar]
               Sato, "The Governance Audit Record (GAR) for Agentic AI
@@ -4195,17 +4188,19 @@ Internet-Draft            Agent Action Capsules            December 2026
               DOI 10.17487/RFC9864, October 2025,
               <https://www.rfc-editor.org/rfc/rfc9864>.
 
+   [RFC9901]  Fett, D., Yasuda, K., and B. Campbell, "Selective
+              Disclosure for JSON Web Tokens", RFC 9901,
+              DOI 10.17487/RFC9901, November 2025,
+              <https://www.rfc-editor.org/rfc/rfc9901>.
+
+
+
 
 
 Mih                       Expires 22 June 2027                 [Page 75]
 
 Internet-Draft            Agent Action Capsules            December 2026
 
-
-   [RFC9901]  Fett, D., Yasuda, K., and B. Campbell, "Selective
-              Disclosure for JSON Web Tokens", RFC 9901,
-              DOI 10.17487/RFC9901, November 2025,
-              <https://www.rfc-editor.org/rfc/rfc9901>.
 
    [RFC9942]  Steele, O., Birkholz, H., Delignat-Lavaud, A., and C.
               Fournet, "CBOR Object Signing and Encryption (COSE)
@@ -4240,16 +4235,21 @@ Appendix A.  Changes from draft-mih-scitt-agent-action-capsule-07
       caller.  In -07, check 6 said only that a missing parent is a
       failure.
 
+   *  Constraint names: bare names are no longer reserved for constraint
+      id, check_type, and method; the values are the producer's own
+      (Section 9.1). -07 made a bare name this document does not seed
+      non-conforming for a producer, and gave no list of seeded names.
+      The name value_grounded, used once in the text, is gone.  A
+      Capsule that conforms to -07 in this respect still conforms.
+
 Appendix B.  Changes from draft-mih-scitt-agent-action-capsule-06
 
    This appendix is non-normative.  RFC Editor: please remove this
    appendix before publication.
 
-
-
-
-
-
+   *  Producer Envelope algorithms: alg is a value of the IANA COSE
+      Algorithms registry, and a verifier implements EdDSA with Ed25519
+      (-8), ML-DSA-65 (-49), and ML-DSA-87 (-50) [RFC9964].  A signer
 
 
 
@@ -4258,9 +4258,6 @@ Mih                       Expires 22 June 2027                 [Page 76]
 Internet-Draft            Agent Action Capsules            December 2026
 
 
-   *  Producer Envelope algorithms: alg is a value of the IANA COSE
-      Algorithms registry, and a verifier implements EdDSA with Ed25519
-      (-8), ML-DSA-65 (-49), and ML-DSA-87 (-50) [RFC9964].  A signer
       SHOULD use -49 for a new key; that default is this document's
       choice.  The signature length follows alg (Section 3.1,
       Section 3.1.1).
@@ -4305,7 +4302,10 @@ Internet-Draft            Agent Action Capsules            December 2026
       unchanged and spec_version stays the same; a Capsule carrying a
       non-string top-level decision_id now fails check 1.
 
+Appendix C.  Changes from draft-mih-scitt-agent-action-capsule-05
 
+   This appendix is non-normative.  RFC Editor: please remove this
+   appendix before publication.
 
 
 
@@ -4313,11 +4313,6 @@ Mih                       Expires 22 June 2027                 [Page 77]
 
 Internet-Draft            Agent Action Capsules            December 2026
 
-
-Appendix C.  Changes from draft-mih-scitt-agent-action-capsule-05
-
-   This appendix is non-normative.  RFC Editor: please remove this
-   appendix before publication.
 
    *  Implementation Status: added (Section 13), following RFC 7942.
 
@@ -4357,19 +4352,6 @@ Appendix C.  Changes from draft-mih-scitt-agent-action-capsule-05
       the chain parent only under type agent-action-capsule with SHA-256
       (Section 5.5.5).
 
-
-
-
-
-
-
-
-
-Mih                       Expires 22 June 2027                 [Page 78]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
    *  Verifier reporting: a fail-closed format or canonicalization
       declaration still reports the other checks and the derived modes;
       a verifier given no store reports the store-level chain checks as
@@ -4380,6 +4362,13 @@ Internet-Draft            Agent Action Capsules            December 2026
    *  A Capsule on every verdict: the requirement binds the producer and
       is not checkable from held Capsules; a blocked Capsule cannot
       carry an attested observer of the gate (Section 5.5.3).
+
+
+
+Mih                       Expires 22 June 2027                 [Page 78]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
 
    *  Deferral binding: a Capsule chained supersedes to an open item, or
       to an expired one, carries the parent's action_id; an executing
@@ -4418,14 +4407,6 @@ Appendix D.  Changes from draft-mih-scitt-agent-action-capsule-04
       UTF8(JCS(value)) for the whole value, with JCS sorting applied
       recursively and no member allow-list, replacer, or key filtering
       at any depth (Section 2). capsule_id is computed after removing
-
-
-
-Mih                       Expires 22 June 2027                 [Page 79]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
       local-only signature and key_id envelope fields and capsule_id,
       with references participating (Section 5.1).
       log_coordinates.leaf_index is a JSON integer holding the zero-
@@ -4437,6 +4418,13 @@ Internet-Draft            Agent Action Capsules            December 2026
       contemporaneous from backfilled records, with the duplicates
       chain.relation, the corroborates_source_time citation_purpose, and
       Class 1 check 9 (Section 5.4.3, Section 6).
+
+
+
+Mih                       Expires 22 June 2027                 [Page 79]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
 
    *  New registrations: chain.relation follows, the bare next-link
       (Section 5.5.4); citation_purpose ran_under, with its grade non-
@@ -4471,17 +4459,6 @@ Internet-Draft            Agent Action Capsules            December 2026
       [I-D.ietf-scitt-scrapi] and [RFC8392] are cited where already
       relied on.
 
-
-
-
-
-
-
-Mih                       Expires 22 June 2027                 [Page 80]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
 Acknowledgments
 
    The author thanks the reviewers and contributors who shaped the
@@ -4497,7 +4474,30 @@ Author's Address
 
    Steven Mih
    Action State Group, Inc.
+
+
+
+Mih                       Expires 22 June 2027                 [Page 80]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
    Email: spec@actionstate.ai
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

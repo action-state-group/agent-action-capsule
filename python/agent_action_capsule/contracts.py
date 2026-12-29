@@ -518,7 +518,7 @@ class ConstraintRecord:
     evidence_digest: str | None = None
 
     def __post_init__(self) -> None:
-        # A bare name has the seeded names' form; a namespaced one has its own (§8.1).
+        # A bare name is snake_case; a namespaced one has the form of its prefix (§8.1).
         for name in ("id", "check_type", "method"):
             v = getattr(self, name)
             if (name == "id" or v is not None) and (not isinstance(v, str) or not _CONSTRAINT_NAME.fullmatch(v)):

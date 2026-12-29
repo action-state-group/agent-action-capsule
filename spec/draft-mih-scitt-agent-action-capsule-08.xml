@@ -2096,8 +2096,7 @@ NOT re-prompt a model to make a check pass, and a verifier MUST NOT
 re-prompt a model to "re-check" one: re-running a non-deterministic check
 is not verification.</t>
         <t>Constraint <tt>id</tt>, <tt>check_type</tt>, and <tt>method</tt> values are lowercase
-snake_case categories. New values follow the namespacing convention of
-<xref target="namespacing"/>.</t>
+snake_case categories that the producer names (<xref target="namespacing"/>).</t>
       </section>
       <section anchor="class2">
         <name>Class 2 verification</name>
@@ -2129,13 +2128,20 @@ a future format version or a separate carrying structure.</t>
       <section anchor="namespacing">
         <name>Namespacing convention</name>
         <t>Three vocabularies are deliberately not registry-governed — constraint
-<tt>id</tt>/<tt>check_type</tt>, <tt>compliance.framework_tags</tt>, and
+<tt>id</tt>, <tt>check_type</tt>, and <tt>method</tt>; <tt>compliance.framework_tags</tt>; and
 <tt>assurance.sources[].kind</tt> — because their value space is producer-local
-by nature. Bare names (no namespace separator) are reserved for the
-values seeded in this document; any party introducing a new value MUST
-namespace it with a URI or reverse-DNS prefix (for example,
-<tt>com.example.margin_floor</tt>). A bare, unseeded name is non-conforming for
-a producer; a verifier still treats it as informational.</t>
+by nature.</t>
+        <t>Constraint <tt>id</tt>, <tt>check_type</tt>, and <tt>method</tt> values are the producer's own:
+this document seeds and reserves none, and a producer MAY use a bare name
+(no namespace separator). Equal names in two producers' Capsules do not
+show that they mean the same check. A producer that wants a name of its
+own can prefix it with a URI or reverse-DNS name (for example,
+<tt>com.example.margin_floor</tt>).</t>
+        <t>For <tt>compliance.framework_tags</tt> and <tt>assurance.sources[].kind</tt>, bare names
+are reserved for the values seeded in this document; any party introducing
+a new value MUST namespace it with a URI or reverse-DNS prefix. A bare,
+unseeded name is non-conforming for a producer; a verifier still treats it
+as informational.</t>
       </section>
       <section anchor="selectivedisclosure">
         <name>Selective Disclosure</name>
@@ -2424,8 +2430,8 @@ registry; algorithm identifiers are those of the existing IANA "COSE
 Algorithms" registry (<xref target="RFC9053"/>).</t>
           </li>
           <li>
-            <t>Constraint <tt>id</tt>/<tt>check_type</tt>, <tt>compliance.framework_tags</tt>, and
-<tt>assurance.sources[].kind</tt>: no registry; governed by the namespacing
+            <t>Constraint <tt>id</tt>, <tt>check_type</tt>, and <tt>method</tt>, <tt>compliance.framework_tags</tt>,
+and <tt>assurance.sources[].kind</tt>: no registry; governed by the namespacing
 convention of <xref target="namespacing"/>.</t>
           </li>
           <li>
@@ -2906,7 +2912,7 @@ memory provenance attestation) MAY reference it by digest in the Capsule
 payload, preserving the verifier's disinterest — the verifier checks the
 binding without trusting the producer's claim about upstream systems it
 cannot observe. This profile partially addresses the grounding dimension
-via the <tt>value_grounded</tt> constraint (<xref target="constraints"/>), which checks that
+where a producer records a constraint (<xref target="constraints"/>) that checks that
 a quoted value matches its cited source, and via <tt>model_attestation</tt>
 (<xref target="identity"/>), which constrains the emitter identity. The remaining
 input-integrity surface is out of scope for this profile and is addressed
@@ -3864,7 +3870,7 @@ disclosure of JSON Web Token (JWT) claims.</t>
         </reference>
       </references>
     </references>
-    <?line 2538?>
+    <?line 2546?>
 
 <section anchor="changes-from-07">
       <name>Changes from draft-mih-scitt-agent-action-capsule-07</name>
@@ -3890,6 +3896,14 @@ a parent to pass. A parent held only as a Capsule that does not recompute
 to the named identifier is a failure; one the store also names by a bare
 identifier is accepted as asserted by the caller. In -07, check 6 said
 only that a missing parent is a failure.</t>
+        </li>
+        <li>
+          <t>Constraint names: bare names are no longer reserved for constraint <tt>id</tt>,
+<tt>check_type</tt>, and <tt>method</tt>; the values are the producer's own
+(<xref target="namespacing"/>). -07 made a bare name this document does not seed
+non-conforming for a producer, and gave no list of seeded names. The
+name <tt>value_grounded</tt>, used once in the text, is gone. A Capsule that
+conforms to -07 in this respect still conforms.</t>
         </li>
       </ul>
     </section>
