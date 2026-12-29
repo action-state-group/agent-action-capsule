@@ -100,6 +100,38 @@ fn pq_record_corpus() {
     }
 }
 
+/// `vectors/cnsa-sha384/envelope/`: this crate does not implement the CNSA 2.0
+/// profile, so it refuses the SHA-384 content type (Signature algorithms), whatever
+/// Capsule ID it is given.
+#[test]
+fn cnsa_envelope_corpus() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../vectors/cnsa-sha384/envelope/vectors.json");
+    let corpus: Value = serde_json::from_slice(&std::fs::read(path).expect("read")).expect("json");
+    let cases = corpus["cases"].as_array().expect("cases");
+    assert_eq!(cases.len(), 8);
+    let codes = |case: &Value, data: &[u8]| -> Vec<String> {
+        let id = case["capsule_id"].as_str().expect("capsule_id");
+        let result = verify_with_keys(id, data, &keys_of(case));
+        result.findings.into_iter().map(|f| f.code).collect()
+    };
+    for case in cases {
+        let envelope = hex::decode(case["envelope"].as_str().expect("envelope")).expect("hex");
+        let want = if case["name"] == "sha384-under-sha256-content-type" {
+            "capsule_id_malformed"
+        } else {
+            "envelope_content_type_mismatch"
+        };
+        assert_eq!(codes(case, &envelope), [want], "{}", case["name"]);
+    }
+    // What is no such envelope is refused for the Capsule ID.
+    let mut envelope = hex::decode(cases[0]["envelope"].as_str().expect("envelope")).expect("hex");
+    let cut = &envelope[..envelope.len() - 1];
+    assert_eq!(codes(&cases[0], cut), ["capsule_id_malformed"]);
+    envelope.resize(envelope.len() + 70_000, 0);
+    assert_eq!(codes(&cases[0], &envelope), ["capsule_id_malformed"]);
+}
+
 /// `vectors/cnsa-sha384/record/`: this crate does not implement the CNSA 2.0
 /// profile, so a signed record that declares a `digest_alg` is invalid.
 #[test]

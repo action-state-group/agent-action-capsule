@@ -1,5 +1,5 @@
 import { asJsonObject as object, type ParsedJson } from "./json.js";
-import type { Finding } from "./verify.js";
+import type { DeclaredRetention, Finding } from "./verify.js";
 
 /**
  * Artifact types this document declares (§5.5.5 Shape): a Capsule, named by its
@@ -107,6 +107,27 @@ function retentionFindings(
       `${path} MUST carry retained_until or not_retained_after (§5.5.5)`,
       1,
     );
+}
+
+/** `VerificationResult.declaredRetention` of `capsule`. */
+export function declaredRetention(
+  capsule: Record<string, ParsedJson>,
+): DeclaredRetention[] {
+  if (capsule.format_version !== "4" || !Array.isArray(capsule.references))
+    return [];
+  return capsule.references.flatMap((raw, reference) => {
+    const retention = object(object(raw)?.retention);
+    if (retention === undefined) return [];
+    let wellFormed = true;
+    retentionFindings(retention, "", () => {
+      wellFormed = false;
+    });
+    if (!wellFormed) return [];
+    const members = RETENTION_STRING_MEMBERS.filter((field) =>
+      Object.hasOwn(retention, field),
+    ).map((field) => [field, retention[field]]);
+    return [{ reference, ...Object.fromEntries(members) }];
+  });
 }
 
 export function referenceFindings(

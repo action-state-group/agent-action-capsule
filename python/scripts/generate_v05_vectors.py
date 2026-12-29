@@ -304,6 +304,7 @@ def expected_for(description: str, capsule: dict) -> dict:
         "provenance": PROVENANCE,
         "ok": res.ok,
         "derived": res.assurance,
+        **({"declared_retention": res.declared_retention} if res.declared_retention else {}),
         "capsule_id_recomputed": res.capsule_id,
         "findings": [
             {"check": f.check, "severity": f.severity, "code": f.code, "detail": f.detail} for f in res.findings

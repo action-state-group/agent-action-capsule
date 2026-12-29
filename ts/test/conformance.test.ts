@@ -50,6 +50,7 @@ describe("complete upstream AAC corpus", () => {
         capsule_id_recomputed?: string;
         exception?: string | null;
         derived?: Record<string, string>;
+        declared_retention?: unknown[];
         findings?: PinnedFinding[];
         results?: Array<{
           ok: boolean;
@@ -102,6 +103,7 @@ describe("complete upstream AAC corpus", () => {
         expected.capsule_id_recomputed ?? null,
       );
       expect(actual.assurance).toEqual(expected.derived);
+      expect(actual.declaredRetention).toEqual(expected.declared_retention);
       expect(pinned(actual.findings)).toEqual(pinned(expected.findings ?? []));
       // An effect_mode overclaim names the mode the result carries.
       for (const finding of actual.findings)

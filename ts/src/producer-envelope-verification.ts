@@ -318,6 +318,44 @@ export function envelopeHeader(
   }
 }
 
+/** The parts of an envelope; throws on any other bytes. */
+function decodeEnvelope(data: Uint8Array) {
+  const reader = new Reader(data);
+  if (reader.byte() !== 0xd2 || reader.length(4) !== 4)
+    throw new SyntaxError(
+      "top-level value MUST be tagged COSE_Sign1 with four array elements",
+    );
+  const protectedBytes = reader.bytes();
+  if (reader.byte() !== 0xa0)
+    throw new SyntaxError("unprotected header MUST be an empty map");
+  const payload = reader.bytes();
+  const signature = reader.bytes();
+  if (reader.offset !== data.length)
+    throw new SyntaxError("trailing CBOR data");
+  return {
+    protectedBytes,
+    protectedHeaders: protectedHeaderMap(protectedBytes),
+    payload,
+    signature,
+  };
+}
+
+/**
+ * Whether `data` is an envelope under the SHA-384 content type (the CNSA 2.0
+ * profile, which this package does not implement). It is refused for that, not
+ * for the length of the Capsule ID it is checked against.
+ */
+function isSha384Envelope(data: Uint8Array): boolean {
+  if (data.length > MAX_ENVELOPE_BYTES) return false;
+  try {
+    return (
+      decodeEnvelope(data).protectedHeaders.get(3n) === `${CONTENT_TYPE}-sha384`
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Verify an attached AAC Producer Envelope with platform WebCrypto, as the Go
  * verifier `envelope.VerifyWithKeys` does. EdDSA (-8) verifies under the raw
@@ -344,11 +382,18 @@ export async function verifyProducerEnvelope(
     findings: [{ code, detail }],
     capsuleId,
   });
-  if (!hex64.test(capsuleId))
-    return fail(
-      "capsule_id_malformed",
-      "capsule_id MUST be 64 lowercase hexadecimal characters",
+  const wrongContentType = () =>
+    fail(
+      "envelope_content_type_mismatch",
+      `protected content type MUST be ${CONTENT_TYPE}`,
     );
+  if (!hex64.test(capsuleId))
+    return isSha384Envelope(data)
+      ? wrongContentType()
+      : fail(
+          "capsule_id_malformed",
+          "capsule_id MUST be 64 lowercase hexadecimal characters",
+        );
   if (data.length > MAX_ENVELOPE_BYTES)
     return fail(
       "envelope_too_large",
@@ -358,19 +403,8 @@ export async function verifyProducerEnvelope(
   // read after awaits, so the caller reusing the buffer must not change them.
   data = Uint8Array.from(data);
   try {
-    const reader = new Reader(data);
-    if (reader.byte() !== 0xd2 || reader.length(4) !== 4)
-      throw new SyntaxError(
-        "top-level value MUST be tagged COSE_Sign1 with four array elements",
-      );
-    const protectedBytes = reader.bytes();
-    if (reader.byte() !== 0xa0)
-      throw new SyntaxError("unprotected header MUST be an empty map");
-    const payload = reader.bytes();
-    const signature = reader.bytes();
-    if (reader.offset !== data.length)
-      throw new SyntaxError("trailing CBOR data");
-    const protectedHeaders = protectedHeaderMap(protectedBytes);
+    const { protectedBytes, protectedHeaders, payload, signature } =
+      decodeEnvelope(data);
     // Same order as Go and Python, so one malformed header yields one code.
     const algorithmItem = protectedHeaders.get(1n);
     const alg =
@@ -383,11 +417,7 @@ export async function verifyProducerEnvelope(
         "envelope_algorithm_mismatch",
         "protected alg (label 1) MUST be EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50)",
       );
-    if (protectedHeaders.get(3n) !== CONTENT_TYPE)
-      return fail(
-        "envelope_content_type_mismatch",
-        `protected content type MUST be ${CONTENT_TYPE}`,
-      );
+    if (protectedHeaders.get(3n) !== CONTENT_TYPE) return wrongContentType();
     const kid = protectedHeaders.get(4n);
     if (!(kid instanceof Uint8Array) || !algSpec.kidSizes.includes(kid.length))
       return fail("envelope_kid_invalid", KID_RULES.get(alg)!);

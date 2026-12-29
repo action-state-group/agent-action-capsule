@@ -5,7 +5,7 @@
 //! authenticates their inclusion proofs.
 
 use crate::registries::Registries;
-use crate::verify::{mkf, Finding};
+use crate::verify::{mkf, DeclaredRetention, Finding};
 use serde_json::{Map, Value};
 
 /// Artifact types this document declares (§5.5.5 Shape): a Capsule, named by
@@ -89,6 +89,33 @@ fn retention_findings(raw: &Value, path: &str, findings: &mut Vec<Finding>) {
             "error",
         ));
     }
+}
+
+/// `VerificationResult::declared_retention` of `capsule`.
+pub(crate) fn declared_retention(capsule: &Map<String, Value>) -> Vec<DeclaredRetention> {
+    if capsule.get("format_version").and_then(Value::as_str) != Some("4") {
+        return Vec::new();
+    }
+    let refs = capsule.get("references").and_then(Value::as_array);
+    refs.into_iter()
+        .flatten()
+        .enumerate()
+        .filter_map(|(reference, entry)| {
+            let retention = entry.as_object()?.get("retention")?;
+            let mut findings = Vec::new();
+            retention_findings(retention, "", &mut findings);
+            if !findings.is_empty() {
+                return None;
+            }
+            let member = |name: &str| Some(retention.get(name)?.as_str()?.to_string());
+            Some(DeclaredRetention {
+                reference,
+                declarant: member("declarant")?,
+                retained_until: member("retained_until"),
+                not_retained_after: member("not_retained_after"),
+            })
+        })
+        .collect()
 }
 
 /// Findings for `references[]`, tagged with checks 1, 6 and 8.

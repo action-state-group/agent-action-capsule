@@ -29,6 +29,9 @@ SHA-256 value records the exact canonical string in `canonical_preimages`.
 - `capsule_id_recomputed`: SHA-256 over the selected canonical preimage, or
   null when format/canonicalization selection fails closed or the input is not
   canonicalizable.
+- `declared_retention`, when present: what each `references` entry with a
+  well-formed `retention` object declares, as carried. An implementation's
+  result must hold the same, and nothing where the member is absent.
 - `code` and `detail`: stable diagnostic labels and explanatory text.
 - `canonical_preimages.capsule_id`, when present on a single-Capsule case: the
   exact RFC 8785 text of the Capsule without `capsule_id` and the local-only

@@ -49,6 +49,39 @@ func retentionFindings(raw interface{}, path string, add func(code, detail strin
 	}
 }
 
+// declaredRetention is VerificationResult.DeclaredRetention of capsule.
+func declaredRetention(capsule map[string]interface{}) []DeclaredRetention {
+	if capsule["format_version"] != "4" {
+		return nil
+	}
+	var declared []DeclaredRetention
+	refs, _ := capsule["references"].([]interface{})
+	for i, rawRef := range refs {
+		ref, _ := rawRef.(map[string]interface{})
+		retention, _ := ref["retention"].(map[string]interface{})
+		if retention == nil {
+			continue
+		}
+		wellFormed := true
+		retentionFindings(retention, "", func(string, string, int, string) { wellFormed = false })
+		if !wellFormed {
+			continue
+		}
+		bound := func(name string) *string {
+			if value, present := retention[name].(string); present {
+				return &value
+			}
+			return nil
+		}
+		declarant, _ := retention["declarant"].(string)
+		declared = append(declared, DeclaredRetention{
+			Reference: i, Declarant: declarant,
+			RetainedUntil: bound("retained_until"), NotRetainedAfter: bound("not_retained_after"),
+		})
+	}
+	return declared
+}
+
 // digestFormError says what a typed digest of an artifact type this document
 // declares lacks: the length its digest_alg fixes, in lower-case hex. It is
 // empty for a foreign type, and for a digest_alg this document does not

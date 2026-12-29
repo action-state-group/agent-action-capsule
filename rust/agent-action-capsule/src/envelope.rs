@@ -91,7 +91,16 @@ pub fn verify_with_keys(
         }],
         ..result.clone()
     };
+    let wrong_content_type = || {
+        fail(
+            "envelope_content_type_mismatch",
+            format!("protected content type (label 3) MUST be {CONTENT_TYPE:?}"),
+        )
+    };
     if !is_hex64(capsule_id) {
+        if is_sha384_envelope(data) {
+            return wrong_content_type();
+        }
         return fail(
             "capsule_id_malformed",
             "capsule_id MUST be 64 lowercase hexadecimal characters".into(),
@@ -129,10 +138,7 @@ pub fn verify_with_keys(
         );
     };
     if !matches!(header(3), Some(Item::Text(ct)) if ct == CONTENT_TYPE) {
-        return fail(
-            "envelope_content_type_mismatch",
-            format!("protected content type (label 3) MUST be {CONTENT_TYPE:?}"),
-        );
+        return wrong_content_type();
     }
     let kid: &[u8] = match header(4) {
         Some(Item::Bytes(kid)) if kid_length_valid(alg, kid.len()) => kid,
@@ -271,6 +277,19 @@ struct Envelope {
     protected: Vec<(i128, Item)>,
     payload: Vec<u8>,
     signature: Vec<u8>,
+}
+
+/// Whether `data` is an envelope under the SHA-384 content type (the CNSA 2.0
+/// profile, which this crate does not implement). It is refused for that, not
+/// for the length of the Capsule ID it is checked against.
+fn is_sha384_envelope(data: &[u8]) -> bool {
+    data.len() <= MAX_ENVELOPE_BYTES
+        && decode_envelope(data).is_ok_and(|envelope| {
+            envelope.protected.iter().any(|(label, value)| {
+                *label == 3
+                    && matches!(value, Item::Text(ct) if ct.strip_suffix("-sha384") == Some(CONTENT_TYPE))
+            })
+        })
 }
 
 fn decode_envelope(data: &[u8]) -> Result<Envelope, String> {

@@ -3,7 +3,7 @@
     "4"
   ],
   "spec": "draft-mih-scitt-agent-action-capsule-08",
-  "count": 178,
+  "count": 179,
   "cases": [
     {
       "name": "pos-v4-jcs-chain-committed",
@@ -1033,6 +1033,12 @@
       "kind": "positive",
       "description": "Twin of canonical-integer-negative-zero with every -0 token written 0 (action_id kept identical so the preimages match): the JCS bytes and capsule_id MUST equal that case's, so -0 and 0 give the same JSON-DIGEST.",
       "provenance": "spec-derived"
+    },
+    {
+      "name": "pos-retention-declared",
+      "kind": "positive",
+      "description": "references[0], [2] and [3] declare a floor, a ceiling and both, and one entry has a member the draft does not name -> verifies clean; declared_retention repeats the three members of the draft as carried, not that one, and nothing for references[1], which declares none (§5.5.5).",
+      "provenance": "reference-derived"
     }
   ],
   "spec_versions": [

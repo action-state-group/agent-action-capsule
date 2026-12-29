@@ -1,6 +1,7 @@
 import {
   digestFormError,
   isReferenceDigest,
+  declaredRetention,
   referenceFindings,
 } from "./references.js";
 import {
@@ -51,6 +52,29 @@ export interface VerificationResult {
   readonly findings: readonly Finding[];
   readonly assurance: Readonly<Record<string, string>>;
   readonly capsuleId?: string;
+  /**
+   * What the record says a named party undertakes about how long a cited item
+   * is kept, as carried (§5.5.5). The verifier checked its form only, never
+   * that the promise is or will be kept. One per `references` entry with a
+   * well-formed `retention` object; a malformed one is in `findings`
+   * instead. Left out when there is none, where the other libraries give an
+   * empty list.
+   */
+  readonly declaredRetention?: readonly DeclaredRetention[];
+}
+
+/**
+ * One `references` entry's `retention` object, under the record's own names;
+ * a member the draft does not name is left out.
+ * The strings are the record's own, control characters included: escape them
+ * before you print them.
+ */
+export interface DeclaredRetention {
+  /** The entry's position in `references`, from 0. */
+  readonly reference: number;
+  readonly declarant: string;
+  readonly retained_until?: string;
+  readonly not_retained_after?: string;
 }
 
 type RecordValue = Record<string, ParsedJson>;
@@ -1016,6 +1040,7 @@ async function class1(
   }
 
   const failure = computations.failure;
+  const retention = declaredRetention(top);
   return {
     result: {
       // Never ok with a check that did not run.
@@ -1025,6 +1050,7 @@ async function class1(
       findings,
       assurance,
       ...(recomputed === undefined ? {} : { capsuleId: recomputed }),
+      ...(retention.length === 0 ? {} : { declaredRetention: retention }),
     },
     ...(failure === undefined ? {} : { failure }),
   };
