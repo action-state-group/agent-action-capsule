@@ -168,7 +168,7 @@ describe("verificationBanner", () => {
   it("the refused and unchecked words", () => {
     expect(LINES.refused).toBe("✗ This file did not verify: do not rely on it");
     expect(UNVERIFIED_BUNDLE_REFUSAL).toBe(
-      "The verification section below lists which checks failed.",
+      "Its records are not shown. How this page was checked, below, lists which checks failed.",
     );
     expect(UNCHECKED_BUNDLE_REFUSAL).toBe(
       "This page cannot check this file here. Its records, rows and payloads are not shown.",

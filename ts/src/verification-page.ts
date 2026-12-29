@@ -652,7 +652,7 @@ export const UNABLE_TO_VERIFY_LINES = {
 
 /** The refusal line after the banner of a bundle the page refuses (contract I1). */
 export const UNVERIFIED_BUNDLE_REFUSAL =
-  "The verification section below lists which checks failed.";
+  "Its records are not shown. How this page was checked, below, lists which checks failed.";
 
 /** The refusal when the page cannot check the Bundle, and nothing failed. */
 export const UNCHECKED_BUNDLE_REFUSAL =
