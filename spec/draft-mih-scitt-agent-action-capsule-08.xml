@@ -768,7 +768,7 @@ with three values:</t>
             </tr>
             <tr>
               <td align="left">runtime_claimed</td>
-              <td align="left">The gate issued a verdict only; the executing runtime asserted completion; the capsule records that claim, not an observation.</td>
+              <td align="left">The gate issued a verdict only; the executing runtime reported the outcome, a completion or a failure; the capsule records that report, not an observation.</td>
             </tr>
             <tr>
               <td align="left">host_served_observed</td>
@@ -778,7 +778,7 @@ with three values:</t>
         </table>
         <t><tt>gate_executed</tt> is the stronger grade. <tt>runtime_claimed</tt> and
 <tt>host_served_observed</tt> are equal in grade: each records a runtime's report
-of completion rather than a gate observation of the effect boundary, so
+of the outcome rather than a gate observation of the effect boundary, so
 neither grades above the other and both sit below <tt>gate_executed</tt>.</t>
         <t>Validity is checked against the assurance <tt>effect_mode</tt> (<xref target="assurance"/>):</t>
         <table>
@@ -3896,6 +3896,13 @@ a parent to pass. A parent held only as a Capsule that does not recompute
 to the named identifier is a failure; one the store also names by a bare
 identifier is accepted as asserted by the caller. In -07, check 6 said
 only that a missing parent is a failure.</t>
+        </li>
+        <li>
+          <t><tt>runtime_claimed</tt>: the definition says that the runtime reported the
+outcome, a completion or a failure, so that it also fits the effect of an
+<tt>errored</tt> or <tt>failed</tt> action, which was already required to carry an
+<tt>effect_attestation</tt> (<xref target="effect"/>). No value is added, and no record
+changes.</t>
         </li>
         <li>
           <t>Constraint names: bare names are no longer reserved for constraint <tt>id</tt>,

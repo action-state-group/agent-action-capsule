@@ -139,13 +139,13 @@ Internet-Draft            Agent Action Capsules            December 2026
    Appendix A.  Changes from
            draft-mih-scitt-agent-action-capsule-07 . . . . . . . . .  76
    Appendix B.  Changes from
-           draft-mih-scitt-agent-action-capsule-06 . . . . . . . . .  76
+           draft-mih-scitt-agent-action-capsule-06 . . . . . . . . .  77
    Appendix C.  Changes from
-           draft-mih-scitt-agent-action-capsule-05 . . . . . . . . .  77
+           draft-mih-scitt-agent-action-capsule-05 . . . . . . . . .  78
    Appendix D.  Changes from
            draft-mih-scitt-agent-action-capsule-04 . . . . . . . . .  79
-   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  80
-   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  80
+   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  81
+   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  81
 
 1.  Introduction
 
@@ -1137,30 +1137,30 @@ Internet-Draft            Agent Action Capsules            December 2026
    claim.  The vocabulary is registry-governed (Section 12;
    Specification Required), seeded with three values:
 
-    +======================+=========================================+
-    | effect_attestation   | Meaning                                 |
-    +======================+=========================================+
-    | gate_executed        | The commit transited the gate; the      |
-    |                      | engine observed the effect boundary     |
-    |                      | directly.                               |
-    +----------------------+-----------------------------------------+
-    | runtime_claimed      | The gate issued a verdict only; the     |
-    |                      | executing runtime asserted completion;  |
-    |                      | the capsule records that claim, not an  |
-    |                      | observation.                            |
-    +----------------------+-----------------------------------------+
-    | host_served_observed | The serving host's runtime reported the |
-    |                      | completion (its request and response    |
-    |                      | digests) through the host's lifecycle   |
-    |                      | channel; the producer observed that     |
-    |                      | report, not the effect boundary itself. |
-    +----------------------+-----------------------------------------+
+    +======================+==========================================+
+    | effect_attestation   | Meaning                                  |
+    +======================+==========================================+
+    | gate_executed        | The commit transited the gate; the       |
+    |                      | engine observed the effect boundary      |
+    |                      | directly.                                |
+    +----------------------+------------------------------------------+
+    | runtime_claimed      | The gate issued a verdict only; the      |
+    |                      | executing runtime reported the outcome,  |
+    |                      | a completion or a failure; the capsule   |
+    |                      | records that report, not an observation. |
+    +----------------------+------------------------------------------+
+    | host_served_observed | The serving host's runtime reported the  |
+    |                      | completion (its request and response     |
+    |                      | digests) through the host's lifecycle    |
+    |                      | channel; the producer observed that      |
+    |                      | report, not the effect boundary itself.  |
+    +----------------------+------------------------------------------+
 
-                                 Table 6
+                                  Table 6
 
    gate_executed is the stronger grade. runtime_claimed and
    host_served_observed are equal in grade: each records a runtime's
-   report of completion rather than a gate observation of the effect
+   report of the outcome rather than a gate observation of the effect
    boundary, so neither grades above the other and both sit below
    gate_executed.
 
@@ -4235,12 +4235,28 @@ Appendix A.  Changes from draft-mih-scitt-agent-action-capsule-07
       caller.  In -07, check 6 said only that a missing parent is a
       failure.
 
+   *  runtime_claimed: the definition says that the runtime reported the
+      outcome, a completion or a failure, so that it also fits the
+      effect of an errored or failed action, which was already required
+      to carry an effect_attestation (Section 5.3).  No value is added,
+      and no record changes.
+
    *  Constraint names: bare names are no longer reserved for constraint
       id, check_type, and method; the values are the producer's own
       (Section 9.1). -07 made a bare name this document does not seed
       non-conforming for a producer, and gave no list of seeded names.
       The name value_grounded, used once in the text, is gone.  A
       Capsule that conforms to -07 in this respect still conforms.
+
+
+
+
+
+
+Mih                       Expires 22 June 2027                 [Page 76]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
 
 Appendix B.  Changes from draft-mih-scitt-agent-action-capsule-06
 
@@ -4250,14 +4266,6 @@ Appendix B.  Changes from draft-mih-scitt-agent-action-capsule-06
    *  Producer Envelope algorithms: alg is a value of the IANA COSE
       Algorithms registry, and a verifier implements EdDSA with Ed25519
       (-8), ML-DSA-65 (-49), and ML-DSA-87 (-50) [RFC9964].  A signer
-
-
-
-Mih                       Expires 22 June 2027                 [Page 76]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
       SHOULD use -49 for a new key; that default is this document's
       choice.  The signature length follows alg (Section 3.1,
       Section 3.1.1).
@@ -4298,6 +4306,14 @@ Internet-Draft            Agent Action Capsules            December 2026
       transaction, with or without an Effect Record; it proves nothing
       about a group's completeness or shared meaning and is never a
       user, account, or session identifier (Section 5.1).  Earlier text
+
+
+
+Mih                       Expires 22 June 2027                 [Page 77]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
       called it an Effect Record field.  A Capsule without it is
       unchanged and spec_version stays the same; a Capsule carrying a
       non-string top-level decision_id now fails check 1.
@@ -4306,13 +4322,6 @@ Appendix C.  Changes from draft-mih-scitt-agent-action-capsule-05
 
    This appendix is non-normative.  RFC Editor: please remove this
    appendix before publication.
-
-
-
-Mih                       Expires 22 June 2027                 [Page 77]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
 
    *  Implementation Status: added (Section 13), following RFC 7942.
 
@@ -4352,6 +4361,15 @@ Internet-Draft            Agent Action Capsules            December 2026
       the chain parent only under type agent-action-capsule with SHA-256
       (Section 5.5.5).
 
+
+
+
+
+Mih                       Expires 22 June 2027                 [Page 78]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
    *  Verifier reporting: a fail-closed format or canonicalization
       declaration still reports the other checks and the derived modes;
       a verifier given no store reports the store-level chain checks as
@@ -4362,13 +4380,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    *  A Capsule on every verdict: the requirement binds the producer and
       is not checkable from held Capsules; a blocked Capsule cannot
       carry an attested observer of the gate (Section 5.5.3).
-
-
-
-Mih                       Expires 22 June 2027                 [Page 78]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
 
    *  Deferral binding: a Capsule chained supersedes to an open item, or
       to an expired one, carries the parent's action_id; an executing
@@ -4407,6 +4418,14 @@ Appendix D.  Changes from draft-mih-scitt-agent-action-capsule-04
       UTF8(JCS(value)) for the whole value, with JCS sorting applied
       recursively and no member allow-list, replacer, or key filtering
       at any depth (Section 2). capsule_id is computed after removing
+
+
+
+Mih                       Expires 22 June 2027                 [Page 79]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
       local-only signature and key_id envelope fields and capsule_id,
       with references participating (Section 5.1).
       log_coordinates.leaf_index is a JSON integer holding the zero-
@@ -4418,13 +4437,6 @@ Appendix D.  Changes from draft-mih-scitt-agent-action-capsule-04
       contemporaneous from backfilled records, with the duplicates
       chain.relation, the corroborates_source_time citation_purpose, and
       Class 1 check 9 (Section 5.4.3, Section 6).
-
-
-
-Mih                       Expires 22 June 2027                 [Page 79]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
 
    *  New registrations: chain.relation follows, the bare next-link
       (Section 5.5.4); citation_purpose ran_under, with its grade non-
@@ -4459,6 +4471,17 @@ Internet-Draft            Agent Action Capsules            December 2026
       [I-D.ietf-scitt-scrapi] and [RFC8392] are cited where already
       relied on.
 
+
+
+
+
+
+
+Mih                       Expires 22 June 2027                 [Page 80]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
 Acknowledgments
 
    The author thanks the reviewers and contributors who shaped the
@@ -4474,30 +4497,7 @@ Author's Address
 
    Steven Mih
    Action State Group, Inc.
-
-
-
-Mih                       Expires 22 June 2027                 [Page 80]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
    Email: spec@actionstate.ai
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
