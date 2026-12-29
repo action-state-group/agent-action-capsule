@@ -300,7 +300,7 @@ def test_seal_refuses_what_does_not_verify(fields, finding):
 def test_a_failed_run_without_an_effect_is_sealed_and_warned(action_id):
     disposition = Disposition(decision="accept", approver="policy", human_disposed=False, verdict_class="errored")
     fields = {**BASE, "action_id": action_id, "action_type": "fyi", "disposition": disposition}
-    with pytest.warns(FutureWarning, match="errored_effect_unknown.*later release will refuse"):
+    with pytest.warns(FutureWarning, match="errored_effect_unknown.*later release may refuse"):
         sealed = Capsule(**fields).seal()
     result = verify(sealed)
     assert result.ok

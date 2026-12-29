@@ -225,7 +225,7 @@ class Capsule:
 
         An ``errored`` Capsule without an ``effect`` is sealed, with a
         ``FutureWarning``: a producer MUST record the ``effect`` (§5.4.2), and
-        a later release will refuse the Capsule. Refusing it now would drop
+        a later release may refuse the Capsule. Refusing it now would drop
         the record of a failed run written by producers already released."""
         from .verify import verify
 
@@ -244,7 +244,7 @@ class Capsule:
             warnings.warn(
                 "errored_effect_unknown: an 'errored' Capsule was sealed without an effect. A producer MUST "
                 "record the effect (§5.4.2), for an action that ran and threw with status 'dispatched' or "
-                "'failed'; a later release will refuse this Capsule.",
+                "'failed'; a later release may refuse this Capsule.",
                 FutureWarning,
                 stacklevel=2,
             )

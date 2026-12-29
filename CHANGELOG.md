@@ -50,7 +50,8 @@ Tag `python/v0.30.0`. Every change to `python/` since the release before it.
 
 ### Changed (python, breaking): `Capsule.seal()` and the typed blocks refuse a Capsule the draft does not allow
 
-- `Capsule.seal()` runs `verify()` on the Capsule it made and raises `InvariantError` when a check fails, or when the Capsule claims an assurance mode its own bytes do not support (`anchored` before any receipt, for example), or when it is `errored` and states no `effect`. Sealing takes about 0.3 ms longer.
+- `Capsule.seal()` runs `verify()` on the Capsule it made and raises `InvariantError` when a check fails, or when the Capsule claims an assurance mode its own bytes do not support (`anchored` before any receipt, for example). Sealing takes about 0.3 ms longer.
+- `Capsule.seal()` still seals an `errored` Capsule that states no `effect`, with the `errored_effect_unknown` finding, and now warns (`FutureWarning`): a producer MUST record the `effect`, and a later release may refuse the Capsule. The CrewAI and LangChain listeners of capsule-evidence 0.23.0 to 0.27.0 and capsule-emit 0.4.0 to 0.22.0 write this shape for a failed crew or chain; capsule-evidence 0.28.0 and later record the effect.
 - `EffectRecord` takes only the draft's five statuses. `Disposition` refuses a `human_disposed` that is not a boolean, the verdict class `failed`, and an `expiry_policy` on anything but a deferral. `ConstraintRecord` refuses an `id`, `check_type` or `method` that is neither snake_case nor namespaced.
 
 ### Fixed (python): `parse_capsule(...).seal()` gives the Capsule's own ID
@@ -101,6 +102,8 @@ Tag `ts/v0.29.0`. Every change to `ts/` since the release before it.
 - **Registry: commitment marks for a salted pair.** `agent_input_commitment` and `agent_output_commitment` (`"salted-pair/1"`) mark a digest taken over `{"salt", "value"}`; a reader accepts only the pair with the mark and only the bare value without it. A disclosed member under a mark the reader does not know is reported as `disclosure_unchecked`, which is not a pass.
 
 - `spec/bindings/evidence-commitment-words-v0.md` has a row for `standard_history/6`, the History card a seller can commit to answering (actionstate#3344).
+
+- **TypeScript: the page says why a value was not checked.** Its `disclosure_unchecked` sentence now says the record seals the field in a form this reader does not know, and gives the commitment mark. `DisclosureResult` has a new `mark` for that finding.
 
 ## python 0.29.0 — 2026-12-28
 
