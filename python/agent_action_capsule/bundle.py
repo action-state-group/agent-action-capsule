@@ -40,10 +40,10 @@ from .disclosure_envelope import (
     MATCH,
     MISMATCH,
     NO_COMMITTED_DIGEST,
-    UNCHECKED as DISCLOSURE_UNCHECKED,
     _commitment_finding,
     _committed_digest,
 )
+from .disclosure_envelope import UNCHECKED as DISCLOSURE_UNCHECKED
 from .registries import DISCLOSURE_ELIGIBLE_FIELDS
 from .verify import verify
 from .witness import WitnessReceiptResult
