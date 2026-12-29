@@ -72,6 +72,9 @@ describe("the page's disclosures line", () => {
     const text = JSON.stringify(banner);
     expect(text).toContain("the disclosed agent_input of record ");
     expect(text).toContain("(disclosure_unchecked)");
+    // A page with no Ed25519 has no strict result: it names the field too.
+    const unsigned = verificationBanner({ ...context, strict: undefined }, []);
+    expect(unsigned.detail).toContain("(disclosure_unchecked)");
   });
 
   it("is checked under the mark this reader knows", async () => {

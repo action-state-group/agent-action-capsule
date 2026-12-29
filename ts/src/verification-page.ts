@@ -750,6 +750,17 @@ function uncheckedWords(findings: readonly string[]): string {
   return `${named.join(", ")} (disclosure_unchecked)`;
 }
 
+function notComparedSentence(
+  disclosures: BundleVerificationResult["disclosures"],
+): string {
+  const found = disclosures
+    .filter((d) => d.status === "disclosure_unchecked")
+    .map((d) => `${d.status}:${d.capsuleId}:${d.member}`);
+  return found.length === 0
+    ? ""
+    : `This page did not check ${uncheckedWords(found)}.`;
+}
+
 function notShownWords(
   claim: StrictClaim,
   strictRecords: readonly StrictRecordResult[],
@@ -890,14 +901,19 @@ function bannerWords(
     .filter(([, status]) => status === "FAIL")
     .map(([name]) => name);
   const coverageSentence = `the category coverage does not hold (category_coverage: ${failedCoverage.join(", ")})`;
+  const notCompared = notComparedSentence(verification.disclosures);
   if (!rendered && (strict?.refusals.length ?? 0) === 0)
     return {
       verdict: "invalid",
       checkpoint,
-      detail:
+      detail: [
         strict === undefined && failedCoverage.length > 0
           ? `What failed: ${coverageSentence}.`
           : "",
+        notCompared,
+      ]
+        .filter((sentence) => sentence !== "")
+        .join(" "),
     };
   const uncheckpointed = `${coverage.uncheckpointed} of ${recordsWord(coverage.total)} are uncheckpointed (bound to no log position), so per-record membership fails.`;
   const notYet = `${coverage.uncheckpointed} of ${recordsWord(coverage.total)} ${coverage.uncheckpointed === 1 ? "is" : "are"} sealed, not yet checkpointed (bound to no log position).`;
@@ -1061,13 +1077,7 @@ function bannerWords(
     }
   }
   // Beside any verdict, name each value that was not compared.
-  const notCompared = verification.disclosures.filter(
-    (d) => d.status === "disclosure_unchecked",
-  );
-  if (notCompared.length > 0)
-    sentences.push(
-      `This page did not check ${uncheckedWords(notCompared.map((d) => `${d.status}:${d.capsuleId}:${d.member}`))}.`,
-    );
+  if (notCompared !== "") sentences.push(notCompared);
   // The proof claims as this page read them: the strict ones, or the plain
   // ones where no strict verdict was reached.
   const proofs: readonly (readonly [
