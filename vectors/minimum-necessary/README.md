@@ -48,9 +48,9 @@ when the log reference is installed).
   `{"agent_input_version": "1", "presentations": [claim, note, eligibility]}`,
   and `agent_input_digest` is its JSON-DIGEST.
 - The constraint record is not registered. Its `id`, `check_type` and `method`
-  carry the producer's reverse-DNS prefix (`org.example.`), because bare names
-  are reserved for values the base profile seeds. A checker finds the record by
-  `evidence_digest`, not by name.
+  are the producer's own names; here they carry its reverse-DNS prefix
+  (`org.example.`). A checker finds the record by `evidence_digest`, not by
+  name.
 - The log has two records (`seq` 1 and 2) in one MMR of size 3, and one
   checkpoint signed by the log key (`checkpoint.cose`). No SCITT Receipt is
   included in any vector.

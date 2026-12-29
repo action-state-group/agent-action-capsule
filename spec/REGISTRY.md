@@ -484,8 +484,8 @@ Conformance vectors: `vectors/minimum-necessary/`.
 | `sd-jwt-issuers/v1` | `{"<iss>": <JWK>, ...}`: for each SD-JWT issuer whose presentations appear in a revealed `agent_input` of presentation type `agent_input_version: "1"`, the public key (RFC 7517, public members only) under which that issuer's JWTs are verified. Verification is offline; the verifier fetches no issuer metadata. The key states which key signed, not who the issuer is. An entry carrying private key members is malformed and is ignored. |
 
 The constraint record these kinds bind to is not registered; constraint `id`,
-`check_type` and `method` follow the namespacing convention (see "No registry"
-below). Example, with the producer's reverse-DNS prefix:
+`check_type` and `method` are the producer's own names (see "No registry"
+below); a prefix is the producer's choice. Example, with a reverse-DNS prefix:
 
 ```json
 {"id": "org.example.disclosure_policy", "check_type": "org.example.minimum_necessary",
@@ -815,7 +815,8 @@ The following vocabularies are deliberately **not** registries of this document:
 - **COSE algorithms** — by reference to the IANA
   [COSE Algorithms](https://www.iana.org/assignments/cose/cose.xhtml#algorithms)
   registry (Internet-Draft §12, "No new registry").
-- **Constraint `id` / `check_type`, `compliance.framework_tags`,
-  `assurance.sources[].kind`** — governed by the namespacing convention
-  (Internet-Draft §9): bare names are reserved for the seeded values; new values
-  use a URI or reverse-DNS prefix.
+- **Constraint `id` / `check_type` / `method`** — the producer's own names
+  (Internet-Draft §9.1): none is seeded or reserved, and a bare name may be used.
+- **`compliance.framework_tags`, `assurance.sources[].kind`** — governed by the
+  namespacing convention (Internet-Draft §9.1): bare names are reserved for the
+  seeded values; new values use a URI or reverse-DNS prefix.

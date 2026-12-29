@@ -50,9 +50,9 @@ EXT_POLICY_DECISIONS = "disclosure-policy-decisions/v1"
 EXT_SD_JWT_ISSUERS = "sd-jwt-issuers/v1"
 DERIVATION = "minimum_necessary_report/1"
 
-# Constraint labels. Bare names are reserved for values seeded in the base
-# profile (Internet-Draft "Namespacing convention"); none of these is seeded, so
-# the producer namespaces them under its own reverse-DNS prefix.
+# Constraint labels. The names are the producer's own (Internet-Draft
+# "Namespacing convention"); this producer puts its reverse-DNS prefix before
+# each.
 CONSTRAINT_ID = "org.example.disclosure_policy"
 CONSTRAINT_CHECK_TYPE = "org.example.minimum_necessary"
 CONSTRAINT_METHOD = "org.example.sd_jwt_presentation"
