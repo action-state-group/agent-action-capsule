@@ -210,11 +210,23 @@ def unexplained(root: pathlib.Path) -> list[str]:
     return problems
 
 
+def line_directives(root: pathlib.Path) -> list[str]:
+    """A line directive moves where a finding is reported, so shipped code could be reported as a test file, which most
+    rules do not count. None is allowed in any Go file, whatever it names, so no spelling of a path has to be read."""
+    listed = run(["git", "ls-files", "*.go"], root, capture_output=True, text=True).stdout.split("\n")
+    return [f"{path}:{n}: no line directive (it moves where a finding is reported)" for path in filter(None, listed)
+            for n, line in enumerate((root / path).read_text(errors="replace").splitlines(), 1)
+            if re.search(r"^//line |/\*line ", line)]
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("command", choices=["check", "baseline"])
     ap.add_argument("--base", help="also name every finding that this ref does not have")
     args = ap.parse_args(argv)
+    if directives := line_directives(ROOT):
+        print("\n".join(directives))
+        return 1
     tool = binary()
     head = lint(ROOT, tool)
     if args.command == "baseline":
