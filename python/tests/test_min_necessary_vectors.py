@@ -264,7 +264,7 @@ def _check_capsule(name: str, runtime: str) -> dict[str, Any]:
     [record] = capsule["constraints"]
     assert set(record) == {"id", "check_type", "method", "result", "severity", "blocking", "evidence_digest"}
     for label in ("id", "check_type", "method"):
-        assert "." in record[label], "unseeded constraint labels carry a namespace prefix"
+        assert record[label].startswith("org.example."), "the vectors' producer prefixes its constraint labels"
     assert record["blocking"] is True and record["result"] in ("pass", "fail", "n/a")
     return case
 
