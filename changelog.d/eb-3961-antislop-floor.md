@@ -1,1 +1,0 @@
-- CI: anti-slop-go runs on the Go code against a baseline that may only fall, and a check fails when code that moved to another repository comes back.

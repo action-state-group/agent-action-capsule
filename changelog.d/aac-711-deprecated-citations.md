@@ -1,1 +1,0 @@
-- `spec/REGISTRY.md` §16 says that a registry row citing a deprecated derivation in a definition, such as `key-continuous-since`, keeps its meaning (#711).

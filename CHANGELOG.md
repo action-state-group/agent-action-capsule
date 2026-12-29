@@ -12,6 +12,94 @@ each says which tags it matches.
 
 ## Unreleased
 
+## go 0.40.0 — 2026-12-28
+
+Tag `go/v0.40.0`. Every change to `go/` since the release before it.
+
+**Disclosed values.** For a field a record marks `salted-pair/1`, give the verifier the whole `{"salt", "value"}` pair; it reads you the value inside. A reader of an earlier release shows the pair.
+
+- **Disclosure verifiers follow the commitment mark (Go, Python, TypeScript, Rust), for envelopes and bundles.** A marked field matches only as its `{"salt", "value"}` pair; anything else is `disclosure_mismatch`, even when its digest equals the committed one. A field under a mark the reader does not know is not compared and is reported as `disclosure_unchecked`. A reader of a matched marked field gets the value inside the pair. Strict Bundle verification reads an unchecked field as `INCOMPLETE` when nothing else fails (the `disclosures` claim is `withheld`), never `VALID`; a page draws such a Bundle's records and names the field under its banner. With any failed check the verdict stays `INVALID`.
+
+- A Bundle checkpoint that encodes a small integer in the big-number form, in a claim the verifier does not read, is refused with checkpointed-local-log 0.24 (Python), 0.19 (Rust) and 0.18 (Go and TypeScript), and passes with 0.23, 0.18 and 0.17. The refusal is the correct result. This package now requires the newer versions in all four languages. Go: requires `github.com/action-state-group/checkpointed-local-log/go` v0.18.0 (was v0.17.0), and with it `github.com/fxamacker/cbor/v2` v2.10.0.
+
+- Go: `evidencerequest.ParseReply` names unknown `anchor` members in sort order, so one reply is always refused with the same text.
+
+Go: the bundle package reads the completeness, certificate, checkpoint, membership and category_coverage members its format fixes through typed values, and each type assertion states what it relies on. No verdict, finding or digest changes.
+
+- Go tests: state or check the invariant behind every type assertion reported by anti-slop, outside go/controllerbinding and go/cmd/cross_language (#1229).
+
+- Go: the settlement, witness, verify and evidence-request packages read the members their formats fix through typed values, and each type assertion states what it relies on. A dataset plan whose `through_seq` was not decoded from JSON is refused instead of panicking.
+
+- Go: `witness.ParseSignedCheckpointWithKeys`, and the bundle verifier's draft -01 read, take a checkpoint's time only from the claim named exactly `issued_at`. A further signed claim named `ISSUED_AT` was read as the time, which changed the checkpoint digest (#1232).
+
+- Evidence commitment: the carriers text says a relative address is read from the commitment file's own address, and a new table gives two plain lines per item name (actionstate#3630).
+
+- `spec/REGISTRY.md` §16 says that a registry row citing a deprecated derivation in a definition, such as `key-continuous-since`, keeps its meaning (#711).
+
+- **Registry: commitment marks for a salted pair.** `agent_input_commitment` and `agent_output_commitment` (`"salted-pair/1"`) mark a digest taken over `{"salt", "value"}`; a reader accepts only the pair with the mark and only the bare value without it. A disclosed member under a mark the reader does not know is reported as `disclosure_unchecked`, which is not a pass.
+
+- `spec/bindings/evidence-commitment-words-v0.md` has a row for `standard_history/6`, the History card a seller can commit to answering (actionstate#3344).
+
+- CI: anti-slop-go runs on the Go code against a baseline that may only fall, and a check fails when code that moved to another repository comes back.
+
+## python 0.30.0 — 2026-12-28
+
+Tag `python/v0.30.0`. Every change to `python/` since the release before it.
+
+**Disclosed values.** For a field a record marks `salted-pair/1`, give the verifier the whole `{"salt", "value"}` pair; it reads you the value inside. A reader of an earlier release shows the pair.
+
+### Changed (python, breaking): `Capsule.seal()` and the typed blocks refuse a Capsule the draft does not allow
+
+- `Capsule.seal()` runs `verify()` on the Capsule it made and raises `InvariantError` when a check fails, or when the Capsule claims an assurance mode its own bytes do not support (`anchored` before any receipt, for example), or when it is `errored` and states no `effect`. Sealing takes about 0.3 ms longer.
+- `EffectRecord` takes only the draft's five statuses. `Disposition` refuses a `human_disposed` that is not a boolean, the verdict class `failed`, and an `expiry_policy` on anything but a deferral. `ConstraintRecord` refuses an `id`, `check_type` or `method` that is neither snake_case nor namespaced.
+
+### Fixed (python): `parse_capsule(...).seal()` gives the Capsule's own ID
+
+`parse_capsule` dropped the members it has no field for (`epoch_id`, `decision_id`, a reference's `retention`, a profile's own members, nulls and empty arrays), so sealing again gave another `capsule_id`. It now keeps all of them. A block that holds such members can be taken out of a parsed Capsule, but `seal()` refuses it when it was changed, since the change could lose them. `Capsule` has the new fields `epoch_id`, `decision_id` and `extensions`, and `ReferenceEntry` has `retention`. ([#1219](https://github.com/action-state-group/agent-action-capsule/issues/1219))
+
+### Fixed (python): a record's text no longer breaks a line of the printed report
+
+- `agent-action-capsule verify` and `python -m agent_action_capsule.registry_conformance` print control and format characters from a record or a file name as escapes (`\n`, `\x1b`, `\u202e`). A line break in a member used to split the report's line. `--json` output, results and exit codes are unchanged ([#1226](https://github.com/action-state-group/agent-action-capsule/issues/1226)).
+- For library users: a finding's `detail` can still hold such characters, so escape them before you print it. The Python, TypeScript and Rust documentation of `Finding` now says so.
+
+### Other changes (python)
+
+- **Disclosure verifiers follow the commitment mark (Go, Python, TypeScript, Rust), for envelopes and bundles.** A marked field matches only as its `{"salt", "value"}` pair; anything else is `disclosure_mismatch`, even when its digest equals the committed one. A field under a mark the reader does not know is not compared and is reported as `disclosure_unchecked`. A reader of a matched marked field gets the value inside the pair. Strict Bundle verification reads an unchecked field as `INCOMPLETE` when nothing else fails (the `disclosures` claim is `withheld`), never `VALID`; a page draws such a Bundle's records and names the field under its banner. With any failed check the verdict stays `INVALID`.
+
+- Python: `parse_capsule` and `ModelAttestation` accept a `model_attestation` that names only its model or only its provider, as `verify()` already did (#1220).
+
+- A Bundle checkpoint that encodes a small integer in the big-number form, in a claim the verifier does not read, is refused with checkpointed-local-log 0.24 (Python), 0.19 (Rust) and 0.18 (Go and TypeScript), and passes with 0.23, 0.18 and 0.17. The refusal is the correct result. This package now requires the newer versions in all four languages. Go: requires `github.com/action-state-group/checkpointed-local-log/go` v0.18.0 (was v0.17.0), and with it `github.com/fxamacker/cbor/v2` v2.10.0.
+
+- Python: the `bundle` extra requires `checkpointed-local-log` `>=0.24.0,<0.25` (was `>=0.23.0,<0.25`). 0.23 is no longer accepted: one Bundle could get two verdicts by installed version.
+
+- Evidence commitment: the carriers text says a relative address is read from the commitment file's own address, and a new table gives two plain lines per item name (actionstate#3630).
+
+- `spec/REGISTRY.md` §16 says that a registry row citing a deprecated derivation in a definition, such as `key-continuous-since`, keeps its meaning (#711).
+
+- **Registry: commitment marks for a salted pair.** `agent_input_commitment` and `agent_output_commitment` (`"salted-pair/1"`) mark a digest taken over `{"salt", "value"}`; a reader accepts only the pair with the mark and only the bare value without it. A disclosed member under a mark the reader does not know is reported as `disclosure_unchecked`, which is not a pass.
+
+- `spec/bindings/evidence-commitment-words-v0.md` has a row for `standard_history/6`, the History card a seller can commit to answering (actionstate#3344).
+
+## ts 0.29.0 — 2026-12-28
+
+Tag `ts/v0.29.0`. Every change to `ts/` since the release before it.
+
+**Disclosed values.** For a field a record marks `salted-pair/1`, give the verifier the whole `{"salt", "value"}` pair; it reads you the value inside. A reader of an earlier release shows the pair.
+
+- **Disclosure verifiers follow the commitment mark (Go, Python, TypeScript, Rust), for envelopes and bundles.** A marked field matches only as its `{"salt", "value"}` pair; anything else is `disclosure_mismatch`, even when its digest equals the committed one. A field under a mark the reader does not know is not compared and is reported as `disclosure_unchecked`. A reader of a matched marked field gets the value inside the pair. Strict Bundle verification reads an unchecked field as `INCOMPLETE` when nothing else fails (the `disclosures` claim is `withheld`), never `VALID`; a page draws such a Bundle's records and names the field under its banner. With any failed check the verdict stays `INVALID`.
+
+- A Bundle checkpoint that encodes a small integer in the big-number form, in a claim the verifier does not read, is refused with checkpointed-local-log 0.24 (Python), 0.19 (Rust) and 0.18 (Go and TypeScript), and passes with 0.23, 0.18 and 0.17. The refusal is the correct result. This package now requires the newer versions in all four languages. Go: requires `github.com/action-state-group/checkpointed-local-log/go` v0.18.0 (was v0.17.0), and with it `github.com/fxamacker/cbor/v2` v2.10.0.
+
+- TypeScript: the optional peer `@action-state-group/cll` is `>=0.18.0 <0.19.0` (was exactly 0.17.0). 0.17.0 is no longer accepted: one Bundle could get two verdicts by installed version.
+
+- Evidence commitment: the carriers text says a relative address is read from the commitment file's own address, and a new table gives two plain lines per item name (actionstate#3630).
+
+- `spec/REGISTRY.md` §16 says that a registry row citing a deprecated derivation in a definition, such as `key-continuous-since`, keeps its meaning (#711).
+
+- **Registry: commitment marks for a salted pair.** `agent_input_commitment` and `agent_output_commitment` (`"salted-pair/1"`) mark a digest taken over `{"salt", "value"}`; a reader accepts only the pair with the mark and only the bare value without it. A disclosed member under a mark the reader does not know is reported as `disclosure_unchecked`, which is not a pass.
+
+- `spec/bindings/evidence-commitment-words-v0.md` has a row for `standard_history/6`, the History card a seller can commit to answering (actionstate#3344).
+
 ## python 0.29.0 — 2026-12-28
 
 Tag `python/v0.29.0`. Every change to `python/` since the release before it.

@@ -1,1 +1,0 @@
-- Go: the settlement, witness, verify and evidence-request packages read the members their formats fix through typed values, and each type assertion states what it relies on. A dataset plan whose `through_seq` was not decoded from JSON is refused instead of panicking.

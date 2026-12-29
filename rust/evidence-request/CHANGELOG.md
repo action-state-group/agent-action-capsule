@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## evidence-request 0.15.1 — 2026-12-28
+
+- Requires `checkpointed-local-log` `>=0.19.0, <0.20` (was `>=0.18.0, <0.20`), as `agent-action-capsule` 0.27.0 does: one checkpoint could get two verdicts by installed version.
+
 ## 0.15.0 — 2026-12-28
 
 - **Breaking.** With the `cll` feature it requires `checkpointed-local-log` `>=0.18.0, <0.20` (0.14.0 took `>=0.15.0, <0.17`). Tested with the published 0.18.0 and with the source of 0.19.0, which refuses more: an empty issuer or subject, another encoding, claims out of order. The crate re-exports its `TrustedKey`, so a program must use one version of it with both.

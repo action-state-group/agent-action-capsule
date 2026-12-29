@@ -1,1 +1,0 @@
-- Go tests: state or check the invariant behind every type assertion reported by anti-slop, outside go/controllerbinding and go/cmd/cross_language (#1229).

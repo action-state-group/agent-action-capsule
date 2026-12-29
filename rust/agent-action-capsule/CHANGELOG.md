@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## agent-action-capsule 0.27.0 — 2026-12-28
+
+**Disclosed values.** For a field a record marks `salted-pair/1`, give the verifier the whole `{"salt", "value"}` pair; it reads you the value inside. A reader of an earlier release shows the pair.
+
+- A field under a commitment mark matches only as its `{"salt", "value"}` pair; under a mark this crate does not know it is `disclosure_unchecked`, and strict Bundle verification reads that as `INCOMPLETE` when nothing else fails, never `VALID`.
+
+- A Bundle checkpoint that encodes a small integer in the big-number form, in a claim the verifier does not read, is refused with checkpointed-local-log 0.24 (Python), 0.19 (Rust) and 0.18 (Go and TypeScript), and passes with 0.23, 0.18 and 0.17. The refusal is the correct result. This package now requires the newer versions in all four languages. Requires `checkpointed-local-log` `>=0.19.0, <0.20` (was `>=0.18.0, <0.20`); `evidence-request` requires the same.
+
 ## 0.26.0 — 2026-12-28
 
 **What passed before and now fails.** A Capsule that one of these describes fails Class 1 from this release on, whenever it was sealed:

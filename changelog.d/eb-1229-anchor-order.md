@@ -1,1 +1,0 @@
-- Go: `evidencerequest.ParseReply` names unknown `anchor` members in sort order, so one reply is always refused with the same text.
