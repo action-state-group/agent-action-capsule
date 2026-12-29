@@ -11,7 +11,8 @@ strongest first, following the precedent of
 [RFC 7942, "Implementation Status"][rfc7942] — a section IETF readers will
 recognize. An open pull request is not adoption; it is listed as open. Every
 entry was verified by opening its link when it was added; the table in section 0
-was checked on 2026-12-03, except the capsule-evidence producer and `capsulectl` rows, read on 2026-12-19.
+was checked on 2026-12-03, except the capsule-evidence producer and `capsulectl` rows, read on 2026-12-19, and the
+brutor-agent-control row, read on 2026-12-28.
 
 [rfc7942]: https://www.rfc-editor.org/rfc/rfc7942
 
@@ -31,6 +32,7 @@ repository says it runs; "none stated" means its own text names none.
 | agent-action-capsule (Python) | Python | released, PyPI 0.19.0 | BSD-3-Clause AND Apache-2.0 | Class-1 verifier, CLI and builders in this repository (`python/`) | `vectors/`, per [VECTORS.md](VECTORS.md) | [python/](python/) |
 | agent-action-capsule (Rust) | Rust | released, crates.io 0.15.0 | BSD-3-Clause | implementation in this repository (`rust/`) | `vectors/`, per [VECTORS.md](VECTORS.md) | [rust/](rust/) |
 | agent-action-capsule (TypeScript) | TypeScript | released, npm 0.17.1 | BSD-3-Clause | implementation in this repository (`ts/`) | `vectors/`, per [VECTORS.md](VECTORS.md) | [ts/](ts/) |
+| brutor-agent-control (`brutor-aac`) | Rust | optional profile in a larger codebase, off by default and marked experimental | Apache-2.0 | an agent gateway that projects its own records into `-04` capsules (format `"4"`, plain JCS) and checks them with a Class-1 verifier, behind a flag | vendored `vectors/capsule/`, `producer-envelope/`, `disclosure-envelope/`, `bundle/` at commit `8a4931e39d17e55975b7c0e91418a7618f0603d4` | [brutor-ai/brutor-agent-control](https://github.com/brutor-ai/brutor-agent-control) |
 | capsule-evidence (formerly capsule-emit) | Python (also Go, TypeScript, Rust) | released, PyPI 0.25.0 | Apache-2.0 | producer: builds and seals capsules from a running agent | its own `test-vectors/` and `commitment-conformance-vectors/` | [action-state-group/capsule-evidence](https://github.com/action-state-group/capsule-evidence) |
 | capsule-evidence (`capsulectl`) | Go | released, GitHub release capsulectl/v0.1.20 | Apache-2.0 | a standalone executable that seals capsules, builds bundles and verifies | its own `capsulectl/schemas/check-plugin-vectors/` and `capsulectl/schemas/extension-seam-vectors/` | [action-state-group/capsule-evidence](https://github.com/action-state-group/capsule-evidence) |
 | capsules-plugin | Rust | released, GitHub release v0.1.26 | Apache-2.0 | a Mesh-LLM node plugin whose records follow the capsule format. Disclosure: an Action State Group engineer wrote it, and an editor of this draft is listed as a Mesh-LLM maintainer | its own `vectors/` (sources in `vectors/SOURCES.md`) | [Mesh-LLM/capsules-plugin](https://github.com/Mesh-LLM/capsules-plugin) |
