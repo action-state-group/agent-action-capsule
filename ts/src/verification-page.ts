@@ -636,7 +636,7 @@ export const VERIFICATION_BANNER_LINES = Object.freeze({
   witnessCheckedByVerifier:
     "A witness vouched for this log; your verifier checked it, not this page",
   failed: "✗ A check failed: do not rely on this page",
-  refused: "✗ This bundle did not verify: do not rely on it",
+  refused: "✗ This file did not verify: do not rely on it",
   unable: "Couldn't check this page here: check it with a full verifier",
 } as const);
 
@@ -652,11 +652,11 @@ export const UNABLE_TO_VERIFY_LINES = {
 
 /** The refusal line after the banner of a bundle the page refuses (contract I1). */
 export const UNVERIFIED_BUNDLE_REFUSAL =
-  "This bundle did not verify. Its records, rows and payloads are not shown; the verification page below lists which checks failed.";
+  "Its records are not shown. How this page was checked, below, lists which checks failed.";
 
 /** The refusal when the page cannot check the Bundle, and nothing failed. */
 export const UNCHECKED_BUNDLE_REFUSAL =
-  "This page cannot check this bundle here. Its records, rows and payloads are not shown.";
+  "This page cannot check this file here. Its records, rows and payloads are not shown.";
 
 const recordsWord = (count: number): string =>
   `${count} ${count === 1 ? "record" : "records"}`;

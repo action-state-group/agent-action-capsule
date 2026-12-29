@@ -1,0 +1,1 @@
+- Verification page: a file that does not verify is called a "file", not a "bundle". The line under the red box no longer repeats it: it says the records are not shown and names where the failed checks are listed, "How this page was checked" (#1249).
