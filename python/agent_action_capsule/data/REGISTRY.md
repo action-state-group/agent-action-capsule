@@ -298,6 +298,36 @@ governs selective disclosure of a sub-field. `capsule_id` is computed over
 `disclosures` member. See the companion draft for the full verifier checks
 (digest recomputation and comparison).
 
+### Commitment marks: a salted pair
+
+Under the form `salted-pair/1`, a field that may be withheld is committed in the
+record as `<field>_digest`: the JSON-DIGEST of the object `{"salt", "value"}`,
+where the salt is at least 16 random bytes in lower-case hex and new for each
+field of each record. The pair is kept outside the record. A reader who is given
+the pair checks it against the digest; without the pair the field reads as
+withheld. If the pair is lost, the value can no longer be shown.
+
+A mark in `capsule.model_attestation.compute_attestation` names that form, one
+per field. It is part of the Capsule, so `capsule_id` covers it.
+
+| Member | Value | Field it describes |
+|---|---|---|
+| `agent_input_commitment` | `"salted-pair/1"` | `agent_input_digest` |
+| `agent_output_commitment` | `"salted-pair/1"` | `agent_output_digest` |
+
+A reader follows the mark strictly. With the mark, the disclosed member is a
+`{"salt", "value"}` object and nothing else; without it, the disclosed member is
+the bare value. A verifier checks the shape before it accepts a match: on a
+marked field, a disclosed member that is not an object of exactly `salt` and
+`value`, with `salt` as above, is a `disclosure_mismatch`, even when its digest
+equals the committed one. A presentation type named below applies to `value`
+inside the pair, after the pair has matched. A reader that does not know the
+mark's value does not check the field against a disclosed member and reports
+`disclosure_unchecked`, which is not a pass; it does not read the field as a bare
+value. A withheld digest with no mark is read
+as a digest of the value itself: a short value can be guessed from it, and a
+reader that shows such a digest says so.
+
 ### Provisional: `agent_input` presentation types
 
 **Held for ratification; not yet registered.** The Disclosure Envelope draft
@@ -310,7 +340,7 @@ registered type is checked by DE-3 alone. Conformance vectors:
 
 | Discriminator | Value | Checks after a DE-3 match |
 |---|---|---|
-| `agent_input_version: "1"` | `{"agent_input_version": "1", "presentations": [<SD-JWT presentation>, ...]}`: the SD-JWT presentations (RFC 9901) the agent received, each an issuer-signed JWT followed by the Disclosures transmitted, exactly as transmitted. `agent_input_digest` is the JSON-DIGEST of this wrapper. | A checker verifying a revealed `agent_input` of this type MUST verify each SD-JWT inside it: (1) the issuer-signed JWT's signature against the JWK carried for its `iss` (in an Evidence Bundle, the `sd-jwt-issuers/v1` extension); (2) the digest of each Disclosure, under the JWT's `_sd_alg`, against its `_sd` array; and (3) the set of disclosed claim names against the `revealed` list for that presentation's `vct` in the policy decision bound to the Capsule (in an Evidence Bundle, the `disclosure-policy-decisions/v1` extension). Without a policy decision, check (3) is reported as not evaluated, never as passed. A failed check is a finding on that disclosure; a value that failed DE-3 is not checked and is never presented as confirmed. |
+| `agent_input_version: "1"` | `{"agent_input_version": "1", "presentations": [<SD-JWT presentation>, ...]}`: the SD-JWT presentations (RFC 9901) the agent received, each an issuer-signed JWT followed by the Disclosures transmitted, exactly as transmitted. On an unmarked field `agent_input_digest` is the JSON-DIGEST of this wrapper; on a marked one the wrapper is the pair's `value`. | A checker verifying a revealed `agent_input` of this type MUST verify each SD-JWT inside it: (1) the issuer-signed JWT's signature against the JWK carried for its `iss` (in an Evidence Bundle, the `sd-jwt-issuers/v1` extension); (2) the digest of each Disclosure, under the JWT's `_sd_alg`, against its `_sd` array; and (3) the set of disclosed claim names against the `revealed` list for that presentation's `vct` in the policy decision bound to the Capsule (in an Evidence Bundle, the `disclosure-policy-decisions/v1` extension). Without a policy decision, check (3) is reported as not evaluated, never as passed. A failed check is a finding on that disclosure; a value that failed DE-3 is not checked and is never presented as confirmed. |
 
 ## 11. `citation_purpose`
 

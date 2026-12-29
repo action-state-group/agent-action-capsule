@@ -1,0 +1,1 @@
+- **Registry: commitment marks for a salted pair.** `agent_input_commitment` and `agent_output_commitment` (`"salted-pair/1"`) mark a digest taken over `{"salt", "value"}`; a reader accepts only the pair with the mark and only the bare value without it. A disclosed member under a mark the reader does not know is reported as `disclosure_unchecked`, which is not a pass.
