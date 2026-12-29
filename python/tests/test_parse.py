@@ -13,8 +13,10 @@ three parse hardenings:
 The verifier (test_verify.py) reports these same conditions as findings over
 arbitrary bytes; here we assert the strict path refuses to build.
 """
+import contextlib
 import dataclasses
 import json
+import warnings
 from pathlib import Path
 from types import MappingProxyType
 
@@ -117,10 +119,9 @@ def test_valid_capsule_round_trips():
 
 CAPSULES = Path(__file__).resolve().parents[2] / "vectors" / "capsule"
 # Capsules a verifier accepts and a producer must not write.
-NOT_FOR_A_PRODUCER = {
-    "honesty-dishonest-human-disposed", "neg-cross-party-overclaim",
-    "pos-errored-without-effect", "neg-errored-without-effect-overclaim",
-}
+NOT_FOR_A_PRODUCER = {"honesty-dishonest-human-disposed", "neg-cross-party-overclaim"}
+# Capsules a producer must not write that seal() still writes, with a warning.
+SEALED_WITH_A_WARNING = {"pos-errored-without-effect"}
 
 
 def _verifying_vectors():
@@ -141,7 +142,9 @@ def test_a_verifying_vector_seals_to_its_own_id(capsule, request):
         with pytest.raises(InvariantError):
             parse_capsule(capsule).seal()
         return
-    sealed = parse_capsule(capsule).seal()
+    warns = request.node.callspec.id in SEALED_WITH_A_WARNING
+    with pytest.warns(FutureWarning, match="errored_effect_unknown") if warns else contextlib.nullcontext():
+        sealed = parse_capsule(capsule).seal()
     assert sealed["capsule_id"] == capsule["capsule_id"]
     assert sealed == {k: v for k, v in capsule.items() if k not in ("signature", "key_id")}
 
@@ -285,12 +288,39 @@ DIGEST = "a" * 64
     ({"assurance": AssuranceBlock("self_attested", "not_applicable", "standalone", "full_bilateral"),
       "cross_party": CrossParty(initiator_ref=DIGEST)}, "assurance_overclaim"),
     ({"references": (ReferenceEntry("receipt", "SHA-256", DIGEST, retention={"declarant": "o"}),)}, "retention"),
-    ({"disposition": Disposition(decision="accept", approver="policy", human_disposed=False, verdict_class="errored")},
-     "errored_effect_unknown"),
 ])
 def test_seal_refuses_what_does_not_verify(fields, finding):
     with pytest.raises(InvariantError, match=finding):
         Capsule(**{**BASE, **fields}).seal()
+
+
+# The shape released CrewAI and LangChain listeners write for a failed run:
+# capsule-evidence 0.23.0 to 0.27.0 and capsule-emit 0.4.0 to 0.22.0.
+@pytest.mark.parametrize("action_id", ["chain_failed/1", "crew_kickoff_failed/1"])
+def test_a_failed_run_without_an_effect_is_sealed_and_warned(action_id):
+    disposition = Disposition(decision="accept", approver="policy", human_disposed=False, verdict_class="errored")
+    fields = {**BASE, "action_id": action_id, "action_type": "fyi", "disposition": disposition}
+    with pytest.warns(FutureWarning, match="errored_effect_unknown.*later release will refuse"):
+        sealed = Capsule(**fields).seal()
+    result = verify(sealed)
+    assert result.ok
+    assert "errored_effect_unknown" in [f.code for f in result.findings]
+    assert "effect" not in sealed
+
+
+def test_a_missing_effect_does_not_excuse_another_refusal():
+    disposition = Disposition(decision="accept", approver="policy", human_disposed=False, verdict_class="errored")
+    fields = {**BASE, "disposition": disposition, "assurance": AssuranceBlock("anchored", "not_applicable", "standalone")}
+    with pytest.raises(InvariantError, match="assurance_overclaim"):
+        Capsule(**fields).seal()
+
+
+def test_an_errored_capsule_that_states_its_effect_seals_without_a_warning():
+    disposition = Disposition(decision="accept", approver="policy", human_disposed=False, verdict_class="errored")
+    effect = EffectRecord(status="failed", request_digest=DIGEST, effect_attestation="runtime_claimed")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        assert Capsule(**BASE, disposition=disposition, effect=effect).seal()["effect"]["status"] == "failed"
 
 
 def test_a_deferral_with_an_expiry_seals():

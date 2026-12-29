@@ -105,6 +105,31 @@ jobs:
           git show "$BASE_SHA:.github/neutrality-dependencies.json" > "$RUNNER_TEMP/deps-base.json"
           python .github/neutrality_scan.py --deps . --base-allowlist "$RUNNER_TEMP/deps-base.json"
 
+  # A released listener that writes an "errored" record with no effect only warns
+  # when sealing fails, so a stricter seal() would drop its records silently.
+  released-listener:
+    name: A released listener still records a failed run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CREWAI_DISABLE_TELEMETRY: "true"
+      CREWAI_TRACING_ENABLED: "false"
+      OTEL_SDK_DISABLED: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with: { python-version: "3.12" }
+      # Then this checkout's library over the release's, as `pip install -U` of
+      # the library alone leaves it.
+      - name: install capsule-evidence 0.27.0, then this library
+        run: |
+          pip install "capsule-evidence[crewai,langchain]==0.27.0" crewai==1.15.56 langchain-core==1.9.8
+          pip install --no-deps --force-reinstall ./python
+      - name: a failed chain and a failed crew are recorded
+        run: python python/scripts/check_old_listener.py
+
   # capsule-evidence builds its records with this library, and its CI installs
   # this library's main: a stricter check here can break its main at the merge
   # (#1228). So a pull request that changes python/ runs its Python tests on the

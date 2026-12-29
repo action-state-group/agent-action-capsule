@@ -8,6 +8,7 @@ producer/round-trip path, as distinct from ``verify()`` which never raises.
 """
 from __future__ import annotations
 
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields, replace
 from typing import Any
@@ -219,9 +220,13 @@ class Capsule:
     def seal(self) -> dict:
         """Return the full Capsule dict with ``capsule_id`` computed over the
         canonical capsule form (§5.1). Raises InvariantError when the Capsule
-        would fail Class 1 verification, claims an assurance mode its own
-        bytes do not support (§5.3), or is ``errored`` without an ``effect``,
-        which a verifier reports and a producer MUST NOT write (§5.4.2)."""
+        would fail Class 1 verification or claims an assurance mode its own
+        bytes do not support (§5.3).
+
+        An ``errored`` Capsule without an ``effect`` is sealed, with a
+        ``FutureWarning``: a producer MUST record the ``effect`` (§5.4.2), and
+        a later release will refuse the Capsule. Refusing it now would drop
+        the record of a failed run written by producers already released."""
         from .verify import verify
 
         body = self.to_dict()
@@ -231,9 +236,18 @@ class Capsule:
         for k, v in body.items():
             if k not in sealed:
                 sealed[k] = v
-        for finding in verify(sealed).findings:
-            if finding.severity == "error" or finding.code in ("assurance_overclaim", "errored_effect_unknown"):
+        findings = verify(sealed).findings
+        for finding in findings:
+            if finding.severity == "error" or finding.code == "assurance_overclaim":
                 raise InvariantError(f"{finding.code}: {finding.detail}")
+        if any(finding.code == "errored_effect_unknown" for finding in findings):
+            warnings.warn(
+                "errored_effect_unknown: an 'errored' Capsule was sealed without an effect. A producer MUST "
+                "record the effect (§5.4.2), for an action that ran and threw with status 'dispatched' or "
+                "'failed'; a later release will refuse this Capsule.",
+                FutureWarning,
+                stacklevel=2,
+            )
         return sealed
 
 
