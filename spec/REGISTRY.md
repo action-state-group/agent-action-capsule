@@ -815,7 +815,8 @@ The following vocabularies are deliberately **not** registries of this document:
 - **COSE algorithms** — by reference to the IANA
   [COSE Algorithms](https://www.iana.org/assignments/cose/cose.xhtml#algorithms)
   registry (Internet-Draft §12, "No new registry").
-- **Constraint `id` / `check_type`, `compliance.framework_tags`,
-  `assurance.sources[].kind`** — governed by the namespacing convention
-  (Internet-Draft §9): bare names are reserved for the seeded values; new values
-  use a URI or reverse-DNS prefix.
+- **Constraint `id` / `check_type` / `method`** — the producer's own names
+  (Internet-Draft §9.1): none is seeded or reserved, and a bare name may be used.
+- **`compliance.framework_tags`, `assurance.sources[].kind`** — governed by the
+  namespacing convention (Internet-Draft §9.1): bare names are reserved for the
+  seeded values; new values use a URI or reverse-DNS prefix.
