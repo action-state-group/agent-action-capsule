@@ -13,6 +13,7 @@ in its place (a shop page may say "the seller").
 |---|---|---|
 | `checkpoints` | You can ask for signed snapshots of one log, with any outside receipts for them. No records. The responder may refuse. | Once checked, an answer shows what the log committed to. It does not show what any record says, or that everything was recorded. |
 | `history_card/2` | You can ask for a sample of signed snapshots of one log, with any outside receipts, each after the first with a proof that it extends the one listed before. No record content. The responder may refuse. | Once checked, it shows the listed snapshots are one history. It does not show what happened in any deal, or that everything was recorded. |
+| `standard_history/6` | You can ask for one History card: counts of the deals in one log in a time window, including how they turned out, disputes, returns and deliveries. No names or items; money appears only as size ranges. The responder may refuse. | The counts are the responder's own. They are recomputed only by someone given the records behind them. The card does not show what happened in any one deal, or that everything was recorded. |
 | `full_history` | You can ask for every original record of one log, up to the snapshot the answer names. The responder may refuse. | Once checked against that snapshot, an answer shows what the log held up to it. It does not show that a record is true, or that everything was recorded. |
 
 Also shown, wherever they apply:
