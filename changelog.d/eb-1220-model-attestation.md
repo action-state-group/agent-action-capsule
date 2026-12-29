@@ -1,1 +1,0 @@
-- Python: `parse_capsule` and `ModelAttestation` accept a `model_attestation` that names only its model or only its provider, as `verify()` already did (#1220).

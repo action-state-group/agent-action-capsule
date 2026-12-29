@@ -1,1 +1,0 @@
-- **TypeScript: the page says why a value was not checked.** Its `disclosure_unchecked` sentence now says the record seals the field in a form this reader does not know, and gives the commitment mark. `DisclosureResult` has a new `mark` for that finding.

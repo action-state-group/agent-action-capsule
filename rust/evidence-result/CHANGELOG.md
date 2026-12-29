@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## evidence-result 0.4.0 — 2026-12-28
+
+- **Breaking.** Builds with `agent-action-capsule` 0.27 (0.3.0 used 0.26). `carries_result` and `root_of` take that crate's `VerificationResult`, so a caller of them moves its own `agent-action-capsule` dependency with this one.
+- A disclosed member under a commitment mark is read as the value inside its `{"salt", "value"}` pair, which the match has checked.
+
 ## evidence-result 0.3.0 — 2026-12-28
 
 - **Breaking.** Builds with `agent-action-capsule` 0.26 (0.2.0 used 0.24). `carries_result` and `root_of` take that crate's `VerificationResult`, so a caller of them moves its own `agent-action-capsule` dependency to 0.26. A Capsule in the Bundle that 0.26 fails is failed here too.
