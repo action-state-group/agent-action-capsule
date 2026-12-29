@@ -113,6 +113,7 @@ impl ClaimResult {
             findings: Vec::new(),
         }
     }
+    #[cfg(feature = "strict")]
     pub(crate) fn withheld(findings: Vec<String>) -> Self {
         ClaimResult {
             status: "withheld".to_string(),
