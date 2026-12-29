@@ -121,7 +121,7 @@ CAPSULES = Path(__file__).resolve().parents[2] / "vectors" / "capsule"
 # Capsules a verifier accepts and a producer must not write.
 NOT_FOR_A_PRODUCER = {"honesty-dishonest-human-disposed", "neg-cross-party-overclaim"}
 # Capsules a producer must not write that seal() still writes, with a warning.
-SEALED_WITH_A_WARNING = {"pos-errored-without-effect", "neg-errored-without-effect-overclaim"}
+SEALED_WITH_A_WARNING = {"pos-errored-without-effect"}
 
 
 def _verifying_vectors():
@@ -306,6 +306,13 @@ def test_a_failed_run_without_an_effect_is_sealed_and_warned(action_id):
     assert result.ok
     assert "errored_effect_unknown" in [f.code for f in result.findings]
     assert "effect" not in sealed
+
+
+def test_a_missing_effect_does_not_excuse_another_refusal():
+    disposition = Disposition(decision="accept", approver="policy", human_disposed=False, verdict_class="errored")
+    fields = {**BASE, "disposition": disposition, "assurance": AssuranceBlock("anchored", "not_applicable", "standalone")}
+    with pytest.raises(InvariantError, match="assurance_overclaim"):
+        Capsule(**fields).seal()
 
 
 def test_an_errored_capsule_that_states_its_effect_seals_without_a_warning():
