@@ -74,7 +74,7 @@ jobs:
             fi
             if [[ "$package" == crates/* && -n "$started" ]]; then
               if [ -z "$missing" ]; then
-                # At most 30 minutes: 45 tries of up to 10s, 30s apart.
+                # 45 tries of up to 10s, 30s apart: 22 to 30 minutes.
                 missing="$started"
                 for _ in $(seq 45); do
                   if curl -sfo /dev/null --max-time 10 -A "release workflow of $GITHUB_REPOSITORY" "https://crates.io/api/v1/crates/$started"; then
