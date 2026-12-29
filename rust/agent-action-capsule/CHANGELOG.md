@@ -4,7 +4,7 @@
 
 ## agent-action-capsule 0.27.0 — 2026-12-28
 
-**Disclosed values.** For a field a record marks `salted-pair/1`, give the verifier the whole `{"salt", "value"}` pair; it reads you the value inside. A reader of an earlier release shows the pair.
+**Disclosed values.** For a field a record marks `salted-pair/1`, give the verifier the whole `{"salt", "value"}` pair. A reader that shows the value (a page, a report) shows the value inside it; a reader of an earlier release shows the pair.
 
 - A field with a committed digest under a commitment mark matches only as its `{"salt", "value"}` pair; under a mark this crate does not know it is `disclosure_unchecked`, and strict Bundle verification reads that as `INCOMPLETE` when nothing else fails, never `VALID`.
 

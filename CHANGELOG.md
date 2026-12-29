@@ -16,7 +16,7 @@ each says which tags it matches.
 
 Tag `go/v0.40.0`. Every change to `go/` since the release before it.
 
-**Disclosed values.** For a field a record marks `salted-pair/1`, give the verifier the whole `{"salt", "value"}` pair; it reads you the value inside. A reader of an earlier release shows the pair.
+**Disclosed values.** For a field a record marks `salted-pair/1`, give the verifier the whole `{"salt", "value"}` pair. A reader that shows the value (a page, a report) shows the value inside it; a reader of an earlier release shows the pair.
 
 - **Disclosure verifiers follow the commitment mark (Go, Python, TypeScript, Rust), for envelopes and bundles.** A marked field matches only as its `{"salt", "value"}` pair; anything else is `disclosure_mismatch`, even when its digest equals the committed one. A field with a committed digest under a mark the reader does not know is not compared and is reported as `disclosure_unchecked`; a marked field with no committed digest stays `disclosure_no_committed_digest`, a failure. A reader of a matched marked field gets the value inside the pair. Strict Bundle verification reads an unchecked field as `INCOMPLETE` when nothing else fails (the `disclosures` claim is `withheld`), never `VALID`; a page draws such a Bundle's records and names the field under its banner. With any failed check the verdict stays `INVALID`.
 
@@ -46,7 +46,7 @@ Go: the bundle package reads the completeness, certificate, checkpoint, membersh
 
 Tag `python/v0.30.0`. Every change to `python/` since the release before it.
 
-**Disclosed values.** For a field a record marks `salted-pair/1`, give the verifier the whole `{"salt", "value"}` pair; it reads you the value inside. A reader of an earlier release shows the pair.
+**Disclosed values.** For a field a record marks `salted-pair/1`, give the verifier the whole `{"salt", "value"}` pair. A reader that shows the value (a page, a report) shows the value inside it; a reader of an earlier release shows the pair.
 
 ### Changed (python, breaking): `Capsule.seal()` and the typed blocks refuse a Capsule the draft does not allow
 
@@ -55,7 +55,7 @@ Tag `python/v0.30.0`. Every change to `python/` since the release before it.
 
 ### Fixed (python): `parse_capsule(...).seal()` gives the Capsule's own ID
 
-`parse_capsule` dropped the members it has no field for (`epoch_id`, `decision_id`, a reference's `retention`, a profile's own members, nulls and empty arrays), so sealing again gave another `capsule_id`. It now keeps all of them. A block that holds such members can be taken out of a parsed Capsule, but `seal()` refuses it when it was changed, since the change could lose them. `Capsule` has the new fields `epoch_id`, `decision_id` and `extensions`, and `ReferenceEntry` has `retention`. ([#1219](https://github.com/action-state-group/agent-action-capsule/issues/1219))
+`parse_capsule` dropped the members it has no field for (`epoch_id`, `decision_id`, a reference's `retention`, a profile's own members, nulls and empty arrays), so sealing again gave another `capsule_id`. It now keeps all of them for a Capsule it accepts, and it refuses at parse time some input it used to read as a default, such as `expiry_policy: null` (`InvariantError`). A block that holds such members can be taken out of a parsed Capsule, but `seal()` refuses it when it was changed, since the change could lose them. `Capsule` has the new fields `epoch_id`, `decision_id` and `extensions`, and `ReferenceEntry` has `retention`. ([#1219](https://github.com/action-state-group/agent-action-capsule/issues/1219))
 
 ### Fixed (python): a record's text no longer breaks a line of the printed report
 
@@ -84,7 +84,7 @@ Tag `python/v0.30.0`. Every change to `python/` since the release before it.
 
 Tag `ts/v0.29.0`. Every change to `ts/` since the release before it.
 
-**Disclosed values.** For a field a record marks `salted-pair/1`, give the verifier the whole `{"salt", "value"}` pair; it reads you the value inside. A reader of an earlier release shows the pair.
+**Disclosed values.** For a field a record marks `salted-pair/1`, give the verifier the whole `{"salt", "value"}` pair. A reader that shows the value (a page, a report) shows the value inside it; a reader of an earlier release shows the pair.
 
 - **Disclosure verifiers follow the commitment mark (Go, Python, TypeScript, Rust), for envelopes and bundles.** A marked field matches only as its `{"salt", "value"}` pair; anything else is `disclosure_mismatch`, even when its digest equals the committed one. A field with a committed digest under a mark the reader does not know is not compared and is reported as `disclosure_unchecked`; a marked field with no committed digest stays `disclosure_no_committed_digest`, a failure. A reader of a matched marked field gets the value inside the pair. Strict Bundle verification reads an unchecked field as `INCOMPLETE` when nothing else fails (the `disclosures` claim is `withheld`), never `VALID`; a page draws such a Bundle's records and names the field under its banner. With any failed check the verdict stays `INVALID`.
 
