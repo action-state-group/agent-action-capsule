@@ -741,7 +741,9 @@ grade cannot exceed what the bytes support.</t>
 <xref target="iana"/>), an optional <tt>external_ref</tt> join key for later outcomes, and an
 <tt>irreversibility_class</tt> — an ordered consequence enumeration (<tt>two_way</tt>,
 <tt>one_way_recoverable</tt>, <tt>one_way_consequential</tt>, <tt>one_way_terminal</tt>;
-registry-governed, <xref target="iana"/>).</t>
+registry-governed, <xref target="iana"/>). <tt>irreversibility_class</tt> is OPTIONAL. When it
+is absent, the class is not stated: a reader MUST NOT take it as <tt>two_way</tt>
+or as any other class, and a rule that needs the class cannot be evaluated.</t>
         <t>Beyond the seeded examples <tt>write_order</tt> and <tt>send_payment</tt>, the <tt>type</tt>
 registry defines <tt>inference_completion</tt>: an inference request to a
 model-serving runtime whose committed effect is producing a completion. For
@@ -3870,7 +3872,7 @@ disclosure of JSON Web Token (JWT) claims.</t>
         </reference>
       </references>
     </references>
-    <?line 2546?>
+    <?line 2548?>
 
 <section anchor="changes-from-07">
       <name>Changes from draft-mih-scitt-agent-action-capsule-07</name>
@@ -3903,6 +3905,11 @@ outcome, a completion or a failure, so that it also fits the effect of an
 <tt>errored</tt> or <tt>failed</tt> action, which was already required to carry an
 <tt>effect_attestation</tt> (<xref target="effect"/>). No value is added, and no record
 changes.</t>
+        </li>
+        <li>
+          <t><tt>irreversibility_class</tt>: the member is OPTIONAL, and its absence means
+that the class is not stated (<xref target="effect"/>). -07 named the member without
+saying what its absence means. No value is added, and no record changes.</t>
         </li>
         <li>
           <t>Constraint names: bare names are no longer reserved for constraint <tt>id</tt>,

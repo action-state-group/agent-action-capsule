@@ -99,7 +99,7 @@ binding). Initial contents:
 
 ## 4. `irreversibility_class`
 
-Defined in §5.3 of the Internet-Draft (-05) (Effect Record). An **ordered**
+Defined in §5.3 of the Internet-Draft (-08) (Effect Record). An **ordered**
 vocabulary by ascending consequence; a registration MUST state its position in
 the consequence order relative to the existing values. Initial contents, in
 order:

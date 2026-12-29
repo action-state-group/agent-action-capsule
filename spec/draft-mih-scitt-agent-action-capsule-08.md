@@ -679,7 +679,9 @@ The Effect Record also carries the logical `type` (registry-governed,
 {{iana}}), an optional `external_ref` join key for later outcomes, and an
 `irreversibility_class` — an ordered consequence enumeration (`two_way`,
 `one_way_recoverable`, `one_way_consequential`, `one_way_terminal`;
-registry-governed, {{iana}}).
+registry-governed, {{iana}}). `irreversibility_class` is OPTIONAL. When it
+is absent, the class is not stated: a reader MUST NOT take it as `two_way`
+or as any other class, and a rule that needs the class cannot be evaluated.
 
 Beyond the seeded examples `write_order` and `send_payment`, the `type`
 registry defines `inference_completion`: an inference request to a
@@ -2571,6 +2573,9 @@ before publication.
   `errored` or `failed` action, which was already required to carry an
   `effect_attestation` ({{effect}}). No value is added, and no record
   changes.
+* `irreversibility_class`: the member is OPTIONAL, and its absence means
+  that the class is not stated ({{effect}}). -07 named the member without
+  saying what its absence means. No value is added, and no record changes.
 * Constraint names: bare names are no longer reserved for constraint `id`,
   `check_type`, and `method`; the values are the producer's own
   ({{namespacing}}). -07 made a bare name this document does not seed
