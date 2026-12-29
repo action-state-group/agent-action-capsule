@@ -74,17 +74,18 @@ jobs:
             fi
             if [[ "$package" == crates/* && -n "$started" ]]; then
               if [ -z "$missing" ]; then
-                # About 30 minutes.
+                # At most 30 minutes: 45 tries of up to 10s, 30s apart.
                 missing="$started"
-                for _ in $(seq 60); do
-                  if curl -sfo /dev/null --max-time 20 -A "release workflow of $GITHUB_REPOSITORY" "https://crates.io/api/v1/crates/$started"; then
+                for _ in $(seq 45); do
+                  if curl -sfo /dev/null --max-time 10 -A "release workflow of $GITHUB_REPOSITORY" "https://crates.io/api/v1/crates/$started"; then
                     missing=""; break
                   fi
                   sleep 30
                 done
               fi
               if [ -n "$missing" ]; then
-                echo "::error::$tag is tagged but not dispatched: $missing is not on crates.io. When it is, run: gh workflow run $workflow --ref refs/tags/$tag" >&2
+                echo "::error::$tag is tagged but not dispatched: $missing is not on crates.io. When $started is, run: gh workflow run $workflow --ref refs/tags/$tag" >&2
+                started="${package#crates/}/$version"  # the next one waits for this one
                 continue
               fi
             fi

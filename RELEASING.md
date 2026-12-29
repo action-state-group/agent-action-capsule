@@ -40,7 +40,7 @@ Python releases up to 0.7.0 were tagged bare `v<version>` (`v0.0.3` to
    tag. Crates released together are dispatched in dependency order
    (`evidence-request`, `agent-action-capsule`, `evidence-result`), each after
    the ones before it answer on crates.io. If
-   one does not within about 30 minutes, the run fails and names the command that
+   one does not within 30 minutes, the run fails and names the command that
    dispatches each remaining crate.
 4. **Publish.** The publisher checks that the tag is the package's prefix plus
    its manifest version and that the commit is on `main`, then uploads through
