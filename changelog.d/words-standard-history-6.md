@@ -1,0 +1,1 @@
+- `spec/bindings/evidence-commitment-words-v0.md` has a row for `standard_history/6`, the History card a seller can commit to answering (actionstate#3344).
