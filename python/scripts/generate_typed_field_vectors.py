@@ -16,7 +16,8 @@ Two corpora:
   epoch_id, effect.external_ref and cross_party.correlator; and one shape in
   each member of a references[] entry's retention object; and the §5.5.5
   retention rules: no bound (retention_empty), not an object
-  (field_not_object), declarant absent or null (missing_required_field).
+  (field_not_object), declarant absent or null (missing_required_field); and
+  a record whose declared values the result repeats (declared_retention).
 - provenance-mode-vectors/ (all four): one shape in each of
   provenance_mode.source_asserted_at, import_batch and imported_at on an
   otherwise well-formed backfilled record; and check 9 on strings, namely the
@@ -210,6 +211,31 @@ def build_cases() -> list[dict]:
                 ],
             }),
         })
+    # The declared values are in the result as carried, in expected.json's
+    # declared_retention, whatever they say.
+    cases.append({
+        "name": "pos-retention-declared",
+        "expect": [],
+        "description": (
+            "references[0], [2] and [3] declare a floor, a ceiling and both, and one entry "
+            "has a member the draft does not name -> verifies clean; declared_retention repeats the three "
+            "members of the draft as carried, not that one, and nothing for references[1], which declares none (§5.5.5)."
+        ),
+        "input": seal({
+            **ident("typed-retention-declared"),
+            "assurance": assurance("not_applicable", "standalone"),
+            "disposition": policy_executed(),
+            "references": [
+                {**retention_ref, "retention": {"declarant": "ACME-CO", "retained_until": "2027-01-01T00:00:00Z"}},
+                {**retention_ref, "digest": "4" * 64},
+                {**retention_ref, "digest": "5" * 64,
+                 "retention": {"declarant": "did:example:archive", "not_retained_after": "2030-01-01T00:00:00Z"}},
+                {**retention_ref, "digest": "6" * 64,
+                 "retention": {"declarant": "https://archive.example", "retained_until": "2027-01-01T00:00:00Z",
+                               "not_retained_after": "2030-01-01T00:00:00Z", "x_note": "ours"}},
+            ],
+        }),
+    })
     return cases
 
 

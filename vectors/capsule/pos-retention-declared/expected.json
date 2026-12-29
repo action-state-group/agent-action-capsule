@@ -1,0 +1,31 @@
+{
+  "capsule_id_recomputed": "cb1c76fd1266753812bb5a37884fe4140bbe7dd2717a10a280bf5403acc8c76c",
+  "declared_retention": [
+    {
+      "declarant": "ACME-CO",
+      "reference": 0,
+      "retained_until": "2027-01-01T00:00:00Z"
+    },
+    {
+      "declarant": "did:example:archive",
+      "not_retained_after": "2030-01-01T00:00:00Z",
+      "reference": 2
+    },
+    {
+      "declarant": "https://archive.example",
+      "not_retained_after": "2030-01-01T00:00:00Z",
+      "reference": 3,
+      "retained_until": "2027-01-01T00:00:00Z"
+    }
+  ],
+  "derived": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "references[0], [2] and [3] declare a floor, a ceiling and both, and one entry has a member the draft does not name -> verifies clean; declared_retention repeats the three members of the draft as carried, not that one, and nothing for references[1], which declares none (\u00a75.5.5).",
+  "findings": [],
+  "kind": "positive",
+  "ok": true,
+  "provenance": "reference-derived"
+}

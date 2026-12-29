@@ -94,6 +94,8 @@ type expectedSingle struct {
 	Derived             map[string]string `json:"derived"`
 	CapsuleIDRecomputed *string           `json:"capsule_id_recomputed"`
 	Findings            []expectedFinding `json:"findings"`
+
+	DeclaredRetention []verify.DeclaredRetention `json:"declared_retention"`
 }
 
 // expectedCanonical is the shape of a kind=canonical expected.json.
@@ -270,6 +272,12 @@ func assertSingle(res verify.VerificationResult, exp expectedSingle) error {
 		errs = append(errs, fmt.Sprintf("capsule_id_recomputed: got %q, expected null", *res.CapsuleID))
 	case res.CapsuleID != nil && exp.CapsuleIDRecomputed != nil && *res.CapsuleID != *exp.CapsuleIDRecomputed:
 		errs = append(errs, fmt.Sprintf("capsule_id_recomputed: got %q, expected %q", *res.CapsuleID, *exp.CapsuleIDRecomputed))
+	}
+
+	gotDeclared, _ := json.Marshal(res.DeclaredRetention)
+	wantDeclared, _ := json.Marshal(exp.DeclaredRetention)
+	if string(gotDeclared) != string(wantDeclared) {
+		errs = append(errs, fmt.Sprintf("declared_retention: got %s, expected %s", gotDeclared, wantDeclared))
 	}
 
 	// Compare findings as (check, severity, code) tuples in order.

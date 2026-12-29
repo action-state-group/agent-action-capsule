@@ -29,6 +29,10 @@ from .canonical import too_deep
 from .media_types import CAPSULE_ID_MEDIA_TYPE
 
 CONTENT_TYPE = CAPSULE_ID_MEDIA_TYPE
+# The content type of an envelope over a SHA-384 Capsule ID (the CNSA 2.0
+# profile, which this package does not implement).
+_CONTENT_TYPE_SHA384 = CONTENT_TYPE + "-sha384"
+_CONTENT_TYPE_RULE = f"protected content type (label 3) MUST be {CONTENT_TYPE!r}"
 COSE_ALGORITHM_EDDSA = cosekey.ALG_EDDSA
 COSE_ALGORITHM_MLDSA65 = cosekey.ALG_MLDSA65
 COSE_ALGORITHM_MLDSA87 = cosekey.ALG_MLDSA87
@@ -90,6 +94,17 @@ class VerificationResult:
 def _failed(result: VerificationResult, code: str, detail: str) -> VerificationResult:
     result.findings.append(Finding(code, detail))
     return result
+
+
+def _is_sha384_envelope(data: object) -> bool:
+    """Whether ``data`` is an envelope under the SHA-384 content type, which is
+    refused for that, not for the length of the Capsule ID it is checked against."""
+    if not isinstance(data, (bytes, bytearray)) or len(data) > MAX_ENVELOPE_BYTES:
+        return False
+    try:
+        return _decode_envelope(bytes(data))[1].get(3) == _CONTENT_TYPE_SHA384
+    except Exception:  # parser boundary: never raise
+        return False
 
 
 def _plain_map(value: object) -> dict:
@@ -210,6 +225,8 @@ def verify_producer_envelope(
     """
     result = VerificationResult(capsule_id=capsule_id)
     if not isinstance(capsule_id, str) or _CAPSULE_ID_RE.fullmatch(capsule_id) is None:
+        if _is_sha384_envelope(data):
+            return _failed(result, "envelope_content_type_mismatch", _CONTENT_TYPE_RULE)
         return _failed(result, "capsule_id_malformed", "capsule_id MUST be 64 lowercase hexadecimal characters")
     expected_payload = bytes.fromhex(capsule_id)
     if not isinstance(data, (bytes, bytearray)):
@@ -239,7 +256,7 @@ def verify_producer_envelope(
         return _failed(
             result,
             "envelope_content_type_mismatch",
-            f"protected content type (label 3) MUST be {CONTENT_TYPE!r}",
+            _CONTENT_TYPE_RULE,
         )
     kid = protected.get(4)
     if not isinstance(kid, bytes) or len(kid) not in spec.kid_sizes:

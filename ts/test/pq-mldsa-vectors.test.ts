@@ -522,6 +522,58 @@ describe("pq-mldsa record vectors", () => {
     });
 });
 
+// vectors/cnsa-sha384/envelope: this package does not implement the CNSA 2.0
+// profile, so it refuses the SHA-384 content type (Signature algorithms), whatever
+// Capsule ID it is given.
+describe("cnsa-sha384 envelope vectors", () => {
+  const envelopes = JSON.parse(
+    readFileSync(
+      resolve(
+        import.meta.dirname,
+        "..",
+        "..",
+        "vectors",
+        "cnsa-sha384",
+        "envelope",
+        "vectors.json",
+      ),
+      "utf8",
+    ),
+  ) as {
+    cases: {
+      name: string;
+      capsule_id: string;
+      envelope: string;
+      keys: string[];
+    }[];
+  };
+  const codes = async (id: string, data: Uint8Array, keys: CoseKey[]) =>
+    (await verifyProducerEnvelope(id, data, keys)).findings.map((f) => f.code);
+  it("reads the whole corpus", () => {
+    expect(envelopes.cases.length).toBe(8);
+  });
+  for (const item of envelopes.cases)
+    it(item.name, async () => {
+      expect(
+        await codes(item.capsule_id, hex(item.envelope), keysOf(item)),
+      ).toEqual([
+        item.name === "sha384-under-sha256-content-type"
+          ? "capsule_id_malformed"
+          : "envelope_content_type_mismatch",
+      ]);
+    });
+  it("refuses what is no such envelope for the Capsule ID", async () => {
+    const item = envelopes.cases[0]!;
+    const data = hex(item.envelope);
+    const long = new Uint8Array(data.length + 70_000);
+    long.set(data);
+    for (const bad of [data.slice(0, -1), long])
+      expect(await codes(item.capsule_id, bad, keysOf(item))).toEqual([
+        "capsule_id_malformed",
+      ]);
+  });
+});
+
 // vectors/cnsa-sha384/record: this package does not implement the CNSA 2.0
 // profile, so a signed record that declares a digest_alg is invalid.
 describe("cnsa-sha384 record vectors", () => {

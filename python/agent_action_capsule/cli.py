@@ -476,6 +476,8 @@ def _result_to_dict(res, not_checked: tuple[str, ...] = ()) -> dict:
         "capsule_id_recomputed": res.capsule_id,
         "findings": [dataclasses.asdict(f) for f in res.findings],
     }
+    if res.declared_retention:
+        out["declared_retention"] = res.declared_retention
     if not_checked:
         out["not_checked"] = list(not_checked)
     return out
@@ -497,6 +499,12 @@ def _print_result(
             f"attestation_mode={d.get('attestation_mode')} "
             f"ledger_mode={d.get('ledger_mode')}"
         )
+    for entry in res.declared_retention:
+        # Quoted, so that a value cannot pass for another member.
+        said = " ".join(
+            f"{name}={json.dumps(value, ensure_ascii=False)}" for name, value in entry.items() if name != "reference"
+        )
+        _say(f"  declared retention of references[{entry['reference']}], not verified: {said}")
     if not res.findings:
         _say("  findings: none")
     else:

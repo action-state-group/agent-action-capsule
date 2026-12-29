@@ -27,26 +27,39 @@ var retentionStringMembers = []string{"declarant", "retained_until", "not_retain
 // retentionFindings adds the check-1 findings for a references[] entry's
 // retention (§5.5.5), in order: the object itself, its REQUIRED declarant
 // (absent or null is missing, as for disposition.approver), the type of each
-// member, and at least one bound.
-func retentionFindings(raw interface{}, path string, add func(code, detail string, check int, severity string)) {
+// member, and at least one bound. For a well-formed one it returns what the
+// object declares, else nil.
+func retentionFindings(raw interface{}, path string, add func(code, detail string, check int, severity string)) *DeclaredRetention {
 	retention, _ := raw.(map[string]interface{})
 	if retention == nil {
 		add("field_not_object", path+" MUST be a JSON object when present (§5.5.5)", 1, "error")
-		return
+		return nil
 	}
-	for _, field := range retentionStringMembers {
+	wellFormed := true
+	fail := func(code, detail string) {
+		wellFormed = false
+		add(code, detail, 1, "error")
+	}
+	var given [3]*string // in the order of retentionStringMembers
+	for i, field := range retentionStringMembers {
 		v, present := retention[field]
 		if field == "declarant" && v == nil {
-			add("missing_required_field", path+".declarant is REQUIRED (§5.5.5)", 1, "error")
-		} else if _, isString := v.(string); present && !isString {
-			add("field_not_string", path+"."+field+" MUST be a string when present (§5.5.5)", 1, "error")
+			fail("missing_required_field", path+".declarant is REQUIRED (§5.5.5)")
+		} else if value, isString := v.(string); isString {
+			given[i] = &value
+		} else if present {
+			fail("field_not_string", path+"."+field+" MUST be a string when present (§5.5.5)")
 		}
 	}
 	_, hasFloor := retention["retained_until"]
 	_, hasCeiling := retention["not_retained_after"]
 	if !hasFloor && !hasCeiling {
-		add("retention_empty", path+" MUST carry retained_until or not_retained_after (§5.5.5)", 1, "error")
+		fail("retention_empty", path+" MUST carry retained_until or not_retained_after (§5.5.5)")
 	}
+	if !wellFormed {
+		return nil
+	}
+	return &DeclaredRetention{Declarant: *given[0], RetainedUntil: given[1], NotRetainedAfter: given[2]}
 }
 
 // digestFormError says what a typed digest of an artifact type this document
@@ -63,23 +76,24 @@ func digestFormError(ref digestRef) string {
 	return fmt.Sprintf("digest MUST be %d lowercase hex for %s/%s", length, refType, refAlg)
 }
 
-func referenceFindings(decoded interface{}, known map[string]map[string]bool, digestAlg string) []Finding {
+func referenceFindings(decoded interface{}, known map[string]map[string]bool, digestAlg string) ([]Finding, []DeclaredRetention) {
 	capsule, _ := decoded.(map[string]interface{})
 	if capsule["format_version"] != "4" {
-		return nil
+		return nil, nil
 	}
 	raw, present := capsule["references"]
 	if !present {
-		return nil
+		return nil, nil
 	}
 	var findings []Finding
+	var declared []DeclaredRetention
 	add := func(code, detail string, check int, severity string) {
 		findings = append(findings, Finding{Code: code, Detail: detail, Check: mkCheck(check), Severity: severity})
 	}
 	refs, ok := raw.([]interface{})
 	if !ok {
 		add("references_malformed", "references MUST be an array (§5.5.5)", 1, "error")
-		return findings
+		return findings, nil
 	}
 	chain, _ := capsule["chain"].(map[string]interface{})
 	parent, _ := chain["parent_capsule_id"].(string)
@@ -123,7 +137,10 @@ func referenceFindings(decoded interface{}, known map[string]map[string]bool, di
 			}
 		}
 		if rawRetention, present := ref["retention"]; present {
-			retentionFindings(rawRetention, path+".retention", add)
+			if retention := retentionFindings(rawRetention, path+".retention", add); retention != nil {
+				retention.Reference = i
+				declared = append(declared, *retention)
+			}
 		}
 		if rawCoordinates, present := ref["log_coordinates"]; present {
 			coordinates, _ := rawCoordinates.(map[string]interface{})
@@ -138,5 +155,5 @@ func referenceFindings(decoded interface{}, known map[string]map[string]bool, di
 			}
 		}
 	}
-	return findings
+	return findings, declared
 }

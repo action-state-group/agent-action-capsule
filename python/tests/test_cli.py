@@ -79,6 +79,29 @@ def test_json_states_what_was_not_checked_beside_the_other_members(capsys, tmp_p
         assert set(result) == members and result["ok"] is True and result["not_checked"] == ["signatures"]
 
 
+def test_shows_a_declared_retention_as_not_verified(capsys, tmp_path):
+    capsule = json.loads((VEC / "pos-retention-declared" / "input.json").read_text(encoding="utf-8"))
+    capsule["references"][0]["retention"]["declarant"] = "ACME\x1b[2K\u202e\nok: True"
+    capsule["references"][2]["retention"]["declarant"] = 'ACME" retained_until="2030-01-01T00:00:00Z'
+    path = tmp_path / "capsule.json"
+    path.write_text(json.dumps(capsule), encoding="utf-8")
+    main(["verify", str(path)])
+    out = capsys.readouterr().out
+    assert (
+        "  declared retention of references[0], not verified: "
+        'declarant="ACME\\u001b[2K\\u202e\\nok: True" retained_until="2027-01-01T00:00:00Z"\n'
+    ) in out
+    assert (
+        "  declared retention of references[2], not verified: "
+        'declarant="ACME\\" retained_until=\\"2030-01-01T00:00:00Z" not_retained_after="2030-01-01T00:00:00Z"\n'
+    ) in out
+    assert "references[1]" not in out
+    main(["verify", "--json", str(path)])
+    declared = json.loads(capsys.readouterr().out)["declared_retention"]
+    assert [entry["reference"] for entry in declared] == [0, 2, 3]
+    assert declared[0]["declarant"] == "ACME\x1b[2K\u202e\nok: True"
+
+
 def test_malformed_input_is_exit_2_not_traceback(capsys, tmp_path):
     bad = tmp_path / "bad.json"
     bad.write_text("{ not json")

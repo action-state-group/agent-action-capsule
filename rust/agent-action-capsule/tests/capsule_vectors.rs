@@ -12,7 +12,7 @@ use agent_action_capsule::canonical::{
 };
 use agent_action_capsule::registries::Registries;
 use agent_action_capsule::verify::{
-    decode_capsule_json, verify_store_with, verify_with, VerificationResult,
+    decode_capsule_json, verify_store_with, verify_with, DeclaredRetention, VerificationResult,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -59,6 +59,26 @@ fn compare(result: &VerificationResult, expected: &Value) -> Option<String> {
     let id = expected["capsule_id_recomputed"]
         .as_str()
         .map(str::to_string);
+    let declared: Vec<DeclaredRetention> = expected["declared_retention"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|d| {
+            let member = |name: &str| d[name].as_str().map(str::to_string);
+            DeclaredRetention {
+                reference: d["reference"].as_u64().expect("reference") as usize,
+                declarant: member("declarant").expect("declarant"),
+                retained_until: member("retained_until"),
+                not_retained_after: member("not_retained_after"),
+            }
+        })
+        .collect();
+    if result.declared_retention != declared {
+        return Some(format!(
+            "declared_retention {:?} (want {declared:?})",
+            result.declared_retention
+        ));
+    }
     let findings: Vec<String> = expected["findings"]
         .as_array()
         .expect("findings")

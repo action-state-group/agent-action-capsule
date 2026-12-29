@@ -25,6 +25,7 @@ def _expected_findings(exp):
 def _assert_single(res, exp):
     assert res.ok == exp["ok"]
     assert res.assurance == exp["derived"]
+    assert res.declared_retention == exp.get("declared_retention", [])
     assert res.capsule_id == exp["capsule_id_recomputed"]
     assert _findings(res) == _expected_findings(exp)
     # An effect_mode overclaim names the mode the result carries, not another one.

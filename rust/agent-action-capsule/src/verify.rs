@@ -13,7 +13,9 @@
 use crate::canonical::{
     compute_capsule_id, float_paths_limited, unsafe_int_paths_limited, CanonicalError,
 };
-use crate::references::{digest_form_error, is_reference_digest, reference_findings};
+use crate::references::{
+    declared_retention, digest_form_error, is_reference_digest, reference_findings,
+};
 use crate::registries::{Registries, DOMAIN_VALUES, PROVENANCE_VALUES};
 use serde_json::{Map, Value};
 use std::cell::RefCell;
@@ -190,6 +192,24 @@ pub struct VerificationResult {
     pub assurance: BTreeMap<String, String>,
     /// The recomputed `capsule_id`; `None` if it could not be computed.
     pub capsule_id: Option<String>,
+    /// What the record says a named party undertakes about how long a cited
+    /// item is kept, as carried (§5.5.5). The verifier checked only that each
+    /// value is a string, never that the promise is or will be kept. One per
+    /// `references` entry with a well-formed `retention` object; a malformed
+    /// one is in `findings` instead.
+    pub declared_retention: Vec<DeclaredRetention>,
+}
+
+/// One `references` entry's `retention` object; a bound the record does not
+/// have is `None`, and a member the draft does not name is left out. The strings are the record's own,
+/// control characters included: escape them before you print them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DeclaredRetention {
+    /// The entry's position in `references`, from 0.
+    pub reference: usize,
+    pub declarant: String,
+    pub retained_until: Option<String>,
+    pub not_retained_after: Option<String>,
 }
 
 impl VerificationResult {
@@ -1136,6 +1156,7 @@ fn verify_indexed(
         findings,
         assurance: derived,
         capsule_id: recomputed_id,
+        declared_retention: declared_retention(capsule_map),
     }
 }
 

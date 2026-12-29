@@ -174,6 +174,23 @@ type VerificationResult struct {
 	Findings  []Finding
 	Assurance map[string]string // derived assurance (effect_mode, attestation_mode, ledger_mode)
 	CapsuleID *string           // recomputed capsule_id, nil if not computable
+	// DeclaredRetention is what the record says a named party undertakes about
+	// how long a cited item is kept, as carried (§5.5.5). The verifier checked
+	// only that each value is a string, never that the promise is or will be
+	// kept. One per references entry with a well-formed retention object; a
+	// malformed one is in Findings instead.
+	DeclaredRetention []DeclaredRetention
+}
+
+// DeclaredRetention is one references entry's retention object. A bound the
+// record does not have is nil, and a member the draft does not name is left
+// out. The strings are the record's own, control characters included: escape
+// them before you print them.
+type DeclaredRetention struct {
+	Reference        int     `json:"reference"` // the entry's position in references, from 0
+	Declarant        string  `json:"declarant"`
+	RetainedUntil    *string `json:"retained_until,omitempty"`
+	NotRetainedAfter *string `json:"not_retained_after,omitempty"`
 }
 
 // deriveEffectMode derives assurance.effect_mode from the Effect Record (§5.2).
@@ -561,7 +578,8 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 	// References contribute to checks 1, 6 and 8; keep their findings in
 	// the same check order as the rest of the verifier.
 	referenceChecks := make(map[int][]Finding)
-	for _, finding := range referenceFindings(capsule, regs, digestAlg) {
+	refFindings, declared := referenceFindings(capsule, regs, digestAlg)
+	for _, finding := range refFindings {
 		if finding.Check != nil {
 			referenceChecks[*finding.Check] = append(referenceChecks[*finding.Check], finding)
 		}
@@ -1234,7 +1252,7 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 			break
 		}
 	}
-	return VerificationResult{OK: ok, Findings: findings, Assurance: derived, CapsuleID: recomputedID}
+	return VerificationResult{OK: ok, Findings: findings, Assurance: derived, CapsuleID: recomputedID, DeclaredRetention: declared}
 }
 
 // defaultRegistriesOnce loads verify's private copy of the authoritative

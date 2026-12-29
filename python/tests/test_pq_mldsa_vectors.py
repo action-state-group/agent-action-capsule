@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""vectors/pq-mldsa/envelope and /record, and vectors/cnsa-sha384/record: ML-DSA Producer
+"""vectors/pq-mldsa and vectors/cnsa-sha384, /envelope and /record of each: ML-DSA Producer
 Envelopes and record verdicts (AAC -07, Signature algorithms).
 
 Every case of the shared corpus must give the vector's finding codes, verified
@@ -28,6 +28,10 @@ CNSA_RECORD_CORPUS = json.loads(
     (Path(__file__).resolve().parents[2] / "vectors/cnsa-sha384/record/vectors.json").read_text(encoding="utf-8")
 )
 CNSA_RECORD_CASES = {case["name"]: case for case in CNSA_RECORD_CORPUS["cases"]}
+CNSA_ENVELOPE_CORPUS = json.loads(
+    (Path(__file__).resolve().parents[2] / "vectors/cnsa-sha384/envelope/vectors.json").read_text(encoding="utf-8")
+)
+CNSA_ENVELOPE_CASES = {case["name"]: case for case in CNSA_ENVELOPE_CORPUS["cases"]}
 
 
 
@@ -73,6 +77,29 @@ def test_ml_dsa_without_keys_is_unresolved(name: str) -> None:
 def test_ed25519_without_keys_still_verifies() -> None:
     case = CASES["ed25519-valid-with-keys"]
     assert verify_producer_envelope(case["capsule_id"], bytes.fromhex(case["envelope"])).ok
+
+
+@pytest.mark.parametrize("name", list(CNSA_ENVELOPE_CASES))
+def test_cnsa_envelope_is_refused_for_its_content_type(name: str) -> None:
+    """This package does not implement the CNSA 2.0 profile, so it refuses the
+    SHA-384 content type (Signature algorithms), whatever Capsule ID it is given."""
+    case = CNSA_ENVELOPE_CASES[name]
+    envelope = bytes.fromhex(case["envelope"])
+    sha384 = b"application/agent-action-capsule-id-sha384" in envelope
+    assert sha384 is (name != "sha384-under-sha256-content-type")
+    want = "envelope_content_type_mismatch" if sha384 else "capsule_id_malformed"
+    result = verify_producer_envelope(case["capsule_id"], envelope, _keys(case))
+    assert not result.ok
+    assert [finding.code for finding in result.findings] == [want]
+
+
+@pytest.mark.parametrize("damage", ["cut", "too large", "not bytes"])
+def test_what_is_no_sha384_envelope_is_refused_for_the_capsule_id(damage: str) -> None:
+    case = CNSA_ENVELOPE_CASES["sha384-mldsa87-valid"]
+    envelope = bytes.fromhex(case["envelope"])
+    data = {"cut": envelope[:-1], "too large": envelope + b"\0" * 70000, "not bytes": None}[damage]
+    result = verify_producer_envelope(case["capsule_id"], data, _keys(case))
+    assert [finding.code for finding in result.findings] == ["capsule_id_malformed"]
 
 
 def test_record_corpus_is_complete() -> None:

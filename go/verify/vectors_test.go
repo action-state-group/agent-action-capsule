@@ -25,6 +25,7 @@ type capsuleVectorExpectedFinding struct {
 type capsuleVectorExpected struct {
 	OK                  bool                           `json:"ok"`
 	Derived             map[string]string              `json:"derived"`
+	DeclaredRetention   []verify.DeclaredRetention     `json:"declared_retention"`
 	CapsuleIDRecomputed *string                        `json:"capsule_id_recomputed"`
 	Exception           *string                        `json:"exception"`
 	Findings            []capsuleVectorExpectedFinding `json:"findings"`
@@ -170,6 +171,7 @@ func assertSingleCapsuleVector(t *testing.T, actual verify.VerificationResult, e
 	t.Helper()
 	require.Equal(t, expected.OK, actual.OK)
 	require.Equal(t, expected.Derived, actual.Assurance)
+	require.Equal(t, expected.DeclaredRetention, actual.DeclaredRetention)
 	require.Equal(t, expected.CapsuleIDRecomputed, actual.CapsuleID)
 	require.Equal(t, expectedCapsuleVectorFindingKeys(expected.Findings), capsuleVectorFindingKeys(actual.Findings))
 }

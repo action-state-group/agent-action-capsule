@@ -151,6 +151,18 @@ def _retention_findings(retention: Any, path: str) -> list:
     return findings
 
 
+def _declared_retention(capsule: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """:attr:`VerificationResult.declared_retention` of ``capsule``."""
+    refs = capsule.get("references")
+    if capsule.get("format_version") != "4" or not isinstance(refs, list):
+        return []
+    return [
+        {"reference": i, **{fld: ref["retention"][fld] for fld in _RETENTION_STRING_MEMBERS if fld in ref["retention"]}}
+        for i, ref in enumerate(refs)
+        if isinstance(ref, Mapping) and "retention" in ref and not _retention_findings(ref["retention"], "")
+    ]
+
+
 @dataclass(frozen=True)
 class Finding:
     """One structured verification finding.
@@ -180,6 +192,15 @@ class VerificationResult:
     findings: list[Finding] = field(default_factory=list)
     assurance: dict[str, Any] = field(default_factory=dict)
     capsule_id: str | None = None
+    # What the record says a named party undertakes about how long a cited item
+    # is kept, as carried (§5.5.5). The verifier checked only that each value
+    # is a string, never that the promise is or will be kept. One entry per
+    # references[] entry with a well-formed retention object: its position as
+    # "reference", and the declarant, retained_until and not_retained_after it
+    # has. A malformed one is in findings instead, and a member the draft does
+    # not name is left out. The strings are the record's own, control
+    # characters included: escape them before you print them.
+    declared_retention: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def errors(self) -> list[Finding]:
@@ -1007,7 +1028,10 @@ def _verify(capsule, findings, index, registries) -> VerificationResult:
         ))
 
     ok = not any(f.severity == "error" for f in findings)
-    return VerificationResult(ok=ok, findings=findings, assurance=derived, capsule_id=recomputed)
+    return VerificationResult(
+        ok=ok, findings=findings, assurance=derived, capsule_id=recomputed,
+        declared_retention=_declared_retention(capsule),
+    )
 
 
 def verify_store(
