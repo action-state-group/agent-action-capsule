@@ -1,0 +1,1 @@
+- Verification page: a file that does not verify is called a "file", not a "bundle", and the line under the red box no longer repeats it: it says only where the failed checks are listed (#1249).

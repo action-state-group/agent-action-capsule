@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildVerifiedBundleContext } from "../src/bundle.js";
 import {
+  UNCHECKED_BUNDLE_REFUSAL,
   UNVERIFIED_BUNDLE_REFUSAL,
   VERIFICATION_BANNER_LINES as LINES,
   verificationBanner,
@@ -160,6 +161,18 @@ describe("verificationBanner", () => {
       refusal: UNVERIFIED_BUNDLE_REFUSAL,
     });
     expect(await drawn(tampered)).toEqual(banner);
+  });
+
+  // The words of a refused page (#1249): the box calls it a file, and the line
+  // under it says only what the box does not.
+  it("the refused and unchecked words", () => {
+    expect(LINES.refused).toBe("✗ This file did not verify: do not rely on it");
+    expect(UNVERIFIED_BUNDLE_REFUSAL).toBe(
+      "The verification section below lists which checks failed.",
+    );
+    expect(UNCHECKED_BUNDLE_REFUSAL).toBe(
+      "This page cannot check this file here. Its records, rows and payloads are not shown.",
+    );
   });
 });
 
