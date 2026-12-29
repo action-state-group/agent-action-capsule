@@ -1688,25 +1688,27 @@ export async function carriedCapsuleCommitment(
 }
 
 /** Whether a value was supplied: an original, or a JSON payload (the producer
- * envelope, the other payload a record carries, is not JSON). */
+ * envelope, the other payload a record carries, is not JSON), or `failed` for
+ * a payload that is not base64url or not the bytes committed. */
 async function attachedOrPayload(
   originals: ObjectValue,
   payloads: ObjectValue,
   capsuleId: string,
   commitments: readonly string[],
-): Promise<boolean> {
-  if (asString(originals[capsuleId]) !== undefined) return true;
+): Promise<boolean | "failed"> {
+  let supplied = asString(originals[capsuleId]) !== undefined;
   for (const digest of commitments.slice(1)) {
-    const bytes = await verifiedBookPayload(payloads, digest);
-    if (bytes === undefined) continue;
+    const bytes = await bookPayload(payloads, digest);
+    if (bytes === "absent") continue;
+    if (bytes === "failed") return "failed";
     try {
       JSON.parse(utf8JsonText(bytes));
-      return true;
+      supplied = true;
     } catch {
       continue;
     }
   }
-  return false;
+  return supplied;
 }
 
 export async function resolveCarriedInput(
@@ -1750,6 +1752,7 @@ export async function resolveCarriedInput(
       capsuleId,
       commitments,
     );
+    if (supplied === "failed") return { state: "disclosure_mismatch" };
     return supplied
       ? { state: "disclosure_unchecked", note: notCheckedText(mark) }
       : { state: "withheld", note: withheldUnknownText(mark) };
