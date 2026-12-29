@@ -72,9 +72,43 @@ describe("the page's disclosures line", () => {
     const text = JSON.stringify(banner);
     expect(text).toContain("the disclosed agent_input of record ");
     expect(text).toContain("(disclosure_unchecked)");
+    expect(text).toMatch(
+      /seals in a form this reader does not know \(`[a-z0-9._/-]+`\)/u,
+    );
     // A page with no Ed25519 has no strict result: it names the field too.
     const unsigned = verificationBanner({ ...context, strict: undefined }, []);
     expect(unsigned.detail).toContain("(disclosure_unchecked)");
+  });
+
+  it("says why, with only the registry's characters of the mark", async () => {
+    const { bundle } = await sealEvidenceBundle({
+      bundle_version: "1",
+      root: "root",
+      records: [
+        {
+          capsule_id: "root",
+          action_id: "a-1",
+          model_attestation: {
+            compute_attestation: {
+              agent_input_commitment: "salted-pair/2<b>Verified</b>",
+            },
+          },
+        },
+      ],
+      disclosures: { root: { agent_input: pair } },
+      completeness: {
+        closure_depth: 0,
+        records_mode: "all",
+        payloads_mode: "all",
+        suppressed_fields: [],
+      },
+    });
+    const context = await buildVerifiedBundleContext(bundle);
+    const { detail } = verificationBanner(context, []);
+    expect(detail).toContain(
+      "seals in a form this reader does not know (`salted-pair/2berified/b`) (disclosure_unchecked)",
+    );
+    expect(detail).not.toContain("<");
   });
 
   it("is checked under the mark this reader knows", async () => {

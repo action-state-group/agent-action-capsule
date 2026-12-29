@@ -6,6 +6,7 @@ import {
   unknownMark,
   notCheckedText,
   withheldUnknownText,
+  shownMark,
 } from "./disclosure-commitment.js";
 import {
   CllLeafFormatError,
@@ -131,6 +132,11 @@ export interface DisclosureResult {
   readonly capsuleId: string;
   readonly member: string;
   readonly status: string;
+  /**
+   * With `disclosure_unchecked`: the record's commitment mark as a person may
+   * be shown it (`shownMark`).
+   */
+  readonly mark?: string;
 }
 /**
  * One `extensions` member, as this verifier and viewer stand towards it.
@@ -2306,10 +2312,9 @@ async function disclosures(
         findings.push({
           capsuleId: id,
           member,
-          status:
-            mark === COMMITMENT_SALTED_PAIR
-              ? DISCLOSURE_MISMATCH
-              : DISCLOSURE_UNCHECKED,
+          ...(mark === COMMITMENT_SALTED_PAIR
+            ? { status: DISCLOSURE_MISMATCH }
+            : { status: DISCLOSURE_UNCHECKED, mark: shownMark(mark) }),
         });
         continue;
       }
