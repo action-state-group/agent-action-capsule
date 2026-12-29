@@ -37,7 +37,11 @@ Python releases up to 0.7.0 were tagged bare `v<version>` (`v0.0.3` to
 3. **Merge.** [Release · Tag](https://github.com/action-state-group/agent-action-capsule/actions/workflows/tag-release.yml) runs on the
    merge. For each package whose version changed it creates the tag and GitHub
    Release on the merge commit and dispatches the package's publisher on that
-   tag.
+   tag. Crates released together are dispatched in dependency order
+   (`evidence-request`, `agent-action-capsule`, `evidence-result`), each after
+   the ones before it answer on crates.io. If
+   one does not within 45 checks (22 to 30 minutes), the run fails and names the command that
+   dispatches each remaining crate.
 4. **Publish.** The publisher checks that the tag is the package's prefix plus
    its manifest version and that the commit is on `main`, then uploads through
    OIDC trusted publishing from its environment. Confirm the run and the new
