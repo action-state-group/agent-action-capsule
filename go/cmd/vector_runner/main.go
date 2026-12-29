@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
@@ -94,6 +95,8 @@ type expectedSingle struct {
 	Derived             map[string]string `json:"derived"`
 	CapsuleIDRecomputed *string           `json:"capsule_id_recomputed"`
 	Findings            []expectedFinding `json:"findings"`
+
+	DeclaredRetention []verify.DeclaredRetention `json:"declared_retention"`
 }
 
 // expectedCanonical is the shape of a kind=canonical expected.json.
@@ -270,6 +273,10 @@ func assertSingle(res verify.VerificationResult, exp expectedSingle) error {
 		errs = append(errs, fmt.Sprintf("capsule_id_recomputed: got %q, expected null", *res.CapsuleID))
 	case res.CapsuleID != nil && exp.CapsuleIDRecomputed != nil && *res.CapsuleID != *exp.CapsuleIDRecomputed:
 		errs = append(errs, fmt.Sprintf("capsule_id_recomputed: got %q, expected %q", *res.CapsuleID, *exp.CapsuleIDRecomputed))
+	}
+
+	if !reflect.DeepEqual(res.DeclaredRetention, exp.DeclaredRetention) {
+		errs = append(errs, fmt.Sprintf("declared_retention: got %+v, expected %+v", res.DeclaredRetention, exp.DeclaredRetention))
 	}
 
 	// Compare findings as (check, severity, code) tuples in order.

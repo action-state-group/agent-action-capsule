@@ -104,11 +104,13 @@ for (const item of capsuleVectors) {
       const actual = await verifyStore(input.ledger);
       check(item.name + " store ok", actual.map((result) => result.ok), item.expected.results.map((result) => result.ok));
       check(item.name + " store ids", actual.map((result) => result.capsuleId ?? null), item.expected.results.map((result) => result.capsule_id_recomputed ?? null));
+      check(item.name + " store declared retention", actual.map((result) => result.declaredRetention ?? []), item.expected.results.map((result) => result.declared_retention ?? []));
       check(item.name + " store findings", actual.map((result) => result.findings.map((finding) => finding.code)), item.expected.results.map((result) => result.findings.map((finding) => finding.code)));
     } else {
       const actual = await verifyClass1(input);
       check(item.name + " ok", actual.ok, item.expected.ok);
       check(item.name + " capsule id", actual.capsuleId ?? null, item.expected.capsule_id_recomputed ?? null);
+      check(item.name + " declared retention", actual.declaredRetention ?? [], item.expected.declared_retention ?? []);
       check(item.name + " findings", actual.findings.map((finding) => finding.code), (item.expected.findings ?? []).map((finding) => finding.code));
     }
   } catch (error) {

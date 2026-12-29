@@ -539,6 +539,9 @@ async function class1(
         assurance: {},
       },
     };
+  // Read before the first await, so the caller changing the record meanwhile
+  // cannot put another declaration beside this record's ID.
+  const retention = declaredRetention(top);
   // Keep external-reference diagnostics within their existing check groups.
   const references = referenceFindings(
     top,
@@ -1040,7 +1043,6 @@ async function class1(
   }
 
   const failure = computations.failure;
-  const retention = declaredRetention(top);
   return {
     result: {
       // Never ok with a check that did not run.

@@ -500,7 +500,10 @@ def _print_result(
             f"ledger_mode={d.get('ledger_mode')}"
         )
     for entry in res.declared_retention:
-        said = " ".join(f"{name}={value}" for name, value in entry.items() if name != "reference")
+        # Quoted, so that a value cannot pass for another member.
+        said = " ".join(
+            f"{name}={json.dumps(value, ensure_ascii=False)}" for name, value in entry.items() if name != "reference"
+        )
         _say(f"  declared retention of references[{entry['reference']}], not verified: {said}")
     if not res.findings:
         _say("  findings: none")

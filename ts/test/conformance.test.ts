@@ -37,6 +37,16 @@ const pinned = (findings: readonly PinnedFinding[]) =>
     finding.severity,
     finding.code,
   ]);
+it("reports the retention that was declared when it was called", async () => {
+  const name = "pos-retention-declared";
+  const input = decodeStrictJson(
+    readFileSync(resolve(root, name, "input.json")),
+  ) as { references: { retention: { declarant: string } }[] };
+  const running = verifyClass1(input as unknown as ParsedJson);
+  input.references[0]!.retention.declarant = "someone else";
+  expect((await running).declaredRetention![0]!.declarant).toBe("ACME-CO");
+});
+
 describe("complete upstream AAC corpus", () => {
   for (const item of manifest.cases)
     it(item.name, async () => {
@@ -55,6 +65,7 @@ describe("complete upstream AAC corpus", () => {
         results?: Array<{
           ok: boolean;
           capsule_id_recomputed?: string;
+          declared_retention?: unknown[];
           findings: PinnedFinding[];
         }>;
       };
@@ -91,6 +102,9 @@ describe("complete upstream AAC corpus", () => {
         );
         expect(actual.map((result) => result.capsuleId ?? null)).toEqual(
           expected.results!.map((result) => result.capsule_id_recomputed),
+        );
+        expect(actual.map((result) => result.declaredRetention)).toEqual(
+          expected.results!.map((result) => result.declared_retention),
         );
         expect(actual.map((result) => pinned(result.findings))).toEqual(
           expected.results!.map((result) => pinned(result.findings)),
