@@ -1687,16 +1687,26 @@ export async function carriedCapsuleCommitment(
     : undefined;
 }
 
-function attachedOrPayload(
+/** Whether a value was supplied: an original, or a JSON payload (the producer
+ * envelope, the other payload a record carries, is not JSON). */
+async function attachedOrPayload(
   originals: ObjectValue,
   payloads: ObjectValue,
   capsuleId: string,
   commitments: readonly string[],
-): boolean {
-  return (
-    asString(originals[capsuleId]) !== undefined ||
-    commitments.slice(1).some((digest) => Object.hasOwn(payloads, digest))
-  );
+): Promise<boolean> {
+  if (asString(originals[capsuleId]) !== undefined) return true;
+  for (const digest of commitments.slice(1)) {
+    const bytes = await verifiedBookPayload(payloads, digest);
+    if (bytes === undefined) continue;
+    try {
+      JSON.parse(utf8JsonText(bytes));
+      return true;
+    } catch {
+      continue;
+    }
+  }
+  return false;
 }
 
 export async function resolveCarriedInput(
@@ -1734,7 +1744,7 @@ export async function resolveCarriedInput(
   if (!isHex64(committed)) return { state: "withheld" };
   if (unknownMark(mark)) {
     // Was a value supplied for it, as an original or a payload?
-    const supplied = attachedOrPayload(
+    const supplied = await attachedOrPayload(
       originals,
       payloads,
       capsuleId,

@@ -2961,13 +2961,17 @@ function resolveFromVerification(
   >();
   const one = (id: string, field: DisclosureField): DisclosureResolution => {
     const mark = commitmentMark(index.get(id), field);
-    if (unknownMark(mark))
-      return status.get(`${id}\u0000${field}`) === DISCLOSURE_UNCHECKED
-        ? unchecked(mark)
-        : withheldUnknown(mark);
     // A record's entry that is not an object is reported for the record, with
     // no member: something was supplied and it is wrong, not withheld.
     if (status.get(`${id}\u0000`) === DISCLOSURE_MISMATCH) return MISMATCHED;
+    if (unknownMark(mark)) {
+      // Only an unchecked or an absent value reads so; a malformed entry or a
+      // member with no committed digest stays the mismatch it is below.
+      const found = status.get(`${id}\u0000${field}`);
+      if (found === DISCLOSURE_UNCHECKED) return unchecked(mark);
+      if (found === undefined || found === "withheld")
+        return withheldUnknown(mark);
+    }
     switch (status.get(`${id}\u0000${field}`)) {
       case DISCLOSURE_MATCH: {
         const entry = overlay[id];

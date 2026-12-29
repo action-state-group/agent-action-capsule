@@ -408,7 +408,9 @@ export interface OutcomeReportRunInfo {
   readonly reportsUnreadable?: number;
   /** Claims whose cited report capsule is missing or does not check out (`reportState` invalid): never counted as withheld. */
   readonly reportsInvalid?: number;
-  /** Claims citing a report the bundle carries; present whenever any of the four counts above is. */
+  /** Claims whose cited report is supplied under a commitment mark this reader does not know (`reportState` unchecked): not read, not a pass. */
+  readonly reportsUnchecked?: number;
+  /** Claims citing a report the bundle carries; present whenever any of the five counts above is. */
   readonly reportsCited?: number;
 }
 
@@ -712,6 +714,8 @@ export function reportSealedDay(
  *   the capsule bytes are absent or fail their digest, or the capsule
  *   commits to no hex agent_input digest): nothing was withheld, the
  *   report is broken;
+ * - `unchecked`: a report supplied under a commitment mark this reader does
+ *   not know: not read, and not a pass;
  * - `not_carried`: the claim cites no report the bundle carries.
  *
  * Only `withheld` means "the reports are withheld": a mismatched,
@@ -725,6 +729,7 @@ export type ReportState =
   | "mismatch"
   | "unreadable"
   | "invalid"
+  | "unchecked"
   | "not_carried";
 
 export function reportState(
@@ -748,6 +753,8 @@ export function reportState(
         : "withheld";
     case "disclosure_mismatch":
       return "mismatch";
+    case "disclosure_unchecked":
+      return "unchecked";
     default:
       return "unreadable";
   }
@@ -864,12 +871,14 @@ export function withheldReports(
   mismatched: number;
   unreadable: number;
   invalid: number;
+  unchecked: number;
   total: number;
 } {
   let withheld = 0;
   let mismatched = 0;
   let unreadable = 0;
   let invalid = 0;
+  let unchecked = 0;
   let total = 0;
   for (const claim of claims) {
     const state = reportState(records, claim);
@@ -879,8 +888,9 @@ export function withheldReports(
     else if (state === "mismatch") mismatched += 1;
     else if (state === "unreadable") unreadable += 1;
     else if (state === "invalid") invalid += 1;
+    else if (state === "unchecked") unchecked += 1;
   }
-  return { withheld, mismatched, unreadable, invalid, total };
+  return { withheld, mismatched, unreadable, invalid, unchecked, total };
 }
 
 /**
@@ -1544,10 +1554,12 @@ function buildRunInfo(
       ? { reportsUnreadable: counted.unreadable }
       : {}),
     ...(counted.invalid > 0 ? { reportsInvalid: counted.invalid } : {}),
+    ...(counted.unchecked > 0 ? { reportsUnchecked: counted.unchecked } : {}),
     ...(counted.withheld +
       counted.mismatched +
       counted.unreadable +
-      counted.invalid >
+      counted.invalid +
+      counted.unchecked >
     0
       ? { reportsCited: counted.total }
       : {}),
