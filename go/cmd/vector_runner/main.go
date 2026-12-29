@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
@@ -275,8 +274,10 @@ func assertSingle(res verify.VerificationResult, exp expectedSingle) error {
 		errs = append(errs, fmt.Sprintf("capsule_id_recomputed: got %q, expected %q", *res.CapsuleID, *exp.CapsuleIDRecomputed))
 	}
 
-	if !reflect.DeepEqual(res.DeclaredRetention, exp.DeclaredRetention) {
-		errs = append(errs, fmt.Sprintf("declared_retention: got %+v, expected %+v", res.DeclaredRetention, exp.DeclaredRetention))
+	gotDeclared, _ := json.Marshal(res.DeclaredRetention)
+	wantDeclared, _ := json.Marshal(exp.DeclaredRetention)
+	if string(gotDeclared) != string(wantDeclared) {
+		errs = append(errs, fmt.Sprintf("declared_retention: got %s, expected %s", gotDeclared, wantDeclared))
 	}
 
 	// Compare findings as (check, severity, code) tuples in order.

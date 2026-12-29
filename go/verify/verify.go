@@ -578,7 +578,8 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 	// References contribute to checks 1, 6 and 8; keep their findings in
 	// the same check order as the rest of the verifier.
 	referenceChecks := make(map[int][]Finding)
-	for _, finding := range referenceFindings(capsule, regs, digestAlg) {
+	refFindings, declared := referenceFindings(capsule, regs, digestAlg)
+	for _, finding := range refFindings {
 		if finding.Check != nil {
 			referenceChecks[*finding.Check] = append(referenceChecks[*finding.Check], finding)
 		}
@@ -1251,7 +1252,7 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 			break
 		}
 	}
-	return VerificationResult{OK: ok, Findings: findings, Assurance: derived, CapsuleID: recomputedID, DeclaredRetention: declaredRetention(capsuleMap)}
+	return VerificationResult{OK: ok, Findings: findings, Assurance: derived, CapsuleID: recomputedID, DeclaredRetention: declared}
 }
 
 // defaultRegistriesOnce loads verify's private copy of the authoritative
