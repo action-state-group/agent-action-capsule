@@ -298,3 +298,15 @@ def test_a_deferral_with_an_expiry_seals():
                               expiry_policy=ExpiryPolicy(ttl_seconds=60, on_expiry="expired"))
     effect = EffectRecord(status="planned", request_digest=DIGEST)
     assert Capsule(**BASE, disposition=disposition, effect=effect).seal()["disposition"]["expiry_policy"]
+
+
+@pytest.mark.parametrize("block", [{"model_id": "m-1"}, {"provider": "p-1"}])
+def test_model_attestation_with_one_of_model_and_provider(block):
+    # The draft states no rule that they come together; both directions read and re-seal.
+    capsule = _parse(model_attestation=block)
+    assert capsule.to_dict()["model_attestation"] == block
+    assert capsule.seal()["model_attestation"] == block
+
+
+def test_an_empty_model_attestation_is_kept():
+    assert _parse(model_attestation={}).seal()["model_attestation"] == {}

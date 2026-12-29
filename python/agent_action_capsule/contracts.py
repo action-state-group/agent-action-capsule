@@ -539,8 +539,8 @@ class ModelAttestation:
     All fields enter the canonical capsule form and therefore the capsule_id
     digest. model_id and provider are optional: a compute-only block (no model
     identity) is valid for producers that cannot name the model but still want
-    to commit I/O digests. When present, model_id and provider MUST appear
-    together (both or neither).
+    to commit I/O digests. A producer that knows only one of model_id and
+    provider records that one.
 
     compute_attestation is best-effort from inference metadata:
     {"agent_input_digest": "...", "agent_output_digest": "...", "runtime": "..."}.
@@ -552,12 +552,6 @@ class ModelAttestation:
     compute_attestation: dict | None = None
 
     def __post_init__(self) -> None:
-        # model_id and provider MUST appear together when either is given.
-        if (self.model_id is None) != (self.provider is None):
-            raise InvariantError(
-                "model_attestation.model_id and .provider MUST both be present "
-                "or both absent — supply both or neither"
-            )
         if self.model_id is not None and (not isinstance(self.model_id, str) or not self.model_id):
             raise InvariantError("model_attestation.model_id MUST be a non-empty string")
         if self.provider is not None and (not isinstance(self.provider, str) or not self.provider):
