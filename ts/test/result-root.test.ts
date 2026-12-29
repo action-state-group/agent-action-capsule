@@ -2103,6 +2103,18 @@ describe("resolveCarriedInput", () => {
     );
   });
 
+  it("keeps a corrupted payload under an unknown mark a mismatch, beside a good original too", async () => {
+    for (const index of [1, 2]) {
+      const broken = await carried({ mark: "other/1" });
+      const commitments = (broken.header as { payload_commitments: string[] })
+        .payload_commitments;
+      broken.payloads[commitments[index]!] = "AAAA";
+      expect(await resolveCarriedInput(broken.header, broken.payloads)).toEqual(
+        { state: "disclosure_mismatch" },
+      );
+    }
+  });
+
   it("discloses the carried capsule's agent_input original when every link checks", async () => {
     const { header, payloads } = await carried();
     expect(await resolveCarriedInput(header, payloads)).toEqual({
