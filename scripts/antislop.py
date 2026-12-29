@@ -61,17 +61,22 @@ def lint(root: pathlib.Path, tool: str) -> list[dict]:
     for module in modules(root):
         with tempfile.TemporaryDirectory() as tmp:
             config = root / CONFIG
-            borrowed = not config.exists()  # a base from before this check: lint it with today's settings
-            if borrowed:
-                config.write_text((ROOT / CONFIG).read_text())
+            # Both sides of --base are linted with this checkout's settings: a base still counting what the head
+            # excludes could pay for a finding the change moved into shipped code.
+            before = config.read_text() if config.exists() else None
+            settings = (ROOT / CONFIG).read_text()
+            if before != settings:
+                config.write_text(settings)
             out = pathlib.Path(tmp) / "report.json"
             try:
                 run([tool, "run", "-c", str(config), "--path-mode=abs", "--issues-exit-code=0", "--allow-parallel-runners",
                      f"--output.json.path={out}", "--output.text.path=/dev/null", "./..."], module,
                     env={**os.environ, **PLATFORM, "GOTOOLCHAIN": "auto", "GOWORK": "off"}, stdout=subprocess.DEVNULL)
             finally:
-                if borrowed:
+                if before is None:
                     config.unlink()
+                elif before != settings:
+                    config.write_text(before)
             for issue in json.loads(out.read_text()).get("Issues") or []:
                 path = os.path.relpath(os.path.realpath(issue["Pos"]["Filename"]), os.path.realpath(root))
                 if issue["FromLinter"] != "antislop":  # code that does not compile: its counts would be nonsense
@@ -210,11 +215,23 @@ def unexplained(root: pathlib.Path) -> list[str]:
     return problems
 
 
+def line_directives(root: pathlib.Path) -> list[str]:
+    """A line directive moves where a finding is reported, so shipped code could be reported as a test file, which most
+    rules do not count. None is allowed in any Go file, whatever it names, so no spelling of a path has to be read."""
+    listed = run(["git", "ls-files", "*.go"], root, capture_output=True, text=True).stdout.split("\n")
+    return [f"{path}:{n}: no line directive (it moves where a finding is reported)" for path in filter(None, listed)
+            for n, line in enumerate((root / path).read_text(errors="replace").splitlines(), 1)
+            if re.search(r"^//line |/\*line ", line)]
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("command", choices=["check", "baseline"])
     ap.add_argument("--base", help="also name every finding that this ref does not have")
     args = ap.parse_args(argv)
+    if directives := line_directives(ROOT):
+        print("\n".join(directives))
+        return 1
     tool = binary()
     head = lint(ROOT, tool)
     if args.command == "baseline":

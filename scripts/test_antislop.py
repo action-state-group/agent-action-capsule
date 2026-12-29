@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """The floor's arithmetic (scripts/antislop.py): python3 -m unittest scripts/test_antislop.py"""
+import contextlib
+import io
 import pathlib
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import antislop  # noqa: E402
@@ -80,6 +83,39 @@ class Inline(unittest.TestCase):
             subprocess.run(["git", "init", "-q"], cwd=root, check=True)
             subprocess.run(["git", "add", "a.go"], cwd=root, check=True)
             self.assertEqual([p.split(": ")[0] for p in antislop.unexplained(root)], ["a.go:1", "a.go:2", "a.go:5", "a.go:6", "a.go:7", "a.go:8"])
+
+
+class LineDirective(unittest.TestCase):
+    def test_check_and_baseline_refuse_either_form_before_linting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "a.go").write_text("//line x_test.go:1\ny /*line x_test.go/:2*/\n// a line about lines\n")
+            (root / "a_test.go").write_text("//line prod.go:1\n")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "add", "a.go", "a_test.go"], cwd=root, check=True)
+            for command in ("check", "baseline"):
+                out = io.StringIO()
+                with mock.patch.object(antislop, "ROOT", root), mock.patch.object(antislop, "binary", self.fail), \
+                        contextlib.redirect_stdout(out):
+                    self.assertEqual(antislop.main([command]), 1)
+                self.assertEqual([p.split(": ")[0] for p in out.getvalue().splitlines()], ["a.go:1", "a.go:2", "a_test.go:1"])
+
+
+class Settings(unittest.TestCase):
+    def test_another_tree_is_linted_with_this_checkouts_settings_and_left_as_it_was(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = pathlib.Path(tmp)
+            (tree / antislop.CONFIG).write_text("old settings\n")
+            seen = []
+
+            def run(cmd, cwd, **kw):
+                seen.append((tree / antislop.CONFIG).read_text())
+                pathlib.Path(next(a for a in cmd if a.startswith("--output.json.path=")).split("=", 1)[1]).write_text("{}")
+
+            with mock.patch.object(antislop, "modules", lambda root: [root]), mock.patch.object(antislop, "run", run):
+                self.assertEqual(antislop.lint(tree, "tool"), [])
+            self.assertEqual(seen, [(antislop.ROOT / antislop.CONFIG).read_text()])
+            self.assertEqual((tree / antislop.CONFIG).read_text(), "old settings\n")
 
 
 class Diff(unittest.TestCase):

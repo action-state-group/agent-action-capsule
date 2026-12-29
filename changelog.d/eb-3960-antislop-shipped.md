@@ -1,0 +1,1 @@
+- CI: the Go anti-slop floor counts shipped code; in test files only its monkeypatch rule applies, and a line directive is refused.
