@@ -1808,8 +1808,7 @@ re-prompt a model to "re-check" one: re-running a non-deterministic check
 is not verification.
 
 Constraint `id`, `check_type`, and `method` values are lowercase
-snake_case categories. New values follow the namespacing convention of
-{{namespacing}}.
+snake_case categories that the producer names ({{namespacing}}).
 
 ## Class 2 verification {#class2}
 
@@ -1837,13 +1836,22 @@ a future format version or a separate carrying structure.
 ## Namespacing convention {#namespacing}
 
 Three vocabularies are deliberately not registry-governed — constraint
-`id`/`check_type`, `compliance.framework_tags`, and
+`id`, `check_type`, and `method`; `compliance.framework_tags`; and
 `assurance.sources[].kind` — because their value space is producer-local
-by nature. Bare names (no namespace separator) are reserved for the
-values seeded in this document; any party introducing a new value MUST
-namespace it with a URI or reverse-DNS prefix (for example,
-`com.example.margin_floor`). A bare, unseeded name is non-conforming for
-a producer; a verifier still treats it as informational.
+by nature.
+
+Constraint `id`, `check_type`, and `method` values are the producer's own:
+this document seeds and reserves none, and a producer MAY use a bare name
+(no namespace separator). Equal names in two producers' Capsules do not
+show that they mean the same check. A producer that wants a name of its
+own can prefix it with a URI or reverse-DNS name (for example,
+`com.example.margin_floor`).
+
+For `compliance.framework_tags` and `assurance.sources[].kind`, bare names
+are reserved for the values seeded in this document; any party introducing
+a new value MUST namespace it with a URI or reverse-DNS prefix. A bare,
+unseeded name is non-conforming for a producer; a verifier still treats it
+as informational.
 
 ## Selective Disclosure {#selectivedisclosure}
 
@@ -2128,8 +2136,8 @@ on publication.
 - Attestation/signature algorithms: this profile defines no algorithm
   registry; algorithm identifiers are those of the existing IANA "COSE
   Algorithms" registry ({{RFC9053}}).
-- Constraint `id`/`check_type`, `compliance.framework_tags`, and
-  `assurance.sources[].kind`: no registry; governed by the namespacing
+- Constraint `id`, `check_type`, and `method`, `compliance.framework_tags`,
+  and `assurance.sources[].kind`: no registry; governed by the namespacing
   convention of {{namespacing}}.
 - Producer Envelopes use only existing COSE header labels `alg`, content
   type, and `kid`. This document requests no new COSE header or CWT claim.
@@ -2460,7 +2468,7 @@ memory provenance attestation) MAY reference it by digest in the Capsule
 payload, preserving the verifier's disinterest — the verifier checks the
 binding without trusting the producer's claim about upstream systems it
 cannot observe. This profile partially addresses the grounding dimension
-via the `value_grounded` constraint ({{constraints}}), which checks that
+where a producer records a constraint ({{constraints}}) that checks that
 a quoted value matches its cited source, and via `model_attestation`
 ({{identity}}), which constrains the emitter identity. The remaining
 input-integrity surface is out of scope for this profile and is addressed
@@ -2558,6 +2566,12 @@ before publication.
   to the named identifier is a failure; one the store also names by a bare
   identifier is accepted as asserted by the caller. In -07, check 6 said
   only that a missing parent is a failure.
+* Constraint names: bare names are no longer reserved for constraint `id`,
+  `check_type`, and `method`; the values are the producer's own
+  ({{namespacing}}). -07 made a bare name this document does not seed
+  non-conforming for a producer, and gave no list of seeded names. The
+  name `value_grounded`, used once in the text, is gone. A Capsule that
+  conforms to -07 in this respect still conforms.
 
 # Changes from draft-mih-scitt-agent-action-capsule-06 {#changes-from-06}
 
