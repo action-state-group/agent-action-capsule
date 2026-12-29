@@ -315,7 +315,21 @@ impl<'a> View<'a> {
         {
             return None;
         }
-        self.overlay?.get(id)?.as_object()?.get(member)
+        let value = self.overlay?.get(id)?.as_object()?.get(member)?;
+        // A marked member is disclosed as its pair; what a reader reads is the
+        // value inside, which the match has already checked.
+        let marked = self
+            .records
+            .get(id)?
+            .get("model_attestation")
+            .and_then(|a| a.get("compute_attestation"))
+            .and_then(|c| c.get(format!("{member}_commitment")))
+            .is_some();
+        if marked {
+            value.get("value")
+        } else {
+            Some(value)
+        }
     }
 
     fn inline_header(&self, id: &str) -> Option<&'a Value> {

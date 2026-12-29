@@ -113,6 +113,13 @@ impl ClaimResult {
             findings: Vec::new(),
         }
     }
+    #[cfg(feature = "strict")]
+    pub(crate) fn withheld(findings: Vec<String>) -> Self {
+        ClaimResult {
+            status: "withheld".to_string(),
+            findings,
+        }
+    }
     fn fail(findings: Vec<String>) -> Self {
         ClaimResult {
             status: "fail".to_string(),
@@ -1326,6 +1333,15 @@ fn disclosures(
                     continue;
                 }
             };
+            if let Some(refused) = disclosure::commitment_finding(record, member, &members[member])
+            {
+                result.push(DisclosureResult {
+                    capsule_id: id.clone(),
+                    member: member.clone(),
+                    status: refused.to_string(),
+                });
+                continue;
+            }
             let status = match canonical::json_digest(&members[member]) {
                 Ok(computed) if &computed == stored => disclosure::MATCH,
                 _ => disclosure::MISMATCH,

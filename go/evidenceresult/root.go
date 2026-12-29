@@ -234,6 +234,12 @@ func (v view) payload(id, member string) (interface{}, bool) {
 		return nil, false
 	}
 	value, present := entry[member]
+	// A marked member is disclosed as its pair; what a reader reads is the
+	// value inside, which the match has already checked.
+	if present && disclosure.Marked(v.records[id], member) {
+		pair, _ := value.(map[string]interface{})
+		value, present = pair["value"]
+	}
 	return value, present
 }
 

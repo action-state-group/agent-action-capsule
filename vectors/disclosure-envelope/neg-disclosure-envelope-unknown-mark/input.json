@@ -1,0 +1,47 @@
+{
+  "envelope": {
+    "capsule": {
+      "action_id": "po-001",
+      "action_type": "decide",
+      "assurance": {
+        "attestation_mode": "self_attested",
+        "effect_mode": "confirmed",
+        "ledger_mode": "standalone"
+      },
+      "capsule_id": "3772617c603890163f1eaa914fde7380946d194fc22df080aeca5c75e4c2bce0",
+      "developer": "agent@v1",
+      "disposition": {
+        "approver": "human",
+        "decision": "accept",
+        "human_disposed": true
+      },
+      "effect": {
+        "effect_attestation": "gate_executed",
+        "irreversibility_class": "two_way",
+        "response_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+        "status": "confirmed",
+        "type": "write_order"
+      },
+      "format_version": "4",
+      "model_attestation": {
+        "compute_attestation": {
+          "agent_input_digest": "8f6401317ada78a60df3d5e3ca394937d88d572c8e8ab8dd92cdaefdcdfc6427",
+          "agent_input_commitment": "salted-pair/2"
+        }
+      },
+      "operator": "ACME-CO",
+      "spec_version": "draft-mih-scitt-agent-action-capsule-04",
+      "timestamp": "2026-06-13T00:00:00Z",
+      "canonicalization_id": "jcs"
+    },
+    "disclosures": {
+      "agent_input": {
+        "salt": "000102030405060708090a0b0c0d0e0f",
+        "value": {
+          "amount": "500.00",
+          "sku": "PO-9981"
+        }
+      }
+    }
+  }
+}

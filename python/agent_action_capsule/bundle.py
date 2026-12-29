@@ -40,8 +40,10 @@ from .disclosure_envelope import (
     MATCH,
     MISMATCH,
     NO_COMMITTED_DIGEST,
+    _commitment_finding,
     _committed_digest,
 )
+from .disclosure_envelope import UNCHECKED as DISCLOSURE_UNCHECKED
 from .registries import DISCLOSURE_ELIGIBLE_FIELDS
 from .verify import verify
 from .witness import WitnessReceiptResult
@@ -657,7 +659,13 @@ def _apply_strict(
             for d in result.disclosures
             if d.status not in (MATCH, "withheld")
         )
-        result.disclosure_claim = ClaimResult("fail" if failed else "pass", failed)
+        # A value under a commitment mark this reader does not know was not
+        # compared: something not shown, unless something also failed.
+        status = "pass"
+        if failed:
+            only_unchecked = all(d.status in (MATCH, "withheld", DISCLOSURE_UNCHECKED) for d in result.disclosures)
+            status = "withheld" if only_unchecked else "fail"
+        result.disclosure_claim = ClaimResult(status, failed)
 
     status, findings, receipts = verify_witness_receipts(
         stated.get("witnesses"), signed if authenticated else None, cose if authenticated else None, directory
@@ -1669,6 +1677,10 @@ def _verify_disclosures(raw: Any, records: Mapping[str, Mapping[str, Any]]) -> l
             stored = _committed_digest(record, path)
             if not isinstance(stored, str) or not _HEX64.fullmatch(stored):
                 findings.append(DisclosureResult(capsule_id, member, NO_COMMITTED_DIGEST))
+                continue
+            refused = _commitment_finding(record, member, value)
+            if refused:
+                findings.append(DisclosureResult(capsule_id, member, refused))
                 continue
             try:
                 computed = hashlib.sha256(jcs(value)).hexdigest()

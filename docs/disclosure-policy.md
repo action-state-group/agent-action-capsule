@@ -54,7 +54,10 @@ refusal produces no envelope.
 Refusals carry a stable code before the first colon: `policy_malformed` (which also covers a repeated object name),
 `policy_recipient_required`, `policy_unknown_recipient`,
 `policy_member_not_in_record`, and the existing `disclosure_ineligible_field`,
-`disclosure_no_committed_digest` and `disclosure_mismatch`. With several failing
+`disclosure_no_committed_digest`, `disclosure_mismatch` and `disclosure_unchecked` (the
+record seals the member in a form this reader does not know, so the value was not
+compared with it: not a pass; strict Bundle verification reads it as `INCOMPLETE`
+when nothing else fails). With several failing
 members the refusal is for the first member in sorted order, the same in every language.
 
 ### Limits

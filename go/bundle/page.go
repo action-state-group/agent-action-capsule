@@ -75,13 +75,17 @@ func Verified(result VerificationResult) bool {
 }
 
 // Drawable reports whether a page may show result's records: Verified, or
-// nothing failed and the only shortfall is a checkpoint that was not checked.
+// nothing failed and the only shortfall is a checkpoint that was not checked
+// or a disclosed value under an unknown commitment mark.
 // A page shows such a Bundle as incomplete. A well-formed empty-history Bundle
 // with nothing failed is drawable too, as no history: it has no records to
 // show. Drawable accepts nothing: a caller deciding whether to rely on a
 // Bundle uses Verified. It is the TypeScript bundleDrawable.
 func Drawable(result VerificationResult) bool {
 	empty := result.History != nil
+	// An unchecked value is never returned; the records are still shown.
+	result.Disclosures = slices.DeleteFunc(slices.Clone(result.Disclosures),
+		func(d DisclosureResult) bool { return d.Status == disclosure.Unchecked })
 	// An empty history has no record to cover or prove; any other Bundle may
 	// be short only of a checked checkpoint.
 	shortfall := "checkpoint_unverified"

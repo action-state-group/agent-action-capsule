@@ -144,5 +144,5 @@ fn build_reproduces_every_object_capsule_case() {
             (got, want) => panic!("{name}: build gave {got:?}, expected finding {want:?}"),
         }
     }
-    assert_eq!((built, refused), (3, 5));
+    assert_eq!((built, refused), (4, 8));
 }

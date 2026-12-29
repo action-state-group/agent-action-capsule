@@ -29,9 +29,14 @@ from .verify import VerificationResult, verify
 
 # DE-2: a committed digest is exactly 64 lowercase hexadecimal characters.
 _HEX64 = re.compile(r"[0-9a-f]{64}")
+_SALT = re.compile(r"(?:[0-9a-f]{2}){16,}")
 
 MATCH = "disclosure_match"
 MISMATCH = "disclosure_mismatch"
+#: A member under a commitment mark this reader does not know: not compared.
+UNCHECKED = "disclosure_unchecked"
+#: The mark of a digest taken over a ``{"salt", "value"}`` pair (registry section 10).
+COMMITMENT_SALTED_PAIR = "salted-pair/1"
 INELIGIBLE = "disclosure_ineligible_field"
 NO_COMMITTED_DIGEST = "disclosure_no_committed_digest"
 
@@ -89,6 +94,11 @@ def verify_disclosure_envelope(envelope: Any) -> DisclosureEnvelopeResult:
                 findings.append(DisclosureFinding(member, NO_COMMITTED_DIGEST))
                 continue
 
+            refused = _commitment_finding(capsule, member, value)
+            if refused:
+                findings.append(DisclosureFinding(member, refused))
+                continue
+
             try:
                 computed = json_digest(value)
                 matches = computed == stored
@@ -122,6 +132,9 @@ def build_disclosure_envelope(capsule: Mapping[str, Any], disclosures: Mapping[s
         stored = _committed_digest(capsule, path)
         if not isinstance(stored, str) or _HEX64.fullmatch(stored) is None:
             raise ValueError(f"{NO_COMMITTED_DIGEST}: {member}")
+        refused = _commitment_finding(capsule, member, value)
+        if refused:
+            raise ValueError(f"{refused}: {member}")
         try:
             computed = json_digest(value)
         except (FloatInDigestError, UnsafeIntegerError, TypeError, ValueError) as err:
@@ -173,6 +186,24 @@ def _unsafe_nesting(value: Any) -> bool:
         elif kind not in (str, int, float, bool, type(None)):
             return True
     return False
+
+
+def _commitment_finding(capsule: Any, member: str, value: Any) -> str | None:
+    """What a commitment mark refuses before any digest is computed."""
+    name = f"{member}_commitment"
+    compute = _committed_digest(capsule, "model_attestation.compute_attestation")
+    if not isinstance(compute, Mapping) or name not in compute:
+        return None
+    if compute[name] != COMMITMENT_SALTED_PAIR:
+        return UNCHECKED
+    if (
+        isinstance(value, Mapping)
+        and set(value) == {"salt", "value"}
+        and isinstance(value["salt"], str)
+        and _SALT.fullmatch(value["salt"])
+    ):
+        return None
+    return MISMATCH
 
 
 def _committed_digest(capsule: Any, path: str) -> Any:

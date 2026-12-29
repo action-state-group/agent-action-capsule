@@ -922,6 +922,10 @@ func disclosures(raw interface{}, records map[string]map[string]interface{}) []D
 				result = append(result, DisclosureResult{id, member, disclosure.NoCommittedDigest})
 				continue
 			}
+			if refused := disclosure.CommitmentFinding(record, member, members[member]); refused != "" {
+				result = append(result, DisclosureResult{id, member, refused})
+				continue
+			}
 			computed, err := canonical.JSONDigest(members[member])
 			status := disclosure.Mismatch
 			if err == nil && computed == stored {

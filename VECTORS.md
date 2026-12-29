@@ -94,7 +94,7 @@ of any positive vector's `input.json`, run the language's command, then
 | `vectors/pq-mldsa/same-key/` | `draft-mih-zhang-agent-disclosure-bundle-04` (`composed/v1` Joins: `same_key` compares the key that verified, so both thumbprints of one ML-DSA-87 key join; and a `key_id` names the verified key in its own hash; Observers: one verified public key makes an agreement redundant; the subset of the set above run by the composed verifiers that take candidate keys) | verify | 6 |
 | `vectors/cnsa-sha384/` | `draft-mih-scitt-agent-action-capsule-08` (Signature algorithms, CNSA 2.0 profile; Cross-algorithm re-anchoring) | verify | 49 |
 | `vectors/cnsa-sha384/record/` | `draft-mih-scitt-agent-action-capsule-08` (Signature algorithms, CNSA 2.0 profile; the record-level verdict subset of the set above, with the verdict of a verifier that does not implement the profile) | verify | 18 |
-| `vectors/disclosure-envelope/` | `draft-mih-agent-disclosure-envelope-00` | record, verify | 9 |
+| `vectors/disclosure-envelope/` | `draft-mih-agent-disclosure-envelope-00` | record, verify | 13 |
 | `vectors/disclosure-policy/` | none: non-normative tooling (the plain disclosure policy file, `docs/disclosure-policy.md`) | record | 28 |
 | `vectors/cross-language/` | Class-1 and Evidence Bundle inputs shared by every implementation | record, pack, verify | 74 |
 | `vectors/bundle/vectors.json` | `draft-mih-zhang-agent-disclosure-bundle-00` | pack, verify | 14 |
@@ -110,7 +110,7 @@ of any positive vector's `input.json`, run the language's command, then
 | `vectors/bundle/producer-key/` | `draft-mih-zhang-agent-disclosure-bundle-01` (`producer-key/v1`); -03 strict `countersign/v1` (#677) | pack, verify | 10 |
 | `vectors/bundle/record-keys/` | `draft-mih-zhang-agent-disclosure-bundle-05` (`record-keys/v1`) | pack, verify | 35 |
 | `vectors/bundle/report-single-record.json` | `draft-mih-zhang-agent-disclosure-bundle-00` (report of one record) | report | 3 |
-| `vectors/bundle/strict/` | Evidence Bundle strict verification | verify | 178 |
+| `vectors/bundle/strict/` | Evidence Bundle strict verification | verify | 180 |
 | `vectors/bundle/verifier-batch/` | Evidence Bundle verification: empty history, repeated `seq`, `chain.parent_capsule_id`, a draft -01 checkpoint | verify | 32 |
 | `vectors/bundle/fragment/` | `draft-mih-zhang-agent-disclosure-bundle` (Fragment Codec) | pack, report | 7 |
 | `vectors/minimum-necessary/` | `spec/REGISTRY.md` §10, §14, §16 (provisional entries) | pack, verify | 15 |
@@ -124,8 +124,8 @@ of any positive vector's `input.json`, run the language's command, then
 
 Counts that are not a set's own case list: `vectors/cross-language/` is the 54
 Ed25519 and 14 COSE cases of `cll-ed25519-vectors.json` plus one case for each
-of its six other input files; `vectors/bundle/strict/` is its 105 `cases` plus
-its 12 `record_signatures` and its 57 `checkpoint_outcomes` cases;
+of its six other input files; `vectors/bundle/strict/` is its 107 `cases` plus
+its 12 `record_signatures` and its 61 `checkpoint_outcomes` cases;
 `vectors/settlement/` is the 33 cases of `cases.json` plus the 18 of
 `mldsa-cases.json`; `vectors/bundle/verifier-batch/` is its four case lists
 together.

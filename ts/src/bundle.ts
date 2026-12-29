@@ -1,5 +1,13 @@
 import type { MmrRangeProof, MmrTree } from "@action-state-group/cll";
 import {
+  commitmentMark,
+  isSaltedPair,
+  readDisclosed,
+  unknownMark,
+  notCheckedText,
+  withheldUnknownText,
+} from "./disclosure-commitment.js";
+import {
   CllLeafFormatError,
   loadCll,
   requireCll,
@@ -56,6 +64,8 @@ import {
   DISCLOSURE_INELIGIBLE_FIELD,
   DISCLOSURE_MATCH,
   DISCLOSURE_MISMATCH,
+  DISCLOSURE_UNCHECKED,
+  COMMITMENT_SALTED_PAIR,
   DISCLOSURE_NO_COMMITTED_DIGEST,
 } from "./disclosure-envelope.js";
 import { resolveDisclosurePath } from "./disclosure-path.js";
@@ -410,6 +420,10 @@ export class Ed25519UnavailableError extends Error {
 }
 type Bundle = Record<string, unknown>;
 const pass = (): ClaimResult => ({ status: "pass", findings: [] });
+const withheld = (...findings: string[]): ClaimResult => ({
+  status: "withheld",
+  findings,
+});
 const fail = (...findings: string[]): ClaimResult => ({
   status: "fail",
   findings,
@@ -653,7 +667,10 @@ function provenWrong(plain: BundleVerificationResult): boolean {
       plain.historyCheckpoint,
     ].some((claim) => claim?.status === "fail") ||
     plain.disclosures.some(
-      (d) => d.status !== DISCLOSURE_MATCH && d.status !== "withheld",
+      (d) =>
+        d.status !== DISCLOSURE_MATCH &&
+        d.status !== "withheld" &&
+        d.status !== DISCLOSURE_UNCHECKED,
     ) ||
     Object.values(plain.capsuleResults).some((result) =>
       result.findings.some((finding) => finding.severity === "error"),
@@ -995,9 +1012,21 @@ async function strict(
     const failed = plain.disclosures
       .filter((d) => d.status !== DISCLOSURE_MATCH && d.status !== "withheld")
       .map((d) => `${d.status}:${d.capsuleId}:${d.member}`);
+    // A value under a commitment mark this reader does not know was not
+    // compared: something not shown, unless something also failed.
+    const onlyUnchecked = plain.disclosures.every(
+      (d) =>
+        d.status === DISCLOSURE_MATCH ||
+        d.status === "withheld" ||
+        d.status === DISCLOSURE_UNCHECKED,
+    );
     claims.push({
       name: "disclosures",
-      ...(failed.length ? fail(...failed) : pass()),
+      ...(failed.length === 0
+        ? pass()
+        : onlyUnchecked
+          ? withheld(...failed)
+          : fail(...failed)),
     });
   }
 
@@ -2269,6 +2298,21 @@ async function disclosures(
         });
         continue;
       }
+      const mark = commitmentMark(record, member);
+      if (
+        mark !== undefined &&
+        (mark !== COMMITMENT_SALTED_PAIR || !isSaltedPair(members[member]))
+      ) {
+        findings.push({
+          capsuleId: id,
+          member,
+          status:
+            mark === COMMITMENT_SALTED_PAIR
+              ? DISCLOSURE_MISMATCH
+              : DISCLOSURE_UNCHECKED,
+        });
+        continue;
+      }
       let status: string | undefined = DISCLOSURE_MISMATCH;
       try {
         status = await computations.attempt(async () =>
@@ -2735,6 +2779,13 @@ export function isVerifiedBundleContext(
   return object(value) && contexts.has(value);
 }
 
+const unchecked = (mark: unknown): DisclosureResolution =>
+  Object.freeze({
+    state: "disclosure_unchecked",
+    note: notCheckedText(mark),
+  });
+const withheldUnknown = (mark: unknown): DisclosureResolution =>
+  Object.freeze({ state: "withheld", note: withheldUnknownText(mark) });
 const WITHHELD: DisclosureResolution = Object.freeze({ state: "withheld" });
 const MISMATCHED: DisclosureResolution = Object.freeze({
   state: "disclosure_mismatch",
@@ -2925,14 +2976,31 @@ function resolveFromVerification(
     Readonly<Record<DisclosureField, DisclosureResolution>>
   >();
   const one = (id: string, field: DisclosureField): DisclosureResolution => {
+    const mark = commitmentMark(index.get(id), field);
     // A record's entry that is not an object is reported for the record, with
     // no member: something was supplied and it is wrong, not withheld.
     if (status.get(`${id}\u0000`) === DISCLOSURE_MISMATCH) return MISMATCHED;
+    if (unknownMark(mark)) {
+      // Only an unchecked or an absent value reads so; a malformed entry or a
+      // member with no committed digest stays the mismatch it is below.
+      const found = status.get(`${id}\u0000${field}`);
+      if (found === DISCLOSURE_UNCHECKED) return unchecked(mark);
+      if (found === undefined || found === "withheld")
+        return withheldUnknown(mark);
+    }
     switch (status.get(`${id}\u0000${field}`)) {
       case DISCLOSURE_MATCH: {
         const entry = overlay[id];
         return object(entry) && Object.hasOwn(entry, field)
-          ? Object.freeze({ state: "disclosed", payload: entry[field] })
+          ? Object.freeze({
+              state: "disclosed",
+              // A marked member is disclosed as its pair; a reader reads the
+              // value inside, which the match has already checked.
+              payload:
+                commitmentMark(index.get(id), field) === undefined
+                  ? entry[field]
+                  : (entry[field] as Record<string, unknown>)["value"],
+            })
           : MISMATCHED;
       }
       case DISCLOSURE_MISMATCH:
@@ -2989,16 +3057,20 @@ export const resolveDisclosure = async (
   field: DisclosureField,
 ): Promise<DisclosureResolution> => {
   const entry = disclosures[record.capsule_id];
+  const mark = commitmentMark(record, field);
   if (!object(entry) || !Object.hasOwn(entry, field))
-    return { state: "withheld" };
+    return unknownMark(mark) ? withheldUnknown(mark) : { state: "withheld" };
+  // Under a mark this reader does not know the value is not compared or shown.
+  if (unknownMark(mark)) return unchecked(mark);
   const committed = resolveDisclosurePath(
     record as ParsedJson,
     disclosureEligibleFields[field],
   );
   if (isHex64(committed)) {
     try {
-      if ((await jsonDigest(entry[field])) === committed)
-        return { state: "disclosed", payload: entry[field] };
+      const read = readDisclosed(mark, entry[field]);
+      if (read.ok && (await jsonDigest(entry[field])) === committed)
+        return { state: "disclosed", payload: read.value };
     } catch (error) {
       rethrowComputationFailure(error);
       /* a value JCS cannot render cannot be the committed preimage */

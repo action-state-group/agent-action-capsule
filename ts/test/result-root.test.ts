@@ -1966,6 +1966,7 @@ describe("resolveCarriedInput", () => {
     withOriginal?: boolean;
     subjectRef?: string;
     tamperCapsule?: boolean;
+    mark?: string;
   }): Promise<{ header: Obj; payloads: Obj }> {
     const original = options?.original ?? report;
     const capsule: Obj = {
@@ -1980,7 +1981,12 @@ describe("resolveCarriedInput", () => {
       developer: "test",
       format_version: "4",
       model_attestation: {
-        compute_attestation: { agent_input_digest: await jsonDigest(report) },
+        compute_attestation: {
+          agent_input_digest: await jsonDigest(report),
+          ...(options?.mark === undefined
+            ? {}
+            : { agent_input_commitment: options.mark }),
+        },
       },
       operator: "test",
       spec_version: "draft-mih-scitt-agent-action-capsule-05",
@@ -2084,6 +2090,29 @@ describe("resolveCarriedInput", () => {
       day: "2026-09-23",
       case: caseDigest,
     });
+  });
+
+  it("reads an unknown mark as not checked only when a value was supplied, not the envelope", async () => {
+    const given = await carried({ mark: "other/1" });
+    expect(
+      await resolveCarriedInput(given.header, given.payloads),
+    ).toMatchObject({ state: "disclosure_unchecked" });
+    const none = await carried({ mark: "other/1", withOriginal: false });
+    expect(await resolveCarriedInput(none.header, none.payloads)).toMatchObject(
+      { state: "withheld" },
+    );
+  });
+
+  it("keeps a corrupted payload under an unknown mark a mismatch, beside a good original too", async () => {
+    for (const index of [1, 2]) {
+      const broken = await carried({ mark: "other/1" });
+      const commitments = (broken.header as { payload_commitments: string[] })
+        .payload_commitments;
+      broken.payloads[commitments[index]!] = "AAAA";
+      expect(await resolveCarriedInput(broken.header, broken.payloads)).toEqual(
+        { state: "disclosure_mismatch" },
+      );
+    }
   });
 
   it("discloses the carried capsule's agent_input original when every link checks", async () => {

@@ -138,6 +138,30 @@ def main() -> None:
         {"committed_agent_input_digest": canonical, "capsule_id": preimage(nested_input)},
     )
 
+    # Commitment marks (registry section 10): the mark decides what may be
+    # disclosed before any digest is compared.
+    def marked(mark: str, committed: object) -> dict:
+        capsule = json.loads(json.dumps(base))
+        compute = capsule["model_attestation"]["compute_attestation"]
+        compute["agent_input_digest"] = json_digest(committed)
+        compute["agent_input_commitment"] = mark
+        capsule["capsule_id"] = compute_capsule_id(capsule)
+        return capsule
+
+    pair = {"salt": "000102030405060708090a0b0c0d0e0f", "value": agent_input}
+    short = {"salt": "000102", "value": agent_input}
+    for name, mark, committed, description, kind in (
+        ("pos-disclosure-envelope-salted-pair", "salted-pair/1", pair,
+         "a marked field disclosed as its salted pair matches", "positive"),
+        ("neg-disclosure-envelope-marked-bare-value", "salted-pair/1", agent_input,
+         "a marked field disclosed as the bare value is a mismatch even when its digest equals", "negative"),
+        ("neg-disclosure-envelope-short-salt", "salted-pair/1", short,
+         "a salt under 16 bytes is a mismatch even when the pair's digest equals", "negative"),
+        ("neg-disclosure-envelope-unknown-mark", "salted-pair/2", pair,
+         "a field under an unknown commitment mark is unchecked, not compared", "negative"),
+    ):
+        write(name, {"capsule": marked(mark, committed), "disclosures": {"agent_input": committed}}, description, kind)
+
     # The released manifest order.
     names = [
         "neg-disclosure-envelope-ineligible",
@@ -147,6 +171,10 @@ def main() -> None:
         "pos-disclosure-envelope-both-fields",
         "pos-disclosure-envelope-nested-input",
         "pos-disclosure-envelope-nested-output",
+        "pos-disclosure-envelope-salted-pair",
+        "neg-disclosure-envelope-marked-bare-value",
+        "neg-disclosure-envelope-short-salt",
+        "neg-disclosure-envelope-unknown-mark",
     ]
     cases = []
     for name in names:

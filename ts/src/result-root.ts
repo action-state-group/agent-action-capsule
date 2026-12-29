@@ -1,5 +1,12 @@
 import { bundleDigest } from "./bundle.js";
 import {
+  commitmentMark,
+  readDisclosed,
+  unknownMark,
+  notCheckedText,
+  withheldUnknownText,
+} from "./disclosure-commitment.js";
+import {
   isHex64,
   jsonDigest,
   probeEd25519,
@@ -1680,6 +1687,30 @@ export async function carriedCapsuleCommitment(
     : undefined;
 }
 
+/** Whether a value was supplied: an original, or a JSON payload (the producer
+ * envelope, the other payload a record carries, is not JSON), or `failed` for
+ * a payload that is not base64url or not the bytes committed. */
+async function attachedOrPayload(
+  originals: ObjectValue,
+  payloads: ObjectValue,
+  capsuleId: string,
+  commitments: readonly string[],
+): Promise<boolean | "failed"> {
+  let supplied = asString(originals[capsuleId]) !== undefined;
+  for (const digest of commitments.slice(1)) {
+    const bytes = await bookPayload(payloads, digest);
+    if (bytes === "absent") continue;
+    if (bytes === "failed") return "failed";
+    try {
+      JSON.parse(utf8JsonText(bytes));
+      supplied = true;
+    } catch {
+      continue;
+    }
+  }
+  return supplied;
+}
+
 export async function resolveCarriedInput(
   header: unknown,
   payloads: ObjectValue,
@@ -1696,12 +1727,14 @@ export async function resolveCarriedInput(
   if (capsuleBytes === undefined) return { state: "withheld" };
   let committed: string | undefined;
   let capsuleId: string;
+  let mark: unknown;
   try {
     const capsule = decodeCapsuleJson(capsuleBytes);
     const id = await computeCapsuleId(capsule);
     if (id !== capsule.capsule_id || id !== header.subject_ref)
       return { state: "disclosure_mismatch" };
     capsuleId = id;
+    mark = commitmentMark(capsule, "agent_input");
     committed = committedDigest(
       capsule as unknown as RecordWithId,
       "agent_input",
@@ -1711,6 +1744,19 @@ export async function resolveCarriedInput(
     return { state: "disclosure_mismatch" };
   }
   if (!isHex64(committed)) return { state: "withheld" };
+  if (unknownMark(mark)) {
+    // Was a value supplied for it, as an original or a payload?
+    const supplied = await attachedOrPayload(
+      originals,
+      payloads,
+      capsuleId,
+      commitments,
+    );
+    if (supplied === "failed") return { state: "disclosure_mismatch" };
+    return supplied
+      ? { state: "disclosure_unchecked", note: notCheckedText(mark) }
+      : { state: "withheld", note: withheldUnknownText(mark) };
+  }
   // A supplied payload that fails is a broken link, whether or not another
   // payload discloses: absent payloads are withheld, failing ones are not.
   let disclosed: unknown;
@@ -1729,6 +1775,11 @@ export async function resolveCarriedInput(
     } catch {
       continue; /* not JSON: the producer envelope */
     }
+    const read = readDisclosed(mark, value);
+    if (!read.ok) {
+      failed = true; // refused by the mark: not compared
+      continue;
+    }
     let digestOfValue: string | undefined;
     try {
       digestOfValue = await jsonDigest(value);
@@ -1737,7 +1788,7 @@ export async function resolveCarriedInput(
       digestOfValue = undefined; /* JCS cannot render it */
     }
     if (digestOfValue === committed) {
-      if (!found) disclosed = value;
+      if (!found) disclosed = read.value;
       found = true;
     } else {
       failed = true; /* a JSON original that is not the committed preimage */
@@ -1754,8 +1805,10 @@ export async function resolveCarriedInput(
     if (bytes === undefined) return { state: "disclosure_mismatch" };
     try {
       const value: unknown = JSON.parse(utf8JsonText(bytes));
-      if ((await jsonDigest(value)) === committed)
-        return { state: "disclosed", payload: value };
+      const read = readDisclosed(mark, value);
+      // The mark is read first: what it refuses is not compared.
+      if (read.ok && (await jsonDigest(value)) === committed)
+        return { state: "disclosed", payload: read.value };
     } catch (error) {
       rethrowComputationFailure(error);
       /* not JSON, or JCS cannot render it */

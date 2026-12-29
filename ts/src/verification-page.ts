@@ -336,7 +336,14 @@ export function bundleVerified(result: BundleVerificationResult): boolean {
  * {@link bundleVerified} or the strict verdict. It is Go's `bundle.Drawable`.
  */
 export function bundleDrawable(result: BundleVerificationResult): boolean {
-  return bundleVerified(overStatedCheckpoint(result)) || showsNoHistory(result);
+  // An unchecked value is never returned; the records are still shown.
+  const shown = {
+    ...result,
+    disclosures: result.disclosures.filter(
+      (disclosure) => disclosure.status !== "disclosure_unchecked",
+    ),
+  };
+  return bundleVerified(overStatedCheckpoint(shown)) || showsNoHistory(shown);
 }
 
 /**
@@ -732,12 +739,36 @@ const findingNames = (findings: readonly string[]): string[] => [
 // verifier's finding so a reader can match it to a full verifier's report.
 // A proof claim whose only finding is `checkpoint_unverified` is left to the
 // checkpoint sentence.
+// Names each field whose value was not compared, and the finding.
+function uncheckedWords(findings: readonly string[]): string {
+  const named = findings.slice(0, 3).map((finding) => {
+    const [, id = "", member = ""] = finding.split(":");
+    return `the disclosed ${member} of record ${id.slice(0, 12)}…`;
+  });
+  if (findings.length > named.length)
+    named.push(`${findings.length - named.length} more`);
+  return `${named.join(", ")} (disclosure_unchecked)`;
+}
+
+function notComparedSentence(
+  disclosures: BundleVerificationResult["disclosures"],
+): string {
+  const found = disclosures
+    .filter((d) => d.status === "disclosure_unchecked")
+    .map((d) => `${d.status}:${d.capsuleId}:${d.member}`);
+  return found.length === 0
+    ? ""
+    : `This page did not check ${uncheckedWords(found)}.`;
+}
+
 function notShownWords(
   claim: StrictClaim,
   strictRecords: readonly StrictRecordResult[],
 ): string {
   const records = strictRecords.length;
   const names = findingNames(claim.findings);
+  // Named by its own sentence, whatever the verdict.
+  if (claim.name === "disclosures") return "";
   if (claim.name === "checkpoint")
     return names.includes("checkpoint_signature_absent")
       ? "the checkpoint signature, because the checkpoint is not signed (checkpoint_signature_absent)"
@@ -870,14 +901,19 @@ function bannerWords(
     .filter(([, status]) => status === "FAIL")
     .map(([name]) => name);
   const coverageSentence = `the category coverage does not hold (category_coverage: ${failedCoverage.join(", ")})`;
+  const notCompared = notComparedSentence(verification.disclosures);
   if (!rendered && (strict?.refusals.length ?? 0) === 0)
     return {
       verdict: "invalid",
       checkpoint,
-      detail:
+      detail: [
         strict === undefined && failedCoverage.length > 0
           ? `What failed: ${coverageSentence}.`
           : "",
+        notCompared,
+      ]
+        .filter((sentence) => sentence !== "")
+        .join(" "),
     };
   const uncheckpointed = `${coverage.uncheckpointed} of ${recordsWord(coverage.total)} are uncheckpointed (bound to no log position), so per-record membership fails.`;
   const notYet = `${coverage.uncheckpointed} of ${recordsWord(coverage.total)} ${coverage.uncheckpointed === 1 ? "is" : "are"} sealed, not yet checkpointed (bound to no log position).`;
@@ -992,7 +1028,10 @@ function bannerWords(
             ];
             if (words.length > 0) return words.join("; ");
           }
-          return `${CLAIM_WORDS[entry.name]} (${findingNames(entry.findings).join(", ")})`;
+          const findings = entry.findings.filter(
+            (f) => !f.startsWith("disclosure_unchecked:"),
+          );
+          return `${CLAIM_WORDS[entry.name]} (${findingNames(findings).join(", ")})`;
         });
       // Only the receipts that failed, counted; one not checked is not a
       // failure.
@@ -1037,6 +1076,8 @@ function bannerWords(
         sentences.push(`What failed: ${named.join("; ")}.`);
     }
   }
+  // Beside any verdict, name each value that was not compared.
+  if (notCompared !== "") sentences.push(notCompared);
   // The proof claims as this page read them: the strict ones, or the plain
   // ones where no strict verdict was reached.
   const proofs: readonly (readonly [
@@ -1520,11 +1561,18 @@ export function verificationCheckLists(
     outcome.set("checkpoint-signature", "notChecked");
 
   const disclosed = verified.disclosures.filter((d) => d.status !== "withheld");
-  if (disclosed.length > 0)
-    ran(
-      "disclosures",
-      disclosed.every((d) => d.status === "disclosure_match"),
+  if (disclosed.length > 0) {
+    // A value under an unknown mark was not checked: the line is never "all
+    // checked", and it is not a failure either.
+    const compared = disclosed.filter(
+      (d) => d.status !== "disclosure_unchecked",
     );
+    if (compared.some((d) => d.status !== "disclosure_match"))
+      ran("disclosures", false);
+    else if (compared.length < disclosed.length)
+      outcome.set("disclosures", "notChecked");
+    else ran("disclosures", true);
+  }
 
   const stamps = inputs.stamps ?? [];
   const signedStamps = stamps.filter(

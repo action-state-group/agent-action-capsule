@@ -307,6 +307,11 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 		}
 		if len(claim.Findings) != 0 {
 			claim.Status = "fail"
+			// A value under a commitment mark this reader does not know was
+			// not compared: something not shown, unless something also failed.
+			if !slices.ContainsFunc(result.Disclosures, disclosureFails) {
+				claim.Status = "withheld"
+			}
 		}
 		result.Claims = append(result.Claims, NamedClaim{"disclosures", claim})
 	}
@@ -381,6 +386,12 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 		result.StrictFailures = nil
 	}
 	return result
+}
+
+// disclosureFails reports whether a disclosure result is a failed check: not
+// a match, not withheld and not merely unchecked.
+func disclosureFails(d DisclosureResult) bool {
+	return d.Status != disclosure.Match && d.Status != "withheld" && d.Status != disclosure.Unchecked
 }
 
 // strictFailures names every check of result that makes its verdict INVALID.

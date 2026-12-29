@@ -18,6 +18,10 @@ use std::fmt;
 
 pub const MATCH: &str = "disclosure_match";
 pub const MISMATCH: &str = "disclosure_mismatch";
+/// A member under a commitment mark this reader does not know: not compared.
+pub const UNCHECKED: &str = "disclosure_unchecked";
+/// The mark of a digest taken over a `{"salt", "value"}` pair (registry section 10).
+pub const COMMITMENT_SALTED_PAIR: &str = "salted-pair/1";
 pub const INELIGIBLE: &str = "disclosure_ineligible_field";
 pub const NO_COMMITTED_DIGEST: &str = "disclosure_no_committed_digest";
 
@@ -116,6 +120,34 @@ fn committed_digest<'a>(capsule: &'a Value, path: &str) -> Option<&'a str> {
     current.as_str()
 }
 
+/// What a commitment mark refuses before any digest is computed.
+pub(crate) fn commitment_finding(
+    capsule: &Map<String, Value>,
+    member: &str,
+    preimage: &Value,
+) -> Option<&'static str> {
+    let mark = capsule
+        .get("model_attestation")?
+        .get("compute_attestation")?
+        .get(format!("{member}_commitment"))?;
+    if mark.as_str() != Some(COMMITMENT_SALTED_PAIR) {
+        return Some(UNCHECKED);
+    }
+    let pair = preimage.as_object().is_some_and(|pair| {
+        pair.len() == 2
+            && pair.contains_key("value")
+            && pair
+                .get("salt")
+                .and_then(Value::as_str)
+                .is_some_and(|salt| {
+                    salt.len() >= 32
+                        && salt.len() % 2 == 0
+                        && salt.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+                })
+    });
+    (!pair).then_some(MISMATCH)
+}
+
 /// DE-1 through DE-3 for one member: `MATCH`, or the refusal code.
 fn classify(capsule: &Value, member: &str, preimage: &Value) -> &'static str {
     let Some(path) = disclosure_eligible_field(member) else {
@@ -124,6 +156,12 @@ fn classify(capsule: &Value, member: &str, preimage: &Value) -> &'static str {
     let Some(stored) = committed_digest(capsule, path).filter(|s| is_hex64(s)) else {
         return NO_COMMITTED_DIGEST;
     };
+    if let Some(refused) = capsule
+        .as_object()
+        .and_then(|capsule| commitment_finding(capsule, member, preimage))
+    {
+        return refused;
+    }
     match json_digest(preimage) {
         Ok(computed) if computed == stored => MATCH,
         _ => MISMATCH,
