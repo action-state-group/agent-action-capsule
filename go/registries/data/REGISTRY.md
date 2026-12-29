@@ -648,7 +648,8 @@ changes no definition: each token below stays registered, its row above stands, 
 specification still says how a card is built and verified, and a card under it still verifies.
 A deprecated derivation is kept for the cards that exist and the readers that check them; a
 requester choosing a derivation for a new request uses the one in "Ask instead" once the row
-names one, except for a use the row says still asks for the deprecated derivation.
+names one, except for a use the row says still asks for the deprecated derivation. A row elsewhere in this registry that cites a deprecated
+token in a definition, such as §19's `key-continuous-since`, keeps its meaning.
 
 | Token | Deprecated | Ask instead | What still holds |
 |---|---|---|---|
