@@ -7,6 +7,7 @@ import (
 	"crypto/ed25519"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/action-state-group/agent-action-capsule/go/internal/ed25519strict"
@@ -556,7 +557,8 @@ func readEnvelope(fields replyMembers, mediaType string) (Envelope, error) {
 			return Envelope{}, fmt.Errorf("%w: anchor.freshness is neither a size nor a time", ErrInvalid)
 		}
 	}
-	for name := range anchor {
+	// In sorted order, so the same reply is refused with the same text each time.
+	for _, name := range slices.Sorted(maps.Keys(anchor)) {
 		if name != "digest" && name != "freshness" {
 			return Envelope{}, fmt.Errorf("%w: anchor member %q is not digest or freshness", ErrInvalid, name)
 		}
