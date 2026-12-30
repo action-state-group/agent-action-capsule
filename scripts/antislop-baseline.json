@@ -55,9 +55,6 @@
   "noanyreturn": 3,
   "nountypedmap": 18
  },
- "go/reanchor": {
-  "noanyreturn": 1
- },
  "go/registries": {
   "nountypedmap": 2
  }
