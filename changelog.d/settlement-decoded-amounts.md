@@ -1,0 +1,1 @@
+- TypeScript: `verifySettlements` and `structureFailures` accept the amounts of a record read with `decodeCapsuleJson`. They reported them as `amount_not_exact`, so valid settlements got no state (#1261).
