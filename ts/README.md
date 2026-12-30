@@ -36,6 +36,11 @@ const result = await verifyClass1(decodeCapsuleJson(text));
 console.log(result.ok); // true
 ```
 
+Read a record with `decodeCapsuleJson`, not with `JSON.parse`: `JSON.parse` turns
+`1.0` into `1` before any check can see how the number was written.
+For `verifySettlements`, use `JSON.parse` for now: it refuses amounts read with
+`decodeCapsuleJson`.
+
 CLL is an optional peer, so a clean production installation does not install
 CLL or its storage drivers, and the root and `/bundle` entries still load without it.
 Without CLL, a Bundle with no checkpoint, certificate or membership to check is verified

@@ -101,6 +101,44 @@ describe("verifySettlements", () => {
     });
   });
 
+  it("settles valid records read with JSON.parse and refuses altered ones", async () => {
+    const options = {
+      keyPolicy: x402.key_policy,
+      wrappedObjects: offer.map((octets) => new Uint8Array(octets)),
+    };
+    const settle = (edit: (record: Record<string, unknown>) => void) =>
+      verifySettlements(
+        x402.records.map((record) => {
+          const value = {
+            ...structuredClone(record.capsule),
+            signature: record.envelope_hex,
+            key_id: record.envelope_kid,
+          };
+          edit(value);
+          return JSON.parse(JSON.stringify(value)) as unknown;
+        }),
+        options,
+      );
+    const valid = await settle(() => undefined);
+    expect(valid.failures).toEqual([]);
+    expect(valid.settlements).toMatchObject([
+      { paymentState: "agreed", agreedStatus: "settled" },
+    ]);
+    for (const note of [7, 1.5, 2 ** 53]) {
+      const altered = await settle((record) => {
+        const leg = record.settlement as Record<string, { value: string }>;
+        const amount = leg.amount ?? leg.received;
+        if (amount === undefined) return;
+        amount.value = "9";
+        record.x_note = note;
+      });
+      expect(altered.settlements).toEqual([]);
+      expect(
+        altered.failures.filter((f) => f.code === "capsule_invalid"),
+      ).toHaveLength(3);
+    }
+  });
+
   it("leaves it unstated without the offer's octets", async () => {
     const records = await legs();
     const report = await verifySettlements(records);

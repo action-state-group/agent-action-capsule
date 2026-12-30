@@ -23,7 +23,7 @@ import {
   sha256Hex,
   type ParsedJson,
 } from "./json.js";
-import { nestedTooDeep } from "./nesting.js";
+import { MAX_NESTING_DEPTH } from "./nesting.js";
 
 export {
   asJsonObject,
@@ -139,10 +139,28 @@ function byCodePoint(a: string, b: string): number {
   return a.length - b.length;
 }
 
+/**
+ * What JCS refuses about a number: a JsonNumber by its spelling, and a plain
+ * number, which only a caller's own object can hold, by its value.
+ */
+function numberFault(value: JsonNumber | number): "float" | "unsafe" | null {
+  if (value instanceof JsonNumber) {
+    if (/[.eE]/u.test(value.raw)) return "float";
+    // Not a number's spelling, so JCS has none for it either.
+    if (!/^-?\d+$/u.test(value.raw)) return null;
+    const integer = BigInt(value.raw);
+    return integer > 9007199254740991n || integer < -9007199254740991n
+      ? "unsafe"
+      : null;
+  }
+  if (!Number.isInteger(value)) return "float";
+  return Number.isSafeInteger(value) ? null : "unsafe";
+}
+
 type PathStep = string | number;
 
 /**
- * The first `limit` JSON paths at which `predicate` holds, object members in
+ * The first `limit` JSON paths of a number with `fault`, object members in
  * code point order of their keys, each cut to `maxChars` code points followed
  * by `...`. The walk keeps only each open container's step: a path is written
  * only for a number that matches, so the work is linear in the input plus the
@@ -152,15 +170,15 @@ type PathStep = string | number;
  */
 function pathFind(
   value: ParsedJson,
-  predicate: (value: JsonNumber) => boolean,
+  fault: "float" | "unsafe",
   limit: number,
   maxChars: number,
 ): string[] {
   const out: string[] = [];
   const steps: PathStep[] = [];
-  const walk = (node: ParsedJson): void => {
-    if (node instanceof JsonNumber) {
-      if (out.length < limit && predicate(node))
+  const walk = (node: ParsedJson | number): void => {
+    if (typeof node === "number" || node instanceof JsonNumber) {
+      if (out.length < limit && numberFault(node) === fault)
         out.push(joinPath(steps, maxChars));
       return;
     }
@@ -266,9 +284,11 @@ async function recomputing(
   id: string,
 ): Promise<RecordValue | undefined> {
   let failure: ComputationFailedError | undefined;
-  for (const candidate of candidates) {
+  for (const entry of candidates) {
+    const copied = ownCopy(entry);
+    const candidate = copied === TOO_DEEP ? undefined : object(copied);
     if (
-      candidate.format_version !== "4" ||
+      candidate?.format_version !== "4" ||
       candidate.canonicalization_id !== "jcs"
     )
       continue;
@@ -488,6 +508,43 @@ function settled({ result, failure }: Class1Outcome): VerificationResult {
   return result;
 }
 
+/** A value nested more than {@link MAX_NESTING_DEPTH} levels deep, or in itself. */
+const TOO_DEEP = Symbol("too deep");
+
+/**
+ * A copy of `value` from its own members, each read once, so that every check
+ * and the Capsule ID see the same record whatever the caller's object does.
+ * Its objects have no prototype, so an inherited member is an absent one. What
+ * JCS refuses stays refusable: a hole in an array stays a hole, and a nested
+ * class instance keeps a prototype of its own.
+ */
+function ownCopy(value: ParsedJson): ParsedJson | typeof TOO_DEEP {
+  const copy = (node: ParsedJson, depth: number): ParsedJson => {
+    if (node instanceof JsonNumber) return new JsonNumber(node.raw);
+    if (node === null || typeof node !== "object") return node;
+    if (depth >= MAX_NESTING_DEPTH) throw TOO_DEEP;
+    if (Array.isArray(node)) {
+      const items: ParsedJson[] = [];
+      items.length = node.length;
+      for (let i = 0; i < items.length; i++)
+        if (i in node) items[i] = copy(node[i]!, depth + 1);
+      return items;
+    }
+    const proto: unknown = Object.getPrototypeOf(node);
+    const plain = depth === 0 || proto === Object.prototype || proto === null;
+    const out = Object.create(plain ? null : {}) as RecordValue;
+    for (const key of Object.keys(node))
+      setMember(out, key, copy(node[key]!, depth + 1));
+    return out;
+  };
+  try {
+    return copy(value, 0);
+  } catch (error) {
+    if (error === TOO_DEEP) return TOO_DEEP;
+    throw error;
+  }
+}
+
 /** {@link verifyClass1} over an index already built from the store. */
 async function class1(
   capsule: ParsedJson,
@@ -509,7 +566,8 @@ async function class1(
     );
   };
   // Refused before any check walks it, as Go, Python and Rust refuse it.
-  if (nestedTooDeep(capsule))
+  const record = ownCopy(capsule);
+  if (record === TOO_DEEP)
     return {
       result: {
         ok: false,
@@ -523,7 +581,7 @@ async function class1(
         assurance: {},
       },
     };
-  const top = object(capsule);
+  const top = object(record);
   if (top === undefined)
     return {
       result: {
@@ -539,8 +597,6 @@ async function class1(
         assurance: {},
       },
     };
-  // Read before the first await, so the caller changing the record meanwhile
-  // cannot put another declaration beside this record's ID.
   const retention = declaredRetention(top);
   // Keep external-reference diagnostics within their existing check groups.
   const references = referenceFindings(
@@ -634,25 +690,13 @@ async function class1(
       "constraints MUST be an array when present (§8.1)",
       1,
     );
-  for (const path of pathFind(
-    top,
-    (n) => /[.eE]/u.test(n.raw),
-    MAX_PATH_FINDINGS,
-    MAX_PATH_CHARS,
-  ))
+  for (const path of pathFind(top, "float", MAX_PATH_FINDINGS, MAX_PATH_CHARS))
     add(
       "float_in_digest_field",
       `floating-point value at ${path}; §5.1 forbids it`,
       1,
     );
-  for (const path of pathFind(
-    top,
-    (n) =>
-      !/[.eE]/u.test(n.raw) &&
-      (BigInt(n.raw) > 9007199254740991n || BigInt(n.raw) < -9007199254740991n),
-    MAX_PATH_FINDINGS,
-    MAX_PATH_CHARS,
-  ))
+  for (const path of pathFind(top, "unsafe", MAX_PATH_FINDINGS, MAX_PATH_CHARS))
     add(
       "unsafe_integer_in_digest_field",
       `integer outside the JS-safe range (+/-9007199254740991) at ${path}`,
@@ -768,9 +812,15 @@ async function class1(
         );
     } catch (error) {
       if (error instanceof ComputationFailedError) computations.record(error);
+      // Check 1 has named a float or an unsafe integer already.
       else if (
-        !(error instanceof JcsFloatError) &&
-        !(error instanceof JcsUnsafeIntegerError)
+        !findings.some(
+          ({ code }) =>
+            (error instanceof JcsFloatError &&
+              code === "float_in_digest_field") ||
+            (error instanceof JcsUnsafeIntegerError &&
+              code === "unsafe_integer_in_digest_field"),
+        )
       )
         add("capsule_id_uncomputable", String(error), 2);
     }
@@ -1045,9 +1095,10 @@ async function class1(
   const failure = computations.failure;
   return {
     result: {
-      // Never ok with a check that did not run.
+      // Never ok with a check that did not run, or without the Capsule ID.
       ok:
         failure === undefined &&
+        recomputed !== undefined &&
         !findings.some((finding) => finding.severity === "error"),
       findings,
       assurance,

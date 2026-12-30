@@ -5,7 +5,9 @@ import {
   computeCapsuleId,
   decodeStrictJson,
   jcs,
+  JsonNumber,
   verifyClass1,
+  verifyDisclosureEnvelope,
   verifyStore,
   type ParsedJson,
 } from "../src/index.js";
@@ -129,6 +131,161 @@ describe("complete upstream AAC corpus", () => {
             `derived ${JSON.stringify(actual.assurance?.effect_mode)}`,
           );
     });
+});
+
+// ParsedJson has no plain numbers, but an object read with JSON.parse does.
+describe("a record that holds plain JavaScript numbers", () => {
+  const withMember = (value: unknown) => {
+    const record = JSON.parse(
+      readFileSync(
+        resolve(root, "pos-executed-confirmed", "input.json"),
+        "utf8",
+      ),
+    ) as Record<string, ParsedJson>;
+    record.x_note = { values: [value] } as unknown as ParsedJson;
+    return record;
+  };
+  const codes = (findings: readonly { code: string; severity: string }[]) =>
+    findings.filter((f) => f.severity === "error").map((f) => f.code);
+
+  for (const [value, code] of [
+    [1.5, "float_in_digest_field"],
+    [1e-7, "float_in_digest_field"],
+    [NaN, "float_in_digest_field"],
+    [Infinity, "float_in_digest_field"],
+    [2 ** 53, "unsafe_integer_in_digest_field"],
+    [-(2 ** 53), "unsafe_integer_in_digest_field"],
+    [1e21, "unsafe_integer_in_digest_field"],
+  ] as const)
+    it(`is refused for ${value}`, async () => {
+      const record = withMember(value);
+      const result = await verifyClass1(record);
+      expect(result.ok).toBe(false);
+      expect(result.capsuleId).toBeUndefined();
+      expect(codes(result.findings)).toEqual([code]);
+      expect(result.findings.find((f) => f.code === code)?.detail).toContain(
+        "x_note.values[0]",
+      );
+      const [stored] = await verifyStore([record]);
+      expect(stored!.ok).toBe(false);
+      const disclosed = await verifyDisclosureEnvelope({ capsule: record });
+      expect(disclosed.ok).toBe(false);
+      expect(disclosed.capsuleResult.ok).toBe(false);
+    });
+
+  it("is refused when another member changed as well", async () => {
+    for (const value of [1.5, 2 ** 53]) {
+      const record = withMember(value);
+      record.operator = "another-operator";
+      const result = await verifyClass1(record);
+      expect(result.ok).toBe(false);
+      expect(result.capsuleId).toBeUndefined();
+    }
+  });
+
+  it("reads safe integers as before", async () => {
+    for (const value of [0, -0, 7, Number.MAX_SAFE_INTEGER]) {
+      const record = withMember(value);
+      record.capsule_id = await computeCapsuleId(record);
+      const result = await verifyClass1(record);
+      expect(result.ok).toBe(true);
+      expect(result.capsuleId).toBe(record.capsule_id);
+    }
+  });
+
+  it("names any other value that has no canonical form", async () => {
+    for (const value of [
+      undefined,
+      1n,
+      () => 1,
+      Symbol("x"),
+      new Date(0),
+      Array(1),
+      new JsonNumber("bad"),
+    ]) {
+      const result = await verifyClass1(withMember(value));
+      expect(result.ok).toBe(false);
+      expect(codes(result.findings)).toEqual(["capsule_id_uncomputable"]);
+    }
+  });
+});
+
+describe("a record whose object changes under the check", () => {
+  const good = () =>
+    decodeStrictJson(
+      readFileSync(resolve(root, "pos-executed-confirmed", "input.json")),
+    ) as Record<string, ParsedJson>;
+
+  it("is not ok without its ID when a member reads differently", async () => {
+    for (let same = 0; same < 8; same++) {
+      const record = good();
+      let reads = 0;
+      Object.defineProperty(record, "canonicalization_id", {
+        enumerable: true,
+        get: () => (reads++ < same ? "jcs" : "other"),
+      });
+      const result = await verifyClass1(record);
+      if (result.ok) expect(result.capsuleId).toBe(record.capsule_id);
+      else expect(result.findings).not.toEqual([]);
+    }
+  });
+
+  it("does not take an inherited member for the record's own", async () => {
+    const own = good();
+    delete own.capsule_id;
+    const record = Object.assign(
+      Object.create({ capsule_id: "0".repeat(64) }) as typeof own,
+      own,
+    );
+    const result = await verifyClass1(record);
+    expect(result.ok).toBe(false);
+    expect(result.findings.map((f) => f.code)).toContain(
+      "missing_required_field",
+    );
+  });
+
+  it("does not take a member of Object.prototype for the record's own", async () => {
+    const record = good();
+    delete record.capsule_id;
+    const everyObject = Object.prototype as { capsule_id?: string };
+    everyObject.capsule_id = "0".repeat(64);
+    try {
+      expect((await verifyClass1(record)).ok).toBe(false);
+      expect((await verifyStore([record]))[0]!.ok).toBe(false);
+    } finally {
+      delete everyObject.capsule_id;
+    }
+  });
+
+  it("reads each member once", async () => {
+    const record = good();
+    const id = record.capsule_id;
+    let reads = 0;
+    Object.defineProperty(record, "capsule_id", {
+      enumerable: true,
+      get: () => (reads++ === 0 ? "0".repeat(64) : id),
+    });
+    expect((await verifyClass1(record)).ok).toBe(false);
+    expect(reads).toBe(1);
+
+    const grows = good();
+    let first = true;
+    Object.defineProperty(grows, "x_note", {
+      enumerable: true,
+      get: () => (first ? ((first = false), null) : grows),
+    });
+    expect((await verifyClass1(grows)).ok).toBe(false);
+  });
+
+  it("compares the ID the record had when it was given", async () => {
+    const record = good();
+    record.capsule_id = "0".repeat(64);
+    const pending = verifyClass1(record);
+    delete record.capsule_id;
+    const result = await pending;
+    expect(result.ok).toBe(false);
+    expect(result.findings.map((f) => f.code)).toContain("capsule_id_mismatch");
+  });
 });
 
 // The provenance-mode corpus: every bare-Capsule case runs here on ok,
