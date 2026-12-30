@@ -398,5 +398,8 @@ def test_store_summary_says_which_capsules_count_with_their_parent(tmp_path, cap
     # Without its parent the record has no pair here, and the check reports the missing parent.
     code, text = summary(pair[1:])
     assert code == 1 and "duplicates another one" not in text
+    # Nor has it when the store names the parent only by its identifier.
+    code, text = summary([pair[0]["capsule_id"], pair[1]])
+    assert code == 1 and "duplicates another one" not in text
     code, text = summary(pair[:1])
     assert code == 0 and "duplicates another one" not in text

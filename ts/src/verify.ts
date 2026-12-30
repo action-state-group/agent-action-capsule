@@ -1350,7 +1350,8 @@ export async function verifyStore(
   });
   // A duplicates-linked pair counts once, as its contemporaneous parent
   // (§5.3(bis) Provenance mode; REGISTRY.md §6). A parent that does not
-  // recompute is no record to count this one with.
+  // recompute is no record to count this one with, and one whose digest could
+  // not be computed is not known to be: neither finding is reported.
   for (const [position, capsule] of capsules.entries()) {
     const chain = object(object(capsule)?.chain);
     const parentId = chain?.parent_capsule_id;
@@ -1361,6 +1362,13 @@ export async function verifyStore(
       result.findings.some((f) => f.code === "chain_parent_invalid")
     )
       continue;
+    let parent: RecordValue | undefined;
+    try {
+      parent = await index.capsule(parentId);
+    } catch (error) {
+      if (error instanceof ComputationFailedError) continue;
+      throw error;
+    }
     const findings: Finding[] = [
       {
         code: "duplicate_collapsed",
@@ -1369,7 +1377,6 @@ export async function verifyStore(
         check: 9,
       },
     ];
-    const parent = await index.capsule(parentId);
     if (object(parent?.provenance_mode)?.mode === "backfilled")
       findings.push({
         code: "duplicate_parent_not_contemporaneous",
