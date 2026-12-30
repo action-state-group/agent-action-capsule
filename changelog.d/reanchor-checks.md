@@ -1,0 +1,1 @@
+- **Breaking (Go):** `reanchor.Verify` refuses a Re-anchor Statement whose `issued_at` is not an RFC 3339 date-time in UTC (`statement_malformed`), and a chain whose Capsule fails `verify.Verify` (`capsule_malformed`; the detail names the checks). It took any text as `issued_at` and recomputed only the Capsule ID. `vectors/pq-mldsa/reanchor` has a case for each.

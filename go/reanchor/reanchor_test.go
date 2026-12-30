@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -157,4 +158,64 @@ func TestOriginalReceiptTextKidUnderTrustedKeys(t *testing.T) {
 		return
 	}
 	t.Fatal("pos-original-receipt-text-kid not in the corpus")
+}
+
+// issued_at is an RFC 3339 date-time in UTC (draft -08, Cross-algorithm
+// re-anchoring). The statement carries no receipt, so one whose issued_at is
+// accepted stops at the receipt instead.
+func TestStatementIssuedAtIsAUTCTime(t *testing.T) {
+	for issuedAt, want := range map[interface{}]string{
+		"2029-06-01T00:00:00Z":          CodeReceiptMalformed,
+		"2029-06-01t00:00:00.25z":       CodeReceiptMalformed,
+		"2029-06-01T00:00:00+00:00":     CodeReceiptMalformed,
+		"2029-06-01T00:00:00-00:00":     CodeReceiptMalformed,
+		"2029-06-01T02:00:00+02:00":     CodeStatementMalformed,
+		"2029-06-01T00:00:00":           CodeStatementMalformed,
+		"2029-06-01":                    CodeStatementMalformed,
+		"2029-02-30T00:00:00Z":          CodeStatementMalformed,
+		"2029-06-01T00:00:00Z and more": CodeStatementMalformed,
+		"x":                             CodeStatementMalformed,
+		"":                              CodeStatementMalformed,
+		1875000000:                      CodeStatementMalformed,
+		nil:                             CodeStatementMalformed,
+	} {
+		text, err := json.Marshal(map[string]interface{}{
+			"issuer": "reanchorer.example", "issued_at": issuedAt,
+			"subject": map[string]string{"type": CapsuleType, "digest_alg": "SHA-256", "digest": "00"},
+		})
+		require.NoError(t, err)
+		result := Verify(Chain{Statements: []Statement{{JSON: text}}})
+		assert.False(t, result.OK)
+		require.Len(t, result.Findings, 1)
+		assert.Equal(t, want, result.Findings[0].Code, "issued_at %v: %s", issuedAt, result.Findings[0].Detail)
+	}
+}
+
+// A Capsule whose capsule_id recomputes but that fails verification ends the
+// chain at the Capsule, and the detail names the check that failed.
+func TestCapsuleMustPassVerification(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "vectors", "pq-mldsa", "reanchor", "vectors.json"))
+	require.NoError(t, err)
+	var c corpus
+	require.NoError(t, json.Unmarshal(data, &c))
+	var capsule map[string]interface{}
+	require.NoError(t, json.Unmarshal([]byte(c.Cases[0].Capsule), &capsule))
+	verifyText := func() Finding {
+		text, err := json.Marshal(capsule)
+		require.NoError(t, err)
+		result := Verify(Chain{Capsule: text})
+		assert.False(t, result.OK)
+		assert.Empty(t, result.Hops)
+		require.Len(t, result.Findings, 1)
+		return result.Findings[0]
+	}
+	assert.Equal(t, CodeReceiptMalformed, verifyText().Code, "the unchanged Capsule passes and stops at its absent receipt")
+
+	delete(capsule, "timestamp")
+	id, err := canonical.ComputeCapsuleID(capsule)
+	require.NoError(t, err)
+	capsule["capsule_id"] = id
+	finding := verifyText()
+	assert.Equal(t, CodeCapsuleMalformed, finding.Code)
+	assert.Equal(t, "the Capsule fails verification: missing_required_field", finding.Detail)
 }

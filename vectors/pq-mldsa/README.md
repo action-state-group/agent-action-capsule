@@ -83,9 +83,10 @@ original receipt may lack one, or carry one that is not a thumbprint length
 for its alg (a witness's text key id), and is then tried under each trusted
 key of the type its alg fixes. `receipt_invalid` is the code for any receipt that does not
 verify, so the truncated-signature case shows only that such a receipt is
-refused. At the Capsule the chain recomputes the Capsule ID and verifies its
-receipt; the Class 1 checks of the Capsule itself are not part of these
-vectors.
+refused. At the Capsule the chain recomputes the Capsule ID, runs the Class 1
+checks of the Capsule without a store, and verifies its receipt.
+`capsule_malformed` is the code for a Capsule that fails any of the first two;
+one case shows it, and `vectors/capsule` covers the Class 1 checks.
 
 The positive chains here have one statement; the one two-statement case is a
 negative, a subject that names a statement under the Capsule's type. A
