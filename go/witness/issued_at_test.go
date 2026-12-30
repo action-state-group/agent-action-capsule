@@ -58,6 +58,9 @@ func claimsNamed(t *testing.T, edit func(claims map[interface{}]interface{})) []
 	message.Payload, err = mode.Marshal(claims)
 	require.NoError(t, err)
 	message.Signature = nil
+	// The library's signer may name another Ed25519 algorithm number than this one.
+	message.Headers.RawProtected = nil
+	message.Headers.Protected.SetAlgorithm(cose.AlgorithmEdDSA)
 	coseSigner, err := cose.NewSigner(cose.AlgorithmEdDSA, private)
 	require.NoError(t, err)
 	require.NoError(t, message.Sign(rand.Reader, nil, coseSigner))
