@@ -15,7 +15,11 @@ import {
   structureFailures,
   verifySettlements,
 } from "../src/settlement.js";
-import { computeCapsuleId } from "../src/verify.js";
+import {
+  computeCapsuleId,
+  decodeCapsuleJson,
+  JsonNumber,
+} from "../src/verify.js";
 
 const corpus = JSON.parse(
   readFileSync(
@@ -137,6 +141,59 @@ describe("verifySettlements", () => {
         altered.failures.filter((f) => f.code === "capsule_invalid"),
       ).toHaveLength(3);
     }
+  });
+
+  it("gives every vector the same report for records read with decodeCapsuleJson", async () => {
+    let amounts = 0;
+    for (const item of corpus.cases) {
+      const texts = item.records.map((record) =>
+        JSON.stringify(
+          record.envelope_hex
+            ? {
+                ...record.capsule,
+                signature: record.envelope_hex,
+                key_id: record.envelope_kid,
+              }
+            : record.capsule,
+        ),
+      );
+      const settle = (read: (text: string) => unknown) =>
+        verifySettlements(texts.map(read), {
+          keyPolicy: item.key_policy,
+          wrappedObjects: item.wrapped_objects.map(
+            (w) => new Uint8Array(Buffer.from(w.octets_b64u, "base64url")),
+          ),
+        });
+      const decoded = await settle(decodeCapsuleJson);
+      expect(decoded, item.id).toEqual(await settle((t) => JSON.parse(t)));
+      amounts += decoded.settlements.filter(
+        (s) => s.paymentState === "agreed" || s.differs?.includes("amount"),
+      ).length;
+    }
+    // The amounts were compared, not only refused alike.
+    expect(amounts).toBeGreaterThan(5);
+  });
+
+  it("accepts an integer assetScale only, as decodeCapsuleJson spells it", () => {
+    const failures = (scale: string) =>
+      structureFailures(
+        decodeCapsuleJson(
+          `{"version":"0","leg":"terms","sealer_role":"payee","amount":{"value":"1","assetCode":"USD","assetScale":${scale}}}`,
+        ),
+      );
+    for (const scale of ["0", "6", "255"]) expect(failures(scale)).toEqual([]);
+    for (const scale of ["6.0", "6e0", "256", "-1", "9007199254740993", '"6"'])
+      expect(failures(scale), scale).toEqual(["amount_not_exact"]);
+    // No reader gives this spelling; a caller's own JsonNumber can.
+    const assetScale = new JsonNumber("00");
+    expect(
+      structureFailures({
+        version: "0",
+        leg: "terms",
+        sealer_role: "payee",
+        amount: { value: "1", assetCode: "USD", assetScale },
+      }),
+    ).toEqual(["amount_not_exact"]);
   });
 
   it("leaves it unstated without the offer's octets", async () => {

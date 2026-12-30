@@ -277,6 +277,24 @@ export function amountOk(value: unknown): value is Amount {
   );
 }
 
+/**
+ * `member` with the integer `assetScale` of each amount as a plain number: a
+ * record read with `decodeCapsuleJson` holds it as a JsonNumber. Any other
+ * spelling, such as `6.0`, is left for {@link amountOk} to refuse.
+ */
+function plainScales(member: unknown): unknown {
+  if (!object(member)) return member;
+  const out: Json = { ...member };
+  for (const name of AMOUNT_MEMBERS) {
+    const amount = has(out, name) ? out[name] : undefined;
+    if (!object(amount) || !has(amount, "assetScale")) continue;
+    const scale = amount.assetScale;
+    if (scale instanceof JsonNumber && /^-?(?:0|[1-9]\d*)$/u.test(scale.raw))
+      out[name] = { ...amount, assetScale: Number(scale.raw) };
+  }
+  return out;
+}
+
 function sameKeys(value: Json, names: readonly string[]): boolean {
   const keys = Object.keys(value);
   return (
@@ -304,7 +322,7 @@ function pyStr(value: unknown): string {
 
 /** The draft's structural failure codes for one `settlement` member. */
 export function structureFailures(member: unknown): string[] {
-  const s = member;
+  const s = plainScales(member);
   if (
     !object(s) ||
     s.version !== SETTLEMENT_VERSION ||
@@ -907,7 +925,7 @@ export async function verifySettlements(
     // The same capsule under the same key, passed again.
     if (kid !== undefined && records.has(rid)) continue;
     const s = has(capsule, SETTLEMENT_MEMBER)
-      ? capsule[SETTLEMENT_MEMBER]
+      ? plainScales(capsule[SETTLEMENT_MEMBER])
       : undefined;
     const structural = structureFailures(s);
     ownFailures.push(...structural);
