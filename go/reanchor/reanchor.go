@@ -14,9 +14,7 @@
 package reanchor
 
 import (
-	"bytes"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -152,7 +150,7 @@ type typedDigest struct {
 // digest of its JCS bytes under its declared digest_alg, that algorithm, and
 // its subject.
 func readStatement(text []byte) ([]byte, string, typedDigest, error) {
-	value, err := parseJSON(text)
+	value, err := verify.DecodeCapsuleJSON(text)
 	if err != nil {
 		return nil, "", typedDigest{}, err
 	}
@@ -237,7 +235,7 @@ func olderArtifact(chain Chain, index int) (artifact, error) {
 		return older, err
 	}
 	older := artifact{kind: "capsule", typ: CapsuleType, malformed: CodeCapsuleMalformed}
-	value, err := parseJSON(chain.Capsule)
+	value, err := verify.DecodeCapsuleJSON(chain.Capsule)
 	capsule, isObject := value.(map[string]interface{})
 	if err != nil || !isObject {
 		return older, fmt.Errorf("the Capsule is not a JSON object")
@@ -311,22 +309,6 @@ func keyFits(key cosekey.Key, alg int64) bool {
 		return key.Kty == cosekey.KtyOKP
 	}
 	return key.Kty == cosekey.KtyAKP && key.Alg == alg
-}
-
-func parseJSON(text []byte) (interface{}, error) {
-	if err := canonical.CheckJSONText(text); err != nil {
-		return nil, err
-	}
-	decoder := json.NewDecoder(bytes.NewReader(text))
-	decoder.UseNumber()
-	var value interface{}
-	if err := decoder.Decode(&value); err != nil {
-		return nil, err
-	}
-	if decoder.More() {
-		return nil, fmt.Errorf("trailing data after the JSON value")
-	}
-	return value, nil
 }
 
 func broken(result Result, code string, hop int, detail string) Result {

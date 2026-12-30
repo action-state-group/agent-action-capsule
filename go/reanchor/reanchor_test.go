@@ -219,3 +219,21 @@ func TestCapsuleMustPassVerification(t *testing.T) {
 	assert.Equal(t, CodeCapsuleMalformed, finding.Code)
 	assert.Equal(t, "the Capsule fails verification: missing_required_field", finding.Detail)
 }
+
+// A statement is one JSON value that names each member once: a repeated
+// member or anything after the value is refused, whatever a decoder that
+// keeps the last member would read.
+func TestStatementTextIsOneStrictJSONValue(t *testing.T) {
+	const text = `{"issued_at":"2029-06-01T00:00:00Z","issuer":"reanchorer.example","subject":{"digest":"00","digest_alg":"SHA-256","type":"agent-action-capsule"}}`
+	for statement, want := range map[string]string{
+		text:                           CodeReceiptMalformed,
+		text + "}":                     CodeStatementMalformed,
+		text + "]":                     CodeStatementMalformed,
+		`{"issued_at":"x",` + text[1:]: CodeStatementMalformed,
+	} {
+		result := Verify(Chain{Statements: []Statement{{JSON: []byte(statement)}}})
+		assert.False(t, result.OK)
+		require.Len(t, result.Findings, 1)
+		assert.Equal(t, want, result.Findings[0].Code, "%s: %s", statement, result.Findings[0].Detail)
+	}
+}
