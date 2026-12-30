@@ -1348,5 +1348,46 @@ export async function verifyStore(
     }
     seen.add(chain.parent_capsule_id);
   });
+  // A duplicates-linked pair counts once, as its contemporaneous parent
+  // (§5.3(bis) Provenance mode; REGISTRY.md §6). A parent that does not
+  // recompute is no record to count this one with, and one whose digest could
+  // not be computed is not known to be: neither finding is reported.
+  for (const [position, capsule] of capsules.entries()) {
+    const chain = object(object(capsule)?.chain);
+    const parentId = chain?.parent_capsule_id;
+    const result = results[position]!;
+    if (
+      chain?.relation !== "duplicates" ||
+      typeof parentId !== "string" ||
+      result.findings.some((f) => f.code === "chain_parent_invalid")
+    )
+      continue;
+    let parent: RecordValue | undefined;
+    try {
+      parent = await index.capsule(parentId);
+    } catch (error) {
+      if (error instanceof ComputationFailedError) continue;
+      throw error;
+    }
+    const findings: Finding[] = [
+      {
+        code: "duplicate_collapsed",
+        detail: `chain.relation='duplicates' over parent ${parentId}; verifiers and downstream evidence evaluators MUST count this pair once, the contemporaneous parent governing (§5.3(bis) Provenance mode)`,
+        severity: "info",
+        check: 9,
+      },
+    ];
+    if (object(parent?.provenance_mode)?.mode === "backfilled")
+      findings.push({
+        code: "duplicate_parent_not_contemporaneous",
+        detail: `chain.relation='duplicates' parent ${parentId} is itself provenance_mode.mode='backfilled'; 'duplicates' is defined to cite the contemporaneous record (§5.3(bis) Provenance mode)`,
+        severity: "info",
+        check: 9,
+      });
+    results[position] = {
+      ...result,
+      findings: [...result.findings, ...findings],
+    };
+  }
   return results;
 }

@@ -376,3 +376,32 @@ def test_a_ledger_db_directory_states_the_checkpoints(tmp_path, capsys, monkeypa
     (tmp_path / "ledger.db").write_bytes(b"")
     assert main(["verify", "--store", str(tmp_path)]) == 0
     assert "ok: True\n  " + LEDGER_TEXT in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("as_json", [False, True])
+def test_store_summary_says_which_capsules_count_with_their_parent(tmp_path, capsys, as_json):
+    cases = Path(__file__).resolve().parents[2] / "provenance-mode-vectors"
+    pair = json.loads((cases / "pos-chain-duplicates-collapsed-once" / "input.json").read_text())["ledger"]
+    said = "1 of the 2 capsules duplicates another one in this store; such a pair counts once"
+
+    def summary(capsules):
+        store = tmp_path / "store.json"
+        store.write_text(json.dumps(capsules))
+        code = main(["verify", "--store", str(store)] + ["--json"] * as_json)
+        out, err = capsys.readouterr()
+        if as_json:
+            json.loads(out)  # the summary stays off the result document
+        return code, err if as_json else out
+
+    code, text = summary(pair)
+    assert code == 0 and said in text
+    # Without its parent the record has no pair here, and the check reports the missing parent.
+    code, text = summary(pair[1:])
+    assert code == 1 and "duplicates another one" not in text
+    # Nor has it when the store names the parent only by its identifier.
+    # Nor when the parent's own capsule_id is not the one its content gives.
+    for parent in (pair[0]["capsule_id"], pair[0] | {"capsule_id": "0" * 64}, pair[0] | {"operator": "changed"}):
+        code, text = summary([parent, pair[1]])
+        assert code == 1 and "duplicates another one" not in text
+    code, text = summary(pair[:1])
+    assert code == 0 and "duplicates another one" not in text

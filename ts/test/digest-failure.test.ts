@@ -156,6 +156,24 @@ describe("verifyClass1", () => {
       ),
     ).rejects.toBeInstanceOf(ComputationFailedError);
   });
+
+  it("verifyStore keeps a proven error beside a duplicates parent it could not compute", async () => {
+    const { ledger } = JSON.parse(
+      readFileSync(
+        resolve(
+          process.cwd(),
+          "../provenance-mode-vectors/pos-chain-duplicates-collapsed-once/input.json",
+        ),
+        "utf8",
+      ),
+    ) as { ledger: Array<Record<string, ParsedJson>> };
+    for (const capsule of ledger) capsule.action_type = "nonsense";
+    const results = await failing(every("digest"), () => verifyStore(ledger));
+    expect(results.map((result) => result.ok)).toEqual([false, false]);
+    const codes = results[1]!.findings.map((finding) => finding.code);
+    expect(codes).toContain("action_type_invalid");
+    expect(codes).not.toContain("duplicate_collapsed");
+  });
 });
 
 describe("verifyRecordSignature", () => {
