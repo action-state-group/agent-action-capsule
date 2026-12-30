@@ -12,6 +12,22 @@ each says which tags it matches.
 
 ## Unreleased
 
+- The Capsule verifiers (Python, Go, TypeScript, Rust) report what a record declares about retention, as draft -08 asks. The result has a new member with one entry per `references` entry that carries a well-formed `retention` object: its position, and the `declarant`, `retained_until` and `not_retained_after` the record gives; a member the draft does not name is left out. It is `declared_retention` in Python and Rust, `DeclaredRetention` in Go and `declaredRetention` in TypeScript. When there is no such entry the list is empty; TypeScript and the JSON of `agent-action-capsule verify --json` leave the member out. These are the record's own words: the verifier checks only that each is a string, never that the promise is kept, and the verdict does not change. `agent-action-capsule verify` prints them as "declared retention …, not verified". Rust code that builds a `verify::VerificationResult` literal must name the new field (#1219).
+- Python, TypeScript and Rust, which do not implement SHA-384 Capsules, refuse a Producer Envelope with the SHA-384 content type as `envelope_content_type_mismatch`, as draft -08 asks, also when they are given its 96-hex Capsule ID. They reported `capsule_id_malformed` there; such an envelope was refused before and still is (#1219).
+- Draft -08 no longer reserves bare names for constraint `id`, `check_type` and `method`: the values are the producer's own, and none is listed. The Python builder accepted bare names before and still does (#1219).
+
+## ts 0.30.0 — 2026-12-30
+
+Tag `ts/v0.30.0`. Every change to `ts/` since the release before it.
+
+- TypeScript: `verifyClass1` and `verifyStore` refuse a record given as a JavaScript object that holds a fraction or an integer outside the safe range as a plain number, with `float_in_digest_field` or `unsafe_integer_in_digest_field`, as they do for a record read with `decodeCapsuleJson`. The checks on a record read its own members once, when the function is called; an inherited member counts as absent. Another value that has no canonical form, such as `undefined` or a BigInt, is reported as `capsule_id_uncomputable`, an existing code. Read records with `decodeCapsuleJson`, not with `JSON.parse`; for `verifySettlements`, use `JSON.parse` for now (#1261).
+
+- `VerificationResult` has a new optional member `declaredRetention`: one entry per `references` entry that carries a well-formed `retention` object, with its position and the `declarant`, `retained_until` and `not_retained_after` the record gives. It is left out when there is none. These are the record's own words: the verifier checks only that each is a string, never that the promise is kept, and the verdict does not change (#1219).
+
+- `verifyProducerEnvelope` refuses an envelope with the SHA-384 content type as `envelope_content_type_mismatch`, also when it is given a 96-hex Capsule ID. It reported `capsule_id_malformed` there; such an envelope was refused before and still is (#1219).
+
+- Verification page: a file that does not verify is called a "file", not a "bundle". The line under the red box no longer repeats it: it says the records are not shown and names where the failed checks are listed, "How this page was checked" (#1249).
+
 ## go 0.40.0 — 2026-12-28
 
 Tag `go/v0.40.0`. Every change to `go/` since the release before it.
