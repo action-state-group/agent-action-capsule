@@ -14,17 +14,19 @@
 package reanchor
 
 import (
-	"bytes"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
+	"github.com/action-state-group/agent-action-capsule/go/internal/rfc3339"
+	"github.com/action-state-group/agent-action-capsule/go/verify"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
 )
 
-// Finding codes, one per way a hop can break.
+// Finding codes, one per way a hop can break. CodeCapsuleMalformed also covers
+// a Capsule that fails verification; the finding's detail names the checks.
 const (
 	CodeCapsuleMalformed      = "capsule_malformed"
 	CodeStatementMalformed    = "statement_malformed"
@@ -90,8 +92,8 @@ type Result struct {
 // Verify walks the chain's receipts and digest links as the draft's steps
 // describe: verify the newest statement's receipt, check its subject digest
 // against the next older artifact, recurse, and end at the Capsule's
-// original receipt. At the Capsule it recomputes the Capsule ID only; the
-// Class 1 checks of the Capsule itself (go/verify) are the caller's.
+// original receipt. The Capsule itself must pass verify.Verify, run without a
+// store: whether its chain parents exist is not checked.
 // A Re-anchor Statement's receipt must name its key by a protected
 // thumbprint kid of the length its alg allows; the original receipt may
 // lack kid, or carry one that is not a thumbprint length for its alg (a
@@ -126,6 +128,9 @@ func Verify(chain Chain) Result {
 	if err != nil {
 		return broken(result, CodeCapsuleMalformed, capsuleHop, err.Error())
 	}
+	if err := verifyCapsule(chain.Capsule); err != nil {
+		return broken(result, CodeCapsuleMalformed, capsuleHop, err.Error())
+	}
 	alg, code, detail := verifyReceipt(chain.CapsuleReceipt, capsule.digest, chain.Trusted, false)
 	if code != "" {
 		return broken(result, code, capsuleHop, detail)
@@ -145,7 +150,7 @@ type typedDigest struct {
 // digest of its JCS bytes under its declared digest_alg, that algorithm, and
 // its subject.
 func readStatement(text []byte) ([]byte, string, typedDigest, error) {
-	value, err := parseJSON(text)
+	value, err := verify.DecodeCapsuleJSON(text)
 	if err != nil {
 		return nil, "", typedDigest{}, err
 	}
@@ -163,10 +168,11 @@ func readStatement(text []byte) ([]byte, string, typedDigest, error) {
 	if !isSubject || subject.Type == "" || subject.DigestAlg == "" || subject.Digest == "" {
 		return nil, "", typedDigest{}, fmt.Errorf("subject must be a typed digest reference {type, digest_alg, digest}")
 	}
-	for _, member := range []string{"issuer", "issued_at"} {
-		if text, isText := object[member].(string); !isText || text == "" {
-			return nil, "", typedDigest{}, fmt.Errorf("%s must be a non-empty string", member)
-		}
+	if issuer, _ := object["issuer"].(string); issuer == "" {
+		return nil, "", typedDigest{}, fmt.Errorf("issuer must be a non-empty string")
+	}
+	if issuedAt, _ := object["issued_at"].(string); !isUTCTime(issuedAt) {
+		return nil, "", typedDigest{}, fmt.Errorf("issued_at must be an RFC 3339 date-time in UTC")
 	}
 	digestAlg, err := canonical.DigestAlg(object)
 	if err != nil {
@@ -178,6 +184,34 @@ func readStatement(text []byte) ([]byte, string, typedDigest, error) {
 	}
 	octets, _ := hex.DecodeString(digest)
 	return octets, digestAlg, subject, nil
+}
+
+// isUTCTime reports whether value is an RFC 3339 date-time with a zero offset.
+func isUTCTime(value string) bool {
+	if !rfc3339.IsDateTime(value) {
+		return false
+	}
+	return strings.HasSuffix(value, "Z") || strings.HasSuffix(value, "z") ||
+		strings.HasSuffix(value, "+00:00") || strings.HasSuffix(value, "-00:00")
+}
+
+// verifyCapsule runs the Class 1 checks and names the errors they found.
+func verifyCapsule(text []byte) error {
+	capsule, err := verify.DecodeCapsuleJSON(text)
+	if err != nil {
+		return err
+	}
+	checked := verify.Verify(capsule, nil, nil)
+	if checked.OK {
+		return nil
+	}
+	var failed []string
+	for _, finding := range checked.Findings {
+		if finding.Severity == "error" {
+			failed = append(failed, finding.Code)
+		}
+	}
+	return fmt.Errorf("the Capsule fails verification: %s", strings.Join(failed, ", "))
 }
 
 // artifact is the typed digest of the artifact at one hop, and the finding
@@ -201,7 +235,7 @@ func olderArtifact(chain Chain, index int) (artifact, error) {
 		return older, err
 	}
 	older := artifact{kind: "capsule", typ: CapsuleType, malformed: CodeCapsuleMalformed}
-	value, err := parseJSON(chain.Capsule)
+	value, err := verify.DecodeCapsuleJSON(chain.Capsule)
 	capsule, isObject := value.(map[string]interface{})
 	if err != nil || !isObject {
 		return older, fmt.Errorf("the Capsule is not a JSON object")
@@ -275,22 +309,6 @@ func keyFits(key cosekey.Key, alg int64) bool {
 		return key.Kty == cosekey.KtyOKP
 	}
 	return key.Kty == cosekey.KtyAKP && key.Alg == alg
-}
-
-func parseJSON(text []byte) (interface{}, error) {
-	if err := canonical.CheckJSONText(text); err != nil {
-		return nil, err
-	}
-	decoder := json.NewDecoder(bytes.NewReader(text))
-	decoder.UseNumber()
-	var value interface{}
-	if err := decoder.Decode(&value); err != nil {
-		return nil, err
-	}
-	if decoder.More() {
-		return nil, fmt.Errorf("trailing data after the JSON value")
-	}
-	return value, nil
 }
 
 func broken(result Result, code string, hop int, detail string) Result {

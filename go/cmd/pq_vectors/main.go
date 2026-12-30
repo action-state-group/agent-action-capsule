@@ -543,7 +543,10 @@ func jcs(v interface{}) []byte {
 	panic(fmt.Sprintf("jcs: unsupported %T", v))
 }
 
-func capsule() (text []byte, id []byte) {
+func capsule() (text []byte, id []byte) { return capsuleWithout("") }
+
+// capsuleWithout is capsule without the member named omit, under its own ID.
+func capsuleWithout(omit string) (text []byte, id []byte) {
 	body := map[string]interface{}{
 		"action_id":           "reanchor-vector",
 		"action_type":         "decide",
@@ -558,18 +561,19 @@ func capsule() (text []byte, id []byte) {
 		"spec_version":   "draft-mih-scitt-agent-action-capsule-05",
 		"timestamp":      "2026-01-15T00:00:00Z",
 	}
+	delete(body, omit)
 	sum := sha256.Sum256(jcs(body))
 	body["capsule_id"] = hex.EncodeToString(sum[:])
 	return jcs(body), sum[:]
 }
 
-func statement(subjectDigest []byte) (text []byte, digest []byte) {
+func statement(subjectDigest []byte, issuedAt string) (text []byte, digest []byte) {
 	body := map[string]interface{}{
 		"subject": map[string]interface{}{
 			"type": "agent-action-capsule", "digest_alg": "SHA-256", "digest": hex.EncodeToString(subjectDigest),
 		},
 		"issuer":    "reanchorer.example",
-		"issued_at": "2029-06-01T00:00:00Z",
+		"issued_at": issuedAt,
 	}
 	text = jcs(body)
 	sum := sha256.Sum256(text)
@@ -617,16 +621,20 @@ func reanchorCorpus() []byte {
 	textKid := []byte("19a9ab3e02fad55c")
 	trusted := []string{hex.EncodeToString(tsEd.key()), hex.EncodeToString(ts65.key()), hex.EncodeToString(ts87.key())}
 
+	const issuedAt = "2029-06-01T00:00:00Z"
 	capsuleText, capsuleID := capsule()
 	capsuleHex := hex.EncodeToString(capsuleID)
-	stmtText, stmtDigest := statement(capsuleID)
+	stmtText, stmtDigest := statement(capsuleID, issuedAt)
 	stmtHex := hex.EncodeToString(stmtDigest)
 	wrongSubject := sha256.Sum256([]byte(labelPrefix + "not-the-capsule"))
-	badText, badDigest := statement(wrongSubject[:])
+	badText, badDigest := statement(wrongSubject[:], issuedAt)
 	// A statement over the first statement whose subject claims the
 	// Capsule's type, which a verifier refuses: a statement is named by type
 	// agent-action-capsule-reanchor (vectors/cnsa-sha384/reanchor).
-	outerText, outerDigest := statement(stmtDigest)
+	outerText, outerDigest := statement(stmtDigest, issuedAt)
+	localText, localDigest := statement(capsuleID, "2029-06-01T02:00:00+02:00")
+	noTimeText, noTimeID := capsuleWithout("timestamp")
+	overNoTimeText, overNoTimeDigest := statement(noTimeID, issuedAt)
 
 	kid := func(s signer, sha384 bool) []byte { return thumbprint(s.key(), sha384) }
 	flip := func(sig []byte) []byte {
@@ -701,6 +709,13 @@ func reanchorCorpus() []byte {
 			string(capsuleText), hex.EncodeToString(receipt(algEdDSA, nil, capsuleID, tsEd, flip)),
 			stmt(stmtText, receipt(algMLDSA65, kid(ts65, false), stmtDigest, ts65, nil)),
 			brokenAt("receipt_invalid", 1, chainHop{"reanchor_statement", stmtHex, algMLDSA65})},
+		{"neg-statement-issued-at-not-utc", "the statement's receipt verifies, but its issued_at has the offset +02:00: issued_at is an RFC 3339 UTC timestamp",
+			string(capsuleText), hex.EncodeToString(originalNoKid),
+			stmt(localText, receipt(algMLDSA65, kid(ts65, false), localDigest, ts65, nil)), brokenAt("statement_malformed", 0)},
+		{"neg-capsule-fails-verification", "every receipt and digest verifies and the Capsule ID recomputes, but the Capsule has no timestamp, a REQUIRED member: the chain ends at a Capsule that passes Verification",
+			string(noTimeText), hex.EncodeToString(receipt(algEdDSA, nil, noTimeID, tsEd, nil)),
+			stmt(overNoTimeText, receipt(algMLDSA65, kid(ts65, false), overNoTimeDigest, ts65, nil)),
+			brokenAt("capsule_malformed", 1, chainHop{"reanchor_statement", hex.EncodeToString(overNoTimeDigest), algMLDSA65})},
 	}
 	return dumpJSON(map[string]interface{}{
 		"format_version": "1",
@@ -807,9 +822,10 @@ original receipt may lack one, or carry one that is not a thumbprint length
 for its alg (a witness's text key id), and is then tried under each trusted
 key of the type its alg fixes. ` + "`receipt_invalid`" + ` is the code for any receipt that does not
 verify, so the truncated-signature case shows only that such a receipt is
-refused. At the Capsule the chain recomputes the Capsule ID and verifies its
-receipt; the Class 1 checks of the Capsule itself are not part of these
-vectors.
+refused. At the Capsule the chain recomputes the Capsule ID, runs the Class 1
+checks of the Capsule without a store, and verifies its receipt.
+` + "`capsule_malformed`" + ` is the code for a Capsule that fails any of the first two;
+one case shows it, and ` + "`vectors/capsule`" + ` covers the Class 1 checks.
 
 The positive chains here have one statement; the one two-statement case is a
 negative, a subject that names a statement under the Capsule's type. A
