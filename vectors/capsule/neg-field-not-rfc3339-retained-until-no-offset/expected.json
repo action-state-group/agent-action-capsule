@@ -1,0 +1,21 @@
+{
+  "capsule_id_recomputed": "2c8fc09be24f71f0ffff97675ddf5b64e989e22bd4e254f11d476295c6de607f",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "cross_party_rung": "acknowledged_receipt",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "references[0].retention.retained_until is a time without an offset -> field_not_rfc3339 (check 1).",
+  "findings": [
+    {
+      "check": 1,
+      "code": "field_not_rfc3339",
+      "detail": "references[0].retention.retained_until MUST be an RFC 3339 date-time (\u00a75.5.5)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

@@ -1,4 +1,5 @@
-import { asJsonObject as object, type ParsedJson } from "./json.js";
+import { asJsonObject as object, JsonNumber, type ParsedJson } from "./json.js";
+import { isRfc3339 } from "./rfc3339.js";
 import type { DeclaredRetention, Finding } from "./verify.js";
 
 /**
@@ -67,7 +68,8 @@ const RETENTION_STRING_MEMBERS = [
 /**
  * Check-1 findings for a references[] entry's retention (§5.5.5), in order:
  * the object itself, its REQUIRED declarant (absent or null is missing, as for
- * disposition.approver), the type of each member, and at least one bound.
+ * disposition.approver), the type of each member, the RFC 3339 form of each
+ * bound, and at least one bound.
  */
 function retentionFindings(
   raw: ParsedJson,
@@ -95,6 +97,16 @@ function retentionFindings(
       add(
         "field_not_string",
         `${path}.${field} MUST be a string when present (§5.5.5)`,
+        1,
+      );
+    else if (
+      field !== "declarant" &&
+      present &&
+      !isRfc3339(retention[field] as string)
+    )
+      add(
+        "field_not_rfc3339",
+        `${path}.${field} MUST be an RFC 3339 date-time (§5.5.5)`,
         1,
       );
   }
@@ -128,6 +140,17 @@ export function declaredRetention(
     ).map((field) => [field, retention[field]]);
     return [{ reference, ...Object.fromEntries(members) }];
   });
+}
+
+/**
+ * Whether `value` is a JSON number written without a fraction or exponent. A
+ * record out of an Evidence Bundle holds its integers as plain numbers
+ * (`decodeFragment`), as JCS also takes them.
+ */
+export function isJsonInteger(value: unknown): boolean {
+  return value instanceof JsonNumber
+    ? !/[.eE]/u.test(value.raw)
+    : Number.isSafeInteger(value);
 }
 
 export function referenceFindings(
@@ -235,6 +258,15 @@ export function referenceFindings(
           add(
             "reference_log_coordinates_malformed",
             `${path}.log_coordinates requires ${field} (§5.5.5)`,
+            1,
+          );
+        } else if (
+          field === "leaf_index" &&
+          !isJsonInteger(coordinates[field])
+        ) {
+          add(
+            "reference_log_coordinates_malformed",
+            `${path}.log_coordinates.leaf_index MUST be a JSON integer (§5.5.5)`,
             1,
           );
         }

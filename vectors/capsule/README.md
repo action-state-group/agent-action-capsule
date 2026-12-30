@@ -57,6 +57,11 @@ cover absent, null, non-string, empty-string, and withdrawn `jcs-n` values.
 `neg-unsafe-integer-in-digest-field` enforces the requirement that an integer
 outside the IEEE-754 safe range be represented as an exact decimal string.
 
+The `neg-field-*` cases each put a value of the wrong JSON type into one typed
+member, or a text that is no RFC 3339 date-time into a retention bound, and fail
+check 1; `neg-field-types-several` has eight at once and gives the order of the
+findings. `pos-typed-members` carries the same members well typed.
+
 ## Layout
 
 ```text

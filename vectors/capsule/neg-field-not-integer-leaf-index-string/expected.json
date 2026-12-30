@@ -1,0 +1,29 @@
+{
+  "capsule_id_recomputed": "1274a7c6030f5280147eb37d618aaa100a5930ea43c0fe5832d91f8903921905",
+  "declared_retention": [
+    {
+      "declarant": "ACME-CO",
+      "not_retained_after": "2031-01-01T00:00:00+01:00",
+      "reference": 0,
+      "retained_until": "2030-01-01T00:00:00Z"
+    }
+  ],
+  "derived": {
+    "attestation_mode": "self_attested",
+    "cross_party_rung": "acknowledged_receipt",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "references[1].log_coordinates.leaf_index is a decimal string, not an integer -> reference_log_coordinates_malformed (check 1).",
+  "findings": [
+    {
+      "check": 1,
+      "code": "reference_log_coordinates_malformed",
+      "detail": "references[1].log_coordinates.leaf_index MUST be a JSON integer (\u00a75.5.5)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

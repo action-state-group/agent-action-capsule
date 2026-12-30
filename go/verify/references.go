@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/internal/rfc3339"
 )
 
 // Artifact types this document declares (§5.5.5 Shape): a Capsule, named by
@@ -27,8 +28,8 @@ var retentionStringMembers = []string{"declarant", "retained_until", "not_retain
 // retentionFindings adds the check-1 findings for a references[] entry's
 // retention (§5.5.5), in order: the object itself, its REQUIRED declarant
 // (absent or null is missing, as for disposition.approver), the type of each
-// member, and at least one bound. For a well-formed one it returns what the
-// object declares, else nil.
+// member, the RFC 3339 form of each bound, and at least one bound. For a
+// well-formed one it returns what the object declares, else nil.
 func retentionFindings(raw interface{}, path string, add func(code, detail string, check int, severity string)) *DeclaredRetention {
 	retention, _ := raw.(map[string]interface{})
 	if retention == nil {
@@ -47,6 +48,9 @@ func retentionFindings(raw interface{}, path string, add func(code, detail strin
 			fail("missing_required_field", path+".declarant is REQUIRED (§5.5.5)")
 		} else if value, isString := v.(string); isString {
 			given[i] = &value
+			if field != "declarant" && !rfc3339.IsDateTime(value) {
+				fail("field_not_rfc3339", path+"."+field+" MUST be an RFC 3339 date-time (§5.5.5)")
+			}
 		} else if present {
 			fail("field_not_string", path+"."+field+" MUST be a string when present (§5.5.5)")
 		}
@@ -151,6 +155,8 @@ func referenceFindings(decoded interface{}, known map[string]map[string]bool, di
 			for _, field := range []string{"log_id", "leaf_index", "inclusion_proof"} {
 				if value, ok := coordinates[field]; !ok || value == nil {
 					add("reference_log_coordinates_malformed", path+".log_coordinates requires "+field+" (§5.5.5)", 1, "error")
+				} else if field == "leaf_index" && !kindInteger.is(value) {
+					add("reference_log_coordinates_malformed", path+".log_coordinates.leaf_index MUST be a JSON integer (§5.5.5)", 1, "error")
 				}
 			}
 		}

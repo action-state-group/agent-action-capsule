@@ -1,9 +1,11 @@
 import {
   digestFormError,
+  isJsonInteger,
   isReferenceDigest,
   declaredRetention,
   referenceFindings,
 } from "./references.js";
+import { isRfc3339, isSourceTime } from "./rfc3339.js";
 import {
   domainValues,
   provenanceValues,
@@ -55,7 +57,8 @@ export interface VerificationResult {
   /**
    * What the record says a named party undertakes about how long a cited item
    * is kept, as carried (§5.5.5). The verifier checked only that each value is
-   * a string, never that the promise is or will be kept. One per `references`
+   * a string and each bound an RFC 3339 date-time, never that the promise is
+   * or will be kept. One per `references`
    * entry with a well-formed `retention` object; a malformed one is in
    * `findings` instead. Left out when there is none, where the other libraries
    * give an empty list.
@@ -234,11 +237,14 @@ export function isV4IrreversibilityClass(value: string): boolean {
 const STRING_MEMBERS = [
   ["disposition", "decision"],
   ["disposition", "verdict_class"],
+  ["disposition", "reason_digest"],
   ["effect", "status"],
   ["effect", "type"],
   ["effect", "irreversibility_class"],
   ["effect", "effect_attestation"],
   ["effect", "external_ref"],
+  ["effect", "request_digest"],
+  ["effect", "response_digest"],
   ["chain", "relation"],
   ["cross_party", "correlator"],
   ["assurance", "effect_mode"],
@@ -249,6 +255,106 @@ const STRING_MEMBERS = [
   ["provenance_mode", "import_batch"],
   ["provenance_mode", "imported_at"],
 ] as const;
+
+/** String-typed members of a constraints[] entry (§8.1), checked the same way. */
+const CONSTRAINT_STRING_MEMBERS = [
+  "id",
+  "check_type",
+  "method",
+  "evidence_digest",
+] as const;
+
+const isString = (value: ParsedJson | undefined): boolean =>
+  typeof value === "string";
+const isBoolean = (value: ParsedJson | undefined): boolean =>
+  typeof value === "boolean";
+
+/**
+ * Check-1 findings for the typed members that are not strings directly in a
+ * block: cross_party.substantive, disposition.expiry_policy and each
+ * constraints[] entry, in this order. An absent member is not reported.
+ */
+function typedMemberFindings(
+  top: RecordValue,
+  add: (code: string, detail: string, check: number) => void,
+): void {
+  const check = (
+    holder: RecordValue | undefined,
+    path: string,
+    member: string,
+    is: (value: ParsedJson | undefined) => boolean,
+    code: string,
+    what: string,
+  ): void => {
+    if (
+      holder !== undefined &&
+      Object.hasOwn(holder, member) &&
+      !is(holder[member])
+    )
+      add(code, `${path}.${member} MUST be ${what}`, 1);
+  };
+  check(
+    object(top.cross_party),
+    "cross_party",
+    "substantive",
+    isBoolean,
+    "field_not_bool",
+    "a boolean when present (§5.3)",
+  );
+  const disposition = object(top.disposition);
+  check(
+    disposition,
+    "disposition",
+    "expiry_policy",
+    (value) => object(value) !== undefined,
+    "field_not_object",
+    "a JSON object when present (§5.4)",
+  );
+  const policy = object(disposition?.expiry_policy);
+  const policyPath = "disposition.expiry_policy";
+  check(
+    policy,
+    policyPath,
+    "ttl_seconds",
+    isJsonInteger,
+    "field_not_integer",
+    "a JSON integer when present (§5.4)",
+  );
+  check(
+    policy,
+    policyPath,
+    "on_expiry",
+    isString,
+    "field_not_string",
+    "a string when present (§5.4)",
+  );
+  if (!Array.isArray(top.constraints)) return;
+  for (const [i, raw] of top.constraints.entries()) {
+    const path = `constraints[${i}]`;
+    const entry = object(raw);
+    if (entry === undefined) {
+      add("field_not_object", `${path} MUST be a JSON object (§8.1)`, 1);
+      continue;
+    }
+    for (const member of CONSTRAINT_STRING_MEMBERS)
+      check(
+        entry,
+        path,
+        member,
+        isString,
+        "field_not_string",
+        "a string when present (§8.1)",
+      );
+    check(
+      entry,
+      path,
+      "blocking",
+      isBoolean,
+      "field_not_bool",
+      "a boolean when present (§8.1)",
+    );
+  }
+}
 
 /**
  * Parent verdict classes whose supersedes child is bound to the parent's
@@ -770,6 +876,7 @@ async function class1(
         1,
       );
   }
+  typedMemberFindings(top, add);
   const chain = object(top.chain);
   if (chain !== undefined) {
     if (
@@ -1115,70 +1222,6 @@ const PROVENANCE_BACKFILLED_FIELDS = [
   "import_batch",
   "imported_at",
 ] as const;
-
-/**
- * Whether `value` is an RFC 3339 date-time: a calendar date in years 0000 to
- * 9999, any offset or fraction, second 60 only where a leap second can be: the
- * last minute of a month in UTC (RFC 3339 section 5.7).
- */
-function isRfc3339(value: string): boolean {
-  const m =
-    /^(\d{4})-(\d\d)-(\d\d)[Tt](\d\d):(\d\d):(\d\d)(?:\.\d+)?(?:[Zz]|([+-]\d\d):(\d\d))$/u.exec(
-      value,
-    );
-  if (m === null) return false;
-  const [year, month, day, hour, minute, second, offsetHour, offsetMinute] = m
-    .slice(1)
-    .map((part) => Number(part ?? 0)) as [
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-  ];
-  // Day 0 of the next month is the last of this one; setUTCFullYear takes a
-  // year below 100 as written.
-  const last = new Date(0);
-  last.setUTCFullYear(year, month, 0);
-  const lastDay = last.getUTCDate();
-  if (
-    month < 1 ||
-    month > 12 ||
-    day < 1 ||
-    day > lastDay ||
-    hour > 23 ||
-    minute > 59 ||
-    second > 60 ||
-    Math.abs(offsetHour) > 23 ||
-    offsetMinute > 59
-  )
-    return false;
-  if (second < 60) return true;
-  const offset = 60 * Math.abs(offsetHour) + offsetMinute;
-  const utcMinute =
-    60 * hour + minute + (m[7]?.startsWith("-") ? offset : -offset);
-  return (
-    (utcMinute === 1439 && day === lastDay) ||
-    // 23:59 UTC on the day before.
-    (utcMinute === -1 && day === 1)
-  );
-}
-
-/**
- * Whether `value` is an RFC 3339 date-time whose offset may be absent: a source
- * that states no time zone is carried as given, and none is assumed. Second 60
- * is then allowed at any minute, as its UTC minute is not known.
- */
-function isSourceTime(value: string): boolean {
-  const second = value.slice(17, 19).replace("60", "59");
-  return (
-    isRfc3339(value) ||
-    isRfc3339(`${value.slice(0, 17)}${second}${value.slice(19)}Z`)
-  );
-}
 
 const nonEmptyString = (value: ParsedJson | undefined): boolean =>
   typeof value === "string" && value !== "";

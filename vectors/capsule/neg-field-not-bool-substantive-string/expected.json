@@ -1,0 +1,29 @@
+{
+  "capsule_id_recomputed": "3f3e0e80232f2ce72a34651ac3ce29c0283a51513ba1a9707ef853e77ab4f837",
+  "declared_retention": [
+    {
+      "declarant": "ACME-CO",
+      "not_retained_after": "2031-01-01T00:00:00+01:00",
+      "reference": 0,
+      "retained_until": "2030-01-01T00:00:00Z"
+    }
+  ],
+  "derived": {
+    "attestation_mode": "self_attested",
+    "cross_party_rung": "acknowledged_receipt",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "cross_party.substantive is the string \"yes\", not a boolean -> field_not_bool (check 1).",
+  "findings": [
+    {
+      "check": 1,
+      "code": "field_not_bool",
+      "detail": "cross_party.substantive MUST be a boolean when present (\u00a75.3)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}
