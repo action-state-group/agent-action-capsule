@@ -139,13 +139,13 @@ Internet-Draft            Agent Action Capsules            December 2026
    Appendix A.  Changes from
            draft-mih-scitt-agent-action-capsule-07 . . . . . . . . .  76
    Appendix B.  Changes from
-           draft-mih-scitt-agent-action-capsule-06 . . . . . . . . .  76
+           draft-mih-scitt-agent-action-capsule-06 . . . . . . . . .  77
    Appendix C.  Changes from
-           draft-mih-scitt-agent-action-capsule-05 . . . . . . . . .  77
+           draft-mih-scitt-agent-action-capsule-05 . . . . . . . . .  78
    Appendix D.  Changes from
            draft-mih-scitt-agent-action-capsule-04 . . . . . . . . .  79
-   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  80
-   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  80
+   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  81
+   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  81
 
 1.  Introduction
 
@@ -1108,11 +1108,11 @@ Internet-Draft            Agent Action Capsules            December 2026
    but the binding this section requires did not hold, and a rederived
    grade cannot exceed what the bytes support.
 
-   The Effect Record also carries the logical type (registry-governed,
-   Section 12), an optional external_ref join key for later outcomes,
-   and an irreversibility_class — an ordered consequence enumeration
-   (two_way, one_way_recoverable, one_way_consequential,
-   one_way_terminal; registry-governed, Section 12).
+
+
+
+
+
 
 
 
@@ -1121,6 +1121,15 @@ Mih                       Expires 22 June 2027                 [Page 20]
 
 Internet-Draft            Agent Action Capsules            December 2026
 
+
+   The Effect Record also carries the logical type (registry-governed,
+   Section 12), an optional external_ref join key for later outcomes,
+   and an irreversibility_class — an ordered consequence enumeration
+   (two_way, one_way_recoverable, one_way_consequential,
+   one_way_terminal; registry-governed, Section 12).
+   irreversibility_class is OPTIONAL.  When it is absent, the class is
+   not stated: a reader MUST NOT take it as two_way or as any other
+   class, and a rule that needs the class cannot be evaluated.
 
    Beyond the seeded examples write_order and send_payment, the type
    registry defines inference_completion: an inference request to a
@@ -1137,35 +1146,26 @@ Internet-Draft            Agent Action Capsules            December 2026
    claim.  The vocabulary is registry-governed (Section 12;
    Specification Required), seeded with three values:
 
-    +======================+=========================================+
-    | effect_attestation   | Meaning                                 |
-    +======================+=========================================+
-    | gate_executed        | The commit transited the gate; the      |
-    |                      | engine observed the effect boundary     |
-    |                      | directly.                               |
-    +----------------------+-----------------------------------------+
-    | runtime_claimed      | The gate issued a verdict only; the     |
-    |                      | executing runtime asserted completion;  |
-    |                      | the capsule records that claim, not an  |
-    |                      | observation.                            |
-    +----------------------+-----------------------------------------+
-    | host_served_observed | The serving host's runtime reported the |
-    |                      | completion (its request and response    |
-    |                      | digests) through the host's lifecycle   |
-    |                      | channel; the producer observed that     |
-    |                      | report, not the effect boundary itself. |
-    +----------------------+-----------------------------------------+
+    +======================+==========================================+
+    | effect_attestation   | Meaning                                  |
+    +======================+==========================================+
+    | gate_executed        | The commit transited the gate; the       |
+    |                      | engine observed the effect boundary      |
+    |                      | directly.                                |
+    +----------------------+------------------------------------------+
+    | runtime_claimed      | The gate issued a verdict only; the      |
+    |                      | executing runtime reported the outcome,  |
+    |                      | a completion or a failure; the capsule   |
+    |                      | records that report, not an observation. |
+    +----------------------+------------------------------------------+
+    | host_served_observed | The serving host's runtime reported the  |
+    |                      | completion (its request and response     |
+    |                      | digests) through the host's lifecycle    |
+    |                      | channel; the producer observed that      |
+    |                      | report, not the effect boundary itself.  |
+    +----------------------+------------------------------------------+
 
-                                 Table 6
-
-   gate_executed is the stronger grade. runtime_claimed and
-   host_served_observed are equal in grade: each records a runtime's
-   report of completion rather than a gate observation of the effect
-   boundary, so neither grades above the other and both sit below
-   gate_executed.
-
-   Validity is checked against the assurance effect_mode (Section 5.4):
-
+                                  Table 6
 
 
 
@@ -1177,6 +1177,14 @@ Mih                       Expires 22 June 2027                 [Page 21]
 
 Internet-Draft            Agent Action Capsules            December 2026
 
+
+   gate_executed is the stronger grade. runtime_claimed and
+   host_served_observed are equal in grade: each records a runtime's
+   report of the outcome rather than a gate observation of the effect
+   boundary, so neither grades above the other and both sit below
+   gate_executed.
+
+   Validity is checked against the assurance effect_mode (Section 5.4):
 
       +========================+====================================+
       | effect_mode            | effect_attestation                 |
@@ -1212,6 +1220,20 @@ Internet-Draft            Agent Action Capsules            December 2026
    to grade, and effect_attestation is not required of it, also when it
    is errored (Section 5.5.2).
 
+
+
+
+
+
+
+
+
+
+Mih                       Expires 22 June 2027                 [Page 22]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
    Consumers MUST treat an unregistered or unrecognized
    effect_attestation value as no stronger than runtime_claimed; unknown
    values are informational, never a verification failure, and unknown
@@ -1226,14 +1248,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    digest references per [I-D.mih-sokolov-scitt-payload-binding]'s Typed
    Digest References section.  CPB defines no artifact-type registry;
    the artifact types such a reference may name are accepted as
-
-
-
-Mih                       Expires 22 June 2027                 [Page 22]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
    Section 5.5.5 states.  Cross-profile comparability of digest values
    (comparable only under compatible declared digest contexts; otherwise
    indeterminate/deny, never equal-looking-hex) follows that document's
@@ -1268,6 +1282,14 @@ Internet-Draft            Agent Action Capsules            December 2026
    additionally been committed to an independent transparency log.  A
    verifier rederives ledger_mode from the bytes it can check —
    "standalone" versus "chained" from the presence and integrity of the
+
+
+
+Mih                       Expires 22 June 2027                 [Page 23]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
    hash-chain linkage, and "anchored" only after it verifies an
    inclusion proof against a trusted log key — and the three tiers are
    ordered standalone < chained < anchored for overclaim detection.  A
@@ -1282,14 +1304,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    can locate and validate the chain parent a Capsule names.  A missing
    or unresolvable parent is reported there, but it never downgrades
    ledger_mode — a Capsule handed over standalone, without the store
-
-
-
-Mih                       Expires 22 June 2027                 [Page 23]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
    that holds its parent, still derives chained from its own linkage
    block.  If parent existence instead fed ledger_mode, the same Capsule
    would derive chained inside a full ledger and standalone handed over
@@ -1322,20 +1336,6 @@ Internet-Draft            Agent Action Capsules            December 2026
    unilateral_fallback < acknowledged_receipt < full_bilateral for
    overclaim detection — the same never-grades-up discipline Section 5.4
    already applies to attestation_mode, effect_mode, and ledger_mode:
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -4235,6 +4235,29 @@ Appendix A.  Changes from draft-mih-scitt-agent-action-capsule-07
       caller.  In -07, check 6 said only that a missing parent is a
       failure.
 
+   *  runtime_claimed: the definition says that the runtime reported the
+      outcome, a completion or a failure, so that it also fits the
+      effect of an errored or failed action, which was already required
+      to carry an effect_attestation (Section 5.3).  No value is added,
+      and no record changes.
+
+   *  irreversibility_class: the member is OPTIONAL, and its absence
+      means that the class is not stated (Section 5.3). -07 named the
+      member without saying what its absence means.  No value is added,
+      and no record changes.
+
+
+
+
+
+
+
+
+Mih                       Expires 22 June 2027                 [Page 76]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
    *  Constraint names: bare names are no longer reserved for constraint
       id, check_type, and method; the values are the producer's own
       (Section 9.1). -07 made a bare name this document does not seed
@@ -4250,14 +4273,6 @@ Appendix B.  Changes from draft-mih-scitt-agent-action-capsule-06
    *  Producer Envelope algorithms: alg is a value of the IANA COSE
       Algorithms registry, and a verifier implements EdDSA with Ed25519
       (-8), ML-DSA-65 (-49), and ML-DSA-87 (-50) [RFC9964].  A signer
-
-
-
-Mih                       Expires 22 June 2027                 [Page 76]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
       SHOULD use -49 for a new key; that default is this document's
       choice.  The signature length follows alg (Section 3.1,
       Section 3.1.1).
@@ -4287,6 +4302,18 @@ Internet-Draft            Agent Action Capsules            December 2026
       in a table (Section 3.1.1, Section 5.1, Section 5.5.4,
       Section 5.5.5, Section 5.4.2).
 
+
+
+
+
+
+
+
+Mih                       Expires 22 June 2027                 [Page 77]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
    *  Wire compatibility: every Capsule, envelope, and receipt valid
       under -06 is valid under this revision, with the same Capsule ID,
       except a Capsule carrying a non-string top-level decision_id;
@@ -4306,13 +4333,6 @@ Appendix C.  Changes from draft-mih-scitt-agent-action-capsule-05
 
    This appendix is non-normative.  RFC Editor: please remove this
    appendix before publication.
-
-
-
-Mih                       Expires 22 June 2027                 [Page 77]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
 
    *  Implementation Status: added (Section 13), following RFC 7942.
 
@@ -4342,6 +4362,14 @@ Internet-Draft            Agent Action Capsules            December 2026
    *  Producer Envelope encoding: every CBOR data item of a Producer
       Envelope, including those inside the protected-header byte string,
       has a definite length and preferred serialization, map keys are
+
+
+
+Mih                       Expires 22 June 2027                 [Page 78]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
+
       unique, the outermost tag 18 is the only tag, the unprotected
       header is a map, the payload and signature are byte strings, and
       no octet follows the envelope or the protected map inside its byte
@@ -4363,13 +4391,6 @@ Internet-Draft            Agent Action Capsules            December 2026
       is not checkable from held Capsules; a blocked Capsule cannot
       carry an attested observer of the gate (Section 5.5.3).
 
-
-
-Mih                       Expires 22 June 2027                 [Page 78]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
    *  Deferral binding: a Capsule chained supersedes to an open item, or
       to an expired one, carries the parent's action_id; an executing
       closure, and any Capsule in the chain that carries an Effect
@@ -4390,6 +4411,20 @@ Appendix D.  Changes from draft-mih-scitt-agent-action-capsule-04
 
    This appendix is non-normative.  RFC Editor: please remove this
    appendix before publication.
+
+
+
+
+
+
+
+
+
+
+Mih                       Expires 22 June 2027                 [Page 79]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
 
    *  Wire version: the spec_version value defined by this revision is
       "draft-mih-scitt-agent-action-capsule-05".  A producer conforming
@@ -4419,13 +4454,6 @@ Appendix D.  Changes from draft-mih-scitt-agent-action-capsule-04
       chain.relation, the corroborates_source_time citation_purpose, and
       Class 1 check 9 (Section 5.4.3, Section 6).
 
-
-
-Mih                       Expires 22 June 2027                 [Page 79]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
    *  New registrations: chain.relation follows, the bare next-link
       (Section 5.5.4); citation_purpose ran_under, with its grade non-
       propagation rule, and counterparty_half and counterparty_inclusion
@@ -4446,6 +4474,13 @@ Internet-Draft            Agent Action Capsules            December 2026
       effect_mode dispatched_unconfirmed; chained derives from the
       Capsule's own chain block, and parent resolution never downgrades
       ledger_mode (Section 5.3, Section 5.4).
+
+
+
+Mih                       Expires 22 June 2027                 [Page 80]
+
+Internet-Draft            Agent Action Capsules            December 2026
+
 
    *  Class-1 approver check now defers to the Disposition section's
       closed set (Section 5.5), which the check had restated without
@@ -4474,42 +4509,7 @@ Author's Address
 
    Steven Mih
    Action State Group, Inc.
-
-
-
-Mih                       Expires 22 June 2027                 [Page 80]
-
-Internet-Draft            Agent Action Capsules            December 2026
-
-
    Email: spec@actionstate.ai
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 

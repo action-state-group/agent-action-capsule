@@ -99,7 +99,7 @@ binding). Initial contents:
 
 ## 4. `irreversibility_class`
 
-Defined in §5.3 of the Internet-Draft (-05) (Effect Record). An **ordered**
+Defined in §5.3 of the Internet-Draft (-08) (Effect Record). An **ordered**
 vocabulary by ascending consequence; a registration MUST state its position in
 the consequence order relative to the existing values. Initial contents, in
 order:
@@ -111,7 +111,7 @@ order:
 
 ## 5. `effect_attestation`
 
-Defined in §5.3 of the Internet-Draft (-05) (Effect Record; the validity matrix).
+Defined in §5.3 of the Internet-Draft (-08) (Effect Record; the validity matrix).
 
 **Grade-floor rule (registry preamble).** Consumers MUST treat an unregistered
 or unrecognized `effect_attestation` value as **no stronger than
@@ -121,14 +121,14 @@ informational, never a verification failure — but unknown NEVER grades up.
 **Planned carve (registry preamble).** `effect.status = "planned"` asserts no
 execution — `effect_attestation` MUST be absent (nothing to grade; a phantom
 grade would poison grade-based queries); it becomes REQUIRED the moment
-dispatch occurs (Internet-Draft -05 §5.3).
+dispatch occurs (Internet-Draft -08 §5.3).
 
 Initial contents:
 
 | Value | Semantics |
 |---|---|
 | `gate_executed` | The commit transited the gate; the engine observed the effect boundary directly. |
-| `runtime_claimed` | The gate issued a verdict only; the executing runtime asserted completion; the capsule records that claim, not an observation. |
+| `runtime_claimed` | The gate issued a verdict only; the executing runtime reported the outcome, a completion or a failure; the capsule records that report, not an observation. |
 | `host_served_observed` | The serving host's runtime reported the completion (its request and response digests) through the host's lifecycle channel; the producer observed that report, not the effect boundary itself. **Grade: equal to `runtime_claimed`** — it records a runtime's report of completion, never a gate observation, so it never grades above `runtime_claimed`. |
 
 **Grade order.** `gate_executed` is the stronger grade; `runtime_claimed` and
