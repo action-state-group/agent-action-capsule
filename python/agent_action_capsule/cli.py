@@ -53,6 +53,7 @@ from typing import Any, NoReturn, TextIO
 
 from . import verify, verify_store
 from .canonical import DuplicateNameError, json_digest, loads_bounded, loads_capsule
+from .verify import _StoreIndex
 
 EXIT_OK = 0
 EXIT_NOT_OK = 1
@@ -620,10 +621,12 @@ def _cmd_store(args) -> int:
             apart = f", {m['not_verified_evidence']}, not verified evidence" if m else ""
             _print_result(r, label=f"{i}{apart}", key="checks_ok" if m else "ok", not_checked=not_checked)
     # A Capsule marked above is outside the headline's number already, and one
-    # whose parent the store lacks, or names only by its id, has no pair here.
-    recomputed = {r.capsule_id for r in results}
+    # whose parent is no Capsule in this store, as check 6 reads it, has no pair here.
+    index = _StoreIndex(store)
     duplicates = sum(
-        not m and any(f.code == "duplicate_collapsed" for f in r.findings) and c["chain"]["parent_capsule_id"] in recomputed
+        not m
+        and any(f.code == "duplicate_collapsed" for f in r.findings)
+        and index.capsule(c["chain"]["parent_capsule_id"]) is not None
         for c, r, m in zip(store, results, marks)
     )
     if duplicates:
