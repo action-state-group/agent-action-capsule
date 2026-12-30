@@ -289,24 +289,69 @@ describe("a record whose object changes under the check", () => {
 });
 
 // The provenance-mode corpus: every bare-Capsule case runs here on ok,
-// capsule_id, derived assurance and findings, check 9 included. Store cases
-// (`{"ledger": [...]}`) exercise the duplicates-collapse pass, which
-// verifyStore does not implement, and are skipped.
+// capsule_id, derived assurance and findings, check 9 included, and every store
+// case (`{"ledger": [...]}`) on the same for each of its Capsules.
 describe("provenance_mode corpus", () => {
   const pmRoot = resolve(root, "..", "..", "provenance-mode-vectors");
   const pmManifest = JSON.parse(
     readFileSync(resolve(pmRoot, "vectors.json"), "utf8"),
   ) as { cases: Array<{ name: string }> };
-  const bare = pmManifest.cases.filter(
-    (item) =>
-      !(
-        "ledger" in
-        (JSON.parse(
-          readFileSync(resolve(pmRoot, item.name, "input.json"), "utf8"),
-        ) as object)
+  const isStore = (item: { name: string }): boolean =>
+    "ledger" in
+    (JSON.parse(
+      readFileSync(resolve(pmRoot, item.name, "input.json"), "utf8"),
+    ) as object);
+  const bare = pmManifest.cases.filter((item) => !isStore(item));
+  const stores = pmManifest.cases.filter(isStore);
+  it("has cases", () => {
+    expect(bare.length).toBeGreaterThan(20);
+    expect(stores.length).toBeGreaterThanOrEqual(4);
+  });
+  for (const item of stores)
+    it(item.name, async () => {
+      const { ledger } = decodeStrictJson(
+        readFileSync(resolve(pmRoot, item.name, "input.json")),
+      ) as { ledger: ParsedJson[] };
+      const { results } = JSON.parse(
+        readFileSync(resolve(pmRoot, item.name, "expected.json"), "utf8"),
+      ) as {
+        results: Array<{
+          ok: boolean;
+          capsule_id_recomputed: string;
+          derived: Record<string, string>;
+          findings: unknown[];
+        }>;
+      };
+      const actual = await verifyStore(ledger);
+      expect(
+        actual.map(({ ok, capsuleId, assurance, findings }) => ({
+          ok,
+          capsule_id_recomputed: capsuleId,
+          derived: assurance,
+          findings,
+        })),
+      ).toEqual(
+        results.map(({ ok, capsule_id_recomputed, derived, findings }) => ({
+          ok,
+          capsule_id_recomputed,
+          derived,
+          findings,
+        })),
+      );
+    });
+
+  it("collapses nothing over a parent that does not recompute", async () => {
+    const { ledger } = decodeStrictJson(
+      readFileSync(
+        resolve(pmRoot, "pos-chain-duplicates-collapsed-once", "input.json"),
       ),
-  );
-  it("has cases", () => expect(bare.length).toBeGreaterThan(20));
+    ) as { ledger: Array<Record<string, ParsedJson>> };
+    ledger[0]!.operator = "changed";
+    const [, duplicate] = await verifyStore(ledger);
+    const codes = duplicate!.findings.map((finding) => finding.code);
+    expect(codes).toContain("chain_parent_invalid");
+    expect(codes).not.toContain("duplicate_collapsed");
+  });
   for (const item of bare)
     it(item.name, async () => {
       const input = decodeStrictJson(

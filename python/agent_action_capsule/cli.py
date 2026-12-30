@@ -619,6 +619,18 @@ def _cmd_store(args) -> int:
         for i, (r, m) in enumerate(zip(results, marks)):
             apart = f", {m['not_verified_evidence']}, not verified evidence" if m else ""
             _print_result(r, label=f"{i}{apart}", key="checks_ok" if m else "ok", not_checked=not_checked)
+    # A Capsule marked above is outside the headline's number already, and one
+    # whose parent the store lacks has no pair here.
+    duplicates = sum(
+        not m and {"duplicate_collapsed", "chain_parent_missing"} & {f.code for f in r.findings} == {"duplicate_collapsed"}
+        for r, m in zip(results, marks)
+    )
+    if duplicates:
+        _say(
+            f"{duplicates} of the {marks.count({})} capsules duplicate{'s' if duplicates == 1 else ''} "
+            "another one in this store; such a pair counts once, as the capsule it duplicates",
+            file=summary_out,
+        )
     for line in _store_summary(loaded):
         _say(line, file=summary_out)
     return EXIT_OK if all(r.ok for r in results) and not loaded.problems else EXIT_NOT_OK
