@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+## agent-action-capsule 0.28.0 — 2027-01-01
+
+**What passed before and now fails.** A Capsule fails check 1 from this release on, whenever it was sealed, when one of these optional members is present with the wrong JSON type, as draft -08 asks ("a member of the wrong JSON type fails this check"):
+
+| Member | Finding | Example now refused |
+|---|---|---|
+| `disposition.reason_digest`, `effect.request_digest`, `effect.response_digest` | `field_not_string` | `5` |
+| `cross_party.substantive` | `field_not_bool` | `"yes"` |
+| `disposition.expiry_policy` | `field_not_object` | `"1 hour"` |
+| `disposition.expiry_policy.ttl_seconds` | `field_not_integer` (new code) | `"3600"` |
+| `disposition.expiry_policy.on_expiry` | `field_not_string` | `["expired"]` |
+| an entry of `constraints` | `field_not_object` | `"caps"` |
+| its `id`, `check_type`, `method`, `evidence_digest` | `field_not_string` | `7` |
+| its `blocking` | `field_not_bool` | `"yes"` |
+| `leaf_index` of a reference's `log_coordinates` | `reference_log_coordinates_malformed` | `"7"` |
+| `retained_until`, `not_retained_after` of a reference's `retention` | `field_not_rfc3339` (new code) | `"soon"`, a date alone, a time without an offset |
+
+`null` counts as the wrong type. Earlier releases pass such a record. Not new: a retention bound that is not a string at all, a `retention` with neither bound, and `log_coordinates` with one of its three members absent or `null` failed before too.
+
+**What to do.** If you keep records from others, verify them again with this release; the finding names the member. The Capsule ID covers every member in the table, so such a record cannot be corrected in place: its producer seals a new one with a value of the right type. If you write records, write the typed value, `3600` and not `"3600"`. An optional member you have no value for is left out; for `log_coordinates` and `retention` leave out the whole object, since `log_coordinates` needs all three of its members and `retention` its `declarant` and at least one bound.
+
+- The verifier reports what a record declares about retention. `declared_retention` of the result has one entry per `references` entry that carries a well-formed `retention` object, with its position and the `declarant`, `retained_until` and `not_retained_after` the record gives; a member the draft does not name is left out. These are the record's own words: the verifier checks only that each is a string and each of the two times an RFC 3339 date-time, never that the promise is kept, and reporting them does not change the verdict. Code that builds a `verify::VerificationResult` literal must name the new field (#1219).
+
+- A Producer Envelope with the SHA-384 content type is refused as `envelope_content_type_mismatch`, as draft -08 asks, also when its 96-hex Capsule ID is given. It was reported as `capsule_id_malformed`; such an envelope was refused before and still is (#1219).
+
+- The registry data that ships with the package follows draft -08: no bare name is reserved for a constraint's `id`, `check_type` or `method`, the values are the producer's own (#1219); the effect mode `runtime_claimed` also covers a failure the runtime reported; and an absent `irreversibility_class` means that the class is not stated.
+
 ## agent-action-capsule 0.27.0 — 2026-12-28
 
 **Disclosed values.** For a field a record marks `salted-pair/1`, give the verifier the whole `{"salt", "value"}` pair. A reader that shows the value (a page, a report) shows the value inside it; a reader of an earlier release shows the pair.

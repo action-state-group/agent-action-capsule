@@ -12,9 +12,104 @@ each says which tags it matches.
 
 ## Unreleased
 
-- The Capsule verifiers (Python, Go, TypeScript, Rust) report what a record declares about retention, as draft -08 asks. The result has a new member with one entry per `references` entry that carries a well-formed `retention` object: its position, and the `declarant`, `retained_until` and `not_retained_after` the record gives; a member the draft does not name is left out. It is `declared_retention` in Python and Rust, `DeclaredRetention` in Go and `declaredRetention` in TypeScript. When there is no such entry the list is empty; TypeScript and the JSON of `agent-action-capsule verify --json` leave the member out. These are the record's own words: the verifier checks only that each is a string and each of the two times an RFC 3339 date-time, never that the promise is kept, and reporting them does not change the verdict. `agent-action-capsule verify` prints them as "declared retention …, not verified". Rust code that builds a `verify::VerificationResult` literal must name the new field (#1219).
-- Python, TypeScript and Rust, which do not implement SHA-384 Capsules, refuse a Producer Envelope with the SHA-384 content type as `envelope_content_type_mismatch`, as draft -08 asks, also when they are given its 96-hex Capsule ID. They reported `capsule_id_malformed` there; such an envelope was refused before and still is (#1219).
-- Draft -08 no longer reserves bare names for constraint `id`, `check_type` and `method`: the values are the producer's own, and none is listed. The Python builder accepted bare names before and still does (#1219).
+## go 0.41.0 — 2027-01-01
+
+Tag `go/v0.41.0`. Every change to `go/` since the release before it.
+
+**What passed before and now fails.** A Capsule fails check 1 from this release on, whenever it was sealed, when one of these optional members is present with the wrong JSON type, as draft -08 asks ("a member of the wrong JSON type fails this check"):
+
+| Member | Finding | Example now refused |
+|---|---|---|
+| `disposition.reason_digest`, `effect.request_digest`, `effect.response_digest` | `field_not_string` | `5` |
+| `cross_party.substantive` | `field_not_bool` | `"yes"` |
+| `disposition.expiry_policy` | `field_not_object` | `"1 hour"` |
+| `disposition.expiry_policy.ttl_seconds` | `field_not_integer` (new code) | `"3600"` |
+| `disposition.expiry_policy.on_expiry` | `field_not_string` | `["expired"]` |
+| an entry of `constraints` | `field_not_object` | `"caps"` |
+| its `id`, `check_type`, `method`, `evidence_digest` | `field_not_string` | `7` |
+| its `blocking` | `field_not_bool` | `"yes"` |
+| `leaf_index` of a reference's `log_coordinates` | `reference_log_coordinates_malformed` | `"7"` |
+| `retained_until`, `not_retained_after` of a reference's `retention` | `field_not_rfc3339` (new code) | `"soon"`, a date alone, a time without an offset |
+
+`null` counts as the wrong type. Earlier releases pass such a record. Not new: a retention bound that is not a string at all, a `retention` with neither bound, and `log_coordinates` with one of its three members absent or `null` failed before too.
+
+**What to do.** If you keep records from others, verify them again with this release; the finding names the member. The Capsule ID covers every member in the table, so such a record cannot be corrected in place: its producer seals a new one with a value of the right type. If you write records, write the typed value, `3600` and not `"3600"`. An optional member you have no value for is left out; for `log_coordinates` and `retention` leave out the whole object, since `log_coordinates` needs all three of its members and `retention` its `declarant` and at least one bound.
+
+- **Breaking (Go):** `reanchor.Verify` refuses a Re-anchor Statement whose `issued_at` is not an RFC 3339 date-time in UTC (`statement_malformed`), and a chain whose Capsule fails `verify.Verify` (`capsule_malformed`; the detail names the checks). It took any text as `issued_at` and recomputed only the Capsule ID. A statement that names a member twice, or has text after its JSON value, is refused too (`statement_malformed`).
+
+- The verifier reports what a record declares about retention. `DeclaredRetention` of the result has one entry per `references` entry that carries a well-formed `retention` object, with its position and the `declarant`, `retained_until` and `not_retained_after` the record gives; a member the draft does not name is left out. These are the record's own words: the verifier checks only that each is a string and each of the two times an RFC 3339 date-time, never that the promise is kept, and reporting them does not change the verdict. **Breaking for some Go code:** a `verify.VerificationResult` literal without field names no longer compiles, because the struct has a fifth field; name the fields (#1219).
+
+- The registry data that ships with the package follows draft -08: no bare name is reserved for a constraint's `id`, `check_type` or `method`, the values are the producer's own (#1219); the effect mode `runtime_claimed` also covers a failure the runtime reported; and an absent `irreversibility_class` means that the class is not stated.
+
+- **A checkpoint in a form this release does not know is withheld, not failed.** It takes effect with the first checkpointed-local-log release that answers `later-form`. No release does yet; this module requires v0.18.0, with which the result stays as it was. A checkpoint counts as one in a later form when its `cose` states the content type `application/cll-checkpoint-v` and a whole number from 2 without a leading zero, and its signature verifies under a checkpoint key you give for that log. Then the checkpoint result, interval coverage and per-record membership are `withheld` with the new finding `checkpoint_later_form`, the last two with `checkpoint_unverified` beside it, and the strict verdict is `INCOMPLETE` where it was `INVALID`. In a Bundle without records those two keep `no_records` alone. Carried witness receipts, a parent-log witness and a composed join whose key would come from such a checkpoint get the same finding. With no key for the log the finding is `checkpoint_unverified` alone. Every check that does not need the checkpoint's contents still runs and can still fail: a `witnesses` entry that is no receipt at all, a malformed parent-log witness block, or another log or key than the one the signed header names makes the verdict `INVALID`. Every checkpoint accepted before is still accepted, and any other wrong content type still fails (#1274).
+
+  `StrictFailures` is empty for such a Bundle, as it already is when no given key covers a checkpoint, so a program that looks only at it takes the Bundle where it refused it before. `bundle.Verified` stays false when the Bundle's own checkpoint is in a later form; when only the parent log's checkpoint is, it is true where it was false. Whoever needs everything checked asks whether the `Verdict` that `bundle.VerifyStrict` returns is `VALID`.
+
+## python 0.31.0 — 2027-01-01
+
+Tag `python/v0.31.0`. Every change to `python/` since the release before it.
+
+**What passed before and now fails.** A Capsule fails check 1 from this release on, whenever it was sealed, when one of these optional members is present with the wrong JSON type, as draft -08 asks ("a member of the wrong JSON type fails this check"):
+
+| Member | Finding | Example now refused |
+|---|---|---|
+| `disposition.reason_digest`, `effect.request_digest`, `effect.response_digest` | `field_not_string` | `5` |
+| `cross_party.substantive` | `field_not_bool` | `"yes"` |
+| `disposition.expiry_policy` | `field_not_object` | `"1 hour"` |
+| `disposition.expiry_policy.ttl_seconds` | `field_not_integer` (new code) | `"3600"` |
+| `disposition.expiry_policy.on_expiry` | `field_not_string` | `["expired"]` |
+| an entry of `constraints` | `field_not_object` | `"caps"` |
+| its `id`, `check_type`, `method`, `evidence_digest` | `field_not_string` | `7` |
+| its `blocking` | `field_not_bool` | `"yes"` |
+| `leaf_index` of a reference's `log_coordinates` | `reference_log_coordinates_malformed` | `"7"` |
+| `retained_until`, `not_retained_after` of a reference's `retention` | `field_not_rfc3339` (new code) | `"soon"`, a date alone, a time without an offset |
+
+`null` counts as the wrong type. Earlier releases pass such a record. Not new: a retention bound that is not a string at all, a `retention` with neither bound, and `log_coordinates` with one of its three members absent or `null` failed before too.
+
+**What to do.** If you keep records from others, verify them again with this release; the finding names the member. The Capsule ID covers every member in the table, so such a record cannot be corrected in place: its producer seals a new one with a value of the right type. If you write records, write the typed value, `3600` and not `"3600"`. An optional member you have no value for is left out; for `log_coordinates` and `retention` leave out the whole object, since `log_coordinates` needs all three of its members and `retention` its `declarant` and at least one bound. The builder raises `InvariantError` for a wrong type. For most of these members it did so before, when the part that holds the member is constructed; new is that `seal()` refuses one in `blocking`, `substantive` and `leaf_index`, and a retention bound that is not a date-time, which 0.30.0 sealed.
+
+- The verifier reports what a record declares about retention. `declared_retention` of the result has one entry per `references` entry that carries a well-formed `retention` object, with its position and the `declarant`, `retained_until` and `not_retained_after` the record gives; a member the draft does not name is left out. These are the record's own words: the verifier checks only that each is a string and each of the two times an RFC 3339 date-time, never that the promise is kept, and reporting them does not change the verdict. `agent-action-capsule verify` prints them as "declared retention …, not verified", and the JSON of `verify --json` leaves the member out when there is none (#1219).
+
+- `verify --store` says how many of the store's Capsules duplicate another one in it and so count once with it.
+
+- A Producer Envelope with the SHA-384 content type is refused as `envelope_content_type_mismatch`, as draft -08 asks, also when its 96-hex Capsule ID is given. It was reported as `capsule_id_malformed`; such an envelope was refused before and still is (#1219).
+
+- The registry data that ships with the package follows draft -08: no bare name is reserved for a constraint's `id`, `check_type` or `method`, the values are the producer's own (#1219); the effect mode `runtime_claimed` also covers a failure the runtime reported; and an absent `irreversibility_class` means that the class is not stated.
+
+- **A checkpoint in a form this release does not know is withheld, not failed.** It takes effect with the first checkpointed-local-log release that answers `later-form`. No release does yet, and this package accepts only 0.24, so until a later release of this package accepts that one, the result stays as it was. A checkpoint counts as one in a later form when its `cose` states the content type `application/cll-checkpoint-v` and a whole number from 2 without a leading zero, and its signature verifies under a checkpoint key you give for that log. Then the checkpoint result, interval coverage and per-record membership are `withheld` with the new finding `checkpoint_later_form`, the last two with `checkpoint_unverified` beside it, and the strict verdict is `INCOMPLETE` where it was `INVALID`. In a Bundle without records those two keep `no_records` alone. Carried witness receipts, a parent-log witness and a composed join whose key would come from such a checkpoint get the same finding. With no key for the log the finding is `checkpoint_unverified` alone. Every check that does not need the checkpoint's contents still runs and can still fail: a `witnesses` entry that is no receipt at all, a malformed parent-log witness block, or another log or key than the one the signed header names makes the verdict `INVALID`. Every checkpoint accepted before is still accepted, and any other wrong content type still fails (#1274).
+
+  `ok` is true for `INCOMPLETE`, as it already is when no given key covers a checkpoint, so a program that looks only at `ok` takes such a Bundle where it refused it before. Whoever needs everything checked calls `verify_bundle` with `strict=True` and asks whether `verdict` is `VALID`; without `strict=True` it is `None`.
+
+## ts 0.31.0 — 2027-01-01
+
+Tag `ts/v0.31.0`. Every change to `ts/` since the release before it.
+
+**What passed before and now fails.** A Capsule fails check 1 from this release on, whenever it was sealed, when one of these optional members is present with the wrong JSON type, as draft -08 asks ("a member of the wrong JSON type fails this check"):
+
+| Member | Finding | Example now refused |
+|---|---|---|
+| `disposition.reason_digest`, `effect.request_digest`, `effect.response_digest` | `field_not_string` | `5` |
+| `cross_party.substantive` | `field_not_bool` | `"yes"` |
+| `disposition.expiry_policy` | `field_not_object` | `"1 hour"` |
+| `disposition.expiry_policy.ttl_seconds` | `field_not_integer` (new code) | `"3600"` |
+| `disposition.expiry_policy.on_expiry` | `field_not_string` | `["expired"]` |
+| an entry of `constraints` | `field_not_object` | `"caps"` |
+| its `id`, `check_type`, `method`, `evidence_digest` | `field_not_string` | `7` |
+| its `blocking` | `field_not_bool` | `"yes"` |
+| `leaf_index` of a reference's `log_coordinates` | `reference_log_coordinates_malformed` | `"7"` |
+| `retained_until`, `not_retained_after` of a reference's `retention` | `field_not_rfc3339` (new code) | `"soon"`, a date alone, a time without an offset |
+
+`null` counts as the wrong type. Earlier releases pass such a record. Not new: a retention bound that is not a string at all, a `retention` with neither bound, and `log_coordinates` with one of its three members absent or `null` failed before too.
+
+**What to do.** If you keep records from others, verify them again with this release; the finding names the member. The Capsule ID covers every member in the table, so such a record cannot be corrected in place: its producer seals a new one with a value of the right type. If you write records, write the typed value, `3600` and not `"3600"`. An optional member you have no value for is left out; for `log_coordinates` and `retention` leave out the whole object, since `log_coordinates` needs all three of its members and `retention` its `declarant` and at least one bound.
+
+- `verifySettlements` and `structureFailures` accept the amounts of a record read with `decodeCapsuleJson`. They reported them as `amount_not_exact`, so valid settlements got no state (#1261). Read every record with `decodeCapsuleJson`, for `verifySettlements` too.
+
+- `verifyStore` marks a backfilled Capsule chained with `chain.relation: "duplicates"` as `duplicate_collapsed`, and reports a parent that is itself backfilled as `duplicate_parent_not_contemporaneous`, as the Python, Go and Rust store checks do. Both are informational; no verdict changes.
+
+- **A checkpoint in a form this release does not know is withheld, not failed.** It takes effect with the first checkpointed-local-log release that answers `later-form`. No release does yet, and this package accepts only 0.18, so until a later release of this package accepts that one, the result stays as it was. A checkpoint counts as one in a later form when its `cose` states the content type `application/cll-checkpoint-v` and a whole number from 2 without a leading zero, and its signature verifies under a checkpoint key you give for that log. Then the checkpoint result, interval coverage and per-record membership are `withheld` with the new finding `checkpoint_later_form`, the last two with `checkpoint_unverified` beside it, and the strict verdict is `INCOMPLETE` where it was `INVALID`. In a Bundle without records those two keep `no_records` alone. Carried witness receipts, a parent-log witness and a composed join whose key would come from such a checkpoint get the same finding. With no key for the log the finding is `checkpoint_unverified` alone. Every check that does not need the checkpoint's contents still runs and can still fail: a `witnesses` entry that is no receipt at all, a malformed parent-log witness block, or another log or key than the one the signed header names makes the verdict `INVALID`. Every checkpoint accepted before is still accepted, and any other wrong content type still fails (#1274).
+
+  `strict.refusals` is empty for such a Bundle, as it already is when no given key covers a checkpoint, so a program that looks only at it takes the Bundle where it refused it before. `bundleVerified` stays false when the Bundle's own checkpoint is in a later form; when only the parent log's checkpoint is, it is true where it was false. When the Bundle's own checkpoint is in a later form, a verification page shows its records as incomplete and says: "This checkpoint says it's in a form this program doesn't know, so I couldn't check it. A newer version may be able to." Whoever needs everything checked calls `verifyBundle` with `strict: true` and asks whether `strict.verdict` is `VALID`.
 
 ## ts 0.30.0 — 2026-12-30
 
