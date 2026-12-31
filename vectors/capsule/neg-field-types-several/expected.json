@@ -1,0 +1,63 @@
+{
+  "capsule_id_recomputed": "968af26693315da58208fdc3259e1ab2596e53e82b5fd3f7ca303ef4863519d7",
+  "derived": {
+    "attestation_mode": "self_attested",
+    "cross_party_rung": "acknowledged_receipt",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "reason_digest, substantive, ttl_seconds, on_expiry, one constraints entry, both retention bounds and leaf_index are of the wrong type or form in one record -> one finding each, in this order (check 1).",
+  "findings": [
+    {
+      "check": 1,
+      "code": "field_not_string",
+      "detail": "disposition.reason_digest MUST be a string when present (\u00a76 check 1)",
+      "severity": "error"
+    },
+    {
+      "check": 1,
+      "code": "field_not_bool",
+      "detail": "cross_party.substantive MUST be a boolean when present (\u00a75.3)",
+      "severity": "error"
+    },
+    {
+      "check": 1,
+      "code": "field_not_integer",
+      "detail": "disposition.expiry_policy.ttl_seconds MUST be a JSON integer when present (\u00a75.4)",
+      "severity": "error"
+    },
+    {
+      "check": 1,
+      "code": "field_not_string",
+      "detail": "disposition.expiry_policy.on_expiry MUST be a string when present (\u00a75.4)",
+      "severity": "error"
+    },
+    {
+      "check": 1,
+      "code": "field_not_object",
+      "detail": "constraints[1] MUST be a JSON object (\u00a78.1)",
+      "severity": "error"
+    },
+    {
+      "check": 1,
+      "code": "field_not_rfc3339",
+      "detail": "references[0].retention.retained_until MUST be an RFC 3339 date-time (\u00a75.5.5)",
+      "severity": "error"
+    },
+    {
+      "check": 1,
+      "code": "field_not_rfc3339",
+      "detail": "references[0].retention.not_retained_after MUST be an RFC 3339 date-time (\u00a75.5.5)",
+      "severity": "error"
+    },
+    {
+      "check": 1,
+      "code": "reference_log_coordinates_malformed",
+      "detail": "references[1].log_coordinates.leaf_index MUST be a JSON integer (\u00a75.5.5)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

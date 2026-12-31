@@ -1,0 +1,29 @@
+{
+  "capsule_id_recomputed": "f047b10500f20ba27bba8e2bd49f03c29f6184a18f3096847428d8470f67ffd8",
+  "declared_retention": [
+    {
+      "declarant": "ACME-CO",
+      "not_retained_after": "2031-01-01T00:00:00+01:00",
+      "reference": 0,
+      "retained_until": "2030-01-01T00:00:00Z"
+    }
+  ],
+  "derived": {
+    "attestation_mode": "self_attested",
+    "cross_party_rung": "acknowledged_receipt",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "disposition.expiry_policy.on_expiry is a JSON list, not a string -> field_not_string (check 1).",
+  "findings": [
+    {
+      "check": 1,
+      "code": "field_not_string",
+      "detail": "disposition.expiry_policy.on_expiry MUST be a string when present (\u00a75.4)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

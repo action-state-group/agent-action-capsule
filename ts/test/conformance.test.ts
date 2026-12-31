@@ -3,9 +3,12 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   computeCapsuleId,
+  decodeFragment,
   decodeStrictJson,
+  encodeFragment,
   jcs,
   JsonNumber,
+  verifyBundle,
   verifyClass1,
   verifyDisclosureEnvelope,
   verifyStore,
@@ -286,6 +289,66 @@ describe("a record whose object changes under the check", () => {
     expect(result.ok).toBe(false);
     expect(result.findings.map((f) => f.code)).toContain("capsule_id_mismatch");
   });
+});
+
+// The corpus test compares codes. These cases also name the member at fault, in
+// the same words in every implementation.
+describe("the detail of a wrong member type", () => {
+  const typeDetails = (findings: readonly { code: string; detail: string }[]) =>
+    findings
+      .filter(
+        ({ code }) =>
+          code.startsWith("field_not_") ||
+          code.endsWith("_not_string") ||
+          code === "reference_log_coordinates_malformed",
+      )
+      .map(({ detail }) => detail);
+  for (const { name } of manifest.cases.filter(({ name }) =>
+    name.startsWith("neg-field-"),
+  ))
+    it(name, async () => {
+      const input = decodeStrictJson(
+        readFileSync(resolve(root, name, "input.json")),
+      );
+      const { findings } = JSON.parse(
+        readFileSync(resolve(root, name, "expected.json"), "utf8"),
+      ) as { findings: { code: string; detail: string }[] };
+      const want = typeDetails(findings);
+      expect(want).not.toEqual([]);
+      expect(typeDetails((await verifyClass1(input)).findings)).toEqual(want);
+    });
+});
+
+// decodeFragment turns a Bundle's integers into plain numbers and leaves every
+// other number a JsonNumber.
+it("reads the integers of a record out of a Bundle", async () => {
+  const text = readFileSync(
+    resolve(root, "pos-typed-members", "input.json"),
+    "utf8",
+  );
+  const record = decodeStrictJson(new TextEncoder().encode(text)) as {
+    capsule_id: string;
+  };
+  const read = decodeFragment(encodeFragment({ records: [record] })) as {
+    records: [ParsedJson];
+  };
+  expect((await verifyClass1(read.records[0])).ok).toBe(true);
+  const { capsuleResults } = await verifyBundle(read);
+  expect(capsuleResults[record.capsule_id]?.findings).toEqual([]);
+
+  const codes = async (ttl: string) => {
+    const changed = text.replace(
+      /"ttl_seconds": \d+/u,
+      `"ttl_seconds": ${ttl}`,
+    );
+    const { records } = decodeFragment(
+      Buffer.from(`{"records":[${changed}]}`).toString("base64url"),
+    ) as { records: [ParsedJson] };
+    return (await verifyClass1(records[0])).findings.map(({ code }) => code);
+  };
+  expect(await codes("-0")).not.toContain("field_not_integer");
+  for (const ttl of ["1.0", "1e3", '"3600"', "true"])
+    expect(await codes(ttl)).toContain("field_not_integer");
 });
 
 // The provenance-mode corpus: every bare-Capsule case runs here on ok,

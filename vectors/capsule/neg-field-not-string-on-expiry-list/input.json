@@ -1,0 +1,83 @@
+{
+  "action_id": "field-not-string-on-expiry-list",
+  "action_type": "decide",
+  "assurance": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "canonicalization_id": "jcs",
+  "capsule_id": "f047b10500f20ba27bba8e2bd49f03c29f6184a18f3096847428d8470f67ffd8",
+  "constraints": [
+    {
+      "blocking": false,
+      "check_type": "policy",
+      "evidence_digest": "5555555555555555555555555555555555555555555555555555555555555555",
+      "id": "caps",
+      "method": "exact_match",
+      "result": "pass",
+      "severity": "blocking"
+    },
+    {
+      "blocking": false,
+      "check_type": "policy",
+      "evidence_digest": "5555555555555555555555555555555555555555555555555555555555555555",
+      "id": "caps",
+      "method": "exact_match",
+      "result": "pass",
+      "severity": "blocking"
+    }
+  ],
+  "cross_party": {
+    "correlator": "exchange-7",
+    "counterparty_ref": "6666666666666666666666666666666666666666666666666666666666666666",
+    "initiator_ref": "1111111111111111111111111111111111111111111111111111111111111111",
+    "substantive": false
+  },
+  "developer": "agent@v1",
+  "disposition": {
+    "approver": "policy",
+    "decision": "deferred",
+    "expiry_policy": {
+      "on_expiry": [
+        "expired"
+      ],
+      "ttl_seconds": 3600
+    },
+    "human_disposed": false,
+    "reason_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+    "verdict_class": "deferred"
+  },
+  "effect": {
+    "irreversibility_class": "two_way",
+    "request_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+    "status": "planned",
+    "type": "write_order"
+  },
+  "format_version": "4",
+  "operator": "ACME-CO",
+  "references": [
+    {
+      "digest": "3333333333333333333333333333333333333333333333333333333333333333",
+      "digest_alg": "SHA-256",
+      "retention": {
+        "declarant": "ACME-CO",
+        "not_retained_after": "2031-01-01T00:00:00+01:00",
+        "retained_until": "2030-01-01T00:00:00Z"
+      },
+      "type": "agent-action-capsule"
+    },
+    {
+      "digest": "4444444444444444444444444444444444444444444444444444444444444444",
+      "digest_alg": "SHA-256",
+      "log_coordinates": {
+        "inclusion_proof": {},
+        "leaf_index": 7,
+        "log_id": "log.example"
+      },
+      "type": "agent-action-capsule"
+    }
+  ],
+  "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+  "timestamp": "2026-09-26T00:00:00Z"
+}

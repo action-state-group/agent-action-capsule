@@ -109,11 +109,14 @@ _REGISTRY_FIELDS = (
 _STRING_MEMBERS = (
     ("disposition", "decision"),
     ("disposition", "verdict_class"),
+    ("disposition", "reason_digest"),
     ("effect", "status"),
     ("effect", "type"),
     ("effect", "irreversibility_class"),
     ("effect", "effect_attestation"),
     ("effect", "external_ref"),
+    ("effect", "request_digest"),
+    ("effect", "response_digest"),
     ("chain", "relation"),
     ("cross_party", "correlator"),
     ("assurance", "effect_mode"),
@@ -125,6 +128,9 @@ _STRING_MEMBERS = (
     ("provenance_mode", "imported_at"),
 )
 
+# String-typed members of a constraints[] entry (§8.1), checked the same way.
+_CONSTRAINT_STRING_MEMBERS = ("id", "check_type", "method", "evidence_digest")
+
 # String-typed members of a references[] entry's retention object (§5.5.5),
 # checked the same way, in this order, within each entry's findings.
 _RETENTION_STRING_MEMBERS = ("declarant", "retained_until", "not_retained_after")
@@ -134,7 +140,8 @@ _RETENTION_BOUNDS = ("retained_until", "not_retained_after")
 def _retention_findings(retention: Any, path: str) -> list:
     """Check-1 findings for a references[] entry's retention (§5.5.5), in order:
     the object itself, its REQUIRED declarant (absent or null is missing, as for
-    disposition.approver), the type of each member, and at least one bound."""
+    disposition.approver), the type of each member, the RFC 3339 form of each
+    bound, and at least one bound."""
     if not isinstance(retention, Mapping):
         return [Finding("field_not_object", f"{path} MUST be a JSON object when present (§5.5.5)", check=1)]
     findings = []
@@ -144,6 +151,8 @@ def _retention_findings(retention: Any, path: str) -> list:
             findings.append(Finding("missing_required_field", f"{path}.declarant is REQUIRED (§5.5.5)", check=1))
         elif fld in retention and not isinstance(value, str):
             findings.append(Finding("field_not_string", f"{path}.{fld} MUST be a string when present (§5.5.5)", check=1))
+        elif fld in _RETENTION_BOUNDS and fld in retention and not is_rfc3339(value):
+            findings.append(Finding("field_not_rfc3339", f"{path}.{fld} MUST be an RFC 3339 date-time (§5.5.5)", check=1))
     if not any(bound in retention for bound in _RETENTION_BOUNDS):
         findings.append(Finding(
             "retention_empty", f"{path} MUST carry retained_until or not_retained_after (§5.5.5)", check=1
@@ -194,7 +203,8 @@ class VerificationResult:
     capsule_id: str | None = None
     # What the record says a named party undertakes about how long a cited item
     # is kept, as carried (§5.5.5). The verifier checked only that each value
-    # is a string, never that the promise is or will be kept. One entry per
+    # is a string and each bound an RFC 3339 date-time, never that the promise
+    # is or will be kept. One entry per
     # references[] entry with a well-formed retention object: its position as
     # "reference", and the declarant, retained_until and not_retained_after it
     # has. A malformed one is in findings instead, and a member the draft does
@@ -310,6 +320,12 @@ def _reference_findings(
                         f"{path}.log_coordinates requires {fld} (§5.5.5)",
                         check=1,
                     ))
+                elif fld == "leaf_index" and not _is_integer(coordinates[fld]):
+                    findings.append(Finding(
+                        "reference_log_coordinates_malformed",
+                        f"{path}.log_coordinates.leaf_index MUST be a JSON integer (§5.5.5)",
+                        check=1,
+                    ))
     return findings
 
 
@@ -321,6 +337,47 @@ _MAX_PATH_FINDINGS = 64
 _MAX_PATH_CHARS = 256
 
 _END = object()
+
+
+def _is_integer(v: Any) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _typed_member_findings(capsule: Mapping[str, Any]) -> list[Finding]:
+    """Check-1 findings for the typed members that are not strings directly in a
+    block: cross_party.substantive, disposition.expiry_policy and each
+    constraints[] entry, in this order. An absent member is not reported."""
+    findings: list[Finding] = []
+
+    def check(holder: Mapping[str, Any], member: str, path: str, typed: bool, code: str, what: str, section: str) -> None:
+        if member in holder and not typed:
+            findings.append(Finding(code, f"{path}.{member} MUST be {what} when present ({section})", check=1))
+
+    cross_party = _obj(capsule, "cross_party")
+    if cross_party is not None:
+        check(cross_party, "substantive", "cross_party", isinstance(cross_party.get("substantive"), bool),
+              "field_not_bool", "a boolean", "§5.3")
+    disposition = _obj(capsule, "disposition")
+    if disposition is not None and "expiry_policy" in disposition:
+        policy = disposition["expiry_policy"]
+        if isinstance(policy, Mapping):
+            path = "disposition.expiry_policy"
+            check(policy, "ttl_seconds", path, _is_integer(policy.get("ttl_seconds")),
+                  "field_not_integer", "a JSON integer", "§5.4")
+            check(policy, "on_expiry", path, isinstance(policy.get("on_expiry"), str),
+                  "field_not_string", "a string", "§5.4")
+        else:
+            check(disposition, "expiry_policy", "disposition", False, "field_not_object", "a JSON object", "§5.4")
+    constraints = capsule.get("constraints")
+    for i, entry in enumerate(constraints if isinstance(constraints, list) else ()):
+        path = f"constraints[{i}]"
+        if not isinstance(entry, Mapping):
+            findings.append(Finding("field_not_object", f"{path} MUST be a JSON object (§8.1)", check=1))
+            continue
+        for member in _CONSTRAINT_STRING_MEMBERS:
+            check(entry, member, path, isinstance(entry.get(member), str), "field_not_string", "a string", "§8.1")
+        check(entry, "blocking", path, isinstance(entry.get("blocking"), bool), "field_not_bool", "a boolean", "§8.1")
+    return findings
 
 
 def _is_float(v: Any) -> bool:
@@ -728,6 +785,7 @@ def _verify(capsule, findings, index, registries) -> VerificationResult:
         blk = _obj(capsule, block)
         if blk is not None and member in blk and not isinstance(blk[member], str):
             findings.append(Finding("field_not_string", f"{block}.{member} MUST be a string when present (§6 check 1)", check=1))
+    findings.extend(_typed_member_findings(capsule))
     if chain is not None:
         if not is_hex64(chain.get("parent_capsule_id")):
             findings.append(Finding("chain_parent_malformed", "chain.parent_capsule_id MUST be a 64-hex capsule_id (§5.4.4)", check=1))

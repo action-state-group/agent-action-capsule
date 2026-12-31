@@ -137,11 +137,14 @@ var registryFields = []struct{ reg, block, member string }{
 var stringMembers = []struct{ block, member string }{
 	{"disposition", "decision"},
 	{"disposition", "verdict_class"},
+	{"disposition", "reason_digest"},
 	{"effect", "status"},
 	{"effect", "type"},
 	{"effect", "irreversibility_class"},
 	{"effect", "effect_attestation"},
 	{"effect", "external_ref"},
+	{"effect", "request_digest"},
+	{"effect", "response_digest"},
 	{"chain", "relation"},
 	{"cross_party", "correlator"},
 	{"assurance", "effect_mode"},
@@ -176,8 +179,8 @@ type VerificationResult struct {
 	CapsuleID *string           // recomputed capsule_id, nil if not computable
 	// DeclaredRetention is what the record says a named party undertakes about
 	// how long a cited item is kept, as carried (§5.5.5). The verifier checked
-	// only that each value is a string, never that the promise is or will be
-	// kept. One per references entry with a well-formed retention object; a
+	// only that each value is a string and each bound an RFC 3339 date-time,
+	// never that the promise is or will be kept. One per references entry with a well-formed retention object; a
 	// malformed one is in Findings instead.
 	DeclaredRetention []DeclaredRetention
 }
@@ -791,6 +794,7 @@ func verify(capsule interface{}, store []interface{}, parents *parentIndex, regs
 			}
 		}
 	}
+	findings = append(findings, typedMemberFindings(capsule)...)
 
 	if chain != nil {
 		parent := chain["parent_capsule_id"]

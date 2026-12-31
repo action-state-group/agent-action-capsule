@@ -5,7 +5,8 @@ The closed-set lookups use a ``frozenset`` or a ``dict``, and a list or an
 object is unhashable, so the lookup used to raise and ``verify()`` reported
 only ``verifier_internal_error``. Now:
 
-- a string-typed member of disposition, effect, chain or assurance that holds
+- a string-typed member of disposition, effect, chain, assurance or a
+  constraints[] entry that holds
   any other JSON type fails check 1 with ``field_not_string`` ("REQUIRED
   fields present and typed", §6). The never-reject rule for unregistered
   values (§4, §12) covers well-typed strings only;
@@ -21,6 +22,7 @@ import pytest
 
 from agent_action_capsule import verify
 from agent_action_capsule.canonical import compute_capsule_id
+from agent_action_capsule.parse import parse_capsule
 
 VECTORS = Path(__file__).resolve().parents[2] / "vectors" / "capsule"
 
@@ -63,6 +65,9 @@ CONTAINERS = pytest.mark.parametrize("value", CONTAINER_VALUES, ids=CONTAINER_ID
         ("effect", "irreversibility_class"),
         ("effect", "effect_attestation"),
         ("effect", "external_ref"),
+        ("effect", "request_digest"),
+        ("effect", "response_digest"),
+        ("disposition", "reason_digest"),
         ("assurance", "effect_mode"),
         ("assurance", "attestation_mode"),
         ("assurance", "ledger_mode"),
@@ -210,8 +215,11 @@ def test_a_non_object_retention_fails_check_1(value):
     assert _check_1(result) == [("field_not_object", "references[1].retention MUST be a JSON object when present (§5.5.5)")]
 
 
-@pytest.mark.parametrize("retention", [{"retained_until": "2027"}, {"declarant": None, "not_retained_after": "2027"}],
-                         ids=["absent", "null"])
+@pytest.mark.parametrize(
+    "retention",
+    [{"retained_until": "2027-01-01T00:00:00Z"}, {"declarant": None, "not_retained_after": "2027-01-01T00:00:00Z"}],
+    ids=["absent", "null"],
+)
 def test_an_absent_or_null_declarant_is_missing(retention):
     result = _retention(retention)
     assert not result.ok
@@ -243,3 +251,86 @@ def test_retention_findings_come_in_a_fixed_order():
 def test_a_well_formed_retention_passes(retention):
     assert _retention(retention).ok
 
+
+@pytest.mark.parametrize("member", ["retained_until", "not_retained_after"])
+@pytest.mark.parametrize("value", ["", "soon", "2027", "2027-01-01", "2027-01-01T00:00:00", "2027-02-30T00:00:00Z"])
+def test_a_retention_bound_that_is_no_date_time_fails_check_1(member, value):
+    result = _retention({"declarant": "ACME-CO", member: value})
+    assert not result.ok
+    assert _check_1(result) == [
+        ("field_not_rfc3339", f"references[1].retention.{member} MUST be an RFC 3339 date-time (§5.5.5)")
+    ]
+    assert result.declared_retention == []
+
+
+# (path of the member, its finding code, what the detail asks for, values that pass)
+TYPED_MEMBERS = [
+    ("cross_party.substantive", "field_not_bool", "a boolean when present (§5.3)", [True, False]),
+    ("disposition.expiry_policy", "field_not_object", "a JSON object when present (§5.4)",
+     [{}, {"ttl_seconds": 60}, {"on_expiry": "expired"}]),
+    ("disposition.expiry_policy.ttl_seconds", "field_not_integer", "a JSON integer when present (§5.4)", [0, 3600]),
+    ("disposition.expiry_policy.on_expiry", "field_not_string", "a string when present (§5.4)", ["expired", "later"]),
+    ("constraints[1].id", "field_not_string", "a string when present (§8.1)", ["caps"]),
+    ("constraints[1].check_type", "field_not_string", "a string when present (§8.1)", ["policy"]),
+    ("constraints[1].method", "field_not_string", "a string when present (§8.1)", ["exact_match"]),
+    ("constraints[1].evidence_digest", "field_not_string", "a string when present (§8.1)", ["5" * 64]),
+    ("constraints[1].blocking", "field_not_bool", "a boolean when present (§8.1)", [True, False]),
+]
+EVERY_TYPE = [None, True, 7, "yes", ["x"], {"x": 1}]
+
+
+def _typed(path: str, value):
+    """The result for a record with ``value`` at ``path``; constraints[1] is the
+    second of two entries, the first of which is empty."""
+    *blocks, member = path.split(".")
+    if blocks[0] == "constraints[1]":
+        return verify(_record(("constraints",), [{}, {member: value}]))
+    return verify(_record((*blocks, member), value))
+
+
+@pytest.mark.parametrize("path,code,what,good", TYPED_MEMBERS, ids=[row[0] for row in TYPED_MEMBERS])
+def test_a_typed_member_of_another_json_type_fails_check_1(path, code, what, good):
+    for value in good:
+        assert code not in _codes(_typed(path, value), "error"), value
+    kinds = {type(value) for value in good}
+    for value in EVERY_TYPE:
+        if type(value) in kinds:
+            continue
+        result = _typed(path, value)
+        assert not result.ok
+        assert _check_1(result) == [(code, f"{path} MUST be {what}")], value
+
+
+@pytest.mark.parametrize("value", [None, True, 7, "caps", ["caps"]])
+def test_a_constraints_entry_that_is_no_object_fails_check_1(value):
+    result = verify(_record(("constraints",), [{}, value]))
+    assert not result.ok
+    assert _check_1(result) == [("field_not_object", "constraints[1] MUST be a JSON object (§8.1)")]
+
+
+@pytest.mark.parametrize("value", [True, "3", [3], {"n": 3}])
+def test_a_leaf_index_that_is_no_integer_fails_check_1(value):
+    def result(index):
+        coordinates = {"log_id": "log.example", "leaf_index": index, "inclusion_proof": {}}
+        return verify(_record(("references",), [
+            {"type": "x-artifact", "digest_alg": "SHA-256", "digest": "3" * 64, "log_coordinates": coordinates}
+        ]))
+
+    assert result(3).ok
+    assert _check_1(result(value)) == [
+        ("reference_log_coordinates_malformed",
+         "references[0].log_coordinates.leaf_index MUST be a JSON integer (§5.5.5)")
+    ]
+
+
+def test_a_float_is_not_an_integer():
+    # The float has no Capsule ID of its own, so the record keeps another one's.
+    capsule = _record(("disposition", "expiry_policy"), {"ttl_seconds": 60})
+    capsule["disposition"]["expiry_policy"]["ttl_seconds"] = 60.0
+    codes = [code for code, _ in _check_1(verify(capsule))]
+    assert codes[:2] == ["float_in_digest_field", "field_not_integer"]
+
+
+def test_the_well_typed_vector_is_one_the_producer_writes():
+    record = json.loads((VECTORS / "pos-typed-members" / "input.json").read_text())
+    assert parse_capsule(record).seal()["capsule_id"] == record["capsule_id"]

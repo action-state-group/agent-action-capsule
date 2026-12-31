@@ -3,7 +3,7 @@
     "4"
   ],
   "spec": "draft-mih-scitt-agent-action-capsule-08",
-  "count": 179,
+  "count": 199,
   "cases": [
     {
       "name": "pos-v4-jcs-chain-committed",
@@ -996,6 +996,126 @@
       "name": "pos-retention-declared",
       "kind": "positive",
       "description": "references[0], [2] and [3] declare a floor, a ceiling and both, and one entry has a member the draft does not name -> verifies clean; declared_retention repeats the three members of the draft as carried, not that one, and nothing for references[1], which declares none (§5.5.5).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-field-not-string-reason-digest-number",
+      "kind": "negative",
+      "description": "disposition.reason_digest is a JSON number, not a string -> field_not_string (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-field-not-string-request-digest-null",
+      "kind": "negative",
+      "description": "effect.request_digest is null, not a string -> field_not_string (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-field-not-string-response-digest-list",
+      "kind": "negative",
+      "description": "effect.response_digest is a JSON list, not a string, on a failed effect -> field_not_string (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-field-not-bool-substantive-string",
+      "kind": "negative",
+      "description": "cross_party.substantive is the string \"yes\", not a boolean -> field_not_bool (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-field-not-object-expiry-policy-string",
+      "kind": "negative",
+      "description": "disposition.expiry_policy is a string, not an object -> field_not_object (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-field-not-integer-ttl-seconds-string",
+      "kind": "negative",
+      "description": "disposition.expiry_policy.ttl_seconds is a decimal string, not an integer -> field_not_integer (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-field-not-integer-ttl-seconds-boolean",
+      "kind": "negative",
+      "description": "disposition.expiry_policy.ttl_seconds is true, not an integer -> field_not_integer (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-field-not-string-on-expiry-list",
+      "kind": "negative",
+      "description": "disposition.expiry_policy.on_expiry is a JSON list, not a string -> field_not_string (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-field-not-object-constraint-string",
+      "kind": "negative",
+      "description": "constraints[1] is a string, not an object -> field_not_object (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-field-not-string-constraint-id-number",
+      "kind": "negative",
+      "description": "constraints[1].id is a JSON number, not a string -> field_not_string (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-field-not-string-constraint-check-type-list",
+      "kind": "negative",
+      "description": "constraints[1].check_type is a JSON list, not a string -> field_not_string (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-field-not-string-constraint-method-object",
+      "kind": "negative",
+      "description": "constraints[1].method is a JSON object, not a string -> field_not_string (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-field-not-string-constraint-evidence-digest-number",
+      "kind": "negative",
+      "description": "constraints[1].evidence_digest is a JSON number, not a string -> field_not_string (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-field-not-bool-constraint-blocking-string",
+      "kind": "negative",
+      "description": "constraints[1].blocking is the string \"yes\", not a boolean -> field_not_bool (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-field-not-integer-leaf-index-string",
+      "kind": "negative",
+      "description": "references[1].log_coordinates.leaf_index is a decimal string, not an integer -> reference_log_coordinates_malformed (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-field-not-rfc3339-retained-until",
+      "kind": "negative",
+      "description": "references[0].retention.retained_until is a text that is no time -> field_not_rfc3339 (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-field-not-rfc3339-not-retained-after-date-only",
+      "kind": "negative",
+      "description": "references[0].retention.not_retained_after is a date alone -> field_not_rfc3339 (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-field-not-rfc3339-retained-until-no-offset",
+      "kind": "negative",
+      "description": "references[0].retention.retained_until is a time without an offset -> field_not_rfc3339 (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "neg-field-types-several",
+      "kind": "negative",
+      "description": "reason_digest, substantive, ttl_seconds, on_expiry, one constraints entry, both retention bounds and leaf_index are of the wrong type or form in one record -> one finding each, in this order (check 1).",
+      "provenance": "reference-derived"
+    },
+    {
+      "name": "pos-typed-members",
+      "kind": "positive",
+      "description": "the same record with every one of these members well typed: reason_digest, request_digest, expiry_policy, substantive, two constraints entries, both retention bounds and leaf_index -> verifies clean.",
       "provenance": "reference-derived"
     },
     {

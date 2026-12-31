@@ -1,0 +1,29 @@
+{
+  "capsule_id_recomputed": "c3fb023fc6a6cea07e788a814a7e3a4c71220c391666a8f864cf8e12d634bfbb",
+  "declared_retention": [
+    {
+      "declarant": "ACME-CO",
+      "not_retained_after": "2031-01-01T00:00:00+01:00",
+      "reference": 0,
+      "retained_until": "2030-01-01T00:00:00Z"
+    }
+  ],
+  "derived": {
+    "attestation_mode": "self_attested",
+    "cross_party_rung": "acknowledged_receipt",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "constraints[1] is a string, not an object -> field_not_object (check 1).",
+  "findings": [
+    {
+      "check": 1,
+      "code": "field_not_object",
+      "detail": "constraints[1] MUST be a JSON object (\u00a78.1)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

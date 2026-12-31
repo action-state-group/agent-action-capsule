@@ -1,0 +1,29 @@
+{
+  "capsule_id_recomputed": "79f5116f4bd75d563435686134e666ca5bfc220885528468dd19f0b92184a760",
+  "declared_retention": [
+    {
+      "declarant": "ACME-CO",
+      "not_retained_after": "2031-01-01T00:00:00+01:00",
+      "reference": 0,
+      "retained_until": "2030-01-01T00:00:00Z"
+    }
+  ],
+  "derived": {
+    "attestation_mode": "self_attested",
+    "cross_party_rung": "acknowledged_receipt",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "disposition.expiry_policy.ttl_seconds is a decimal string, not an integer -> field_not_integer (check 1).",
+  "findings": [
+    {
+      "check": 1,
+      "code": "field_not_integer",
+      "detail": "disposition.expiry_policy.ttl_seconds MUST be a JSON integer when present (\u00a75.4)",
+      "severity": "error"
+    }
+  ],
+  "kind": "negative",
+  "ok": false,
+  "provenance": "reference-derived"
+}

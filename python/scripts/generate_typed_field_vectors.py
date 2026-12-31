@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Generate the negative cases for a non-string in a string-typed field.
+"""Generate the cases for a member of the wrong JSON type, or of the wrong form.
 
 Check 1 requires REQUIRED fields "present and typed" (§6). The never-reject
 rule for unregistered values (§4, §12) covers well-typed strings only: a list
@@ -17,7 +17,10 @@ Two corpora:
   each member of a references[] entry's retention object; and the §5.5.5
   retention rules: no bound (retention_empty), not an object
   (field_not_object), declarant absent or null (missing_required_field); and
-  a record whose declared values the result repeats (declared_retention).
+  a record whose declared values the result repeats (declared_retention); and
+  the other typed members of a block, of disposition.expiry_policy, of a
+  constraints[] entry and of log_coordinates, with one record that carries all
+  of them well typed (build_typed_member_cases).
 - provenance-mode-vectors/ (all four): one shape in each of
   provenance_mode.source_asserted_at, import_batch and imported_at on an
   otherwise well-formed backfilled record; and check 9 on strings, namely the
@@ -212,7 +215,7 @@ def build_cases() -> list[dict]:
             }),
         })
     # The declared values are in the result as carried, in expected.json's
-    # declared_retention, whatever they say.
+    # declared_retention, when the declaration passes check 1.
     cases.append({
         "name": "pos-retention-declared",
         "expect": [],
@@ -235,6 +238,123 @@ def build_cases() -> list[dict]:
                                "not_retained_after": "2030-01-01T00:00:00Z", "x_note": "ours"}},
             ],
         }),
+    })
+    return cases
+
+
+def build_typed_member_cases() -> list[dict]:
+    """Check 1 on the typed members beyond the string-typed ones above. Each
+    record is ``typed_record`` with one member replaced; the last case is that
+    record as it is."""
+    reference = {"type": "agent-action-capsule", "digest_alg": "SHA-256", "digest": "3" * 64}
+    constraint = {"id": "caps", "check_type": "policy", "method": "exact_match", "result": "pass",
+                  "severity": "blocking", "blocking": False, "evidence_digest": "5" * 64}
+
+    def typed_record(name: str, *, disposition=(), effect=(), cross_party=(), entry=None, retention=None, index=7) -> dict:
+        return seal({
+            **ident(name),
+            "effect": {"status": "planned", "type": "write_order", "irreversibility_class": "two_way",
+                       "request_digest": HEX_1, **dict(effect)},
+            "assurance": {**assurance("not_applicable", "standalone")},
+            "disposition": {**policy_executed(), "decision": "deferred", "verdict_class": "deferred",
+                            "reason_digest": "2" * 64,
+                            "expiry_policy": {"ttl_seconds": 3600, "on_expiry": "expired"}, **dict(disposition)},
+            "cross_party": {"initiator_ref": HEX_1, "counterparty_ref": "6" * 64, "correlator": "exchange-7",
+                            "substantive": False, **dict(cross_party)},
+            "constraints": [constraint, constraint if entry is None else entry],
+            "references": [
+                {**reference, "retention": retention or {"declarant": "ACME-CO", "retained_until": "2030-01-01T00:00:00Z",
+                                                         "not_retained_after": "2031-01-01T00:00:00+01:00"}},
+                {**reference, "digest": "4" * 64,
+                 "log_coordinates": {"log_id": "log.example", "leaf_index": index, "inclusion_proof": {}}},
+            ],
+        })
+
+    def policy(**members) -> dict:
+        return {"disposition": {"expiry_policy": {"ttl_seconds": 3600, "on_expiry": "expired", **members}}}
+
+    def bound(member: str, value: str) -> dict:
+        return {"retention": {"declarant": "ACME-CO", member: value}}
+
+    coordinates = "reference_log_coordinates_malformed"
+    cases = []
+    for name, member, what, code, change in (
+        ("not-string-reason-digest-number", "disposition.reason_digest", "a JSON number, not a string",
+         "field_not_string", {"disposition": {"reason_digest": 5}}),
+        ("not-string-request-digest-null", "effect.request_digest", "null, not a string",
+         "field_not_string", {"effect": {"request_digest": None}}),
+        ("not-string-response-digest-list", "effect.response_digest", "a JSON list, not a string, on a failed effect",
+         "field_not_string", None),
+        ("not-bool-substantive-string", "cross_party.substantive", 'the string "yes", not a boolean',
+         "field_not_bool", {"cross_party": {"substantive": "yes"}}),
+        ("not-object-expiry-policy-string", "disposition.expiry_policy", "a string, not an object",
+         "field_not_object", {"disposition": {"expiry_policy": "1 hour"}}),
+        ("not-integer-ttl-seconds-string", "disposition.expiry_policy.ttl_seconds", "a decimal string, not an integer",
+         "field_not_integer", policy(ttl_seconds="3600")),
+        ("not-integer-ttl-seconds-boolean", "disposition.expiry_policy.ttl_seconds", "true, not an integer",
+         "field_not_integer", policy(ttl_seconds=True)),
+        ("not-string-on-expiry-list", "disposition.expiry_policy.on_expiry", "a JSON list, not a string",
+         "field_not_string", policy(on_expiry=["expired"])),
+        ("not-object-constraint-string", "constraints[1]", "a string, not an object",
+         "field_not_object", {"entry": "caps"}),
+        ("not-string-constraint-id-number", "constraints[1].id", "a JSON number, not a string",
+         "field_not_string", {"entry": {**constraint, "id": 7}}),
+        ("not-string-constraint-check-type-list", "constraints[1].check_type", "a JSON list, not a string",
+         "field_not_string", {"entry": {**constraint, "check_type": ["policy"]}}),
+        ("not-string-constraint-method-object", "constraints[1].method", "a JSON object, not a string",
+         "field_not_string", {"entry": {**constraint, "method": {"name": "exact_match"}}}),
+        ("not-string-constraint-evidence-digest-number", "constraints[1].evidence_digest", "a JSON number, not a string",
+         "field_not_string", {"entry": {**constraint, "evidence_digest": 5}}),
+        ("not-bool-constraint-blocking-string", "constraints[1].blocking", 'the string "yes", not a boolean',
+         "field_not_bool", {"entry": {**constraint, "blocking": "yes"}}),
+        ("not-integer-leaf-index-string", "references[1].log_coordinates.leaf_index", "a decimal string, not an integer",
+         coordinates, {"index": "7"}),
+        ("not-rfc3339-retained-until", "references[0].retention.retained_until", "a text that is no time",
+         "field_not_rfc3339", bound("retained_until", "soon")),
+        ("not-rfc3339-not-retained-after-date-only", "references[0].retention.not_retained_after", "a date alone",
+         "field_not_rfc3339", bound("not_retained_after", "2031-01-01")),
+        ("not-rfc3339-retained-until-no-offset", "references[0].retention.retained_until", "a time without an offset",
+         "field_not_rfc3339", bound("retained_until", "2030-01-01T00:00:00")),
+    ):
+        case_name = f"neg-field-{name}"
+        if change is None:
+            record = seal({
+                **ident(case_name[4:]),
+                "effect": confirmed_effect(status="failed", response_digest=[HEX_1], effect_attestation="runtime_claimed"),
+                "assurance": assurance("dispatched_unconfirmed", "standalone"),
+                "disposition": {**policy_executed(), "verdict_class": "errored"},
+            })
+        else:
+            record = typed_record(case_name[4:], **change)
+        cases.append({
+            "name": case_name,
+            "expect": [code],
+            "description": f"{member} is {what} -> {code} (check 1).",
+            "input": record,
+        })
+    cases.append({
+        "name": "neg-field-types-several",
+        "expect": ["field_not_string", "field_not_bool", "field_not_integer", "field_not_string", "field_not_object",
+                   "field_not_rfc3339", "field_not_rfc3339", coordinates],
+        "description": (
+            "reason_digest, substantive, ttl_seconds, on_expiry, one constraints entry, both retention bounds and "
+            "leaf_index are of the wrong type or form in one record -> one finding each, in this order (check 1)."
+        ),
+        "input": typed_record(
+            "field-types-several",
+            disposition={"reason_digest": 5, "expiry_policy": {"ttl_seconds": "3600", "on_expiry": None}},
+            cross_party={"substantive": 1}, entry=["caps"], index="7",
+            retention={"declarant": "ACME-CO", "retained_until": "soon", "not_retained_after": "later"},
+        ),
+    })
+    cases.append({
+        "name": "pos-typed-members",
+        "expect": [],
+        "description": (
+            "the same record with every one of these members well typed: reason_digest, request_digest, expiry_policy, "
+            "substantive, two constraints entries, both retention bounds and leaf_index -> verifies clean."
+        ),
+        "input": typed_record("typed-members"),
     })
     return cases
 
@@ -421,7 +541,7 @@ def write_corpus(out: Path, cases: list[dict], sums: list[tuple], ensure_ascii: 
 
 
 def main() -> None:
-    write_corpus(OUT, build_cases(), [(update_sums, OUT / "SHA256SUMS", OUT),
+    write_corpus(OUT, build_cases() + build_typed_member_cases(), [(update_sums, OUT / "SHA256SUMS", OUT),
                                       (update_sums, VECTORS / "SHA256SUMS", VECTORS)], ensure_ascii=False)
     write_corpus(PM_OUT, [*build_provenance_cases(), *build_provenance_form_cases()], [(update_listed_case_sums, PM_OUT / "SHA256SUMS", PM_OUT)],
                  ensure_ascii=True)

@@ -4,7 +4,8 @@
 //! assurance, the recomputed `capsule_id`, and the ordered
 //! `(check, severity, code)` of every finding. Detail strings are not
 //! compared, since Go and Python already word some of them differently, but an
-//! `effect_mode` overclaim must name the derived mode. Like the other corpus tests, it also checks a case's literal
+//! `effect_mode` overclaim must name the derived mode, and the `neg-field-*`
+//! cases must name the member at fault in the same words. Like the other corpus tests, it also checks a case's literal
 //! `canonical_preimages.capsule_id` and a `same_capsule_id_as` twin.
 
 use agent_action_capsule::canonical::{
@@ -214,6 +215,48 @@ fn corpus_case(case: &Value, input: &Value, expected: &Value, regs: &Registries)
 #[test]
 fn capsule_corpus() {
     run_corpus(repo().join("vectors/capsule"));
+}
+
+/// The details of the findings that name a member of the wrong type.
+fn type_details<'a>(findings: impl Iterator<Item = (&'a str, &'a str)>) -> Vec<&'a str> {
+    findings
+        .filter(|(code, _)| {
+            code.starts_with("field_not_")
+                || code.ends_with("_not_string")
+                || *code == "reference_log_coordinates_malformed"
+        })
+        .map(|(_, detail)| detail)
+        .collect()
+}
+
+#[test]
+fn field_type_details() {
+    let root = repo().join("vectors/capsule");
+    let regs = registries();
+    let manifest = read(&root.join("vectors.json"));
+    let names = manifest["cases"].as_array().expect("cases").iter();
+    for name in names
+        .map(|case| case["name"].as_str().expect("name"))
+        .filter(|name| name.starts_with("neg-field-"))
+    {
+        let result = verify_with(&read(&root.join(name).join("input.json")), None, &regs);
+        let expected = read(&root.join(name).join("expected.json"));
+        let expected = expected["findings"].as_array().expect("findings").iter();
+        let want = type_details(expected.map(|f| {
+            (
+                f["code"].as_str().expect("code"),
+                f["detail"].as_str().expect("detail"),
+            )
+        }));
+        let got = type_details(
+            result
+                .findings
+                .iter()
+                .map(|f| (f.code.as_str(), f.detail.as_str())),
+        );
+        assert!(!want.is_empty(), "{name}");
+        assert_eq!(got, want, "{name}");
+    }
 }
 
 #[test]

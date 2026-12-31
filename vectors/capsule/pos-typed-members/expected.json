@@ -1,0 +1,22 @@
+{
+  "capsule_id_recomputed": "02484dfc4f2aedb960d700e1e114ee85a9f4b7b23e24246d5367bfe3c2ad11d3",
+  "declared_retention": [
+    {
+      "declarant": "ACME-CO",
+      "not_retained_after": "2031-01-01T00:00:00+01:00",
+      "reference": 0,
+      "retained_until": "2030-01-01T00:00:00Z"
+    }
+  ],
+  "derived": {
+    "attestation_mode": "self_attested",
+    "cross_party_rung": "acknowledged_receipt",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+  },
+  "description": "the same record with every one of these members well typed: reason_digest, request_digest, expiry_policy, substantive, two constraints entries, both retention bounds and leaf_index -> verifies clean.",
+  "findings": [],
+  "kind": "positive",
+  "ok": true,
+  "provenance": "reference-derived"
+}

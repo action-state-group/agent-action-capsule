@@ -5,7 +5,7 @@
 //! authenticates their inclusion proofs.
 
 use crate::registries::Registries;
-use crate::verify::{mkf, DeclaredRetention, Finding};
+use crate::verify::{is_integer, is_rfc3339, mkf, DeclaredRetention, Finding};
 use serde_json::{Map, Value};
 
 /// Artifact types this document declares (§5.5.5 Shape): a Capsule, named by
@@ -52,8 +52,8 @@ const RETENTION_STRING_MEMBERS: [&str; 3] = ["declarant", "retained_until", "not
 
 /// Check-1 findings for a `references[]` entry's `retention` (§5.5.5), in
 /// order: the object itself, its REQUIRED `declarant` (absent or null is
-/// missing, as for `disposition.approver`), the type of each member, and at
-/// least one bound.
+/// missing, as for `disposition.approver`), the type of each member, the
+/// RFC 3339 form of each bound, and at least one bound.
 fn retention_findings(raw: &Value, path: &str, findings: &mut Vec<Finding>) {
     let Some(retention) = raw.as_object() else {
         findings.push(mkf(
@@ -78,6 +78,13 @@ fn retention_findings(raw: &Value, path: &str, findings: &mut Vec<Finding>) {
                 Some(1),
                 "error",
             )),
+            Some(Value::String(time)) if field != "declarant" && !is_rfc3339(time) => findings
+                .push(mkf(
+                    "field_not_rfc3339",
+                    &format!("{path}.{field} MUST be an RFC 3339 date-time (§5.5.5)"),
+                    Some(1),
+                    "error",
+                )),
             _ => {}
         }
     }
@@ -249,6 +256,15 @@ pub(crate) fn reference_findings(capsule: &Map<String, Value>, regs: &Registries
                     findings.push(mkf(
                         "reference_log_coordinates_malformed",
                         &format!("{path}.log_coordinates requires {field} (§5.5.5)"),
+                        Some(1),
+                        "error",
+                    ));
+                } else if field == "leaf_index" && !coordinates.get(field).is_some_and(is_integer) {
+                    findings.push(mkf(
+                        "reference_log_coordinates_malformed",
+                        &format!(
+                            "{path}.log_coordinates.leaf_index MUST be a JSON integer (§5.5.5)"
+                        ),
                         Some(1),
                         "error",
                     ));

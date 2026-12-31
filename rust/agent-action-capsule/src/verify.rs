@@ -153,14 +153,17 @@ pub struct Finding {
 /// `epoch_id` and `decision_id` are checked the same way, just before these.
 /// `disposition.authority` is not here: §5.4 types it only as "an opaque
 /// reference", not as a string.
-const STRING_MEMBERS: [(&str, &str); 16] = [
+const STRING_MEMBERS: [(&str, &str); 19] = [
     ("disposition", "decision"),
     ("disposition", "verdict_class"),
+    ("disposition", "reason_digest"),
     ("effect", "status"),
     ("effect", "type"),
     ("effect", "irreversibility_class"),
     ("effect", "effect_attestation"),
     ("effect", "external_ref"),
+    ("effect", "request_digest"),
+    ("effect", "response_digest"),
     ("chain", "relation"),
     ("cross_party", "correlator"),
     ("assurance", "effect_mode"),
@@ -171,6 +174,66 @@ const STRING_MEMBERS: [(&str, &str); 16] = [
     ("provenance_mode", "import_batch"),
     ("provenance_mode", "imported_at"),
 ];
+
+/// String-typed members of a `constraints[]` entry (§8.1), checked the same way.
+const CONSTRAINT_STRING_MEMBERS: [&str; 4] = ["id", "check_type", "method", "evidence_digest"];
+
+/// Whether `value` is a JSON number written without a fraction or exponent.
+pub(crate) fn is_integer(value: &Value) -> bool {
+    matches!(value, Value::Number(n) if !crate::canonical::is_float(n))
+}
+
+/// Check-1 findings for the typed members that are not strings directly in a
+/// block: `cross_party.substantive`, `disposition.expiry_policy` and each
+/// `constraints[]` entry, in this order. An absent member is not reported.
+fn typed_member_findings(capsule: &Map<String, Value>) -> Vec<Finding> {
+    type Kind = (&'static str, &'static str, fn(&Value) -> bool);
+    const STRING: Kind = ("field_not_string", "a string", Value::is_string);
+    const BOOL: Kind = ("field_not_bool", "a boolean", Value::is_boolean);
+    const OBJECT: Kind = ("field_not_object", "a JSON object", Value::is_object);
+    const INTEGER: Kind = ("field_not_integer", "a JSON integer", is_integer);
+
+    let check = |holder: Option<&Value>, path: &str, member: &str, kind: Kind, section: &str| {
+        let (code, what, is) = kind;
+        let value = as_map(holder)?.get(member)?;
+        let detail = format!("{path}.{member} MUST be {what} when present ({section})");
+        (!is(value)).then(|| mkf(code, &detail, Some(1), "error"))
+    };
+    let mut findings = Vec::new();
+    let block = |name: &str| capsule.get(name);
+    findings.extend(check(
+        block("cross_party"),
+        "cross_party",
+        "substantive",
+        BOOL,
+        "§5.3",
+    ));
+    findings.extend(check(
+        block("disposition"),
+        "disposition",
+        "expiry_policy",
+        OBJECT,
+        "§5.4",
+    ));
+    let policy = as_map(block("disposition")).and_then(|d| d.get("expiry_policy"));
+    let policy_path = "disposition.expiry_policy";
+    findings.extend(check(policy, policy_path, "ttl_seconds", INTEGER, "§5.4"));
+    findings.extend(check(policy, policy_path, "on_expiry", STRING, "§5.4"));
+    let entries = block("constraints").and_then(Value::as_array);
+    for (i, entry) in entries.into_iter().flatten().enumerate() {
+        let path = format!("constraints[{i}]");
+        if !entry.is_object() {
+            let detail = format!("{path} MUST be a JSON object (§8.1)");
+            findings.push(mkf("field_not_object", &detail, Some(1), "error"));
+            continue;
+        }
+        for member in CONSTRAINT_STRING_MEMBERS {
+            findings.extend(check(Some(entry), &path, member, STRING, "§8.1"));
+        }
+        findings.extend(check(Some(entry), &path, "blocking", BOOL, "§8.1"));
+    }
+    findings
+}
 
 pub(crate) fn mkf(code: &str, detail: &str, check: Option<i32>, severity: &str) -> Finding {
     Finding {
@@ -194,7 +257,8 @@ pub struct VerificationResult {
     pub capsule_id: Option<String>,
     /// What the record says a named party undertakes about how long a cited
     /// item is kept, as carried (§5.5.5). The verifier checked only that each
-    /// value is a string, never that the promise is or will be kept. One per
+    /// value is a string and each bound an RFC 3339 date-time, never that the
+    /// promise is or will be kept. One per
     /// `references` entry with a well-formed `retention` object; a malformed
     /// one is in `findings` instead.
     pub declared_retention: Vec<DeclaredRetention>,
@@ -800,6 +864,7 @@ fn verify_indexed(
             }
         }
     }
+    findings.extend(typed_member_findings(capsule_map));
 
     if let Some(chain) = chain {
         if !is_hex64_value(chain.get("parent_capsule_id")) {
@@ -1163,7 +1228,7 @@ fn verify_indexed(
 /// Whether `value` is an RFC 3339 date-time: a calendar date in years 0000 to
 /// 9999, any offset or fraction, second 60 only where a leap second can be: the
 /// last minute of a month in UTC (RFC 3339 section 5.7).
-fn is_rfc3339(value: &str) -> bool {
+pub(crate) fn is_rfc3339(value: &str) -> bool {
     // The two-digit number at `at`, when both bytes are ASCII digits.
     fn two(b: &[u8], at: usize) -> Option<i32> {
         match b.get(at..at + 2)? {
