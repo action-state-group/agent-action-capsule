@@ -18,9 +18,9 @@ The message is shortened: MCP version 2026-07-28, which the evidence request bel
 
 ### What the capsule binds to, and what it does not
 
-The capsule does not carry the JSON-RPC `id` (7). For an evidence request carried over MCP, the interop profile lists the JSON-RPC `id` among the fields a carriage adds, says none of them is signed, and says they must not influence the artifact (`spec/interop-profile-v3.md`, section 11.4.1, item 4). No spec text defines a capsule field that names the request id, and this example does not add one.
+The capsule does not carry the JSON-RPC `id` (7). For an evidence request carried over MCP, the interop profile lists the JSON-RPC `id` among the fields a carriage adds, says none of them is signed, and says they must not influence the artifact (`spec/interop-profile-v3.md`, section 11.4.1, item 4). No spec text defines a capsule field that names the request id, and this example does not add one. The `id` would not identify the call either: each client numbers its own requests, so the same `id` can come back on another connection.
 
-What a `tools/call` gives both sides is the **tool name and the arguments**. They join on those: the same tool name, and the same digest of the arguments, SHA-256 of their JCS. For the call above:
+What a `tools/call` gives both sides is the **tool name and the arguments**, as sent in the message. They join on those: the same tool name, and the same digest of the arguments, SHA-256 of their JCS. For the call above:
 
 ```
 arguments digest = ba130ec454da763aa003aa89fe62cc94d99f98ee7017176d891f9eb4bf0a8f1d
@@ -33,6 +33,11 @@ python3 -c 'import json; from agent_action_capsule import json_digest; print(jso
 ```
 
 Two calls of the same tool with the same arguments have the same join value, so the join does not say which of them a record is about.
+
+Values that differ do not prove two different calls either, when a record holds something other than what was sent:
+
+- **The name.** An agent host may show a tool under a name of its own. goose puts the name of the extension in front: the tool `cancel` of the MCP server `orders` is `orders__cancel` in [a recorded goose run](https://github.com/action-state-group/capsule-evidence/blob/main/examples/goose-hooks-capsule/TRANSCRIPT.md).
+- **The arguments.** A record made inside the tool function can hold them after the server filled in a default, converted a type or dropped an argument that it does not know.
 
 The sample capsules here carry neither value, so you cannot do this join with the two files. Each side's record has to carry both, or the arguments themselves. In the [runnable Go example](https://github.com/action-state-group/capsule-evidence/tree/main/examples/mcp-tool-call-go) the payload of the caller's record has them as `tool` and `input_digest`, the digest written with the prefix `jcs-sha256:`; the tool host's payload has the name and the arguments, and the requester computes the digest.
 
