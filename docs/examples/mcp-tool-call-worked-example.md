@@ -2,7 +2,7 @@
 
 A worked example, not part of any draft. It follows one MCP `tools/call` through four situations: both sides hold a matching capsule, one side's capsule is missing, an evidence request is refused or answered after the record was deleted under retention, and the authority grant had already been revoked when the action ran.
 
-Every byte quoted here is in a file you can recompute. The files are in [`vectors/interop/composition/mcp-example/`](../../vectors/interop/composition/mcp-example/) and the case directories beside it; `vectors/interop/composition/check_revoked_grant.py` rebuilds them from `generate_revoked_grant.py` and checks that the quoted values below equal the file bytes. Bytes that an earlier vector already holds are cited by path and commit, `c661ceb73aad1e9d5bf9336a8268850247e02c42` (`c661ceb7`).
+Every byte quoted here is in a file you can recompute. The files are in [`vectors/interop/composition/mcp-example/`](../../vectors/interop/composition/mcp-example/) and the case directories beside it; `vectors/interop/composition/check_revoked_grant.py` rebuilds them from `generate_revoked_grant.py` and checks that the quoted values below equal the file bytes, except the arguments digest, which has its own command. Bytes that an earlier vector already holds are cited by path and commit, `c661ceb73aad1e9d5bf9336a8268850247e02c42` (`c661ceb7`).
 
 **Status.** The revoked-grant case (scenario 4) is a **candidate**. The grant, the revocation and the time receipt are formats local to that case; no spec text defines them. A run by a draft's co-author is not an independent run (`CONFORMANCE.md`, "Gaps"). The seeds in the generator are test-only.
 
@@ -14,11 +14,29 @@ The agent asks an MCP server to run one tool. The JSON-RPC message (`mcp-example
 {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"set_load_limit","arguments":{"facility":"site-west-04.example","target_delta_kw":"12.0"}}}
 ```
 
+The message is shortened: MCP version 2026-07-28, which the evidence request below uses, also requires the protocol version and the client capabilities in `params._meta`, as shown there.
+
 ### What the capsule binds to, and what it does not
 
-The capsule does not carry the JSON-RPC `id` (7). The interop profile lists the JSON-RPC `id` among the fields a carriage adds, says none of them is signed, and says they must not influence the artifact (`spec/interop-profile-v3.md`, section 11.4.1, item 4). No spec text defines a capsule field that names the request id, and this example does not add one.
+The capsule does not carry the JSON-RPC `id` (7). For an evidence request carried over MCP, the interop profile lists the JSON-RPC `id` among the fields a carriage adds, says none of them is signed, and says they must not influence the artifact (`spec/interop-profile-v3.md`, section 11.4.1, item 4). No spec text defines a capsule field that names the request id, and this example does not add one.
 
-What the two sides share is the **action digest**: SHA-256 of the JCS of the action, `{action_type, tool, arguments, requested_at}`. The tool name and arguments are in it; the transport's `id` is not.
+What a `tools/call` gives both sides is the **tool name and the arguments**. They join on those: the same tool name, and the same digest of the arguments, SHA-256 of their JCS. For the call above:
+
+```
+arguments digest = ba130ec454da763aa003aa89fe62cc94d99f98ee7017176d891f9eb4bf0a8f1d
+```
+
+To recompute it from the file, with `agent-action-capsule` installed:
+
+```
+python3 -c 'import json; from agent_action_capsule import json_digest; print(json_digest(json.load(open("vectors/interop/composition/mcp-example/tools-call-application.json"))["params"]["arguments"]))'
+```
+
+Two calls of the same tool with the same arguments have the same join value, so the join does not say which of them a record is about.
+
+The sample capsules here carry neither value, so you cannot do this join with the two files. Each side's record has to carry both, or the arguments themselves. In the runnable Go example ([capsule-evidence#1672](https://github.com/action-state-group/capsule-evidence/pull/1672)) the payload of the caller's record has them as `tool` and `input_digest`; the tool host's payload has the name and the arguments, and the requester computes the digest.
+
+What the two sample capsules do share is the **action digest**: SHA-256 of the JCS of the action, `{action_type, tool, arguments, requested_at}`. The transport's `id` is not in it. The caller's `requested_at` is, and the message above does not carry it, so a tool host can compute this digest only when the caller has handed it the whole action. These samples assume that; no spec text in this repository says how it is done over MCP. A tool host that fills in its own time gets another digest.
 
 ```
 subject_digest = 5bd6bceacdc9f4d517e97f17552bfccef694a5b85631413a92f2c00401b42595
@@ -28,7 +46,7 @@ A capsule carries it as `model_attestation.compute_attestation.subject_digest` (
 
 ## Scenario 1: both sides hold a matching capsule
 
-The caller's capsule (`mcp-example/capsule-caller.json`) records the decision to call; the tool host's capsule (`mcp-example/capsule-tool-host.json`) records receiving it. Each verifies on its own; the join is the equal digest.
+The caller's capsule (`mcp-example/capsule-caller.json`) records the decision to call; the tool host's capsule (`mcp-example/capsule-tool-host.json`) records receiving it. Each verifies on its own. Here the caller had handed over the whole action, `requested_at` included, so the join is the equal action digest. With the `tools/call` message alone the tool host could not compute that digest, and the two sides join on the tool name and the arguments digest.
 
 | Field | Caller | Tool host |
 |---|---|---|
@@ -41,7 +59,7 @@ The existing composition pack joins a capsule to an authorization record the sam
 
 ## Scenario 2: one side's capsule is missing
 
-Suppose the tool host holds no capsule. The caller's capsule still verifies, and its digest is still the call's. What is missing is the other side's record, not a verdict about the call. The caller can ask for it with an evidence request for the tool host's capsule (`mcp-example/evidence-request.json`), here as JSON and naming the interop profile it asks under:
+Suppose the tool host holds no capsule. The caller's capsule still verifies, and its digest is still the call's. What is missing is the other side's record, not a verdict about the call. The caller can ask for it with an evidence request for the tool host's capsule, if it has learned that capsule's id and a checkpoint of the tool host's log from the tool host; the join gives neither. This example assumes that it has both (`mcp-example/evidence-request.json`), here as JSON and naming the interop profile it asks under:
 
 ```
 {"coverage":{"expected_pin":"6441370955d2b408884793962a664daec6bb25e06d76a2f53d8a80f66a675202"},"nonce":"mcp-call-0007","profile":"evidence-interop/3","subject":{"record":"d7965fb076dd745abe6454042115efa89046bc94c40c615bd0fa9e675c8ad8aa"}}
