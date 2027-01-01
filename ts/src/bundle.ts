@@ -1623,10 +1623,12 @@ function graph(
     return fail(...findings, "root_not_supplied_with_matching_identity");
   const complete = bundle.completeness;
   if (!object(complete)) return fail(...findings, "completeness_malformed");
-  const depth = complete.closure_depth ?? 2;
+  // Only an absent member takes its default; a null one is malformed.
+  const depth =
+    complete.closure_depth === undefined ? 2 : complete.closure_depth;
   if (!integer(depth) || depth < 0)
     return fail(...findings, "closure_depth_invalid");
-  const missingRaw = complete.missing ?? [];
+  const missingRaw = complete.missing === undefined ? [] : complete.missing;
   if (!Array.isArray(missingRaw) || missingRaw.some((id) => !isHex64(id)))
     return fail(...findings, "missing_malformed");
   const missing = new Set(missingRaw);

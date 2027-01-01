@@ -1020,6 +1020,18 @@ def build_cases() -> list[dict]:
          "checkpoint_authenticated": True, "signer_matches_checkpoint": False},
     ))
 
+    for member, finding in (("closure_depth", "closure_depth_invalid"), ("missing", "missing_malformed")):
+        nulled = copy.deepcopy(base)
+        nulled["completeness"][member] = None
+        cases.append(case(
+            f"neg-completeness-{member.replace('_', '-')}-null",
+            f"completeness.{member} is null, which is not absent: it takes no default.",
+            nulled,
+            {"verdict": "INVALID", "claims": claims(graph_closure=claim("fail", finding)),
+             "witnesses": ABSENT, "records": records_expect(nulled),
+             "checkpoint_authenticated": True, "signer_matches_checkpoint": False},
+        ))
+
     not_bundle = copy.deepcopy(base)
     not_bundle["bundle_kind"] = "evidence-bundle/v1"
     cases.append(case(
