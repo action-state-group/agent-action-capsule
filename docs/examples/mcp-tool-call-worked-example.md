@@ -34,7 +34,7 @@ python3 -c 'import json; from agent_action_capsule import json_digest; print(jso
 
 Two calls of the same tool with the same arguments have the same join value, so the join does not say which of them a record is about.
 
-The sample capsules here carry neither value, so you cannot do this join with the two files. Each side's record has to carry both, or the arguments themselves. In the runnable Go example ([capsule-evidence#1672](https://github.com/action-state-group/capsule-evidence/pull/1672)) the payload of the caller's record has them as `tool` and `input_digest`; the tool host's payload has the name and the arguments, and the requester computes the digest.
+The sample capsules here carry neither value, so you cannot do this join with the two files. Each side's record has to carry both, or the arguments themselves. In the [runnable Go example](https://github.com/action-state-group/capsule-evidence/tree/main/examples/mcp-tool-call-go) the payload of the caller's record has them as `tool` and `input_digest`, the digest written with the prefix `jcs-sha256:`; the tool host's payload has the name and the arguments, and the requester computes the digest.
 
 What the two sample capsules do share is the **action digest**: SHA-256 of the JCS of the action, `{action_type, tool, arguments, requested_at}`. The transport's `id` is not in it. The caller's `requested_at` is, and the message above does not carry it, so a tool host can compute this digest only when the caller has handed it the whole action. These samples assume that; no spec text in this repository says how it is done over MCP. A tool host that fills in its own time gets another digest.
 
